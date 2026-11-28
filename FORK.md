@@ -69,6 +69,34 @@ ones `SLRM-123 `).
     installs a dev build.
   - **Script tests.** `dev-build.test.mjs`: tag, version ordering across bases, argument parsing, asset order
     and names, which dev releases are pruned, and when a command goes behind `gate`.
+  - **Trigger.** `config/scripts/fork/dev-lane.mjs mac|server --repo DIR [--install TARGET]...` is
+    one pass of "has `main` moved past what this machine built and installed". A timer on the build
+    host runs it every few minutes; with nothing new a pass costs one `git fetch`. It fetches the
+    `fork` remote's `main`, builds and publishes that commit with `dev-build.mjs` (unless its dev
+    release already holds this role's file, `latest-mac.yml` or `orca-server-linux-<arch>.tar.gz`,
+    so a rerun after a failed install does not rebuild), then installs on each `--install` target
+    that is not on it yet: `self` runs `orca-server install --update-app --no-pair` on the machine
+    with `ORCA_SERVER_BLACKFISH_RELEASES` pointing at the dev release's download folder; any other
+    name is an `orca-server` host alias and gets `--releases URL` (the script runs on the host over
+    ssh and does not carry the environment there; a pass says so and fails that target when the
+    installed `orca-server` has no `--releases`). `--repo` is a checkout dedicated to the lane: it
+    is detached to each commit built. State is `~/.local/state/blackfish-dev-lane/<role>.json`
+    (built sha, installed sha per target, a failed sha and when). A step is recorded only when it
+    succeeded; a failed commit waits `--retry-minutes` (30) before another try, and a newer commit
+    goes at once. One pass runs at a time (a lock holding the pid; a second run exits). Every
+    heavy build step goes through `gate`, so a build queues behind other builds and deploys.
+  - **Host setup (not in this repo).** Each build host needs: a clone of the fork with its remote
+    named `fork`; Node 24, `git`, `gate`, `orca-server` and `gh` on the timer's PATH, `gh` signed in
+    with write access to the fork's releases; and the timer itself. The Mac also needs the
+    self-signed identity `Orca Fork Code Signing` (the release workflow's certificate) usable by
+    `codesign` from the timer's session, and Xcode's command line tools; the Linux host needs the
+    compiler toolchain node-pty's prebuild uses. The mac role runs `--install self`; the server
+    role runs `--install self` and one `--install HOST` per other Linux server of the same
+    architecture.
+  - **Trigger tests.** `dev-lane.test.mjs` runs `runPass` with its world replaced by spies: a new
+    commit is built once and installed everywhere, a release that already has the files is not
+    rebuilt, one failed install is retried alone after the wait, a failed build waits and a newer
+    commit goes at once, a pass with no targets only publishes, and a live pass lock is respected.
   - **Dev update channel.** `forkUpdateChannel` (`release` default, `dev`; Settings > Blackfish >
     About > Update channel, `orca settings set forkUpdateChannel dev`). On `dev`, macOS only and
     with no team update policy, `pinDefaultReleaseFeed` first asks `pickForkDevBuild`
@@ -4487,6 +4515,7 @@ Apply these in this order. Each one is a single commit.
 239. `BAD-904 A bot on a custom ACP agent: its turn's final message is sent as the reply to the question or handoff the turn took, when it ran no reply itself, so the asker is not told it ended without answering`
 240. `BAD-905 Dev build lane: config/scripts/fork/dev-build.mjs builds one commit of main as the Mac app or the Linux server tarball and publishes it as a dev-<sha12> GitHub pre-release (never Latest), version <next release>-dev.<commit count>; the Dev update channel and the host triggers follow`
 241. `BAD-905 Dev update channel: forkUpdateChannel (release default, dev) in Settings > Blackfish > About; on dev a macOS update check also offers the newest published dev-<sha12> pre-release when it is newer than the app and the newest release`
+242. `BAD-905 Dev build trigger: config/scripts/fork/dev-lane.mjs is one pass for a build host's timer: fetch fork main, build and publish the commit as a dev release (gate-queued), install it on the host and on other servers with orca-server install --update-app --no-pair pointed at the dev release`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
