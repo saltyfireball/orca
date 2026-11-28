@@ -697,9 +697,16 @@ ones `SLRM-123 `).
   provider and every tool process under it (a long command, a build). Such a chat is therefore not
   counted as surviving (`chatSurviveLaunchAdoptable`, `chat-survive-launch-hash.ts`): the restart
   guard counts it busy and waits, and quit stops it as before. Bot chats still do not survive a
-  restart; they now wait for their turn instead of losing it. A refusal for other env differences
-  (an account's token or config dir changing between runs) is not predictable at quit and is
-  carded separately.
+  restart; they now wait for their turn instead of losing it.
+  (BAD-946) A launch that differs only in account env (`CLAUDE_CODE_OAUTH_TOKEN`,
+  `CLAUDE_CONFIG_DIR`, `ORCA_CLAUDE_INJECTED_CONFIG_DIR`) is adopted instead of refused: a chat
+  started before account routing was ready, or one whose account selection changed while the app was
+  down, no longer loses its broker, provider and running command to the refusal. The provider keeps
+  the account it started with. A chat an account move pinned (`claude-session-account-pins`) still
+  differs in those, so its provider is not kept on the old account
+  (`accountEnvIsNoDifference`, `chatHasAccountPin` in `chat-survive-spawn.ts`). Test: a real broker
+  and provider run a long command across a hand-off, an adopt and a start with account env the first
+  launch lacked (`chat-survive-adopt.test.ts`).
   Hook placement since v1.4.281 (BAD-914): in `claude-agent-sdk-process-spawn.ts` the broker spawner
   and `forkChatSurviveManaged` wrap the `direct()` local spawn only; a chat upstream's relay keeps
   alive goes through the relay instead. `claude-stream-json-connection.ts` keeps
@@ -4662,6 +4669,7 @@ Apply these in this order. Each one is a single commit.
 249. `BAD-944 Owner steps: Run and Open in terminal bring the step's workspace forward before opening the terminal (it opened in a workspace out of sight, so the click seemed to do nothing), and a click that opens nothing shows a plain error; Open in terminal now says it opened`
 250. `BAD-945 Quit and update no longer cut a bot chat's running turn unwarned, and an automatic update waits for busy chats: a Claude chat whose launch carries a per-run tool-relay grant (the bot key, or the MCP key) cannot be adopted by the next start, so chat survive no longer counts it as surviving, the restart guard waits for its turn (Wait / Quit anyway; the update installs when idle), and quit stops it as before instead of handing it to a broker that is stopped at the next start with its tool processes`
 251. `BAD-944 Owner steps: a step naming this computer by its own name enabled Run and Open in terminal only when the Machine name setting held it, and a local worktree (no host id) never counted as local; now the local runtime's name is also used, this computer's steps open in the bot's own workspace, and when a button is off the reason shows in words under the step`
+252. `BAD-946 Chat survive adopts a provider whose launch differs only in account env (OAuth token, config dir) instead of refusing it, so the broker, the provider and its running command survive the restart; a chat an account move pinned still refuses`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

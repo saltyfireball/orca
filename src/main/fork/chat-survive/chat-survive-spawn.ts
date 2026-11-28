@@ -21,6 +21,7 @@ import {
 } from './chat-survive-launch-hash'
 import { isProviderSupervisorSpawn, planChatSurviveBrokerSpawn } from './chat-survive-launch'
 import { chatSurviveReadySocketDir } from './chat-survive-launch-ready'
+import { claudeSessionAccountPins } from '../claude-account-move/claude-session-account-pins'
 import { noteCommandGuardChatAdopted } from '../command-guards/command-guards-chat-registry'
 import { markForkLegacyProviderLaunch } from './chat-survive-legacy-launch'
 import {
@@ -84,6 +85,18 @@ function launchField(launch: ChatSurviveLaunchPrint | null): { launch?: ChatSurv
   return launch === null ? {} : { launch }
 }
 
+/** Whether an account move pinned this chat (BAD-946); a pin that cannot be read counts as one. */
+function chatHasAccountPin(sessionId: string | undefined): boolean {
+  if (sessionId === undefined) {
+    return true
+  }
+  try {
+    return claudeSessionAccountPins().get(sessionId) !== undefined
+  } catch {
+    return true
+  }
+}
+
 /** More names than any real difference has; a log line stays one line. */
 const MAX_LOGGED_PARTS = 40
 
@@ -100,7 +113,9 @@ function launchRefusal(
   if (!saved || !now) {
     return 'no launch fingerprint to compare'
   }
-  const differs = chatSurviveLaunchDiff(saved, now)
+  const differs = chatSurviveLaunchDiff(saved, now, {
+    accountEnvIsNoDifference: !chatHasAccountPin(env[ORCA_AGENT_SESSION_ID_ENV])
+  })
   if (differs.length === 0) {
     return null
   }

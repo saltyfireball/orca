@@ -35,6 +35,10 @@ import {
   refreshChatSurviveLaunchReady,
   resetChatSurviveLaunchReadyForTests
 } from './chat-survive-launch-ready'
+import {
+  ClaudeSessionAccountPins,
+  setClaudeSessionAccountPinsForTests
+} from '../claude-account-move/claude-session-account-pins'
 import { forkLegacyProviderLaunch } from './chat-survive-legacy-launch'
 import { supervisorSpawnSpec } from './chat-survive-supervisor-spec.test-fixture'
 import {
@@ -348,6 +352,44 @@ describe('chat-survive launch check', () => {
     }
   })
 
+  it('BAD-946: takes the claim when only the account env differs, unless an account move pinned the chat', async () => {
+    const account = {
+      CLAUDE_CODE_OAUTH_TOKEN: 'fixture-token-not-real',
+      CLAUDE_CONFIG_DIR: '/accounts/b',
+      ORCA_CLAUDE_INJECTED_CONFIG_DIR: '/accounts/b'
+    }
+    const pins = new ClaudeSessionAccountPins(join(tempDir(), 'pins.json'))
+    setClaudeSessionAccountPinsForTests(pins)
+    try {
+      // Saved before account routing was ready; this start has it.
+      const free = held('acct', launch(MODEL), appEnv('1.4.0', 'acct'))
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const base = recordingSpawner()
+      const child = forkChatSurviveSpawner(base.spawn, 'darwin', {
+        ...appEnv('1.5.0', 'acct'),
+        ...account
+      })(launch(MODEL))
+      expect(child.pid).toBe(GONE_PID)
+      expect(base.specs).toEqual([])
+      expect(free.stop).not.toHaveBeenCalled()
+      expect(warn).not.toHaveBeenCalled()
+      // The same chat after a move pinned it: its provider is not kept on the old account.
+      await pins.set('pinned', 'account-b')
+      const moved = held('pinned', launch(MODEL), appEnv('1.4.0', 'pinned'))
+      expect(() =>
+        forkChatSurviveSpawner(base.spawn, 'darwin', {
+          ...appEnv('1.5.0', 'pinned'),
+          ...account
+        })(launch(MODEL))
+      ).toThrow('launch differs in: env:CLAUDE_CODE_OAUTH_TOKEN, env:CLAUDE_CONFIG_DIR')
+      expect(moved.stop).toHaveBeenCalledTimes(1)
+      expect(String(warn.mock.calls[0]?.[0])).not.toContain('fixture-token')
+      warn.mockRestore()
+    } finally {
+      setClaudeSessionAccountPinsForTests(null)
+    }
+  })
+
   it('names what differs in the start error, which the trace log keeps', () => {
     const claim = held('why', launch(MODEL), appEnv('1.4.0', 'why'))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -398,14 +440,6 @@ describe('chat-survive launch check', () => {
         before: () => writeFileSync(mcp, '{"mcpServers":{"b":{"command":"other-server"}}}'),
         differs: 'arg:--mcp-config',
         hidden: ['other-server', 'first-server', mcp]
-      },
-      {
-        name: 'account',
-        saved: MODEL,
-        now: MODEL,
-        env: { CLAUDE_CONFIG_DIR: '/accounts/b' },
-        differs: 'env:CLAUDE_CONFIG_DIR',
-        hidden: ['/accounts/a', '/accounts/b']
       },
       {
         name: 'sdk',

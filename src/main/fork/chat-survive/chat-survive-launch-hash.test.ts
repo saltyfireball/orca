@@ -245,3 +245,25 @@ describe('chatSurviveLaunchAdoptable (BAD-945)', () => {
     }
   })
 })
+
+describe('chatSurviveLaunchDiff account env (BAD-946)', () => {
+  const account = {
+    CLAUDE_CODE_OAUTH_TOKEN: 'fixture-token-not-real',
+    CLAUDE_CONFIG_DIR: '/accounts/b',
+    ORCA_CLAUDE_INJECTED_CONFIG_DIR: '/accounts/b'
+  }
+
+  it('is no difference when the option says so, and every other part still is', () => {
+    const saved = print(supervised(TAIL))
+    const now = print(supervised(TAIL), { ...ENV, ...account })
+    expect(chatSurviveLaunchDiff(saved, now)).toEqual([
+      'env:CLAUDE_CODE_OAUTH_TOKEN',
+      'env:CLAUDE_CONFIG_DIR'
+    ])
+    expect(chatSurviveLaunchDiff(saved, now, { accountEnvIsNoDifference: true })).toEqual([])
+    const other = print(supervised(TAIL), { ...ENV, ...account, ANTHROPIC_MODEL: 'sonnet' })
+    expect(chatSurviveLaunchDiff(saved, other, { accountEnvIsNoDifference: true })).toEqual([
+      'env:ANTHROPIC_MODEL'
+    ])
+  })
+})

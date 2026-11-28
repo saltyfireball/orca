@@ -202,17 +202,35 @@ export function readChatSurviveLaunchPrint(value: unknown): ChatSurviveLaunchPri
 const ORCA_OWN_ENV_PART = /^env:ORCA_/
 
 /**
+ * Which Claude account a launch runs under: the sign-in token and the config folder Orca's
+ * account routing injects (BAD-946). A chat started before routing was ready, or whose account
+ * selection changed while the app was down, differs in these only, and refusing it stops the
+ * provider and the command it is running. The running provider keeps the account it started
+ * with, so for a chat with no account pin they are no difference (a pinned chat, one an account
+ * move targeted, still differs: its provider must not outlive the move).
+ */
+const ACCOUNT_ENV_PARTS: ReadonlySet<string> = new Set([
+  'env:CLAUDE_CODE_OAUTH_TOKEN',
+  'env:CLAUDE_CONFIG_DIR',
+  'env:ORCA_CLAUDE_INJECTED_CONFIG_DIR'
+])
+
+/**
  * The names of the parts in which two fingerprints differ, sorted: one that changed, one only the
  * saved launch had and one only this launch has (Orca's own env keys aside). Empty when they are
  * the same launch. Names only (arg flags and env keys), so the answer is safe to log.
  */
 export function chatSurviveLaunchDiff(
   saved: ChatSurviveLaunchPrint,
-  now: ChatSurviveLaunchPrint
+  now: ChatSurviveLaunchPrint,
+  options: { accountEnvIsNoDifference?: boolean } = {}
 ): string[] {
   const names = new Set([...Object.keys(saved.parts), ...Object.keys(now.parts)])
   return [...names]
     .filter((name) => {
+      if (options.accountEnvIsNoDifference === true && ACCOUNT_ENV_PARTS.has(name)) {
+        return false
+      }
       const inSaved = Object.hasOwn(saved.parts, name)
       const inNow = Object.hasOwn(now.parts, name)
       if (inSaved && inNow) {
