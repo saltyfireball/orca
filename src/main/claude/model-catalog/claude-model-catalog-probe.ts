@@ -18,7 +18,7 @@ import { readClaudeCatalogObservation } from './claude-model-catalog-observation
 import { readClaudeControlResponses } from '../sdk-transport/claude-control-responses'
 import { claudeStructuredLaunchArgs } from '../structured/launch/claude-structured-launch-args'
 import { AgentModelCatalogUnavailableError } from '../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
-import { claudeConfigDirEnvPatch } from '../structured/launch/claude-config-dir-pin'
+import { claudeListingEnvForHome } from '../../fork/claude-token-accounts/claude-token-probe-env'
 import {
   envWithPathRelativeTo,
   catalogListingDirectory
@@ -69,10 +69,10 @@ export async function runClaudeListing(
 ): Promise<string> {
   // Explicitly pinning the default directory changes the CLI's Keychain identity.
   const { command, prefixArgs, env } = await waitForPromiseWithSignal(
-    resolveClaudeStructuredInvocation({ ...deps, signal: request.signal }, (base) => ({
-      ...base,
-      ...claudeConfigDirEnvPatch(request.accountHomePath, { env: base })
-    })),
+    resolveClaudeStructuredInvocation(
+      { ...deps, signal: request.signal },
+      await claudeListingEnvForHome(request.accountHomePath)
+    ),
     request.signal
   )
   const discoveryArgs = request.discovery
@@ -160,14 +160,13 @@ export function createClaudeModelCatalogProbe(
     }
     const sources = await resolveClaudeChildEnvSources(launchDeps)
     assertStructuredAgentResolutionCurrent(operation)
+    const decorate = await claudeListingEnvForHome(
+      requireLegacyAgentSessionAccountHome(accountHome).path
+    )
+    assertStructuredAgentResolutionCurrent(operation)
     const { command, prefixArgs, env, account } = await resolveClaudeStructuredInvocation(
       launchDeps,
-      (base) => ({
-        ...base,
-        ...claudeConfigDirEnvPatch(requireLegacyAgentSessionAccountHome(accountHome).path, {
-          env: base
-        })
-      }),
+      decorate,
       sources
     )
     assertStructuredAgentResolutionCurrent(operation)

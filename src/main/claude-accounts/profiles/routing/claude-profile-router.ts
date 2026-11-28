@@ -45,10 +45,8 @@ import {
   type ClaudeFolderLogin
 } from '../../sign-in/claude-account-folder'
 import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
-import {
-  CLAUDE_TOKEN_NO_USAGE_MESSAGE,
-  claudeTokenEnvPatch
-} from '../../../fork/claude-token-accounts/claude-token-env'
+import { claudeTokenEnvPatch } from '../../../fork/claude-token-accounts/claude-token-env'
+import { claudeTokenUsageMarker } from '../../../fork/claude-token-accounts/claude-token-usage'
 import {
   runClaudeTokenCommand,
   type ClaudeTokenCommandResult
@@ -221,6 +219,16 @@ export class ClaudeProfileRouter {
     return claudeTokenEnvPatch(account, this.env)
   }
 
+  /** BAD-940: the token env of the token account whose folder is `home`; empty for any other folder. */
+  async tokenEnvPatchForHome(home: string): Promise<ClaudeEnvPatch> {
+    const account = this.args
+      .getSettings()
+      .claudeManagedAccounts.find(
+        (candidate) => candidate.tokenAuth && this.accountHome(candidate.id) === home
+      )
+    return account ? this.tokenEnvPatch(account.id) : {}
+  }
+
   private async withTokenEnv(
     preparation: ClaudeRuntimeAuthPreparation,
     accountId: string
@@ -349,9 +357,7 @@ export class ClaudeProfileRouter {
       ...(home && profile
         ? { readingAccount: { accountId: profile.accountId, runtime: 'host', wslDistro: null } }
         : {}),
-      ...(profile && this.savedAccount(profile.accountId)?.tokenAuth
-        ? { usageError: CLAUDE_TOKEN_NO_USAGE_MESSAGE }
-        : {})
+      ...(profile ? claudeTokenUsageMarker(this.savedAccount(profile.accountId)) : {})
     }
   }
 

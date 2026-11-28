@@ -6,9 +6,6 @@ import type { ClaudeEnvPatch } from '../../claude-accounts/runtime-auth/environm
 import { runClaudeTokenCommand, type ClaudeTokenCommandResult } from './claude-token-command'
 import { rememberClaudeTokenStatus } from './claude-token-status'
 
-export const CLAUDE_TOKEN_NO_USAGE_MESSAGE =
-  'Usage is not shown for accounts that sign in with a token or key.'
-
 export type ClaudeTokenCommandRunner = (
   command: string,
   env?: NodeJS.ProcessEnv

@@ -12,4 +12,6 @@ export type ClaudeRuntimeAuthPreparation = {
   readingAccount?: UsageReadingAccount
   /** Report unavailable usage without throwing out the entire polling cycle. */
   usageError?: string
+  /** Fork (BAD-940): the token account this usage read is for; its value is read only when it runs. */
+  tokenUsage?: { accountId: string; kind: 'oauth-token' | 'api-key' }
 }

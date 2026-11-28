@@ -82,7 +82,9 @@ export class ClaudeAccountService {
       settings: () => this.store.getSettings(),
       runtimeAuth: this.runtimeAuth,
       router,
-      select: (accountId) => this.selectAccount(accountId)
+      // BAD-940: runs inside the add's own place in the mutation queue; queueing it again waits
+      // for the add to finish, and the add waits for it, so every later select and remove hung.
+      select: (accountId) => this.trackSelection(() => this.selection.select(accountId))
     }
   }
 

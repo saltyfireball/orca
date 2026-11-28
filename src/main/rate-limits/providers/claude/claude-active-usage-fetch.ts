@@ -9,12 +9,17 @@ import { classifyClaudeOAuthUsageError } from './claude-usage-error-classificati
 import { OAuthUsageError } from './claude-oauth-usage-error'
 import type { ClaudeRateLimitFetchOptions } from './claude-usage-fetch-options'
 import { abortedClaudeRateLimitResult, makeClaudeUsageResult } from './claude-usage-result'
+import { fetchClaudeTokenUsage } from '../../../fork/claude-token-accounts/claude-token-usage'
 import { CLAUDE_PROFILE_MISSING_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 
 /** Usage observes the account; only a user-started Claude process may refresh its login. */
 export async function fetchActiveClaudeRateLimits(
   options?: ClaudeRateLimitFetchOptions
 ): Promise<ProviderRateLimits> {
+  // Fork (BAD-940): a token or key account reads usage its own way.
+  if (options?.authPreparation?.tokenUsage) {
+    return fetchClaudeTokenUsage(options, fetchActiveClaudeRateLimits)
+  }
   const usageError = options?.authPreparation?.usageError
   if (usageError) {
     return makeClaudeUsageResult('error', usageError, {

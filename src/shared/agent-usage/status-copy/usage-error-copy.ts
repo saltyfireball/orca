@@ -106,6 +106,11 @@ export function getProviderUsageStatusLabel(
       case 'cli-unavailable':
       case 'usage-unavailable':
         return t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')
+      // Fork (BAD-940): token and key sign-ins say what they are, not "unavailable".
+      case 'api-key-billing':
+        return t('fork.claudeToken.apiKeyBilling', 'API key, billed per use')
+      case 'token-no-usage':
+        return t('fork.claudeToken.noUsage', 'Usage not shown for token sign-ins')
       // Why: the host reports this only for a selected account whose own profile has no login.
       case 'missing-credentials':
         return t('accounts.claude.usageSignInLabel', 'Sign in again')
@@ -225,6 +230,16 @@ export function getProviderUsageErrorMessage(
         return t(
           'auto.components.status.bar.tooltip.a7517cccb6',
           'Claude usage is unavailable right now.'
+        )
+      case 'api-key-billing':
+        return t(
+          'fork.claudeToken.apiKeyBillingMessage',
+          'This account uses an API key, which has no plan limit. It is billed per use.'
+        )
+      case 'token-no-usage':
+        return t(
+          'fork.claudeToken.noUsageMessage',
+          'Usage not shown for token sign-ins. Plan usage is read from a browser sign-in.'
         )
       case 'no-subscription':
       case 'rate-limited':
