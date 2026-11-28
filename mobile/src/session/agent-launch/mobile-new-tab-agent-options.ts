@@ -24,7 +24,9 @@ export function orderMobileNewTabAgents(
   disabledAgents?: unknown
 ): TuiAgent[] {
   const detected = new Set([...detectedAgents].filter(isMobileTuiAgent))
-  const enabledDetected = filterEnabledMobileTuiAgents(
+  // Typed as the full TuiAgent union: the auto-pick order leaves out chat-only agents such as the
+  // fork's custom-acp, but a saved default can still name one (it then never matches below).
+  const enabledDetected: TuiAgent[] = filterEnabledMobileTuiAgents<TuiAgent>(
     MOBILE_TUI_AGENT_AUTO_PICK_ORDER,
     disabledAgents
   ).filter((agent) => detected.has(agent))
