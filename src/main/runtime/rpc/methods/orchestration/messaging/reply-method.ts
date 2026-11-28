@@ -1,3 +1,5 @@
+import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
+import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { acceptedAnswerSender } from '../../../../orchestration/mailbox/senders/accepted-answer-sender'
 import { resolveTerminalAgentRecipient } from './session-recipient'
 import { answerSenderRelayReport } from '../../../../orchestration/mailbox/senders/answer-sender-relay-report'
@@ -170,31 +172,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       sessionCallerOf(orchestrationCaller)?.sessionId,
       params.body
     )
-    const senderDispatchId = db.getActiveDispatchForIdentity(
-      replyFrom,
-      runtime.getTerminalPaneKey(replyFrom) ?? undefined
-    )?.id
-    // The answer's record and its mail commit together, so a crash between them can't keep one alone.
-    const reply = runLifecycleWriteTransaction(db.db, 'reply_with_answer', () => {
-      const stored = db.insertMessage({
-        from: replyFrom,
-        senderDispatchId,
-        to: recipient.to,
-        subject: replySubject(original.subject),
-        body: params.body,
-        threadId: original.thread_id ?? original.id,
-        replyTo: original.id,
-        runId: recipient.runId,
-        // Refuses a second answer to a bot request, before the original is marked read.
-        payload: botAnswerPayload(db, original, answerTurn !== null)
-      })
-      db.markAsRead([original.id], { kind: 'reply' })
-      return stored
-    })
-    // Written only now, so a reply refused above (a second answer) never shows in the room.
-    if (answerTurn) {
-      runtimeBotGroups(runtime).saveAnswer(answerTurn, params.body)
-    }
+    const reply = storeMailReply(runtime, original, recipient, replyFrom, params.body, answerTurn)
 
     const receipt = {
       message: exposeMessage(reply),
@@ -205,3 +183,42 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     )
   }
 })
+
+/** Stores a reply to plain mail, with a bot request's answer record in the same write, and shows
+ *  it in the room that answered it. */
+export function storeMailReply(
+  runtime: OrcaRuntimeService,
+  original: MessageRow,
+  recipient: { to: string; runId: string | undefined },
+  replyFrom: string,
+  body: string,
+  answerTurn: string | null
+): MessageRow {
+  const db = runtime.getOrchestrationDb()
+  const senderDispatchId = db.getActiveDispatchForIdentity(
+    replyFrom,
+    runtime.getTerminalPaneKey(replyFrom) ?? undefined
+  )?.id
+  // The answer's record and its mail commit together, so a crash between them can't keep one alone.
+  const reply = runLifecycleWriteTransaction(db.db, 'reply_with_answer', () => {
+    const stored = db.insertMessage({
+      from: replyFrom,
+      senderDispatchId,
+      to: recipient.to,
+      subject: replySubject(original.subject),
+      body,
+      threadId: original.thread_id ?? original.id,
+      replyTo: original.id,
+      runId: recipient.runId,
+      // Refuses a second answer to a bot request, before the original is marked read.
+      payload: botAnswerPayload(db, original, answerTurn !== null)
+    })
+    db.markAsRead([original.id], { kind: 'reply' })
+    return stored
+  })
+  // Written only now, so a reply refused above (a second answer) never shows in the room.
+  if (answerTurn) {
+    runtimeBotGroups(runtime).saveAnswer(answerTurn, body)
+  }
+  return reply
+}

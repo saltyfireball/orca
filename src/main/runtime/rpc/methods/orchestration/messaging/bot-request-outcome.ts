@@ -30,6 +30,7 @@ import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
 import { botRequestsTurnAnswered } from '../../../../../bots/bot-turn-answered-requests'
 import { readChatRequestError } from '../../../../orchestration/workers/turn-stops/chat-request-error-read'
 import { redactFailure } from '../../../../orchestration/workers/turn-stops/worker-turn-stop-wording'
+import { forkCustomAcpAnswerFromFinal } from '../../../../../fork/custom-acp-agents/custom-acp-final-answer'
 import { failureNamingHostCap } from './turn-host-cap-refusal'
 
 const ACTIVE_DISPATCH = new Set(['pending', 'dispatched'])
@@ -189,6 +190,9 @@ async function settleBotRequests(
     (messageId) => db.getBotRequest(messageId) !== undefined,
     { reportFallback: !refusedSend }
   )
+  if (why === 'ended') {
+    await forkCustomAcpAnswerFromFinal(runtime, sessionId, turnId, requestIds)
+  }
   // Questions are decided by the question reconciler (mailbox/questions), from who took them.
   const open = requestIds.filter(
     (id) => db.getBotRequest(id)?.purpose === 'handoff' && db.getBotRequestOutcome(id) === null

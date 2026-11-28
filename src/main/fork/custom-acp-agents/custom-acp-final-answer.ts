@@ -1,0 +1,101 @@
+// BAD-904, FORK.md "Custom ACP agents": a bot on a custom agent often answers a question or handoff
+// in its final message and never runs `orca orchestration reply`. When its turn ends, that message
+// is sent as the reply, as the CLI reply would, so the asker is not told the bot gave no answer.
+import { isQuietBotResult } from '../../../shared/bot-quiet-result'
+import { CUSTOM_ACP_AGENT } from '../../../shared/fork/custom-acp-agents/custom-acp-agent-types'
+import { structuredAgentSessionTurnReply } from '../../../shared/agent-session/requests/structured-agent-session-turn-reply'
+import { awaitsAnswer } from '../../bots/bot-request-policy'
+import { requireStructuredHost } from '../../bots/bot-chat-session'
+import { endedChatTurnRow } from '../../external-conversations/external-conversation-turn-opener'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { groupAnswerTurn } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
+import { storeMailReply } from '../../runtime/rpc/methods/orchestration/messaging/reply-method'
+import { resolveReplyRecipient } from '../../runtime/rpc/methods/orchestration/messaging/recipient-routing'
+import { resolveTerminalAgentRecipient } from '../../runtime/rpc/methods/orchestration/messaging/session-recipient'
+
+/** Requests the turn took that still wait on an answer, to a plain local mailbox: a paired
+ *  computer's or a remote Run's request keeps its own reply route. */
+function openRequests(runtime: OrcaRuntimeService, requestIds: readonly string[]): string[] {
+  const db = runtime.getOrchestrationDb()
+  return requestIds.filter((id) => {
+    const request = db.getBotRequest(id)
+    const outcome = db.getBotRequestOutcome(id)
+    const original = db.getMessageById(id)
+    return (
+      request &&
+      original &&
+      awaitsAnswer(request.purpose) &&
+      (outcome === null || outcome === 'unanswered') &&
+      !db.getPeerMailMessage(id) &&
+      db.getRun(original.run_id)?.home_database !== 'remote'
+    )
+  })
+}
+
+/** The bot's answer in a turn: its last prose after its last tool call; empty when quiet. */
+async function finalMessageOf(
+  runtime: OrcaRuntimeService,
+  sessionId: string,
+  turnId: string
+): Promise<string> {
+  const host = await requireStructuredHost(runtime)
+  const reads = await host.journalReads(sessionId)
+  const { snapshot } = await reads.operationWindow({
+    turnIds: [turnId],
+    itemIds: [turnId],
+    anchorsOnly: true,
+    withoutToolOutput: true
+  })
+  const turnItemId = endedChatTurnRow(snapshot.items, turnId)?.itemId
+  const { botProse } = turnItemId
+    ? structuredAgentSessionTurnReply(snapshot.items, turnItemId)
+    : { botProse: '' }
+  return isQuietBotResult(botProse) ? '' : botProse.trim()
+}
+
+/** Sends a custom agent's final message as the reply to each request its ended turn took that is
+ *  still unanswered. Never throws: a request left alone is told as before. */
+export async function forkCustomAcpAnswerFromFinal(
+  runtime: OrcaRuntimeService,
+  sessionId: string,
+  turnId: string,
+  requestIds: readonly string[]
+): Promise<void> {
+  try {
+    const open = openRequests(runtime, requestIds)
+    const host = open.length > 0 ? await requireStructuredHost(runtime) : null
+    if (!host || host.deps.store.getRecord(sessionId)?.provider !== CUSTOM_ACP_AGENT) {
+      return
+    }
+    const body = await finalMessageOf(runtime, sessionId, turnId)
+    if (!body) {
+      return
+    }
+    const db = runtime.getOrchestrationDb()
+    for (const id of openRequests(runtime, open)) {
+      const original = db.getMessageById(id)
+      if (!original) {
+        continue
+      }
+      const recipient = resolveReplyRecipient({
+        runtime,
+        db,
+        originalFrom: original.from_handle,
+        originalRunId: original.run_id,
+        terminalRecipient: await resolveTerminalAgentRecipient(original.from_handle)
+      })
+      const answerTurn = await groupAnswerTurn(runtime, original, sessionId, body)
+      const reply = storeMailReply(
+        runtime,
+        original,
+        recipient,
+        original.to_handle,
+        body,
+        answerTurn
+      )
+      runtime.notifyMessageArrived(reply.to_handle, reply.type)
+    }
+  } catch (error) {
+    console.warn('[custom-acp] could not send the final message as the reply', error)
+  }
+}

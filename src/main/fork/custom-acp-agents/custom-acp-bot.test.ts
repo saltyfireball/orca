@@ -20,6 +20,8 @@ import {
 import { resetForkPauseAllCacheForTests, writeForkPauseAll } from '../pause-all/pause-all-state'
 import { resetForkCustomAcpEnvStoreForTests } from './custom-acp-agent-env-store'
 import { resetForkCustomAcpAgentsHostForTests } from './custom-acp-agents-host'
+import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import type { BotRequestRecord } from '../../bots/bot-request-view'
 import {
   buildProviderSupervisor,
   customAcpRuntime,
@@ -141,4 +143,71 @@ describe('a bot on a custom ACP agent', () => {
     )
     expect(JSON.stringify(requests('session/prompt')[1]?.params)).toContain('tide table')
   }, 60_000)
+
+  // Starts the real agent program under Orca's supervisor and the real chat host: seconds, not ms.
+  it.each(['question', 'handoff'] as const)(
+    'sends its final message as the answer to a %s another bot asked',
+    async (purpose) => {
+      const { runtime, sessionId } = await botOnPebble({ ownsPrompt: true })
+      await waitForRow(sessionId, 'Pebble heard you.')
+      const db = runtime.getOrchestrationDb()
+      const toBotId = runtime.bots.list()[0]?.id ?? ''
+      const runId = db.createRun({
+        objective: 'asker',
+        coordinatorHandle: null,
+        coordinatorPaneKey: null,
+        coordinatorOrcaSessionId: testOrcaSessionId('00000000-0000-4000-8000-00000000a5c0')
+      }).id
+      const record: BotRequestRecord = {
+        fromBotId: 'asker',
+        fromBotName: 'Asker',
+        toBotId,
+        toBotName: 'Lantern',
+        purpose,
+        depth: 1,
+        askers: [],
+        request: null,
+        conversation: null
+      }
+      const mailbox = `orca_session_id:${sessionId}`
+      const admitted = db.admitBotRequest({
+        rootKey: 'tide',
+        fromBotId: 'asker',
+        toBotId,
+        purpose,
+        depth: 1,
+        record: JSON.stringify(record),
+        message: {
+          from: `run:${runId}`,
+          to: mailbox,
+          subject: 'When is the tide in?',
+          body: 'When is the tide in?',
+          type: purpose,
+          runId
+        }
+      })
+      if (admitted.kind !== 'sent') {
+        throw new Error(`not admitted: ${admitted.kind}`)
+      }
+      runtime.deliverPendingMessagesForHandle(mailbox)
+      await until(
+        () => (requests('session/prompt').length === 2 ? true : null),
+        'the request reaching the agent'
+      )
+      const sent = (): { to_handle: string; body: string }[] =>
+        db.db
+          .prepare('SELECT to_handle, body FROM messages WHERE from_handle = ?')
+          .all(mailbox)
+          .flatMap((row) =>
+            typeof row.to_handle === 'string' && typeof row.body === 'string'
+              ? [{ to_handle: row.to_handle, body: row.body }]
+              : []
+          )
+      const answer = await until(() => sent()[0] ?? null, 'the final message sent as the answer')
+      expect(answer).toEqual({ to_handle: `run:${runId}`, body: 'Pebble heard you.' })
+      expect(db.getBotRequestOutcome(admitted.message.id)).toBe('answered')
+      expect(sent()).toHaveLength(1)
+    },
+    60_000
+  )
 })

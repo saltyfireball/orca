@@ -811,6 +811,13 @@ ones `SLRM-123 `).
       agent's initialize advertises `agentCapabilities._meta.orca.systemPrompt: true`. Without
       that, the chat refuses to start, and its failure Details say what to change.
     - Both are sent on `session/new` and again on every reopen. A plain chat sends no `_meta`.
+  - **Answering requests (BAD-904).** A custom agent often answers in its final message and never
+    runs `orca orchestration reply`. When a bot's custom agent turn ends, its final message (the
+    prose after its last tool call, unless it is only the quiet marker) is sent as the reply to
+    each question or handoff the turn took that has no answer yet
+    (`custom-acp-final-answer.ts`), through the same store as the CLI reply (`storeMailReply`). The
+    asker gets the answer, not the "ended its turn without answering" mail. Status mail, a request
+    from a paired computer and a turn that failed are left to their own routes.
   - **Pause all.** Its gates are agent-agnostic, so a custom agent bot's mail and background turns
     are held like any other, and resume-all delivers them.
   - **Code and tests.**
@@ -825,7 +832,8 @@ ones `SLRM-123 `).
         the value stays out of argv and settings; a restart resumes with `session/load`; Stop
         sends `session/cancel`; the agent's error shows; an unsaved or removed agent refuses.
       - `custom-acp-bot.test.ts`: owned rules without SOUL.md; the system prompt with the
-        capability; the refusal without it; mail held by Pause all and delivered at resume-all.
+        capability; the refusal without it; mail held by Pause all and delivered at resume-all; a
+        question and a handoff answered by the turn's final message.
     - CLI and rules: `custom-acp-agent-handlers.test.ts` and `custom-acp-agent-types.test.ts`.
 - **Lost work (SLRM-2096).** A Lost work button in the workspace cleanup dialog opens a scan of
   every local git project for work an agent worktree could lose. Nothing runs until you press
@@ -4428,6 +4436,7 @@ Apply these in this order. Each one is a single commit.
 236. `BAD-873 Custom ACP agents: orca agent custom add|list|remove saves a program that speaks ACP over stdio (env values in a private 0600 store, never settings or argv); a native chat starts on it from orca agent launch --agent <name> or the + menu, and a bot runs on it with orca bot set --agent <name>; SOUL.md and MEMORY.md reach it only as _meta.orca.systemPrompt when it advertises that capability, and an --owns-prompt agent gets the bot rules only, as _meta.orca.context`
 237. `BAD-896 One setting, forkStablyCloudEnabled, turns off every upstream-hosted cloud service (sign-in, phone relay, phone push, connector, share links, what's-new feeds, plugin install counts and safety list) so no request goes to an upstream host; unset follows the build default (ORCA_FORK_STABLY_CLOUD_DEFAULT=on, off when the build sets nothing); direct phone pairing is unaffected`
 238. `BAD-897 Third-party notices: pnpm run notices:generate writes THIRD_PARTY_NOTICES.txt (desktop) and mobile/THIRD_PARTY_NOTICES.txt (iOS) from each lockfile and the installed packages' license files, with the Orca and T3 Code MIT notices by hand; the builder overlay ships it in the mac, win and linux resources and an iOS config plugin in the app bundle; Settings > Blackfish > About and the phone's Settings > About open it`
+239. `BAD-904 A bot on a custom ACP agent: its turn's final message is sent as the reply to the question or handoff the turn took, when it ran no reply itself, so the asker is not told it ended without answering`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -6082,6 +6091,9 @@ Upstream files only get short hooks, which keeps merges small:
       `forkCustomAcpBotOption` to a start's options.
     - `bot-structured-session-wiring.ts` (`resolveSessionInstructions`) returns
       `forkCustomAcpBotInstructions` first.
+  - **Answering requests (BAD-904).** `bot-request-outcome.ts` (`settleBotRequests`) calls
+    `forkCustomAcpAnswerFromFinal` when a turn ends. `reply-method.ts` moves the store of a reply
+    to plain mail into the exported `storeMailReply`, which the handler and the fork call.
   - **CLI.**
     - `src/cli/specs/index.ts` spreads `FORK_CUSTOM_ACP_AGENT_COMMAND_SPECS`.
     - `src/cli/agents/agent-launch.ts` calls `launchForkCustomAcpAgent` first.
