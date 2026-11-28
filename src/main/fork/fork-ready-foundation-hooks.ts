@@ -14,6 +14,7 @@ import {
   type ForkCommandGuardsHostStore
 } from './command-guards/command-guards-install'
 import { installForkStablyCloudSource } from './stably-cloud/stably-cloud-source'
+import { installForkDevUpdateSource } from './dev-update/dev-update-feed'
 import { installForkQuickTask } from './quick-task/quick-task-app'
 import { installForkThirdPartyNoticesBridge } from './third-party-notices/third-party-notices-bridge'
 
@@ -28,6 +29,8 @@ export async function installForkReady(
 ): Promise<void> {
   // BAD-896: before the relay, connector and push services start.
   installForkStablyCloudSource(() => store.getSettings())
+  // BAD-905: before the first update check reads the channel.
+  installForkDevUpdateSource(() => store.getSettings())
   // BAD-764: before any chat is restored, adopted or started.
   installForkCommandGuards(store)
   watchForkUsageRetention(store)

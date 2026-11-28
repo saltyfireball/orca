@@ -63,6 +63,7 @@ import { ForkApprovalTriageSetting } from '../approval-triage/ForkApprovalTriage
 import { ForkPromptStashSetting } from '../prompt-stash/ForkPromptStashSetting'
 import { ForkSavedPromptsSetting } from '../saved-prompts/ForkSavedPromptsSetting'
 import { ForkWorkspaceTagsSetting } from '../workspace-tags/ForkWorkspaceTagsSetting'
+import { ForkUpdateChannelSetting } from '../dev-update/ForkUpdateChannelSetting'
 import { ForkThirdPartyNoticesSetting } from '../third-party-notices/ForkThirdPartyNoticesSetting'
 import { ForkProjectSettingsList } from './ForkProjectSettingsList'
 import { ForkSettingsSectionLinks } from './ForkSettingsSectionLinks'
@@ -150,7 +151,10 @@ const SECTION_CARDS: Record<
     ['stably-cloud', ForkStablyCloudSetting]
   ],
   sync: [['sync-notice', ForkSyncNoticeSetting]],
-  about: [['third-party-notices', ForkThirdPartyNoticesSetting]]
+  about: [
+    ['update-channel', ForkUpdateChannelSetting],
+    ['third-party-notices', ForkThirdPartyNoticesSetting]
+  ]
 }
 
 /** One feature's settings. The markers are what a Settings search jump lands on and tints. */

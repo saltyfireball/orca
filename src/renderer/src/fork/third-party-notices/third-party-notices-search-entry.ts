@@ -2,6 +2,7 @@
 // The title matches ForkThirdPartyNoticesSetting.
 import type { SettingsSearchEntry } from '@/components/settings/search/settings-search'
 import { translate } from '@/i18n/i18n'
+import { updateChannelSearchEntry } from '../dev-update/update-channel-search-entry'
 import type { Translate } from '@/i18n/use-translate'
 
 export function thirdPartyNoticesSearchEntry(t: Translate = translate): SettingsSearchEntry {
@@ -21,7 +22,10 @@ export function getForkAboutSectionParts(
 ): [title: string, description: string, entries: SettingsSearchEntry[]] {
   return [
     t('fork.settingsPane.about.title', 'About'),
-    t('fork.settingsPane.about.description', 'The licenses of the software this app includes.'),
-    [thirdPartyNoticesSearchEntry(t)]
+    t(
+      'fork.settingsPane.about.description',
+      'The update channel and the licenses of the software this app includes.'
+    ),
+    [updateChannelSearchEntry(t), thirdPartyNoticesSearchEntry(t)]
   ]
 }

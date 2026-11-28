@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork's dev update channel hook (FORK.md, BAD-905) adds the call that pins a dev build. */
 import { app } from 'electron'
 import {
   fetchLatestStableReleaseTag,
@@ -10,9 +11,9 @@ import { isMissingUpdateManifestFailure } from './updater-fallback'
 import { releaseSelectionPolicy } from './updater-release-policy'
 import { ReleaseFeedPreflightError, type CheckFailureSource } from '../lifecycle/updater-state'
 import type { UpdateCheckVariant } from '../lifecycle/updater-types'
-import { UpdaterInstallExecution } from '../lifecycle/updater-install-execution'
+import { ForkDevUpdatePin } from '../../fork/dev-update/dev-update-pin'
 
-export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
+export abstract class UpdaterReleaseFeed extends ForkDevUpdatePin {
   protected clearPrereleaseFallbackContextIfSettled(): void {
     if (
       this.pendingPrereleaseFallback?.fallbackResultHandled &&
@@ -131,6 +132,10 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
     })
     this.configureTeamReleaseChannel(team, includePrerelease)
     this.ignoreUpdateDelayOnce = false
+    const dev = team ? null : await this.pinForkDevBuild(attemptId, currentVersion)
+    if (dev) {
+      return dev
+    }
     const now = Date.now()
     const releaseTagsResult = await fetchNewerReleaseTagsWithReadiness(
       currentVersion,

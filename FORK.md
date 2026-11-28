@@ -67,8 +67,23 @@ ones `SLRM-123 `).
     `orca-server-sha256sums.txt`: the same names a release has, so
     `ORCA_SERVER_BLACKFISH_RELEASES=https://github.com/saltyfireball/orca/releases/download/dev-<sha12> orca-server install HOST --update-app --no-pair`
     installs a dev build.
-  - **Tests.** `dev-build.test.mjs`: tag, version ordering across bases, argument parsing, asset order
+  - **Script tests.** `dev-build.test.mjs`: tag, version ordering across bases, argument parsing, asset order
     and names, which dev releases are pruned, and when a command goes behind `gate`.
+  - **Dev update channel.** `forkUpdateChannel` (`release` default, `dev`; Settings > Blackfish >
+    About > Update channel, `orca settings set forkUpdateChannel dev`). On `dev`, macOS only and
+    with no team update policy, `pinDefaultReleaseFeed` first asks `pickForkDevBuild`
+    (`src/main/fork/dev-update/dev-update-feed.ts`): it lists the fork's releases through the GitHub
+    API, keeps published pre-releases tagged `dev-<12 hex>`, reads `latest-mac.yml` of the newest
+    three until one exists (the newest may still be uploading), and offers that build only when its
+    version is newer than the running app and than the newest release. It then pins the feed to
+    `releases/download/dev-<sha12>` and electron-updater downloads and installs it as it does a
+    release. Otherwise the release check runs unchanged, so a newer release is still offered on
+    `dev`. The update delay does not hold a dev build. `release` never calls the dev list.
+  - **Dev update tests.** `dev-update-feed.test.ts` runs `UpdaterSetup.checkForUpdatesFromMenu`
+    (the real check path, with electron's `net.fetch` answering the API list and the manifests)
+    and reads the feed URL the updater was given: the newest ready dev build is pinned (the newest
+    still uploading is skipped), a newer release wins over a dev build, a dev build not newer than
+    the app is passed over, and `release`, set or unset, never reads the list.
 
 - **Third-party notices (BAD-897).** The desktop and iOS apps ship a notices file:
   `THIRD_PARTY_NOTICES.txt` at the repo root for the desktop and `mobile/THIRD_PARTY_NOTICES.txt`
@@ -4471,6 +4486,7 @@ Apply these in this order. Each one is a single commit.
 238. `BAD-897 Third-party notices: pnpm run notices:generate writes THIRD_PARTY_NOTICES.txt (desktop) and mobile/THIRD_PARTY_NOTICES.txt (iOS) from each lockfile and the installed packages' license files, with the Orca and T3 Code MIT notices by hand; the builder overlay ships it in the mac, win and linux resources and an iOS config plugin in the app bundle; Settings > Blackfish > About and the phone's Settings > About open it`
 239. `BAD-904 A bot on a custom ACP agent: its turn's final message is sent as the reply to the question or handoff the turn took, when it ran no reply itself, so the asker is not told it ended without answering`
 240. `BAD-905 Dev build lane: config/scripts/fork/dev-build.mjs builds one commit of main as the Mac app or the Linux server tarball and publishes it as a dev-<sha12> GitHub pre-release (never Latest), version <next release>-dev.<commit count>; the Dev update channel and the host triggers follow`
+241. `BAD-905 Dev update channel: forkUpdateChannel (release default, dev) in Settings > Blackfish > About; on dev a macOS update check also offers the newest published dev-<sha12> pre-release when it is newer than the app and the newest release`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -6083,6 +6099,13 @@ Upstream files only get short hooks, which keeps merges small:
   the `notices:generate` script; on mobile `app.json` lists `ios-third-party-notices.js` and
   `about-screen.tsx` renders `MobileThirdPartyNoticesRow` behind `thirdPartyNoticesShipped()`.
   No setting, so no catalog change.
+
+- Dev update channel (BAD-905), small edits in stock files: `updater-release-feed.ts`
+  (`pinDefaultReleaseFeed`) asks `pickForkDevBuild` first and pins its feed when it returns a build;
+  `fork-ready-foundation-hooks.ts` installs the settings source; `fork-global-settings.ts`
+  intersects `ForkUpdateChannelSettings`; `ForkSettingsPane.tsx` lists the card and
+  `third-party-notices-search-entry.ts` adds its search entry to the About section. The settings
+  catalog is regenerated. No RPC params change.
 
 - Upstream cloud switch (BAD-896), small edits in stock files, each a call to
   `src/main/fork/stably-cloud/stably-cloud-source.ts`: `profile-cloud-auth-config.ts` returns

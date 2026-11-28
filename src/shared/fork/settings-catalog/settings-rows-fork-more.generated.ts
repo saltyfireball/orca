@@ -202,6 +202,8 @@ export const FORK_SETTINGS_ROWS_FORK_MORE = {
     '{"t":{"k":"number"},"d":"Days a checkpoint is kept (1 to 365); unset is 7.","o":true}',
   forkTurnCheckpoints:
     '{"t":{"k":"boolean"},"d":"Checkpoint a workspace\'s files at the end of each agent turn; unset is on.","o":true}',
+  forkUpdateChannel:
+    '{"t":{"k":"enum","values":["dev","release"]},"d":"`release` (default) offers releases; `dev` also offers the newest dev build.","o":true}',
   forkUsageCardPattern:
     '{"t":{"k":"string"},"d":"Regex over branch or workspace name; group 1 (or the match) is the card.","o":true}',
   forkUsagePrices:
