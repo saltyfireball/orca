@@ -17,6 +17,7 @@ import {
 import { UpdaterRequiredRestart } from './updater-required-restart'
 import { prepareThisProcessShipItStaging } from '../mac-install/shipit-leftover-recovery'
 import type { UpdateInstallTrigger } from './updater-state'
+import { guardForkAutomaticInstall } from '../../fork/restart-guard/restart-guard-hooks'
 
 export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
   private macStagingTimer: ReturnType<typeof setTimeout> | null = null
@@ -155,7 +156,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
     const automatic = this.getAutomaticUpdates?.() === true
     this.sendStatus(automatic ? { ...status, installing: true } : status, { force: true })
     if (automatic) {
-      this.quitAndInstall('automatic')
+      guardForkAutomaticInstall(() => this.quitAndInstall('automatic'))
     }
   }
 

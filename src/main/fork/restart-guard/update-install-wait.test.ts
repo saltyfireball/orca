@@ -82,6 +82,30 @@ describe('update install wait', () => {
     })
   })
 
+  it('BAD-945: an automatic install waits for busy chats with no dialog, then runs once', async () => {
+    const { guard, send, setBusy, tick } = setup({ busy: [chat('a')], choice: 'cancel' })
+    const install = vi.fn()
+    expect(guard.whenIdle('update', install)).toBe('waiting')
+    expect(install).not.toHaveBeenCalled()
+    expect(send).toHaveBeenCalledWith(CHANNELS.changed, { total: 1, remaining: 1 })
+    tick()
+    expect(install).not.toHaveBeenCalled()
+    setBusy([])
+    tick()
+    await flush()
+    expect(install).toHaveBeenCalledTimes(1)
+    tick()
+    expect(install).toHaveBeenCalledTimes(1)
+  })
+
+  it('BAD-945: an automatic install with nothing busy runs at once', async () => {
+    const { guard } = setup({ busy: [] })
+    const install = vi.fn()
+    expect(guard.whenIdle('update', install)).toBe('proceed')
+    await flush()
+    expect(install).toHaveBeenCalledTimes(1)
+  })
+
   it('installs at once with no busy chat and tells the card nothing', async () => {
     const { updateWait, send } = setup({ busy: [] })
     const install = vi.fn()

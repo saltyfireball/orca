@@ -166,6 +166,7 @@ export function installForkRestartGuard(): void {
     menuItems,
     guardRestart,
     guardUpdateInstall: updateWait.guardInstall,
+    guardAutomaticInstall,
     onUpdaterStatus: refreshMenu
   })
   registerUpdateInstallWaitIpc()
@@ -204,6 +205,16 @@ export function installForkRestartGuard(): void {
     app.on('browser-window-focus', refreshMenu)
     app.on('did-become-active', refreshMenu)
   })
+}
+
+/** Runs the install now when no chat is busy, else when the last busy chat is idle (BAD-945). */
+function guardAutomaticInstall(install: () => void): void {
+  try {
+    getGuard().whenIdle('update', install)
+  } catch (error) {
+    logError(error)
+    install()
+  }
 }
 
 async function guardRestart(

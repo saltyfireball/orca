@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -35,6 +35,20 @@ say({ type: 'system', claude: process.pid, uuid: randomUUID() })
 say({ type: 'control_request', request_id: 'r1', request: { subtype: 'can_use_tool' } })
 say({ type: 'control_request', request_id: 'r2', request: { subtype: 'can_use_tool' } })
 require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => say({ echo: line, uuid: randomUUID() }))
+`
+
+// A provider whose turn runs a long command: on a line it starts a tool process (a stand-in for a
+// Bash tool or a build) that writes MARKER_FILE after a delay, and says so.
+const FAKE_CLAUDE_LONG_COMMAND = `
+const { randomUUID } = require('node:crypto')
+const { spawn } = require('node:child_process')
+const say = (frame) => process.stdout.write(JSON.stringify(frame) + '\\n')
+say({ type: 'system', claude: process.pid, uuid: randomUUID() })
+say({ type: 'control_request', request_id: 'r1', request: { subtype: 'can_use_tool' } })
+require('node:readline').createInterface({ input: process.stdin }).on('line', () => {
+  const tool = spawn(process.execPath, ['-e', 'setTimeout(() => require("node:fs").writeFileSync(process.env.MARKER_FILE, "done"), 2500)'], { stdio: 'ignore' })
+  say({ tool: tool.pid, uuid: randomUUID() })
+})
 `
 
 const dirs: string[] = []
@@ -136,7 +150,10 @@ describe('chat-survive stream mark', () => {
 })
 
 describe.runIf(process.platform === 'darwin')('chat-survive quit hook', () => {
-  function startClaude(enabled: () => boolean) {
+  function startClaude(
+    enabled: () => boolean,
+    provider: { script?: string; env?: Record<string, string> } = {}
+  ) {
     const recordDir = join(tempDir(), 'chat-survive')
     setChatSurviveConfigReader(() => ({ enabled: enabled(), recordDir, entryPath: ENTRY }))
     // The test runs the broker entry from source, so Node needs the tsx loader in front of it.
@@ -147,9 +164,9 @@ describe.runIf(process.platform === 'darwin')('chat-survive quit hook', () => {
     )
     const options: SdkSpawnOptions = {
       command: process.execPath,
-      args: ['-e', FAKE_CLAUDE],
+      args: ['-e', provider.script ?? FAKE_CLAUDE],
       cwd: tempDir(),
-      env: { ...process.env, ORCA_AGENT_SESSION_ID: 'sess' },
+      env: { ...process.env, ORCA_AGENT_SESSION_ID: 'sess', ...provider.env },
       signal: new AbortController().signal
     }
     const child = spawner.spawn(options)
@@ -229,6 +246,55 @@ describe.runIf(process.platform === 'darwin')('chat-survive quit hook', () => {
     enabled = false
     expect(chatSurviveWillSurvive('sess')).toBe(false)
     await expect(detachChatSurvive('sess', 1)).resolves.toBe(false)
+    await expect(proveClaudeChildExit({ managed })).resolves.toBe(true)
+    expect(alive(child.pid ?? -1)).toBe(false)
+  }, 30_000)
+
+  // Real processes: tsx compiles the broker on first start, which can take seconds.
+  it('BAD-945: a tool process started before a quit finishes after the app restarts', async () => {
+    const marker = join(tempDir(), 'marker')
+    const { recordDir, child, out } = startClaude(() => true, {
+      script: FAKE_CLAUDE_LONG_COMMAND,
+      env: { MARKER_FILE: marker }
+    })
+    await waitFor(() => out().includes('"r1"'), 15_000)
+    const claude = Number(/"claude":(\d+)/.exec(out())?.[1])
+    pids.add(claude)
+    // The turn: a long command starts under the provider.
+    child.stdin.write('{"type":"user","message":{"role":"user","content":"run it"}}\n')
+    await waitFor(() => out().includes('"tool"'))
+    const tool = Number(/"tool":(\d+)/.exec(out())?.[1])
+    pids.add(tool)
+    consume(child, out())
+    expect(chatSurviveWillSurvive('sess')).toBe(true)
+    // Quit: the app side hands off and goes (its stdio to the broker is gone with it).
+    await expect(forkChatSurviveQuit('sess', { phase: 'ready', fence: 3 })).resolves.toBe(true)
+    expect(existsSync(marker)).toBe(false)
+    // The restarted app side reattaches and keeps the provider until the command is done.
+    const record = readRecord(recordDir)
+    const next = await connectChatSurviveBroker({
+      socketPath: record.socketPath,
+      token: record.token,
+      fence: 4,
+      from: { out: 0, err: 0 }
+    })
+    await waitFor(() => existsSync(marker), 15_000)
+    expect(readFileSync(marker, 'utf8')).toBe('done')
+    expect(alive(claude)).toBe(true)
+    next.stop()
+    await waitFor(() => !alive(claude))
+  }, 45_000)
+
+  // Real processes: tsx compiles the broker on first start, which can take seconds.
+  it('BAD-945: a chat carrying a per-run grant token is busy for the restart guard and stops as today', async () => {
+    const { child, managed, out } = startClaude(() => true, {
+      env: { ORCA_BOT_TOOLS_TOKEN: 'run-grant' }
+    })
+    await waitFor(() => out().includes('"r2"'), 15_000)
+    pids.add(Number(/"claude":(\d+)/.exec(out())?.[1]))
+    // No next start can adopt it (its grant ends with this run), so it does not count as surviving.
+    expect(chatSurviveWillSurvive('sess')).toBe(false)
+    await expect(detachChatSurvive('sess', 3)).resolves.toBe(false)
     await expect(proveClaudeChildExit({ managed })).resolves.toBe(true)
     expect(alive(child.pid ?? -1)).toBe(false)
   }, 30_000)

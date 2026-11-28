@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { PipedProcessSpec } from '@orca/process-host/process-spec'
 import { POSIX_PROVIDER_SUPERVISOR_SCRIPT } from '../../provider-process/provider-process-supervisor'
 import {
+  chatSurviveLaunchAdoptable,
   chatSurviveLaunchDiff,
   chatSurviveLaunchPrint,
   readChatSurviveLaunchPrint,
@@ -230,5 +231,17 @@ describe('chat-survive launch fingerprint', () => {
 
   it('has nothing to say about a spawn that is not a provider supervisor', () => {
     expect(chatSurviveLaunchPrint({ program: 'claude', args: [], stdio: 'pipe' }, ENV)).toBeNull()
+  })
+})
+
+describe('chatSurviveLaunchAdoptable (BAD-945)', () => {
+  it('is false for a launch with a per-run grant token, or with no fingerprint', () => {
+    expect(chatSurviveLaunchAdoptable(print(supervised(['--model', 'x'])))).toBe(true)
+    expect(chatSurviveLaunchAdoptable(undefined)).toBe(false)
+    for (const key of ['ORCA_BOT_TOOLS_TOKEN', 'ORCA_MCP_TOKEN']) {
+      expect(
+        chatSurviveLaunchAdoptable(print(supervised(['--model', 'x']), { ...ENV, [key]: 't' }))
+      ).toBe(false)
+    }
   })
 })

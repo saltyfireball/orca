@@ -11,6 +11,8 @@ export type ForkRestartGuardHooks = {
     deferred: () => Promise<void>
   ) => Promise<void | ForkRestartHeld>
   guardUpdateInstall: (install: () => void) => Promise<void>
+  /** BAD-945: an install the updater starts by itself runs once no chat is busy. */
+  guardAutomaticInstall: (install: () => void) => void
   onUpdaterStatus: () => void
 }
 
@@ -41,6 +43,18 @@ export function guardForkRestart(
 export async function guardForkUpdateInstall(install: () => void): Promise<void> {
   if (hooks) {
     return hooks.guardUpdateInstall(install)
+  }
+  install()
+}
+
+/**
+ * Wraps the install an automatic update starts itself (BAD-945): it waits, without a dialog, until
+ * no chat is mid-turn, so a download that finishes mid-turn never cuts one.
+ */
+export function guardForkAutomaticInstall(install: () => void): void {
+  if (hooks) {
+    hooks.guardAutomaticInstall(install)
+    return
   }
   install()
 }

@@ -222,3 +222,20 @@ export function chatSurviveLaunchDiff(
     })
     .sort()
 }
+
+/**
+ * Env keys that carry a credential Orca's tool relay issued for one run of the app (a bot's key,
+ * or a chat's key to its host's MCP servers). The grant lives in the app's memory and ends with
+ * it, so the next run issues another and no next start can launch the same provider (BAD-945).
+ */
+const RUN_GRANT_PARTS: readonly string[] = ['env:ORCA_BOT_TOOLS_TOKEN', 'env:ORCA_MCP_TOKEN']
+
+/**
+ * Whether a next app instance could adopt a provider launched like this. False when the launch
+ * carries a per-run grant or has no fingerprint: adoption is refused for it, and a refusal stops
+ * the provider and everything it is running, so such a chat must not be treated as one that
+ * survives a quit.
+ */
+export function chatSurviveLaunchAdoptable(print: ChatSurviveLaunchPrint | undefined): boolean {
+  return print !== undefined && !RUN_GRANT_PARTS.some((name) => Object.hasOwn(print.parts, name))
+}

@@ -9,6 +9,7 @@ import type { ManagedProviderProcess } from '../../provider-process/managed-prov
 import type { ProviderProcessCloseResult } from '../../provider-process/provider-process-close'
 import type { ProviderProcessTeardownVerdict } from '../../provider-process/provider-process-teardown'
 import { connectChatSurviveBroker, type ChatSurviveConnection } from './chat-survive-client'
+import { chatSurviveLaunchAdoptable } from './chat-survive-launch-hash'
 import {
   chatSurviveEntryForChild,
   chatSurviveEntryForSession,
@@ -23,7 +24,13 @@ const TAKEOVER_TIMEOUT_MS = 1_000
 
 /** The provider of a Claude chat that would outlive this app instance if it quit now. */
 export function chatSurviveWillSurvive(sessionId: string): boolean {
-  return chatSurviveEnabled() && chatSurviveEntryForSession(sessionId)?.state === 'live'
+  const entry = chatSurviveEntryForSession(sessionId)
+  // BAD-945: a provider no next start can adopt is stopped at quit, so its turn is not safe.
+  return (
+    chatSurviveEnabled() &&
+    entry?.state === 'live' &&
+    chatSurviveLaunchAdoptable(entry.record.launch)
+  )
 }
 
 function takeOver(entry: ChatSurviveEntry, fence: number, from: { out: number; err: number }) {
@@ -72,6 +79,10 @@ export async function detachChatSurvive(sessionId: string, fence: number): Promi
   const entry = chatSurviveEntryForSession(sessionId)
   // Only macOS adopts at start (chat-survive-adopt.ts); elsewhere a hand-off would only orphan it.
   if (process.platform !== 'darwin' || !chatSurviveEnabled() || !entry || entry.state !== 'live') {
+    return false
+  }
+  // BAD-945: a hand-off the next start must refuse only delays the stop; stop it now, as today.
+  if (!chatSurviveLaunchAdoptable(entry.record.launch)) {
     return false
   }
   entry.state = 'detaching'

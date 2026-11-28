@@ -685,6 +685,15 @@ ones `SLRM-123 `).
   also bumps the Claude Agent SDK does not carry chats over, and neither does the first start
   after updating from a release with the earlier single-hash record. The design and the remaining phases (Codex next) are in
   `docs/fork/chat-survive.md`.
+  (BAD-945) A chat whose launch carries a per-run grant from the tool relay (`ORCA_BOT_TOOLS_TOKEN`, a
+  bot's key, or `ORCA_MCP_TOKEN`) can never be adopted: the grant ends with the app run, so the
+  fingerprint differs at the next start, adoption is refused and the refusal stops the broker, the
+  provider and every tool process under it (a long command, a build). Such a chat is therefore not
+  counted as surviving (`chatSurviveLaunchAdoptable`, `chat-survive-launch-hash.ts`): the restart
+  guard counts it busy and waits, and quit stops it as before. Bot chats still do not survive a
+  restart; they now wait for their turn instead of losing it. A refusal for other env differences
+  (an account's token or config dir changing between runs) is not predictable at quit and is
+  carded separately.
   Hook placement since v1.4.281 (BAD-914): in `claude-agent-sdk-process-spawn.ts` the broker spawner
   and `forkChatSurviveManaged` wrap the `direct()` local spawn only; a chat upstream's relay keeps
   alive goes through the relay instead. `claude-stream-json-connection.ts` keeps
@@ -4645,6 +4654,7 @@ Apply these in this order. Each one is a single commit.
 247. `BAD-939 Token accounts on paired servers: orca account add (token forms), list, and select / rm with --agent claude act on the server --environment or --pairing-code names, the token command runs there, and adding with --select no longer deadlocks the account service's queue (the add never ended and every later add or remove hung behind it)`
 248. `BAD-940 Token accounts: a chat on a token or key account is no longer reported signed out (the sign-in check carries the account's token), usage says API key, billed per use, or tries the token and falls back to the host's reading or Usage not shown for token sign-ins, and account add --select no longer hangs the account queue`
 249. `BAD-944 Owner steps: Run and Open in terminal bring the step's workspace forward before opening the terminal (it opened in a workspace out of sight, so the click seemed to do nothing), and a click that opens nothing shows a plain error; Open in terminal now says it opened`
+250. `BAD-945 Quit and update no longer cut a bot chat's running turn unwarned, and an automatic update waits for busy chats: a Claude chat whose launch carries a per-run tool-relay grant (the bot key, or the MCP key) cannot be adopted by the next start, so chat survive no longer counts it as surviving, the restart guard waits for its turn (Wait / Quit anyway; the update installs when idle), and quit stops it as before instead of handing it to a broker that is stopped at the next start with its tool processes`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -4828,6 +4838,9 @@ Upstream files only get short hooks, which keeps merges small:
   `installMainProcessQuitHandlers()` in `src/main/index.ts`; `guardForkRestart` wraps the
   `app:relaunch` and `app:restart` handlers in `src/main/ipc/app.ts`; `guardForkUpdateInstall`
   wraps `updater:quitAndInstall` in `src/main/updater/lifecycle/main-window-updater.ts`;
+  `guardForkAutomaticInstall` wraps the `quitAndInstall('automatic')` call in
+  `src/main/updater/lifecycle/updater-download-install.ts` (BAD-945), so an automatic update
+  installs once no chat is mid-turn;
   `...forkRestartGuardMenuItems()` follows `checkForUpdatesItem` in
   `src/main/menu/register-app-menu.ts`; and one `notifyForkRestartGuardUpdaterStatus()` call
   after the status send in `src/main/updater/lifecycle/updater-status.ts` refreshes the menu row
@@ -6388,7 +6401,8 @@ any chat is busy, and asks first. The code is `src/main/fork/restart-guard/`.
   working on a turn, waiting on a question, or has a live subagent or background command (a
   background task with no state does not count). Idle chats never hold anything, and neither
   does a Claude chat whose provider will be handed to its chat-survive broker at quit
-  (`forkChatSurvive`, SLRM-1394). The dialog lists up to eight busy chats with their workspace
+  (`forkChatSurvive`, SLRM-1394) and could be adopted by the next start; a chat whose launch carries
+  a per-run tool-relay grant (a bot's chat) cannot, so it counts as busy (BAD-945). The dialog lists up to eight busy chats with their workspace
   and what each is running. A chat waiting on an answer is listed as "waiting for you" but does
   not hold a "when idle" wait.
 - **Dialog:** the main window is revealed (as Quit Completely does) and, on macOS, the app takes
@@ -6409,6 +6423,9 @@ any chat is busy, and asks first. The code is `src/main/fork/restart-guard/`.
   Now, installs and the card shows "Installing..." as before. Main pushes the wait over
   `fork:updateInstallWait:*` (`src/main/fork/restart-guard/update-install-wait.ts`, from the
   guard's `onProgress` and `onWaitEnded`); a restart or quit wait never shows on the card.
+- **Automatic updates (BAD-945):** an update that installs by itself (Settings > About, automatic
+  updates) waits, with no dialog, until no chat is busy (the dock bar and the update card show the
+  wait as for Restart When Idle; Restart Now and Stop Waiting work the same), then installs.
 - **Update Ready - Restart When Idle** appears in the app menu once an update is downloaded. It
   skips the first dialog and installs as soon as no chat is busy (at once if none is). It is
   hidden while the install runs, and refreshes on every updater status and whenever the app or
