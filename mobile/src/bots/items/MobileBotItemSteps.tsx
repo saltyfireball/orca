@@ -17,9 +17,9 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { markBotItemStep } from './bot-item-operations'
 import { MobileSourceCopyButton } from '../../components/code-presentation/MobileSourceCopyButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { colors, radii, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { radii, spacing } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 export type MobileBotItemStepMark = (
   step: BotItemStep,
@@ -41,6 +41,8 @@ function Step({
   /** The page finds the current step through this, to scroll it into view. */
   currentRef?: React.Ref<HostInstance>
 }): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const [opened, setOpened] = useState(false)
   const [failing, setFailing] = useState(false)
@@ -194,7 +196,7 @@ export function MobileBotItemSteps({
   onMark: MobileBotItemStepMark
   currentRef?: React.Ref<HostInstance>
 }): React.JSX.Element {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const current = botItemCurrentStepIndex(view)
   return (
@@ -222,7 +224,7 @@ export function MobileBotItemSteps({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   wrap: { gap: spacing.xs },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   headerTitle: { fontSize: 13, color: colors.textMuted },

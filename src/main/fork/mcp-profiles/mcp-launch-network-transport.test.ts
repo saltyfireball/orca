@@ -35,6 +35,13 @@ vi.mock('../../runtime/rpc/methods/rpc-method-registry', async () => ({
   ALL_RPC_METHODS: (await import('./mcp-launch-network-transport.test-fixture')).TEST_METHODS
 }))
 
+// Since v1.4.281 the ipc dispatcher loads the eager list plus lazy groups, so the stand-ins go there too.
+vi.mock('../../runtime/rpc/methods/eager-rpc-method-registry', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  EAGER_RPC_METHODS: (await import('./mcp-launch-network-transport.test-fixture')).TEST_METHODS,
+  DEFAULT_LAZY_RPC_METHOD_GROUPS: []
+}))
+
 const { parsePairingCode } = await import('../../../shared/remote-runtime/pairing/pairing')
 const { addEnvironmentFromPairingCode } =
   await import('../../../shared/remote-runtime/host-store/runtime-environment-store-operations')

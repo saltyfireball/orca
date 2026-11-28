@@ -633,6 +633,10 @@ ones `SLRM-123 `).
   also bumps the Claude Agent SDK does not carry chats over, and neither does the first start
   after updating from a release with the earlier single-hash record. The design and the remaining phases (Codex next) are in
   `docs/fork/chat-survive.md`.
+  Hook placement since v1.4.281 (BAD-914): in `claude-agent-sdk-process-spawn.ts` the broker spawner
+  and `forkChatSurviveManaged` wrap the `direct()` local spawn only; a chat upstream's relay keeps
+  alive goes through the relay instead. `claude-stream-json-connection.ts` keeps
+  `forkConsumeClaudeMessage` and puts upstream's `spawner.handled(...)` after it.
 - **Claude account chip (SLRM-1503).** Native chat tabs, terminal tabs running Claude, agent rows
   and sidebar worktree rows show a small dot and short label (`B`, or `B @ alpha` on another host)
   naming the Claude account the session runs on; a worktree whose sessions use several shows
@@ -2157,9 +2161,9 @@ ones `SLRM-123 `).
 - **Pairing on a pinned bind (SLRM-2264).** `orca serve --bind <ip>` with a real network
   address (a Tailscale or LAN IP) is already reachable there, so laptop and phone pairing use it
   as is. Stock Orca tried to widen it to all interfaces, refused, and failed every pairing with
-  `network_exposure_failed`. `runtime-rpc-network-exposure.ts` returns early when
-  `isPinnedToNetworkAddress` (`src/shared/fork/pinned-bind-host.ts`) says so; loopback and
-  wildcard pins behave as before. Linux servers without the desktop app run the
+  `network_exposure_failed`. `runtime-rpc-network-exposure.ts` returns early for any pinned
+  bind (upstream's own rule since v1.4.281, BAD-914, so the fork's `isPinnedToNetworkAddress` call
+  there is gone; `src/shared/fork/pinned-bind-host.ts` stays for its other callers). Linux servers without the desktop app run the
   server-only tarball, so the fork release carries its own `orca-server-linux-x64.tar.gz`,
   `orca-server-linux-arm64.tar.gz` and `orca-server-sha256sums.txt` (fork-sync's
   orca-server-linux jobs, see How sync works); stock tarballs lack this fix.
@@ -2209,7 +2213,7 @@ ones `SLRM-123 `).
   - **Hooks in upstream files:** `rpc-method-registry.ts` spreads
     `FORK_WORKTREE_MOVE_METHODS`; `src/cli/specs/index.ts` spreads
     `FORK_WORKTREE_MOVE_COMMAND_SPECS`; `fork-handler-groups.ts` lists the `worktree move`
-    group; `fork-global-settings.ts` declares the setting; `WorktreeContextMenuView.tsx`
+    group; `fork-global-settings.ts` declares the setting; `WorktreeContextMenuPopup.tsx`
     renders `ForkMoveWorktreeMenuItem`; `ForkRootHosts.tsx` mounts the dialog host and
     `ForkSettingsPane.tsx` and `fork-settings-pane-catalog.ts` place the card. The RPC params
     catalog and the settings catalog are regenerated.
@@ -4730,8 +4734,8 @@ Upstream files only get short hooks, which keeps merges small:
   Keep `openFd` when a merge brings the stock lines back; the test file checks that no command
   contains `command exec`, and its flock timeout tests clean up with `onTestFinished`.
 - Phone page size fence (BAD-770). `verify-mobile-web-app-bundle.mjs` holds
-  `MOBILE_WEB_APP_BUNDLE_MAX_EAGER_BYTES` at 11 MiB + 128 KiB where upstream has 11 MiB (v1.4.278; 10.9375 MiB
-  at v1.4.273): the fork's phone screens add about 50 KB over the tag (11,584,581 bytes measured at
+  `MOBILE_WEB_APP_BUNDLE_MAX_EAGER_BYTES` at 12 MiB + 240 KiB where upstream has 12 MiB + 112 KiB
+  (v1.4.281, BAD-914; 11 MiB + 128 KiB over 11 MiB at v1.4.278; 10.9375 MiB at v1.4.273): the fork's phone screens add about 50 KB over the tag (11,584,581 bytes measured at
   v1.4.278), and every code chunk counts as eager. Take the larger number when a merge brings
   upstream's budget back.
 - One call in `configureDevUserDataPath` (`src/main/startup/configure-process.ts`) for the
@@ -5356,7 +5360,7 @@ Upstream files only get short hooks, which keeps merges small:
     `useForkWithoutSnoozedPanes` and wraps each root row in `ForkSnoozeAgentRowMenu`.
   - `sidebar/index.tsx` renders `ForkSidebarSections` (`ForkSnoozedSection`, then `ForkArchivedSection`)
     under the list;
-    `WorktreeContextMenuView.tsx` renders `ForkSnoozeWorktreeMenuItem` after the move item.
+    `WorktreeContextMenuPopup.tsx` renders `ForkSnoozeWorktreeMenuItem` after the move item.
   - `ForkRootHosts.tsx` mounts `ForkSnoozeCustomDialogHost` and `ForkSnoozeWatcher`; the card is
     in the fork's Settings pane and `forkSnoozeSettleCommand` is a runs-command key in
     `settings-access.ts`.
@@ -5505,7 +5509,7 @@ Upstream files only get short hooks, which keeps merges small:
   - `NativeChatWorkerApprovals.tsx` renders `ForkApprovalBulkAllow` over the stack and gives
     each card its worker's folder.
   - `card-identity-parts.tsx` renders `ForkWorktreeTagChips` after the title;
-    `WorktreeContextMenuView.tsx` renders `ForkTagsWorktreeMenuItem` after the snooze item;
+    `WorktreeContextMenuPopup.tsx` renders `ForkTagsWorktreeMenuItem` after the snooze item;
     `use-visible-worktrees.ts` passes the list through `filterByTag`; `sidebar/index.tsx`
     renders `ForkTagFilterBar` over the list and `ForkArchivedSection` under the Snoozed row (both
     through `src/renderer/src/fork/sidebar/ForkSidebarSections.tsx`).
@@ -5658,8 +5662,8 @@ Upstream files only get short hooks, which keeps merges small:
 - Bot row badges and colors (BAD-658), from `src/shared/fork/bot-row-badges.ts` and
   `src/renderer/src/fork/bot-row-badges/`:
   - `useBotRowLine` (`BotRowActivityLine.tsx`) also returns `counts`, from `forkBotRowCounts`.
-  - `BotRow.tsx` calls `useForkBotRowDecor`, passes it to `BotSidebarRow` as `forkDecor` and adds
-    `ForkBotColorMenu` to the context menu; `BotSidebarRow.tsx` renders the tint, the picture's
+  - `BotRow.tsx` calls `useForkBotRowDecor`, passes it to `BotSidebarRow` as `forkDecor`;
+    `BotRowContextMenu.tsx` (`BotRowMenuItems`) adds `ForkBotColorMenu` to the context menu; `BotSidebarRow.tsx` renders the tint, the picture's
     ring and dim, and `ForkBotRowPills` from it.
   - `BotCollapsedPreview.tsx` renders `ForkBotHeaderRollup` after the faces.
   - Bot chats listed without a tab: `botSidebarListedChats`, `groupBotWorkspacesByChat` and
@@ -5681,7 +5685,7 @@ Upstream files only get short hooks, which keeps merges small:
   - CLI: `src/cli/specs/index.ts` adds `FORK_WORKER_CLEANUP_COMMAND_SPECS` and
     `fork-handler-groups.ts` the `fork-worker-cleanup` group (`orchestration worker-cleanup`).
   - `card-identity-parts.tsx` renders `ForkWorkerArchiveRowNote` after the Claude account chip;
-    `BotRow.tsx` adds `ForkBotHideFinishedMenuItem` and `ForkBotCleanupMenuItem` to the bot menu;
+    `BotRowContextMenu.tsx` adds `ForkBotHideFinishedMenuItem` and `ForkBotCleanupMenuItem` to the bot menu;
     `BotChatsPanel.tsx` renders `ForkBotCleanupButton`; `ForkRootHosts.tsx` mounts
     `ForkWorkerArchiveReporter` and `ForkWorkerCleanupDialogHost`.
   - `BotSidebarChats.tsx` calls `useForkBotHiddenChats`, passes the hidden set to
@@ -5953,7 +5957,7 @@ Upstream files only get short hooks, which keeps merges small:
   `forkAgentProfileRemoteOwnedCarry` into the forwarded lineage;
   `orchestration-runtime-capabilities.ts` lists `orchestration.fork-agent-profile-launch.v1`;
   `bot-preamble.ts` adds `forkAgentProfileToolLine`; `AutomationAgentLaunchPicker.tsx` renders
-  `ForkAgentProfileAutomationField` and `tab-bar-surface.tsx` renders `ForkAgentProfileMenuItems`.
+  `ForkAgentProfileAutomationField` and `TabBarNewTabMenuContent.tsx` renders `ForkAgentProfileMenuItems`.
   The orchestration guide has one line; the injected-context baseline is raised for it.
   A retry or follow-up starts under the Task's stored profile through two call sites of
   `startWorker` wrapped in `forkTaskProfileStart`: the `orchestration.workerStart` handler in
@@ -6010,7 +6014,8 @@ Upstream files only get short hooks, which keeps merges small:
 - Command guards in native chats (BAD-764), small edits in stock files:
   `claude-structured-session-acquisition.ts` wraps `launch.options` in
   `forkChatGuardOptions(options, sessionId, cwd)`, which adds the SDK `hooks` (they reach `query`
-  through the launch options, so `claude-stream-json-connection.ts` is untouched). The seal in
+  through the launch options, so `claude-stream-json-connection.ts` is untouched; since v1.4.281 the
+  launch reaches `claudeChatConnectionOpener`, whose kept-agent path reads `launch.options.hooks`). The seal in
   `structured-session-child-env.ts` is untouched. Proof tests: `command-guards-native-chat.test.ts`
   (host, SDK and a stand-in CLI, always run) and `command-guards-real-claude.test.ts` (the real CLI,
   `ORCA_COMMAND_GUARDS_E2E=1`). `claude-structured-session-startup.ts` (`readClaudeStartupFacts`)
@@ -6162,7 +6167,7 @@ Upstream files only get short hooks, which keeps merges small:
   `FEEDBACK_API_URL` constant; `feedback.ts` reads the address through `feedbackUrl()` (the fork's
   `currentForkFeedbackEndpoint`) at each post and returns the off failure first thing in
   `submitFeedback`; `lazy-rare-ipc-handlers.ts` installs the settings source in
-  `registerLazyRareIpcHandlers`; `help-menu-controller.tsx` hides the Send Feedback item,
+  `registerLazyRareIpcHandlers`; `HelpMenuItems.tsx` hides the Send Feedback item,
   `CrashReportDialog.tsx` skips the startup prompt and `CrashReportDialogSurface.tsx` hides Send
   report and says why, `LanguageRequestForm.tsx` disables its button, each behind `feedbackOn`;
   on mobile `connection-diagnostics-submission.ts` takes the address from
@@ -6212,7 +6217,7 @@ Upstream files only get short hooks, which keeps merges small:
     - `acp-launch-command.ts` (`acpLaunchSpecForAccount`) returns `forkCustomAcpLaunchSpec` for
       `custom-acp`.
     - `acp-launch-contract.ts` adds the optional `processCwd`, which `acp-structured-acquire.ts`
-      uses as the process folder.
+      uses as the process folder (`const cwd = spec.processCwd ?? launch.cwd`, before the relay launch).
     - `structured-chat-naming-runtime.ts` excludes the agent from naming.
   - **Create.** `structured-agent-session-create.ts` calls `forkCustomAcpCreate` (strip the option,
     pin the home). `structured-agent-session-precommit-refusal.ts` keeps the reason of its refusal
@@ -6233,7 +6238,7 @@ Upstream files only get short hooks, which keeps merges small:
     - `src/cli/agents/agent-launch.ts` calls `launchForkCustomAcpAgent` first.
     - `src/cli/specs/agent-launch.ts` gains one note.
     - The fork's `bot-set-handlers.ts` and `bot-set-specs.ts` take `--agent` with `--bot`.
-  - **Renderer.** `tab-bar-surface.tsx` renders `ForkCustomAcpAgentMenuItems` after the profile
+  - **Renderer.** `TabBarNewTabMenuContent.tsx` renders `ForkCustomAcpAgentMenuItems` after the profile
     items.
   - **Host and catalogs.** `mcp-profiles-host.ts` (a fork file) installs the agents on desktop and
     orcad, and `fork-global-settings.ts` intersects `ForkCustomAcpAgentSettings`. The settings and

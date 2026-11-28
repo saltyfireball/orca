@@ -19,15 +19,15 @@ import {
 } from '../../../dictation/MobileDictationLiveControls'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { triggerError, triggerSuccess } from '../../../platform/haptics/haptics'
-import { colors, spacing, typography } from '../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
+import { spacing, typography } from '../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { BottomDrawer } from '../../bottom-drawer/BottomDrawer'
 import { MessageBox } from '../../composer-input/MessageBox'
 import {
   COMPOSER_CONTROL_HIT_SLOP,
-  composerInputStyles
+  composerInputStylesSheet
 } from '../../composer-input/composer-input-styles'
 import {
   appendQuickTaskDictation,
@@ -55,7 +55,8 @@ export function MobileQuickTaskSheet(props: SheetProps): React.JSX.Element {
 }
 
 function QuickTaskBody({ hostName, client, onClose }: SheetProps): React.JSX.Element {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -68,7 +69,7 @@ function QuickTaskBody({ hostName, client, onClose }: SheetProps): React.JSX.Ele
     onTranscript: (words) => setText((current) => appendQuickTaskDictation(current, words)),
     onError: (err, { kept }) => {
       if (!kept) {
-        setError(dictationFailureMessage(err.message))
+        setError(dictationFailureMessage(err.message, t))
       }
     }
   })
@@ -196,12 +197,13 @@ function MicButton(props: {
   disabled?: boolean
   onPress: () => void
 }): React.JSX.Element {
-  useMobileColorScheme()
+  const t = useMobileTranslation()
+  const composerInputStyles = useThemedStyles(composerInputStylesSheet)
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={
-        props.active ? dictationControlsCopy.stop() : dictationControlsCopy.start()
+        props.active ? dictationControlsCopy.stop(t) : dictationControlsCopy.start(t)
       }
       accessibilityState={{ disabled: Boolean(props.disabled), busy: props.processing }}
       disabled={props.disabled || props.processing}
@@ -222,7 +224,7 @@ function MicButton(props: {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   header: {
     paddingHorizontal: spacing.xs,
     paddingBottom: spacing.sm

@@ -13,13 +13,13 @@ import { useForkBatchStart } from '../../../../../src/shared/fork/use-fork-batch
 import { getRepoExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
 import { getProjectIdentityKey } from '../../../../../src/shared/project/host-setup/project-host-setup-projection'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
+import { useThemedStyles } from '../../../theme/themed-styles'
 import { TextField } from '../../composer-input/TextField'
 import { ListGroup, ListRow, LIST_LEADING_INSET, SectionHeader } from '../../list/ListGroup'
 import { MobileSwitch } from '../../controls/MobileSwitch'
 import { MobileAgentIcon } from '../../icons/MobileAgentIcon'
 import { SheetPrimaryButton } from '../../sheets/SheetPrimaryButton'
-import { newWorktreeFormStyles as styles } from '../../../new-workspace/creation/forms/new-worktree-form-styles'
+import { newWorktreeFormStylesSheet } from '../../../new-workspace/creation/forms/new-worktree-form-styles'
 import type { MobileWorkspaceRepo } from '../../../new-workspace/creation/forms/new-worktree-modal-types'
 import type { NewWorktreeAgentOption } from '../../../new-workspace/creation/runtime/new-worktree-agent-selection'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -45,7 +45,7 @@ type BatchArgs = {
 function BatchBody(
   props: BatchArgs & { config: ReturnType<typeof readForkBatchStartSettingsFrom> }
 ) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(newWorktreeFormStylesSheet)
   const t = useMobileTranslation()
   const agents = useMemo(
     () =>

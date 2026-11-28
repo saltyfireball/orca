@@ -14,10 +14,11 @@ import { NavBar } from '../../nav-bar/NavBar'
 import { NavBarButton } from '../../nav-bar/NavBarButton'
 import { ListGroup, ListRow, SectionHeader } from '../../list/ListGroup'
 import { useRouteHandoff } from '../../../navigation/route-handoff'
-import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { colors, spacing } from '../../../theme/mobile-theme'
-import { styles } from '../../../accounts/mobile-accounts-screen-styles'
+import { spacing } from '../../../theme/mobile-theme'
+import { stylesSheet } from '../../../accounts/mobile-accounts-screen-styles'
 import {
   FORK_DIGEST_CALL_TIMEOUT_MS,
   type ForkDigest,
@@ -48,6 +49,7 @@ function hostStatus(host: ForkDigestHost, t: T): string | undefined {
 }
 
 function HostRows({ host, t, first }: { host: ForkDigestHost; t: T; first: boolean }) {
+  const styles = useThemedStyles(stylesSheet)
   const section = host.section
   const rows: { key: string; title: string; subtitle?: string; url?: string }[] = []
   if (section) {
@@ -125,7 +127,7 @@ function HostRows({ host, t, first }: { host: ForkDigestHost; t: T; first: boole
 }
 
 export function MobileForkDigestScreen() {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const router = useRouteHandoff()
   const insets = useSafeAreaInsets()
@@ -244,5 +246,6 @@ export function MobileForkDigestScreen() {
 }
 
 function RefreshingIcon({ color }: { color?: string }) {
+  const colors = useMobileColors()
   return <ActivityIndicator size="small" color={color ?? colors.textSecondary} />
 }

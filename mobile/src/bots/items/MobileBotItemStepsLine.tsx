@@ -6,9 +6,8 @@ import {
   type BotItemStepsView
 } from '../../../../src/shared/bots/bot-item-steps'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { colors, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { spacing } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 
 export function MobileBotItemStepsLine({
   view,
@@ -17,7 +16,7 @@ export function MobileBotItemStepsLine({
   view: BotItemStepsView
   onPress: () => void
 }): React.JSX.Element {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const total = view.steps.length
   const at = Math.min(botItemCurrentStepIndex(view) + 1, total)
@@ -30,7 +29,7 @@ export function MobileBotItemStepsLine({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   line: { paddingHorizontal: spacing.md, paddingVertical: spacing.xs, alignSelf: 'flex-start' },
   text: { fontSize: 13, color: colors.textMuted }
 }))

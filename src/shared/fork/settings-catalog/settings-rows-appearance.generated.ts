@@ -60,6 +60,8 @@ export const FORK_SETTINGS_ROWS_APPEARANCE = {
     '{"t":{"k":"boolean"},"d":"Only toggles the sidebar shortcut; Orca Mobile stays reachable from Settings.","o":true}',
   showPinnedWorktreesInGroups:
     '{"t":{"k":"boolean"},"d":"Pinned workspaces show in one sidebar location by default; opt in to also show them in their natural groups.","o":true}',
+  showPluginsButton:
+    '{"t":{"k":"boolean"},"d":"Only toggles the app rail\'s Plugins page; Plugins stay reachable from Settings.","o":true}',
   showSkillsButton:
     '{"t":{"k":"boolean"},"d":"Only toggles the sidebar shortcut; Skills stay reachable from Settings.","o":true}',
   showTasksButton:

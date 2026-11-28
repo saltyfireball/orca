@@ -78,7 +78,6 @@ import { STRUCTURED_AGENT_SESSION_AGENTS_METHODS } from './structured-sessions/c
 import { STRUCTURED_AGENT_SESSION_METHODS } from './structured-sessions/structured-agent-session'
 import { AGENT_LAUNCH_METHODS } from './agent-launch/agent-launch'
 import { NATIVE_CHAT_METHODS } from './native-chat/native-chat'
-import { FORK_RPC_METHODS } from './fork/fork-rpc-methods'
 
 const CORE_RPC_METHODS = [
   ...EAGER_CORE_RPC_METHODS,
@@ -163,9 +162,7 @@ const SERVICE_RPC_METHODS = [
   ...GIT_METHODS,
   ...CLIPBOARD_METHODS,
   ...TERMINAL_ORPHAN_METHODS,
-  ...NATIVE_CHAT_METHODS,
-  // The fork's own methods, one list (FORK.md).
-  ...FORK_RPC_METHODS
+  ...NATIVE_CHAT_METHODS
 ] as const
 
 type ConcatMethods<A extends readonly unknown[], B extends readonly unknown[]> = readonly [

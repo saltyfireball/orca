@@ -19,13 +19,13 @@ import {
   type MobilePrTab
 } from '../../../source-control/review/pull-request/use-mobile-pr-tab'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { colors, spacing, typography } from '../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
+import { spacing, typography } from '../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileReviewGuide, type MobileReviewGuide as Guide } from './use-mobile-review-guide'
 
 export function MobileReviewGuideRow({ tab, data }: { tab: MobilePrTab; data: PrSidebarData }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const [open, setOpen] = useState(false)
   const details = livePrDetails(data.details)
@@ -75,7 +75,8 @@ function GuideDrawer({
   files: GitHubPRFile[]
   guide: Guide
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const [page, setPage] = useState(0)
   const state = guide.state
@@ -163,7 +164,8 @@ function GuidePages(props: {
   busy: boolean
   afterViewed: () => void
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { guide, tab } = props
   const pages = guide.stops.length + (guide.mechanical.length > 0 ? 1 : 0)
@@ -295,7 +297,7 @@ function GuidePages(props: {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   center: { alignItems: 'center', gap: spacing.md, padding: spacing.xl },
   body: { gap: spacing.md, padding: spacing.lg },
   title: { color: colors.textPrimary, fontSize: typography.bodySize, fontWeight: '600' },

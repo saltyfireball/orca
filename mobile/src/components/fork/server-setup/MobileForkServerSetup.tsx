@@ -23,9 +23,9 @@ import {
   type ForkServerSetupStage
 } from '../../../../../src/shared/fork/server-setup-flow'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
+import { useThemedStyles } from '../../../theme/themed-styles'
 import { ListGroup, ListRow, SectionHeader } from '../../list/ListGroup'
-import { newWorktreeFormStyles as styles } from '../../../new-workspace/creation/forms/new-worktree-form-styles'
+import { newWorktreeFormStylesSheet } from '../../../new-workspace/creation/forms/new-worktree-form-styles'
 import type { MobileWorkspaceRepo } from '../../../new-workspace/creation/forms/new-worktree-modal-types'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
@@ -86,7 +86,7 @@ export function useMobileForkServerSetup(args: {
   start: (item: MobileForkServerSetupItem) => void
   status: ReactNode
 } {
-  useMobileColorScheme()
+  const styles = useThemedStyles(newWorktreeFormStylesSheet)
   const t = useMobileTranslation()
   const {
     desktopClient,

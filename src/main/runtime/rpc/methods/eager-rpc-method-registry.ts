@@ -20,6 +20,7 @@ import {
 } from './workspace-layout/workspace-layout'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
+import { FORK_RPC_METHODS } from './fork/fork-rpc-methods'
 import { DEFAULT_LAZY_RPC_METHOD_GROUPS } from './lazy-rpc-method-groups'
 
 export { DEFAULT_LAZY_RPC_METHOD_GROUPS }
@@ -46,7 +47,10 @@ export const EAGER_SERVICE_RPC_METHODS = [
   ...CLIENT_UI_METHODS,
   // Switch point: a window-fed build publishes no sidebar input.
   ...(ORCA_SIDEBAR_INPUTS_IS_MAIN ? SIDEBAR_INPUT_METHODS : []),
-  ...SIDEBAR_REPO_ICON_METHODS
+  ...SIDEBAR_REPO_ICON_METHODS,
+  // The fork's own methods, one list (FORK.md). Eager: upstream's lazy groups load by name prefix,
+  // and the fork's methods have no common prefix.
+  ...FORK_RPC_METHODS
 ] as const
 
 export const EAGER_RPC_METHODS = [...EAGER_CORE_RPC_METHODS, ...EAGER_SERVICE_RPC_METHODS] as const

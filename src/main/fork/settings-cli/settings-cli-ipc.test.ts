@@ -1,6 +1,6 @@
 // Settings from the CLI (FORK.md): a CLI write goes through the app's real `settings:set`
 // handler, so the handler's own guards hold even for an update that skipped the CLI's checks.
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   browserWindowGetAllWindowsMock,
   confirmBrowserPasswordOwnerMock,
@@ -9,6 +9,7 @@ import {
   store,
   type SettingsChangedListener
 } from '../../ipc/settings/testing/settings-ipc-test-fixture'
+import { ipcMain } from 'electron'
 import { registerSettingsHandlers } from '../../ipc/settings/settings'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import { forkApplyThroughSettingsSet, updateForkSettings } from './settings-cli-apply'
@@ -27,6 +28,8 @@ function register(start: Record<string, unknown> = {}): void {
 
 describe('a CLI settings write through settings:set', () => {
   beforeEach(() => {
+    // The shared fixture's ipcMain has no removeHandler, which the lazy settings import handlers call (v1.4.281).
+    Object.assign(ipcMain, { removeHandler: vi.fn() })
     handleMock.mockClear()
     store.getSettings.mockReset()
     store.updateSettings.mockReset()
