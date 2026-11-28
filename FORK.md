@@ -4779,7 +4779,7 @@ Apply these in this order. Each one is a single commit.
 255. `BAD-949 A packaged macOS serve whose build has no Apple team id no longer reads the keychain (its partition is the cdhash, so every update raised a password prompt on an unattended Mac): safeStorage is withheld for the run unless ORCA_SERVE_KEYCHAIN=allow`
 256. `BAD-955 A command-guard refusal of orca worktree rm with --force on an otherwise plain removal now tells the bot to drop --force (the same command without it passes for a bot's own idle, clean workspace); no change to what is allowed`
 257. `BAD-964 Claude models follow the account: the model pickers (chat composer, worker and launch picker) offer a typed model id when the search matches no listed model, a test proves each account's own CLI listing (extra models included) reaches the picker rows, and the Usage menu's account rows include the System default browser sign-in while a saved account is selected`
-258. `BAD-971 Mac releases can sign with an Apple Developer ID Application identity, hardened runtime and notarization, so the keychain partition is the team id and survives updates: fork-sync build-mac picks the identity from the Actions secrets FORK_MAC_DEVID_P12_B64/_PASSWORD and the App Store Connect key FORK_APPLE_API_KEY_P8_B64/_ID and FORK_APPLE_API_ISSUER (config/scripts/fork/mac-signing-mode.mjs, import-mac-developer-id.sh), the self-signed path runs unchanged without them; the dev lane takes FORK_MAC_DEVID_IDENTITY from the login keychain; the server update pin accepts the team's Developer ID signature beside the certificate pin once forkServerUpdateMacTeamId is set; ORCA_MAC_TEAM_ID overrides upstream's team in electron-builder.config.cjs`
+258. `BAD-971 Mac releases can sign with an Apple Developer ID Application identity and hardened runtime (notarized too when an App Store Connect key is set), so the keychain partition is the team id and survives updates: fork-sync build-mac picks the identity from the Actions secrets FORK_MAC_DEVID_P12_B64/_PASSWORD and the App Store Connect key FORK_APPLE_API_KEY_P8_B64/_ID and FORK_APPLE_API_ISSUER (config/scripts/fork/mac-signing-mode.mjs, import-mac-developer-id.sh), the self-signed path runs unchanged without them; the dev lane takes FORK_MAC_DEVID_IDENTITY from the login keychain; the server update pin accepts the team's Developer ID signature beside the certificate pin once forkServerUpdateMacTeamId is set; ORCA_MAC_TEAM_ID overrides upstream's team in electron-builder.config.cjs`
 259. `BAD-974 Chat survive adopts a bot chat whose next start names its MCP config under a new file name: the launch fingerprint compares --mcp-config by the file's content only, so the provider and its running command survive the restart instead of being refused on arg:--mcp-config`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
@@ -6798,22 +6798,27 @@ build by `config/scripts/fork/mac-signing-mode.mjs` from the Actions secrets:
   developer, and the keychain prompt returns after each update.
 
 **Developer ID (BAD-971, when `FORK_MAC_DEVID_P12_B64` is set).** The same build, signed with an
-Apple Developer ID Application identity, hardened runtime, the entitlements of
-`resources/build/entitlements.mac.plist` and notarization, through upstream's own `isMacRelease`
+Apple Developer ID Application identity, hardened runtime and the entitlements of
+`resources/build/entitlements.mac.plist`, through upstream's own `isMacRelease`
 path of `electron-builder.config.cjs` (`ORCA_MAC_RELEASE=1`), so nothing is duplicated.
 
-- Actions secrets (all of them or none; the p12 alone selects the mode and a partly set list fails
-  the build before anything is built): `FORK_MAC_DEVID_P12_B64` (the identity's .p12, base64),
-  `FORK_MAC_DEVID_P12_PASSWORD`, `FORK_APPLE_API_KEY_P8_B64` (an App Store Connect API key's .p8,
-  base64), `FORK_APPLE_API_KEY_ID`, `FORK_APPLE_API_ISSUER`.
+- Actions secrets: `FORK_MAC_DEVID_P12_B64` (the identity's .p12, base64) selects the mode and
+  needs `FORK_MAC_DEVID_P12_PASSWORD`; without the password the build fails before anything is
+  built. That is enough for the keychain fix, because the team id signature is what survives
+  updates. Notarization is optional and runs only with the whole App Store Connect key:
+  `FORK_APPLE_API_KEY_P8_B64` (the .p8, base64), `FORK_APPLE_API_KEY_ID`, `FORK_APPLE_API_ISSUER`.
+  A part of the key fails the build. Without it electron-builder skips notarization (it warns,
+  it does not refuse), so the app is Developer ID signed and hardened but Gatekeeper still warns
+  on a first dmg open. Upstream's notarization-overlap script and `verify-macos-release-env` are
+  upstream release paths the fork does not run.
 - `import-mac-developer-id.sh` imports the p12 into a temporary keychain (Apple's chain makes it
   valid, so no system trust step), requires exactly one Developer ID Application identity, takes its
   SHA-1 as `CSC_NAME` and its team id from the certificate's OU as `ORCA_MAC_TEAM_ID`, and writes
   the .p8 to the runner's temp folder as `APPLE_API_KEY` (with `APPLE_API_KEY_ID` and
-  `APPLE_API_ISSUER`), which electron-builder's notarization reads. An always-run step deletes the
-  .p8. No name, team id or hash is in the repo.
+  `APPLE_API_ISSUER`) only when the key is complete, which electron-builder's notarization reads.
+  An always-run step deletes the .p8. No name, team id or hash is in the repo.
 - Verify signature then checks the designated requirement is Developer ID for
-  `com.saltyfireball.orca` and the build's team, the hardened runtime flag, `stapler validate` and
+  `com.saltyfireball.orca` and the build's team, the hardened runtime flag, and, when notarized, `stapler validate` and
   `spctl --assess`.
 - The Mac dev lane uses an identity from its login keychain named by `FORK_MAC_DEVID_IDENTITY`
   (see "Dev build lane").
@@ -6825,7 +6830,7 @@ path of `electron-builder.config.cjs` (`ORCA_MAC_RELEASE=1`), so nothing is dupl
 a self-signed install refuses the first Developer ID update, and the keychain prompt appears once
 more at the first run of the new app. No automatic path exists; once per machine:
 
-1. Add the five secrets, run the Fork sync release, download the dmg of the first Developer ID
+1. Add the two secrets (and the three key secrets to notarize), run the Fork sync release, download the dmg of the first Developer ID
    release from the release page.
 2. On the Mac, quit Blackfish, drag the new app over the old one in Applications, open it, and
    choose Always Allow once. Updates from there on need no prompt, because the partition is the

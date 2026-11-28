@@ -23,22 +23,41 @@ const NOTARY = {
 
 describe('planForkMacSigning', () => {
   it('stays self-signed with no secrets, whatever else is set', () => {
-    expect(planForkMacSigning({})).toEqual({ mode: 'self-signed', missing: [] })
+    expect(planForkMacSigning({})).toEqual({
+      mode: 'self-signed',
+      notarize: false,
+      missing: [],
+      partialNotary: []
+    })
     expect(planForkMacSigning({ FORK_MAC_DEVID_P12_B64: '  ', ...NOTARY }).mode).toBe('self-signed')
   })
 
-  it('takes Developer ID once the p12 is set and names every secret still missing', () => {
-    expect(planForkMacSigning({ FORK_MAC_DEVID_P12_B64: 'abc' })).toEqual({
-      mode: 'developer-id',
-      missing: [
-        'FORK_MAC_DEVID_P12_PASSWORD',
-        'FORK_APPLE_API_KEY_P8_B64',
-        'FORK_APPLE_API_KEY_ID',
-        'FORK_APPLE_API_ISSUER'
-      ]
+  it('takes Developer ID without notarization from the p12 and its password alone', () => {
+    const plan = planForkMacSigning({
+      FORK_MAC_DEVID_P12_B64: 'abc',
+      FORK_MAC_DEVID_P12_PASSWORD: 'pw'
     })
-    const full = { FORK_MAC_DEVID_P12_B64: 'abc', FORK_MAC_DEVID_P12_PASSWORD: 'pw', ...NOTARY }
-    expect(planForkMacSigning(full)).toEqual({ mode: 'developer-id', missing: [] })
+    expect(plan).toEqual({ mode: 'developer-id', notarize: false, missing: [], partialNotary: [] })
+  })
+
+  it('names the password when only the p12 is set', () => {
+    expect(planForkMacSigning({ FORK_MAC_DEVID_P12_B64: 'abc' }).missing).toEqual([
+      'FORK_MAC_DEVID_P12_PASSWORD'
+    ])
+  })
+
+  it('notarizes only with the whole API key, and flags a part of it', () => {
+    const base = { FORK_MAC_DEVID_P12_B64: 'abc', FORK_MAC_DEVID_P12_PASSWORD: 'pw' }
+    expect(planForkMacSigning({ ...base, ...NOTARY })).toEqual({
+      mode: 'developer-id',
+      notarize: true,
+      missing: [],
+      partialNotary: []
+    })
+    expect(planForkMacSigning({ ...base, FORK_APPLE_API_KEY_ID: 'K' }).partialNotary).toEqual([
+      'FORK_APPLE_API_KEY_P8_B64',
+      'FORK_APPLE_API_ISSUER'
+    ])
   })
 
   it('the mode command prints self-signed and succeeds with the secrets absent', () => {
@@ -47,16 +66,34 @@ describe('planForkMacSigning', () => {
       encoding: 'utf8'
     })
     expect(out.status).toBe(0)
-    expect(out.stdout.trim()).toBe('mode=self-signed')
+    expect(out.stdout.trim()).toBe('mode=self-signed\nnotarize=false')
   })
 
-  it('the mode command fails a half-set Developer ID configuration', () => {
+  it('the mode command prints developer-id without notarization for the p12 and password', () => {
     const out = spawnSync('node', [SCRIPT, 'mode'], {
-      env: { PATH: process.env.PATH, FORK_MAC_DEVID_P12_B64: 'abc' },
+      env: {
+        PATH: process.env.PATH,
+        FORK_MAC_DEVID_P12_B64: 'abc',
+        FORK_MAC_DEVID_P12_PASSWORD: 'pw'
+      },
       encoding: 'utf8'
     })
-    expect(out.status).toBe(1)
-    expect(out.stderr).toContain('FORK_MAC_DEVID_P12_PASSWORD')
+    expect(out.status).toBe(0)
+    expect(out.stdout.trim()).toBe('mode=developer-id\nnotarize=false')
+  })
+
+  it('the mode command fails a p12 without its password and a part of the API key', () => {
+    const run = (extra) =>
+      spawnSync('node', [SCRIPT, 'mode'], {
+        env: { PATH: process.env.PATH, FORK_MAC_DEVID_P12_B64: 'abc', ...extra },
+        encoding: 'utf8'
+      })
+    const noPassword = run({})
+    expect(noPassword.status).toBe(1)
+    expect(noPassword.stderr).toContain('FORK_MAC_DEVID_P12_PASSWORD')
+    const partial = run({ FORK_MAC_DEVID_P12_PASSWORD: 'pw', FORK_APPLE_API_KEY_ID: 'K' })
+    expect(partial.status).toBe(1)
+    expect(partial.stderr).toContain('FORK_APPLE_API_KEY_P8_B64')
   })
 })
 

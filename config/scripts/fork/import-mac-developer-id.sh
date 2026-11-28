@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Imports the Apple Developer ID Application identity and the notarization API key for the fork's
-# Mac build (BAD-971, FORK.md "Signing"). Runs only when mac-signing-mode.mjs chose developer-id.
-# Reads FORK_MAC_DEVID_P12_B64, FORK_MAC_DEVID_P12_PASSWORD, FORK_APPLE_API_KEY_P8_B64,
+# Imports the Apple Developer ID Application identity (and the notarization API key when
+# NOTARIZE=true) for the fork's Mac build (BAD-971, FORK.md "Signing"). Runs only when mac-signing-mode.mjs chose developer-id.
+# Reads FORK_MAC_DEVID_P12_B64, FORK_MAC_DEVID_P12_PASSWORD and, for notarization, FORK_APPLE_API_KEY_P8_B64,
 # FORK_APPLE_API_KEY_ID and FORK_APPLE_API_ISSUER from the environment; writes the settings the
 # later steps need to $GITHUB_ENV. Nothing here names a person or a team: the identity is found in
 # the imported keychain and picked by its SHA-1, the team id is read from its certificate.
@@ -40,16 +40,23 @@ fi
 team="$(openssl x509 -in "$dir/devid.pem" -noout -subject -nameopt RFC2253 | node config/scripts/fork/mac-signing-mode.mjs team-id)"
 rm -f "$dir/devid.pem"
 
-key_file="$dir/AuthKey_${FORK_APPLE_API_KEY_ID}.p8"
-(umask 077 && printf %s "$FORK_APPLE_API_KEY_P8_B64" | base64 -D >"$key_file")
-
 {
   echo "CSC_NAME=$sha1"
   echo "ORCA_MAC_RELEASE=1"
   echo "ORCA_MAC_TEAM_ID=$team"
-  echo "APPLE_API_KEY=$key_file"
-  echo "APPLE_API_KEY_ID=$FORK_APPLE_API_KEY_ID"
-  echo "APPLE_API_ISSUER=$FORK_APPLE_API_ISSUER"
   echo "FORK_MAC_SIGNING_SHA1=$sha1"
 } >>"$GITHUB_ENV"
-echo "Developer ID identity $sha1 imported; notarization key $FORK_APPLE_API_KEY_ID ready"
+
+# Without the key electron-builder skips notarization (the app is still signed and hardened).
+if [ "${NOTARIZE:-false}" = "true" ]; then
+  key_file="$dir/AuthKey_${FORK_APPLE_API_KEY_ID}.p8"
+  (umask 077 && printf %s "$FORK_APPLE_API_KEY_P8_B64" | base64 -D >"$key_file")
+  {
+    echo "APPLE_API_KEY=$key_file"
+    echo "APPLE_API_KEY_ID=$FORK_APPLE_API_KEY_ID"
+    echo "APPLE_API_ISSUER=$FORK_APPLE_API_ISSUER"
+  } >>"$GITHUB_ENV"
+  echo "Developer ID identity $sha1 imported; notarization key $FORK_APPLE_API_KEY_ID ready"
+else
+  echo "Developer ID identity $sha1 imported; no App Store Connect key, so the build is not notarized"
+fi

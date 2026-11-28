@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Which identity signs a fork Mac build (BAD-971, FORK.md "Signing"): an Apple Developer ID
-// Application identity with hardened runtime and notarization when its secrets exist, else the
+// Application identity with hardened runtime (and notarization when the API key exists) when its secrets exist, else the
 // fork's self-signed certificate. Nothing about the identity is written here: the workflow reads the
 // identity's SHA-1 and team id from the imported certificate.
 //
-//   node config/scripts/fork/mac-signing-mode.mjs mode       prints mode=developer-id|self-signed
+//   node config/scripts/fork/mac-signing-mode.mjs mode       prints mode=developer-id|self-signed and notarize=true|false
 //                                                            (to $GITHUB_OUTPUT when set), reads the env
 //   node config/scripts/fork/mac-signing-mode.mjs team-id    reads `openssl x509 -subject` text on stdin
 import { appendFileSync, readFileSync } from 'node:fs'
@@ -20,17 +20,23 @@ export const DEVID_NOTARY_ENV = [
 const isSet = (env, key) => typeof env[key] === 'string' && env[key].trim().length > 0
 
 /**
- * The Developer ID path is chosen by its p12 alone. Once chosen, every other secret must be there:
- * a half-set path fails the build instead of shipping a release whose keychain partition changes.
+ * The Developer ID path is chosen by its p12 alone and needs its password. Notarization is optional:
+ * it runs only with the whole App Store Connect key (all three FORK_APPLE_API_KEY* secrets); a part
+ * of the key fails the build instead of silently shipping unnotarized.
  */
 export function planForkMacSigning(env) {
   if (!isSet(env, DEVID_IDENTITY_ENV[0])) {
-    return { mode: 'self-signed', missing: [] }
+    return { mode: 'self-signed', notarize: false, missing: [], partialNotary: [] }
   }
-  const missing = [...DEVID_IDENTITY_ENV.slice(1), ...DEVID_NOTARY_ENV].filter(
-    (key) => !isSet(env, key)
-  )
-  return { mode: 'developer-id', missing }
+  const missing = DEVID_IDENTITY_ENV.slice(1).filter((key) => !isSet(env, key))
+  const absent = DEVID_NOTARY_ENV.filter((key) => !isSet(env, key))
+  const partial = absent.length === DEVID_NOTARY_ENV.length ? [] : absent
+  return {
+    mode: 'developer-id',
+    notarize: absent.length === 0,
+    missing,
+    partialNotary: partial
+  }
 }
 
 /** The ten-character Apple team id in an `openssl x509 -noout -subject` line (OU of a Developer ID). */
@@ -102,9 +108,17 @@ function main(argv) {
       process.exitCode = 1
       return
     }
-    console.log(`mode=${plan.mode}`)
+    if (plan.partialNotary.length > 0) {
+      console.error(
+        `::error::Notarization needs all three FORK_APPLE_API_KEY* secrets or none; missing: ${plan.partialNotary.join(', ')}`
+      )
+      process.exitCode = 1
+      return
+    }
+    const lines = [`mode=${plan.mode}`, `notarize=${plan.notarize}`]
+    console.log(lines.join('\n'))
     if (process.env.GITHUB_OUTPUT) {
-      appendFileSync(process.env.GITHUB_OUTPUT, `mode=${plan.mode}\n`)
+      appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join('\n')}\n`)
     }
     return
   }
