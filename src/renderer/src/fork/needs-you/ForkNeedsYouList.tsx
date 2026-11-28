@@ -1,5 +1,6 @@
 // Needs you (FORK.md "Needs you list", BAD-759): the list. A filter box over rows grouped by bot or
-// agent, the most recent ask first. Arrow keys move, Enter (or a click) jumps there, Escape closes.
+// agent, the most recent ask first. Arrow keys move, Enter jumps there, Escape closes. A click chooses a row, a click on the chosen
+// row jumps; hover only highlights (BAD-923).
 // The selected row opens to its quick answers: a press on an option or on Send answers, and no key
 // does. Stalled and paused chats stay in the Decision inbox, linked from the footer.
 import React, { useEffect, useMemo, useRef, useState } from 'react'
@@ -168,11 +169,16 @@ function Row({
         'cursor-pointer rounded-md px-2 py-1.5 text-sm',
         selected ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/50'
       )}
-      onMouseMove={() => (selected ? undefined : onSelect(index))}
+      // Hover only highlights (BAD-923): it must not open a row and shift the list.
       onClick={(event) => {
-        // A click on the answer controls is no jump.
-        if (!(event.target instanceof Element && event.target.closest('[data-needs-you-answer]'))) {
+        if (event.target instanceof Element && event.target.closest('[data-needs-you-answer]')) {
+          return
+        }
+        // A click chooses a row (opening it); a click on the chosen row goes there.
+        if (selected) {
           void jumpToNeedsYou(entry, index)
+        } else {
+          onSelect(index)
         }
       }}
     >

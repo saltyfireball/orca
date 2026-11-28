@@ -203,6 +203,44 @@ describe('the list', () => {
     expect(jumpToNeedsYou).toHaveBeenCalledOnce()
   })
 
+  it('hover only highlights: no row opens, none moves, and the open row stays', () => {
+    publish({
+      botAsks: [ASK, botAsk(bot('p'), 3, Date.now() - 2 * MINUTE, { title: 'Second thing' })]
+    })
+    render(<App />)
+    act(() => store.openNeedsYou())
+    const rows = (): HTMLElement[] => screen.getAllByRole('option')
+    const order = (): (string | null)[] => rows().map((r) => r.getAttribute('data-needs-you-entry'))
+    const chosen = (): (string | null)[] => rows().map((r) => r.getAttribute('aria-selected'))
+    const answers = (): number => document.querySelectorAll('[data-needs-you-answer]').length
+    const [orderBefore, chosenBefore, answersBefore] = [order(), chosen(), answers()]
+    // Ends on the second row: the old behaviour opened whichever row the pointer last moved over.
+    for (const row of [...rows().toReversed(), ...rows()]) {
+      fireEvent.mouseEnter(row)
+      fireEvent.mouseOver(row)
+      fireEvent.mouseMove(row)
+    }
+    expect(order()).toEqual(orderBefore)
+    expect(chosen()).toEqual(chosenBefore)
+    expect(answers()).toBe(answersBefore)
+    expect(jumpToNeedsYou).not.toHaveBeenCalled()
+  })
+
+  it('a click chooses a row and opens it; a click on the chosen row goes there', () => {
+    publish({
+      botAsks: [ASK, botAsk(bot('p'), 3, Date.now() - 2 * MINUTE, { title: 'Second thing' })]
+    })
+    render(<App />)
+    act(() => store.openNeedsYou())
+    expect(screen.getAllByRole('option')[0]?.getAttribute('aria-selected')).toBe('true')
+    fireEvent.click(screen.getAllByRole('option')[1] as HTMLElement)
+    expect(jumpToNeedsYou).not.toHaveBeenCalled()
+    expect(screen.getAllByRole('option')[1]?.getAttribute('aria-selected')).toBe('true')
+    expect(screen.getAllByRole('option')[0]?.getAttribute('aria-selected')).toBe('false')
+    fireEvent.click(screen.getAllByRole('option')[1] as HTMLElement)
+    expect(jumpToNeedsYou).toHaveBeenCalledOnce()
+  })
+
   it('links to the Decision inbox with the stalled count in its footer', () => {
     publish({ botAsks: [ASK] })
     render(<App />)
