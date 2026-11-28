@@ -12,7 +12,11 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
-import { ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import {
+  BOT_TOOLS_TOKEN_ENV,
+  MCP_TOKEN_ENV,
+  ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV
+} from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { AGENT_HOOK_RUNTIME_ENV_KEYS } from '../../ipc/pty/host-env/spawn-env-keys'
 import { isProviderSupervisorSpawn } from './chat-survive-launch'
 import { isRecord } from './chat-survive-protocol'
@@ -36,6 +40,9 @@ const PROVIDER_ENV = /^(?:ANTHROPIC_|CLAUDE|ORCA_|MCP_|DISABLE_|ENABLE_)/
  */
 const PER_RUN_ENV = new Set<string>([
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV,
+  // BAD-947: the tool relay's keys are per run, but the relay keeps each and recognises it again.
+  BOT_TOOLS_TOKEN_ENV,
+  MCP_TOKEN_ENV,
   ...AGENT_HOOK_RUNTIME_ENV_KEYS,
   'ORCA_APP_VERSION'
 ])
@@ -218,23 +225,25 @@ export function chatSurviveLaunchDiff(
       if (inSaved && inNow) {
         return saved.parts[name] !== now.parts[name]
       }
-      return !ORCA_OWN_ENV_PART.test(name)
+      // A key from before BAD-947 is one this run's relay never issued, so it does not know it.
+      return RUN_GRANT_PARTS.includes(name) || !ORCA_OWN_ENV_PART.test(name)
     })
     .sort()
 }
 
 /**
- * Env keys that carry a credential Orca's tool relay issued for one run of the app (a bot's key,
- * or a chat's key to its host's MCP servers). The grant lives in the app's memory and ends with
- * it, so the next run issues another and no next start can launch the same provider (BAD-945).
+ * Fingerprint parts of a launch from before BAD-947: it carries a key the tool relay of that app
+ * run issued (a bot's, or a chat's key to its host's MCP servers) and the fingerprint named it.
+ * Only a relay that kept its grants (the persisted ones, BAD-947) knows such a key again, and a
+ * launch recorded before that never had one kept, so it is refused as today.
  */
-const RUN_GRANT_PARTS: readonly string[] = ['env:ORCA_BOT_TOOLS_TOKEN', 'env:ORCA_MCP_TOKEN']
+const RUN_GRANT_PARTS: readonly string[] = [`env:${BOT_TOOLS_TOKEN_ENV}`, `env:${MCP_TOKEN_ENV}`]
 
 /**
- * Whether a next app instance could adopt a provider launched like this. False when the launch
- * carries a per-run grant or has no fingerprint: adoption is refused for it, and a refusal stops
- * the provider and everything it is running, so such a chat must not be treated as one that
- * survives a quit.
+ * Whether a next app instance could adopt a provider launched like this. False for a launch with
+ * no fingerprint, and for one from before BAD-947 that carries a per-run relay key: adoption is
+ * refused for those, and a refusal stops the provider and everything it is running, so such a
+ * chat must not be treated as one that survives a quit.
  */
 export function chatSurviveLaunchAdoptable(print: ChatSurviveLaunchPrint | undefined): boolean {
   return print !== undefined && !RUN_GRANT_PARTS.some((name) => Object.hasOwn(print.parts, name))

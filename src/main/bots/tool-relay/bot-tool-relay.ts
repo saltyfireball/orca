@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: upstream keeps this file near the 300-line limit, and the fork's persisted relay grants (FORK.md, BAD-947) wrap its listen call in a hook. */
 // Orca's loopback relay for bots' HTTP tools: a bot's agent sends each call to 127.0.0.1 with its own
 // token, and Orca adds the tool's saved headers or its own sign-in's token and streams it to the
 // real server and back. A host list command server Orca runs once is reached through it too.
@@ -18,6 +19,7 @@ import {
   type BotToolCredentialRequest,
   type BotToolCredentialSource
 } from '../tool-oauth/bot-tool-credential-source'
+import { forkRelayGrants } from '../../fork/chat-survive/relay-grants-wiring'
 import { RelayAdmission, type RelayCall } from './bot-tool-relay-admission'
 import { composioHeaderSource } from './bot-tool-relay-composio'
 import {
@@ -52,7 +54,6 @@ export class BotToolRelay {
   private port = 0
   private listening: Promise<number> | null = null
   private stopListeningForEnds: (() => void) | null = null
-  private readonly grants = new RelayGrants()
   /** Which upstream session identity an MCP session was made under, so a changed one starts over. */
   private readonly sessions = new BoundedMap<string, string>({ maxEntries: MAX_TRACKED_SESSIONS })
   private readonly problems = new BoundedMap<string, string>({ maxEntries: MAX_TRACKED_PROBLEMS })
@@ -62,7 +63,9 @@ export class BotToolRelay {
     private readonly fetchUpstream: RelayFetch,
     private readonly source: BotToolCredentialSource = botToolCredentialSource(),
     /** Read when used: the host list's processes import modules that import this one. */
-    private readonly processes: () => RelayProcesses | null = () => null
+    private readonly processes: () => RelayProcesses | null = () => null,
+    /** BAD-947: the fork keeps grants across an app run; the default forgets them with it. */
+    private readonly grants: RelayGrants = new RelayGrants()
   ) {}
 
   /**
@@ -108,26 +111,30 @@ export class BotToolRelay {
   }
 
   private listen(): Promise<number> {
-    this.listening ??= new Promise<number>((resolveListening, reject) => {
-      const server = createServer((req, res) => {
-        void this.handle(req, res)
-      })
-      // Streams stay open as long as the tool keeps them; only slow request headers are cut.
-      server.requestTimeout = 0
-      server.headersTimeout = 10_000
-      server.once('error', (error) => {
+    // BAD-947: the fork's grants bind the port an earlier run used first, else any free one.
+    this.listening ??= this.grants
+      .listenWith(
+        (port) =>
+          new Promise<number>((resolveListening, reject) => {
+            const server = createServer((req, res) => void this.handle(req, res))
+            // Streams stay open as long as the tool keeps them; only slow request headers are cut.
+            server.requestTimeout = 0
+            server.headersTimeout = 10_000
+            server.once('error', reject)
+            server.listen(port, '127.0.0.1', () => {
+              const address = server.address()
+              server.unref()
+              this.server = server
+              this.port = address && typeof address === 'object' ? address.port : 0
+              this.stopListeningForEnds ??= onBotToolCredentialEnded((ended) => this.ended(ended))
+              resolveListening(this.port)
+            })
+          })
+      )
+      .catch((error: unknown) => {
         this.listening = null
-        reject(error)
+        throw error
       })
-      server.listen(0, '127.0.0.1', () => {
-        const address = server.address()
-        server.unref()
-        this.server = server
-        this.port = address && typeof address === 'object' ? address.port : 0
-        this.stopListeningForEnds ??= onBotToolCredentialEnded((ended) => this.ended(ended))
-        resolveListening(this.port)
-      })
-    })
     return this.listening
   }
 
@@ -344,5 +351,6 @@ export class BotToolRelay {
 export const botToolRelay = new BotToolRelay(
   (url, init) => getMainHttpClient().fetch(url, init),
   botToolCredentialSource({ [COMPOSIO_HEADER_SOURCE]: composioHeaderSource(readComposioKey) }),
-  () => sharedMcpProcesses
+  () => sharedMcpProcesses,
+  forkRelayGrants()
 )

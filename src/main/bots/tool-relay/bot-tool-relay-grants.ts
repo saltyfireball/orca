@@ -52,8 +52,8 @@ export function relayToolPath(path: string): RelayToolPath | null {
 
 /** One token per owner for this run of Orca; only a hash of it is kept as the grant's key. */
 export class RelayGrants {
-  private readonly grants = new Map<string, RelayGrant>()
-  private readonly tokens = new Map<string, string>()
+  protected readonly grants = new Map<string, RelayGrant>()
+  protected readonly tokens = new Map<string, string>()
 
   /** The owner's token, now reaching only `folders`, as the owner's latest launch named them. */
   grant(owner: string, folders: RelayFolders): string {
@@ -88,5 +88,10 @@ export class RelayGrants {
   clear(): void {
     this.grants.clear()
     this.tokens.clear()
+  }
+
+  /** Starts the relay on a port `listen` binds (BAD-947: a fork hook; 0 asks for any free one). */
+  listenWith(listen: (port: number) => Promise<number>): Promise<number> {
+    return listen(0)
   }
 }
