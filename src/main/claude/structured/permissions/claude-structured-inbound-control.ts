@@ -6,7 +6,15 @@ import type { ClaudeStructuredLaunch } from '../launch/claude-structured-launch-
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { forkReadOnlyPromptRefusal } from '../../../fork/read-only-prompts/read-only-prompt-refusal'
 import { claudeLaunchSkipsPermissions } from '../launch/claude-structured-spawn-options'
-import { createClaudeFullAccessPolicy } from './claude-full-access-policy'
+import {
+  createClaudeFullAccessPolicy,
+  type ClaudeFullAccessPolicy
+} from './claude-full-access-policy'
+
+export type ClaudeLiveFullAccess = {
+  /** The chat's latest pick (from its pick sequencer); Full access watches stdout from here on. */
+  picked: (fullAccess: boolean) => void
+}
 import {
   claudePermissionPresentation,
   claudePermissionSubject
@@ -115,26 +123,53 @@ export function claudeLaunchPermissions(
   deps: Omit<ClaudePermissionCallbackDeps, 'fullAccessAt'>,
   launch: Pick<ClaudeStructuredLaunch, 'options' | 'providerSessionId' | 'readOnly'>
 ): {
-  handlers: Pick<ClaudeStreamJsonConnectionHandlers, 'canUseTool' | 'onUserDialog' | 'onStdout'>
+  handlers: Pick<
+    ClaudeStreamJsonConnectionHandlers,
+    'canUseTool' | 'onUserDialog' | 'onStdout' | 'onReattach'
+  >
   /** Claude's mode in wire order; null without Full access, whose launches read no stdout. */
   orderedMode: (() => string | null | undefined) | null
   /** Wraps the connection's exit handler: this process's permission state ends first. */
   closeThen: (onExit: ClaudeExitHandler) => ClaudeExitHandler
+  /** A kept agent launched without Full access takes a Full access pick live. */
+  liveFullAccess: ClaudeLiveFullAccess
 } {
   const policy = claudeLaunchSkipsPermissions(launch.options)
     ? createClaudeFullAccessPolicy(launch.providerSessionId)
     : null
+  let kept = false
+  let live: ClaudeFullAccessPolicy | null = null
   const callbacks = buildClaudePermissionCallbacks({
     ...deps,
     ...(launch.readOnly ? { readOnly: launch.readOnly } : {}),
-    fullAccessAt: (requestId) => policy?.allows(requestId) ?? false
+    fullAccessAt: (requestId) => (policy ?? live)?.allows(requestId) ?? false
   })
   return {
-    handlers: { ...callbacks, ...(policy ? { onStdout: policy.observe } : {}) },
+    handlers: {
+      ...callbacks,
+      ...(policy
+        ? { onStdout: policy.observe, onReattach: policy.reattached }
+        : {
+            // Only a kept agent can take Full access live; it reads stdout once a pick asks.
+            onReattach: () => {
+              kept = true
+              return (chunk) => live?.observe(chunk)
+            }
+          })
+    },
     orderedMode: policy ? policy.mode : null,
     closeThen: (onExit) => (error, exit) => {
       policy?.close()
+      live?.close()
       onExit(error, exit)
+    },
+    liveFullAccess: {
+      picked: (fullAccess) => {
+        if (fullAccess && !policy && kept) {
+          live ??= createClaudeFullAccessPolicy(launch.providerSessionId, true)
+        }
+        ;(policy ?? live)?.picked(fullAccess)
+      }
     }
   }
 }

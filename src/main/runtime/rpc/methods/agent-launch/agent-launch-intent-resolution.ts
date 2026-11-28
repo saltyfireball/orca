@@ -10,6 +10,7 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { assertTerminalLaunchAdmissible } from '../../../../agent-launch/agent-launch-surface-factories'
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { resolveAgentLaunchModeOnHost } from '../../../../agent-launch/agent-launch-mode'
+import { assertTuiAgentLaunchEnabled } from '../../../../agent-launch/disabled-agent-launch-refusal'
 
 import type { EarlyAgentLaunchTab } from './agent-launch-tab-publication'
 import { applyForkCliLaunchDefault } from '../../../../fork/launch-defaults/launch-defaults-apply'
@@ -95,6 +96,13 @@ export async function resolveUnlaunchedIntent(
   decidedMode: AgentLaunchModeReceipt
   forkLaunch?: ForkLaunchChoice
 }> {
+  // Before any workspace exists; a reused terminal already runs its agent, so only new launches refuse.
+  if (!params.reuseTerminal) {
+    assertTuiAgentLaunchEnabled(
+      params.agent,
+      runtime.requireStore().getSettings().disabledTuiAgents
+    )
+  }
   // Fork launch defaults: a CLI launch with no --model/--effort takes the CLI default.
   const { intent, forkLaunch } = applyForkCliLaunchDefault(
     runtime,

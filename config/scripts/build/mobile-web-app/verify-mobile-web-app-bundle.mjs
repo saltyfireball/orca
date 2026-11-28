@@ -47,13 +47,12 @@ export const MOBILE_WEB_APP_HOST_CATALOG_MAX_BYTES = 1024 * 1024
 // budget holds only files outfitSheetsOnDemand proves are fetched when used, and any that the document
 // names count as eager. The phone shell still downloads each on-demand file to disk once per bundle
 // update (shellDownloadedAssets), so this budget also bounds that download.
-// Eager: main's own fence is 11 MiB since reverting #48282 put the diagram engine back in it, at
-// 11,479,156 bytes (2026-11-24). The fork keeps the same 11 MiB fence (BAD-770); its phone screens add
-// about 53 KB on top of the tag. All code counts as eager, so loading it on demand would not lower this
-// number.
-// Fork (BAD-770, BAD-837): upstream's v1.4.278 bundle plus the fork's phone screens measures 11,584,581 bytes, 50 KB over
-// upstream's 11 MiB, so the fork's fence is 128 KiB higher.
-export const MOBILE_WEB_APP_BUNDLE_MAX_EAGER_BYTES = 11 * 1024 * 1024 + 128 * 1024
+// Eager: main's own fence. 11 MiB since reverting #48282 put the diagram engine back in it, at 11,479,156
+// bytes (2026-11-24); +16 KiB when main reached 11,534,272 and item reply targets added ~1.8 KB (2026-11-26).
+// +1 MiB when React Compiler's memo caches took it from 11,530,494 to 12,657,291 (2026-11-27).
+// Fork (BAD-770, BAD-837, BAD-914): the fork's phone screens add about 53 KB on top of the tag, so the fork's
+// fence is 128 KiB higher than upstream's.
+export const MOBILE_WEB_APP_BUNDLE_MAX_EAGER_BYTES = 12 * 1024 * 1024 + 240 * 1024
 export const MOBILE_WEB_APP_BUNDLE_MAX_ON_DEMAND_BYTES = 1024 * 1024
 export const MOBILE_WEB_APP_BUNDLE_MAX_ON_DEMAND_FILE_BYTES = 128 * 1024
 
