@@ -42,7 +42,10 @@ const view: BotItemStepsView = {
   ]
 }
 
-const open = (): { canOpen: true; open: () => void } => ({ canOpen: true, open: () => {} })
+const open = (): { canOpen: true; open: () => { tabId: string } } => ({
+  canOpen: true,
+  open: () => ({ tabId: 'fixture' })
+})
 
 const mark = (): Promise<boolean> => Promise.resolve(true)
 

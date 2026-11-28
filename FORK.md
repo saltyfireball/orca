@@ -544,6 +544,12 @@ ones `SLRM-123 `).
     read or copied. Text steps and manual steps get no Run. A click claims the run in a ref, so a double
     click types once; Run is off while a run has not finished and works again after. A shell without
     OSC 133 marks leaves it at `still running`.
+  - **Run and Open in terminal show their result (BAD-944).** The terminal was made in the step's workspace (the
+    bot's own, or one on the named computer) but that workspace was never brought forward, so from the Bots
+    page, or from any other workspace, the click opened a tab nobody could see. Both buttons now activate the
+    workspace first (`activateAndRevealWorkspaceWithOutcome`, no extra empty terminal), then open the tab. A
+    workspace that is gone or cannot be opened, or a launch that opens no tab, shows a plain error under the
+    step (and Run stays clickable); Open in terminal shows `Opened a terminal with the command typed in.`
   - **One paste per startup (BAD-925).** Every live output chunk re-armed the startup delivery timer, and the
     echo of the paste itself arrived while the paste was still going, so a second paste could start: a
     command typed twice. Each startup is now delivered once (`startup-command-delivery.ts`; a start that
@@ -4638,6 +4644,7 @@ Apply these in this order. Each one is a single commit.
 246. `BAD-936 Test-only: the custom ACP bot tests poll a chat's rows through chatRows, which now reads as empty while the host refuses history as retryable unavailable history (a starting chat's live work moving under a loaded machine), so the handoff-answer test no longer fails once in a while; no app code changed`
 247. `BAD-939 Token accounts on paired servers: orca account add (token forms), list, and select / rm with --agent claude act on the server --environment or --pairing-code names, the token command runs there, and adding with --select no longer deadlocks the account service's queue (the add never ended and every later add or remove hung behind it)`
 248. `BAD-940 Token accounts: a chat on a token or key account is no longer reported signed out (the sign-in check carries the account's token), usage says API key, billed per use, or tries the token and falls back to the host's reading or Usage not shown for token sign-ins, and account add --select no longer hangs the account queue`
+249. `BAD-944 Owner steps: Run and Open in terminal bring the step's workspace forward before opening the terminal (it opened in a workspace out of sight, so the click seemed to do nothing), and a click that opens nothing shows a plain error; Open in terminal now says it opened`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -6192,7 +6199,7 @@ Upstream files only get short hooks, which keeps merges small:
   takes `pasteAndRun`; `terminal-command-finished-event.ts` carries an optional `tabId`, passed by
   `pane-agent-identity.ts` and `parked-terminal-command-status.ts`; `deferred-cold-restore-and-snapshot.ts`
   hands the startup delivery to the new `startup/startup-command-delivery.ts` (moved as it was, plus the
-  once-per-startup guard). BAD-762 moves the checklist into the ask's
+  once-per-startup guard). BAD-944: `BotItemSteps.tsx` shows the opened or error line; `use-bot-step-terminal.ts` and `use-bot-step-run.ts` (fork files) activate the workspace and return a tab id or an error. BAD-762 moves the checklist into the ask's
   card: `BotItemView.tsx` (via `use-bot-item-steps-place.tsx`), `BotItemActivityList.tsx`, `BotItemCommentCard.tsx` and `BotItemHeader.tsx`
   take a `steps` / `stepsLine` slot, `MobileBotItemPage.tsx`, `MobileBotItemActivity.tsx` and
   `MobileBotItemCommentCard.tsx` the same, and `bot-items-format.ts`, `specs/bot-items.ts`,

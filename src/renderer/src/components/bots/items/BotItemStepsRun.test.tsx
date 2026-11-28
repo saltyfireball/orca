@@ -37,8 +37,8 @@ function renderSteps(terminal: BotStepTerminal, current = view): void {
 }
 
 it('runs once on a double click, then shows exit 0 when that terminal finishes', () => {
-  const run = vi.fn(() => 'tab-1')
-  renderSteps({ canOpen: true, open: vi.fn(), run })
+  const run = vi.fn(() => ({ tabId: 'tab-1' }))
+  renderSteps({ canOpen: true, open: vi.fn(() => ({ tabId: 'o' })), run })
   const button = screen.getByRole('button', { name: 'Run' })
   fireEvent.click(button)
   fireEvent.click(button)
@@ -54,7 +54,11 @@ it('runs once on a double click, then shows exit 0 when that terminal finishes',
 })
 
 it('shows the exit number, and ran when the shell gave none', () => {
-  renderSteps({ canOpen: true, open: vi.fn(), run: () => 'tab-2' })
+  renderSteps({
+    canOpen: true,
+    open: vi.fn(() => ({ tabId: 'o' })),
+    run: () => ({ tabId: 'tab-2' })
+  })
   fireEvent.click(screen.getByRole('button', { name: 'Run' }))
   act(() => dispatchTerminalCommandFinishedEvent('wt-1', 3, 'tab-2'))
   expect(screen.getByRole('status').textContent).toBe('Run: exit 3')
@@ -63,18 +67,19 @@ it('shows the exit number, and ran when the shell gave none', () => {
   expect(screen.getByRole('status').textContent).toBe('Run: ran')
 })
 
-it('a run that opens no terminal shows nothing and can be clicked again', () => {
-  const run = vi.fn(() => null)
-  renderSteps({ canOpen: true, open: vi.fn(), run })
+it('a run that opens no terminal says why and can be clicked again', () => {
+  const run = vi.fn(() => ({ error: 'No terminal opened.' }))
+  renderSteps({ canOpen: true, open: vi.fn(() => ({ tabId: 'o' })), run })
   fireEvent.click(screen.getByRole('button', { name: 'Run' }))
   fireEvent.click(screen.getByRole('button', { name: 'Run' }))
   expect(run).toHaveBeenCalledTimes(2)
-  expect(screen.queryByRole('status')).toBeNull()
+  expect(screen.getByRole('alert').textContent).toBe('No terminal opened.')
+  expect(screen.queryByText(/still running/)).toBeNull()
 })
 
 it('gives a text step no Run, and leaves Open in terminal typing only', () => {
-  const open = vi.fn()
-  const run = vi.fn(() => 'tab-3')
+  const open = vi.fn(() => ({ tabId: 'o' }))
+  const run = vi.fn(() => ({ tabId: 'tab-3' }))
   const textOnly = botItemStepsFromEvents(
     { id: 1, data: { steps: [{ title: 'Say this', text: 'hello there' }] } },
     [],

@@ -98,6 +98,9 @@ function StepRow({
   const [failing, setFailing] = useState(false)
   const [busy, setBusy] = useState(false)
   const run = useBotStepRun()
+  // BAD-944: Open in terminal says it opened, or why it did not; never nothing.
+  const [openNote, setOpenNote] = useState<string | null>(null)
+  const [openFailed, setOpenFailed] = useState(false)
   const done = step.state === 'done'
   const expanded = (current || opened) && !done
   const mark = (state: BotItemStepState, error?: string): void => {
@@ -126,7 +129,9 @@ function StepRow({
           type="button"
           role="checkbox"
           aria-checked={done}
-          aria-label={t('bots.items.steps.done', 'Done: step {{n}}', { n: number })}
+          aria-label={t('bots.items.steps.done', 'Done: step {{n}}', {
+            n: number
+          })}
           disabled={busy}
           className={cn(
             'mt-px flex size-4 shrink-0 items-center justify-center rounded border outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -200,7 +205,22 @@ function StepRow({
                   variant="outline"
                   disabled={!terminal.canOpen}
                   title={terminal.canOpen ? undefined : whyNoTerminal(terminal.why, t)}
-                  onClick={terminal.canOpen ? terminal.open : undefined}
+                  onClick={
+                    terminal.canOpen
+                      ? () => {
+                          const result = terminal.open()
+                          setOpenFailed('error' in result)
+                          setOpenNote(
+                            'error' in result
+                              ? result.error
+                              : t(
+                                  'bots.items.steps.openedTerminal',
+                                  'Opened a terminal with the command typed in.'
+                                )
+                          )
+                        }
+                      : undefined
+                  }
                 >
                   <SquareTerminal className="size-3" />
                   {t('bots.items.steps.openTerminal', 'Open in terminal')}
@@ -244,6 +264,18 @@ function StepRow({
               {t('bots.items.steps.runStatus', 'Run: {{status}}', {
                 status: botStepRunStatusLabel(run.status)
               })}
+            </p>
+          ) : null}
+          {run.error || openNote ? (
+            <p
+              role={run.error || openFailed ? 'alert' : 'status'}
+              data-bot-item-step-launch
+              className={cn(
+                'text-2xs',
+                run.error || openFailed ? 'text-destructive' : 'text-muted-foreground'
+              )}
+            >
+              {run.error ?? openNote}
             </p>
           ) : null}
           {terminal?.canOpen ? (

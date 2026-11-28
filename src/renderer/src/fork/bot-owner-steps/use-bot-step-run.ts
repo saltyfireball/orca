@@ -2,6 +2,7 @@
 // (a second click while it runs is ignored); the step then shows whether it finished and its exit status.
 // Only the status travels back: no output is read or copied anywhere.
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { BotStepLaunch } from './use-bot-step-terminal'
 import {
   ORCA_TERMINAL_COMMAND_FINISHED_EVENT,
   type TerminalCommandFinishedEventDetail
@@ -19,10 +20,13 @@ export function botStepRunStatusLabel(status: BotStepRunStatus): string {
 
 export function useBotStepRun(): {
   status: BotStepRunStatus | null
+  /** Plain sentence for a click that opened no terminal (BAD-944); cleared by the next click. */
+  error: string | null
   /** Runs once per click; ignored while the last run has not finished. */
-  start: (run: () => string | null) => void
+  start: (run: () => BotStepLaunch) => void
 } {
   const [status, setStatus] = useState<BotStepRunStatus | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const claimed = useRef(false)
   const tabId = useRef<string | null>(null)
 
@@ -40,20 +44,23 @@ export function useBotStepRun(): {
     return () => window.removeEventListener(ORCA_TERMINAL_COMMAND_FINISHED_EVENT, onFinished)
   }, [])
 
-  const start = useCallback((run: () => string | null): void => {
+  const start = useCallback((run: () => BotStepLaunch): void => {
     // A ref, not state: two clicks in one frame both see the same render.
     if (claimed.current) {
       return
     }
     claimed.current = true
     const opened = run()
-    if (!opened) {
+    if ('error' in opened) {
       claimed.current = false
+      setStatus(null)
+      setError(opened.error)
       return
     }
-    tabId.current = opened
+    setError(null)
+    tabId.current = opened.tabId
     setStatus({ state: 'running' })
   }, [])
 
-  return { status, start }
+  return { status, error, start }
 }

@@ -9,6 +9,7 @@ import { buildSidebarHostOptions } from '@/components/sidebar/worktree-list/cont
 import { translateHostDisplayLabel } from '@/runtime/hosts/display/execution-host-label'
 import { getPaletteWorktreeExecutionHostId } from '@/lib/workspace/search/palette-repo-resolution'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { activateAndRevealWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { runQuickCommandInNewTab } from '@/lib/terminal/quick-commands/run-quick-command-in-new-tab'
 import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -21,14 +22,20 @@ import {
 import { readForkBotOwnerStepsOpenInTerminal } from '../../../../shared/fork/bot-owner-steps'
 import type { BotItemStep } from '../../../../shared/bots/bot-item-steps'
 
+/** What a click did: the new terminal's tab id, or a plain sentence saying why nothing opened (BAD-944). */
+export type BotStepLaunch = { tabId: string } | { error: string }
+
 export type BotStepTerminal =
   /** `why`: what the button's tooltip says when it is off. */
-  | { canOpen: false; why: 'off' | 'none' | 'unsafe' | 'multiline' | 'unknown-host' }
+  | {
+      canOpen: false
+      why: 'off' | 'none' | 'unsafe' | 'multiline' | 'unknown-host'
+    }
   | {
       canOpen: true
-      open: () => void
-      /** Types the command and presses Enter; the new terminal's tab id, or null when none opened. */
-      run?: () => string | null
+      open: () => BotStepLaunch
+      /** Types the command and presses Enter. */
+      run?: () => BotStepLaunch
     }
 
 const MAX_LABEL = 40
@@ -52,7 +59,10 @@ export function useBotStepTerminal(bot: Bot): (step: BotItemStep) => BotStepTerm
         runtimeEnvironments,
         runtimeStatusByEnvironmentId,
         hostLabelOverrides: getHostDisplayLabelOverrides(settings)
-      }).map((host) => ({ id: host.id, label: translateHostDisplayLabel(host) })),
+      }).map((host) => ({
+        id: host.id,
+        label: translateHostDisplayLabel(host)
+      })),
     [
       repos,
       sshTargetLabels,
@@ -93,8 +103,25 @@ export function useBotStepTerminal(bot: Bot): (step: BotItemStep) => BotStepTerm
       if (!place) {
         return { canOpen: false, why: 'unknown-host' }
       }
-      const launch = (pasteAndRun: boolean): string | null =>
-        runQuickCommandInNewTab({
+      const launch = (pasteAndRun: boolean): BotStepLaunch => {
+        // BAD-944: the tab is made in the step's workspace, which is often not the one on screen (an item
+        // from another bot, or the Bots page itself). Bring that workspace forward first, or the terminal
+        // opens out of sight and the click seems to do nothing.
+        const outcome = activateAndRevealWorkspaceWithOutcome(place.worktreeId, {
+          navigationIntent: 'user-open',
+          // The terminal opened below is the surface: no extra empty one beside it.
+          providesInitialSurface: true,
+          ...(place.hostId ? { executionHostId: place.hostId } : {})
+        })
+        if ('refused' in outcome) {
+          return {
+            error:
+              outcome.refused.reason === 'workspace-missing'
+                ? 'The workspace for this step is gone, so no terminal opened. Copy the command instead.'
+                : 'The workspace for this step cannot be opened right now, so no terminal opened. Copy the command instead.'
+          }
+        }
+        const opened = runQuickCommandInNewTab({
           command: {
             id: 'fork-bot-owner-step',
             label: step.title.slice(0, MAX_LABEL),
@@ -105,12 +132,14 @@ export function useBotStepTerminal(bot: Bot): (step: BotItemStep) => BotStepTerm
           worktreeId: place.worktreeId,
           ...(place.hostId ? { executionHostId: place.hostId } : {}),
           ...(pasteAndRun ? { pasteAndRun: true } : { typeOnly: true })
-        })?.tabId ?? null
+        })
+        return opened
+          ? { tabId: opened.tabId }
+          : { error: 'No terminal opened. Copy the command instead.' }
+      }
       return {
         canOpen: true,
-        open: () => {
-          launch(false)
-        },
+        open: () => launch(false),
         run: () => launch(true)
       }
     },
