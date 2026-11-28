@@ -1,0 +1,374 @@
+// BAD-1031, through the real wiring: the guard's hook entry point decides on real `orca worktree rm`
+// command lines. The worker facts come from real orchestration databases (this machine's, and a
+// paired server's) through the real fact readers; git runs on real temporary repos; the server's
+// answer is the real archive pass over its own database and checkout. Only the transport to the
+// server, Orca's workspace rows and the bot chat index are stood in. Names are made up.
+import { rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { z } from 'zod'
+import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { createRootDispatch } from '../../runtime/orchestration/db/root-dispatch-test-fixture'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { ForkWorkerCleanupRunParams } from '../../../shared/fork/worker-archive'
+import {
+  commitFile,
+  createLostWorkRepo,
+  createLostWorkSandbox,
+  type LostWorkSandbox
+} from '../lost-work/lost-work.test-fixture'
+import { runWorkerArchivePass } from '../worker-archive/worker-archive-cleanup'
+import { readWorkerArchiveLanding } from '../worker-archive/worker-archive-git'
+import { listWorkerWorkspaceRecords } from '../worker-archive/worker-archive-query'
+import { cleanUpPairedServers } from '../worker-archive/worker-archive-remote'
+import { forkRemoteBotWorktrees } from '../worker-archive/worker-archive-remote-live'
+import {
+  forkCommandGuardAnswer,
+  startForkCommandGuards,
+  stopForkCommandGuards
+} from './command-guards-live'
+import type { OwnRemovalPsAgent } from './command-guards-own-removal'
+import { forkOwnRemovalWorkerFactsOf } from './command-guards-own-worker-live'
+import { setForkOwnRemovalWorkerFacts } from './command-guards-own-worker-slot'
+import { installForkWorkspaceFolders } from '../workspace-folder/workspace-folder-path'
+import {
+  addTestWorktree,
+  makeOwnershipRuntime,
+  makeTestRepo,
+  TEST_BOTS,
+  type TestOwnership,
+  type TestRepo
+} from './command-guards-own-removal.test-fixture'
+
+const SWEEP_CHAT = 'sess-pixie-sweep'
+const SERVER = { id: 'env-lab-1', name: 'lab-server' }
+const REMOTE_HANDLE = 'term-remote-1'
+
+let repo: TestRepo
+let home: ReturnType<typeof addTestWorktree>
+let homeDb: OrchestrationDb
+let inTurn: boolean
+let serverCall: (environmentId: string, method: string, params: unknown) => Promise<unknown>
+
+function openDb(): OrchestrationDb {
+  const db = new OrchestrationDb(':memory:')
+  db.db.exec('PRAGMA foreign_keys = OFF')
+  return db
+}
+
+/** A dispatch the bot's sweep chat started on this machine. */
+function botDispatch(db: OrchestrationDb): string {
+  const run = db.createRun({
+    objective: 'sweep',
+    coordinatorHandle: 'term_coordinator',
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a well-formed pane key; the run only stores it.
+    coordinatorPaneKey: 'tab-c::22222222-2222-4222-8222-222222222222' as never
+  })
+  const task = db.createTask({ spec: 'one card', runId: run.id })
+  const dispatch = createRootDispatch(db, task.id, 'term_worker')
+  db.db
+    .prepare('UPDATE dispatch_contexts SET creator_orca_session_id = ? WHERE id = ?')
+    .run(SWEEP_CHAT, dispatch.id)
+  return dispatch.id
+}
+
+const created = (worktreeId: string): string =>
+  JSON.stringify([{ kind: 'worktree', action: 'created_child', id: worktreeId }])
+
+function terminal(db: OrchestrationDb, dispatchId: string, worktreeId: string, handle: string) {
+  db.db
+    .prepare(
+      `INSERT INTO worker_terminal_resources
+         (id, origin_dispatch_id, owner_dispatch_id, worktree_id, terminal_handle, pane_key,
+          release_state, created_at)
+       VALUES (?, ?, ?, ?, ?, 'tab:worker', 'not_requested', '2026-01-02 02:00:00')`
+    )
+    .run(`r-${dispatchId}`, dispatchId, dispatchId, worktreeId, handle)
+}
+
+function homeRuntime(): OrcaRuntimeService {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fact readers call only the members given here.
+  return {
+    getOrchestrationDb: () => homeDb,
+    isWorkerAgentInTurn: () => inTurn,
+    callOrchestrationWorkerServer: (id: string, method: string, params: unknown) =>
+      serverCall(id, method, params),
+    bots: {
+      list: () => TEST_BOTS.map((bot) => ({ ...bot, folderWorkspaceId: `home-${bot.id}` }))
+    },
+    botChatTreeIndex: {
+      botOfSession: (sessionId: string) => (sessionId === SWEEP_CHAT ? 'bot-pixie' : null),
+      botOfPane: () => null
+    },
+    requireStore: () => ({ getWorkspaceLineage: () => null })
+  } as unknown as OrcaRuntimeService
+}
+
+function start(state: TestOwnership): void {
+  const { runtime } = makeOwnershipRuntime(repo, state)
+  startForkCommandGuards({
+    requireStore: () => ({ getSettings: () => ({}), getRepos: () => [], getBots: () => TEST_BOTS }),
+    ...runtime
+  })
+  setForkOwnRemovalWorkerFacts(forkOwnRemovalWorkerFactsOf(homeRuntime(), async () => [SERVER]))
+}
+
+const ask = (command: string, paneKey = 'tab:1'): Promise<string | null> =>
+  forkCommandGuardAnswer(
+    'claude',
+    { payload: { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } } },
+    { paneKey, worktreeId: home.id, hookEventName: 'PreToolUse' },
+    true
+  )
+const message = (answer: string | null): string =>
+  JSON.parse(answer ?? '{}').hookSpecificOutput?.permissionDecisionReason ?? ''
+const panes = { 'tab:1': 'bot-pixie', 'tab:2': 'bot-gizmo' }
+
+beforeEach(() => {
+  repo = makeTestRepo()
+  home = addTestWorktree(repo, 'home')
+  homeDb = openDb()
+  inTurn = false
+  serverCall = async () => {
+    throw new Error('no paired server here')
+  }
+  installForkWorkspaceFolders(null)
+})
+
+afterEach(() => {
+  stopForkCommandGuards()
+  setForkOwnRemovalWorkerFacts({})
+  homeDb.close()
+  rmSync(dirname(repo.main), { recursive: true, force: true })
+})
+
+describe("a bot's own finished worker still open in its workspace (case 1)", () => {
+  let target: ReturnType<typeof addTestWorktree>
+  let dispatchId: string
+
+  beforeEach(() => {
+    target = addTestWorktree(repo, 'worker-one')
+    dispatchId = botDispatch(homeDb)
+    homeDb.db
+      .prepare(
+        `INSERT INTO worker_dispatches (dispatch_id, state, worktree_id, effects, updated_at)
+         VALUES (?, 'succeeded', ?, ?, '2026-01-02 03:00:00')`
+      )
+      .run(dispatchId, target.id, created(target.id))
+    terminal(homeDb, dispatchId, target.id, 'term-worker-1')
+  })
+
+  const remove = (): string => `orca worktree rm --worktree id:${target.id}`
+  const withAgents = (agents: OwnRemovalPsAgent[]): TestOwnership => ({
+    psBot: { [home.id]: 'Pixie', [target.id]: 'Pixie' },
+    paneOf: panes,
+    agentRows: { [target.id]: agents }
+  })
+
+  it('lets the removal through when the only open agent is that finished worker, idle', async () => {
+    start(withAgents([{ paneKey: 'tab:worker', state: 'done' }]))
+    expect(await ask(remove())).toBeNull()
+  })
+
+  it('refuses while that agent works, is in a turn, or another agent is open', async () => {
+    start(withAgents([{ paneKey: 'tab:worker', state: 'working' }]))
+    expect(message(await ask(remove()))).toContain('agent-running')
+    start(withAgents([{ paneKey: 'tab:worker', state: 'done' }]))
+    inTurn = true
+    expect(message(await ask(remove()))).toContain('agent-running')
+    inTurn = false
+    start(
+      withAgents([
+        { paneKey: 'tab:worker', state: 'done' },
+        { paneKey: 'tab:other', state: 'done' }
+      ])
+    )
+    expect(message(await ask(remove()))).toContain('agent-running')
+  })
+
+  it("refuses when the worker has not finished, or for another bot's agent", async () => {
+    start(withAgents([{ paneKey: 'tab:worker', state: 'done' }]))
+    expect(message(await ask(remove(), 'tab:2'))).toContain('target-not-owned')
+    homeDb.db
+      .prepare("UPDATE worker_dispatches SET state = 'ready' WHERE dispatch_id = ?")
+      .run(dispatchId)
+    expect(message(await ask(remove()))).toContain('agent-running')
+  })
+})
+
+describe('a workspace a bot started on a paired server (case 2)', () => {
+  let sandbox: LostWorkSandbox
+  let serverDb: OrchestrationDb
+  let serverRepo: string
+  let workspace: { id: string; path: string }
+  let serverAgents: OwnRemovalPsAgent[]
+
+  /** The server's own fork.workerCleanup.run: the real pass over its database and checkout. */
+  async function serverCleanup(raw: unknown) {
+    const params = ForkWorkerCleanupRunParams.parse(raw)
+    const { rows } = await runWorkerArchivePass(
+      {
+        settings: {},
+        nowMs: Date.parse('2026-01-03T00:00:00Z'),
+        records: listWorkerWorkspaceRecords(serverDb),
+        worktree: (id) =>
+          id === workspace.id
+            ? {
+                id,
+                name: 'lab-work',
+                path: workspace.path,
+                branch: 'bad-7-lab-work',
+                createdAt: Date.parse('2026-01-02T01:00:00Z'),
+                isPinned: false,
+                isMainWorktree: false,
+                lastActivityAt: 0
+              }
+            : undefined,
+        turnStartedAt: () => undefined,
+        focused: new Set(),
+        // The server knows no bot: the worker was started from another machine.
+        botOf: () => null,
+        landing: (worktree) => readWorkerArchiveLanding(sandbox.git, worktree.path, undefined),
+        remove: async () => undefined
+      },
+      {
+        mode: 'manual',
+        dryRun: params.dryRun === true,
+        ...(params.bot !== undefined ? { bot: params.bot } : {}),
+        ...(params.only ? { only: new Set(params.only) } : {}),
+        ...(params.botWorktrees ? { botWorktrees: new Set(params.botWorktrees) } : {})
+      }
+    )
+    return { dryRun: params.dryRun === true, enabled: true, rows }
+  }
+
+  beforeEach(async () => {
+    sandbox = await createLostWorkSandbox()
+    serverRepo = (await createLostWorkRepo(sandbox)).path
+    const path = join(sandbox.root, 'lab-work')
+    await sandbox.run(serverRepo, 'worktree', 'add', '-q', '-b', 'bad-7-lab-work', path, 'main')
+    await commitFile(sandbox, path, 'feature.txt', 'feature\n', 'the worker commit')
+    await commitFile(sandbox, path, 'tests.txt', 'tests\n', 'its follow-up')
+    // The PR was squash-merged: main has the same files in one new commit.
+    writeFileSync(join(serverRepo, 'feature.txt'), 'feature\n')
+    writeFileSync(join(serverRepo, 'tests.txt'), 'tests\n')
+    await sandbox.run(serverRepo, 'add', 'feature.txt', 'tests.txt')
+    await sandbox.run(serverRepo, 'commit', '-q', '-m', 'squash of the PR')
+    await sandbox.run(serverRepo, 'push', '-q', 'origin', 'main')
+    await sandbox.run(path, 'fetch', '-q', 'origin')
+    workspace = { id: `repo-lab::${path}`, path }
+    serverAgents = []
+
+    const dispatchId = botDispatch(homeDb)
+    homeDb.db
+      .prepare(
+        `INSERT INTO worker_dispatches (dispatch_id, state, updated_at)
+         VALUES (?, 'succeeded', '2026-01-02 03:00:00')`
+      )
+      .run(dispatchId)
+    homeDb.db
+      .prepare(
+        `INSERT INTO federated_dispatches (dispatch_id, environment_id, environment_name,
+           peer_fingerprint, remote_worktree_id, remote_terminal_handle)
+         VALUES (?, ?, ?, 'fp-lab', ?, ?)`
+      )
+      .run(dispatchId, SERVER.id, SERVER.name, workspace.id, REMOTE_HANDLE)
+
+    serverDb = openDb()
+    serverDb.db
+      .prepare(
+        `INSERT INTO remote_dispatch_attachments (dispatch_id, task_id, home_peer_fingerprint,
+           runtime_epoch, state, worktree_id, terminal_handle, effects, updated_at)
+         VALUES (?, 'task-lab', 'fp-home', 'epoch-1', 'succeeded', ?, ?, ?, '2026-01-02 03:00:00')`
+      )
+      .run(dispatchId, workspace.id, REMOTE_HANDLE, created(workspace.id))
+    terminal(serverDb, dispatchId, workspace.id, REMOTE_HANDLE)
+
+    serverCall = async (environmentId, method, params) => {
+      expect(environmentId).toBe(SERVER.id)
+      if (method === 'worktree.show') {
+        const selector = z.object({ worktree: z.string() }).parse(params).worktree
+        if (selector !== `id:${workspace.id}` && selector !== workspace.path) {
+          throw new Error('selector_not_found')
+        }
+        return {
+          worktree: { ...workspace, branch: 'refs/heads/bad-7-lab-work', isMainWorktree: false }
+        }
+      }
+      if (method === 'worktree.ps') {
+        return { worktrees: [{ worktreeId: workspace.id, agents: serverAgents }] }
+      }
+      if (method === 'fork.workerCleanup.run') {
+        return serverCleanup(params)
+      }
+      throw new Error(`unexpected ${method}`)
+    }
+  })
+
+  afterEach(async () => {
+    serverDb.close()
+    await sandbox.dispose()
+  })
+
+  const cleanup = (bot: string, withHome = true) =>
+    cleanUpPairedServers(
+      {
+        listEnvironments: () => [SERVER],
+        callEnvironment: (id, method, params) => serverCall(id, method, params),
+        ...(withHome ? { botWorktreesOn: forkRemoteBotWorktrees(homeRuntime(), bot) } : {})
+      },
+      { bot, dryRun: true, includeRemote: true, environment: SERVER.name }
+    )
+
+  it('worker-cleanup --bot matches the workers the bot started there, and reads the squash merge as merged', async () => {
+    const [server] = await cleanup('Pixie')
+    expect(server.rows).toMatchObject([
+      { worktreeId: workspace.id, outcome: 'remove', botName: 'Pixie', landedBy: 'files' }
+    ])
+    // The server alone cannot match the bot (the fault this fixes), nor another bot.
+    expect((await cleanup('Pixie', false))[0].rows).toEqual([])
+    expect((await cleanup('Gizmo'))[0].rows).toEqual([])
+  })
+
+  it('lets the bot remove the workspace with worktree rm --environment, its idle finished worker included', async () => {
+    const remove = `orca worktree rm --worktree id:${workspace.id} --environment ${SERVER.name}`
+    start({ psBot: { [home.id]: 'Pixie' }, paneOf: panes })
+    expect(await ask(remove)).toBeNull()
+    serverAgents = [{ address: REMOTE_HANDLE, state: 'done' }]
+    expect(await ask(remove)).toBeNull()
+    serverAgents = [{ address: REMOTE_HANDLE, state: 'working' }]
+    expect(message(await ask(remove))).toContain('agent-running')
+    serverAgents = []
+    expect(message(await ask(remove, 'tab:2'))).toContain('target-not-owned')
+    expect(message(await ask(`${remove} --delete-branch`))).toContain('branch-not-merged')
+    expect(message(await ask(`${remove.replace(SERVER.name, 'other-server')}`))).toContain(
+      'target-unresolved'
+    )
+  })
+
+  it('refuses work that is not on the base, and points leftovers at worker-cleanup (case 3)', async () => {
+    const remove = `orca worktree rm --worktree id:${workspace.id} --environment ${SERVER.name}`
+    start({ psBot: { [home.id]: 'Pixie' }, paneOf: panes })
+    writeFileSync(join(workspace.path, 'scratch.txt'), 'only here\n')
+    const refused = message(await ask(remove))
+    expect(refused).toContain('worker-not-finished')
+    expect(refused).toContain('uncommitted changes (1 files)')
+    rmSync(join(workspace.path, 'scratch.txt'))
+    writeFileSync(join(workspace.path, 'README.md'), 'hello\n')
+    writeFileSync(join(workspace.path, 'feature.txt'), 'feature\n')
+    // A change already on main: removable by worker-cleanup, which a plain rm cannot do.
+    writeFileSync(join(workspace.path, 'README.md'), 'hello, staged elsewhere\n')
+    writeFileSync(join(serverRepo, 'README.md'), 'hello, staged elsewhere\n')
+    await sandbox.run(serverRepo, 'commit', '-q', '-am', 'the staged patch, committed elsewhere')
+    await sandbox.run(serverRepo, 'push', '-q', 'origin', 'main')
+    await sandbox.run(workspace.path, 'fetch', '-q', 'origin')
+    const leftovers = message(await ask(remove))
+    expect(leftovers).toContain('uncommitted-changes')
+    expect(leftovers).toContain(
+      `orca orchestration worker-cleanup --bot "Pixie" --environment ${SERVER.name}`
+    )
+    expect((await cleanup('Pixie'))[0].rows).toMatchObject([
+      { outcome: 'remove', leftoverFiles: 1 }
+    ])
+  })
+})

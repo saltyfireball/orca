@@ -3,6 +3,9 @@
 // work lands by cherry-pick or fast-forward and resyncs rewrite shas. Every failure reads as
 // null, which the decision treats as "unknown": the workspace stays.
 import type { WorkerWorkspaceLanding } from '../../../shared/fork/worker-archive'
+import type { WorkerCleanupGh } from '../worker-cleanup/worker-cleanup-git'
+import { landedAnotherWay } from './worker-archive-squash'
+import { readWorkerLeftovers } from './worker-archive-leftovers'
 import {
   countDirtyFiles,
   countUnmergedCommits,
@@ -73,27 +76,103 @@ export async function workerArchiveBases(
   return bases
 }
 
+/** Commits on HEAD that no base has, by patch: the fewest over the bases; null when unreadable. */
+async function countUnlanded(
+  git: LostWorkGit,
+  cwd: string,
+  bases: readonly string[],
+  signal?: AbortSignal
+): Promise<{ count: number; base: string } | null> {
+  let best: { count: number; base: string } | null = null
+  for (const base of bases) {
+    const count = await countUnmergedCommits(git, cwd, base, 'HEAD', signal)
+    if (count !== null && (best === null || count < best.count)) {
+      best = { count, base }
+    }
+  }
+  return best
+}
+
 /**
  * Uncommitted and untracked files (ignored build output does not count) and the commits on HEAD
- * that no base has. A branch with no commits of its own has none, so it reads as landed.
+ * that no base has. A branch with no commits of its own has none, so it reads as landed. Changes
+ * already on a base are leftovers, not dirty (BAD-1031), and a branch whose work reached a base by
+ * a squash merge, or whose merged pull request holds its commits, reads as landed (`landedBy`).
  */
 export async function readWorkerArchiveLanding(
   git: LostWorkGit,
   cwd: string,
   baseRef: string | undefined,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options: { gh?: WorkerCleanupGh | null; nested?: boolean } = {}
 ): Promise<WorkerWorkspaceLanding> {
-  const dirtyFiles = await countDirtyFiles(git, cwd, signal)
   const bases = await workerArchiveBases(git, cwd, baseRef, signal)
-  if (bases.length === 0) {
-    return { dirtyFiles, unlandedCommits: null }
-  }
-  let unlandedCommits: number | null = null
-  for (const base of bases) {
-    const count = await countUnmergedCommits(git, cwd, base, 'HEAD', signal)
-    if (count !== null && (unlandedCommits === null || count < unlandedCommits)) {
-      unlandedCommits = count
+  const nestedLanded = async (path: string): Promise<boolean> => {
+    if (options.nested === false) {
+      return false
     }
+    const inner = await readWorkerArchiveLanding(git, path, undefined, signal, {
+      gh: options.gh,
+      nested: false
+    })
+    return inner.dirtyFiles === 0 && !inner.leftoverFiles && inner.unlandedCommits === 0
   }
-  return { dirtyFiles, unlandedCommits }
+  const leftovers = await readWorkerLeftovers(git, cwd, bases, nestedLanded, signal)
+  const dirtyFiles = leftovers ? leftovers.dirty : await countDirtyFiles(git, cwd, signal)
+  const extra: Pick<WorkerWorkspaceLanding, 'leftoverFiles' | 'nestedWorktrees'> = {
+    ...(leftovers?.leftover ? { leftoverFiles: leftovers.leftover } : {}),
+    ...(leftovers?.nestedWorktrees.length ? { nestedWorktrees: leftovers.nestedWorktrees } : {})
+  }
+  if (bases.length === 0) {
+    return { dirtyFiles, unlandedCommits: null, ...extra }
+  }
+  const unlanded = await countUnlanded(git, cwd, bases, signal)
+  if (!unlanded || unlanded.count === 0) {
+    return { dirtyFiles, unlandedCommits: unlanded?.count ?? null, ...extra }
+  }
+  const landedBy = await landedAnotherWay(
+    git,
+    options.gh ?? null,
+    cwd,
+    bases,
+    unlanded.base,
+    signal
+  )
+  return landedBy
+    ? { dirtyFiles, unlandedCommits: 0, landedBy, ...extra }
+    : { dirtyFiles, unlandedCommits: unlanded.count, ...extra }
+}
+
+/**
+ * BAD-1031: fetch each remote's default branch, so work merged since the last fetch reads as
+ * landed. True when at least one fetch went through. Only remote-tracking refs move.
+ */
+export async function fetchWorkerArchiveBases(
+  git: LostWorkGit,
+  cwd: string,
+  signal?: AbortSignal
+): Promise<boolean> {
+  let fetched = false
+  for (const ref of await remoteDefaultRefs(git, cwd, signal)) {
+    const slash = ref.indexOf('/')
+    const remote = ref.slice(0, slash)
+    const branch = ref.slice(slash + 1)
+    if (slash <= 0 || !SAFE_REF.test(ref) || remote.startsWith('-') || branch.startsWith('-')) {
+      continue
+    }
+    const out = await tryGit(
+      git,
+      [
+        'fetch',
+        '--quiet',
+        '--no-tags',
+        '--no-write-fetch-head',
+        remote,
+        `+refs/heads/${branch}:refs/remotes/${remote}/${branch}`
+      ],
+      { cwd, signal }
+    ).catch(() => null)
+    fetched = fetched || out !== null
+  }
+  return fetched
 }

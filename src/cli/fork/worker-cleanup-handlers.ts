@@ -12,14 +12,33 @@ import {
 import { workerArchiveReasonText } from '../../shared/fork/worker-archive-text'
 import { FORK_BOT_CHAT_CLEANUP_HANDLERS } from './bot-chat-cleanup-handlers'
 import { FORK_AGENT_CLOSE_HANDLERS } from './agent-close-handlers'
+import { workerCleanupServerFromHere } from './worker-cleanup-routing'
 
 function where(row: ForkWorkerCleanupRow): string {
   return row.server ? `${row.server}: ${row.path}` : row.path
 }
 
+/** BAD-1031: why a workspace that is not plainly clean is still removed. */
+function removalWhy(row: ForkWorkerCleanupRow): string {
+  const parts = [
+    row.leftoverFiles
+      ? `${row.leftoverFiles} uncommitted ${row.leftoverFiles === 1 ? 'change is' : 'changes are'} already on the base branch${row.nestedWorktrees ? `, ${row.nestedWorktrees} of them a landed nested worktree` : ''}`
+      : '',
+    row.landedBy === 'files'
+      ? "the branch's files equal the base branch"
+      : row.landedBy === 'squash'
+        ? 'the branch was squash-merged'
+        : row.landedBy === 'pull-request'
+          ? "the branch's merged pull request holds its commits"
+          : ''
+  ]
+  return parts.filter(Boolean).join('; ')
+}
+
 function verdictText(row: ForkWorkerCleanupRow, dryRun: boolean): string {
   if (row.outcome === 'remove') {
-    return dryRun ? 'would remove' : 'removed'
+    const why = removalWhy(row)
+    return `${dryRun ? 'would remove' : 'removed'}${why ? ` (${why})` : ''}`
   }
   if (row.outcome === 'failed') {
     return `failed: ${row.error ?? 'unknown error'}`
@@ -68,11 +87,13 @@ export const FORK_WORKER_CLEANUP_HANDLERS: Record<string, CommandHandler> = {
   ...FORK_AGENT_CLOSE_HANDLERS,
   'orchestration worker-cleanup': async (ctx) => {
     const bot = getOptionalStringFlag(ctx.flags, 'bot')
+    const server = workerCleanupServerFromHere(['orchestration', 'worker-cleanup'], ctx.flags)
     const result = await ctx.client
       .call<ForkWorkerCleanupResult>(FORK_WORKER_CLEANUP_RUN_METHOD, {
         ...(bot ? { bot } : {}),
         dryRun: ctx.flags.has('dry-run'),
-        includeRemote: ctx.flags.has('include-remote')
+        includeRemote: server !== null || ctx.flags.has('include-remote'),
+        ...(server !== null ? { environment: server } : {})
       })
       .catch((error: unknown) => {
         if (error instanceof RuntimeClientError && error.code === 'method_not_found') {

@@ -20,6 +20,8 @@ import {
   startForkCommandGuards,
   type ForkCommandGuardsRuntime
 } from './command-guards/command-guards-live'
+import { installForkOwnRemovalWorkerFacts } from './command-guards/command-guards-own-worker-live'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { startForkMainSync, type ForkMainSyncRuntime } from './main-sync/main-sync-live'
 import { startForkChatHandoffOnLimit } from './chat-handoff/chat-handoff-on-limit'
 import type { ChatHandoffRuntime } from './chat-handoff/chat-handoff-host'
@@ -60,6 +62,10 @@ export function startForkRuntimeSettleServices(
   startForkAgentGuards(runtime)
   // BAD-686: deny destructive shell commands of agents whose hook can block a call.
   startForkCommandGuards(runtime)
+  // BAD-1031: ...and which open agents are a bot's own finished workers, here and on paired servers.
+  if (isOrcaRuntime(runtime)) {
+    installForkOwnRemovalWorkerFacts(runtime)
+  }
   // SLRM-2384: fetch and fast-forward each local project's default branch, when on.
   startForkMainSync(runtime)
   // SLRM-2391: hand a chat parked on a usage limit to the other agent, when set to 'auto'.
@@ -72,4 +78,14 @@ export function startForkRuntimeSettleServices(
   startForkGoalLoop(runtime)
   // BAD-767: prune expired worktree snapshots on a timer, not only when another is taken.
   startForkWorktreeSnapshotPrune(runtime)
+}
+
+type SettleRuntime = Parameters<typeof startForkRuntimeSettleServices>[0]
+
+function isOrcaRuntime(runtime: SettleRuntime): runtime is SettleRuntime & OrcaRuntimeService {
+  return (
+    'getOrchestrationDb' in runtime &&
+    'isWorkerAgentInTurn' in runtime &&
+    'callOrchestrationWorkerServer' in runtime
+  )
 }

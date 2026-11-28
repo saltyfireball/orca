@@ -1,0 +1,81 @@
+// Worker archive (FORK.md, BAD-669, BAD-1031): the bot that started a worker. The chat or pane
+// that started it names the bot: by the bot chat index, else by the folder the chat ran in (a bot's
+// home). A workspace with no such creator falls back to its lineage parent. Used for this host's
+// own workers and, on the machine that started them, for workers that ran on a paired server.
+import {
+  folderWorkspaceKey,
+  worktreeWorkspaceKey
+} from '../../../shared/workspace/identity/workspace-scope'
+import type { Bot } from '../../../shared/bot-types'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import type { WorkerWorkspaceRecord } from './worker-archive-query'
+
+export type WorkerArchiveBotRef = { id: string; name: string }
+
+export type CreatorBotOf = (creator: {
+  sessionId: string | null
+  paneKey: string | null
+}) => WorkerArchiveBotRef | null
+
+type BotRuntime = Pick<OrcaRuntimeService, 'bots' | 'requireStore'> & {
+  botChatTreeIndex?: {
+    botOfSession: (sessionId: string) => string | null
+    botOfPane: (paneKey: string) => string | null
+  } | null
+}
+
+/** The bot of the chat or pane that started a worker, read once per pass. */
+export function makeCreatorBotOf(runtime: BotRuntime): CreatorBotOf {
+  const bots = runtime.bots?.list() ?? []
+  const records = readAgentSessionRecordStore()
+  const homes = new Map<string, Bot>(
+    bots.map((bot) => [folderWorkspaceKey(bot.folderWorkspaceId), bot])
+  )
+  const byId = (id: string | null | undefined): WorkerArchiveBotRef | null => {
+    const bot = id ? bots.find((entry) => entry.id === id) : undefined
+    return bot ? { id: bot.id, name: bot.name } : null
+  }
+  return ({ sessionId, paneKey }) => {
+    if (bots.length === 0) {
+      return null
+    }
+    const indexed =
+      (sessionId ? byId(runtime.botChatTreeIndex?.botOfSession(sessionId)) : null) ??
+      (paneKey ? byId(runtime.botChatTreeIndex?.botOfPane(paneKey)) : null)
+    if (indexed) {
+      return indexed
+    }
+    const workspace = sessionId ? records?.getRecord(sessionId)?.location.workspaceId : undefined
+    const bot = workspace ? homes.get(workspace) : undefined
+    return bot ? { id: bot.id, name: bot.name } : null
+  }
+}
+
+/** The bot whose home started the worker: by the chat that started it, else by lineage. */
+export function makeBotOf(runtime: BotRuntime) {
+  const creatorBot = makeCreatorBotOf(runtime)
+  const bots = runtime.bots?.list() ?? []
+  const store = runtime.requireStore?.()
+  return (record: WorkerWorkspaceRecord): WorkerArchiveBotRef | null => {
+    if (bots.length === 0) {
+      return null
+    }
+    for (const dispatch of record.dispatches) {
+      const bot = creatorBot({
+        sessionId: dispatch.creatorSessionId,
+        paneKey: dispatch.creatorPaneKey
+      })
+      if (bot) {
+        return bot
+      }
+    }
+    const parent = store?.getWorkspaceLineage?.(
+      worktreeWorkspaceKey(record.worktreeId)
+    )?.parentWorkspaceKey
+    const bot = parent
+      ? bots.find((entry) => folderWorkspaceKey(entry.folderWorkspaceId) === parent)
+      : undefined
+    return bot ? { id: bot.id, name: bot.name } : null
+  }
+}

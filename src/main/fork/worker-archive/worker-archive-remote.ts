@@ -23,6 +23,28 @@ export type WorkerArchiveRemoteDeps = {
     params: unknown,
     timeoutMs: number
   ) => Promise<unknown>
+  /**
+   * BAD-1031: the workspaces on a server that workers of `params.bot` made, started from this
+   * machine. The server cannot name that bot itself, so they are sent along.
+   */
+  botWorktreesOn?: (environmentId: string) => readonly string[]
+}
+
+/** BAD-1031: `environment` names one server, by its id or its name; absent means all. */
+function pickEnvironments(
+  environments: readonly { id: string; name: string }[],
+  wanted: string | undefined
+): { id: string; name: string }[] {
+  if (wanted === undefined) {
+    return [...environments]
+  }
+  const byId = environments.filter((entry) => entry.id === wanted)
+  if (byId.length > 0) {
+    return byId
+  }
+  const needle = wanted.trim().toLowerCase()
+  const byName = environments.filter((entry) => entry.name.toLowerCase() === needle)
+  return byName.length === 1 ? byName : []
 }
 
 function errorText(error: unknown): string {
@@ -41,13 +63,22 @@ export async function cleanUpPairedServers(
   deps: WorkerArchiveRemoteDeps,
   params: ForkWorkerCleanupRunParams
 ): Promise<ForkWorkerCleanupResult['servers']> {
-  const environments = await Promise.resolve(deps.listEnvironments()).catch(() => [])
+  const listed = await Promise.resolve(deps.listEnvironments()).catch(() => [])
+  const environments = pickEnvironments(listed, params.environment)
+  if (params.environment !== undefined && environments.length === 0) {
+    return [
+      { name: params.environment, ok: false, error: 'No paired server has that name.', rows: [] }
+    ]
+  }
+  const { environment: _one, ...forward } = params
   return mapWithConcurrency(environments, SERVER_CONCURRENCY, async (environment) => {
+    const botWorktrees =
+      params.bot !== undefined ? (deps.botWorktreesOn?.(environment.id) ?? []) : []
     try {
       const answer = await deps.callEnvironment(
         environment.id,
         FORK_WORKER_CLEANUP_RUN_METHOD,
-        { ...params, includeRemote: false },
+        { ...forward, includeRemote: false, ...(botWorktrees.length > 0 ? { botWorktrees } : {}) },
         FORK_WORKER_CLEANUP_SERVER_TIMEOUT_MS
       )
       const result = parseForkWorkerCleanupResult(answer)

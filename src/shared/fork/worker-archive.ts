@@ -112,10 +112,16 @@ export type WorkerWorkspaceLanding = {
   dirtyFiles: number | null
   /** Commits on the branch that are on no base branch, by patch; null: unreadable. */
   unlandedCommits: number | null
+  /** BAD-1031: changed or untracked files already on a base; removal loses nothing of them. */
+  leftoverFiles?: number
+  /** BAD-1031: clean nested worktrees whose commits landed, removed with the workspace. */
+  nestedWorktrees?: string[]
+  /** BAD-1031: commits that are on no base by patch landed another way. */
+  landedBy?: 'files' | 'squash' | 'pull-request'
 }
 
 export type WorkerArchiveVerdict =
-  | { kind: 'archive' }
+  | { kind: 'archive'; landing?: WorkerWorkspaceLanding }
   | { kind: 'wait'; dueAtMs: number }
   | { kind: 'hold'; reason: ForkWorkerArchiveHold }
   | { kind: 'blocked'; reason: ForkWorkerArchiveBlock; landing: WorkerWorkspaceLanding }
@@ -176,7 +182,7 @@ export async function decideWorkerWorkspace(args: {
   if (landing.unlandedCommits > 0) {
     return { kind: 'blocked', reason: 'unmerged-commits', landing }
   }
-  return { kind: 'archive' }
+  return { kind: 'archive', landing }
 }
 
 function isSettled(state: string): boolean {
@@ -197,6 +203,10 @@ export type ForkWorkerCleanupRow = {
   reason?: ForkWorkerArchiveReason
   dirtyFiles?: number | null
   unlandedCommits?: number | null
+  /** BAD-1031: on a removed row, leftovers already on a base and how the branch landed. */
+  leftoverFiles?: number
+  nestedWorktrees?: number
+  landedBy?: WorkerWorkspaceLanding['landedBy']
   /** "Remove anyway" may be offered: everything but a running worker or a non-git workspace. */
   canForce: boolean
   /** The worker's own server, for a row read from a paired server. */
@@ -226,7 +236,14 @@ export const ForkWorkerCleanupRunParams = z.object({
   /** Workspaces the user confirmed "Remove anyway" for. */
   force: z.array(z.string().min(1).max(1024)).max(500).optional(),
   /** Act on these workspaces only, for one row's "Remove anyway". */
-  only: z.array(z.string().min(1).max(1024)).max(500).optional()
+  only: z.array(z.string().min(1).max(1024)).max(500).optional(),
+  /**
+   * BAD-1031: workspaces on this server a worker of `bot` made, started from another machine,
+   * which only that machine can name. They count as the bot's here too.
+   */
+  botWorktrees: z.array(z.string().min(1).max(1024)).max(2000).optional(),
+  /** BAD-1031: with includeRemote, ask only this paired server (its name or id) and skip this host. */
+  environment: z.string().min(1).max(256).optional()
 })
 export type ForkWorkerCleanupRunParams = z.infer<typeof ForkWorkerCleanupRunParams>
 

@@ -13,14 +13,22 @@ import {
   type OwnWorktreeRemovalFacts
 } from '../../../shared/fork/command-guards-own-removal'
 import { readCommandGuardGit } from './command-guards-git-state'
+import type { OwnRemovalWorkerFacts } from './command-guards-own-worker-slot'
 
 const run = promisify(execFile)
 const GIT_TIMEOUT_MS = 15_000
 /** The hook script gives up after 8 s; a check not done by then refuses. */
 const DEADLINE_MS = 6_000
 
+/** The part of an agent of a `worktree ps` row this reads. */
+export type OwnRemovalPsAgent = { paneKey?: string; address?: string; state?: string }
+
 /** The part of a `worktree ps` row this reads. */
-export type OwnRemovalPsRow = { worktreeId: string; bot?: string; agents: readonly unknown[] }
+export type OwnRemovalPsRow = {
+  worktreeId: string
+  bot?: string
+  agents: readonly OwnRemovalPsAgent[]
+}
 
 export type OwnRemovalHost = {
   /** Every bot on this host. */
@@ -35,6 +43,8 @@ export type OwnRemovalHost = {
   ) => Promise<{ id: string; path: string; branch: string; isMainWorktree: boolean }>
   /** `worktree ps` rows of one workspace. */
   psRows: (worktreeId: string) => Promise<readonly OwnRemovalPsRow[]>
+  /** BAD-1031: the bot's own finished workers and paired servers; absent keeps the BAD-892 rules. */
+  workerFacts?: OwnRemovalWorkerFacts
 }
 
 export type OwnRemovalCaller = {
@@ -99,6 +109,21 @@ export async function branchIsMerged(
     }
   }
   return sawNo ? false : null
+}
+
+/** An agent that has finished its turn; working, blocked and waiting agents are busy. */
+const isIdle = (agent: OwnRemovalPsAgent): boolean => agent.state === 'done'
+
+/** Agents open in the workspace that are not `own` finished, idle workers (BAD-1031). */
+function busyAgents(
+  rows: readonly OwnRemovalPsRow[],
+  worktreeId: string,
+  own: (agent: OwnRemovalPsAgent) => boolean
+): number {
+  return rows
+    .filter((row) => row.worktreeId === worktreeId)
+    .flatMap((row) => row.agents)
+    .filter((agent) => !(isIdle(agent) && own(agent))).length
 }
 
 function insidePath(inner: string, outer: string): boolean {
@@ -166,7 +191,10 @@ async function readAndDecide(
       (caller.paneKey ? nameOf(host.botIdOfPane(caller.paneKey)) : null) ??
       (caller.sessionId ? nameOf(host.botIdOfSession(caller.sessionId)) : null) ??
       (await ownerOf(caller.workspaceId, await host.psRows(caller.workspaceId)))
-    if (facts.callerBot !== null) {
+    if (facts.callerBot !== null && request.environment !== undefined) {
+      workspace = await readServerFacts(host, facts, facts.callerBot, request)
+    } else if (facts.callerBot !== null) {
+      const callerBot = facts.callerBot
       const target = await host.resolveWorktree(request.selector)
       if (!target.isMainWorktree) {
         const branch = target.branch.replace(/^refs\/heads\//, '')
@@ -176,9 +204,15 @@ async function readAndDecide(
         facts.targetBot = await ownerOf(target.id, rows)
         facts.callerInsideTarget =
           caller.workspaceId === target.id || insidePath(caller.root, target.path)
-        facts.agentsRunning = rows
-          .filter((row) => row.worktreeId === target.id)
-          .reduce((sum, row) => sum + row.agents.length, 0)
+        const ownPanes =
+          facts.targetBot === callerBot
+            ? (host.workerFacts?.ownIdleWorkerPanes?.(target.id, callerBot) ?? new Set<string>())
+            : new Set<string>()
+        facts.agentsRunning = busyAgents(
+          rows,
+          target.id,
+          (agent) => agent.paneKey !== undefined && ownPanes.has(agent.paneKey)
+        )
         facts.dirty = await worktreeIsDirty(target.path)
         facts.branchMerged =
           request.deleteBranch && branch
@@ -194,4 +228,51 @@ async function readAndDecide(
     workspace,
     branchDeleted: request.deleteBranch
   }
+}
+
+/**
+ * BAD-1031: a workspace on a paired server. This machine's records say which bot started its
+ * worker; the server answers for the workspace itself: its agents, and its own cleanup's verdict
+ * (finished, clean or leftovers only, branch landed). The caller is never inside it.
+ */
+async function readServerFacts(
+  host: OwnRemovalHost,
+  facts: OwnWorktreeRemovalFacts,
+  callerBot: string,
+  request: OwnWorktreeRemovalRequest
+): Promise<OwnRemovalOutcome['workspace']> {
+  const remote = host.workerFacts?.remote
+  const environment =
+    remote && request.environment ? await remote.environment(request.environment) : null
+  if (!remote || !environment) {
+    return null
+  }
+  const target = await remote.resolveWorktree(environment.id, request.selector)
+  if (target.isMainWorktree) {
+    return null
+  }
+  const branch = target.branch.replace(/^refs\/heads\//, '')
+  facts.target = { id: target.id, branch }
+  facts.server = environment.name
+  const workers = remote.ownWorkers(environment.id, target.id, callerBot)
+  facts.targetBot = workers.owned ? callerBot : null
+  if (!workers.owned) {
+    return { id: target.id, branch }
+  }
+  const rows = await remote.psRows(environment.id, target.id)
+  facts.agentsRunning = busyAgents(rows, target.id, (agent) =>
+    [agent.address, agent.paneKey].some(
+      (name) => name !== undefined && workers.finishedHandles.has(name)
+    )
+  )
+  const verdict = await remote.verdict(environment.id, target.id)
+  if (!verdict) {
+    facts.notFinished = 'its worker cleanup could not be read'
+  } else if (!verdict.removable) {
+    facts.notFinished = verdict.reason ?? 'its worker cleanup keeps it'
+  } else if (verdict.leftoverFiles) {
+    facts.leftovers = verdict.leftoverFiles
+  }
+  facts.dirty = verdict?.removable === true ? false : null
+  return { id: target.id, branch }
 }

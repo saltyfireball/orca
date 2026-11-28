@@ -47,8 +47,20 @@ export type WorkerArchiveDeps = {
   focused: ReadonlySet<string>
   botOf: (record: WorkerWorkspaceRecord) => WorkerArchiveBot | null
   landing: (worktree: WorkerArchiveWorktree) => Promise<WorkerWorkspaceLanding>
-  /** Removes the checkout through `worktree rm`: terminals stopped, branch kept. */
-  remove: (worktree: WorkerArchiveWorktree, force: boolean) => Promise<void>
+  /**
+   * Removes the checkout through `worktree rm`: terminals stopped, branch kept. `nested` names the
+   * landed nested worktrees that go with it (BAD-1031).
+   */
+  remove: (
+    worktree: WorkerArchiveWorktree,
+    force: boolean,
+    nested?: readonly string[]
+  ) => Promise<void>
+  /**
+   * BAD-1031: bring the bases up to date (a fetch) before a blocked workspace is read again; false
+   * when nothing was fetched. Asked at most once per workspace.
+   */
+  refreshBases?: (worktree: WorkerArchiveWorktree) => Promise<boolean>
 }
 
 export type WorkerArchiveOptions = {
@@ -61,6 +73,8 @@ export type WorkerArchiveOptions = {
   force?: ReadonlySet<string>
   /** Act on these workspaces only. */
   only?: ReadonlySet<string>
+  /** BAD-1031: workspaces another machine says a worker of `bot` made; they match `bot` too. */
+  botWorktrees?: ReadonlySet<string>
 }
 
 export type WorkerArchiveOutcome = {
@@ -114,10 +128,12 @@ export async function runWorkerArchivePass(
     if (options.only && !options.only.has(worktree.id)) {
       continue
     }
-    const bot = deps.botOf(record)
-    if (options.bot !== undefined && !sameBot(bot, options.bot)) {
+    const own = deps.botOf(record)
+    const named = options.botWorktrees?.has(worktree.id) === true
+    if (options.bot !== undefined && !sameBot(own, options.bot) && !named) {
       continue
     }
+    const bot = own ?? (named && options.bot ? { id: options.bot, name: options.bot } : null)
     const finishedAtMs = workerWorkspaceFinishedAt(record)
     const base = {
       worktreeId: worktree.id,
@@ -157,22 +173,34 @@ export async function runWorkerArchivePass(
       nowMs: deps.nowMs,
       delayMs,
       ignoreDelay: options.mode === 'manual',
-      readLanding: () =>
-        deps.landing(worktree).catch(() => ({ dirtyFiles: null, unlandedCommits: null }))
+      readLanding: () => readLanding(deps, worktree)
     })
     const confirmed = options.force?.has(worktree.id) === true
     if (
       verdict.kind === 'archive' ||
       (confirmed && verdict.kind !== 'wait' && !isRunning(verdict))
     ) {
-      const force = verdict.kind !== 'archive'
+      const landing = verdict.kind === 'archive' ? verdict.landing : undefined
+      const nested = landing?.nestedWorktrees ?? []
+      // Leftovers make the tree dirty to git: the removal forces, and Orca snapshots them first.
+      const force = verdict.kind !== 'archive' || Boolean(landing?.leftoverFiles)
+      const removed: ForkWorkerCleanupRow = {
+        ...base,
+        outcome: 'remove',
+        canForce: false,
+        ...(landing?.leftoverFiles ? { leftoverFiles: landing.leftoverFiles } : {}),
+        ...(nested.length > 0 ? { nestedWorktrees: nested.length } : {}),
+        ...(landing?.landedBy ? { landedBy: landing.landedBy } : {})
+      }
       if (options.dryRun) {
-        rows.push({ ...base, outcome: 'remove', canForce: false })
+        rows.push(removed)
         continue
       }
       try {
-        await deps.remove(worktree, force)
-        rows.push({ ...base, outcome: 'remove', canForce: false })
+        await (nested.length > 0
+          ? deps.remove(worktree, force, nested)
+          : deps.remove(worktree, force))
+        rows.push(removed)
       } catch (error) {
         rows.push({
           ...base,
@@ -195,6 +223,21 @@ export async function runWorkerArchivePass(
     }
   }
   return { rows, status }
+}
+
+const UNREADABLE: WorkerWorkspaceLanding = { dirtyFiles: null, unlandedCommits: null }
+
+/** The landing, read again once after a fetch when it blocks the removal (BAD-1031). */
+async function readLanding(
+  deps: WorkerArchiveDeps,
+  worktree: WorkerArchiveWorktree
+): Promise<WorkerWorkspaceLanding> {
+  const landing = await deps.landing(worktree).catch(() => UNREADABLE)
+  const blocked = landing.dirtyFiles !== 0 || landing.unlandedCommits !== 0
+  if (!blocked || !deps.refreshBases || !(await deps.refreshBases(worktree).catch(() => false))) {
+    return landing
+  }
+  return deps.landing(worktree).catch(() => UNREADABLE)
 }
 
 function isRunning(verdict: { kind: string; reason?: string }): boolean {

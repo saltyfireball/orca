@@ -14,6 +14,9 @@ const Row = z.object({
   reason: z.string().optional(),
   dirtyFiles: z.number().nullable().optional(),
   unlandedCommits: z.number().nullable().optional(),
+  leftoverFiles: z.number().optional(),
+  nestedWorktrees: z.number().optional(),
+  landedBy: z.enum(['files', 'squash', 'pull-request']).optional(),
   canForce: z.boolean(),
   server: z.string().optional(),
   error: z.string().optional()

@@ -8,6 +8,7 @@ import {
   type OwnRemovalHost,
   type OwnRemovalPsRow
 } from './command-guards-own-removal'
+import { forkOwnRemovalWorkerFacts } from './command-guards-own-worker-slot'
 
 /** What a bot's own removal reads; the runtime has all three, and a bare store has none. */
 export type OwnRemovalRuntimeSeam = {
@@ -51,7 +52,8 @@ function ownRemovalHost(live: SeamOwner): OwnRemovalHost | null {
     botIdOfSession: (sessionId) => live.botChatTreeIndex?.botOfSession(sessionId) ?? null,
     botIdOfWorktree: (worktreeId) => live.botChatTreeIndex?.botOfWorktree(worktreeId) ?? null,
     resolveWorktree: show,
-    psRows: async (worktreeId) => (await ps(PS_LIMIT, true, false, worktreeId)).worktrees
+    psRows: async (worktreeId) => (await ps(PS_LIMIT, true, false, worktreeId)).worktrees,
+    workerFacts: forkOwnRemovalWorkerFacts()
   }
 }
 

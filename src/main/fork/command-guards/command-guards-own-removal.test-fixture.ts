@@ -4,7 +4,11 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { OwnRemovalHost, OwnRemovalPsRow } from './command-guards-own-removal'
+import type {
+  OwnRemovalHost,
+  OwnRemovalPsAgent,
+  OwnRemovalPsRow
+} from './command-guards-own-removal'
 
 export function git(cwd: string, ...args: string[]): string {
   return execFileSync(
@@ -60,6 +64,8 @@ export type TestOwnership = {
   psBot?: Record<string, string>
   /** worktree id -> number of open agents */
   agents?: Record<string, number>
+  /** worktree id -> the open agents, by pane and state (BAD-1031) */
+  agentRows?: Record<string, OwnRemovalPsAgent[]>
   /** worktree id -> bot id the chat index knows (a worker the bot started) */
   workerOf?: Record<string, string>
   /** pane key -> bot id */
@@ -108,13 +114,17 @@ export function makeOwnershipRuntime(
     return found
   }
   const psRows = async (worktreeId?: string): Promise<OwnRemovalPsRow[]> => {
-    const ids = new Set([...Object.keys(state.psBot ?? {}), ...Object.keys(state.agents ?? {})])
+    const ids = new Set([
+      ...Object.keys(state.psBot ?? {}),
+      ...Object.keys(state.agents ?? {}),
+      ...Object.keys(state.agentRows ?? {})
+    ])
     return [...ids]
       .filter((id) => worktreeId === undefined || id === worktreeId)
       .map((id) => ({
         worktreeId: id,
         ...(state.psBot?.[id] ? { bot: state.psBot[id] } : {}),
-        agents: Array.from({ length: state.agents?.[id] ?? 0 }, () => ({}))
+        agents: state.agentRows?.[id] ?? Array.from({ length: state.agents?.[id] ?? 0 }, () => ({}))
       }))
   }
   const botChatTreeIndex = {

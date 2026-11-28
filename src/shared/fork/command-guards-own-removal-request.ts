@@ -6,9 +6,13 @@ import type { SimpleCommand } from './command-guards-shell'
 export type OwnWorktreeRemovalRequest = {
   selector: string
   deleteBranch: boolean
+  /** BAD-1031: `--environment <server>`: the workspace is on that paired server. */
+  environment?: string
 }
 
-const OWN_REMOVAL_VALUE_FLAGS = new Set(['--worktree'])
+const OWN_REMOVAL_VALUE_FLAGS = new Set(['--worktree', '--environment'])
+/** `--environment local` is the caller's own Orca. */
+const LOCAL_ENVIRONMENTS = new Set(['local'])
 const OWN_REMOVAL_BOOLEAN_FLAGS = new Set(['--delete-branch', '--json'])
 
 /**
@@ -21,22 +25,33 @@ export function readOwnWorktreeRemoval(
 ): OwnWorktreeRemovalRequest | null {
   const rest = call.args.slice(call.args.findIndex((arg) => !arg.startsWith('-')) + 2)
   let selector: string | null = null
+  let environment: string | null = null
   let deleteBranch = false
   for (let i = 0; i < rest.length; i += 1) {
     const [flag, inline] = rest[i].split(/=(.*)/s)
     if (OWN_REMOVAL_VALUE_FLAGS.has(flag)) {
       const value = inline !== undefined ? inline : rest[(i += 1)]
-      if (selector !== null || value === undefined || value === '' || /[$`]/.test(value)) {
+      const seen = flag === '--worktree' ? selector : environment
+      if (seen !== null || value === undefined || value === '' || /[$`]/.test(value)) {
         return null
       }
-      selector = value
+      if (flag === '--worktree') {
+        selector = value
+      } else {
+        environment = value
+      }
     } else if (OWN_REMOVAL_BOOLEAN_FLAGS.has(rest[i])) {
       deleteBranch = deleteBranch || rest[i] === '--delete-branch'
     } else {
       return null
     }
   }
-  return selector === null || call.stdinArgs ? null : { selector, deleteBranch }
+  if (selector === null || call.stdinArgs) {
+    return null
+  }
+  return environment === null || LOCAL_ENVIRONMENTS.has(environment.toLowerCase())
+    ? { selector, deleteBranch }
+    : { selector, deleteBranch, environment }
 }
 
 /**

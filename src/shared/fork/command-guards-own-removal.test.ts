@@ -89,7 +89,9 @@ describe('orca worktree rm in the rule engine', () => {
       'orca worktree rm --worktree id:x --force',
       'orca worktree rm --worktree id:x --run-hooks',
       'orca worktree rm --worktree id:x --allow-failed-archive-hook',
-      'orca worktree rm --worktree id:x --environment other',
+      'orca worktree rm --worktree id:x --host other',
+      'orca worktree rm --worktree id:x --environment a --environment b',
+      'orca worktree rm --worktree id:x --environment "$SERVER"',
       'orca worktree rm --worktree id:x extra',
       'orca worktree rm',
       'orca worktree rm --worktree "$TARGET"',
@@ -103,6 +105,17 @@ describe('orca worktree rm in the rule engine', () => {
       expect(result.allowed, command).toBe(false)
       expect('ownRemoval' in result && result.ownRemoval, command).toBeFalsy()
     }
+  })
+
+  it('hands a removal on a paired server to the host with the server named (BAD-1031)', () => {
+    expect(verdict('orca worktree rm --worktree id:x --environment lab-server')).toMatchObject({
+      ownRemoval: { selector: 'id:x', deleteBranch: false, environment: 'lab-server' }
+    })
+    const local = verdict('orca worktree rm --worktree id:x --environment local')
+    expect('ownRemoval' in local && local.ownRemoval).toEqual({
+      selector: 'id:x',
+      deleteBranch: false
+    })
   })
 
   it('does not let a removal hide a firm denial beside it, or two removals', () => {

@@ -17,6 +17,7 @@ import { resolvePinnedFederatedServer } from '../../../../../orchestration/legac
 import { refuseFederatedStopWhileKeptOpen } from '../worker-keep-open'
 import { archiveWorkerOutputBeforeStop } from './worker-stop-archive'
 import { resolveStructuredWorkerForDispatch } from '../../structured-workers/orchestration-structured-worker-lifecycle'
+import { forkCloseSettledWorkerAgent } from '../../../../../../fork/worker-stop-settled/settled-worker-agent-close'
 import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
 
 export type StopMutation = RpcContext['orchestrationMutation']
@@ -134,7 +135,11 @@ export async function stopSingleWorker(
   const begun = db.beginWorkerStop(dispatchId, runtime.getRuntimeId())
   cancelWorkerStartWait(dispatchId)
   if (begun.disposition === 'already_settled') {
-    return settledReceipt(dispatchId, begun.worker.state)
+    // Fork (BAD-1031): a finished worker's idle agent closes too (FORK.md "Worker archive").
+    return (
+      (await forkCloseSettledWorkerAgent(runtime, db, dispatchId, begun.worker.state)) ??
+      settledReceipt(dispatchId, begun.worker.state)
+    )
   }
   if (begun.disposition === 'context_only') {
     if (!begun.alreadySettled) {

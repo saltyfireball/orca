@@ -41,7 +41,7 @@ function decide(
 
 describe('decideWorkerWorkspace', () => {
   it('archives a succeeded worker past the delay with nothing to lose', async () => {
-    expect(await decide(facts()).verdict).toEqual({ kind: 'archive' })
+    expect(await decide(facts()).verdict).toMatchObject({ kind: 'archive' })
   })
 
   it('archives a failed or abandoned worker only once it is older than the delay', async () => {
@@ -51,7 +51,7 @@ describe('decideWorkerWorkspace', () => {
         kind: 'wait',
         dueAtMs: 3 * HOUR
       })
-      expect(await decide(workspace, clean, { nowMs: 3 * HOUR }).verdict).toEqual({
+      expect(await decide(workspace, clean, { nowMs: 3 * HOUR }).verdict).toMatchObject({
         kind: 'archive'
       })
     }
@@ -62,7 +62,7 @@ describe('decideWorkerWorkspace', () => {
     const waiting = decide(workspace)
     expect(await waiting.verdict).toEqual({ kind: 'wait', dueAtMs: 4 * HOUR })
     expect(waiting.readLanding).not.toHaveBeenCalled()
-    expect(await decide(workspace, clean, { ignoreDelay: true }).verdict).toEqual({
+    expect(await decide(workspace, clean, { ignoreDelay: true }).verdict).toMatchObject({
       kind: 'archive'
     })
   })

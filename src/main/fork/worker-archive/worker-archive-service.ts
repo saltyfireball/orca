@@ -9,10 +9,6 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
 import { splitWorktreeId } from '../../../shared/worktree/id'
-import {
-  folderWorkspaceKey,
-  worktreeWorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RuntimeWorktreeRecord } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import {
@@ -24,9 +20,7 @@ import {
 } from '../../../shared/fork/worker-archive'
 import type { ForkWorkerCleanupItem } from '../../../shared/fork/worker-cleanup'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { queueWorkspaceDelete } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
-import type { Bot } from '../../../shared/bot-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { LostWorkGit } from '../lost-work/lost-work-git'
 import { startForkBackoffTimer } from '../fork-backoff-timer'
@@ -39,12 +33,15 @@ import { installForkAutomationRunAutoClose } from '../automation-run-close/autom
 import { forkFocusedWorkspaces } from './worker-archive-activity'
 import {
   runWorkerArchivePass,
-  type WorkerArchiveBot,
   type WorkerArchiveDeps,
   type WorkerArchiveWorktree
 } from './worker-archive-cleanup'
-import { readWorkerArchiveLanding } from './worker-archive-git'
-import { listWorkerWorkspaceRecords, type WorkerWorkspaceRecord } from './worker-archive-query'
+import { fetchWorkerArchiveBases, readWorkerArchiveLanding } from './worker-archive-git'
+import { listWorkerWorkspaceRecords } from './worker-archive-query'
+import { makeBotOf } from './worker-archive-bot'
+import { removeWithLandedNested } from './worker-archive-nested'
+import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
+import type { WorkerCleanupGh } from '../worker-cleanup/worker-cleanup-git'
 import { pickWorkerTerminalsToStop } from './worker-archive-terminal-stop'
 
 export const FORK_WORKER_ARCHIVE_SWEEP_MS = 60_000
@@ -55,6 +52,10 @@ type ArchiveRuntime = OrcaRuntimeService
 
 const git: LostWorkGit = async (args, options) =>
   (await gitExecFileAsync(args, { cwd: options.cwd, signal: options.signal })).stdout
+const gh: WorkerCleanupGh = async (args, options) =>
+  (await ghExecFileAsync(args, { cwd: options.cwd, signal: options.signal })).stdout
+/** One fetch of a project's bases per manual cleanup is bounded by this. */
+const FETCH_TIMEOUT_MS = 30_000
 
 function isArchiveRuntime(runtime: unknown): runtime is ArchiveRuntime {
   // The hook receives the runtime through a narrower type; the real one has these methods.
@@ -94,36 +95,11 @@ function worktreeView(
   }
 }
 
-/** The bot whose home started the worker: by the chat that started it, else by lineage. */
-function makeBotOf(runtime: ArchiveRuntime) {
-  const bots = runtime.bots?.list() ?? []
-  const records = readAgentSessionRecordStore()
-  const store = runtime.requireStore?.()
-  return (record: WorkerWorkspaceRecord): WorkerArchiveBot | null => {
-    if (bots.length === 0) {
-      return null
-    }
-    const homes = new Map<string, Bot>(
-      bots.map((bot) => [folderWorkspaceKey(bot.folderWorkspaceId), bot])
-    )
-    for (const dispatch of record.dispatches) {
-      const workspace = dispatch.creatorSessionId
-        ? records?.getRecord(dispatch.creatorSessionId)?.location.workspaceId
-        : undefined
-      const bot = workspace ? homes.get(workspace) : undefined
-      if (bot) {
-        return { id: bot.id, name: bot.name }
-      }
-    }
-    const parent = store?.getWorkspaceLineage?.(
-      worktreeWorkspaceKey(record.worktreeId)
-    )?.parentWorkspaceKey
-    const bot = parent ? homes.get(parent) : undefined
-    return bot ? { id: bot.id, name: bot.name } : null
-  }
-}
-
-async function buildDeps(runtime: ArchiveRuntime, settings: unknown): Promise<WorkerArchiveDeps> {
+async function buildDeps(
+  runtime: ArchiveRuntime,
+  settings: unknown,
+  mode: 'auto' | 'manual'
+): Promise<WorkerArchiveDeps> {
   const store = runtime.requireStore?.()
   const repos = store?.getRepos() ?? []
   const listed = await runtime.listManagedWorktrees(undefined, Number.MAX_SAFE_INTEGER)
@@ -139,8 +115,13 @@ async function buildDeps(runtime: ArchiveRuntime, settings: unknown): Promise<Wo
     turnStartedAt: forkWorkerTurnStartedAt,
     focused: forkFocusedWorkspaces(),
     botOf: makeBotOf(runtime),
-    landing: (worktree) => readWorkerArchiveLanding(git, worktree.path, worktree.baseRef),
-    remove: async (worktree, force) => {
+    // The timer pass stays offline; gh and a fetch are for the cleanup someone asked for.
+    landing: (worktree) =>
+      readWorkerArchiveLanding(git, worktree.path, worktree.baseRef, undefined, {
+        gh: mode === 'manual' ? gh : null
+      }),
+    ...(mode === 'manual' ? { refreshBases: refreshOncePerProject() } : {}),
+    remove: async (worktree, force, nested = []) => {
       const selector = `id:${worktree.id}`
       const parsed = splitWorktreeId(worktree.id)
       const repo = parsed ? repos.find((entry) => entry.id === parsed.repoId) : undefined
@@ -152,9 +133,33 @@ async function buildDeps(runtime: ArchiveRuntime, settings: unknown): Promise<Wo
         hostId === LOCAL_EXECUTION_HOST_ID ? undefined : hostId,
         { deleteBranch: false, force },
         (removal) =>
-          runtime.removeManagedWorktree(selector, { ...removal, waitForBackgroundRemoval: true })
+          nested.length > 0
+            ? removeWithLandedNested(runtime, selector, nested, {
+                ...removal,
+                waitForBackgroundRemoval: true
+              })
+            : runtime.removeManagedWorktree(selector, {
+                ...removal,
+                waitForBackgroundRemoval: true
+              })
       )
     }
+  }
+}
+
+/** BAD-1031: a blocked workspace's project fetches its bases once per cleanup, then is read again. */
+function refreshOncePerProject(): NonNullable<WorkerArchiveDeps['refreshBases']> {
+  const fetched = new Map<string, Promise<boolean>>()
+  return (worktree) => {
+    const project = splitWorktreeId(worktree.id)?.repoId ?? worktree.path
+    let done = fetched.get(project)
+    if (!done) {
+      done = fetchWorkerArchiveBases(git, worktree.path, AbortSignal.timeout(FETCH_TIMEOUT_MS))
+      fetched.set(project, done)
+      return done
+    }
+    // A later workspace of a fetched project has nothing new to read.
+    return Promise.resolve(false)
   }
 }
 
@@ -179,15 +184,22 @@ export function readForkWorkerArchiveStatus(): ForkWorkerArchiveStatus[] {
  */
 export async function runForkWorkerCleanupLocal(
   runtime: unknown,
-  params: { bot?: string; dryRun: boolean; force?: readonly string[]; only?: readonly string[] }
+  params: {
+    bot?: string
+    dryRun: boolean
+    force?: readonly string[]
+    only?: readonly string[]
+    botWorktrees?: readonly string[]
+  }
 ): Promise<ForkWorkerCleanupResult> {
   if (!isArchiveRuntime(runtime)) {
     return { dryRun: params.dryRun, enabled: false, rows: [], servers: [] }
   }
   const settings = settingsOf(runtime)
-  const deps = await buildDeps(runtime, settings)
+  const deps = await buildDeps(runtime, settings, 'manual')
   const outcome = await runWorkerArchivePass(deps, {
     mode: 'manual',
+    ...(params.botWorktrees ? { botWorktrees: new Set(params.botWorktrees) } : {}),
     ...(params.bot !== undefined ? { bot: params.bot } : {}),
     dryRun: params.dryRun,
     force: new Set(params.force ?? []),
@@ -241,7 +253,7 @@ export async function sweepForkWorkerArchive(): Promise<boolean> {
   state.running = true
   try {
     await stopIdleTerminals(state.runtime, settings)
-    const deps = await buildDeps(state.runtime, settings)
+    const deps = await buildDeps(state.runtime, settings, 'auto')
     const { rows, status } = await runWorkerArchivePass(deps, {
       mode: 'auto',
       dryRun: false

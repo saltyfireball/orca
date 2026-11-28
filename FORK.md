@@ -41,6 +41,64 @@ ones `SLRM-123 `).
 
 ## What the fork changes
 
+- **A bot closes its finished worker workspaces in three more cases (BAD-1031).** BAD-892 and
+  BAD-955 let a bot remove its own finished, clean, local worker workspace; an hourly sweep still
+  met three kinds it could not remove. Nothing is removed that holds work found on no base branch.
+  - **An idle worker agent is still open (local).** `orca worktree rm --worktree <id>` from the bot's
+    chat goes through when every agent open in the workspace is the bot's own worker whose dispatch
+    finished (succeeded or failed), is idle (`done` in `worktree ps`), not in a turn, not kept open
+    and not taken over. A busy agent, any other agent, or a worker still running keeps the
+    `agent-running` refusal. `orca orchestration worker-stop --dispatch <id>` on a finished dispatch
+    now closes its idle agent through the stock release path (the worker cleanup's close) and
+    answers `processAction=closed_agent_terminal`; a busy, kept, handed-over or released agent is
+    left alone and the answer is as before. Not for a dispatch on a paired server.
+  - **A workspace on a paired server.** Only the machine that started a worker with
+    `worker-start --on <server>` knows which bot started it (its `federated_dispatches` row, the
+    remote workspace id and agent handle, and the creator chat of its dispatch); the server sees a
+    dispatch from another machine and no bot. So:
+    `orca orchestration worker-cleanup --bot "<bot>" --environment <server>` runs on the caller's
+    own Orca (`--bot` with an explicit non-local `--environment` ignores the remote selection, like
+    the BAD-939 account forms), which asks only that server and sends along the workspace ids the
+    bot's workers made there (`botWorktrees`); the server counts those as the bot's. A server on an
+    older build drops the field and matches as before. `--include-remote --bot` sends them to every
+    server. The command guard reads `orca worktree rm --worktree <id> --environment <server>` as a
+    plain removal too: the bot must own it by this machine's records, the server's agents in it
+    must be that bot's finished idle workers (by agent handle), and the server's own cleanup, asked
+    as a dry run for that one workspace, must say it would remove it. `--delete-branch` stays
+    refused there (`branch-not-merged`), and a server that cannot be read refuses
+    (`worker-not-finished`, or `timed-out` past the hook's wait).
+  - **Merged another way.** A branch with commits on no base by patch still counts as landed when
+    every file it changed since it left a base has the same content there (`landedBy: files`), when
+    the whole branch is one patch already on a base (`squash`), or, in a cleanup someone asked for,
+    when gh's merged pull requests of the branch hold every such commit (`pull-request`).
+  - **Leftover copies of merged work.** A file changed, staged or untracked in the workspace whose
+    working copy and staged copy both equal the file on a base (an absent file equals an absent
+    one) is a leftover, not dirty; so is an untracked nested worktree (its `.git` is a file) that
+    is clean and whose commits landed. A nested clone, a symlink, a conflict, or any change that
+    is not on a base keeps the workspace. Leftovers make the tree dirty to git, so the removal
+    forces, after the BAD-677 snapshot of them; a landed nested worktree of the same project goes
+    with it through the stock nested removal, refused if that removal's plan names a nested
+    worktree the check did not pass. A manual cleanup fetches each project's remote default
+    branches once (`git fetch` of those refs only, 30 s) when a workspace reads as blocked, and
+    reads it again. The command guard does not remove leftovers itself (a plain `worktree rm` would
+    fail on the dirty tree): its refusal names the `worker-cleanup` command that does.
+  - **The dry run says why.** `would remove (2 uncommitted changes are already on the base branch;
+    the branch was squash-merged)`; `--json` rows carry `leftoverFiles`, `nestedWorktrees` and
+    `landedBy`. The bots reference (`orca skills get orca-cli --reference bots`) names the commands.
+  - **Files.** `src/main/fork/worker-archive/worker-archive-leftovers.ts`,
+    `worker-archive-squash.ts`, `worker-archive-nested.ts`, `worker-archive-bot.ts` (the bot of a
+    worker's creator chat, now also by the bot chat index), `worker-archive-remote-bots.ts`,
+    `worker-archive-remote-live.ts`; `src/main/fork/command-guards/command-guards-own-worker-slot.ts`
+    and `command-guards-own-worker-live.ts` (filled from `runtime-settle-hooks.ts`);
+    `src/main/fork/worker-stop-settled/settled-worker-agent-close.ts`;
+    `src/cli/fork/worker-cleanup-routing.ts`. Tests: `worker-archive-leftovers.test.ts` (real repos
+    with an origin: leftovers, a staged copy that differs, deletions, nested worktree and clone,
+    the fetch, squash by files and by patch, a merged pull request per a stand-in gh) and
+    `command-guards-own-worker.test.ts` (the hook entry point on real command lines, real
+    orchestration databases for this machine and the server, the real fact readers, the real
+    archive pass and git on the server's checkout; only the transport and the workspace rows are
+    stood in).
+
 - **Claude models follow the account, and System default usage (BAD-964).** An account can be
   entitled to models beyond the usual ones (Claude Code lists them under More models in `/model`).
   - **Where the list comes from (unchanged, now proven).** Orca never uses a fixed Claude list
@@ -2923,8 +2981,8 @@ ones `SLRM-123 `).
     ancestor of the repo's default branch (or its `origin/` copy) and is not itself the default or a
     protected branch; without the flag the merged state does not matter (the worktree snapshot
     still covers the removal). A squash-merged branch is not an ancestor, so it keeps the refusal
-    with `--delete-branch`. Anything else keeps its refusal as before: `--force`, `--run-hooks`,
-    `--allow-failed-archive-hook`, `--host`/`--environment`, a second argument, a selector with a
+    with `--delete-branch` (BAD-1031 reads it as merged for `worker-cleanup`). Anything else keeps its refusal as before: `--force`, `--run-hooks`,
+    `--allow-failed-archive-hook`, `--host`, `--environment` (a paired server is read since BAD-1031), a second argument, a selector with a
     variable or substitution, input piped in, a second removal in the same command, any other
     firm denial in the command, `git worktree remove`, the main checkout and folder workspaces. The
     check runs inside the hook's 8 s wait; a check that does not finish in 6 s refuses. A refusal
@@ -4859,6 +4917,7 @@ Apply these in this order. Each one is a single commit.
 262. `BAD-992 Fast Mac dev lane: dev-build.mjs keeps one persistent build worktree per target and skips pnpm install when the lockfiles, package files and patches are unchanged, builds the Mac zip with no dmg, checks the Developer ID requirement before publishing; dev-lane.mjs lets go of the pass lock before installing so a long install never delays the next build, can follow the remote's main (--follow-minutes), and every log line and phase is timestamped with its length`
 263. `BAD-996 A worker a quit or update cut is continued by the next start also when its surviving provider was refused at adoption: the launch continuation retries the refused automatic continuations once, after the stopping provider has ended, so no cut turn leaves a worker idle`
 264. `BAD-1003 Fork sync releases only on request: the daily run merges the newest upstream tag, checks it, pushes main and publishes the sync status but builds nothing (the dev lane builds main for the owner's Mac); a release is a workflow_dispatch with release=true, and a merge-only run's status says "Merged <tag> into main, not released"`
+265. `BAD-1031 A bot closes its finished worker workspaces in three more cases: its own idle finished worker may be open (and worker-stop on a finished dispatch closes it), the workspace may be on a paired server (worker-cleanup --bot --environment from the starting machine, worktree rm --environment through the guard), and changes already on a base branch, a landed nested worktree, a squash merge or a merged pull request no longer hold it; anything not on a base still does`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -6355,6 +6414,11 @@ Upstream files only get short hooks, which keeps merges small:
   BAD-892: `forkCommandGuardAnswer` is async (it may ask Orca's state and git), so the same call in
   `respondAfterAgentToolPluginHooks` is `await`ed (one word); the eighth setting,
   `forkCommandGuardBotOwnWorktreeRemoval`, joins them in `ForkCommandGuardSettings`.
+  BAD-1031: `installForkOwnRemovalWorkerFacts(runtime)` is one more line in
+  `runtime-settle-hooks.ts`. Stock files: `single-worker-stop.ts` answers a local `already_settled`
+  stop with `forkCloseSettledWorkerAgent` before its settled receipt (one call and one import);
+  `remote-selection-scope.ts` adds `workerCleanupServerFromHere` (one line and one import);
+  `skill-guides/orca-cli/references/bots.md` gains one table row.
 
 - Automation run triggers (BAD-689), small edits in stock files: `automation-event-triggers.ts`
   adds the `automation` source to `AUTOMATION_EVENT_KINDS`, `AutomationEventTrigger`,
