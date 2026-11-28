@@ -11,6 +11,7 @@ import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV
 } from '../../../shared/agent-accounts/claude/claude-profile-routing'
+import { applyClaudeEnvPatch } from '../../claude-accounts/runtime-auth/environment'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import { CLAUDE_STRUCTURED_AGENT } from '../../claude/structured/claude-structured-agent-definition'
@@ -66,6 +67,8 @@ export async function forkPinnedClaudeLaunchAccount(
   }
   env.CLAUDE_CONFIG_DIR = route.home
   env[CLAUDE_INJECTED_CONFIG_DIR_ENV] = route.home
+  // BAD-906: a pinned token account signs in from its command, as a selected one does.
+  applyClaudeEnvPatch(env, (await router.tokenEnvPatch?.(route.accountId)) ?? {})
   return { route: 'managed', accountId: route.accountId, home: route.home }
 }
 

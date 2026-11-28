@@ -86,6 +86,12 @@ export async function forkPinTerminalClaudeAccount(
   }
   const envPatch: Env = { ...auth.envPatch }
   routeEnv(envPatch, pointer, home)
+  // BAD-906: the selected account's token is not this pane's; a pinned token account brings its own.
+  delete envPatch.CLAUDE_CODE_OAUTH_TOKEN
+  delete envPatch.ANTHROPIC_API_KEY
+  if (route.kind === 'account') {
+    Object.assign(envPatch, await router.tokenEnvPatch?.(route.accountId))
+  }
   return {
     env: next,
     auth: {

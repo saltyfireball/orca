@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork's token account hooks (BAD-906, FORK.md) add a few lines. */
 import type {
   ClaudeManagedAccount,
   ClaudeManagedAccountSummary,
@@ -26,6 +27,7 @@ import {
   setSelectedClaudeAccountIdForTarget,
   type ClaudeAccountSelectionTarget
 } from './runtime-selection'
+import { claudeTokenStatus } from '../../fork/claude-token-accounts/claude-token-status'
 import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
 import {
   claudeSelectionApplier,
@@ -131,6 +133,14 @@ export class ClaudeAccountSelection {
       return savedWslClaudeAccountHome(account) ? summary : { ...summary, needsSignIn: true }
     }
     const home = this.runtimeAuth.router.accountHome(account.id)
+    // BAD-906: a token account has no folder login; its command is its sign-in.
+    if (account.tokenAuth) {
+      return {
+        ...summary,
+        home,
+        tokenAuth: { ...account.tokenAuth, status: claudeTokenStatus(account.id) }
+      }
+    }
     const login = readClaudeFolderLogin(claudeStateFile(home))
     if (login) {
       return {
@@ -250,7 +260,10 @@ export class ClaudeAccountSelection {
       const summary = this.summarize(account)
       if (
         summary.needsSignIn ||
-        (summary.home && !summary.runsOnSystemDefault && (await accountHoldsNoLogin(summary.home)))
+        (!summary.tokenAuth &&
+          summary.home &&
+          !summary.runsOnSystemDefault &&
+          (await accountHoldsNoLogin(summary.home)))
       ) {
         throw new Error(CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE)
       }

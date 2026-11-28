@@ -29,6 +29,7 @@ import {
   trackAccountAddition
 } from '../sign-in/account-add-cancel-target'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { ForkClaudeTokenAccountAdd } from '@/fork/claude-token-accounts/ForkClaudeTokenAccountAdd'
 import { renderClaudeAccountRow } from './accounts-pane-claude-account-row'
 
 export function renderClaudeAccountsSection(
@@ -181,6 +182,7 @@ export function renderClaudeAccountsSection(
             </div>
           </div>
           {remoteAccountScopeNotice}
+          {accountRuntime.runtime === 'host' ? <ForkClaudeTokenAccountAdd model={model} /> : null}
           {isRemoteAccountScope ? (
             <HostAccountSignInPrompt
               owner={accountOwner}

@@ -82,6 +82,7 @@ import {
   ForkClaudeAccountMoveParams,
   ForkClaudeAccountWhichParams
 } from '../fork/claude-account-move'
+import { ForkClaudeTokenAddParams } from '../fork/claude-token-accounts'
 import {
   ForkCommandGuardsAllowParams,
   ForkCommandGuardsListParams,
@@ -1843,6 +1844,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.claudeAccount.cancel': ForkClaudeAccountCancelParams,
   'fork.claudeAccount.move': ForkClaudeAccountMoveParams,
   'fork.claudeAccount.which': ForkClaudeAccountWhichParams,
+  'fork.claudeTokenAccount.add': ForkClaudeTokenAddParams,
+  'fork.claudeTokenAccount.check': null,
   'fork.commandGuards.allow': ForkCommandGuardsAllowParams,
   'fork.commandGuards.list': ForkCommandGuardsListParams,
   'fork.commandGuards.status': ForkCommandGuardsStatusParams,

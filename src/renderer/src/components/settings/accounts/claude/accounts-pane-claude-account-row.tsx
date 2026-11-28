@@ -24,6 +24,7 @@ import {
   withCopiedClaudeLink
 } from './claude-sign-in-link-menu'
 import { AccountRenameButton, renameTargetFor } from '../account-rename-button'
+import { ForkClaudeTokenAccountStatus } from '@/fork/claude-token-accounts/ForkClaudeTokenAccountStatus'
 import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 
 export function renderClaudeAccountRow(
@@ -119,6 +120,7 @@ export function renderClaudeAccountRow(
               </Badge>
             ) : null}
           </div>
+          {account.tokenAuth ? <ForkClaudeTokenAccountStatus auth={account.tokenAuth} /> : null}
           <span className="truncate text-[11px] text-muted-foreground">
             {joinAccountDetails(
               account.needsSignIn
@@ -142,32 +144,34 @@ export function renderClaudeAccountRow(
             pending={renamingAccountKeys.has(`claude:${account.id}`)}
             onRename={() => setRenameTarget(renameTargetFor('claude', account, accountRuntimeView))}
           />
-          <ButtonGroup>
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={(event) => {
-                event.stopPropagation()
-                void reauthenticate(false)
-              }}
-              disabled={isBusy}
-              className="h-6 px-2 text-muted-foreground hover:text-foreground"
-            >
-              {isReauthing ? (
-                <Loader2 className="size-3 animate-spin" />
-              ) : (
-                <RefreshCw className="size-3" />
-              )}
-              {t('accounts.claude.signInAgain', 'Sign in again')}
-            </Button>
-            {canOfferClaudeSignInLink(accountRuntimeView.runtime) ? (
-              <ClaudeSignInLinkMenu
+          {account.tokenAuth ? null : (
+            <ButtonGroup>
+              <Button
                 variant="ghost"
-                disabled={isRemoteAccountScope || isBusy}
-                onCopyLink={() => void reauthenticate(true)}
-              />
-            ) : null}
-          </ButtonGroup>
+                size="xs"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  void reauthenticate(false)
+                }}
+                disabled={isBusy}
+                className="h-6 px-2 text-muted-foreground hover:text-foreground"
+              >
+                {isReauthing ? (
+                  <Loader2 className="size-3 animate-spin" />
+                ) : (
+                  <RefreshCw className="size-3" />
+                )}
+                {t('accounts.claude.signInAgain', 'Sign in again')}
+              </Button>
+              {canOfferClaudeSignInLink(accountRuntimeView.runtime) ? (
+                <ClaudeSignInLinkMenu
+                  variant="ghost"
+                  disabled={isRemoteAccountScope || isBusy}
+                  onCopyLink={() => void reauthenticate(true)}
+                />
+              ) : null}
+            </ButtonGroup>
+          )}
           <Button
             variant="ghost"
             size="xs"

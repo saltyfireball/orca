@@ -113,6 +113,52 @@ ones `SLRM-123 `).
     still uploading is skipped), a newer release wins over a dev build, a dev build not newer than
     the app is passed over, and `release`, set or unset, never reads the list.
 
+- **Claude accounts that sign in from a token or key (BAD-906).** A browser sign-in on one computer
+  can log another out. A token account signs in from a long-lived subscription token
+  (`claude setup-token`, kind `oauth-token`, set as `CLAUDE_CODE_OAUTH_TOKEN`) or an Anthropic API key
+  (kind `api-key`, set as `ANTHROPIC_API_KEY`) that a command the user sets prints, for example
+  `secret get CLAUDE_OAUTH_TOKEN_A`. The value is read at every launch and is never saved: the account
+  holds only `tokenAuth: { kind, command }`.
+  - **One variable.** Runtime auth still strips `CLAUDE_AUTH_ENV_VARS` from a launch. A token account
+    adds exactly one of the two to the launch's env patch, and `applyClaudeEnvPatch` removes every other
+    auth variable (and auth-like custom headers) whenever the patch carries one, so an ambient key
+    never beats the account's own value. `ClaudeProfileRouter.prepareLaunch` runs the command after the
+    account folder is ready; `tokenEnvPatch(accountId)` does the same for a chat or pane pinned to the
+    account (the account move, SLRM-1503). A pane pinned to another account or to System default drops
+    the selected account's value.
+  - **Where it works.** The account is an ordinary saved account (its own folder for settings, skills
+    and history), so it is selected like any other, on the Mac and on a server, and every launch that
+    asks the router for its auth gets the value: chats, terminals, bots, workers, automations, splits
+    and commit-message runs. Selecting it as the host's account makes it that host's default; System
+    default itself stays the user's own `~/.claude` login.
+  - **A failing command.** A launch on an account whose command fails stops with a plain message (never
+    another account's login). The command runs in the user's login shell environment, 20 seconds at
+    most, and must print one value. Its stderr is shown only with every long token-like run replaced by
+    `[hidden]`; the value is never in a message, log, status or setting.
+  - **Status.** `orca account list` and Settings > Accounts > Claude show each token account's kind
+    and whether its command answered, from `fork.claudeTokenAccount.check` (runs each command once;
+    the status lives in memory only). The usage readout says it is not shown for token accounts.
+  - **Add.** `orca account add --agent claude --label <name> --token-kind oauth-token|api-key
+    --token-command <command> [--select] [--json]` (works on a server's own `orca`, or with
+    `--environment`). The command must answer first, or nothing is added. Settings > Accounts >
+    Claude has Add token account.
+  - **Not covered.** A plain terminal where the user types `claude` follows the account's folder but
+    gets no value (only launches Orca makes do); a terminal whose inherited env already holds another
+    auth variable keeps it. Accounts in WSL.
+  - **Tests.** `claude-token-launch.test.ts` runs the real router and `prepareClaudeLaunchAccount` with a
+    stub command: one variable set and the rest dropped for each kind, a failing and an empty command
+    (message names the account and exit code, never the value, never in the console), a pinned chat, an
+    add that saves only kind and command, and an add refused when the command does not answer.
+  - **Code.** `src/shared/fork/claude-token-accounts.ts`, `src/main/fork/claude-token-accounts/`,
+    `src/main/runtime/rpc/methods/fork/fork-claude-token-accounts.ts`, `src/cli/fork/claude-token-account-*.ts`,
+    `src/renderer/src/fork/claude-token-accounts/`. Upstream hooks: `environment.ts` (`ClaudeEnvPatch`,
+    `applyClaudeEnvPatch`), `claude-profile-router.ts` (`coveredBySystemDefault`, `prepareLaunch`,
+    `preparation`, `runTokenCommand`, `tokenEnvPatch`), `claude-account-selection.ts` (`summarize`, `select`),
+    `claude-account-usage-preparation.ts`, ``service.ts`
+    (`addTokenAccount`, `checkTokenAccounts`), `managed-account-types.ts`, the pinned launch and pane pin
+    files of SLRM-1503, `fork-rpc-methods.ts`, `src/cli/specs/account.ts`, `account.ts`and`account-list-format.ts`, `accounts-pane-types.ts` (one action name), and the Claude row and section of Settings > Accounts. The RPC params
+    catalog is regenerated.
+
 - **Third-party notices (BAD-897).** The desktop and iOS apps ship a notices file:
   `THIRD_PARTY_NOTICES.txt` at the repo root for the desktop and `mobile/THIRD_PARTY_NOTICES.txt`
   for the iOS app. Each starts with the MIT notices of Orca (Lovecast Inc., the upstream this app
@@ -4516,6 +4562,7 @@ Apply these in this order. Each one is a single commit.
 240. `BAD-905 Dev build lane: config/scripts/fork/dev-build.mjs builds one commit of main as the Mac app or the Linux server tarball and publishes it as a dev-<sha12> GitHub pre-release (never Latest), version <next release>-dev.<commit count>; the Dev update channel and the host triggers follow`
 241. `BAD-905 Dev update channel: forkUpdateChannel (release default, dev) in Settings > Blackfish > About; on dev a macOS update check also offers the newest published dev-<sha12> pre-release when it is newer than the app and the newest release`
 242. `BAD-905 Dev build trigger: config/scripts/fork/dev-lane.mjs is one pass for a build host's timer: fetch fork main, build and publish the commit as a dev release (gate-queued), install it on the host and on other servers with orca-server install --update-app --no-pair pointed at the dev release`
+243. `BAD-906 Claude accounts that sign in from a token or key: orca account add --token-kind oauth-token|api-key --token-command <command> saves an account whose CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY is read from that command at every launch (only the command is saved, never the value), on the Mac and on servers, for chats, terminals, bots, workers and automations; the account list and Settings show its kind and whether its command answered, and a failing command stops the launch with a plain message that never shows the value`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

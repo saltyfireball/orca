@@ -17,6 +17,14 @@ import { runClaudePastedCodeLogin } from './sign-in/claude-pasted-code-login'
 import type { HostAccountSignInChannel } from '../../shared/agent-accounts/host-account-sign-in-types'
 import type { ClaudeRuntimeAuthService } from './runtime-auth-service'
 import type { ClaudeAccountSelectionTarget } from './selection/runtime-selection'
+import type { ForkClaudeTokenAddParamsValue } from '../../shared/fork/claude-token-accounts'
+import {
+  addClaudeTokenAccount,
+  checkClaudeTokenAccounts,
+  type ClaudeTokenAccountDeps
+} from '../fork/claude-token-accounts/claude-token-account-registration'
+import { installClaudeTokenAccountService } from '../fork/claude-token-accounts/claude-token-account-host'
+import { getClaudeProfileRouter } from './profiles/routing/claude-profile-installed-router'
 import type { NetworkProxySettings } from '../../shared/network/network-proxy'
 import type { ClaudeSelectionOutcome } from './selection/claude-account-selection-sync'
 
@@ -60,6 +68,32 @@ export class ClaudeAccountService {
       runtimeAuth,
       selection: this.selection
     })
+    installClaudeTokenAccountService(this)
+  }
+
+  /** BAD-906: the pieces a token account is added and checked with (FORK.md). */
+  private tokenAccountDeps(): ClaudeTokenAccountDeps {
+    const router = getClaudeProfileRouter()
+    if (!router) {
+      throw new Error('This host does not manage Claude accounts.')
+    }
+    return {
+      selection: this.selection,
+      settings: () => this.store.getSettings(),
+      runtimeAuth: this.runtimeAuth,
+      router,
+      select: (accountId) => this.selectAccount(accountId)
+    }
+  }
+
+  /** Adds a host account that signs in from the token or key its command prints. */
+  addTokenAccount(params: ForkClaudeTokenAddParamsValue): Promise<ClaudeRateLimitAccountsState> {
+    return this.serializeMutation(() => addClaudeTokenAccount(this.tokenAccountDeps(), params))
+  }
+
+  /** Runs each token account's command once, so the list says whether it answered. */
+  checkTokenAccounts(): Promise<ClaudeRateLimitAccountsState> {
+    return checkClaudeTokenAccounts(this.tokenAccountDeps())
   }
 
   private readonly runProxiedLoginCommand: typeof runClaudeCommandProcess = (

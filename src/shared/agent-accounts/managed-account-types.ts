@@ -1,5 +1,6 @@
 import type { CodexAccountSelectionTarget } from './codex/codex-selection-lane'
 import type { ClaudeAccountSwitchRunningSessions } from './claude/claude-account-switch-settings'
+import type { ClaudeTokenAuth, ClaudeTokenAuthSummary } from '../fork/claude-token-accounts'
 
 export type ManagedDataAccountProvider = 'opencode' | 'devin'
 
@@ -81,6 +82,8 @@ export type ClaudeManagedAccount = {
   authMethod: 'subscription-oauth' | 'unknown'
   organizationUuid?: string | null
   organizationName?: string | null
+  /** BAD-906: signs in from a token or key its command prints; no browser login, no folder login. */
+  tokenAuth?: ClaudeTokenAuth
   createdAt: number
   updatedAt: number
   lastAuthenticatedAt: number
@@ -105,6 +108,8 @@ export type ClaudeManagedAccountSummary = {
   runsOnSystemDefault?: true
   /** The host folder its launches use; a legacy account's saved path may name an older one. */
   home?: string
+  /** BAD-906: a token account's kind, command and whether the command answered. */
+  tokenAuth?: ClaudeTokenAuthSummary
 }
 
 /** A sign-in to a new account folder, or to a saved account's own when `accountId` is given. */

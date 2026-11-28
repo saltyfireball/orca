@@ -1,5 +1,10 @@
 import { LOCAL_COMMAND_FLAGS } from '../arguments/args'
 import type { CommandSpec } from '../discovery/command-spec'
+import {
+  FORK_CLAUDE_TOKEN_ACCOUNT_ADD_FLAGS,
+  FORK_CLAUDE_TOKEN_ACCOUNT_ADD_NOTES,
+  FORK_CLAUDE_TOKEN_ACCOUNT_ADD_USAGE
+} from '../fork/claude-token-account-help'
 
 // Terminal login lets headless hosts manage accounts without the desktop login UI.
 export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
@@ -8,9 +13,19 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Add a managed agent account by signing in on this Orca host',
     usage:
       'orca account add [--agent claude|codex|opencode|devin] [--label <name>] [--integration <id>] [--method <id>] [--answer <key=value>]... [--json]',
-    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'label', 'integration', 'method', 'answer'],
+    allowedFlags: [
+      ...LOCAL_COMMAND_FLAGS,
+      'agent',
+      'label',
+      'integration',
+      'method',
+      'answer',
+      ...FORK_CLAUDE_TOKEN_ACCOUNT_ADD_FLAGS
+    ],
     repeatableFlags: ['answer'],
     notes: [
+      FORK_CLAUDE_TOKEN_ACCOUNT_ADD_USAGE,
+      ...FORK_CLAUDE_TOKEN_ACCOUNT_ADD_NOTES,
       'Runs the agent login (`claude login` / `codex login`) in this terminal, then registers the account with the local Orca runtime.',
       'Codex uses device authorization so the browser can complete sign-in from a different machine.',
       'OpenCode 2 uses `opencode auth login --standalone` in private XDG directories. Devin uses `devin auth login --force-manual-token-flow`.',

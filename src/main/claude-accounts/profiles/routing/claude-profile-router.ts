@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork's token account hooks (BAD-906, FORK.md) add a few lines. */
 import { claudeAccountUsagePreparation } from './claude-account-usage-preparation'
 import { claudeProfileSelectionHomes } from './claude-profile-selection-homes'
 import { prepareClaudeProfileForLaunch } from './claude-profile-launch-preparation'
@@ -44,6 +45,14 @@ import {
   type ClaudeFolderLogin
 } from '../../sign-in/claude-account-folder'
 import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
+import {
+  CLAUDE_TOKEN_NO_USAGE_MESSAGE,
+  claudeTokenEnvPatch
+} from '../../../fork/claude-token-accounts/claude-token-env'
+import {
+  runClaudeTokenCommand,
+  type ClaudeTokenCommandResult
+} from '../../../fork/claude-token-accounts/claude-token-command'
 
 export type ClaudeProfileRouterSettings = Pick<
   GlobalSettings,
@@ -117,6 +126,10 @@ export class ClaudeProfileRouter {
       return false
     }
     const saved = this.savedAccount(accountId)
+    // BAD-906: a token account never borrows System default's login.
+    if (saved?.tokenAuth) {
+      return false
+    }
     const systemDefault = this.systemDefaultLogin()
     return Boolean(saved && systemDefault && isSameClaudeLogin(saved, systemDefault))
   }
@@ -189,7 +202,33 @@ export class ClaudeProfileRouter {
       (value) => this.setUp(value),
       this.args.refreshWaitMs
     )
-    return this.preparation()
+    return this.withTokenEnv(this.preparation(), profile.accountId)
+  }
+
+  /** BAD-906: run a token account's command in the user's shell env; never keeps the value. */
+  async runTokenCommand(command: string): Promise<ClaudeTokenCommandResult> {
+    await this.envReady
+    return runClaudeTokenCommand(command, this.env)
+  }
+
+  /** BAD-906: a token account reads its value from its command on every launch. */
+  async tokenEnvPatch(accountId: string): Promise<ClaudeEnvPatch> {
+    const account = this.savedAccount(accountId)
+    if (!account?.tokenAuth) {
+      return {}
+    }
+    await this.envReady
+    return claudeTokenEnvPatch(account, this.env)
+  }
+
+  private async withTokenEnv(
+    preparation: ClaudeRuntimeAuthPreparation,
+    accountId: string
+  ): Promise<ClaudeRuntimeAuthPreparation> {
+    const token = await this.tokenEnvPatch(accountId)
+    return token.CLAUDE_CODE_OAUTH_TOKEN || token.ANTHROPIC_API_KEY
+      ? { ...preparation, envPatch: { ...preparation.envPatch, ...token } }
+      : preparation
   }
 
   accountHome(accountId: string): string {
@@ -309,6 +348,9 @@ export class ClaudeProfileRouter {
       provenance: home ? `profile:${profile?.accountId}` : 'system',
       ...(home && profile
         ? { readingAccount: { accountId: profile.accountId, runtime: 'host', wslDistro: null } }
+        : {}),
+      ...(profile && this.savedAccount(profile.accountId)?.tokenAuth
+        ? { usageError: CLAUDE_TOKEN_NO_USAGE_MESSAGE }
         : {})
     }
   }

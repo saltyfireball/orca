@@ -6,7 +6,7 @@ export type PinnedClaudeRouter = Pick<
   ClaudeProfileRouter,
   'savedAccount' | 'coveredBySystemDefault' | 'accountHome' | 'systemDefaultHome' | 'pointerPath'
 > &
-  Partial<Pick<ClaudeProfileRouter, 'prepareAccount'>>
+  Partial<Pick<ClaudeProfileRouter, 'prepareAccount' | 'tokenEnvPatch'>>
 
 export type PinnedClaudeRoute =
   | { kind: 'system' }

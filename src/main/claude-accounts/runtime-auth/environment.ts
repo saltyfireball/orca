@@ -18,6 +18,13 @@ export type ClaudeEnvPatch = {
   [CLAUDE_USER_CONFIG_DIR_ENV]?: string
   CLAUDE_CONFIG_DIR?: string
   ANTHROPIC_CUSTOM_HEADERS?: string
+  /** BAD-906: a token account sets exactly one of these two, and every other auth variable goes. */
+  CLAUDE_CODE_OAUTH_TOKEN?: string
+  ANTHROPIC_API_KEY?: string
+}
+
+export function claudeEnvPatchSetsAuth(patch: ClaudeEnvPatch): boolean {
+  return Boolean(patch.CLAUDE_CODE_OAUTH_TOKEN || patch.ANTHROPIC_API_KEY)
 }
 
 export function applyClaudeEnvPatch(
@@ -35,11 +42,11 @@ export function applyClaudeEnvPatch(
   patch: ClaudeEnvPatch,
   options?: { stripAuthEnv?: boolean; platform?: NodeJS.Platform }
 ): Record<string, string | undefined> {
-  if (options?.stripAuthEnv) {
+  if (options?.stripAuthEnv || claudeEnvPatchSetsAuth(patch)) {
     for (const key of CLAUDE_AUTH_ENV_VARS) {
       delete baseEnv[key]
     }
-    const platform = options.platform ?? process.platform
+    const platform = options?.platform ?? process.platform
     for (const key of Object.keys(baseEnv)) {
       const normalized = platform === 'win32' ? key.toUpperCase() : key
       if (
@@ -66,6 +73,11 @@ export function applyClaudeEnvPatch(
   }
   if (patch.ANTHROPIC_CUSTOM_HEADERS !== undefined) {
     baseEnv.ANTHROPIC_CUSTOM_HEADERS = patch.ANTHROPIC_CUSTOM_HEADERS
+  }
+  for (const key of ['CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY'] as const) {
+    if (patch[key]) {
+      baseEnv[key] = patch[key]
+    }
   }
 
   return baseEnv

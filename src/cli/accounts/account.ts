@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork's token account hooks (BAD-906, FORK.md) add a few lines. */
 import { spawnProcess } from '@orca/process-host'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -53,6 +54,11 @@ import {
   removeAgentAccount,
   selectAgentAccount
 } from './account-selection'
+import {
+  addClaudeTokenAccountFromCli,
+  checkClaudeTokenAccountsFromCli,
+  isClaudeTokenAccountAdd
+} from '../fork/claude-token-account-handlers'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 
 type AccountsListSnapshot = {
@@ -245,6 +251,11 @@ async function assertAccountImportSupported(
 
 export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
   'account add': async (ctx) => {
+    // BAD-906: a token account is saved by this host's runtime, here or on `--environment` (FORK.md).
+    if (isClaudeTokenAccountAdd(ctx.flags)) {
+      await addClaudeTokenAccountFromCli(ctx)
+      return
+    }
     const agentFlag = ctx.flags.get('agent')
     // A valueless flag is true; never silently default it to a different provider's OAuth flow.
     if (agentFlag !== undefined && typeof agentFlag !== 'string') {
@@ -287,7 +298,10 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
     // Why separate: Antigravity accounts live in their own native vault, not in the
     // accounts.list snapshot, and an older host simply has none to show.
     const antigravity = await readAntigravityAccountsForList(ctx)
-    const result = antigravity ? { ...response.result, antigravity } : response.result
+    const claude = await checkClaudeTokenAccountsFromCli(ctx, response.result.claude)
+    const result = antigravity
+      ? { ...response.result, claude, antigravity }
+      : { ...response.result, claude }
     printResult({ ...response, result }, json, (snapshot) =>
       [
         formatAccountsBlock('Claude', snapshot.claude),

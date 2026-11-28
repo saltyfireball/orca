@@ -31,8 +31,11 @@ import { FORK_REVIEW_GUIDE_METHODS } from './fork-review-guide'
 import { FORK_DIGEST_METHODS } from './fork-digest'
 import { FORK_QUICK_TASK_METHODS } from './fork-quick-task'
 import { FORK_CUSTOM_ACP_AGENT_METHODS } from './fork-custom-acp-agents'
+import { FORK_CLAUDE_TOKEN_ACCOUNT_METHODS } from './fork-claude-token-accounts'
 
 export const FORK_RPC_METHODS = [
+  // BAD-906: Claude accounts that sign in from a token or key (FORK.md).
+  ...FORK_CLAUDE_TOKEN_ACCOUNT_METHODS,
   // SLRM-1503: move Claude chats between this host's accounts (FORK.md).
   ...FORK_CLAUDE_ACCOUNT_MOVE_METHODS,
   // SLRM-2096: the lost work scan behind `orca lost-work` (FORK.md).
