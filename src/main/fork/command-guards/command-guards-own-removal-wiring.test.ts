@@ -131,6 +131,15 @@ describe('a bot removing its own workspace, through the guard hook', () => {
     }
   })
 
+  it('tells the bot to drop --force, and that the same command without it goes through (BAD-955)', async () => {
+    start(bots())
+    const forced = await ask(remove('--force --json'))
+    expect(JSON.parse(forced ?? '{}').hookSpecificOutput.permissionDecision).toBe('deny')
+    expect(message(forced)).toContain('without --force')
+    expect(message(await ask(remove('--force --run-hooks')))).not.toContain('without --force')
+    expect(await ask(remove('--json'))).toBeNull()
+  })
+
   it('is a setting: off, every removal is blocked as before', async () => {
     settings = { forkCommandGuardBotOwnWorktreeRemoval: false }
     start(bots())

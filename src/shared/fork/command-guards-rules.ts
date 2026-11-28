@@ -4,6 +4,13 @@
 import { posix, win32 } from 'node:path'
 import type { CommandGuardRuleId } from './command-guards'
 import { readShellCommands, type SimpleCommand } from './command-guards-shell'
+import {
+  forceOnlyHint,
+  readOwnWorktreeRemoval,
+  type OwnWorktreeRemovalRequest
+} from './command-guards-own-removal-request'
+
+export { readOwnWorktreeRemoval }
 
 export type CommandGuardGit = {
   /** The branch checked out in the directory; null when detached or not a repo. */
@@ -24,8 +31,7 @@ export type CommandGuardContext = {
   off: ReadonlySet<CommandGuardRuleId>
 }
 
-/** What `orca worktree rm` asked for, read from its text; the host resolves it (BAD-892). */
-export type OwnWorktreeRemovalRequest = { selector: string; deleteBranch: boolean }
+export type { OwnWorktreeRemovalRequest }
 
 export type CommandGuardVerdict =
   | { allowed: true }
@@ -171,7 +177,10 @@ function protectedOn(git: GitCall, ctx: CommandGuardContext): { names: string[];
     ctx.protectedBranches.length > 0
       ? [...ctx.protectedBranches]
       : [state.defaultBranch ?? 'main', ...(state.defaultBranch ? [] : ['master'])]
-  return { names, onIt: state.current !== null && names.includes(state.current) }
+  return {
+    names,
+    onIt: state.current !== null && names.includes(state.current)
+  }
 }
 
 /** Only a help flag: the command prints usage and changes nothing. */
@@ -240,37 +249,6 @@ function checkGit(git: GitCall, ctx: CommandGuardContext): CommandGuardVerdict |
   return null
 }
 
-const OWN_REMOVAL_VALUE_FLAGS = new Set(['--worktree'])
-const OWN_REMOVAL_BOOLEAN_FLAGS = new Set(['--delete-branch', '--json'])
-
-/**
- * The selector and branch choice of a plain `orca worktree rm`: only --worktree, --delete-branch
- * and --json, a selector that holds no variable or substitution, nothing piped in. Anything else
- * (force flags, hooks, hosts, a second argument) is not a request the host may decide on.
- */
-export function readOwnWorktreeRemoval(
-  call: Pick<SimpleCommand, 'args' | 'stdinArgs'>
-): OwnWorktreeRemovalRequest | null {
-  const rest = call.args.slice(call.args.findIndex((arg) => !arg.startsWith('-')) + 2)
-  let selector: string | null = null
-  let deleteBranch = false
-  for (let i = 0; i < rest.length; i += 1) {
-    const [flag, inline] = rest[i].split(/=(.*)/s)
-    if (OWN_REMOVAL_VALUE_FLAGS.has(flag)) {
-      const value = inline !== undefined ? inline : rest[(i += 1)]
-      if (selector !== null || value === undefined || value === '' || /[$`]/.test(value)) {
-        return null
-      }
-      selector = value
-    } else if (OWN_REMOVAL_BOOLEAN_FLAGS.has(rest[i])) {
-      deleteBranch = deleteBranch || rest[i] === '--delete-branch'
-    } else {
-      return null
-    }
-  }
-  return selector === null || call.stdinArgs ? null : { selector, deleteBranch }
-}
-
 function checkOrca(call: SimpleCommand): CommandGuardVerdict | null {
   const words = call.args.filter((arg) => !arg.startsWith('-'))
   if (
@@ -282,7 +260,7 @@ function checkOrca(call: SimpleCommand): CommandGuardVerdict | null {
     return {
       ...deny(
         'remove-worktree',
-        "orca worktree rm deletes a workspace, which may be another agent's."
+        `orca worktree rm deletes a workspace, which may be another agent's.${forceOnlyHint(call, ownRemoval)}`
       ),
       ...(ownRemoval ? { ownRemoval } : {})
     }

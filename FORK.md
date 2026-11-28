@@ -2819,6 +2819,11 @@ ones `SLRM-123 `).
     (`src/shared/fork/command-guards-own-removal.ts`); the facts come from
     `src/main/fork/command-guards/command-guards-own-removal.ts`, wired to the runtime in
     `command-guards-own-removal-live.ts`.
+    **A refused `--force` says what to drop (BAD-955).** `--force` stays refused (it waives the proof that
+    the workspace's terminals stopped), but the bundled skill guide shows `orca worktree rm ... --force`,
+    so bots added it and met the generic refusal with no way forward. When the only reason a lone
+    removal is not handed to the host is `--force`, the refusal now adds that the same command without
+    it is allowed for a bot's own idle, clean workspace. No behavior change beyond the text.
     **Escaped substitutions are text (BAD-785).** A backtick or `$(` after an odd run of
     backslashes (`"the guard also refuses \`orca worktree rm --help\`."`) is printed by the
     shell, not run, so it is not read as a command. A real one, and one a later `eval`or`bash -c` would run (the quotes of the outer command remove the backslash), are read and denied
@@ -4727,6 +4732,7 @@ Apply these in this order. Each one is a single commit.
 253. `BAD-949 The orca command no longer asks for a macOS administrator password: it goes to ~/.local/bin/orca unless /usr/local/bin is writable without one, and the installer refuses the osascript admin call unless ORCA_CLI_ALLOW_ADMIN=1`
 254. `BAD-947 Bot chats survive a quit and an update: the tool relay keeps hashed grants (never the keys) and its port across app runs while chat survive is on, and the two relay keys are no part of the launch fingerprint, so a bot chat's provider is adopted by the next start with its running turn and the commands it runs`
 255. `BAD-949 A packaged macOS serve whose build has no Apple team id no longer reads the keychain (its partition is the cdhash, so every update raised a password prompt on an unattended Mac): safeStorage is withheld for the run unless ORCA_SERVE_KEYCHAIN=allow`
+256. `BAD-955 A command-guard refusal of orca worktree rm with --force on an otherwise plain removal now tells the bot to drop --force (the same command without it passes for a bot's own idle, clean workspace); no change to what is allowed`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
