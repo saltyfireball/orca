@@ -142,9 +142,8 @@ ones `SLRM-123 `).
     and every Mach-O in `Contents/MacOS` for the team id and hardened runtime before the verify; the version is above the
     newest release by construction (see Version and tag). A dev build makes no dmg (`build-mac-fork.mjs
     --package --no-dmg` runs electron-builder for the `zip` target only; the update needs the zip, its
-    blockmap and `latest-mac.yml`) and skips `build:web-from-renderer` (`--prerequisites
-    --skip-web-client`): it projects `out/web`, which the app's files list excludes, while the mobile
-    web bundle the app ships is still built. The dev app ships no orcad
+    blockmap and `latest-mac.yml`) and still runs the whole `build:desktop`, web client projection
+    included: the packaged serve needs `out/renderer/.orca-web-client-files.json`, which it writes. The dev app ships no orcad
     template, so it cannot install a server on an SSH host. Uploads the zip, its blockmap and
     `latest-mac.yml` last, so the feed names only files that are already there.
   - **`server`.** `build:mobile-web`, `build:orcad-template --targets linux-<arch>-glibc`,
@@ -194,7 +193,7 @@ ones `SLRM-123 `).
     is let go before an install so the next commit builds during it, a commit is published before
     any install, and `--follow-minutes` runs a pass when main moves. `dev-build.test.mjs` also covers
     the install fingerprint (skip only when the inputs match), `build-mac-fork.test.mjs` the
-    no-dmg arguments and the dropped projection, `phase-timing.test.mjs` the stamps and lengths.
+    no-dmg arguments and that the projection stays, `phase-timing.test.mjs` the stamps and lengths.
   - **Dev update channel.** `forkUpdateChannel` (`release` default, `dev`; Settings > Blackfish >
     About > Update channel, `orca settings set forkUpdateChannel dev`). On `dev`, macOS only and
     with no team update policy, `pinDefaultReleaseFeed` first asks `pickForkDevBuild`
@@ -212,7 +211,7 @@ ones `SLRM-123 `).
     the app is passed over, and `release`, set or unset, never reads the list.
 
 - **Dev lane speed (BAD-992).** Covered inside "Dev build lane" above: persistent build worktree,
-  install skipped on unchanged inputs, zip-only Mac build without the web client projection,
+  install skipped on unchanged inputs, zip-only Mac build,
   publish before install, follow mode and timestamps.
 
 - **Claude accounts that sign in from a token or key (BAD-906).** A browser sign-in on one computer
@@ -4848,7 +4847,7 @@ Apply these in this order. Each one is a single commit.
 259. `BAD-974 Chat survive adopts a bot chat whose next start names its MCP config under a new file name: the launch fingerprint compares --mcp-config by the file's content only, so the provider and its running command survive the restart instead of being refused on arg:--mcp-config`
 260. `BAD-979 The fork-sync release's signature check accepts a valid Developer ID signature: codesign prints the team id in the designated requirement unquoted, which the old case pattern (quoted only) rejected; the check moved into mac-signing-mode.mjs (developer-id-requirement) and takes both forms, pinned at the end`
 261. `BAD-975 An adopted chat-survive provider counts as a kept writer at open and attach: its running tool calls and turn stay running across a quit or update and their results land, instead of showing failed; an adoption that fails settles the kept open as a gone run`
-262. `BAD-992 Fast Mac dev lane: dev-build.mjs keeps one persistent build worktree per target and skips pnpm install when the lockfiles, package files and patches are unchanged, builds the Mac zip with no dmg and without the unshipped web client projection, checks the Developer ID requirement before publishing; dev-lane.mjs lets go of the pass lock before installing so a long install never delays the next build, can follow the remote's main (--follow-minutes), and every log line and phase is timestamped with its length`
+262. `BAD-992 Fast Mac dev lane: dev-build.mjs keeps one persistent build worktree per target and skips pnpm install when the lockfiles, package files and patches are unchanged, builds the Mac zip with no dmg, checks the Developer ID requirement before publishing; dev-lane.mjs lets go of the pass lock before installing so a long install never delays the next build, can follow the remote's main (--follow-minutes), and every log line and phase is timestamped with its length`
 263. `BAD-996 A worker a quit or update cut is continued by the next start also when its surviving provider was refused at adoption: the launch continuation retries the refused automatic continuations once, after the stopping provider has ended, so no cut turn leaves a worker idle`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):

@@ -306,7 +306,7 @@ function buildMac(dir, version) {
   }
   const build = join(dir, 'config/scripts/fork/build-mac-fork.mjs')
   timer.start('mac build (typecheck, vite, native helpers, mobile web)')
-  run('node', [build, '--prerequisites', '--skip-web-client'], { cwd: dir, env, heavy: true })
+  run('node', [build, '--prerequisites'], { cwd: dir, env, heavy: true })
   timer.start('mac packaging (zip and blockmap, no dmg)')
   run('node', [build, '--package', '--no-dmg'], { cwd: dir, env, heavy: true })
   timer.start('mac signature checks')

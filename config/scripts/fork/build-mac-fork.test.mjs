@@ -9,8 +9,7 @@ import {
   buildMacPrerequisiteScripts,
   electronBuilderArgs,
   forkPrerequisiteEnv,
-  forkPrerequisiteStepArgs,
-  withoutWebClientProjection
+  forkPrerequisiteStepArgs
 } from './build-mac-fork.mjs'
 
 const repoRoot = resolve(import.meta.dirname, '../../..')
@@ -46,7 +45,7 @@ describe('fork build:mac steps', () => {
   })
 
   it('runs both halves unless the release workflow asks for one', () => {
-    const full = { dmg: true, webClient: true }
+    const full = { dmg: true }
     expect(buildMacPhases([])).toEqual({ prerequisites: true, package: true, ...full })
     expect(buildMacPhases(['--prerequisites'])).toEqual({
       prerequisites: true,
@@ -65,16 +64,15 @@ describe('fork build:mac steps', () => {
     expect(electronBuilderArgs({ dmg: true })).not.toContain('zip')
   })
 
-  it('drops only the web client projection from the real build:desktop steps', () => {
+  it('keeps the web client projection in every build the dev lane runs', () => {
+    // The packaged serve reads out/renderer/.orca-web-client-files.json, which this step writes.
     const { scripts } = JSON.parse(read('package.json'))
-    const all = buildMacPrerequisiteScripts(scripts['build:mac'])
-    const dev = withoutWebClientProjection(scripts, all)
-    expect(dev).not.toContain('build:desktop')
-    expect(dev).not.toContain('build:web-from-renderer')
-    expect(dev).toContain('build:mobile-web')
-    expect(dev).toContain('build:electron-vite')
-    expect(dev).toContain('build:computer-macos')
-    expect(buildMacPhases(['--skip-web-client']).webClient).toBe(false)
+    const steps = buildMacPrerequisiteScripts(scripts['build:mac'])
+    expect(steps).toContain('build:desktop')
+    expect(scripts['build:desktop:assets']).toContain('build:web-from-renderer')
+    expect(() => buildMacPhases(['--prerequisites', '--skip-web-client'])).toThrow(
+      /Unknown argument/
+    )
   })
 
   it("signs with upstream's batched signer", () => {
