@@ -120,7 +120,8 @@ export async function initializeReadyFoundation(): Promise<void> {
   if (state.isServeMode) {
     // Profile loading can decrypt and hang; fence unreachable keychains first.
     await withholdUnreachableKeychainForServe({
-      usesMockKeychain: app.commandLine.hasSwitch('use-mock-keychain')
+      usesMockKeychain: app.commandLine.hasSwitch('use-mock-keychain'),
+      packaged: app.isPackaged
     })
   }
   // Managed WSL launchers live outside the bundle; reconcile launcher/bridge compatibility after app updates.

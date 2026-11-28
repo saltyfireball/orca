@@ -40,6 +40,22 @@ ones `SLRM-123 `).
 
 ## What the fork changes
 
+- **No keychain password prompt after an update on a headless serve (BAD-949).** The Safe Storage
+  key lives in the login keychain, and macOS partitions each item's access list by the signer's
+  Apple team id. A self-signed build has none, so its partition is the build's cdhash, which every
+  update changes: the first key read after an update raises a password dialog (securityd logs
+  `ACL partition mismatch`), which blocks an unattended Mac until someone logs in and leaves the
+  serve restart "not answering". Signing cannot fix that, so serve avoids the read.
+  - **Behavior.** A packaged macOS serve reads its own signature with `codesign -d` (it never
+    touches the keychain). With no team id it withholds safeStorage for the run, the same path an
+    unreachable keychain already takes: no keychain read, a one-line warning, sealed settings such
+    as a saved proxy URL are not applied. A build with a team id is unchanged.
+  - **Opt in.** `ORCA_SERVE_KEYCHAIN=allow` keeps the keychain for a serve whose owner can answer
+    the prompt.
+  - **Files.** `src/main/fork/serve-keychain/serve-keychain-team-id.ts` and its test (real
+    ad-hoc signed bundle). Upstream hooks: `serve-keychain-guard.ts` (three optional deps and one
+    block before the reachability probe) and `main-process-ready-foundation.ts` (passes `packaged`).
+
 - **No admin password prompt for the `orca` command (BAD-949).** On a Mac that runs unattended
   (a server), a macOS administrator dialog blocks until someone logs in and answers it, so no
   start or update may raise one. The command installer used to pick `/usr/local/bin/orca` whenever
@@ -4710,6 +4726,7 @@ Apply these in this order. Each one is a single commit.
 252. `BAD-946 Chat survive adopts a provider whose launch differs only in account env (OAuth token, config dir) instead of refusing it, so the broker, the provider and its running command survive the restart; a chat an account move pinned still refuses`
 253. `BAD-949 The orca command no longer asks for a macOS administrator password: it goes to ~/.local/bin/orca unless /usr/local/bin is writable without one, and the installer refuses the osascript admin call unless ORCA_CLI_ALLOW_ADMIN=1`
 254. `BAD-947 Bot chats survive a quit and an update: the tool relay keeps hashed grants (never the keys) and its port across app runs while chat survive is on, and the two relay keys are no part of the launch fingerprint, so a bot chat's provider is adopted by the next start with its running turn and the commands it runs`
+255. `BAD-949 A packaged macOS serve whose build has no Apple team id no longer reads the keychain (its partition is the cdhash, so every update raised a password prompt on an unattended Mac): safeStorage is withheld for the run unless ORCA_SERVE_KEYCHAIN=allow`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
