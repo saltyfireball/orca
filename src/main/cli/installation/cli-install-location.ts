@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { CliInstallStatus } from '../../../shared/cli/cli-install-types'
 import {
@@ -26,6 +26,10 @@ import {
   splitPathEntries,
   uniquePathEntries
 } from '../command-paths/cli-install-path-format'
+import {
+  resolveMacCommandPath,
+  selectMacPrivilegedRunner
+} from '../../fork/cli-install/mac-command-path'
 import { runMacPrivilegedCommand, writeWindowsUserPath } from './cli-privileged-processes'
 import { isSameDirectoryEntry } from './cli-command-filesystem-transaction'
 import {
@@ -90,10 +94,13 @@ export abstract class CliInstallLocation {
       options.commandPathOverride ?? process.env.ORCA_CLI_INSTALL_PATH ?? null
     // Resolve once for hot status reads; Apple Silicon Macs may lack /usr/local/bin.
     const candidateMacPath = options.defaultMacCommandPath ?? DEFAULT_MAC_COMMAND_PATH
-    this.macCommandPath = existsSync(dirname(candidateMacPath))
-      ? candidateMacPath
-      : join(this.homePath, '.local', 'bin', 'orca')
-    this.privilegedRunner = options.privilegedRunner ?? runMacPrivilegedCommand
+    // Fork (BAD-949): also the user path when the folder needs an administrator password.
+    this.macCommandPath = resolveMacCommandPath({
+      candidatePath: candidateMacPath,
+      homePath: this.homePath
+    })
+    this.privilegedRunner =
+      options.privilegedRunner ?? selectMacPrivilegedRunner(runMacPrivilegedCommand)
     this.userPathReader = options.userPathReader ?? readWindowsUserPathRegistry
     this.userPathMutationReader =
       options.userPathMutationReader ?? options.userPathReader ?? readFreshWindowsUserPathRegistry
