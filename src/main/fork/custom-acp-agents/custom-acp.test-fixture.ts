@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { computeAgentSessionPayloadFingerprint } from '../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import { isAgentSessionRefusalError } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { hostTestMessage } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -157,10 +158,32 @@ export function requireHost(): StructuredAgentSessionHost {
   return host
 }
 
-/** The chat's rows as JSON, enough to look for a reply or a failure line in. */
+/** BAD-936: a history read refused as retryable "unavailable history", which the host does when a
+ *  starting chat's live work moves under three captures in a row (a loaded machine). A reader polls
+ *  again; a corrupt, newer-format or full-disk journal is not this and still throws. */
+export function isRetryableHistoryRefusal(error: unknown): boolean {
+  return (
+    isAgentSessionRefusalError(error) &&
+    error.refusal.code === 'agent_session_journal_unreadable' &&
+    error.refusal.details?.reason === 'journalUnavailable'
+  )
+}
+
+/** The chat's rows as JSON, enough to look for a reply or a failure line in; '' while the host
+ *  cannot read them yet, so a poll such as `waitForRow` asks again. */
 export async function chatRows(sessionId: string): Promise<string> {
   const host = getStructuredAgentSessionHost()
-  return host ? JSON.stringify((await readChatJournalTail(host, sessionId)).items) : ''
+  if (!host) {
+    return ''
+  }
+  try {
+    return JSON.stringify((await readChatJournalTail(host, sessionId)).items)
+  } catch (error) {
+    if (isRetryableHistoryRefusal(error)) {
+      return ''
+    }
+    throw error
+  }
 }
 
 export function waitForRow(sessionId: string, text: string): Promise<true> {
