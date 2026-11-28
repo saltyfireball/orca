@@ -2,9 +2,10 @@
 // current step (the first not done) is open and prominent, later ones are dimmed but open on a click.
 // Each has its title, a host badge, its command in a wrapping monospace block with Copy, a Done check,
 // and "Did not work" with the error pasted, which tells the bot at once. "Open in terminal" types the
-// command into a terminal on its computer and never runs it.
+// command into a terminal on its computer and never runs it; Run (BAD-925) types it, presses Enter and
+// shows whether it finished and its exit status.
 import { useState } from 'react'
-import { Check, ChevronRight, SquareTerminal, TriangleAlert } from 'lucide-react'
+import { Check, ChevronRight, Play, SquareTerminal, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -18,6 +19,10 @@ import {
   type BotItemStepsView
 } from '../../../../../shared/bots/bot-item-steps'
 import type { BotStepTerminal } from '../../../fork/bot-owner-steps/use-bot-step-terminal'
+import {
+  botStepRunStatusLabel,
+  useBotStepRun
+} from '../../../fork/bot-owner-steps/use-bot-step-run'
 import { BotItemCommandBlock } from './BotItemCommandBlock'
 
 export type BotItemStepMark = (
@@ -92,6 +97,7 @@ function StepRow({
   const [opened, setOpened] = useState(false)
   const [failing, setFailing] = useState(false)
   const [busy, setBusy] = useState(false)
+  const run = useBotStepRun()
   const done = step.state === 'done'
   const expanded = (current || opened) && !done
   const mark = (state: BotItemStepState, error?: string): void => {
@@ -200,6 +206,28 @@ function StepRow({
                   {t('bots.items.steps.openTerminal', 'Open in terminal')}
                 </Button>
               ) : null}
+              {terminal && step.command && !step.text ? (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  disabled={!terminal.canOpen || !terminal.run || run.status?.state === 'running'}
+                  title={
+                    terminal.canOpen
+                      ? t(
+                          'bots.items.steps.runTitle',
+                          'Opens a terminal, types the command and presses Enter.'
+                        )
+                      : whyNoTerminal(terminal.why, t)
+                  }
+                  onClick={
+                    terminal.canOpen && terminal.run ? () => run.start(terminal.run!) : undefined
+                  }
+                >
+                  <Play className="size-3" />
+                  {t('bots.items.steps.run', 'Run')}
+                </Button>
+              ) : null}
               <Button
                 type="button"
                 size="xs"
@@ -211,6 +239,13 @@ function StepRow({
               </Button>
             </div>
           )}
+          {run.status ? (
+            <p role="status" data-bot-item-step-run className="text-2xs text-muted-foreground">
+              {t('bots.items.steps.runStatus', 'Run: {{status}}', {
+                status: botStepRunStatusLabel(run.status)
+              })}
+            </p>
+          ) : null}
           {terminal?.canOpen ? (
             <p className="text-2xs text-muted-foreground">
               {t(

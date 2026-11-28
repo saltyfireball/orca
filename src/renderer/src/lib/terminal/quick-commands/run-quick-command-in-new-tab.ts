@@ -22,6 +22,8 @@ export type RunQuickCommandInNewTabArgs = {
   executionHostId?: ExecutionHostId
   /** Fork BAD-747: paste the command as written and stop, with no Enter and no one-line flattening. */
   typeOnly?: boolean
+  /** Fork BAD-925: with typeOnly off, paste the command as written (no flattening) and press Enter. */
+  pasteAndRun?: boolean
 }
 
 function resolveQuickCommandGroupId(
@@ -54,6 +56,7 @@ export function runQuickCommandInNewTab({
   groupId,
   executionHostId,
   typeOnly = false,
+  pasteAndRun = false,
   historyId = command.id
 }: RunQuickCommandInNewTabArgs): { tabId: string } | null {
   const targetGroupId = groupId ?? undefined
@@ -104,7 +107,9 @@ export function runQuickCommandInNewTab({
     quickCommandLabel: command.label,
     pendingStartup: typeOnly
       ? { command: command.command, delivery: 'terminal-paste', typeOnly: true }
-      : { command: flattenTerminalQuickCommand(command).command },
+      : pasteAndRun
+        ? { command: command.command, delivery: 'terminal-paste' }
+        : { command: flattenTerminalQuickCommand(command).command },
     ...(executionHostId ? { executionHostId } : {})
   })
 

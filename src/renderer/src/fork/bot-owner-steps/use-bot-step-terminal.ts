@@ -1,6 +1,7 @@
 // Fork BAD-747: "Open in terminal" for an owner step. A terminal opens on the step's computer (this one,
 // or a paired or SSH host Orca knows by name) in a workspace there, with the command typed in and NOT
-// run: the owner presses Enter. A step naming no computer opens in the bot's own workspace.
+// run: the owner presses Enter. A step naming no computer opens in the bot's own workspace. Run (BAD-925)
+// opens the same terminal and presses Enter too.
 import { useCallback, useMemo } from 'react'
 import { useAppStore } from '@/store'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -23,7 +24,12 @@ import type { BotItemStep } from '../../../../shared/bots/bot-item-steps'
 export type BotStepTerminal =
   /** `why`: what the button's tooltip says when it is off. */
   | { canOpen: false; why: 'off' | 'none' | 'unsafe' | 'multiline' | 'unknown-host' }
-  | { canOpen: true; open: () => void }
+  | {
+      canOpen: true
+      open: () => void
+      /** Types the command and presses Enter; the new terminal's tab id, or null when none opened. */
+      run?: () => string | null
+    }
 
 const MAX_LABEL = 40
 
@@ -87,22 +93,25 @@ export function useBotStepTerminal(bot: Bot): (step: BotItemStep) => BotStepTerm
       if (!place) {
         return { canOpen: false, why: 'unknown-host' }
       }
+      const launch = (pasteAndRun: boolean): string | null =>
+        runQuickCommandInNewTab({
+          command: {
+            id: 'fork-bot-owner-step',
+            label: step.title.slice(0, MAX_LABEL),
+            action: 'terminal-command',
+            command: typing.text,
+            appendEnter: false
+          },
+          worktreeId: place.worktreeId,
+          ...(place.hostId ? { executionHostId: place.hostId } : {}),
+          ...(pasteAndRun ? { pasteAndRun: true } : { typeOnly: true })
+        })?.tabId ?? null
       return {
         canOpen: true,
         open: () => {
-          runQuickCommandInNewTab({
-            command: {
-              id: 'fork-bot-owner-step',
-              label: step.title.slice(0, MAX_LABEL),
-              action: 'terminal-command',
-              command: typing.text,
-              appendEnter: false
-            },
-            worktreeId: place.worktreeId,
-            ...(place.hostId ? { executionHostId: place.hostId } : {}),
-            typeOnly: true
-          })
-        }
+          launch(false)
+        },
+        run: () => launch(true)
       }
     },
     [enabled, hosts, thisComputer, workspaceOn]

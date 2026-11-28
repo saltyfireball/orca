@@ -502,6 +502,19 @@ ones `SLRM-123 `).
     the write and again here, and a command with a line not continued by a trailing backslash is
     not typed (a shell without bracketed paste would run those lines): Copy it. The typing path is
     `typeOnly` on the pending startup (`delivery: 'terminal-paste'`), which skips the Enter.
+  - **Run (BAD-925).** Beside Open in terminal, a command step has Run: it opens the terminal the same
+    way, pastes the command and presses Enter (a pending startup with `delivery: 'terminal-paste'` and no
+    `typeOnly`), under the same `forkBotOwnerStepsOpenInTerminal` switch and the same refusals. The step
+    then shows `Run: still running` until the shell's own OSC 133 end-of-command mark arrives, then
+    `Run: exit 0`, `Run: exit N`, or `Run: ran` when the shell gave no code; the mark is matched by the
+    terminal tab, so another terminal's commands never change it. Only the status comes back: no output is
+    read or copied. Text steps and manual steps get no Run. A click claims the run in a ref, so a double
+    click types once; Run is off while a run has not finished and works again after. A shell without
+    OSC 133 marks leaves it at `still running`.
+  - **One paste per startup (BAD-925).** Every live output chunk re-armed the startup delivery timer, and the
+    echo of the paste itself arrived while the paste was still going, so a second paste could start: a
+    command typed twice. Each startup is now delivered once (`startup-command-delivery.ts`; a start that
+    typed nothing may still retry). This covers Open in terminal and any other terminal-paste startup.
   - **Ticking.** Ticks persist and mail nobody. The last tick mails the bot's chat once for every
     step, and answers the ask as done when it has one question with exactly one option that plainly
     says so (`Done`, `All done`, `Finished`...); otherwise it is only recorded. A step marked "Did
@@ -4563,6 +4576,7 @@ Apply these in this order. Each one is a single commit.
 241. `BAD-905 Dev update channel: forkUpdateChannel (release default, dev) in Settings > Blackfish > About; on dev a macOS update check also offers the newest published dev-<sha12> pre-release when it is newer than the app and the newest release`
 242. `BAD-905 Dev build trigger: config/scripts/fork/dev-lane.mjs is one pass for a build host's timer: fetch fork main, build and publish the commit as a dev release (gate-queued), install it on the host and on other servers with orca-server install --update-app --no-pair pointed at the dev release`
 243. `BAD-906 Claude accounts that sign in from a token or key: orca account add --token-kind oauth-token|api-key --token-command <command> saves an account whose CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY is read from that command at every launch (only the command is saved, never the value), on the Mac and on servers, for chats, terminals, bots, workers and automations; the account list and Settings show its kind and whether its command answered, and a failing command stops the launch with a plain message that never shows the value`
+244. `BAD-925 Owner steps: a Run button beside Open in terminal types the step's command and presses Enter in a terminal on its computer, then shows still running, exit 0, exit N or ran from the shell's end-of-command mark (no output copied; text steps get none; a double click runs once); a startup command is no longer typed twice when the shell echoes while the paste is still going`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -6112,7 +6126,11 @@ Upstream files only get short hooks, which keeps merges small:
   `BotItemActivityList.tsx` and `BotItemMarkdown.tsx` render them; `bot-items.ts` and
   `specs/bot-items.ts` in the CLI add `--steps-file`; `MobileBotItemPage.tsx` and
   `bot-item-operations.ts` show and mark them on the phone; `bot-preamble.ts` adds the rule;
-  `ForkIdleRecoverySetting.tsx` has the three switches. BAD-762 moves the checklist into the ask's
+  `ForkIdleRecoverySetting.tsx` has the three switches. BAD-925 (Run): `run-quick-command-in-new-tab.ts`
+  takes `pasteAndRun`; `terminal-command-finished-event.ts` carries an optional `tabId`, passed by
+  `pane-agent-identity.ts` and `parked-terminal-command-status.ts`; `deferred-cold-restore-and-snapshot.ts`
+  hands the startup delivery to the new `startup/startup-command-delivery.ts` (moved as it was, plus the
+  once-per-startup guard). BAD-762 moves the checklist into the ask's
   card: `BotItemView.tsx` (via `use-bot-item-steps-place.tsx`), `BotItemActivityList.tsx`, `BotItemCommentCard.tsx` and `BotItemHeader.tsx`
   take a `steps` / `stepsLine` slot, `MobileBotItemPage.tsx`, `MobileBotItemActivity.tsx` and
   `MobileBotItemCommentCard.tsx` the same, and `bot-items-format.ts`, `specs/bot-items.ts`,

@@ -2,6 +2,8 @@ export const ORCA_TERMINAL_COMMAND_FINISHED_EVENT = 'orca:terminal-command-finis
 
 export type TerminalCommandFinishedEventDetail = {
   worktreeId: string
+  // Fork BAD-925: the terminal tab the command ran in, so a Run button can tell its own command's end.
+  tabId?: string
   // OSC 133;D may omit the command's exit code.
   exitCode: number | null
 }
@@ -9,7 +11,8 @@ export type TerminalCommandFinishedEventDetail = {
 // Window events let decoupled consumers observe per-pane OSC completion without accessing terminal internals.
 export function dispatchTerminalCommandFinishedEvent(
   worktreeId: string,
-  exitCode: number | null
+  exitCode: number | null,
+  tabId?: string
 ): void {
   // Why: unit tests and non-DOM renderer shims may expose only the preload API.
   if (typeof window.dispatchEvent !== 'function') {
@@ -18,7 +21,7 @@ export function dispatchTerminalCommandFinishedEvent(
 
   window.dispatchEvent(
     new CustomEvent<TerminalCommandFinishedEventDetail>(ORCA_TERMINAL_COMMAND_FINISHED_EVENT, {
-      detail: { worktreeId, exitCode }
+      detail: { worktreeId, exitCode, ...(tabId ? { tabId } : {}) }
     })
   )
 }
