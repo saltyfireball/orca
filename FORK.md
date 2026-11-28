@@ -40,6 +40,25 @@ ones `SLRM-123 `).
 
 ## What the fork changes
 
+- **No admin password prompt for the `orca` command (BAD-949).** On a Mac that runs unattended
+  (a server), a macOS administrator dialog blocks until someone logs in and answers it, so no
+  start or update may raise one. The command installer used to pick `/usr/local/bin/orca` whenever
+  that folder existed and fall back to an `osascript ... with administrator privileges` call when
+  the folder was not writable.
+  - **Where the command goes.** `/usr/local/bin/orca` only when that folder exists and the user
+    can write it without a password (an Intel Mac with Homebrew); otherwise `~/.local/bin/orca`,
+    the path the app already used when `/usr/local/bin` was missing.
+  - **No prompt on its own.** The installer's privileged runner now refuses with a plain message
+    unless the environment variable `ORCA_CLI_ALLOW_ADMIN=1` is set (the owner's explicit opt-in,
+    for example `ORCA_CLI_ALLOW_ADMIN=1 ORCA_CLI_INSTALL_PATH=/usr/local/bin/orca`). Headless
+    serve already refused (it passes its own runner).
+  - **A stale system link.** An older `/usr/local/bin/orca` that points at a removed or older app
+    is root-owned and cannot be removed without a password. Leave it: put `~/.local/bin` before
+    `/usr/local/bin` in `PATH` (`export PATH="$HOME/.local/bin:$PATH"` in the shell profile) so the
+    current command wins, or remove it once by hand with `sudo rm /usr/local/bin/orca`.
+  - **Tests and hooks.** `src/main/fork/cli-install/mac-command-path.ts` with a test that runs the
+    real `CliInstaller` against a real read-only folder. Upstream hook: `cli-install-location.ts`
+    resolves `macCommandPath` and the default privileged runner through the two fork functions.
 - **Dev build lane (BAD-905).** A live check does not wait for a GitHub release: each landing on
   `main` can be built by the machines that will run it and published as a dev build. A release stays
   the Fork sync workflow's job, started by hand when a batch is checked, and is a tag on `main`.
@@ -4662,6 +4681,7 @@ Apply these in this order. Each one is a single commit.
 249. `BAD-944 Owner steps: Run and Open in terminal bring the step's workspace forward before opening the terminal (it opened in a workspace out of sight, so the click seemed to do nothing), and a click that opens nothing shows a plain error; Open in terminal now says it opened`
 250. `BAD-945 Quit and update no longer cut a bot chat's running turn unwarned, and an automatic update waits for busy chats: a Claude chat whose launch carries a per-run tool-relay grant (the bot key, or the MCP key) cannot be adopted by the next start, so chat survive no longer counts it as surviving, the restart guard waits for its turn (Wait / Quit anyway; the update installs when idle), and quit stops it as before instead of handing it to a broker that is stopped at the next start with its tool processes`
 251. `BAD-944 Owner steps: a step naming this computer by its own name enabled Run and Open in terminal only when the Machine name setting held it, and a local worktree (no host id) never counted as local; now the local runtime's name is also used, this computer's steps open in the bot's own workspace, and when a button is off the reason shows in words under the step`
+252. `BAD-949 The orca command no longer asks for a macOS administrator password: it goes to ~/.local/bin/orca unless /usr/local/bin is writable without one, and the installer refuses the osascript admin call unless ORCA_CLI_ALLOW_ADMIN=1`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
