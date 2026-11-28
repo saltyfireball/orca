@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,6 +9,10 @@ import { spawnProcess } from '@orca/process-host'
 import type { ProviderChild } from '../../provider-process/provider-child'
 import { createClaudeCodeProcessSpawn } from '../../claude/child-process/claude-agent-sdk-process-spawn'
 import { chatSurviveRedeliveryFilter, chatSurviveReplayFilter } from './chat-survive-adopted-child'
+import {
+  ClaudeSessionAccountPins,
+  setClaudeSessionAccountPinsForTests
+} from '../claude-account-move/claude-session-account-pins'
 import { forkChatSurviveAdopt } from './chat-survive-adopt'
 import { hasChatSurviveClaim } from './chat-survive-claims'
 import { forkChatSurviveQuit } from './chat-survive-detach'
@@ -34,6 +38,19 @@ say({ type: 'control_request', request_id: 'r2', request: { subtype: 'can_use_to
 require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => say({ echo: line, uuid: randomUUID() }))
 `
 
+// A provider whose turn runs a long command: on a line it starts a tool process (a stand-in for a
+// Bash tool or a build) that writes MARKER_FILE after a delay, and says so.
+const FAKE_CLAUDE_LONG_COMMAND = `
+const { randomUUID } = require('node:crypto')
+const { spawn } = require('node:child_process')
+const say = (frame) => process.stdout.write(JSON.stringify(frame) + '\\n')
+say({ type: 'system', claude: process.pid, uuid: randomUUID() })
+require('node:readline').createInterface({ input: process.stdin }).on('line', () => {
+  const tool = spawn(process.execPath, ['-e', 'setTimeout(() => require("node:fs").writeFileSync(process.env.MARKER_FILE, "done"), 3000)'], { stdio: 'ignore' })
+  say({ tool: tool.pid, uuid: randomUUID() })
+})
+`
+
 const dirs: string[] = []
 const pids = new Set<number>()
 
@@ -51,6 +68,7 @@ beforeEach(() => refreshChatSurviveLaunchReady(ENTRY))
 afterEach(() => {
   resetChatSurviveLaunchReadyForTests()
   setChatSurviveConfigReader(null)
+  setClaudeSessionAccountPinsForTests(null)
   // Only processes these tests started, by their own pids.
   for (const pid of pids) {
     if (alive(pid)) {
@@ -158,7 +176,12 @@ describe('chat-survive replay', () => {
 
 describe.runIf(process.platform === 'darwin')('chat-survive adoption', () => {
   // `extraArgs` stand in for launch flags; Node would take a real `--flag` as its own.
-  function spawnClaude(cwd: string, extraArgs: string[] = [], env: Record<string, string> = {}) {
+  function spawnClaude(
+    cwd: string,
+    extraArgs: string[] = [],
+    env: Record<string, string> = {},
+    script = FAKE_CLAUDE
+  ) {
     // The test runs the broker entry from source, so Node needs the tsx loader in front of it.
     const spawner = createClaudeCodeProcessSpawn((spec) =>
       spawnProcess(
@@ -167,7 +190,7 @@ describe.runIf(process.platform === 'darwin')('chat-survive adoption', () => {
     )
     const options: SdkSpawnOptions = {
       command: process.execPath,
-      args: ['-e', FAKE_CLAUDE, ...extraArgs],
+      args: ['-e', script, ...extraArgs],
       cwd,
       env: { ...process.env, ORCA_AGENT_SESSION_ID: 'sess', ...env },
       signal: new AbortController().signal
@@ -318,6 +341,71 @@ describe.runIf(process.platform === 'darwin')('chat-survive adoption', () => {
     process.kill(brokerPid, 'SIGTERM')
     await waitFor(() => !alive(brokerPid))
     await waitFor(() => readdirSync(recordDir).length === 0)
+  }, 30_000)
+
+  // Real processes: tsx compiles the broker on first start, which can take seconds.
+  it('BAD-946: a long command survives a restart whose account env differs from the launch', async () => {
+    setClaudeSessionAccountPinsForTests(new ClaudeSessionAccountPins(join(tempDir(), 'pins.json')))
+    setup()
+    const cwd = tempDir()
+    const marker = join(tempDir(), 'marker')
+    // Started before account routing was ready: no account env at all.
+    const first = spawnClaude(cwd, [], { MARKER_FILE: marker }, FAKE_CLAUDE_LONG_COMMAND)
+    await waitFor(() => first.out().includes('"claude"'), 15_000)
+    pids.add(Number(/"claude":(\d+)/.exec(first.out())?.[1]))
+    first.child.stdin.write('{"type":"user","message":{"role":"user","content":"run it"}}\n')
+    await waitFor(() => first.out().includes('"tool"'))
+    pids.add(Number(/"tool":(\d+)/.exec(first.out())?.[1]))
+    consume(first.child, first.out())
+    await expect(forkChatSurviveQuit('sess', { phase: 'ready', fence: 3 })).resolves.toBe(true)
+    expect(existsSync(marker)).toBe(false)
+    const brokerPid = first.child.pid ?? -1
+
+    // The next start launches with the account routing the first lacked.
+    const adopt = { sessionId: 'sess', ownerPid: brokerPid, platform: 'darwin' as const }
+    await expect(forkChatSurviveAdopt(adopt)).resolves.toBe(true)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const second = spawnClaude(
+      cwd,
+      [],
+      {
+        MARKER_FILE: marker,
+        CLAUDE_CODE_OAUTH_TOKEN: 'fixture-token-not-real',
+        CLAUDE_CONFIG_DIR: '/fixture/account-home',
+        ORCA_CLAUDE_INJECTED_CONFIG_DIR: '/fixture/account-home'
+      },
+      FAKE_CLAUDE_LONG_COMMAND
+    )
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
+    // Adopted, not refused: the same broker, so the command was never stopped.
+    expect(second.child.pid).toBe(brokerPid)
+    await waitFor(() => existsSync(marker), 15_000)
+    expect(readFileSync(marker, 'utf8')).toBe('done')
+    expect(alive(brokerPid)).toBe(true)
+  }, 45_000)
+
+  // Real processes: tsx compiles the broker on first start, which can take seconds.
+  it('BAD-946: a chat an account move pinned is still not adopted into another account', async () => {
+    const pins = new ClaudeSessionAccountPins(join(tempDir(), 'pins.json'))
+    await pins.set('sess', 'account-b')
+    setClaudeSessionAccountPinsForTests(pins)
+    setup()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const cwd = tempDir()
+    const first = spawnClaude(cwd, [], { CLAUDE_CONFIG_DIR: '/fixture/home-a' })
+    await waitFor(() => first.out().includes('"r2"'), 15_000)
+    pids.add(Number(/"claude":(\d+)/.exec(first.out())?.[1]))
+    await expect(forkChatSurviveQuit('sess', { phase: 'ready', fence: 3 })).resolves.toBe(true)
+    const brokerPid = first.child.pid ?? -1
+    const adopt = { sessionId: 'sess', ownerPid: brokerPid, platform: 'darwin' as const }
+    await expect(forkChatSurviveAdopt(adopt)).resolves.toBe(true)
+    expect(() => spawnClaude(cwd, [], { CLAUDE_CONFIG_DIR: '/fixture/home-b' })).toThrow(
+      'launch differs in: env:CLAUDE_CONFIG_DIR'
+    )
+    expect(String(warn.mock.calls[0]?.[0])).not.toContain('/fixture/')
+    warn.mockRestore()
+    await waitFor(() => !alive(brokerPid))
   }, 30_000)
 
   // Real processes: tsx compiles the broker on first start, which can take seconds.
