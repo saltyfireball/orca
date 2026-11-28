@@ -58,6 +58,10 @@ export type UsageRateLimitFailureKind =
   | 'rate-limited'
   | 'cli-unavailable'
   | 'usage-unavailable'
+  /** Fork (BAD-940): a Claude API key has no plan limit; it is billed per use. */
+  | 'api-key-billing'
+  /** Fork (BAD-940): a long-lived Claude token cannot read plan usage. */
+  | 'token-no-usage'
   | 'unknown'
 
 /** Renderer-only: why a provider set up on this device shows no usage under the owning host. */

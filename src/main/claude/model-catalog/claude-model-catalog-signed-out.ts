@@ -6,6 +6,10 @@ export function claudeCatalogSignedOut(
   settings: unknown,
   env: Readonly<Record<string, string>>
 ): boolean {
+  // BAD-940: a token or key in the launch env is a sign-in, whatever the CLI reports for it.
+  if (env.CLAUDE_CODE_OAUTH_TOKEN || env.ANTHROPIC_API_KEY) {
+    return false
+  }
   const account = record(record(initialization)?.account)
   const effective = record(record(settings)?.effective)
   if (

@@ -1,4 +1,4 @@
-import { CLAUDE_TOKEN_NO_USAGE_MESSAGE } from '../../../fork/claude-token-accounts/claude-token-env'
+import { claudeTokenUsageMarker } from '../../../fork/claude-token-accounts/claude-token-usage'
 import type { ClaudeProfileRouter } from './claude-profile-router'
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../../shared/agent-accounts/host-system-default-usage'
@@ -28,9 +28,7 @@ export function claudeAccountUsagePreparation(
     envPatch: { CLAUDE_CONFIG_DIR: home },
     provenance: `profile:${accountId}`,
     readingAccount: { accountId, runtime: 'host', wslDistro: null },
-    // BAD-906: usage is read from the account's folder login, which a token account has none of.
-    ...(router.savedAccount(accountId)?.tokenAuth
-      ? { usageError: CLAUDE_TOKEN_NO_USAGE_MESSAGE }
-      : {})
+    // BAD-906/BAD-940: a token account has no folder login; its usage is read by its own path.
+    ...claudeTokenUsageMarker(router.savedAccount(accountId))
   }
 }

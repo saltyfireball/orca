@@ -167,8 +167,28 @@ ones `SLRM-123 `).
     `claude-account-usage-preparation.ts`, ``service.ts`
     (`addTokenAccount`, `checkTokenAccounts`, `tokenAccountDeps`), `remote-selection-scope.ts`
     (`ignoresRemoteSelection`takes the flags) and`src/cli/index.ts`(passes them),`managed-account-types.ts`, the pinned launch and pane pin
-    files of SLRM-1503, `fork-rpc-methods.ts`, `src/cli/specs/account.ts`, `account.ts`and`account-list-format.ts`, `accounts-pane-types.ts` (one action name), and the Claude row and section of Settings > Accounts. The RPC params
+    `claude-token-probe-env.ts`, `claude-token-usage.ts`, `claude-model-catalog-probe.ts` (`runClaudeListing`, `resolve`), `claude-model-catalog-signed-out.ts`, `claude-active-usage-fetch.ts`, `runtime-auth-types.ts` (`tokenUsage`), `rate-limit-types.ts`and`usage-error-copy.ts`(two failure kinds).
+    files of SLRM-1503,`fork-rpc-methods.ts`, `src/cli/specs/account.ts`, `account.ts`and`account-list-format.ts`, `accounts-pane-types.ts` (one action name), and the Claude row and section of Settings > Accounts. The RPC params
     catalog is regenerated.
+  - **Signed in, and usage (BAD-940).** The sign-in check of a chat (the model-catalog probe) and the
+    command listing run the CLI outside a launch, so they never had the account's token and the CLI
+    reported no credential: the chat said "Claude isn't signed in". They now get the same one variable
+    (`claudeListingEnvForHome`, via `ClaudeProfileRouter.tokenEnvPatchForHome`), and a token or key
+    in the listing's env is never read as signed out (`claudeCatalogSignedOut`). A command that fails
+    stops the probe with the launch's message, which names the account and exit code, never the value.
+    Usage: an API key says `API key, billed per use` (failure kind `api-key-billing`; no plan limit).
+    A subscription token tries the usage call with the token (`fetchClaudeTokenUsage`); the call needs
+    the `user:profile` scope, which a `claude setup-token` token (inference only) does not carry, so
+    the usual answer is a 403, and then the host's System default reading is shown if it has one, else
+    `Usage not shown for token sign-ins` (`token-no-usage`). The same plan is not checked: the reading
+    is the browser sign-in's. The 403 is expected from the scope list, not from a live call (no real
+    token is ever read here).
+  - **Select and remove hung.** `orca account add --select` ran the select through the mutation queue
+    the add was holding, so the add never returned and every later select and remove waited behind it.
+    BAD-939 landed the same fix first (`tokenAccountDeps` selects in place); `claude-token-service.test.ts` keeps it covered through the real account service.
+  - **Tests (BAD-940).** `claude-token-signin-usage.test.ts`: the real probe with a CLI that reports
+    no credential without the token, a failing command, an API key, and the usage call through the real
+    fetch with a stub endpoint (ok, then 403).
 
 - **Third-party notices (BAD-897).** The desktop and iOS apps ship a notices file:
   `THIRD_PARTY_NOTICES.txt` at the repo root for the desktop and `mobile/THIRD_PARTY_NOTICES.txt`
@@ -4617,6 +4637,7 @@ Apply these in this order. Each one is a single commit.
 245. `BAD-938 Update shows Preparing update after the download reaches 100 (card, Settings > About, status bar) until update-downloaded, instead of Downloading 100%`
 246. `BAD-936 Test-only: the custom ACP bot tests poll a chat's rows through chatRows, which now reads as empty while the host refuses history as retryable unavailable history (a starting chat's live work moving under a loaded machine), so the handoff-answer test no longer fails once in a while; no app code changed`
 247. `BAD-939 Token accounts on paired servers: orca account add (token forms), list, and select / rm with --agent claude act on the server --environment or --pairing-code names, the token command runs there, and adding with --select no longer deadlocks the account service's queue (the add never ended and every later add or remove hung behind it)`
+248. `BAD-940 Token accounts: a chat on a token or key account is no longer reported signed out (the sign-in check carries the account's token), usage says API key, billed per use, or tries the token and falls back to the host's reading or Usage not shown for token sign-ins, and account add --select no longer hangs the account queue`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
