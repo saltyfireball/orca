@@ -134,7 +134,12 @@ ones `SLRM-123 `).
     and `APPLE_API_ISSUER` are all in the timer's env (part of them is an error); notarization
     keeps the app's TCC identity across dev builds. Without the variable nothing changes. With Developer ID the build checks the app's designated
     requirement is the release's (bundle id `com.saltyfireball.orca`, Developer ID of the same team)
-    before it publishes, so Squirrel.Mac installs it over the signed release; the version is above the
+    before it publishes, so Squirrel.Mac installs it over the signed release; the identity is passed as
+    `CSC_NAME` exactly as `security find-identity` prints its SHA-1 (upper case): electron-builder
+    matches it as a case-sensitive substring and, with the custom sign function, silently skips signing
+    the app when it finds none, which left the bundle ad-hoc while the helpers (signed by codesign
+    directly) carried the team; the build now also reads `codesign -dvv` of the app, every helper app
+    and every Mach-O in `Contents/MacOS` for the team id and hardened runtime before the verify; the version is above the
     newest release by construction (see Version and tag). A dev build makes no dmg (`build-mac-fork.mjs
     --package --no-dmg` runs electron-builder for the `zip` target only; the update needs the zip, its
     blockmap and `latest-mac.yml`) and skips `build:web-from-renderer` (`--prerequisites

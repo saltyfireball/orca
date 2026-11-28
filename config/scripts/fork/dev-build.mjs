@@ -27,7 +27,7 @@ import {
 import { basename, dirname, join, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { nextForkVersion } from './fork-version.mjs'
-import { isDeveloperIdRequirement, planDevMacSigning } from './mac-signing-mode.mjs'
+import { isDeveloperIdRequirement, isSignedByTeam, planDevMacSigning } from './mac-signing-mode.mjs'
 import { createPhaseTimer } from './phase-timing.mjs'
 
 const timer = createPhaseTimer({ prefix: '[dev-build]' })
@@ -311,6 +311,18 @@ function buildMac(dir, version) {
   run('node', [build, '--package', '--no-dmg'], { cwd: dir, env, heavy: true })
   timer.start('mac signature checks')
   const app = join(dir, 'dist/mac-arm64/Blackfish.app')
+  if (env.ORCA_MAC_TEAM_ID) {
+    // electron-builder skips signing without a word when it cannot match the identity, and the
+    // helpers are signed on their own: look at the bundle and every helper before the verify.
+    for (const path of signedBundlePaths(app)) {
+      const shown = spawnSync('codesign', ['-dvv', path], { encoding: 'utf8' })
+      if (!isSignedByTeam(`${shown.stdout}${shown.stderr}`, env.ORCA_MAC_TEAM_ID)) {
+        throw new Error(
+          `${path} is not signed by the Developer ID team with the hardened runtime; the identity ${env.CSC_NAME} was not used`
+        )
+      }
+    }
+  }
   run('codesign', ['--verify', '--deep', '--strict', app])
   if (env.ORCA_MAC_TEAM_ID) {
     // The signed release's requirement, so Squirrel.Mac installs this build over it.
@@ -330,6 +342,29 @@ function buildMac(dir, version) {
     path: join(dist, asset.name),
     uploadName: asset.uploadName
   }))
+}
+
+function isMachO(path) {
+  try {
+    const head = readFileSync(path).subarray(0, 4).toString('hex')
+    return ['cffaedfe', 'cafebabe', 'feedfacf'].includes(head)
+  } catch {
+    return false
+  }
+}
+
+/** The app and the helpers inside it that carry their own signature. */
+function signedBundlePaths(app) {
+  const nested = ['Contents/MacOS', 'Contents/Helpers', 'Contents/Resources']
+    .flatMap((folder) => {
+      try {
+        return readdirSync(join(app, folder)).map((name) => join(app, folder, name))
+      } catch {
+        return []
+      }
+    })
+    .filter((path) => path.endsWith('.app') || isMachO(path))
+  return [app, ...nested]
 }
 
 function sha256File(path) {

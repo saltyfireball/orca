@@ -67,6 +67,15 @@ export function isDeveloperIdRequirement(requirement, teamId) {
   )
 }
 
+/** Whether `codesign -dvv` output shows a signature of this team with the hardened runtime. */
+export function isSignedByTeam(codesignOutput, teamId) {
+  return (
+    /^[A-Z0-9]{10}$/.test(teamId ?? '') &&
+    new RegExp(`^TeamIdentifier=${teamId}$`, 'm').test(codesignOutput) &&
+    /^CodeDirectory .*flags=\S*runtime/m.test(codesignOutput)
+  )
+}
+
 /** The identity line of `security find-identity -v -p codesigning` that a name or SHA-1 qualifier picks. */
 export function findIdentityLine(identitiesOutput, qualifier) {
   const wanted = qualifier.trim().toLowerCase()
@@ -97,7 +106,9 @@ export function planDevMacSigning(env, identitiesOutput) {
   if (!line.includes('Developer ID Application')) {
     throw new Error(`FORK_MAC_DEVID_IDENTITY "${named}" is not a Developer ID Application identity`)
   }
-  const sha1 = /[0-9A-Fa-f]{40}/.exec(line)[0].toLowerCase()
+  // As `security find-identity` prints it: electron-builder finds the identity by a case-sensitive
+  // substring of that line and, with a custom sign function, skips signing silently when it finds none.
+  const sha1 = /[0-9A-Fa-f]{40}/.exec(line)[0]
   const team = /\(([A-Z0-9]{10})\)"\s*$/.exec(line)?.[1]
   if (!team) {
     throw new Error(`Cannot read the team id from the identity "${named}"`)

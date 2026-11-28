@@ -6,6 +6,7 @@ import { devMacSigningEnv } from './dev-build.mjs'
 import {
   findIdentityLine,
   isDeveloperIdRequirement,
+  isSignedByTeam,
   planDevMacSigning,
   planForkMacSigning,
   teamIdFromCertSubject
@@ -159,6 +160,19 @@ describe('isDeveloperIdRequirement', () => {
   })
 })
 
+describe('isSignedByTeam', () => {
+  const shown = (flags, team) =>
+    `Executable=/x/Blackfish.app/Contents/MacOS/Blackfish\nCodeDirectory v=20500 size=1 flags=${flags} hashes=1\nTeamIdentifier=${team}\n`
+  it('wants the team and the hardened runtime, and refuses ad-hoc output', () => {
+    expect(isSignedByTeam(shown('0x10000(runtime)', 'ABCDE12345'), 'ABCDE12345')).toBe(true)
+    expect(isSignedByTeam(shown('0x10000(runtime)', 'ZYXWV98765'), 'ABCDE12345')).toBe(false)
+    expect(isSignedByTeam(shown('0x0(none)', 'ABCDE12345'), 'ABCDE12345')).toBe(false)
+    expect(isSignedByTeam(shown('0x20002(adhoc,linker-signed)', 'not set'), 'ABCDE12345')).toBe(
+      false
+    )
+  })
+})
+
 describe('dev lane identity', () => {
   it('stays self-signed unless FORK_MAC_DEVID_IDENTITY is set', () => {
     expect(planDevMacSigning({}, IDENTITIES).mode).toBe('self-signed')
@@ -172,7 +186,7 @@ describe('dev lane identity', () => {
   it('picks a Developer ID identity by name or SHA-1 and reads its team', () => {
     const expected = {
       CSC_IDENTITY_AUTO_DISCOVERY: 'false',
-      CSC_NAME: '0123456789abcdef0123456789abcdef01234567',
+      CSC_NAME: '0123456789ABCDEF0123456789ABCDEF01234567',
       ORCA_MAC_RELEASE: '1',
       ORCA_MAC_TEAM_ID: 'ABCDE12345'
     }
@@ -183,6 +197,12 @@ describe('dev lane identity', () => {
       const plan = planDevMacSigning({ FORK_MAC_DEVID_IDENTITY: named }, IDENTITIES)
       expect(plan).toEqual({ mode: 'developer-id', notarized: false, buildEnv: expected })
     }
+  })
+
+  it('names the identity the way the keychain prints it, which is how electron-builder matches it', () => {
+    const line = IDENTITIES.split('\n').find((entry) => entry.includes('Developer ID Application'))
+    const { buildEnv } = planDevMacSigning({ FORK_MAC_DEVID_IDENTITY: 'Example Co' }, IDENTITIES)
+    expect(line).toContain(buildEnv.CSC_NAME)
   })
 
   it('notarizes only with the whole API key env, and refuses part of it', () => {
