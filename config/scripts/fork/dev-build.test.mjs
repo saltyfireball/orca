@@ -3,6 +3,8 @@ import {
   devTag,
   devVersion,
   gateCommand,
+  installFingerprint,
+  installIsCurrent,
   macAssets,
   parseArgs,
   releasesToPrune
@@ -70,5 +72,30 @@ describe('dev-build', () => {
       args: ['a']
     })
     expect(gateCommand('node', ['a'], { DEV_BUILD_NO_GATE: '1' }, () => true).command).toBe('node')
+  })
+
+  it('skips pnpm install only while the lockfiles, package files and patches are the same', () => {
+    const tree = (lock, source) =>
+      [
+        `100644 blob ${lock}\tpnpm-lock.yaml`,
+        `100644 blob aaa\tpackage.json`,
+        `100644 blob bbb\tmobile/package.json`,
+        `100644 blob ccc\tpatches/x.patch`,
+        `100644 blob ${source}\tsrc/main/index.ts`
+      ].join('\n')
+    const tool = { node: 'v24.1.0', platform: 'darwin-arm64', pnpm: 'pnpm@12' }
+    const before = installFingerprint(tree('111', 's1'), tool)
+    expect(installFingerprint(tree('111', 's2'), tool)).toBe(before)
+    expect(installFingerprint(tree('222', 's1'), tool)).not.toBe(before)
+    expect(installFingerprint(tree('111', 's1'), { ...tool, node: 'v24.2.0' })).not.toBe(before)
+    expect(installIsCurrent({ fingerprint: before, recorded: before, modulesPresent: true })).toBe(
+      true
+    )
+    expect(installIsCurrent({ fingerprint: before, recorded: before, modulesPresent: false })).toBe(
+      false
+    )
+    expect(installIsCurrent({ fingerprint: before, recorded: null, modulesPresent: true })).toBe(
+      false
+    )
   })
 })

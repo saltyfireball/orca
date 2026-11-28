@@ -7,8 +7,10 @@ import {
   FORK_COMPUTER_USE_BUNDLE_ID,
   buildMacPhases,
   buildMacPrerequisiteScripts,
+  electronBuilderArgs,
   forkPrerequisiteEnv,
-  forkPrerequisiteStepArgs
+  forkPrerequisiteStepArgs,
+  withoutWebClientProjection
 } from './build-mac-fork.mjs'
 
 const repoRoot = resolve(import.meta.dirname, '../../..')
@@ -44,10 +46,35 @@ describe('fork build:mac steps', () => {
   })
 
   it('runs both halves unless the release workflow asks for one', () => {
-    expect(buildMacPhases([])).toEqual({ prerequisites: true, package: true })
-    expect(buildMacPhases(['--prerequisites'])).toEqual({ prerequisites: true, package: false })
-    expect(buildMacPhases(['--package'])).toEqual({ prerequisites: false, package: true })
+    const full = { dmg: true, webClient: true }
+    expect(buildMacPhases([])).toEqual({ prerequisites: true, package: true, ...full })
+    expect(buildMacPhases(['--prerequisites'])).toEqual({
+      prerequisites: true,
+      package: false,
+      ...full
+    })
+    expect(buildMacPhases(['--package'])).toEqual({ prerequisites: false, package: true, ...full })
     expect(() => buildMacPhases(['--pack'])).toThrow(/Unknown argument/)
+  })
+
+  it('builds the zip only, with no dmg, when a dev build asks', () => {
+    expect(buildMacPhases(['--package', '--no-dmg']).dmg).toBe(false)
+    const dev = electronBuilderArgs({ dmg: false })
+    expect(dev).toContain('zip')
+    expect(dev).toContain('--arm64')
+    expect(electronBuilderArgs({ dmg: true })).not.toContain('zip')
+  })
+
+  it('drops only the web client projection from the real build:desktop steps', () => {
+    const { scripts } = JSON.parse(read('package.json'))
+    const all = buildMacPrerequisiteScripts(scripts['build:mac'])
+    const dev = withoutWebClientProjection(scripts, all)
+    expect(dev).not.toContain('build:desktop')
+    expect(dev).not.toContain('build:web-from-renderer')
+    expect(dev).toContain('build:mobile-web')
+    expect(dev).toContain('build:electron-vite')
+    expect(dev).toContain('build:computer-macos')
+    expect(buildMacPhases(['--skip-web-client']).webClient).toBe(false)
   })
 
   it("signs with upstream's batched signer", () => {

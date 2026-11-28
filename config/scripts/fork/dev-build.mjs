@@ -8,15 +8,29 @@
 //   node config/scripts/fork/dev-build.mjs server [--sha SHA] [--publish]   the Linux server tarball
 //   node config/scripts/fork/dev-build.mjs version [--sha SHA]              print the version and tag
 //
-// Run it from a checkout of the fork. The commit is built in a detached worktree beside the
-// checkout, so the checkout is never touched; the worktree is removed afterwards (--keep keeps it).
-// Every heavy command goes through `gate` when it is on PATH, so a build queues behind other builds.
+// Run it from a checkout of the fork. The commit is built in one persistent detached worktree per
+// target beside the checkout (BAD-992), moved to each commit, so the checkout is never touched and
+// node_modules and native build output carry over; pnpm install runs only when its inputs changed
+// (--fresh starts the worktree over). The Mac build makes the zip only, no dmg. Every heavy command
+// goes through `gate` when it is on PATH, so a build queues behind other builds. Every step is
+// stamped with the time and each phase reports its length.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { nextForkVersion } from './fork-version.mjs'
-import { planDevMacSigning } from './mac-signing-mode.mjs'
+import { isDeveloperIdRequirement, planDevMacSigning } from './mac-signing-mode.mjs'
+import { createPhaseTimer } from './phase-timing.mjs'
+
+const timer = createPhaseTimer({ prefix: '[dev-build]' })
 
 /** Same repo the app updates from (src/shared/fork/fork-release-repo.ts). */
 export const DEV_RELEASE_REPO = 'saltyfireball/orca'
@@ -56,7 +70,7 @@ export function parseArgs(argv) {
     target,
     sha: null,
     publish: false,
-    keep: false,
+    fresh: false,
     keepReleases: DEFAULT_KEEP,
     workDir: null,
     remote: 'fork',
@@ -74,7 +88,7 @@ export function parseArgs(argv) {
     const handlers = {
       '--sha': () => (options.sha = value()),
       '--publish': () => (options.publish = true),
-      '--keep': () => (options.keep = true),
+      '--fresh': () => (options.fresh = true),
       '--keep-releases': () => (options.keepReleases = Number(value())),
       '--work-dir': () => (options.workDir = value()),
       '--remote': () => (options.remote = value()),
@@ -131,7 +145,7 @@ function commandOnPath(name) {
 
 function run(command, args, { cwd, env, heavy = false } = {}) {
   const spec = heavy ? gateCommand(command, args) : { command, args }
-  console.log(`[dev-build] $ ${[spec.command, ...spec.args].join(' ')}`)
+  timer.log(`$ ${[spec.command, ...spec.args].join(' ')}`)
   execFileSync(spec.command, spec.args, {
     cwd,
     env: { ...process.env, ...env },
@@ -141,7 +155,7 @@ function run(command, args, { cwd, env, heavy = false } = {}) {
 }
 
 function capture(command, args, cwd) {
-  return execFileSync(command, args, { cwd, encoding: 'utf8' }).trim()
+  return execFileSync(command, args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).trim()
 }
 
 function pnpm(args, options) {
@@ -169,25 +183,93 @@ function computeVersion(sha, options) {
   return devVersion(upstream, releaseTagsOf(options.remote), count)
 }
 
-function withWorktree(sha, options, work) {
-  const dir = resolve(options.workDir ?? join(dirname(process.cwd()), '.dev-build', devTag(sha)))
-  if (existsSync(dir)) {
-    throw new Error(`${dir} exists; remove it or pass another --work-dir`)
-  }
-  mkdirSync(dirname(dir), { recursive: true })
-  run('git', ['worktree', 'add', '--detach', dir, sha])
+function checkoutDir(options) {
+  const name = options.target === 'server' ? `server-${options.arch}` : options.target
+  return resolve(options.workDir ?? join(dirname(process.cwd()), '.dev-build', name))
+}
+
+function isRegisteredWorktree(dir) {
+  const real = realpathSync(dir)
+  return capture('git', ['worktree', 'list', '--porcelain'])
+    .split('\n')
+    .some((line) => line.startsWith('worktree ') && realpathOrSelf(line.slice(9)) === real)
+}
+
+function realpathOrSelf(path) {
   try {
-    return work(dir)
-  } finally {
-    if (!options.keep) {
-      run('git', ['worktree', 'remove', '--force', dir])
-    }
+    return realpathSync(path)
+  } catch {
+    return path
   }
 }
 
-function install(dir) {
+/** The persistent worktree of this target, moved to `sha` with untracked files cleaned but ignored build output kept. */
+function prepareCheckout(dir, sha, fresh) {
+  if (fresh && existsSync(dir)) {
+    run('git', ['worktree', 'remove', '--force', dir])
+  }
+  if (existsSync(dir)) {
+    if (!isRegisteredWorktree(dir)) {
+      throw new Error(`${dir} exists but is not a worktree of this checkout; remove it`)
+    }
+    run('git', ['-C', dir, 'checkout', '--force', '--detach', sha])
+    run('git', ['-C', dir, 'clean', '-fdq'])
+  } else {
+    mkdirSync(dirname(dir), { recursive: true })
+    run('git', ['worktree', 'add', '--detach', dir, sha])
+  }
+  // The assets come from dist/: an old build's files must not be uploaded for this one.
+  rmSync(join(dir, 'dist'), { recursive: true, force: true })
+}
+
+const INSTALL_INPUT =
+  /(?:^|\/)(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc)$|^patches\//
+
+/**
+ * What pnpm install depends on: the blob ids of every package.json, lockfile, workspace file, .npmrc
+ * and patch in the commit's tree (`git ls-tree -r` output), plus the toolchain that ran it.
+ */
+export function installFingerprint(lsTree, toolchain) {
+  const inputs = lsTree
+    .split('\n')
+    .filter((line) => INSTALL_INPUT.test(line.split('\t')[1] ?? ''))
+    .sort()
+  return createHash('sha256')
+    .update(JSON.stringify([inputs, toolchain]))
+    .digest('hex')
+}
+
+/** An install is skipped only when the last good one had this fingerprint and its node_modules are still there. */
+export function installIsCurrent({ fingerprint, recorded, modulesPresent }) {
+  return modulesPresent && recorded === fingerprint
+}
+
+const INSTALL_RECORD = 'node_modules/.dev-build-install.json'
+
+function install(dir, sha) {
+  const fingerprint = installFingerprint(capture('git', ['ls-tree', '-r', sha]), {
+    node: process.version,
+    platform: `${process.platform}-${process.arch}`,
+    pnpm: process.env.DEV_BUILD_PNPM ?? PNPM_SPEC
+  })
+  const recordFile = join(dir, INSTALL_RECORD)
+  let recorded = null
+  try {
+    recorded = JSON.parse(readFileSync(recordFile, 'utf8')).fingerprint
+  } catch {
+    // No record: the install runs.
+  }
+  const modulesPresent =
+    existsSync(join(dir, 'node_modules')) && existsSync(join(dir, 'mobile/node_modules'))
+  if (installIsCurrent({ fingerprint, recorded, modulesPresent })) {
+    timer.log('pnpm install skipped: lockfiles, package.json files and patches are unchanged')
+    return
+  }
+  rmSync(recordFile, { force: true })
+  timer.start('pnpm install')
   pnpm(['install', '--frozen-lockfile', '--cpu=current'], { cwd: dir })
   pnpm(['install', '--frozen-lockfile'], { cwd: join(dir, 'mobile') })
+  writeFileSync(recordFile, `${JSON.stringify({ fingerprint })}\n`)
 }
 
 function stampVersion(dir, version) {
@@ -223,10 +305,22 @@ function buildMac(dir, version) {
     ORCA_FORK_STABLY_CLOUD_DEFAULT: 'on'
   }
   const build = join(dir, 'config/scripts/fork/build-mac-fork.mjs')
-  run('node', [build, '--prerequisites'], { cwd: dir, env, heavy: true })
-  run('node', [build, '--package'], { cwd: dir, env, heavy: true })
+  timer.start('mac build (typecheck, vite, native helpers, mobile web)')
+  run('node', [build, '--prerequisites', '--skip-web-client'], { cwd: dir, env, heavy: true })
+  timer.start('mac packaging (zip and blockmap, no dmg)')
+  run('node', [build, '--package', '--no-dmg'], { cwd: dir, env, heavy: true })
+  timer.start('mac signature checks')
   const app = join(dir, 'dist/mac-arm64/Blackfish.app')
   run('codesign', ['--verify', '--deep', '--strict', app])
+  if (env.ORCA_MAC_TEAM_ID) {
+    // The signed release's requirement, so Squirrel.Mac installs this build over it.
+    const requirement = /^designated => (.*)$/m.exec(
+      spawnSync('codesign', ['-d', '-r-', app], { encoding: 'utf8' }).stderr ?? ''
+    )?.[1]
+    if (!isDeveloperIdRequirement(requirement ?? '', env.ORCA_MAC_TEAM_ID)) {
+      throw new Error('The dev app is not signed with the Developer ID requirement of the release')
+    }
+  }
   const feed = /^version: (.+)$/m.exec(readFileSync(join(dir, 'dist/latest-mac.yml'), 'utf8'))?.[1]
   if (feed?.trim() !== version) {
     throw new Error(`latest-mac.yml has version ${feed}, expected ${version}`)
@@ -250,9 +344,11 @@ function buildServer(dir, version, arch) {
     ORCA_BACKGROUND_LAUNCH: '1',
     ORCA_FORK_STABLY_CLOUD_DEFAULT: 'on'
   }
+  timer.start('server build (mobile web, orcad template, packages)')
   pnpm(['run', 'build:mobile-web'], { cwd: dir, env })
   pnpm(['run', 'build:orcad-template', '--targets', target], { cwd: dir, env })
   pnpm(['run', 'build:packages'], { cwd: dir, env })
+  timer.start('server pack and smoke')
   const epoch = capture('git', ['log', '-1', '--format=%ct'], dir)
   const outDir = join(dir, 'out/orca-server')
   run(
@@ -330,6 +426,7 @@ function ensureRelease(tag, sha, version) {
 
 function publish(sha, version, files, keepReleases) {
   const tag = devTag(sha)
+  timer.start('publish (release, uploads, prune)')
   ensureRelease(tag, sha, version)
   for (const file of files) {
     // gh names an asset after the file, so copy under the wanted name when it differs.
@@ -364,7 +461,7 @@ function publish(sha, version, files, keepReleases) {
   for (const stale of releasesToPrune(releases, keepReleases)) {
     run('gh', ['release', 'delete', stale, '--cleanup-tag', '--yes', '-R', DEV_RELEASE_REPO])
   }
-  console.log(`[dev-build] published ${tag} (${version})`)
+  timer.log(`published ${tag} (${version})`)
 }
 
 function main(argv) {
@@ -375,20 +472,20 @@ function main(argv) {
   if (options.target === 'version') {
     return
   }
-  const files = withWorktree(sha, options, (dir) => {
-    install(dir)
-    stampVersion(dir, version)
-    const built =
-      options.target === 'mac' ? buildMac(dir, version) : buildServer(dir, version, options.arch)
-    if (!options.publish) {
-      return built
-    }
-    publish(sha, version, built, options.keepReleases)
-    return built
-  })
-  if (!options.publish) {
+  const dir = checkoutDir(options)
+  timer.start('checkout')
+  prepareCheckout(dir, sha, options.fresh)
+  install(dir, sha)
+  timer.start('stamp version')
+  stampVersion(dir, version)
+  const files =
+    options.target === 'mac' ? buildMac(dir, version) : buildServer(dir, version, options.arch)
+  if (options.publish) {
+    publish(sha, version, files, options.keepReleases)
+  } else {
     console.log(`[dev-build] built, not published:\n${files.map((f) => `  ${f.path}`).join('\n')}`)
   }
+  timer.log(`phases: ${timer.summary()}`)
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {

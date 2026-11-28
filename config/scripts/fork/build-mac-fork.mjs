@@ -38,6 +38,36 @@ export function buildMacPrerequisiteScripts(buildMacScript) {
   })
 }
 
+/**
+ * The prerequisite steps with `build:web-from-renderer` left out (dev builds, BAD-992): it projects
+ * out/web, which electron-builder's files list excludes from the app. Only a script made wholly of
+ * `pnpm run X` steps is opened up, so the other steps run as they are.
+ */
+export function withoutWebClientProjection(scripts, names) {
+  const expand = (name) => {
+    const parts = (scripts[name] ?? '').split('&&').map((part) => part.trim())
+    const nested = parts.map((part) => /^pnpm run ([\w:-]+)$/.exec(part)?.[1])
+    return nested.every(Boolean) ? nested.flatMap(expand) : [name]
+  }
+  return names
+    .flatMap((name) => (name === 'build:desktop' ? expand(name) : [name]))
+    .filter((name) => name !== 'build:web-from-renderer')
+}
+
+/** electron-builder arguments: the dev lane builds the zip only, since an update needs no dmg. */
+export function electronBuilderArgs({ dmg }) {
+  const targets = dmg ? ['--mac'] : ['--mac', 'zip', '--arm64']
+  return [
+    'exec',
+    'electron-builder',
+    '--config',
+    FORK_BUILDER_CONFIG,
+    ...targets,
+    '--publish',
+    'never'
+  ]
+}
+
 /** `pnpm run` arguments for one build:mac step, with the fork's bundle ids where a helper embeds one. */
 export function forkPrerequisiteStepArgs(script) {
   return ['run', script, ...(FORK_STEP_ARGS[script] ?? [])]
@@ -77,15 +107,17 @@ function packagingEnv(packageVersion) {
  * template, so they build while the template is still being qualified. No flag runs both.
  */
 export function buildMacPhases(args) {
-  const known = ['--prerequisites', '--package']
+  const known = ['--prerequisites', '--package', '--no-dmg', '--skip-web-client']
   const unknown = args.find((arg) => !known.includes(arg))
   if (unknown) {
     throw new Error(`Unknown argument "${unknown}"; expected ${known.join(' or ')}`)
   }
-  const all = args.length === 0
+  const all = !args.includes('--prerequisites') && !args.includes('--package')
   return {
     prerequisites: all || args.includes('--prerequisites'),
-    package: all || args.includes('--package')
+    package: all || args.includes('--package'),
+    dmg: !args.includes('--no-dmg'),
+    webClient: !args.includes('--skip-web-client')
   }
 }
 
@@ -96,16 +128,15 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename
   const env = packagingEnv(packageJson.version)
   if (phases.prerequisites) {
     const stepEnv = forkPrerequisiteEnv()
-    for (const script of buildMacPrerequisiteScripts(packageJson.scripts['build:mac'])) {
+    const steps = buildMacPrerequisiteScripts(packageJson.scripts['build:mac'])
+    for (const script of phases.webClient
+      ? steps
+      : withoutWebClientProjection(packageJson.scripts, steps)) {
       execFileSync(PNPM, forkPrerequisiteStepArgs(script), { env: stepEnv, stdio: 'inherit' })
     }
   }
   if (phases.package) {
     // Why never: under CI electron-builder publishes on its own, but the workflow uploads the assets.
-    execFileSync(
-      PNPM,
-      ['exec', 'electron-builder', '--config', FORK_BUILDER_CONFIG, '--mac', '--publish', 'never'],
-      { env, stdio: 'inherit' }
-    )
+    execFileSync(PNPM, electronBuilderArgs({ dmg: phases.dmg }), { env, stdio: 'inherit' })
   }
 }

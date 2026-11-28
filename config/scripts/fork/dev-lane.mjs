@@ -13,20 +13,28 @@
 //   --arch ARCH       server only: x64 or arm64 (default the machine's)
 //   --remote NAME     the git remote of the fork (default fork)
 //   --retry-minutes N wait before trying a commit that failed again (default 30)
+//   --follow-minutes N after a pass, keep watching the remote's main for N minutes and run a pass
+//                     the moment it moves, instead of waiting for the next timer tick (default 0)
+//   --poll-seconds N  how often --follow-minutes looks at the remote (default 15)
 //
 // A pass: fetch; take the commit the remote's main is at; build and publish it unless its dev
-// release already has this role's files (a rerun after a failed install does not rebuild); install
-// on each target that is not on it yet. Each step is recorded in the state file only when it
+// release already has this role's files (a rerun after a failed install does not rebuild); then
+// install on each target that is not on it yet. The build runs under the pass lock; the lock is
+// let go once the build is published (BAD-992), so an install that waits for running work to end
+// never holds up the next commit's build. Installs take their own lock: a pass that finds it held
+// leaves them to the pass that has it. Each step is recorded in the state file only when it
 // succeeded, so a failure is retried after --retry-minutes and a newer commit replaces it at once.
-// One pass at a time: a second run while one is going exits at once. Builds queue behind other
-// builds through `gate` (dev-build.mjs).
+// Builds queue behind other builds through `gate` (dev-build.mjs). Every log line is stamped with
+// the time and each phase (fetch, build, install per target) reports its length.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { DEV_RELEASE_REPO, devTag } from './dev-build.mjs'
+import { createPhaseTimer } from './phase-timing.mjs'
 
 export const DEFAULT_RETRY_MINUTES = 30
+export const DEFAULT_POLL_SECONDS = 15
 const ROLES = ['mac', 'server']
 
 export function releasesUrl(sha) {
@@ -50,7 +58,9 @@ export function parseArgs(argv, env = process.env) {
     stateDir: join(env.HOME ?? homedir(), '.local/state/blackfish-dev-lane'),
     arch: process.arch === 'arm64' ? 'arm64' : 'x64',
     remote: 'fork',
-    retryMinutes: DEFAULT_RETRY_MINUTES
+    retryMinutes: DEFAULT_RETRY_MINUTES,
+    followMinutes: 0,
+    pollSeconds: DEFAULT_POLL_SECONDS
   }
   const handlers = {
     '--repo': (v) => (options.repo = resolve(v)),
@@ -58,7 +68,9 @@ export function parseArgs(argv, env = process.env) {
     '--state-dir': (v) => (options.stateDir = resolve(v)),
     '--arch': (v) => (options.arch = v),
     '--remote': (v) => (options.remote = v),
-    '--retry-minutes': (v) => (options.retryMinutes = Number(v))
+    '--retry-minutes': (v) => (options.retryMinutes = Number(v)),
+    '--follow-minutes': (v) => (options.followMinutes = Number(v)),
+    '--poll-seconds': (v) => (options.pollSeconds = Number(v))
   }
   for (let index = 0; index < rest.length; index += 2) {
     const handler = handlers[rest[index]]
@@ -84,6 +96,12 @@ export function parseArgs(argv, env = process.env) {
   }
   if (!Number.isFinite(options.retryMinutes) || options.retryMinutes < 0) {
     throw new Error('--retry-minutes must be a number of minutes')
+  }
+  if (!Number.isFinite(options.followMinutes) || options.followMinutes < 0) {
+    throw new Error('--follow-minutes must be a number of minutes')
+  }
+  if (!Number.isFinite(options.pollSeconds) || options.pollSeconds < 1) {
+    throw new Error('--poll-seconds must be at least 1')
   }
   return options
 }
@@ -131,9 +149,9 @@ function pidAlive(pid) {
   }
 }
 
-/** Takes the pass lock, or returns false when a live pass holds it. */
-export function takeLock(dir, pid = process.pid) {
-  const file = join(dir, 'lock.pid')
+/** Takes a lock file of the lane, or returns false when a live pass holds it. */
+export function takeLock(dir, pid = process.pid, name = 'lock') {
+  const file = join(dir, `${name}.pid`)
   if (existsSync(file)) {
     const held = Number(readFileSync(file, 'utf8'))
     if (Number.isInteger(held) && held !== pid && pidAlive(held)) {
@@ -144,72 +162,159 @@ export function takeLock(dir, pid = process.pid) {
   return true
 }
 
+/** Lets go of a lock only if this process still owns it. */
+export function releaseLock(dir, pid = process.pid, name = 'lock') {
+  const file = join(dir, `${name}.pid`)
+  if (existsSync(file) && Number(readFileSync(file, 'utf8')) === pid) {
+    rmSync(file, { force: true })
+  }
+}
+
+/** Reads the state again and changes it, so two passes touching different steps do not overwrite each other. */
+function updateState(file, change) {
+  const state = readState(file)
+  change(state)
+  writeState(file, state)
+  return state
+}
+
 /**
  * One pass. `deps` is what touches the world: fetchMain() -> sha, hasAsset(sha) -> bool,
- * build(sha), install(target, sha), now(), log(line). Returns { sha, built, installed, failed }.
+ * build(sha) (builds and publishes), install(target, sha), now(), log(line), phase(name),
+ * phaseSummary(). Returns { sha, built, installed, failed }.
  */
 export function runPass(options, deps) {
   mkdirSync(options.stateDir, { recursive: true })
+  const result = { sha: null, built: false, installed: [], failed: [] }
   if (!takeLock(options.stateDir)) {
     deps.log('another pass is running; nothing to do')
-    return { sha: null, built: false, installed: [], failed: [] }
+    return result
   }
   const stateFile = join(options.stateDir, `${options.role}.json`)
-  const result = { sha: null, built: false, installed: [], failed: [] }
   try {
-    const sha = deps.fetchMain()
-    result.sha = sha
-    const state = readState(stateFile)
-    const pending = options.installs.filter((target) => state.installed?.[target] !== sha)
-    const needsBuild = state.builtSha !== sha
-    if (!needsBuild && pending.length === 0) {
-      deps.log(`${devTag(sha)} is built and installed; nothing to do`)
-      return result
+    buildStep(options, deps, stateFile, result)
+  } finally {
+    releaseLock(options.stateDir)
+  }
+  installStep(options, deps, stateFile, result)
+  if (result.sha) {
+    deps.log(`pass phases: ${deps.phaseSummary()}`)
+  }
+  return result
+}
+
+function failure(deps, stateFile, result, sha, what, error) {
+  deps.log(`${what} failed: ${error instanceof Error ? error.message : String(error)}`)
+  result.failed.push(what)
+  updateState(stateFile, (state) => {
+    state.failedSha = sha
+    state.failedAt = deps.now()
+  })
+}
+
+function buildStep(options, deps, stateFile, result) {
+  deps.phase('fetch')
+  const sha = deps.fetchMain()
+  result.sha = sha
+  const state = readState(stateFile)
+  const pending = options.installs.filter((target) => state.installed?.[target] !== sha)
+  if (state.builtSha === sha && pending.length === 0) {
+    deps.log(`${devTag(sha)} is built and installed; nothing to do`)
+    result.sha = null
+    return
+  }
+  if (inRetryWait(state, sha, deps.now(), options.retryMinutes)) {
+    deps.log(`${devTag(sha)} failed recently; trying again after ${options.retryMinutes} minutes`)
+    result.sha = null
+    return
+  }
+  if (state.builtSha === sha) {
+    return
+  }
+  deps.phase('build and publish')
+  try {
+    if (deps.hasAsset(sha)) {
+      deps.log(`${devTag(sha)} already has the ${options.role} files; not building`)
+    } else {
+      deps.build(sha)
+      result.built = true
     }
-    if (inRetryWait(state, sha, deps.now(), options.retryMinutes)) {
-      deps.log(`${devTag(sha)} failed recently; trying again after ${options.retryMinutes} minutes`)
-      return result
-    }
-    const fail = (what, error) => {
-      deps.log(`${what} failed: ${error instanceof Error ? error.message : String(error)}`)
-      result.failed.push(what)
-      state.failedSha = sha
-      state.failedAt = deps.now()
-    }
-    if (needsBuild) {
-      try {
-        if (deps.hasAsset(sha)) {
-          deps.log(`${devTag(sha)} already has the ${options.role} files; not building`)
-        } else {
-          deps.build(sha)
-          result.built = true
-        }
-        state.builtSha = sha
-      } catch (error) {
-        fail(`build of ${devTag(sha)}`, error)
+    updateState(stateFile, (current) => {
+      current.builtSha = sha
+      if (current.failedSha === sha) {
+        delete current.failedSha
+        delete current.failedAt
       }
-    }
-    if (state.builtSha === sha) {
-      state.installed = state.installed ?? {}
-      for (const target of pending) {
-        try {
-          deps.install(target, sha)
-          state.installed[target] = sha
-          result.installed.push(target)
-        } catch (error) {
-          fail(`install of ${devTag(sha)} on ${target}`, error)
-        }
+    })
+  } catch (error) {
+    failure(deps, stateFile, result, sha, `build of ${devTag(sha)}`, error)
+  }
+}
+
+function installStep(options, deps, stateFile, result) {
+  const sha = result.sha
+  if (!sha || result.failed.length > 0) {
+    return
+  }
+  const state = readState(stateFile)
+  const pending = options.installs.filter((target) => state.installed?.[target] !== sha)
+  if (state.builtSha !== sha || pending.length === 0) {
+    return
+  }
+  if (!takeLock(options.stateDir, process.pid, 'install-lock')) {
+    deps.log(`an install is running; ${devTag(sha)} waits for the next pass`)
+    return
+  }
+  try {
+    for (const target of pending) {
+      deps.phase(`install on ${target}`)
+      try {
+        deps.install(target, sha)
+        updateState(stateFile, (current) => {
+          current.installed = { ...current.installed, [target]: sha }
+        })
+        result.installed.push(target)
+      } catch (error) {
+        failure(deps, stateFile, result, sha, `install of ${devTag(sha)} on ${target}`, error)
       }
     }
     if (result.failed.length === 0) {
-      delete state.failedSha
-      delete state.failedAt
+      updateState(stateFile, (current) => {
+        if (current.failedSha === sha) {
+          delete current.failedSha
+          delete current.failedAt
+        }
+      })
     }
-    writeState(stateFile, state)
-    return result
   } finally {
-    rmSync(join(options.stateDir, 'lock.pid'), { force: true })
+    releaseLock(options.stateDir, process.pid, 'install-lock')
   }
+}
+
+/**
+ * runPass, then (with --follow-minutes) a pass the moment the remote's main moves, until it has
+ * stayed put for that long. deps also has remoteHead() -> sha (no fetch) and sleep(ms).
+ */
+export function runLane(options, deps) {
+  let result = runPass(options, deps)
+  let seen = result.sha
+  let deadline = deps.now() + options.followMinutes * 60_000
+  while (options.followMinutes > 0 && deps.now() < deadline) {
+    deps.sleep(options.pollSeconds * 1000)
+    const head = deps.remoteHead()
+    if (head && head !== seen) {
+      seen = head
+      const next = runPass(options, deps)
+      result = {
+        sha: next.sha ?? result.sha,
+        built: result.built || next.built,
+        installed: [...result.installed, ...next.installed],
+        failed: [...result.failed, ...next.failed]
+      }
+      deadline = deps.now() + options.followMinutes * 60_000
+    }
+  }
+  return result
 }
 
 function orcaServerPath(env) {
@@ -224,9 +329,17 @@ function realDeps(options) {
     const help = spawnSync(orcaServer, ['help'], { encoding: 'utf8' })
     return /--releases\b/.test(`${help.stdout}${help.stderr}`)
   }
+  const timer = createPhaseTimer({ prefix: '[dev-lane]' })
   return {
     now: () => Date.now(),
-    log: (line) => console.log(`[dev-lane] ${line}`),
+    log: (line) => timer.log(line),
+    phase: (name) => timer.start(name),
+    phaseSummary: () => timer.summary(),
+    sleep: (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms),
+    remoteHead: () => {
+      const out = git('ls-remote', options.remote, 'refs/heads/main')
+      return /^[0-9a-f]{40}/.exec(out)?.[0] ?? null
+    },
     fetchMain: () => {
       git('fetch', '--quiet', options.remote, 'main')
       return git('rev-parse', `${options.remote}/main`)
@@ -279,7 +392,7 @@ function realDeps(options) {
 if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {
   try {
     const options = parseArgs(process.argv.slice(2))
-    const result = runPass(options, realDeps(options))
+    const result = runLane(options, realDeps(options))
     process.exitCode = result.failed.length > 0 ? 1 : 0
   } catch (error) {
     console.error(`[dev-lane] ${error instanceof Error ? error.message : String(error)}`)

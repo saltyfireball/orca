@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -8,6 +8,7 @@ import {
   parseArgs,
   releasesUrl,
   roleAsset,
+  runLane,
   runPass,
   takeLock
 } from './dev-lane.mjs'
@@ -25,6 +26,8 @@ function setup(overrides = {}) {
   const deps = {
     now: () => clock,
     log: () => {},
+    phase: (name) => calls.push(`phase ${name}`),
+    phaseSummary: () => '',
     fetchMain: () => main,
     hasAsset: () => false,
     build: (sha) => calls.push(`build ${sha}`),
@@ -67,13 +70,17 @@ describe('dev-lane', () => {
       installed: ['self', 'host-b'],
       failed: []
     })
-    expect(t.calls).toEqual([`build ${SHA}`, `install self ${SHA}`, `install host-b ${SHA}`])
+    expect(t.calls.filter((call) => !call.startsWith('phase'))).toEqual([
+      `build ${SHA}`,
+      `install self ${SHA}`,
+      `install host-b ${SHA}`
+    ])
     const second = runPass(t.options(), t.deps)
     expect(second.built).toBe(false)
-    expect(t.calls).toHaveLength(3)
     t.setMain(NEXT)
+    const before = t.calls.length
     runPass(t.options(), t.deps)
-    expect(t.calls.slice(3)).toEqual([
+    expect(t.calls.slice(before).filter((call) => !call.startsWith('phase'))).toEqual([
       `build ${NEXT}`,
       `install self ${NEXT}`,
       `install host-b ${NEXT}`
@@ -83,7 +90,10 @@ describe('dev-lane', () => {
   it('does not rebuild when the release already has the role files', () => {
     const t = setup({ hasAsset: () => true })
     runPass(t.options(), t.deps)
-    expect(t.calls).toEqual([`install self ${SHA}`, `install host-b ${SHA}`])
+    expect(t.calls.filter((call) => !call.startsWith('phase'))).toEqual([
+      `install self ${SHA}`,
+      `install host-b ${SHA}`
+    ])
   })
 
   it('retries only the install that failed, after the wait, without rebuilding', () => {
@@ -116,7 +126,7 @@ describe('dev-lane', () => {
       t.calls.push(`build ${sha}`)
     }
     expect(runPass(t.options(), t.deps).failed).toHaveLength(1)
-    expect(t.calls).toEqual([])
+    expect(t.calls.filter((call) => !call.startsWith('phase'))).toEqual([])
     broken = false
     expect(runPass(t.options(), t.deps).built).toBe(false)
     t.setMain(NEXT)
@@ -126,7 +136,7 @@ describe('dev-lane', () => {
   it('publishes only when there is nothing to install on', () => {
     const t = setup()
     runPass(t.options({ installs: [] }), t.deps)
-    expect(t.calls).toEqual([`build ${SHA}`])
+    expect(t.calls.filter((call) => !call.startsWith('phase'))).toEqual([`build ${SHA}`])
   })
 
   it('leaves a pass that holds the lock alone', () => {
@@ -137,6 +147,56 @@ describe('dev-lane', () => {
     writeFileSync(join(t.stateDir, 'lock.pid'), '999999999\n')
     expect(takeLock(t.stateDir)).toBe(true)
     expect(readFileSync(join(t.stateDir, 'lock.pid'), 'utf8').trim()).toBe(String(process.pid))
+  })
+
+  it('lets go of the pass lock before it installs, so the next commit builds during a long install', () => {
+    const t = setup()
+    const lockFile = join(t.stateDir, 'lock.pid')
+    let lockedDuringInstall = null
+    let nested = null
+    t.deps.install = (target, sha) => {
+      lockedDuringInstall = existsSync(lockFile)
+      if (sha === SHA && target === 'self') {
+        t.setMain(NEXT)
+        // Another process of the lane holds the install lock while this install runs.
+        writeFileSync(join(t.stateDir, 'install-lock.pid'), `${process.ppid}\n`)
+        nested = runPass(t.options({ installs: ['self'] }), t.deps)
+      }
+      t.calls.push(`install ${target} ${sha}`)
+    }
+    runPass(t.options({ installs: ['self'] }), t.deps)
+    expect(lockedDuringInstall).toBe(false)
+    expect(nested).toMatchObject({ sha: NEXT, built: true, installed: [] })
+    const order = t.calls.filter((call) => !call.startsWith('phase'))
+    expect(order).toEqual([`build ${SHA}`, `build ${NEXT}`, `install self ${SHA}`])
+    rmSync(join(t.stateDir, 'install-lock.pid'), { force: true })
+    expect(runPass(t.options({ installs: ['self'] }), t.deps).installed).toEqual(['self'])
+  })
+
+  it('publishes a commit before any install of it starts', () => {
+    const t = setup()
+    runPass(t.options(), t.deps)
+    const steps = t.calls.filter((call) => !call.startsWith('phase'))
+    expect(steps[0]).toBe(`build ${SHA}`)
+    expect(steps.slice(1).every((step) => step.startsWith('install'))).toBe(true)
+  })
+
+  it('follows the remote: a moved main runs a pass at once, then the follow ends when it stays put', () => {
+    const t = setup()
+    let polls = 0
+    t.deps.sleep = (ms) => {
+      polls += 1
+      t.advance(ms)
+      if (polls === 2) {
+        t.setMain(NEXT)
+      }
+    }
+    t.deps.remoteHead = () => (polls >= 2 ? NEXT : SHA)
+    const result = runLane(t.options({ followMinutes: 1, pollSeconds: 15 }), t.deps)
+    const builds = t.calls.filter((call) => call.startsWith('build'))
+    expect(builds).toEqual([`build ${SHA}`, `build ${NEXT}`])
+    expect(result.sha).toBe(NEXT)
+    expect(polls).toBeGreaterThan(2)
   })
 
   it('points self at the dev release by environment and a remote host by option', () => {

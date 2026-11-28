@@ -106,9 +106,16 @@ ones `SLRM-123 `).
   `main` can be built by the machines that will run it and published as a dev build. A release stays
   the Fork sync workflow's job, started by hand when a batch is checked, and is a tag on `main`.
   - **Script.** `config/scripts/fork/dev-build.mjs mac|server|version [--sha SHA] [--publish]`, run
-    from a checkout of the fork. It builds the commit in a detached worktree beside the checkout
-    (removed afterwards, `--keep` keeps it) the way the workflow does, with every heavy command
-    behind `gate` when `gate` is on PATH (`DEV_BUILD_NO_GATE=1` skips it; `DEV_BUILD_PNPM` names
+    from a checkout of the fork. It builds the commit the way the workflow does in one persistent
+    detached worktree per target beside the checkout (`.dev-build/mac`, `.dev-build/server-<arch>`;
+    BAD-992), moved to each commit with its ignored build output kept and `dist/` cleared, so
+    `node_modules` and native helper builds carry over (`--fresh` recreates it). `pnpm install` runs
+    only when its inputs changed: a fingerprint of the blob ids of every `package.json`,
+    `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.npmrc` and `patches/` file plus node, platform and pnpm
+    is kept in `node_modules/.dev-build-install.json` and written only after both installs succeed.
+    Every step line is stamped with the clock time and each phase (checkout, pnpm install, mac build,
+    packaging, signature checks, publish; server build, pack) logs its start and length, with a
+    summary line at the end. Every heavy command is behind `gate` when `gate` is on PATH (`DEV_BUILD_NO_GATE=1` skips it; `DEV_BUILD_PNPM` names
     another pnpm, the default is `npx pnpm@12.14.0`).
   - **Version and tag.** The version is the next fork release's, with a dev suffix: `1.4.280010-dev.7491`,
     where 7491 is the commit's depth (`git rev-list --count`). It sorts above every release on that
@@ -125,7 +132,14 @@ ones `SLRM-123 `).
     (BAD-971), it signs with that one instead, hardened (`ORCA_MAC_RELEASE=1`, team id read from
     the identity's name), and notarizes when `APPLE_API_KEY` (path of the .p8), `APPLE_API_KEY_ID`
     and `APPLE_API_ISSUER` are all in the timer's env (part of them is an error); notarization
-    keeps the app's TCC identity across dev builds. Without the variable nothing changes. The dev app ships no orcad
+    keeps the app's TCC identity across dev builds. Without the variable nothing changes. With Developer ID the build checks the app's designated
+    requirement is the release's (bundle id `com.saltyfireball.orca`, Developer ID of the same team)
+    before it publishes, so Squirrel.Mac installs it over the signed release; the version is above the
+    newest release by construction (see Version and tag). A dev build makes no dmg (`build-mac-fork.mjs
+    --package --no-dmg` runs electron-builder for the `zip` target only; the update needs the zip, its
+    blockmap and `latest-mac.yml`) and skips `build:web-from-renderer` (`--prerequisites
+    --skip-web-client`): it projects `out/web`, which the app's files list excludes, while the mobile
+    web bundle the app ships is still built. The dev app ships no orcad
     template, so it cannot install a server on an SSH host. Uploads the zip, its blockmap and
     `latest-mac.yml` last, so the feed names only files that are already there.
   - **`server`.** `build:mobile-web`, `build:orcad-template --targets linux-<arch>-glibc`,
@@ -142,7 +156,14 @@ ones `SLRM-123 `).
     `fork` remote's `main`, builds and publishes that commit with `dev-build.mjs` (unless its dev
     release already holds this role's file, `latest-mac.yml` or `orca-server-linux-<arch>.tar.gz`,
     so a rerun after a failed install does not rebuild), then installs on each `--install` target
-    that is not on it yet: `self` runs `orca-server install --update-app --no-pair` on the machine
+    that is not on it yet, after the publish (BAD-992): the pass lock covers fetch and build and is
+    let go before the first install, so an install that waits for running work to end (up to 30
+    minutes) never holds up the next commit's build and publish; installs take their own lock, and
+    a pass that finds it held leaves them to the holder. `--follow-minutes N` keeps a pass process
+    watching `main` (`git ls-remote` every `--poll-seconds`, default 15) and runs a pass the moment it
+    moves, until main has stayed put for N minutes, so a landing does not wait for the next timer
+    tick. Log lines are stamped and phases (fetch, build and publish, install per target) report
+    their length. `self` runs `orca-server install --update-app --no-pair` on the machine
     with `ORCA_SERVER_BLACKFISH_RELEASES` pointing at the dev release's download folder; any other
     name is an `orca-server` host alias and gets `--releases URL` (the script runs on the host over
     ssh and does not carry the environment there; a pass says so and fails that target when the
@@ -157,13 +178,18 @@ ones `SLRM-123 `).
     with write access to the fork's releases; and the timer itself. The Mac also needs the
     self-signed identity `Orca Fork Code Signing` (the release workflow's certificate) usable by
     `codesign` from the timer's session, and Xcode's command line tools; the Linux host needs the
-    compiler toolchain node-pty's prebuild uses. The mac role runs `--install self`; the server
+    compiler toolchain node-pty's prebuild uses. The timer should pass `--follow-minutes` just under its
+    interval. The mac role runs `--install self`; the server
     role runs `--install self` and one `--install HOST` per other Linux server of the same
     architecture.
   - **Trigger tests.** `dev-lane.test.mjs` runs `runPass` with its world replaced by spies: a new
     commit is built once and installed everywhere, a release that already has the files is not
     rebuilt, one failed install is retried alone after the wait, a failed build waits and a newer
-    commit goes at once, a pass with no targets only publishes, and a live pass lock is respected.
+    commit goes at once, a pass with no targets only publishes, a live pass lock is respected, the lock
+    is let go before an install so the next commit builds during it, a commit is published before
+    any install, and `--follow-minutes` runs a pass when main moves. `dev-build.test.mjs` also covers
+    the install fingerprint (skip only when the inputs match), `build-mac-fork.test.mjs` the
+    no-dmg arguments and the dropped projection, `phase-timing.test.mjs` the stamps and lengths.
   - **Dev update channel.** `forkUpdateChannel` (`release` default, `dev`; Settings > Blackfish >
     About > Update channel, `orca settings set forkUpdateChannel dev`). On `dev`, macOS only and
     with no team update policy, `pinDefaultReleaseFeed` first asks `pickForkDevBuild`
@@ -179,6 +205,10 @@ ones `SLRM-123 `).
     and reads the feed URL the updater was given: the newest ready dev build is pinned (the newest
     still uploading is skipped), a newer release wins over a dev build, a dev build not newer than
     the app is passed over, and `release`, set or unset, never reads the list.
+
+- **Dev lane speed (BAD-992).** Covered inside "Dev build lane" above: persistent build worktree,
+  install skipped on unchanged inputs, zip-only Mac build without the web client projection,
+  publish before install, follow mode and timestamps.
 
 - **Claude accounts that sign in from a token or key (BAD-906).** A browser sign-in on one computer
   can log another out. A token account signs in from a long-lived subscription token
@@ -4796,6 +4826,7 @@ Apply these in this order. Each one is a single commit.
 259. `BAD-974 Chat survive adopts a bot chat whose next start names its MCP config under a new file name: the launch fingerprint compares --mcp-config by the file's content only, so the provider and its running command survive the restart instead of being refused on arg:--mcp-config`
 260. `BAD-979 The fork-sync release's signature check accepts a valid Developer ID signature: codesign prints the team id in the designated requirement unquoted, which the old case pattern (quoted only) rejected; the check moved into mac-signing-mode.mjs (developer-id-requirement) and takes both forms, pinned at the end`
 261. `BAD-975 An adopted chat-survive provider counts as a kept writer at open and attach: its running tool calls and turn stay running across a quit or update and their results land, instead of showing failed; an adoption that fails settles the kept open as a gone run`
+262. `BAD-992 Fast Mac dev lane: dev-build.mjs keeps one persistent build worktree per target and skips pnpm install when the lockfiles, package files and patches are unchanged, builds the Mac zip with no dmg and without the unshipped web client projection, checks the Developer ID requirement before publishing; dev-lane.mjs lets go of the pass lock before installing so a long install never delays the next build, can follow the remote's main (--follow-minutes), and every log line and phase is timestamped with its length`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
