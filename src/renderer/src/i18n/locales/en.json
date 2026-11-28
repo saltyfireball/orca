@@ -4697,6 +4697,7 @@
         "compatibilityModeFailed": "Could not enable compatibility mode. {{message}}",
         "moreSinceLastUpdate": "+{{count}} more since your last update",
         "downloadingPercent": "Downloading... {{percent}}%",
+        "preparingUpdate": "Preparing update...",
         "restartToInstallFailed": "Could not restart to install the update.",
         "http1RetryAvailable": "Orca can retry through HTTP/1.1 compatibility mode.",
         "restarting": "Restarting...",
@@ -6129,6 +6130,7 @@
             "runningSkills_other": "Updating {{count}} skills…"
           },
           "UpdateStatusSegment": {
+            "preparingTooltip": "Orca v{{value0}} downloaded. Preparing the update…",
             "5cd13105a3": "Update failed. Click to expand.",
             "2201df6987": "Update failed — click to see details",
             "8533c12c3c": "Update failed",
@@ -9691,7 +9693,8 @@
           "externallyManagedVersionAvailable": "Version {{version}} is available. Update Orca through your system package manager — Orca cannot install this release itself.",
           "versionReadyToInstall": "Version {{version}} is ready to install.",
           "versionInstalling": "Version {{version}} is being installed.",
-          "downloadingVersion": "Downloading version {{version}} ({{percent}}%)…"
+          "downloadingVersion": "Downloading version {{version}} ({{percent}}%)…",
+          "preparingVersion": "Preparing version {{version}}…"
         },
         "GeneralWorkspaceSettingsSection": {
           "3d538a98f7": "Choose apps available from a workspace's Open in menu.",

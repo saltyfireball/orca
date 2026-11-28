@@ -3,6 +3,7 @@ import type { ChangelogData } from '../../../../../shared/updater/update-status-
 import { getReleaseNotesUrlForVersion } from '../../../../../shared/updater/release-channel'
 import { Button } from '../../ui/button'
 import { Progress } from '../../ui/progress'
+import { isUpdatePreparing } from '../../../../../shared/fork/update-preparing'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
@@ -99,9 +100,11 @@ export function UpdateDownloadingContent({
       <div className="flex flex-col gap-2 mt-1">
         <Progress value={percent} className="h-1.5" />
         <p className="text-xs text-muted-foreground">
-          {t('auto.components.UpdateCard.downloadingPercent', 'Downloading... {{percent}}%', {
-            percent
-          })}
+          {isUpdatePreparing({ state: 'downloading', percent })
+            ? t('auto.components.UpdateCard.preparingUpdate', 'Preparing update...')
+            : t('auto.components.UpdateCard.downloadingPercent', 'Downloading... {{percent}}%', {
+                percent
+              })}
         </p>
       </div>
     </div>

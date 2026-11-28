@@ -1,6 +1,7 @@
 import React from 'react'
 import { AlertCircle, CheckCircle2, Clock3, Download, Loader2 } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { isUpdatePreparing } from '../../../../../shared/fork/update-preparing'
 import { useAppStore } from '../../../store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { getUpdateInstallBlockGuidance } from '../../maintenance/update-card/update-install-block-guidance'
@@ -23,6 +24,21 @@ export function UpdateStatusSegment(): React.JSX.Element | null {
   const segment = (() => {
     if (status.state === 'downloading') {
       const pct = Math.max(0, Math.min(100, Math.round(status.percent)))
+      if (isUpdatePreparing(status)) {
+        return {
+          icon: <Loader2 className="size-3 animate-spin text-muted-foreground" />,
+          label: t('updates.installBlock.preparingLabel', 'Preparing update'),
+          tooltip: t(
+            'auto.components.status.bar.UpdateStatusSegment.preparingTooltip',
+            'Orca v{{value0}} downloaded. Preparing the update…',
+            { value0: status.version }
+          ),
+          ariaLabel: t(
+            'updates.installBlock.preparingAriaLabel',
+            'Preparing update. Click to expand.'
+          )
+        }
+      }
       return {
         icon: <Download className="size-3 text-muted-foreground" />,
         label: `${pct}%`,

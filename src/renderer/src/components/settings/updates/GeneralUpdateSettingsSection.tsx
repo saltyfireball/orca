@@ -20,6 +20,7 @@ import { AutomaticUpdatesSetting } from './AutomaticUpdatesSetting'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { formatUpdateDelayDate } from './update-delay-copy'
 import { useNow } from '@/lib/window-activity/use-now'
+import { isUpdatePreparing } from '../../../../../shared/fork/update-preparing'
 import { isDelayedUpdatePending } from '../../../../../shared/updater/update-delay'
 import { getReleaseNotesUrlForVersion } from '../../../../../shared/updater/release-channel'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
@@ -288,6 +289,14 @@ export function GeneralUpdateSettingsSection({
                     'You’re on the latest version.'
                   ))}
           {updateStatus.state === 'downloading' &&
+            isUpdatePreparing(updateStatus) &&
+            t(
+              'auto.components.settings.GeneralUpdateSettingsSection.preparingVersion',
+              'Preparing version {{version}}…',
+              { version: updateStatus.version }
+            )}
+          {updateStatus.state === 'downloading' &&
+            !isUpdatePreparing(updateStatus) &&
             t(
               'auto.components.settings.GeneralUpdateSettingsSection.downloadingVersion',
               'Downloading version {{version}} ({{percent}}%)…',

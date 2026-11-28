@@ -4334,6 +4334,20 @@ ones `SLRM-123 `).
     `antigravity-agy-model-gate.ts` (also `isAntigravityGeminiModel`), `acp-launch-model-refusal.ts`
     and the test `antigravity-own-client-identity.test.ts`.
 
+- **A finished download says Preparing update, not Downloading 100% (BAD-938).** After the last
+  `download-progress` event the updater unzips the archive and stages the install (on macOS,
+  ShipIt) for minutes before it raises `update-downloaded`, and the status stayed
+  `downloading` at 100, so the update looked stuck.
+  - **What the user sees.** At 100 the update card shows "Preparing update...", Settings > About
+    shows "Preparing version X...", and the status bar shows a spinner with "Preparing update".
+    When `update-downloaded` arrives the existing states follow: "Ready to Install", or "being
+    installed" while the install is prepared.
+  - **No new status.** The rule is derived from the real events (`downloading` with percent 100),
+    so older paired clients are unaffected. It lives in `src/shared/fork/update-preparing.ts`
+    with a test.
+  - **Upstream hooks.** `UpdateDownloadCardContent.tsx`, `GeneralUpdateSettingsSection.tsx` and
+    `UpdateStatusSegment.tsx` call `isUpdatePreparing`; `en.json` gains three strings.
+
 ## Patch list
 
 Apply these in this order. Each one is a single commit.
@@ -4583,6 +4597,7 @@ Apply these in this order. Each one is a single commit.
 242. `BAD-905 Dev build trigger: config/scripts/fork/dev-lane.mjs is one pass for a build host's timer: fetch fork main, build and publish the commit as a dev release (gate-queued), install it on the host and on other servers with orca-server install --update-app --no-pair pointed at the dev release`
 243. `BAD-906 Claude accounts that sign in from a token or key: orca account add --token-kind oauth-token|api-key --token-command <command> saves an account whose CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY is read from that command at every launch (only the command is saved, never the value), on the Mac and on servers, for chats, terminals, bots, workers and automations; the account list and Settings show its kind and whether its command answered, and a failing command stops the launch with a plain message that never shows the value`
 244. `BAD-925 Owner steps: a Run button beside Open in terminal types the step's command and presses Enter in a terminal on its computer, then shows still running, exit 0, exit N or ran from the shell's end-of-command mark (no output copied; text steps get none; a double click runs once); a startup command is no longer typed twice when the shell echoes while the paste is still going`
+245. `BAD-938 Update shows Preparing update after the download reaches 100 (card, Settings > About, status bar) until update-downloaded, instead of Downloading 100%`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
