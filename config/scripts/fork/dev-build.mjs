@@ -1,0 +1,383 @@
+#!/usr/bin/env node
+// Dev build lane (BAD-905, FORK.md "Dev build lane"): builds one commit of the fork's main the way
+// the Fork sync workflow builds a release, and publishes it as a dev build: a GitHub pre-release
+// tagged dev-<sha12> on the fork, never marked Latest, so a release stays the only thing
+// /releases/latest and the stable update channel see.
+//
+//   node config/scripts/fork/dev-build.mjs mac    [--sha SHA] [--publish]   the self-signed Mac app (arm64)
+//   node config/scripts/fork/dev-build.mjs server [--sha SHA] [--publish]   the Linux server tarball
+//   node config/scripts/fork/dev-build.mjs version [--sha SHA]              print the version and tag
+//
+// Run it from a checkout of the fork. The commit is built in a detached worktree beside the
+// checkout, so the checkout is never touched; the worktree is removed afterwards (--keep keeps it).
+// Every heavy command goes through `gate` when it is on PATH, so a build queues behind other builds.
+import { execFileSync, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
+import { createHash } from 'node:crypto'
+import { nextForkVersion } from './fork-version.mjs'
+
+/** Same repo the app updates from (src/shared/fork/fork-release-repo.ts). */
+export const DEV_RELEASE_REPO = 'saltyfireball/orca'
+export const DEV_TAG_PREFIX = 'dev-'
+export const DEV_TAG_RE = /^dev-[0-9a-f]{12}$/
+/** How many dev pre-releases stay on GitHub; older ones are deleted after a publish. */
+export const DEFAULT_KEEP = 10
+const PNPM_SPEC = 'pnpm@12.14.0'
+const MAC_SIGNING_NAME = 'Orca Fork Code Signing'
+const TARGETS = ['mac', 'server']
+
+export function devTag(sha) {
+  if (!/^[0-9a-f]{12,40}$/.test(sha)) {
+    throw new Error(`Expected a commit sha, got ${JSON.stringify(sha)}`)
+  }
+  return `${DEV_TAG_PREFIX}${sha.slice(0, 12)}`
+}
+
+/**
+ * The dev version of a commit: the next fork release's version with a dev prerelease suffix whose
+ * number is the commit's depth. It sorts above every release on this base so far, below the release
+ * that comes next, and above every earlier dev build of the same base (main only grows).
+ */
+export function devVersion(upstreamVersion, releaseTags, commitCount) {
+  if (!Number.isInteger(commitCount) || commitCount < 1) {
+    throw new Error(`Expected a commit count, got ${JSON.stringify(commitCount)}`)
+  }
+  return `${nextForkVersion(upstreamVersion, releaseTags)}-dev.${commitCount}`
+}
+
+export function parseArgs(argv) {
+  const [target, ...rest] = argv
+  if (!TARGETS.includes(target) && target !== 'version') {
+    throw new Error(`Usage: dev-build.mjs <${[...TARGETS, 'version'].join('|')}> [options]`)
+  }
+  const options = {
+    target,
+    sha: null,
+    publish: false,
+    keep: false,
+    keepReleases: DEFAULT_KEEP,
+    workDir: null,
+    remote: 'fork',
+    arch: process.arch === 'arm64' ? 'arm64' : 'x64'
+  }
+  for (let index = 0; index < rest.length; index += 1) {
+    const arg = rest[index]
+    const value = () => {
+      index += 1
+      if (rest[index] === undefined) {
+        throw new Error(`${arg} needs a value`)
+      }
+      return rest[index]
+    }
+    const handlers = {
+      '--sha': () => (options.sha = value()),
+      '--publish': () => (options.publish = true),
+      '--keep': () => (options.keep = true),
+      '--keep-releases': () => (options.keepReleases = Number(value())),
+      '--work-dir': () => (options.workDir = value()),
+      '--remote': () => (options.remote = value()),
+      '--arch': () => (options.arch = value())
+    }
+    if (!Object.hasOwn(handlers, arg)) {
+      throw new Error(`Unknown argument "${arg}"`)
+    }
+    handlers[arg]()
+  }
+  if (!['x64', 'arm64'].includes(options.arch)) {
+    throw new Error(`--arch must be x64 or arm64, got ${options.arch}`)
+  }
+  if (!Number.isInteger(options.keepReleases) || options.keepReleases < 1) {
+    throw new Error('--keep-releases must be a whole number of at least 1')
+  }
+  return options
+}
+
+/** Release asset names of a Mac build, zip first and the feed file last so the feed names only uploaded files. */
+export function macAssets(distFiles) {
+  const wanted = distFiles.filter(
+    (name) => name.endsWith('.zip') || name.endsWith('.zip.blockmap') || name === 'latest-mac.yml'
+  )
+  if (!wanted.includes('latest-mac.yml') || !wanted.some((name) => name.endsWith('.zip'))) {
+    throw new Error('Expected a zip and latest-mac.yml in dist/')
+  }
+  return [...wanted.filter((name) => name !== 'latest-mac.yml'), 'latest-mac.yml'].map((name) => ({
+    name,
+    // The feed names assets with dashes where the product name has spaces, as the release does.
+    uploadName: name.replaceAll(' ', '-')
+  }))
+}
+
+/** Dev pre-releases to delete: everything past the newest `keep`, by publish time, tag shape checked. */
+export function releasesToPrune(releases, keep) {
+  return releases
+    .filter((release) => release.isPrerelease && DEV_TAG_RE.test(release.tagName))
+    .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
+    .slice(keep)
+    .map((release) => release.tagName)
+}
+
+export function gateCommand(command, args, env = process.env, pathLookup = commandOnPath) {
+  if (env.DEV_BUILD_NO_GATE === '1' || !pathLookup('gate')) {
+    return { command, args }
+  }
+  return { command: 'gate', args: [command, ...args] }
+}
+
+function commandOnPath(name) {
+  return spawnSync('sh', ['-c', `command -v ${name}`], { stdio: 'ignore' }).status === 0
+}
+
+function run(command, args, { cwd, env, heavy = false } = {}) {
+  const spec = heavy ? gateCommand(command, args) : { command, args }
+  console.log(`[dev-build] $ ${[spec.command, ...spec.args].join(' ')}`)
+  execFileSync(spec.command, spec.args, {
+    cwd,
+    env: { ...process.env, ...env },
+    stdio: 'inherit',
+    timeout: 0
+  })
+}
+
+function capture(command, args, cwd) {
+  return execFileSync(command, args, { cwd, encoding: 'utf8' }).trim()
+}
+
+function pnpm(args, options) {
+  const override = process.env.DEV_BUILD_PNPM
+  if (override) {
+    run(override, args, { heavy: true, ...options })
+  } else {
+    run('npx', ['--yes', PNPM_SPEC, ...args], { heavy: true, ...options })
+  }
+}
+
+function resolveSha(options) {
+  const sha = capture('git', ['rev-parse', options.sha ?? 'HEAD'])
+  return sha
+}
+
+function releaseTagsOf(remote) {
+  const lines = capture('git', ['ls-remote', '--tags', '--refs', remote, 'v*']).split('\n')
+  return lines.map((line) => line.replace(/^.*refs\/tags\//, '')).filter(Boolean)
+}
+
+function computeVersion(sha, options) {
+  const upstream = JSON.parse(capture('git', ['show', `${sha}:package.json`])).version
+  const count = Number(capture('git', ['rev-list', '--count', sha]))
+  return devVersion(upstream, releaseTagsOf(options.remote), count)
+}
+
+function withWorktree(sha, options, work) {
+  const dir = resolve(options.workDir ?? join(dirname(process.cwd()), '.dev-build', devTag(sha)))
+  if (existsSync(dir)) {
+    throw new Error(`${dir} exists; remove it or pass another --work-dir`)
+  }
+  mkdirSync(dirname(dir), { recursive: true })
+  run('git', ['worktree', 'add', '--detach', dir, sha])
+  try {
+    return work(dir)
+  } finally {
+    if (!options.keep) {
+      run('git', ['worktree', 'remove', '--force', dir])
+    }
+  }
+}
+
+function install(dir) {
+  pnpm(['install', '--frozen-lockfile', '--cpu=current'], { cwd: dir })
+  pnpm(['install', '--frozen-lockfile'], { cwd: join(dir, 'mobile') })
+}
+
+function stampVersion(dir, version) {
+  run('npm', ['pkg', 'set', `version=${version}`], { cwd: dir })
+}
+
+function buildMac(dir, version) {
+  const env = {
+    FORK_VERSION: version,
+    // As the release job: no Apple identity, the fork's own self-signed certificate by name.
+    CSC_IDENTITY_AUTO_DISCOVERY: 'false',
+    CSC_NAME: process.env.CSC_NAME ?? MAC_SIGNING_NAME,
+    NODE_OPTIONS: '--max-old-space-size=4096',
+    ORCA_BACKGROUND_LAUNCH: '1',
+    // Same default as a released build (BAD-896).
+    ORCA_FORK_STABLY_CLOUD_DEFAULT: 'on'
+  }
+  const build = join(dir, 'config/scripts/fork/build-mac-fork.mjs')
+  run('node', [build, '--prerequisites'], { cwd: dir, env, heavy: true })
+  run('node', [build, '--package'], { cwd: dir, env, heavy: true })
+  const app = join(dir, 'dist/mac-arm64/Blackfish.app')
+  run('codesign', ['--verify', '--deep', '--strict', app])
+  const feed = /^version: (.+)$/m.exec(readFileSync(join(dir, 'dist/latest-mac.yml'), 'utf8'))?.[1]
+  if (feed?.trim() !== version) {
+    throw new Error(`latest-mac.yml has version ${feed}, expected ${version}`)
+  }
+  const dist = join(dir, 'dist')
+  return macAssets(readdirSync(dist)).map((asset) => ({
+    path: join(dist, asset.name),
+    uploadName: asset.uploadName
+  }))
+}
+
+function sha256File(path) {
+  return createHash('sha256').update(readFileSync(path)).digest('hex')
+}
+
+function buildServer(dir, version, arch) {
+  const target = `linux-${arch}-glibc`
+  const archive = `orca-server-linux-${arch}.tar.gz`
+  const env = {
+    NODE_OPTIONS: '--max-old-space-size=4096',
+    ORCA_BACKGROUND_LAUNCH: '1',
+    ORCA_FORK_STABLY_CLOUD_DEFAULT: 'on'
+  }
+  pnpm(['run', 'build:mobile-web'], { cwd: dir, env })
+  pnpm(['run', 'build:orcad-template', '--targets', target], { cwd: dir, env })
+  pnpm(['run', 'build:packages'], { cwd: dir, env })
+  const epoch = capture('git', ['log', '-1', '--format=%ct'], dir)
+  const outDir = join(dir, 'out/orca-server')
+  run(
+    'node',
+    [
+      'config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs',
+      '--template',
+      'out/orcad-template',
+      '--target',
+      target,
+      '--out-dir',
+      'out/orca-server'
+    ],
+    { cwd: dir, env: { ...env, SOURCE_DATE_EPOCH: epoch }, heavy: true }
+  )
+  run(
+    'node',
+    [
+      'config/scripts/orcad-distribution/server-artifact/smoke-orcad-server-artifact.mjs',
+      '--archive',
+      join(outDir, archive)
+    ],
+    { cwd: dir, env, heavy: true }
+  )
+  const template = JSON.parse(
+    readFileSync(join(dir, 'out/orcad-template/out/package.json'), 'utf8')
+  )
+  if (template.version !== version) {
+    throw new Error(`The orcad template has version ${template.version}, expected ${version}`)
+  }
+  // The server installer checks its archive against this manifest by name.
+  const manifest = join(outDir, 'orca-server-sha256sums.txt')
+  writeFileSync(manifest, `${sha256File(join(outDir, archive))}  ${archive}\n`)
+  return [archive, 'orca-server-sha256sums.txt'].map((name) => ({
+    path: join(outDir, name),
+    uploadName: name
+  }))
+}
+
+function gh(args) {
+  return capture('gh', args)
+}
+
+function ensureRelease(tag, sha, version) {
+  const exists = spawnSync('gh', ['release', 'view', tag, '-R', DEV_RELEASE_REPO], {
+    stdio: 'ignore'
+  })
+  if (exists.status === 0) {
+    return
+  }
+  // Both hosts publish into the same release; the one that loses the race finds it there.
+  const created = spawnSync(
+    'gh',
+    [
+      'release',
+      'create',
+      tag,
+      '-R',
+      DEV_RELEASE_REPO,
+      '--target',
+      sha,
+      '--prerelease',
+      '--latest=false',
+      '--title',
+      `Dev build ${tag.slice(DEV_TAG_PREFIX.length)}`,
+      '--notes',
+      `Dev build ${version} of ${sha}. Not a release: it is for live checks and installs by the Dev update channel.`
+    ],
+    { stdio: 'inherit' }
+  )
+  if (created.status !== 0) {
+    gh(['release', 'view', tag, '-R', DEV_RELEASE_REPO])
+  }
+}
+
+function publish(sha, version, files, keepReleases) {
+  const tag = devTag(sha)
+  ensureRelease(tag, sha, version)
+  for (const file of files) {
+    // gh names an asset after the file, so copy under the wanted name when it differs.
+    const target = file.path
+    const wanted = file.uploadName
+    if (basename(target) === wanted) {
+      run('gh', ['release', 'upload', tag, target, '--clobber', '-R', DEV_RELEASE_REPO])
+    } else {
+      run('gh', [
+        'release',
+        'upload',
+        tag,
+        `${target}#${wanted}`,
+        '--clobber',
+        '-R',
+        DEV_RELEASE_REPO
+      ])
+    }
+  }
+  const releases = JSON.parse(
+    gh([
+      'release',
+      'list',
+      '-R',
+      DEV_RELEASE_REPO,
+      '--limit',
+      '200',
+      '--json',
+      'tagName,isPrerelease,createdAt'
+    ])
+  )
+  for (const stale of releasesToPrune(releases, keepReleases)) {
+    run('gh', ['release', 'delete', stale, '--cleanup-tag', '--yes', '-R', DEV_RELEASE_REPO])
+  }
+  console.log(`[dev-build] published ${tag} (${version})`)
+}
+
+function main(argv) {
+  const options = parseArgs(argv)
+  const sha = resolveSha(options)
+  const version = computeVersion(sha, options)
+  console.log(`[dev-build] ${options.target} ${devTag(sha)} version ${version}`)
+  if (options.target === 'version') {
+    return
+  }
+  const files = withWorktree(sha, options, (dir) => {
+    install(dir)
+    stampVersion(dir, version)
+    const built =
+      options.target === 'mac' ? buildMac(dir, version) : buildServer(dir, version, options.arch)
+    if (!options.publish) {
+      return built
+    }
+    publish(sha, version, built, options.keepReleases)
+    return built
+  })
+  if (!options.publish) {
+    console.log(`[dev-build] built, not published:\n${files.map((f) => `  ${f.path}`).join('\n')}`)
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {
+  try {
+    main(process.argv.slice(2))
+  } catch (error) {
+    console.error(`[dev-build] ${error instanceof Error ? error.message : String(error)}`)
+    process.exitCode = 1
+  }
+}

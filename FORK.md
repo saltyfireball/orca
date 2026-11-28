@@ -40,6 +40,36 @@ ones `SLRM-123 `).
 
 ## What the fork changes
 
+- **Dev build lane (BAD-905).** A live check does not wait for a GitHub release: each landing on
+  `main` can be built by the machines that will run it and published as a dev build. A release stays
+  the Fork sync workflow's job, started by hand when a batch is checked, and is a tag on `main`.
+  - **Script.** `config/scripts/fork/dev-build.mjs mac|server|version [--sha SHA] [--publish]`, run
+    from a checkout of the fork. It builds the commit in a detached worktree beside the checkout
+    (removed afterwards, `--keep` keeps it) the way the workflow does, with every heavy command
+    behind `gate` when `gate` is on PATH (`DEV_BUILD_NO_GATE=1` skips it; `DEV_BUILD_PNPM` names
+    another pnpm, the default is `npx pnpm@12.14.0`).
+  - **Version and tag.** The version is the next fork release's, with a dev suffix: `1.4.280010-dev.7491`,
+    where 7491 is the commit's depth (`git rev-list --count`). It sorts above every release on that
+    base so far, below the release that comes next, and above every earlier dev build. The release
+    is the tag `dev-<first 12 of the sha>`, created `--prerelease --latest=false`, so
+    `/releases/latest`, the release tags the workflow counts and the stable update channel never see
+    it. The Mac and the Linux builds of one commit publish into the same release; the loser of the
+    create race finds it there. After a publish the script deletes dev pre-releases past the newest
+    `--keep-releases` (default 10), only tags of the exact form `dev-<12 hex>` that are pre-releases.
+  - **`mac`.** The `--prerequisites` and `--package` halves of `build-mac-fork.mjs` with
+    `FORK_VERSION` set, signed by the fork's self-signed identity (`CSC_NAME`, default
+    `Orca Fork Code Signing`, which the host's keychain must hold). The dev app ships no orcad
+    template, so it cannot install a server on an SSH host. Uploads the zip, its blockmap and
+    `latest-mac.yml` last, so the feed names only files that are already there.
+  - **`server`.** `build:mobile-web`, `build:orcad-template --targets linux-<arch>-glibc`,
+    `build:packages`, the pack script and its smoke on the host, then a checksum manifest for the
+    one archive built (`--arch`, default the host's). Uploads `orca-server-linux-<arch>.tar.gz` and
+    `orca-server-sha256sums.txt`: the same names a release has, so
+    `ORCA_SERVER_BLACKFISH_RELEASES=https://github.com/saltyfireball/orca/releases/download/dev-<sha12> orca-server install HOST --update-app --no-pair`
+    installs a dev build.
+  - **Tests.** `dev-build.test.mjs`: tag, version ordering across bases, argument parsing, asset order
+    and names, which dev releases are pruned, and when a command goes behind `gate`.
+
 - **Third-party notices (BAD-897).** The desktop and iOS apps ship a notices file:
   `THIRD_PARTY_NOTICES.txt` at the repo root for the desktop and `mobile/THIRD_PARTY_NOTICES.txt`
   for the iOS app. Each starts with the MIT notices of Orca (Lovecast Inc., the upstream this app
@@ -4440,6 +4470,7 @@ Apply these in this order. Each one is a single commit.
 237. `BAD-896 One setting, forkStablyCloudEnabled, turns off every upstream-hosted cloud service (sign-in, phone relay, phone push, connector, share links, what's-new feeds, plugin install counts and safety list) so no request goes to an upstream host; unset follows the build default (ORCA_FORK_STABLY_CLOUD_DEFAULT=on, off when the build sets nothing); direct phone pairing is unaffected`
 238. `BAD-897 Third-party notices: pnpm run notices:generate writes THIRD_PARTY_NOTICES.txt (desktop) and mobile/THIRD_PARTY_NOTICES.txt (iOS) from each lockfile and the installed packages' license files, with the Orca and T3 Code MIT notices by hand; the builder overlay ships it in the mac, win and linux resources and an iOS config plugin in the app bundle; Settings > Blackfish > About and the phone's Settings > About open it`
 239. `BAD-904 A bot on a custom ACP agent: its turn's final message is sent as the reply to the question or handoff the turn took, when it ran no reply itself, so the asker is not told it ended without answering`
+240. `BAD-905 Dev build lane: config/scripts/fork/dev-build.mjs builds one commit of main as the Mac app or the Linux server tarball and publishes it as a dev-<sha12> GitHub pre-release (never Latest), version <next release>-dev.<commit count>; the Dev update channel and the host triggers follow`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
