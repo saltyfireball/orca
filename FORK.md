@@ -4781,6 +4781,7 @@ Apply these in this order. Each one is a single commit.
 257. `BAD-964 Claude models follow the account: the model pickers (chat composer, worker and launch picker) offer a typed model id when the search matches no listed model, a test proves each account's own CLI listing (extra models included) reaches the picker rows, and the Usage menu's account rows include the System default browser sign-in while a saved account is selected`
 258. `BAD-971 Mac releases can sign with an Apple Developer ID Application identity and hardened runtime (notarized too when an App Store Connect key is set), so the keychain partition is the team id and survives updates: fork-sync build-mac picks the identity from the Actions secrets FORK_MAC_DEVID_P12_B64/_PASSWORD and the App Store Connect key FORK_APPLE_API_KEY_P8_B64/_ID and FORK_APPLE_API_ISSUER (config/scripts/fork/mac-signing-mode.mjs, import-mac-developer-id.sh), the self-signed path runs unchanged without them; the dev lane takes FORK_MAC_DEVID_IDENTITY from the login keychain; the server update pin accepts the team's Developer ID signature beside the certificate pin once forkServerUpdateMacTeamId is set; ORCA_MAC_TEAM_ID overrides upstream's team in electron-builder.config.cjs`
 259. `BAD-974 Chat survive adopts a bot chat whose next start names its MCP config under a new file name: the launch fingerprint compares --mcp-config by the file's content only, so the provider and its running command survive the restart instead of being refused on arg:--mcp-config`
+260. `BAD-979 The fork-sync release's signature check accepts a valid Developer ID signature: codesign prints the team id in the designated requirement unquoted, which the old case pattern (quoted only) rejected; the check moved into mac-signing-mode.mjs (developer-id-requirement) and takes both forms, pinned at the end`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -6819,7 +6820,9 @@ path of `electron-builder.config.cjs` (`ORCA_MAC_RELEASE=1`), so nothing is dupl
   An always-run step deletes the .p8. No name, team id or hash is in the repo.
 - Verify signature then checks the designated requirement is Developer ID for
   `com.saltyfireball.orca` and the build's team, the hardened runtime flag, and, when notarized, `stapler validate` and
-  `spctl --assess`.
+  `spctl --assess`. The requirement check is `mac-signing-mode.mjs developer-id-requirement`
+  (BAD-979): codesign quotes the team id only when it needs quoting, so the quoted and unquoted forms
+  both pass, pinned at the end of the requirement so no other or longer team id does.
 - The Mac dev lane uses an identity from its login keychain named by `FORK_MAC_DEVID_IDENTITY`
   (see "Dev build lane").
 - Server self-update: set `forkServerUpdateMacTeamId` (the ten-character team id) in the server's

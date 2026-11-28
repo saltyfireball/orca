@@ -550,13 +550,7 @@ jobs:
           echo "designated => $requirement"
           if [ "$SIGNING_MODE" = "developer-id" ]; then
             # A Developer ID requirement names Apple's anchor and the team, never a certificate hash.
-            case "$requirement" in
-              *'identifier "com.saltyfireball.orca"'*'anchor apple generic'*"certificate leaf[subject.OU] = \"$ORCA_MAC_TEAM_ID\""*) ;;
-              *)
-                echo "::error::Expected a Developer ID designated requirement for com.saltyfireball.orca and the signing team"
-                exit 1
-                ;;
-            esac
+            printf %s "$requirement" | node config/scripts/fork/mac-signing-mode.mjs developer-id-requirement
             codesign -dvv "$app" 2>&1 | grep -E 'flags=.*runtime' >/dev/null || { echo "::error::The app is not signed with the hardened runtime"; exit 1; }
             if [ "$NOTARIZE" = "true" ]; then
               xcrun stapler validate "$app"

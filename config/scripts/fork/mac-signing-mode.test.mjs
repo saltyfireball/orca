@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { devMacSigningEnv } from './dev-build.mjs'
 import {
   findIdentityLine,
+  isDeveloperIdRequirement,
   planDevMacSigning,
   planForkMacSigning,
   teamIdFromCertSubject
@@ -114,6 +115,47 @@ describe('teamIdFromCertSubject', () => {
       encoding: 'utf8'
     })
     expect(out.trim()).toBe('ABCDE12345')
+  })
+})
+
+describe('isDeveloperIdRequirement', () => {
+  const requirement = (ou) =>
+    `identifier "com.saltyfireball.orca" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = ${ou}`
+
+  it('accepts the team id unquoted, as codesign prints it, and quoted', () => {
+    expect(isDeveloperIdRequirement(requirement('ABCDE12345'), 'ABCDE12345')).toBe(true)
+    expect(isDeveloperIdRequirement(`${requirement('"ABCDE12345"')}\n`, 'ABCDE12345')).toBe(true)
+  })
+
+  it('refuses another, longer or prefixed team id, another app and a hash requirement', () => {
+    expect(isDeveloperIdRequirement(requirement('ZYXWV98765'), 'ABCDE12345')).toBe(false)
+    expect(isDeveloperIdRequirement(requirement('ABCDE12345X'), 'ABCDE12345')).toBe(false)
+    expect(isDeveloperIdRequirement(requirement('"ABCDE12345X"'), 'ABCDE12345')).toBe(false)
+    expect(isDeveloperIdRequirement(requirement('XABCDE12345'), 'ABCDE12345')).toBe(false)
+    expect(
+      isDeveloperIdRequirement(`${requirement('ABCDE12345')} or anchor apple`, 'ABCDE12345')
+    ).toBe(false)
+    expect(
+      isDeveloperIdRequirement(requirement('ABCDE12345').replace('orca"', 'other"'), 'ABCDE12345')
+    ).toBe(false)
+    expect(
+      isDeveloperIdRequirement(
+        'identifier "com.saltyfireball.orca" and certificate leaf = H"c5e8485cb550edea627fda93ead7cf1975ed3710"',
+        'ABCDE12345'
+      )
+    ).toBe(false)
+    expect(isDeveloperIdRequirement(requirement('ABCDE12345'), '')).toBe(false)
+  })
+
+  it('the developer-id-requirement command exits by the match', () => {
+    const run = (input, team) =>
+      spawnSync('node', [SCRIPT, 'developer-id-requirement'], {
+        env: { PATH: process.env.PATH, ORCA_MAC_TEAM_ID: team },
+        input,
+        encoding: 'utf8'
+      }).status
+    expect(run(requirement('ABCDE12345'), 'ABCDE12345')).toBe(0)
+    expect(run(requirement('ABCDE12345'), 'ZYXWV98765')).toBe(1)
   })
 })
 

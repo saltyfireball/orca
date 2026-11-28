@@ -7,6 +7,9 @@
 //   node config/scripts/fork/mac-signing-mode.mjs mode       prints mode=developer-id|self-signed and notarize=true|false
 //                                                            (to $GITHUB_OUTPUT when set), reads the env
 //   node config/scripts/fork/mac-signing-mode.mjs team-id    reads `openssl x509 -subject` text on stdin
+//   node config/scripts/fork/mac-signing-mode.mjs developer-id-requirement
+//                                                            checks the `codesign -d -r-` requirement on stdin
+//                                                            against ORCA_MAC_TEAM_ID
 import { appendFileSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
@@ -43,6 +46,25 @@ export function planForkMacSigning(env) {
 export function teamIdFromCertSubject(subject) {
   const match = /(?:^|[,/\s])OU\s*=\s*([A-Z0-9]{10})(?=$|[,/\s])/m.exec(subject)
   return match ? match[1] : null
+}
+
+export const FORK_MAC_BUNDLE_ID = 'com.saltyfireball.orca'
+
+/**
+ * Whether `codesign -d -r-` printed a Developer ID requirement for this app and team. codesign
+ * quotes the team id only when it needs quoting, so both forms pass; the id is pinned at the end.
+ */
+export function isDeveloperIdRequirement(requirement, teamId) {
+  if (!/^[A-Z0-9]{10}$/.test(teamId ?? '')) {
+    return false
+  }
+  const text = requirement.trim()
+  return (
+    text.startsWith(`identifier "${FORK_MAC_BUNDLE_ID}" and anchor apple generic and `) &&
+    text.includes('certificate 1[field.1.2.840.113635.100.6.2.6]') &&
+    text.includes('certificate leaf[field.1.2.840.113635.100.6.1.13]') &&
+    new RegExp(` and certificate leaf\\[subject\\.OU\\] = (?:"${teamId}"|${teamId})$`).test(text)
+  )
 }
 
 /** The identity line of `security find-identity -v -p codesigning` that a name or SHA-1 qualifier picks. */
@@ -132,7 +154,16 @@ function main(argv) {
     console.log(team)
     return
   }
-  console.error('Usage: mac-signing-mode.mjs mode|team-id')
+  if (command === 'developer-id-requirement') {
+    if (!isDeveloperIdRequirement(readFileSync(0, 'utf8'), process.env.ORCA_MAC_TEAM_ID)) {
+      console.error(
+        `::error::Expected a Developer ID designated requirement for ${FORK_MAC_BUNDLE_ID} and the signing team`
+      )
+      process.exitCode = 1
+    }
+    return
+  }
+  console.error('Usage: mac-signing-mode.mjs mode|team-id|developer-id-requirement')
   process.exitCode = 1
 }
 
