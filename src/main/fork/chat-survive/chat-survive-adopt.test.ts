@@ -16,6 +16,10 @@ import {
 import { forkChatSurviveAdopt } from './chat-survive-adopt'
 import { hasChatSurviveClaim } from './chat-survive-claims'
 import { forkChatSurviveQuit } from './chat-survive-detach'
+import {
+  chatSurviveKeptWriter,
+  resetChatSurviveKeptWriterForTests
+} from './chat-survive-kept-writer'
 import { forkChatSurviveConsumed } from './chat-survive-registry'
 import {
   refreshChatSurviveLaunchReady,
@@ -70,6 +74,7 @@ afterEach(() => {
   resetChatSurviveLaunchReadyForTests()
   setChatSurviveConfigReader(null)
   setClaudeSessionAccountPinsForTests(null)
+  resetChatSurviveKeptWriterForTests()
   // Only processes these tests started, by their own pids.
   for (const pid of pids) {
     if (alive(pid)) {
@@ -413,7 +418,10 @@ describe.runIf(process.platform === 'darwin')('chat-survive adoption', () => {
     const brokerPid = first.child.pid ?? -1
 
     const adopt = { sessionId: 'sess', ownerPid: brokerPid, platform: 'darwin' as const }
+    expect(chatSurviveKeptWriter('sess')).toBe(false)
     await expect(forkChatSurviveAdopt(adopt)).resolves.toBe(true)
+    // BAD-975: held for adoption, then adopted, the provider is the chat's kept writer.
+    expect(chatSurviveKeptWriter('sess')).toBe(true)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const secondArgs = await configFor('second-run')
     expect(secondArgs[2]).not.toBe(firstArgs[2])
@@ -421,6 +429,8 @@ describe.runIf(process.platform === 'darwin')('chat-survive adoption', () => {
     expect(warn).not.toHaveBeenCalled()
     warn.mockRestore()
     expect(second.child.pid).toBe(brokerPid)
+    expect(hasChatSurviveClaim('sess')).toBe(false)
+    expect(chatSurviveKeptWriter('sess')).toBe(true)
     await waitFor(() => existsSync(marker), 15_000)
     expect(readFileSync(marker, 'utf8')).toBe('done')
     expect(alive(brokerPid)).toBe(true)

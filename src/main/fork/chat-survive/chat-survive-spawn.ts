@@ -24,6 +24,7 @@ import { chatSurviveReadySocketDir } from './chat-survive-launch-ready'
 import { claudeSessionAccountPins } from '../claude-account-move/claude-session-account-pins'
 import { noteCommandGuardChatAdopted } from '../command-guards/command-guards-chat-registry'
 import { markForkLegacyProviderLaunch } from './chat-survive-legacy-launch'
+import { noteChatSurviveAdopted } from './chat-survive-kept-writer'
 import {
   dropChatSurviveBroker,
   registerChatSurviveBroker,
@@ -201,6 +202,7 @@ function adoptedChild(
     adopted: { tracker, fenceFloor: claim.fence }
   })
   saveRecord(child, claim.recordPath, claim.record, entry)
+  noteChatSurviveAdopted(sessionId, child)
   // BAD-764: its command guard hook was registered by the app that started it.
   noteCommandGuardChatAdopted(sessionId)
   return child

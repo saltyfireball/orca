@@ -1,8 +1,6 @@
 import { readAttachTelemetryCaller } from './structured-agent-session-attach-telemetry'
-import {
-  keptProviderRelaySpawnToken,
-  providerRelayReattached
-} from '../../../provider-relay/app-provider-relays'
+import { keptProviderRelaySpawnToken } from '../../../provider-relay/app-provider-relays'
+import { forkKeptWriterReattached } from '../../../fork/chat-survive/chat-survive-kept-reattach'
 import { prepareStructuredAgentSessionAttach } from './structured-agent-session-attach-preparation'
 import {
   publishAttachedChild,
@@ -248,7 +246,8 @@ async function runAttachUnderAbort(
             ? attemptSink
             : (context.runtimeState.currentEventSink(sessionId) ?? attemptSink)
         // A reattached kept agent is the same writer: its running turn is not old work.
-        if (owner === 'acquired' && !providerRelayReattached(sessionId)) {
+        // Fork (BAD-975): so is an adopted chat-survive provider.
+        if (owner === 'acquired' && !forkKeptWriterReattached(sessionId)) {
           // Sweep old work before draining the new child’s buffered events.
           await settleStaleStructuredAgentSessionState({
             journal: attached.journal,

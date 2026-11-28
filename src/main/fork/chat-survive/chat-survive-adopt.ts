@@ -18,6 +18,7 @@ import {
   holdChatSurviveClaim,
   type ChatSurviveClaim
 } from './chat-survive-claims'
+import { settleChatSurviveKeptOpen } from './chat-survive-kept-open-settle'
 import { readChatSurviveLaunchPrint } from './chat-survive-launch-hash'
 import { isRecord } from './chat-survive-protocol'
 import { removeChatSurviveRecord, type ChatSurviveRecord } from './chat-survive-registry'
@@ -216,6 +217,9 @@ export async function forkChatSurviveRecover(
       void startStructuredAgentSessionAgentForOperation(attachContext(), sessionId)
         .catch(() => null)
         .finally(() => dropChatSurviveClaim(sessionId))
+        // BAD-975: an open kept for this claim settles once the adoption did not happen.
+        .then(() => settleChatSurviveKeptOpen(attachContext(), sessionId))
+        .catch(() => null)
     }
   }
 }

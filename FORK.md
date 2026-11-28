@@ -804,6 +804,19 @@ ones `SLRM-123 `).
   one has the path in its saved fingerprint, so that one hand-off is still refused. Test: a real
   broker and provider run a long command across a hand-off and an adopt whose launch names a new
   MCP config file with the same servers (`chat-survive-adopt.test.ts`).
+  (BAD-975) An adopted chat kept its turn, but its running tool calls showed failed after the
+  restart: the restarted app's open (`settleGoneGeneration` and the journal's open recovery) and
+  its attach (`settleStaleStructuredAgentSessionState`) treated the chat as gone, since only
+  upstream's relay reattach counted as the same writer. A chat whose broker recovery holds for
+  adoption, or whose provider the spawn hook adopted, now counts as a kept writer at open and at
+  attach (`chatSurviveKeptWriter`, `chat-survive-kept-writer.ts`), and as kept from the last run
+  (upstream's `providerRelayKeptFromLastRun`, so the work policy reads its turn as current and no
+  restart offer or quit row is made for it). Its running tool calls and turn stay running and their
+  results land. When the adoption then fails (a refused launch, a claim nothing took), the open it
+  kept settles as a gone run's does, with the open recovery it skipped
+  (`chat-survive-kept-open-settle.ts`, after `forkChatSurviveRecover`'s start). Test: a host that
+  quits during a long tool call, holds and adopts the chat, and gets the call's result after the
+  restart; without the claim the same restart ends the call failed (`chat-survive-kept-writer.test.ts`).
   Hook placement since v1.4.281 (BAD-914): in `claude-agent-sdk-process-spawn.ts` the broker spawner
   and `forkChatSurviveManaged` wrap the `direct()` local spawn only; a chat upstream's relay keeps
   alive goes through the relay instead. `claude-stream-json-connection.ts` keeps
@@ -4782,6 +4795,7 @@ Apply these in this order. Each one is a single commit.
 258. `BAD-971 Mac releases can sign with an Apple Developer ID Application identity and hardened runtime (notarized too when an App Store Connect key is set), so the keychain partition is the team id and survives updates: fork-sync build-mac picks the identity from the Actions secrets FORK_MAC_DEVID_P12_B64/_PASSWORD and the App Store Connect key FORK_APPLE_API_KEY_P8_B64/_ID and FORK_APPLE_API_ISSUER (config/scripts/fork/mac-signing-mode.mjs, import-mac-developer-id.sh), the self-signed path runs unchanged without them; the dev lane takes FORK_MAC_DEVID_IDENTITY from the login keychain; the server update pin accepts the team's Developer ID signature beside the certificate pin once forkServerUpdateMacTeamId is set; ORCA_MAC_TEAM_ID overrides upstream's team in electron-builder.config.cjs`
 259. `BAD-974 Chat survive adopts a bot chat whose next start names its MCP config under a new file name: the launch fingerprint compares --mcp-config by the file's content only, so the provider and its running command survive the restart instead of being refused on arg:--mcp-config`
 260. `BAD-979 The fork-sync release's signature check accepts a valid Developer ID signature: codesign prints the team id in the designated requirement unquoted, which the old case pattern (quoted only) rejected; the check moved into mac-signing-mode.mjs (developer-id-requirement) and takes both forms, pinned at the end`
+261. `BAD-975 An adopted chat-survive provider counts as a kept writer at open and attach: its running tool calls and turn stay running across a quit or update and their results land, instead of showing failed; an adoption that fails settles the kept open as a gone run`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -5029,6 +5043,15 @@ Upstream files only get short hooks, which keeps merges small:
   (`src/main/fork/chat-survive/chat-survive-adopt.ts`). That file is at max-lines, so
   `forkChatSurviveRecover` and upstream's `createStartupRecovery` come in one import from
   `src/main/fork/session-host-hooks.ts` (SLRM-2138).
+- Chat survive kept writer hooks (BAD-975): `openStructuredAgentSessionConversationJournal`
+  (`structured-agent-session-conversation-open.ts`) counts `chatSurviveKeptWriter` as kept at a
+  plain open and as a kept writer at an acquisition open, and notes a kept open with
+  `noteChatSurviveKeptOpen`; `runAttach`'s `onAttached`
+  (`structured-agent-session-attach-orchestration.ts`) asks `forkKeptWriterReattached`
+  (`chat-survive-kept-reattach.ts`: upstream's `providerRelayReattached` or the fork's kept writer)
+  in place of `providerRelayReattached`, in one line so the file stays at max-lines;
+  `providerRelayKeptFromLastRun` (`provider-relay-launch-inventory.ts`) also reads
+  `chatSurviveKeptFromLastRun`. The rest come from `src/main/fork/chat-survive/chat-survive-kept-writer.ts`.
 - Chat survive consumed hook (SLRM-1394): `openClaudeStreamJsonConnection` hands each message to
   `forkConsumeClaudeMessage` (`src/main/fork/claude-stream-hooks.ts`), which calls `onMessage` and
   then `forkChatSurviveConsumed`, so the replay mark moves past messages the chat consumed

@@ -6,6 +6,10 @@ import { prWatchStorage } from '../../../github/pr-watch/pr-watch-storage'
 // Settlement needs no lease and starts no provider child.
 
 import { keptRunningProviderRelayPid } from '../../../provider-relay/app-provider-relays'
+import {
+  chatSurviveKeptWriter,
+  noteChatSurviveKeptOpen
+} from '../../../fork/chat-survive/chat-survive-kept-writer'
 import { structuredAgentSessionKeptAtOpen } from './structured-agent-session-kept-at-open'
 import type { JournalSqlDatabase } from '../../agent-session-journal/database/journal-sql-database'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
@@ -102,10 +106,13 @@ export async function openStructuredAgentSessionConversationJournal(
   const { store } = deps
   // An agent the terminal host kept running is not gone: its turn, sends and queue go on once it
   // reattaches, so nothing of the last run is recovered or settled here.
-  const kept = !options.acquisition && (await structuredAgentSessionKeptAtOpen(record))
+  // Fork (BAD-975): a chat-survive provider held for adoption, or adopted, is a kept writer too.
+  const forkKept = chatSurviveKeptWriter(sessionId)
+  const kept =
+    !options.acquisition && (forkKept || (await structuredAgentSessionKeptAtOpen(record)))
   // A reattach's own open comes after the launch listing it reattaches from, so no wait here.
   const keptWriter =
-    kept || (options.acquisition && keptRunningProviderRelayPid(sessionId) !== null)
+    kept || (options.acquisition && (forkKept || keptRunningProviderRelayPid(sessionId) !== null))
   const journal = await openAgentSessionJournal({
     identity,
     database: deps.journalDatabase,
@@ -159,7 +166,11 @@ export async function openStructuredAgentSessionConversationJournal(
       error
     })
   }
-  return { session: { journal, params, child: null } }
+  const session = { journal, params, child: null }
+  if (forkKept) {
+    noteChatSurviveKeptOpen(sessionId, session, journal.cursor().sequence + 1)
+  }
+  return { session }
 }
 
 /** New released-owner death proof can refine prior unverifiable work; no-op after revision. */

@@ -4,6 +4,7 @@ import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { providerRelayChannel, type ProviderRelayChannel } from './provider-relay-channel'
 import { readFile } from 'node:fs/promises'
 import { spawnTokenFromEnvironBlock } from '../runtime/agent-session/ownership/agent-session-spawn-token-readback'
+import { chatSurviveKeptFromLastRun } from '../fork/chat-survive/chat-survive-kept-writer'
 import {
   forgetProviderRelayRunVerdict,
   providerRelayRunAskUnfenced,
@@ -367,6 +368,8 @@ export function noteProviderRelayReattachedFromLastRun(chatKey: string): void {
 export function providerRelayKeptFromLastRun(chatKey: string): boolean {
   return (
     reattachedFromLastRun.has(chatKey) ||
+    // Fork (BAD-975): a chat-survive provider held for adoption or adopted.
+    chatSurviveKeptFromLastRun(chatKey) ||
     providerRelayRunUnknown(chatKey) ||
     keptRunningProviderRelayPid(chatKey) !== null
   )
