@@ -816,7 +816,9 @@ ones `SLRM-123 `).
     prose after its last tool call, unless it is only the quiet marker) is sent as the reply to
     each question or handoff the turn took that has no answer yet
     (`custom-acp-final-answer.ts`), through the same store as the CLI reply (`storeMailReply`). The
-    asker gets the answer, not the "ended its turn without answering" mail. Status mail, a request
+    asker gets the answer, not the "ended its turn without answering" mail. The question
+    reconciler does the same for a custom agent's finished turn before it words a notice
+    (`forkCustomAcpAnswerBeforeNotice`), so it never wins the race with the turn-end hook. Status mail, a request
     from a paired computer and a turn that failed are left to their own routes.
   - **Pause all.** Its gates are agent-agnostic, so a custom agent bot's mail and background turns
     are held like any other, and resume-all delivers them.
@@ -833,7 +835,8 @@ ones `SLRM-123 `).
         sends `session/cancel`; the agent's error shows; an unsaved or removed agent refuses.
       - `custom-acp-bot.test.ts`: owned rules without SOUL.md; the system prompt with the
         capability; the refusal without it; mail held by Pause all and delivered at resume-all; a
-        question and a handoff answered by the turn's final message.
+        question and a handoff answered by the turn's final message, and a held question answered
+        when the reconciler decides before the turn-end hook.
     - CLI and rules: `custom-acp-agent-handlers.test.ts` and `custom-acp-agent-types.test.ts`.
 - **Lost work (SLRM-2096).** A Lost work button in the workspace cleanup dialog opens a scan of
   every local git project for work an agent worktree could lose. Nothing runs until you press
@@ -6094,6 +6097,7 @@ Upstream files only get short hooks, which keeps merges small:
   - **Answering requests (BAD-904).** `bot-request-outcome.ts` (`settleBotRequests`) calls
     `forkCustomAcpAnswerFromFinal` when a turn ends. `reply-method.ts` moves the store of a reply
     to plain mail into the exported `storeMailReply`, which the handler and the fork call.
+    `bot-question-notices.ts` (`botQuestionNotices`) calls `forkCustomAcpAnswerBeforeNotice` first.
   - **CLI.**
     - `src/cli/specs/index.ts` spreads `FORK_CUSTOM_ACP_AGENT_COMMAND_SPECS`.
     - `src/cli/agents/agent-launch.ts` calls `launchForkCustomAcpAgent` first.

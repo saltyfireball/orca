@@ -7,6 +7,11 @@ import { structuredAgentSessionTurnReply } from '../../../shared/agent-session/r
 import { awaitsAnswer } from '../../bots/bot-request-policy'
 import { requireStructuredHost } from '../../bots/bot-chat-session'
 import { endedChatTurnRow } from '../../external-conversations/external-conversation-turn-opener'
+import {
+  chatTurnRunning,
+  type ChatStateReader
+} from '../../native-chat/agent-session-wire/observations/chat-turn-running'
+import { liveLineageSession } from '../../runtime/orchestration/mailbox/questions/question-party-facts'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { groupAnswerTurn } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
 import { storeMailReply } from '../../runtime/rpc/methods/orchestration/messaging/reply-method'
@@ -97,5 +102,31 @@ export async function forkCustomAcpAnswerFromFinal(
     }
   } catch (error) {
     console.warn('[custom-acp] could not send the final message as the reply', error)
+  }
+}
+
+/** The question reconciler's side of the same answer: before it words a notice for a taker that
+ *  stopped, a custom agent's finished turn answers the questions it took, so the asker is never
+ *  told "ended without answering" while the final message is the answer. A running or failed turn
+ *  is left alone, and a turn with no prose still gets its notice. */
+export async function forkCustomAcpAnswerBeforeNotice(
+  runtime: OrcaRuntimeService,
+  taker: string,
+  messageIds: readonly string[],
+  readChat: ChatStateReader | undefined
+): Promise<void> {
+  if (!taker.startsWith('session:') || !readChat) {
+    return
+  }
+  try {
+    const sessionId = liveLineageSession(taker.slice('session:'.length))
+    const state = await readChat(sessionId)
+    const latest = state?.latestRequest
+    if (!state || !latest || chatTurnRunning(state) || latest.outcome === 'failure') {
+      return
+    }
+    await forkCustomAcpAnswerFromFinal(runtime, sessionId, latest.id, messageIds)
+  } catch (error) {
+    console.warn('[custom-acp] could not answer a held question before its notice', error)
   }
 }

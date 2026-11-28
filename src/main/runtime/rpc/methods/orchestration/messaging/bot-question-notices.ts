@@ -9,6 +9,7 @@ import {
   BOT_REQUEST_DROP_REASONS,
   type BotRequestNoticeWhy
 } from '../../../../../bots/bot-request-view'
+import { forkCustomAcpAnswerBeforeNotice } from '../../../../../fork/custom-acp-agents/custom-acp-final-answer'
 import { ensureSenderRecords, tellSender } from './bot-request-sender-notice'
 
 type FailureWords = {
@@ -68,6 +69,7 @@ export async function botQuestionNotices(
   readChat?: ChatStateReader
 ): Promise<QuestionNoticeWriter> {
   const db = runtime.getOrchestrationDb()
+  await forkCustomAcpAnswerBeforeNotice(runtime, taker, messageIds, readChat)
   await ensureSenderRecords(
     runtime,
     messageIds.map((id) => db.getMessageById(id))

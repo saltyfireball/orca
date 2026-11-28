@@ -7,6 +7,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as RequestOutcome from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
+import { agentQuestionNotices } from '../../runtime/rpc/methods/orchestration/messaging/agent-question-notices'
 import { startBotSession } from '../../bots/bot-chat-session'
 import { botHomeFolder } from '../../bots/bot-home'
 import { botRulesBlock } from '../../bots/bot-preamble'
@@ -26,6 +28,7 @@ import {
   buildProviderSupervisor,
   customAcpRuntime,
   reportEntries,
+  requireHost,
   savePebble,
   until,
   waitForRow
@@ -36,6 +39,20 @@ vi.mock('electron', () => ({
   safeStorage: { isEncryptionAvailable: () => false }
 }))
 vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
+
+// Lets one test hold the turn-end hook back, so the question reconciler decides before it.
+const turnEndHook = vi.hoisted(() => ({ held: false }))
+vi.mock(
+  '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome',
+  async (original) => {
+    const real = await original<typeof RequestOutcome>()
+    return {
+      ...real,
+      settleBotRequestTurn: (...args: Parameters<typeof real.settleBotRequestTurn>) =>
+        turnEndHook.held ? Promise.resolve() : real.settleBotRequestTurn(...args)
+    }
+  }
+)
 
 const SOUL = '# Lantern\n\nMade-up soul: answers like a patient lighthouse keeper.\n'
 
@@ -77,6 +94,7 @@ beforeEach(() => {
   work = mkdtempSync(join(tmpdir(), 'custom-acp-bot-work-'))
   report = `${work}-report.jsonl`
   resetForkPauseAllCacheForTests()
+  turnEndHook.held = false
 })
 
 afterEach(async () => {
@@ -210,4 +228,81 @@ describe('a bot on a custom ACP agent', () => {
     },
     60_000
   )
+
+  // Starts the real agent program under Orca's supervisor and the real chat host: seconds, not ms.
+  it('answers a held question before the reconciler words its notice, when the turn-end hook is late', async () => {
+    const { runtime, sessionId } = await botOnPebble({ ownsPrompt: true })
+    await waitForRow(sessionId, 'Pebble heard you.')
+    turnEndHook.held = true
+    const db = runtime.getOrchestrationDb()
+    const toBotId = runtime.bots.list()[0]?.id ?? ''
+    const runId = db.createRun({
+      objective: 'asker',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: testOrcaSessionId('00000000-0000-4000-8000-00000000a5c0')
+    }).id
+    const mailbox = `orca_session_id:${sessionId}`
+    const admitted = db.admitBotRequest({
+      rootKey: 'tide',
+      fromBotId: 'asker',
+      toBotId,
+      purpose: 'question',
+      depth: 1,
+      record: JSON.stringify({
+        fromBotId: 'asker',
+        fromBotName: 'Asker',
+        toBotId,
+        toBotName: 'Lantern',
+        purpose: 'question',
+        depth: 1,
+        askers: [],
+        request: null,
+        conversation: null
+      } satisfies BotRequestRecord),
+      message: {
+        from: `run:${runId}`,
+        to: mailbox,
+        subject: 'When is the tide in?',
+        body: 'When is the tide in?',
+        type: 'question',
+        runId
+      }
+    })
+    if (admitted.kind !== 'sent') {
+      throw new Error(`not admitted: ${admitted.kind}`)
+    }
+    runtime.deliverPendingMessagesForHandle(mailbox)
+    await until(
+      () => (requests('session/prompt').length === 2 ? true : null),
+      'the question reaching the agent'
+    )
+    let readChat: Parameters<typeof agentQuestionNotices>[3]
+    const stop = requireHost().subscribeTurnCompletions({
+      id: 'test-reconciler',
+      emit: () => undefined,
+      readsState: (read) => (readChat = read),
+      onObserved: () => undefined,
+      onClosed: () => undefined
+    })
+    await until(async () => {
+      const state = await readChat?.(sessionId)
+      return state?.latestRequest?.turnState === 'completed' ? true : null
+    }, 'the turn ending')
+    // The reconciler decides now, with the hook not yet run.
+    const write = await agentQuestionNotices(
+      runtime,
+      `session:${sessionId}`,
+      [admitted.message.id],
+      readChat
+    )
+    write({ messageId: admitted.message.id, taker: `session:${sessionId}`, kind: 'bot' })
+    stop?.()
+    const toAsker = db.db
+      .prepare('SELECT body FROM messages WHERE to_handle = ?')
+      .all(`run:${runId}`)
+      .map((row) => row.body)
+    expect(toAsker).toEqual(['Pebble heard you.'])
+    expect(db.getBotRequestOutcome(admitted.message.id)).toBe('answered')
+  }, 60_000)
 })
