@@ -447,7 +447,9 @@ ones `SLRM-123 `).
     Decision inbox's sidebar icon is folded into this control (one count) and returns with
     `forkNeedsYou` off; the palette entries stay, and "Needs you...", "Needs you: go to the next one"
     and "Needs you: back to where I was" join them.
-  - **Jump.** Up and Down choose, Enter or a click goes there, Esc closes. A bot's ask opens on its
+  - **Jump.** Up and Down choose, Enter goes there, Esc closes. A click chooses a row (it opens to its
+    quick answers) and a click on the chosen row goes there. Hover only highlights: it never opens a
+    row, so the list and dialog keep their height as the pointer moves (BAD-923). A bot's ask opens on its
     bot's Home tab (a paired server's bot too) with the item and its ask card in view; a chat or
     agent opens its tab or pane with the question in view. After a jump a small bar (Back, "N
     waiting", Next) stays: Next goes to the following one without the list (after an answer, to the
