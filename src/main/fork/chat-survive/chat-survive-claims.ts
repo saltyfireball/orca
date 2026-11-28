@@ -19,8 +19,8 @@ export type ChatSurviveClaim = {
 }
 
 const claims = new Map<string, { claim: ChatSurviveClaim; timer: NodeJS.Timeout }>()
-/** Chats whose dropped claim's provider has not finished stopping yet. */
-const stopping = new Set<string>()
+/** Chats whose dropped claim's provider has not finished stopping yet, each with its end. */
+const stopping = new Map<string, Promise<unknown>>()
 
 export function holdChatSurviveClaim(claim: ChatSurviveClaim): void {
   dropChatSurviveClaim(claim.record.sessionId)
@@ -67,7 +67,7 @@ export function dropChatSurviveClaim(sessionId: string): void {
 export function stopChatSurviveClaim(claim: ChatSurviveClaim): void {
   const { connection } = claim
   const sessionId = claim.record.sessionId
-  stopping.add(sessionId)
+  stopping.set(sessionId, connection.ended)
   connection.stop()
   void connection.exited.then(() => connection.release())
   void connection.ended.then((end) => {
@@ -82,4 +82,23 @@ export function stopChatSurviveClaim(claim: ChatSurviveClaim): void {
 /** True while a dropped claim's provider may still write; no second provider may start then. */
 export function chatSurviveClaimStopping(sessionId: string): boolean {
   return stopping.has(sessionId)
+}
+
+/** Resolves once a dropped claim's provider is gone, or after `timeoutMs`; at once when none is stopping. */
+export async function chatSurviveClaimStoppedWithin(
+  sessionId: string,
+  timeoutMs: number
+): Promise<void> {
+  const ended = stopping.get(sessionId)
+  if (!ended) {
+    return
+  }
+  let timer: NodeJS.Timeout | undefined
+  await Promise.race([
+    ended.catch(() => undefined),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, timeoutMs)
+    })
+  ])
+  clearTimeout(timer)
 }

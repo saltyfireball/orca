@@ -847,6 +847,23 @@ ones `SLRM-123 `).
   (`chat-survive-kept-open-settle.ts`, after `forkChatSurviveRecover`'s start). Test: a host that
   quits during a long tool call, holds and adopts the chat, and gets the call's result after the
   restart; without the claim the same restart ends the call failed (`chat-survive-kept-writer.test.ts`).
+  (BAD-996) A worker a quit or update cut is continued by the next start even when its surviving
+  provider could not be adopted. A structured worker (`orchestration worker-start` with no terminal)
+  is a chat like any other: chat survive, adoption and the restart guard already treat it as one.
+  When the adoption was refused (the launch differed, as `--mcp-config` did before BAD-974), the
+  refusal stops that provider and the chat's first start fails while it stops, so upstream's
+  automatic continuation was refused once, nothing was sent, and the coordinator was told "Worker
+  exited without reporting (Orca quit during its turn; its chat is kept and can be continued)" with
+  the worker left idle. The launch continuation now retries the refused chats once
+  (`retryRefusedContinuations`, `refused-continuation-retry.ts`): it waits (at most 15 s) for the
+  stopping provider to end (`chatSurviveClaimStoppedWithin`), then continues them as a named
+  action, which also reopens the failure the first try filed. A refusal sends nothing, so the
+  one continuation message is sent once per cut turn; the retry's own refusal is final, and a chat
+  that was superseded, is not eligible or is held by another action is not retried. A worker at rest
+  has no cut turn and gets no message. It runs wherever the chat host runs (desktop, headless
+  server, paired server). Test: the real recovery capsule, restart-resume host, launch continuation
+  and chat-survive claim, with only the provider start refusing while the old provider stops
+  (`refused-continuation-retry.test.ts`).
   Hook placement since v1.4.281 (BAD-914): in `claude-agent-sdk-process-spawn.ts` the broker spawner
   and `forkChatSurviveManaged` wrap the `direct()` local spawn only; a chat upstream's relay keeps
   alive goes through the relay instead. `claude-stream-json-connection.ts` keeps
@@ -4827,6 +4844,7 @@ Apply these in this order. Each one is a single commit.
 260. `BAD-979 The fork-sync release's signature check accepts a valid Developer ID signature: codesign prints the team id in the designated requirement unquoted, which the old case pattern (quoted only) rejected; the check moved into mac-signing-mode.mjs (developer-id-requirement) and takes both forms, pinned at the end`
 261. `BAD-975 An adopted chat-survive provider counts as a kept writer at open and attach: its running tool calls and turn stay running across a quit or update and their results land, instead of showing failed; an adoption that fails settles the kept open as a gone run`
 262. `BAD-992 Fast Mac dev lane: dev-build.mjs keeps one persistent build worktree per target and skips pnpm install when the lockfiles, package files and patches are unchanged, builds the Mac zip with no dmg and without the unshipped web client projection, checks the Developer ID requirement before publishing; dev-lane.mjs lets go of the pass lock before installing so a long install never delays the next build, can follow the remote's main (--follow-minutes), and every log line and phase is timestamped with its length`
+263. `BAD-996 A worker a quit or update cut is continued by the next start also when its surviving provider was refused at adoption: the launch continuation retries the refused automatic continuations once, after the stopping provider has ended, so no cut turn leaves a worker idle`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -5074,6 +5092,11 @@ Upstream files only get short hooks, which keeps merges small:
   (`src/main/fork/chat-survive/chat-survive-adopt.ts`). That file is at max-lines, so
   `forkChatSurviveRecover` and upstream's `createStartupRecovery` come in one import from
   `src/main/fork/session-host-hooks.ts` (SLRM-2138).
+- Refused continuation retry (BAD-996): `continueColdChats`
+  (`structured-agent-session-launch-continuation.ts`) wraps its automatic `continueAfterRestart` in
+  `retryRefusedContinuations` (`src/main/fork/restart-resume/refused-continuation-retry.ts`), one
+  import and a second `continueAfterRestart` call for the refused chats; the wait for a stopping
+  provider is `chatSurviveClaimStoppedWithin` in `chat-survive-claims.ts` (fork file).
 - Chat survive kept writer hooks (BAD-975): `openStructuredAgentSessionConversationJournal`
   (`structured-agent-session-conversation-open.ts`) counts `chatSurviveKeptWriter` as kept at a
   plain open and as a kept writer at an acquisition open, and notes a kept open with

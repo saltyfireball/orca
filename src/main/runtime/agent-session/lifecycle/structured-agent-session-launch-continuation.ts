@@ -13,6 +13,7 @@ import {
   providerRelayRunLiveness
 } from '../../../provider-relay/app-provider-relays'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { retryRefusedContinuations } from '../../../fork/restart-resume/refused-continuation-retry'
 import type { KeptAgentRebind } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-kept-agent'
 
 export const STRUCTURED_AGENT_SESSION_LAUNCH_CONTINUATION_OWNER =
@@ -158,13 +159,21 @@ async function continueColdChats(
     if (!deps.resumeWorkOnRestart()) {
       return { continued: new Set(), automatic: false, cutByLastRun: await cutByLastRun() }
     }
-    const answer = await deps.restartResume.continueAfterRestart(
-      await deps.chatsToContinue?.(),
-      STRUCTURED_AGENT_SESSION_LAUNCH_CONTINUATION_OWNER,
-      undefined,
-      // Only the run that just ended cut what this start may continue on its own; with that run
-      // unknown, only what this start itself recorded from a crash.
-      { automatic: true, onReserved, recordedSince: since ?? deps.startedAt }
+    const answer = await retryRefusedContinuations(
+      await deps.restartResume.continueAfterRestart(
+        await deps.chatsToContinue?.(),
+        STRUCTURED_AGENT_SESSION_LAUNCH_CONTINUATION_OWNER,
+        undefined,
+        // Only the run that just ended cut what this start may continue on its own; with that run
+        // unknown, only what this start itself recorded from a crash.
+        { automatic: true, onReserved, recordedSince: since ?? deps.startedAt }
+      ),
+      // BAD-996: a refused start is tried once more (fork).
+      (refused) =>
+        deps.restartResume.continueAfterRestart(
+          refused,
+          STRUCTURED_AGENT_SESSION_LAUNCH_CONTINUATION_OWNER
+        )
     )
     const continued = new Set(
       answer.continued.flatMap((outcome) =>
