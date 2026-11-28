@@ -27,7 +27,12 @@ import {
 import { basename, dirname, join, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { nextForkVersion } from './fork-version.mjs'
-import { isDeveloperIdRequirement, isSignedByTeam, planDevMacSigning } from './mac-signing-mode.mjs'
+import {
+  designatedRequirement,
+  isDeveloperIdRequirement,
+  isSignedByTeam,
+  planDevMacSigning
+} from './mac-signing-mode.mjs'
 import { createPhaseTimer } from './phase-timing.mjs'
 
 const timer = createPhaseTimer({ prefix: '[dev-build]' })
@@ -326,10 +331,9 @@ function buildMac(dir, version) {
   run('codesign', ['--verify', '--deep', '--strict', app])
   if (env.ORCA_MAC_TEAM_ID) {
     // The signed release's requirement, so Squirrel.Mac installs this build over it.
-    const requirement = /^designated => (.*)$/m.exec(
-      spawnSync('codesign', ['-d', '-r-', app], { encoding: 'utf8' }).stderr ?? ''
-    )?.[1]
-    if (!isDeveloperIdRequirement(requirement ?? '', env.ORCA_MAC_TEAM_ID)) {
+    const shown = spawnSync('codesign', ['-d', '-r-', app], { encoding: 'utf8' })
+    const requirement = designatedRequirement(`${shown.stdout}${shown.stderr}`)
+    if (!isDeveloperIdRequirement(requirement, env.ORCA_MAC_TEAM_ID)) {
       throw new Error('The dev app is not signed with the Developer ID requirement of the release')
     }
   }

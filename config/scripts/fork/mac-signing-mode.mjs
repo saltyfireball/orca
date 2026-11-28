@@ -67,6 +67,11 @@ export function isDeveloperIdRequirement(requirement, teamId) {
   )
 }
 
+/** The requirement text of `codesign -d -r-`, which prints it on stdout and the path on stderr: pass both. */
+export function designatedRequirement(codesignOutput) {
+  return /^designated => (.*)$/m.exec(codesignOutput)?.[1] ?? ''
+}
+
 /** Whether `codesign -dvv` output shows a signature of this team with the hardened runtime. */
 export function isSignedByTeam(codesignOutput, teamId) {
   return (

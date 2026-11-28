@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { devMacSigningEnv } from './dev-build.mjs'
 import {
   findIdentityLine,
+  designatedRequirement,
   isDeveloperIdRequirement,
   isSignedByTeam,
   planDevMacSigning,
@@ -157,6 +158,18 @@ describe('isDeveloperIdRequirement', () => {
       }).status
     expect(run(requirement('ABCDE12345'), 'ABCDE12345')).toBe(0)
     expect(run(requirement('ABCDE12345'), 'ZYXWV98765')).toBe(1)
+  })
+})
+
+describe('designatedRequirement', () => {
+  it('reads the requirement from stdout joined with the stderr path line, as codesign splits them', () => {
+    const stderr = 'Executable=/x/Blackfish.app/Contents/MacOS/Blackfish\n'
+    const stdout =
+      'designated => identifier "com.saltyfireball.orca" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = ABCDE12345\n'
+    expect(isDeveloperIdRequirement(designatedRequirement(stderr), 'ABCDE12345')).toBe(false)
+    expect(
+      isDeveloperIdRequirement(designatedRequirement(`${stdout}${stderr}`), 'ABCDE12345')
+    ).toBe(true)
   })
 })
 
