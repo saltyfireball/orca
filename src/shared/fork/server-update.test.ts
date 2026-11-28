@@ -83,13 +83,14 @@ describe('server update settings', () => {
     expect(normalizeForkReleasesUrl('file:///tmp/releases')).toBeNull()
   })
 
-  it('pins the fork certificate by default, a Team ID when one is set, and refuses a bad pin', () => {
+  it('pins the fork certificate by default, a Developer ID team beside it when one is set, and refuses a bad pin', () => {
     expect(forkMacCodeRequirement({})).toBe(
       'identifier "com.saltyfireball.orca" and certificate leaf = H"c5e8485cb550edea627fda93ead7cf1975ed3710"'
     )
     expect(forkMacCodeRequirement({ forkServerUpdateMacTeamId: 'ABCDE12345' })).toBe(
-      'identifier "com.saltyfireball.orca" and anchor apple generic and certificate leaf[subject.OU] = "ABCDE12345"'
+      'identifier "com.saltyfireball.orca" and ((anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "ABCDE12345") or certificate leaf = H"c5e8485cb550edea627fda93ead7cf1975ed3710")'
     )
+    expect(forkMacCodeRequirement({ forkServerUpdateMacTeamId: 'abc" or anchor apple' })).toBeNull()
     expect(
       forkMacCodeRequirement({ forkServerUpdateMacCertSha1: 'xyz" or anchor apple' })
     ).toBeNull()

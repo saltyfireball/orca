@@ -120,7 +120,12 @@ ones `SLRM-123 `).
     `--keep-releases` (default 10), only tags of the exact form `dev-<12 hex>` that are pre-releases.
   - **`mac`.** The `--prerequisites` and `--package` halves of `build-mac-fork.mjs` with
     `FORK_VERSION` set, signed by the fork's self-signed identity (`CSC_NAME`, default
-    `Orca Fork Code Signing`, which the host's keychain must hold). The dev app ships no orcad
+    `Orca Fork Code Signing`, which the host's keychain must hold). With `FORK_MAC_DEVID_IDENTITY`
+    set to the name or SHA-1 of a Developer ID Application identity in the host's login keychain
+    (BAD-971), it signs with that one instead, hardened (`ORCA_MAC_RELEASE=1`, team id read from
+    the identity's name), and notarizes when `APPLE_API_KEY` (path of the .p8), `APPLE_API_KEY_ID`
+    and `APPLE_API_ISSUER` are all in the timer's env (part of them is an error); notarization
+    keeps the app's TCC identity across dev builds. Without the variable nothing changes. The dev app ships no orcad
     template, so it cannot install a server on an SSH host. Uploads the zip, its blockmap and
     `latest-mac.yml` last, so the feed names only files that are already there.
   - **`server`.** `build:mobile-web`, `build:orcad-template --targets linux-<arch>-glibc`,
@@ -2134,9 +2139,11 @@ ones `SLRM-123 `).
     (`.<install>.fork-update`, 0700, refused unless it is a real folder this user owns). macOS:
     `latest-mac.yml` of that version names the zip and its sha512; the zip is unpacked with
     `ditto`, and must pass `codesign --verify --deep --strict` against the pinned certificate
-    (`forkServerUpdateMacCertSha1`, the fork's self-signed one by default, or
-    `forkServerUpdateMacTeamId` for a Developer ID) and be `com.saltyfireball.orca` at that
-    version. Linux: `orca-server-sha256sums.txt` gives the sha256 of
+    (`forkServerUpdateMacCertSha1`, the fork's self-signed one by default) or, once
+    `forkServerUpdateMacTeamId` is set, a Developer ID signature of that team (Apple's Developer ID
+    CA and Application markers, the team in the leaf's OU), and be `com.saltyfireball.orca` at that
+    version. A set team id adds to the pin, so the rollback check of the kept self-signed version
+    still passes after the first Developer ID update. Linux: `orca-server-sha256sums.txt` gives the sha256 of
     `orca-server-linux-<arch>.tar.gz`, which is unpacked with `tar` and must hold `bin/orca-ide`
     and that version. Any failure leaves the install untouched. Then it waits until no turn runs
     (the restart guard's busy chats less those only waiting on a question; terminal agents live
@@ -4761,6 +4768,7 @@ Apply these in this order. Each one is a single commit.
 255. `BAD-949 A packaged macOS serve whose build has no Apple team id no longer reads the keychain (its partition is the cdhash, so every update raised a password prompt on an unattended Mac): safeStorage is withheld for the run unless ORCA_SERVE_KEYCHAIN=allow`
 256. `BAD-955 A command-guard refusal of orca worktree rm with --force on an otherwise plain removal now tells the bot to drop --force (the same command without it passes for a bot's own idle, clean workspace); no change to what is allowed`
 257. `BAD-964 Claude models follow the account: the model pickers (chat composer, worker and launch picker) offer a typed model id when the search matches no listed model, a test proves each account's own CLI listing (extra models included) reaches the picker rows, and the Usage menu's account rows include the System default browser sign-in while a saved account is selected`
+258. `BAD-971 Mac releases can sign with an Apple Developer ID Application identity, hardened runtime and notarization, so the keychain partition is the team id and survives updates: fork-sync build-mac picks the identity from the Actions secrets FORK_MAC_DEVID_P12_B64/_PASSWORD and the App Store Connect key FORK_APPLE_API_KEY_P8_B64/_ID and FORK_APPLE_API_ISSUER (config/scripts/fork/mac-signing-mode.mjs, import-mac-developer-id.sh), the self-signed path runs unchanged without them; the dev lane takes FORK_MAC_DEVID_IDENTITY from the login keychain; the server update pin accepts the team's Developer ID signature beside the certificate pin once forkServerUpdateMacTeamId is set; ORCA_MAC_TEAM_ID overrides upstream's team in electron-builder.config.cjs`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -6451,7 +6459,9 @@ Upstream files only get short hooks, which keeps merges small:
     RPC params catalogs are regenerated.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
-it, so the series leaves it as upstream has it. The fork identity is in
+it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads
+the env of that name before upstream's team id, so a fork release signed by its own Developer ID
+team passes the terminal host's team check. A merge conflict there keeps the env read. The fork identity is in
 `config/scripts/fork/electron-builder.fork.config.cjs`.
 
 ## Contributing
@@ -6757,8 +6767,12 @@ release exists, so the status job publishes each run's outcome where anyone can 
 ### Signing
 
 Squirrel.Mac installs an update only when the new app meets the running app's designated
-requirement. An ad-hoc signature's requirement is its own cdhash, which no later build meets, so
-the fork signs every build with one self-signed certificate, `Orca Fork Code Signing` (SHA-1
+requirement, and the app's Safe Storage keychain item is partitioned by the app's team id (an
+identity with none falls back to the build's cdhash, which every build changes, so the "Always
+Allow" prompt came back after every update). The fork therefore has two signing modes, chosen per
+build by `config/scripts/fork/mac-signing-mode.mjs` from the Actions secrets:
+
+**Self-signed (default, no secrets).** One self-signed certificate, `Orca Fork Code Signing` (SHA-1
 `c5e8485cb550edea627fda93ead7cf1975ed3710`, valid to 2046). Its requirement,
 `identifier "com.saltyfireball.orca" and certificate leaf = H"c5e8...3710"`, holds for every build.
 
@@ -6768,10 +6782,51 @@ the fork signs every build with one self-signed certificate, `Orca Fork Code Sig
 - build-mac imports it into a temporary keychain and trusts it for code signing on that runner
   only, because electron-builder signs only with an identity `security find-identity -v` lists.
   `CSC_NAME` picks it for the app and the helpers afterPack signs.
-- There is no hardened runtime or notarization; Gatekeeper still treats a downloaded dmg as from
-  an unidentified developer.
-- Replacing the certificate changes the requirement: installed copies then need one manual
-  install, as the move from ad-hoc did.
+- No hardened runtime or notarization; Gatekeeper treats a downloaded dmg as from an unidentified
+  developer, and the keychain prompt returns after each update.
+
+**Developer ID (BAD-971, when `FORK_MAC_DEVID_P12_B64` is set).** The same build, signed with an
+Apple Developer ID Application identity, hardened runtime, the entitlements of
+`resources/build/entitlements.mac.plist` and notarization, through upstream's own `isMacRelease`
+path of `electron-builder.config.cjs` (`ORCA_MAC_RELEASE=1`), so nothing is duplicated.
+
+- Actions secrets (all of them or none; the p12 alone selects the mode and a partly set list fails
+  the build before anything is built): `FORK_MAC_DEVID_P12_B64` (the identity's .p12, base64),
+  `FORK_MAC_DEVID_P12_PASSWORD`, `FORK_APPLE_API_KEY_P8_B64` (an App Store Connect API key's .p8,
+  base64), `FORK_APPLE_API_KEY_ID`, `FORK_APPLE_API_ISSUER`.
+- `import-mac-developer-id.sh` imports the p12 into a temporary keychain (Apple's chain makes it
+  valid, so no system trust step), requires exactly one Developer ID Application identity, takes its
+  SHA-1 as `CSC_NAME` and its team id from the certificate's OU as `ORCA_MAC_TEAM_ID`, and writes
+  the .p8 to the runner's temp folder as `APPLE_API_KEY` (with `APPLE_API_KEY_ID` and
+  `APPLE_API_ISSUER`), which electron-builder's notarization reads. An always-run step deletes the
+  .p8. No name, team id or hash is in the repo.
+- Verify signature then checks the designated requirement is Developer ID for
+  `com.saltyfireball.orca` and the build's team, the hardened runtime flag, `stapler validate` and
+  `spctl --assess`.
+- The Mac dev lane uses an identity from its login keychain named by `FORK_MAC_DEVID_IDENTITY`
+  (see "Dev build lane").
+- Server self-update: set `forkServerUpdateMacTeamId` (the ten-character team id) in the server's
+  Settings file. The pin then also accepts that team's Developer ID signature, beside the
+  certificate pin.
+
+**Moving an install from self-signed to Developer ID.** The requirement changes, so Squirrel.Mac on
+a self-signed install refuses the first Developer ID update, and the keychain prompt appears once
+more at the first run of the new app. No automatic path exists; once per machine:
+
+1. Add the five secrets, run the Fork sync release, download the dmg of the first Developer ID
+   release from the release page.
+2. On the Mac, quit Blackfish, drag the new app over the old one in Applications, open it, and
+   choose Always Allow once. Updates from there on need no prompt, because the partition is the
+   team id.
+3. On each Orca server that updates itself, set
+   `forkServerUpdateMacTeamId` in its Settings file first, then update it. A macOS
+   server's own installed app also needs the one manual dmg install of step 2 (its Squirrel
+   requirement is the same). Linux servers need nothing.
+4. A Mac dev lane host: put the identity in its login keychain, set `FORK_MAC_DEVID_IDENTITY` (and
+   the API key env, to notarize) for its timer; its installed dev app needs the same one manual
+   install.
+
+Replacing a certificate later changes the requirement again and needs the same one manual install.
 
 ### Signed merge commits
 

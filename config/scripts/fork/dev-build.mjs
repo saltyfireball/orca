@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { basename, dirname, join, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { nextForkVersion } from './fork-version.mjs'
+import { planDevMacSigning } from './mac-signing-mode.mjs'
 
 /** Same repo the app updates from (src/shared/fork/fork-release-repo.ts). */
 export const DEV_RELEASE_REPO = 'saltyfireball/orca'
@@ -193,12 +194,29 @@ function stampVersion(dir, version) {
   run('npm', ['pkg', 'set', `version=${version}`], { cwd: dir })
 }
 
+/** The signing env of the dev app: a Developer ID identity when FORK_MAC_DEVID_IDENTITY names one, else self-signed. */
+export function devMacSigningEnv(env, identitiesOutput) {
+  const plan = planDevMacSigning(env, identitiesOutput)
+  if (plan.mode === 'developer-id') {
+    return plan.buildEnv
+  }
+  // As the release job without secrets: no Apple identity, the fork's own self-signed certificate by name.
+  return { CSC_IDENTITY_AUTO_DISCOVERY: 'false', CSC_NAME: env.CSC_NAME ?? MAC_SIGNING_NAME }
+}
+
 function buildMac(dir, version) {
+  const identities = process.env.FORK_MAC_DEVID_IDENTITY
+    ? capture('security', ['find-identity', '-v', '-p', 'codesigning'])
+    : ''
+  const signingEnv = devMacSigningEnv(process.env, identities)
+  console.log(
+    signingEnv.ORCA_MAC_RELEASE
+      ? '[dev-build] signing with Developer ID'
+      : '[dev-build] signing self-signed'
+  )
   const env = {
     FORK_VERSION: version,
-    // As the release job: no Apple identity, the fork's own self-signed certificate by name.
-    CSC_IDENTITY_AUTO_DISCOVERY: 'false',
-    CSC_NAME: process.env.CSC_NAME ?? MAC_SIGNING_NAME,
+    ...signingEnv,
     NODE_OPTIONS: '--max-old-space-size=4096',
     ORCA_BACKGROUND_LAUNCH: '1',
     // Same default as a released build (BAD-896).

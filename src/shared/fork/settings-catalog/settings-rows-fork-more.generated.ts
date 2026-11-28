@@ -151,7 +151,7 @@ export const FORK_SETTINGS_ROWS_FORK_MORE = {
   forkServerUpdateMacCertSha1:
     '{"t":{"k":"string"},"d":"Server updates: SHA-1 of the certificate a macOS app must be signed with before it is installed; unset is the fork\'s. Set it in the Settings file.","o":true}',
   forkServerUpdateMacTeamId:
-    '{"t":{"k":"string"},"d":"Server updates: an Apple Team ID the macOS app must be signed by instead of the certificate pin; unset is none. Set it in the Settings file.","o":true}',
+    '{"t":{"k":"string"},"d":"Server updates: an Apple Team ID whose Developer ID signature a macOS app may also carry, beside the certificate pin; unset is none. Set it in the Settings file.","o":true}',
   forkServerUpdateReadySeconds:
     '{"t":{"k":"number"},"d":"Server updates: seconds a restarted server has to come up before the old version is put back; unset is 180.","o":true}',
   forkServerUpdateReleasesUrl:

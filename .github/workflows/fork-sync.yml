@@ -386,11 +386,9 @@ jobs:
       ORCA_BACKGROUND_LAUNCH: '1'
       # Mirrors release-mac-build.yml job env: Vite's web build passes Node's default old-space ceiling.
       NODE_OPTIONS: --max-old-space-size=4096
-      # No Apple identity: the fork signs with its own self-signed certificate (FORK.md, Signing),
-      # named explicitly, so a stable designated requirement lets Squirrel.Mac accept each update.
+      # The identity is named explicitly (FORK.md, Signing): the Developer ID one when its secrets
+      # exist, else the fork's self-signed certificate. Either keeps a stable designated requirement.
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      CSC_NAME: Orca Fork Code Signing
-      FORK_MAC_CERT_SHA1: c5e8485cb550edea627fda93ead7cf1975ed3710
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -426,12 +424,40 @@ jobs:
           FORK_VERSION: ${{ needs.sync.outputs.version }}
         run: npm pkg set "version=$FORK_VERSION"
 
+      # The Developer ID secrets, all or none (BAD-971): with FORK_MAC_DEVID_P12_B64 set the build
+      # signs with it, hardened and notarized; without it the self-signed path below runs as before.
+      - name: Choose the signing identity
+        id: signing
+        env:
+          FORK_MAC_DEVID_P12_B64: ${{ secrets.FORK_MAC_DEVID_P12_B64 }}
+          FORK_MAC_DEVID_P12_PASSWORD: ${{ secrets.FORK_MAC_DEVID_P12_PASSWORD }}
+          FORK_APPLE_API_KEY_P8_B64: ${{ secrets.FORK_APPLE_API_KEY_P8_B64 }}
+          FORK_APPLE_API_KEY_ID: ${{ secrets.FORK_APPLE_API_KEY_ID }}
+          FORK_APPLE_API_ISSUER: ${{ secrets.FORK_APPLE_API_ISSUER }}
+        run: node config/scripts/fork/mac-signing-mode.mjs mode
+
+      # A temporary keychain with the Developer ID identity; Apple's chain makes it valid, so there
+      # is no trust step. The identity is picked by its SHA-1 and the team id read from its certificate.
+      - name: Import the Developer ID identity
+        if: steps.signing.outputs.mode == 'developer-id'
+        env:
+          FORK_MAC_DEVID_P12_B64: ${{ secrets.FORK_MAC_DEVID_P12_B64 }}
+          FORK_MAC_DEVID_P12_PASSWORD: ${{ secrets.FORK_MAC_DEVID_P12_PASSWORD }}
+          FORK_APPLE_API_KEY_P8_B64: ${{ secrets.FORK_APPLE_API_KEY_P8_B64 }}
+          FORK_APPLE_API_KEY_ID: ${{ secrets.FORK_APPLE_API_KEY_ID }}
+          FORK_APPLE_API_ISSUER: ${{ secrets.FORK_APPLE_API_ISSUER }}
+        shell: bash
+        run: bash config/scripts/fork/import-mac-developer-id.sh
+
       # A temporary keychain on the search list, trusted for code signing on this runner only:
       # electron-builder only signs with an identity `security find-identity -v` calls valid.
       - name: Import the fork signing identity
+        if: steps.signing.outputs.mode == 'self-signed'
         env:
           CERT_P12_B64: ${{ secrets.FORK_MAC_CERT_P12_B64 }}
           CERT_PASSWORD: ${{ secrets.FORK_MAC_CERT_PASSWORD }}
+          CSC_NAME: Orca Fork Code Signing
+          FORK_MAC_CERT_SHA1: c5e8485cb550edea627fda93ead7cf1975ed3710
         shell: bash
         run: |
           set -euo pipefail
@@ -459,6 +485,10 @@ jobs:
             echo "::error::The fork signing identity $FORK_MAC_CERT_SHA1 is not a valid code-signing identity"
             exit 1
           fi
+          {
+            echo "CSC_NAME=$CSC_NAME"
+            echo "FORK_MAC_SIGNING_SHA1=$FORK_MAC_CERT_SHA1"
+          } >>"$GITHUB_ENV"
 
       # Typecheck, the desktop bundles and the native helpers: none of them reads the template.
       - name: Build the app's parts
@@ -506,6 +536,8 @@ jobs:
 
       # Squirrel.Mac installs an update only when it meets the running app's designated requirement.
       - name: Verify the signature
+        env:
+          SIGNING_MODE: ${{ steps.signing.outputs.mode }}
         shell: bash
         run: |
           set -euo pipefail
@@ -513,13 +545,33 @@ jobs:
           codesign --verify --deep --strict "$app"
           requirement="$(codesign -d -r- "$app" 2>&1 | sed -n 's/^designated => //p')"
           echo "designated => $requirement"
-          # A self-signed certificate is its own root, so codesign writes "root" where a CA chain says "leaf".
-          root="identifier \"com.saltyfireball.orca\" and certificate root = H\"$FORK_MAC_CERT_SHA1\""
-          leaf="identifier \"com.saltyfireball.orca\" and certificate leaf = H\"$FORK_MAC_CERT_SHA1\""
-          if [ "$requirement" != "$root" ] && [ "$requirement" != "$leaf" ]; then
-            echo "::error::Expected designated requirement: $root"
-            exit 1
+          if [ "$SIGNING_MODE" = "developer-id" ]; then
+            # A Developer ID requirement names Apple's anchor and the team, never a certificate hash.
+            case "$requirement" in
+              *'identifier "com.saltyfireball.orca"'*'anchor apple generic'*"certificate leaf[subject.OU] = \"$ORCA_MAC_TEAM_ID\""*) ;;
+              *)
+                echo "::error::Expected a Developer ID designated requirement for com.saltyfireball.orca and the signing team"
+                exit 1
+                ;;
+            esac
+            codesign -dvv "$app" 2>&1 | grep -E 'flags=.*runtime' >/dev/null || { echo "::error::The app is not signed with the hardened runtime"; exit 1; }
+            xcrun stapler validate "$app"
+            spctl --assess --type execute --verbose=2 "$app"
+          else
+            # A self-signed certificate is its own root, so codesign writes "root" where a CA chain says "leaf".
+            root="identifier \"com.saltyfireball.orca\" and certificate root = H\"$FORK_MAC_SIGNING_SHA1\""
+            leaf="identifier \"com.saltyfireball.orca\" and certificate leaf = H\"$FORK_MAC_SIGNING_SHA1\""
+            if [ "$requirement" != "$root" ] && [ "$requirement" != "$leaf" ]; then
+              echo "::error::Expected designated requirement: $root"
+              exit 1
+            fi
           fi
+
+      # The p8 is a notarization credential: it must not outlive the build on the runner.
+      - name: Remove the notarization key
+        if: always() && steps.signing.outputs.mode == 'developer-id'
+        shell: bash
+        run: rm -f "$RUNNER_TEMP"/fork-signing/AuthKey_*.p8
 
       - name: Verify the built version
         env:

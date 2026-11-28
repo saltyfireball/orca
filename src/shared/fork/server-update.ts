@@ -21,7 +21,7 @@ export type ForkServerUpdateSettings = {
   forkServerUpdateReleasesUrl?: string
   /** Fork server updates: SHA-1 of the certificate a macOS app must be signed with before it is installed; unset is the fork's. Set it in the Settings file. */
   forkServerUpdateMacCertSha1?: string
-  /** Fork server updates: an Apple Team ID the macOS app must be signed by instead of the certificate pin; unset is none. Set it in the Settings file. */
+  /** Fork server updates: an Apple Team ID whose Developer ID signature a macOS app may also carry, beside the certificate pin; unset is none. Set it in the Settings file. */
   forkServerUpdateMacTeamId?: string
   /** Fork server updates: minutes a server waits for its running turns to finish before it gives up; unset is 30. */
   forkServerUpdateTurnWaitMinutes?: number
@@ -70,25 +70,37 @@ export function normalizeForkReleasesUrl(raw: unknown): string | null {
   return url.toString().replace(/\/+$/, '')
 }
 
-/** The codesign requirement a downloaded app must meet: a Team ID when set, else the certificate pin. */
+/** Apple's marker OIDs: the Developer ID certificate authority and a Developer ID Application leaf. */
+const DEVELOPER_ID_CA_OID = '1.2.840.113635.100.6.2.6'
+const DEVELOPER_ID_APPLICATION_OID = '1.2.840.113635.100.6.1.13'
+
+/**
+ * The codesign requirement a downloaded app must meet: the certificate pin, and once a Team ID is
+ * set also a Developer ID signature of that team. Both stay accepted so a server that moved to the
+ * Developer ID releases can still roll back to, and be updated from, a self-signed build (BAD-971).
+ */
 export function forkMacCodeRequirement(
   settings: Pick<
     ForkServerUpdateSettings,
     'forkServerUpdateMacCertSha1' | 'forkServerUpdateMacTeamId'
   >
 ): string | null {
-  const team = settings.forkServerUpdateMacTeamId?.trim()
-  if (team) {
-    return /^[A-Z0-9]{10}$/.test(team)
-      ? `identifier "${FORK_SERVER_UPDATE_MAC_BUNDLE_ID}" and anchor apple generic and certificate leaf[subject.OU] = "${team}"`
-      : null
-  }
   const cert = (
     settings.forkServerUpdateMacCertSha1?.trim() || FORK_SERVER_UPDATE_DEFAULT_MAC_CERT_SHA1
   ).toLowerCase()
-  return /^[0-9a-f]{40}$/.test(cert)
-    ? `identifier "${FORK_SERVER_UPDATE_MAC_BUNDLE_ID}" and certificate leaf = H"${cert}"`
-    : null
+  if (!/^[0-9a-f]{40}$/.test(cert)) {
+    return null
+  }
+  const pinned = `certificate leaf = H"${cert}"`
+  const team = settings.forkServerUpdateMacTeamId?.trim()
+  if (!team) {
+    return `identifier "${FORK_SERVER_UPDATE_MAC_BUNDLE_ID}" and ${pinned}`
+  }
+  if (!/^[A-Z0-9]{10}$/.test(team)) {
+    return null
+  }
+  const developerId = `anchor apple generic and certificate 1[field.${DEVELOPER_ID_CA_OID}] exists and certificate leaf[field.${DEVELOPER_ID_APPLICATION_OID}] exists and certificate leaf[subject.OU] = "${team}"`
+  return `identifier "${FORK_SERVER_UPDATE_MAC_BUNDLE_ID}" and ((${developerId}) or ${pinned})`
 }
 
 /** Settings as the update code uses them. A bad URL or pin is an error, never a fallback. */

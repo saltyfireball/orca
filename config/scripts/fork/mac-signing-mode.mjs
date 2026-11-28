@@ -1,0 +1,127 @@
+#!/usr/bin/env node
+// Which identity signs a fork Mac build (BAD-971, FORK.md "Signing"): an Apple Developer ID
+// Application identity with hardened runtime and notarization when its secrets exist, else the
+// fork's self-signed certificate. Nothing about the identity is written here: the workflow reads the
+// identity's SHA-1 and team id from the imported certificate.
+//
+//   node config/scripts/fork/mac-signing-mode.mjs mode       prints mode=developer-id|self-signed
+//                                                            (to $GITHUB_OUTPUT when set), reads the env
+//   node config/scripts/fork/mac-signing-mode.mjs team-id    reads `openssl x509 -subject` text on stdin
+import { appendFileSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+export const DEVID_IDENTITY_ENV = ['FORK_MAC_DEVID_P12_B64', 'FORK_MAC_DEVID_P12_PASSWORD']
+export const DEVID_NOTARY_ENV = [
+  'FORK_APPLE_API_KEY_P8_B64',
+  'FORK_APPLE_API_KEY_ID',
+  'FORK_APPLE_API_ISSUER'
+]
+
+const isSet = (env, key) => typeof env[key] === 'string' && env[key].trim().length > 0
+
+/**
+ * The Developer ID path is chosen by its p12 alone. Once chosen, every other secret must be there:
+ * a half-set path fails the build instead of shipping a release whose keychain partition changes.
+ */
+export function planForkMacSigning(env) {
+  if (!isSet(env, DEVID_IDENTITY_ENV[0])) {
+    return { mode: 'self-signed', missing: [] }
+  }
+  const missing = [...DEVID_IDENTITY_ENV.slice(1), ...DEVID_NOTARY_ENV].filter(
+    (key) => !isSet(env, key)
+  )
+  return { mode: 'developer-id', missing }
+}
+
+/** The ten-character Apple team id in an `openssl x509 -noout -subject` line (OU of a Developer ID). */
+export function teamIdFromCertSubject(subject) {
+  const match = /(?:^|[,/\s])OU\s*=\s*([A-Z0-9]{10})(?=$|[,/\s])/m.exec(subject)
+  return match ? match[1] : null
+}
+
+/** The identity line of `security find-identity -v -p codesigning` that a name or SHA-1 qualifier picks. */
+export function findIdentityLine(identitiesOutput, qualifier) {
+  const wanted = qualifier.trim().toLowerCase()
+  const lines = identitiesOutput
+    .split('\n')
+    .filter((line) => /^\s*\d+\)\s+[0-9A-Fa-f]{40}\s+"/.test(line))
+    .filter((line) => line.toLowerCase().includes(wanted))
+  return lines.length === 1 ? lines[0] : null
+}
+
+/**
+ * The Mac dev lane (dev-build.mjs): a Developer ID identity from the login keychain named by
+ * FORK_MAC_DEVID_IDENTITY (its name or SHA-1) when it is set; else the self-signed one. Notarizes
+ * when the same App Store Connect key env the release uses is present (APPLE_API_KEY, APPLE_API_KEY_ID,
+ * APPLE_API_ISSUER), which keeps the app's TCC identity across dev builds.
+ */
+export function planDevMacSigning(env, identitiesOutput) {
+  const named = env.FORK_MAC_DEVID_IDENTITY?.trim()
+  if (!named) {
+    return { mode: 'self-signed', buildEnv: {}, notarized: false }
+  }
+  const line = findIdentityLine(identitiesOutput, named)
+  if (!line) {
+    throw new Error(
+      `FORK_MAC_DEVID_IDENTITY "${named}" matches no single valid code-signing identity in the keychain`
+    )
+  }
+  if (!line.includes('Developer ID Application')) {
+    throw new Error(`FORK_MAC_DEVID_IDENTITY "${named}" is not a Developer ID Application identity`)
+  }
+  const sha1 = /[0-9A-Fa-f]{40}/.exec(line)[0].toLowerCase()
+  const team = /\(([A-Z0-9]{10})\)"\s*$/.exec(line)?.[1]
+  if (!team) {
+    throw new Error(`Cannot read the team id from the identity "${named}"`)
+  }
+  const apiKeys = ['APPLE_API_KEY', 'APPLE_API_KEY_ID', 'APPLE_API_ISSUER']
+  const present = apiKeys.filter((key) => env[key]?.trim())
+  if (present.length !== 0 && present.length !== apiKeys.length) {
+    throw new Error(`Set all of ${apiKeys.join(', ')} to notarize, or none`)
+  }
+  return {
+    mode: 'developer-id',
+    notarized: present.length === apiKeys.length,
+    buildEnv: {
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false',
+      CSC_NAME: sha1,
+      ORCA_MAC_RELEASE: '1',
+      ORCA_MAC_TEAM_ID: team
+    }
+  }
+}
+
+function main(argv) {
+  const [command] = argv
+  if (command === 'mode') {
+    const plan = planForkMacSigning(process.env)
+    if (plan.missing.length > 0) {
+      console.error(
+        `::error::FORK_MAC_DEVID_P12_B64 is set, so these secrets must be set too: ${plan.missing.join(', ')}`
+      )
+      process.exitCode = 1
+      return
+    }
+    console.log(`mode=${plan.mode}`)
+    if (process.env.GITHUB_OUTPUT) {
+      appendFileSync(process.env.GITHUB_OUTPUT, `mode=${plan.mode}\n`)
+    }
+    return
+  }
+  if (command === 'team-id') {
+    const team = teamIdFromCertSubject(readFileSync(0, 'utf8'))
+    if (!team) {
+      console.error('The certificate subject has no 10-character OU (Apple team id)')
+      process.exitCode = 1
+      return
+    }
+    console.log(team)
+    return
+  }
+  console.error('Usage: mac-signing-mode.mjs mode|team-id')
+  process.exitCode = 1
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {
+  main(process.argv.slice(2))
+}
