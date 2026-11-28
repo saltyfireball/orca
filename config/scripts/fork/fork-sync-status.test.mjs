@@ -55,6 +55,22 @@ describe('composeStatus', () => {
     })
   })
 
+  it('says merged, not released, after a merge-only run, and stays in sync', () => {
+    const run = input({
+      SYNC_RESULT: 'success',
+      CHANGED: 'true',
+      RELEASE: 'false',
+      BUILD_RESULTS: 'skipped skipped skipped'
+    })
+    expect(composeStatus(run, null, NOW)).toMatchObject({
+      state: 'in-sync',
+      reason: 'Merged v1.4.260 into main, not released.',
+      forkBaseVersion: '1.4.260'
+    })
+    const quiet = input({ SYNC_RESULT: 'success', RELEASE: 'false', DETECT_STATE: 'in-sync' })
+    expect(composeStatus(quiet, null, NOW).reason).toBeNull()
+  })
+
   it('reports a conflict with its files, keeps the base', () => {
     const run = input({
       SYNC_RESULT: 'failure',

@@ -33,3 +33,24 @@ describe('fork release build cloud default', () => {
     expect(config).toContain(`process.env.${NAME} === 'on'`)
   })
 })
+
+// BAD-1003: a GitHub release is built only on request, after a dev build was confirmed to work.
+describe('fork-sync release gate', () => {
+  const workflow = read('.github/workflows/fork-sync.yml')
+  const jobs = workflow.slice(workflow.indexOf('\njobs:\n'))
+
+  it('takes a release input that defaults to off', () => {
+    expect(workflow).toMatch(/inputs:\n {6}release:\n(?: {8}.*\n)*? {8}default: false\n/)
+  })
+
+  it('builds the template, the app and the checks of a release only when asked', () => {
+    for (const job of ['orcad-template', 'orcad-template-fork', 'build-mac']) {
+      const start = jobs.indexOf(`\n  ${job}:\n`)
+      const block = jobs.slice(start, jobs.indexOf('runs-on', start) + 1)
+      expect(block, job).toMatch(/inputs\.release &&/)
+    }
+    const release = (workflow.match(/inputs\.release && steps\.plan/g) ?? []).length
+    expect(release).toBeGreaterThanOrEqual(6)
+    expect(workflow).not.toMatch(/\|\| steps\.plan\.outputs\.released == 'false'/)
+  })
+})

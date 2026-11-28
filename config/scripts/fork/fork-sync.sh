@@ -300,7 +300,9 @@ cmd_release_line() {
   local why="${WHY:?}" prefix='Release of main'
   [ "$why" = 'conflict' ] && prefix='Release of main despite the upstream conflict'
   [ "$why" = 'skipped' ] && prefix='Release of main with the upstream merge skipped'
-  if [ "${RELEASED:-}" = 'true' ]; then
+  if [ "${RELEASE_REQUESTED:-true}" = 'false' ]; then
+    echo "$prefix: none, no release was requested (dispatch with release=true to build one)."
+  elif [ "${RELEASED:-}" = 'true' ]; then
     echo "$prefix: none built, main already has a fork release."
   elif [ "${RELEASED:-}" = 'false' ] && [ "${BUILD_RESULT:-}" = 'success' ]; then
     echo "$prefix: yes, v${VERSION:-?} (${SHA:-?}) went out."

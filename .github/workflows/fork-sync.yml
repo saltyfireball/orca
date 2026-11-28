@@ -1,23 +1,29 @@
 name: Fork sync
 
 # Merges the newest stable upstream tag into main (one merge commit, never a rebase), checks it, pushes main,
-# without force, keeps upstream workflows disabled, then builds and releases a self-signed macOS app. Every run,
-# success or failure, ends by publishing its sync status for the app and the run summary. When the merge
-# conflicts it is aborted, main is released as it is when it has no release yet, and the run still ends red.
-# See FORK.md.
+# without force, and keeps upstream workflows disabled. The scheduled run stops there: the dev lane builds main
+# for the owner's machine, and a release is built and published only by a dispatch with release=true (a
+# self-signed or Developer ID macOS app). Every run, success or failure, ends by publishing its sync status for
+# the app and the run summary. When the merge conflicts it is aborted, and with release=true main is released as
+# it is when it has no release yet; the run still ends red. See FORK.md.
 
 on:
   schedule:
     - cron: '17 9 * * *'
   workflow_dispatch:
     inputs:
+      release:
+        description: Build and publish a GitHub release (only after a dev build was confirmed to work). Without it the run only merges upstream
+        required: false
+        default: false
+        type: boolean
       force_build:
-        description: Build and release even when main already has a fork release
+        description: With release, build and release even when main already has a fork release
         required: false
         default: false
         type: boolean
       skip_upstream:
-        description: Skip the upstream merge for this run and release main as it is (to ship a fix on purpose)
+        description: Skip the upstream merge for this run (with release, release main as it is, to ship a fix on purpose)
         required: false
         default: false
         type: boolean
@@ -161,20 +167,20 @@ jobs:
       # yet, after the same checks as a merged one. Nothing is pushed: main is as it was.
       - name: Check whether main needs a release on its own
         id: plan
-        if: steps.merge.outputs.conflict == 'true' || inputs.skip_upstream
+        if: inputs.release && (steps.merge.outputs.conflict == 'true' || inputs.skip_upstream)
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash config/scripts/fork/fork-sync.sh released
 
       # Mirrors release-mac-build.yml: "Setup pnpm" and "Setup Node.js".
       - name: Setup pnpm
-        if: steps.merge.outputs.changed == 'true' || steps.plan.outputs.released == 'false'
+        if: steps.merge.outputs.changed == 'true' || (inputs.release && steps.plan.outputs.released == 'false')
         uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2
         with:
           install: false
 
       - name: Setup Node.js
-        if: steps.merge.outputs.changed == 'true' || steps.plan.outputs.released == 'false'
+        if: steps.merge.outputs.changed == 'true' || (inputs.release && steps.plan.outputs.released == 'false')
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: package.json
@@ -185,24 +191,24 @@ jobs:
             mobile/pnpm-lock.yaml
 
       - name: Install dependencies
-        if: steps.merge.outputs.changed == 'true' || steps.plan.outputs.released == 'false'
+        if: steps.merge.outputs.changed == 'true' || (inputs.release && steps.plan.outputs.released == 'false')
         run: pnpm install --frozen-lockfile
 
       - name: Typecheck
-        if: steps.merge.outputs.changed == 'true' || steps.plan.outputs.released == 'false'
+        if: steps.merge.outputs.changed == 'true' || (inputs.release && steps.plan.outputs.released == 'false')
         run: pnpm typecheck
 
       - name: Fork tests
-        if: steps.merge.outputs.changed == 'true' || steps.plan.outputs.released == 'false'
+        if: steps.merge.outputs.changed == 'true' || (inputs.release && steps.plan.outputs.released == 'false')
         run: pnpm test src/shared/fork src/main/fork src/main/updater src/renderer/src/components/native-chat/fork config/scripts/fork --maxWorkers=2
 
       # Mirrors release-mac-build.yml: the install-mobile-dependencies action.
       - name: Install mobile dependencies
-        if: steps.merge.outputs.changed == 'true' || steps.plan.outputs.released == 'false'
+        if: steps.merge.outputs.changed == 'true' || (inputs.release && steps.plan.outputs.released == 'false')
         uses: ./.github/actions/install-mobile-dependencies
 
       - name: Mobile typecheck
-        if: steps.merge.outputs.changed == 'true' || steps.plan.outputs.released == 'false'
+        if: steps.merge.outputs.changed == 'true' || (inputs.release && steps.plan.outputs.released == 'false')
         working-directory: mobile
         run: pnpm typecheck
 
@@ -265,6 +271,7 @@ jobs:
     needs: sync
     if: >-
       github.repository != 'stablyai/orca' &&
+      inputs.release &&
       (needs.sync.outputs.changed == 'true' || needs.sync.outputs.released != 'true' ||
       (inputs.force_build && needs.sync.outputs.conflict != 'true'))
     permissions:
@@ -285,6 +292,7 @@ jobs:
     needs: sync
     if: >-
       github.repository != 'stablyai/orca' &&
+      inputs.release &&
       (needs.sync.outputs.changed == 'true' || needs.sync.outputs.released != 'true' ||
       (inputs.force_build && needs.sync.outputs.conflict != 'true'))
     runs-on: ubuntu-latest
@@ -375,6 +383,7 @@ jobs:
     needs: sync
     if: >-
       github.repository != 'stablyai/orca' &&
+      inputs.release &&
       (needs.sync.outputs.changed == 'true' || needs.sync.outputs.released != 'true' ||
       (inputs.force_build && needs.sync.outputs.conflict != 'true'))
     runs-on: macos-15
@@ -709,6 +718,7 @@ jobs:
         env:
           # A conflict ends the sync job green so main can be released, but it is a failed sync.
           SYNC_RESULT: ${{ needs.sync.outputs.conflict == 'true' && 'failure' || needs.sync.result }}
+          RELEASE: ${{ inputs.release && 'true' || 'false' }}
           BUILD_RESULTS: ${{ needs.orcad-template.result }} ${{ needs.orcad-template-fork.result }} ${{ needs.build-mac.result }}
           LATEST: ${{ needs.sync.outputs.upstream_tag }}
           LATEST_SHA: ${{ needs.sync.outputs.latest_sha }}
@@ -738,6 +748,7 @@ jobs:
         shell: bash
         env:
           WHY: ${{ needs.sync.outputs.conflict == 'true' && 'conflict' || 'skipped' }}
+          RELEASE_REQUESTED: ${{ inputs.release && 'true' || 'false' }}
           RELEASED: ${{ needs.sync.outputs.released }}
           BUILD_RESULT: ${{ needs.build-mac.result }}
           VERSION: ${{ needs.sync.outputs.version }}

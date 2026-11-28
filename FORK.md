@@ -27,8 +27,8 @@ ones `SLRM-123 `).
 - **A conflicted merge.** The workflow aborts the merge, pushes nothing, and prints
   `FORK-SYNC-CONFLICT <tag>` as the first line of the merge step and of the run summary,
   which lists the conflicting files. When `main` has no fork release yet, the run releases
-  `main` as it is first (see How sync works), so landed fork work never waits for the merge;
-  the run still ends red. To resolve it by hand:
+  `main` as it is first when the run was asked to release (see How sync works), so landed fork
+  work never waits for the merge; the run still ends red. To resolve it by hand:
   1. `git fetch origin` and fetch the tag from upstream.
   2. `git switch -c fork-sync-<tag> origin/main`, then `git merge <tag>`.
   3. Resolve each file: keep upstream's change plus the fork's intent (fork-only files keep
@@ -36,7 +36,8 @@ ones `SLRM-123 `).
   4. Run the checks the sync job runs (`pnpm typecheck`, the fork tests, mobile typecheck).
      Fix a failing fork test in its own commit on the same branch.
   5. Fast-forward `main` to the branch: `git push origin fork-sync-<tag>:refs/heads/main`. No
-     force push. The next sync run builds and releases it.
+     force push. The dev lane builds it for the owner's Mac; a release is a dispatch with
+     `release=true` once that dev build is confirmed.
 
 ## What the fork changes
 
@@ -105,6 +106,14 @@ ones `SLRM-123 `).
 - **Dev build lane (BAD-905).** A live check does not wait for a GitHub release: each landing on
   `main` can be built by the machines that will run it and published as a dev build. A release stays
   the Fork sync workflow's job, started by hand when a batch is checked, and is a tag on `main`.
+  - **Release only on request (BAD-1003).** The scheduled Fork sync run (09:17 UTC) only merges the
+    newest upstream tag into `main`, checks it and pushes `main`; it builds and publishes nothing.
+    The dev lane then builds that `main` for the owner's Mac. A GitHub release happens only after the
+    owner confirms a dev build works, by a dispatch with `release=true`:
+    `gh workflow run fork-sync.yml -R saltyfireball/orca -f release=true`. A dispatch without
+    `release=true` is the same as the scheduled run (a merge-only sync on demand). `force_build` and
+    `skip_upstream` only change a release run. Its sync status says `Merged <tag> into main, not
+    released.` (state `in-sync`, so the app shows nothing new).
   - **Script.** `config/scripts/fork/dev-build.mjs mac|server|version [--sha SHA] [--publish]`, run
     from a checkout of the fork. It builds the commit the way the workflow does in one persistent
     detached worktree per target beside the checkout (`.dev-build/mac`, `.dev-build/server-<arch>`;
@@ -4849,6 +4858,7 @@ Apply these in this order. Each one is a single commit.
 261. `BAD-975 An adopted chat-survive provider counts as a kept writer at open and attach: its running tool calls and turn stay running across a quit or update and their results land, instead of showing failed; an adoption that fails settles the kept open as a gone run`
 262. `BAD-992 Fast Mac dev lane: dev-build.mjs keeps one persistent build worktree per target and skips pnpm install when the lockfiles, package files and patches are unchanged, builds the Mac zip with no dmg, checks the Developer ID requirement before publishing; dev-lane.mjs lets go of the pass lock before installing so a long install never delays the next build, can follow the remote's main (--follow-minutes), and every log line and phase is timestamped with its length`
 263. `BAD-996 A worker a quit or update cut is continued by the next start also when its surviving provider was refused at adoption: the launch continuation retries the refused automatic continuations once, after the stopping provider has ended, so no cut turn leaves a worker idle`
+264. `BAD-1003 Fork sync releases only on request: the daily run merges the newest upstream tag, checks it, pushes main and publishes the sync status but builds nothing (the dev lane builds main for the owner's Mac); a release is a workflow_dispatch with release=true, and a merge-only run's status says "Merged <tag> into main, not released"`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -6714,11 +6724,16 @@ files, where electron-builder's default makes one call per file.
 
 ## How sync works
 
-`.github/workflows/fork-sync.yml` runs every day at 09:17 UTC. You can also run it by hand
-(Actions, Fork sync, Run workflow). Set `force_build` to rebuild and release anyway, and
-`skip_upstream` (default false) to skip the upstream merge for one run and release `main` as
-it is, to ship a fix on purpose; such a run ends green and publishes no sync status, since it
-never looked at upstream. It only
+`.github/workflows/fork-sync.yml` runs every day at 09:17 UTC and only syncs: it merges the
+newest upstream tag, checks it and pushes `main`, then publishes the sync status. It builds and
+releases nothing (BAD-1003): the dev lane builds that `main` for the owner's Mac, and a release
+follows only when the owner has confirmed a dev build works. You can also run it by hand
+(Actions, Fork sync, Run workflow). `release` (default false) is the only way to build and
+publish a release: without it a manual run is a merge-only sync like the scheduled one. With
+`release` set, `force_build` rebuilds and releases anyway, and `skip_upstream` (default false)
+skips the upstream merge for one run and releases `main` as it is, to ship a fix on purpose; a
+skip_upstream run ends green and publishes no sync status, since it never looked at upstream.
+Release command: `gh workflow run fork-sync.yml -R saltyfireball/orca -f release=true`. It only
 runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-party action is pinned to a full commit SHA.
 
 1. **sync** (ubuntu-latest):
@@ -6734,7 +6749,8 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
      pushed. The step prints `FORK-SYNC-CONFLICT <tag>` as its first line, and the status job
      puts the same marker on the first line of the run summary, followed by the conflicting
      files and the commands to merge by hand (see Sync status and Merge model). The step
-     itself succeeds, so `main` can still be released:
+     itself succeeds, so `main` can still be released (when `release` is set; without it the
+     run builds nothing and its summary says no release was requested):
      - If a published fork release already has a tag on `main`'s commit, nothing is built, as
        before.
      - Otherwise `main` is checked (typecheck, fork tests, mobile typecheck) and built as it
@@ -6746,7 +6762,7 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
        and which.
    - With `skip_upstream` the signing and merge steps are skipped and `main` takes the same path
      as after a conflict: checked and built when it has no release yet, nothing when it has
-     (unless `force_build`). The run ends green, and its summary ends with the same kind of line.
+     (unless `force_build`), when `release` is set. The run ends green, and its summary ends with the same kind of line.
    - **If the merge succeeds**, it installs and checks the result:
      - root typecheck
      - the fork and updater tests
@@ -6758,7 +6774,7 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
      run of the pushed commit (see below).
    - It checks whether a published fork release already has a tag on the `main` commit.
    - It works out the fork version once (see Versions), for both the app and its orcad template.
-2. **orcad-template** runs in the same three cases as build-mac (below). It calls upstream's
+2. **orcad-template** runs in the same cases as build-mac (below), all of them only with `release`. It calls upstream's
    `node-server-tests.yml` at the commit sync recorded, with `build_template: true` and
    `fast_runners: false`, as upstream's daily build does: it builds and tests orcad on every
    platform lane (hosted Linux, macOS, Windows, glibc 2.28 and 2.17, musl) and keeps each
@@ -6784,8 +6800,8 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
      Upstream's own lane-wait step in `node-server-tests.yml` runs with github-script
      `retries: 6` (see Upstream hook, below). The fork's `release create` and `release upload`
      calls, and the workflow guard's calls, are not retried.
-4. **build-mac** (macos-15) runs in three cases: `main` changed, `main` has no fork release
-   yet, or `force_build` is set. The second case retries a failed build without waiting for a
+4. **build-mac** (macos-15) runs only when `release` is set, and then in three cases: `main`
+   changed, `main` has no fork release yet, or `force_build` is set. The second case retries a failed build without waiting for a
    new upstream tag. It starts beside the template jobs, since nothing before packaging reads
    the template, and waits for them in steps (`config/scripts/fork/fork-run-gate.mjs`, which
    polls this run's jobs and fails as soon as one it waits for fails).
@@ -6845,6 +6861,8 @@ release exists, so the status job publishes each run's outcome where anyone can 
   not-in-sync streak), `runUrl`, `checkedAt`.
 - `error` covers a run that could not read upstream, a main with no upstream tag merged, a failed
   sync job that did not reach the merge, and a failed release build after a good sync.
+- A run without `release` that merged a tag stays `in-sync` with the reason `Merged <tag> into
+  main, not released.` (BAD-1003); the app shows nothing for `in-sync`.
 - The run summary says the same in plain words. A conflict starts with the marker line
   `FORK-SYNC-CONFLICT <tag>` (once, on the first line). For `behind` and `conflict` it gives the
   commands to merge by hand: a branch from `origin/main`, `git merge <tag>`, and a plain push of

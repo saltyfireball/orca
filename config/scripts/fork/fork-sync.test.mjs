@@ -461,6 +461,9 @@ describe('fork-sync.sh', () => {
           BUILD_RESULT: 'success'
         })
       ).toMatch(/^Release of main with the upstream merge skipped: yes/)
+      expect(line({ ...base, RELEASE_REQUESTED: 'false', RELEASED: 'false' })).toMatch(
+        /none, no release was requested \(dispatch with release=true/
+      )
     })
   })
 

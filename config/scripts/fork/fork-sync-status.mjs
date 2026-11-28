@@ -29,6 +29,7 @@ export function inputFromEnv(env) {
   const server = env.GITHUB_SERVER_URL ?? 'https://github.com'
   return {
     syncResult: env.SYNC_RESULT ?? '',
+    release: env.RELEASE !== 'false',
     buildResults: list(env.BUILD_RESULTS?.replace(/[ ,]+/g, '\n')),
     latest: env.LATEST ?? '',
     latestSha: env.LATEST_SHA ?? '',
@@ -66,6 +67,10 @@ function stateAndReason(input) {
   if (input.syncResult === 'success') {
     if (input.buildResults.some((result) => FAILED.has(result))) {
       return ['error', `main is on ${input.latest}, but the release build failed.`]
+    }
+    // A run without a release stops after the merge: the dev lane builds main, a release is asked for.
+    if (!input.release && input.changed) {
+      return ['in-sync', `Merged ${input.latest} into main, not released.`]
     }
     return ['in-sync', null]
   }
