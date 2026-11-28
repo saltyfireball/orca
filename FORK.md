@@ -145,6 +145,16 @@ ones `SLRM-123 `).
   - **Not covered.** A plain terminal where the user types `claude` follows the account's folder but
     gets no value (only launches Orca makes do); a terminal whose inherited env already holds another
     auth variable keeps it. Accounts in WSL.
+  - **On a paired server (BAD-939).** `--environment <server>` (or `--pairing-code`) now retargets the
+    token account forms to that server: `account add` with `--token-kind`/`--token-command` (the label
+    is checked against the server's accounts and the command runs on the server), `account list` (no
+    `--agent`, or `--agent claude`) and `account select` / `account rm` with `--agent claude`. Every
+    other account form still acts on this machine and refuses the flag. `ignoresRemoteSelection` takes
+    the flags for this (`src/cli/fork/server-account-routing.ts`). The add with `--select` used to
+    hang: `addTokenAccount` runs in the Claude account service's mutation queue and its select queued
+    again behind itself, so the add never ended and every later add or remove (the `account rm` that
+    timed out) stood behind it. It now selects inside the queue (`service.ts`, `tokenAccountDeps`).
+    A host running an older build keeps the stuck queue until that Orca restarts.
   - **Tests.** `claude-token-launch.test.ts` runs the real router and `prepareClaudeLaunchAccount` with a
     stub command: one variable set and the rest dropped for each kind, a failing and an empty command
     (message names the account and exit code, never the value, never in the console), a pinned chat, an
@@ -155,7 +165,8 @@ ones `SLRM-123 `).
     `applyClaudeEnvPatch`), `claude-profile-router.ts` (`coveredBySystemDefault`, `prepareLaunch`,
     `preparation`, `runTokenCommand`, `tokenEnvPatch`), `claude-account-selection.ts` (`summarize`, `select`),
     `claude-account-usage-preparation.ts`, ``service.ts`
-    (`addTokenAccount`, `checkTokenAccounts`), `managed-account-types.ts`, the pinned launch and pane pin
+    (`addTokenAccount`, `checkTokenAccounts`, `tokenAccountDeps`), `remote-selection-scope.ts`
+    (`ignoresRemoteSelection`takes the flags) and`src/cli/index.ts`(passes them),`managed-account-types.ts`, the pinned launch and pane pin
     files of SLRM-1503, `fork-rpc-methods.ts`, `src/cli/specs/account.ts`, `account.ts`and`account-list-format.ts`, `accounts-pane-types.ts` (one action name), and the Claude row and section of Settings > Accounts. The RPC params
     catalog is regenerated.
 
@@ -4583,6 +4594,7 @@ Apply these in this order. Each one is a single commit.
 242. `BAD-905 Dev build trigger: config/scripts/fork/dev-lane.mjs is one pass for a build host's timer: fetch fork main, build and publish the commit as a dev release (gate-queued), install it on the host and on other servers with orca-server install --update-app --no-pair pointed at the dev release`
 243. `BAD-906 Claude accounts that sign in from a token or key: orca account add --token-kind oauth-token|api-key --token-command <command> saves an account whose CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY is read from that command at every launch (only the command is saved, never the value), on the Mac and on servers, for chats, terminals, bots, workers and automations; the account list and Settings show its kind and whether its command answered, and a failing command stops the launch with a plain message that never shows the value`
 244. `BAD-925 Owner steps: a Run button beside Open in terminal types the step's command and presses Enter in a terminal on its computer, then shows still running, exit 0, exit N or ran from the shell's end-of-command mark (no output copied; text steps get none; a double click runs once); a startup command is no longer typed twice when the shell echoes while the paste is still going`
+245. `BAD-939 Token accounts on paired servers: orca account add (token forms), list, and select / rm with --agent claude act on the server --environment or --pairing-code names, the token command runs there, and adding with --select no longer deadlocks the account service's queue (the add never ended and every later add or remove hung behind it)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

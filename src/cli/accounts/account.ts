@@ -59,6 +59,7 @@ import {
   checkClaudeTokenAccountsFromCli,
   isClaudeTokenAccountAdd
 } from '../fork/claude-token-account-handlers'
+import { accountFormActsOnServer } from '../fork/server-account-routing'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 
 type AccountsListSnapshot = {
@@ -228,6 +229,10 @@ async function addCodexAccount({ client, cwd, json }: HandlerContext): Promise<v
 }
 
 function rejectAccountRemoteSelectionFlags(ctx: HandlerContext, command: string): void {
+  // BAD-939: a form that acts on the named server (FORK.md) is not refused.
+  if (accountFormActsOnServer(command.split(' ')[2], ctx.flags)) {
+    return
+  }
   rejectRemoteSelectionFlags(
     ctx.flags,
     `\`${command}\`. Run it on the host whose accounts you want to manage.`
