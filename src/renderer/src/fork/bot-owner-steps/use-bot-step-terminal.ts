@@ -2,7 +2,7 @@
 // or a paired or SSH host Orca knows by name) in a workspace there, with the command typed in and NOT
 // run: the owner presses Enter. A step naming no computer opens in the bot's own workspace. Run (BAD-925)
 // opens the same terminal and presses Enter too.
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { buildSidebarHostOptions } from '@/components/sidebar/worktree-list/controls/sidebar-host-options'
@@ -10,11 +10,16 @@ import { translateHostDisplayLabel } from '@/runtime/hosts/display/execution-hos
 import { getPaletteWorktreeExecutionHostId } from '@/lib/workspace/search/palette-repo-resolution'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { activateAndRevealWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { runQuickCommandInNewTab } from '@/lib/terminal/quick-commands/run-quick-command-in-new-tab'
 import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { Bot } from '../../../../shared/bot-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import {
   botItemStepTyping,
   matchBotItemStepHost
@@ -72,7 +77,26 @@ export function useBotStepTerminal(bot: Bot): (step: BotItemStep) => BotStepTerm
       runtimeStatusByEnvironmentId
     ]
   )
-  const thisComputer = settings?.machineName?.trim() ?? ''
+  // BAD-944: the Machine name setting is empty unless the owner typed one, so a step naming this Mac by its
+  // own name ("studio") matched nothing and both buttons stayed off. Ask the local runtime what it is called.
+  const [runtimeName, setRuntimeName] = useState('')
+  useEffect(() => {
+    let live = true
+    callRuntimeRpc<RuntimeStatus>({ kind: 'local' }, 'status.get', undefined, { timeoutMs: 5_000 })
+      .then((status) => {
+        if (live && typeof status?.machineName === 'string') {
+          setRuntimeName(status.machineName.trim())
+        }
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [])
+  const thisComputer = useMemo(
+    () => [settings?.machineName?.trim() ?? '', runtimeName].filter(Boolean),
+    [settings?.machineName, runtimeName]
+  )
   const botWorkspace = bot.folderWorkspaceId ? folderWorkspaceKey(bot.folderWorkspaceId) : null
 
   /** A workspace on `hostId`, or the bot's own when no host is named. */
@@ -81,10 +105,23 @@ export function useBotStepTerminal(bot: Bot): (step: BotItemStep) => BotStepTerm
       if (hostId === null) {
         return botWorkspace ? { worktreeId: botWorkspace } : null
       }
+      // BAD-944: a local worktree has no host id at all, so it is local when it names none. This computer's
+      // steps run in the bot's own workspace (it lives here), else in any local worktree.
+      if (hostId === LOCAL_EXECUTION_HOST_ID && botWorkspace) {
+        return { worktreeId: botWorkspace }
+      }
       const found = Object.values(worktreesByRepo)
         .flat()
-        .find((worktree) => getPaletteWorktreeExecutionHostId(worktree) === hostId)
-      return found ? { worktreeId: found.id, hostId } : null
+        .find(
+          (worktree) =>
+            (getPaletteWorktreeExecutionHostId(worktree) ?? LOCAL_EXECUTION_HOST_ID) === hostId
+        )
+      if (!found) {
+        return null
+      }
+      return hostId === LOCAL_EXECUTION_HOST_ID
+        ? { worktreeId: found.id }
+        : { worktreeId: found.id, hostId }
     },
     [botWorkspace, worktreesByRepo]
   )
@@ -98,7 +135,7 @@ export function useBotStepTerminal(bot: Bot): (step: BotItemStep) => BotStepTerm
       if (!typing.ok) {
         return { canOpen: false, why: typing.reason }
       }
-      const hostId = step.host ? matchBotItemStepHost(step.host, hosts, [thisComputer]) : null
+      const hostId = step.host ? matchBotItemStepHost(step.host, hosts, thisComputer) : null
       const place = step.host && hostId === null ? null : workspaceOn(hostId)
       if (!place) {
         return { canOpen: false, why: 'unknown-host' }

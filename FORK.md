@@ -550,6 +550,12 @@ ones `SLRM-123 `).
     workspace first (`activateAndRevealWorkspaceWithOutcome`, no extra empty terminal), then open the tab. A
     workspace that is gone or cannot be opened, or a launch that opens no tab, shows a plain error under the
     step (and Run stays clickable); Open in terminal shows `Opened a terminal with the command typed in.`
+  - **Buttons enabled for this computer (BAD-944).** The step's host is matched to this computer by the Machine
+    name setting, which is empty unless typed, so a step naming the Mac by its own computer name left both
+    buttons off; the local runtime's name (`status.get`) now counts too. A local worktree has no host id, so it
+    was never found as local either: steps for this computer open in the bot's own workspace (any bot's item),
+    else any local worktree. A button that is off now says why in a line under the step (unknown computer,
+    several lines, a hidden character, switched off), never only a grey button with a tooltip.
   - **One paste per startup (BAD-925).** Every live output chunk re-armed the startup delivery timer, and the
     echo of the paste itself arrived while the paste was still going, so a second paste could start: a
     command typed twice. Each startup is now delivered once (`startup-command-delivery.ts`; a start that
@@ -4655,6 +4661,7 @@ Apply these in this order. Each one is a single commit.
 248. `BAD-940 Token accounts: a chat on a token or key account is no longer reported signed out (the sign-in check carries the account's token), usage says API key, billed per use, or tries the token and falls back to the host's reading or Usage not shown for token sign-ins, and account add --select no longer hangs the account queue`
 249. `BAD-944 Owner steps: Run and Open in terminal bring the step's workspace forward before opening the terminal (it opened in a workspace out of sight, so the click seemed to do nothing), and a click that opens nothing shows a plain error; Open in terminal now says it opened`
 250. `BAD-945 Quit and update no longer cut a bot chat's running turn unwarned, and an automatic update waits for busy chats: a Claude chat whose launch carries a per-run tool-relay grant (the bot key, or the MCP key) cannot be adopted by the next start, so chat survive no longer counts it as surviving, the restart guard waits for its turn (Wait / Quit anyway; the update installs when idle), and quit stops it as before instead of handing it to a broker that is stopped at the next start with its tool processes`
+251. `BAD-944 Owner steps: a step naming this computer by its own name enabled Run and Open in terminal only when the Machine name setting held it, and a local worktree (no host id) never counted as local; now the local runtime's name is also used, this computer's steps open in the bot's own workspace, and when a button is off the reason shows in words under the step`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

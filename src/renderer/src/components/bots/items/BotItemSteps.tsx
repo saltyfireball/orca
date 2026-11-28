@@ -38,6 +38,11 @@ function whyNoTerminal(why: Extract<BotStepTerminal, { canOpen: false }>['why'],
         'bots.items.steps.terminalMultiline',
         'This command has several lines: copy it and paste it yourself.'
       )
+    case 'unsafe':
+      return t(
+        'bots.items.steps.terminalUnsafe',
+        'This command has a hidden or control character, so Orca will not type it: copy it instead.'
+      )
     case 'unknown-host':
       return t(
         'bots.items.steps.terminalUnknownHost',
@@ -276,6 +281,11 @@ function StepRow({
               )}
             >
               {run.error ?? openNote}
+            </p>
+          ) : null}
+          {terminal && step.command && !terminal.canOpen ? (
+            <p role="note" data-bot-item-step-why className="text-2xs text-muted-foreground">
+              {whyNoTerminal(terminal.why, t)}
             </p>
           ) : null}
           {terminal?.canOpen ? (
