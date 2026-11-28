@@ -26,6 +26,8 @@ import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWrit
 import { AgentPickerLegacyModelsToggle } from '../../../../agent/AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from '../../../../agent/use-legacy-models-expanded'
 import { NativeChatModelNeedsCliUpdateRow } from './NativeChatModelNeedsCliUpdateRow'
+import { NativeChatTypedModelRow } from './NativeChatTypedModelRow'
+import { typedModelId } from '../../../../../../../shared/native-chat/input/session-options/native-chat-typed-model-id'
 
 type NativeChatModelComboboxProps = {
   choices: readonly SessionOptionSelectChoice[]
@@ -84,6 +86,17 @@ export function NativeChatModelCombobox({
   const needsUpdate = cliUpdate
     ? cliUpdate.models.filter((model) => !choices.some((choice) => choice.value === model.id))
     : []
+  // BAD-964: an id the list lacks can still be typed; the agent checks it when the chat runs.
+  const typedModel = readOnly
+    ? null
+    : typedModelId(
+        query,
+        choices.map((choice) => [
+          choice.value,
+          nativeChatSessionChoiceLabel(choice, say),
+          choice.description ?? ''
+        ])
+      )
   const renderChoice = (choice: SessionOptionSelectChoice) => {
     const label = nativeChatSessionChoiceLabel(choice, say)
     const current = choice.value === currentValue
@@ -159,7 +172,10 @@ export function NativeChatModelCombobox({
                 expanded={legacyExpanded}
                 selection="palette"
                 onToggle={toggleLegacy}
-              />
+              />,
+              typedModel ? (
+                <NativeChatTypedModelRow key="typed-model" id={typedModel} onPick={onSelect} />
+              ) : null
             ]}
           </CommandGroup>
         </NativeChatSessionOptionWriteGroup>

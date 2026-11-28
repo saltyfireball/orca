@@ -40,6 +40,33 @@ ones `SLRM-123 `).
 
 ## What the fork changes
 
+- **Claude models follow the account, and System default usage (BAD-964).** An account can be
+  entitled to models beyond the usual ones (Claude Code lists them under More models in `/model`).
+  - **Where the list comes from (unchanged, now proven).** Orca never uses a fixed Claude list
+    once the account answers: `claude-model-catalog-probe.ts` sends `list_models` to the CLI under
+    the account's own folder (`CLAUDE_CONFIG_DIR`), and Claude Code answers with every option its
+    picker has, More models included. The answer is cached per account (the catalog fingerprint
+    holds the account home). A new chat, worker or automation lists the account selected on its
+    host, which is the account it launches on; a chat moved to another account lists that one. The
+    built-in list is only the seed before the first answer.
+  - **Typed id.** In the chat composer's model menu and the launch picker (workers, new
+    workspaces), a search that matches no listed model offers `Use model <id>` (an id-shaped
+    query only, no spaces). The pick is saved as typed; the agent checks it when it runs. A
+    profile or automation already takes any id through `--model`.
+  - **Usage menu.** The pooled account rows (`readPooledMachineAccounts`) listed System default
+    only while it was the selected account. It is now listed beside the saved accounts whenever
+    its login is known, with the reading the usage service already polls under
+    `claude-system-default` while a saved account is selected. Same login as a saved account
+    merges into one row, as before.
+  - **Files.** `src/shared/native-chat/input/session-options/native-chat-typed-model-id.ts`,
+    `NativeChatTypedModelRow.tsx`, `claude-account-model-list.test.ts` (the real probe for two
+    account folders with a stubbed CLI answer, one with made-up extra models, through the real
+    picker rows). Upstream hooks: `NativeChatModelCombobox.tsx` (the typed row after the legacy
+    toggle) and `agent-launch-setup-option-rows.ts` (`agentLaunchSetupModelRows` appends the typed
+    row). Fork file `pooled-limits-machine.ts` and its test.
+  - **Not covered.** Whether a given account's CLI lists its extra models in `-p` mode is the
+    CLI's answer; if it does not, the typed id is the way to pick one.
+
 - **No keychain password prompt after an update on a headless serve (BAD-949).** The Safe Storage
   key lives in the login keychain, and macOS partitions each item's access list by the signer's
   Apple team id. A self-signed build has none, so its partition is the build's cdhash, which every
@@ -4733,6 +4760,7 @@ Apply these in this order. Each one is a single commit.
 254. `BAD-947 Bot chats survive a quit and an update: the tool relay keeps hashed grants (never the keys) and its port across app runs while chat survive is on, and the two relay keys are no part of the launch fingerprint, so a bot chat's provider is adopted by the next start with its running turn and the commands it runs`
 255. `BAD-949 A packaged macOS serve whose build has no Apple team id no longer reads the keychain (its partition is the cdhash, so every update raised a password prompt on an unattended Mac): safeStorage is withheld for the run unless ORCA_SERVE_KEYCHAIN=allow`
 256. `BAD-955 A command-guard refusal of orca worktree rm with --force on an otherwise plain removal now tells the bot to drop --force (the same command without it passes for a bot's own idle, clean workspace); no change to what is allowed`
+257. `BAD-964 Claude models follow the account: the model pickers (chat composer, worker and launch picker) offer a typed model id when the search matches no listed model, a test proves each account's own CLI listing (extra models included) reaches the picker rows, and the Usage menu's account rows include the System default browser sign-in while a saved account is selected`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

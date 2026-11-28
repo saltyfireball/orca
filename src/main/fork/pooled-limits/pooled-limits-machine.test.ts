@@ -119,6 +119,37 @@ describe('readPooledMachineAccounts', () => {
     ])
   })
 
+  it('reports System default from its own reading while a saved account is selected', () => {
+    const base = snapshot()
+    const state = base.rateLimits
+    if (!state) {
+      throw new Error('snapshot has no rate limits')
+    }
+    const out = readPooledMachineAccounts(
+      snapshot({
+        claude: { ...base.claude, systemDefaultEmail: 'home@example.com' },
+        rateLimits: {
+          ...state,
+          inactiveClaudeAccounts: [
+            ...state.inactiveClaudeAccounts,
+            {
+              accountId: 'claude-system-default',
+              rateLimits: limits('claude', 60),
+              updatedAt: 1,
+              isFetching: false
+            }
+          ]
+        }
+      }),
+      null
+    )
+    expect(out.map((entry) => [entry.label, entry.session?.usedPercent])).toEqual([
+      ['Work', 40],
+      ['bob@example.com', 10],
+      ['home@example.com', 60]
+    ])
+  })
+
   it('leaves out a Codex System default on an API key', () => {
     const out = readPooledMachineAccounts(
       snapshot({

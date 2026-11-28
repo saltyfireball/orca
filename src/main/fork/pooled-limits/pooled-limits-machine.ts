@@ -18,6 +18,7 @@ import type {
   PooledAccountWindow,
   PooledLimitsProvider
 } from '../../../shared/fork/pooled-limits'
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 
 export type PooledLimitsSnapshot = {
   claude: ClaudeRateLimitAccountsState
@@ -121,13 +122,19 @@ export function readPooledMachineAccounts(
       limits?.inactiveClaudeAccounts ?? []
     )
   )
-  if (claudeActive === null) {
-    const email = snapshot.claude.systemDefaultEmail ?? defaultClaudeLogin?.email
+  // BAD-964: System default is listed like a saved login, from its own inactive reading while a
+  // saved account is selected.
+  const systemEmail = snapshot.claude.systemDefaultEmail ?? defaultClaudeLogin?.email
+  const systemLimits =
+    claudeActive === null
+      ? limits?.claude
+      : limits?.inactiveClaudeAccounts?.find(
+          (entry) => entry.accountId === HOST_SYSTEM_DEFAULT_USAGE_IDS.claude
+        )?.rateLimits
+  if (systemEmail) {
     const org =
       snapshot.claude.systemDefaultOrganizationUuid ?? defaultClaudeLogin?.organizationUuid ?? null
-    if (email) {
-      out.push(reading('claude', { email, org, label: email }, limits?.claude))
-    }
+    out.push(reading('claude', { email: systemEmail, org, label: systemEmail }, systemLimits))
   }
 
   const codexActive = activeAccountId(limits?.codex, snapshot.codex, limits?.codexTarget)

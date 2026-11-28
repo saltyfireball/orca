@@ -7,6 +7,7 @@ import {
   textActionArgumentsOwnEffort
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-text-action'
 import { withLaunchEffortDefault } from './agent-launch-setup-default-effort'
+import { typedModelId } from '../../../../shared/native-chat/input/session-options/native-chat-typed-model-id'
 import { translate } from '@/i18n/i18n'
 import { sayAgentSessionFailureTranslated } from '../native-chat/messages/notices/agent-session-failure-words-text'
 import type { Translate } from '@/i18n/use-translate'
@@ -276,6 +277,17 @@ export function agentLaunchSetupModelRows(
   // its identity, so the highlight stays on it instead of jumping to the first model.
   if (currentModel && !models.some((model) => model.id === currentModel)) {
     rows.push({ id: currentModel, label: currentModel, unlisted: true })
+  }
+  // BAD-964: a search no listed model matches offers its text as a model id; the agent checks it.
+  const typed = typedModelId(
+    query,
+    [...rows, ...legacyRows].map((row) => [row.id, row.label])
+  )
+  if (typed) {
+    rows.push({
+      id: typed,
+      label: translate('fork.typedModel.use', 'Use model {{id}}', { id: typed })
+    })
   }
   // An Arguments-owned text action has no current model row, so it starts on its default as before.
   const start =
