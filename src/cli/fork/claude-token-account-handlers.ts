@@ -13,7 +13,7 @@ import {
   type ForkClaudeTokenAddParamsValue
 } from '../../shared/fork/claude-token-accounts'
 
-export function isClaudeTokenAccountAdd(flags: Map<string, string | boolean>): boolean {
+export function isClaudeTokenAccountAdd(flags: ReadonlyMap<string, string | boolean>): boolean {
   return flags.has('token-kind') || flags.has('token-command')
 }
 

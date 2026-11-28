@@ -82,7 +82,12 @@ export class ClaudeAccountService {
       settings: () => this.store.getSettings(),
       runtimeAuth: this.runtimeAuth,
       router,
-      select: (accountId) => this.selectAccount(accountId)
+      // BAD-939: already inside the mutation queue, so this must not queue again (selectAccount
+      // waits for the add that is waiting for it, and every later add or remove stops behind it).
+      select: (accountId) => {
+        this.supersedePendingLogin()
+        return this.trackSelection(() => this.selection.select(accountId))
+      }
     }
   }
 

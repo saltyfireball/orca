@@ -1,7 +1,13 @@
+import { accountFormActsOnServer } from '../fork/server-account-routing'
+
 /** Commands that act only on this machine: dispatch ignores --environment / --pairing-code for them, and help does not offer them. */
-export function ignoresRemoteSelection(commandPath: readonly string[]): boolean {
+export function ignoresRemoteSelection(
+  commandPath: readonly string[],
+  flags: ReadonlyMap<string, string | boolean> = new Map()
+): boolean {
   return (
-    commandPath[0] === 'account' ||
+    // BAD-939: the Claude token account forms act on the named server (FORK.md).
+    (commandPath[0] === 'account' && !accountFormActsOnServer(commandPath[1], flags)) ||
     commandPath[0] === 'auth' ||
     commandPath[0] === 'artifacts' ||
     commandPath[0] === 'environment' ||

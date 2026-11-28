@@ -49,7 +49,7 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent'],
     notes: [
       "Lists the accounts on this machine with the ids `orca account select` and `orca account rm` accept. `system` is the provider's own sign-in outside Orca.",
-      '`--environment` / `--pairing-code` are rejected rather than ignored; run it on the host whose accounts you want to see.'
+      "`--environment` / `--pairing-code` are rejected rather than ignored; run it on the host whose accounts you want to see, except that with no --agent, or --agent claude, they list that paired server's accounts."
     ],
     examples: ['orca account list', 'orca account list --agent claude']
   },
@@ -61,7 +61,7 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account'],
     notes: [
       "--account takes an id, email or label from `orca account list`, or `system` for the provider's own sign-in. An email shared by several accounts is refused; pass the id.",
-      'The selection applies to agents launched on this host after it, like the status-bar account switcher. Antigravity has no `system` default.'
+      'The selection applies to agents launched on this host after it, like the status-bar account switcher. Antigravity has no `system` default. With --agent claude, --environment <server> selects on that paired server.'
     ],
     examples: [
       'orca account select --agent claude --account me@work.example',
@@ -79,7 +79,7 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account'],
     notes: [
       'Deletes the credentials Orca saved for that account (and, for OpenCode and Devin, the conversation data in its profile). Stop its running agents first. System credentials are never removed.',
-      'The Antigravity account agy is signed in to cannot be removed. Removing the selected account clears the selection, so agy launches with its own login.'
+      'The Antigravity account agy is signed in to cannot be removed. Removing the selected account clears the selection, so agy launches with its own login. With --agent claude, --environment <server> removes it on that paired server.'
     ]
   }
 ]
