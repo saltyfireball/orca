@@ -726,6 +726,25 @@ ones `SLRM-123 `).
   (`accountEnvIsNoDifference`, `chatHasAccountPin` in `chat-survive-spawn.ts`). Test: a real broker
   and provider run a long command across a hand-off, an adopt and a start with account env the first
   launch lacked (`chat-survive-adopt.test.ts`).
+  (BAD-947, replaces the BAD-945 wait for bot chats) A bot's chat survives a restart too. Its launch
+  carries a key to Orca's loopback tool relay (`ORCA_BOT_TOOLS_TOKEN`, a bot's key, or
+  `ORCA_MCP_TOKEN`, a chat's key to its host's MCP servers), which the relay used to keep in memory
+  only: the next run could not recognise it, so the fingerprint differed, adoption was refused and
+  the refusal stopped the broker, the provider and every tool process under it. Now (a) the relay
+  keeps its grants across app runs while chat survive is on (`PersistedRelayGrants`,
+  `persisted-relay-grants.ts`, file `fork-bot-relay-grants.json` in the app's data folder, mode 0600):
+  only the sha256 of each key (never the key), its owner, the folders it reaches and when it was last
+  used. A key lives until its owner is revoked (a deleted bot) or 30 days unused, at most 8 per owner;
+  an earlier key reaches what the owner's latest launch named. The relay's port is kept and tried
+  first at the next start (a running provider holds its address); a taken port means any free one,
+  and that provider's tools then fail until its next turn starts them again. With chat survive off
+  nothing is written and a file left from a run that had it on is removed, so grants stay in memory
+  as before. (b) The two relay keys are no part of the launch fingerprint
+  (`chat-survive-launch-hash.ts`): each run issues a new one for a new launch, and the surviving
+  provider keeps the one it started with. (c) A chat started before this change has its key in its
+  saved fingerprint and a relay that never kept it: it is refused as before and not counted as
+  surviving (`chatSurviveLaunchAdoptable`), so the restart guard still waits for it. A refusal for
+  other env differences (an account's token or config dir changing between runs) is BAD-946's (account env only).
   Hook placement since v1.4.281 (BAD-914): in `claude-agent-sdk-process-spawn.ts` the broker spawner
   and `forkChatSurviveManaged` wrap the `direct()` local spawn only; a chat upstream's relay keeps
   alive goes through the relay instead. `claude-stream-json-connection.ts` keeps
@@ -4690,6 +4709,7 @@ Apply these in this order. Each one is a single commit.
 251. `BAD-944 Owner steps: a step naming this computer by its own name enabled Run and Open in terminal only when the Machine name setting held it, and a local worktree (no host id) never counted as local; now the local runtime's name is also used, this computer's steps open in the bot's own workspace, and when a button is off the reason shows in words under the step`
 252. `BAD-946 Chat survive adopts a provider whose launch differs only in account env (OAuth token, config dir) instead of refusing it, so the broker, the provider and its running command survive the restart; a chat an account move pinned still refuses`
 253. `BAD-949 The orca command no longer asks for a macOS administrator password: it goes to ~/.local/bin/orca unless /usr/local/bin is writable without one, and the installer refuses the osascript admin call unless ORCA_CLI_ALLOW_ADMIN=1`
+254. `BAD-947 Bot chats survive a quit and an update: the tool relay keeps hashed grants (never the keys) and its port across app runs while chat survive is on, and the two relay keys are no part of the launch fingerprint, so a bot chat's provider is adopted by the next start with its running turn and the commands it runs`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -4906,6 +4926,11 @@ Upstream files only get short hooks, which keeps merges small:
 - The chat-survive broker entry (SLRM-1394): one entry in `main-build-entry-points.ts`, and in
   `plain-node-entry-guard.ts` it shares the `daemon-entry` line (a two-name `map`, so the file
   stays under max-lines). The builder overlay adds it to `asarUnpack`.
+- Tool relay grants (BAD-947): `BotToolRelay` takes its `RelayGrants` as a fourth constructor
+  argument (the singleton passes `forkRelayGrants()`, `src/main/fork/chat-survive/relay-grants-wiring.ts`),
+  `RelayGrants` has `protected` maps and `listenWith()` (any free port there), which
+  `BotToolRelay.listen()` calls so the fork's grants try the kept port first (`bot-tool-relay.ts`,
+  `bot-tool-relay-grants.ts`).
 - Chat survive spawn hook (SLRM-1394): `createClaudeCodeProcessSpawn` passes its `spawnImpl`
   through `forkChatSurviveSpawner` (`src/main/fork/chat-survive/chat-survive-spawn.ts`);
   `spawnProviderProcess` (`src/main/provider-process/provider-process-spawn.ts`) asks
@@ -6436,8 +6461,9 @@ any chat is busy, and asks first. The code is `src/main/fork/restart-guard/`.
   working on a turn, waiting on a question, or has a live subagent or background command (a
   background task with no state does not count). Idle chats never hold anything, and neither
   does a Claude chat whose provider will be handed to its chat-survive broker at quit
-  (`forkChatSurvive`, SLRM-1394) and could be adopted by the next start; a chat whose launch carries
-  a per-run tool-relay grant (a bot's chat) cannot, so it counts as busy (BAD-945). The dialog lists up to eight busy chats with their workspace
+  (`forkChatSurvive`, SLRM-1394) and could be adopted by the next start (a bot's chat can since
+  BAD-947; one started before that, whose saved launch names a per-run relay key, cannot and counts as
+  busy, BAD-945). The dialog lists up to eight busy chats with their workspace
   and what each is running. A chat waiting on an answer is listed as "waiting for you" but does
   not hold a "when idle" wait.
 - **Dialog:** the main window is revealed (as Quit Completely does) and, on macOS, the app takes

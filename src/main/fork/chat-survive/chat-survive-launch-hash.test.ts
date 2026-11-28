@@ -234,14 +234,40 @@ describe('chat-survive launch fingerprint', () => {
   })
 })
 
-describe('chatSurviveLaunchAdoptable (BAD-945)', () => {
-  it('is false for a launch with a per-run grant token, or with no fingerprint', () => {
-    expect(chatSurviveLaunchAdoptable(print(supervised(['--model', 'x'])))).toBe(true)
-    expect(chatSurviveLaunchAdoptable(undefined)).toBe(false)
-    for (const key of ['ORCA_BOT_TOOLS_TOKEN', 'ORCA_MCP_TOKEN']) {
+describe('chatSurviveLaunchAdoptable (BAD-947)', () => {
+  const keys = ['ORCA_BOT_TOOLS_TOKEN', 'ORCA_MCP_TOKEN']
+
+  it('a per-run relay key is no part of the fingerprint, so another run issuing another is the same launch', () => {
+    for (const key of keys) {
+      const first = print(supervised(['--model', 'x']), {
+        ...ENV,
+        [key]: 'first-run-key'
+      })
+      expect(Object.keys(first.parts)).not.toContain(`env:${key}`)
+      expect(JSON.stringify(first)).not.toContain('first-run-key')
+      expect(chatSurviveLaunchDiff(first, print(supervised(['--model', 'x']), ENV))).toEqual([])
       expect(
-        chatSurviveLaunchAdoptable(print(supervised(['--model', 'x']), { ...ENV, [key]: 't' }))
-      ).toBe(false)
+        chatSurviveLaunchDiff(
+          first,
+          print(supervised(['--model', 'x']), {
+            ...ENV,
+            [key]: 'second-run-key'
+          })
+        )
+      ).toEqual([])
+      expect(chatSurviveLaunchAdoptable(first)).toBe(true)
+    }
+    expect(chatSurviveLaunchAdoptable(undefined)).toBe(false)
+  })
+
+  it('a launch recorded before BAD-947 names its key, which this relay never issued: refused', () => {
+    for (const key of keys) {
+      const legacy = print(supervised(['--model', 'x']))
+      legacy.parts[`env:${key}`] = 'a'.repeat(64)
+      expect(chatSurviveLaunchAdoptable(legacy)).toBe(false)
+      expect(
+        chatSurviveLaunchDiff(legacy, print(supervised(['--model', 'x']), { ...ENV, [key]: 't' }))
+      ).toEqual([`env:${key}`])
     }
   })
 })

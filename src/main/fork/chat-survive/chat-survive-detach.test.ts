@@ -22,6 +22,8 @@ import {
 } from './chat-survive-launch-ready'
 import { setChatSurviveConfigReader } from './chat-survive-spawn'
 import { createChatSurviveStreamTracker } from './chat-survive-stream-mark'
+import { BotToolRelay } from '../../bots/tool-relay/bot-tool-relay'
+import { PersistedRelayGrants, relayGrantFile } from './persisted-relay-grants'
 
 const ENTRY = join(import.meta.dirname, 'chat-survive-broker-entry.ts')
 const tsxLoader = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href
@@ -251,11 +253,29 @@ describe.runIf(process.platform === 'darwin')('chat-survive quit hook', () => {
   }, 30_000)
 
   // Real processes: tsx compiles the broker on first start, which can take seconds.
-  it('BAD-945: a tool process started before a quit finishes after the app restarts', async () => {
+  it("BAD-947: a bot chat's long command finishes across an app restart, and its relay key still works", async () => {
     const marker = join(tempDir(), 'marker')
+    const grantsPath = join(tempDir(), 'grants.json')
+    const grantsOf = () =>
+      new PersistedRelayGrants(
+        relayGrantFile(
+          () => grantsPath,
+          () => true
+        )
+      )
+    const relayOf = (grants: PersistedRelayGrants) =>
+      new BotToolRelay(
+        () => Promise.reject(new Error('no upstream')),
+        () => Promise.resolve({ kind: 'unavailable' }),
+        () => null,
+        grants
+      )
+    // This run: the relay issues the bot's key, which the chat's provider gets in its env.
+    const firstRelay = relayOf(grantsOf())
+    const granted = await firstRelay.grant('bot-1', { bot: tempDir() })
     const { recordDir, child, out } = startClaude(() => true, {
       script: FAKE_CLAUDE_LONG_COMMAND,
-      env: { MARKER_FILE: marker }
+      env: { MARKER_FILE: marker, ORCA_BOT_TOOLS_TOKEN: granted.token }
     })
     await waitFor(() => out().includes('"r1"'), 15_000)
     const claude = Number(/"claude":(\d+)/.exec(out())?.[1])
@@ -266,11 +286,16 @@ describe.runIf(process.platform === 'darwin')('chat-survive quit hook', () => {
     const tool = Number(/"tool":(\d+)/.exec(out())?.[1])
     pids.add(tool)
     consume(child, out())
+    // The restart guard counts it as surviving, and the hand-off at quit takes it.
     expect(chatSurviveWillSurvive('sess')).toBe(true)
-    // Quit: the app side hands off and goes (its stdio to the broker is gone with it).
     await expect(forkChatSurviveQuit('sess', { phase: 'ready', fence: 3 })).resolves.toBe(true)
+    firstRelay.close()
     expect(existsSync(marker)).toBe(false)
-    // The restarted app side reattaches and keeps the provider until the command is done.
+    // The restarted app: a new relay with the saved grants, and the broker taken over again.
+    const nextRelay = relayOf(grantsOf())
+    const reissued = await nextRelay.grant('bot-1', { bot: tempDir() })
+    expect(reissued.origin).toBe(granted.origin)
+    expect(nextRelay.botOf(granted.token)).toBe('bot-1')
     const record = readRecord(recordDir)
     const next = await connectChatSurviveBroker({
       socketPath: record.socketPath,
@@ -281,21 +306,12 @@ describe.runIf(process.platform === 'darwin')('chat-survive quit hook', () => {
     await waitFor(() => existsSync(marker), 15_000)
     expect(readFileSync(marker, 'utf8')).toBe('done')
     expect(alive(claude)).toBe(true)
+    // The record names no relay key, so this run's other key adopts the same provider.
+    expect(readFileSync(join(recordDir, readdirSync(recordDir)[0] ?? ''), 'utf8')).not.toContain(
+      granted.token
+    )
+    nextRelay.close()
     next.stop()
     await waitFor(() => !alive(claude))
   }, 45_000)
-
-  // Real processes: tsx compiles the broker on first start, which can take seconds.
-  it('BAD-945: a chat carrying a per-run grant token is busy for the restart guard and stops as today', async () => {
-    const { child, managed, out } = startClaude(() => true, {
-      env: { ORCA_BOT_TOOLS_TOKEN: 'run-grant' }
-    })
-    await waitFor(() => out().includes('"r2"'), 15_000)
-    pids.add(Number(/"claude":(\d+)/.exec(out())?.[1]))
-    // No next start can adopt it (its grant ends with this run), so it does not count as surviving.
-    expect(chatSurviveWillSurvive('sess')).toBe(false)
-    await expect(detachChatSurvive('sess', 3)).resolves.toBe(false)
-    await expect(proveClaudeChildExit({ managed })).resolves.toBe(true)
-    expect(alive(child.pid ?? -1)).toBe(false)
-  }, 30_000)
 })
