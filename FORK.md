@@ -793,6 +793,17 @@ ones `SLRM-123 `).
   saved fingerprint and a relay that never kept it: it is refused as before and not counted as
   surviving (`chatSurviveLaunchAdoptable`), so the restart guard still waits for it. A refusal for
   other env differences (an account's token or config dir changing between runs) is BAD-946's (account env only).
+  (BAD-974) A bot chat's launch names its tools in a private MCP config file written under a new
+  random name on every start (`bot-<id>.json`, `mcp-bot-tools-launch.ts`), and the fingerprint
+  hashed a file flag's path with its content, so every surviving bot chat was refused at the next
+  start ("launch differs in: arg:--mcp-config") and its provider and tool processes stopped, while
+  the restart guard had counted it as surviving. `--mcp-config` is now compared by the file's content
+  only (`CONTENT_ONLY_FLAGS`, `chat-survive-launch-hash.ts`): Claude reads that file once, at start.
+  The other file flags (`--settings`, the prompt files) keep path and content, since Claude reads
+  settings again. An unreadable file still keeps its path. A chat handed off by a build before this
+  one has the path in its saved fingerprint, so that one hand-off is still refused. Test: a real
+  broker and provider run a long command across a hand-off and an adopt whose launch names a new
+  MCP config file with the same servers (`chat-survive-adopt.test.ts`).
   Hook placement since v1.4.281 (BAD-914): in `claude-agent-sdk-process-spawn.ts` the broker spawner
   and `forkChatSurviveManaged` wrap the `direct()` local spawn only; a chat upstream's relay keeps
   alive goes through the relay instead. `claude-stream-json-connection.ts` keeps
@@ -4769,6 +4780,7 @@ Apply these in this order. Each one is a single commit.
 256. `BAD-955 A command-guard refusal of orca worktree rm with --force on an otherwise plain removal now tells the bot to drop --force (the same command without it passes for a bot's own idle, clean workspace); no change to what is allowed`
 257. `BAD-964 Claude models follow the account: the model pickers (chat composer, worker and launch picker) offer a typed model id when the search matches no listed model, a test proves each account's own CLI listing (extra models included) reaches the picker rows, and the Usage menu's account rows include the System default browser sign-in while a saved account is selected`
 258. `BAD-971 Mac releases can sign with an Apple Developer ID Application identity, hardened runtime and notarization, so the keychain partition is the team id and survives updates: fork-sync build-mac picks the identity from the Actions secrets FORK_MAC_DEVID_P12_B64/_PASSWORD and the App Store Connect key FORK_APPLE_API_KEY_P8_B64/_ID and FORK_APPLE_API_ISSUER (config/scripts/fork/mac-signing-mode.mjs, import-mac-developer-id.sh), the self-signed path runs unchanged without them; the dev lane takes FORK_MAC_DEVID_IDENTITY from the login keychain; the server update pin accepts the team's Developer ID signature beside the certificate pin once forkServerUpdateMacTeamId is set; ORCA_MAC_TEAM_ID overrides upstream's team in electron-builder.config.cjs`
+259. `BAD-974 Chat survive adopts a bot chat whose next start names its MCP config under a new file name: the launch fingerprint compares --mcp-config by the file's content only, so the provider and its running command survive the restart instead of being refused on arg:--mcp-config`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

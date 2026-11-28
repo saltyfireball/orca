@@ -22,6 +22,7 @@ import {
   resetChatSurviveLaunchReadyForTests
 } from './chat-survive-launch-ready'
 import { setChatSurviveConfigReader } from './chat-survive-spawn'
+import { FORK_MCP_BOT_FILE_PREFIX, writeLaunchMcpConfig } from '../mcp-profiles/mcp-launch-files'
 import { createChatSurviveStreamTracker } from './chat-survive-stream-mark'
 
 const ENTRY = join(import.meta.dirname, 'chat-survive-broker-entry.ts')
@@ -379,6 +380,46 @@ describe.runIf(process.platform === 'darwin')('chat-survive adoption', () => {
     expect(warn).not.toHaveBeenCalled()
     warn.mockRestore()
     // Adopted, not refused: the same broker, so the command was never stopped.
+    expect(second.child.pid).toBe(brokerPid)
+    await waitFor(() => existsSync(marker), 15_000)
+    expect(readFileSync(marker, 'utf8')).toBe('done')
+    expect(alive(brokerPid)).toBe(true)
+  }, 45_000)
+
+  // Real processes: tsx compiles the broker on first start, which can take seconds.
+  it('BAD-974: a long command survives a restart whose launch names a new MCP config file', async () => {
+    setup()
+    const cwd = tempDir()
+    const launchFolder = join(tempDir(), 'mcp-launch')
+    const marker = join(tempDir(), 'marker')
+    const servers = new Map([['fixture-tools', { type: 'http', url: 'http://127.0.0.1:9/mcp' }]])
+    // As a bot chat's launch writes it: a file under a new name each start, same servers.
+    // After `--`, so Node hands the flag to the script instead of taking it as its own.
+    const configFor = async (id: string): Promise<string[]> => [
+      '--',
+      '--mcp-config',
+      await writeLaunchMcpConfig(launchFolder, `${FORK_MCP_BOT_FILE_PREFIX}${id}`, servers)
+    ]
+    const env = { MARKER_FILE: marker }
+    const firstArgs = await configFor('first-run')
+    const first = spawnClaude(cwd, firstArgs, env, FAKE_CLAUDE_LONG_COMMAND)
+    await waitFor(() => first.out().includes('"claude"'), 15_000)
+    pids.add(Number(/"claude":(\d+)/.exec(first.out())?.[1]))
+    first.child.stdin.write('{"type":"user","message":{"role":"user","content":"run it"}}\n')
+    await waitFor(() => first.out().includes('"tool"'))
+    pids.add(Number(/"tool":(\d+)/.exec(first.out())?.[1]))
+    consume(first.child, first.out())
+    await expect(forkChatSurviveQuit('sess', { phase: 'ready', fence: 3 })).resolves.toBe(true)
+    const brokerPid = first.child.pid ?? -1
+
+    const adopt = { sessionId: 'sess', ownerPid: brokerPid, platform: 'darwin' as const }
+    await expect(forkChatSurviveAdopt(adopt)).resolves.toBe(true)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const secondArgs = await configFor('second-run')
+    expect(secondArgs[2]).not.toBe(firstArgs[2])
+    const second = spawnClaude(cwd, secondArgs, env, FAKE_CLAUDE_LONG_COMMAND)
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
     expect(second.child.pid).toBe(brokerPid)
     await waitFor(() => existsSync(marker), 15_000)
     expect(readFileSync(marker, 'utf8')).toBe('done')

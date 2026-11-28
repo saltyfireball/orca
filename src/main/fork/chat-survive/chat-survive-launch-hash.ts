@@ -62,6 +62,14 @@ const FILE_FLAGS = new Set([
   '--append-system-prompt-file'
 ])
 
+/**
+ * File flags compared by content alone (BAD-974). The provider reads an MCP config once, at start,
+ * and never its path again, while a bot chat's launch writes one under a new name every start
+ * (`mcp-bot-tools-launch.ts`): with the path a part, every surviving bot chat was refused. Settings
+ * files keep their path: Claude watches those and reads them again.
+ */
+const CONTENT_ONLY_FLAGS = new Set(['--mcp-config'])
+
 /** Larger than any config file; more is not read and counts as unreadable. */
 const MAX_FILE_BYTES = 4 * 1024 * 1024
 
@@ -73,13 +81,20 @@ function digest(name: string, value: string): string {
 }
 
 /** What a file-flag value stands for: inline JSON as it is, a file by its path and content. */
-function fileValue(value: string, readFile: (path: string) => string | null): string {
+function fileValue(
+  value: string,
+  readFile: (path: string) => string | null,
+  contentOnly: boolean
+): string {
   if (value.trimStart().startsWith('{')) {
     return value
   }
   const content = readFile(value)
   // An unreadable file reads the same on both launches only while it stays unreadable.
-  return JSON.stringify([value, content === null ? null : digest('file', content)])
+  if (content === null) {
+    return JSON.stringify([value, null])
+  }
+  return JSON.stringify(contentOnly ? [digest('file', content)] : [value, digest('file', content)])
 }
 
 function readLaunchFile(path: string): string | null {
@@ -155,7 +170,9 @@ function launchParts(
     put(
       `arg:${flag}`,
       FILE_FLAGS.has(flag)
-        ? given.map((values) => values.map((value) => fileValue(value, readFile)))
+        ? given.map((values) =>
+            values.map((value) => fileValue(value, readFile, CONTENT_ONLY_FLAGS.has(flag)))
+          )
         : given
     )
   }

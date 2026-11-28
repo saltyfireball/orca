@@ -210,7 +210,15 @@ describe('chat-survive launch fingerprint', () => {
     const gone = print(supervised(args))
     expect(chatSurviveLaunchDiff(first, gone)).toEqual(['arg:--mcp-config'])
     expect(chatSurviveLaunchDiff(gone, print(supervised(args)))).toEqual([])
-    // Another path with the same content is still another launch.
+    // BAD-974: an MCP config under a new name, read once at start, is the same launch when its
+    // content is; a settings file, which Claude reads again, is another launch at another path.
+    const before = tempFile('chat-before.json', servers('one'))
+    const renamed = tempFile('chat-next.json', servers('one'))
+    const other = tempFile('chat-other.json', servers('two'))
+    expect(diff([['--mcp-config', before]], [['--mcp-config', renamed]])).toEqual([])
+    expect(diff([['--mcp-config', before]], [['--mcp-config', other]])).toEqual([
+      'arg:--mcp-config'
+    ])
     const settings = tempFile('one.json', '{}')
     const copy = tempFile('two.json', '{}')
     expect(diff([['--settings', settings]], [['--settings', copy]])).toEqual(['arg:--settings'])
