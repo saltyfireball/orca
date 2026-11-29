@@ -25,6 +25,25 @@ export function setForkLimitResumeSettingsReader(read: () => LimitResumeSettings
   readSettings = read
 }
 
+type LimitCutObserver = (
+  sessionId: string,
+  cut: { turnItemId: string; resetsAt?: number; turnEndedAt?: number } | null
+) => void
+let cutObserver: LimitCutObserver | null = null
+
+/** BAD-1059: the carry-on service hears each open chat's cut (null: none) on every stock pass. */
+export function setForkLimitCutObserver(observer: LimitCutObserver | null): void {
+  cutObserver = observer
+}
+
+/** Hook: the stock sweep calls this with each open chat's cut as its journal reads. */
+export function forkUsageLimitCutSeen(
+  sessionId: string,
+  cut: Parameters<LimitCutObserver>[1]
+): void {
+  cutObserver?.(sessionId, cut)
+}
+
 /** Hook: `runtime-structured-agent-host.ts` reads this instead of the stock toggle alone. */
 export const forkUsageLimitAutoContinueOn = limitResumeNativeContinueOn
 

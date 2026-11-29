@@ -1,6 +1,6 @@
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
-import { forkUsageLimitChainLimit } from '../../../fork/limit-resume/limit-resume-native'
+import * as forkLimit from '../../../fork/limit-resume/limit-resume-native'
 import {
   switchFreeIdentity as attemptIdentity,
   usageLimitContinueIdentity as identity,
@@ -137,7 +137,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     const attempt = this.attempts.get(id)
     const state = cancelsCut(cancel, cut)
       ? 'cancelled'
-      : cut.chain >= forkUsageLimitChainLimit() ||
+      : cut.chain >= forkLimit.forkUsageLimitChainLimit() ||
           (attempt?.identity === attemptIdentity(cut) &&
             (attempt.count >= 5 || attempt.unconfirmed))
         ? 'failed'
@@ -219,6 +219,7 @@ export class StructuredAgentSessionUsageLimitContinue {
         if (read) {
           await this.holds.attribute(id, this.deps.host, read, this.deps.now())
         }
+        forkLimit.forkUsageLimitCutSeen(id, read)
         const cut = read && this.holds.withSwitchReset(id, read)
         const previous = this.attempts.get(id)
         if (!cut || previous?.identity !== attemptIdentity(cut)) {

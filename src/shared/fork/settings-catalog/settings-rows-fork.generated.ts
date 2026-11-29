@@ -249,6 +249,12 @@ export const FORK_SETTINGS_ROWS_FORK = {
     '{"t":{"k":"string"},"d":"What a resumed terminal agent is told; unset is \\"continue\\".","o":true}',
   forkLimitResumeTerminals:
     '{"t":{"k":"boolean"},"d":"Also read Claude Code and Codex terminal agents for limit stops; unset is on.","o":true}',
+  forkLimitSwitchAccount:
+    '{"t":{"k":"enum","values":["auto","off"]},"d":"A Claude chat stopped on a usage limit moves to another browser-signed-in account whose usage shows room and goes on at once; \'off\' waits for the reset; unset is \'auto\'.","o":true}',
+  forkLimitSwitchToApiKeys:
+    '{"t":{"k":"boolean"},"d":"A limited chat may also move to an API key account, which bills per use; unset is off.","o":true}',
+  forkLimitSwitchToTokenAccounts:
+    '{"t":{"k":"boolean"},"d":"A limited chat may also move to a subscription-token account, whose usage Orca cannot read; unset is off.","o":true}',
   forkLostWork:
     '{"t":{"k":"object","fields":{"checks":{"k":"record","of":{"k":"boolean"},"keys":["finishedWorktrees","missingFolders","pullRequests","stashes","unmergedBranches","unmergedWorktrees","untrackedWorktrees"],"optional":true},"defaultBranches":{"k":"record","of":{"k":"string"},"optional":true},"archiveFolder":{"k":"string","optional":true},"squashLookback":{"k":"number","optional":true},"pullRequestLimit":{"k":"number","optional":true},"pullRequestTimeoutSeconds":{"k":"number","optional":true},"projectConcurrency":{"k":"number","optional":true},"itemConcurrency":{"k":"number","optional":true},"inUse":{"k":"object","fields":{"activeWorkspace":{"k":"boolean","optional":true},"liveTerminals":{"k":"boolean","optional":true},"openChats":{"k":"boolean","optional":true},"runningAgents":{"k":"boolean","optional":true},"sleepingChats":{"k":"boolean","optional":true}},"optional":true}}},"d":"The lost work scan\'s checks, base branches and archive folder.","o":true}'
 }

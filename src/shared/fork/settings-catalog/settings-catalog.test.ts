@@ -111,6 +111,9 @@ describe('fork settings access', () => {
       'forkCacheColdThresholdTokens',
       'forkBoundaryCompactThresholdTokens',
       'forkChatHandoffBudgetTokens',
+      // BAD-1059: on/off flags for which account kinds a limited chat may move to.
+      'forkLimitSwitchToTokenAccounts',
+      'forkLimitSwitchToApiKeys',
       'antigravityChatAuth',
       'claudeOAuthUsageEnabled',
       'httpProxyBypassRules',

@@ -35,6 +35,7 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
   [`${M}fork/idle-recovery/idle-recovery-wake.ts`, 'idleRecoveryPorts', 'idle-recovery'],
   [`${M}fork/letters/letters-deps.ts`, 'idleRecoveryChatPort', 'letters'],
   [`${M}fork/letters/letters-deps.ts`, 'idleRecoveryTerminalPort', 'letters'],
+  [`${M}fork/limit-resume/limit-carry-on-host.ts`, 'idleRecoveryChatPort', 'limit-resume'],
   [`${M}fork/limit-resume/limit-resume-host.ts`, 'idleRecoveryTerminalPort', 'limit-resume'],
   [`${M}fork/limit-resume/limit-resume-service.ts`, 'idleRecoveryChatPort', PERSON],
   [`${M}fork/own-pr-loop/own-pr-loop-guard.ts`, 'runForEvent', 'automations'],

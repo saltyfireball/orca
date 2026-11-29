@@ -19,6 +19,7 @@ import {
   LIMIT_RESUME_MIN_MAX_TRIES,
   readLimitResumeSettings
 } from '../../../../shared/fork/limit-resume'
+import { readLimitSwitchSettings } from '../../../../shared/fork/limit-carry-on'
 import {
   SettingsRow,
   SettingsSegmentedControl,
@@ -74,6 +75,7 @@ export function ForkLimitResumeSetting({ settings, updateSettings }: Props): Rea
   const t = useTranslate()
   const config = readLimitResumeSettings(settings)
   const off = !config.enabled
+  const move = readLimitSwitchSettings(settings)
   const triesLabel = t('fork.limitResume.maxTries', 'Resumes in a row')
   const delayLabel = t('fork.limitResume.delay', 'Wait after the reset (seconds)')
   const backoffLabel = t('fork.limitResume.backoff', 'First wait with no reset time (minutes)')
@@ -97,6 +99,34 @@ export function ForkLimitResumeSetting({ settings, updateSettings }: Props): Rea
         )}
         checked={config.enabled}
         onChange={() => updateSettings({ forkLimitResume: off })}
+      />
+      <SettingsSwitchRow
+        label={t('fork.limitSwitch.label', 'Move to another account with room')}
+        description={t(
+          'fork.limitSwitch.help',
+          "A Claude chat or worker that hits its limit moves to another account you signed in to in a browser, when that account's usage shows room, and goes on at once. Its coordinator is told. Off, it waits for the reset."
+        )}
+        checked={move.mode === 'auto'}
+        onChange={() =>
+          updateSettings({ forkLimitSwitchAccount: move.mode === 'auto' ? 'off' : 'auto' })
+        }
+      />
+      <SettingsSwitchRow
+        label={t('fork.limitSwitch.tokens', 'Also to subscription-token accounts')}
+        description={t(
+          'fork.limitSwitch.tokensHelp',
+          'Token accounts show no usage, so Orca cannot tell whether they have room. Off by default.'
+        )}
+        checked={move.toTokenAccounts}
+        disabled={move.mode !== 'auto'}
+        onChange={() => updateSettings({ forkLimitSwitchToTokenAccounts: !move.toTokenAccounts })}
+      />
+      <SettingsSwitchRow
+        label={t('fork.limitSwitch.keys', 'Also to API key accounts')}
+        description={t('fork.limitSwitch.keysHelp', 'An API key bills per use. Off by default.')}
+        checked={move.toApiKeys}
+        disabled={move.mode !== 'auto'}
+        onChange={() => updateSettings({ forkLimitSwitchToApiKeys: !move.toApiKeys })}
       />
       <SettingsSwitchRow
         label={t('fork.limitResume.terminals', 'Also terminal agents')}

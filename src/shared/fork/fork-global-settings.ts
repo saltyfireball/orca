@@ -182,6 +182,12 @@ export type ForkGlobalSettings = ForkCustomAppThemeSettings &
     forkLimitResumeMessage?: string
     /** Fork (SLRM-2309): 'dismiss' presses Esc on Codex's "Approaching rate limits" menu (keeps the model); unset is 'dismiss'. */
     forkLimitResumeCodexSwitchPrompt?: 'dismiss' | 'leave'
+    /** Fork (BAD-1059): a Claude chat stopped on a usage limit moves to another browser-signed-in account whose usage shows room and goes on at once; 'off' waits for the reset; unset is 'auto'. */
+    forkLimitSwitchAccount?: 'off' | 'auto'
+    /** Fork (BAD-1059): a limited chat may also move to a subscription-token account, whose usage Orca cannot read; unset is off. */
+    forkLimitSwitchToTokenAccounts?: boolean
+    /** Fork (BAD-1059): a limited chat may also move to an API key account, which bills per use; unset is off. */
+    forkLimitSwitchToApiKeys?: boolean
     /** Fork (SLRM-2391): hand a native chat from Claude to Codex or back, from its tab menu and `orca chat handoff`; unset is on. */
     forkChatHandoff?: boolean
     /** Fork (SLRM-2391): tokens of history a handoff carries, charged one per UTF-8 byte (1024 to 64000); unset is 16000. */

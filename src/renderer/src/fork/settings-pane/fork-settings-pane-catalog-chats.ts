@@ -36,7 +36,16 @@ export function getForkChatsSearchEntries(t: Translate): SettingsSearchEntry[] {
         'fork.limitResume.description',
         'Resume chats and terminal agents that stopped on a usage limit once it resets.'
       ),
-      keywords: words('usage limit', 'rate limit', 'reset', 'continue', 'codex', 'forkLimitResume')
+      keywords: words(
+        'usage limit',
+        'rate limit',
+        'reset',
+        'continue',
+        'codex',
+        'forkLimitResume',
+        'forkLimitSwitchAccount',
+        'switch account'
+      )
     },
     {
       title: t('fork.chatHandoff.title', 'Chat handoff'),

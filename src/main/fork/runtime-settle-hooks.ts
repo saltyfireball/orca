@@ -1,6 +1,7 @@
 // The fork services that start once the runtime settles, in the desktop app and `orca serve`
 // (`markStartupSettled` in `agent-launch-record-warmup.ts`) and in orcad
 // (`core-runtime-activation.ts`). One call per upstream file keeps each hook one line.
+import { startForkLimitCarryOn } from './limit-resume/limit-carry-on-host'
 import {
   startForkLimitResume,
   type LimitResumeServiceRuntime
@@ -50,6 +51,10 @@ export function startForkRuntimeSettleServices(
 ): void {
   // SLRM-2309: park chats and terminal agents stopped on a usage limit, resume at the reset.
   startForkLimitResume(runtime)
+  // BAD-1059: a worker stopped on a usage limit moves to an account with room, or waits for mail.
+  if (isOrcaRuntime(runtime)) {
+    startForkLimitCarryOn(runtime)
+  }
   // SLRM-2310: settle this host's own update (the watchdog waits on it); auto-update servers.
   startForkServerUpdate(runtime)
   // SLRM-2383: release port blocks of workspaces gone while closed, then follow removals.

@@ -2181,6 +2181,38 @@ ones `SLRM-123 `).
   - **Bot row.** A scheduled continue shows "Paused: usage limit, continues at HH:MM" for as long
     as the host publishes it. It used to drop 10 minutes after its time, which left a bare
     "Failed".
+- **Limit carry-on: a worker stopped by a usage limit goes on without a person (BAD-1059).** Builds on
+  limit resume and usage-limit continue (above). A bot's workers once stopped on the limit and their
+  queued messages waited for someone to open each chat.
+  - **No reset named.** The stock continue schedules nothing for a limit whose message gives no reset
+    time, so such a chat waited for a person for good. Now, with limit resume on, it is sent the
+    continue message `forkLimitResumeBackoffMinutes` (30) after its turn ended, then after twice that
+    for the next stop, up to `forkLimitResumeMaxTries` in a row (the streak ends when it works
+    again); the mail held behind its failed turn goes with it. A chat the stock continue will send is
+    left to it.
+  - **Another account with room** (`forkLimitSwitchAccount`, `auto` by default; Settings >
+    Blackfish > Chats > Limit resume). A Claude chat whose turn a limit stopped is moved (the account
+    move, SLRM-1503: a pin) to another account whose usage Orca reads and shows room, then the stock
+    continue sees the new account and sends at once instead of at the reset. By default only a
+    browser sign-in (or System default) qualifies. A subscription-token account shows no usage, so it
+    needs `forkLimitSwitchToTokenAccounts` (off); an API key bills per use, so it needs
+    `forkLimitSwitchToApiKeys` (off). The account the chat hit, an account that hit a limit of its own
+    that has not lifted, and a reading older than 30 minutes never qualify. One move per stop.
+  - **Mail wakes it.** When agent mail waits behind a limit stop whose reset has passed and the stock
+    continue will not send (cancelled, or out of tries), the continue is sent now (`orca limits
+    resume-now`'s send), which lifts the hold so the mail goes. A draft, Pause all or an agent guard
+    still hold it.
+  - **The coordinator is told**, as a status mail from the worker's Dispatch, when its chat moved
+    accounts (which account, the reset, "continues it now") and when it is working again. The stop
+    itself is still reported by the existing "Worker hit its usage limit" escalation, which now also
+    says Orca continues it when the reset was only a backoff.
+  - **See it live.** `orca limits list` shows a parked chat and its resume time; `orca account which
+    --session <id>` shows its account after a move; the coordinator's `orca orchestration check`
+    shows the mail.
+  - Code is in `src/shared/fork/limit-carry-on.ts`, `src/main/fork/limit-resume/limit-carry-on*.ts`.
+    Tests: `structured-agent-session-usage-limit-carry-on.fork.test.ts` (the real stock sweep),
+    `limit-carry-on-accounts.test.ts`.
+
 - **Chat handoff (SLRM-2391).** On by default (`forkChatHandoff`, Settings > Blackfish > Chats).
   A native chat moves from Claude to Codex or back. The design comes from T3 Code's portable
   handoffs (MIT); only the ideas are ported.
@@ -5044,6 +5076,7 @@ Apply these in this order. Each one is a single commit.
 268. `BAD-1057 An update install no longer cuts a bot chat mid-turn unwarned or unrecorded: it counts a chat mid-turn busy even when chat survive would carry it (a user-clicked install asks, an automatic one waits), an open before startup recovery waits for the handed-over broker's claim instead of writing a stale-session stop row over a live turn, and a tool call whose PreToolUse hook the restart cut shows interrupted, not failed`
 269. `BAD-1058 The chat warning "A hook gave no usable answer, so it didn't check this action" (Claude Code's no-verdict notice for a PreToolUse hook that was killed or timed out) now says it was one of the user's own hooks (or a named plugin's), that the call ran, and that Orca's command guard was not affected`
 270. `BAD-1060 Token accounts show Usage not shown for token accounts (never Limited, never System default's numbers) when the usage call answers 429/403/401; an agent's orca account select for Claude is refused by a command guard rule (select-claude-account) unless the project allows it; an unselected browser account with a lapsed login is renewed through its own CLI (hourly at most) and read again instead of staying Not checked`
+271. `BAD-1059 A worker or chat stopped by a usage limit carries on without a person: a limit that names no reset is continued after the backoff, doubling, with its held mail, a Claude chat moves to another browser-signed-in account whose usage shows room and goes on at once (never to a token or API key account unless forkLimitSwitchToTokenAccounts or forkLimitSwitchToApiKeys is on), mail waiting behind a lifted limit wakes the chat, and the coordinator is told when it moved and when it resumed`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -5291,6 +5324,9 @@ Upstream files only get short hooks, which keeps merges small:
   (`src/main/fork/chat-survive/chat-survive-adopt.ts`). That file is at max-lines, so
   `forkChatSurviveRecover` and upstream's `createStartupRecovery` come in one import from
   `src/main/fork/session-host-hooks.ts` (SLRM-2138).
+- Limit carry-on (BAD-1059): the stock usage-limit sweep (`structured-agent-session-usage-limit-continue.ts`)
+  calls `forkUsageLimitCutSeen` (`src/main/fork/limit-resume/limit-resume-native.ts`, imported as a
+  namespace to stay under the file's max-lines) with each open chat's cut, or null.
 - Refused continuation retry (BAD-996): `continueColdChats`
   (`structured-agent-session-launch-continuation.ts`) wraps its automatic `continueAfterRestart` in
   `retryRefusedContinuations` (`src/main/fork/restart-resume/refused-continuation-retry.ts`), one
