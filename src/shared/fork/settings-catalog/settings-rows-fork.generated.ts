@@ -144,7 +144,7 @@ export const FORK_SETTINGS_ROWS_FORK = {
   forkCommandGuardBotOwnWorktreeRemoval:
     '{"t":{"k":"boolean"},"d":"Let a bot\'s agent run `orca worktree rm` on a finished workspace of that bot (no agent running in it, nothing uncommitted, and with --delete-branch only a merged branch); every other removal stays blocked. Unset is on.","o":true}',
   forkCommandGuardDisabledRules:
-    '{"t":{"k":"string"},"d":"Comma-separated rule ids to turn off everywhere: delete-outside-workspace, force-push, default-branch-rewrite, remove-worktree, guard-config, unreadable-command.","o":true}',
+    '{"t":{"k":"string"},"d":"Comma-separated rule ids to turn off everywhere: delete-outside-workspace, force-push, default-branch-rewrite, remove-worktree, select-claude-account, guard-config, unreadable-command.","o":true}',
   forkCommandGuardProjectRules:
     '{"t":{"k":"record","of":{"k":"string"}},"d":"Rule ids a project allows, comma-separated, by project id; set with `orca command-guards allow`.","o":true}',
   forkCommandGuardProtectedBranches:

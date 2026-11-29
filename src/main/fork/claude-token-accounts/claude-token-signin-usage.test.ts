@@ -216,9 +216,20 @@ describe.skipIf(process.platform === 'win32')('token account sign-in and usage',
     const refused = await fetchActiveClaudeRateLimits({ authPreparation: preparation })
     expect(refused.status).toBe('error')
     expect(getProviderUsageStatusLabel(refused, (_key, fallback) => fallback)).toBe(
-      'Usage not shown for token sign-ins'
+      'Usage not shown for token accounts'
     )
     expect(JSON.stringify(refused)).not.toContain(VALUE)
+
+    // BAD-1060: a 429 from a token that cannot read usage is no limit: same plain text, no retry
+    // delay, and never the browser sign-in's numbers under the token's name.
+    respond = () => new Response('{}', { status: 429, headers: { 'retry-after': '3600' } })
+    const throttled = await fetchActiveClaudeRateLimits({ authPreparation: preparation })
+    expect(throttled.status).toBe('error')
+    expect(throttled.usageMetadata?.failureKind).toBe('token-no-usage')
+    expect(throttled.usageMetadata?.retryAtMs).toBeUndefined()
+    expect(getProviderUsageStatusLabel(throttled, (_key, fallback) => fallback)).toBe(
+      'Usage not shown for token accounts'
+    )
     expect(logs.join('\n')).not.toContain(VALUE)
   })
 })

@@ -114,7 +114,7 @@ export function getProviderUsageStatusLabel(
       case 'api-key-billing':
         return t('fork.claudeToken.apiKeyBilling', 'API key, billed per use')
       case 'token-no-usage':
-        return t('fork.claudeToken.noUsage', 'Usage not shown for token sign-ins')
+        return t('fork.claudeToken.noUsage', 'Usage not shown for token accounts')
       // Why: the host reports this only for a selected account whose own profile has no login.
       case 'missing-credentials':
         return t('accounts.claude.usageSignInLabel', 'Sign in again')
@@ -262,7 +262,7 @@ export function getProviderUsageErrorMessage(
       case 'token-no-usage':
         return t(
           'fork.claudeToken.noUsageMessage',
-          'Usage not shown for token sign-ins. Plan usage is read from a browser sign-in.'
+          'Usage is not shown for token accounts. Plan usage is read from a browser sign-in.'
         )
       case 'no-subscription':
       case 'rate-limited':

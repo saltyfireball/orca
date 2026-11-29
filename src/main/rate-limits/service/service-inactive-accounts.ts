@@ -51,9 +51,10 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
           continue
         }
         try {
-          const { fetchInactiveClaudeAccountUsage } =
-            await import('../providers/claude/claude-managed-account-usage')
-          const fresh = await fetchInactiveClaudeAccountUsage(account, {
+          // Fork (BAD-1060): a lapsed browser login is renewed through its own CLI, then read again.
+          const { fetchInactiveClaudeAccountUsageRenewing } =
+            await import('../../fork/claude-usage-renewal/claude-login-renewal')
+          const fresh = await fetchInactiveClaudeAccountUsageRenewing(account, {
             allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
             networkProxySettings: this.networkProxySettingsResolver?.(),
             readsByHome,

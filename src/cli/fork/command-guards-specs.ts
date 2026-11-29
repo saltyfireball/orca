@@ -37,7 +37,7 @@ export const FORK_COMMAND_GUARDS_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'rule', 'project'],
     positionalArgs: ['rule'],
     notes: [
-      'Rules: delete-outside-workspace, force-push, default-branch-rewrite, remove-worktree, guard-config, unreadable-command.',
+      'Rules: delete-outside-workspace, force-push, default-branch-rewrite, remove-worktree, select-claude-account, guard-config, unreadable-command.',
       'Without --project the rule is off host-wide (forkCommandGuardDisabledRules). An agent cannot run this command: the guard-config rule blocks it.',
       HOST_NOTE
     ],
