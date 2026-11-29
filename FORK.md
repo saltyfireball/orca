@@ -6882,8 +6882,8 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
    - It checks whether a published fork release already has a tag on the `main` commit.
    - It works out the fork version once (see Versions), for both the app and its orcad template.
 2. **orcad-template** runs in the same cases as build-mac (below), all of them only with `release`. It calls upstream's
-   `node-server-tests.yml` at the commit sync recorded, with `build_template: true` and
-   `fast_runners: false`, as upstream's daily build does: it builds and tests orcad on every
+   `node-server-tests.yml` at the commit sync recorded, with `build_template: true` (upstream
+   dropped its `fast_runners` input in v1.4.282, so every lane is a hosted runner): it builds and tests orcad on every
    platform lane (hosted Linux, macOS, Windows, glibc 2.28 and 2.17, musl) and keeps each
    lane's slot as an artifact of the run. This reusable workflow is upstream's, so its actions
    are pinned by tag, not SHA. Being disabled does not stop a workflow being called this way,

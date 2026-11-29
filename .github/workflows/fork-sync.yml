@@ -281,7 +281,6 @@ jobs:
     with:
       ref: ${{ needs.sync.outputs.sha }}
       build_template: true
-      fast_runners: false
 
   # Upstream's desktop_template assembles the template with upstream's package.json version, so a
   # host would report 1.4.253 under a 1.4.253NNN app and look out of date. This assembles it again
