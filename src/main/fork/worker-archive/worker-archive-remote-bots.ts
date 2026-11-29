@@ -38,7 +38,13 @@ export function listRemoteWorkerWorkspaces(db: OrchestrationDb): RemoteWorkerWor
          FROM federated_dispatches f
          LEFT JOIN worker_dispatches w ON w.dispatch_id = f.dispatch_id
          LEFT JOIN dispatch_contexts c ON c.id = f.dispatch_id
-        WHERE f.remote_worktree_id IS NOT NULL`
+        WHERE f.remote_worktree_id IS NOT NULL
+       UNION ALL
+       SELECT r.dispatch_id, r.environment_id, COALESCE(l.server_name, r.environment_id),
+              r.worktree_id, NULL, r.worker_state, r.creator_orca_session_id, r.creator_pane_key
+         FROM remote_dispatches r
+         LEFT JOIN remote_run_links l ON l.conversation_id = r.conversation_id
+        WHERE r.worktree_id IS NOT NULL`
     )
     .all() as Row[]
   return rows.map((row) => ({

@@ -34,9 +34,11 @@ export function buildRuntimeWorktreePsSummaries(args: {
   platformByRepoId: ReadonlyMap<string, NodeJS.Platform>
   /** Only this workspace's rows (every host's copy); PTY liveness still reads every worktree. */
   worktreeId?: string
+  /** Fork (BAD-1038): workspace id to the bot a paired machine says started its worker. */
+  recordedBots?: ReadonlyMap<string, string>
 }): Map<string, RuntimeWorktreePsSummary> {
   const summaries = new Map<string, RuntimeWorktreePsSummary>()
-  const botOf = botOwnerLookup(args.store, args.resolvedWorktrees)
+  const botOf = botOwnerLookup(args.store, args.resolvedWorktrees, args.recordedBots)
   const metaByHost = new Map<ExecutionHostId, Record<string, WorktreeMeta>>()
   // A same-id twin on another host has its own metadata; an unhosted row keeps the id-keyed read.
   const readMeta = (worktree: ResolvedWorktree): WorktreeMeta | undefined => {
@@ -218,7 +220,11 @@ export function buildRuntimeWorktreePsSummaries(args: {
 
 /** The bot a workspace is under: the nearest bot home among the folders the sidebar's own parent
  * rules nest it beneath, however it got there. */
-function botOwnerLookup(store: RuntimeStore | null, worktrees: readonly Worktree[]) {
+function botOwnerLookup(
+  store: RuntimeStore | null,
+  worktrees: readonly Worktree[],
+  recordedBots?: ReadonlyMap<string, string>
+) {
   const lineage = store?.getAllWorkspaceLineage?.() ?? {}
   const botByHome = new Map(
     (store?.getBots?.() ?? []).map((bot) => [folderWorkspaceKey(bot.folderWorkspaceId), bot.name])
@@ -240,7 +246,8 @@ function botOwnerLookup(store: RuntimeStore | null, worktrees: readonly Worktree
     }
     const homeRow = nearestBotHome(worktree, parent, isHome)
     const bot = homeRow ? botByHome.get(workspaceKeyOfRow(homeRow)) : undefined
-    return bot ? { bot } : {}
+    const recorded = recordedBots?.get(worktree.id)
+    return bot ? { bot } : recorded ? { bot: recorded } : {}
   }
 }
 

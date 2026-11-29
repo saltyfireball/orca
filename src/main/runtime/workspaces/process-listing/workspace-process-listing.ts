@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork hook (FORK.md, BAD-1038) adds two lines. */
 import { crewChatStatusChange } from '../../orchestration/crew/crew-changes'
 import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
@@ -9,6 +10,7 @@ import { RuntimeChatWorkerEvents } from '../../orchestration/workers/turn-stops/
 
 import type { RuntimeWorktreePsResult } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { ResolvedWorktreeSnapshot } from '../catalog/runtime-resolved-worktree-cache'
+import { forkRecordedBotsOfWorktrees } from '../../../fork/worker-archive/worker-started-by-bot'
 import { buildRuntimeWorktreePsSummaries } from './runtime-worktree-ps-summaries'
 import {
   buildRuntimeWorktreeSummaryPathIndex,
@@ -90,7 +92,8 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       store: this.store,
       resolvedWorktrees,
       platformByRepoId,
-      worktreeId
+      worktreeId,
+      recordedBots: forkRecordedBotsOfWorktrees(this.getOrchestrationDbIfAvailable?.() ?? null)
     })
     const getSummary = createRuntimeWorktreePsSummaryLookup(
       summaries,

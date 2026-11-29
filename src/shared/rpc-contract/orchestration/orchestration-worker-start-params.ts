@@ -5,6 +5,7 @@ import { CrossStoreParentRefSchema } from '../workspaces/cross-store-parent-para
 import { FORK_CARD_KEY_PATTERN } from '../../fork/card-routing'
 import { ForkDoneContractShape } from '../../fork/completion-contract'
 import { ForkReviewGateShape } from '../../fork/reviewer-gate'
+import { ForkStartedByBotShape } from '../../fork/worker-started-by-bot'
 
 export const OptionalWorkerLaunchPreference = lazyZodSchema(() =>
   z
@@ -50,6 +51,7 @@ export const WorkerStartParams = lazyZodSchema(() =>
       forkCard: z.string().regex(FORK_CARD_KEY_PATTERN).optional(),
       ...ForkDoneContractShape,
       ...ForkReviewGateShape,
+      ...ForkStartedByBotShape,
       /** Only from the paired Orca coordinating this Run: its own ID for the Task this start creates or reopens. */
       adoptTaskId: OptionalString,
       /** Only from the paired Orca coordinating this Run: its own workspace, the parent of a new-child here. */

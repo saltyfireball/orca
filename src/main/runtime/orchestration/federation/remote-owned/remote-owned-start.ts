@@ -42,6 +42,7 @@ import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned
 import { callRemoteOwnedServer } from './remote-owned-calls'
 import { resolveCrossMachineChildParent } from '../cross-machine-child-parent'
 import { remoteForwardKey } from './remote-forward-caller'
+import { forkStartedByBotCarry } from '../../../../fork/worker-archive/worker-started-by-bot-carry'
 import { forkAgentProfileRemoteOwnedCarry } from '../../../../fork/agent-profiles/agent-profile-remote-carry'
 import {
   forkRemoteOwnedContractPreflight,
@@ -239,6 +240,7 @@ export async function startRemoteOwnedWorker(
       ? { retryOf: params.retryOf, task: task.id }
       : { spec: task.spec, ...(task.task_title ? { taskTitle: task.task_title } : {}) }),
     ...contractWire,
+    ...forkStartedByBotCarry(runtime, coordinator),
     adoptTaskId: task.id,
     ...(crossStoreParent ? { crossStoreParent } : {}),
     ...lineage

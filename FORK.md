@@ -98,6 +98,18 @@ ones `SLRM-123 `).
     orchestration databases for this machine and the server, the real fact readers, the real
     archive pass and git on the server's checkout; only the transport and the workspace rows are
     stood in).
+  - **A server's workers carry the bot that started them (BAD-1038).** The BAD-1031 lookup read only
+    the legacy `federated_dispatches` rows, but a server that owns its workers is recorded in
+    `remote_dispatches`, so `worker-cleanup --bot --environment <server>` found nothing for them (the
+    dry run without `--bot` listed them with no bot). Now `worker-start --on` from a bot's chat sends
+    `forkStartedByBot` (the bot's name) with the start; the server keeps it in the fork table
+    `fork_worker_started_by_bot` (created on first use), and its cleanup and `worktree ps` read it
+    (`under bot <name>`), so `--bot` works from any machine and a server with no bots of its own still
+    matches. A server on an older build drops the field. For workers started before this, the starting
+    machine's `remote_dispatches` rows (creator chat and server workspace id) feed the same `botWorktrees`
+    as before. Servers need this build (the dev lane or a server update) to record and show the bot.
+    Files: `src/shared/fork/worker-started-by-bot.ts`, `src/main/fork/worker-archive/worker-started-by-bot.ts`,
+    `worker-started-by-bot-carry.ts`; test `worker-started-by-bot.test.ts` (real databases, the real pass).
 
 - **Claude models follow the account, and System default usage (BAD-964).** An account can be
   entitled to models beyond the usual ones (Claude Code lists them under More models in `/model`).
@@ -4918,6 +4930,7 @@ Apply these in this order. Each one is a single commit.
 263. `BAD-996 A worker a quit or update cut is continued by the next start also when its surviving provider was refused at adoption: the launch continuation retries the refused automatic continuations once, after the stopping provider has ended, so no cut turn leaves a worker idle`
 264. `BAD-1003 Fork sync releases only on request: the daily run merges the newest upstream tag, checks it, pushes main and publishes the sync status but builds nothing (the dev lane builds main for the owner's Mac); a release is a workflow_dispatch with release=true, and a merge-only run's status says "Merged <tag> into main, not released"`
 265. `BAD-1031 A bot closes its finished worker workspaces in three more cases: its own idle finished worker may be open (and worker-stop on a finished dispatch closes it), the workspace may be on a paired server (worker-cleanup --bot --environment from the starting machine, worktree rm --environment through the guard), and changes already on a base branch, a landed nested worktree, a squash merge or a merged pull request no longer hold it; anything not on a base still does`
+266. `BAD-1038 A paired server's workers carry the bot that started them: worker-start --on from a bot's chat sends the bot's name, the server records it for its worker cleanup and worktree ps, and the starting machine's own remote_dispatches records match workers started before`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -6419,6 +6432,11 @@ Upstream files only get short hooks, which keeps merges small:
   stop with `forkCloseSettledWorkerAgent` before its settled receipt (one call and one import);
   `remote-selection-scope.ts` adds `workerCleanupServerFromHere` (one line and one import);
   `skill-guides/orca-cli/references/bots.md` gains one table row.
+  BAD-1038: `orchestration-worker-start-params.ts` spreads `ForkStartedByBotShape`;
+  `local-worker-start-dispatch.ts` calls `forkRecordStartedByBot` after `forkStoreDoneContract`;
+  `remote-owned-start.ts` spreads `forkStartedByBotCarry` into the server start;
+  `runtime-worktree-ps-summaries.ts` takes `recordedBots` as a last-resort bot of a workspace and
+  `workspace-process-listing.ts` passes it.
 
 - Automation run triggers (BAD-689), small edits in stock files: `automation-event-triggers.ts`
   adds the `automation` source to `AUTOMATION_EVENT_KINDS`, `AutomationEventTrigger`,

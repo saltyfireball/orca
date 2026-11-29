@@ -10,6 +10,7 @@ import type { Bot } from '../../../shared/bot-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { WorkerWorkspaceRecord } from './worker-archive-query'
+import { readStartedByBotNames } from './worker-started-by-bot'
 
 export type WorkerArchiveBotRef = { id: string; name: string }
 
@@ -18,12 +19,13 @@ export type CreatorBotOf = (creator: {
   paneKey: string | null
 }) => WorkerArchiveBotRef | null
 
-type BotRuntime = Pick<OrcaRuntimeService, 'bots' | 'requireStore'> & {
-  botChatTreeIndex?: {
-    botOfSession: (sessionId: string) => string | null
-    botOfPane: (paneKey: string) => string | null
-  } | null
-}
+type BotRuntime = Pick<OrcaRuntimeService, 'bots' | 'requireStore'> &
+  Partial<Pick<OrcaRuntimeService, 'getOrchestrationDb'>> & {
+    botChatTreeIndex?: {
+      botOfSession: (sessionId: string) => string | null
+      botOfPane: (paneKey: string) => string | null
+    } | null
+  }
 
 /** The bot of the chat or pane that started a worker, read once per pass. */
 export function makeCreatorBotOf(runtime: BotRuntime): CreatorBotOf {
@@ -57,7 +59,17 @@ export function makeBotOf(runtime: BotRuntime) {
   const creatorBot = makeCreatorBotOf(runtime)
   const bots = runtime.bots?.list() ?? []
   const store = runtime.requireStore?.()
+  // BAD-1038: a paired machine named the bot that started the worker here.
+  const db = runtime.getOrchestrationDb?.()
+  const recorded = db ? readStartedByBotNames(db) : new Map<string, string>()
   return (record: WorkerWorkspaceRecord): WorkerArchiveBotRef | null => {
+    for (const dispatch of record.dispatches) {
+      const name = recorded.get(dispatch.dispatchId)
+      if (name) {
+        const known = bots.find((entry) => entry.name.toLowerCase() === name.toLowerCase())
+        return { id: known?.id ?? name, name: known?.name ?? name }
+      }
+    }
     if (bots.length === 0) {
       return null
     }

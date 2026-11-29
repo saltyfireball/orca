@@ -8,6 +8,7 @@ import { resolveDispatchAssigneeParty } from '../../../../../orchestration/addre
 import type { WorkerStartInput } from './worker-start-input'
 import type { startLocalWorker } from './local-worker-start'
 import { forkStoreDoneContract } from '../../../../../../fork/completion-contract/completion-gate-live'
+import { forkRecordStartedByBot } from '../../../../../../fork/worker-archive/worker-started-by-bot'
 import { resolveDispatchCreator } from '../../runs/dispatch-creator'
 import { refuseClaimedWorkerTerminal } from '../../../../../orchestration/db/worker-dispatch/worker-terminal-claim'
 import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
@@ -151,5 +152,7 @@ export function createLocalWorkerStartDispatch(
     ...(chatLineage ? { chatLineage } : {})
   }) // Fork (BAD-676, BAD-763): the done checks and review the start declared, or the continued Task's.
   forkStoreDoneContract(db, started.task.id, params, followUp?.of)
+  // Fork (BAD-1038): the bot a paired machine says started this worker, for worker-cleanup --bot.
+  forkRecordStartedByBot(db, started.dispatch.id, params)
   return { run, started, retained, effects }
 }
