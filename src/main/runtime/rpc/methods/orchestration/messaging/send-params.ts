@@ -52,6 +52,9 @@ export const SendParams = lazyZodSchema(() =>
       // A paired computer's agent: it pulls the mail while connected and decides there (`send --on-client`).
       // Supplied but empty is refused, never read as a local send.
       onClient: z.string().trim().min(1, 'Missing --on-client computer').optional(),
+      /** Fork (BAD-1075): with no `from`, the name the card shows for the service sending it; a
+       *  bot's name on this computer shows that bot. Display only. */
+      serviceName: z.string().trim().min(1).max(80).optional(),
       waitForLifecycleSettlement: OptionalBoolean,
       devMode: OptionalBoolean,
       // Fork (BAD-816): the worker's JSON result on a worker_done.

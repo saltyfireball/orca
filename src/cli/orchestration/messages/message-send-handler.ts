@@ -119,6 +119,14 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     if (asService) {
       assertServiceSend(flags, to, type)
     }
+    // Fork (BAD-1075): the name the card shows for the service.
+    const serviceName = getOptionalStringFlag(flags, 'service-name')
+    if (serviceName !== undefined && !asService) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--service-name names a service sending with --as-service; an agent is named by its own chat. Nothing was sent.'
+      )
+    }
     // Preserve the env handle across remints for older runtimes' lifecycle ownership checks.
     const from = asService
       ? undefined
@@ -133,6 +141,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       on: getOptionalStringFlag(flags, 'on'),
       onClient: getOptionalStringFlag(flags, 'on-client'),
       subject: getRequiredStringFlag(flags, 'subject'),
+      ...(serviceName !== undefined ? { serviceName } : {}),
       body,
       type,
       priority: getOptionalStringFlag(flags, 'priority'),

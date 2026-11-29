@@ -41,6 +41,35 @@ ones `SLRM-123 `).
 
 ## What the fork changes
 
+- **Mail rows name their sender, never "an agent" with a "?" (BAD-1075).** An agent message row in
+  a chat drew "an agent" and a "?" glyph whenever the sender saved on the mail had no name and no
+  agent kind. Two kinds of mail were saved that way:
+  - **Mail from a service.** `orca orchestration send --as-service` (BAD-742), which a bot on a
+    custom ACP agent uses from its own service outside every chat, sends with no sender, so Orca
+    recorded the address `unknown` and nothing else. Mail with no Orca identity now saves a
+    display-only sender: `--service-name <name>` (with `--as-service`) names it, and a bot's
+    name on the receiving computer shows that bot (its name, and its avatar when it is a mascot
+    or emoji; the row looks the bot up by name for any other avatar). Without the flag it is
+    named by the computer it came from ("a service on <computer>", the paired computer's name
+    for a call over a pairing). An older host ignores the field and shows the row as before.
+    Display only: it grants nothing, and the owner-mail behavior of BAD-742 is unchanged.
+  - **Mail from a paired Orca coordinating a Run here** (`peer:peerconv_...`, a worker started
+    with `worker-start --on`): named "Coordinator" with that computer's name as its host chip,
+    from the Run's record of where it is coordinated from.
+  - A saved bot sender whose chat has since closed, or that this computer's catalog does not
+    hold, draws the bot's avatar (found by name on the chat's host, else the carried avatar or
+    the bot's initial) instead of its agent's glyph.
+  - Proof: `bot-no-sender-mail.test.ts` (a service mail is saved and read back under the bot it
+    names, or the computer), and the `NativeChatAgentMessageSenders:savedSenders` fixture renders a
+    service bot, a closed custom-ACP bot chat, an unnamed service and a paired coordinator.
+  - Upstream hooks: `send-methods.ts` builds the snapshot (`service-sender-snapshot.ts`) and passes
+    it to the bot route and `send-point-to-point.ts` (one optional field saved as the message's
+    `answer_sender_snapshot`); `send-params.ts` adds `serviceName`; `message-send-handler.ts`
+    reads `--service-name`; `agent-message-sender.ts` names a peer coordinator;
+    `peer-mail-sender-snapshot.ts` shares `carriedSenderSnapshot`; the renderer's
+    `useAgentMessageSenderBot` falls back to `useBotNamed` and `NativeChatAgentMessageCard.tsx`
+    draws a carried avatar for any saved bot.
+
 - **A bot closes its finished worker workspaces in three more cases (BAD-1031).** BAD-892 and
   BAD-955 let a bot remove its own finished, clean, local worker workspace; an hourly sweep still
   met three kinds it could not remove. Nothing is removed that holds work found on no base branch.
@@ -5110,6 +5139,7 @@ Apply these in this order. Each one is a single commit.
 272. `BAD-1068 Owner steps: Run on a step whose workspace is on a paired server asks that server for the terminal with the command (shell-ready delivery), so it is typed once the server's shell is ready instead of being lost with a local tab the server's tab list dropped; the step shows opening, still running with a note that the exit status comes from that computer's shell, exit N, or that the status cannot be read`
 273. `BAD-1069 Paired server workspaces: Open in terminal on a step, chat Run and quick commands ask the server for the terminal instead of making a local tab its tab list drops (run with shell-ready delivery; type-only typed once through terminal.send after a steady prompt, no Enter), and a step's end is read from the server's command-finished fact when the command ended before its pane here attached`
 274. `BAD-1077 worker-cleanup --bot and bot chats-cleanup --bot with a bot name no bot has fail with the list of bots, not an empty result`
+275. `BAD-1075 Agent message rows name their sender instead of "an agent" with a "?": mail sent with no Orca identity (send --as-service, a bot on a custom ACP agent sending from its own service) saves a display-only sender, named by --service-name (a bot's name shows that bot and its avatar) or by the computer it came from; a paired Orca coordinating a Run here shows as Coordinator with its computer; a saved bot sender whose chat closed draws its bot avatar`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -6577,6 +6607,8 @@ Upstream files only get short hooks, which keeps merges small:
   `withForkMcpProfileFlag` also calls `withForkServiceSendFlag` (`src/cli/fork/service-send-specs.ts`),
   which adds the boolean `--as-service` flag, usage and note to the `orchestration send` spec, so
   `src/cli/specs/orchestration.ts` is untouched. The host is untouched.
+  BAD-1075 adds `--service-name` the same way (`service-send-specs.ts`, fork flag help) and the
+  host saves the service's display name (see its section).
 
 - Command guards in the agent's info (BAD-686), small edits in stock files:
   `agent-conversation-contracts.ts` adds the optional `commandGuard` field to

@@ -63,6 +63,20 @@ export function useBotForWorkspace(
   return findBotByWorkspace(bots, workspaceId, hostId)
 }
 
+/** The bot a saved sender names, on the host that recorded the mail (any host when none is known):
+ *  its chat may since have closed, or it sent as a service with no chat. Null with bots off. */
+export function useBotNamed(name: string | null, hostId?: string | null): Bot | null {
+  const botsEnabled = useBotsEnabled()
+  const bots = useBots(botsEnabled && Boolean(name))
+  if (!name) {
+    return null
+  }
+  const key = name.toLowerCase()
+  return (
+    bots.find((bot) => bot.name.toLowerCase() === key && (!hostId || bot.hostId === hostId)) ?? null
+  )
+}
+
 /** The group whose room lives in this folder workspace; like a bot's home, only with bots on. */
 export function useBotGroupForWorkspace(workspaceId: string | null): BotGroup | null {
   const botsEnabled = useBotsEnabled()

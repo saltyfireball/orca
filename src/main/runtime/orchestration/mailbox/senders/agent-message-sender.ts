@@ -20,8 +20,13 @@ import {
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { resolveOrchestrationParty } from '../../addressing/orchestration-party'
-import { runCoordinatorKey } from '../../addressing/orchestration-caller-identity'
+import {
+  isPeerCoordinatorAddress,
+  runCoordinatorKey
+} from '../../addressing/orchestration-caller-identity'
 import { exposeUtcTimestamp } from '../../db/utc-timestamp'
+
+const PEER_ADDRESS_PREFIX_LENGTH = 'peer:'.length
 
 /** What a sender is now: its recorded name, never an agent-painted title, its agent, and the paired
  *  server a worker there runs on. */
@@ -86,13 +91,19 @@ export function agentMessageSender(
   const snapshot = snapshotSender(senderSnapshot, party, reportedDispatchId, recorded)
   // Mail from another server is named by its label: "term_9f3c on Jinwoo's Mac".
   const peerLabel = !snapshot.name && db?.isPeerMailSenderLabel(address) ? address : null
+  // Fork (BAD-1075): a paired Orca coordinating a Run here is named by the computer it runs on.
+  const peerRun =
+    !snapshot.name && !peerLabel && isPeerCoordinatorAddress(address)
+      ? db?.getPeerRunForConversation(address.slice(PEER_ADDRESS_PREFIX_LENGTH))
+      : undefined
+  const host = snapshot.host ?? (peerRun && agentMessageSenderName(peerRun.home_label))
   return {
     // A coordinator's terminal can later host another agent; only its session identifies it.
     party: address.startsWith('run:') ? { ...party, terminalHandle: null } : party,
-    name: agentMessageSenderName(snapshot.name ?? peerLabel),
+    name: agentMessageSenderName(snapshot.name ?? peerLabel ?? (peerRun ? 'Coordinator' : null)),
     ...(snapshot.agent ? { agent: snapshot.agent } : {}),
     ...(snapshot.bot ? { bot: true } : {}),
-    ...(snapshot.host ? { host: snapshot.host } : {})
+    ...(host ? { host } : {})
   }
 }
 

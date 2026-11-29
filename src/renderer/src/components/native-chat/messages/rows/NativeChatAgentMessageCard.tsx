@@ -289,8 +289,8 @@ function AgentMessageAvatar({
   const bot = useAgentMessageSenderBot(sender, worktreeId, target, dispatchId)
   return bot ? (
     <BotAvatar bot={bot} className={BOT_TILE} />
-  ) : sender?.bot && sender.host ? (
-    // A paired computer's agent, which this computer's catalog doesn't hold.
+  ) : sender?.bot ? (
+    // A bot this catalog doesn't hold (a paired computer's, or one since removed): what was saved.
     <CarriedBotAvatar
       name={sender.name ?? ''}
       avatar={sender.botAvatar ?? null}

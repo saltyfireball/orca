@@ -1,4 +1,7 @@
-import { agentMessageSenderName } from '../../../../../shared/agent-session/journal/agent-session-message-source'
+import {
+  agentMessageSenderName,
+  type AgentMessageSender
+} from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { parseBotAvatar } from '../../../../../shared/bot-avatar'
 import type { PeerMailSender } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 
@@ -11,18 +14,36 @@ export function peerMailSenderSnapshot(
   if (!sender) {
     return undefined
   }
-  const host = agentMessageSenderName(sender.computer)
-  return JSON.stringify({
-    version: 1,
-    sender: {
-      party: { address: label, terminalHandle: null, orcaSessionId: null },
-      name: agentMessageSenderName(sender.bot?.name ?? sender.name ?? label),
-      ...(sender.agent ? { agent: sender.agent } : {}),
-      ...(sender.bot ? { bot: true } : {}),
-      ...(portableAvatar(sender.bot?.avatar) ? { botAvatar: sender.bot?.avatar } : {}),
-      ...(host ? { host } : {})
-    }
+  return carriedSenderSnapshot(label, {
+    name: sender.bot?.name ?? sender.name ?? label,
+    agent: sender.agent,
+    bot: sender.bot,
+    host: sender.computer
   })
+}
+
+/** A sender this Orca cannot look up later, saved on its message as the card shows it. Display only. */
+export function carriedSenderSnapshot(
+  address: string,
+  sender: {
+    name: string | null
+    agent?: string
+    bot?: { avatar: string | null } | null
+    host?: string | null
+  }
+): string {
+  const host = agentMessageSenderName(sender.host)
+  const snapshot: AgentMessageSender = {
+    party: { address, terminalHandle: null, orcaSessionId: null },
+    name: agentMessageSenderName(sender.name),
+    ...(sender.agent ? { agent: sender.agent } : {}),
+    ...(sender.bot ? { bot: true } : {}),
+    ...(sender.bot?.avatar && portableAvatar(sender.bot.avatar)
+      ? { botAvatar: sender.bot.avatar }
+      : {}),
+    ...(host ? { host } : {})
+  }
+  return JSON.stringify({ version: 1, sender: snapshot })
 }
 
 const EMOJI = /^\p{Extended_Pictographic}/u

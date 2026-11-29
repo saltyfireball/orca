@@ -5,6 +5,8 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type * as RecipientRouting from './recipient-routing'
 import { DOCS_CHAT, setupBotMail } from './bot-recipient.test-fixture'
+import { readAnswerSenderSnapshot } from '../../../../../../shared/agent-session/journal/answer-sender-snapshot'
+import { structuredMailSource } from '../../../../orchestration/mailbox/structured-mail/structured-mail-source'
 
 vi.mock(
   '../../../../../bots/bot-session-tabs',
@@ -59,5 +61,36 @@ describe('mail to a bot chat from a sender with no terminal', () => {
       type: 'handoff'
     })
     expect(db.getAllMessagesForHandle(`orca_session_id:${DOCS_CHAT}`)).toHaveLength(1)
+  })
+
+  // BAD-1075: the card names a service by the bot it names, else by the computer, never "an agent".
+  async function serviceMail(params: Record<string, unknown>) {
+    vi.spyOn(runtime, 'readMachineName').mockReturnValue('Test Mac')
+    await h.call(
+      'orchestration.send',
+      { to: 'bot:Docs', chat: DOCS_CHAT, type: 'status', subject: 'Note', body: 'hi', ...params },
+      { runtime }
+    )
+    const [message] = db.getAllMessagesForHandle(`orca_session_id:${DOCS_CHAT}`)
+    const source = structuredMailSource({
+      db,
+      mailboxHandle: `orca_session_id:${DOCS_CHAT}`,
+      dispatchId: null,
+      batch: [message!],
+      senderSnapshot: () => ({ name: null, agent: null })
+    })
+    return { saved: readAnswerSenderSnapshot(message!.answer_sender_snapshot), source }
+  }
+
+  it('shows the bot a service names as that bot', async () => {
+    const { saved, source } = await serviceMail({ serviceName: 'ranger' })
+    expect(saved).toMatchObject({ name: 'Ranger', bot: true })
+    expect(source.senders[0]).toMatchObject({ name: 'Ranger', bot: true })
+  })
+
+  it('names the computer when the service gives no name', async () => {
+    const { source } = await serviceMail({})
+    expect(source.senders[0]).toMatchObject({ name: 'a service on Test Mac' })
+    expect(source.senders[0]?.bot).toBeUndefined()
   })
 })
