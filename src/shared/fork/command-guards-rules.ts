@@ -249,6 +249,17 @@ function checkGit(git: GitCall, ctx: CommandGuardContext): CommandGuardVerdict |
   return null
 }
 
+/** `account select` names Claude, or no agent at all (Claude is the default); a flag-less help call selects nothing. */
+function selectsClaude(args: readonly string[]): boolean {
+  if (asksOnlyForHelp(args.slice(args.indexOf('select') + 1))) {
+    return false
+  }
+  const agent = args.findIndex((arg) => arg === '--agent' || arg.startsWith('--agent='))
+  const named =
+    agent === -1 ? null : args[agent].includes('=') ? args[agent].split('=')[1] : args[agent + 1]
+  return named === null || named === 'claude'
+}
+
 function checkOrca(call: SimpleCommand): CommandGuardVerdict | null {
   const words = call.args.filter((arg) => !arg.startsWith('-'))
   if (
@@ -264,6 +275,14 @@ function checkOrca(call: SimpleCommand): CommandGuardVerdict | null {
       ),
       ...(ownRemoval ? { ownRemoval } : {})
     }
+  }
+  // BAD-1060: the selected Claude account moves only by the user's own action (the status bar menu) or
+  // a setting; an agent running this would re-route every new chat, terminal and worker.
+  if (words[0] === 'account' && words[1] === 'select' && selectsClaude(call.args)) {
+    return deny(
+      'select-claude-account',
+      'orca account select would change which Claude account every new chat, terminal and worker runs on. Ask the user to switch it in the status bar account menu, or to run `orca command-guards allow select-claude-account` for this project.'
+    )
   }
   const touchesGuards = call.args.some((arg) => /^forkCommandGuard/i.test(arg))
   if (words[0] === 'settings' && ['set', 'reset', 'import'].includes(words[1]) && touchesGuards) {

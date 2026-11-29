@@ -223,3 +223,23 @@ describe('settings and coverage', () => {
     }
   })
 })
+
+describe('select-claude-account (BAD-1060)', () => {
+  it.each([
+    ['orca account select --agent claude --account system', 'select-claude-account'],
+    ['orca account select --account 5a0fc1a6', 'select-claude-account'],
+    ['cd /tmp && orca account select --agent=claude --account x', 'select-claude-account'],
+    ['orca account select --agent codex --account x', 'allow'],
+    ['orca account select --help', 'allow'],
+    ['orca account list --agent claude', 'allow']
+  ])('%s -> %s', (command, expected) => {
+    expect(rule(command)).toBe(expected)
+  })
+
+  it('a project that allows the rule lets the agent select', () => {
+    const ctx = context(onFeature, { off: new Set(['select-claude-account']) })
+    expect(
+      evaluateCommandGuard('orca account select --agent claude --account system', ctx)
+    ).toEqual({ allowed: true })
+  })
+})

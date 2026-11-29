@@ -11,6 +11,7 @@ export const COMMAND_GUARD_RULES = [
   'force-push',
   'default-branch-rewrite',
   'remove-worktree',
+  'select-claude-account',
   'guard-config',
   'unreadable-command'
 ] as const
@@ -25,6 +26,8 @@ export const COMMAND_GUARD_RULE_TEXT: Record<CommandGuardRuleId, string> = {
     'reset --hard, rebase, amend, force-move or delete of the default branch; filter-branch and filter-repo',
   'remove-worktree':
     "git worktree remove and orca worktree rm (a bot's own finished, clean workspace excepted)",
+  'select-claude-account':
+    'orca account select for Claude from an agent (the user switches accounts from the status bar, or allows it for a project)',
   'guard-config': "changing these guards' own settings from an agent",
   'unreadable-command':
     'a command with an rm, git push or similar verb that the guard could not read (unbalanced quotes)'
@@ -36,7 +39,7 @@ export const COMMAND_GUARD_MAX_AUDIT_LIMIT = 2000
 export type ForkCommandGuardSettings = {
   /** Fork (BAD-686): deny an agent's destructive shell commands (a safety net, not a sandbox); unset is on. */
   forkCommandGuards?: boolean
-  /** Fork (BAD-686): comma-separated rule ids to turn off everywhere: delete-outside-workspace, force-push, default-branch-rewrite, remove-worktree, guard-config, unreadable-command. */
+  /** Fork (BAD-686): comma-separated rule ids to turn off everywhere: delete-outside-workspace, force-push, default-branch-rewrite, remove-worktree, select-claude-account, guard-config, unreadable-command. */
   forkCommandGuardDisabledRules?: string
   /** Fork (BAD-686): rule ids a project allows, comma-separated, by project id; set with `orca command-guards allow`. */
   forkCommandGuardProjectRules?: Record<string, string>

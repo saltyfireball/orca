@@ -397,16 +397,46 @@ ones `SLRM-123 `).
     Usage: an API key says `API key, billed per use` (failure kind `api-key-billing`; no plan limit).
     A subscription token tries the usage call with the token (`fetchClaudeTokenUsage`); the call needs
     the `user:profile` scope, which a `claude setup-token` token (inference only) does not carry, so
-    the usual answer is a 403, and then the host's System default reading is shown if it has one, else
-    `Usage not shown for token sign-ins` (`token-no-usage`). The same plan is not checked: the reading
-    is the browser sign-in's. The 403 is expected from the scope list, not from a live call (no real
-    token is ever read here).
+    the usual answer is a 403 (BAD-1060: or a 429), and then the row says
+    `Usage not shown for token accounts` (`token-no-usage`), never the host's reading (see BAD-1060
+    below). The 403 is expected from the scope list, not from a live call (no real token is ever read
+    here).
   - **Select and remove hung.** `orca account add --select` ran the select through the mutation queue
     the add was holding, so the add never returned and every later select and remove waited behind it.
     BAD-939 landed the same fix first (`tokenAccountDeps` selects in place); `claude-token-service.test.ts` keeps it covered through the real account service.
   - **Tests (BAD-940).** `claude-token-signin-usage.test.ts`: the real probe with a CLI that reports
     no credential without the token, a failing command, an API key, and the usage call through the real
     fetch with a stub endpoint (ok, then 403).
+
+  - **Token usage reads plainly, the selected account moves only by the user, browser accounts are
+    renewed (BAD-1060).** Seen 2026-11-29: the account menu showed the selected token account as
+    "Limited", the browser account as "Not checked", and a bot's test selection of a token account
+    had stood for a day.
+    - **What selected the token account.** Not an automatic switch (no code path selects an account
+      except `accounts.selectClaude`, the status bar menu and `account add --select`): a bot's agent
+      ran `orca account select --agent claude --account <token account>` to try token accounts, and
+      its later switch back timed out behind running turns.
+    - **Closed.** Command guard rule `select-claude-account` refuses an agent's `orca account
+      select` for Claude (or with no `--agent`); `--help`, other agents and the user's own menu are
+      unaffected. A project allows it with `orca command-guards allow select-claude-account`, or
+      the rule is turned off in `forkCommandGuardDisabledRules`. Agents cannot change that
+      (`guard-config`). A setting-driven switch (BAD-1059) runs in the main process and is not a shell
+      command, so this rule does not touch it.
+    - **"Limited" is gone for token accounts.** The usage call refuses a `claude setup-token` token
+      with 429, 403 or 401 because it cannot read usage at all, which is no limit. `fetchClaudeTokenUsage`
+      answers `token-no-usage` ("Usage not shown for token accounts") for those, with no retry delay,
+      and no longer borrows System default's numbers (that was why a token row showed the same 5% as
+      System default).
+    - **Browser accounts are checked.** An unselected browser login whose access token lapsed read
+      "Not checked" for good. `fetchInactiveClaudeAccountUsageRenewing` renews it through the
+      account's own folder with the one-shot CLI `initialize` request the chat probe uses (no browser,
+      no prompt, 30 s, at most once an hour per account, never for token accounts, System default or
+      WSL), re-reads its own OAuth usage (5-hour, weekly, per-model windows) and falls back to the
+      usual "Updates when Claude runs" text only when renewal does not help.
+    - **Files and tests.** `src/main/fork/claude-usage-renewal/` (`claude-login-renewal.ts` and its test),
+      `command-guards-rules.ts` / `command-guards.ts` (rule), `claude-token-usage.ts`,
+      `claude-token-signin-usage.test.ts` (429 case), `command-guards.test.ts`. Upstream hooks:
+      `service-inactive-accounts.ts` (calls the renewing read), `usage-error-copy.ts` (wording).
 
 - **Third-party notices (BAD-897).** The desktop and iOS apps ship a notices file:
   `THIRD_PARTY_NOTICES.txt` at the repo root for the desktop and `mobile/THIRD_PARTY_NOTICES.txt`
@@ -4999,6 +5029,7 @@ Apply these in this order. Each one is a single commit.
 266. `BAD-1038 A paired server's workers carry the bot that started them: worker-start --on from a bot's chat sends the bot's name, the server records it for its worker cleanup and worktree ps, and the starting machine's own remote_dispatches records match workers started before`
 267. `BAD-1055 Worker cleanup reads more merged work as merged (and a stopped worker or a worker's own idle chat no longer holds a clean, merged workspace): a leftover file equal to an older version on the base or adding only lines the base tip has, commits that are in a merged pull request under another branch name, a clean landed nested worktree (taken out with git worktree remove first), and worker-stop closes a finished worker's idle open chat whose resource already moved on`
 268. `BAD-1057 An update install no longer cuts a bot chat mid-turn unwarned or unrecorded: it counts a chat mid-turn busy even when chat survive would carry it (a user-clicked install asks, an automatic one waits), an open before startup recovery waits for the handed-over broker's claim instead of writing a stale-session stop row over a live turn, and a tool call whose PreToolUse hook the restart cut shows interrupted, not failed`
+269. `BAD-1060 Token accounts show Usage not shown for token accounts (never Limited, never System default's numbers) when the usage call answers 429/403/401; an agent's orca account select for Claude is refused by a command guard rule (select-claude-account) unless the project allows it; an unselected browser account with a lapsed login is renewed through its own CLI (hourly at most) and read again instead of staying Not checked`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
