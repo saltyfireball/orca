@@ -7,7 +7,7 @@ import type { BotActivity, BotWorkerRow } from '../bots/bot-activity-model'
 import type { BotChatTreeChat } from '../bots/bot-chat-tree'
 import { handedAgentRows } from '../bots/bot-activity-handed-agents'
 import { clipActivityTitle } from '../bots/bot-activity-recorded-workers'
-import { structuredAgentSessionStatusPaneKey } from '../agent-session/view/structured-agent-session-tab'
+import { chatPaneKey } from '../agent-session/view/structured-agent-session-projection'
 import { sleeperChatSessionId } from './sleepers-ps-sources'
 
 export type ForkBotWaitingSideChat = { sessionId: string; title: string }
@@ -36,7 +36,7 @@ export function forkBotWaitingChats(input: ForkBotWaitingChatsInput): ForkBotWai
   const heldPanes = new Set<string>()
   const heldSessions = new Set(waitingSideChats.map((chat) => chat.sessionId))
   if (chatSessionId) {
-    heldPanes.add(structuredAgentSessionStatusPaneKey(chatSessionId))
+    heldPanes.add(chatPaneKey(chatSessionId))
   }
   for (const row of [...input.activity.workers, ...input.activity.inProgress]) {
     if (row.kind !== 'worker') {

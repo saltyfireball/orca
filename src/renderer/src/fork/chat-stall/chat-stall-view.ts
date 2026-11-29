@@ -2,20 +2,19 @@
 // renderer finds a row's chat and words the mark.
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { ForkChatStallEntry } from '../../../../shared/fork/chat-stall'
-import { structuredAgentSessionPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKeySessionId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 
 /** The session id of the native chat tab with this pane key; null for any other row. */
 export function chatSessionIdForPaneKey(
   tabs: readonly Tab[] | undefined,
   paneKey: string
 ): string | null {
-  const tab = (tabs ?? []).find(
-    (t) =>
-      t.contentType === 'agent-session' &&
-      // Cheap prefix check first, so only the row's own tab is hashed.
-      paneKey.startsWith(`${t.id}:`) &&
-      structuredAgentSessionPaneKey(t.id, t.entityId) === paneKey
-  )
+  // A chat's pane key names its conversation, not the tab it shows in.
+  const sessionId = chatPaneKeySessionId(paneKey)
+  const tab =
+    sessionId === null
+      ? undefined
+      : (tabs ?? []).find((t) => t.contentType === 'agent-session' && t.entityId === sessionId)
   return tab?.entityId ?? null
 }
 

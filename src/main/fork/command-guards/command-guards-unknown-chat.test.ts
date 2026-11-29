@@ -9,10 +9,7 @@ import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formatCommandGuardsStatus } from '../../../cli/fork/command-guards-handlers'
 import type { AgentConversationRow } from '../../../shared/agent-conversations/agent-conversation-contracts'
-import {
-  structuredAgentSessionPaneKey,
-  structuredAgentSessionTabId
-} from '../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import { ensureTestStructuredAgentSessionHost as ensureStructuredAgentSessionHost } from '../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { stopStructuredAgentSessionRuntime } from '../../runtime/agent-session/installation/structured-agent-session-runtime'
 import { forkAgentRowsWithCommandGuards } from './command-guards-agent-rows'
@@ -73,7 +70,7 @@ function lineOf(session: string) {
     state: 'working',
     worktreeId: `repo1::${scratch}`,
     workspace: 'demo',
-    paneKey: structuredAgentSessionPaneKey(structuredAgentSessionTabId(session), session),
+    paneKey: chatPaneKey(session),
     title: null,
     lastAssistantMessage: null,
     updatedAt: 1

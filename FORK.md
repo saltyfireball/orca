@@ -5123,8 +5123,8 @@ Upstream files only get short hooks, which keeps merges small:
   Keep `openFd` when a merge brings the stock lines back; the test file checks that no command
   contains `command exec`, and its flock timeout tests clean up with `onTestFinished`.
 - Phone page size fence (BAD-770). `verify-mobile-web-app-bundle.mjs` holds
-  `MOBILE_WEB_APP_BUNDLE_MAX_EAGER_BYTES` at 12 MiB + 240 KiB where upstream has 12 MiB + 112 KiB
-  (v1.4.281, BAD-914; 11 MiB + 128 KiB over 11 MiB at v1.4.278; 10.9375 MiB at v1.4.273): the fork's phone screens add about 50 KB over the tag (11,584,581 bytes measured at
+  `MOBILE_WEB_APP_BUNDLE_MAX_EAGER_BYTES` at 12 MiB + 496 KiB where upstream has 12 MiB + 368 KiB
+  (v1.4.282, BAD-1056; 12 MiB + 240 KiB over 12 MiB + 112 KiB at v1.4.281; 11 MiB + 128 KiB over 11 MiB at v1.4.278; 10.9375 MiB at v1.4.273): the fork's phone screens add about 50 KB over the tag (11,584,581 bytes measured at
   v1.4.278), and every code chunk counts as eager. Take the larger number when a merge brings
   upstream's budget back.
 - One call in `configureDevUserDataPath` (`src/main/startup/configure-process.ts`) for the
@@ -7247,3 +7247,31 @@ Choices where both sides changed:
 - Mobile bundle fence: the fork keeps 11 MiB + 128 KiB (upstream raised its own to 11 MiB + 16 KiB).
 - Fork tests that fake `prepareWorkerStart` return `params` now; the contract rig's local start passes
   `bindRun`, as `createLocalWorkerStartDispatch` binds the Run itself.
+
+## Merge notes: upstream v1.4.282 (BAD-1056)
+
+Git's merge base for v1.4.282 was an old main commit, so the plain merge's 32 conflicts were redone
+per file with v1.4.281 as the base (`git merge-file` of fork main, v1.4.281 and v1.4.282, and
+`git merge-tree --merge-base=v1.4.281` to check the files git merged by itself). That check found
+one file the old base dropped: upstream's new `settings-update-side-effects.ts`, restored from the tag.
+
+Choices where both sides changed:
+
+- Code upstream moved out of a file the fork hooks: `settings:set` now calls
+  `settings-set-handler.ts` and `forkCaptureSettingsSet` wraps the shorter handler in `settings.ts`;
+  `idleSweep` is built in `runtime-structured-agent-session-bootstrap.ts`, which calls
+  `forkChatSleepIdleSweepFor`; `updater:quitAndInstall` is in `updater-ipc-handlers.ts`, where
+  `guardForkUpdateInstall` wraps the loaded service's `quitAndInstall`; an item view's owner `steps`
+  are set in `bot-item-views.ts`.
+- Updater feed: `updater-setup.ts` passes `FORK_RELEASE_FEED.url` through upstream's
+  `getGenericUpdateFeedOptions`, so a Windows ARM64 build reads its own manifest from the fork's feed.
+- Automations: runs launch through upstream's lazy imports, still wrapped in the fork's `mcp(...)`;
+  `automations edit` sends upstream's `precheck` and the fork's launch params together.
+- The daemon-host staging files take the tag's version: the fork had backported #51332 onto the
+  filtered `cpSync`, which upstream's #51222 replaces.
+- Chat pane keys name the conversation, not the tab (upstream #45250): fork code calls
+  `chatPaneKey(sessionId)` and finds a chat's tab by `chatPaneKeySessionId`, never by a `tab.id:`
+  prefix. `bot-item-usage-limit-wait.ts` keeps an auto stop until the host stops publishing it, as
+  the fork's `usageLimitStopOf` does (BAD-707), since upstream's grace constant is not in the fork.
+- Mobile Digest screen: the Accounts styles it shares lost `group` (a grouped grey page now); the
+  screen uses plain `ListGroup` and the grey bar as the Accounts screen does.

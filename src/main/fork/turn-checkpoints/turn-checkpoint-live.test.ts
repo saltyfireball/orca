@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { ForkTurnCheckpointsRestoreResult } from '../../../shared/fork/turn-checkpoints'
-import { structuredAgentSessionStatusPaneKey } from '../../../shared/agent-session/view/structured-agent-session-tab'
+import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import type { EnrichedAgentHookEventPayload } from '../../agent-hooks/server/server-types'
 import type { RpcContext } from '../../runtime/rpc/core'
 import { FORK_TURN_CHECKPOINT_METHODS } from '../../runtime/rpc/methods/fork/fork-turn-checkpoints'
@@ -143,7 +143,7 @@ describe('folder workspace checkpoints', () => {
 
   it('a native chat turn in a folder workspace is checkpointed the same way', async () => {
     const path = await folderWorkspace('fb')
-    const pane = structuredAgentSessionStatusPaneKey(`session-${++paneSeq}`)
+    const pane = chatPaneKey(`session-${++paneSeq}`)
     await turn(pane, 'folder:fb', path, () => writeFile(join(path, 'draft.md'), 'hello\n'))
     expect((await listed(path)).map((item) => item.kind)).toEqual(['turn', 'baseline'])
     await turn(pane, 'folder:fb', path)
@@ -183,7 +183,7 @@ describe('folder workspace checkpoints', () => {
     for (const busy of [
       { paneKey: 'tab-x:1', worktreeId: 'folder:fd', state: 'working', agentType: 'claude' },
       {
-        paneKey: structuredAgentSessionStatusPaneKey('chat-busy'),
+        paneKey: chatPaneKey('chat-busy'),
         worktreeId: 'folder:fd',
         state: 'blocked',
         agentType: 'codex'

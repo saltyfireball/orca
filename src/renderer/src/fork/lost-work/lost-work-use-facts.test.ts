@@ -1,6 +1,6 @@
 // SLRM-2230: what the window's own state says holds a workspace open.
 import { describe, expect, it } from 'vitest'
-import { structuredAgentSessionPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { lostWorkUseByWorktree, type LostWorkUseFacts } from './lost-work-use-facts'
 
 const NOW = 1_800_000_000_000
@@ -27,7 +27,7 @@ describe('lostWorkUseByWorktree', () => {
   })
 
   it('counts open chats, and a settled chat with no provider as asleep', () => {
-    const asleep = structuredAgentSessionPaneKey('t2', 's2')
+    const asleep = chatPaneKey('s2')
     const uses = lostWorkUseByWorktree(
       facts({
         unifiedTabsByWorktree: {

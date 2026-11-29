@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
-import { structuredAgentSessionPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import {
   agentIconRingStyle,
   agentRowTintStyle,
@@ -93,7 +93,7 @@ describe('resolveAgentRowTabColor', () => {
   })
 
   it('reads a native chat row from the agent-session tab whose pane key it owns', () => {
-    const paneKey = structuredAgentSessionPaneKey('chat-2', 'session-2')
+    const paneKey = chatPaneKey('session-2')
     const color = resolveAgentRowTabColor({
       worktreeId: 'wt',
       tabId: 'backing-terminal',
@@ -107,7 +107,7 @@ describe('resolveAgentRowTabColor', () => {
   })
 
   it('clears when the tab dot clears', () => {
-    const paneKey = structuredAgentSessionPaneKey('chat-1', 'session-1')
+    const paneKey = chatPaneKey('session-1')
     expect(
       resolveAgentRowTabColor({
         worktreeId: 'wt',
@@ -155,7 +155,7 @@ describe('resolveAgentIconTabColor', () => {
   })
 
   it('finds a native chat by its exact pane key', () => {
-    const paneKey = structuredAgentSessionPaneKey('chat-2', 'session-2')
+    const paneKey = chatPaneKey('session-2')
     expect(
       resolveAgentIconTabColor({
         paneKey,

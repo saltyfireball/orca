@@ -8,7 +8,7 @@ import type { AppState } from '@/store/types'
 import type { ForkCacheState } from '../../../../shared/fork/usage-ledger'
 import { forkRowStatusConfig } from '../../../../shared/fork/row-status'
 import { translate } from '@/i18n/i18n'
-import { structuredAgentSessionPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 
 const review = vi.hoisted(() => ({ current: null as unknown }))
 vi.mock('./use-fork-row-review', () => ({
@@ -33,7 +33,7 @@ let root: Root | undefined
 let push: ((states: ForkCacheState[]) => void) | undefined
 
 const ROW = {
-  paneKey: structuredAgentSessionPaneKey('tab-1', 'sess-1'),
+  paneKey: chatPaneKey('sess-1'),
   tab: { id: 'tab-1', worktreeId: 'repo-1::/w' },
   rowSource: 'agent'
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { structuredAgentSessionPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { chatSessionIdForRow } from './cache-cold-view'
 import { FORK_COMPACT_COMMAND, forkCompactThenSend } from './ForkCacheColdCue'
 
@@ -36,7 +36,7 @@ describe('chatSessionIdForRow', () => {
   const terminal = { id: 'tab-2', contentType: 'terminal', entityId: 'pty-1' } as Tab
 
   it('finds the chat behind its own pane key only', () => {
-    const paneKey = structuredAgentSessionPaneKey('tab-1', 'session-1')
+    const paneKey = chatPaneKey('session-1')
     expect(chatSessionIdForRow([chat, terminal], 'tab-1', paneKey)).toBe('session-1')
     expect(chatSessionIdForRow([chat, terminal], 'tab-1', 'tab-1:other')).toBeUndefined()
     expect(chatSessionIdForRow([chat, terminal], 'tab-2', 'tab-2:1')).toBeUndefined()

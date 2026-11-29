@@ -276,6 +276,14 @@ describe('a push after a --require-pr-checks Task settled', () => {
       dbs.push(db)
       return { runtime, db }
     }
+    // A process exit takes its timers with it; stop the database's maintenance before closing it.
+    const quit = async ({ runtime, db }: ReturnType<typeof boot>) => {
+      await (
+        runtime as unknown as { detachOrchestrationDbForQuit: () => Promise<void> }
+      ).detachOrchestrationDbForQuit()
+      db.close()
+      dbs.splice(dbs.indexOf(db), 1)
+    }
     const first = boot()
     const run = first.db.createRun({
       objective: 'later push',
@@ -309,15 +317,13 @@ describe('a push after a --require-pr-checks Task settled', () => {
     })
     await vi.advanceTimersByTimeAsync(3_000)
     expect(readWatch(first.db, task.id)).toMatchObject({ ended: null })
-    first.db.close()
-    dbs.splice(dbs.indexOf(first.db), 1)
+    await quit(first)
 
     push(H2, 'fail')
     const second = boot()
     await vi.advanceTimersByTimeAsync(2 * MINUTE)
     expect(escalations(second.db)).toHaveLength(1)
-    second.db.close()
-    dbs.splice(dbs.indexOf(second.db), 1)
+    await quit(second)
 
     const third = boot()
     await vi.advanceTimersByTimeAsync(60 * MINUTE)

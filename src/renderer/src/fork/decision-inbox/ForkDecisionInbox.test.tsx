@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { structuredAgentSessionPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { inboxItem, installFakeBridge, NOW } from './decision-inbox-test-kit'
 
 type FakeState = {
@@ -34,7 +34,7 @@ const { getForkDecisionInboxQuickActions } = await import('./fork-decision-inbox
 const { closeForkDecisionInbox, openForkDecisionInbox } = await import('./decision-inbox-store')
 
 const CHAT_TAB = { id: 'tab-1', entityId: 'session-1', contentType: 'agent-session' }
-const PANE_KEY = structuredAgentSessionPaneKey(CHAT_TAB.id, CHAT_TAB.entityId)
+const PANE_KEY = chatPaneKey(CHAT_TAB.entityId)
 const MINUTE = 60_000
 
 function App(): React.JSX.Element {
@@ -365,7 +365,8 @@ describe('the dialog', () => {
     installFakeBridge([inboxItem({})])
     await openDialog()
     fireEvent.click(await screen.findByRole('button', { name: 'Go to chat' }))
-    expect(activate).toHaveBeenCalledWith('wt1', 'tab-1', PANE_KEY)
+    // A chat's pane key names its conversation address, which activation accepts as its tab.
+    expect(activate).toHaveBeenCalledWith('wt1', 'structured-agent-session-session-1', PANE_KEY)
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 

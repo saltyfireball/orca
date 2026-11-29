@@ -3,6 +3,8 @@
 export const FORK_SETTINGS_ROWS_EXPERIMENTAL = {
   experimentalActivity:
     '{"t":{"k":"boolean"},"d":"Experimental: left-sidebar Agents view - threaded feed of agent completions, blocking/unread state, worktree creation."}',
+  experimentalActivityCenter:
+    '{"t":{"k":"boolean"},"d":"Experimental: Activity Center inbox on the app rail for agents and bots needing attention; requires experimentalAppRail.","o":true}',
   experimentalActivityDefaultedOffForAllUsers:
     '{"t":{"k":"boolean"},"d":"One-shot migration guard for defaulting the Agents view off; later explicit opt-ins persist normally.","o":true}',
   experimentalAgentDashboardMode:

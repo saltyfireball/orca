@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
-import { structuredAgentSessionPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { buildWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-agent-rows'
 import { agentRowTintStyle, resolveAgentRowTabColor } from './agent-row-tab-tint'
 
@@ -52,7 +52,7 @@ const claudeChat: Tab = {
 const unifiedTabsByWorktree: Record<string, Tab[]> = { [MISC]: [weeklyPlan, claudeChat] }
 // The persisted `tabsByWorktree` entry for MISC is an empty list: chats are not terminal tabs.
 const tabsByWorktree: Record<string, TerminalTab[]> = { [MISC]: [] }
-const weeklyPlanPaneKey = structuredAgentSessionPaneKey(weeklyPlan.id, weeklyPlan.entityId)
+const weeklyPlanPaneKey = chatPaneKey(weeklyPlan.entityId)
 
 /** What structured-agent-session-status-projection writes for the chat once its turn settled. */
 function weeklyPlanEntry(overrides?: Partial<AgentStatusEntry>): AgentStatusEntry {

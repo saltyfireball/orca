@@ -11,7 +11,7 @@ import {
   commandGuardSurfaceCoverage
 } from '../../../../shared/fork/command-guards'
 import type { ForkCommandGuardsStatusResult } from '../../../../shared/fork/command-guards-wire'
-import { structuredAgentSessionPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { resetCommandGuardHostStatusForTests } from './command-guard-host-status'
 import { ForkCommandGuardMark } from './ForkCommandGuardMark'
 
@@ -72,7 +72,7 @@ async function mark(
 }
 
 const CHAT = {
-  paneKey: structuredAgentSessionPaneKey('tab-chat', 'sess-1'),
+  paneKey: chatPaneKey('sess-1'),
   agentType: 'claude',
   tabId: 'tab-chat'
 }

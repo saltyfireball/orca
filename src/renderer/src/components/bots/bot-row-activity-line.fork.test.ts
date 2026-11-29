@@ -3,7 +3,7 @@
 // from its suite.
 import { expect, it } from 'vitest'
 import { buildWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-agent-rows'
-import { structuredAgentSessionStatusPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-tab'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { ExternalConversationLink } from '../../../../shared/connectors/external-conversation-link'
 import { selectBotRowLine } from './bot-row-activity-line'
@@ -13,7 +13,7 @@ const MIN = 60_000
 
 function session(sessionId: string, updatedAt: number, message: string): AgentStatusEntry {
   return {
-    paneKey: structuredAgentSessionStatusPaneKey(sessionId),
+    paneKey: chatPaneKey(sessionId),
     worktreeId: 'folder:bot-home',
     agentType: 'claude',
     prompt: 'the ask',
@@ -30,7 +30,7 @@ const slackLink: ExternalConversationLink = {
   externalId: 'T1:slack-thread',
   sessionId: 'slack-thread',
   agent: 'claude',
-  paneKey: structuredAgentSessionStatusPaneKey('slack-thread'),
+  paneKey: chatPaneKey('slack-thread'),
   lastTurn: 'conversation',
   place: '#releases',
   createdAt: NOW - 60 * MIN
@@ -57,7 +57,7 @@ it('names the thread by its kept place, with the pane key of the chat it opens',
     place: {
       source: 'slack',
       label: '#releases',
-      paneKey: structuredAgentSessionStatusPaneKey('slack-thread')
+      paneKey: chatPaneKey('slack-thread')
     },
     text: 'Cut v1.0.0'
   })

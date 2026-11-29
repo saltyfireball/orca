@@ -6,10 +6,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentConversationRow } from '../../../shared/agent-conversations/agent-conversation-contracts'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import {
-  structuredAgentSessionPaneKey,
-  structuredAgentSessionTabId
-} from '../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import { commandGuardAgentLine } from '../../../shared/fork/command-guards-agent-line'
 import { sleeperChatSessionId } from '../../../shared/fork/sleepers-ps-sources'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -89,8 +86,7 @@ function row(agent: string, paneKey: string, worktreeId = `repo1::${root}`): Age
   }
 }
 
-const chatPane = (session: string): string =>
-  structuredAgentSessionPaneKey(structuredAgentSessionTabId(session), session)
+const chatPane = (session: string): string => chatPaneKey(session)
 
 const live = (rows: AgentConversationRow[]): ForkCommandGuardLiveAgent[] =>
   rows.map(({ worktreeId, paneKey, agent }) => ({ worktreeId, paneKey, agentType: agent ?? '' }))

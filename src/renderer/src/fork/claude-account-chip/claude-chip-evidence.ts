@@ -5,7 +5,7 @@ import type { AppState } from '@/store/types'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { structuredAgentSessionPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
@@ -126,7 +126,7 @@ export function chatEvidence(
     return null
   }
   const host = sessionHost(state, worktreeId, tab.executionHostId)
-  const status = state.agentStatusByPaneKey.get(structuredAgentSessionPaneKey(tab.id, sessionId))
+  const status = state.agentStatusByPaneKey.get(chatPaneKey(sessionId))
   return host
     ? { ...host, chatSessionId: sessionId, ...(status ? { chatStatus: status.state } : {}) }
     : null
@@ -164,9 +164,7 @@ export function agentRowEvidence(
     return paneEvidence(state, worktreeId, tabId, paneKey)
   }
   const chat = unifiedTabs(state, worktreeId).find(
-    (tab) =>
-      tab.contentType === 'agent-session' &&
-      structuredAgentSessionPaneKey(tab.id, tab.entityId) === paneKey
+    (tab) => tab.contentType === 'agent-session' && chatPaneKey(tab.entityId) === paneKey
   )
   return chat ? chatEvidence(state, worktreeId, chat.entityId, chat.id) : null
 }

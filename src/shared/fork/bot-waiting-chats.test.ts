@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AgentStatusEntry } from '../agent-status/contracts/agent-status-types'
 import type { BotSessionActivityRow, BotWorkerRow } from '../bots/bot-activity-model'
 import { botNow } from '../bots/bot-now'
-import { structuredAgentSessionStatusPaneKey } from '../agent-session/view/structured-agent-session-tab'
+import { chatPaneKey } from '../agent-session/view/structured-agent-session-projection'
 import { forkBotWaitingChats, type ForkBotWaitingChatsInput } from './bot-waiting-chats'
 
 const HOME = 'folder:bot-home'
@@ -19,8 +19,7 @@ function asks(paneKey: string, prompt = 'Tidy the docs'): AgentStatusEntry {
     agentType: 'claude'
   }
 }
-const chatAsks = (sessionId: string, prompt?: string) =>
-  asks(structuredAgentSessionStatusPaneKey(sessionId), prompt)
+const chatAsks = (sessionId: string, prompt?: string) => asks(chatPaneKey(sessionId), prompt)
 
 function worker(fields: Partial<BotWorkerRow>): BotWorkerRow {
   return {

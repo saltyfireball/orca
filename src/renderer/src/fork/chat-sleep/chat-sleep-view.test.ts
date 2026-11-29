@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Tab, TabGroup } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { structuredAgentSessionPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import {
   chatPaneKeyForSession,
   isChatPaneKey,
@@ -52,7 +52,7 @@ describe('onScreenChatSessionIds', () => {
 })
 
 describe('chat pane keys', () => {
-  const key = structuredAgentSessionPaneKey('t-chat-1', 'session-1')
+  const key = chatPaneKey('session-1')
 
   it('finds a chat tab pane key by session id', () => {
     expect(chatPaneKeyForSession(tabs, 'session-1')).toBe(key)

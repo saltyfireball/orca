@@ -4,7 +4,7 @@
 import type { AppState } from '@/store/types'
 import { getLiveAgentStatusByWorktreeId } from '@/lib/workspace/activity/worktree-activity-state'
 import { isPaneSleepRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { structuredAgentSessionPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { isStructuredTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
 import type { LostWorkUse } from '../../../../shared/fork/lost-work-use'
 import { isSleepingChatStatus } from '../chat-sleep/chat-sleep-view'
@@ -40,7 +40,7 @@ export function lostWorkUseByWorktree(
       if (!isStructuredTab(tab)) {
         continue
       }
-      const paneKey = structuredAgentSessionPaneKey(tab.id, tab.entityId)
+      const paneKey = chatPaneKey(tab.entityId)
       if (isSleepingChatStatus(facts.agentStatusByPaneKey?.get(paneKey))) {
         sleepingChats += 1
       } else {

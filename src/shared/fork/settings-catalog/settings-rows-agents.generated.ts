@@ -45,12 +45,14 @@ export const FORK_SETTINGS_ROWS_AGENTS = {
     '{"t":{"k":"boolean"},"d":"Set after the one-time legacy Agents tab introduction has been acknowledged.","o":true}',
   agentsSidebarMigratedFromExperimental:
     '{"t":{"k":"boolean"},"d":"True when the profile previously opted into the legacy Agents view.","o":true}',
+  antigravityAccountSwitchRunningSessions:
+    '{"t":{"k":"enum","values":["ask","keep","restart"]},"d":"What a switch of agy\'s login does with agy running in terminals; absent means \'ask\'.","o":true}',
   antigravityChatAuth:
     '{"t":{"k":"union","of":[{"k":"object","fields":{"method":{"k":"enum","values":["oauth-personal"]},"gcpProject":{"k":"string","optional":true},"gcpLocation":{"k":"string","optional":true}}},{"k":"object","fields":{"method":{"k":"enum","values":["oauth-business"]},"gcpProject":{"k":"string"},"gcpLocation":{"k":"string"}}},{"k":"object","fields":{"method":{"k":"enum","values":["gemini-api-key"]},"gcpProject":{"k":"string","optional":true},"gcpLocation":{"k":"string","optional":true}}},{"k":"object","fields":{"method":{"k":"enum","values":["agent-platform"]},"gcpProject":{"k":"string","optional":true},"gcpLocation":{"k":"string","optional":true}}}]},"d":"How Antigravity chat signs in; set through its account setup.","o":true}',
+  antigravityChatNaming:
+    '{"t":{"k":"boolean"},"d":"Antigravity chats name themselves with agy, on the chat\'s own sign-in. Absent means off.","o":true}',
   antigravityGoogleSignIn:
     '{"t":{"k":"enum","values":["agy","auto","orca"]},"d":"No longer read: Google-account chats always use agy\'s own login. Kept so older clients\' updates of this host-owned key are still accepted.","o":true}',
-  antigravityManagedAgyEnabled:
-    '{"t":{"k":"boolean"},"d":"Main-side kill switch for Orca\'s copy of agy. Off, it runs no chat and isn\'t updated: chats run the user\'s own agy or, where there is none, refuse as agy not found. Absent means on.","o":true}',
   antigravityServerAutoUpdateEnabled:
     '{"t":{"k":"boolean"},"d":"No longer read: Orca\'s Antigravity ACP server is retired. Kept so older clients\' updates of this host-owned key are still accepted.","o":true}',
   claudeAccountSwitchRunningSessions:

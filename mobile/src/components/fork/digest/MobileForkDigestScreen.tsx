@@ -11,7 +11,7 @@ import { peekHosts } from '../../../host-catalog/host-store'
 import { MobileAccountsLoadState } from '../../../accounts/MobileAccountsLoadState'
 import { MobileLoadErrorState, MobileStateView } from '../../feedback/MobileStateView'
 import { NavBar } from '../../nav-bar/NavBar'
-import { NavBarButton } from '../../nav-bar/NavBarButton'
+import { NavBarButton, NavBarButtonOnSheetContext } from '../../nav-bar/NavBarButton'
 import { ListGroup, ListRow, SectionHeader } from '../../list/ListGroup'
 import { useRouteHandoff } from '../../../navigation/route-handoff'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
@@ -100,7 +100,7 @@ function HostRows({ host, t, first }: { host: ForkDigestHost; t: T; first: boole
   return (
     <View>
       <SectionHeader title={host.name} first={first} />
-      <ListGroup style={styles.group}>
+      <ListGroup>
         {rows.length === 0 ? (
           <ListRow
             title={hostStatus(host, t) ?? t('fork.digest.nothing', 'Nothing in this window.')}
@@ -166,25 +166,29 @@ export function MobileForkDigestScreen() {
   const totals = digest?.totals
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <NavBar
-        leading={
-          <NavBarButton
-            icon={ChevronLeft}
-            onPress={() => router.back()}
-            accessibilityLabel={t('fork.digest.back', 'Back')}
-          />
-        }
-        title={t('fork.digest.screenTitle', 'Digest')}
-        subtitle={hostName || undefined}
-        trailing={
-          <NavBarButton
-            icon={loading ? RefreshingIcon : RefreshCw}
-            onPress={() => void load()}
-            disabled={!client || loading || connState !== 'connected'}
-            accessibilityLabel={t('fork.digest.refresh', 'Refresh')}
-          />
-        }
-      />
+      {/* The bar takes the grouped page's grey, as the Accounts screen's does. */}
+      <NavBarButtonOnSheetContext.Provider value>
+        <NavBar
+          style={styles.bar}
+          leading={
+            <NavBarButton
+              icon={ChevronLeft}
+              onPress={() => router.back()}
+              accessibilityLabel={t('fork.digest.back', 'Back')}
+            />
+          }
+          title={t('fork.digest.screenTitle', 'Digest')}
+          subtitle={hostName || undefined}
+          trailing={
+            <NavBarButton
+              icon={loading ? RefreshingIcon : RefreshCw}
+              onPress={() => void load()}
+              disabled={!client || loading || connState !== 'connected'}
+              accessibilityLabel={t('fork.digest.refresh', 'Refresh')}
+            />
+          }
+        />
+      </NavBarButtonOnSheetContext.Provider>
       <ScrollView
         contentContainerStyle={[
           styles.scroll,
@@ -200,7 +204,7 @@ export function MobileForkDigestScreen() {
                 until: when(digest.until)
               })}
             </Text>
-            <ListGroup style={styles.group}>
+            <ListGroup>
               <ListRow
                 title={t(
                   'fork.digest.headline',

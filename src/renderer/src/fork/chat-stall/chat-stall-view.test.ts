@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { structuredAgentSessionPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { chatSessionIdForPaneKey, chatStallCanWake, chatStallQuietMinutes } from './chat-stall-view'
 
 function tab(id: string, contentType: Tab['contentType'], entityId: string): Tab {
@@ -11,7 +11,7 @@ const tabs = [tab('t-chat', 'agent-session', 'session-1'), tab('t-term', 'termin
 
 describe('chatSessionIdForPaneKey', () => {
   it('finds the chat of a chat row', () => {
-    const key = structuredAgentSessionPaneKey('t-chat', 'session-1')
+    const key = chatPaneKey('session-1')
     expect(chatSessionIdForPaneKey(tabs, key)).toBe('session-1')
   })
 

@@ -4,7 +4,7 @@
 import type { CSSProperties } from 'react'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
-import { structuredAgentSessionPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKeySessionId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 
 /** Alpha of the row tint, as two hex digits (0x24 = about 14%). */
@@ -38,13 +38,14 @@ export function resolveAgentRowTabColor({
   tabsByWorktree,
   unifiedTabsByWorktree
 }: AgentRowTabColorInput): string | null {
-  const chat = (unifiedTabsByWorktree?.[worktreeId] ?? []).find(
-    (tab) =>
-      tab.contentType === 'agent-session' &&
-      // Cheap prefix check first, so only the row's own tab is hashed.
-      paneKey.startsWith(`${tab.id}:`) &&
-      structuredAgentSessionPaneKey(tab.id, tab.entityId) === paneKey
-  )
+  // A chat's pane key names its conversation, not the tab it shows in.
+  const chatSession = chatPaneKeySessionId(paneKey)
+  const chat =
+    chatSession === null
+      ? undefined
+      : (unifiedTabsByWorktree?.[worktreeId] ?? []).find(
+          (tab) => tab.contentType === 'agent-session' && tab.entityId === chatSession
+        )
   if (chat) {
     return chat.color || null
   }
@@ -62,20 +63,21 @@ export function resolveAgentIconTabColor({
   tabsByWorktree,
   unifiedTabsByWorktree
 }: Omit<AgentRowTabColorInput, 'worktreeId' | 'tabId'>): string | null {
+  const chatSession = chatPaneKeySessionId(paneKey)
+  if (chatSession !== null) {
+    for (const tabs of Object.values(unifiedTabsByWorktree ?? {})) {
+      const chat = tabs?.find(
+        (tab) => tab.contentType === 'agent-session' && tab.entityId === chatSession
+      )
+      if (chat) {
+        return chat.color || null
+      }
+    }
+    return null
+  }
   const tabId = paneKey.slice(0, Math.max(0, paneKey.indexOf(':')))
   if (!tabId) {
     return null
-  }
-  for (const tabs of Object.values(unifiedTabsByWorktree ?? {})) {
-    const chat = tabs?.find(
-      (tab) =>
-        tab.id === tabId &&
-        tab.contentType === 'agent-session' &&
-        structuredAgentSessionPaneKey(tab.id, tab.entityId) === paneKey
-    )
-    if (chat) {
-      return chat.color || null
-    }
   }
   if (parsePaneKey(paneKey)?.tabId !== tabId) {
     return null

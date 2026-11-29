@@ -2,7 +2,10 @@
 // only reports which chats are on screen and shows a sleeping chat.
 import type { Tab, TabGroup } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { structuredAgentSessionPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import {
+  chatPaneKey,
+  chatPaneKeySessionId
+} from '../../../../shared/agent-session/view/structured-agent-session-projection'
 
 export type OnScreenChatsInput = {
   activeWorktreeId: string | null
@@ -42,17 +45,16 @@ export function chatPaneKeyForSession(
   const tab = (tabs ?? []).find(
     (t) => t.contentType === 'agent-session' && t.entityId === sessionId
   )
-  return tab ? structuredAgentSessionPaneKey(tab.id, tab.entityId) : null
+  return tab ? chatPaneKey(tab.entityId) : null
 }
 
 /** True when a native chat tab in this worktree has this pane key (a terminal agent never does). */
 export function isChatPaneKey(tabs: readonly Tab[] | undefined, paneKey: string): boolean {
-  return (tabs ?? []).some(
-    (t) =>
-      t.contentType === 'agent-session' &&
-      // Cheap prefix check first, so only the row's own tab is hashed.
-      paneKey.startsWith(`${t.id}:`) &&
-      structuredAgentSessionPaneKey(t.id, t.entityId) === paneKey
+  // A chat's pane key names its conversation, not the tab it shows in.
+  const sessionId = chatPaneKeySessionId(paneKey)
+  return (
+    sessionId !== null &&
+    (tabs ?? []).some((t) => t.contentType === 'agent-session' && t.entityId === sessionId)
   )
 }
 
