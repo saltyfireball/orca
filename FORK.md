@@ -815,7 +815,19 @@ ones `SLRM-123 `).
     with a note that the exit status shows once that computer's shell reports it, then `exit N` from the
     shell's OSC 133 mark (an end that comes before the server's answer is kept). When the server names no
     tab, the step says the exit status cannot be read here; a refusal shows the server's reason. Steps on
-    this computer keep the BAD-925 paste path. Open in terminal on a paired server is unchanged.
+    this computer keep the BAD-925 paste path. Open in terminal on a paired server: see BAD-1069.
+  - **Every new-tab command on a paired server goes through the server (BAD-1069).** The same dropped tab
+    hit Open in terminal on a server step, chat Run (`NativeChatRunButton`) and upstream quick commands.
+    `runQuickCommandInNewTab` now sends a server workspace's plain command to the server
+    (`fork/host-terminal-command/host-terminal-command.ts`, which took over `bot-step-host-run.ts`):
+    run and quick commands go with the create and shell-ready delivery (a quick command flattened to one
+    line as on this computer, into the group it was clicked from); type-only opens a plain terminal, waits
+    for its handle in the tab list and for its screen to hold a steady prompt (three equal
+    `terminal.read`s 200 ms apart, typed anyway after 15 s), then types the text once with `terminal.send`
+    and no Enter. Open in terminal shows `Opening the terminal on that computer...` until then. A command
+    that ends before its mirrored pane attaches no longer leaves the step at `still running`: the server
+    reports each OSC 133;D as a `command-finished` fact on its client event stream with its tab id, and
+    `host-terminal-command-finish.ts` hands those to the step (an end before the server answers is kept).
   - **One paste per startup (BAD-925).** Every live output chunk re-armed the startup delivery timer, and the
     echo of the paste itself arrived while the paste was still going, so a second paste could start: a
     command typed twice. Each startup is now delivered once (`startup-command-delivery.ts`; a start that
@@ -5090,6 +5102,7 @@ Apply these in this order. Each one is a single commit.
 270. `BAD-1060 Token accounts show Usage not shown for token accounts (never Limited, never System default's numbers) when the usage call answers 429/403/401; an agent's orca account select for Claude is refused by a command guard rule (select-claude-account) unless the project allows it; an unselected browser account with a lapsed login is renewed through its own CLI (hourly at most) and read again instead of staying Not checked`
 271. `BAD-1059 A worker or chat stopped by a usage limit carries on without a person: a limit that names no reset is continued after the backoff, doubling, with its held mail, a Claude chat moves to another browser-signed-in account whose usage shows room and goes on at once (never to a token or API key account unless forkLimitSwitchToTokenAccounts or forkLimitSwitchToApiKeys is on), mail waiting behind a lifted limit wakes the chat, and the coordinator is told when it moved and when it resumed`
 272. `BAD-1068 Owner steps: Run on a step whose workspace is on a paired server asks that server for the terminal with the command (shell-ready delivery), so it is typed once the server's shell is ready instead of being lost with a local tab the server's tab list dropped; the step shows opening, still running with a note that the exit status comes from that computer's shell, exit N, or that the status cannot be read`
+273. `BAD-1069 Paired server workspaces: Open in terminal on a step, chat Run and quick commands ask the server for the terminal instead of making a local tab its tab list drops (run with shell-ready delivery; type-only typed once through terminal.send after a steady prompt, no Enter), and a step's end is read from the server's command-finished fact when the command ended before its pane here attached`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -6686,7 +6699,7 @@ Upstream files only get short hooks, which keeps merges small:
   takes `pasteAndRun`; `terminal-command-finished-event.ts` carries an optional `tabId`, passed by
   `pane-agent-identity.ts` and `parked-terminal-command-status.ts`; `deferred-cold-restore-and-snapshot.ts`
   hands the startup delivery to the new `startup/startup-command-delivery.ts` (moved as it was, plus the
-  once-per-startup guard). BAD-944: `BotItemSteps.tsx` shows the opened or error line; `use-bot-step-terminal.ts` and `use-bot-step-run.ts` (fork files) activate the workspace and return a tab id or an error. BAD-1068 adds no upstream hook: the fork's `bot-step-host-run.ts` calls upstream `createWebRuntimeSessionTerminal`. BAD-762 moves the checklist into the ask's
+  once-per-startup guard). BAD-944: `BotItemSteps.tsx` shows the opened or error line; `use-bot-step-terminal.ts` and `use-bot-step-run.ts` (fork files) activate the workspace and return a tab id or an error. BAD-1068 adds no upstream hook: the fork's `host-terminal-command.ts` (BAD-1069; was `bot-step-host-run.ts`) calls upstream `createWebRuntimeSessionTerminal`. BAD-1069: `run-quick-command-in-new-tab.ts` returns `{ host }` from that module for a paired server's workspace (plus a `quietHostFailure` arg), and `runtime-client-ipc-bridge.ts` passes each `terminalSideEffects` batch to `noteHostTerminalSideEffects`. BAD-762 moves the checklist into the ask's
   card: `BotItemView.tsx` (via `use-bot-item-steps-place.tsx`), `BotItemActivityList.tsx`, `BotItemCommentCard.tsx` and `BotItemHeader.tsx`
   take a `steps` / `stepsLine` slot, `MobileBotItemPage.tsx`, `MobileBotItemActivity.tsx` and
   `MobileBotItemCommentCard.tsx` the same, and `bot-items-format.ts`, `specs/bot-items.ts`,

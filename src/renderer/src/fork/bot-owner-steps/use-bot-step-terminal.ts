@@ -1,7 +1,7 @@
 // Fork BAD-747: "Open in terminal" for an owner step. A terminal opens on the step's computer (this one,
 // or a paired or SSH host Orca knows by name) in a workspace there, with the command typed in and NOT
 // run: the owner presses Enter. A step naming no computer opens in the bot's own workspace. Run (BAD-925)
-// opens the same terminal and presses Enter too; on a paired server the server opens it (BAD-1068).
+// opens the same terminal and presses Enter too; on a paired server the server opens it (BAD-1068, BAD-1069).
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -26,7 +26,6 @@ import {
 } from '../../../../shared/bots/bot-item-step-terminal'
 import { readForkBotOwnerStepsOpenInTerminal } from '../../../../shared/fork/bot-owner-steps'
 import type { BotItemStep } from '../../../../shared/bots/bot-item-steps'
-import { botStepHostEnvironmentId, runBotStepOnHost } from './bot-step-host-run'
 
 /** What a click did: the new terminal's tab id, or a plain sentence saying why nothing opened (BAD-944).
  *  `remote`: a paired server opened it (BAD-1068); its tab id is null when the server named none. */
@@ -43,7 +42,8 @@ export type BotStepTerminal =
     }
   | {
       canOpen: true
-      open: () => BotStepLaunch
+      /** Types the command and stops; a paired server answers later (BAD-1069). */
+      open: () => BotStepLaunch | Promise<BotStepLaunch>
       /** Types the command and presses Enter; a paired server answers later. */
       run?: () => BotStepLaunch | Promise<BotStepLaunch>
     }
@@ -165,7 +165,7 @@ export function useBotStepTerminal(bot: Bot): (step: BotItemStep) => BotStepTerm
         }
         return null
       }
-      const launch = (pasteAndRun: boolean): BotStepLaunch => {
+      const launch = (pasteAndRun: boolean): BotStepLaunch | Promise<BotStepLaunch> => {
         const refused = activate()
         if (refused) {
           return refused
@@ -180,26 +180,23 @@ export function useBotStepTerminal(bot: Bot): (step: BotItemStep) => BotStepTerm
           },
           worktreeId: place.worktreeId,
           ...(place.hostId ? { executionHostId: place.hostId } : {}),
-          ...(pasteAndRun ? { pasteAndRun: true } : { typeOnly: true })
+          ...(pasteAndRun ? { pasteAndRun: true } : { typeOnly: true }),
+          quietHostFailure: true
         })
-        return opened
-          ? { tabId: opened.tabId }
-          : { error: 'No terminal opened. Copy the command instead.' }
+        if (!opened) {
+          return { error: 'No terminal opened. Copy the command instead.' }
+        }
+        // BAD-1068/BAD-1069: on a paired server the server makes the terminal and answers later.
+        return 'host' in opened
+          ? opened.host.then((hosted) =>
+              'error' in hosted ? hosted : { tabId: hosted.tabId, remote: true as const }
+            )
+          : { tabId: opened.tabId }
       }
       return {
         canOpen: true,
         open: () => launch(false),
-        run: () => {
-          const environmentId = botStepHostEnvironmentId(place.worktreeId, place.hostId)
-          if (!environmentId) {
-            return launch(true)
-          }
-          const refused = activate()
-          return (
-            refused ??
-            runBotStepOnHost({ environmentId, worktreeId: place.worktreeId, command: typing.text })
-          )
-        }
+        run: () => launch(true)
       }
     },
     [enabled, hosts, thisComputer, workspaceOn]

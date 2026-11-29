@@ -3,7 +3,7 @@
 // Each has its title, a host badge, its command in a wrapping monospace block with Copy, a Done check,
 // and "Did not work" with the error pasted, which tells the bot at once. "Open in terminal" types the
 // command into a terminal on its computer and never runs it; Run (BAD-925) types it, presses Enter and
-// shows whether it finished and its exit status (on a paired server, the server types it: BAD-1068).
+// shows whether it finished and its exit status (on a paired server, the server opens it: BAD-1068, BAD-1069).
 import { useState } from 'react'
 import { Check, ChevronRight, Play, SquareTerminal, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -18,7 +18,10 @@ import {
   type BotItemStepState,
   type BotItemStepsView
 } from '../../../../../shared/bots/bot-item-steps'
-import type { BotStepTerminal } from '../../../fork/bot-owner-steps/use-bot-step-terminal'
+import type {
+  BotStepLaunch,
+  BotStepTerminal
+} from '../../../fork/bot-owner-steps/use-bot-step-terminal'
 import {
   botStepRunStatusLabel,
   useBotStepRun
@@ -213,16 +216,31 @@ function StepRow({
                   onClick={
                     terminal.canOpen
                       ? () => {
+                          const show = (result: BotStepLaunch): void => {
+                            setOpenFailed('error' in result)
+                            setOpenNote(
+                              'error' in result
+                                ? result.error
+                                : t(
+                                    'bots.items.steps.openedTerminal',
+                                    'Opened a terminal with the command typed in.'
+                                  )
+                            )
+                          }
                           const result = terminal.open()
-                          setOpenFailed('error' in result)
+                          if (!(result instanceof Promise)) {
+                            show(result)
+                            return
+                          }
+                          // BAD-1069: a paired server opens it and types once its shell is ready.
+                          setOpenFailed(false)
                           setOpenNote(
-                            'error' in result
-                              ? result.error
-                              : t(
-                                  'bots.items.steps.openedTerminal',
-                                  'Opened a terminal with the command typed in.'
-                                )
+                            t(
+                              'bots.items.steps.openingHostTerminal',
+                              'Opening the terminal on that computer...'
+                            )
                           )
+                          void result.then(show)
                         }
                       : undefined
                   }

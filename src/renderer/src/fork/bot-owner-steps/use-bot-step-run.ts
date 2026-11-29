@@ -7,6 +7,7 @@ import {
   ORCA_TERMINAL_COMMAND_FINISHED_EVENT,
   type TerminalCommandFinishedEventDetail
 } from '@/lib/terminal/output/terminal-command-finished-event'
+import { watchHostTerminalCommandFinished } from '../host-terminal-command/host-terminal-command-finish'
 
 /** `starting` while a paired server opens the terminal (BAD-1068); `running` until the shell reports the
  *  command's end, `remote` when that shell is on another computer; `unreadable` when the server named no
@@ -49,26 +50,31 @@ export function useBotStepRun(): {
 
   useEffect(() => {
     live.current = true
-    const onFinished = (event: Event): void => {
-      const detail = (event as CustomEvent<TerminalCommandFinishedEventDetail>).detail
-      if (!detail?.tabId) {
-        return
-      }
+    const finished = (endedTabId: string, exitCode: number | null): void => {
       if (earlyEnds.current) {
-        earlyEnds.current.set(detail.tabId, detail.exitCode)
+        earlyEnds.current.set(endedTabId, exitCode)
         return
       }
-      if (!tabId.current || detail.tabId !== tabId.current) {
+      if (!tabId.current || endedTabId !== tabId.current) {
         return
       }
       tabId.current = null
       claimed.current = false
-      setStatus({ state: 'finished', exitCode: detail.exitCode })
+      setStatus({ state: 'finished', exitCode })
+    }
+    const onFinished = (event: Event): void => {
+      const detail = (event as CustomEvent<TerminalCommandFinishedEventDetail>).detail
+      if (detail?.tabId) {
+        finished(detail.tabId, detail.exitCode)
+      }
     }
     window.addEventListener(ORCA_TERMINAL_COMMAND_FINISHED_EVENT, onFinished)
+    // BAD-1069: the server's own record of the end, for a command done before its pane here attached.
+    const unwatchHost = watchHostTerminalCommandFinished(finished)
     return () => {
       live.current = false
       window.removeEventListener(ORCA_TERMINAL_COMMAND_FINISHED_EVENT, onFinished)
+      unwatchHost()
     }
   }, [])
 

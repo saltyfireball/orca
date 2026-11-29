@@ -10,6 +10,11 @@ import {
 } from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
 import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  hostTerminalEnvironmentId,
+  openHostTerminalCommand,
+  type HostTerminalLaunch
+} from '@/fork/host-terminal-command/host-terminal-command'
 
 export type RunQuickCommandInNewTabArgs = {
   command: TerminalQuickCommand
@@ -24,7 +29,14 @@ export type RunQuickCommandInNewTabArgs = {
   typeOnly?: boolean
   /** Fork BAD-925: with typeOnly off, paste the command as written (no flattening) and press Enter. */
   pasteAndRun?: boolean
+  /** Fork BAD-1069: the caller shows a paired server's refusal itself (no toast). */
+  quietHostFailure?: boolean
 }
+
+/** A tab made here, or (fork BAD-1069) a paired server's answer for a terminal it makes. */
+export type RunQuickCommandInNewTabResult =
+  | { tabId: string }
+  | { host: Promise<HostTerminalLaunch> }
 
 function resolveQuickCommandGroupId(
   worktreeId: string,
@@ -57,8 +69,9 @@ export function runQuickCommandInNewTab({
   executionHostId,
   typeOnly = false,
   pasteAndRun = false,
+  quietHostFailure = false,
   historyId = command.id
-}: RunQuickCommandInNewTabArgs): { tabId: string } | null {
+}: RunQuickCommandInNewTabArgs): RunQuickCommandInNewTabResult | null {
   const targetGroupId = groupId ?? undefined
   if (isTerminalAgentQuickCommand(command)) {
     if (!command.prompt.trim() || !supportsTerminalAgentQuickCommand(command.agent)) {
@@ -101,6 +114,25 @@ export function runQuickCommandInNewTab({
   // Reject whitespace-only input before spawning an unexplained empty terminal.
   if (!command.command.trim()) {
     return null
+  }
+  // Fork BAD-1069: a server workspace's tabs are the server's; a tab made here is dropped with its paste.
+  const environmentId = hostTerminalEnvironmentId(worktreeId, executionHostId)
+  if (environmentId) {
+    const launchedGroupId = resolveQuickCommandLaunchGroupId(worktreeId, groupId)
+    if (launchedGroupId) {
+      useAppStore.getState().setRecentQuickCommandForGroup(launchedGroupId, historyId)
+    }
+    return {
+      host: openHostTerminalCommand({
+        environmentId,
+        worktreeId,
+        command:
+          typeOnly || pasteAndRun ? command.command : flattenTerminalQuickCommand(command).command,
+        ...(targetGroupId ? { groupId: targetGroupId } : {}),
+        ...(typeOnly ? { typeOnly: true } : {}),
+        ...(quietHostFailure ? { quiet: true } : {})
+      })
+    }
   }
   const store = useAppStore.getState()
   const tab = store.createTab(worktreeId, targetGroupId, undefined, {
