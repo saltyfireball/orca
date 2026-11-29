@@ -3,7 +3,8 @@ import { themedStyleSheet } from '../../../../theme/themed-styles'
 import {
   COMPOSER_CONTROL_SIZE,
   COMPOSER_LINE_HEIGHT,
-  composerInputStylesSheet
+  composerInputStylesSheet,
+  linesHeight
 } from '../../../../components/composer-input/composer-input-styles'
 
 /** Space above the composer box; the queue box above reaches through it. */
@@ -33,6 +34,9 @@ export const mobileNativeChatComposerStylesSheet = themedStyleSheet((_colors, sc
     position: 'absolute',
     left: COMPOSER_PILL_GAP + COMPOSER_CONTROL_SIZE + COMPOSER_PILL_GAP,
     top: PILL_FIELD_TOP,
+    // One line: a placeholder too long for the pill is cut at its edge, never wrapped below the box.
+    maxHeight: linesHeight(1),
+    overflow: 'hidden',
     // Over the action row, whose leading side would otherwise take the field's taps.
     zIndex: 1
   },

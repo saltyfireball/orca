@@ -6137,7 +6137,7 @@
       "removingDefault": "При удалении {{name}} режим «Ответы» меняется на «Только при упоминании».",
       "loadEarlierMessages": "Загрузить более ранние сообщения",
       "memberRemoved": "Участник удалён",
-      "composerPlaceholder": "Напишите группе, @ — упомянуть бота",
+      "composerPlaceholder": "Сообщение, @ — бот",
       "repliesValue": "Ответы: {{value0}}",
       "whoAnswers": "Кто отвечает на ваши сообщения",
       "peerAsked": "{{from}} спросил(а) {{to}}",

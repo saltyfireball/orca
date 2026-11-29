@@ -70,6 +70,15 @@ ones `SLRM-123 `).
     `useAgentMessageSenderBot` falls back to `useBotNamed` and `NativeChatAgentMessageCard.tsx`
     draws a carried avatar for any saved bot.
 
+- **The group composer's placeholder fits on one line on a phone (BAD-1083).** On an iPhone the
+  group room's placeholder, "Message the group, @ to mention a bot", wrapped to a second line that
+  hung below the rounded box, because the idle composer is one pill (+, field, mic and Stop) whose
+  field is only about 200 pt wide at 390 pt. The placeholder is now "Message, @ for a bot"
+  (`bot-group-composer-placeholder.ts`; the other languages' texts are short too, and a test holds
+  every catalog to 24 characters), and the pill's field is held to one line (`maxHeight`, hidden
+  overflow in `mobile-native-chat-composer-styles.ts`), so any longer placeholder is cut at the pill's
+  edge and never wraps below it. The desktop's group placeholder is unchanged. This is app code, so it
+  reaches a phone only in a new iOS app build; the mobile web page picks it up with the desktop.
 - **A bot closes its finished worker workspaces in three more cases (BAD-1031).** BAD-892 and
   BAD-955 let a bot remove its own finished, clean, local worker workspace; an hourly sweep still
   met three kinds it could not remove. Nothing is removed that holds work found on no base branch.
@@ -5140,6 +5149,7 @@ Apply these in this order. Each one is a single commit.
 273. `BAD-1069 Paired server workspaces: Open in terminal on a step, chat Run and quick commands ask the server for the terminal instead of making a local tab its tab list drops (run with shell-ready delivery; type-only typed once through terminal.send after a steady prompt, no Enter), and a step's end is read from the server's command-finished fact when the command ended before its pane here attached`
 274. `BAD-1077 worker-cleanup --bot and bot chats-cleanup --bot with a bot name no bot has fail with the list of bots, not an empty result`
 275. `BAD-1075 Agent message rows name their sender instead of "an agent" with a "?": mail sent with no Orca identity (send --as-service, a bot on a custom ACP agent sending from its own service) saves a display-only sender, named by --service-name (a bot's name shows that bot and its avatar) or by the computer it came from; a paired Orca coordinating a Run here shows as Coordinator with its computer; a saved bot sender whose chat closed draws its bot avatar`
+276. `BAD-1083 The group composer placeholder is "Message, @ for a bot" and the idle pill holds its field to one line, so it no longer wraps below the box on a phone`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

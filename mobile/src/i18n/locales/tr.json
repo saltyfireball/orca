@@ -6746,7 +6746,7 @@
       "removingDefault": "{{name}} kaldırılırsa “Yanıtlar” ayarı “Yalnızca bottan bahsedildiğinde” olarak değişir.",
       "loadEarlierMessages": "Önceki mesajları yükle",
       "memberRemoved": "Üye kaldırıldı",
-      "composerPlaceholder": "Gruba mesaj yazın; bir bottan bahsetmek için @ kullanın",
+      "composerPlaceholder": "Mesaj, bot için @",
       "repliesValue": "Yanıtlar: {{value0}}",
       "whoAnswers": "Mesajlarınızı kim yanıtlar?",
       "peerAsked": "{{from}}, {{to}} botuna sordu",

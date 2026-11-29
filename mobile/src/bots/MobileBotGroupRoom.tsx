@@ -38,6 +38,7 @@ import { MobileNativeChatComposer } from '../session/native-chat/composer/Mobile
 import { MobileNativeChatComposerMenuHost } from '../session/native-chat/composer/menus/MobileNativeChatComposerMenuHost'
 import { structuredAgentSessionHostSupport } from '../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
 import type { MobileBotGroupSession } from './MobileBotGroupTurns'
+import { BOT_GROUP_COMPOSER_PLACEHOLDER } from './bot-group-composer-placeholder'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileNativeChatSendErrorBanner } from '../session/native-chat/status/MobileNativeChatSendErrorBanner'
 import { useMobileBotGroupDraft } from './use-mobile-bot-group-draft'
@@ -277,10 +278,7 @@ export function MobileBotGroupRoom({
             getSendCompletionGeneration={() => 0}
             getComposerEditGeneration={composerDraft.getEditGeneration}
             agent={readers.find((turn) => turn.sessionId === selectedMember?.sessionId)?.agent}
-            placeholder={t(
-              'bots.groups.composerPlaceholder',
-              'Message the group, @ to mention a bot'
-            )}
+            placeholder={t('bots.groups.composerPlaceholder', BOT_GROUP_COMPOSER_PLACEHOLDER)}
             disabled={!connected}
             onAttachImage={attachPhotos}
             attachments={[...photos.images]}

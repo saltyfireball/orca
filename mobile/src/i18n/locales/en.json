@@ -5859,7 +5859,7 @@
       "removingDefault": "Removing {{name}} changes Replies to Only when mentioned.",
       "loadEarlierMessages": "Load earlier messages",
       "memberRemoved": "Member removed",
-      "composerPlaceholder": "Message the group, @ to mention a bot",
+      "composerPlaceholder": "Message, @ for a bot",
       "repliesValue": "Replies: {{value0}}",
       "whoAnswers": "Who answers your messages",
       "peerAsked": "{{from}} asked {{to}}",
