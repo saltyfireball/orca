@@ -29,7 +29,7 @@ import type { AppState } from '@/store/types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentMessageSender } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { useBotForWorkspace } from '@/components/bots/bot-workspace'
+import { useBotForWorkspace, useBotNamed } from '@/components/bots/bot-workspace'
 import type { Bot } from '../../../../../../shared/bot-types'
 
 export function unnamedSenderLabel(t: Translate = translate): string {
@@ -180,16 +180,22 @@ function useAgentMessageSenderChat(
   return useLeasedSenderSelector(NO_ROWS, select)
 }
 
-/** The bot whose home the sender's chat is in; null for any other sender. */
+/** The bot whose home the sender's chat is in, else the bot its saved name says it was on this
+ *  chat's host (a chat since closed, or a service sending as it); null for any other sender. */
 export function useAgentMessageSenderBot(
   sender: AgentMessageSender | undefined,
   chatWorktreeId: string | null,
   target?: RuntimeClientTarget,
   dispatchId?: string
 ): Bot | null {
-  return useBotForWorkspace(
-    useAgentMessageSenderChat(sender, chatWorktreeId, target, dispatchId).worktreeId
+  const chat = useAgentMessageSenderChat(sender, chatWorktreeId, target, dispatchId)
+  const live = useBotForWorkspace(chat.worktreeId)
+  // A paired computer's bot is not in this catalog; its card carries what its Orca sent.
+  const saved = useBotNamed(
+    !live && sender?.bot && !sender.host ? agentMessageSavedName(sender) : null,
+    chat.host
   )
+  return live ?? saved
 }
 
 /** Live chat names follow the sender's chat on the receiving chat's host; CLI names stay as recorded. */

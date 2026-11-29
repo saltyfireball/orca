@@ -37,6 +37,8 @@ export function sendPointToPointMessage(args: {
   dispatchId: string | undefined
   messageRunId: string | undefined
   senderPaneKey: string | undefined
+  /** Fork (BAD-1075): how the card names a sender this Orca has no record of. */
+  answerSenderSnapshot?: string
   legacyCoordinatorRunId: string | undefined
   resolveProcessIncarnation: () => string | undefined
   revalidateLegacyCoordinator: (() => string) | undefined
@@ -53,6 +55,7 @@ export function sendPointToPointMessage(args: {
     dispatchId,
     messageRunId,
     senderPaneKey,
+    answerSenderSnapshot,
     legacyCoordinatorRunId,
     resolveProcessIncarnation,
     revalidateLegacyCoordinator,
@@ -105,6 +108,7 @@ export function sendPointToPointMessage(args: {
         ? bindCoordinatorMutationPayload(messageType, payload, dispatch.id)
         : payload,
       senderPaneKey,
+      ...(answerSenderSnapshot ? { answerSenderSnapshot } : {}),
       senderDispatchId:
         dispatch && isDispatchAssignee(dispatch, from, senderPaneKey) ? dispatch.id : undefined,
       runId: messageRunId,

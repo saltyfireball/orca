@@ -8,6 +8,7 @@ import {
 } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
 import { orchestrationSkillRecoveryData } from '../../../../../../shared/orchestration/orchestration-rpc-contract'
 import { SendParams } from './send-params'
+import { NO_SENDER_ADDRESS, serviceSenderSnapshot } from './service-sender-snapshot'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { assertSendParamsDeliverable } from './send-params-checks'
 import { resolveMessageRun } from '../routing'
@@ -72,7 +73,19 @@ export const ORCHESTRATION_SEND_METHODS = [
         signal
       } = context
       const db = runtime.getOrchestrationDb()
-      const from = params.from ?? 'unknown'
+      const from = params.from ?? NO_SENDER_ADDRESS
+      // Fork (BAD-1075): a sender with no terminal or chat is saved under the name its card shows.
+      const noSenderSnapshot =
+        from === NO_SENDER_ADDRESS && !orchestrationCaller
+          ? serviceSenderSnapshot(
+              {
+                bots: () => runtime.bots.list(),
+                machineName: () => runtime.readMachineName(),
+                pairedDeviceName: (id) => runtime.readPairedDeviceName(id)
+              },
+              { serviceName: params.serviceName, pairedDeviceId: context.pairedDeviceId }
+            )
+          : undefined
       const reporter = resolveWorkerReporterIdentity(runtime, db, {
         from,
         authority: orchestrationCompatibilityCallerAuthority,
@@ -159,7 +172,14 @@ export const ORCHESTRATION_SEND_METHODS = [
       // `--to dispatch:<id> --item <n>`: new work for that item, which only a follow-up can take.
       const { forItem, params: forParams } = splitForItem(to, params)
       params = forParams
-      const botRoute = await routeBotMail(context, { params, from, to, sender, routing })
+      const botRoute = await routeBotMail(context, {
+        params,
+        from,
+        to,
+        sender,
+        routing,
+        ...(noSenderSnapshot ? { senderSnapshot: noSenderSnapshot } : {})
+      })
       if ('receipt' in botRoute) {
         return botRoute.receipt
       }
@@ -288,6 +308,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           dispatchId: routing.dispatchId,
           messageRunId,
           senderPaneKey,
+          answerSenderSnapshot: noSenderSnapshot,
           legacyCoordinatorRunId,
           resolveProcessIncarnation: processIncarnation,
           revalidateLegacyCoordinator,

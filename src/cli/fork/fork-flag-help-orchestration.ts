@@ -178,6 +178,10 @@ export const FORK_ORCHESTRATION_FLAG_HELP: ForkFlagHelp = {
   },
   'orchestration task-create': DONE_CONTRACT_HELP,
   'orchestration send': {
-    'as-service': ['', 'Send as a background service with no terminal or chat of its own']
+    'as-service': ['', 'Send as a background service with no terminal or chat of its own'],
+    'service-name': [
+      '<name>',
+      'With --as-service: the name the chat shows (a bot name shows that bot)'
+    ]
   }
 }

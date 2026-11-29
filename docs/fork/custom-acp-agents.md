@@ -71,6 +71,15 @@ are refused with a custom agent, and so is `--agent custom-acp` without a name.
 - **Transport.** Newline-delimited JSON-RPC 2.0 on stdout and stdin. stderr is never chat text.
   When a start fails, its last lines can appear in the failure's Details.
 
+## Mail from the agent's own service
+
+A program that sends Orca mail from a process Orca did not start (a service the adapter talks
+to) has no chat identity, so it sends with `orca orchestration send --as-service --to bot:<name>`.
+Add `--service-name <bot>` to say which bot it speaks for: the receiving chat then shows that bot's
+name and avatar on the row. Without it the row names only the computer the mail came from. The
+name is display only and grants nothing. A process Orca started for the chat already carries the
+chat's identity in its environment and needs neither flag.
+
 ## The handshake
 
 `initialize` params:
