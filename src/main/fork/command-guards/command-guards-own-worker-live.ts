@@ -12,6 +12,8 @@ import {
 import { parseForkWorkerCleanupResult } from '../../../shared/fork/worker-archive-parse'
 import { workerArchiveReasonText } from '../../../shared/fork/worker-archive-text'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { readWorkerArchiveLanding } from '../worker-archive/worker-archive-git'
 import { makeBotOf, makeCreatorBotOf } from '../worker-archive/worker-archive-bot'
 import { listWorkerWorkspaceRecords } from '../worker-archive/worker-archive-query'
 import { listRemoteWorkerWorkspaces } from '../worker-archive/worker-archive-remote-bots'
@@ -185,6 +187,23 @@ export function ownRemovalRemote(
   }
 }
 
+/** Offline and inside the guard's wait: no gh, no fetch. */
+async function localLeftoversOf(path: string): Promise<number> {
+  try {
+    const landing = await readWorkerArchiveLanding(
+      async (args, options) =>
+        (await gitExecFileAsync(args, { cwd: options.cwd, signal: options.signal })).stdout,
+      path,
+      undefined,
+      AbortSignal.timeout(SERVER_CALL_MS),
+      { gh: null }
+    )
+    return landing.dirtyFiles === 0 ? (landing.leftoverFiles ?? 0) : 0
+  } catch {
+    return 0
+  }
+}
+
 export function forkOwnRemovalWorkerFactsOf(
   runtime: FactsRuntime,
   environments: ListEnvironments = pairedEnvironments
@@ -197,7 +216,8 @@ export function forkOwnRemovalWorkerFactsOf(
         return new Set()
       }
     },
-    remote: ownRemovalRemote(runtime, environments)
+    remote: ownRemovalRemote(runtime, environments),
+    localLeftovers: localLeftoversOf
   }
 }
 

@@ -39,7 +39,7 @@ import {
 import { fetchWorkerArchiveBases, readWorkerArchiveLanding } from './worker-archive-git'
 import { listWorkerWorkspaceRecords } from './worker-archive-query'
 import { makeBotOf } from './worker-archive-bot'
-import { removeWithLandedNested } from './worker-archive-nested'
+import { removeRegisteredNestedWorktrees, removeWithLandedNested } from './worker-archive-nested'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import type { WorkerCleanupGh } from '../worker-cleanup/worker-cleanup-git'
 import { pickWorkerTerminalsToStop } from './worker-archive-terminal-stop'
@@ -121,7 +121,8 @@ async function buildDeps(
         gh: mode === 'manual' ? gh : null
       }),
     ...(mode === 'manual' ? { refreshBases: refreshOncePerProject() } : {}),
-    remove: async (worktree, force, nested = []) => {
+    remove: async (worktree, force, landedNested = []) => {
+      const nested = await removeRegisteredNestedWorktrees(git, worktree.path, landedNested)
       const selector = `id:${worktree.id}`
       const parsed = splitWorktreeId(worktree.id)
       const repo = parsed ? repos.find((entry) => entry.id === parsed.repoId) : undefined

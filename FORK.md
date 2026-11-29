@@ -110,6 +110,30 @@ ones `SLRM-123 `).
     as before. Servers need this build (the dev lane or a server update) to record and show the bot.
     Files: `src/shared/fork/worker-started-by-bot.ts`, `src/main/fork/worker-archive/worker-started-by-bot.ts`,
     `worker-started-by-bot-carry.ts`; test `worker-started-by-bot.test.ts` (real databases, the real pass).
+  - **Merged work that still read as held (BAD-1055).** A live run found finished workspaces whose
+    work was all merged and that `worker-cleanup --bot` and `worktree rm` still kept. Four cases:
+    (1) A leftover file counts as merged when its blob (and its staged blob) appears in a base's
+    history for that path (`git log <base> --raw -- PATH`, last 200 commits), or when every line it
+    adds, to HEAD or to the index, is a line of the same file on a base tip (blank lines ignored; a
+    change that only deletes lines, a binary or a huge file, and a file the base lacks still hold).
+    (2) Commits the base lacks count as landed when each one is in a merged pull request of the repo
+    under any branch name: `gh api repos/{owner}/{repo}/commits/SHA/pulls` names the merged ones and
+    that pull request's own commit list must contain the commit (at most 40 commits and 20 pull
+    requests per workspace; an open pull request, a gh failure or one commit outside any holds it).
+    The squash-by-patch and by-files reads were already there. (3) `worker-stop --dispatch` on a
+    finished dispatch also closes the worker's own chat when its resource row already moved on
+    (released or release pending) but the chat is still open and idle now, whoever used it after the
+    worker finished; a busy, kept (`user_kept`), taken-over or unfinished worker is left alone as
+    before. (4) A clean nested worktree whose commits are landed by the same tests no longer holds, and
+    the cleanup runs `git worktree remove` on it before the stock removal takes the workspace (what git
+    refuses stays for the stock nested removal, and a nested worktree with work still holds). A local
+    `worktree rm` refused for uncommitted changes that are all of these kinds now says so and points at
+    `worker-cleanup --bot`. The hourly timer pass stays offline (no gh), so cases 2 and 4 by pull
+    request need a manual cleanup. Hosts need this build: the Mac its Dev update, a server its dev lane.
+    Files: `worker-archive-leftovers.ts`, `worker-archive-squash.ts`, `worker-archive-nested.ts`,
+    `worker-archive-service.ts`, `command-guards-own-removal.ts`, `command-guards-own-worker-*.ts`,
+    `settled-worker-agent-close.ts`; tests `worker-archive-merged-elsewhere.test.ts` (real git repos,
+    the real archive pass, gh stood in) and `settled-worker-agent-close.test.ts` (real database).
 
 - **Claude models follow the account, and System default usage (BAD-964).** An account can be
   entitled to models beyond the usual ones (Claude Code lists them under More models in `/model`).
@@ -4931,6 +4955,7 @@ Apply these in this order. Each one is a single commit.
 264. `BAD-1003 Fork sync releases only on request: the daily run merges the newest upstream tag, checks it, pushes main and publishes the sync status but builds nothing (the dev lane builds main for the owner's Mac); a release is a workflow_dispatch with release=true, and a merge-only run's status says "Merged <tag> into main, not released"`
 265. `BAD-1031 A bot closes its finished worker workspaces in three more cases: its own idle finished worker may be open (and worker-stop on a finished dispatch closes it), the workspace may be on a paired server (worker-cleanup --bot --environment from the starting machine, worktree rm --environment through the guard), and changes already on a base branch, a landed nested worktree, a squash merge or a merged pull request no longer hold it; anything not on a base still does`
 266. `BAD-1038 A paired server's workers carry the bot that started them: worker-start --on from a bot's chat sends the bot's name, the server records it for its worker cleanup and worktree ps, and the starting machine's own remote_dispatches records match workers started before`
+267. `BAD-1055 Worker cleanup reads more merged work as merged: a leftover file equal to an older version on the base or adding only lines the base tip has, commits that are in a merged pull request under another branch name, a clean landed nested worktree (taken out with git worktree remove first), and worker-stop closes a finished worker's idle open chat whose resource already moved on`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -214,6 +214,12 @@ async function readAndDecide(
           (agent) => agent.paneKey !== undefined && ownPanes.has(agent.paneKey)
         )
         facts.dirty = await worktreeIsDirty(target.path)
+        if (facts.dirty === true) {
+          const leftovers = await host.workerFacts?.localLeftovers?.(target.path)
+          if (leftovers) {
+            facts.leftovers = leftovers
+          }
+        }
         facts.branchMerged =
           request.deleteBranch && branch
             ? await branchIsMerged(target.path, branch, protectedBranches)

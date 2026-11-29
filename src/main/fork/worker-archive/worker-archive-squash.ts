@@ -2,7 +2,9 @@
 // landed. A squash merge makes one new commit, and a pull request often carries more commits after
 // the worker's own. The branch counts as landed when every file it changed has the same content on
 // a base, when the whole branch is one patch already on a base, or when merged pull requests of the
-// branch hold every commit the base lacks (per gh). Anything else stays unlanded.
+// branch hold every commit the base lacks (per gh), or when each such commit is in some merged pull
+// request of the repo, whatever its head branch is called (BAD-1055: a worker's branch whose commits
+// are the first ones of a pull request opened from another branch). Anything else stays unlanded.
 import {
   isSquashMerged,
   readBasePatchIds,
@@ -99,6 +101,106 @@ async function pullRequestHoldsCommits(
   return merged !== null && missing.every((oid) => merged.has(oid))
 }
 
+/** Most commits and pull requests asked about per workspace: each is one gh call. */
+const MAX_COMMITS_ASKED = 40
+const MAX_PULL_REQUESTS_READ = 20
+
+async function ghJson(gh: WorkerCleanupGh, cwd: string, args: string[], signal?: AbortSignal) {
+  try {
+    const parsed: unknown = JSON.parse(await gh(args, { cwd, signal }))
+    return Array.isArray(parsed) ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+function numberOf(value: unknown, key: string): number | null {
+  const found: unknown =
+    typeof value === 'object' && value !== null ? Reflect.get(value, key) : null
+  return typeof found === 'number' ? found : null
+}
+
+/**
+ * Every commit the base lacks is in a merged pull request of the repo, named by the commit itself
+ * (`gh api repos/{owner}/{repo}/commits/SHA/pulls`) and confirmed in that pull request's own commit
+ * list. A commit with no merged pull request, or an answer gh cannot give, keeps it unlanded.
+ */
+async function mergedPullRequestsHoldCommits(
+  git: LostWorkGit,
+  gh: WorkerCleanupGh,
+  cwd: string,
+  base: string,
+  signal?: AbortSignal
+): Promise<boolean> {
+  const cherry = await tryGit(git, ['cherry', base, 'HEAD'], { cwd, signal })
+  const missing = (cherry ?? '')
+    .split('\n')
+    .filter((line) => line.startsWith('+ '))
+    .map((line) => line.slice(2).trim().toLowerCase())
+  if (cherry === null || missing.length === 0 || missing.length > MAX_COMMITS_ASKED) {
+    return false
+  }
+  const commitsOf = new Map<number, Promise<Set<string> | null>>()
+  let read = 0
+  const pullRequestCommits = (number: number): Promise<Set<string> | null> => {
+    let known = commitsOf.get(number)
+    if (!known) {
+      read += 1
+      known =
+        read > MAX_PULL_REQUESTS_READ
+          ? Promise.resolve(null)
+          : ghJson(
+              gh,
+              cwd,
+              ['api', '--paginate', '--slurp', `repos/{owner}/{repo}/pulls/${number}/commits`],
+              signal
+            ).then((pages) =>
+              pages === null
+                ? null
+                : new Set(
+                    pages.flat().flatMap((commit) => {
+                      const sha: unknown =
+                        typeof commit === 'object' && commit !== null
+                          ? Reflect.get(commit, 'sha')
+                          : null
+                      return typeof sha === 'string' ? [sha.toLowerCase()] : []
+                    })
+                  )
+            )
+      commitsOf.set(number, known)
+    }
+    return known
+  }
+  for (const oid of missing) {
+    if (!/^[0-9a-f]{7,64}$/.test(oid)) {
+      return false
+    }
+    const pulls = await ghJson(
+      gh,
+      cwd,
+      ['api', `repos/{owner}/{repo}/commits/${oid}/pulls`],
+      signal
+    )
+    const merged = (pulls ?? []).flatMap((pull) => {
+      const mergedAt: unknown =
+        typeof pull === 'object' && pull !== null ? Reflect.get(pull, 'merged_at') : null
+      const number = numberOf(pull, 'number')
+      return typeof mergedAt === 'string' && number !== null ? [number] : []
+    })
+    let found = false
+    for (const number of merged) {
+      if ((await pullRequestCommits(number))?.has(oid)) {
+        found = true
+        break
+      }
+    }
+    if (!found) {
+      return false
+    }
+  }
+  return true
+}
+
 export async function landedAnotherWay(
   git: LostWorkGit,
   gh: WorkerCleanupGh | null,
@@ -125,7 +227,11 @@ export async function landedAnotherWay(
       return 'squash'
     }
   }
-  if (gh && (await pullRequestHoldsCommits(git, gh, cwd, nearest, signal))) {
+  if (
+    gh &&
+    ((await pullRequestHoldsCommits(git, gh, cwd, nearest, signal)) ||
+      (await mergedPullRequestsHoldCommits(git, gh, cwd, nearest, signal)))
+  ) {
     return 'pull-request'
   }
   return null

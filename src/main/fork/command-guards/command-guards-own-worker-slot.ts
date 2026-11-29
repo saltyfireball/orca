@@ -43,6 +43,12 @@ export type OwnRemovalWorkerFacts = {
   /** Panes of `bot`'s finished workers in the workspace that are not in a turn. */
   ownIdleWorkerPanes?: (worktreeId: string, bot: string) => ReadonlySet<string>
   remote?: OwnRemovalRemote
+  /**
+   * BAD-1055: for a workspace on this host with uncommitted changes, how many of them are already on
+   * a base branch (older versions of a file there, or lines the base has, or a clean landed nested
+   * worktree) when nothing else is uncommitted; 0 when something real is, or it cannot be read.
+   */
+  localLeftovers?: (path: string) => Promise<number>
 }
 
 let facts: OwnRemovalWorkerFacts = {}

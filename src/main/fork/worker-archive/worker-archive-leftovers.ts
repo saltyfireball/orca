@@ -2,8 +2,9 @@
 // checkout that are already on a base branch. A worker whose guards only let it stage hands its
 // patch to the coordinator, which commits it elsewhere, so the files stay behind for good. A file
 // is leftover when its working copy and its staged copy both equal the file on one base (an absent
-// file equals an absent one); a nested worktree is leftover when it is clean and its own commits
-// are landed. Anything else is real work and still blocks removal. Every failure counts as dirty.
+// file equals an absent one), or equals an older version of that path in a base's history, or adds
+// only lines the base tip already has (BAD-1055: a first staged draft left behind); a nested
+// worktree is leftover when it is clean and its own commits are landed. Anything else is real work and still blocks removal. Every failure counts as dirty.
 import { lstat, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tryGit, type LostWorkGit } from '../lost-work/lost-work-git'
@@ -99,6 +100,88 @@ async function workingStates(
   return states
 }
 
+const HISTORY_COMMITS = 200
+/** Past this size a changed file is not compared line by line. */
+const MAX_DIFF_CHARS = 512 * 1024
+const NULL_OID = /^0+$/
+
+/** Every blob `path` had in the last commits of `base` (`git log base --raw -- path`). */
+async function historyBlobs(
+  git: LostWorkGit,
+  cwd: string,
+  base: string,
+  path: string,
+  signal?: AbortSignal
+): Promise<Set<string>> {
+  const out = await tryGit(
+    git,
+    [
+      'log',
+      `--max-count=${HISTORY_COMMITS}`,
+      '--format=',
+      '--raw',
+      '--no-abbrev',
+      '--no-renames',
+      base,
+      '--',
+      `:(literal)${path}`
+    ],
+    { cwd, signal }
+  )
+  const blobs = new Set<string>()
+  for (const line of (out ?? '').split('\n')) {
+    // `:oldmode newmode oldoid newoid status<TAB>path`
+    const newOid = line.split('\t')[0].split(' ')[3]
+    if (line.startsWith(':') && newOid && !NULL_OID.test(newOid)) {
+      blobs.add(newOid)
+    }
+  }
+  return blobs
+}
+
+function nonBlank(lines: Iterable<string>): string[] {
+  return [...lines].filter((line) => line.trim().length > 0)
+}
+
+/** Lines the working copy (or the index) adds to HEAD; null when it cannot be told (binary, huge). */
+async function addedLines(
+  git: LostWorkGit,
+  cwd: string,
+  path: string,
+  untracked: boolean,
+  cached: boolean,
+  signal?: AbortSignal
+): Promise<string[] | null> {
+  if (untracked) {
+    const text = await readFile(join(cwd, path), 'utf8').catch(() => null)
+    return text === null || text.length > MAX_DIFF_CHARS || text.includes('\0')
+      ? null
+      : nonBlank(text.split('\n'))
+  }
+  const out = await tryGit(
+    git,
+    [
+      'diff',
+      ...(cached ? ['--cached'] : ['HEAD']),
+      '--unified=0',
+      '--no-color',
+      '--no-ext-diff',
+      '--',
+      `:(literal)${path}`
+    ],
+    { cwd, signal }
+  )
+  if (out === null || out.length > MAX_DIFF_CHARS || /^Binary files /m.test(out)) {
+    return null
+  }
+  return nonBlank(
+    out
+      .split('\n')
+      .filter((line) => line.startsWith('+') && !line.startsWith('+++'))
+      .map((line) => line.slice(1))
+  )
+}
+
 async function isNestedWorktree(cwd: string, path: string): Promise<boolean> {
   const text = await readFile(join(cwd, path, '.git'), 'utf8').catch(() => '')
   return text.startsWith('gitdir:')
@@ -168,6 +251,52 @@ export async function readWorkerLeftovers(
       return sameState(work, base) && (!staged || sameState(indexed, base))
     })
   }
+  const blobCache = new Map<string, Promise<Set<string>>>()
+  const tipCache = new Map<string, Promise<Set<string> | null>>()
+  const cached = <T>(map: Map<string, Promise<T>>, key: string, make: () => Promise<T>) => {
+    let value = map.get(key)
+    if (!value) {
+      value = make()
+      map.set(key, value)
+    }
+    return value
+  }
+  /** The working copy (and the staged copy) is an older version of the path, or adds only lines the tip has. */
+  const onBaseHistory = async (path: string, staged: boolean, untracked: boolean) => {
+    const work = working.get(path)
+    const indexed = index?.get(path) ?? null
+    if (!work || (staged && !indexed)) {
+      return false
+    }
+    for (const base of bases) {
+      const blobs = await cached(blobCache, `${base}\0${path}`, () =>
+        historyBlobs(git, cwd, base, path, signal)
+      )
+      if (blobs.has(work.oid) && (!staged || (indexed && blobs.has(indexed.oid)))) {
+        return true
+      }
+    }
+    for (const base of bases) {
+      const tip = await cached(tipCache, `${base}\0${path}`, async () => {
+        const text = await tryGit(git, ['show', `${base}:${path}`], { cwd, signal })
+        return text === null ? null : new Set(text.split('\n'))
+      })
+      if (!tip) {
+        continue
+      }
+      const fromWork = await addedLines(git, cwd, path, untracked, false, signal)
+      const fromIndex = staged ? await addedLines(git, cwd, path, false, true, signal) : []
+      if (
+        fromWork !== null &&
+        fromIndex !== null &&
+        fromWork.length + fromIndex.length > 0 &&
+        [...fromWork, ...fromIndex].every((line) => tip.has(line))
+      ) {
+        return true
+      }
+    }
+    return false
+  }
   for (const entry of entries) {
     if (entry.path.endsWith('/')) {
       const folder = entry.path.slice(0, -1)
@@ -185,9 +314,10 @@ export async function readWorkerLeftovers(
     }
     const conflicted = entry.xy.includes('U') || entry.xy === 'AA' || entry.xy === 'DD'
     const staged = entry.xy[0] !== ' ' && entry.xy[0] !== '?'
+    const untracked = entry.xy === '??'
     const landed =
       !conflicted &&
-      onSomeBase(entry.path, staged) &&
+      (onSomeBase(entry.path, staged) || (await onBaseHistory(entry.path, staged, untracked))) &&
       (entry.from === undefined || onSomeBase(entry.from, staged))
     if (landed) {
       result.leftover += 1
