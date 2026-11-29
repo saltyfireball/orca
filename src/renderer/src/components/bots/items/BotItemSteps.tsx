@@ -3,7 +3,7 @@
 // Each has its title, a host badge, its command in a wrapping monospace block with Copy, a Done check,
 // and "Did not work" with the error pasted, which tells the bot at once. "Open in terminal" types the
 // command into a terminal on its computer and never runs it; Run (BAD-925) types it, presses Enter and
-// shows whether it finished and its exit status.
+// shows whether it finished and its exit status (on a paired server, the server types it: BAD-1068).
 import { useState } from 'react'
 import { Check, ChevronRight, Play, SquareTerminal, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -236,7 +236,12 @@ function StepRow({
                   type="button"
                   size="xs"
                   variant="outline"
-                  disabled={!terminal.canOpen || !terminal.run || run.status?.state === 'running'}
+                  disabled={
+                    !terminal.canOpen ||
+                    !terminal.run ||
+                    run.status?.state === 'running' ||
+                    run.status?.state === 'starting'
+                  }
                   title={
                     terminal.canOpen
                       ? t(

@@ -804,6 +804,18 @@ ones `SLRM-123 `).
     was never found as local either: steps for this computer open in the bot's own workspace (any bot's item),
     else any local worktree. A button that is off now says why in a line under the step (unknown computer,
     several lines, a hidden character, switched off), never only a grey button with a tooltip.
+  - **Run on a paired server (BAD-1068).** A step whose workspace is on a paired server (named by its host,
+    or the bot's own workspace living there) opened a terminal but ran nothing. That workspace's tabs are the
+    server's: Run made a tab here, the server's next tab list dropped it along with the command it was to
+    paste, and the server's own copy of the terminal turned up as another tab with nothing typed. Run now asks
+    the server for the terminal the way New Terminal does there (`createWebRuntimeSessionTerminal`, in
+    `bot-step-host-run.ts`) with the command and `startupCommandDelivery: 'shell-ready'`: the server types it
+    and presses Enter once its own shell is ready, and the tab shows here, selected, in the step's workspace.
+    The step shows `opening the terminal on that computer` until the server answers, then `still running`
+    with a note that the exit status shows once that computer's shell reports it, then `exit N` from the
+    shell's OSC 133 mark (an end that comes before the server's answer is kept). When the server names no
+    tab, the step says the exit status cannot be read here; a refusal shows the server's reason. Steps on
+    this computer keep the BAD-925 paste path. Open in terminal on a paired server is unchanged.
   - **One paste per startup (BAD-925).** Every live output chunk re-armed the startup delivery timer, and the
     echo of the paste itself arrived while the paste was still going, so a second paste could start: a
     command typed twice. Each startup is now delivered once (`startup-command-delivery.ts`; a start that
@@ -5077,6 +5089,7 @@ Apply these in this order. Each one is a single commit.
 269. `BAD-1058 The chat warning "A hook gave no usable answer, so it didn't check this action" (Claude Code's no-verdict notice for a PreToolUse hook that was killed or timed out) now says it was one of the user's own hooks (or a named plugin's), that the call ran, and that Orca's command guard was not affected`
 270. `BAD-1060 Token accounts show Usage not shown for token accounts (never Limited, never System default's numbers) when the usage call answers 429/403/401; an agent's orca account select for Claude is refused by a command guard rule (select-claude-account) unless the project allows it; an unselected browser account with a lapsed login is renewed through its own CLI (hourly at most) and read again instead of staying Not checked`
 271. `BAD-1059 A worker or chat stopped by a usage limit carries on without a person: a limit that names no reset is continued after the backoff, doubling, with its held mail, a Claude chat moves to another browser-signed-in account whose usage shows room and goes on at once (never to a token or API key account unless forkLimitSwitchToTokenAccounts or forkLimitSwitchToApiKeys is on), mail waiting behind a lifted limit wakes the chat, and the coordinator is told when it moved and when it resumed`
+272. `BAD-1068 Owner steps: Run on a step whose workspace is on a paired server asks that server for the terminal with the command (shell-ready delivery), so it is typed once the server's shell is ready instead of being lost with a local tab the server's tab list dropped; the step shows opening, still running with a note that the exit status comes from that computer's shell, exit N, or that the status cannot be read`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -6673,7 +6686,7 @@ Upstream files only get short hooks, which keeps merges small:
   takes `pasteAndRun`; `terminal-command-finished-event.ts` carries an optional `tabId`, passed by
   `pane-agent-identity.ts` and `parked-terminal-command-status.ts`; `deferred-cold-restore-and-snapshot.ts`
   hands the startup delivery to the new `startup/startup-command-delivery.ts` (moved as it was, plus the
-  once-per-startup guard). BAD-944: `BotItemSteps.tsx` shows the opened or error line; `use-bot-step-terminal.ts` and `use-bot-step-run.ts` (fork files) activate the workspace and return a tab id or an error. BAD-762 moves the checklist into the ask's
+  once-per-startup guard). BAD-944: `BotItemSteps.tsx` shows the opened or error line; `use-bot-step-terminal.ts` and `use-bot-step-run.ts` (fork files) activate the workspace and return a tab id or an error. BAD-1068 adds no upstream hook: the fork's `bot-step-host-run.ts` calls upstream `createWebRuntimeSessionTerminal`. BAD-762 moves the checklist into the ask's
   card: `BotItemView.tsx` (via `use-bot-item-steps-place.tsx`), `BotItemActivityList.tsx`, `BotItemCommentCard.tsx` and `BotItemHeader.tsx`
   take a `steps` / `stepsLine` slot, `MobileBotItemPage.tsx`, `MobileBotItemActivity.tsx` and
   `MobileBotItemCommentCard.tsx` the same, and `bot-items-format.ts`, `specs/bot-items.ts`,

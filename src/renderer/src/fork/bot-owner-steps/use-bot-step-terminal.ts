@@ -1,7 +1,7 @@
 // Fork BAD-747: "Open in terminal" for an owner step. A terminal opens on the step's computer (this one,
 // or a paired or SSH host Orca knows by name) in a workspace there, with the command typed in and NOT
 // run: the owner presses Enter. A step naming no computer opens in the bot's own workspace. Run (BAD-925)
-// opens the same terminal and presses Enter too.
+// opens the same terminal and presses Enter too; on a paired server the server opens it (BAD-1068).
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -26,9 +26,14 @@ import {
 } from '../../../../shared/bots/bot-item-step-terminal'
 import { readForkBotOwnerStepsOpenInTerminal } from '../../../../shared/fork/bot-owner-steps'
 import type { BotItemStep } from '../../../../shared/bots/bot-item-steps'
+import { botStepHostEnvironmentId, runBotStepOnHost } from './bot-step-host-run'
 
-/** What a click did: the new terminal's tab id, or a plain sentence saying why nothing opened (BAD-944). */
-export type BotStepLaunch = { tabId: string } | { error: string }
+/** What a click did: the new terminal's tab id, or a plain sentence saying why nothing opened (BAD-944).
+ *  `remote`: a paired server opened it (BAD-1068); its tab id is null when the server named none. */
+export type BotStepLaunch =
+  | { tabId: string; remote?: undefined }
+  | { tabId: string | null; remote: true }
+  | { error: string }
 
 export type BotStepTerminal =
   /** `why`: what the button's tooltip says when it is off. */
@@ -39,8 +44,8 @@ export type BotStepTerminal =
   | {
       canOpen: true
       open: () => BotStepLaunch
-      /** Types the command and presses Enter. */
-      run?: () => BotStepLaunch
+      /** Types the command and presses Enter; a paired server answers later. */
+      run?: () => BotStepLaunch | Promise<BotStepLaunch>
     }
 
 const MAX_LABEL = 40
@@ -140,7 +145,7 @@ export function useBotStepTerminal(bot: Bot): (step: BotItemStep) => BotStepTerm
       if (!place) {
         return { canOpen: false, why: 'unknown-host' }
       }
-      const launch = (pasteAndRun: boolean): BotStepLaunch => {
+      const activate = (): BotStepLaunch | null => {
         // BAD-944: the tab is made in the step's workspace, which is often not the one on screen (an item
         // from another bot, or the Bots page itself). Bring that workspace forward first, or the terminal
         // opens out of sight and the click seems to do nothing.
@@ -157,6 +162,13 @@ export function useBotStepTerminal(bot: Bot): (step: BotItemStep) => BotStepTerm
                 ? 'The workspace for this step is gone, so no terminal opened. Copy the command instead.'
                 : 'The workspace for this step cannot be opened right now, so no terminal opened. Copy the command instead.'
           }
+        }
+        return null
+      }
+      const launch = (pasteAndRun: boolean): BotStepLaunch => {
+        const refused = activate()
+        if (refused) {
+          return refused
         }
         const opened = runQuickCommandInNewTab({
           command: {
@@ -177,7 +189,17 @@ export function useBotStepTerminal(bot: Bot): (step: BotItemStep) => BotStepTerm
       return {
         canOpen: true,
         open: () => launch(false),
-        run: () => launch(true)
+        run: () => {
+          const environmentId = botStepHostEnvironmentId(place.worktreeId, place.hostId)
+          if (!environmentId) {
+            return launch(true)
+          }
+          const refused = activate()
+          return (
+            refused ??
+            runBotStepOnHost({ environmentId, worktreeId: place.worktreeId, command: typing.text })
+          )
+        }
       }
     },
     [enabled, hosts, thisComputer, workspaceOn]
