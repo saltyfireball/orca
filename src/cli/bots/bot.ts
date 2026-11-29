@@ -57,6 +57,24 @@ export type HostBot = Bot &
     threadReplies: boolean
   }
 
+/** BAD-1077: fails with the bots' names when `selector` (id or name, any case) names none, so a
+ *  filter by a stale or misspelled bot name is an error, not an empty result. */
+export async function requireKnownBot(
+  client: HandlerContext['client'],
+  selector: string
+): Promise<void> {
+  const { result } = await callBots<BotsListResult>(client, 'bots.list')
+  const key = selector.trim().toLowerCase()
+  if (result.bots.some((bot) => bot.id === selector || bot.name.toLowerCase() === key)) {
+    return
+  }
+  const names = result.bots.map((bot) => bot.name)
+  throw new RuntimeClientError(
+    'invalid_argument',
+    `No bot named "${selector}". Bots: ${names.length > 0 ? names.join(', ') : '(none)'}`
+  )
+}
+
 /** The bot named by id or name (any case), with what its host's Orca Cloud takes. */
 export async function findBot(
   client: HandlerContext['client'],

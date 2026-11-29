@@ -4,6 +4,7 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { requireKnownBot } from '../bots/bot'
 import {
   FORK_BOT_CHAT_CLEANUP_METHOD,
   forkBotChatCloseReasonText,
@@ -51,6 +52,10 @@ export function formatBotChatCleanup(result: ForkBotChatCleanupResult): string {
 export const FORK_BOT_CHAT_CLEANUP_HANDLERS: Record<string, CommandHandler> = {
   'bot chats-cleanup': async (ctx) => {
     const bot = getOptionalStringFlag(ctx.flags, 'bot')
+    // BAD-1077: see worker-cleanup; --include-remote may name a bot only a server has.
+    if (bot && !ctx.flags.has('include-remote')) {
+      await requireKnownBot(ctx.client, bot)
+    }
     const result = await ctx.client
       .call<ForkBotChatCleanupResult>(FORK_BOT_CHAT_CLEANUP_METHOD, {
         ...(bot ? { bot } : {}),

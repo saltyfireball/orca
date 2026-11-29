@@ -10,6 +10,7 @@ import {
   type ForkWorkerCleanupRow
 } from '../../shared/fork/worker-archive'
 import { workerArchiveReasonText } from '../../shared/fork/worker-archive-text'
+import { requireKnownBot } from '../bots/bot'
 import { FORK_BOT_CHAT_CLEANUP_HANDLERS } from './bot-chat-cleanup-handlers'
 import { FORK_AGENT_CLOSE_HANDLERS } from './agent-close-handlers'
 import { workerCleanupServerFromHere } from './worker-cleanup-routing'
@@ -88,6 +89,11 @@ export const FORK_WORKER_CLEANUP_HANDLERS: Record<string, CommandHandler> = {
   'orchestration worker-cleanup': async (ctx) => {
     const bot = getOptionalStringFlag(ctx.flags, 'bot')
     const server = workerCleanupServerFromHere(['orchestration', 'worker-cleanup'], ctx.flags)
+    // BAD-1077: a name no bot has is an error. With --include-remote the bot may live only on a
+    // paired server, whose roster this host cannot read, so that run is not checked here.
+    if (bot && (server !== null || !ctx.flags.has('include-remote'))) {
+      await requireKnownBot(ctx.client, bot)
+    }
     const result = await ctx.client
       .call<ForkWorkerCleanupResult>(FORK_WORKER_CLEANUP_RUN_METHOD, {
         ...(bot ? { bot } : {}),

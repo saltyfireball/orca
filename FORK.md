@@ -1222,6 +1222,12 @@ ones `SLRM-123 `).
   - Code is in `src/shared/fork/worker-archive*.ts`, `src/main/fork/worker-archive/`,
     `src/main/runtime/rpc/methods/fork/fork-worker-cleanup.ts`,
     `src/renderer/src/fork/worker-archive/` and `src/cli/fork/worker-cleanup-*`.
+  - Unknown bot (BAD-1077). `worker-cleanup --bot` and `bot chats-cleanup --bot` with a name or id no
+    bot on the host has fail (exit 1) with `No bot named "<name>". Bots: <names>`, not "No finished
+    worker workspaces found". With `--include-remote` the bot may live only on a paired server, so
+    that run is not checked. The check is `requireKnownBot` in `src/cli/bots/bot.ts`. Upstream hook:
+    `src/cli/bots/bot.ts` (the one exported function before `findBot`). Tests in
+    `worker-cleanup-handlers.test.ts` and `bot-chat-cleanup-handlers.test.ts` use the real lookup.
 - **Hide and close bot chats (BAD-669).** Since BAD-658 a chat with no tab lists under its bot
   while it runs, waits or is new, or within `forkBotChatRecentMinutes`, and there was no way to
   dismiss one. A side chat's row in a bot's sidebar section now has a right-click menu and a hover
@@ -5103,6 +5109,7 @@ Apply these in this order. Each one is a single commit.
 271. `BAD-1059 A worker or chat stopped by a usage limit carries on without a person: a limit that names no reset is continued after the backoff, doubling, with its held mail, a Claude chat moves to another browser-signed-in account whose usage shows room and goes on at once (never to a token or API key account unless forkLimitSwitchToTokenAccounts or forkLimitSwitchToApiKeys is on), mail waiting behind a lifted limit wakes the chat, and the coordinator is told when it moved and when it resumed`
 272. `BAD-1068 Owner steps: Run on a step whose workspace is on a paired server asks that server for the terminal with the command (shell-ready delivery), so it is typed once the server's shell is ready instead of being lost with a local tab the server's tab list dropped; the step shows opening, still running with a note that the exit status comes from that computer's shell, exit N, or that the status cannot be read`
 273. `BAD-1069 Paired server workspaces: Open in terminal on a step, chat Run and quick commands ask the server for the terminal instead of making a local tab its tab list drops (run with shell-ready delivery; type-only typed once through terminal.send after a steady prompt, no Enter), and a step's end is read from the server's command-finished fact when the command ended before its pane here attached`
+274. `BAD-1077 worker-cleanup --bot and bot chats-cleanup --bot with a bot name no bot has fail with the list of bots, not an empty result`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
