@@ -77,8 +77,13 @@ ones `SLRM-123 `).
   (`bot-group-composer-placeholder.ts`; the other languages' texts are short too, and a test holds
   every catalog to 24 characters), and the pill's field is held to one line (`maxHeight`, hidden
   overflow in `mobile-native-chat-composer-styles.ts`), so any longer placeholder is cut at the pill's
-  edge and never wraps below it. The desktop's group placeholder is unchanged. This is app code, so it
-  reaches a phone only in a new iOS app build; the mobile web page picks it up with the desktop.
+  edge and never wraps below it. The desktop's group placeholder is unchanged. A phone gets its
+  screens from the mobile web bundle the paired host serves (`mobileWebBundle` RPC, the host's
+  `out/mobile-web`), so this reaches the phone once the host it is paired with runs a build with
+  this change (the owner's Mac by its dev update, a server by its dev lane or `orca-server install
+  --update-app`); no iOS app build is involved. The app checks the host's build id when it opens,
+  and a page that is already open stages the new build and swaps to it on the next return from the
+  background.
 - **A bot closes its finished worker workspaces in three more cases (BAD-1031).** BAD-892 and
   BAD-955 let a bot remove its own finished, clean, local worker workspace; an hourly sweep still
   met three kinds it could not remove. Nothing is removed that holds work found on no base branch.
