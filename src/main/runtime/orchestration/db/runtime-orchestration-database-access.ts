@@ -3,10 +3,8 @@ import { getWorkerTerminalAutoReleaseScheduler } from '../terminal-authority/rel
 import { OrchestrationDb } from './orchestration-db'
 import { OrchestrationDbMaintenance } from './maintenance/orchestration-db-maintenance'
 import { closeOrchestrationReader } from './reader-worker/orchestration-reader-client'
-import {
-  OrchestrationDbCompaction,
-  type OrchestrationDbSwap
-} from './maintenance/orchestration-db-compaction'
+import type { OrchestrationDbSwap } from './maintenance/orchestration-db-compaction'
+import { LazyOrchestrationDbCompaction } from './maintenance/lazy-orchestration-db-compaction'
 import { structuredWorkerSession } from '../terminal-authority/structured-sessions/structured-worker-authority'
 import { structuredWorkerIdentityFromRow } from '../terminal-authority/structured-sessions/structured-worker-identity'
 import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
@@ -22,7 +20,7 @@ import { OrcaRuntimeWithAutomationApiOperations } from '../../workspaces/persist
 
 export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWithAutomationApiOperations {
   private orchestrationDbMaintenance: OrchestrationDbMaintenance | undefined
-  private orchestrationDbCompaction: OrchestrationDbCompaction | undefined
+  private orchestrationDbCompaction: LazyOrchestrationDbCompaction | undefined
   private orchestrationDbCompactionAllowed = false
   private orchestrationDbClosedForQuit = false
 
@@ -58,7 +56,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       installForkLaterPushWatch(this as unknown as OrcaRuntimeService, db)
       // Fork (BAD-681): restarts a worker that exited, was lost or hit a provider error.
       installForkWorkerRetry(this as unknown as OrcaRuntimeService, db)
-      this.orchestrationDbCompaction = new OrchestrationDbCompaction(
+      this.orchestrationDbCompaction = new LazyOrchestrationDbCompaction(
         db,
         filename,
         () => this.orchestrationDbCompactionAllowed

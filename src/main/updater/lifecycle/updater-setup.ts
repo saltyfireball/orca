@@ -36,6 +36,7 @@ import type {
   UpdateInstallMode,
   UpdateInstallTrigger
 } from './updater-state'
+import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
 
 export type UpdaterSetupOptions = {
   getMainWindow?: () => BrowserWindow | null
@@ -78,7 +79,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
   }
 
   override quitAndInstall(
-    trigger: UpdateInstallTrigger = 'manual',
+    trigger: UpdateInstallTrigger,
     isCurrentTeamRestart?: () => boolean
   ): void {
     super.quitAndInstall(trigger, isCurrentTeamRestart)
@@ -203,7 +204,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
 
     // Security: never re-add a verifyUpdateCodeSignature override — a no-op disables electron-updater's built-in Authenticode check and accepts any installer.
     if (this.activeUpdateSource === 'release') {
-      autoUpdater.setFeedURL(FORK_RELEASE_FEED)
+      autoUpdater.setFeedURL(getGenericUpdateFeedOptions(FORK_RELEASE_FEED.url))
     }
     if (this.autoUpdaterInitialized) {
       return

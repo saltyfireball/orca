@@ -29,6 +29,11 @@ export function closeBotItem(bot: BotRef): void {
   announce()
 }
 
+/** Whether `bot`'s panel is about to open straight into one item instead of showing its Items list. */
+export function hasPendingBotItemOpenRequest(bot: BotRef): boolean {
+  return request !== null && request.bot === botRefKey(bot)
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)

@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork's project launch flags (FORK.md, automation model and effort) add three lines. */
 import type {
   Automation,
   AutomationCreateInput,
@@ -36,8 +37,9 @@ import { resolveCurrentWorktreeSelector } from '../workspace-selection/workspace
 import { getExplicitTarget } from './automation-target-flags'
 import {
   getEnabledFlag,
+  getOptionalPromptFlag,
   getOptionalProviderFlag,
-  getPrecheckFlag,
+  getPromptFlag,
   getProviderFlag,
   getReuseSessionFlag,
   getSourceContextFlag,
@@ -45,6 +47,7 @@ import {
 } from './automation-handler-flags'
 import { getExtraAgentArgsFlag } from './automation-extra-agent-args-flag'
 import { forkProjectLaunch } from './automation-project-launch-flags'
+import { getPrecheckFlag, readPrecheckFlags, resolvePrecheck } from './automation-precheck-flag'
 import { assertAutomationFieldsSupported } from './automation-host-support'
 import { assertAutomationSetupMode, getAutomationSetupFlag } from './automation-setup-flag'
 import { getTimezoneFlags } from './automation-timezone-flag'
@@ -145,7 +148,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     // Built before the destination read so a contradictory flag still fails without a runtime call.
     const create = {
       name: getRequiredStringFlag(flags, 'name'),
-      prompt: getRequiredStringFlag(flags, 'prompt'),
+      prompt: getPromptFlag(flags),
       precheck: getPrecheckFlag(flags),
       agentId: getProviderFlag(flags),
       extraAgentArgs: getExtraAgentArgsFlag(flags),
@@ -200,10 +203,10 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     const id = getRequiredStringFlag(flags, 'id')
     const launch = forkProjectLaunch(flags)
     // Built before the owner read so a contradictory flag still fails without a runtime call.
+    const precheckFlags = readPrecheckFlags(flags)
     const updates = {
       name: getOptionalStringFlag(flags, 'name'),
-      prompt: getOptionalStringFlag(flags, 'prompt'),
-      precheck: getPrecheckFlag(flags),
+      prompt: getOptionalPromptFlag(flags),
       agentId: getOptionalProviderFlag(flags),
       extraAgentArgs: getExtraAgentArgsFlag(flags),
       ...(setupDecision !== undefined ? { setupDecision } : {}),
@@ -227,6 +230,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       id
     )
     const launchParams = await launch.forEdit(client, flags, Boolean(current.bot))
+    const precheck = resolvePrecheck(precheckFlags, current.precheck)
     assertAutomationSetupMode(
       setupDecision,
       updates.workspaceMode ?? (target.workspace ? 'existing' : current.workspaceMode)
@@ -245,7 +249,12 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       ...(destination ? { destination } : {}),
       // A setup choice that relies on the current mode must not land after a switch to existing.
       ...(setupDecision && !updates.workspaceMode ? { expectedWorkspaceMode: 'new_per_run' } : {}),
-      updates: { ...updates, ...(bot ? { bot } : {}), ...launchParams },
+      updates: {
+        ...updates,
+        ...(precheck !== undefined ? { precheck } : {}),
+        ...(bot ? { bot } : {}),
+        ...launchParams
+      },
       ...callerChat()
     })
     printSavedAutomation(result, json, on, current)

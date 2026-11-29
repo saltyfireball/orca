@@ -62,11 +62,35 @@ export function useStructuredNativeChatSubagents({
     />
   )
   const party = nativeChatWorkerApprovalParty({ sessionId })
+  const chip = isVisible ? (
+    <NativeChatStructuredDock
+      part="chip"
+      hasWork={hasWork}
+      strip={strip}
+      target={target}
+      party={party}
+      isVisible={isVisible}
+    />
+  ) : null
+  const approvals = isVisible ? (
+    <NativeChatStructuredDock
+      part="approvals"
+      hasWork={hasWork}
+      strip={strip}
+      target={target}
+      party={party}
+      isVisible={isVisible}
+    />
+  ) : null
   return {
     layer: {
       paneKey,
-      // A rewind or a /clear replaces the conversation, which closes the sheet like a new session.
-      sessionKey: `${sessionId}:${controller.epoch}:${controller.contextClear.clears}`,
+      // A rewind or a /clear replaces the conversation, which closes the sheet like a new session. Unknown while a
+      // remounted chat reads its epoch again, which is no replacement.
+      sessionKey:
+        controller.epoch === null
+          ? null
+          : `${sessionId}:${controller.epoch}:${controller.contextClear.clears}`,
       stop:
         openId === null ? undefined : (
           <NativeChatStructuredSubagentStop
@@ -84,20 +108,15 @@ export function useStructuredNativeChatSubagents({
         {card}
       </NativeChatSubagentSheetPromptSlot>
     ),
-    /** Fork (SLRM-2098, MCP profiles): the banners are shown whether or not the chat has work, so before the dock's strip. */
+    /** The worker chip, for the transcript's end. */
+    chip,
+    /** Workers' open prompts, for the dock above the composer. Fork (SLRM-2098, MCP profiles): the
+     * banners show whether or not the chat has work, so before the prompts. */
     dock: (
       <>
         <ForkAgentQueueBanner sessionId={sessionId} />
         <ForkMcpProfileStrip sessionId={sessionId} agent={agent} />
-        {isVisible ? (
-          <NativeChatStructuredDock
-            hasWork={hasWork}
-            strip={strip}
-            target={target}
-            party={party}
-            isVisible={isVisible}
-          />
-        ) : null}
+        {approvals}
       </>
     ),
     /** Agents in this paired server's chat asking agents on this computer: answered here. */

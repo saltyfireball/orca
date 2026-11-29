@@ -10,6 +10,7 @@ import type { BotLookAroundStore } from './bot-look-around-store'
 import { forkNoteBackgroundRuns } from '../fork/background-runs/background-run-status'
 import type { BotTurnNoteRead } from './bot-active-work'
 import {
+  sessionHostMcpChanges,
   sessionLaunchToolsChanged,
   sessionLaunchToolsOutdated,
   sessionMcpLaunchTools,
@@ -221,6 +222,12 @@ export function botStructuredSessionWiring(deps: {
       outdated: (sessionId) => {
         const launched = launchedTools.get(sessionId)
         return launched !== undefined && sessionLaunchToolsOutdated(launched)
+      },
+      hostChanges: async (sessionId) => {
+        const launched = launchedTools.get(sessionId)
+        return launched
+          ? sessionHostMcpChanges(launched, sessionHostMcpDelivered(sessionId))
+          : new Map()
       }
     },
     prepareSessionLinkedSkills: async (record) => {

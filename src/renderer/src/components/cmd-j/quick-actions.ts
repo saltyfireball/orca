@@ -26,6 +26,7 @@ import { getForkDecisionInboxQuickActions } from '@/fork/decision-inbox/fork-dec
 import { getForkNeedsYouQuickActions } from '@/fork/needs-you/fork-needs-you-quick-actions'
 import { getForkUsageReportQuickActions } from '@/fork/usage-report/fork-usage-report-quick-actions'
 import { getForkBestOfQuickActions } from '@/fork/best-of/fork-best-of-quick-actions'
+import { getEditorReloadQuickAction } from './editor-reload-quick-action'
 
 export type CmdJQuickActionRunResult =
   | { status: 'ok' }
@@ -184,6 +185,7 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
     run: (ctx) => runWorkspaceAction(ctx, ctx.openNewTerminalTab)
   },
   ...getNativeChatSplitQuickActions(),
+  getEditorReloadQuickAction(),
   // SLRM-1503: move Claude chats to another account (FORK.md).
   ...getForkClaudeMoveQuickActions(),
   // Fork: open the Sleepers dialog (FORK.md).

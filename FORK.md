@@ -5138,7 +5138,7 @@ Upstream files only get short hooks, which keeps merges small:
 - The restart guard (SLRM-1393): `installForkRestartGuard()` after
   `installMainProcessQuitHandlers()` in `src/main/index.ts`; `guardForkRestart` wraps the
   `app:relaunch` and `app:restart` handlers in `src/main/ipc/app.ts`; `guardForkUpdateInstall`
-  wraps `updater:quitAndInstall` in `src/main/updater/lifecycle/main-window-updater.ts`;
+  wraps `updater:quitAndInstall` in `src/main/updater/lifecycle/updater-ipc-handlers.ts`;
   `guardForkAutomaticInstall` wraps the `quitAndInstall('automatic')` call in
   `src/main/updater/lifecycle/updater-download-install.ts` (BAD-945), so an automatic update
   installs once no chat is mid-turn;
@@ -5252,7 +5252,7 @@ Upstream files only get short hooks, which keeps merges small:
   RPC, so it adds no RPC hook of its own.
 - Chat sleep (SLRM-2093): `StructuredAgentSessionIdleSweepDeps` takes an optional `keepAwake`,
   and `tickUnderSerialize` renews and skips a kept-awake session right after its owed-work check
-  (one field, four lines). `workspace-process-listing.ts` passes its `idleSweep` through
+  (one field, four lines). `runtime-structured-agent-session-bootstrap.ts` passes its `idleSweep` through
   `forkChatSleepIdleSweepFor` (BAD-804; wraps `forkChatSleepIdleSweep` in `src/main/fork/chat-sleep/chat-sleep-sweep.ts`), which keeps the
   stock window while the setting is off. `src/main/index.ts` calls
   `installForkChatSleepBridge()` after `installForkRestartGuard()`. `src/preload/index.ts` adds
@@ -6532,7 +6532,7 @@ Upstream files only get short hooks, which keeps merges small:
   `deferred-cold-restore-and-snapshot.ts` add `typeOnly` (paste the startup command, send no Enter);
   `run-quick-command-in-new-tab.ts` takes `typeOnly`; `bot-item-schema.ts`, `bot-items.ts`,
   `bots-items-params.ts`, `bot-items-ops.ts`, `bot-items-edits.ts`, `bot-items-owner.ts`,
-  `bot-items-reads.ts`, `bot-items-runtime.ts`, `bot-items-mail-text.ts`, `bots-items-add.ts`,
+  `bot-items-reads.ts`, `bot-item-views.ts`, `bot-items-mail-text.ts`, `bots-items-add.ts`,
   `bots-items-write-methods.ts` and `bots-items-owner-methods.ts` carry the steps (the owner method
   is in `runtime-rpc-mobile-bot-methods.ts`'s phone list); `BotItemView.tsx`,
   `BotItemActivityList.tsx` and `BotItemMarkdown.tsx` render them; `bot-items.ts` and
