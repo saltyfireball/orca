@@ -3197,6 +3197,19 @@ ones `SLRM-123 `).
     (workspace permission; `--environment` for a paired server).
   - Code is in `src/shared/fork/command-guards*.ts` (rules, shell reader, settings, wire),
     `src/main/fork/command-guards/` and `src/cli/fork/command-guards-*`.
+  - **"A hook gave no usable answer, so it didn't check this action" (BAD-1058).** Claude Code
+    prints this (tag `hook_no_verdict`) when a PreToolUse command hook ends with no answer: killed
+    by a signal, or timed out. It says "a hook" and names none, so it read as if Orca's guard had
+    been skipped. It does not come from Orca's own hooks: the terminal script always prints `{}`
+    and exits 0, and a fault in the chat guard's in-process callback has its own Claude Code
+    notice (`hook_callback_failed`, the call goes through as designed). Proved with Claude Code
+    2.1.332: `kill -9 $$` as a Bash PreToolUse command hook gives exactly this line; `exit 1` or
+    a bad JSON answer do not. The chat row now says whose hook it was (one of the user's own
+    PreToolUse hooks, or the named plugin's), that the call ran, and that Orca's command guard
+    is a separate hook and was not affected (`claudeInformationalRowBody`,
+    `claude-informational-row.ts`). Orca cannot name the script: Claude Code does not say which
+    one, and the hook events that carry its command are not requested. Test, against the real
+    Claude Code (`ORCA_COMMAND_GUARDS_E2E=1`): `claude-hook-no-verdict.test.ts`.
 - **Session export: a chat or agent session as Markdown, HTML or JSON, and an unlisted link
   (BAD-688).** `orca agent export <id>` writes the conversation to a file; sharing is a separate,
   explicit step. Idea from Pi's and goose's HTML export and the session sharing of OpenCode and
@@ -4999,6 +5012,7 @@ Apply these in this order. Each one is a single commit.
 266. `BAD-1038 A paired server's workers carry the bot that started them: worker-start --on from a bot's chat sends the bot's name, the server records it for its worker cleanup and worktree ps, and the starting machine's own remote_dispatches records match workers started before`
 267. `BAD-1055 Worker cleanup reads more merged work as merged (and a stopped worker or a worker's own idle chat no longer holds a clean, merged workspace): a leftover file equal to an older version on the base or adding only lines the base tip has, commits that are in a merged pull request under another branch name, a clean landed nested worktree (taken out with git worktree remove first), and worker-stop closes a finished worker's idle open chat whose resource already moved on`
 268. `BAD-1057 An update install no longer cuts a bot chat mid-turn unwarned or unrecorded: it counts a chat mid-turn busy even when chat survive would carry it (a user-clicked install asks, an automatic one waits), an open before startup recovery waits for the handed-over broker's claim instead of writing a stale-session stop row over a live turn, and a tool call whose PreToolUse hook the restart cut shows interrupted, not failed`
+269. `BAD-1058 The chat warning "A hook gave no usable answer, so it didn't check this action" (Claude Code's no-verdict notice for a PreToolUse hook that was killed or timed out) now says it was one of the user's own hooks (or a named plugin's), that the call ran, and that Orca's command guard was not affected`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -5260,6 +5274,8 @@ Upstream files only get short hooks, which keeps merges small:
   in place of `providerRelayReattached`, in one line so the file stays at max-lines;
   `providerRelayKeptFromLastRun` (`provider-relay-launch-inventory.ts`) also reads
   `chatSurviveKeptFromLastRun`. The rest come from `src/main/fork/chat-survive/chat-survive-kept-writer.ts`.
+- Hook no-verdict notice (BAD-1058): `claudeInformationalRowBody` (`claude-informational-row.ts`) words a
+  `hook_no_verdict` frame itself (`hookNoVerdictText`) in place of Claude Code's own line.
 - Chat survive open wait and interrupted hook call (BAD-1057): `openStructuredAgentSessionConversationJournal`
   (`structured-agent-session-conversation-open.ts`) awaits `waitForChatSurviveRecoveryAtOpen` before
   `chatSurviveKeptWriter` at a plain open (`src/main/fork/chat-survive/chat-survive-open-wait.ts`);

@@ -39,10 +39,29 @@ function hookOutcomeOf(message: Record<string, unknown>, text: string) {
   return hookOutcomeRowBody(sentence[1], [reason])
 }
 
+// Claude Code's own line says only that "a hook" failed, which reads as if Orca's guard was skipped.
+function hookNoVerdictText(notice: Record<string, unknown>): string {
+  const plugin = typeof notice.plugin_id === 'string' ? notice.plugin_id.split('@')[0] : ''
+  const owner = plugin
+    ? `A hook of the "${plugin}" plugin`
+    : 'One of your own PreToolUse hooks (from your Claude settings, the project or a plugin; run each PreToolUse command by hand to find it)'
+  const ended =
+    notice.timed_out === true
+      ? 'did not answer in time'
+      : 'ended without an answer (it crashed or was stopped)'
+  return `${owner} ${ended}, so it did not check this call and Claude Code let the call run. Orca's command guard is a separate hook and was not affected.`
+}
+
 export function claudeInformationalRowBody(
   message: Record<string, unknown>
 ): AgentJournalStatusItem | null {
-  const text = message.level === 'warning' ? claudeText(message.content)?.trim() : null
+  const notice = claudeRecord(message.hook_no_verdict)
+  const text =
+    message.level === 'warning'
+      ? message.tag === 'hook_no_verdict' && notice
+        ? hookNoVerdictText(notice)
+        : claudeText(message.content)?.trim()
+      : null
   if (!text) {
     return null
   }
