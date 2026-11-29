@@ -11,7 +11,7 @@ import type { WorkerStopReceipt } from '../../../shared/orchestration/workers/or
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { WorkerTerminalReleaseRuntime } from '../../runtime/orchestration/terminal-authority/release/worker-terminal-release-runtime'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
-import { observeStructuredSession } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { chatSessionOf, closeThroughStockRelease } from '../worker-cleanup/worker-cleanup-release'
 
 const FINISHED = new Set(['succeeded', 'failed'])
@@ -67,7 +67,8 @@ async function closeOpenChat(
   handle: string
 ): Promise<WorkerStopReceipt | null> {
   const sessionId = chatSessionOf(handle, db)
-  if (!sessionId || observeStructuredSession(sessionId).status !== 'live') {
+  // An idle chat with no provider child attached (after a restart) is still an open tab.
+  if (!sessionId || !getStructuredAgentSessionHost()?.sessionAgent(sessionId)) {
     return null
   }
   const closed = await closeStructuredAgentSessionChild(sessionId, { runtime })

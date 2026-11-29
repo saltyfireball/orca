@@ -150,9 +150,7 @@ export async function decideWorkerWorkspace(args: {
   if (dispatches.length === 0 || dispatches.some((entry) => !isSettled(entry.state))) {
     return { kind: 'hold', reason: 'running' }
   }
-  if (dispatches.some((entry) => entry.state === 'stopped')) {
-    return { kind: 'hold', reason: 'stopped' }
-  }
+  // BAD-1055: a stopped worker is no reason of its own; what its checkout holds decides below.
   if (dispatches.some((entry) => entry.keptOpen)) {
     return { kind: 'hold', reason: 'kept-open' }
   }

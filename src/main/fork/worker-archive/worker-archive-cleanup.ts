@@ -43,6 +43,8 @@ export type WorkerArchiveDeps = {
   worktree: (worktreeId: string) => WorkerArchiveWorktree | undefined
   /** When the agent in this pane last started a turn in this run. */
   turnStartedAt: (paneKey: string) => number | undefined
+  /** BAD-1055: workspaces where only the workers' own idle chats are open; their activity is not use. */
+  ownIdleChatsOnly?: ReadonlySet<string>
   /** Workspaces a window shows now. */
   focused: ReadonlySet<string>
   botOf: (record: WorkerWorkspaceRecord) => WorkerArchiveBot | null
@@ -103,7 +105,10 @@ function usedAfterDone(
       return true
     }
   }
-  return worktree.lastActivityAt > finishedAtMs + ACTIVITY_STAMP_SLACK_MS
+  return (
+    deps.ownIdleChatsOnly?.has(worktree.id) !== true &&
+    worktree.lastActivityAt > finishedAtMs + ACTIVITY_STAMP_SLACK_MS
+  )
 }
 
 export async function runWorkerArchivePass(

@@ -14,6 +14,7 @@ import { workerArchiveReasonText } from '../../../shared/fork/worker-archive-tex
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { readWorkerArchiveLanding } from '../worker-archive/worker-archive-git'
+import { chatSessionOfPane } from '../worker-archive/worker-archive-own-session'
 import { makeBotOf, makeCreatorBotOf } from '../worker-archive/worker-archive-bot'
 import { listWorkerWorkspaceRecords } from '../worker-archive/worker-archive-query'
 import { listRemoteWorkerWorkspaces } from '../worker-archive/worker-archive-remote-bots'
@@ -59,6 +60,11 @@ export function ownIdleWorkerPanes(
       })
     ) {
       panes.add(dispatch.paneKey)
+      // The chat may show in another tab by now: the session names it too.
+      const session = chatSessionOfPane(dispatch.paneKey)
+      if (session) {
+        panes.add(`structured-agent-session-${session}`)
+      }
     }
   }
   return panes

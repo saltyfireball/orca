@@ -67,14 +67,22 @@ describe('decideWorkerWorkspace', () => {
     })
   })
 
-  it('holds a worker that is running, starting or stopped', async () => {
+  it('holds a worker that is running or starting', async () => {
     for (const state of ['ready', 'starting', 'stopping', 'start_unknown']) {
       const result = await decide(facts({ dispatches: [dispatch({ state })] })).verdict
       expect(result).toEqual({ kind: 'hold', reason: 'running' })
     }
-    expect(await decide(facts({ dispatches: [dispatch({ state: 'stopped' })] })).verdict).toEqual({
-      kind: 'hold',
-      reason: 'stopped'
+  })
+
+  it('lets what a stopped worker left behind decide, not the stop', async () => {
+    const stopped = facts({ dispatches: [dispatch({ state: 'stopped' })] })
+    expect(await decide(stopped, clean, { ignoreDelay: true }).verdict).toMatchObject({
+      kind: 'archive'
+    })
+    const dirty = { dirtyFiles: 2, unlandedCommits: 0 }
+    expect(await decide(stopped, dirty, { ignoreDelay: true }).verdict).toMatchObject({
+      kind: 'blocked',
+      reason: 'uncommitted-changes'
     })
   })
 

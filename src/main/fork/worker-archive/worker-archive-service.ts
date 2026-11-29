@@ -26,7 +26,8 @@ import type { LostWorkGit } from '../lost-work/lost-work-git'
 import { startForkBackoffTimer } from '../fork-backoff-timer'
 import { forkWorkerTurnStartedAt } from '../worker-cleanup/worker-cleanup-activity'
 import { listWorkerCleanupCandidates } from '../worker-cleanup/worker-cleanup-query'
-import { closeThroughStockRelease } from '../worker-cleanup/worker-cleanup-release'
+import { chatSessionOf, closeThroughStockRelease } from '../worker-cleanup/worker-cleanup-release'
+import { workspacesWithOnlyOwnIdleChats } from './worker-archive-own-session'
 import { publishWorkerCleanup, rememberNotice } from '../worker-cleanup/worker-cleanup-notices'
 import { installForkBotChatAutoClose } from '../bot-chat-close/bot-chat-auto-close-service'
 import { installForkAutomationRunAutoClose } from '../automation-run-close/automation-run-auto-close-service'
@@ -104,10 +105,12 @@ async function buildDeps(
   const repos = store?.getRepos() ?? []
   const listed = await runtime.listManagedWorktrees(undefined, Number.MAX_SAFE_INTEGER)
   const byId = new Map(listed.worktrees.map((entry) => [entry.id, entry]))
+  const records = listWorkerWorkspaceRecords(runtime.getOrchestrationDb())
   return {
     settings,
     nowMs: Date.now(),
-    records: listWorkerWorkspaceRecords(runtime.getOrchestrationDb()),
+    records,
+    ownIdleChatsOnly: await ownIdleChatWorkspaces(runtime, records),
     worktree: (id) => {
       const record = byId.get(id)
       return record ? worktreeView(record, repos) : undefined
@@ -145,6 +148,22 @@ async function buildDeps(
               })
       )
     }
+  }
+}
+
+/** BAD-1055: read once per pass; a workspace whose rows cannot be read keeps the activity rule. */
+async function ownIdleChatWorkspaces(
+  runtime: ArchiveRuntime,
+  records: Parameters<typeof workspacesWithOnlyOwnIdleChats>[1]
+): Promise<Set<string>> {
+  try {
+    const ps = await runtime.getWorktreePs(Number.MAX_SAFE_INTEGER, true, false)
+    const db = runtime.getOrchestrationDb()
+    return workspacesWithOnlyOwnIdleChats(ps.worktrees, records, (handle) =>
+      chatSessionOf(handle, db)
+    )
+  } catch {
+    return new Set()
   }
 }
 

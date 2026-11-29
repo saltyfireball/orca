@@ -134,6 +134,20 @@ ones `SLRM-123 `).
     `worker-archive-service.ts`, `command-guards-own-removal.ts`, `command-guards-own-worker-*.ts`,
     `settled-worker-agent-close.ts`; tests `worker-archive-merged-elsewhere.test.ts` (real git repos,
     the real archive pass, gh stood in) and `settled-worker-agent-close.test.ts` (real database).
+  - **Two cleanup gates that held clean, merged workspaces (BAD-1055, second part).** A rerun on a
+    Mac with the first part found two workspaces still skipped. `used after the worker finished`:
+    the worker's own chat goes on after its report (a monitor expiring, Orca's own mail) and stamps
+    the workspace activity, and its pane key names an older tab than the one now open, so nothing
+    matched. Now a workspace whose open agents are all the workers' own chats (matched by chat
+    session, not tab), all idle, with no other terminal open, does not count its activity stamp as
+    use (`ownIdleChatsOnly`, read from `worktree ps` once per pass); a busy chat, another session or a
+    second terminal still counts. The same session match lets a bot's `worktree rm` see that chat as
+    its own idle worker. `the worker was stopped`: a stopped dispatch no longer holds by itself; the
+    checkout decides as for any finished worker (uncommitted changes or unmerged commits still block).
+    `worker-stop` on a finished dispatch closes the chat whenever the session still exists, also when
+    no provider child is attached (an idle chat after a restart), not only a live one. Files:
+    `worker-archive-own-session.ts`, `shared/fork/worker-archive.ts`; tests
+    `worker-archive-own-session.test.ts` (real records, real pass).
 
 - **Claude models follow the account, and System default usage (BAD-964).** An account can be
   entitled to models beyond the usual ones (Claude Code lists them under More models in `/model`).
@@ -4955,7 +4969,7 @@ Apply these in this order. Each one is a single commit.
 264. `BAD-1003 Fork sync releases only on request: the daily run merges the newest upstream tag, checks it, pushes main and publishes the sync status but builds nothing (the dev lane builds main for the owner's Mac); a release is a workflow_dispatch with release=true, and a merge-only run's status says "Merged <tag> into main, not released"`
 265. `BAD-1031 A bot closes its finished worker workspaces in three more cases: its own idle finished worker may be open (and worker-stop on a finished dispatch closes it), the workspace may be on a paired server (worker-cleanup --bot --environment from the starting machine, worktree rm --environment through the guard), and changes already on a base branch, a landed nested worktree, a squash merge or a merged pull request no longer hold it; anything not on a base still does`
 266. `BAD-1038 A paired server's workers carry the bot that started them: worker-start --on from a bot's chat sends the bot's name, the server records it for its worker cleanup and worktree ps, and the starting machine's own remote_dispatches records match workers started before`
-267. `BAD-1055 Worker cleanup reads more merged work as merged: a leftover file equal to an older version on the base or adding only lines the base tip has, commits that are in a merged pull request under another branch name, a clean landed nested worktree (taken out with git worktree remove first), and worker-stop closes a finished worker's idle open chat whose resource already moved on`
+267. `BAD-1055 Worker cleanup reads more merged work as merged (and a stopped worker or a worker's own idle chat no longer holds a clean, merged workspace): a leftover file equal to an older version on the base or adding only lines the base tip has, commits that are in a merged pull request under another branch name, a clean landed nested worktree (taken out with git worktree remove first), and worker-stop closes a finished worker's idle open chat whose resource already moved on`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

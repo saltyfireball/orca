@@ -111,6 +111,13 @@ export async function branchIsMerged(
   return sawNo ? false : null
 }
 
+/** `structured-agent-session-<id>` of a chat pane key, whatever its tab; the key itself otherwise (BAD-1055). */
+function chatPaneBase(paneKey: string): string {
+  return paneKey.startsWith('structured-agent-session-') && paneKey.includes(':')
+    ? paneKey.slice(0, paneKey.indexOf(':'))
+    : paneKey
+}
+
 /** An agent that has finished its turn; working, blocked and waiting agents are busy. */
 const isIdle = (agent: OwnRemovalPsAgent): boolean => agent.state === 'done'
 
@@ -211,7 +218,9 @@ async function readAndDecide(
         facts.agentsRunning = busyAgents(
           rows,
           target.id,
-          (agent) => agent.paneKey !== undefined && ownPanes.has(agent.paneKey)
+          (agent) =>
+            agent.paneKey !== undefined &&
+            (ownPanes.has(agent.paneKey) || ownPanes.has(chatPaneBase(agent.paneKey)))
         )
         facts.dirty = await worktreeIsDirty(target.path)
         if (facts.dirty === true) {

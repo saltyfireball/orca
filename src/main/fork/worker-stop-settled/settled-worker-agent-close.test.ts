@@ -6,18 +6,15 @@ import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db
 import type { WorkerTerminalReleaseRuntime } from '../../runtime/orchestration/terminal-authority/release/worker-terminal-release-runtime'
 
 const closeChat = vi.hoisted(() => vi.fn(async () => ({ stopped: true, closeAttempted: true })))
-const liveness = vi.hoisted(() => ({ status: 'live' }))
+const chat = vi.hoisted(() => ({ session: 'chat-session-1' as string | null }))
 vi.mock('../../runtime/agent-session/lifecycle/structured-agent-session-close', () => ({
   closeStructuredAgentSessionChild: closeChat
 }))
-vi.mock(
-  '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority',
-  () => ({
-    observeStructuredSession: () => ({ status: liveness.status })
-  })
-)
+vi.mock('../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
+  getStructuredAgentSessionHost: () => ({ sessionAgent: () => 'claude' })
+}))
 vi.mock('../worker-cleanup/worker-cleanup-release', () => ({
-  chatSessionOf: () => 'chat-session-1',
+  chatSessionOf: () => chat.session,
   closeThroughStockRelease: vi.fn(async () => [])
 }))
 
@@ -42,7 +39,7 @@ beforeEach(() => {
   db = new OrchestrationDb(':memory:')
   db.db.exec('PRAGMA foreign_keys = OFF')
   inTurn = false
-  liveness.status = 'live'
+  chat.session = 'chat-session-1'
   closeChat.mockClear()
 })
 
@@ -62,18 +59,18 @@ describe('a finished worker whose chat is still open', () => {
     expect(closeChat).toHaveBeenCalledWith('chat-session-1', { runtime })
   })
 
-  it('leaves a busy chat, a kept one, a taken-over one, an unfinished worker and a closed chat alone', async () => {
+  it('leaves a busy chat, a kept one, a taken-over one, an unfinished worker and a worker with no chat alone', async () => {
     resource({ release: 'released' })
     inTurn = true
     expect(await forkCloseSettledWorkerAgent(runtime, db, 'd1', 'succeeded')).toBeNull()
     inTurn = false
     expect(await forkCloseSettledWorkerAgent(runtime, db, 'd1', 'running')).toBeNull()
-    liveness.status = 'exited'
+    chat.session = null
     expect(await forkCloseSettledWorkerAgent(runtime, db, 'd1', 'succeeded')).toBeNull()
     expect(closeChat).not.toHaveBeenCalled()
 
     db.db.exec('DELETE FROM worker_terminal_resources')
-    liveness.status = 'live'
+    chat.session = 'chat-session-1'
     resource({ release: 'retained', reason: 'user_kept' })
     expect(await forkCloseSettledWorkerAgent(runtime, db, 'd1', 'succeeded')).toBeNull()
     db.db.exec('DELETE FROM worker_terminal_resources')
