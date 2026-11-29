@@ -28,6 +28,11 @@ import {
 import { setChatSurviveConfigReader } from './chat-survive-spawn'
 import { FORK_MCP_BOT_FILE_PREFIX, writeLaunchMcpConfig } from '../mcp-profiles/mcp-launch-files'
 import { createChatSurviveStreamTracker } from './chat-survive-stream-mark'
+import {
+  noteChatSurviveRecoveryDone,
+  resetChatSurviveOpenWaitForTests,
+  waitForChatSurviveRecoveryAtOpen
+} from './chat-survive-open-wait'
 
 const ENTRY = join(import.meta.dirname, 'chat-survive-broker-entry.ts')
 const tsxLoader = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href
@@ -75,6 +80,7 @@ afterEach(() => {
   setChatSurviveConfigReader(null)
   setClaudeSessionAccountPinsForTests(null)
   resetChatSurviveKeptWriterForTests()
+  resetChatSurviveOpenWaitForTests()
   // Only processes these tests started, by their own pids.
   for (const pid of pids) {
     if (alive(pid)) {
@@ -437,6 +443,42 @@ describe.runIf(process.platform === 'darwin')('chat-survive adoption', () => {
   }, 45_000)
 
   // Real processes: tsx compiles the broker on first start, which can take seconds.
+  it('BAD-1057: an open that comes before recovery waits for the claim, then sees a kept writer', async () => {
+    const recordDir = setup()
+    const cwd = tempDir()
+    // A chat nobody handed over is not waited for.
+    await expect(waitForChatSurviveRecoveryAtOpen('sess', 5_000)).resolves.toBeUndefined()
+
+    const first = spawnClaude(cwd, [], {}, FAKE_CLAUDE_LONG_COMMAND)
+    await waitFor(() => first.out().includes('"claude"'), 15_000)
+    pids.add(Number(/"claude":(\d+)/.exec(first.out())?.[1]))
+    await expect(forkChatSurviveQuit('sess', { phase: 'ready', fence: 1 })).resolves.toBe(true)
+    const brokerPid = first.child.pid ?? -1
+    expect(readdirSync(recordDir).length).toBe(1)
+
+    // The renderer opens the chat while recovery has not claimed the broker yet.
+    let opened = false
+    const open = waitForChatSurviveRecoveryAtOpen('sess', 20_000).then(() => {
+      opened = true
+    })
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(opened).toBe(false)
+    expect(chatSurviveKeptWriter('sess')).toBe(false)
+
+    const adopt = { sessionId: 'sess', ownerPid: brokerPid, platform: 'darwin' as const }
+    await expect(forkChatSurviveAdopt(adopt)).resolves.toBe(true)
+    expect(opened).toBe(false)
+    noteChatSurviveRecoveryDone(['sess'])
+    await open
+    expect(chatSurviveKeptWriter('sess')).toBe(true)
+
+    const second = spawnClaude(cwd, [], {}, FAKE_CLAUDE_LONG_COMMAND)
+    expect(second.child.pid).toBe(brokerPid)
+    const exited = new Promise((resolve) => second.child.once('exit', resolve))
+    second.child.stdin.end()
+    await exited
+  }, 45_000)
+
   it('BAD-946: a chat an account move pinned is still not adopted into another account', async () => {
     const pins = new ClaudeSessionAccountPins(join(tempDir(), 'pins.json'))
     await pins.set('sess', 'account-b')

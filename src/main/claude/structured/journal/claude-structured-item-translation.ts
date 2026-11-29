@@ -4,6 +4,7 @@ import type {
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
+import { isClaudeHookReconnectResult } from '../../../fork/chat-survive/claude-hook-reconnect-result'
 import { journalPayload } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { isClaudeInjectedUserMessage } from './claude-internal-message-content'
 import {
@@ -192,6 +193,10 @@ export function claudeToolBody(input: {
     input: input.tool.input,
     callId: input.tool.id,
     state: input.result ? (input.result.failed ? 'failed' : 'completed') : 'running',
+    // Fork (BAD-1057): a call the restart cut before its hook answered is interrupted, not failed.
+    ...(input.result?.failed && isClaudeHookReconnectResult(input.result.output)
+      ? { endedAs: 'interrupted' as const }
+      : {}),
     ...(input.result ? { output: journalPayload(input.result.output) } : {})
   }
 }

@@ -10,6 +10,7 @@ import {
   chatSurviveKeptWriter,
   noteChatSurviveKeptOpen
 } from '../../../fork/chat-survive/chat-survive-kept-writer'
+import { waitForChatSurviveRecoveryAtOpen } from '../../../fork/chat-survive/chat-survive-open-wait'
 import { structuredAgentSessionKeptAtOpen } from './structured-agent-session-kept-at-open'
 import type { JournalSqlDatabase } from '../../agent-session-journal/database/journal-sql-database'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
@@ -107,6 +108,11 @@ export async function openStructuredAgentSessionConversationJournal(
   // An agent the terminal host kept running is not gone: its turn, sends and queue go on once it
   // reattaches, so nothing of the last run is recovered or settled here.
   // Fork (BAD-975): a chat-survive provider held for adoption, or adopted, is a kept writer too.
+  // Fork (BAD-1057): not before startup recovery has claimed a handed-over broker. An acquisition
+  // open runs after that recovery's claims, from the start it makes.
+  if (!options.acquisition) {
+    await waitForChatSurviveRecoveryAtOpen(sessionId)
+  }
   const forkKept = chatSurviveKeptWriter(sessionId)
   const kept =
     !options.acquisition && (forkKept || (await structuredAgentSessionKeptAtOpen(record)))

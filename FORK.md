@@ -985,6 +985,34 @@ ones `SLRM-123 `).
   server, paired server). Test: the real recovery capsule, restart-resume host, launch continuation
   and chat-survive claim, with only the provider start refusing while the old provider stops
   (`refused-continuation-retry.test.ts`).
+  (BAD-1057, live check of 2026-11-29: a Dev update installed while an hourly bot chat was mid-turn.
+  The trace shows no wait and the install 4 s after the download; the journal shows
+  `stale-session:<chat>:replaced-2` ("Claude stopped while this response was in progress", cause
+  update) written at 30.8 s into the new run, then the chat adopted at 34.8 s (the broker and
+  provider pids, the same ones from before the update, kept running), then its two in-flight
+  Bash calls failed with Claude Code's "The SDK host reconnected before its PreToolUse hook
+  answered".) Three causes, three fixes:
+  (a) The restart guard counted the chat as surviving, so it was not busy and an update install
+  (user-clicked or automatic) had nothing to ask about or wait for. An update install now counts a
+  chat mid-turn busy whatever chat survive does (`listBusyChatsFor`, `busy-chats.ts`; the guard
+  passes the request's kind to `readBusyChats`): a user-clicked install shows the guard dialog and
+  an automatic one waits until idle. A plain quit or restart still lets a surviving chat through.
+  (b) The chat's conversation opened before startup recovery had claimed its handed-over broker, so
+  the open found no claim, settled the running turn as cut and wrote the stop row, though the
+  provider was alive and the claim landed seconds later. An open for a chat whose record in the
+  chat-survive folder has a hand-off mark and a live broker now waits (at most 6 s) for startup
+  recovery to finish with that chat (`waitForChatSurviveRecoveryAtOpen`,
+  `chat-survive-open-wait.ts`; `forkChatSurviveRecover` ends the wait with
+  `noteChatSurviveRecoveryDone`), and then reads the held claim as a kept writer. An acquisition
+  open never waits: it runs after the claims, from the start recovery makes.
+  (c) A tool call whose PreToolUse hook was waiting for the earlier instance is not run (the
+  command guards depend on that, BAD-764); Claude Code answers it with a hook error and the model
+  retries it. That result now ends the call as interrupted, not failed
+  (`isClaudeHookReconnectResult`, `claude-hook-reconnect-result.ts`, read by `claudeToolBody`).
+  Tests: a real broker and provider hand-off with an open before recovery
+  (`chat-survive-adopt.test.ts`), the real guard machine and update wait with a surviving
+  mid-turn chat (`update-install-surviving-chat.test.ts`), and Claude Code's own words for the cut
+  hook (`claude-hook-reconnect-result.test.ts`).
   Hook placement since v1.4.281 (BAD-914): in `claude-agent-sdk-process-spawn.ts` the broker spawner
   and `forkChatSurviveManaged` wrap the `direct()` local spawn only; a chat upstream's relay keeps
   alive goes through the relay instead. `claude-stream-json-connection.ts` keeps
@@ -4970,6 +4998,7 @@ Apply these in this order. Each one is a single commit.
 265. `BAD-1031 A bot closes its finished worker workspaces in three more cases: its own idle finished worker may be open (and worker-stop on a finished dispatch closes it), the workspace may be on a paired server (worker-cleanup --bot --environment from the starting machine, worktree rm --environment through the guard), and changes already on a base branch, a landed nested worktree, a squash merge or a merged pull request no longer hold it; anything not on a base still does`
 266. `BAD-1038 A paired server's workers carry the bot that started them: worker-start --on from a bot's chat sends the bot's name, the server records it for its worker cleanup and worktree ps, and the starting machine's own remote_dispatches records match workers started before`
 267. `BAD-1055 Worker cleanup reads more merged work as merged (and a stopped worker or a worker's own idle chat no longer holds a clean, merged workspace): a leftover file equal to an older version on the base or adding only lines the base tip has, commits that are in a merged pull request under another branch name, a clean landed nested worktree (taken out with git worktree remove first), and worker-stop closes a finished worker's idle open chat whose resource already moved on`
+268. `BAD-1057 An update install no longer cuts a bot chat mid-turn unwarned or unrecorded: it counts a chat mid-turn busy even when chat survive would carry it (a user-clicked install asks, an automatic one waits), an open before startup recovery waits for the handed-over broker's claim instead of writing a stale-session stop row over a live turn, and a tool call whose PreToolUse hook the restart cut shows interrupted, not failed`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -5231,6 +5260,11 @@ Upstream files only get short hooks, which keeps merges small:
   in place of `providerRelayReattached`, in one line so the file stays at max-lines;
   `providerRelayKeptFromLastRun` (`provider-relay-launch-inventory.ts`) also reads
   `chatSurviveKeptFromLastRun`. The rest come from `src/main/fork/chat-survive/chat-survive-kept-writer.ts`.
+- Chat survive open wait and interrupted hook call (BAD-1057): `openStructuredAgentSessionConversationJournal`
+  (`structured-agent-session-conversation-open.ts`) awaits `waitForChatSurviveRecoveryAtOpen` before
+  `chatSurviveKeptWriter` at a plain open (`src/main/fork/chat-survive/chat-survive-open-wait.ts`);
+  `claudeToolBody` (`claude-structured-item-translation.ts`) adds `endedAs: 'interrupted'` for a
+  failed result `isClaudeHookReconnectResult` recognises.
 - Chat survive consumed hook (SLRM-1394): `openClaudeStreamJsonConnection` hands each message to
   `forkConsumeClaudeMessage` (`src/main/fork/claude-stream-hooks.ts`), which calls `onMessage` and
   then `forkChatSurviveConsumed`, so the replay mark moves past messages the chat consumed
@@ -6749,7 +6783,7 @@ any chat is busy, and asks first. The code is `src/main/fork/restart-guard/`.
   does a Claude chat whose provider will be handed to its chat-survive broker at quit
   (`forkChatSurvive`, SLRM-1394) and could be adopted by the next start (a bot's chat can since
   BAD-947; one started before that, whose saved launch names a per-run relay key, cannot and counts as
-  busy, BAD-945). The dialog lists up to eight busy chats with their workspace
+  busy, BAD-945; an update install counts it busy anyway, BAD-1057). The dialog lists up to eight busy chats with their workspace
   and what each is running. A chat waiting on an answer is listed as "waiting for you" but does
   not hold a "when idle" wait.
 - **Dialog:** the main window is revealed (as Quit Completely does) and, on macOS, the app takes
@@ -6770,6 +6804,10 @@ any chat is busy, and asks first. The code is `src/main/fork/restart-guard/`.
   Now, installs and the card shows "Installing..." as before. Main pushes the wait over
   `fork:updateInstallWait:*` (`src/main/fork/restart-guard/update-install-wait.ts`, from the
   guard's `onProgress` and `onWaitEnded`); a restart or quit wait never shows on the card.
+- **Update installs count surviving chats (BAD-1057):** for an update install (user-clicked or
+  automatic) a chat mid-turn is busy even when chat survive would hand its provider to the next
+  start, since a tool call waiting on its hook at the quit is not run. The first dialog and the
+  wait list it as for any busy chat; a quit or restart still lets surviving chats through.
 - **Automatic updates (BAD-945):** an update that installs by itself (Settings > About, automatic
   updates) waits, with no dialog, until no chat is busy (the dock bar and the update card show the
   wait as for Restart When Idle; Restart Now and Stop Waiting work the same), then installs.

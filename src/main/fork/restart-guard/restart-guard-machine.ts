@@ -24,7 +24,7 @@ export type BeforeQuitSignals = {
 }
 
 export type RestartGuardDeps = {
-  readBusyChats: () => BusyChat[]
+  readBusyChats: (kind: RestartGuardKind) => BusyChat[]
   askBeforeRestart: (kind: RestartGuardKind, chats: BusyChat[]) => Promise<RestartGuardChoice>
   askWhileWaiting: (progress: RestartGuardProgress) => Promise<RestartGuardWaitingChoice>
   /** Reveals the window the dialog sits on; called before asking and on a repeated quit. */
@@ -80,7 +80,7 @@ export class RestartGuard {
         this.bringForward()
         return 'hold'
       }
-      if (!this.waiting && this.readBusy().length === 0) {
+      if (!this.waiting && this.readBusy('quit').length === 0) {
         return 'pass'
       }
       const quit = this.deps.quitApp
@@ -117,7 +117,7 @@ export class RestartGuard {
     if (this.isApproved()) {
       return 'proceed'
     }
-    const busy = this.readBusy()
+    const busy = this.readBusy(kind)
     if (busy.length === 0) {
       this.approve()
       return 'proceed'
@@ -138,7 +138,7 @@ export class RestartGuard {
     if (this.prompting || this.waiting) {
       return 'cancelled'
     }
-    const result = this.startWaiting({ kind, proceed }, this.readBusy())
+    const result = this.startWaiting({ kind, proceed }, this.readBusy(kind))
     if (result === 'proceed') {
       this.run(proceed)
     }
@@ -257,7 +257,7 @@ export class RestartGuard {
     if (this.waiting !== waiting) {
       return
     }
-    const blocking = this.readBusy().filter(holdsWait)
+    const blocking = this.readBusy(waiting.kind).filter(holdsWait)
     if (blocking.length === 0) {
       this.goNow(waiting, waiting.proceed)
       return
@@ -271,9 +271,9 @@ export class RestartGuard {
     this.scheduleCheck(waiting)
   }
 
-  private readBusy(): BusyChat[] {
+  private readBusy(kind: RestartGuardKind): BusyChat[] {
     try {
-      return this.deps.readBusyChats()
+      return this.deps.readBusyChats(kind)
     } catch (error) {
       this.deps.onError(error)
       return []

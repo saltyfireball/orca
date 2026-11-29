@@ -249,7 +249,7 @@ describe('RestartGuard', () => {
       busy: [asking('q'), chat('a')],
       choice: 'wait'
     })
-    expect(deps.readBusyChats()).toHaveLength(2)
+    expect(deps.readBusyChats('quit')).toHaveLength(2)
     const restart = vi.fn()
     expect(await guard.request('restart', restart)).toBe('waiting')
     expect(deps.askBeforeRestart).toHaveBeenCalledWith('restart', [asking('q'), chat('a')])

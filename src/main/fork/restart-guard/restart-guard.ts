@@ -22,7 +22,7 @@ import { isBackgroundLaunch } from '../../window/activation/foreground-activatio
 import type { ForkRestartHeld } from '../../../shared/fork/restart-guard-held'
 import { FORK_UPDATE_INSTALL_WAIT_CHANNELS } from '../../../shared/fork/update-install-wait'
 import { chatSurviveWillSurvive } from '../chat-survive/chat-survive-detach'
-import { listBusyChats, type BusyChat } from './busy-chats'
+import { listBusyChatsFor, type BusyChat } from './busy-chats'
 import { askBeforeRestart, askWhileWaiting, waitingLabel } from './restart-guard-dialog'
 import { setForkRestartGuardHooks } from './restart-guard-hooks'
 import { createSystemShutdownLatch } from './system-shutdown-latch'
@@ -76,12 +76,13 @@ function bringForward(): void {
   }
 }
 
-function readBusyChats(): BusyChat[] {
+function readBusyChats(kind: RestartGuardKind): BusyChat[] {
   const host = getStructuredAgentSessionHost()
   if (!host) {
     return []
   }
-  return listBusyChats(
+  return listBusyChatsFor(
+    kind,
     host.loadedSessionIds().map((id) => host.readStatusSummary(id)),
     chatSurviveWillSurvive
   )

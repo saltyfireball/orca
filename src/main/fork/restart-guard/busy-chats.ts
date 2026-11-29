@@ -1,6 +1,7 @@
 // Which native chats a quit or restart would cut off: the provider child dies with the app (FORK.md).
 import type { AgentSessionStatusSummary } from '../../../shared/agent-session/agent-session-wire'
 import { getWorktreePathBasenameFromId } from '../../../shared/worktree/id'
+import type { RestartGuardKind } from './restart-guard-machine'
 
 export type BusyChatActivity =
   | { kind: 'turn'; toolName?: string }
@@ -100,4 +101,18 @@ export function listBusyChats(
     }
   }
   return busy
+}
+
+/**
+ * BAD-1057: an update install counts a chat mid-turn busy even when chat survive would carry its
+ * provider over. The survivor keeps its turn, but a tool call waiting on its hook at the quit
+ * is not run (Claude Code answers it "hook error"), so the install asks or waits as the user
+ * expects. A plain quit or restart still lets surviving chats through.
+ */
+export function listBusyChatsFor(
+  kind: RestartGuardKind,
+  summaries: readonly (AgentSessionStatusSummary | undefined)[],
+  survives: (sessionId: string) => boolean
+): BusyChat[] {
+  return listBusyChats(summaries, kind === 'update' ? () => false : survives)
 }

@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import type { StructuredAgentSessionAttachContext } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach-context'
 import { startStructuredAgentSessionAgentForOperation } from '../../native-chat/agent-session-wire/startup/structured-agent-session-agent-start'
 import { ORCA_AGENT_SESSION_ID_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { noteChatSurviveRecoveryDone } from './chat-survive-open-wait'
 import { chatSurviveBackoffPoll } from './chat-survive-backoff-poll'
 import { connectChatSurviveBroker, type ChatSurviveConnection } from './chat-survive-client'
 import {
@@ -211,7 +212,12 @@ export async function forkChatSurviveRecover(
   ids: readonly string[],
   attachContext: () => StructuredAgentSessionAttachContext
 ): Promise<void> {
-  await recovering
+  try {
+    await recovering
+  } finally {
+    // BAD-1057: an open that waited for the claims goes on, with or without one.
+    noteChatSurviveRecoveryDone(ids)
+  }
   for (const sessionId of ids) {
     if (hasChatSurviveClaim(sessionId)) {
       void startStructuredAgentSessionAgentForOperation(attachContext(), sessionId)
