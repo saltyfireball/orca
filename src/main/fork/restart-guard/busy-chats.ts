@@ -1,5 +1,6 @@
 // Which native chats a quit or restart would cut off: the provider child dies with the app (FORK.md).
 import type { AgentSessionStatusSummary } from '../../../shared/agent-session/agent-session-wire'
+import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { getWorktreePathBasenameFromId } from '../../../shared/worktree/id'
 import type { RestartGuardKind } from './restart-guard-machine'
 
@@ -13,6 +14,8 @@ export type BusyChat = {
   name: string
   workspace: string
   activity: BusyChatActivity
+  /** BAD-1136: an agent in a terminal pane, not a native chat. */
+  terminal?: true
 }
 
 const LIVE_STATES = new Set(['working', 'monitoring', 'waiting', 'blocked'])
@@ -115,4 +118,46 @@ export function listBusyChatsFor(
   survives: (sessionId: string) => boolean
 ): BusyChat[] {
   return listBusyChats(summaries, kind === 'update' ? () => false : survives)
+}
+
+type TerminalAgentRow = Pick<
+  AgentStatusIpcPayload,
+  | 'paneKey'
+  | 'state'
+  | 'prompt'
+  | 'agentType'
+  | 'toolName'
+  | 'worktreeId'
+  | 'connectionId'
+  | 'structuredHost'
+  | 'paneSleep'
+>
+
+/**
+ * BAD-1136: agents working in this host's terminal panes, for an update install. Native chats
+ * come from the chat host (their status rows here are skipped) and a remote pane's agent runs on
+ * its own host, which the install does not stop.
+ */
+export function listBusyTerminalAgents(rows: readonly TerminalAgentRow[]): BusyChat[] {
+  const busy: BusyChat[] = []
+  for (const row of rows) {
+    if (
+      row.state !== 'working' ||
+      row.structuredHost !== undefined ||
+      row.paneSleep ||
+      (row.connectionId !== undefined && row.connectionId !== null)
+    ) {
+      continue
+    }
+    const prompt = row.prompt.replace(/\s+/g, ' ').trim()
+    const named = prompt || row.agentType || ''
+    busy.push({
+      sessionId: `pane:${row.paneKey}`,
+      name: named.length > NAME_MAX ? `${named.slice(0, NAME_MAX - 3)}...` : named,
+      workspace: (row.worktreeId && getWorktreePathBasenameFromId(row.worktreeId)) || '',
+      activity: { kind: 'turn', ...(row.toolName ? { toolName: row.toolName } : {}) },
+      terminal: true
+    })
+  }
+  return busy
 }

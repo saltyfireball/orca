@@ -1623,6 +1623,23 @@ ones `SLRM-123 `).
   (`chat-survive-adopt.test.ts`), the real guard machine and update wait with a surviving
   mid-turn chat (`update-install-surviving-chat.test.ts`), and Claude Code's own words for the cut
   hook (`claude-hook-reconnect-result.test.ts`).
+  (BAD-1136, live check of 2026-11-30 failed: a Settings > About install cut an hourly bot chat
+  mid-turn with no box.) The app that ran the install was a dev build downloaded at 14:02 that day,
+  14 minutes before BAD-1057 was committed, so it still let a surviving chat through; BAD-1057's
+  rule never ran. The guard did run: the trace has no record of its decision because it had none.
+  Every guard decision is now in the trace log (main.trace.ndjson, a `crash.breadcrumb` span with
+  `breadcrumb.name` `restart_guard_decision`, `restart-guard-decision-trace.ts`): its kind (quit,
+  restart, update), outcome (`shown`, `waiting`, `skipped`), reason (`busy`, `when-idle`,
+  `no-busy`, `only-questions`, `approved`, `dialog-open`, `already-waiting`) and the counts of busy
+  chats, terminal agents and chats waiting on a question. An update install also counts agents
+  working in this host's terminal panes (`listBusyTerminalAgents`, `busy-chats.ts`, from the
+  agent hook server's status rows; native chats and remote panes skipped), so a user-clicked
+  install asks and an automatic one waits for them too; a terminal agent in the terminal daemon
+  keeps running through the install either way. Test: the real `updater:quitAndInstall` handler
+  the About button and the update card call, the real restart guard wiring and a real chat host
+  with a Claude chat mid-turn that chat survive would carry: the box shows naming the chat and the
+  install runs only after the pick (`update-install-about-button.test.ts`; with BAD-1057's rule
+  reverted it installs with no box, as the live check saw).
   Hook placement since v1.4.281 (BAD-914): in `claude-agent-sdk-process-spawn.ts` the broker spawner
   and `forkChatSurviveManaged` wrap the `direct()` local spawn only; a chat upstream's relay keeps
   alive goes through the relay instead. `claude-stream-json-connection.ts` keeps
@@ -5702,6 +5719,7 @@ Apply these in this order. Each one is a single commit.
 292. `BAD-1131 Automation makers hardened: any edit to how an automation behaves (triggers, schedule, enabled, agent, launch setup, precheck, results-to) and a webhook pause or rule drop re-stamp the maker; a create nothing vouches for is unknown, not Orca's; an agent's bot comes from the session the host verified, not its params`
 293. `BAD-1134 Turn checkpoint sweep: at start and hourly, stores of removed folders and expired stores are deleted, the rest pruned and packed, and the total fits forkTurnCheckpointMaxStoreMb (2048) by least recently used; retention 3 days; node_modules, out, dist and .cache never captured`
 294. `BAD-1135 A member's room turn names its room and thread: Orca's own line "Room id: <roomId>; thread id: <threadId or none>" after the frame's first sentence, before any quoted history or post, in local turns, hand-offs, a room automation's own turn and remote room questions, with the ids orca bot room read|post take`
+295. `BAD-1136 Restart guard decisions are traced (restart_guard_decision: kind, outcome shown/waiting/skipped, reason, busy chat and terminal agent counts) and an update install also waits for or asks about agents working in this host's terminal panes`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -7593,6 +7611,9 @@ any chat is busy, and asks first. The code is `src/main/fork/restart-guard/`.
   automatic) a chat mid-turn is busy even when chat survive would hand its provider to the next
   start, since a tool call waiting on its hook at the quit is not run. The first dialog and the
   wait list it as for any busy chat; a quit or restart still lets surviving chats through.
+- **Update installs count terminal agents (BAD-1136):** an agent working in one of this host's
+  terminal panes is listed and waited for too ("running TOOL" or "working on a turn"). Every
+  decision is in the trace as `restart_guard_decision` (kind, outcome, reason, counts).
 - **Automatic updates (BAD-945):** an update that installs by itself (Settings > About, automatic
   updates) waits, with no dialog, until no chat is busy (the dock bar and the update card show the
   wait as for Restart When Idle; Restart Now and Stop Waiting work the same), then installs.

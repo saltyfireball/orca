@@ -15,6 +15,24 @@ export type RestartGuardProgress = {
   remaining: BusyChat[]
 }
 
+/**
+ * BAD-1136: what the guard did with a request, for the trace. `shown` is a dialog, `waiting` a
+ * wait with no dialog, `skipped` neither (and `reason` says why).
+ */
+export type RestartGuardDecision = {
+  kind: RestartGuardKind
+  busy: readonly BusyChat[]
+  outcome: 'shown' | 'waiting' | 'skipped'
+  reason:
+    | 'busy'
+    | 'when-idle'
+    | 'no-busy'
+    | 'only-questions'
+    | 'approved'
+    | 'dialog-open'
+    | 'already-waiting'
+}
+
 export type BeforeQuitSignals = {
   defaultPrevented: boolean
   /** OS shutdown or logout: never block it, or macOS cancels the logout. */
@@ -36,6 +54,7 @@ export type RestartGuardDeps = {
   onWaitEnded?: (kind: RestartGuardKind, end: RestartGuardWaitEnd) => void
   now: () => number
   onError: (error: unknown) => void
+  onDecision?: (decision: RestartGuardDecision) => void
 }
 
 export const RESTART_GUARD_POLL_MS = 2000
@@ -108,20 +127,30 @@ export class RestartGuard {
    */
   async request(kind: RestartGuardKind, proceed: Proceed): Promise<RestartGuardRequestResult> {
     if (this.prompting) {
+      this.decide({ kind, busy: [], outcome: 'skipped', reason: 'dialog-open' })
       this.bringForward()
       return 'cancelled'
     }
     if (this.waiting) {
+      this.decide({
+        kind,
+        busy: this.waiting.remaining,
+        outcome: 'shown',
+        reason: 'already-waiting'
+      })
       return this.askAboutWaiting({ kind, proceed })
     }
     if (this.isApproved()) {
+      this.decide({ kind, busy: [], outcome: 'skipped', reason: 'approved' })
       return 'proceed'
     }
     const busy = this.readBusy(kind)
     if (busy.length === 0) {
+      this.decide({ kind, busy, outcome: 'skipped', reason: 'no-busy' })
       this.approve()
       return 'proceed'
     }
+    this.decide({ kind, busy, outcome: 'shown', reason: 'busy' })
     const choice = await this.ask(() => this.deps.askBeforeRestart(kind, busy), 'now')
     if (choice === 'now') {
       this.approve()
@@ -136,9 +165,17 @@ export class RestartGuard {
   /** For "restart when idle" picked up front (the update menu item): no first dialog. */
   whenIdle(kind: RestartGuardKind, proceed: Proceed): RestartGuardRequestResult {
     if (this.prompting || this.waiting) {
+      const reason = this.prompting ? 'dialog-open' : 'already-waiting'
+      this.decide({ kind, busy: this.waiting?.remaining ?? [], outcome: 'skipped', reason })
       return 'cancelled'
     }
-    const result = this.startWaiting({ kind, proceed }, this.readBusy(kind))
+    const busy = this.readBusy(kind)
+    const result = this.startWaiting({ kind, proceed }, busy)
+    this.decide(
+      result === 'waiting'
+        ? { kind, busy, outcome: 'waiting', reason: 'when-idle' }
+        : { kind, busy, outcome: 'skipped', reason: busy.length ? 'only-questions' : 'no-busy' }
+    )
     if (result === 'proceed') {
       this.run(proceed)
     }
@@ -277,6 +314,14 @@ export class RestartGuard {
     } catch (error) {
       this.deps.onError(error)
       return []
+    }
+  }
+
+  private decide(decision: RestartGuardDecision): void {
+    try {
+      this.deps.onDecision?.(decision)
+    } catch (error) {
+      this.deps.onError(error)
     }
   }
 
