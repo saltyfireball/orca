@@ -17,6 +17,7 @@ import { USAGE_LIMIT_CONTINUE_CHAIN_LIMIT } from '../../native-chat/agent-sessio
 import { forkBoundaryCompactionTyped } from '../boundary-compaction/boundary-compaction-typed'
 import type { IdleRecoveryChatPort } from '../idle-recovery/idle-recovery-ports'
 import type { ForkLimitsActionOutcome } from '../../../shared/fork/limit-resume-wire'
+import type { LimitCarryOnCut } from './limit-carry-on'
 
 let readSettings: () => LimitResumeSettingsSource = () => null
 
@@ -25,10 +26,7 @@ export function setForkLimitResumeSettingsReader(read: () => LimitResumeSettings
   readSettings = read
 }
 
-type LimitCutObserver = (
-  sessionId: string,
-  cut: { turnItemId: string; resetsAt?: number; turnEndedAt?: number } | null
-) => void
+type LimitCutObserver = (sessionId: string, cut: LimitCarryOnCut | null) => void
 let cutObserver: LimitCutObserver | null = null
 
 /** BAD-1059: the carry-on service hears each open chat's cut (null: none) on every stock pass. */

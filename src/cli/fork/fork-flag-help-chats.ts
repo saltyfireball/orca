@@ -51,6 +51,12 @@ export const FORK_CHAT_FLAG_HELP: ForkFlagHelp = {
   'agent stop': {
     id: ['<id>', 'Orca session ID of the chat (orca_session_id:...)']
   },
+  // BAD-1266: continue a chat stopped at its usage limit.
+  'chat continue': {
+    id: ['<id>', 'Orca session ID of the chat (orca_session_id:...); also accepted positionally'],
+    account: ['<id|email|system>', 'Move the Claude chat to this account of that host first'],
+    model: ['<id>', "Switch the chat's model first"]
+  },
   // BAD-1126: the agent event feed.
   'agent events': {
     since: [

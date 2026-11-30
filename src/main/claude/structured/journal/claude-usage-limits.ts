@@ -217,7 +217,13 @@ export class ClaudeUsageLimits {
     if (this.rejected.size === 0) {
       return null
     }
-    const windows = new Set([...this.rejected.keys()].map((type) => CLAUDE_LIMIT_WINDOWS[type]))
+    // Fork (BAD-1266): a seven-day limit of a model this build does not name is still per model.
+    const windows = new Set(
+      [...this.rejected.keys()].map(
+        (type) =>
+          CLAUDE_LIMIT_WINDOWS[type] ?? (type.startsWith('seven_day_') ? 'weeklyModel' : undefined)
+      )
+    )
     const window = windows.size === 1 ? [...windows][0] : undefined
     const resets = [...this.rejected.values()].filter((reset): reset is number => reset !== null)
     const resetsAt = resets.length === this.rejected.size ? Math.max(...resets) : undefined

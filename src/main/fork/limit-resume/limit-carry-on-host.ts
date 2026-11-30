@@ -11,11 +11,10 @@ import { idleRecoveryChatPort } from '../idle-recovery/idle-recovery-ports'
 import { LimitCarryOn } from './limit-carry-on'
 import { limitSwitchCandidates } from './limit-carry-on-accounts'
 import { resumeLimitResumeNativeNow, setForkLimitCutObserver } from './limit-resume-native'
+import { limitStopNoticePorts } from '../limit-stop/limit-stop-notice-host'
+import { LimitStopNotice } from '../limit-stop/limit-stop-notice'
 
-export type LimitCarryOnRuntime = Pick<
-  OrcaRuntimeService,
-  'getOrchestrationDb' | 'notifyMessageArrived' | 'getAccountsSnapshot' | 'requireStore'
->
+export type LimitCarryOnRuntime = OrcaRuntimeService
 
 let started = false
 
@@ -59,11 +58,19 @@ export function startForkLimitCarryOn(runtime: LimitCarryOnRuntime): void {
       return null
     }
   }
+  const candidates = async () => {
+    const snapshot = await runtime.getAccountsSnapshot()
+    const read = limitSwitchCandidates(snapshot, Date.now())
+    read.forEach((candidate) => labels.set(candidate.accountId, candidate.label))
+    return read
+  }
+  const isClaude = (id: string) =>
+    getStructuredAgentSessionHost()?.deps.store.getRecord(id)?.provider === 'claude'
+  const notice = new LimitStopNotice(limitStopNoticePorts(runtime, { isClaude, candidates }))
   const service = new LimitCarryOn({
     now: Date.now,
     settings: () => readLimitSwitchSettings(settings() as never),
-    isClaude: (id) =>
-      getStructuredAgentSessionHost()?.deps.store.getRecord(id)?.provider === 'claude',
+    isClaude,
     hitAccount: (id) => {
       try {
         const found = claudeAccountMoveService().which({ sessionId: id }).sessions[0]
@@ -79,12 +86,7 @@ export function startForkLimitCarryOn(runtime: LimitCarryOnRuntime): void {
         return undefined
       }
     },
-    candidates: async () => {
-      const snapshot = await runtime.getAccountsSnapshot()
-      const candidates = limitSwitchCandidates(snapshot, Date.now())
-      candidates.forEach((candidate) => labels.set(candidate.accountId, candidate.label))
-      return candidates
-    },
+    candidates,
     accountLabel: (accountId) => labels.get(accountId) ?? 'its account',
     move: async (id, accountId) => {
       const result = await claudeAccountMoveService().move({ accountId, sessionId: id })
@@ -103,7 +105,9 @@ export function startForkLimitCarryOn(runtime: LimitCarryOnRuntime): void {
     resume: () => readLimitResumeSettings(settings() as never),
     tell: (id, text) => tellCoordinator(runtime, id, text),
     chatName: (id) =>
-      getStructuredAgentSessionHost()?.readStatusSummary(id)?.conversationName?.trim() || 'A worker'
+      getStructuredAgentSessionHost()?.readStatusSummary(id)?.conversationName?.trim() ||
+      'A worker',
+    stopNotice: (id, cut, hit) => notice.consider(id, cut, hit)
   })
   setForkLimitCutObserver((id, cut) => void service.observe(id, cut))
 }

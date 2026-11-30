@@ -2,6 +2,7 @@ import type { AgentStatusState } from '../agent-status/contracts/agent-status-ty
 import type { RuntimeListingHostScope } from '../execution-host/runtime-listing-host-scope'
 import type { CommandGuardAgentLine } from '../fork/command-guards-agent-line'
 import type { ForkAgentWorkerLine } from '../fork/agent-worker-line'
+import type { ForkLimitStop } from '../fork/limit-stop'
 
 export type AgentConversationKind = 'chat' | 'terminal'
 
@@ -26,6 +27,8 @@ export type AgentConversationRow = {
   commandGuard?: CommandGuardAgentLine
   /** Fork (BAD-1222): on `agent show`, the Dispatch a worker's session works and its coordinator. */
   forkWorker?: ForkAgentWorkerLine
+  /** Fork (BAD-1266): a chat stopped at its usage limit; absent when it is not. */
+  forkLimitStop?: ForkLimitStop
 }
 
 export type AgentListResult = {

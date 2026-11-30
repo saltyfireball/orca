@@ -135,6 +135,7 @@ import {
   ForkLettersSendParams
 } from '../fork/letters-wire'
 import { ForkLimitsListParams, ForkLimitsTargetParams } from '../fork/limit-resume-wire'
+import { ForkChatContinueParams } from '../fork/limit-stop'
 import { ForkLostWorkScanParams } from '../fork/lost-work'
 import { ForkMainSyncRunParams, ForkMainSyncStatusParams } from '../fork/main-sync'
 import { ForkMcpChatParams, ForkMcpChatSetParams, ForkMcpListParams } from '../fork/mcp-profiles'
@@ -1879,6 +1880,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.bots.unreadRequests': ForkBotUnreadRequestsParams,
   'fork.cardRoute.claims': ForkCardRouteClaimsParams,
   'fork.cardRoute.start': ForkCardRouteStartParams,
+  'fork.chat.continue': ForkChatContinueParams,
   'fork.chatHandoff.history': ForkChatHistoryParams,
   'fork.chatHandoff.start': ForkChatHandoffStartParams,
   'fork.clashes.local': ForkClashesLocalParams,

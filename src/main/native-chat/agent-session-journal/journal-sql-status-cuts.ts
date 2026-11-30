@@ -13,6 +13,11 @@ import {
   orcaStopCauseOfRow,
   type NativeChatOrcaStopCut
 } from '../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
+import {
+  forkUsageLimitCutFacts,
+  forkUsageLimitOfRow,
+  type ForkUsageLimitOfRow
+} from '../../../shared/fork/limit-stop-row'
 import type { UsageLimitContinueIdentity } from '../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import { agentJournalSubmissionReturnedToCard } from '../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
@@ -101,7 +106,8 @@ export function readJournalSqlUsageLimitCut(
     chain: readUsageLimitChain(state, latest.item.itemId),
     ...(fence === undefined ? {} : { fence }),
     ...(limit.resetsAt !== undefined ? { resetsAt: limit.resetsAt } : {}),
-    turnEndedAt: latest.item.recoveredAt ?? latest.lifecycle.completedAt
+    turnEndedAt: latest.item.recoveredAt ?? latest.lifecycle.completedAt,
+    ...forkUsageLimitCutFacts(limit)
   }
 }
 
@@ -110,7 +116,7 @@ export function readJournalSqlTurnUsageLimit(
   state: JournalSqlStatusContext,
   turnItemId: string,
   floor = 0
-): ReturnType<typeof nativeChatUsageLimitOfRow> | null {
+): ForkUsageLimitOfRow | null {
   const { scope } = state
   const row = scope.db
     .prepare(`SELECT item_id FROM journal_items INDEXED BY journal_items_stop_turn
@@ -124,7 +130,7 @@ export function readJournalSqlTurnUsageLimit(
   }
   scope.examined(row)
   const displayed = state.displayed(row.item_id)
-  return displayed && nativeChatUsageLimitOfRow(displayed)
+  return displayed && forkUsageLimitOfRow(displayed)
 }
 
 /** Follow only the automatic opener joins; unrelated requests end the chain. */

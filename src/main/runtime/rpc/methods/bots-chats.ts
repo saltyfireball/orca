@@ -25,6 +25,7 @@ import {
 import { refuseUndeliverableSessionRecipientWith } from './orchestration/messaging/session-recipient'
 import { namedOrCallerBot } from './bots-caller-bot'
 import { defineMethod } from '../core'
+import { forkBotChatsWithLimitStop } from '../../../fork/limit-stop/limit-stop-read'
 import { forkReopenAutoClosedChat } from '../../../fork/bot-chat-close/bot-chat-reopen'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
@@ -43,7 +44,10 @@ const BOT_CHATS_METHOD = defineMethod({
     const asking = caller ?? (params.botId ? params.callerSessionId : undefined)
     return {
       bot: bot.name,
-      chats: await readBotChats(runtime, bot, asking ?? null, params.all ?? false)
+      // Fork (BAD-1266): a chat stopped at its usage limit says so.
+      chats: await forkBotChatsWithLimitStop(
+        await readBotChats(runtime, bot, asking ?? null, params.all ?? false)
+      )
     }
   }
 })

@@ -1,4 +1,5 @@
-// Chat handoff (FORK.md, SLRM-2391): `orca chat handoff` and `orca chat history`, through the
+// Chat handoff (FORK.md, SLRM-2391): `orca chat handoff` and `orca chat history` (and BAD-1266's
+// `orca chat continue`, spread in), through the
 // host's fork.chatHandoff.* RPC.
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
@@ -10,6 +11,7 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { chatHandoffAgentLabel, isChatHandoffAgent } from '../../shared/fork/chat-handoff'
+import { FORK_CHAT_CONTINUE_HANDLERS } from './chat-continue-handlers'
 import {
   CHAT_HISTORY_MAX_LIMIT,
   type ChatHandoffResult,
@@ -85,6 +87,7 @@ export function formatChatHistory(result: ChatHistoryResult): string {
 }
 
 export const FORK_CHAT_HANDOFF_HANDLERS: Record<string, CommandHandler> = {
+  ...FORK_CHAT_CONTINUE_HANDLERS,
   'chat handoff': async (ctx) => {
     const to = getOptionalStringFlag(ctx.flags, 'to')
     if (!isChatHandoffAgent(to)) {

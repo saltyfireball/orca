@@ -27,6 +27,9 @@ export type NativeChatUsageLimitCut = {
   turnItemId: string
   resetsAt?: number
   turnEndedAt?: number
+  /** Fork (BAD-1266): which limit, and the provider's words for it, when the host's read has them. */
+  window?: AgentSessionUsageLimit['window']
+  limitText?: string
 }
 
 /** How long after its reset a cut can still be continued automatically; older cuts stay manual. */

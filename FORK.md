@@ -3654,6 +3654,50 @@ ones `SLRM-123 `).
     Tests: `structured-agent-session-usage-limit-carry-on.fork.test.ts` (the real stock sweep),
     `limit-carry-on-accounts.test.ts`.
 
+- **Limit stops: a chat stopped at its usage limit is seen, and continued from the CLI (BAD-1266).**
+  A bot's chats stopped on a weekly limit of one model with a reset days off. Its other chats ran on
+  other models and kept working, so nothing showed the stopped ones: `orca agent show` said only
+  "done", `orca bot chats` nothing, and worker mail to their Runs sat unread behind the failed turn.
+  No command continued such a chat, and an account move waits for its next message, which the held
+  mail never becomes.
+  - **Which limit.** The Claude CLI's limit line now gives its window for a model's limit
+    ("You've hit your <Model> limit": `weeklyModel`, as a 5-hour line gives `session`) and reads a
+    reset written "Dec 4 at 6pm" as well as "Dec 4, 6pm"; a `seven_day_<model>` rate-limit event of
+    a model this build does not name is per model too. The host's cut read (`readJournalSqlUsageLimitCut`)
+    carries the window and the provider's own words (`forkUsageLimitOfRow`).
+  - **Listed.** `orca agent list`, `orca agent show` and `orca bot chats` print, under a chat
+    stopped at its usage limit, `limit:` (the limit in the provider's words, its reset, whether and
+    when Orca continues it, its Claude account, how many messages wait behind it) and
+    `continue now:` with the command. `--json` has the same as `forkLimitStop` on the row (`text`,
+    `window`, `resetsAt`, `continuesAt`, `account`, `heldMessages`, `continueCommand`); absent when
+    the chat is not stopped. Read from the chat's saved journal each time, never kept.
+  - **`orca chat continue <id> [--account <id|email|system>] [--model <id>]`** sends the chat its
+    usage-limit continue, as the Continue button under the stopped turn does (the same message and
+    `usageLimitContinuationOfTurnItemId`, through the client send `agentSession.send` runs). The mail
+    held behind the stopped turn goes once that turn ends, as after the button. `--account` first
+    moves a Claude chat to that account (the account move, SLRM-1503); `--model` first switches its
+    model (`agentSession.setOption`); either one refused stops the command before anything is sent.
+    A chat not stopped at a limit answers so and exits 0. Over `fork.chat.continue`
+    (`accounts-admin`, since it may move an account), on a paired host with `--environment`, whose
+    send gate the CLI passes by naming the chat capabilities for this method, as for `agent stop`.
+  - **The Home chat is told.** When mail waits behind a chat stopped with its reset more than an
+    hour off, the bot's Home chat gets one status mail from `orca:limits` per stop (not per message):
+    which chat, the limit, when it resets, whether Orca continues it, how many messages wait, and the
+    continue command. For a model's own limit it also names the other subscription accounts on the
+    host that may have room (a browser sign-in or a subscription token whose usage does not show it
+    spent; never an API key account), with `--account`. Orca does not move the chat for this; the
+    automatic switch to a browser account with room (BAD-1059) still runs first, and a chat it moved
+    gets no notice. A stopped Home chat is not told about itself, and a chat of no bot gets none.
+    It rides limit carry-on's pass, on the desktop and the headless server.
+  - Code is in `src/shared/fork/limit-stop.ts`, `src/shared/fork/limit-stop-row.ts`,
+    `src/main/fork/limit-stop/`, `src/main/runtime/rpc/methods/fork/fork-chat-continue.ts` and
+    `src/cli/fork/chat-continue-*.ts`. `limit-stop.test.ts` runs a real chat host (the queued-message
+    rig) whose last turn the real Claude parser read from the CLI's rate_limit line for a model's
+    limit, with agent mail queued behind it: the rows list the stop, the real stock sweep drives the
+    carry-on pass whose Home chat notice fires once through two mails and four sweeps (naming a token
+    account, never a key), and `fork.chat.continue` sends the continue, after whose turn the held mail
+    is handed over.
+
 - **Chat handoff (SLRM-2391).** On by default (`forkChatHandoff`, Settings > Blackfish > Chats).
   A native chat moves from Claude to Codex or back. The design comes from T3 Code's portable
   handoffs (MIT); only the ideas are ported.
@@ -6733,6 +6777,7 @@ Apply these in this order. Each one is a single commit.
 332. `BAD-1230 Program Resume hardening: a remembered yes is keyed on the executable, a hash of its other arguments and its cwd; shells, interpreters, wrappers, builtins and keywords as argv[0] and lines over 1 KB are never offered; Pause all, the setting and the pane are checked again right before the line is typed; the dialog shows the program and folder first; report times go with a pane's binding; Orca's own ssh processes never hold a pane token`
 333. `BAD-1261 orca servers install-wait counts only chats an outside install's restart would cut (a chat chat survive carries over is kept, an idle one never counts), and after installs were held off forkServerUpdateInstallCapMinutes (120) the install goes at the first moment no cut chat is inside a tool call; the reply, the trace and the dev lane's log say why`
 334. `BAD-1265 A service's mail reads as the service to the agent that receives it: the text header and a bot request's botRequest.from name it (Relay (service on <computer>), or a service on <computer>) from the request's record, also when it came from a paired computer, instead of UNKNOWN (unknown) and your owner's agent`
+335. `BAD-1266 A chat stopped at its usage limit shows in orca agent list|show and orca bot chats (the limit's words, reset, account, held mail), orca chat continue <id> [--account] [--model] continues it as its Continue button does (also with --environment), and mail held behind a reset over an hour off tells the bot's Home chat once per stop, naming other subscription accounts with room for a model's own limit`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -8677,6 +8722,20 @@ Upstream files only get short hooks, which keeps merges small:
   `src/main/fork/worktree-read-cache.ts` and uses it as `createLocalAdminFingerprintVerifier`'s
   `ceilingMs` (upstream's `WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS`, 5 minutes). On a conflict,
   keep upstream's verifier and set its ceiling to the fork constant again.
+- Limit stops (BAD-1266), small edits in stock files: `claude-limit-line.ts` reads a model's limit
+  and an "at" reset; `claude-usage-limits.ts` maps an unnamed `seven_day_*` event to `weeklyModel`;
+  `native-chat-usage-limit-cut.ts` gives `NativeChatUsageLimitCut` optional `window` and `limitText`,
+  which `journal-sql-status-cuts.ts` fills (`forkUsageLimitOfRow`, `forkUsageLimitCutFacts`);
+  `agent-conversation-methods.ts` passes `agent.list` and `agent.show` rows through
+  `forkAgentRowsWithLimitStop`; the `bots.chats` handler in `bots-chats.ts` passes its rows through
+  `forkBotChatsWithLimitStop`; `agent-conversation-contracts.ts` and `bot-chat-row.ts` add the
+  optional `forkLimitStop` field; `agent-conversations.ts` and `bot-chats-format.ts` print
+  `forkLimitStopLines`; `clientCapabilitiesFor` (`websocket-transport.ts`) also names
+  `fork.chat.continue`. Fork files: `limit-carry-on.ts` (`stopNotice` port), `limit-carry-on-host.ts`,
+  `limit-resume-native.ts` (the observer's cut type), `fork-worker-methods.ts` (spreads
+  `FORK_CHAT_CONTINUE_METHODS`), `chat-handoff-specs.ts` (spreads the spec), `fork-handler-groups.ts`
+  (`fork-chat-continue`), `fork-flag-help-chats.ts`, and `account-move-handlers.ts` (exports
+  `resolveAccount`). The RPC params catalog is regenerated.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

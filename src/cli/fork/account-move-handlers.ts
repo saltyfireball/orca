@@ -85,7 +85,7 @@ async function scope(ctx: HandlerContext, required: boolean) {
 }
 
 /** id, then email (any case), or `system` for System default. */
-async function resolveAccount(ctx: HandlerContext, query: string): Promise<string | null> {
+export async function resolveAccount(ctx: HandlerContext, query: string): Promise<string | null> {
   if (query.toLowerCase() === FORK_CLAUDE_SYSTEM_DEFAULT) {
     return null
   }

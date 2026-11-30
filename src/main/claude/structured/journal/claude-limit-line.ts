@@ -5,11 +5,15 @@ import {
 
 // The CLI's own limit line when it sends no typed api_error: older builds' "Claude AI usage limit
 // reached|<epoch s>", and "You've hit your session limit · resets 3pm (America/New_York)", whose
-// reset is "3pm" or "3:30pm" within a day, else "Nov 20, 3pm" (a year when not this one).
+// reset is "3pm" or "3:30pm" within a day, else "Nov 20, 3pm" (a year when not this one). Fork
+// (BAD-1266): also "Dec 4 at 6pm", and a limit named by a model ("your Fable limit") is that
+// model's own weekly limit.
 const LEGACY_LIMIT = /^Claude AI usage limit reached\|(\d{9,11})\s*$/i
 const HIT_LIMIT = /^You(?:'|\u2019)ve hit your (?:[\w-]+ )*limit\b/i
 const RESET =
-  /\bresets (?:([A-Z][a-z]{2}) (\d{1,2}), (?:(\d{4}), )?)?(\d{1,2})(?::(\d{2}))? ?(am|pm)\b(?: \(([^)]+)\))?/i
+  /\bresets (?:([A-Z][a-z]{2}) (\d{1,2})(?:, (\d{4}))?(?:,| at) )?(\d{1,2})(?::(\d{2}))? ?(am|pm)\b(?: \(([^)]+)\))?/i
+/** Words that name a window, not a model; any other single word before "limit" is a model. */
+const WINDOW_WORDS = new Set(['session', '5-hour', 'weekly', 'usage', 'daily', 'monthly', 'spend'])
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -25,9 +29,23 @@ export function claudeLimitLine(text: string, now: number): AgentSessionUsageLim
   if (!hit) {
     return null
   }
-  const window = / session /.test(hit) ? 'session' : / weekly /.test(hit) ? 'weekly' : undefined
+  const window = claudeLimitLineWindow(hit)
   const resetsAt = usageLimitResetsAt(claudeResetAt(trimmed, now), now)
   return { ...(window ? { window } : {}), ...(resetsAt ? { resetsAt } : {}) }
+}
+
+function claudeLimitLineWindow(hit: string): AgentSessionUsageLimit['window'] {
+  if (/ (?:session|5-hour) /.test(hit)) {
+    return 'session'
+  }
+  if (/ weekly /.test(hit)) {
+    return 'weekly'
+  }
+  const words = hit
+    .replace(/^you\S+ hit your /, '')
+    .split(' ')
+    .slice(0, -1)
+  return words.length === 1 && !WINDOW_WORDS.has(words[0]) ? 'weeklyModel' : undefined
 }
 
 /** The line's reset as epoch ms, read in the zone it names, else this machine's (the CLI's own). */

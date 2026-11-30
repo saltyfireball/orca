@@ -17,6 +17,7 @@ import { resolveAgentConversation } from '../../../agent-conversations/agent-con
 import { readAgentConversation } from '../../../agent-conversations/agent-conversation-read'
 import { forkAgentRowsWithCommandGuards } from '../../../../fork/command-guards/command-guards-agent-rows'
 import { forkAgentRowsWithWorker } from '../../../../fork/service-reply/agent-worker-rows'
+import { forkAgentRowsWithLimitStop } from '../../../../fork/limit-stop/limit-stop-read'
 import { forkAgentReadPlace } from '../../../../fork/agent-read-place/agent-read-place'
 import type { ForkAgentReadPlace } from '../../../../../shared/fork/agent-read-place'
 
@@ -35,7 +36,11 @@ export const AGENT_CONVERSATION_METHODS = [
         await runtime.getWorktreePs(AGENT_LIST_WORKTREE_LIMIT, true, false, params.worktreeId),
         params
       )
-      return { ...list, agents: forkAgentRowsWithCommandGuards(list.agents) }
+      // Fork (BAD-1266): a chat stopped at its usage limit says so.
+      return {
+        ...list,
+        agents: await forkAgentRowsWithLimitStop(forkAgentRowsWithCommandGuards(list.agents))
+      }
     }
   }),
   defineMethod({
@@ -48,10 +53,12 @@ export const AGENT_CONVERSATION_METHODS = [
         orcaSessionId: resolved.orcaSessionId,
         kind: resolved.kind,
         // Fork (BAD-1222): a worker's session names its Dispatch and coordinator.
-        places: forkAgentRowsWithWorker(
-          runtime,
-          resolved.orcaSessionId,
-          forkAgentRowsWithCommandGuards(await agentConversationPlaces(runtime, resolved))
+        places: await forkAgentRowsWithLimitStop(
+          forkAgentRowsWithWorker(
+            runtime,
+            resolved.orcaSessionId,
+            forkAgentRowsWithCommandGuards(await agentConversationPlaces(runtime, resolved))
+          )
         )
       }
     }

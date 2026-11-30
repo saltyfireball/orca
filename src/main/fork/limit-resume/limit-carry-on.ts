@@ -5,20 +5,18 @@
 //    unless a setting allows it), so it goes on now instead of at the reset;
 //  - wakes a chat whose limit has lifted when mail waits behind it and the stock continue will not
 //    send (it was cancelled, or spent its tries), so mail never waits for a person to type;
-//  - tells the chat's coordinator, in plain words, when it moved accounts and when it resumed.
+//  - tells the chat's coordinator, in plain words, when it moved accounts and when it resumed;
+//  - BAD-1266: tells the bot's Home chat once per stop when mail waits behind a reset far off.
 // Pure of electron and of the runtime: every outside fact is a port.
 import { LIMIT_RESUME_BACKOFF_CAP_MS } from '../../../shared/fork/limit-resume'
+import type { LimitStopNoticeCut } from '../limit-stop/limit-stop-notice'
 import {
   pickLimitSwitchTarget,
   type LimitSwitchCandidate,
   type LimitSwitchSettings
 } from '../../../shared/fork/limit-carry-on'
 
-export type LimitCarryOnCut = {
-  turnItemId: string
-  resetsAt?: number
-  turnEndedAt?: number
-}
+export type LimitCarryOnCut = LimitStopNoticeCut & { turnEndedAt?: number }
 
 export type LimitCarryOnPorts = {
   now: () => number
@@ -43,6 +41,12 @@ export type LimitCarryOnPorts = {
   /** Tell the coordinator of the chat's open Dispatch, if it has one. */
   tell: (sessionId: string, text: string) => void
   chatName: (sessionId: string) => string
+  /** BAD-1266: the Home chat's notice; true once this stop needs nothing more. */
+  stopNotice?: (
+    sessionId: string,
+    cut: LimitCarryOnCut,
+    hit: string | null | undefined
+  ) => Promise<boolean>
 }
 
 type Seen = {
@@ -50,6 +54,9 @@ type Seen = {
   at: number
   switched: boolean
   woken: boolean
+  /** The switch moved the chat, so it continues now and no notice is owed. */
+  moved: boolean
+  noticed: boolean
 }
 
 /** A chat gone from view for this long is no longer waited on for its resume notice. */
@@ -108,7 +115,14 @@ export class LimitCarryOn {
     }
     let seen = this.seen.get(sessionId)
     if (seen?.turnItemId !== cut.turnItemId) {
-      seen = { turnItemId: cut.turnItemId, at: now, switched: false, woken: false }
+      seen = {
+        turnItemId: cut.turnItemId,
+        at: now,
+        switched: false,
+        woken: false,
+        moved: false,
+        noticed: false
+      }
       this.seen.set(sessionId, seen)
     }
     // Which account hit the limit is known the moment the cut is: remember it until the reset.
@@ -118,7 +132,10 @@ export class LimitCarryOn {
     }
     if (!seen.switched && hit !== undefined) {
       seen.switched = true
-      await this.switchAccount(sessionId, hit, cut)
+      seen.moved = await this.switchAccount(sessionId, hit, cut)
+    }
+    if (!seen.noticed && !seen.moved && this.ports.stopNotice) {
+      seen.noticed = await this.ports.stopNotice(sessionId, cut, hit)
     }
     if (!seen.woken && cut.resetsAt !== undefined && cut.resetsAt <= now) {
       await this.wakeForMail(sessionId, cut, seen)
@@ -132,10 +149,10 @@ export class LimitCarryOn {
     sessionId: string,
     hit: string | null,
     cut: LimitCarryOnCut
-  ): Promise<void> {
+  ): Promise<boolean> {
     const settings = this.ports.settings()
     if (settings.mode !== 'auto') {
-      return
+      return false
     }
     const now = this.ports.now()
     const target = pickLimitSwitchTarget({
@@ -148,7 +165,7 @@ export class LimitCarryOn {
       }))
     })
     if (!target || !(await this.ports.move(sessionId, target.accountId))) {
-      return
+      return false
     }
     const from = this.ports.accountLabel(hit)
     this.ports.tell(
@@ -157,6 +174,7 @@ export class LimitCarryOn {
         `${cut.resetsAt !== undefined ? ` (resets about ${clock(cut.resetsAt)})` : ''}. ` +
         `Orca moved it to ${target.label}, which has room, and continues it now. Nothing is needed from you.`
     )
+    return true
   }
 
   /** A limit that names no reset gets no schedule from the stock continue: it is continued after the

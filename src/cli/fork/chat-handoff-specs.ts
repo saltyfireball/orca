@@ -1,6 +1,7 @@
 // Chat handoff (FORK.md, SLRM-2391): `orca chat handoff` and `orca chat history`.
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import type { CommandSpec } from '../discovery/command-spec'
+import { FORK_CHAT_CONTINUE_COMMAND_SPECS } from './chat-continue-specs'
 
 const ID_NOTE =
   '<id> is the chat session id `orca agent launch` and `orca agent list` print. Run inside a chat, it defaults to that chat; on a paired host (--environment) it is required.'
@@ -41,5 +42,7 @@ export const FORK_CHAT_HANDOFF_COMMAND_SPECS: CommandSpec[] = [
       'orca chat history 3f2a9c1e-... --before 812',
       'orca chat history 3f2a9c1e-... --before 813 --limit 1 --json'
     ]
-  }
+  },
+  // BAD-1266 (FORK.md "Limit stops").
+  ...FORK_CHAT_CONTINUE_COMMAND_SPECS
 ]

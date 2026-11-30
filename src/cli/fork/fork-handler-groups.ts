@@ -261,7 +261,8 @@ export const FORK_HANDLER_GROUPS: readonly HandlerGroup[] = [
   // SLRM-2391: hand a chat to the other agent and read a chat's history (FORK.md "Chat handoff").
   {
     name: 'fork-chat-handoff',
-    keys: ['chat handoff', 'chat history'],
+    // BAD-1266: `chat continue` rides this group (FORK.md "Limit stops").
+    keys: ['chat handoff', 'chat history', 'chat continue'],
     load: async () => (await import('./chat-handoff-handlers.js')).FORK_CHAT_HANDOFF_HANDLERS
   },
   // SLRM-2396: pull request review guides (FORK.md "Review guides").

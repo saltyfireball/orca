@@ -1,3 +1,4 @@
+import type { ForkLimitStop } from '../fork/limit-stop'
 /** How a chat is printed and named in `--chat`; `--chat` takes it with or without the prefix. */
 export const BOT_CHAT_ID_PREFIX = 'chat:'
 
@@ -16,6 +17,8 @@ export type BotChatRow = {
   closed: boolean
   /** Why a closed chat takes no mail; absent while it takes mail, and from an older host. */
   reason?: BotChatUnreachable
+  /** Fork (BAD-1266): stopped at its usage limit; absent when it is not, and from older hosts. */
+  forkLimitStop?: ForkLimitStop
 }
 
 /** Why one of a bot's chats takes no mail, from the delivery check's own refusal. */
