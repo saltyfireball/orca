@@ -41,6 +41,38 @@ ones `SLRM-123 `).
 
 ## What the fork changes
 
+- **A paired server's Claude account from the app (BAD-1154).** A paired server's selected Claude
+  account could be changed only with `orca account select --agent claude --environment <server>`
+  (BAD-939). Settings > Accounts and the status bar Claude menu acted on this computer, or on the
+  focused workspace's host, and the Host picker at the top of Settings was easy to miss.
+  - **Status bar.** The Claude account menu ends with a Servers section: one row per paired server
+    (WSL hosts aside: their accounts are this computer's) naming the account it uses. Its submenu
+    lists that server's System default and saved accounts with 5h and weekly usage where the server
+    reads it; a click selects there, and Open in Settings... opens the view below on that server.
+    Each server is read on its own when the menu opens (`fetchProviderAccountsSnapshot`, 15 s at
+    most), so one that does not answer reads Unreachable and holds up no other. A chat's account
+    menu has no Servers section.
+  - **Settings > Accounts > Claude.** An "Accounts on" row names the host the section acts on, with a
+    picker of this computer and each paired server. It moves the same host scope as the Host picker
+    at the top of Settings (`openSettingsTarget` with `hostScope`), so the rows, Add account and Add
+    token account act on that host. A web client has no picker.
+  - **The call.** Both select through `selectClaudeProviderAccount` on the server's target, which
+    sends `accounts.selectClaude`, the call `orca account select --environment` makes; the
+    server's running-session setting decides what its running chats do. The
+    `select-claude-account` command guard (BAD-1060) covers an agent's CLI; a click is the user's.
+  - **`orca account which` and `move` on a server.** SLRM-1503 built both to read and move a paired
+    host's chats, but dispatch dropped `--environment` / `--pairing-code` for every `account` form
+    except BAD-939's, so both ran on this computer with no error. `accountFormActsOnServer` now
+    routes `which` and `move` to the named host.
+  - **Tests.** `tests/e2e/remote/paired-runtime/accounts/server-claude-account-ui.unit.test.ts`: a
+    server runtime paired over the real E2EE WebSocket, with its real Claude account service. The
+    app's select handler (through the renderer's runtime call and the desktop's environment call)
+    changes the server's selection, and `orca account list --agent claude --environment`, run
+    through the CLI's `main`, reads it back. `orca account which|move --environment` reach the
+    server's move RPC (its chat host is a stand-in) and fail without the routing fix.
+  - **Code.** `src/renderer/src/fork/server-claude-accounts/`, `src/cli/fork/server-account-routing.ts`.
+    Upstream hooks are listed under the patch list.
+
 - **Remote room questions carry the room's labels (BAD-1130).** A room with a member on another
   computer sends that member its question as mail, and labeled every post "Original human
   instruction", the owner token's post (BAD-1123) included. `remoteAsksFor` now takes the post's
@@ -5913,6 +5945,7 @@ Apply these in this order. Each one is a single commit.
 297. `BAD-1140 Every post a room turn serves that is not a run and not typed by the owner in the app (a member bot's post from outside the room, an item update, a worker report after a Stop, the owner token's post) is fenced below its label with lookalike lines marked, in local turns, hand-offs and remote questions; [Orca:, [Orca event: and Everything between the markers are lookalikes; agentSession.conversationCommand refuses a room session (boundary compaction still runs); run: mail is held to the member rule on the session it resolves to; a thread's owning chat that is a member session gets a run through the room's frame`
 298. `BAD-1112 Agent event and room hardening: only a person's manual run (window or phone) resets an automation's agent-event streak, not an owner event; a corrupt agent-event ledger is moved aside and fails closed for an hour; at most 32 fork.agent.events waits per host; trip notice and non-owner maker names drop quote marks and ( ) ; : and are cut at 40; forkInstructionsSpan is clamped; the bot chats' sendToSession refuses a room member session`
 299. `BAD-1146 Custom ACP agents read who authored each turn in _meta.orca.author on session/prompt and the steering call (owner, automation with its maker, mail with its sender, room with its ids, host, unknown), from Orca's record of the send and never the text; a non-owner automation run in a bot's own chat leads with Orca's label and fences the saved prompt with lookalike lines marked, built from its parts, and every own-chat event fence marks lookalikes`
+300. `BAD-1154 A paired server's Claude account from the app: the status bar Claude menu's Servers section names each server's account and selects another there (an unreachable server reads Unreachable), Settings > Accounts > Claude has an Accounts on host picker, both through accounts.selectClaude on that server; orca account which and move now reach the host --environment or --pairing-code names instead of running on this computer`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -6209,6 +6242,12 @@ Upstream files only get short hooks, which keeps merges small:
   child count switches (`forkShowChildTally`, `forkChildTallyCountFinished`,
   `forkChildTallyCountTasks`); the file is at max-lines. `AdvancedPane.tsx` renders
   `ForkChildTallySetting` after `ForkAccountChipSetting` (SLRM-2095).
+- Server Claude accounts (BAD-1154): `ClaudeSwitcherForOwner.tsx` renders `ForkServerClaudeAccounts`
+  after the account list (not in a chat's menu). The file is at max-lines, so the component comes
+  through the existing `./owner-account-rows` import (`owner-account-rows.ts` re-exports it) and the
+  "rosterKnown" JSX comment became a line comment above the `return`.
+  `accounts-pane-claude-section.tsx` renders `ForkClaudeAccountHostPicker` where it rendered
+  `remoteAccountScopeNotice` (the Codex section keeps the notice).
 - Account chip hooks (SLRM-1503): `SortableTab.tsx` renders its title through `ForkTabTitle`
   (the stock title span plus the chip, one line, swapping the `TAB_LABEL_WIDTH_CLASSES` import
   so the file stays at max-lines); `DashboardAgentRow.tsx` renders

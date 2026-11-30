@@ -49,3 +49,6 @@ export function getOwnerAccountRows<P extends AccountProvider>(
     usageTarget: provider === 'claude' ? owner.claudeTarget : owner.codexTarget
   }
 }
+
+// BAD-1154 (FORK.md): the Claude menu's Servers section, through this existing import line.
+export { ForkServerClaudeAccounts } from '@/fork/server-claude-accounts/ForkServerClaudeAccounts'
