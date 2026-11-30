@@ -104,6 +104,8 @@ import {
 } from '../fork/completion-contract-wire'
 import {
   ForkCustomAcpAgentAddParams,
+  ForkCustomAcpAgentEnvSetParams,
+  ForkCustomAcpAgentEnvUnsetParams,
   ForkCustomAcpAgentRemoveParams,
   ForkCustomAcpAgentStartChatParams,
   ForkCustomAcpAgentsListParams
@@ -1893,6 +1895,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.completionContract.result': ForkCompletionContractResultParams,
   'fork.completionContract.show': ForkCompletionContractShowParams,
   'fork.customAcpAgents.add': ForkCustomAcpAgentAddParams,
+  'fork.customAcpAgents.envSet': ForkCustomAcpAgentEnvSetParams,
+  'fork.customAcpAgents.envUnset': ForkCustomAcpAgentEnvUnsetParams,
   'fork.customAcpAgents.list': ForkCustomAcpAgentsListParams,
   'fork.customAcpAgents.remove': ForkCustomAcpAgentRemoveParams,
   'fork.customAcpAgents.startChat': ForkCustomAcpAgentStartChatParams,

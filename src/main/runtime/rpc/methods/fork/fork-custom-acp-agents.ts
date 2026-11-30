@@ -3,6 +3,8 @@
 import { defineMethod, InvalidArgumentError } from '../../core'
 import {
   ForkCustomAcpAgentAddParams,
+  ForkCustomAcpAgentEnvSetParams,
+  ForkCustomAcpAgentEnvUnsetParams,
   ForkCustomAcpAgentRemoveParams,
   ForkCustomAcpAgentsListParams,
   ForkCustomAcpAgentStartChatParams
@@ -12,7 +14,9 @@ import {
   CustomAcpAgentError,
   forkCustomAcpAgentRows,
   removeForkCustomAcpAgent,
-  startForkCustomAcpChat
+  setForkCustomAcpAgentEnv,
+  startForkCustomAcpChat,
+  unsetForkCustomAcpAgentEnv
 } from '../../../../fork/custom-acp-agents/custom-acp-agents-service'
 
 const CALLER_KEY = 'trusted-local:fork-custom-acp-agents'
@@ -46,6 +50,21 @@ export const FORK_CUSTOM_ACP_AGENT_METHODS = [
     params: ForkCustomAcpAgentRemoveParams,
     handler: (params, { runtime }) =>
       plainly(() => removeForkCustomAcpAgent(runtime.requireStore(), params.name))
+  }),
+  // BAD-1252: change only some of a saved agent's variables; the result carries names only.
+  defineMethod({
+    name: 'fork.customAcpAgents.envSet',
+    permission: 'workspace',
+    params: ForkCustomAcpAgentEnvSetParams,
+    handler: (params, { runtime }) =>
+      plainly(() => setForkCustomAcpAgentEnv(runtime.requireStore(), params.name, params.env))
+  }),
+  defineMethod({
+    name: 'fork.customAcpAgents.envUnset',
+    permission: 'workspace',
+    params: ForkCustomAcpAgentEnvUnsetParams,
+    handler: (params, { runtime }) =>
+      plainly(() => unsetForkCustomAcpAgentEnv(runtime.requireStore(), params.name, params.names))
   }),
   defineMethod({
     name: 'fork.customAcpAgents.startChat',

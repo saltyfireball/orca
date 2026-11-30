@@ -13,6 +13,8 @@ import {
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type {
+  ForkCustomAcpAgentEnvSetResult,
+  ForkCustomAcpAgentEnvUnsetResult,
   ForkCustomAcpAgentRow,
   ForkCustomAcpAgentsListResult
 } from '../../shared/fork/custom-acp-agents/custom-acp-agents-wire'
@@ -141,6 +143,31 @@ export function formatCustomAcpAgents(result: ForkCustomAcpAgentsListResult): st
     : result.agents.map(formatRow).join('\n')
 }
 
+function namesLine(label: string, names: string[]): string[] {
+  return names.length > 0 ? [`${label}: ${names.join(', ')}`] : []
+}
+
+/** BAD-1252: what `env set` changed, by name; values are never printed. */
+export function formatCustomAcpEnvSet(result: ForkCustomAcpAgentEnvSetResult): string {
+  return [
+    `Saved env of ${result.agent.name}.`,
+    ...namesLine('added', result.added),
+    ...namesLine('updated', result.updated),
+    formatRow(result.agent)
+  ].join('\n')
+}
+
+/** BAD-1252: what `env unset` removed, by name. */
+export function formatCustomAcpEnvUnset(result: ForkCustomAcpAgentEnvUnsetResult): string {
+  return [
+    result.removed.length > 0
+      ? `Removed from ${result.agent.name}: ${result.removed.join(', ')}`
+      : `Nothing removed from ${result.agent.name}.`,
+    ...namesLine('not saved on it', result.notSaved),
+    formatRow(result.agent)
+  ].join('\n')
+}
+
 export const FORK_CUSTOM_ACP_AGENT_HANDLERS: Record<string, CommandHandler> = {
   'agent custom list': async (ctx) => {
     const listed = await callCustomAcp<ForkCustomAcpAgentsListResult>(
@@ -168,6 +195,35 @@ export const FORK_CUSTOM_ACP_AGENT_HANDLERS: Record<string, CommandHandler> = {
       }
     )
     printResult(saved, ctx.json, (result) => `Saved ${formatRow(result.agent)}`)
+  },
+  // BAD-1252: adds or updates only the named variables; the agent's other values stay.
+  'agent custom env set': async (ctx) => {
+    const name = getRequiredStringFlag(ctx.flags, 'name')
+    const env = await readCustomAcpEnv(ctx.flags, ctx.cwd)
+    if (Object.keys(env).length === 0) {
+      throw invalid('Name at least one variable with --env NAME or --env-file FILE.')
+    }
+    const saved = await callCustomAcp<ForkCustomAcpAgentEnvSetResult>(
+      ctx,
+      'fork.customAcpAgents.envSet',
+      { name, env }
+    )
+    printResult(saved, ctx.json, formatCustomAcpEnvSet)
+  },
+  'agent custom env unset': async (ctx) => {
+    const name = getRequiredStringFlag(ctx.flags, 'name')
+    const names = getRepeatedStringFlag(ctx.flags, 'var')
+    if (names.length === 0) {
+      throw invalid(
+        'Name at least one variable to remove: orca agent custom env unset <agent> NAME...'
+      )
+    }
+    const removed = await callCustomAcp<ForkCustomAcpAgentEnvUnsetResult>(
+      ctx,
+      'fork.customAcpAgents.envUnset',
+      { name, names }
+    )
+    printResult(removed, ctx.json, formatCustomAcpEnvUnset)
   },
   'agent custom remove': async (ctx) => {
     const name = getRequiredStringFlag(ctx.flags, 'name')

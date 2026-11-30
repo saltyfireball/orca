@@ -342,7 +342,13 @@ export const FORK_HANDLER_GROUPS: readonly HandlerGroup[] = [
   // BAD-873: custom ACP agents (FORK.md "Custom ACP agents").
   {
     name: 'fork-custom-acp-agents',
-    keys: ['agent custom add', 'agent custom list', 'agent custom remove'],
+    keys: [
+      'agent custom add',
+      'agent custom list',
+      'agent custom remove',
+      'agent custom env set',
+      'agent custom env unset'
+    ],
     load: async () =>
       (await import('./custom-acp-agent-handlers.js')).FORK_CUSTOM_ACP_AGENT_HANDLERS
   }

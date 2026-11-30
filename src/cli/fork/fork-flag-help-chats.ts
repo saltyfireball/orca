@@ -74,6 +74,15 @@ export const FORK_CHAT_FLAG_HELP: ForkFlagHelp = {
     'owns-prompt': ['', "It keeps its own persona: a bot sends it Orca's bot rules only"],
     replace: ['', 'Replace a saved agent of the same name']
   },
+  'agent custom env set': {
+    name: ['<agent>', 'Saved custom agent; also accepted positionally'],
+    env: ['<NAME>', 'Variable to add or update, valued from this shell; repeat; never NAME=VALUE'],
+    'env-file': ['<file>', 'NAME=VALUE lines of variables to add or update']
+  },
+  'agent custom env unset': {
+    name: ['<agent>', 'Saved custom agent; also accepted positionally'],
+    var: ['<NAME>', 'Variable to remove; repeat, or give the names after the agent']
+  },
   'agent custom remove': {
     name: ['<name>', 'Saved custom agent to remove; also accepted positionally']
   },

@@ -10,10 +10,13 @@ import {
   CUSTOM_ACP_AGENT_OPTION_ID,
   customAcpAgentNameProblem,
   customAcpAgentProblem,
+  customAcpEnvNameProblem,
   type ForkCustomAcpAgent
 } from '../../../shared/fork/custom-acp-agents/custom-acp-agent-types'
 import type {
   ForkCustomAcpAgentAddParams,
+  ForkCustomAcpAgentEnvSetResult,
+  ForkCustomAcpAgentEnvUnsetResult,
   ForkCustomAcpAgentRow,
   ForkCustomAcpAgentStartChatParams,
   ForkCustomAcpAgentStartChatResult
@@ -99,6 +102,95 @@ export async function removeForkCustomAcpAgent(
   )
   await saveForkCustomAcpAgentEnv(name, null)
   return { removed: true }
+}
+
+function savedAgent(name: string): { saved: ForkCustomAcpAgent[]; agent: ForkCustomAcpAgent } {
+  const saved = forkCustomAcpAgents()
+  const agent = saved.find((entry) => entry.name === name)
+  if (!agent) {
+    throw new CustomAcpAgentError(
+      `No custom agent named ${name} is saved on this host (orca agent custom list).`
+    )
+  }
+  return { saved, agent }
+}
+
+function rowOf(agent: ForkCustomAcpAgent): ForkCustomAcpAgentRow {
+  return forkCustomAcpAgentRows().find((row) => row.name === agent.name) ?? agent
+}
+
+function withEnvNames(agent: ForkCustomAcpAgent, env: string[]): ForkCustomAcpAgent {
+  const { env: _old, ...rest } = agent
+  return env.length > 0 ? { ...rest, env } : rest
+}
+
+/** BAD-1252: adds or updates only `env`'s variables of a saved agent and keeps every other
+ *  stored value. The values are written before the names, as `add` does. */
+export async function setForkCustomAcpAgentEnv(
+  store: CustomAcpSettingsStore,
+  name: string,
+  env: Readonly<Record<string, string>>
+): Promise<ForkCustomAcpAgentEnvSetResult> {
+  const { saved, agent } = savedAgent(name)
+  const names = Object.keys(env)
+  if (names.length === 0) {
+    throw new CustomAcpAgentError('Name at least one variable to set.')
+  }
+  const problem = names.map(customAcpEnvNameProblem).find(Boolean)
+  if (problem) {
+    throw new CustomAcpAgentError(problem)
+  }
+  const before = agent.env ?? []
+  const added = names.filter((entry) => !before.includes(entry))
+  const next = withEnvNames(agent, [...before, ...added])
+  const nextProblem = customAcpAgentProblem(next)
+  if (nextProblem) {
+    throw new CustomAcpAgentError(nextProblem)
+  }
+  await saveForkCustomAcpAgentEnv(name, { ...forkCustomAcpAgentEnvValues(name), ...env })
+  if (added.length > 0) {
+    saveAgents(
+      store,
+      saved.map((entry) => (entry.name === name ? next : entry))
+    )
+  }
+  return {
+    agent: rowOf(next),
+    added,
+    updated: names.filter((entry) => before.includes(entry))
+  }
+}
+
+/** BAD-1252: removes only `names` (from the saved names and the stored values) of a saved agent. */
+export async function unsetForkCustomAcpAgentEnv(
+  store: CustomAcpSettingsStore,
+  name: string,
+  names: readonly string[]
+): Promise<ForkCustomAcpAgentEnvUnsetResult> {
+  const { saved, agent } = savedAgent(name)
+  const values = forkCustomAcpAgentEnvValues(name)
+  const before = agent.env ?? []
+  const asked = [...new Set(names)]
+  const removed = asked.filter((entry) => before.includes(entry) || entry in values)
+  const next = withEnvNames(
+    agent,
+    before.filter((entry) => !asked.includes(entry))
+  )
+  if (removed.length > 0) {
+    saveAgents(
+      store,
+      saved.map((entry) => (entry.name === name ? next : entry))
+    )
+    const kept = Object.fromEntries(
+      Object.entries(values).filter(([entry]) => !asked.includes(entry))
+    )
+    await saveForkCustomAcpAgentEnv(name, kept)
+  }
+  return {
+    agent: rowOf(next),
+    removed,
+    notSaved: asked.filter((entry) => !removed.includes(entry))
+  }
 }
 
 async function requireHost(runtime: OrcaRuntimeService): Promise<StructuredAgentSessionHost> {

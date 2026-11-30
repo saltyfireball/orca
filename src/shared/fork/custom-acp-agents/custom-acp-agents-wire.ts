@@ -29,6 +29,27 @@ export const ForkCustomAcpAgentAddParams = lazyZodSchema(() =>
 
 export const ForkCustomAcpAgentRemoveParams = lazyZodSchema(() => z.object({ name: name() }))
 
+/** BAD-1252: adds or updates only these variables of a saved agent; its other values stay. */
+export const ForkCustomAcpAgentEnvSetParams = lazyZodSchema(() =>
+  z.object({
+    name: name(),
+    env: z
+      .record(z.string().max(128), z.string().max(CUSTOM_ACP_AGENT_LIMITS.envValueChars))
+      .refine((env) => {
+        const count = Object.keys(env).length
+        return count >= 1 && count <= CUSTOM_ACP_AGENT_LIMITS.env
+      })
+  })
+)
+
+/** BAD-1252: removes only these variables (names and values) of a saved agent. */
+export const ForkCustomAcpAgentEnvUnsetParams = lazyZodSchema(() =>
+  z.object({
+    name: name(),
+    names: z.array(z.string().min(1).max(128)).min(1).max(CUSTOM_ACP_AGENT_LIMITS.env)
+  })
+)
+
 export const ForkCustomAcpAgentStartChatParams = lazyZodSchema(() =>
   z.object({
     name: name(),
@@ -46,6 +67,20 @@ export type ForkCustomAcpAgentRow = ForkCustomAcpAgent & {
 }
 
 export type ForkCustomAcpAgentsListResult = { agents: ForkCustomAcpAgentRow[] }
+
+/** BAD-1252: what `env set` changed, by name only. */
+export type ForkCustomAcpAgentEnvSetResult = {
+  agent: ForkCustomAcpAgentRow
+  added: string[]
+  updated: string[]
+}
+
+/** BAD-1252: what `env unset` removed, and the names the agent did not have. */
+export type ForkCustomAcpAgentEnvUnsetResult = {
+  agent: ForkCustomAcpAgentRow
+  removed: string[]
+  notSaved: string[]
+}
 
 export type ForkCustomAcpAgentStartChatResult = {
   sessionId: string

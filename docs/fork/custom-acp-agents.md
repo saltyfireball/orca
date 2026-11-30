@@ -10,6 +10,8 @@ the contract an adapter has to meet. FORK.md "Custom ACP agents" covers the Orca
 orca agent custom add pebble --command /opt/pebble/bin/pebble-acp --arg --acp \
   --env PEBBLE_TOKEN --cwd /srv/pebble [--owns-prompt] [--replace]
 orca agent custom list
+orca agent custom env set pebble --env PEBBLE_REGION [--env-file FILE]
+orca agent custom env unset pebble PEBBLE_REGION [NAME...]
 orca agent custom remove pebble
 ```
 
@@ -26,8 +28,19 @@ orca agent custom remove pebble
   - `PATH`, `HOME`, `USERPROFILE` and `ORCA_*` are refused, because Orca sets those.
 - `--owns-prompt`: the agent keeps its own persona. See Persona below.
 
+`--replace` swaps the whole definition, env included. To change only some variables of a saved
+agent (BAD-1252), for example a deploy step that adds one name and keeps `PYTHONPATH`:
+
+- `orca agent custom env set <agent> (--env NAME | --env-file FILE)...` adds or updates only those
+  names. Every other stored value stays. Values come from the CLI's shell or the file, as for
+  `add`, with the same refusals.
+- `orca agent custom env unset <agent> NAME...` removes only those names and their values. A name
+  the agent does not have is reported, not an error.
+- Both answer with names (added, updated, removed), never a value. Over RPC they are
+  `fork.customAcpAgents.envSet {name, env}` and `fork.customAcpAgents.envUnset {name, names}`.
+
 Values are stored apart from settings, in `<userData>/fork-custom-acp-agents/env.json`. The file
-is mode 0600 in a 0700 folder. Settings, `orca agent custom list` and logs carry only the names.
+is mode 0600 in a 0700 folder, and every change writes a temp file and renames it into place. Settings, `orca agent custom list` and logs carry only the names.
 `list` names any variable that has no stored value. The agents themselves are kept in the
 `forkCustomAcpAgents` setting. `orca settings set` refuses that key: only `orca agent custom`
 changes it.

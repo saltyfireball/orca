@@ -2553,6 +2553,13 @@ ones `SLRM-123 `).
       so are `PATH`, `HOME`, `USERPROFILE` and `ORCA_*`.
     - The values are kept in `<userData>/fork-custom-acp-agents/env.json` (0600, written by temp
       file and rename). Only names are listed or logged.
+    - **Changing some variables (BAD-1252).** `orca agent custom env set <agent> (--env NAME |
+      --env-file FILE)...` adds or updates only those names and keeps every other stored value;
+      `orca agent custom env unset <agent> NAME...` removes only those names, from the saved names
+      and the store (`fork.customAcpAgents.envSet|envUnset`). Values come from the CLI's shell or
+      the file, as `add` takes them, with the same refusals, and the host checks the names again.
+      The answer names what was added, updated or removed (and any name the agent did not have),
+      never a value. `--replace` on `add` still swaps the whole definition and env.
   - **One agent id.** Every custom agent runs as the chat-only agent `custom-acp`.
     - It is never detected and never a terminal agent. It is not in the auto-pick order, so the
       generic + menu rows and the new-bot agent picker leave it out.
@@ -6657,6 +6664,7 @@ Apply these in this order. Each one is a single commit.
 328. `BAD-1229 Result schema: orca best-of takes --result-schema and declares it on every attempt, best-of show prints each attempt's value, and a paired server's value that fails the home check is kept as a rejected result with its error, said in the imported done, worker-read and run-show`
 329. `BAD-1246 The desktop's paired-server row shows an update install the server holds for busy agents (Waiting to restart, and what it waits on in the phone sheet's words), follows it through updater.getStatus and clears when the install runs or is stopped there`
 330. `BAD-1230 Program Resume: a pane's OSC 7577 resume command, read with the pane's own token, is offered after a restart under Resume work on restart, confirmed once per executable, and never run while Pause all is on, for a closed pane or beside a catalog agent's own resume`
+331. `BAD-1252 orca agent custom env set <agent> (--env NAME | --env-file FILE) adds or updates only those variables of a custom ACP agent and keeps the rest, and env unset <agent> NAME... removes only those (fork.customAcpAgents.envSet|envUnset); values come from the shell or a file, are written by temp file and rename (0600), and are never printed`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
