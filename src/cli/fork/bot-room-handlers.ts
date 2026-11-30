@@ -2,11 +2,13 @@
 // members read `bots.groups.list`; read, post and stop go through the owner token.
 import type { BotGroup } from '../../shared/bots/bot-group'
 import {
+  FORK_BOT_ROOM_COLOR_METHOD,
   FORK_BOT_ROOM_POST_METHOD,
   FORK_BOT_ROOM_READ_METHOD,
   FORK_BOT_ROOM_STOP_METHOD,
   type BotRoomLineRead,
   type BotRoomReplyMode,
+  type ForkBotRoomColorResult,
   type ForkBotRoomPostResult,
   type ForkBotRoomReadResult,
   type ForkBotRoomStopResult
@@ -21,6 +23,8 @@ import { readTextOrFileFlag } from '../arguments/command-body-input'
 import { printResult } from '../output/command-result-output'
 import { callBots, findBot, type BotsListResult } from '../bots/bot'
 import { readOwnerToken } from './bot-item-answer'
+import { readForkRowColorFlag } from './bot-set-profile'
+import { RuntimeClientError } from '../runtime/connection/types'
 import {
   botRoomMembers,
   listBotRooms,
@@ -65,6 +69,7 @@ function roomView(pick: BotRoomPick, names: Names) {
         ? { stoppedThrough: member.stoppedThroughSequence }
         : {})
     })),
+    color: group.forkRowColor ?? null,
     remoteMembers: (group.remoteMembers ?? []).map((member) => ({
       name: member.name,
       computer: member.computer
@@ -86,6 +91,7 @@ function roomText(room: RoomView): string {
     `${room.name}${room.threadId ? ` (thread ${room.threadId})` : ''}  id: ${room.groupId}`,
     `  members: ${members.join(', ') || '(none)'}`,
     `  reply mode: ${room.replyMode.kind} (${modeText(room.replyMode)})`,
+    ...(room.color ? [`  color: ${room.color}`] : []),
     ...room.threads.map(
       (thread) => `  thread ${thread.id}${thread.title ? `: ${thread.title}` : ''}`
     )
@@ -184,6 +190,26 @@ export const FORK_BOT_ROOM_HANDLERS: Record<string, CommandHandler> = {
       const woke = value.woke.length > 0 ? `; it woke ${value.woke.join(', ')}` : '; it woke no one'
       return `Posted in ${pick.group.name} as ${who} (line ${value.sequence})${woke}.`
     })
+  },
+  'bot room color': async (ctx) => {
+    const color = readForkRowColorFlag(ctx.flags)
+    if (color === undefined) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Say the color: --color <color> or --color none.'
+      )
+    }
+    const pick = await pickedRoom(ctx)
+    const response = await ctx.client.call<ForkBotRoomColorResult>(FORK_BOT_ROOM_COLOR_METHOD, {
+      ownerToken: await readOwnerToken(ctx.flags, ctx.cwd),
+      groupId: pick.group.id,
+      color
+    })
+    printResult(response, ctx.json, (value) =>
+      value.color
+        ? `${pick.group.name} is now ${value.color} in the Bots sidebar.`
+        : `${pick.group.name} has no color now.`
+    )
   },
   'bot room stop': async (ctx) => {
     const pick = await pickedRoom(ctx)

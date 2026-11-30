@@ -137,6 +137,8 @@ export const BotUpdate = lazyZodSchema(() =>
         avatarColor: BotAvatarColorSchema.nullable().optional(),
         /** null takes the outfit off; any well-formed id is kept, as on create. */
         avatarOutfit: BotStoredOutfitSchema.nullable().optional(),
+        /** Fork (BAD-1159): the sidebar row's color; null is none. */
+        forkRowColor: BotAvatarColorSchema.nullable().optional(),
         paused: z.boolean().optional(),
         sidebarOrder: z.number().int().nonnegative().optional(),
         /** null clears the override. */

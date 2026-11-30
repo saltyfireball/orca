@@ -42,6 +42,8 @@ export type BotSidebarRowProps = {
   dimmed?: boolean
   /** Fork (BAD-658): count badges, the idle look and the bot's color. */
   forkDecor?: ForkBotRowDecor | null
+  /** Fork (BAD-1159): a group's color, drawn as a bot's is. */
+  forkColor?: string | null
   /** Its host is disconnected: Rename and Mark Read/Unread are off, as the caller's items are. */
   actionsDisabled?: boolean
   /** The Bots section's reorder: this row is where a drag starts. */
@@ -78,6 +80,7 @@ export function BotSidebarRow({
   expanded,
   dimmed = false,
   forkDecor = null,
+  forkColor = null,
   actionsDisabled = false,
   dragHandle = false,
   onOpen,
@@ -91,6 +94,7 @@ export function BotSidebarRow({
   menuItems,
   menuFooter
 }: BotSidebarRowProps): React.JSX.Element {
+  const color = forkDecor?.color ?? forkColor
   const [renameRequested, setRenameRequested] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [hoverOpen, setHoverOpen] = useState(false)
@@ -132,11 +136,11 @@ export function BotSidebarRow({
             }
           }}
         >
-          <ForkBotRowTint color={forkDecor?.color} />
+          <ForkBotRowTint color={color} />
           {/* Exceptions sit on the picture's corner, the same in both card styles. */}
           <span
             className={cn('relative mr-2 shrink-0', forkBotRowRingClassName())}
-            style={forkBotRowRingStyle(forkDecor?.color)}
+            style={forkBotRowRingStyle(color)}
           >
             <span
               className={cn('flex', forkBotRowAvatarClassName(forkDecor))}

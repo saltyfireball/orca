@@ -258,6 +258,7 @@ export function drawHostBotEntries(
       botId: bot.id,
       ...(chatItems ? { listsChats: true as const } : {}),
       avatar: mobileBotAvatarSource(bot),
+      color: bot.forkRowColor ?? null,
       status,
       dot,
       foldLive: offline ? null : botFoldLiveStatus(workerCounts),

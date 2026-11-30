@@ -214,7 +214,8 @@ export const FORK_CHAT_FLAG_HELP: ForkFlagHelp = {
     resume: ['', 'With --bot: resume it and deliver the mail held while paused'],
     yes: ['', 'Pause even though unread requests are dropped (they are lost)'],
     purpose: ['<text>', "With --bot: what it is for, written as SOUL.md's first paragraph"],
-    'purpose-file': ['<path>', 'Read the purpose from a file (relative to this folder)']
+    'purpose-file': ['<path>', 'Read the purpose from a file (relative to this folder)'],
+    color: ['<color>', 'With --bot: its sidebar row color (a palette name, #hex or none)']
   },
   'bot connect': {
     bot: ['<name>', 'Bot to link (name or id)'],
@@ -258,6 +259,11 @@ export const FORK_CHAT_FLAG_HELP: ForkFlagHelp = {
     room: ['<room>', 'Group room id, thread id or group name; also accepted positionally'],
     thread: ['<id>', "One of the group's threads"],
     bot: ['<name>', 'Stop this member only'],
+    'owner-token-file': ['<path>', 'File with the owner token (mode 600); else ORCA_OWNER_TOKEN']
+  },
+  'bot room color': {
+    room: ['<room>', 'Group room id, thread id or group name; also accepted positionally'],
+    color: ['<color>', 'Its sidebar row color: a palette name, #hex or none'],
     'owner-token-file': ['<path>', 'File with the owner token (mode 600); else ORCA_OWNER_TOKEN']
   },
   digest: {

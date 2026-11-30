@@ -35,6 +35,8 @@ export type BotSetRow = {
   /** BAD-1096: the purpose written to SOUL.md, and whether the file changed. */
   purpose?: string
   purposeChanged?: boolean
+  /** BAD-1159: set when the call set the bot's row color; null is none. */
+  color?: string | null
 }
 export type BotSetResult = { bots: BotSetRow[] }
 
@@ -105,7 +107,8 @@ export function formatBotSetResult(result: BotSetResult): string {
             ]),
         ...(bot.purpose === undefined
           ? []
-          : [`  purpose${bot.purposeChanged ? '' : ' (unchanged)'}: ${bot.purpose}`])
+          : [`  purpose${bot.purposeChanged ? '' : ' (unchanged)'}: ${bot.purpose}`]),
+        ...(bot.color === undefined ? [] : [`  color: ${bot.color ?? 'none'}`])
       ].join('\n')
     )
     .join('\n')
@@ -161,7 +164,8 @@ export const FORK_BOT_SET_HANDLERS: Record<string, CommandHandler> = {
           updates: {
             ...botSetUpdates(bot, pick, change),
             ...(profile?.name !== undefined ? { name: profile.name } : {}),
-            ...(profile?.paused !== undefined ? { paused: profile.paused } : {})
+            ...(profile?.paused !== undefined ? { paused: profile.paused } : {}),
+            ...(profile?.color !== undefined ? { forkRowColor: profile.color } : {})
           }
         }
       } catch (error) {
@@ -199,7 +203,8 @@ export const FORK_BOT_SET_HANDLERS: Record<string, CommandHandler> = {
               ...(dropped !== undefined ? { droppedRequests: dropped } : {})
             }
           : {}),
-        ...(written ? { purpose: written.purpose, purposeChanged: written.changed } : {})
+        ...(written ? { purpose: written.purpose, purposeChanged: written.changed } : {}),
+        ...(profile?.color !== undefined ? { color: saved.result.bot.forkRowColor ?? null } : {})
       })
     }
     printResult({ ...listed, result: { bots: rows } }, ctx.json, formatBotSetResult)

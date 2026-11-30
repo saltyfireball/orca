@@ -59,6 +59,7 @@ import { useBotComputerName } from './BotComputerPage'
 import type { BotSettingsPage } from './bot-settings-place'
 import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
+import { ForkBotRowColorSetting } from '@/fork/bot-row-badges/ForkBotColorMenu'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 
@@ -368,6 +369,7 @@ export function BotSettingsRoot({
           page="computer"
           onOpen={() => open('computer')}
         />
+        <ForkBotRowColorSetting bot={bot} />
         <SettingsInsetRow
           icon={<Activity />}
           title={t('settings.bots.active', 'Active')}

@@ -6,7 +6,8 @@ import {
   forkBotRowColorStyle,
   forkBotRowCounts,
   forkBotRowState,
-  normalizeForkBotRowColor
+  normalizeForkBotRowColor,
+  parseForkRowColorInput
 } from './bot-row-badges'
 
 const NONE = {
@@ -112,5 +113,16 @@ describe('forkBotRowBadgesEnabled', () => {
     expect(forkBotRowBadgesEnabled(undefined)).toBe(true)
     expect(forkBotRowBadgesEnabled({})).toBe(true)
     expect(forkBotRowBadgesEnabled({ forkBotRowBadges: false })).toBe(false)
+  })
+})
+
+describe('parseForkRowColorInput', () => {
+  it('reads a palette name, a hex with or without #, and none; refuses anything else', () => {
+    expect(parseForkRowColorInput('Teal')).toBe('#14b8a6')
+    expect(parseForkRowColorInput('#ABC')).toBe('#aabbcc')
+    expect(parseForkRowColorInput('a855f7')).toBe('#a855f7')
+    expect(parseForkRowColorInput('none')).toBeNull()
+    expect(parseForkRowColorInput('chartreuse')).toBeUndefined()
+    expect(parseForkRowColorInput('#12345')).toBeUndefined()
   })
 })

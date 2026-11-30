@@ -105,6 +105,7 @@ export function MobileBotHomeRow({
         />
       }
       title={item.displayName}
+      tint={bot.color}
       unread={item.unread}
       preview={preview}
       previewBold={down ? undefined : bot.searchPurpose?.ranges}
@@ -201,6 +202,7 @@ export function MobileBotGroupRow({
         </>
       }
       title={item.displayName}
+      tint={facts.group.forkRowColor}
       unread={item.unread}
       preview={line.text}
       age={line.at === null ? null : formatTimeAgo(line.at, now, t)}
@@ -217,6 +219,7 @@ export function MobileBotGroupRow({
 export function MobileBotRowView({
   avatar,
   title,
+  tint = null,
   unread,
   preview,
   previewBold,
@@ -233,6 +236,8 @@ export function MobileBotRowView({
 }: {
   avatar: React.ReactNode
   title: string
+  /** Fork (BAD-1159): the bot's or group's color: a left edge, a faint wash and a ring on the picture. */
+  tint?: string | null
   unread: boolean
   preview: string
   /** Search's matched words in the preview, drawn bold. */
@@ -267,12 +272,16 @@ export function MobileBotRowView({
       style={({ pressed }) => [
         styles.row,
         active && styles.active,
+        tint ? { backgroundColor: `${tint}14` } : null,
         dimmed && styles.dimmed,
         pressed && styles.pressed
       ]}
     >
       {divider ? <View style={styles.divider} /> : null}
-      <View style={styles.avatar}>{avatar}</View>
+      {tint ? <View style={[styles.tintEdge, { backgroundColor: tint }]} /> : null}
+      <View style={[styles.avatar, tint ? [styles.tintRing, { borderColor: tint }] : null]}>
+        {avatar}
+      </View>
       <View style={styles.main}>
         <View style={styles.titleRow}>
           <Text numberOfLines={1} style={[styles.title, unread && styles.unread]}>
@@ -327,6 +336,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minHeight: 64
   },
   avatar: { position: 'relative', flexShrink: 0 },
+  tintEdge: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 2 },
+  tintRing: { borderWidth: 2, borderRadius: 8, margin: -2 },
   divider: {
     position: 'absolute',
     top: 0,

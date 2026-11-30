@@ -2,10 +2,14 @@
 // as the owner or as one of its bot members, and Stop it, from a shell outside Orca (a bot's own
 // service), authorized by the owner token as `orca bot item answer` is.
 import * as z from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { BotAvatarColorSchema } from '../bots/bot-avatar-color'
 
 export const FORK_BOT_ROOM_READ_METHOD = 'fork.botRooms.read'
 export const FORK_BOT_ROOM_POST_METHOD = 'fork.botRooms.post'
 export const FORK_BOT_ROOM_STOP_METHOD = 'fork.botRooms.stop'
+/** BAD-1159: a group's sidebar row color, from its owner's window or phone, or by owner token. */
+export const FORK_BOT_ROOM_COLOR_METHOD = 'fork.botRooms.color'
 
 export const BOT_ROOM_READ_LIMIT_MAX = 200
 
@@ -31,6 +35,18 @@ export const ForkBotRoomPostParams = Room.extend({
   /** The caller's id for this post: a repeat returns the post already made. */
   requestId: z.string().min(1).max(128).optional()
 })
+
+export const ForkBotRoomColorParams = lazyZodSchema(() =>
+  z.object({
+    /** Needed only outside the owner's window and phone (a shell). */
+    ownerToken: z.string().min(1).max(200).optional(),
+    groupId: z.string().min(1).max(128),
+    /** `#rrggbb`; null clears it. */
+    color: BotAvatarColorSchema.nullable()
+  })
+)
+
+export type ForkBotRoomColorResult = { groupId: string; color: string | null }
 
 export const ForkBotRoomStopParams = Room.extend({
   /** Stops only this member; absent stops every member of the room. */

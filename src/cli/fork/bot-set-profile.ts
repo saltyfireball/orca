@@ -15,10 +15,39 @@ import type { HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { readForkTextOrFileFlag } from './result-schema-flag'
+import { FORK_ROW_COLOR_INPUT_HELP, parseForkRowColorInput } from '../../shared/fork/bot-row-badges'
 
-export const BOT_PROFILE_FLAGS = ['name', 'pause', 'resume', 'purpose', 'purpose-file', 'yes']
+export const BOT_PROFILE_FLAGS = [
+  'name',
+  'pause',
+  'resume',
+  'purpose',
+  'purpose-file',
+  'yes',
+  'color'
+]
 
-export type BotProfileChange = { name?: string; paused?: boolean; purpose?: string }
+/** BAD-1159: `color` null clears the bot's row color. */
+export type BotProfileChange = {
+  name?: string
+  paused?: boolean
+  purpose?: string
+  color?: string | null
+}
+
+/** A `--color` value as the row color to save; refused when it is not one. */
+export function readForkRowColorFlag(
+  flags: Map<string, string | boolean>
+): string | null | undefined {
+  if (!flags.has('color')) {
+    return undefined
+  }
+  const color = parseForkRowColorInput(getOptionalStringFlag(flags, 'color') ?? '')
+  if (color === undefined) {
+    throw invalid(`--color takes ${FORK_ROW_COLOR_INPUT_HELP}.`)
+  }
+  return color
+}
 
 function invalid(message: string): RuntimeClientError {
   return new RuntimeClientError('invalid_argument', message)
@@ -29,11 +58,15 @@ export function readBotProfileChange(
   flags: Map<string, string | boolean>,
   cwd: string
 ): BotProfileChange | null {
-  if (!['name', 'pause', 'resume', 'purpose', 'purpose-file'].some((flag) => flags.has(flag))) {
+  if (
+    !['name', 'pause', 'resume', 'purpose', 'purpose-file', 'color'].some((flag) => flags.has(flag))
+  ) {
     return null
   }
   if (flags.has('all')) {
-    throw invalid('--name, --pause, --resume and --purpose change one bot: use --bot <name>.')
+    throw invalid(
+      '--name, --pause, --resume, --purpose and --color change one bot: use --bot <name>.'
+    )
   }
   if (flags.has('pause') && flags.has('resume')) {
     throw invalid('Use either --pause or --resume, not both.')
@@ -48,6 +81,10 @@ export function readBotProfileChange(
   }
   if (flags.has('pause') || flags.has('resume')) {
     change.paused = flags.has('pause')
+  }
+  const color = readForkRowColorFlag(flags)
+  if (color !== undefined) {
+    change.color = color
   }
   const text = readForkTextOrFileFlag(flags, cwd, 'purpose', BOT_PURPOSE_MAX_LENGTH * 4)
   if (text !== undefined) {

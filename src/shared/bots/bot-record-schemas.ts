@@ -158,6 +158,9 @@ export const BotSchema = lazyZodSchema(() =>
     /** What the mascot wears; absent or null, nothing. Kept as stored: one this version doesn't know draws
      *  as none (wornBotOutfit) but survives a save, for the version that added it. */
     avatarOutfit: BotStoredOutfitSchema.nullable().optional().catch(undefined),
+    /** Fork (BAD-1159): its sidebar row's color, the same on every computer and phone; null is none,
+     *  absent falls back to the desktop's older per-bot setting. Older hosts drop it. */
+    forkRowColor: BotAvatarColorSchema.nullable().optional().catch(undefined),
     /** Mascot replaced by an automatic upload at the current revision. */
     generatedOverMascot: z.string().optional().catch(undefined),
     /** Bumped by every picture, color or outfit write, so a write can require that none landed since it was

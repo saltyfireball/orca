@@ -1,3 +1,4 @@
+import { ForkGroupRowColorSetting } from '@/fork/bot-row-badges/ForkBotColorMenu'
 import { botErrorText } from './bot-presentation'
 import { translate } from '@/i18n/i18n'
 import { botRefKey } from '@/lib/bot-hosts'
@@ -223,6 +224,7 @@ export function BotGroupMembersDialog({
             <BotGroupFaceCluster members={picked} />
           </div>
         ) : null}
+        {group ? <ForkGroupRowColorSetting group={group} /> : null}
         <div className={group ? undefined : '-mb-2.5 shrink-0'}>
           <div className={group ? undefined : 'flex items-center gap-2'}>
             {!group ? (

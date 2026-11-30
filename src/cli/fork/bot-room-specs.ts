@@ -1,4 +1,4 @@
-// Bot rooms from the CLI (BAD-1092, FORK.md): `orca bot room list|read|members|post|stop`.
+// Bot rooms from the CLI (BAD-1092, FORK.md): `orca bot room list|read|members|post|stop|color`.
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import type { CommandSpec } from '../discovery/command-spec'
 
@@ -82,5 +82,21 @@ export const FORK_BOT_ROOM_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['room'],
     notes: [ROOM_NOTE, TOKEN_NOTE, '--bot <name> stops that member only.'],
     examples: ['orca bot room stop Harbor --owner-token-file ~/.config/room-service/owner-token']
+  },
+  {
+    path: ['bot', 'room', 'color'],
+    summary: "Set or clear a group room's color in the Bots sidebar (BAD-1159)",
+    usage: 'orca bot room color <room> --color <color> [--owner-token-file <path>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'room', 'color', 'owner-token-file'],
+    positionalArgs: ['room'],
+    notes: [
+      ROOM_NOTE,
+      TOKEN_NOTE.replace('read, post and stop need', 'color needs'),
+      "--color takes red, orange, yellow, green, teal, blue, purple, pink, a hex color like #14b8a6, or none to clear it. The group's row gets a left edge, a faint wash and a ring on its members' faces, as a bot's row does. It is saved with the group on its computer, so every computer and phone shows it; the whole group is colored, threads included. In the app: right-click the group, Color, or Manage members."
+    ],
+    examples: [
+      'orca bot room color Harbor --color teal --owner-token-file ~/.config/room-service/owner-token',
+      'orca bot room color Harbor --color none --owner-token-file ~/.config/room-service/owner-token'
+    ]
   }
 ]

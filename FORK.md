@@ -1938,6 +1938,31 @@ ones `SLRM-123 `).
   - Settings > Blackfish > Agents and workers > Bot row badges and colors: `forkBotRowBadges`
     (on by default) and Clear all colors. Code is in `src/shared/fork/bot-row-badges.ts` and
     `src/renderer/src/fork/bot-row-badges/`.
+- **Bot and group row colors (BAD-1159).** Group chat rows take a color as bot rows do (the
+  2px left edge, the faint wash and the ring around the members' faces), and every color is
+  saved where it is the same on each computer and phone.
+  - **Where.** Right-click a bot or a group, Color: the eight palette colors, custom colors other
+    rows already wear, a custom color, and Reset (no color). The same swatches are in a bot's
+    settings (Agent, Sidebar color) and in a group's Manage members dialog. A group with no color
+    looks as before.
+  - **Stored.** A bot's color is `forkRowColor` on its record (`bots.update`; null is none; older
+    hosts drop it). A group's is kept beside its record in the host's room database
+    (`fork_bot_group_row_colors`, dropped with the group by a trigger), so a membership edit, a
+    rollback or any stock write of the record keeps it; `bots.groups.list` adds it as
+    `forkRowColor`. It is set with `fork.botRooms.color` (`{groupId, color}`, `#rrggbb` or null):
+    from the owner's window or phone as `bots.groups.*` are, or from a shell with the owner token.
+  - **Older colors move.** A color this desktop kept in `forkBotRowColors` (BAD-658) still shows,
+    and moves onto the bot's record the first time its row draws with the host online, then leaves
+    the setting. A host too old to keep `forkRowColor` keeps the desktop setting as before.
+  - **CLI.** `orca bot set --bot B --color teal|#14b8a6|none` and
+    `orca bot room color <room> --color ... --owner-token-file F` (palette names, `#rgb`/`#rrggbb`
+    with or without `#`, or none). `orca bot room list` prints a group's color.
+  - **Phone.** The Home and per-computer Bots lists draw the same edge, wash and ring
+    (`MobileBotRowView`'s `tint`).
+  - Proof: `bot-group-row-colors.test.ts` sets a group's color over the real dispatcher and room
+    store on a SQLite file (owner window, owner token, refused from a shell without it), rewrites
+    the record, and lists it from a second runtime on the same file; the color goes with the group.
+    Code is in `src/main/fork/bot-row-colors/` and `ForkBotColorMenu.tsx`.
 - **Bot chats listed without a tab (BAD-658).** Upstream lists under a bot only the chats whose tab is
   open on its host, so a chat another bot or a handoff started in a new chat, which nobody opened,
   showed only as the bot row's subtitle and could not be found. A side chat or thread with no open
@@ -6054,6 +6079,7 @@ Apply these in this order. Each one is a single commit.
 301. `BAD-1152 Custom ACP agents get the owner's typed words as their own prompt blocks, named by _meta.orca.author.typed, with Orca's notes and stopped history as separate leading blocks; for every agent, automation results ride fenced with cleaned names, SOUL.md and memory updates are fenced with Orca lookalikes marked, worker and skill names are cleaned; an item mail's comments carry commentBy (owner only from the desktop window)`
 302. `BAD-1154 A paired server's Claude account from the app: the status bar Claude menu's Servers section names each server's account and selects another there (an unreachable server reads Unreachable), Settings > Accounts > Claude has an Accounts on host picker, both through accounts.selectClaude on that server; orca account which and move now reach the host --environment or --pairing-code names instead of running on this computer`
 303. `BAD-1068 Owner steps: the Run status lives in a renderer store keyed by item and step, which keeps listening for the command's end after the item panel closes, so going back to the item reads still running or exit N (or the can't-read line when its terminal closed first)`
+304. `BAD-1159 Group chats take a sidebar color like bots (edge, wash, ring on the faces); a bot's color is saved on its record (forkRowColor) and a group's beside its record on its host, so every computer and phone shows it; picked from the row's Color menu, a bot's settings or a group's Manage members, with colors in use offered and a reset; orca bot set --color and orca bot room color; the desktop's older per-bot colors move onto the records`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -7726,6 +7752,17 @@ Upstream files only get short hooks, which keeps merges small:
   handlers in `fork-handler-groups.ts` (flag help in `fork-flag-help-chats.ts`; the hand-off a
   bot's post makes is a Pause all `room-handoffs` site in `pause-all-start-sites.ts`);
   `fork-owner-token.ts` exports `ownerTokenStore`. The RPC params catalog is regenerated.
+- Bot and group row colors (BAD-1159), small edits in stock files: `bot-record-schemas.ts` and
+  `bots-lifecycle-params.ts` add `forkRowColor` to the bot and to `bots.update`;
+  `bot-group-record-schema.ts` adds the listed-only `forkRowColor` (omitted from the legacy shape);
+  `bot-groups.ts`'s `bots.groups.list` handler passes the listing through
+  `withForkBotGroupRowColors`; `BotSidebarRow.tsx` takes a `forkColor` prop beside `forkDecor`;
+  `BotGroupRow.tsx` passes it and adds `ForkGroupColorMenu`; `BotSettingsRoot.tsx` adds the
+  Sidebar color row; `BotGroupMembersDialog.tsx` renders `ForkGroupRowColorSetting` when editing.
+  Mobile: `phoneBotSchema` reads `forkRowColor`, `MobileBotRowFacts` gains `color`
+  (`host-bot-entries.ts`), and `MobileBotRowView` takes `tint` from `MobileBotHomeRow.tsx` and
+  `MobileHomeBotRow.tsx`. `fork.botRooms.color` rides in `forkBotRoomMethods`, its CLI in the room
+  specs, handlers and flag help. The RPC params catalog is regenerated.
   BAD-1123 adds `viaOwnerToken` to `bot-group-schema.ts` and to `SendBotGroupMessageOptions` in
   `bot-group-delivery.ts` (stored on the owner's line when set; since BAD-1150 both through the
   fork's `forkOwnerPostMarks`, see "Custom ACP agents" below); `bot-group-post-label.ts`,
