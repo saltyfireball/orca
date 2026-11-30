@@ -47,6 +47,7 @@ import {
   DesktopBrowserBridgeResultParams
 } from '../browser/client-hosting/desktop-browser-bridge-protocol'
 import { ForkAgentCloseParams } from '../fork/agent-chat-close'
+import { ForkAgentStopParams } from '../fork/agent-chat-stop'
 import {
   ForkGuardsAutomationCapParams,
   ForkGuardsCapParams,
@@ -1834,6 +1835,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'folderWorkspace.list': null,
   'folderWorkspace.update': FolderWorkspaceUpdate,
   'fork.agent.close': ForkAgentCloseParams,
+  'fork.agent.stop': ForkAgentStopParams,
   'fork.agentProfiles.list': ForkAgentProfilesListParams,
   'fork.agentProfiles.resolve': ForkAgentProfileResolveParams,
   'fork.agentQueue.cancel': ForkAgentQueueTicketParams,

@@ -45,6 +45,9 @@ export const FORK_CHAT_FLAG_HELP: ForkFlagHelp = {
   'agent close': {
     id: ['<id>', 'Orca session ID of the chat (orca_session_id:...)']
   },
+  'agent stop': {
+    id: ['<id>', 'Orca session ID of the chat (orca_session_id:...)']
+  },
   // BAD-873: custom ACP agents.
   'agent custom add': {
     name: ['<name>', 'Lowercase letters, digits and dashes; also accepted positionally'],

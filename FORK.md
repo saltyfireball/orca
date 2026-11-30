@@ -41,6 +41,30 @@ ones `SLRM-123 `).
 
 ## What the fork changes
 
+- **Stop a chat's turn from the CLI (BAD-1094).** Only the Stop button could interrupt a native
+  chat's turn; `orca agent close` refuses a chat in a turn, and chat stall's Interrupt is in the
+  window only. A bot service (through an MCP bridge, say) had no way to stop a chat that loops or
+  works on the wrong thing.
+  - **`orca agent stop <id> [--environment <name>] [--json]`** stops the running turn of one chat
+    by its Orca session ID. The host's `fork.agent.stop` resolves the ID the way `agent read` and
+    `agent close` do, then runs the `agentSession.cancel` handler itself with the untargeted params
+    the Stop button sends (`forkChatStopParams` in `chat-host-turn-stop.ts`, which chat stall's
+    Interrupt also uses). So the caller check (`assertBotGroupSessionAccess`: a bot that left a
+    group room cannot stop its session there), the permission (`workspace`) and every side effect
+    are the button's: queued follow-ups are held with the queue paused as `stopped`, and a worker
+    or room member sees the turn end as after Stop. The chat stays open.
+  - A chat with no turn running answers `not-running` and exits 0 ("nothing to stop"). An ID no
+    agent has is the resolver's error naming it; a terminal agent is refused as `not-a-chat`; a
+    refusal from the cancel is printed with its reason and exits 1. With `--json` each answer is
+    the result object.
+  - Over a pairing (`--environment`), the CLI's websocket client says it speaks chats for this one
+    request, as for `agent read`, since the cancel gate admits a remote caller only then.
+  - Code is in `src/shared/fork/agent-chat-stop.ts`,
+    `src/main/runtime/rpc/methods/fork/fork-agent-stop.ts` and `src/cli/fork/agent-stop-handlers.ts`.
+    `agent-chat-stop.test.ts` runs the real handler and the real cancel on a real chat host (the
+    queued-message rig): a running turn with a follow-up queued behind it is stopped once, the
+    follow-up stays held with the queue paused, and a second stop answers not running without a
+    second cancel.
 - **Mail rows name their sender, never "an agent" with a "?" (BAD-1075).** An agent message row in
   a chat drew "an agent" and a "?" glyph whenever the sender saved on the mail had no name and no
   agent kind. Two kinds of mail were saved that way:
@@ -5155,6 +5179,7 @@ Apply these in this order. Each one is a single commit.
 274. `BAD-1077 worker-cleanup --bot and bot chats-cleanup --bot with a bot name no bot has fail with the list of bots, not an empty result`
 275. `BAD-1075 Agent message rows name their sender instead of "an agent" with a "?": mail sent with no Orca identity (send --as-service, a bot on a custom ACP agent sending from its own service) saves a display-only sender, named by --service-name (a bot's name shows that bot and its avatar) or by the computer it came from; a paired Orca coordinating a Run here shows as Coordinator with its computer; a saved bot sender whose chat closed draws its bot avatar`
 276. `BAD-1083 The group composer placeholder is "Message, @ for a bot" and the idle pill holds its field to one line, so it no longer wraps below the box on a phone`
+277. `BAD-1094 orca agent stop <id> stops the running turn of a chat through the agentSession.cancel handler the Stop button sends, with its caller check and side effects; the chat stays open, an idle chat answers not running`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -6360,6 +6385,11 @@ Upstream files only get short hooks, which keeps merges small:
   `automation.runs` handler (`rpc/methods/automations/automations.ts`) passes each of its four
   replies through `withAutomationRunCloseDecisions`; `automation-format.ts` prints the decision in
   `formatAutomationRun` and `formatAutomationRuns`.
+- Stop a chat's turn from the CLI (BAD-1094): `FORK_WORKER_ARCHIVE_METHODS` also spreads
+  `FORK_AGENT_STOP_METHODS` and `FORK_WORKER_CLEANUP_COMMAND_SPECS` lists `agent stop`, in the
+  `fork-worker-cleanup` handler group; the RPC params catalog is regenerated. One stock edit:
+  `clientCapabilitiesFor` (`src/cli/runtime/connection/websocket-transport.ts`) sends the
+  `agent read` capabilities for `fork.agent.stop` too, so a paired host's cancel gate admits it.
 - Auto-close finished bot chats (BAD-734), small edits in stock files:
   - `bots-chat-tree.ts` serves `forkOpenBotChatTree` for a read with no `chatId`; `BotChatTreeRead`
     (`bot-chat-tree.ts`) gains an optional `closedTotal`.

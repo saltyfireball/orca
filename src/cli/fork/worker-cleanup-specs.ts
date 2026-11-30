@@ -61,5 +61,23 @@ export const FORK_WORKER_CLEANUP_COMMAND_SPECS: CommandSpec[] = [
       'orca agent close orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595',
       'orca agent close orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --environment lab-server --json'
     ]
+  },
+  {
+    path: ['agent', 'stop'],
+    summary: "Stop a chat's running turn, as its Stop button does; the chat stays open",
+    usage: 'orca agent stop <id> [--environment <name>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id'],
+    positionalArgs: ['id'],
+    notes: [
+      "<id> is the chat's `orca_session_id:` ID from `orca agent list` or Copy Orca Session ID.",
+      "Sends the chat's own Stop button: the turn is interrupted and follow-ups queued behind it are held (resume them in the chat), as after a press of Stop. For a bot in a group room it stops that one bot's session, not the room. The chat stays open; send it more work or close it with `orca agent close`.",
+      'A chat with no turn running answers that there is nothing to stop and exits 0. An ID no agent has is an error naming it. A terminal agent is refused; interrupt it in its terminal.',
+      'The same callers may stop a chat as may press its Stop: a bot that left a group room cannot stop its session there.',
+      '--environment stops a chat on that paired server.'
+    ],
+    examples: [
+      'orca agent stop orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595',
+      'orca agent stop orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --environment lab-server --json'
+    ]
   }
 ]

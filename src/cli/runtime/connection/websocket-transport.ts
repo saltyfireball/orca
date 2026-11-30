@@ -30,6 +30,7 @@ import {
   type RuntimeRpcStagedReplyPart
 } from '../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import { readRuntimeRpcStagedReply } from '../../../shared/remote-runtime/requests/runtime-rpc-staged-reply-read'
+import { FORK_AGENT_STOP_METHOD } from '../../../shared/fork/agent-chat-stop'
 
 // Paired CLI callers are not exempt from the host's agent.launch or chat rename gates like the local socket is.
 export const CLI_CLIENT_CAPABILITIES = [
@@ -55,7 +56,11 @@ const AGENT_READ_CLIENT_CAPABILITIES = [
 ] as const
 
 function clientCapabilitiesFor(method: string) {
-  return method === 'agent.read' ? AGENT_READ_CLIENT_CAPABILITIES : CLI_CLIENT_CAPABILITIES
+  // Fork (BAD-1094): `agent stop` runs a chat's own cancel, which a paired host admits only from a
+  // client that says it speaks chats.
+  return method === 'agent.read' || method === FORK_AGENT_STOP_METHOD
+    ? AGENT_READ_CLIENT_CAPABILITIES
+    : CLI_CLIENT_CAPABILITIES
 }
 
 export async function sendWebSocketRequest<TResult>(

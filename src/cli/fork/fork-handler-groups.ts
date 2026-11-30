@@ -50,10 +50,10 @@ export const FORK_HANDLER_GROUPS: readonly HandlerGroup[] = [
     keys: ['lost-work'],
     load: async () => (await import('./lost-work-handlers.js')).FORK_LOST_WORK_HANDLERS
   },
-  // BAD-669: remove finished workers' own workspaces (FORK.md "Worker archive").
+  // BAD-669: remove finished workers' own workspaces (FORK.md "Worker archive"); BAD-1094: agent stop.
   {
     name: 'fork-worker-cleanup',
-    keys: ['orchestration worker-cleanup', 'bot chats-cleanup', 'agent close'],
+    keys: ['orchestration worker-cleanup', 'bot chats-cleanup', 'agent close', 'agent stop'],
     load: async () => (await import('./worker-cleanup-handlers.js')).FORK_WORKER_CLEANUP_HANDLERS
   },
   // SLRM-2098: the agent launch queue (FORK.md).
