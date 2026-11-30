@@ -13,28 +13,30 @@ export function runAsForkAutomationMaker<T>(maker: AutomationMaker, run: () => T
   return scope.run(maker, run)
 }
 
-/** Spread into a new automation: who the create call came from; nothing outside a call (unknown). */
-export function forkAutomationCreateMaker(): { forkMaker?: AutomationMaker } {
-  const maker = scope.getStore()
-  return maker ? { forkMaker: maker } : {}
+const ORCA: AutomationMaker = { kind: 'orca' }
+
+/** Orca's own create (a shared bot's schedule, the Composio events automation), even inside a call. */
+export function runAsOrcaAutomationMaker<T>(run: () => T): T {
+  return scope.run(ORCA, run)
+}
+
+/** Spread into a new automation: who the create call came from; outside any call, Orca itself. */
+export function forkAutomationCreateMaker(): { forkMaker: AutomationMaker } {
+  return { forkMaker: scope.getStore() ?? ORCA }
 }
 
 function aim(bot: Automation['bot']): string {
   return JSON.stringify(bot ? [bot.botId, bot.runsIn, bot.chat?.sessionId ?? null] : null)
 }
 
-/** The editor becomes the maker when its patch changes the prompt, the bot or where it runs. */
+/** The patch with its editor as the maker when it changes a bot's or a project's prompt, or the
+ *  bot or where it runs; an edit outside a call (Orca's own upkeep) keeps the maker. */
 export function forkStampAutomationMaker(
   current: Pick<Automation, 'prompt' | 'bot'>,
   patch: AutomationUpdateInput
-): void {
+): AutomationUpdateInput {
   const maker = scope.getStore()
-  if (!maker) {
-    return
-  }
   const prompt = patch.prompt !== undefined && patch.prompt !== current.prompt
   const bot = patch.bot !== undefined && aim(patch.bot) !== aim(current.bot)
-  if (prompt || bot) {
-    patch.forkMaker = maker
-  }
+  return maker && (prompt || bot) ? { ...patch, forkMaker: maker } : patch
 }

@@ -26,7 +26,6 @@ import {
   requireAutomationBot,
   withCheckedBotChat
 } from './runtime-automation-target'
-import { forkStampAutomationMaker } from '../../../fork/automation-maker/automation-maker-scope'
 
 type BotAutomationLookups = Pick<
   RuntimeAutomationController,
@@ -85,6 +84,4 @@ export async function patchBotAutomationUpdate(
     patch,
     await withPatchPlaceRefs(lookups.placeRefs(), current.bot.botId, patch, current)
   )
-  // Fork (BAD-1129): an edit to the prompt, bot or runs-in makes its caller the maker.
-  forkStampAutomationMaker(current, patch)
 }

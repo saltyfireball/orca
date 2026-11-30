@@ -33,7 +33,7 @@ export function forkAutomationMakerOfCaller(
     const bot = botOfSession(context.runtime.bots, callerChat)
     return {
       kind: 'agent',
-      ...(bot ? { bot: bot.name.slice(0, MAX_NAME) } : {}),
+      ...(bot ? { bot: bot.name.slice(0, MAX_NAME), botId: bot.id.slice(0, MAX_NAME) } : {}),
       session: callerChat.slice(0, MAX_NAME)
     }
   }

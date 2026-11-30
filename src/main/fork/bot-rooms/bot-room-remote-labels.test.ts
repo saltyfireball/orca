@@ -94,7 +94,7 @@ describe('remote room questions', () => {
     const local = botGroupTurnBody({
       message: { ...original, id: 'reply-1' },
       original,
-      botName: 'Osprey',
+      member: { botId: 'bot-osprey', botName: 'Osprey' },
       roomName: 'Harbor',
       context: ''
     }).blocks[0]

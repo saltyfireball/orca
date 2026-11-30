@@ -3,6 +3,7 @@
 import { botsRootFolder, localBotHomeFilesystem } from '../../../bots/bot-home'
 import type { BotShareCreateDeps } from '../../../bots/sharing/bot-share-create'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import { runAsOrcaAutomationMaker } from '../../../fork/automation-maker/automation-maker-scope'
 
 export function botShareCreateDeps(runtime: OrcaRuntimeService): BotShareCreateDeps {
   return {
@@ -11,16 +12,19 @@ export function botShareCreateDeps(runtime: OrcaRuntimeService): BotShareCreateD
     botsRoot: () => botsRootFolder(),
     reviewed: async (reviewId) => (await runtime.botShares()).reviewed(reviewId),
     createPausedSchedule: async (bot, schedule) => {
-      await runtime.createAutomation({
-        name: schedule.name,
-        prompt: schedule.prompt,
-        agentId: bot.agent,
-        bot: { botId: bot.id, runsIn: 'new', resultsTo: 'chat' },
-        rrule: schedule.rrule,
-        dtstart: Date.now(),
-        ...(schedule.timezone ? { timezone: schedule.timezone, timezoneExplicit: true } : {}),
-        enabled: false
-      })
+      // Fork (BAD-1129): Orca makes it from the share the owner reviewed.
+      await runAsOrcaAutomationMaker(() =>
+        runtime.createAutomation({
+          name: schedule.name,
+          prompt: schedule.prompt,
+          agentId: bot.agent,
+          bot: { botId: bot.id, runsIn: 'new', resultsTo: 'chat' },
+          rrule: schedule.rrule,
+          dtstart: Date.now(),
+          ...(schedule.timezone ? { timezone: schedule.timezone, timezoneExplicit: true } : {}),
+          enabled: false
+        })
+      )
     }
   }
 }

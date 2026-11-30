@@ -184,6 +184,7 @@ export function createBotAutomationDispatcher(
       {
         name: automation.name,
         maker,
+        readerBotId: target.bot.id,
         ...(run.trigger === 'event' && run.event ? { startedBy: run.event.source } : {})
       }
     )

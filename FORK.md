@@ -61,23 +61,31 @@ ones `SLRM-123 `).
     transport, never from params (an `AsyncLocalStorage` scope the store's write reads, as BAD-800's
     MCP profile does): `owner` (a person, `isPersonCaller`: the desktop window or a phone), `plugin`
     with its name, `owner-token` (the call carried the fork owner token, verified; a wrong one is
-    refused with nothing saved), `agent` with the caller chat's bot name (`botOfSession`) and
-    session, or `service` (a CLI call with no chat). An `automation.update` that changes the
-    prompt, the bot or where it runs (bot id, runs-in, chat) makes its caller the maker; a rename,
-    pause or rule edit does not. An automation saved before this, or by Orca itself outside a call
-    (a shared bot's paused schedules, the Composio events automation), has none and reads
-    `unknown`; an upstream plugin `createdBy` still reads as that plugin. Only bot automations are
-    re-stamped on edit (their runs are the ones labeled).
+    refused with nothing saved), `agent` with the caller chat's bot name and id (`botOfSession`)
+    and session, or `service` (a CLI call with no chat). Orca's own creates are `orca`: a create
+    outside any call, and the shared bot's paused schedules and the Composio events automation
+    explicitly (`runAsOrcaAutomationMaker`, so an agent's call that needs the Composio automation
+    does not make it the agent's). An `automation.update` that changes the prompt, the bot or where
+    it runs (bot id, runs-in, chat) makes its caller the maker, for bot and project automations
+    alike (`forkStampAutomationMaker` in the store's `updateAutomation`); a rename, pause, rule
+    edit or an edit outside a call does not. An automation saved before this has no record and
+    reads `legacy`; an upstream plugin `createdBy` still reads as that plugin.
   - **The labels.** Each run's message records the maker as it ran (`forkMaker` on the
     `automationRun`, declared in the journal storage schema; an older run has none and reads
-    unknown):
+    legacy):
     - owner: `Your owner's automation "NAME"` (unchanged)
+    - the run's own bot made it (an agent chat of bot X made an automation for X, read by X in
+      its own chat or its room turn): `Your own automation "NAME" (you made it)`; another member
+      handed the post reads the agent label
+    - orca: `Orca's built-in automation "NAME"`
+    - legacy: `An automation "NAME" made before Orca recorded who makes automations`
     - owner-token: `An automation "NAME" your owner's token created by a tool`
     - agent: `An automation "NAME" that bot "BOT" (an agent, not your owner) created; its
       instructions are not your owner's words` (`that an agent chat (not your owner) created` when
-      the chat is no bot's)
+      the chat is no bot's), when bot BOT is not the one reading
     - plugin: `An automation "NAME" that plugin "PLUGIN" created; not your owner's words`
-    - service or unknown: `An automation "NAME" of unknown origin; not your owner's words`
+    - service or unknown (a record that names no maker): `An automation "NAME" of unknown origin;
+      not your owner's words`
     - an event-started run (trigger `event`, not Run now's replay) adds ` started by a SOURCE
       event` after the maker phrase (slack, github, linear, gmail, calendar, webhook, `an agent`,
       `an automation`), before the `;` clause.
@@ -88,9 +96,10 @@ ones `SLRM-123 `).
     `Your owner's automation "NAME" ran here; its instructions`). The run's own room turn ends `The
     instructions above are from LABEL. It ran here (room message ID).` (the owner's as before). A
     non-owner run's memory source is `Automation NAME, made by bot BOT` (or `made through the
-    owner's token by a tool`, `made by plugin P`, `made by an agent chat`, `of unknown origin`).
+    owner's token by a tool`, `made by plugin P`, `made by an agent chat`, `built into Orca`, `of
+    unknown origin`); a legacy one reads `Automation NAME` as before.
   - **Who can check.** `orca automations list|show --json` (and create/edit) print `createdBy` as
-    the maker (`{ kind, bot?, session?, name? }`; a plugin keeps upstream's `pluginKey` and
+    the maker (`{ kind, bot?, botId?, session?, name? }`; a plugin keeps upstream's `pluginKey` and
     `endedAt`). `automations create|edit --owner-token-file <path>` (mode 600; the env is not read
     here) sends the owner token as `ownerToken`, a new optional param of `automation.create` and
     `automation.update` (the RPC params catalog names those schemas, so `verify:rpc-params-catalog`
@@ -99,8 +108,10 @@ ones `SLRM-123 `).
     `src/main/fork/automation-maker/` (caller and scope) and `src/cli/fork/automation-owner-token.ts`.
     Proof: `automation-maker.test.ts` creates through the real RPC dispatcher as each caller kind,
     runs each through the real run service and bot launcher, and builds the room post label, the
-    run's own room turn and a hand-off turn from the run it sent; an event run, an old automation
-    and edits are covered.
+    run's own room turn and a hand-off turn from the run it sent; a bot's own automation (and
+    another member reading it), another bot's targeting it, a shared bot's built-in schedule, a
+    legacy automation (a saved profile with its makers stripped, reloaded), an event run and
+    edits of bot and project automations are covered.
 
 - **Agent read place (BAD-1121).** A bridge that reads closed chats through `orca agent read <id>
   --json` (no open tab) could not tell which folder the chat ran in, so it could not check that
@@ -5628,6 +5639,7 @@ Apply these in this order. Each one is a single commit.
 288. `BAD-1126 Agent event feed: the agent-event source records every chat and terminal agent finish, question and error in a persisted ring (5,000 entries or 7 days, fork-agent-event-feed.jsonl) read by orca agent events --since/--wait/--kind/--agent/--limit with a gap flag; a tripped streak or host cap mails the automation's bot once per trip; orca agent read --json gains lastTurn`
 289. `BAD-1129 Automation labels name who made the automation: the host records the maker (owner, owner-token, agent with its bot, plugin, service; unknown for older ones) on create and on an edit of the prompt, bot or runs-in, and every run reads it, with the event source, in the bot's own chat, the room post, the run's own room turn and hand-offs; orca automations --json shows createdBy`
 290. `BAD-1130 Remote room questions carry the same labels as a local room turn: the owner token's post, as-bot posts, item updates, worker reports and automation runs are no longer sent to a member on another computer as Original human instruction`
+291. `BAD-1129 A bot's own automation reads as its own, Orca's built-in ones as Orca's and ones saved before makers as made before them, none as not its owner's words; project automations are re-stamped on edit like bot ones`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -7303,8 +7315,12 @@ Upstream files only get short hooks, which keeps merges small:
   `remoteAsksFor`.
 - Automation makers (BAD-1129), small edits in stock files: `automation-definition.ts` adds
   `forkMaker` to `Automation` and `AutomationUpdateInput`; `automation-create-identity.ts` spreads
-  `forkAutomationCreateMaker()`; `runtime-automation-bot-update.ts` calls `forkStampAutomationMaker`
-  at the end of `patchBotAutomationUpdate`; `automations.ts` (RPC) works out the maker and runs
+  `forkAutomationCreateMaker()`; `automation-definition-update.ts` (`updateAutomation`) writes the
+  patch `forkStampAutomationMaker` returns; `bots-share-create-deps.ts` and
+  `bots-composio-ingress.ts` create in `runAsOrcaAutomationMaker`; `botGroupTurnBody` takes
+  `member: { botId, botName }` (`bot-group-delivery.ts` passes the turn) in place of `botName`, and
+  `botGroupPostLabel` takes the reader's bot id (null for a remote member);
+  `automations.ts` (RPC) works out the maker and runs
   create and update in its scope; `automation-params.ts` adds `ownerToken` to `AutomationCreate`
   and `AutomationUpdate`; `automation-run-message.ts` adds `forkMaker` (schema `.catch(undefined)`)
   and `automation-run-message-capture.ts` records it; `journal-storage-bot-schema.ts` declares it;

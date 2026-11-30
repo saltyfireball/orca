@@ -9,10 +9,15 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 export type AutomationMaker =
   | { kind: 'owner' }
   | { kind: 'owner-token' }
-  | { kind: 'agent'; bot?: string; session?: string }
+  | { kind: 'agent'; bot?: string; botId?: string; session?: string }
   | { kind: 'plugin'; name: string }
+  /** Orca made it itself outside any call: a shared bot's schedule, the Composio events automation. */
+  | { kind: 'orca' }
   | { kind: 'service' }
+  /** A record that names no maker. */
   | { kind: 'unknown' }
+  /** Made before Orca recorded makers. */
+  | { kind: 'legacy' }
 
 const Name = lazyZodSchema(() => z.string().max(200))
 
@@ -20,14 +25,21 @@ export const AutomationMakerSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('owner') }),
     z.object({ kind: z.literal('owner-token') }),
-    z.object({ kind: z.literal('agent'), bot: Name.optional(), session: Name.optional() }),
+    z.object({
+      kind: z.literal('agent'),
+      bot: Name.optional(),
+      botId: Name.optional(),
+      session: Name.optional()
+    }),
     z.object({ kind: z.literal('plugin'), name: Name }),
+    z.object({ kind: z.literal('orca') }),
     z.object({ kind: z.literal('service') }),
-    z.object({ kind: z.literal('unknown') })
+    z.object({ kind: z.literal('unknown') }),
+    z.object({ kind: z.literal('legacy') })
   ])
 )
 
-/** The automation's maker: its record, else a plugin creator upstream recorded, else unknown. */
+/** The automation's maker: its record, else a plugin creator upstream recorded, else legacy. */
 export function automationMakerOf(automation: {
   forkMaker?: AutomationMaker
   createdBy?: AutomationCreator
@@ -37,27 +49,33 @@ export function automationMakerOf(automation: {
   }
   return automation.createdBy?.kind === 'plugin'
     ? { kind: 'plugin', name: automation.createdBy.name }
-    : { kind: 'unknown' }
+    : { kind: 'legacy' }
 }
 
 export type AutomationRunOrigin = {
   name: string
-  /** Absent on a run recorded before makers were: unknown. */
+  /** Absent on a run recorded before makers were: legacy. */
   maker: AutomationMaker | undefined
+  /** The bot reading the label; an agent of this same bot made its own automation. */
+  readerBotId?: string | null
   /** The event source that started the run; absent for a schedule, Run now or a deadline. */
   startedBy?: AutomationRunEvent['source']
 }
 
-/** A run's origin from what its message recorded. */
-export function automationRunMessageOrigin(run: {
-  automation: { name: string }
-  trigger: 'scheduled' | 'event' | 'manual'
-  event?: { source: AutomationRunEvent['source'] }
-  forkMaker?: AutomationMaker
-}): AutomationRunOrigin {
+/** A run's origin from what its message recorded, read by the run's own bot unless named. */
+export function automationRunMessageOrigin(
+  run: {
+    automation: { name: string; bot?: { botId: string } }
+    trigger: 'scheduled' | 'event' | 'manual'
+    event?: { source: AutomationRunEvent['source'] }
+    forkMaker?: AutomationMaker
+  },
+  readerBotId: string | null = run.automation.bot?.botId ?? null
+): AutomationRunOrigin {
   return {
     name: run.automation.name,
     maker: run.forkMaker,
+    readerBotId,
     ...(run.trigger === 'event' && run.event ? { startedBy: run.event.source } : {})
   }
 }
@@ -66,7 +84,12 @@ type Parts = { owner: boolean; phrase: string; started: string; caveat: string }
 
 const NOT_OWNERS = "; not your owner's words"
 
-function parts({ name, maker = { kind: 'unknown' }, startedBy }: AutomationRunOrigin): Parts {
+function parts({
+  name,
+  maker = { kind: 'legacy' },
+  startedBy,
+  readerBotId
+}: AutomationRunOrigin): Parts {
   const quoted = JSON.stringify(name)
   const article = startedBy && /^[aeiou]/.test(startedBy) ? 'an' : 'a'
   const started = startedBy ? ` started by ${article} ${startedBy} event` : ''
@@ -81,6 +104,14 @@ function parts({ name, maker = { kind: 'unknown' }, startedBy }: AutomationRunOr
         caveat: ''
       }
     case 'agent':
+      if (maker.botId && readerBotId && maker.botId === readerBotId) {
+        return {
+          owner: false,
+          phrase: `Your own automation ${quoted} (you made it)`,
+          started,
+          caveat: ''
+        }
+      }
       return {
         owner: false,
         phrase: maker.bot
@@ -95,6 +126,15 @@ function parts({ name, maker = { kind: 'unknown' }, startedBy }: AutomationRunOr
         phrase: `An automation ${quoted} that plugin ${JSON.stringify(maker.name)} created`,
         started,
         caveat: NOT_OWNERS
+      }
+    case 'orca':
+      return { owner: false, phrase: `Orca's built-in automation ${quoted}`, started, caveat: '' }
+    case 'legacy':
+      return {
+        owner: false,
+        phrase: `An automation ${quoted} made before Orca recorded who makes automations`,
+        started,
+        caveat: ''
       }
     case 'service':
     case 'unknown':
@@ -128,7 +168,8 @@ export function automationRunOwnTurnLine(origin: AutomationRunOrigin, messageId:
     return `The instructions above are your owner's automation ${JSON.stringify(origin.name)}${p.started}, which ran here (room message ${messageId}).`
   }
   const label = automationRunLabel(origin)
-  return `The instructions above are from ${label[0]!.toLowerCase()}${label.slice(1)}. It ran here (room message ${messageId}).`
+  const lead = /^(An|Your) /.test(label) ? `${label[0]!.toLowerCase()}${label.slice(1)}` : label
+  return `The instructions above are from ${lead}. It ran here (room message ${messageId}).`
 }
 
 /** Orca's line after the run's prompt in a bot's own chat; null for the owner's, which reads as before. */
@@ -136,13 +177,16 @@ export function automationRunFrameLine(origin: AutomationRunOrigin): string | nu
   return parts(origin).owner ? null : `[Orca: ${automationRunLabel(origin)}.]`
 }
 
-/** A short "who made it" for a memory label; null for the owner. */
+/** A short "who made it" for a memory label; null for the owner's and one made before makers. */
 export function automationMakerMemoryNote(
-  maker: AutomationMaker = { kind: 'unknown' }
+  maker: AutomationMaker = { kind: 'legacy' }
 ): string | null {
   switch (maker.kind) {
     case 'owner':
+    case 'legacy':
       return null
+    case 'orca':
+      return 'built into Orca'
     case 'owner-token':
       return "made through the owner's token by a tool"
     case 'agent':

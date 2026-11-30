@@ -8,6 +8,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import { hookIdOfRule } from '../../../../shared/connector-webhook-contract'
 import type { ComposioIngress } from '../../../composio/composio-events-ingress'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import { runAsOrcaAutomationMaker } from '../../../fork/automation-maker/automation-maker-scope'
 
 export const COMPOSIO_INGRESS_NAME = 'Composio events'
 
@@ -15,15 +16,18 @@ export async function createComposioIngress(
   runtime: OrcaRuntimeService,
   bot: Bot
 ): Promise<ComposioIngress> {
-  const automation = await runtime.createAutomation({
-    name: COMPOSIO_INGRESS_NAME,
-    prompt:
-      'Orca hands each Composio event to the automation of the bot it is for. This one only receives them; there is nothing to do.',
-    agentId: bot.agent,
-    bot: { botId: bot.id, runsIn: 'new', resultsTo: 'none' },
-    ...EVENT_ONLY_SCHEDULE,
-    on: [{ id: '', source: 'webhook', event: 'call', rev: 0 }]
-  })
+  // Fork (BAD-1129): Orca's own, even when an agent's create call needed it.
+  const automation = await runAsOrcaAutomationMaker(() =>
+    runtime.createAutomation({
+      name: COMPOSIO_INGRESS_NAME,
+      prompt:
+        'Orca hands each Composio event to the automation of the bot it is for. This one only receives them; there is nothing to do.',
+      agentId: bot.agent,
+      bot: { botId: bot.id, runsIn: 'new', resultsTo: 'none' },
+      ...EVENT_ONLY_SCHEDULE,
+      on: [{ id: '', source: 'webhook', event: 'call', rev: 0 }]
+    })
+  )
   const rule = automationWebhookTrigger(automation)
   const hookId = rule ? hookIdOfRule(rule.id) : null
   if (!hookId) {

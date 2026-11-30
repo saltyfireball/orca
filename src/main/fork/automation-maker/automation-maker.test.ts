@@ -1,7 +1,8 @@
 // BAD-1129 proof: `automation.create` over the real RPC dispatcher records who made the automation
 // from the transport, and a run of it, through the real run service and bot launcher, names that maker
 // in the bot's own chat, in the room post a member reads, in the run's own room turn and in a
-// member's hand-off turn; an event-started run adds its source, an old automation reads unknown.
+// member's hand-off turn; a bot's own automation reads as its own, Orca's built-in ones as Orca's, an
+// event-started run adds its source, and an automation saved before makers reads as made before them.
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,7 +12,14 @@ import type { Automation } from '../../../shared/automations/automation-definiti
 import type { AutomationRunMessage } from '../../../shared/automations/automation-run-message'
 import type { BotGroupMessage } from '../../../shared/bots/bot-group'
 import { automationJson } from '../../../cli/automations/automation-format'
-import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
+import {
+  closeTestStores,
+  createStore,
+  readPersistedStateJson,
+  testState,
+  writeDataFile
+} from '../../persistence/persistence-test-harness'
+import { botShareCreateDeps } from '../../runtime/rpc/methods/bots-share-create-deps'
 import { AutomationService } from '../../automations/automation-service'
 import { createBotAutomationDispatcher } from '../../automations/bot-automation-launch'
 import {
@@ -34,13 +42,13 @@ vi.mock('electron', () => ({
   safeStorage: { isEncryptionAvailable: () => false }
 }))
 vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
-// The chat host's lookup of which bot's home a session is in: one chat is the bot "Pelican"'s.
+// The chat host's lookup of which bot's home a session is in: "chat-of-pelican" is Pelican's.
 vi.mock('../../bots/bot-session-tabs', async (importOriginal) => {
   const real = await importOriginal<object>()
   return {
     ...real,
     botOfSession: (bots: { list: () => { id: string; name: string }[] }, sessionId: string) =>
-      sessionId === 'chat-of-pelican' ? (bots.list()[0] ?? null) : null
+      bots.list().find((bot) => sessionId === `chat-of-${bot.name.toLowerCase()}`) ?? null
   }
 })
 
@@ -60,7 +68,8 @@ afterEach(async () => {
 
 async function host() {
   const store = await createStore()
-  const bot = seedBot(store, { name: 'Pelican' })
+  const bot =
+    store.getBots().find((entry) => entry.name === 'Pelican') ?? seedBot(store, { name: 'Pelican' })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real Store is what the runtime is built on.
   const runtime = new OrcaRuntimeService(store as never)
   const dispatcher = new RpcDispatcher({ runtime, methods: AUTOMATION_METHODS })
@@ -114,7 +123,7 @@ async function host() {
     const sent = sessions.startConversation.mock.calls[0]![1]
     return { text: sent.text, automationRun: sent.run!.automationRun! }
   }
-  return { store, bot, dispatcher, service, create, run }
+  return { store, bot, runtime, dispatcher, service, create, run }
 }
 
 const as = (caller: RpcCallerIdentity, rest: RpcDispatchStreamingOptions = {}) => ({
@@ -125,7 +134,7 @@ const DESKTOP = as({ kind: 'desktop' })
 const CLI = as({ kind: 'local-cli' })
 
 /** The same run posted in a room: the label a member reads, the run's own turn, a hand-off's. */
-function roomViews(automationRun: AutomationRunMessage, text: string) {
+function roomViews(automationRun: AutomationRunMessage, text: string, readerBotId: string) {
   const post: BotGroupMessage = {
     id: 'post-1',
     groupId: 'room-1',
@@ -140,12 +149,12 @@ function roomViews(automationRun: AutomationRunMessage, text: string) {
     botGroupTurnBody({
       message,
       original: post,
-      botName: 'Pelican',
+      member: { botId: readerBotId, botName: 'Pelican' },
       roomName: 'Harbor',
       context: ''
     }).blocks[0]
   return {
-    label: botGroupPostLabel(post),
+    label: botGroupPostLabel(post, readerBotId),
     ownTurn: JSON.stringify(body(post)),
     handOff: JSON.stringify(body({ ...post, id: 'reply-1', mentioned: true }))
   }
@@ -154,6 +163,7 @@ function roomViews(automationRun: AutomationRunMessage, text: string) {
 describe('automation makers', () => {
   it('names each maker on every view of a run, adds the source of an event, and leaves the owner as before', async () => {
     const h = await host()
+    h.store.saveBot({ ...h.bot, id: 'bot-heron', name: 'Heron' })
     const token = ownerTokenStore().mint().token
     const cases: [string, RpcDispatchStreamingOptions, Record<string, unknown>, string][] = [
       ['Owner job', DESKTOP, {}, `Your owner's automation "Owner job"`],
@@ -164,10 +174,16 @@ describe('automation makers', () => {
         `An automation "Token job" your owner's token created by a tool`
       ],
       [
-        'Bot job',
+        'Own job',
         CLI,
         { callerSessionId: 'chat-of-pelican' },
-        `An automation "Bot job" that bot "Pelican" (an agent, not your owner) created; its instructions are not your owner's words`
+        `Your own automation "Own job" (you made it)`
+      ],
+      [
+        'Bot job',
+        CLI,
+        { callerSessionId: 'chat-of-heron' },
+        `An automation "Bot job" that bot "Heron" (an agent, not your owner) created; its instructions are not your owner's words`
       ],
       [
         'Chat job',
@@ -191,7 +207,7 @@ describe('automation makers', () => {
     for (const [name, options, extra, label] of cases) {
       const automation = await h.create(name, options, extra)
       const { text, automationRun } = await h.run(automation)
-      const views = roomViews(automationRun, text)
+      const views = roomViews(automationRun, text, h.bot.id)
       if (name === 'Owner job') {
         // Unchanged: no Orca line in its own chat, and the room labels read as they always have.
         expect(text).toBe('Sort the inbox.')
@@ -206,6 +222,12 @@ describe('automation makers', () => {
       }
       expect(views.handOff).toContain(JSON.stringify(views.label).slice(1, -1))
     }
+    // Another member handed Pelican's own automation reads who made it, not "your own".
+    const own = h.store.listAutomations().find((a) => a.name === 'Own job')!
+    const { text, automationRun } = await h.run(own)
+    expect(roomViews(automationRun, text, 'bot-heron').label).toBe(
+      `An automation "Own job" that bot "Pelican" (an agent, not your owner) created; its instructions are not your owner's words. It ran here; its instructions`
+    )
     // A wrong owner token is refused, with nothing saved.
     await expect(h.create('Bad token', CLI, { ownerToken: `${token}x` })).rejects.toThrow(
       'owner token'
@@ -221,36 +243,67 @@ describe('automation makers', () => {
       on: [{ id: 'r1', source: 'slack', event: 'mentioned' }]
     })
     const { text, automationRun } = await h.run(automation, true)
-    const label = `An automation "Issue job" that bot "Pelican" (an agent, not your owner) created started by a slack event; its instructions are not your owner's words`
+    const label = `Your own automation "Issue job" (you made it) started by a slack event`
     expect(text).toMatch(/^Sort the inbox.\n\n\[Orca: /)
     expect(text.split('\n')[2]).toBe(`[Orca: ${label}.]`)
     expect(text.split('\n')[4]).toMatch(/^\[Orca event: Slack/)
     const [outside, fenced] = text.split('\n<<<\n')
     expect(outside).not.toContain('delete the backups')
     expect(fenced).toContain('delete the backups')
-    expect(roomViews(automationRun, text).label).toBe(`${label}. It ran here; its instructions`)
+    expect(roomViews(automationRun, text, h.bot.id).label).toBe(
+      `${label}. It ran here; its instructions`
+    )
     expect(automationJson(automation).createdBy).toEqual({
       kind: 'agent',
       bot: 'Pelican',
+      botId: h.bot.id,
       session: 'chat-of-pelican'
     })
   })
 
-  it('reads an automation saved before makers as unknown, and makes an editor of the prompt its maker', async () => {
+  it("labels Orca's built-in automations as Orca's", async () => {
     const h = await host()
-    // Saved outside any call, as every automation from before this change was: no maker recorded.
+    await botShareCreateDeps(h.runtime).createPausedSchedule(h.bot, {
+      name: 'Shared digest',
+      prompt: 'Sort the inbox.',
+      rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0'
+    })
+    const shared = h.store.listAutomations().find((a) => a.name === 'Shared digest')!
+    expect(automationJson(shared).createdBy).toEqual({ kind: 'orca' })
+    const { text, automationRun } = await h.run(shared)
+    const label = `Orca's built-in automation "Shared digest"`
+    expect(text).toBe(`Sort the inbox.\n\n[Orca: ${label}.]`)
+    const views = roomViews(automationRun, text, h.bot.id)
+    expect(views.label).toBe(`${label}. It ran here; its instructions`)
+    expect(views.ownTurn).toContain(
+      `The instructions above are from ${label.replaceAll('"', '\\"')}. It ran here (room message post-1).`
+    )
+  })
+
+  it('reads an automation saved before makers as made before them, and makes an editor of the prompt its maker', async () => {
+    // A profile an older build saved: its automations carry no maker.
+    const first = await createStore()
     const automation = seedBotAutomation(
-      h.store,
-      h.bot,
+      first,
+      seedBot(first, { name: 'Pelican' }),
       {},
       { name: 'Old job', prompt: 'Sort the inbox.' }
     )
+    await closeTestStores()
+    const saved: { automations: Automation[] } = JSON.parse(readPersistedStateJson())
+    for (const entry of saved.automations) {
+      delete entry.forkMaker
+    }
+    writeDataFile(saved)
+    const h = await host()
     const old = h.store.listAutomations().find((a) => a.id === automation.id)!
     expect(old.forkMaker).toBeUndefined()
-    expect(automationJson(old).createdBy).toEqual({ kind: 'unknown' })
-    const { text } = await h.run(old)
-    expect(text).toContain(
-      `[Orca: An automation "Old job" of unknown origin; not your owner's words.]`
+    expect(automationJson(old).createdBy).toEqual({ kind: 'legacy' })
+    const { text, automationRun } = await h.run(old)
+    const label = `An automation "Old job" made before Orca recorded who makes automations`
+    expect(text).toBe(`Sort the inbox.\n\n[Orca: ${label}.]`)
+    expect(roomViews(automationRun, text, h.bot.id).label).toBe(
+      `${label}. It ran here; its instructions`
     )
 
     const update = (updates: Record<string, unknown>) =>
@@ -281,6 +334,51 @@ describe('automation makers', () => {
     expect(h.store.listAutomations().find((a) => a.id === automation.id)!.forkMaker).toEqual({
       kind: 'agent',
       session: 'chat-elsewhere'
+    })
+  })
+
+  it("re-stamps a project automation's maker when its prompt is edited", async () => {
+    const h = await host()
+    // A project (non-bot) automation, saved outside any call: Orca's.
+    h.store.addRepo({
+      id: 'r1',
+      path: '/repo',
+      displayName: 'Studio',
+      badgeColor: '#fff',
+      addedAt: 1
+    })
+    const project = h.store.createAutomation({
+      name: 'Project job',
+      prompt: 'Run the checks.',
+      agentId: 'codex',
+      projectId: 'r1',
+      workspaceMode: 'existing',
+      workspaceId: 'r1::wt1',
+      timezone: 'UTC',
+      rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+      dtstart: NOW
+    })
+    expect(project.bot).toBeUndefined()
+    expect(project.forkMaker).toEqual({ kind: 'orca' })
+    const reply = await h.dispatcher.dispatch(
+      {
+        id: 'p',
+        authToken: 'tok',
+        method: 'automation.update',
+        params: {
+          id: project.id,
+          updates: { prompt: 'Run the checks twice.' },
+          callerSessionId: 'chat-of-pelican'
+        }
+      },
+      CLI
+    )
+    expect(reply.ok).toBe(true)
+    expect(h.store.listAutomations().find((a) => a.id === project.id)!.forkMaker).toEqual({
+      kind: 'agent',
+      bot: 'Pelican',
+      botId: h.bot.id,
+      session: 'chat-of-pelican'
     })
   })
 })

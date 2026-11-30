@@ -14,6 +14,7 @@ import type {
 import { normalizeAutomationPrecheck } from '../../../shared/automations/launch/automation-precheck'
 import { assertAutomationExtraAgentArgs } from '../../../shared/automations/launch/automation-extra-agent-args-record'
 import { settleAutomationTriggers } from '../../webhooks/webhook-rule-check'
+import { forkStampAutomationMaker } from '../../fork/automation-maker/automation-maker-scope'
 import {
   applyAutomationExecutionTarget,
   deriveAutomationExecutionTargetForUpdate
@@ -91,7 +92,9 @@ export function updateAutomation(
   if (!current) {
     throw new Error('Automation not found.')
   }
-  const updated = mergeAutomationUpdate(operations, current, updates, options)
+  // Fork (BAD-1129): an edit of the prompt or a bot's aim inside a call makes its caller the maker.
+  const stamped = forkStampAutomationMaker(current, updates)
+  const updated = mergeAutomationUpdate(operations, current, stamped, options)
   // Replace the array to invalidate identity-keyed list projections.
   operations.state.automations = operations.state.automations.map((entry) =>
     entry.id === id ? updated : entry

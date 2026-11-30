@@ -207,7 +207,9 @@ export const storedAutomationRun = lazyZodSchema(() =>
       .optional(),
     instructionsLength: z.number(),
     // Fork (BAD-1129): who made the automation when it ran.
-    forkMaker: z.object({ kind: z.string(), bot: text, session: text, name: text }).optional()
+    forkMaker: z
+      .object({ kind: z.string(), bot: text, botId: text, session: text, name: text })
+      .optional()
   })
 )
 

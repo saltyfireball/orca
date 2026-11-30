@@ -249,7 +249,7 @@ export async function deliverTurn(
     const body = botGroupTurnBody({
       message,
       original,
-      botName: turn.botName,
+      member: turn,
       roomName: groups.store.get(message.groupId).name,
       context,
       run

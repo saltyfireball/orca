@@ -88,7 +88,7 @@ const turnOn = (message: BotGroupMessage, original: BotGroupMessage) =>
   botGroupTurnBody({
     message,
     original,
-    botName: 'Forge',
+    member: { botId: 'bot-forge', botName: 'Forge' },
     roomName: 'Release',
     context: 'Scout: @Forge take this one'
   })

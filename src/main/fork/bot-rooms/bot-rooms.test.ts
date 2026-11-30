@@ -114,7 +114,7 @@ describe('rooms by owner token', () => {
       botGroupTurnBody({
         message: woken!,
         original: line,
-        botName: 'Bo',
+        member: { botId: 'bot-b', botName: 'Bo' },
         roomName: 'Harbor',
         context: '[]'
       })
@@ -173,7 +173,13 @@ describe('rooms by owner token', () => {
 describe("the owner's post through the owner token (BAD-1123)", () => {
   const turnBody = (message: BotGroupMessage, original: BotGroupMessage, botName: string) =>
     JSON.stringify(
-      botGroupTurnBody({ message, original, botName, roomName: 'Harbor', context: '[]' })
+      botGroupTurnBody({
+        message,
+        original,
+        member: { botId: `bot-${botName}`, botName },
+        roomName: 'Harbor',
+        context: '[]'
+      })
     )
 
   it('is marked on its line, labeled for the members it wakes and their hand-offs, and read as such', async () => {

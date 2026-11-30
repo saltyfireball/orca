@@ -93,7 +93,7 @@ export function sendRunAgain(
       memorySource: automationRunMemoryLabel(
         run.automation.name,
         run.event,
-        run.forkMaker ?? { kind: 'unknown' }
+        run.forkMaker ?? { kind: 'legacy' }
       ),
       automationRun: run
     })
