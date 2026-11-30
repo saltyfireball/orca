@@ -56,6 +56,33 @@ ones `SLRM-123 `).
     `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR`, `AWS_BEARER_TOKEN_BEDROCK`, `ANTHROPIC_FOUNDRY_API_KEY`,
     `ANTHROPIC_FOUNDRY_AUTH_TOKEN`, `ANTHROPIC_AWS_API_KEY`, and `ANTHROPIC_CUSTOM_HEADERS` when it
     carries an auth header (`src/shared/fork/claude-launch-auth.ts`).
+  - **A System default with no login keeps it (BAD-1202).** System default means what a plain
+    `claude` on the host gets. A host (often a headless server) whose System default folder has no
+    login of its own signs in only through the token its shell profile exports; stripping it there
+    left every chat refused at startup (`notSignedIn`, account `system`). So the shell's auth is
+    dropped only where it would override a real login: a System default launch whose folder holds a
+    claude.ai login (an access or refresh token in `.credentials.json`, or its Keychain item on macOS)
+    drops it; one whose folder has none (or whose store cannot be read) keeps it. Browser accounts
+    always drop it; token accounts keep only their own value. `claudeChildEnv` still strips first
+    (the account is not known yet); once the launch's account is (`prepareClaudeLaunchAccount`),
+    `restoreShellClaudeAuthOnSystemDefault` puts the shell's values back where that rule keeps them,
+    never over a value from Orca's Claude env setting or the account. The model catalog and its
+    one-shot listings (`restoreShellClaudeAuthForHome`, System default when the listed folder is
+    System default's), title naming, commit messages and panes (no `ORCA_CLAUDE_LAUNCH_AUTH` marker,
+    so the pane keeps its shell's env) follow the same rule, so the startup sign-in check and the
+    catalog's signed-out read see the token and never refuse such a host.
+    - **Shown as.** Not a mismatch: the launch notes the names it kept (`noteClaudeLaunchAuth`'s
+      `shellAuth`), so nothing is stray and nothing relaunches. `orca account which` reads
+      `System default (shell token)` (`shellAuth` on the session), and the chip reads
+      `System default (shell token)` on a host with several accounts. `Shell token` stays for a
+      provider whose shell auth overrode a real login.
+    - **Test.** `claude-launch-auth.test.ts`: the same login-shell profile token through the real
+      path on a host whose System default folder has no login (kept, the initialize sign-in check
+      passes, `which` says shell token, a commit message run keeps it until a login appears), with a
+      login (dropped, as before), and a browser account on a host with no login (dropped).
+    - **Code.** `src/main/fork/claude-launch-auth/claude-system-shell-auth.ts`. Upstream hooks:
+      `claude-structured-launch-resolution.ts` (restores after the account, notes the names),
+      `claude-model-catalog-probe.ts` (both listings), `claude-naming-invocation.ts`.
   - **Gateways keep theirs.** When the env sends Claude elsewhere (`ANTHROPIC_BASE_URL`,
     `CLAUDE_CODE_USE_BEDROCK`, `_VERTEX` or `_FOUNDRY` set), nothing is stripped: that auth is the
     gateway's, not an Anthropic login.
@@ -1244,7 +1271,8 @@ ones `SLRM-123 `).
     Claude has Add token account.
   - **Not covered.** A plain terminal where the user types `claude` follows the account's folder but
     gets no value (only launches Orca makes do), and keeps any auth its own env holds. Accounts in
-    WSL. (A pane Orca starts with Claude drops the shell's auth since BAD-1192.)
+    WSL. (A pane Orca starts with Claude drops the shell's auth since BAD-1192, unless System default
+    has no login of its own, BAD-1202.)
   - **On a paired server (BAD-939).** `--environment <server>` (or `--pairing-code`) now retargets the
     token account forms to that server: `account add` with `--token-kind`/`--token-command` (the label
     is checked against the server's accounts and the command runs on the server), `account list` (no
@@ -6254,6 +6282,7 @@ Apply these in this order. Each one is a single commit.
 308. `BAD-1189 A bot, worker or chat on a paired server lists the server's selected Claude account's models (its agentSession.modelCatalog over RPC); selecting that server's account from the app drops this app's held answers for it; a picker whose host read failed or answered no listing says so and keeps the typed id row; orca models list [--agent] [--environment] [--json] prints a host's catalog with ids, names, default and More models marks`
 309. `BAD-1190 The worker archive's read of finished dispatches finds each report time in one grouped pass instead of a per-dispatch scan of every message, which blocked the main process about 1.4 s once a minute; adds a typing-latency benchmark for the native chat composer`
 310. `BAD-1192 Claude chats and panes Orca starts on System default or a browser account drop the auth variables the shell profile exports (CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN and the rest), unless Claude is sent to a gateway; a token account keeps only its own value; a provider still running on the shell's token shows in orca account which and the account chip, is relaunched at its next message, and orca account move to its own account relaunches it`
+311. `BAD-1202 A System default Claude launch keeps the auth the shell profile exports when the System default folder has no login of its own (a host that signs in only through a shell token), so such hosts are not refused as not signed in; the shell's auth is still dropped where it would override a real login, and on browser accounts; orca account which and the account chip show it as System default (shell token)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

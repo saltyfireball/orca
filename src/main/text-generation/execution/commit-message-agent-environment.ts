@@ -1,6 +1,7 @@
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import { applyClaudeEnvPatch } from '../../claude-accounts/runtime-auth/environment'
 import { stripInheritedClaudeAuth } from '../../fork/claude-launch-auth/claude-inherited-auth'
+import { keepsShellClaudeAuth } from '../../fork/claude-launch-auth/claude-system-shell-auth'
 import { readShellStartupEnvVar } from '../../pty/shell-startup/shell-startup-env'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import {
@@ -157,8 +158,16 @@ export async function prepareLocalCommitMessageAgentEnv(
     if (agentId === 'claude' && resolvers.prepareForClaudeLaunch) {
       const preparation = await resolvers.prepareForClaudeLaunch(target)
       const env = { ...base }
-      // BAD-1192: the account brings auth, never a token the shell profile exports (FORK.md).
-      stripInheritedClaudeAuth(env, undefined)
+      // BAD-1192: the account brings auth, never a token the shell profile exports, unless it is
+      // System default with no login of its own, which runs on that token (BAD-1202, FORK.md).
+      if (
+        !(await keepsShellClaudeAuth(
+          preparation.provenance === 'system' ? 'system' : 'managed',
+          preparation.configDir
+        ))
+      ) {
+        stripInheritedClaudeAuth(env, undefined)
+      }
       applyClaudeEnvPatch(env, preparation.envPatch)
       return { ok: true, env }
     }

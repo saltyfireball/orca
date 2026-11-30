@@ -90,7 +90,10 @@ export function resolveEvidence(
         }
   }
   if (home.pin === undefined) {
-    return launched
+    // BAD-1202: System default on the shell's token is what a plain claude there runs on.
+    return home.shellAuth && launched.kind === 'account'
+      ? { ...launched, shellAuth: home.shellAuth }
+      : launched
   }
   // A moved chat names its pin at once, before it relaunches there.
   const pinned = resolveAccountFromConfigPath(owner, {

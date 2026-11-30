@@ -43,6 +43,8 @@ export type ClaudeAccountMoveDeps = {
   stopTurn(record: AgentSessionRecord): Promise<boolean>
   /** BAD-1192: auth the live provider got that its account did not set (names only). */
   strayAuth?(sessionId: string): string[]
+  /** BAD-1202: shell auth a System default launch keeps when that folder has no login (names). */
+  shellAuth?(sessionId: string): string[]
 }
 
 const SYSTEM_LABEL = 'System default'
@@ -119,6 +121,7 @@ export class ClaudeAccountMoveService {
     const accountId = pinned && pin !== undefined ? pin : this.deps.selectedAccountId()
     const runningAccountId = this.accountOfHome(this.deps.runningHome(record.sessionId))
     const strayAuth = this.deps.strayAuth?.(record.sessionId) ?? []
+    const shellAuth = this.deps.shellAuth?.(record.sessionId) ?? []
     return {
       sessionId: record.sessionId,
       name: chatName(record, summary),
@@ -128,6 +131,7 @@ export class ClaudeAccountMoveService {
       accountLabel: this.label(accountId),
       ...(runningAccountId === undefined ? {} : { runningAccountId }),
       ...(strayAuth.length > 0 ? { strayAuth } : {}),
+      ...(shellAuth.length > 0 ? { shellAuth } : {}),
       launch: this.deps.launchHome(record),
       pinned,
       pending: this.settlePending(record.sessionId),

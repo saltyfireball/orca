@@ -54,6 +54,9 @@ export type ForkClaudeSessionAccount = {
   /** BAD-1192: auth variables the live provider got that its account did not set (a shell's
    *  token), by name only; absent when there are none. It relaunches without them. */
   strayAuth?: string[]
+  /** BAD-1202: auth from the shell its System default launch keeps, because that folder has no
+   *  login of its own (what a plain claude on the host runs on); not a mismatch. */
+  shellAuth?: string[]
   /** Where it last launched; the account chip names a chat that has no pin by this folder. */
   launch: ForkClaudeLaunchHome
   /** True once moved: it no longer follows the account selection. */

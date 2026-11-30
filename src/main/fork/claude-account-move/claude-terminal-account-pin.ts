@@ -18,6 +18,7 @@ import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime
 import type { ClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
 import { pinnedClaudeRoute, type PinnedClaudeRouter } from './claude-pinned-route'
 import { withClaudePaneLaunchAuth } from '../claude-launch-auth/claude-pane-launch-auth'
+import { keepsShellClaudeAuth } from '../claude-launch-auth/claude-system-shell-auth'
 
 type Env = Record<string, string>
 
@@ -60,8 +61,14 @@ export async function forkPinTerminalClaudeAccount(
   router: PinnedClaudeRouter | undefined = getClaudeProfileRouter()
 ): Promise<{ env: Env | undefined; auth: ClaudeRuntimeAuthPreparation | null }> {
   const pinned = await pinTerminalClaudeAccount(env, target, auth, router)
-  // BAD-1192: a pane Orca starts with Claude drops the shell's auth for its account's (FORK.md).
-  return pinned.auth && pinned.env
+  // BAD-1192: a pane Orca starts with Claude drops the shell's auth for its account's, except on a
+  // System default with no login of its own, which runs on that auth (BAD-1202, FORK.md).
+  return pinned.auth &&
+    pinned.env &&
+    !(await keepsShellClaudeAuth(
+      pinned.auth.provenance === 'system' ? 'system' : 'managed',
+      pinned.auth.configDir
+    ))
     ? { ...pinned, env: withClaudePaneLaunchAuth(pinned.env, pinned.auth.envPatch) }
     : pinned
 }

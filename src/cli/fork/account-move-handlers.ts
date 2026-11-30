@@ -115,6 +115,11 @@ export function strayAuthLabel(names: readonly string[], accountLabel: string): 
   return `running on ${what} from the shell (${names.join(', ')}), not ${accountLabel}`
 }
 
+/** BAD-1202: a System default with no login of its own runs on the shell's auth, as plain claude. */
+export function shellAuthLabel(names: readonly string[], accountLabel: string): string {
+  return `${accountLabel} (shell ${names.every((name) => name.includes('KEY')) ? 'key' : 'token'})`
+}
+
 function sessionState(session: ForkClaudeSessionAccount): string {
   const notes: string[] = []
   if (session.strayAuth) {
@@ -146,7 +151,7 @@ export function formatWhich(result: ForkClaudeWhichResponse): string {
       session.name,
       session.strayAuth
         ? strayAuthLabel(session.strayAuth, session.accountLabel)
-        : `${session.accountLabel}${session.pinned ? ' (moved)' : ''}`,
+        : `${session.shellAuth ? shellAuthLabel(session.shellAuth, session.accountLabel) : session.accountLabel}${session.pinned ? ' (moved)' : ''}`,
       sessionState(session)
     ])
   ]

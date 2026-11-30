@@ -48,6 +48,18 @@ export function claudeEnvRoutesElsewhere(
   )
 }
 
+/** The auth entries the shell handed a launch: what `stripInheritedClaudeAuth` removes. */
+export function inheritedClaudeAuthEntries(
+  inherited: Readonly<Record<string, string>>,
+  overlay: Readonly<Record<string, string>> | undefined,
+  platform: NodeJS.Platform = process.platform
+): [string, string][] {
+  if (claudeEnvRoutesElsewhere({ ...inherited, ...overlay }, platform)) {
+    return []
+  }
+  return Object.entries(inherited).filter(([key, value]) => isAuthEntry(key, value, platform))
+}
+
 /**
  * Remove the auth variables a launch inherited from the shell or Orca's own env, in place, and
  * return their names (never values). `overlay` is the user's Claude env from Orca's settings: a
@@ -59,15 +71,10 @@ export function stripInheritedClaudeAuth(
   overlay: Readonly<Record<string, string>> | undefined,
   platform: NodeJS.Platform = process.platform
 ): string[] {
-  if (claudeEnvRoutesElsewhere({ ...inherited, ...overlay }, platform)) {
-    return []
-  }
   const removed = new Set<string>()
-  for (const [key, value] of Object.entries(inherited)) {
-    if (isAuthEntry(key, value, platform)) {
-      removed.add(envName(key, platform))
-      delete inherited[key]
-    }
+  for (const [key] of inheritedClaudeAuthEntries(inherited, overlay, platform)) {
+    removed.add(envName(key, platform))
+    delete inherited[key]
   }
   return [...removed].sort()
 }

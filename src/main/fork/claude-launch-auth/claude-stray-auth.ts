@@ -8,13 +8,27 @@ import { CLAUDE_ENDPOINT_ENV_VARS, claudeAuthEnvNames } from './claude-inherited
 
 /** Per chat, the auth names its latest launch carried: the account's own, or the user's settings. */
 const launched = new Map<string, readonly string[]>()
+/** BAD-1202: per chat, the shell auth its latest System default launch kept (no login of its own). */
+const shellKept = new Map<string, readonly string[]>()
 
-/** Called once a launch's env is final; every auth name in it is the account's or the user's. */
+/** Called once a launch's env is final; every auth name in it is the account's, the user's, or the
+ *  shell's that a System default with no login of its own keeps (`shellAuth`). */
 export function noteClaudeLaunchAuth(
   sessionId: string,
-  env: Readonly<Record<string, string | undefined>>
+  env: Readonly<Record<string, string | undefined>>,
+  shellAuth: readonly string[] = []
 ): void {
   launched.set(sessionId, claudeAuthEnvNames(env))
+  if (shellAuth.length > 0) {
+    shellKept.set(sessionId, shellAuth)
+  } else {
+    shellKept.delete(sessionId)
+  }
+}
+
+/** The shell auth the chat's System default launch runs on, by name; empty when none. */
+export function forkClaudeShellAuth(sessionId: string): string[] {
+  return [...(shellKept.get(sessionId) ?? [])]
 }
 
 const ENV_PART = 'env:'

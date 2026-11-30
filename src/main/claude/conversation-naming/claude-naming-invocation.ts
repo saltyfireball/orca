@@ -18,6 +18,7 @@ import {
 import { buildClaudeChildProcessEnv } from '../child-process/claude-child-process-environment'
 import type { ClaudeStructuredLaunch } from '../structured/launch/claude-structured-launch-resolution'
 import { resolve } from 'node:path'
+import { restoreShellClaudeAuthOnSystemDefault } from '../../fork/claude-launch-auth/claude-system-shell-auth'
 
 export type ClaudeNamingInputs = {
   command: string
@@ -71,6 +72,11 @@ export function claudeNamingInvocation(
       if (policy) {
         applyClaudeEnvPatch(env, policy.envPatch)
       }
+      // BAD-1202: a System default with no login of its own runs on the shell's token (FORK.md).
+      await restoreShellClaudeAuthOnSystemDefault(env, resolved, {
+        route: !policy || policy.provenance === 'system' ? 'system' : 'managed',
+        home: resolve(cwd, home)
+      })
       Object.assign(env, claudeConfigDirEnvPatch(home, { env }))
       return {
         command: resolved.command,
