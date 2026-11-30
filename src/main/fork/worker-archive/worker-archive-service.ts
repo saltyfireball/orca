@@ -16,7 +16,8 @@ import {
   forkWorkerTerminalStopMinutes,
   type ForkWorkerArchiveStatus,
   type ForkWorkerCleanupResult,
-  type ForkWorkerCleanupRow
+  type ForkWorkerCleanupRow,
+  type WorkerWorkspaceLanding
 } from '../../../shared/fork/worker-archive'
 import type { ForkWorkerCleanupItem } from '../../../shared/fork/worker-cleanup'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
@@ -24,6 +25,7 @@ import { queueWorkspaceDelete } from '../../runtime/workspaces/lifecycle/workspa
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { LostWorkGit } from '../lost-work/lost-work-git'
 import { startForkBackoffTimer } from '../fork-backoff-timer'
+import { readAutoWorkerArchiveLanding } from './worker-archive-auto-landing'
 import { forkWorkerTurnStartedAt } from '../worker-cleanup/worker-cleanup-activity'
 import { listWorkerCleanupCandidates } from '../worker-cleanup/worker-cleanup-query'
 import { chatSessionOf, closeThroughStockRelease } from '../worker-cleanup/worker-cleanup-release'
@@ -127,10 +129,14 @@ async function buildDeps(
     focused: forkFocusedWorkspaces(),
     botOf: makeBotOf(runtime),
     // The timer pass stays offline; gh and a fetch are for the cleanup someone asked for.
-    landing: (worktree) =>
-      readWorkerArchiveLanding(git, worktree.path, worktree.baseRef, undefined, {
-        gh: mode === 'manual' ? gh : null
-      }),
+    // BAD-1190: the timer pass reuses a held workspace's reading (see worker-archive-auto-landing).
+    landing: (worktree) => {
+      const read = (): Promise<WorkerWorkspaceLanding> =>
+        readWorkerArchiveLanding(git, worktree.path, worktree.baseRef, undefined, {
+          gh: mode === 'manual' ? gh : null
+        })
+      return mode === 'manual' ? read() : readAutoWorkerArchiveLanding(worktree, read)
+    },
     ...(mode === 'manual' ? { refreshBases: refreshOncePerProject() } : {}),
     remove: async (worktree, force, landedNested = []) => {
       const nested = await removeRegisteredNestedWorktrees(git, worktree.path, landedNested)

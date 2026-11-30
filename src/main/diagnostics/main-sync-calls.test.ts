@@ -74,3 +74,24 @@ it('names only a call that ran into the gap, not a longer one that finished befo
     durationMs: 100
   })
 })
+
+it('names the call behind a stall shorter than a second (BAD-1190: 88 went unnamed)', () => {
+  const windows: EventLoopStallWindow[] = []
+  const summary = createEventLoopStallSummary(
+    0,
+    {
+      tickMs: 500,
+      windowMs: 2_000,
+      reportableMaxGapMs: 100,
+      syncCalls: { longest: longestSyncCall, reset: resetSyncCalls }
+    },
+    (window) => windows.push(window)
+  )
+  recordSyncCall('a.db', 'SELECT slow', 520, 1_400)
+  // The tick due at 500 lands at 1,400: a 900 ms gap.
+  summary.tick(1_400)
+  summary.tick(2_000)
+
+  expect(windows[0]!.maxGapMs).toBe(900)
+  expect(windows[0]!.longGapSyncCall).toMatchObject({ source: 'a.db', label: 'SELECT slow' })
+})

@@ -20,6 +20,7 @@ import type { WorkerTerminalReleaseRuntime } from '../../runtime/orchestration/t
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import type { LostWorkGit } from '../lost-work/lost-work-git'
 import { startForkBackoffTimer } from '../fork-backoff-timer'
+import { readWorktreeFingerprint } from '../worktree-read-cache'
 import { installForkWorkerArchive } from '../worker-archive/worker-archive-service'
 import { listWorkerCleanupCandidates } from './worker-cleanup-query'
 import { chatSessionOf, closeThroughStockRelease } from './worker-cleanup-release'
@@ -154,6 +155,7 @@ export async function sweepForkWorkerCleanup(): Promise<boolean> {
         turnStartedAt: forkWorkerTurnStartedAt,
         worktreePath: (candidate) => localWorktreePath(state.store, candidate.worktreeId),
         worktreeState: (path) => readWorkerWorktreeState(git, path),
+        worktreeFingerprint: readWorktreeFingerprint,
         isMerged: (path) => isWorkerBranchMerged(git, gh, path),
         chatSession: (candidate) => chatSessionOf(candidate.terminalHandle, db),
         close: (candidates) => closeThroughStockRelease(runtime, db, candidates),

@@ -11,6 +11,7 @@ import {
 } from '../../../shared/fork/worker-cleanup'
 import type { WorkerCleanupCandidate } from './worker-cleanup-query'
 import type { WorkerWorktreeState } from './worker-cleanup-git'
+import { BlockedReadCache } from '../worktree-read-cache'
 
 /** A report's time has whole-second precision; a turn this close after it is the reporting turn. */
 const REPORT_CLOCK_SLACK_MS = 1_000
@@ -26,6 +27,8 @@ export type WorkerCleanupSweepDeps = {
   /** The worktree folder on this machine, or null (no worktree, not a local git project). */
   worktreePath: (candidate: WorkerCleanupCandidate) => string | null
   worktreeState: (path: string) => Promise<WorkerWorktreeState>
+  /** Moves when the worktree's git state does; null (or unset) means every pass reads it fresh. */
+  worktreeFingerprint?: (path: string) => Promise<string | null>
   isMerged: (path: string) => Promise<boolean>
   /** The chat session behind a native chat worker; null for a terminal worker. */
   chatSession: (candidate: WorkerCleanupCandidate) => string | null
@@ -57,6 +60,23 @@ export type WorkerCleanupSweepResult = {
 export class WorkerCleanupMemory {
   readonly released = new Set<string>()
   private readonly merged = new Map<string, { atMs: number; merged: boolean }>()
+  private readonly states = new BlockedReadCache<WorkerWorktreeState>()
+
+  /** A held worktree's state is reused until its git state moves (BAD-1190); a clean one is read each pass. */
+  worktreeState(
+    path: string,
+    nowMs: number,
+    deps: Pick<WorkerCleanupSweepDeps, 'worktreeState' | 'worktreeFingerprint'>
+  ): Promise<WorkerWorktreeState> {
+    return this.states.read(
+      path,
+      nowMs,
+      () => deps.worktreeFingerprint?.(path) ?? Promise.resolve(null),
+      () => deps.worktreeState(path).catch(() => ({ dirty: null, unpushed: null })),
+      (state) =>
+        state.dirty === null || state.unpushed === null || state.dirty > 0 || state.unpushed > 0
+    )
+  }
 
   async isMerged(path: string, nowMs: number, ask: (path: string) => Promise<boolean>) {
     const cached = this.merged.get(path)
@@ -120,7 +140,7 @@ export async function runWorkerCleanupSweep(
       skip('not-due')
       continue
     }
-    const state = await deps.worktreeState(path).catch(() => ({ dirty: null, unpushed: null }))
+    const state = await memory.worktreeState(path, deps.nowMs, deps)
     const sessionId = deps.chatSession(candidate)
     if (state.dirty === null || state.unpushed === null) {
       skip('worktree-unknown')

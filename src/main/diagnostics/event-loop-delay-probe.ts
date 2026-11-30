@@ -33,8 +33,8 @@ const MAIN_STALL_SUMMARY: EventLoopStallSummaryOptions = {
 }
 /** Input, IPC and browser page loads all wait on a gap this long. */
 const STALL_MS = 250
-/** A gap this long is a beachball: name when it began and the sync disk call that held main. */
-const LONG_GAP_MS = 1_000
+/** Any stall is named: when it began and the sync disk call that held main (BAD-1190: 88 stalls of 0.7 to 1.0 s went unnamed at a 1 s bar). */
+const LONG_GAP_MS = STALL_MS
 /** Long enough to fit a SQL statement's leading clause, short enough to keep the span small. */
 const SYNC_CALL_LABEL_CHARS = 160
 
