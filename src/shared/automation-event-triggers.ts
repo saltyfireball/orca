@@ -1,9 +1,11 @@
+/* eslint-disable max-lines -- Why: the fork's agent.* source (FORK.md, BAD-1097) adds its kinds, union arm and checks beside automation.*'s; its code is in automation-agent-triggers.ts. */
 import type { Automation } from './automations/automation-definition'
 import type { AutomationRun } from './automations/history/automation-run'
 import { hookIdOfRule, type WebhookFilters } from './connector-webhook-contract'
 import { assertAutomationOnce } from './automation-once'
 import { assertGitHubFilters, assertWorkflowWait } from './automation-github-triggers'
 import * as chain from './automation-chain-triggers'
+import * as agent from './automation-agent-triggers'
 import {
   assertGoogleTrigger,
   isGoogleTrigger,
@@ -47,7 +49,9 @@ export const AUTOMATION_EVENT_KINDS = {
   gmail: ['new_email'],
   calendar: ['starting_soon'],
   // Fork (BAD-689): another automation's run ending on this host.
-  automation: chain.CHAIN_EVENTS
+  automation: chain.CHAIN_EVENTS,
+  // Fork (BAD-1097): an agent chat or terminal agent on this host finishing, asking or erroring.
+  agent: agent.AGENT_EVENTS
 } as const
 
 /**
@@ -94,16 +98,17 @@ export type AutomationEventTrigger =
   | AutomationWebhookTrigger
   | AutomationGoogleTrigger
   | chain.AutomationChainTrigger
+  | agent.AutomationAgentTrigger
 
 export function isConnectorSource(source: AutomationEventSource): source is ConnectorEventSource {
-  return source !== 'webhook' && !isGoogleTrigger({ source }) && !chain.isChainTrigger({ source })
+  return source !== 'webhook' && !isGoogleTrigger({ source }) && !agent.isHostTrigger({ source })
 }
 
 /** A Slack, GitHub or Linear rule: the ones Orca Cloud matches. */
 export function isConnectorTrigger(
   trigger: AutomationEventTrigger
 ): trigger is AutomationConnectorEventTrigger {
-  return !isWebhookTrigger(trigger) && !isGoogleTrigger(trigger) && !chain.isChainTrigger(trigger)
+  return !isWebhookTrigger(trigger) && !isGoogleTrigger(trigger) && !agent.isHostTrigger(trigger)
 }
 
 /** A Slack, GitHub or Linear rule. */
@@ -297,7 +302,7 @@ function assertThreadResults(automation: Automation): void {
   if (triggers.some(isWebhookTrigger)) {
     throw new Error('A webhook call has no thread; send its results somewhere else.')
   }
-  chain.assertThreadSources(triggers, isGoogleTrigger)
+  chain.assertThreadSources(triggers, (rule) => isGoogleTrigger(rule) || agent.isAgentTrigger(rule))
   if (automation.bot?.runsIn !== 'new') {
     throw new Error(
       "A run that answers in the event's thread needs its own conversation (--runs-in new)."
@@ -342,7 +347,7 @@ export function assertAutomationEventTriggers(automation: Automation): void {
       assertGoogleTrigger(trigger)
       continue
     }
-    if (chain.assertedChainTrigger(trigger)) {
+    if (chain.assertedChainTrigger(trigger) || agent.assertedAgentTrigger(trigger)) {
       continue
     }
     if (

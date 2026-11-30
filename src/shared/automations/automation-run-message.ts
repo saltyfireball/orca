@@ -63,6 +63,7 @@ const EVENT_SOURCES: Record<AutomationRunEvent['source'], true> = {
   webhook: true,
   gmail: true,
   calendar: true,
+  agent: true,
   automation: true
 }
 

@@ -1,0 +1,55 @@
+// Fork (BAD-1097, FORK.md "Agent event triggers"): binds the agent.* source to the runtime's chat
+// host (followed across host changes) and terminal agent transitions, beside the scheduler.
+import type { AutomationService } from '../../automations/automation-service'
+import type { Store } from '../../persistence/loading-store/store'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import {
+  getStructuredAgentSessionHost,
+  onStructuredAgentSessionHostChanged
+} from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { AgentEventSource } from './agent-event-source'
+
+export function installAgentEventTriggers(
+  service: Pick<AutomationService, 'stop'>,
+  store: Pick<Store, 'listAutomations' | 'listAutomationRuns' | 'getBots'>,
+  runtime: Pick<
+    OrcaRuntimeService,
+    'runAutomationForEvent' | 'agentTransitions' | 'getTerminalHandleForPaneKey'
+  >
+): void {
+  const source = new AgentEventSource({
+    automations: () => store.listAutomations(),
+    runsOf: (automationId) => store.listAutomationRuns(automationId),
+    bots: () => store.getBots(),
+    runForEvent: (automationId, event) => runtime.runAutomationForEvent(automationId, event),
+    now: () => Date.now()
+  })
+  const followChats = () => {
+    const host = getStructuredAgentSessionHost()
+    return host?.subscribeTurnCompletions({
+      id: 'fork-agent-event-triggers',
+      includePrompts: true,
+      emit: (event) => void source.chatEvent(host, event).catch(() => undefined)
+    })
+  }
+  let stopChats = followChats()
+  const stopHost = onStructuredAgentSessionHostChanged(() => {
+    stopChats?.()
+    stopChats = followChats()
+  })
+  const stopPanes = runtime.agentTransitions.subscribe((change) => {
+    void source
+      .terminalChange(change, {
+        latestRow: (paneKey) => runtime.agentTransitions.latestRow(paneKey),
+        handleOf: (paneKey) => runtime.getTerminalHandleForPaneKey(paneKey)
+      })
+      .catch(() => undefined)
+  })
+  const stop = service.stop.bind(service)
+  service.stop = () => {
+    stopPanes()
+    stopHost()
+    stopChats?.()
+    stop()
+  }
+}

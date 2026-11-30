@@ -51,7 +51,9 @@ export function botEventSources(bot: BotConnectors): AutomationEventSource[] {
     gmail: bot.google === true,
     calendar: bot.google === true,
     // Fork (BAD-689): another automation's run needs no connector, so it is never listed as one.
-    automation: false
+    automation: false,
+    // Fork (BAD-1097): nor does an agent event on this host.
+    agent: false
   }
   return Object.keys(connected)
     .filter(isEventSource)

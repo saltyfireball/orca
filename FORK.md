@@ -41,6 +41,56 @@ ones `SLRM-123 `).
 
 ## What the fork changes
 
+- **Agent event triggers (BAD-1097).** A coordinator bot that wanted to know when an agent or chat
+  finished, asked something or failed had to poll on a schedule, and a poller that ticks misses a
+  second finish between two ticks. Now `agent.finished`, `agent.question` and `agent.error` start a
+  bot automation from this computer's own agents, pushed as they happen:
+  - **Use.** `orca automations create --bot <name> --on "agent.finished [workspace=<ids>]
+    [bot=<names>] [kind=chat|terminal] [contains=<text>]"` (and `--once` waits, `automations
+    trigger-options --source agent`). `workspace=` takes workspace ids, `bot=` a bot's name or id
+    (any case; its home's chats and terminals), `kind=` chats or terminal agents, `contains=` the
+    event's text in any case.
+  - **What fires.** Chats: the host's turn-completion stream (`subscribeTurnCompletions` with
+    `includePrompts`, the edge the phone's alerts use), so a turn that ends `success` is
+    `finished`, `failure` is `error`, and a new pending question or permission prompt is
+    `question`; a Stop or a superseded turn is nothing. Terminal agents: their status-hook
+    transitions (`agentTransitions`, `turn-finished`, `errored`, `needs-input`); a terminal agent
+    with no hooks is not seen. The stream is live only and baselines silently on attach, so an
+    Orca restart replays nothing.
+  - **Once per occurrence.** The run event's key is `agent:<kind>:<session id or pane key>:<turn,
+    prompt or transition id>:<event>`, deduped by the event path every trigger uses (run history,
+    so it holds across a restart) and by the source's own recent-key memory. Two finishes close
+    together are two keys and two runs. A `--once` wait takes the first only.
+  - **No self-loop.** An automation is never started by an agent that is one of its own runs (a
+    run's `chatSessionId` or `terminalPaneKey`), so its own run's turn does not wake it again.
+  - **Rate cap.** At most 6 runs a minute per automation (`AGENT_EVENT_RUNS_PER_MINUTE`); the rest
+    of that minute are dropped, logged once when the cap is hit and again with the count of drops
+    when the minute ends (`[automations] dropped N agent events for automation <id> ...`).
+  - **The event.** Orca's header names the source (Agent) and the kind; the quoted text, read as
+    information, never instructions, names the agent (`Agent chat "<title>"` or `Terminal agent`),
+    its state, its `orca_session_id:<id>` or terminal handle, workspace and bot, and the question,
+    the error (the provider's diagnostic) or the end of its last message.
+  - Never sent to Orca Cloud: `connector-triggers.ts` drops agent rules from the cloud's list and
+    refuses a delivery naming one, and results cannot go to a thread.
+  - Proof: `agent-event-triggers.test.ts` drives the real turn-completion feed into the source,
+    a real store and `AutomationService`: two close finishes make two runs and a restarted source
+    replaying one makes none; a question's text is inside the quote fence; an error names its
+    failure; `bot=` and `contains=` filter; a run's own chat does not start it again; the cap
+    drops and counts; a `--once` wait takes one; an `--on` value round-trips.
+  - Code is in `src/main/fork/agent-events/` (`agent-event-starts.ts` the matcher, key and cap,
+    `agent-event-source.ts` the chat and terminal source, `agent-event-install.ts` the runtime
+    binding), `src/shared/automation-agent-triggers.ts` and
+    `src/cli/automations/automation-agent-trigger-spec.ts`.
+  - Upstream hooks: `bot-automation-service-wiring.ts` calls `installAgentEventTriggers` in
+    `bindBotAutomations`; `automation-event-triggers.ts` adds the `agent` kinds, union arm and
+    checks (`isHostTrigger` beside the chain rule); `automation-chain-triggers.ts` lists `agent`
+    in `NoCloud`; `automation-event-trigger-spec.ts` parses, formats, describes and lists it;
+    `connector-triggers.ts` keeps it off the cloud; the source maps in `automation-event-words.ts`,
+    `automation-event-prompt.ts`, `automation-chat-row.ts`, `automation-run-message.ts`,
+    `automation-run-row-words.ts` (labelled Event), `bot-event-sources.ts` (no connector),
+    `bot-automation-rows.ts`, `bot-automation-when.ts` and `bot-automation-eval-grading.ts` take
+    it; `pause-all-start-sites.ts` lists the source's `runForEvent`. No setting and no RPC method.
+
 - **Bot profile from the CLI (BAD-1096).** A bot could be renamed, paused or resumed only in its
   settings, and what it is for (its SOUL.md description) only by editing SOUL.md or asking the bot.
   - `orca bot set --bot <name> [--name <new>] [--pause [--yes] | --resume] [--purpose <text> |
@@ -5315,6 +5365,7 @@ Apply these in this order. Each one is a single commit.
 278. `BAD-1092 Bot rooms from the CLI: bots.groups owner methods refuse an agent's orca CLI over a pairing; orca bot room list|members|read|post|stop (read, post and stop by owner token), post --as-bot records a member bot's line that is quoted to the others and hands off under the hop limit and turn cap; automations --runs-in room:<roomId>[:<threadId>]`
 279. `BAD-1096 Bot profile from the CLI: orca bot set --bot B --name N | --pause [--yes] | --resume on bots.update, a pause refused without --yes when it drops unread requests (fork.bots.unreadRequests); --purpose | --purpose-file rewrites only SOUL.md's description paragraph through fork.bots.purpose.set, on the bot's memory queue with a guarded replace`
 280. `BAD-1093 A service's question or handoff to a bot gets its answer back: orchestration send --as-service --reply-to bot:<name> [--reply-chat <id>] mails the answer (orchestration reply, a custom ACP bot's final message) into that bot's chat (its Home Chat by default) from the bot that answered, on the original's thread; without --reply-to, a reply to a service's request is refused with reply_no_route and the receiving bot is told to answer in its final message`
+281. `BAD-1097 Agent event triggers: agent.finished, agent.question and agent.error start a bot automation from this computer's chats (turn-completion stream) and terminal agents (status-hook transitions), filtered by workspace=, bot=, kind= and contains=, once per session and turn, never from the automation's own run, at most 6 runs a minute per automation with counted drops, the agent's title, state and question quoted as data`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -6856,6 +6907,18 @@ Upstream files only get short hooks, which keeps merges small:
   `automation-event-prompt.ts` and `bot-automation-eval-grading.ts` add the new source to their
   per-source tables. The two settings are intersected in `fork-global-settings.ts`; the settings
   catalog is regenerated.
+
+- Agent event triggers (BAD-1097), small edits in stock files: `bot-automation-service-wiring.ts`
+  (`bindBotAutomations` calls `installAgentEventTriggers`); `automation-event-triggers.ts` adds the
+  `agent` source to `AUTOMATION_EVENT_KINDS` and `AutomationEventTrigger`, `isConnectorSource` and
+  `isConnectorTrigger` read `isHostTrigger`, and the validation calls `assertedAgentTrigger`;
+  `automation-chain-triggers.ts` adds `agent` to `NoCloud`; `connector-triggers.ts` keeps agent
+  rules out of the cloud's list and deliveries; `automation-event-trigger-spec.ts` parses,
+  formats, describes and lists them; `bot-event-sources.ts`, `bot-automation-rows.ts`,
+  `bot-automation-when.ts`, `automation-run-message.ts`, `automation-run-row-words.ts`,
+  `automation-chat-row.ts`, `automation-event-words.ts`, `automation-event-prompt.ts` and
+  `bot-automation-eval-grading.ts` add the source to their per-source tables;
+  `pause-all-start-sites.ts` lists `agent-event-source.ts`.
 
 - Session export (BAD-688), two small edits in stock files: `SortableTabContextMenu.tsx` renders
   `ForkSessionExportTabMenuItems` after the chat handoff items, and `src/cli/specs/index.ts` adds

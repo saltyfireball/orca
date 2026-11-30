@@ -39,8 +39,9 @@ export function isChainTrigger<Rule extends { source: string }>(
   return trigger.source === CHAIN_EVENT_SOURCE
 }
 
-/** A source whose rules Orca Cloud never matches: a webhook call, or another automation's run. */
-export type NoCloud = 'webhook' | typeof CHAIN_EVENT_SOURCE
+/** A source whose rules Orca Cloud never matches: a webhook call, another automation's run, or an
+ *  agent event (BAD-1097). */
+export type NoCloud = 'webhook' | typeof CHAIN_EVENT_SOURCE | 'agent'
 
 /** Gmail, Calendar and automation events have no thread to answer in. */
 export function assertThreadSources<Rule extends { source: string }>(
@@ -49,7 +50,7 @@ export function assertThreadSources<Rule extends { source: string }>(
 ): void {
   if (triggers.some((trigger) => isGoogle(trigger) || isChainTrigger(trigger))) {
     throw new Error(
-      'A Gmail, Calendar or automation event has no thread; send its results somewhere else.'
+      'A Gmail, Calendar, automation or agent event has no thread; send its results somewhere else.'
     )
   }
 }

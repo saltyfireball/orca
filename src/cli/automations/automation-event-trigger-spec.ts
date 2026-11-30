@@ -1,4 +1,4 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file near the 300-line limit, and the fork's automation.* trigger hooks (FORK.md, BAD-689) add the parse, format, describe and options calls beside the Gmail and webhook ones; their code is in automation-chain-trigger-spec.ts. */
+/* eslint-disable max-lines -- Why: upstream keeps this file near the 300-line limit, and the fork's automation.* and agent.* trigger hooks (FORK.md, BAD-689, BAD-1097) add the parse, format, describe and options calls beside the Gmail and webhook ones; their code is in automation-chain-trigger-spec.ts and automation-agent-trigger-spec.ts. */
 // `--on "<source>.<event> in=... contains=... subject=..."`: one event trigger, written by a bot or a person.
 import { createHash } from 'node:crypto'
 import { GITHUB2_EVENT_KINDS } from '../../shared/automation-github-triggers'
@@ -42,6 +42,7 @@ import {
   parseGoogleTrigger
 } from '../google/google-event-trigger-spec'
 import * as chainSpec from './automation-chain-trigger-spec'
+import * as agentSpec from './automation-agent-trigger-spec'
 import { GOOGLE_EVENT_SOURCES, isGoogleTrigger } from '../../shared/automation-google-triggers'
 
 type ConnectorEventSource = AutomationConnectorEventTrigger['source']
@@ -62,7 +63,8 @@ const ALL_SOURCES: readonly AutomationEventSource[] = [
   ...CONNECTOR_SOURCES,
   ...GOOGLE_EVENT_SOURCES,
   'webhook',
-  'automation'
+  'automation',
+  'agent'
 ]
 
 const EVENTS: Pick<AutomationConnectorEventTrigger, 'source' | 'event'>[] = [
@@ -133,6 +135,9 @@ export function formatAutomationEventTrigger(trigger: AutomationEventTrigger): s
   if (chainSpec.isChainTrigger(trigger)) {
     return chainSpec.formatChainTrigger(trigger)
   }
+  if (agentSpec.isAgentTrigger(trigger)) {
+    return agentSpec.formatAgentTrigger(trigger)
+  }
   return [
     `${trigger.source}.${trigger.event}`,
     ...(trigger.in?.length ? [`in=${trigger.in.join(',')}`] : []),
@@ -155,6 +160,9 @@ export function parseAutomationEventTrigger(spec: string): AutomationEventTrigge
   }
   if (chainSpec.isChainHead(head[3])) {
     return chainSpec.parseChainTrigger(spec, head[3], entriesOf(spec, rest))
+  }
+  if (agentSpec.isAgentHead(head[3])) {
+    return agentSpec.parseAgentTrigger(spec, head[3], entriesOf(spec, rest))
   }
   if (head[3] === 'gmail.new_email' || head[3] === 'calendar.starting_soon') {
     return parseGoogleTrigger(spec, head[3], entriesOf(spec, rest))
@@ -243,6 +251,9 @@ export function describeAutomationEventTrigger(trigger: AutomationEventTrigger):
   if (chainSpec.isChainTrigger(trigger)) {
     return chainSpec.describeChainTrigger(trigger)
   }
+  if (agentSpec.isAgentTrigger(trigger)) {
+    return agentSpec.describeAgentTrigger(trigger)
+  }
   const words: Record<string, string> = EVENT_WORDS[trigger.source]
   return [
     words[trigger.event] ?? `${trigger.source}.${trigger.event}`,
@@ -276,6 +287,9 @@ export function formatAutomationTriggerOptions(
     }
     if (source === 'automation') {
       return chainSpec.CHAIN_TRIGGER_OPTIONS
+    }
+    if (source === 'agent') {
+      return agentSpec.AGENT_TRIGGER_OPTIONS
     }
     if (isGoogleTrigger({ source })) {
       return bot && !heard?.includes(source)

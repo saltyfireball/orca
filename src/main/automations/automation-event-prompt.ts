@@ -13,7 +13,8 @@ export const AUTOMATION_EVENT_SOURCE_NAMES: Record<AutomationRunEvent['source'],
   webhook: 'Webhook',
   gmail: 'Gmail',
   calendar: 'Google Calendar',
-  automation: 'Automation'
+  automation: 'Automation',
+  agent: 'Agent'
 }
 
 /** The Google account and Orca's ref for the mail or event, so the run reads it as the owner. */

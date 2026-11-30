@@ -8,6 +8,7 @@ import { bindGoogleTriggersToAutomations } from '../google/google-trigger-runtim
 import { runtimeBotRunRefusals, runtimeBotRunResults } from '../bots/bot-run-results'
 import { runtimeBotWaits } from '../bots/bot-waits'
 import { runtimeChatHost } from '../external-conversations/external-conversation-chat'
+import { installAgentEventTriggers } from '../fork/agent-events/agent-event-install'
 
 /** The scheduler's bot side: runs that open in a bot's chat, and the alert when one cannot. */
 export function botAutomationServiceOptions(runtime: OrcaRuntimeService) {
@@ -51,4 +52,6 @@ export function bindBotAutomations(
     service.runInAutomationLane(automationId, operation)
   bindLookAroundToAutomations(service, runtime)
   bindGoogleTriggersToAutomations(service, store, runtime)
+  // Fork (BAD-1097): agent.* events from this host's chats and terminal agents.
+  installAgentEventTriggers(service, store, runtime)
 }

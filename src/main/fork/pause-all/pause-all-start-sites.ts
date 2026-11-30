@@ -19,6 +19,7 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
   [`${M}connector-cloud/connector-cloud-install.ts`, 'seam.send', 'pr-waker'],
   [`${M}connector-cloud/connector-deliveries.ts`, 'seam.start', 'connector-turns'],
   [`${M}connector-cloud/connector-deliveries.ts`, 'seam.send', 'connector-turns'],
+  [`${M}fork/agent-events/agent-event-source.ts`, 'runForEvent', 'automations'],
   [`${M}fork/agent-guards/agent-guards-act.ts`, 'idleRecoveryTerminalPort', 'agent-guards'],
   [
     `${M}fork/boundary-compaction/boundary-compaction-host.ts`,

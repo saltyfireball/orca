@@ -5,6 +5,7 @@ import {
   type AutomationEventKind,
   type AutomationEventTrigger
 } from '../../../../shared/automation-event-triggers'
+import type { AgentEvent } from '../../../../shared/automation-agent-triggers'
 import { botAutomationWhenParts } from '../../../../shared/bots/bot-automation-when'
 import { placesPhrase, subjectPhrase } from './bot-automation-event-places'
 import type {
@@ -126,6 +127,20 @@ export function eventLabel(trigger: AutomationEventKind): string {
             'bots.automations.on.automationRunSucceeded',
             "When another automation's run finishes"
           )
+    case 'agent':
+      return agentLabel(trigger.event)
+  }
+}
+
+// Fork (BAD-1097): an agent chat or terminal agent on this computer.
+function agentLabel(event: AgentEvent): string {
+  switch (event) {
+    case 'finished':
+      return translate('bots.automations.on.agentFinished', 'When an agent finishes a turn')
+    case 'question':
+      return translate('bots.automations.on.agentQuestion', 'When an agent asks a question')
+    case 'error':
+      return translate('bots.automations.on.agentError', 'When an agent turn errors')
   }
 }
 

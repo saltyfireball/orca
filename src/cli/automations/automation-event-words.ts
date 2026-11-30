@@ -6,6 +6,7 @@ import type {
 } from '../../shared/automation-event-triggers'
 
 import { workflowWaitRecipe } from '../../shared/automation-workflow-wait-recipe'
+import { AGENT_EVENT_WORDS } from './automation-agent-trigger-spec'
 
 type ConnectorEventSource = AutomationConnectorEventTrigger['source']
 
@@ -59,7 +60,8 @@ export const EVENT_WORDS: EventWords = {
   automation: {
     run_succeeded: "another automation's run finishes",
     run_failed: "another automation's run fails"
-  }
+  },
+  agent: AGENT_EVENT_WORDS
 }
 
 // What a source never starts on, so the bot can say so when it confirms a trigger.

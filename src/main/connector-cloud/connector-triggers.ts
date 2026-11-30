@@ -13,6 +13,7 @@ import {
   type AutomationRunEvent
 } from '../../shared/automation-event-triggers'
 import { isChainTrigger } from '../../shared/automation-chain-triggers'
+import { isAgentTrigger } from '../../shared/automation-agent-triggers'
 import { isGoogleTrigger } from '../../shared/automation-google-triggers'
 import { hookIdOfRule, webhookActorId } from '../../shared/connector-webhook-contract'
 
@@ -46,7 +47,8 @@ export function connectorTriggers(
     bot
       ? (on ?? [])
           .filter(
-            (trigger): trigger is CloudRule => !isGoogleTrigger(trigger) && !isChainTrigger(trigger)
+            (trigger): trigger is CloudRule =>
+              !isGoogleTrigger(trigger) && !isChainTrigger(trigger) && !isAgentTrigger(trigger)
           )
           .filter((trigger) => enabled || pausing(hookIdOfRule(trigger.id) ?? ''))
           .map((trigger) => ({
@@ -100,7 +102,13 @@ export function triggerRunEvent(
       ? automation.on?.find((rule) => rule.id === delivery.triggerId)
       : undefined
   // The cloud never has a Google rule, so it can't deliver one.
-  if (!trigger || !bot || isGoogleTrigger(trigger) || isChainTrigger(trigger)) {
+  if (
+    !trigger ||
+    !bot ||
+    isGoogleTrigger(trigger) ||
+    isChainTrigger(trigger) ||
+    isAgentTrigger(trigger)
+  ) {
     return null
   }
   const hookId = hookIdOfRule(trigger.id)
