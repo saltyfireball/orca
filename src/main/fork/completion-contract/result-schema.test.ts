@@ -17,7 +17,11 @@ import {
 import { ORCHESTRATION_RUN_METHODS } from '../../runtime/rpc/methods/orchestration/runs/runs'
 import { readContract, readResultValue, saveResultSchema, storeResultValue } from './contract-store'
 import { checkResultSchema } from './result-schema-check'
-import { forkResultSchemaUseDb, forkStoreResultSchema } from './result-schema-live'
+import { forkResultRead, forkResultSchemaUseDb, forkStoreResultSchema } from './result-schema-live'
+import { startForkBestOf } from '../../../cli/fork/best-of-start'
+import { formatForkBestOfShow } from '../../../cli/fork/best-of-format'
+import { readForkBestOfSettings } from '../../../shared/fork/best-of/best-of'
+import { forkBestOfFacts } from '../best-of/best-of-facts'
 import { buildDispatchPreamble } from '../../runtime/orchestration/workers/launch/worker-dispatch-preamble'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -173,6 +177,100 @@ describe('a Task made with --result-schema, started --on a server that owns its 
     expect(shown).toMatchObject({
       forkResults: [{ taskId, value: { verdict: 'fail' }, storedAt: expect.any(String) }]
     })
+  })
+
+  it('keeps a value that fails the home check as rejected with its error, and the done says so', async () => {
+    const r = rig({ serverCapabilities: withResultCapability, peerRun: true })
+    const taskId = await r.taskCreate({ forkResultSchema: CLOSED })
+    const started = await r.startOnHome({ task: taskId })
+    const done = await r.workerDone(started.dispatchId, { forkResult: '{"verdict":"fail"}' })
+    fileDoneOnServer(r.serverDb, started.dispatchId, carriedOn(done))
+    // The server passed the value; the home's schema now also requires count, so it fails here.
+    const strict = JSON.stringify({ ...JSON.parse(CLOSED), required: ['verdict', 'count'] })
+    saveResultSchema(r.homeDb, taskId, strict)
+
+    relayServerQueueHome(r.serverDb, r.homeDb, r.server)
+
+    expect(readResultValue(r.homeDb, taskId)).toBeNull()
+    const mail = r.homeDb.db
+      .prepare("SELECT body, payload FROM messages WHERE type = 'worker_done'")
+      .get() as { body: string; payload: string }
+    expect(mail.body).toContain('Result rejected here, nothing was stored')
+    expect(mail.body).toContain("must have required property 'count'")
+    expect(JSON.parse(mail.payload)).toEqual({
+      outcome: 'succeeded',
+      forkResultRejected: expect.stringContaining("required property 'count'")
+    })
+    const read = await r.call('fork.completionContract.result', FORK_COMPLETION_CONTRACT_METHODS, {
+      dispatch: started.dispatchId
+    })
+    expect(read).toEqual({
+      forkResult: {
+        rejected: expect.stringContaining("required property 'count'"),
+        storedAt: expect.any(String)
+      }
+    })
+    const shown = await r.call('orchestration.runShow', ORCHESTRATION_RUN_METHODS, {
+      id: r.run.id
+    })
+    expect(shown).toMatchObject({
+      forkResults: [{ taskId, rejected: expect.stringContaining("required property 'count'") }]
+    })
+    expect(JSON.stringify(shown)).not.toContain('"value"')
+  })
+
+  it('orca best-of --result-schema declares it on every attempt, refuses a done without a value and shows the values', async () => {
+    const r = rig({ serverCapabilities: withResultCapability, peerRun: true })
+    const run = await startForkBestOf(
+      { count: 2, prompt: 'Judge the parser', forkResultSchema: CLOSED },
+      {
+        settings: readForkBestOfSettings({}),
+        tag: 'abc123',
+        placeAuto: async () => null,
+        // The CLI's start, minus the coordinator and placement fields startOnHome fills in.
+        startWorker: async ({ agent: _agent, on: _on, run: _run, ...params }) => ({
+          ...(await r.startOnHome(params)),
+          runId: r.run.id,
+          state: 'ready'
+        }),
+        record: async (attempts) => ({
+          id: 'bestof1',
+          createdAt: 0,
+          title: 't',
+          prompt: 'p',
+          attempts
+        })
+      }
+    )
+    expect(r.serverStarts).toHaveLength(2)
+    expect(r.serverStarts.every((start) => start.forkResultSchema === CLOSED)).toBe(true)
+    const [first, second] = run.attempts
+    expect(await r.workerDone(first.dispatchId!)).toMatchObject({
+      kind: 'answer',
+      receipt: { lifecycle: { reason: expect.stringContaining('No result was sent') } }
+    })
+    for (const [attempt, value] of [
+      [first, '{"verdict":"pass","count":1}'],
+      [second, '{"verdict":"fail"}']
+    ] as const) {
+      const done = await r.workerDone(attempt.dispatchId!, { forkResult: value })
+      fileDoneOnServer(r.serverDb, attempt.dispatchId!, carriedOn(done))
+    }
+    relayServerQueueHome(r.serverDb, r.homeDb, r.server)
+
+    const facts = forkBestOfFacts(run.attempts, {
+      worker: () => undefined,
+      federated: () => undefined,
+      task: () => undefined,
+      result: (id) => forkResultRead(r.homeDb, id).forkResult,
+      usageByWorkspace: () => null
+    })
+    expect(facts.map((fact) => fact.result?.value)).toEqual([
+      { verdict: 'pass', count: 1 },
+      { verdict: 'fail' }
+    ])
+    const text = formatForkBestOfShow(run, facts, new Map())
+    expect(text).toMatch(/#1[\s\S]*"count": 1[\s\S]*#2[\s\S]*"verdict": "fail"/u)
   })
 
   it('never takes a value the worker wrote into its own payload', async () => {

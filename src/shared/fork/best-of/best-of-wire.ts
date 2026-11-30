@@ -2,6 +2,7 @@
 // through the stock orchestration methods and records the run here; main keeps the runs and
 // answers each attempt's facts from its own orchestration database and usage ledger.
 import { z } from 'zod'
+import type { ForkResultRead } from '../result-schema'
 import {
   FORK_BEST_OF_LOSER_ACTIONS,
   FORK_BEST_OF_MAX_ATTEMPTS,
@@ -82,6 +83,8 @@ export type ForkBestOfAttemptFacts = {
   checks: ForkBestOfChecks
   /** Null when the ledger has nothing for the worktree (another host, or not a native chat). */
   cost: ForkBestOfCost | null
+  /** BAD-1229: the Task's result, when it declares a result schema (--result-schema). */
+  result?: ForkResultRead
 }
 
 export type ForkBestOfListResult = { runs: ForkBestOfRun[] }

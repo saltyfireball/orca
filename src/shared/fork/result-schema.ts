@@ -65,4 +65,6 @@ export type ForkResultRead = {
   /** The parsed JSON value; absent when the Task has no stored value. */
   value?: unknown
   storedAt?: string
+  /** BAD-1229: a paired server's value failed the home check: its error; nothing was stored. */
+  rejected?: string
 }

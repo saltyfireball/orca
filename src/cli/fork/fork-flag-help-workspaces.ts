@@ -181,7 +181,9 @@ export const FORK_WORKSPACE_FLAG_HELP: ForkFlagHelp = {
     agents: ['<agent[:model[:effort]],...>', 'Agents, cycled over the attempts'],
     on: ['<auto|here|server>,...', 'Machines, cycled over the attempts'],
     repo: ['<selector>', 'Repo the attempts work in; --on auto needs it'],
-    'base-branch': ['<ref>', 'Branch or ref the worktrees start from']
+    'base-branch': ['<ref>', 'Branch or ref the worktrees start from'],
+    'result-schema': ['<json>', 'JSON Schema every attempt must send a matching result for'],
+    'result-schema-file': ['<path>', 'Read the result schema from a file']
   },
   'review-guide write': {
     pr: PR_HELP,

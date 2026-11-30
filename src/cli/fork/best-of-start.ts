@@ -29,6 +29,8 @@ export type ForkBestOfWorkerStart = {
   model?: string
   effort?: string
   run?: string
+  /** BAD-1229: the result schema every attempt's Task declares. */
+  forkResultSchema?: string
 }
 
 export type ForkBestOfWorkerReceipt = {
@@ -58,6 +60,7 @@ export type ForkBestOfStartRequest = {
   on?: string
   repo?: string
   baseBranch?: string
+  forkResultSchema?: string
 }
 
 function message(error: unknown): string {
@@ -107,6 +110,7 @@ async function startOne(
       ...(on ? { on } : {}),
       ...(request.repo ? { repo: request.repo } : {}),
       ...(request.baseBranch ? { baseBranch: request.baseBranch } : {}),
+      ...(request.forkResultSchema ? { forkResultSchema: request.forkResultSchema } : {}),
       ...(run ? { run } : {})
     })
     attempt.dispatchId = receipt.dispatchId

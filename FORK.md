@@ -4194,13 +4194,19 @@ ones `SLRM-123 `).
   N".
   - Start: `orca best-of <n> (--prompt <text> | --prompt-file <path|->) [--agents
     agent[:model[:effort]],...] [--on auto|here|<server>,...] [--repo <selector>]
-    [--base-branch <ref>]`, run from an Orca terminal or chat. Each attempt is a stock supervised
+    [--base-branch <ref>] [--result-schema <json> | --result-schema-file <path>]`, run from an
+    Orca terminal or chat. Each attempt is a stock supervised
     orchestration worker (`orchestration.workerStart`, `--worktree new-top-level`, named
     `best-of-<tag>-<n>`), kept open, and all attempts share one Run: the first start makes or
     joins the caller's Run and the rest join it in parallel. `--agents` and `--on` are lists
     cycled over the attempts; `auto` asks auto placement (SLRM-2266) for a machine per attempt
     and needs `--repo`, `here` is this machine, anything else is a paired server as worker-start
     `--on` takes it. A start that fails is recorded with its error and the others carry on.
+  - Result schema (BAD-1229): `--result-schema` (or `--result-schema-file`) is the Result schema
+    of BAD-816 declared on every attempt's Task through the same worker start, so each attempt's
+    done is refused until it sends a matching value, here and on a paired server alike. `orca
+    best-of show` prints each attempt's value fenced as data under its report (or the home
+    check's rejection), and `fork.bestOf.show` returns it as `result` in each attempt's facts.
   - Each attempt's prompt is the task plus the attempt note (`forkBestOfAttemptNote`, unset is the
     built-in note), which asks it to work only in its worktree, run the tests and checks that
     apply, commit (not push) and end its report with `Tests:` and `Checks:` lines. The note is a
@@ -5632,6 +5638,15 @@ ones `SLRM-123 `).
     the value rides home in the done's queue item and the home's import checks it again against its
     own schema, stores it and drops it from the message. The older attach protocol cannot bring the
     value home, so a start there that carries a schema is refused.
+  - **A server's value that fails at home (BAD-1229).** The home check used to drop such a value
+    and import the done anyway, so the Task read as completed with no result and no reason. Now
+    the value is still never stored, but the Task keeps the check's error as its rejected result
+    (`result_rejected` in `fork_done_contracts`): the imported done's body starts with "Result
+    rejected here, nothing was stored" and the error fenced as data, its payload carries
+    `forkResultRejected`, `worker-read --json` returns `forkResult: { rejected, storedAt }` and
+    `run-show --json` lists the Task in `forkResults` with `rejected`. A later stored value or a
+    retry clears it. Test: `result-schema.test.ts` (a home schema stricter than the server's,
+    through the real queue import).
   - Code: `src/main/fork/completion-contract/result-schema-check.ts` (the walk and ajv),
     `result-schema-live.ts` (the hooks: store, preamble, home import, reads, the payload rules),
     the result check in `completion-gate.ts`, its column and reads in `contract-store.ts`;
@@ -6538,6 +6553,7 @@ Apply these in this order. Each one is a single commit.
 320. `BAD-1208 A git workspace's first turn checkpoint borrows the project's objects, so committed files are only hashed, then packs them into its own store`
 321. `BAD-1222 A service mails a worker: orchestration send --as-service --to dispatch:<id> or orca_session_id:<id> [--on <server>] lands in the worker's chat from the service, and the worker's reply goes to the --reply-to bot chat; a paired server's worker goes as --on mail carried under that bot chat; a worker-start --on carries the coordinator's chat, so agent show and run-show on the worker's server name its Dispatch and coordinator (home machine, bot, chat)`
 322. `BAD-1225 Tests: the lost work sandbox's git runners end stdin through endSubprocessStdin, so a git that exits before reading it no longer raises an unhandled write EPIPE that fails the fork test set`
+323. `BAD-1229 Result schema: orca best-of takes --result-schema and declares it on every attempt, best-of show prints each attempt's value, and a paired server's value that fails the home check is kept as a rejected result with its error, said in the imported done, worker-read and run-show`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -8,6 +8,7 @@ import type { ForkBestOfDiffResult } from '../../shared/fork/best-of/best-of-com
 import type { ForkBestOfAttemptFacts } from '../../shared/fork/best-of/best-of-wire'
 import { formatForkTokens } from '../../shared/fork/usage-ledger'
 import { formatForkUsd } from '../../shared/fork/usage-report'
+import { forkResultReadText } from './result-schema-format'
 
 function table(rows: string[][]): string {
   const widths = rows[0].map((_, col) => Math.max(...rows.map((cells) => cells[col].length)))
@@ -115,6 +116,13 @@ export function formatForkBestOfShow(
         `   tests ${CHECK_WORDS[fact.checks.tests]}, checks ${CHECK_WORDS[fact.checks.checks]}; cost ${costText(fact)}`
       )
       lines.push(...reportLines(fact.report))
+      if (fact.result) {
+        lines.push(
+          ...forkResultReadText(fact.result)
+            .split('\n')
+            .map((line) => `   ${line}`)
+        )
+      }
     }
   }
   return lines.join('\n')
