@@ -4,9 +4,10 @@
 import type { BotItemActor } from '../../../shared/bots/bot-items'
 import { BOT_ITEM_MAIL_SENDER } from '../../../shared/bots/bot-item-mail-sender'
 import { FORK_OWNER_TOKEN_DEVICE } from '../../../shared/fork/owner-token'
+import { forkOwnerMarkedDeviceName } from '../device-approval/owner-device-marks'
 import type { MessageRow } from '../../runtime/orchestration/db/orchestration-records'
 
-/** `owner`: typed in this computer's own window. `owner-token`: posted with the owner token.
+/** `owner`: typed in this computer's own window, or on a phone the owner marked as theirs. `owner-token`: posted with the owner token.
  *  `device`: a paired device. `bot`: a bot's comment. `unknown`: anything else, or a mix. */
 export const FORK_ITEM_COMMENT_BY = ['owner', 'owner-token', 'device', 'bot', 'unknown'] as const
 export type ForkItemCommentBy = (typeof FORK_ITEM_COMMENT_BY)[number]
@@ -22,7 +23,11 @@ function commentByOf(actor: BotItemActor | undefined): ForkItemCommentBy {
   if (actor.device === undefined) {
     return actor.window === true ? 'owner' : 'unknown'
   }
-  return actor.device === FORK_OWNER_TOKEN_DEVICE ? 'owner-token' : 'device'
+  if (actor.device === FORK_OWNER_TOKEN_DEVICE) {
+    return 'owner-token'
+  }
+  // A phone the owner marked as theirs (read when the mail is built), as its turns read.
+  return forkOwnerMarkedDeviceName(actor.device) !== null ? 'owner' : 'device'
 }
 
 /** The payload field an item mail gets when it carries comments: the one writer they share, else

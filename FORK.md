@@ -2137,8 +2137,8 @@ ones `SLRM-123 `).
       sender. For peer or paired mail that address is what the sender declares, not proof of who
       it is. An item mail (`from` `orca:items`) that carries comments has `commentBy` (BAD-1152):
       `owner` only when every comment was written in this computer's own window (the owner panel's
-      actor with no device), `owner-token`, `device` (a paired device; the BAD-1150 mark is not
-      read here), `bot`, or `unknown` for anything else or a mix. It is kept in the item mail's
+      actor recorded as the window) or on a phone the owner marked as theirs (the BAD-1150 mark,
+      read when the mail is built), `owner-token`, `device` (any other paired device), `bot`, or `unknown` for anything else or a mix. It is kept in the item mail's
       host-written payload (`forkCommentBy`), read only from mail Orca wrote as `orca:items` (the
       mail table refuses anyone else that sender), and set on the chat message as
       `forkItemCommentBy`. Mail from a paired computer (a sender with a `host`) also carries `poster: unknown`

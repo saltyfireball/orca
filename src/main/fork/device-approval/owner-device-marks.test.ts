@@ -20,6 +20,7 @@ import type { ForkDeviceListResult } from '../../../shared/fork/device-approval'
 import { forkCustomAcpTurnMeta } from '../custom-acp-agents/custom-acp-turn-author'
 import { attachForkDeviceApproval } from './device-approval-service'
 import { OWNER_DEVICES_FILE, resetForkOwnerDeviceMarksForTests } from './owner-device-marks'
+import { forkItemMailCommentBy } from '../bot-items/item-comment-by'
 
 let dir = ''
 beforeEach(() => {
@@ -113,8 +114,16 @@ it('lets only the desktop window mark a device, and a marked device types as the
   // A mark covers only its own row: another device stays unknown.
   expect(authorOf({ by: 'device', deviceId: h.laptop.deviceId })).toEqual({ kind: 'unknown' })
 
+  // An item comment written on the marked phone reads as the owner's too; the laptop's does not.
+  const comment = (device: string) => [
+    { event: { kind: 'commented', actor: { kind: 'owner' as const, device } } }
+  ]
+  expect(forkItemMailCommentBy(comment(h.phone.deviceId))).toEqual({ forkCommentBy: 'owner' })
+  expect(forkItemMailCommentBy(comment(h.laptop.deviceId))).toEqual({ forkCommentBy: 'device' })
+
   // Unmarking works.
   expect(await h.mark(h.phone.deviceId, false)).toMatchObject({ ok: true })
+  expect(forkItemMailCommentBy(comment(h.phone.deviceId))).toEqual({ forkCommentBy: 'device' })
   expect(authorOf(typed)).toEqual({ kind: 'unknown' })
   expect(await h.mark('no-such-device', true)).toMatchObject({ ok: false })
 })

@@ -183,7 +183,8 @@ Orca sends persona text only to bot chats. A plain chat sends no `_meta` on `ses
   between `<<<` and `>>>` markers (more `<` and `>` when the text holds a run of them), with any
   line that reads like Orca's own marked `(quoted) `.
 - **Item comments (BAD-1152).** An item mail (`from` is `orca:items`) that carries comments has
-  `commentBy`: `owner` only when they were written in the owner's own window, else `owner-token`,
+  `commentBy`: `owner` only when they were written in the owner's own window or on a phone the
+  owner marked as theirs, else `owner-token`,
   `device`, `bot` or `unknown` (a mix too).
 - **Streaming.** `session/update` with `agent_message_chunk`, `agent_thought_chunk`, `tool_call`,
   `tool_call_update` and `plan` streams into the chat as it arrives.
