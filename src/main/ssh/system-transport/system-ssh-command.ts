@@ -7,6 +7,7 @@ import type { SshExecOptions } from '../connection/ssh-exec-options'
 import { buildSshArgs, type SystemSshBuildArgsOptions } from './system-ssh-args'
 import { findSystemSsh } from './system-ssh-binary'
 import { terminateSystemSsh } from './system-ssh-termination'
+import { withoutOsc7577Token } from '../../fork/program-resume/osc7577-token-env'
 
 type SystemSshProcess = {
   stdin: NodeJS.WritableStream
@@ -43,6 +44,8 @@ export function spawnSystemSsh(
   const args = buildSshArgs(target, options)
   const proc = spawn(sshPath, args, {
     stdio: ['pipe', 'pipe', 'pipe'],
+    // Fork (BAD-1230): a pane's OSC 7577 token never reaches ssh, so SendEnv cannot forward it.
+    env: withoutOsc7577Token(process.env),
     windowsHide: true
   })
 
@@ -67,6 +70,8 @@ export function spawnSystemSshCommand(
       : wrapRemoteCommandForPosixShell(command, { compress: options?.compressCommand === true })
   const proc = spawn(sshPath, [...buildSshArgs(target, options), remoteCommand], {
     stdio: ['pipe', 'pipe', 'pipe'],
+    // Fork (BAD-1230): a pane's OSC 7577 token never reaches ssh, so SendEnv cannot forward it.
+    env: withoutOsc7577Token(process.env),
     windowsHide: true
   })
   const channel = wrapCommandProcess(proc)

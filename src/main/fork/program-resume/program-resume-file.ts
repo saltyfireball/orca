@@ -1,7 +1,8 @@
 // BAD-1230: what Program Resume keeps across app starts, in `fork-program-resume.json` (mode 0600,
 // as the protocol asks: a saved command is as sensitive as a shell startup file). Per pane, the
 // command its program last announced; per PTY, the token its first process got, so a pane the
-// terminal host kept alive over a restart still verifies; and the executables a person said yes to.
+// terminal host kept alive over a restart still verifies; and the commands a person said yes to
+// (executable, a hash of its other arguments, and cwd).
 import { randomUUID } from 'node:crypto'
 import { chmod, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { z } from 'zod'
@@ -23,6 +24,14 @@ function recordSchema() {
 }
 export type ProgramResumeRecord = z.infer<ReturnType<typeof recordSchema>>
 
+function trustSchema() {
+  return z.object({
+    executable: z.string().min(1).max(4096),
+    argsSha256: z.string().regex(/^[0-9a-f]{64}$/),
+    cwd: z.string().max(4096).nullable()
+  })
+}
+
 function fileSchema() {
   return z.object({
     version: z.literal(1),
@@ -35,7 +44,11 @@ function fileSchema() {
         at: z.number()
       })
     ),
-    trusted: z.array(z.string().max(4096)).max(MAX_ENTRIES)
+    trusted: z
+      .array(z.union([trustSchema(), z.string().max(4096)]))
+      .max(MAX_ENTRIES)
+      // A yes remembered by executable alone (the first release) asks again.
+      .transform((entries) => entries.filter((entry) => typeof entry !== 'string'))
   })
 }
 export type ProgramResumeState = z.infer<ReturnType<typeof fileSchema>>

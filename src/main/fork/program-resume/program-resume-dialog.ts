@@ -1,5 +1,6 @@
-// BAD-1230: the confirm before an executable's first resume in a pane. It shows the exact line that
-// will be typed; Don't run is the default, and the yes is remembered for that executable only.
+// BAD-1230: the confirm before a command's first resume in a pane. It shows the program and the
+// folder on their own lines, then the exact line that will be typed; Don't run is the default, and
+// the yes is remembered for that executable, its other arguments and its cwd only.
 import type { MessageBoxOptions, MessageBoxReturnValue } from 'electron'
 import { translateMain } from '../../i18n/main-i18n'
 import type { ProgramResumeOffer } from './program-resume-service'
@@ -27,11 +28,22 @@ export async function askProgramResume(
       'fork.programResume.message',
       'A program in a terminal pane asked to be started again after the restart.'
     ),
-    detail: `${offer.line}\n\n${translateMain(
-      'fork.programResume.detail',
-      'The program announced this command itself. Run types exactly this line into the pane, and later restarts run {{executable}} without asking again.',
-      { executable: offer.argv[0] }
-    )}`
+    detail: programResumeDetail(offer)
   })
   return response === RUN_BUTTON
+}
+
+/** The program and the folder on their own lines first, so a long line cannot hide either. */
+export function programResumeDetail(offer: ProgramResumeOffer): string {
+  const program = translateMain('fork.programResume.program', 'Program: {{executable}}', {
+    executable: offer.argv[0]
+  })
+  const folder = translateMain('fork.programResume.folder', 'Folder: {{cwd}}', {
+    cwd: offer.cwd ?? translateMain('fork.programResume.noFolder', "(the shell's current folder)")
+  })
+  const note = translateMain(
+    'fork.programResume.detail',
+    'The program announced this command itself. Run types exactly this line into the pane, and later restarts run this same command in this folder without asking again.'
+  )
+  return `${program}\n${folder}\n\n${offer.line}\n\n${note}`
 }

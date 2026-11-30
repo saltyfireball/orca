@@ -13,22 +13,24 @@ import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { isClosedPaneFenced } from '../../persistence/terminal-topology/pane-ownership/closed-pane-binding-fence'
 import { isForkPauseAllEngaged } from '../pause-all/pause-all-state'
 import { PROGRAM_RESUME_FILE_NAME } from './program-resume-file'
+import { OSC7577_TOKEN_ENV } from './osc7577-token-env'
 import {
   ProgramResumeService,
   type ProgramResumeOffer,
   type SpawnCommitted
 } from './program-resume-service'
 
-export const OSC7577_TOKEN_ENV = 'OSC7577_TOKEN'
 const PROMPT_WAIT_MS = 5000
+
+// A token from the terminal this app was started in is never passed on (the protocol's rule): gone
+// at load, before any pane or ssh process starts.
+delete process.env[OSC7577_TOKEN_ENV]
 
 let service: ProgramResumeService | null = null
 let confirm: ((offer: ProgramResumeOffer) => Promise<boolean>) | null = null
 
 function live(): ProgramResumeService {
   if (!service) {
-    // A token from the terminal this app was started in is never passed on (the protocol's rule).
-    delete process.env[OSC7577_TOKEN_ENV]
     service = new ProgramResumeService({
       path: hasAppEnvironment()
         ? join(getAppEnvironment().getPath('userData'), PROGRAM_RESUME_FILE_NAME)

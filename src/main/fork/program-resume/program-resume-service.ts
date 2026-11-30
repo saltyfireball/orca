@@ -1,13 +1,18 @@
 // BAD-1230 (FORK.md "Program Resume (OSC 7577)"): a program in a pane announces the command that
 // brings it back; after an app restart that lost the pane's process, the pane's fresh shell is
 // offered that command under Resume work on restart. The announcement is untrusted pane output: it
-// counts only with the pane's own token, a person confirms the exact line before an executable's
+// counts only with the pane's own token, a person confirms the exact line before a command's
 // first run, and nothing runs while Pause all is on, for a pane a person closed, or for a pane whose
 // catalog agent Orca resumes itself.
 import { randomBytes } from 'node:crypto'
 import { createOsc7577Scanner, mayHoldOsc7577, type Osc7577Scanner } from './osc7577-scanner'
 import { readOsc7577Report } from './osc7577-report'
-import { programResumeExecutable, programResumeLine } from './program-resume-command'
+import { Osc7577ReportTimes } from './osc7577-report-times'
+import {
+  programResumeLine,
+  programResumeTrust,
+  sameProgramResumeTrust
+} from './program-resume-command'
 import {
   emptyProgramResumeState,
   readProgramResumeState,
@@ -75,8 +80,7 @@ export class ProgramResumeService {
   private readonly pendingTokens = new Map<string, string>()
   private readonly scanners = new Map<string, Osc7577Scanner>()
   private readonly promptWaiters = new Map<string, () => void>()
-  /** The newest accepted report time per pane and owner, so an older one cannot replace it. */
-  private readonly lastTimes = new Map<string, number>()
+  private readonly reportTimes = new Osc7577ReportTimes()
 
   constructor(private readonly deps: ProgramResumeDeps) {
     this.loaded = deps.path
@@ -123,6 +127,7 @@ export class ProgramResumeService {
         delete this.state.bindings[id]
       }
     }
+    this.reportTimes.forgetPane(paneKey)
     if (token) {
       this.state.bindings[ptyId] = { paneKey, token, at: this.deps.nowMs() }
     }
@@ -172,6 +177,9 @@ export class ProgramResumeService {
     return this.state.records[paneKey]
   }
 
+  /** Pane and owner report times held (tests: they go with the pane's binding). */
+  readonly reportTimesHeld = (): number => this.reportTimes.size
+
   private accept(ptyId: string, body: string, receivedAtMs: number): void {
     const binding = this.state.bindings[ptyId]
     if (!binding || this.deps.elevated) {
@@ -191,11 +199,9 @@ export class ProgramResumeService {
       }
       return
     }
-    const timeKey = `${paneKey}\0${outcome.pid}`
-    if (outcome.time < (this.lastTimes.get(timeKey) ?? 0)) {
+    if (!this.reportTimes.take(paneKey, outcome.pid, outcome.time)) {
       return
     }
-    this.lastTimes.set(timeKey, outcome.time)
     if (outcome.kind === 'clear') {
       if (current?.pid === outcome.pid) {
         delete this.state.records[paneKey]
@@ -262,8 +268,8 @@ export class ProgramResumeService {
       console.info('[fork-program-resume] a pane resume is not offered', { paneKey, skip })
       return skip
     }
-    const executable = programResumeExecutable(record.argv)
-    const trusted = this.state.trusted.includes(executable)
+    const trust = programResumeTrust(record.argv, record.cwd)
+    const trusted = this.state.trusted.some((entry) => sameProgramResumeTrust(entry, trust))
     const offer = { paneKey, ptyId, argv: record.argv, cwd: record.cwd, line: line! }
     if (!trusted && !(await host.confirm!(offer))) {
       console.info('[fork-program-resume] a person declined a pane resume', { paneKey })
@@ -276,10 +282,16 @@ export class ProgramResumeService {
       return late
     }
     if (!trusted) {
-      this.state.trusted.push(executable)
+      this.state.trusted.push(trust)
       this.save()
     }
     await this.waitForPrompt(ptyId)
+    // So may the wait for the prompt: checked again right before the line is typed.
+    const atPrompt = this.skipReason(host, paneKey, launches)
+    if (atPrompt) {
+      console.info('[fork-program-resume] a pane resume is not typed', { paneKey, atPrompt })
+      return atPrompt
+    }
     await host.write(ptyId, `${line}\r`)
     console.info('[fork-program-resume] resumed a program in its pane', { paneKey })
     return 'ran'
@@ -309,6 +321,7 @@ export class ProgramResumeService {
     for (const [ptyId, binding] of Object.entries(this.state.bindings)) {
       if (!host.paneExists(binding.paneKey)) {
         delete this.state.bindings[ptyId]
+        this.reportTimes.forgetPane(binding.paneKey)
         changed = true
       }
     }

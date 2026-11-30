@@ -53,24 +53,43 @@ ones `SLRM-123 `).
     60 s of the clock, so text a pane prints (`cat`, logs, a remote host without the token) cannot
     make a record. Then the body is parsed strictly: a malformed report is rejected and removes its
     owner's record; a `clear=1` removes it; an older report for the same owner never replaces a
-    newer one; a process running as root accepts none.
+    newer one (those report times go with the pane's binding when a fresh shell replaces it or a
+    closed pane's binding is dropped); a process running as root accepts none.
+  - **Where the token goes.** The token is in the pane shell's environment, so every program the
+    shell starts inherits it, not just the one that reports. This is what the protocol needs (the
+    program reading it is a child of the shell, started whenever the person types it), so the shell
+    integration does not unset it; any program in the pane can sign a report for that pane, and the
+    confirm and the never-offered list below are what stand between it and a run. Orca's own ssh
+    processes (the system ssh transport and the plain ssh terminal) get an env without it, and
+    `OSC7577_TOKEN` inherited by the app itself is removed when the module loads, so no `SendEnv` or
+    `SetEnv` in an ssh config can forward it from Orca. An `ssh` a person types in a pane is that
+    person's program: it forwards the token only if their ssh config says `SendEnv OSC7577_TOKEN`
+    (or a pattern matching it) and the server's `AcceptEnv` takes it, which neither does by default.
   - **Saved.** `fork-program-resume.json` in the app's data folder (mode 0600): per pane the last
-    command (argv and cwd), per PTY its token, and the executables a person said yes to. Records
+    command (argv and cwd), per PTY its token, and the commands a person said yes to. Records
     and tokens of panes no longer in any layout (a pane a person closed) are dropped at start.
   - **Offer.** When a pane comes back with a fresh shell and its record is from an earlier app run,
     the command is offered once (the record is used up either way), under Resume work on restart
     (`nativeChatResumeWorkOnRestart`). The line typed is `command` and each argv element in single
     quotes, behind `cd '<cwd>' &&` when the program sent a cwd, so nothing in it expands and shell
     functions or aliases are skipped; it is typed at the shell's first prompt mark, or after 5 s.
-    Before an executable's first run the desktop app's dialog shows that exact line (Don't Run is
-    the default); a yes is remembered for that executable as announced (its bare name or path, not
-    the whole argv), so later restarts run it without asking. A no runs nothing, and the record is
-    gone, so the next restart does not run it either.
-  - **Never.** Nothing is offered or run while Pause all is on (also checked again after the
-    confirm), for a pane a person closed, for a pane whose spawn carries its own launch or that has
+    Before a command's first run the desktop app's dialog shows the program (argv[0]) and the
+    folder on their own lines, then that exact line (Don't Run is the default); a yes is remembered
+    for that executable as announced, a sha256 of its other arguments and its cwd, so a later
+    restart runs the same command in the same folder without asking, and any other arguments or
+    folder ask again (a yes from the first release, kept by executable alone, asks again too). A no
+    runs nothing, and the record is gone, so the next restart does not run it either.
+  - **Never.** Nothing is offered or run while Pause all is on (checked again after the confirm,
+    and again with the setting and the pane after the wait for the prompt, right before the line is
+    typed, on both the confirmed and the remembered path), for a pane a person closed, for a pane whose spawn carries its own launch or that has
     a saved agent session (a catalog agent keeps Orca's own resume, so the two never both fire),
-    with the setting off, on a server (no one to ask), on Windows, or for a command holding a
-    backslash or a control, bidi or invisible character. An SSH pane gets the same token and the
+    with the setting off, on a server (no one to ask), on Windows, for a command holding a
+    backslash or a control, bidi or invisible character, for a line over 1 KB, or for an argv[0]
+    that runs whatever its arguments say or is not a program: a shell or interpreter (sh, bash, zsh,
+    fish, dash, ksh, python*, node, deno, bun, perl, ruby, php, lua and the like, by base name), a
+    wrapper (env, xargs, sudo, doas, su, nohup, time, nice, timeout and the like), or a shell builtin
+    or keyword (eval, exec, source, `.`, command, builtin, cd, export, if and the rest), so none of
+    them is ever offered or remembered. An SSH pane gets the same token and the
     same confirm; its line runs on the SSH host, where the pane's shell is.
   - **Not covered.** Bytes the terminal host drops for a backgrounded pane under heavy output can
     hold a report; programs report again when their command changes. The pid is not checked against
@@ -82,12 +101,19 @@ ones `SLRM-123 `).
     ends, the next run's fresh shell gets the confirm with the exact line and the line typed, a
     remembered yes, and nothing for Pause all (before and during the confirm), a closed pane, a
     catalog agent's own resume, the setting off, a reattached pane, a decline, or another pane's
-    token.
+    token; a yes asks again for other arguments, another folder or an old name-only entry; a shell,
+    interpreter, wrapper, builtin or keyword and a line over 1 KB are never offered; Pause all, a
+    close or the setting turned off during the prompt wait stops the line on both paths; report
+    times go with a replaced or pruned binding. `program-resume-dialog.test.ts`: program and folder
+    lines before the line. `osc7577-token-env.test.ts`: a real OpenSSH with `SendEnv OSC7577_TOKEN`
+    and the token in the app's env; its ProxyCommand (ssh's own env) has no token.
   - **Code.** `src/main/fork/program-resume/`. Upstream hooks: `spawn-pane-env.ts`
     (`stampForkProgramResumeToken`), `spawn-operation.ts` (`forkProgramResumeSpawnCommitted` after
     a committed spawn), `pty-output-ingestion.ts` (`forkProgramResumeIngest` in `onPtyData`). Fork
     files: `runtime-settle-hooks.ts` (`startForkProgramResume`), `restart-guard.ts` (sets the
-    confirm), `pause-all-starters.ts` (the `program-resume` row).
+    confirm), `pause-all-starters.ts` (the `program-resume` row). Upstream hooks for the ssh env:
+    `system-ssh-command.ts` (`withoutOsc7577Token(process.env)` on both spawns) and
+    `plain-ssh-terminal-sessions.ts` (`withoutOsc7577Token` on the pty env).
 
 - **Claude launches drop the shell's auth (BAD-1192).** A host on System default whose shell
   profile (`.zshenv`, `.bashrc`) exports `CLAUDE_CODE_OAUTH_TOKEN` ran every Orca Claude chat on
@@ -6665,6 +6691,7 @@ Apply these in this order. Each one is a single commit.
 329. `BAD-1246 The desktop's paired-server row shows an update install the server holds for busy agents (Waiting to restart, and what it waits on in the phone sheet's words), follows it through updater.getStatus and clears when the install runs or is stopped there`
 330. `BAD-1230 Program Resume: a pane's OSC 7577 resume command, read with the pane's own token, is offered after a restart under Resume work on restart, confirmed once per executable, and never run while Pause all is on, for a closed pane or beside a catalog agent's own resume`
 331. `BAD-1252 orca agent custom env set <agent> (--env NAME | --env-file FILE) adds or updates only those variables of a custom ACP agent and keeps the rest, and env unset <agent> NAME... removes only those (fork.customAcpAgents.envSet|envUnset); values come from the shell or a file, are written by temp file and rename (0600), and are never printed`
+332. `BAD-1230 Program Resume hardening: a remembered yes is keyed on the executable, a hash of its other arguments and its cwd; shells, interpreters, wrappers, builtins and keywords as argv[0] and lines over 1 KB are never offered; Pause all, the setting and the pane are checked again right before the line is typed; the dialog shows the program and folder first; report times go with a pane's binding; Orca's own ssh processes never hold a pane token`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -7573,6 +7600,14 @@ Upstream files only get short hooks, which keeps merges small:
     regenerated.
   - `config/main-sync-fs-baseline.txt` allows `worktree-port-registry.ts` its one synchronous
     read of the file, at first use (terminal env is built synchronously); writes are async.
+
+- Program Resume (BAD-1230), from `src/main/fork/program-resume/`:
+  - `spawn-pane-env.ts` (`stampPtySpawnPaneEnv`) calls `stampForkProgramResumeToken(env, paneKey)`.
+  - `spawn-operation.ts` calls `forkProgramResumeSpawnCommitted(...)` after a committed spawn, and
+    `pty-output-ingestion.ts` calls `forkProgramResumeIngest` in `onPtyData`.
+  - `system-ssh-command.ts` (`spawnSystemSsh`, `spawnSystemSshCommand`) passes
+    `env: withoutOsc7577Token(process.env)`, and `plain-ssh-terminal-sessions.ts` wraps its pty env
+    in `withoutOsc7577Token`, so ssh never holds a pane token.
 
 - PR babysitter (SLRM-2386), from `src/shared/fork/pr-babysit*.ts`, `src/main/fork/pr-babysit/`,
   `src/main/fork/idle-recovery/idle-recovery-sources.ts`, `src/cli/fork/babysit-*` and

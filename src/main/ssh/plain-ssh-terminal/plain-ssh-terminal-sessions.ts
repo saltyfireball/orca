@@ -10,6 +10,7 @@ import { buildInheritedLocalPtyEnvironment } from '../../providers/local-pty/loc
 import { spawnPtyExecutable } from '../../providers/local-pty/local-pty-executable-spawn'
 import { destroyPtyProcess } from '../../providers/local-pty/local-pty-termination'
 import { buildPlainSshTerminalArgs } from './plain-ssh-terminal-args'
+import { withoutOsc7577Token } from '../../fork/program-resume/osc7577-token-env'
 
 export type PlainSshTerminalDeps = {
   getTarget: (targetId: string) => SshTarget | undefined
@@ -156,7 +157,8 @@ export async function openPlainSshTerminal(
       cols: clampSize(request.cols, 80),
       rows: clampSize(request.rows, 24),
       cwd: deps.homeDir(),
-      env: buildInheritedLocalPtyEnvironment(undefined),
+      // Fork (BAD-1230): a pane's OSC 7577 token never reaches ssh, so SendEnv cannot forward it.
+      env: withoutOsc7577Token(buildInheritedLocalPtyEnvironment(undefined)),
       ptySpawn
     })
   } catch (error) {
