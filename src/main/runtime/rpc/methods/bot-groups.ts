@@ -11,10 +11,15 @@ import {
 } from '../../../../shared/bots/bot-group'
 import { runtimeBotGroups } from '../../../bots/bot-group-runtime'
 import { defineMethod, type RpcContext } from '../core'
+import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 
-/** Rooms are run by their human owner, on the desktop or a paired device. */
+/** Rooms are run by their human owner, on the desktop or a paired device. Fork (BAD-1092): an
+ *  agent's orca CLI over a device's pairing is not the owner. */
 export function assertBotGroupOwner(context: Pick<RpcContext, 'caller'>): void {
-  if (context.caller?.kind === 'desktop' || context.caller?.kind === 'paired-device') {
+  if (
+    context.caller?.kind === 'desktop' ||
+    (context.caller?.kind === 'paired-device' && !isAgentRpcCaller(context.caller))
+  ) {
     return
   }
   throw new Error(

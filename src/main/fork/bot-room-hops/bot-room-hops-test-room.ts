@@ -5,7 +5,7 @@ import { expect, vi } from 'vitest'
 import type { BotGroup, BotGroupMessage, BotGroupTurn } from '../../../shared/bots/bot-group'
 import SyncDatabase from '../../sqlite/sync-database'
 import { handOffGroupMentions } from '../../bots/bot-group-mention-handoffs'
-import { BotGroupRuntime } from '../../bots/bot-group-runtime'
+import { runtimeBotGroups } from '../../bots/bot-group-runtime'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { inboxSourceItems } from '../idle-recovery/idle-recovery-sources'
 
@@ -35,15 +35,17 @@ const GROUP: BotGroup = {
 /** A room on `db` (a new in-memory one by default); an existing room in `db` is kept as stored. */
 export function room(settings: Record<string, unknown>, db = new SyncDatabase(':memory:')) {
   const runtime = {
+    getRuntimeId: () => 'test-runtime',
     getOrchestrationDb: () => ({ db }),
-    bots: { list: () => BOTS },
+    bots: { list: () => BOTS, enabled: () => true, assertEnabled: () => {} },
     requireStore: () => ({ getSettings: () => settings }),
     notifyBotGroupsChanged: () => {},
     ensureStructuredAgentSessionHost: async () => undefined
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the room reads only these runtime members.
   const service = runtime as unknown as OrcaRuntimeService
-  const groups = new BotGroupRuntime(service)
+  // Registered as the runtime's own, so RPC methods given `runtime` reach this room (BAD-1092).
+  const groups = runtimeBotGroups(service)
   const group = GROUP
   if (!groups.store.list().some((stored) => stored.id === group.id)) {
     groups.store.put(group)
