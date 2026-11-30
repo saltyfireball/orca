@@ -329,6 +329,22 @@ ones `SLRM-123 `).
     quoted data to it, is the same post on retry, is refused for a non-member, and is held past the
     hop limit) and `bot-room-lookup.test.ts` (`room:` names the member session, refuses a
     non-member).
+  - **The owner token's own post is marked (BAD-1123).** `post` without `--as-bot` was stored as a
+    plain owner post, so a woken member read it under "Original human instruction", the same as a
+    post typed in the window or on the phone, and could not tell a tool's post from its owner's
+    own words. `fork.botRooms.post` now sends it with the host-only option `viaOwnerToken`, and the
+    line stores `viaOwnerToken: true` (additive, optional; older lines read as before). It is still
+    the owner's instruction, since only the token holder can post it, but a woken member reads it
+    under "Your owner's post sent through the owner token by a tool, not typed in the app", and so
+    does every hand-off turn that serves it. Its memory source is "Owner's post through the owner
+    token in <room>", and a peer request under it carries the same label before the text. The mark
+    is never taken from a send's params: `bots.groups.send` cannot set it. `room read` gives each
+    line `via` (`owner-token` for that post and for a `--as-bot` post, else null; owner-token posts
+    stored before this read null), and its plain output prints "owner via owner token". Posts from
+    the window and phone are unchanged. Proof: `bot-rooms.test.ts` posts through
+    `fork.botRooms.post` with a real owner token store and room store, builds the woken member's
+    turn body and a hand-off's from the stored rows, and checks a window post (even one whose
+    params claim the mark) and `room read`.
 
 - **Stop a chat's turn from the CLI (BAD-1094).** Only the Stop button could interrupt a native
   chat's turn; `orca agent close` refuses a chat in a turn, and chat stall's Interrupt is in the
@@ -5480,6 +5496,7 @@ Apply these in this order. Each one is a single commit.
 284. `BAD-1097 Agent event spend is bounded whatever lineage sees: the per-automation streak backstop is count-based with no time window (20 agent-event runs in a row; a schedule tick does not reset it, a person's run or another event kind does; its own refusals keep it held through retention); a host-wide cap of 60 agent-event runs an hour across all automations records skipped runs with one counted log line; the agent's title, workspace and bot are one line each inside the quote fence`
 285. `BAD-1097 Agent event bounds read a ledger run retention cannot prune: fork-agent-event-ledger.json beside the store holds the host's start times, each automation's streak and its started and refused occurrence keys across restarts; refusals are counted and logged, never run rows; only a person's window or phone run or an owner's event resets the streak, not the CLI or a schedule`
 286. `BAD-1121 orca agent read --json names where the agent ran, closed chats included: workspace {id, path}, cwd and bot {id, name} (a bot's Home chat or room member session), each null when unknown, never guessed; existing fields unchanged`
+287. `BAD-1123 The owner token's room post is marked: fork.botRooms.post stores viaOwnerToken on the owner's line, a woken member and its hand-offs read it as the owner's post sent through the owner token by a tool, not typed in the app, and orca bot room read shows via owner-token`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -7140,6 +7157,10 @@ Upstream files only get short hooks, which keeps merges small:
   handlers in `fork-handler-groups.ts` (flag help in `fork-flag-help-chats.ts`; the hand-off a
   bot's post makes is a Pause all `room-handoffs` site in `pause-all-start-sites.ts`);
   `fork-owner-token.ts` exports `ownerTokenStore`. The RPC params catalog is regenerated.
+  BAD-1123 adds `viaOwnerToken` to `bot-group-schema.ts` and to `SendBotGroupMessageOptions` in
+  `bot-group-delivery.ts` (stored on the owner's line when set); `bot-group-post-label.ts`,
+  `bot-group-turn-body.ts` and `bot-group-peer-requests.ts` read it through the same fork
+  `bot-room-post-source.ts`.
 - Bot room hop limit (BAD-801), small edits in stock files: `bot-group-mention-handoffs.ts` asks
   `forkHoldsBotRoomHandOff` before it reserves the woken turns and, when held, marks the turn
   handed off to no one (one `if`); `bot-group-runtime.ts` calls `installForkBotRoomHops` in the

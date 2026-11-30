@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { botGroupContext } from '../../../shared/bots/bot-group'
+import { botGroupContext, type BotGroupMessage } from '../../../shared/bots/bot-group'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import type { RpcRequest } from '../../runtime/rpc/core'
@@ -13,6 +13,7 @@ import { BOT_GROUP_METHODS } from '../../runtime/rpc/methods/bot-groups'
 import { forkBotRoomMethods } from '../../runtime/rpc/methods/fork/fork-bot-rooms'
 import { OwnerTokenStore } from '../owner-token/owner-token-store'
 import { botGroupTurnBody } from '../../bots/bot-group-turn-body'
+import { OWNER_TOKEN_POST_LABEL } from './bot-room-post-source'
 import { resetForkInboxSourcesForTests } from '../idle-recovery/idle-recovery-sources'
 import { memberSession, room } from '../bot-room-hops/bot-room-hops-test-room'
 
@@ -166,5 +167,79 @@ describe('rooms by owner token', () => {
     const id = posted.ok ? (posted.result as { id: string }).id : ''
     const operationId = groups.store.message(id)!.turns[0]!.operationId
     expect(groups.store.message(`handoff:${operationId}:bot-a`)).toBeNull()
+  })
+})
+
+describe("the owner's post through the owner token (BAD-1123)", () => {
+  const turnBody = (message: BotGroupMessage, original: BotGroupMessage, botName: string) =>
+    JSON.stringify(
+      botGroupTurnBody({ message, original, botName, roomName: 'Harbor', context: '[]' })
+    )
+
+  it('is marked on its line, labeled for the members it wakes and their hand-offs, and read as such', async () => {
+    const { dispatcher, token, groups, group, reply, settled, as } = setup()
+    const posted = await dispatcher.dispatch(
+      call('fork.botRooms.post', {
+        ownerToken: token,
+        groupId: group.id,
+        text: 'Draft the release notes.',
+        requestId: 'notes-1'
+      })
+    )
+    expect(posted).toMatchObject({ ok: true, result: { author: { kind: 'owner' } } })
+    await settled()
+    const line = groups.store.roomMessages(group.id, undefined, 40)[0]!
+    const { id } = line
+    expect(line).toMatchObject({ author: { kind: 'owner' }, viaOwnerToken: true })
+
+    const body = turnBody(line, line, 'Ada')
+    expect(body).toContain(`${OWNER_TOKEN_POST_LABEL} (room message ${id})`)
+    expect(body).not.toContain('Original human instruction')
+    expect(body).toContain("Owner's post through the owner token in Harbor")
+
+    // A member's @Name hands off; the woken turn serves the same post under the same label.
+    const [woken] = await reply(id, 'bot-a', '@Bo please proofread.')
+    expect(woken).toMatchObject({ mentioned: true, rootRequestId: id })
+    const handoff = turnBody(woken!, groups.store.message(woken!.rootRequestId!)!, 'Bo')
+    expect(handoff).toContain(`${OWNER_TOKEN_POST_LABEL} (room message ${id})`)
+    expect(handoff).not.toContain('Original human instruction')
+
+    // A window post, even one whose params claim the mark, is the owner's own words as before.
+    const typedId = crypto.randomUUID()
+    const typed = await dispatcher.dispatch(
+      call('bots.groups.send', {
+        groupId: group.id,
+        revision: groups.store.room(group.id, undefined).revision,
+        messageId: typedId,
+        text: 'Ship it.',
+        viaOwnerToken: true
+      }),
+      as({ kind: 'desktop' })
+    )
+    expect(typed).toMatchObject({ ok: true })
+    await settled()
+    const typedLine = groups.store.message(typedId)
+    expect(typedLine?.viaOwnerToken).toBeUndefined()
+    expect(turnBody(typedLine!, typedLine!, 'Ada')).toContain(
+      `Original human instruction (room message ${typedId})`
+    )
+
+    const read = await dispatcher.dispatch(
+      call('fork.botRooms.read', { ownerToken: token, groupId: group.id })
+    )
+    expect(read).toMatchObject({
+      ok: true,
+      result: {
+        messages: expect.arrayContaining([
+          expect.objectContaining({
+            id,
+            author: { kind: 'owner' },
+            via: 'owner-token',
+            kind: 'post'
+          }),
+          expect.objectContaining({ id: typedId, via: null, kind: 'post' })
+        ])
+      }
+    })
   })
 })

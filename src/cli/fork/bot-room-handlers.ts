@@ -109,7 +109,8 @@ function place(pick: BotRoomPick) {
 }
 
 function authorName(line: BotRoomLineRead): string {
-  return line.author.kind === 'owner' ? 'owner' : line.author.name
+  const name = line.author.kind === 'owner' ? 'owner' : line.author.name
+  return line.via === 'owner-token' ? `${name} via owner token` : name
 }
 
 function lineText(line: BotRoomLineRead): string {

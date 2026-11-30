@@ -40,7 +40,7 @@ export const FORK_BOT_ROOM_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       ROOM_NOTE,
       TOKEN_NOTE,
-      "Prints the newest --limit lines (default 40, up to 200) before --before <sequence>, oldest first, with the room's reply mode. Each line says what it is: a person's post, a bot's post, a hand-off (one bot's @Name woke another), a mail turn, an item change, a late worker report or an automation run."
+      "Prints the newest --limit lines (default 40, up to 200) before --before <sequence>, oldest first, with the room's reply mode. Each line says what it is: a person's post, a bot's post, a hand-off (one bot's @Name woke another), a mail turn, an item change, a late worker report or an automation run. A line posted through the owner token reads 'via owner token' (--json: via: owner-token)."
     ],
     examples: [
       'orca bot room read Harbor --limit 20 --owner-token-file ~/.config/room-service/owner-token --json'
@@ -65,7 +65,7 @@ export const FORK_BOT_ROOM_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       ROOM_NOTE,
       TOKEN_NOTE,
-      "Without --as-bot it is the owner's post, as typed in the room: the reply mode and its @Names say which members answer.",
+      "Without --as-bot it is the owner's post: the reply mode and its @Names say which members answer. The members read it as the owner's post sent through the owner token by a tool, not one typed in the app.",
       "--as-bot <name> posts as that member bot instead, for a bot's own service outside Orca: the line is the bot's, shown and quoted to the other members like its replies, never as the owner's words. The bot must be a member of the room. An @Name in it wakes that member as a bot's reply does, under the bot room hop limit, the turn cap and Pause all; with no @Name it wakes no one.",
       '--request-id makes a retry return the post already made.'
     ],

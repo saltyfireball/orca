@@ -6,10 +6,10 @@ import type { BotGroupMessage } from '../../shared/bots/bot-group'
 export function botGroupPostLabel(
   original: Pick<
     BotGroupMessage,
-    'automationRun' | 'fromItems' | 'fromReports' | 'fromPost' | 'author'
+    'automationRun' | 'fromItems' | 'fromReports' | 'fromPost' | 'viaOwnerToken' | 'author'
   >
 ): string {
-  // Fork (BAD-1092): a member bot's post from outside the room.
+  // Fork (BAD-1092, BAD-1123): a member bot's post from outside the room, or the owner token's post.
   const posted = forkBotRoomPostLabel(original)
   if (posted) {
     return posted

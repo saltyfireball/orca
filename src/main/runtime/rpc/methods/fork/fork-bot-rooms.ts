@@ -95,13 +95,16 @@ export const forkBotRoomMethods = (tokens: () => OwnerTokenStore = ownerTokenSto
         return { id: message.id, sequence: message.sequence, author: message.author, woke }
       }
       const message = await groups
-        .send({
-          groupId: room.id,
-          ...(params.threadId ? { threadId: params.threadId } : {}),
-          revision: room.revision,
-          messageId: ownerMessageId(params.requestId),
-          text: params.text
-        })
+        .send(
+          {
+            groupId: room.id,
+            ...(params.threadId ? { threadId: params.threadId } : {}),
+            revision: room.revision,
+            messageId: ownerMessageId(params.requestId),
+            text: params.text
+          },
+          { viaOwnerToken: true }
+        )
         .catch((error: unknown) => {
           throw new InvalidArgumentError(error instanceof Error ? error.message : String(error))
         })

@@ -14,7 +14,7 @@ export const BOTS = [
   { id: 'bot-b', name: 'Bo' },
   { id: 'bot-c', name: 'Cy' },
   { id: 'bot-d', name: 'Di' }
-].map((bot) => ({ ...bot, avatar: null, agent: 'claude', paused: false }))
+].map((bot) => ({ ...bot, hostId: 'local', avatar: null, agent: 'claude', paused: false }))
 
 const nameOf = (botId: string) => BOTS.find((bot) => bot.id === botId)!.name
 

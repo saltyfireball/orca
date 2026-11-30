@@ -135,6 +135,9 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     /** Fork (BAD-1092): a member bot's post from outside the room (`orca bot room post --as-bot`):
      *  a request of its own, as `fromItems` is, quoted as data and never as the owner's words. */
     fromPost: z.literal(true).optional(),
+    /** Fork (BAD-1123): the owner's post sent through the owner token (`orca bot room post`), not
+     *  typed in the window or on the phone. Set only by the host, never by a send's params. */
+    viaOwnerToken: z.literal(true).optional(),
     /** On a post an automation's run made, served as its owner's: the run, shown as its run row. */
     automationRun: AutomationRunMessageSchema.optional().catch(undefined),
     /** Beside `automationRun`: where the run's words came from and who did its event, so a hand-off

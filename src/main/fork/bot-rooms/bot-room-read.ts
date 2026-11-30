@@ -99,6 +99,7 @@ export async function readBotRoom(
     threadId: message.threadId ?? null,
     createdAt: message.createdAt,
     author: message.author,
+    via: message.viaOwnerToken || message.fromPost ? 'owner-token' : null,
     kind: lineKind(message),
     text: message.text,
     rootRequestId: message.rootRequestId ?? null,

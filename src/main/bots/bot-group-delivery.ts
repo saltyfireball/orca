@@ -31,6 +31,8 @@ import { remoteAsksFor } from './bot-group-remote-question'
 export type SendBotGroupMessageOptions = {
   /** This host's own window sent: local dropped images are copied into the store. */
   local?: boolean
+  /** Fork (BAD-1123): the owner token's post (`fork.botRooms.post`), marked on the stored line. */
+  viaOwnerToken?: boolean
 }
 
 export async function sendBotGroupMessage(
@@ -104,6 +106,7 @@ export async function sendBotGroupMessage(
         groupId: group.id,
         ...(input.threadId ? { threadId: input.threadId } : {}),
         author: { kind: 'owner' },
+        ...(options.viaOwnerToken ? { viaOwnerToken: true as const } : {}),
         text: input.text,
         ...(images.length > 0 ? { images } : {}),
         createdAt: Date.now(),

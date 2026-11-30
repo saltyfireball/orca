@@ -76,6 +76,10 @@ export type BotRoomLineRead = {
   threadId: string | null
   createdAt: number
   author: BotRoomAuthor
+  /** `owner-token`: posted through the owner token (`orca bot room post`, as the owner or a member
+   *  bot), not typed in the app (BAD-1123). Null otherwise, and on owner-token owner posts older
+   *  builds stored. */
+  via: 'owner-token' | null
   kind: BotRoomLineKind
   text: string
   /** The person's post (or own request) this line serves; null on a line that is its own. */
