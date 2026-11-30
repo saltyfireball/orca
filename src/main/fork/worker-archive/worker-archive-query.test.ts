@@ -106,4 +106,43 @@ describe('listWorkerWorkspaceRecords', () => {
         .sort()
     ).toEqual(['ready', 'succeeded'])
   })
+
+  it('takes the latest report whether it names the dispatch by sender or by payload', () => {
+    dispatch('a')
+    dispatch('b')
+    db.db
+      .prepare(
+        `INSERT INTO messages (id, from_handle, to_handle, subject, type, payload, read, created_at)
+         VALUES ('m-late', 'worker', 'coordinator', 'done', 'worker_done', ?, 1, '2026-01-02 05:00:00'),
+                ('m-bad', 'worker', 'coordinator', 'done', 'worker_done', 'not json', 1, '2026-01-02 06:00:00')`
+      )
+      .run(JSON.stringify({ dispatchId: 'd-a' }))
+    report('a')
+    const [record] = listWorkerWorkspaceRecords(db)
+    const byId = new Map(record?.dispatches.map((d) => [d.dispatchId, d.finishedAtMs]))
+    expect(byId.get('d-a')).toBe(Date.parse('2026-01-02T05:00:00Z'))
+    expect(byId.get('d-b')).toBe(Date.parse('2026-01-02T03:00:00Z'))
+  })
+
+  it('does not scale with dispatches times messages (a stall blocked the main process)', () => {
+    const insertMessage = db.db.prepare(
+      `INSERT INTO messages (id, from_handle, to_handle, subject, type, payload, read, created_at)
+       VALUES (?, ?, 'coordinator', 'done', 'worker_done', ?, 1, '2026-01-02 03:04:05')`
+    )
+    db.db.exec('BEGIN')
+    for (let i = 0; i < 600; i += 1) {
+      dispatch(`n${i}`)
+      insertMessage.run(`mm-${i}`, `dispatch:d-n${i}`, '{}')
+    }
+    for (let i = 0; i < 6000; i += 1) {
+      insertMessage.run(`mp-${i}`, 'worker', JSON.stringify({ dispatchId: `other-${i}` }))
+    }
+    db.db.exec('COMMIT')
+    const startedAt = performance.now()
+    const [record] = listWorkerWorkspaceRecords(db)
+    const elapsedMs = performance.now() - startedAt
+    expect(record?.dispatches).toHaveLength(600)
+    // The per-dispatch subquery took several seconds here; one pass takes tens of milliseconds.
+    expect(elapsedMs).toBeLessThan(750)
+  })
 })

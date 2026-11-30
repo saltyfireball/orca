@@ -2103,6 +2103,19 @@ ones `SLRM-123 `).
     that run is not checked. The check is `requireKnownBot` in `src/cli/bots/bot.ts`. Upstream hook:
     `src/cli/bots/bot.ts` (the one exported function before `findBot`). Tests in
     `worker-cleanup-handlers.test.ts` and `bot-chat-cleanup-handlers.test.ts` use the real lookup.
+- **Worker archive read is one pass (BAD-1190).** A paced check of finished workers
+  (`listWorkerWorkspaceRecords`, `src/main/fork/worker-archive/worker-archive-query.ts`) found each
+  dispatch's report time with a subquery over every message that ran `json_extract` per dispatch
+  and message. On a long-lived orchestration database (about 970 dispatches, 4,500 messages) that
+  blocked the main process for about 1.4 s (up to 2.8 s) once a minute, shown in the main trace as
+  `eventLoop.stalls` with `longGapSyncCall` naming that SELECT (1,191 stalls in 22 hours), and it
+  delayed everything main answers, typing included. The report times now come from one grouped scan
+  of `worker_done` messages joined by dispatch id (same sender-or-payload match, same latest time):
+  about 35 ms on that database. `worker-archive-query.test.ts` pins the result and fails when the
+  read scales with dispatches times messages again. `tests/tools/benchmarks/native-chat-typing-latency.mjs`
+  types into the native chat composer in an isolated profile with a busy sidebar and prints
+  key-to-paint, long tasks and a CPU profile (the composer itself stayed under 20 ms there).
+  No upstream file changed.
 - **Hide and close bot chats (BAD-669).** Since BAD-658 a chat with no tab lists under its bot
   while it runs, waits or is new, or within `forkBotChatRecentMinutes`, and there was no way to
   dismiss one. A side chat's row in a bot's sidebar section now has a right-click menu and a hover
@@ -6182,6 +6195,7 @@ Apply these in this order. Each one is a single commit.
 306. `BAD-1165 A bot closes its own server workspace whose uncommitted patch landed: the fork's git runners pass stdin again (leftover files had all read as dirty), a file changed on the base after HEAD by a commit of the workspace's card counts as landed, and a plain orca worktree rm forces past leftovers after the snapshot when the host's own worker cleanup would remove the workspace`
 307. `BAD-1184 Worker cleanup removes a clean, merged workspace whose worker took a follow-up and whose chat is closed now: with nothing open, an activity stamp no later than the workers' own chats' last use, with no other chat used since the finish, is not use`
 308. `BAD-1189 A bot, worker or chat on a paired server lists the server's selected Claude account's models (its agentSession.modelCatalog over RPC); selecting that server's account from the app drops this app's held answers for it; a picker whose host read failed or answered no listing says so and keeps the typed id row; orca models list [--agent] [--environment] [--json] prints a host's catalog with ids, names, default and More models marks`
+309. `BAD-1190 The worker archive's read of finished dispatches finds each report time in one grouped pass instead of a per-dispatch scan of every message, which blocked the main process about 1.4 s once a minute; adds a typing-latency benchmark for the native chat composer`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

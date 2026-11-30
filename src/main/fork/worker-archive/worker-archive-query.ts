@@ -41,11 +41,16 @@ type Row = {
 }
 
 // A worker_done names its dispatch by sender or by payload; a bad payload must not fail the query.
-const DONE_AT = `(SELECT MAX(m.created_at) FROM messages m
-   WHERE m.type = 'worker_done' AND (
-     m.from_handle = 'dispatch:' || u.dispatch_id
-     OR (CASE WHEN json_valid(m.payload)
-         THEN json_extract(m.payload, '$.dispatchId') END) = u.dispatch_id))`
+// Why one pass (BAD-1190): a per-dispatch subquery over every message ran dispatches x messages
+// json_extract calls, about 1.6 s of blocked main process on a long-lived database, every minute.
+const DONE_AT_BY_DISPATCH = `WITH done AS (
+  SELECT key, MAX(created_at) AS at FROM (
+    SELECT substr(from_handle, 10) AS key, created_at FROM messages
+     WHERE type = 'worker_done' AND from_handle LIKE 'dispatch:%'
+    UNION ALL
+    SELECT CASE WHEN json_valid(payload) THEN json_extract(payload, '$.dispatchId') END, created_at
+      FROM messages WHERE type = 'worker_done')
+   WHERE key IS NOT NULL GROUP BY key)`
 
 function ms(value: string | null): number {
   const parsed = value ? Date.parse(exposeUtcTimestamp(value) ?? value) : Number.NaN
@@ -82,7 +87,8 @@ export function listWorkerWorkspaceRecords(db: OrchestrationDb): WorkerWorkspace
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT names exactly these columns.
   const rows = db.db
     .prepare(
-      `SELECT u.dispatch_id, u.state, u.worktree_id, u.settled_at, ${DONE_AT} AS done_at,
+      `${DONE_AT_BY_DISPATCH}
+       SELECT u.dispatch_id, u.state, u.worktree_id, u.settled_at, d.at AS done_at,
               r.pane_key, COALESCE(r.terminal_handle, u.terminal_handle) AS terminal_handle,
               r.ownership_state, r.release_state, r.retained_reason,
               c.creator_orca_session_id AS creator_session, c.creator_pane_key AS creator_pane
@@ -95,6 +101,7 @@ export function listWorkerWorkspaceRecords(db: OrchestrationDb): WorkerWorkspace
            SELECT dispatch_id, state, updated_at, terminal_handle, worktree_id
              FROM remote_dispatch_attachments
          ) u
+         LEFT JOIN done d ON d.key = u.dispatch_id
          LEFT JOIN worker_terminal_resources r ON r.owner_dispatch_id = u.dispatch_id
          LEFT JOIN dispatch_contexts c ON c.id = u.dispatch_id
         WHERE u.worktree_id IS NOT NULL`
