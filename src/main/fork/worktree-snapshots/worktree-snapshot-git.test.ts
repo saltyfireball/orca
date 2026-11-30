@@ -10,6 +10,7 @@ import {
   createLostWorkSandbox,
   type LostWorkSandbox
 } from '../lost-work/lost-work.test-fixture'
+import { endSubprocessStdin } from '../../../shared/process-streams/subprocess-stdin-write'
 import {
   createWorktreeSnapshot,
   listWorktreeSnapshots,
@@ -46,7 +47,8 @@ beforeEach(async () => {
       child.on('close', (code) =>
         code === 0 ? resolve(stdout) : reject(new Error(`git ${args[0]}: ${stderr.trim()}`))
       )
-      child.stdin.end(options.stdin ?? '')
+      // BAD-1225: an early-exiting git's EPIPE on stdin is no failure (see the lost work fixture).
+      endSubprocessStdin(child.stdin, options.stdin ?? '')
     })
 })
 

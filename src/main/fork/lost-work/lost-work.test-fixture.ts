@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseWorktreeList } from '../../../shared/git/worktrees/git-worktree-porcelain-parser'
+import { endSubprocessStdin } from '../../../shared/process-streams/subprocess-stdin-write'
 import type { SnapshotGit } from '../worktree-snapshots/worktree-snapshot-git'
 import type { LostWorkGit } from './lost-work-git'
 import type { LostWorkRepo, LostWorkScanDeps } from './lost-work-scan'
@@ -45,7 +46,9 @@ export async function createLostWorkSandbox(): Promise<LostWorkSandbox> {
       child.on('close', (code) =>
         code === 0 ? resolve(stdout) : reject(new Error(`git ${args[0]}: ${stderr.trim()}`))
       )
-      child.stdin.end(options.stdin ?? '')
+      // BAD-1225: a git that never reads stdin can exit before this end is flushed; its EPIPE
+      // is no failure (the close code is), and unheard it fails the whole run as unhandled.
+      endSubprocessStdin(child.stdin, options.stdin ?? '')
     })
   return {
     root,
@@ -124,6 +127,8 @@ export function snapshotGitOf(sandbox: LostWorkSandbox): SnapshotGit {
       child.on('close', (code) =>
         code === 0 ? resolve(stdout) : reject(new Error(`git ${args[0]}: ${stderr.trim()}`))
       )
-      child.stdin.end(options.stdin ?? '')
+      // BAD-1225: a git that never reads stdin can exit before this end is flushed; its EPIPE
+      // is no failure (the close code is), and unheard it fails the whole run as unhandled.
+      endSubprocessStdin(child.stdin, options.stdin ?? '')
     })
 }

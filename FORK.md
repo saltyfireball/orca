@@ -4457,6 +4457,15 @@ ones `SLRM-123 `).
     `ORCA_CLI_COMMAND`, `ORCA_USER_DATA_PATH` and the like).
   - Fix of a regression from BAD-683: with no store attached, the reviewer gate reads its
     defaults, so a worker_done in a test runtime no longer throws `runtime_unavailable`.
+  - **A fast git's EPIPE fails no run (BAD-1225).** The lost work sandbox's git runners (and the
+    snapshot test's) end stdin through `endSubprocessStdin`, as the app's own git capture does: a
+    git that exits before reading stdin made `stdin.end()` raise `write EPIPE` with no listener,
+    an unhandled error that failed the whole fork test set (exit 1) on a busy host although every
+    test passed. The command's result still comes from its exit code.
+  - **Run the suite through its config.** `pnpm test ...` (or `vitest --config
+    config/vitest.config.ts`) loads the setup that installs the fake app environment; a bare
+    `vitest run` from the root has no config, so chat survive and command guard tests fail with
+    `AppEnvironment not initialized`. Those tests are right; the run was not.
 - **Command guards: deny destructive shell commands of agents (BAD-686).** On by default
   (`forkCommandGuards`). Orca's own rules, run in the PreToolUse hook Orca already installs, so
   they travel to every host Orca manages (paired servers too) and sit beside a person's own hooks
@@ -6528,6 +6537,7 @@ Apply these in this order. Each one is a single commit.
 319. `BAD-1210 A reopened worker on a paired server reads as its new Dispatch (working, then finished) on the item, the work list and the idle nudge, and a reply to its mail by message id goes to that server`
 320. `BAD-1208 A git workspace's first turn checkpoint borrows the project's objects, so committed files are only hashed, then packs them into its own store`
 321. `BAD-1222 A service mails a worker: orchestration send --as-service --to dispatch:<id> or orca_session_id:<id> [--on <server>] lands in the worker's chat from the service, and the worker's reply goes to the --reply-to bot chat; a paired server's worker goes as --on mail carried under that bot chat; a worker-start --on carries the coordinator's chat, so agent show and run-show on the worker's server name its Dispatch and coordinator (home machine, bot, chat)`
+322. `BAD-1225 Tests: the lost work sandbox's git runners end stdin through endSubprocessStdin, so a git that exits before reading it no longer raises an unhandled write EPIPE that fails the fork test set`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
