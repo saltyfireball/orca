@@ -3,6 +3,8 @@
 import type { BusyChat } from './busy-chats'
 
 export type RestartGuardKind = 'quit' | 'restart' | 'update'
+/** BAD-1227: who asked, when it was not this app's own window or updater. */
+export type RestartGuardSource = 'remote'
 export type RestartGuardChoice = 'wait' | 'now' | 'cancel'
 export type RestartGuardWaitingChoice = 'keep' | 'now' | 'stop'
 export type RestartGuardRequestResult = 'proceed' | 'waiting' | 'cancelled'
@@ -31,6 +33,8 @@ export type RestartGuardDecision = {
     | 'approved'
     | 'dialog-open'
     | 'already-waiting'
+  /** Set for a request a phone or paired client made (BAD-1227). */
+  source?: RestartGuardSource
 }
 
 export type BeforeQuitSignals = {
@@ -162,20 +166,20 @@ export class RestartGuard {
     return 'cancelled'
   }
 
-  /** For "restart when idle" picked up front (the update menu item): no first dialog. */
-  whenIdle(kind: RestartGuardKind, proceed: Proceed): RestartGuardRequestResult {
-    if (this.prompting || this.waiting) {
+  /** "Restart when idle" picked up front (update menu item, automatic or remote install). */
+  whenIdle(kind: RestartGuardKind, proceed: Proceed, source?: RestartGuardSource) {
+    const from = source ? { source } : {}
+    const busy = this.prompting || this.waiting ? null : this.readBusy(kind)
+    if (!busy) {
       const reason = this.prompting ? 'dialog-open' : 'already-waiting'
-      this.decide({ kind, busy: this.waiting?.remaining ?? [], outcome: 'skipped', reason })
+      const remaining = this.waiting?.remaining ?? []
+      this.decide({ kind, busy: remaining, outcome: 'skipped', reason, ...from })
       return 'cancelled'
     }
-    const busy = this.readBusy(kind)
     const result = this.startWaiting({ kind, proceed }, busy)
-    this.decide(
-      result === 'waiting'
-        ? { kind, busy, outcome: 'waiting', reason: 'when-idle' }
-        : { kind, busy, outcome: 'skipped', reason: busy.length ? 'only-questions' : 'no-busy' }
-    )
+    const reason = result === 'waiting' ? 'when-idle' : busy.length ? 'only-questions' : 'no-busy'
+    const outcome = result === 'waiting' ? 'waiting' : 'skipped'
+    this.decide({ kind, busy, outcome, reason, ...from })
     if (result === 'proceed') {
       this.run(proceed)
     }

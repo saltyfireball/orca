@@ -9,6 +9,7 @@ import type {
 import { hasServeUpdateSupervisor } from '../serve-update-handoff'
 import { getLinuxPackageType } from '../linux-package/linux-update-package-type'
 import { UpdaterNudge } from '../nudges/updater-nudge'
+import { guardForkRemoteInstall } from '../../fork/restart-guard/restart-guard-hooks'
 import type { UpdateInstallMode, UpdateInstallTrigger } from './updater-state'
 
 export abstract class UpdaterRemoteStatus extends UpdaterNudge {
@@ -99,8 +100,9 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
       runtimeId
     }
     // No local window asked, so main must back up editors and save state before the restart.
-    this.quitAndInstall('remote')
-    return result
+    // Fork (BAD-1227): it waits for busy chats and terminal agents, as an automatic install does.
+    const waiting = guardForkRemoteInstall(() => this.quitAndInstall('remote'))
+    return waiting ? { ...result, waiting } : result
   }
 
   private assertRemoteUpdaterIdle(): void {

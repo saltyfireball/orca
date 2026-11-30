@@ -1,6 +1,7 @@
 // The upstream hook points. Kept free of app imports so the menu, IPC and updater modules can
 // use them without loading the guard (or an import cycle); until it installs they pass through.
 import type { ForkRestartHeld } from '../../../shared/fork/restart-guard-held'
+import type { RemoteServerUpdateInstallWait } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import type { RestartGuardKind } from './restart-guard-machine'
 
 export type ForkRestartGuardHooks = {
@@ -13,6 +14,8 @@ export type ForkRestartGuardHooks = {
   guardUpdateInstall: (install: () => void) => Promise<void>
   /** BAD-945: an install the updater starts by itself runs once no chat is busy. */
   guardAutomaticInstall: (install: () => void) => void
+  /** BAD-1227: an install a phone or paired client asks for; returns what it waits on, or null. */
+  guardRemoteInstall: (install: () => void) => RemoteServerUpdateInstallWait | null
   onUpdaterStatus: () => void
 }
 
@@ -57,6 +60,19 @@ export function guardForkAutomaticInstall(install: () => void): void {
     return
   }
   install()
+}
+
+/**
+ * Wraps the install a phone or paired client asks for over updater.install (BAD-1227): like an
+ * automatic install it waits, without a dialog, until no chat is mid-turn and no terminal agent
+ * works. Returns what it waits on, for the caller's answer, or null when it installs now.
+ */
+export function guardForkRemoteInstall(install: () => void): RemoteServerUpdateInstallWait | null {
+  if (hooks) {
+    return hooks.guardRemoteInstall(install)
+  }
+  install()
+  return null
 }
 
 /** The updater published a new status; the "Update Ready" menu row may change. */

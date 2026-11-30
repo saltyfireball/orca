@@ -73,12 +73,21 @@ const SnapshotSchema = z
   })
   .transform((snapshot): RemoteServerUpdaterSnapshot => snapshot)
 
+// Fork (BAD-1227): a host that holds the restart for busy agents says what for; a malformed one
+// reads as none, so the sheet falls back to waiting for the restart.
+const InstallWaitSchema = z.object({
+  chats: z.number().int().min(0),
+  terminals: z.number().int().min(0),
+  names: z.array(z.string()).catch([])
+})
+
 const InstallSchema = z
   .looseObject({
     accepted: z.literal(true),
     fromVersion: z.string(),
     targetVersion: z.string(),
-    runtimeId: z.string()
+    runtimeId: z.string(),
+    waiting: InstallWaitSchema.optional().catch(undefined)
   })
   .transform((install): RemoteServerUpdateInstallResult => install)
 

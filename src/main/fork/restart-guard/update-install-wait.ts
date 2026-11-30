@@ -6,6 +6,7 @@ import {
   FORK_UPDATE_INSTALL_WAIT_CHANNELS,
   type ForkUpdateInstallWait
 } from '../../../shared/fork/update-install-wait'
+import type { RemoteServerUpdateInstallWait } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import type {
   RestartGuard,
   RestartGuardKind,
@@ -39,6 +40,26 @@ export function updateInstallWaitOf(
   return progress?.kind === 'update'
     ? { total: progress.total, remaining: progress.remaining.length }
     : null
+}
+
+const REMOTE_WAIT_NAMES = 5
+
+/** BAD-1227: an update wait as a phone or paired client is told it: counts and a few names. */
+export function remoteInstallWaitOf(
+  progress: RestartGuardProgress | null
+): RemoteServerUpdateInstallWait | null {
+  if (progress?.kind !== 'update') {
+    return null
+  }
+  const terminals = progress.remaining.filter((chat) => chat.terminal).length
+  return {
+    chats: progress.remaining.length - terminals,
+    terminals,
+    names: progress.remaining
+      .map((chat) => chat.name)
+      .filter((name) => name !== '')
+      .slice(0, REMOTE_WAIT_NAMES)
+  }
 }
 
 export function createUpdateInstallWait(deps: UpdateInstallWaitDeps): UpdateInstallWait {

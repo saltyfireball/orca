@@ -23,6 +23,7 @@ import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { HostOrcaRestartImpact, HostOrcaUpdate } from './host-orca-update'
 import { offeredOrcaVersion } from './host-orca-update-snapshot'
+import { HostOrcaInstallWaitingNote } from './HostOrcaInstallWaitingNote'
 
 // Many running agents would push Restart off the screen; the rest fold into one "N more" row.
 const RESTART_ROWS_SHOWN = 4
@@ -137,6 +138,7 @@ export function HostOrcaUpdateSheet(props: {
         ) : phase === 'downloaded' ? (
           <>
             {versionRow}
+            <HostOrcaInstallWaitingNote waiting={entry?.installWaiting} />
             <RestartImpactList impact={impact} />
             <View style={styles.footer}>
               <SheetPrimaryButton

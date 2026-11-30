@@ -1,5 +1,6 @@
 import type {
   RemoteServerUpdateInstallResult,
+  RemoteServerUpdateInstallWait,
   RemoteServerUpdaterSnapshot,
   RemoteServerUpdateSupport
 } from '../host-catalog/remote-server-update'
@@ -39,6 +40,8 @@ export type RemoteServerUpdateEntry = {
   clientVersion?: string | null
   /** The restart the host accepted, so a client can wait for it again. */
   install?: RemoteServerUpdateInstallResult
+  /** Fork (BAD-1227): the host holds the restart for busy agents and runs it once they finish. */
+  installWaiting?: RemoteServerUpdateInstallWait
 }
 
 export type RemoteServerUpdateTransport = {

@@ -21,6 +21,7 @@ import { translateMain } from '../../i18n/main-i18n'
 import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
 import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
 import type { ForkRestartHeld } from '../../../shared/fork/restart-guard-held'
+import type { RemoteServerUpdateInstallWait } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { FORK_UPDATE_INSTALL_WAIT_CHANNELS } from '../../../shared/fork/update-install-wait'
 import { chatSurviveWillSurvive } from '../chat-survive/chat-survive-detach'
 import { listBusyChatsFor, listBusyTerminalAgents, type BusyChat } from './busy-chats'
@@ -33,7 +34,7 @@ import {
   type RestartGuardKind,
   type RestartGuardProgress
 } from './restart-guard-machine'
-import { createUpdateInstallWait } from './update-install-wait'
+import { createUpdateInstallWait, remoteInstallWaitOf } from './update-install-wait'
 
 const schedule = (run: () => void, ms: number): (() => void) => {
   const timer = setTimeout(run, ms)
@@ -78,6 +79,22 @@ function bringForward(): void {
   }
 }
 
+/**
+ * BAD-1227: chats whose agent upstream's provider relay hands to the terminal daemon at quit, by
+ * upstream's own rule (agentsStoppedByQuit lists the rest, a chat with app-bound grants among them).
+ */
+function relayKeptChats(
+  host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
+): (sessionId: string) => boolean {
+  try {
+    const stopped = new Set(host.reads.agentsStoppedByQuit().map((chat) => chat.sessionId))
+    return (sessionId) => host.reads.agentRunning(sessionId) && !stopped.has(sessionId)
+  } catch (error) {
+    logError(error)
+    return () => false
+  }
+}
+
 /** BAD-1136: an update install also lists agents working in terminal panes. */
 export function readBusyChats(kind: RestartGuardKind): BusyChat[] {
   const host = getStructuredAgentSessionHost()
@@ -85,7 +102,8 @@ export function readBusyChats(kind: RestartGuardKind): BusyChat[] {
     ? listBusyChatsFor(
         kind,
         host.loadedSessionIds().map((id) => host.readStatusSummary(id)),
-        chatSurviveWillSurvive
+        chatSurviveWillSurvive,
+        relayKeptChats(host)
       )
     : []
   return kind === 'update'
@@ -174,6 +192,7 @@ export function installForkRestartGuard(): void {
     guardRestart,
     guardUpdateInstall: updateWait.guardInstall,
     guardAutomaticInstall,
+    guardRemoteInstall,
     onUpdaterStatus: refreshMenu
   })
   registerUpdateInstallWaitIpc()
@@ -222,6 +241,37 @@ function guardAutomaticInstall(install: () => void): void {
     logError(error)
     install()
   }
+}
+
+/**
+ * BAD-1227: an install a phone or paired client asks for waits as an automatic one does. A second
+ * ask joins the update wait already on; one made while a quit or restart waits, or a guard dialog
+ * is open, is refused, so the caller is never told an install is coming that nothing will run.
+ */
+function guardRemoteInstall(install: () => void): RemoteServerUpdateInstallWait | null {
+  let current: RestartGuard
+  let result: ReturnType<RestartGuard['whenIdle']>
+  try {
+    current = getGuard()
+    result = current.whenIdle('update', install, 'remote')
+  } catch (error) {
+    logError(error)
+    install()
+    return null
+  }
+  if (result === 'proceed') {
+    return null
+  }
+  const waiting = remoteInstallWaitOf(current.getProgress())
+  if (waiting) {
+    return waiting
+  }
+  throw new Error(
+    translateMain(
+      'fork.restartGuard.remoteInstallRefused',
+      'Orca on this computer is waiting to quit or restart, or asking about it. Try again once it has.'
+    )
+  )
 }
 
 async function guardRestart(

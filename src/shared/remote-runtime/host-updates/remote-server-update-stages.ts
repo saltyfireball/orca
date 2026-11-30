@@ -164,9 +164,17 @@ export async function installRemoteServerUpdate(
   options: { timing?: RemoteServerUpdateTiming; install?: RemoteServerUpdateInstallResult } = {}
 ): Promise<RemoteServerUpdateEntry> {
   const timing = options.timing ?? DEFAULT_REMOTE_SERVER_UPDATE_TIMING
-  let next: RemoteServerUpdateEntry = { ...entry, error: null }
+  const { installWaiting: _earlier, ...fresh } = entry
+  let next: RemoteServerUpdateEntry = { ...fresh, error: null }
   try {
     const install = options.install ?? (await transport.install(entry.environmentId))
+    if (install.waiting) {
+      // Fork (BAD-1227): the host restarts by itself once its busy agents finish, which may be
+      // long after any restart wait here; the entry stays downloaded and says what it waits on.
+      next = { ...next, phase: 'downloaded', progress: null, installWaiting: install.waiting }
+      onProgress(next)
+      return next
+    }
     next = {
       ...next,
       phase: 'restarting',

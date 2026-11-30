@@ -111,13 +111,26 @@ export function listBusyChats(
  * provider over. The survivor keeps its turn, but a tool call waiting on its hook at the quit
  * is not run (Claude Code answers it "hook error"), so the install asks or waits as the user
  * expects. A plain quit or restart still lets surviving chats through.
+ *
+ * BAD-1227: `relayKeeps` says upstream's provider relay hands the chat's agent to the terminal
+ * daemon at quit (upstream's own keep-or-stop rule, which stops a chat with app-bound grants), so
+ * it carries on as a chat-survive chat does. A quit or restart lets it through; an update install
+ * lets it through too, except a Claude chat, for the hook call above.
  */
 export function listBusyChatsFor(
   kind: RestartGuardKind,
   summaries: readonly (AgentSessionStatusSummary | undefined)[],
-  survives: (sessionId: string) => boolean
+  survives: (sessionId: string) => boolean,
+  relayKeeps: (sessionId: string) => boolean = () => false
 ): BusyChat[] {
-  return listBusyChats(summaries, kind === 'update' ? () => false : survives)
+  const update = kind === 'update'
+  const kept = summaries.filter(
+    (summary) =>
+      summary === undefined ||
+      (update && summary.agent === 'claude') ||
+      !relayKeeps(summary.sessionId)
+  )
+  return listBusyChats(kept, update ? () => false : survives)
 }
 
 type TerminalAgentRow = Pick<

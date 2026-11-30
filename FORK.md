@@ -6554,6 +6554,7 @@ Apply these in this order. Each one is a single commit.
 323. `BAD-1231 Tests: the Antigravity internal-API guard reads only src/main/antigravity (upstream v1.4.280 deleted the usage reader's folder, so the guard threw on a clean checkout) and runs in fork-sync's Fork tests step, which a config test now pins; FORK.md no longer says usage comes from agy's /usage`
 324. `BAD-1226 Worker retry leaves a chat worker a person closed alone: the close report carries exitKind operator_close, and a test fails on any lost or exited worker stop with no exit kind`
 325. `BAD-1242 orca bot room read|post|stop|members <room> takes the first 8 or more characters of exactly one group or thread id; a prefix more than one id starts with is refused with the full ids, and the not-found error lists each room as name (id)`
+326. `BAD-1227 An update install a phone or paired client asks for (updater.install) waits, without a dialog, for busy chats and terminal agents as an automatic install does, answers what it waits on (the phone's sheet says so), and is traced with source remote; a chat upstream's provider relay keeps through a quit no longer holds a quit or restart (or an update install, except a Claude chat)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -6739,7 +6740,13 @@ Upstream files only get short hooks, which keeps merges small:
   wraps `updater:quitAndInstall` in `src/main/updater/lifecycle/updater-ipc-handlers.ts`;
   `guardForkAutomaticInstall` wraps the `quitAndInstall('automatic')` call in
   `src/main/updater/lifecycle/updater-download-install.ts` (BAD-945), so an automatic update
-  installs once no chat is mid-turn;
+  installs once no chat is mid-turn; `guardForkRemoteInstall` wraps the `quitAndInstall('remote')`
+  call in `installRemoteServerUpdate` (`src/main/updater/lifecycle/updater-remote-status.ts`,
+  BAD-1227) and its answer goes out as the install result's optional `waiting`
+  (`RemoteServerUpdateInstallWait`, `remote-server-update.ts`); the shared install stage
+  (`remote-server-update-stages.ts`) keeps such an entry downloaded with `installWaiting`
+  (`remote-server-update-entry.ts`), the phone's `InstallSchema` (`host-orca-update-operations.ts`)
+  reads it and `HostOrcaUpdateSheet.tsx` shows `HostOrcaInstallWaitingNote` above its restart list;
   `...forkRestartGuardMenuItems()` follows `checkForUpdatesItem` in
   `src/main/menu/register-app-menu.ts`; and one `notifyForkRestartGuardUpdaterStatus()` call
   after the status send in `src/main/updater/lifecycle/updater-status.ts` refreshes the menu row
@@ -8568,6 +8575,22 @@ any chat is busy, and asks first. The code is `src/main/fork/restart-guard/`.
 - **Automatic updates (BAD-945):** an update that installs by itself (Settings > About, automatic
   updates) waits, with no dialog, until no chat is busy (the dock bar and the update card show the
   wait as for Restart When Idle; Restart Now and Stop Waiting work the same), then installs.
+- **Installs a phone or paired client asks for (BAD-1227):** Restart Orca on the phone's Update
+  Orca sheet, or any client's `updater.install`, waits the same way: with no dialog, until no chat
+  is mid-turn and no terminal agent works (the update card shows the wait here, with Restart Now
+  and Stop Waiting), then installs; with nothing busy it installs at once. The caller's answer
+  carries `waiting` (chats, terminal agents, up to five names), and the phone's sheet stays on its
+  Restart Orca step with "Waiting for 1 chat (NAME) to finish. Orca restarts by itself once they
+  do." instead of a restart spinner that would run out. A second ask joins the wait already on;
+  one made while a quit or restart waits, or while a guard dialog is open, is refused with an
+  error, so no caller is told an install is coming that nothing runs. The decision is traced with
+  `source: remote`. The remote method keeps its own authorization (`host-admin`); the guard only
+  delays.
+- **Relay-kept chats (BAD-1227):** a chat whose agent upstream's provider relay hands to the
+  terminal daemon at quit (macOS and Linux; upstream's own rule, `agentsStoppedByQuit`, which never
+  relays a chat with app-bound grants such as a bot's tool key) is not busy for a quit or restart,
+  as a chat-survive chat is not. For an update install it is not busy either, except a Claude
+  chat, whose tool call waiting on its hook at the quit is cut as BAD-1057 found.
 - **Update Ready - Restart When Idle** appears in the app menu once an update is downloaded. It
   skips the first dialog and installs as soon as no chat is busy (at once if none is). It is
   hidden while the install runs, and refreshes on every updater status and whenever the app or
@@ -8581,8 +8604,8 @@ any chat is busy, and asks first. The code is `src/main/fork/restart-guard/`.
 - **Fails open:** an error reading chats, showing the dialog or in the before-quit listener is
   logged ("[restart-guard] failing open") and the quit, restart or install goes ahead.
 - **Not covered:** relaunches the main process starts itself (profile switch and transfer, GPU
-  fallback, WSL drive conversion, Windows run-as-administrator) and serve mode's remote update
-  install. A headless server has no guard: its own update (Server updates) waits for turns, and an
+  fallback, WSL drive conversion, Windows run-as-administrator). A remote install on a supervised
+  headless server waits as above (BAD-1227); an unsupervised one refuses remote installs. A headless server has no guard: its own update (Server updates) waits for turns, and an
   install from outside it waits only when the installer runs `orca servers install-wait` first
   (BAD-1211; the dev lane does on its own machine). A restart or install that runs after a wait takes the normal quit path, so the main
   process's cleanup and the will-quit flush run, but it skips the renderer's own restart

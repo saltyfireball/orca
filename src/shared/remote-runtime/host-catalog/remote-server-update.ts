@@ -31,6 +31,16 @@ export type RemoteServerUpdateInstallResult = {
   fromVersion: string
   targetVersion: string
   runtimeId: string
+  /** Fork (BAD-1227): the restart waits for these to finish, then runs by itself; absent when it runs now. */
+  waiting?: RemoteServerUpdateInstallWait
+}
+
+/** Fork (BAD-1227): what an accepted install still waits on: chats mid-turn and terminal agents. */
+export type RemoteServerUpdateInstallWait = {
+  chats: number
+  terminals: number
+  /** The first few of their names, as the host's own wait lists them. */
+  names: string[]
 }
 
 /** What restarting this host for an update would stop; its other agents and terminals keep running. */
