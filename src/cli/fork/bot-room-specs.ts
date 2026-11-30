@@ -5,7 +5,7 @@ import type { CommandSpec } from '../discovery/command-spec'
 const TOKEN_NOTE =
   "read, post and stop need the owner token: --owner-token-file <path> (a file only its owner can read, mode 600) or ORCA_OWNER_TOKEN. Your owner mints it in Settings > Blackfish > Owner token. It is never taken on the command line. Without it they are refused; a bot's own room turn answers in the room by its reply, not by this command."
 const ROOM_NOTE =
-  "<room> is a group room id, a thread id, or the group's name (any case), as `orca bot room list` prints them. --thread <id> picks one of the group's threads."
+  "<room> is a group room id, a thread id, the group's name (any case), or the first 8 or more characters of one id, as `orca bot room list` prints them. A prefix more than one id starts with is refused with the full ids. --thread <id> picks one of the group's threads."
 
 export const FORK_BOT_ROOM_COMMAND_SPECS: CommandSpec[] = [
   {

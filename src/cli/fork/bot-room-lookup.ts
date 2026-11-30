@@ -19,8 +19,30 @@ export async function listBotRooms(client: HandlerContext['client']): Promise<Bo
   return (await listBotRoomsResponse(client)).result.groups
 }
 
-/** The room `selector` names: a group id, a thread id, or a group's name in any case. `thread`
- *  (a thread id) picks one of that group's threads. */
+/** The shortest id prefix a selector may use (BAD-1242): `c3a28204` for a UUID's first group. */
+export const BOT_ROOM_ID_PREFIX_MIN = 8
+
+function roomIdLabel(group: BotGroup, threadId: string | undefined): string {
+  return threadId ? `${threadId} (thread of ${group.name})` : `${group.id} (${group.name})`
+}
+
+/** Every group or thread whose id starts with `key` (lowercase), when `key` is long enough. */
+function roomsByIdPrefix(groups: readonly BotGroup[], key: string): BotRoomPick[] {
+  if (key.length < BOT_ROOM_ID_PREFIX_MIN) {
+    return []
+  }
+  return groups.flatMap((group) => [
+    ...(group.id.toLowerCase().startsWith(key) ? [{ group, threadId: undefined }] : []),
+    ...(group.threads ?? [])
+      .filter((entry) => entry.id.toLowerCase().startsWith(key))
+      .map((entry) => ({ group, threadId: entry.id }))
+  ])
+}
+
+/** The room `selector` names: a group id, a thread id, a group's name in any case, or the first
+ *  8 or more characters of exactly one group or thread id (BAD-1242). More than one match is
+ *  refused with the full ids, never picked by guess. `thread` (a thread id) picks one of that
+ *  group's threads. */
 export function pickBotRoom(
   groups: readonly BotGroup[],
   selector: string,
@@ -34,14 +56,22 @@ export function pickBotRoom(
       `More than one group room is named ${selector}: use its id (${byName.map((group) => group.id).join(', ')}).`
     )
   }
-  const found =
+  const byPrefix = roomsByIdPrefix(groups, key)
+  const exact =
     findBotGroupRoom(groups, selector.trim()) ??
     (byName[0] ? { group: byName[0], threadId: undefined } : null)
-  if (!found) {
-    const names = groups.map((group) => group.name)
+  if (!exact && byPrefix.length > 1) {
     throw new RuntimeClientError(
       'invalid_argument',
-      `No group room ${selector}. Rooms: ${names.length > 0 ? names.join(', ') : '(none)'}`
+      `More than one group room id starts with ${selector.trim()}: use the full id (${byPrefix.map((pick) => roomIdLabel(pick.group, pick.threadId)).join(', ')}).`
+    )
+  }
+  const found = exact ?? byPrefix[0] ?? null
+  if (!found) {
+    const rooms = groups.map((group) => `${group.name} (${group.id})`)
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `No group room ${selector}. Rooms: ${rooms.length > 0 ? rooms.join(', ') : '(none)'}`
     )
   }
   if (thread === undefined || thread === found.threadId) {

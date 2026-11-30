@@ -701,8 +701,10 @@ ones `SLRM-123 `).
     (bots on paired computers with their computer) and reply mode. read, post and stop take the
     owner token (BAD-737) from `--owner-token-file` or `ORCA_OWNER_TOKEN`, never from the command
     line, and are refused without it (`fork.botRooms.read|post|stop`, which check the token and
-    then run the room's own code). `<room>` is a group id, a thread id or the group's name;
-    `--thread <id>` picks a thread. read prints the newest `--limit` lines (default 40, up to 200)
+    then run the room's own code). `<room>` is a group id, a thread id or the group's name, or
+    (BAD-1242) the first 8 or more characters of exactly one group or thread id; a prefix more than
+    one id starts with is refused with the full ids, never picked by guess, and the not-found error
+    lists each room as `name (id)`; `--thread <id>` picks a thread. read prints the newest `--limit` lines (default 40, up to 200)
     before `--before <sequence>`: each line's sequence, time, thread, author (owner or bot name)
     and kind (a person's post, a bot's post, a hand-off, a mail turn, an item change, a late worker
     report, an automation run), each turn's state (replied, no reply, failed, left, open) and saved
@@ -741,7 +743,9 @@ ones `SLRM-123 `).
     post is its line, quoted to the others, wakes the member it names on a hand-off line, reads as
     quoted data to it, is the same post on retry, is refused for a non-member, and is held past the
     hop limit) and `bot-room-lookup.test.ts` (`room:` names the member session, refuses a
-    non-member).
+    non-member; through the `orca bot room` handlers: a unique id prefix picks its room or thread,
+    an ambiguous one is refused on read, post and stop with the full ids, a prefix under 8
+    characters is not matched, and the not-found text names each room with its id).
   - **The owner token's own post is marked (BAD-1123).** `post` without `--as-bot` was stored as a
     plain owner post, so a woken member read it under "Original human instruction", the same as a
     post typed in the window or on the phone, and could not tell a tool's post from its owner's
@@ -6549,6 +6553,7 @@ Apply these in this order. Each one is a single commit.
 322. `BAD-1225 Tests: the lost work sandbox's git runners end stdin through endSubprocessStdin, so a git that exits before reading it no longer raises an unhandled write EPIPE that fails the fork test set`
 323. `BAD-1231 Tests: the Antigravity internal-API guard reads only src/main/antigravity (upstream v1.4.280 deleted the usage reader's folder, so the guard threw on a clean checkout) and runs in fork-sync's Fork tests step, which a config test now pins; FORK.md no longer says usage comes from agy's /usage`
 324. `BAD-1226 Worker retry leaves a chat worker a person closed alone: the close report carries exitKind operator_close, and a test fails on any lost or exited worker stop with no exit kind`
+325. `BAD-1242 orca bot room read|post|stop|members <room> takes the first 8 or more characters of exactly one group or thread id; a prefix more than one id starts with is refused with the full ids, and the not-found error lists each room as name (id)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
