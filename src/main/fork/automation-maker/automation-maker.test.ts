@@ -314,7 +314,7 @@ describe('automation makers', () => {
         expect(text).toBe('Sort the inbox.')
         expect(views.label).toBe(`Your owner's automation "Owner job" ran here; its instructions`)
         expect(views.ownTurn).toContain(
-          `The instructions above are your owner's automation \\"Owner job\\", which ran here (room message post-1).`
+          `Your owner's automation \\"Owner job\\" ran here; its instructions (room message post-1):\\nSort the inbox.`
         )
       } else {
         expect(text).toBe(`Sort the inbox.\n\n[Orca: ${label}.]`)
@@ -377,7 +377,7 @@ describe('automation makers', () => {
     const views = roomViews(automationRun, text, h.bot.id)
     expect(views.label).toBe(`${label}. It ran here; its instructions`)
     expect(views.ownTurn).toContain(
-      `The instructions above are from ${label.replaceAll('"', '\\"')}. It ran here (room message post-1).`
+      `${label.replaceAll('"', '\\"')}. It ran here; its instructions (room message post-1), quoted between the markers below`
     )
   })
 

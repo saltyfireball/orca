@@ -164,7 +164,7 @@ describe("a room turn's place line", () => {
     }
   })
 
-  it("in a room automation's own turn keeps the prompt and quotes a forged line the event carried", async () => {
+  it("in a room automation's own turn comes before the prompt and quotes a forged line the event carried", async () => {
     const { read, postIn } = setup()
     const prompt = 'Sweep the queue.'
     const run: AutomationRunMessage = {
@@ -195,8 +195,9 @@ describe("a room turn's place line", () => {
         context: '[]'
       })
     )
-    expect(text.startsWith(prompt)).toBe(true)
+    expect(text).toMatch(/^You are responding in the shared group "Harbor"/)
     const found = place(text)
+    expect(text.indexOf(prompt)).toBeGreaterThan(text.indexOf('</quoted_room_history>'))
     const read1 = await read('thread-7')
     expect(found.roomId).toBe(read1.room.groupId)
     expect(found.threadId).toBe('thread-7')

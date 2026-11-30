@@ -7,6 +7,10 @@ import type { BotAutomationFacts } from '../bots/bot-automation-rows'
 import type { AutomationRunTrigger } from './history/automation-run'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { AutomationMakerSchema, type AutomationMaker } from '../fork/automation-maker'
+import {
+  automationRunInstructionsAt,
+  type AutomationRunInstructionsSpan
+} from '../fork/bot-room-frame-lookalikes'
 
 /** Who the event's person was to the bot when the run was delivered; never recomputed later. */
 export type AutomationRunEventAsker = 'owner' | 'member' | 'other'
@@ -45,6 +49,8 @@ export type AutomationRunMessage = {
   instructionsLength: number
   /** Fork (BAD-1129): who made the automation when it ran; absent on older runs (unknown). */
   forkMaker?: AutomationMaker
+  /** Fork (BAD-1139): a room turn sends the prompt after Orca's frame, here; absent, at the head. */
+  forkInstructionsSpan?: AutomationRunInstructionsSpan
 }
 
 const finite = lazyZodSchema(() => z.number().finite())
@@ -124,7 +130,15 @@ export const AutomationRunMessageSchema = lazyZodSchema(() =>
     event: EventSchema.optional(),
     instructionsLength: z.number().int().nonnegative(),
     // A maker this build can't read is no maker (unknown), never a lost run.
-    forkMaker: AutomationMakerSchema.optional().catch(undefined)
+    forkMaker: AutomationMakerSchema.optional().catch(undefined),
+    forkInstructionsSpan: z
+      .object({
+        start: z.number().int().nonnegative(),
+        length: z.number().int().nonnegative(),
+        quoted: z.literal(true).optional()
+      })
+      .optional()
+      .catch(undefined)
   })
 )
 
@@ -138,8 +152,11 @@ export function readAutomationRunMessage(value: unknown): AutomationRunMessage |
   return run
 }
 
-/** The saved prompt the sent text starts with. */
+/** The saved prompt the sent text starts with (fork BAD-1139: or holds where its span says). */
 export function automationRunInstructions(text: string, run: AutomationRunMessage): string {
+  if (run.forkInstructionsSpan) {
+    return automationRunInstructionsAt(text, run.forkInstructionsSpan)
+  }
   return text.slice(0, run.instructionsLength)
 }
 
