@@ -13,7 +13,7 @@ export const FORK_TURN_CHECKPOINT_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
     notes: [
       SHADOW_NOTE,
-      'Settings forkTurnCheckpoints (on by default), forkTurnCheckpointMaxFileMb (5), forkTurnCheckpointKeep (50) and forkTurnCheckpointRetentionDays (7), set with `orca settings`.'
+      'Settings forkTurnCheckpoints (on by default), forkTurnCheckpointMaxFileMb (5), forkTurnCheckpointKeep (50), forkTurnCheckpointRetentionDays (3) and forkTurnCheckpointMaxStoreMb (2048), set with `orca settings`.'
     ],
     examples: ['orca checkpoint list', 'orca checkpoint list --worktree active --json']
   },

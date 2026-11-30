@@ -6,6 +6,7 @@
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
+  FORK_TURN_CHECKPOINT_SWEEP_MS,
   forkTurnCheckpointAgentBusy,
   readForkTurnCheckpointSettings,
   type ForkTurnCheckpointConfig
@@ -131,6 +132,7 @@ function onStatus(event: EnrichedAgentHookEventPayload): void {
 /**
  * Follows agent turns on this host: a first turn in a workspace takes a baseline, each turn's end
  * takes a checkpoint when the files changed. Capture runs after the turn ended, off its path.
+ * Starts the sweep too.
  */
 export function startForkTurnCheckpoints(): void {
   const current = forkTurnCheckpointService()
@@ -139,9 +141,25 @@ export function startForkTurnCheckpoints(): void {
   }
   started = true
   agentHookServer.subscribeEnrichedStatus(onStatus)
-  void exists(join(getCanonicalUserDataPath(), FOLDER))
-    .then((there) => (there ? current.sweepStores() : 0))
-    .catch((error: unknown) => {
-      console.warn('[fork-turn-checkpoints] Could not sweep old checkpoint stores', error)
-    })
+  void sweep(current)
+  setInterval(() => void sweep(current), FORK_TURN_CHECKPOINT_SWEEP_MS).unref()
+}
+
+let sweeping = false
+
+/** The keep rule over every store (BAD-1134): once at start, then hourly; never two at once. */
+async function sweep(current: TurnCheckpointService): Promise<void> {
+  if (sweeping) {
+    return
+  }
+  sweeping = true
+  try {
+    if (await exists(join(getCanonicalUserDataPath(), FOLDER))) {
+      await current.sweepStores()
+    }
+  } catch (error) {
+    console.warn('[fork-turn-checkpoints] Could not sweep the checkpoint stores', error)
+  } finally {
+    sweeping = false
+  }
 }

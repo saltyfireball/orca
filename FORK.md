@@ -3511,10 +3511,24 @@ ones `SLRM-123 `).
     folder, and deletions refuse a path through one.
   - Restore is refused while another agent of this host is `working` or `blocked` in the same
     directory; `--force` overrides (a stale row would otherwise lock the user out).
-  - Retention: `forkTurnCheckpointKeep` (50) newest and `forkTurnCheckpointRetentionDays` (7)
-    per workspace, pruned (with a `gc`) after each checkpoint; the newest is always kept. A store
-    whose newest checkpoint expired is deleted at host start. `forkTurnCheckpoints` (on by default)
-    turns the feature off. Checkpoints keep the session id, agent and the start of the prompt, so a
+  - Retention: `forkTurnCheckpointKeep` (50) newest and `forkTurnCheckpointRetentionDays` (3)
+    per workspace, pruned after each checkpoint; the newest is always kept. `forkTurnCheckpoints`
+    (on by default) turns the feature off.
+  - Sweep (BAD-1134), at host start and then hourly (`turn-checkpoint-sweep.ts`): each store's
+    first checkpoint is a full copy of the workspace's files as loose objects (`gc.auto` is 0), so
+    every short-lived worktree left about 220 MB behind it and nothing removed a store before its
+    retention ran out (a host with worker worktrees had 55 of 57 stores, 6.5 of 6.8 GB, for
+    folders already gone). The sweep deletes the store of a folder that is gone while its parent
+    is there (a missing parent, such as an unmounted drive, waits for expiry) and a store whose
+    newest checkpoint expired, prunes the rest, packs a store that pruned or holds 256 or more
+    loose objects (a gc halves a fresh store), and then removes the least recently used stores
+    until the total fits `forkTurnCheckpointMaxStoreMb` (2048); the most recently used store is
+    never removed. Each step runs in its workspace's queue and re-reads the store first. Sizes are
+    allocated blocks, matching `du`. Measured on a clone of that host's store: 6780 MB to 119 MB,
+    145 s for the first sweep (deleting 2.2 million loose files), 110 ms for the next.
+  - `node_modules/`, `out/`, `dist/` and `.cache/` are excluded at any depth even when the project
+    does not ignore them (a folder workspace with no `.gitignore`), and untracked from a store
+    made before the rule, so a project that tracks such a folder gets no undo for it. Checkpoints keep the session id, agent and the start of the prompt, so a
     chat's rewind can be paired with a file restore.
   - Local checkouts only: the RPC (`fork.turnCheckpoints.list|diff|restore|undo`) answers on the
     host that runs the workspace, so a paired server keeps and restores its own; a workspace on an
@@ -5656,6 +5670,7 @@ Apply these in this order. Each one is a single commit.
 290. `BAD-1130 Remote room questions carry the same labels as a local room turn: the owner token's post, as-bot posts, item updates, worker reports and automation runs are no longer sent to a member on another computer as Original human instruction`
 291. `BAD-1129 A bot's own automation reads as its own, Orca's built-in ones as Orca's and ones saved before makers as made before them, none as not its owner's words; project automations are re-stamped on edit like bot ones`
 292. `BAD-1131 Automation makers hardened: any edit to how an automation behaves (triggers, schedule, enabled, agent, launch setup, precheck, results-to) and a webhook pause or rule drop re-stamp the maker; a create nothing vouches for is unknown, not Orca's; an agent's bot comes from the session the host verified, not its params`
+293. `BAD-1134 Turn checkpoint sweep: at start and hourly, stores of removed folders and expired stores are deleted, the rest pruned and packed, and the total fits forkTurnCheckpointMaxStoreMb (2048) by least recently used; retention 3 days; node_modules, out, dist and .cache never captured`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

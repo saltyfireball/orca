@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createLostWorkSandbox, type LostWorkSandbox } from '../lost-work/lost-work.test-fixture'
 import type { CheckpointGit } from './turn-checkpoint-shadow'
 import { createTurnCheckpointService, shadowFor } from './turn-checkpoint-service'
+import { planTurnCheckpointCap } from './turn-checkpoint-sweep'
 import { readForkTurnCheckpointSettings } from '../../../shared/fork/turn-checkpoints'
 
 let sandbox: LostWorkSandbox
@@ -277,6 +278,33 @@ describe('what stays out', () => {
     expect((await stat(shadow.gitDir)).mode & 0o077).toBe(0)
   })
 
+  it('leaves dependency and build folders out of a folder with no ignore file', async () => {
+    const service = makeService()
+    const path = await folder()
+    for (const file of [
+      'node_modules/x.js',
+      'pkg/node_modules/y.js',
+      'dist/a.js',
+      'out/b.js',
+      '.cache/c',
+      'src/main.ts'
+    ]) {
+      await mkdir(join(path, file, '..'), { recursive: true })
+      await writeFile(join(path, file), 'x\n')
+    }
+    await service.captureForTurn(path, 'baseline')
+    const shadow = shadowFor(join(sandbox.root, 'store'), path)
+    const id = (await service.list(path)).checkpoints[0].id
+    const files = await sandbox.run(
+      shadow.gitDir,
+      'ls-tree',
+      '-r',
+      '--name-only',
+      `refs/orca/checkpoints/${id}`
+    )
+    expect(files).toBe('src/main.ts')
+  })
+
   it('keeps the project index byte for byte', async () => {
     const service = makeService()
     const path = await repoWorkspace()
@@ -323,15 +351,57 @@ describe('retention', () => {
     expect(diff.files).toEqual([])
   })
 
-  it('sweeps a store whose newest checkpoint expired', async () => {
+  it('sweeps removed and expired stores, packs the rest, and keeps recent restores', async () => {
     const service = makeService()
-    const path = await folder()
-    await writeFile(join(path, 'a.txt'), '1')
-    await service.captureForTurn(path, 'turn')
-    expect(await service.sweepStores()).toBe(0)
-    clock += 30 * 86_400_000
-    expect(await service.sweepStores()).toBe(1)
-    expect(existsSync(shadowFor(join(sandbox.root, 'store'), path).gitDir)).toBe(false)
+    const root = join(sandbox.root, 'store')
+    const stale = await folder('stale')
+    await writeFile(join(stale, 'a.txt'), 'old\n')
+    await service.captureForTurn(stale, 'turn')
+    clock += 4 * 86_400_000
+    const gone = await folder('gone')
+    await writeFile(join(gone, 'a.txt'), 'gone\n')
+    await service.captureForTurn(gone, 'turn')
+    await rm(gone, { recursive: true })
+    const live = await folder('live')
+    await Promise.all(
+      Array.from({ length: 300 }, (_, index) => writeFile(join(live, `f${index}.txt`), `${index}`))
+    )
+    await writeFile(join(live, 'a.txt'), 'one\n')
+    await service.captureForTurn(live, 'turn')
+    await writeFile(join(live, 'a.txt'), 'two\n')
+    await service.captureForTurn(live, 'turn')
+
+    const report = await service.sweepStores()
+    expect(report.removed).toEqual({ orphan: 1, expired: 1, cap: 0 })
+    expect(report.packed).toBe(1)
+    expect(report.bytesAfter).toBeLessThan(report.bytesBefore)
+    expect(existsSync(shadowFor(root, gone).gitDir)).toBe(false)
+    expect(existsSync(shadowFor(root, stale).gitDir)).toBe(false)
+    const shadow = shadowFor(root, live)
+    expect(await sandbox.run(shadow.gitDir, 'count-objects', '-v')).toMatch(/^count: 0$/m)
+
+    const [newest, first] = (await service.list(live)).checkpoints
+    await service.restore(live, first.id)
+    expect(await read(live, 'a.txt')).toBe('one\n')
+    await service.undo(live)
+    expect(await read(live, 'a.txt')).toBe('two\n')
+    expect(newest.kind).toBe('turn')
+  })
+
+  it('fits the size cap by removing the least recently used stores, never the newest', () => {
+    const store = (name: string, createdAt: number, mb: number) => ({
+      shadow: { gitDir: `/s/${name}.git`, workTree: `/w/${name}` },
+      folderGone: false,
+      checkpoints: [{ id: String(createdAt), createdAt }],
+      bytes: mb * 1024 * 1024,
+      looseObjects: 0
+    })
+    const stores = [store('b', 2, 900), store('c', 3, 900), store('a', 1, 900)]
+    const names = (cap: number) =>
+      planTurnCheckpointCap(stores, cap).map((item) => item.shadow.workTree)
+    expect(names(2048)).toEqual(['/w/a'])
+    expect(names(256)).toEqual(['/w/a', '/w/b'])
+    expect(names(4096)).toEqual([])
   })
 })
 

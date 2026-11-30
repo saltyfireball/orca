@@ -9,13 +9,18 @@ export const FORK_TURN_CHECKPOINT_REF_PREFIX = 'refs/orca/checkpoints/'
 export const FORK_TURN_CHECKPOINT_DEFAULTS = {
   maxFileMb: 5,
   keep: 50,
-  retentionDays: 7
+  retentionDays: 3,
+  maxStoreMb: 2048
 } as const
 export const FORK_TURN_CHECKPOINT_LIMITS = {
   maxFileMb: { min: 1, max: 1024 },
   keep: { min: 2, max: 1000 },
-  retentionDays: { min: 1, max: 365 }
+  retentionDays: { min: 1, max: 365 },
+  maxStoreMb: { min: 256, max: 1_048_576 }
 } as const
+
+/** BAD-1134: how often the host sweeps the stores (also once at start). */
+export const FORK_TURN_CHECKPOINT_SWEEP_MS = 60 * 60_000
 
 export type ForkTurnCheckpointSettings = {
   /** Fork (BAD-678): checkpoint a workspace's files at the end of each agent turn; unset is on. */
@@ -24,8 +29,10 @@ export type ForkTurnCheckpointSettings = {
   forkTurnCheckpointMaxFileMb?: number
   /** Fork (BAD-678): checkpoints kept per workspace, newest first (2 to 1000); unset is 50. */
   forkTurnCheckpointKeep?: number
-  /** Fork (BAD-678): days a checkpoint is kept (1 to 365); unset is 7. */
+  /** Fork (BAD-678): days a checkpoint is kept (1 to 365); unset is 3. */
   forkTurnCheckpointRetentionDays?: number
+  /** Fork (BAD-1134): total MB for every workspace's checkpoints; the least recently used stores go first (256 to 1048576); unset is 2048. */
+  forkTurnCheckpointMaxStoreMb?: number
 }
 
 export type ForkTurnCheckpointConfig = {
@@ -33,6 +40,7 @@ export type ForkTurnCheckpointConfig = {
   maxFileMb: number
   keep: number
   retentionDays: number
+  maxStoreMb: number
 }
 
 function readBoundedInt(value: unknown, fallback: number, min: number, max: number): number {
@@ -66,6 +74,12 @@ export function readForkTurnCheckpointSettings(settings: unknown): ForkTurnCheck
       defaults.retentionDays,
       limits.retentionDays.min,
       limits.retentionDays.max
+    ),
+    maxStoreMb: readBoundedInt(
+      read('forkTurnCheckpointMaxStoreMb'),
+      defaults.maxStoreMb,
+      limits.maxStoreMb.min,
+      limits.maxStoreMb.max
     )
   }
 }

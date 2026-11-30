@@ -53,6 +53,8 @@ const MAX_BIG_FILES = 2000
 export const MAX_PATCH_CHARS = 400_000
 export const MAX_PROMPT_CHARS = 160
 const STAT_BATCH = 64
+/** BAD-1134: dependency and build folders stay out even when the project does not ignore them. */
+export const BUILT_IN_EXCLUDED_DIRS = ['node_modules', 'out', 'dist', '.cache'] as const
 const AUTHOR_ENV = {
   GIT_AUTHOR_NAME: 'Orca checkpoint',
   GIT_AUTHOR_EMAIL: 'checkpoint@orca.invalid',
@@ -195,6 +197,8 @@ async function applySizeCap(
   const project = await projectExcludes(git, shadow.workTree)
   const lines = [
     project.trimEnd(),
+    '# orca: dependency and build folders',
+    ...BUILT_IN_EXCLUDED_DIRS.map((dir) => `${dir}/`),
     '# orca: files over the checkpoint size cap',
     ...kept.map(excludeLine)
   ]
@@ -209,6 +213,16 @@ export async function stageWorkTree(
 ): Promise<string> {
   await ensureShadow(git, shadow)
   await applySizeCap(git, shadow, maxFileBytes)
+  // A store made before the built-in excludes may still track those folders.
+  await inTree(git, shadow, [
+    'rm',
+    '-r',
+    '-q',
+    '--cached',
+    '--ignore-unmatch',
+    '--',
+    ...BUILT_IN_EXCLUDED_DIRS.map((dir) => `:(glob)**/${dir}/**`)
+  ])
   await inTree(git, shadow, ['add', '-A', '--ignore-errors', '--', '.']).catch(
     // --ignore-errors still exits 1 for an unreadable file; the rest was staged.
     async (error: unknown) => {

@@ -230,18 +230,28 @@ export async function captureCheckpoint(
   return { checkpoint, created: true }
 }
 
-/** Deletes checkpoints past the count or age limit, never the newest. Returns how many. */
+/** The checkpoints past the count or age limit, never the newest. */
+export function expiredCheckpoints<T extends { createdAt: number }>(
+  all: T[],
+  limits: { keep: number; retentionDays: number; now: number }
+): T[] {
+  const cutoff = limits.now - limits.retentionDays * 86_400_000
+  return all.filter(
+    (item, index) =>
+      index < all.length - 1 && (index < all.length - limits.keep || item.createdAt < cutoff)
+  )
+}
+
+/**
+ * Deletes checkpoints past the count or age limit, never the newest. Returns how many. Their
+ * objects stay until `packStore` (the sweep runs it), so a turn's end never waits on a gc.
+ */
 export async function pruneCheckpoints(
   git: CheckpointGit,
   shadow: Shadow,
   limits: { keep: number; retentionDays: number; now: number }
 ): Promise<number> {
-  const all = await listCheckpoints(git, shadow)
-  const cutoff = limits.now - limits.retentionDays * 86_400_000
-  const doomed = all.filter(
-    (item, index) =>
-      index < all.length - 1 && (index < all.length - limits.keep || item.createdAt < cutoff)
-  )
+  const doomed = expiredCheckpoints(await listCheckpoints(git, shadow), limits)
   for (const item of doomed) {
     await inShadow(git, shadow, [
       'update-ref',
@@ -249,8 +259,17 @@ export async function pruneCheckpoints(
       `${FORK_TURN_CHECKPOINT_REF_PREFIX}${item.id}`
     ])
   }
-  if (doomed.length > 0) {
-    await inShadow(git, shadow, ['gc', '--prune=now', '--quiet']).catch(() => undefined)
-  }
   return doomed.length
+}
+
+/** Loose objects in the store: every `git add` writes them and nothing packs them but `packStore`. */
+export async function looseObjectCount(git: CheckpointGit, shadow: Shadow): Promise<number> {
+  const out = await inShadow(git, shadow, ['count-objects', '-v'])
+  const match = /^count: (\d+)$/m.exec(out)
+  return match ? Number(match[1]) : 0
+}
+
+/** Packs the store and drops objects no checkpoint reaches any more. */
+export async function packStore(git: CheckpointGit, shadow: Shadow): Promise<void> {
+  await inShadow(git, shadow, ['gc', '--prune=now', '--quiet'])
 }

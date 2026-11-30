@@ -198,8 +198,10 @@ export const FORK_SETTINGS_ROWS_FORK_MORE = {
     '{"t":{"k":"number"},"d":"Checkpoints kept per workspace, newest first (2 to 1000); unset is 50.","o":true}',
   forkTurnCheckpointMaxFileMb:
     '{"t":{"k":"number"},"d":"Files larger than this many MB are left out of checkpoints (1 to 1024); unset is 5.","o":true}',
+  forkTurnCheckpointMaxStoreMb:
+    '{"t":{"k":"number"},"d":"Total MB for every workspace\'s checkpoints; the least recently used stores go first (256 to 1048576); unset is 2048.","o":true}',
   forkTurnCheckpointRetentionDays:
-    '{"t":{"k":"number"},"d":"Days a checkpoint is kept (1 to 365); unset is 7.","o":true}',
+    '{"t":{"k":"number"},"d":"Days a checkpoint is kept (1 to 365); unset is 3.","o":true}',
   forkTurnCheckpoints:
     '{"t":{"k":"boolean"},"d":"Checkpoint a workspace\'s files at the end of each agent turn; unset is on.","o":true}',
   forkUpdateChannel:

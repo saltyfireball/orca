@@ -3,7 +3,7 @@
 // capture never reads the files while a restore rewrites them. Pure of electron: the live wiring
 // (settings, the agent hook feed, the paths) is in `turn-checkpoint-live.ts`, tests build their own.
 import { createHash } from 'node:crypto'
-import { readdir, readFile, rm, stat } from 'node:fs/promises'
+import { rm, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type {
@@ -18,9 +18,17 @@ import type { CheckpointGit, CheckpointOrigin, Shadow } from './turn-checkpoint-
 import {
   captureCheckpoint,
   listCheckpoints,
+  packStore,
   pruneCheckpoints,
   publicCheckpoint
 } from './turn-checkpoint-store'
+import {
+  planTurnCheckpointCap,
+  planTurnCheckpointSweep,
+  readAllStoreFacts,
+  readStoreFacts,
+  type SweepReport
+} from './turn-checkpoint-sweep'
 
 export type TurnCheckpointServiceDeps = {
   git: CheckpointGit
@@ -218,39 +226,69 @@ export function createTurnCheckpointService(deps: TurnCheckpointServiceDeps) {
     return restore(workspacePath, latest.undoTo, options)
   }
 
-  /** Removes the shadow stores whose newest checkpoint is past the retention period. */
-  async function sweepStores(): Promise<number> {
-    let names: string[]
-    try {
-      names = await readdir(deps.root)
-    } catch {
-      return 0
-    }
+  /**
+   * The keep rule (BAD-1134): removes the stores of removed folders and expired stores, prunes
+   * old checkpoints, packs loose objects, then fits the total under the size cap. Each store's
+   * step runs in its workspace's queue and re-reads the store first, so a capture is never lost.
+   */
+  async function sweepStores(): Promise<SweepReport> {
     const { config } = limits()
-    const cutoff = deps.now() - config.retentionDays * 86_400_000
-    let removed = 0
-    for (const name of names.filter((entry) => entry.endsWith('.git'))) {
-      const gitDir = join(deps.root, name)
-      let path = ''
-      try {
-        path = (await readFile(join(gitDir, 'orca-path'), 'utf8')).trim()
-      } catch {
-        continue
-      }
-      if (!path) {
-        continue
-      }
-      // A folder that is missing (an unmounted drive) keeps its checkpoints until they expire.
-      const all = await listCheckpoints(deps.git, { gitDir, workTree: path }).catch(() => null)
-      const expired = all !== null && all.length > 0 && (all.at(-1)?.createdAt ?? 0) < cutoff
-      if (expired) {
-        await enqueue(path, () => rm(gitDir, { recursive: true, force: true })).catch(
-          () => undefined
-        )
-        removed += 1
+    const now = deps.now()
+    const before = await readAllStoreFacts(deps.git, deps.root)
+    const report: SweepReport = {
+      removed: { orphan: 0, expired: 0, cap: 0 },
+      prunedCheckpoints: 0,
+      packed: 0,
+      bytesBefore: before.reduce((sum, facts) => sum + facts.bytes, 0),
+      bytesAfter: 0
+    }
+    const plan = planTurnCheckpointSweep(before, { ...config, now })
+    for (const { facts, reason } of plan.remove) {
+      const removed = await enqueue(facts.shadow.workTree, async () => {
+        const fresh = await readStoreFacts(deps.git, facts.shadow.gitDir, { measure: false })
+        const still = fresh
+          ? planTurnCheckpointSweep([fresh], { ...config, now: deps.now() }).remove.length > 0
+          : false
+        if (still) {
+          await rm(facts.shadow.gitDir, { recursive: true, force: true })
+        }
+        return still
+      }).catch(() => false)
+      if (removed) {
+        report.removed[reason] += 1
       }
     }
-    return removed
+    const packing = new Set(plan.pack.map((facts) => facts.shadow.gitDir))
+    for (const facts of before.filter((item) => packing.has(item.shadow.gitDir))) {
+      await enqueue(facts.shadow.workTree, async () => {
+        report.prunedCheckpoints += await pruneCheckpoints(deps.git, facts.shadow, {
+          keep: config.keep,
+          retentionDays: config.retentionDays,
+          now: deps.now()
+        })
+        await packStore(deps.git, facts.shadow)
+        report.packed += 1
+      }).catch((error: unknown) => {
+        console.warn(`[fork-turn-checkpoints] Could not pack ${facts.shadow.gitDir}`, error)
+      })
+    }
+    const after = await readAllStoreFacts(deps.git, deps.root)
+    const doomed = new Set(
+      planTurnCheckpointCap(after, config.maxStoreMb).map((facts) => facts.shadow.gitDir)
+    )
+    for (const facts of after.filter((item) => doomed.has(item.shadow.gitDir))) {
+      await enqueue(facts.shadow.workTree, () =>
+        rm(facts.shadow.gitDir, { recursive: true, force: true })
+      )
+        .then(() => {
+          report.removed.cap += 1
+        })
+        .catch(() => undefined)
+    }
+    report.bytesAfter = after
+      .filter((facts) => !doomed.has(facts.shadow.gitDir))
+      .reduce((sum, facts) => sum + facts.bytes, 0)
+    return report
   }
 
   return { captureForTurn, list, diff, restore, undo, sweepStores }
