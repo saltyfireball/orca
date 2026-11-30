@@ -1872,6 +1872,8 @@ ones `SLRM-123 `).
   Upstream 1.4.262 starts providers through a native launcher (`orca-provider-exec`) and keeps
   the Node supervisor as its fallback: a chat that will run under a broker, or adopt one, asks
   for that fallback, and every other chat stays on the native launcher (SLRM-2316).
+  Since BAD-1205 the broker runs the provider through that native launcher itself, not through
+  the Node supervisor, when the app names it (see the BAD-1205 entry).
   At quit (or an update install) such a chat's provider is handed to its broker instead of being
   stopped, and the restart guard does not count it as busy. On macOS the next app start's session
   recovery adopts that broker instead of stopping it and starts the chat over the broker's
@@ -2254,6 +2256,27 @@ ones `SLRM-123 `).
   `startTimeUnixNano`), `event-loop-delay-probe.ts` (`startEventLoopDelayProbe` calls
   `startProcessMemorySample`) and `startup-diagnostics.ts` (`logStartupMilestone` calls
   `recordStartupPhase`).
+- **A surviving chat runs one Electron runtime, not two (BAD-1205, performance audit).** With chat
+  survive on, every Claude chat ran its broker and, under it, upstream's Node provider supervisor:
+  two Electron-as-Node processes per chat (the audit counted 17 brokers at 948 MB RSS). The app
+  now names upstream's native launcher (`orca-provider-exec`, `resolveProviderExecPath`) in the
+  broker spec (`providerExec`), and the broker starts the provider through it instead of the
+  supervisor (`chat-survive-native-provider.ts`): it speaks the launcher's owner protocol as the
+  app does for a chat without a broker (gate, bootstrap status, leader outcome, `stdin-end`,
+  `term`, `reap` and `leader-exit` on the control pipe), minus the app's ownership journal. The
+  launcher's watcher holds the broker's owner pipe, so a broker that dies (even by SIGKILL) still
+  takes the provider's whole tree down. The provider's command, cwd, graces, close request and
+  Node options come from the supervisor spawn the app still plans
+  (`chat-survive-supervised-launch.ts`), so the launch fingerprint, adoption and older brokers
+  are unchanged; a provider that cannot be executed is reported with the supervisor's
+  spawn-failure line and exit 127, and SIGUSR2 (reap now) reaches the watcher. Without a usable
+  launcher, or for anything but a session provider, the broker runs the supervisor as before.
+  Measured through the real spawn path (8 chats, Electron as Node, Linux): per chat 189 to 100
+  MB RSS and 38 to 21 MB private memory with 1 MB of output, 231 to 133 MB RSS and 77 to 53 MB
+  private with 20 MB. Tests: `chat-survive-broker-entry.test.ts` runs the broker process tests
+  under both the supervisor and the launcher (built from source), plus the launcher's process
+  tree, a provider tree stopped after a broker SIGKILL, and an exec failure;
+  `chat-survive-supervised-launch.test.ts`. No upstream file changed.
 - **Hide and close bot chats (BAD-669).** Since BAD-658 a chat with no tab lists under its bot
   while it runs, waits or is new, or within `forkBotChatRecentMinutes`, and there was no way to
   dismiss one. A side chat's row in a bot's sidebar section now has a right-click menu and a hover
@@ -6357,6 +6380,7 @@ Apply these in this order. Each one is a single commit.
 313. `BAD-1202 A System default Claude launch keeps the auth the shell profile exports when the System default folder has no login of its own (a host that signs in only through a shell token), so such hosts are not refused as not signed in; the shell's auth is still dropped where it would override a real login, and on browser accounts; orca account which and the account chip show it as System default (shell token)`
 314. `BAD-1211 An outside install no longer cuts a server's running turns: orca servers install-wait (fork.serverUpdate.installWait) waits until no turn runs, up to the server's turn wait (30 minutes), and records each start, go-ahead and give-up with the busy chats in the trace as server_update_install; the dev lane runs it before installing on its own machine and retries later when the wait runs out`
 315. `BAD-1207 The fork's git runners (branch clashes, worker archive and cleanup, lost work, command guards, main sync, turn checkpoints, worktree snapshots and reclaim) name themselves on every git span (87.5 percent of a daemon trace's git spans read unattributed), and the trace gains a process.memory sample every 5 minutes and an app.startup span from process start to first window load`
+316. `BAD-1205 A surviving chat runs its provider through the native launcher under its broker instead of a second Electron runtime running the Node supervisor: per chat 189 to 100 MB RSS and 38 to 21 MB private memory (1 MB of output), and a broker killed outright still takes the provider tree down`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

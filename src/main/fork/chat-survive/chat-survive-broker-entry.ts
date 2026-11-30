@@ -10,20 +10,86 @@
 // the socket or the orphan timeout stops it. The supervisor treats the broker as its owner, so the
 // provider dies with the broker.
 //
+// BAD-1205: when the app names upstream's native launcher, the broker starts the provider through
+// it instead of the supervisor, so a chat costs one Electron runtime instead of two:
+//
+//   app -> broker (this file) -> orca-provider-exec -> provider
+//
+// The launcher's watcher stops the provider's tree when the broker dies, as the supervisor did.
+//
 // Loaded under plain Node: keep this graph free of Electron and of lazy loads, because an update
 // can replace the app bundle while a broker still runs.
+import { constants } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { getSystemErrorName } from 'node:util'
 import { startChatSurviveBroker } from './chat-survive-broker'
+import type { ChatSurviveBrokerOptions } from './chat-survive-broker-types'
 import { prepareChatSurviveSocketDir } from './chat-survive-launch'
 import {
   CHAT_SURVIVE_SPEC_ENV,
   parseChatSurviveBrokerSpec,
   supervisorEnvOwnedBy
 } from './chat-survive-broker-spec'
-import { PROVIDER_SUPERVISOR_MAX_STOP_MS } from '../../provider-process/provider-process-supervisor'
+import { startNativeChatSurviveProvider } from './chat-survive-native-provider'
+import { supervisedProviderLaunch } from './chat-survive-supervised-launch'
+import {
+  PROVIDER_SUPERVISOR_MAX_STOP_MS,
+  PROVIDER_SUPERVISOR_REAP_NOW_SIGNAL
+} from '../../provider-process/provider-process-supervisor'
+import { PROVIDER_SPAWN_FAILURE_MARKER } from '../../provider-process/provider-spawn-failure-report'
 
 /** The supervisor's whole stop budget, so the broker never SIGKILLs it while it stops its group. */
 const SUPERVISOR_STOP_GRACE_MS = PROVIDER_SUPERVISOR_MAX_STOP_MS + 1_000
+
+async function executable(path: string): Promise<boolean> {
+  try {
+    await access(path, constants.X_OK)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** The supervisor's own report of a provider that never started: the app reads it the same way. */
+function failProviderExec(command: string, errno: number): never {
+  let code = 'UNKNOWN'
+  try {
+    code = getSystemErrorName(-errno)
+  } catch {
+    // Not a known errno.
+  }
+  const report = { thrown: false, code, message: `spawn ${command} ${code}` }
+  try {
+    process.stderr.write(`${PROVIDER_SPAWN_FAILURE_MARKER}${JSON.stringify(report)}\n`)
+  } catch {
+    // Nothing to tell.
+  }
+  process.exit(127)
+}
+
+/**
+ * The provider started through the native launcher, or null to run the supervisor as before (no
+ * launcher named or usable, or a spawn it does not recognise).
+ */
+async function nativeProviderOptions(
+  providerExec: string | undefined,
+  supervisorArgs: readonly string[],
+  env: NodeJS.ProcessEnv
+): Promise<Pick<Extract<ChatSurviveBrokerOptions, { provider: unknown }>, 'provider'> | null> {
+  if (!providerExec || !(await executable(providerExec))) {
+    return null
+  }
+  const launch = supervisedProviderLaunch(supervisorArgs, env, providerExec)
+  if (!launch) {
+    return null
+  }
+  const started = await startNativeChatSurviveProvider(launch)
+  if (started.kind === 'exec-failed') {
+    failProviderExec(launch.command, started.errno)
+  }
+  return started.kind === 'started' ? { provider: started.provider } : null
+}
 
 function fail(message: string, code: number): never {
   try {
@@ -63,14 +129,12 @@ async function main(): Promise<void> {
   if (!(await prepareChatSurviveSocketDir(dirname(spec.socketPath)))) {
     fail('the socket folder is not private', 2)
   }
+  const native = await nativeProviderOptions(spec.providerExec, args, inherited)
   const broker = await startChatSurviveBroker({
-    command,
-    args,
-    env,
+    ...(native ?? { command, args, env, detached: false }),
     socketPath: spec.socketPath,
     token: spec.token,
     orphanTimeoutMs: spec.orphanTimeoutMs,
-    detached: false,
     stopGraceMs: SUPERVISOR_STOP_GRACE_MS,
     directOwner: {
       input: process.stdin,
@@ -82,6 +146,10 @@ async function main(): Promise<void> {
   // A stop from the app (or anyone after it) is a stop of the provider, as with the supervisor.
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {
     process.on(signal, () => void broker.close())
+  }
+  if (native) {
+    // The app's brief stop asks a supervisor to reap now; the launcher's watcher does it here.
+    process.on(PROVIDER_SUPERVISOR_REAP_NOW_SIGNAL, () => void broker.reapNow())
   }
   const end = await broker.done
   if (end.reason === 'spawn-failed') {

@@ -15,8 +15,6 @@
 import { chmod, rm } from 'node:fs/promises'
 import { createServer, type Server, type Socket } from 'node:net'
 import type { Readable, Writable } from 'node:stream'
-import { spawnProcess } from '@orca/process-host'
-import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { ChatSurviveByteRing } from './chat-survive-byte-ring'
 import { serveChatSurviveConnection } from './chat-survive-broker-connection'
 import { welcomeFrames } from './chat-survive-broker-hello'
@@ -34,15 +32,16 @@ import {
   EXIT_DRAIN_MS,
   failedChatSurviveBroker,
   flushed,
-  signalTarget,
   type ChatSurviveBroker,
   type ChatSurviveBrokerEnd,
   type ChatSurviveBrokerEndReason,
   type ChatSurviveBrokerOptions,
   type ChatSurviveBrokerStatus,
-  type ChatSurviveDirectOwner
+  type ChatSurviveDirectOwner,
+  type ChatSurviveProvider
 } from './chat-survive-broker-types'
 import { unwireDirectOwner, wireDirectOwner } from './chat-survive-direct-owner'
+import { spawnPlainChatSurviveProvider } from './chat-survive-plain-provider'
 
 export type * from './chat-survive-broker-types'
 
@@ -52,7 +51,6 @@ export async function startChatSurviveBroker(
   options: ChatSurviveBrokerOptions
 ): Promise<ChatSurviveBroker> {
   const stopGraceMs = options.stopGraceMs ?? CHAT_SURVIVE_DEFAULT_STOP_GRACE_MS
-  const group = options.detached ?? true
   const rings: Record<ChatSurviveStream, ChatSurviveByteRing> = {
     out: new ChatSurviveByteRing(options.outRingBytes ?? CHAT_SURVIVE_DEFAULT_OUT_RING_BYTES),
     err: new ChatSurviveByteRing(options.errRingBytes ?? CHAT_SURVIVE_DEFAULT_ERR_RING_BYTES)
@@ -67,21 +65,12 @@ export async function startChatSurviveBroker(
   let directPoll: (() => void) | null = null
   let finishing: ChatSurviveBrokerEndReason | null = null
 
-  const child: ChildProcessWithoutNullStreams = spawnProcess({
-    program: options.command,
-    args: options.args,
-    ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
-    env: options.env ?? process.env,
-    stdio: 'pipe',
-    detached: group
-  })
-  const spawned = await new Promise<boolean>((resolve) => {
-    child.once('spawn', () => resolve(true))
-    child.once('error', () => resolve(false))
-  })
-  if (!spawned || child.pid === undefined) {
+  const started: ChatSurviveProvider | null =
+    'provider' in options ? options.provider : await spawnPlainChatSurviveProvider(options)
+  if (!started) {
     return failedChatSurviveBroker()
   }
+  const child = started
   const pid = child.pid
   const childStreams: Record<ChatSurviveStream, Readable> = {
     out: child.stdout,
@@ -149,8 +138,8 @@ export async function startChatSurviveBroker(
       finish()
       return
     }
-    signalTarget(pid, 'SIGTERM', group)
-    killTimer = setTimeout(() => signalTarget(pid, 'SIGKILL', group), stopGraceMs)
+    child.stop()
+    killTimer = setTimeout(() => child.kill(), stopGraceMs)
     exitObserved.then(finish, finish)
   }
 
@@ -171,20 +160,17 @@ export async function startChatSurviveBroker(
   }
 
   const exitObserved = new Promise<void>((resolve) => {
-    child.once('exit', (code, signal) => {
+    child.onExit(({ code, signal }) => {
       // Let the pipes hand over their last bytes; a helper holding them open cannot stall this.
       const drained = setTimeout(settle, EXIT_DRAIN_MS)
-      child.once('close', settle)
+      child.onClose(settle)
       function settle(): void {
         clearTimeout(drained)
         if (exit) {
           return
         }
         exit = { code, signal }
-        if (group) {
-          // The provider's helpers die with it.
-          signalTarget(pid, 'SIGKILL', true)
-        }
+        child.reapAfterExit()
         if (owner) {
           send(owner, { t: 'exit', code, signal })
         }
@@ -296,7 +282,13 @@ export async function startChatSurviveBroker(
   })
   if (!listening) {
     shutdown('closed')
-    return { pid, status, done: ended.promise, close: () => ended.promise }
+    return {
+      pid,
+      status,
+      done: ended.promise,
+      close: () => ended.promise,
+      reapNow: () => ended.promise
+    }
   }
   // Before the orphan timer and before any owner can reach the socket by its path.
   try {
@@ -331,6 +323,13 @@ export async function startChatSurviveBroker(
     done: ended.promise,
     close: () => {
       shutdown('closed')
+      return ended.promise
+    },
+    reapNow: () => {
+      shutdown('closed')
+      if (!exit) {
+        child.kill()
+      }
       return ended.promise
     }
   }

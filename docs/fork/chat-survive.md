@@ -177,7 +177,9 @@ owner-gone signal, and fences decide who may write).
   its next write fails with EPIPE and it most likely exits. Since phase 2 the broker runs
   upstream's supervisor and names itself its owner, so the supervisor stops the provider group
   within 100 ms of the broker dying. The lease probe then finds the pid gone and the restart offer
-  appears.
+  appears. Since BAD-1205 a broker given upstream's native launcher
+  (`orca-provider-exec`) runs the provider through it instead: the launcher's watcher holds the
+  broker's owner pipe and stops the provider's whole tree when the broker dies.
 - **Windows.** Out of scope; the fork builds for macOS arm64 only. The broker uses POSIX process
   groups.
 
@@ -202,6 +204,14 @@ owner-gone signal, and fences decide who may write).
    of upstream's provider supervisor, which then runs unchanged under the broker:
 
        app -> broker -> provider supervisor -> provider
+
+   BAD-1205: when the app names the native launcher in the spec (`providerExec`), the broker reads
+   the provider launch from that supervisor spawn (`chat-survive-supervised-launch.ts`) and runs
+
+       app -> broker -> orca-provider-exec -> provider (+ its watcher)
+
+   instead (`chat-survive-native-provider.ts`), one Electron runtime per chat instead of two. The
+   rest of this section describes the supervisor path, which stays the fallback.
 
    - `chat-survive-launch.ts` turns a supervisor spawn into the broker spawn: same env, cwd and
      stdio, plus `ORCA_CHAT_SURVIVE_SPEC` (socket path, 64-hex token, owner pid, orphan timeout).

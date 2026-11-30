@@ -5,7 +5,7 @@
 export const CHAT_SURVIVE_SPEC_ENV = 'ORCA_CHAT_SURVIVE_SPEC'
 
 /** Upstream's supervisor spec variable (provider-process-supervisor.ts). */
-const PROVIDER_SUPERVISOR_SPEC_ENV = 'ORCA_PROVIDER_SUPERVISOR_SPEC'
+export const PROVIDER_SUPERVISOR_SPEC_ENV = 'ORCA_PROVIDER_SUPERVISOR_SPEC'
 
 export type ChatSurviveBrokerSpec = {
   v: 1
@@ -14,6 +14,11 @@ export type ChatSurviveBrokerSpec = {
   /** The app process that spawns the broker; the broker serves it over stdio while it lives. */
   ownerPid: number
   orphanTimeoutMs: number
+  /**
+   * BAD-1205: upstream's native launcher (orca-provider-exec). With it the broker starts the
+   * provider through the launcher instead of a second Electron runtime running the supervisor.
+   */
+  providerExec?: string
 }
 
 export function encodeChatSurviveBrokerSpec(spec: ChatSurviveBrokerSpec): string {
@@ -50,12 +55,17 @@ export function parseChatSurviveBrokerSpec(raw: string | undefined): ChatSurvive
   ) {
     return null
   }
+  const providerExec =
+    typeof value.providerExec === 'string' && value.providerExec.startsWith('/')
+      ? { providerExec: value.providerExec }
+      : {}
   return {
     v: 1,
     socketPath: value.socketPath,
     token: value.token,
     ownerPid: value.ownerPid,
-    orphanTimeoutMs: value.orphanTimeoutMs
+    orphanTimeoutMs: value.orphanTimeoutMs,
+    ...providerExec
   }
 }
 

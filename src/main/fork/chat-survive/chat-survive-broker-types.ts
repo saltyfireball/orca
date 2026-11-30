@@ -18,11 +18,29 @@ export type ChatSurviveDirectOwner = {
   gone: () => boolean
 }
 
-export type ChatSurviveBrokerOptions = {
-  command: string
-  args: readonly string[]
-  cwd?: string
-  env?: NodeJS.ProcessEnv
+/**
+ * The provider a broker hosts, however it was started: a plain child (`command`) or one the
+ * broker entry started through upstream's native launcher (BAD-1205).
+ */
+export type ChatSurviveProvider = {
+  /** The pid the broker names in its welcome: the child it spawned. */
+  readonly pid: number
+  readonly stdin: Writable
+  readonly stdout: Readable
+  readonly stderr: Readable
+  /** Called once, with the provider's own exit. */
+  onExit: (listener: (exit: ChatSurviveExit) => void) => void
+  /** Called once its output pipes have closed. */
+  onClose: (listener: () => void) => void
+  /** The polite stop: what a supervisor does on SIGTERM. */
+  stop: () => void
+  /** The stop once the grace is over: nothing of the provider may be left. */
+  kill: () => void
+  /** After its exit: whatever it started dies with it. */
+  reapAfterExit: () => void
+}
+
+type ChatSurviveBrokerCommon = {
   /** Path the broker binds. Its directory should be private to the user. */
   socketPath: string
   token: string
@@ -31,14 +49,24 @@ export type ChatSurviveBrokerOptions = {
   outRingBytes?: number
   errRingBytes?: number
   stopGraceMs?: number
+  directOwner?: ChatSurviveDirectOwner
+}
+
+export type ChatSurvivePlainProviderOptions = {
+  command: string
+  args: readonly string[]
+  cwd?: string
+  env?: NodeJS.ProcessEnv
   /**
    * True (the default) puts the provider in its own process group and stops the group. False
    * keeps it in the broker's group and signals only its pid: a provider supervisor stops its own
    * group and must not be SIGKILLed before it has.
    */
   detached?: boolean
-  directOwner?: ChatSurviveDirectOwner
 }
+
+export type ChatSurviveBrokerOptions = ChatSurviveBrokerCommon &
+  (ChatSurvivePlainProviderOptions | { provider: ChatSurviveProvider })
 
 export type ChatSurviveBrokerEndReason =
   | 'orphan-timeout'
@@ -72,6 +100,8 @@ export type ChatSurviveBroker = {
   readonly done: Promise<ChatSurviveBrokerEnd>
   /** Stops the provider and closes the broker. */
   close: () => Promise<ChatSurviveBrokerEnd>
+  /** Stops it without the grace: upstream's reap-now signal to a supervisor (BAD-1205). */
+  reapNow: () => Promise<ChatSurviveBrokerEnd>
 }
 
 export function signalTarget(pid: number, signal: NodeJS.Signals, group: boolean): void {
@@ -108,6 +138,7 @@ export function failedChatSurviveBroker(): ChatSurviveBroker {
     pid: -1,
     status: () => IDLE_STATUS,
     done: Promise.resolve(end),
-    close: () => Promise.resolve(end)
+    close: () => Promise.resolve(end),
+    reapNow: () => Promise.resolve(end)
   }
 }

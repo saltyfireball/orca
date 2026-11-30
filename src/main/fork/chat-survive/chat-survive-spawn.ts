@@ -41,6 +41,12 @@ export type ChatSurviveSpawnConfig = {
   recordDir: string
   /** Read only while the setting is on. */
   entryPath: string
+  /**
+   * BAD-1205: upstream's native launcher. A broker given it runs the provider through it, not
+   * through a second Electron runtime; without it (or when the broker cannot use it) the broker
+   * runs the supervisor as before.
+   */
+  providerExecPath?: string
 }
 
 let readConfig: (() => ChatSurviveSpawnConfig | null) | null = null
@@ -244,7 +250,11 @@ export function forkChatSurviveSpawner(
     if (!config) {
       return base(spec)
     }
-    const plan = planChatSurviveBrokerSpawn(spec, { entryPath: config.entryPath, socketDir })
+    const plan = planChatSurviveBrokerSpawn(spec, {
+      entryPath: config.entryPath,
+      socketDir,
+      providerExec: config.providerExecPath ?? null
+    })
     if (!plan) {
       return base(spec)
     }

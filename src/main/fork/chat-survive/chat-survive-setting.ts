@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { getForkedChildEntryPath } from '../../worker-threads/forked-child-entry-path'
 import type { ProfilePreferences } from '../../persistence/loading-store/profile-preferences/profile-preferences'
+import { resolveProviderExecPath } from '../../provider-process/provider-exec-path'
 import { CHAT_SURVIVE_BROKER_ENTRY_FILE } from './chat-survive-launch'
 import { refreshChatSurviveLaunchReady } from './chat-survive-launch-ready'
 import { setChatSurviveConfigReader } from './chat-survive-spawn'
@@ -16,10 +17,22 @@ export function installChatSurviveSettingReader(
   const recordDir = join(userDataPath, 'chat-survive')
   // Before recovery reads them: records of brokers that died with their machine or a SIGKILL.
   sweepChatSurviveRecords(recordDir)
+  const providerExecPath = nativeLauncherPath()
   setChatSurviveConfigReader(() =>
     // Anything but an explicit true is off, and then nothing else is looked up.
-    readSetting() === true ? { enabled: true, recordDir, entryPath: brokerEntryPath() } : null
+    readSetting() === true
+      ? { enabled: true, recordDir, entryPath: brokerEntryPath(), ...providerExecPath }
+      : null
   )
+}
+
+/** BAD-1205: the broker checks the file itself and runs the supervisor when it is not there. */
+function nativeLauncherPath(): { providerExecPath?: string } {
+  try {
+    return { providerExecPath: resolveProviderExecPath(process.platform) }
+  } catch {
+    return {}
+  }
 }
 
 function brokerEntryPath(): string {

@@ -69,6 +69,8 @@ export function planChatSurviveBrokerSpawn(
     ownerPid?: number
     execPath?: string
     orphanTimeoutMs?: number
+    /** BAD-1205: upstream's native launcher, which the broker then runs in place of the supervisor. */
+    providerExec?: string | null
   }
 ): ChatSurviveBrokerPlan | null {
   if (!isProviderSupervisorSpawn(supervisor) || !input.socketDir) {
@@ -84,7 +86,8 @@ export function planChatSurviveBrokerSpawn(
     socketPath,
     token,
     ownerPid: input.ownerPid ?? process.pid,
-    orphanTimeoutMs: input.orphanTimeoutMs ?? CHAT_SURVIVE_DEFAULT_ORPHAN_TIMEOUT_MS
+    orphanTimeoutMs: input.orphanTimeoutMs ?? CHAT_SURVIVE_DEFAULT_ORPHAN_TIMEOUT_MS,
+    ...(input.providerExec ? { providerExec: input.providerExec } : {})
   }
   const execPath = input.execPath ?? process.execPath
   return {
