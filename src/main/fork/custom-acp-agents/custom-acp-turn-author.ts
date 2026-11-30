@@ -89,12 +89,22 @@ export function acpTurnAuthor(
   ) {
     return { kind: 'host' }
   }
-  if (body.origin !== undefined || body.memorySource !== undefined || body.asker) {
+  if (
+    body.origin !== undefined ||
+    body.memorySource !== undefined ||
+    body.asker ||
+    body.connectorConversation ||
+    body.connectorDelivery ||
+    body.connectorClaim ||
+    body.carriedAskers?.length ||
+    body.carriedCards?.length
+  ) {
     return { kind: 'unknown' }
   }
   const typed = body.typedBy
-  // A paired device counts only when the host found it on its own account.
-  if (typed?.by === 'host' || (typed?.by === 'device' && typed.own === true)) {
+  // Only the desktop window is the owner: a paired device's account is what the device declares,
+  // so even one matching the host's is not proof (bot-typed-in-orca.ts).
+  if (typed?.by === 'host') {
     return { kind: 'owner' }
   }
   // Orca's own sends (a continue after a restart or a limit, idle recovery, a guard's note) name no sender.

@@ -2111,25 +2111,27 @@ ones `SLRM-123 `).
   - **Turn author (BAD-1146).** Every `session/prompt` and `_session/steering` call to a custom agent
     carries `_meta.orca.author`, who authored the turn, so the agent need not read it from the text:
     `{ kind, maker?, makerName?, from?, roomId?, threadId? }`.
-    - `owner`: typed by the owner at the desktop window, or on a paired device the host found on its
-      own account (`typedBy`).
+    - `owner`: typed by the owner at the desktop window (`typedBy` host). A paired device's turn is
+      `unknown`: its account is what the device declares, so even a match is not proof.
     - `automation`: a bot automation's run, with `maker` (`owner`, `own` for the reading bot's own,
       `bot`, `agent` for an agent chat of no bot, `plugin`, `orca`, `legacy`, `owner-token`,
       `unknown`) and `makerName` (the bot's or plugin's name as `automationLabelName` cleans it,
       without its quotes). An owner-made run is `automation` with maker `owner`, never `owner`.
     - `mail`: another agent's mail or task; `from` is the sender's mailbox address when it has one
-      sender.
+      sender. For peer or paired mail that address is what the sender declares, not proof of who
+      it is.
     - `room`: a bot room member's turn, with `roomId` and `threadId` (absent on the main thread),
       and `maker`/`makerName` when it is a room automation's own turn. The room ids come from
       `forkRoomTurn`, a host-written field `botGroupTurnBody` sets on the body.
     - `host`: Orca's own sends (a restart or usage-limit continue, idle recovery, a guard's note, a
       bot's first message from Orca, a take-over, a setup card's answer line): no sender, no typist,
       submission origin `host`.
-    - `unknown`: anything else (a connector delivery, an agent's CLI send, a device on another or an
-      uncompared account, a bot chat's first message), never `owner`.
+    - `unknown`: anything else (a connector delivery or any body with connector fields, an agent's
+      CLI send, any paired device, a bot chat's first message), never `owner`. An owner's edit of a
+      queued message drops `forkRoomTurn` with the other delivery labels.
     - It is read only from host-written body fields (`typedBy`, `from`, `origin`,
       `automationRun.forkMaker`, `forkRoomTurn`, `memorySource`) and the submission's `origin` and
-      `source`, never from the text, and a client cannot set those fields (the send schema drops
+      `source`, never from the text, and a client cannot set those fields (the send schema refuses
       them). A field Orca cannot determine is left out. Other ACP agents get no author.
     - Code: `custom-acp-turn-author.ts`; proof `custom-acp-turn-author.test.ts` runs an owner send
       through the client send handler, a bot's automation through the real launcher, mail, a room

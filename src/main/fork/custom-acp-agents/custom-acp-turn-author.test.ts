@@ -226,3 +226,19 @@ it('gives no author to an agent other than a custom ACP one', () => {
     orca: { author: { kind: 'owner' } }
   })
 })
+
+it('never names a paired device or a connector-carrying body the owner or the host', () => {
+  const base = { kind: 'message' as const, role: 'user' as const, blocks: [] }
+  const author = (body: Parameters<typeof forkCustomAcpTurnMeta>[1], origin: 'client' | 'host') =>
+    forkCustomAcpTurnMeta('custom-acp', body, { origin })?.orca.author
+  // A device's account is only what it declares: a match with the host's is not proof.
+  const device = { by: 'device' as const, deviceId: 'dev-1', accountId: 'acct-1', own: true }
+  expect(author({ ...base, typedBy: device }, 'client')).toEqual({ kind: 'unknown' })
+  // Connector fields with no origin or asker still read unknown, not Orca's own send.
+  const conversation = { source: 'chatplace', externalId: 'thread-1' }
+  expect(author({ ...base, connectorConversation: conversation }, 'host')).toEqual({
+    kind: 'unknown'
+  })
+  expect(author({ ...base, carriedAskers: [null] }, 'host')).toEqual({ kind: 'unknown' })
+  expect(author(base, 'host')).toEqual({ kind: 'host' })
+})
