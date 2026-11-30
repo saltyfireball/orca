@@ -89,8 +89,9 @@ ones `SLRM-123 `).
     quoted. A fix would save, on each reserved turn, the peer operations it could not quote yet,
     and have the next reservation quote those replies (now finished) even when they sit before
     the member's last post.
-  - Proof: `bot-rooms.test.ts` (RPC dispatcher, room store, hand-offs and hop limit, real: an
-    agent's paired CLI is refused `bots.groups.read`/`send`; a wrong token reads nothing; a bot's
+  - Proof: `bot-group-owner-caller.test.ts` (an agent's paired CLI is refused `bots.groups.read`
+    and `send`, a person's phone and window are not) and `bot-rooms.test.ts` (RPC dispatcher, room
+    store, hand-offs and hop limit, real: a wrong token reads nothing; a bot's
     post is its line, quoted to the others, wakes the member it names on a hand-off line, reads as
     quoted data to it, is the same post on retry, is refused for a non-member, and is held past the
     hop limit) and `bot-room-lookup.test.ts` (`room:` names the member session, refuses a
@@ -6876,8 +6877,9 @@ Upstream files only get short hooks, which keeps merges small:
   `getBotTargetFlags`) and `automations.ts` (edit) take `room:` through the fork's
   `bot-room-lookup.ts`, and `specs/automations.ts` documents it. The methods ride in
   `fork-quick-task.ts`'s list beside the owner token's, the specs in `card-route-specs.ts`, the
-  handlers in `fork-handler-groups.ts`; `fork-owner-token.ts` exports `ownerTokenStore`. The RPC
-  params catalog is regenerated.
+  handlers in `fork-handler-groups.ts` (flag help in `fork-flag-help-chats.ts`; the hand-off a
+  bot's post makes is a Pause all `room-handoffs` site in `pause-all-start-sites.ts`);
+  `fork-owner-token.ts` exports `ownerTokenStore`. The RPC params catalog is regenerated.
 - Bot room hop limit (BAD-801), small edits in stock files: `bot-group-mention-handoffs.ts` asks
   `forkHoldsBotRoomHandOff` before it reserves the woken turns and, when held, marks the turn
   handed off to no one (one `if`); `bot-group-runtime.ts` calls `installForkBotRoomHops` in the
