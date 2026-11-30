@@ -41,6 +41,18 @@ ones `SLRM-123 `).
 
 ## What the fork changes
 
+- **Remote room questions carry the room's labels (BAD-1130).** A room with a member on another
+  computer sends that member its question as mail, and labeled every post "Original human
+  instruction", the owner token's post (BAD-1123) included. `remoteAsksFor` now takes the post's
+  author and marks and names it with `botGroupPostLabel`, the same words a local member's turn reads:
+  "Original human instruction" for a post typed in the window or on the phone, "Your owner's post
+  sent through the owner token by a tool, not typed in the app" for the owner token's, and the
+  as-bot, item update, worker report and automation run labels (BAD-1092, BAD-1129) for any such
+  post that reaches it. `sendBotGroupMessage` passes the owner's post with its `viaOwnerToken` mark
+  (`forkOwnerRemotePost` in `bot-room-post-source.ts`). No params, setting or catalog change.
+  Proof: `bot-room-remote-labels.test.ts` builds the remote question for each kind of post and
+  checks it against the local hand-off turn's label.
+
 - **Automation makers (BAD-1129).** `automation.create` takes `--bot` and `--runs-in` from any
   caller with workspace permission (an agent's CLI, a plugin, a script), but every run read as
   "Your owner's automation", so any agent with the CLI could write an automation whose prompt
@@ -5615,6 +5627,7 @@ Apply these in this order. Each one is a single commit.
 287. `BAD-1123 The owner token's room post is marked: fork.botRooms.post stores viaOwnerToken on the owner's line, a woken member and its hand-offs read it as the owner's post sent through the owner token by a tool, not typed in the app, and orca bot room read shows via owner-token`
 288. `BAD-1126 Agent event feed: the agent-event source records every chat and terminal agent finish, question and error in a persisted ring (5,000 entries or 7 days, fork-agent-event-feed.jsonl) read by orca agent events --since/--wait/--kind/--agent/--limit with a gap flag; a tripped streak or host cap mails the automation's bot once per trip; orca agent read --json gains lastTurn`
 289. `BAD-1129 Automation labels name who made the automation: the host records the maker (owner, owner-token, agent with its bot, plugin, service; unknown for older ones) on create and on an edit of the prompt, bot or runs-in, and every run reads it, with the event source, in the bot's own chat, the room post, the run's own room turn and hand-offs; orca automations --json shows createdBy`
+290. `BAD-1130 Remote room questions carry the same labels as a local room turn: the owner token's post, as-bot posts, item updates, worker reports and automation runs are no longer sent to a member on another computer as Original human instruction`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -7285,6 +7298,9 @@ Upstream files only get short hooks, which keeps merges small:
   `bot-group-delivery.ts` (stored on the owner's line when set); `bot-group-post-label.ts`,
   `bot-group-turn-body.ts` and `bot-group-peer-requests.ts` read it through the same fork
   `bot-room-post-source.ts`.
+  BAD-1130: `bot-group-remote-question.ts` takes the post's label fields and names it with
+  `botGroupPostLabel`; `bot-group-delivery.ts` passes `forkOwnerRemotePost(...)` to
+  `remoteAsksFor`.
 - Automation makers (BAD-1129), small edits in stock files: `automation-definition.ts` adds
   `forkMaker` to `Automation` and `AutomationUpdateInput`; `automation-create-identity.ts` spreads
   `forkAutomationCreateMaker()`; `runtime-automation-bot-update.ts` calls `forkStampAutomationMaker`

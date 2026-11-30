@@ -27,6 +27,7 @@ import { botGroupTurnBody } from './bot-group-turn-body'
 import { deliverRemoteAsks } from './bot-group-remote'
 import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
 import { remoteAsksFor } from './bot-group-remote-question'
+import { forkOwnerRemotePost } from '../fork/bot-rooms/bot-room-post-source'
 
 export type SendBotGroupMessageOptions = {
   /** This host's own window sent: local dropped images are copied into the store. */
@@ -97,7 +98,7 @@ export async function sendBotGroupMessage(
       audience,
       history,
       completed,
-      { id: input.messageId, text: input.text, images },
+      forkOwnerRemotePost({ id: input.messageId, text: input.text, images }, options),
       groups.store.get(group.id).name
     )
     const stored = groups.store.append(

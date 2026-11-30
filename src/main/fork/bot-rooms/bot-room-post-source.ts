@@ -45,3 +45,15 @@ export function forkBotRoomPostInstruction(
   }
   return ownerTokenPost(original) ? `${OWNER_TOKEN_POST_LABEL}: ${original.text}` : null
 }
+
+/** BAD-1130: the owner's post as a remote member's question names it, the owner token's marked. */
+export function forkOwnerRemotePost<P extends Pick<BotGroupMessage, 'id' | 'text' | 'images'>>(
+  post: P,
+  options: { viaOwnerToken?: boolean }
+): P & Pick<BotGroupMessage, 'author' | 'viaOwnerToken'> {
+  return {
+    ...post,
+    author: { kind: 'owner' },
+    ...(options.viaOwnerToken ? { viaOwnerToken: true as const } : {})
+  }
+}
