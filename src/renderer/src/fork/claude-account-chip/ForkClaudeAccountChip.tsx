@@ -43,6 +43,11 @@ function chipLabel(resolution: ForkClaudeAccountResolution, t: Translate = trans
   if ((resolution.kind === 'account' || resolution.kind === 'unknown') && resolution.strayAuth) {
     return t('fork.accountChip.strayAuth', 'Shell token')
   }
+  if (resolution.kind === 'account' && resolution.shellAuth && !resolution.movingTo) {
+    return t('fork.accountChip.shellAuth', '{{value0}} (shell token)', {
+      value0: resolution.account.label
+    })
+  }
   if (resolution.kind === 'account') {
     return resolution.movingTo
       ? `${bareLabel(resolution.account)} -> ${resolution.movingTo.label}`

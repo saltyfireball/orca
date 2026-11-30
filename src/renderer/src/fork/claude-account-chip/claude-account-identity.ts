@@ -49,6 +49,8 @@ export type ForkClaudeAccountResolution =
       account: ForkClaudeAccount
       movingTo?: ForkClaudeAccount
       strayAuth?: string[]
+      /** BAD-1202: System default with no login of its own, running on the shell's token. */
+      shellAuth?: string[]
     }
   | { kind: 'mixed'; accounts: ForkClaudeAccount[] }
 

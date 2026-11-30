@@ -1,6 +1,8 @@
 // BAD-1192: a login shell whose profile exports a subscription token, through the real launch
 // path (login-shell capture -> chat base env -> claudeChildEnv -> account router -> child env) into
 // a stub claude that records the env it got. Made-up values only. Each test fails without the fix.
+// BAD-1202: the token is dropped only where System default has a login of its own; a host whose
+// System default folder has none signs in with it, as a plain claude there does.
 import { spawnSync } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -10,6 +12,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('electron', () => ({ app: { getPath: () => '/unused-test-path' } }))
 vi.mock('../../claude/agent-view/agent-view-service', () => ({
   getClaudeAgentViewService: () => ({ prepareProfile: async () => {} })
+}))
+// The login check reads a temp folder's credentials file, never this machine's Keychain.
+vi.mock('../../claude-accounts/runtime-auth/keychain', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  readActiveClaudeKeychainCredentialsStrict: async () => null
 }))
 
 import type { ClaudeManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
@@ -33,7 +40,11 @@ import { ClaudeAccountMoveService } from '../claude-account-move/claude-account-
 import { forkPinTerminalClaudeAccount } from '../claude-account-move/claude-terminal-account-pin'
 import { chatSurviveLaunchPrint } from '../chat-survive/chat-survive-launch-hash'
 import { registerChatSurviveBroker } from '../chat-survive/chat-survive-registry'
-import { forkClaudeStrayAuth, noteClaudeLaunchAuth } from './claude-stray-auth'
+import { forkClaudeShellAuth, forkClaudeStrayAuth, noteClaudeLaunchAuth } from './claude-stray-auth'
+import { restoreShellClaudeAuthOnSystemDefault } from './claude-system-shell-auth'
+import { claudeInitializationAuthError } from '../../claude/structured/startup/claude-structured-init-proof'
+import { formatWhich } from '../../../cli/fork/account-move-handlers'
+import { prepareLocalCommitMessageAgentEnv } from '../../text-generation/execution/commit-message-agent-environment'
 
 const SHELL_TOKEN = 'shell-profile-token-000000'
 const ACCOUNT_TOKEN = 'account-token-111111'
@@ -66,6 +77,18 @@ function profileHome(root: string): string {
   writeFileSync(join(home, '.bash_profile'), rc)
   writeFileSync(join(home, '.bashrc'), rc)
   return home
+}
+
+/** System default's folder in `root` signs in on its own, as after `claude /login` there. */
+function systemLogin(root: string): void {
+  const dir = join(root, 'home', '.claude')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(
+    join(dir, '.credentials.json'),
+    JSON.stringify({
+      claudeAiOauth: { accessToken: 'login-access-222', refreshToken: 'login-r-333' }
+    })
+  )
 }
 
 /** A claude that writes its env, one variable a line, to `out`. */
@@ -140,8 +163,9 @@ async function launchChat(root: string, router: ClaudeProfileRouter, sessionId: 
       })
   })
   const env = claudeChildEnv(sources, undefined, { runtimeOnPath: false })
-  await prepareClaudeLaunchAccount(router, env, join(root, 'unused'), sessionId)
-  noteClaudeLaunchAuth(sessionId, env)
+  const recipe = await prepareClaudeLaunchAccount(router, env, join(root, 'unused'), sessionId)
+  const shellAuth = await restoreShellClaudeAuthOnSystemDefault(env, sources, recipe)
+  noteClaudeLaunchAuth(sessionId, env, shellAuth)
   const childEnv = buildClaudeChildProcessEnv(env, { inheritedEnv: {} })
   expect(childEnv.FAKE_PROFILE_RAN).toBe('1')
   spawnSync(sources.command, [], { env: childEnv })
@@ -155,9 +179,73 @@ describe.skipIf(process.platform === 'win32')('Claude launches and the shell pro
     }
   })
 
-  it('a System default chat starts with no auth variable from the shell', async () => {
+  it('a System default chat on a host with its own login starts with no auth from the shell', async () => {
     const root = tmp()
+    systemLogin(root)
     const { out } = await launchChat(root, routerFor(root, [], null), 'chat-system')
+    expect(authRuns(out)).toEqual([[]])
+    expect(forkClaudeShellAuth('chat-system')).toEqual([])
+  })
+
+  it('a System default chat on a host with no login of its own runs on the shell token, not refused', async () => {
+    const root = tmp()
+    const sessionId = 'chat-shell-token'
+    const router = routerFor(root, [], null)
+    const { out } = await launchChat(root, router, sessionId)
+    expect(authRuns(out)).toEqual([[`CLAUDE_CODE_OAUTH_TOKEN=${SHELL_TOKEN}`]])
+    // Claude reports that token as its source at initialize, so the sign-in check passes.
+    expect(
+      claudeInitializationAuthError(
+        { account: { tokenSource: 'CLAUDE_CODE_OAUTH_TOKEN' } },
+        'system'
+      )
+    ).toBeNull()
+    // Not a mismatch: nothing is stray, and `which` names System default on the shell token.
+    expect(forkClaudeStrayAuth(sessionId)).toEqual([])
+    expect(forkClaudeShellAuth(sessionId)).toEqual(['CLAUDE_CODE_OAUTH_TOKEN'])
+    const record = agentSessionRecordFixture({ sessionId, provider: 'claude' })
+    const service = new ClaudeAccountMoveService({
+      hostName: 'host',
+      records: () => [record],
+      record: () => record,
+      inView: () => true,
+      summary: () => undefined,
+      runningHome: () => '/system-home',
+      launchHome: () => ({ home: '/system-home', accountId: null }),
+      accountLabel: () => undefined,
+      route: (pin) => (pin === null ? { kind: 'system' } : null),
+      systemHome: () => '/system-home',
+      selectedAccountId: () => null,
+      sharesHistory: async () => true,
+      prepareAccount: async () => {},
+      pins: { get: () => undefined, set: async () => {} },
+      stopTurn: async () => true,
+      strayAuth: forkClaudeStrayAuth,
+      shellAuth: forkClaudeShellAuth
+    })
+    const which = service.which({ sessionId })
+    expect(which.sessions[0]?.strayAuth).toBeUndefined()
+    expect(formatWhich(which)).toContain('System default (shell token)')
+    // A commit message run on that host keeps it too; with a login of its own it goes.
+    const commit = async () =>
+      prepareLocalCommitMessageAgentEnv(
+        'claude',
+        {
+          resolveBaseEnvironment: async () => ({ CLAUDE_CODE_OAUTH_TOKEN: SHELL_TOKEN }),
+          prepareForClaudeLaunch: () => router.prepareLaunch()
+        },
+        { runtime: 'host' }
+      )
+    expect(await commit()).toMatchObject({ env: { CLAUDE_CODE_OAUTH_TOKEN: SHELL_TOKEN } })
+    systemLogin(root)
+    const withLogin = await commit()
+    expect(withLogin.ok && withLogin.env?.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined()
+  })
+
+  it('a browser account chat drops the shell token even when System default has no login', async () => {
+    const root = tmp()
+    const router = routerFor(root, [account('b1')], 'b1')
+    const { out } = await launchChat(root, router, 'chat-browser')
     expect(authRuns(out)).toEqual([[]])
   })
 
@@ -172,6 +260,7 @@ describe.skipIf(process.platform === 'win32')('Claude launches and the shell pro
   it('a pane Orca starts drops the profile token once; a later typed claude keeps the shell', async () => {
     const root = tmp()
     const home = profileHome(root)
+    systemLogin(root)
     const claude = stubClaude(root)
     const pointer = join(root, 'pointer')
     writeFileSync(pointer, '')
@@ -220,7 +309,8 @@ describe.skipIf(process.platform === 'win32')('Claude launches and the shell pro
   it('a provider still running on the shell token shows it, relaunches at its next message and on a move to its own account', async () => {
     const root = tmp()
     const sessionId = 'chat-survivor'
-    // This build's launch of the chat (System default, so no auth) ...
+    systemLogin(root)
+    // This build's launch of the chat (System default with its own login, so no auth) ...
     const { env } = await launchChat(root, routerFor(root, [], null), sessionId)
     // ... while the provider an earlier build started, with the token, survived and was adopted.
     const spec = {

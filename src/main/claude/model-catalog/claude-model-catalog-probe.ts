@@ -19,6 +19,7 @@ import { readClaudeControlResponses } from '../sdk-transport/claude-control-resp
 import { claudeStructuredLaunchArgs } from '../structured/launch/claude-structured-launch-args'
 import { AgentModelCatalogUnavailableError } from '../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
 import { claudeListingEnvForHome } from '../../fork/claude-token-accounts/claude-token-probe-env'
+import { restoreShellClaudeAuthForHome } from '../../fork/claude-launch-auth/claude-system-shell-auth'
 import {
   envWithPathRelativeTo,
   catalogListingDirectory
@@ -68,13 +69,17 @@ export async function runClaudeListing(
   }
 ): Promise<string> {
   // Explicitly pinning the default directory changes the CLI's Keychain identity.
+  const sources = await resolveClaudeChildEnvSources({ ...deps, signal: request.signal })
   const { command, prefixArgs, env } = await waitForPromiseWithSignal(
     resolveClaudeStructuredInvocation(
       { ...deps, signal: request.signal },
-      await claudeListingEnvForHome(request.accountHomePath)
+      await claudeListingEnvForHome(request.accountHomePath),
+      sources
     ),
     request.signal
   )
+  // BAD-1202: System default with no login of its own lists on the shell's token (FORK.md).
+  await restoreShellClaudeAuthForHome(env, sources, request.accountHomePath)
   const discoveryArgs = request.discovery
     ? await waitForPromiseWithSignal(
         request.discovery({ command, prefixArgs, cwd: request.cwd ?? process.cwd(), env }),
@@ -160,15 +165,16 @@ export function createClaudeModelCatalogProbe(
     }
     const sources = await resolveClaudeChildEnvSources(launchDeps)
     assertStructuredAgentResolutionCurrent(operation)
-    const decorate = await claudeListingEnvForHome(
-      requireLegacyAgentSessionAccountHome(accountHome).path
-    )
+    const homePath = requireLegacyAgentSessionAccountHome(accountHome).path
+    const decorate = await claudeListingEnvForHome(homePath)
     assertStructuredAgentResolutionCurrent(operation)
     const { command, prefixArgs, env, account } = await resolveClaudeStructuredInvocation(
       launchDeps,
       decorate,
       sources
     )
+    // BAD-1202: System default with no login of its own lists on the shell's token (FORK.md).
+    await restoreShellClaudeAuthForHome(env, sources, homePath)
     assertStructuredAgentResolutionCurrent(operation)
     // A command line that may name files relative to the chat's folder runs there, reading only
     // user settings so the project's settings never narrow the account's list.
@@ -186,7 +192,7 @@ export function createClaudeModelCatalogProbe(
         prefixArgs,
         cwd: listIn ?? process.cwd(),
         env: launchDirectory ? envWithPathRelativeTo(env, launchDirectory) : env,
-        configFiles: [join(requireLegacyAgentSessionAccountHome(accountHome).path, 'settings.json')]
+        configFiles: [join(homePath, 'settings.json')]
       }),
       identity: {
         command,
