@@ -70,7 +70,13 @@ export function reportChatWorkerClosedByUser(
           options: { workerProcessExited: true, terminationReason: 'operator_close' },
           // A worker-stop in flight settles its own stop once its close returns.
           processExited: false,
-          gone: { reason: 'lost', cause: 'it was closed in Orca', lastOutput: undefined }
+          gone: {
+            reason: 'lost',
+            // Fork (BAD-1226): a person's close is deliberate, so worker retry leaves it alone.
+            exitKind: 'operator_close',
+            cause: 'it was closed in Orca',
+            lastOutput: undefined
+          }
         },
         deps
       )

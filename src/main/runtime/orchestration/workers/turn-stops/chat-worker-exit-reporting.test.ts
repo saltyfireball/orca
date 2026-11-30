@@ -33,6 +33,10 @@ import {
   reportChatWorkerProviderDeath
 } from './chat-worker-provider-death'
 import { observeChatWorkerWorking } from './chat-worker-turn-stops'
+import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { installForkWorkerRetry } from '../../../../fork/worker-retry/worker-retry-live'
+import { listRetries } from '../../../../fork/worker-retry/retry-store'
+import { WORKER_RETRY_HOLD_TEXT } from '../../../../../shared/fork/worker-retry'
 
 const SESSION = testOrcaSessionId('7e3b9d15-2c4a-4f86-a0b1-5c9e2d7f3b64')
 const HANDLE = mintStructuredWorkerHandle()
@@ -176,6 +180,12 @@ async function startWorker({
     ])
     await sink.written?.()
   }
+  const finishTurn = async () => {
+    timeline.apply([
+      { type: 'turn.end', turn: 'work', state: 'completed', outcome: 'success', at: NOW - 1 }
+    ])
+    await sink.written?.()
+  }
   const writePartialReply = () => {
     timeline.apply([
       { type: 'text.delta', item: { id: 'reply' }, channel: 'assistant', text: 'Work in progress' }
@@ -227,6 +237,7 @@ async function startWorker({
     project,
     endTimeline,
     finishAtUsageLimit,
+    finishTurn,
     writePartialReply,
     readReports,
     reportExit,
@@ -430,4 +441,49 @@ it('leaves an in-flight worker-stop to settle its own stop when a person closes 
   await worker.current.host.close(SESSION, 'user-close')
   expect(await worker.readReports()).toEqual([])
   expect(worker.database.getWorkerDispatch(worker.dispatch.id)?.state).toBe('stopping')
+})
+
+/** Worker retry (BAD-1226, FORK.md) on, as the setting turns it on, over this rig's database. */
+function turnOnWorkerRetry(database: OrchestrationDb) {
+  installForkWorkerRetry(
+    {
+      requireStore: () => ({ getSettings: () => ({ forkWorkerRetry: true }) }),
+      notifyMessageArrived: () => {}
+    } as unknown as OrcaRuntimeService,
+    database
+  )
+}
+
+it('leaves a chat worker a person closed alone when worker retry is on: the retry show says deliberate', async () => {
+  const worker = await startWorker()
+  turnOnWorkerRetry(worker.database)
+  await worker.current.host.close(SESSION, 'user-close')
+
+  expect(listRetries(worker.database)).toMatchObject([
+    {
+      dispatchId: worker.dispatch.id,
+      status: 'skipped',
+      detail: WORKER_RETRY_HOLD_TEXT.deliberate
+    }
+  ])
+  // The coordinator is asked to act, as with retry off: no notice that Orca restarts it.
+  expect(await worker.readReports()).toMatchObject([
+    { dispatchId: worker.dispatch.id, stopReason: 'lost' }
+  ])
+})
+
+it('still retries a chat worker whose provider died with no turn running when worker retry is on', async () => {
+  const worker = await startWorker()
+  turnOnWorkerRetry(worker.database)
+  await worker.finishTurn()
+  await worker.reportExit()
+
+  expect(listRetries(worker.database)).toMatchObject([
+    {
+      dispatchId: worker.dispatch.id,
+      status: 'scheduled',
+      attempt: 1,
+      reason: 'worker exited (provider process exited)'
+    }
+  ])
 })

@@ -5754,6 +5754,12 @@ ones `SLRM-123 `).
     (unless the worker is working again, which cancels the restart) and plans the follow-up on the
     settled Dispatch. A Run a native chat coordinates has no terminal handle: the restart is started
     as that chat's own session. Carrying the done contract to the restart is BAD-763.
+  - **A closed chat worker (BAD-1226).** A person closing a running chat worker's chat (upstream
+    v1.4.282) reports it lost with `exitKind` `operator_close`, like a closed terminal, so it is
+    never retried and `orca retry show` says it was closed on purpose. A test
+    (`worker-stop-producers.test.ts`) reads the source for every `reason: 'lost'` or
+    `reason: 'exited'` literal and fails on one with no `exitKind`, so the next producer an upstream
+    merge adds is caught there instead of becoming a retry.
   - **How it restarts.** The same path as a message to a finished worker: the worker's own
     workspace, its saved conversation when its agent keeps one, and a new Task whose brief says why
     and repeats the original spec unchanged. No new permissions and no new spec. The restarts of
@@ -6542,6 +6548,7 @@ Apply these in this order. Each one is a single commit.
 321. `BAD-1222 A service mails a worker: orchestration send --as-service --to dispatch:<id> or orca_session_id:<id> [--on <server>] lands in the worker's chat from the service, and the worker's reply goes to the --reply-to bot chat; a paired server's worker goes as --on mail carried under that bot chat; a worker-start --on carries the coordinator's chat, so agent show and run-show on the worker's server name its Dispatch and coordinator (home machine, bot, chat)`
 322. `BAD-1225 Tests: the lost work sandbox's git runners end stdin through endSubprocessStdin, so a git that exits before reading it no longer raises an unhandled write EPIPE that fails the fork test set`
 323. `BAD-1231 Tests: the Antigravity internal-API guard reads only src/main/antigravity (upstream v1.4.280 deleted the usage reader's folder, so the guard threw on a clean checkout) and runs in fork-sync's Fork tests step, which a config test now pins; FORK.md no longer says usage comes from agy's /usage`
+324. `BAD-1226 Worker retry leaves a chat worker a person closed alone: the close report carries exitKind operator_close, and a test fails on any lost or exited worker stop with no exit kind`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -7875,6 +7882,8 @@ Upstream files only get short hooks, which keeps merges small:
   hook, and one line each at the places that build a stop of a worker that went away:
   `pty-exit-worker-observation.ts`, `chat-worker-provider-death.ts`, `restart-worker-stop-report.ts`,
   `failed-worker-start-report.ts` and `runtime-legacy-worker-terminal-recovery-persistence.ts`.
+  BAD-1226 adds the same one line to `reportChatWorkerClosedByUser` in `chat-worker-provider-death.ts`
+  (`exitKind: 'operator_close'`), which upstream v1.4.282 added without one.
   The digest schema accepts the `skipped` retry status (`digest-schema.ts`).
   The crew view: `orchestration-crew.ts` adds the optional `forkRetry` field to `CrewRow`;
   `crew-party-snapshot.ts` wraps the managing row it pushes in `forkDecorateCrewRetry`, which
