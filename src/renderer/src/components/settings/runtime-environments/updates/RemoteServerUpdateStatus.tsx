@@ -42,6 +42,14 @@ export function getRemoteServerUpdatePhaseLabel(
   }
 }
 
+/** Fork (BAD-1246): the server accepted the install and holds it until its busy agents finish. */
+export function getRemoteServerUpdateWaitingLabel(t: Translate = translate): string {
+  return t(
+    'auto.components.settings.RemoteServerUpdateStatus.waitingToRestart',
+    'Waiting to restart'
+  )
+}
+
 function phaseIcon(phase: RemoteServerUpdatePhase): React.JSX.Element {
   switch (phase) {
     case 'checking':
@@ -83,8 +91,10 @@ export function RemoteServerUpdateStatus({
       variant={entry.phase === 'failed' ? 'destructive' : 'outline'}
       className={compact ? 'px-1.5 text-[11px]' : undefined}
     >
-      {phaseIcon(entry.phase)}
-      {getRemoteServerUpdatePhaseLabel(entry.phase, t)}
+      {entry.installWaiting ? <Loader2 className="animate-spin" /> : phaseIcon(entry.phase)}
+      {entry.installWaiting
+        ? getRemoteServerUpdateWaitingLabel(t)
+        : getRemoteServerUpdatePhaseLabel(entry.phase, t)}
       {progress}
     </Badge>
   )

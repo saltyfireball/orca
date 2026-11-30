@@ -8,6 +8,7 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import { installWaitingLine } from '../../../../../../shared/remote-runtime/host-updates/remote-server-install-waiting-line'
 import type { RuntimeServerRowState } from './runtime-server-row-state'
 
 export type RuntimeServerProblemLine = { text: string; destructive: boolean }
@@ -83,6 +84,10 @@ export function getRuntimeServerProblemLine(
   }
   if (managedSummary) {
     return { text: managedSummary, destructive: false }
+  }
+  // Fork (BAD-1246): the server holds the install it accepted until its busy agents finish.
+  if (remoteUpdate?.installWaiting) {
+    return { text: installWaitingLine(remoteUpdate.installWaiting, t), destructive: false }
   }
   if (remoteUpdate?.phase === 'failed') {
     return {

@@ -193,6 +193,7 @@ export function installForkRestartGuard(): void {
     guardUpdateInstall: updateWait.guardInstall,
     guardAutomaticInstall,
     guardRemoteInstall,
+    remoteInstallWaiting: () => remoteInstallWaitOf(guard?.getProgress() ?? null),
     onUpdaterStatus: refreshMenu
   })
   registerUpdateInstallWaitIpc()

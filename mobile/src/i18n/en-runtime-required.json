@@ -1148,7 +1148,11 @@
   "host": {
     "updates": {
       "terminals_one": "{{count}} terminal",
-      "terminals_other": "{{count}} terminals"
+      "terminals_other": "{{count}} terminals",
+      "waitChats_one": "{{count}} chat",
+      "waitChats_other": "{{count}} chats",
+      "waitTerminals_one": "{{count}} terminal agent",
+      "waitTerminals_other": "{{count}} terminal agents"
     }
   },
   "hostScreen": {

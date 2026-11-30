@@ -16,6 +16,8 @@ export type ForkRestartGuardHooks = {
   guardAutomaticInstall: (install: () => void) => void
   /** BAD-1227: an install a phone or paired client asks for; returns what it waits on, or null. */
   guardRemoteInstall: (install: () => void) => RemoteServerUpdateInstallWait | null
+  /** BAD-1246: the update wait a paired client sees, or null when none holds an install. */
+  remoteInstallWaiting: () => RemoteServerUpdateInstallWait | null
   onUpdaterStatus: () => void
 }
 
@@ -73,6 +75,14 @@ export function guardForkRemoteInstall(install: () => void): RemoteServerUpdateI
   }
   install()
   return null
+}
+
+/**
+ * BAD-1246: the update install this host holds for busy agents, as updater.getStatus tells a
+ * paired client; undefined until the guard installs, so a client never reads it as a cancel.
+ */
+export function forkRemoteInstallWaiting(): RemoteServerUpdateInstallWait | null | undefined {
+  return hooks?.remoteInstallWaiting()
 }
 
 /** The updater published a new status; the "Update Ready" menu row may change. */

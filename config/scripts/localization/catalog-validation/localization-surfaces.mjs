@@ -16,6 +16,13 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'bots', 'bot-failure-copy.ts'),
       path.join('src', 'shared', 'bots', 'bot-usage-limit-stop.ts'),
       path.join('src', 'shared', 'connectors', 'connector-message-asker-view.ts'),
+      path.join(
+        'src',
+        'shared',
+        'remote-runtime',
+        'host-updates',
+        'remote-server-install-waiting-line.ts'
+      ),
       path.join('src', 'shared', 'bots', 'bot-item-status-name.ts'),
       path.join('src', 'shared', 'bots', 'bot-look-around-every-label.ts'),
       path.join('src', 'shared', 'bots', 'bot-settings-row-lines.ts'),
@@ -60,6 +67,13 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'bots', 'bot-first-look-words.ts'),
       path.join('src', 'shared', 'bots', 'bot-failure-copy.ts'),
       path.join('src', 'shared', 'bots', 'bot-item-status-name.ts'),
+      path.join(
+        'src',
+        'shared',
+        'remote-runtime',
+        'host-updates',
+        'remote-server-install-waiting-line.ts'
+      ),
       path.join('src', 'shared', 'bots', 'bot-look-around-every-label.ts'),
       path.join('src', 'shared', 'bots', 'bot-settings-row-lines.ts'),
       path.join('src', 'shared', 'bots', 'bot-template-text.ts'),

@@ -12,7 +12,10 @@ import type {
 import { getRemoteServerNewerThanClientVersion } from '../../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
 import { getRuntimeServerConnectionLabel } from '../catalog/runtime-environment-host-details'
 
-import { getRemoteServerUpdatePhaseLabel } from '../updates/RemoteServerUpdateStatus'
+import {
+  getRemoteServerUpdatePhaseLabel,
+  getRemoteServerUpdateWaitingLabel
+} from '../updates/RemoteServerUpdateStatus'
 import type { ServerRowStatus } from '../../host-rows/ServerListRow'
 
 const UPDATING_PHASES: ReadonlySet<RemoteServerUpdatePhase> = new Set([
@@ -52,6 +55,9 @@ export function getRuntimeServerStatusIndicator(
       ),
       tone: 'destructive'
     }
+  }
+  if (input.remoteUpdate?.installWaiting) {
+    return { label: getRemoteServerUpdateWaitingLabel(t), tone: 'muted', busy: true }
   }
   if (input.remoteUpdate && isRemoteServerUpdateInFlight(input.remoteUpdate)) {
     return {

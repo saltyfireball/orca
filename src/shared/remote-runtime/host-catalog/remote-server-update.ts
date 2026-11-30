@@ -24,6 +24,13 @@ export type RemoteServerUpdaterSnapshot = {
   runtimeId: string
   support: RemoteServerUpdateSupport
   status: UpdateStatus
+  /**
+   * Fork (BAD-1246): the update install this host holds for busy agents, null when none holds.
+   * Absent on a host that does not say, so a client never reads its silence as a cancel.
+   */
+  installWaiting?: RemoteServerUpdateInstallWait | null
+  /** Fork (BAD-1246): the host is quitting into its update. */
+  installing?: boolean
 }
 
 export type RemoteServerUpdateInstallResult = {

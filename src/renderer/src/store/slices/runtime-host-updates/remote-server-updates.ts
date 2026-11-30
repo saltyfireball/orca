@@ -13,6 +13,7 @@ import {
   type RemoteServerUpdateEntry,
   type RemoteServerUpdateTransport
 } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import { followRemoteServerInstallWait } from '../../../../../shared/remote-runtime/host-updates/remote-server-install-wait-follow'
 import { remoteServerUpdateErrorMessage } from '@/runtime/hosts/updates/remote-server-update-errors'
 import { runRemoteServerUpdateBatch } from '@/runtime/hosts/updates/remote-server-update-batch'
 
@@ -122,6 +123,10 @@ export const createRemoteServerUpdatesSlice: StateCreator<
             checkOptions
           )
           set((state) => {
+            // Fork (BAD-1246): a held install stays on its row until its follow sees it run or stop.
+            if (state.remoteServerUpdates.get(environment.id)?.installWaiting) {
+              return {}
+            }
             const next = new Map(state.remoteServerUpdates)
             next.set(environment.id, entry)
             return { remoteServerUpdates: next }
@@ -155,27 +160,38 @@ export const createRemoteServerUpdatesSlice: StateCreator<
       }
       return { remoteServerUpdates: next, remoteServerUpdatesRunning: true }
     })
+    const setEntry = (progress: RemoteServerUpdateEntry): void =>
+      set((state) => {
+        const next = new Map(state.remoteServerUpdates)
+        next.set(progress.environmentId, progress)
+        return { remoteServerUpdates: next }
+      })
+    const held: RemoteServerUpdateEntry[] = []
     try {
       await runRemoteServerUpdateBatch(
         entries,
         MAX_CONCURRENT_REMOTE_SERVER_UPDATES,
         async (entry) => {
-          await runRemoteServerUpdate(
+          const done = await runRemoteServerUpdate(
             entry,
             transport,
-            (progress) => {
-              set((state) => {
-                const next = new Map(state.remoteServerUpdates)
-                next.set(entry.environmentId, progress)
-                return { remoteServerUpdates: next }
-              })
-            },
+            setEntry,
             checkOptions ? { checkOptions } : undefined
           )
+          if (done.installWaiting) {
+            held.push(done)
+          }
         }
       )
     } finally {
       set({ remoteServerUpdatesRunning: false, remoteServerUpdatesLastCheckedAt: Date.now() })
+    }
+    // Fork (BAD-1246): the host restarts once its busy agents finish; the row follows it there,
+    // outside the batch so a long wait never blocks checking or updating other servers.
+    for (const entry of held) {
+      void followRemoteServerInstallWait(entry, transport, setEntry, {
+        stopped: () => !get().remoteServerUpdates.get(entry.environmentId)?.installWaiting
+      })
     }
   }
 })

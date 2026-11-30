@@ -13610,7 +13610,8 @@
           "systemPackageHelp": "Remote updates are off: Orca on this server was installed by a system package or another installer that has to update it. Update it the way it was installed, for example with apt or dnf for a .deb or .rpm.",
           "devBuildHelp": "Remote updates are off: this server runs a development build. Update it from its source checkout.",
           "legacyHelp": "Remote updates are unavailable for this server. Update Orca on the server host.",
-          "managedOverSshHelp": "This desktop updates this server over SSH. Use Update on its row in Remote Orca Servers."
+          "managedOverSshHelp": "This desktop updates this server over SSH. Use Update on its row in Remote Orca Servers.",
+          "waitingToRestart": "Waiting to restart"
         },
         "BrowserLinkRoutingSetting": {
           "description": "Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages and {{shortcut}} always use your system browser.",
@@ -31572,5 +31573,14 @@
     "itemNeedsYou": "Needs you",
     "accessContextExpires": "Access request · {{source}} · Expires in {{left}}",
     "toDo": "To do"
+  },
+  "host": {
+    "updates": {
+      "waitChats_one": "{{count}} chat",
+      "waitChats_other": "{{count}} chats",
+      "waitTerminals_one": "{{count}} terminal agent",
+      "waitTerminals_other": "{{count}} terminal agents",
+      "installWaiting": "Waiting for {{what}}{{names}} to finish. Orca restarts by itself once they do."
+    }
   }
 }

@@ -6607,6 +6607,7 @@ Apply these in this order. Each one is a single commit.
 326. `BAD-1227 An update install a phone or paired client asks for (updater.install) waits, without a dialog, for busy chats and terminal agents as an automatic install does, answers what it waits on (the phone's sheet says so), and is traced with source remote; a chat upstream's provider relay keeps through a quit no longer holds a quit or restart (or an update install, except a Claude chat)`
 327. `BAD-1228 MCP profiles reach Codex and ACP chats: a Codex chat's thread config turns off each server of its own config the profile drops, an ACP agent that loads only Orca's servers (OMP) gets only the kept ones at session start, and one that loads its own config refuses a named profile; a worker takes its coordinator chat's own profile unless the start names another`
 328. `BAD-1229 Result schema: orca best-of takes --result-schema and declares it on every attempt, best-of show prints each attempt's value, and a paired server's value that fails the home check is kept as a rejected result with its error, said in the imported done, worker-read and run-show`
+329. `BAD-1246 The desktop's paired-server row shows an update install the server holds for busy agents (Waiting to restart, and what it waits on in the phone sheet's words), follows it through updater.getStatus and clears when the install runs or is stopped there`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -6799,6 +6800,11 @@ Upstream files only get short hooks, which keeps merges small:
   (`remote-server-update-stages.ts`) keeps such an entry downloaded with `installWaiting`
   (`remote-server-update-entry.ts`), the phone's `InstallSchema` (`host-orca-update-operations.ts`)
   reads it and `HostOrcaUpdateSheet.tsx` shows `HostOrcaInstallWaitingNote` above its restart list;
+  `getRemoteServerUpdaterSnapshot` (`updater-remote-status.ts`) adds `installWaiting` from
+  `forkRemoteInstallWaiting()` and `installing` (BAD-1246); the desktop's
+  `startRemoteServerUpdates` (`remote-server-updates.ts`) starts `followRemoteServerInstallWait`
+  for an entry left waiting and its refresh keeps such an entry; `getRuntimeServerStatusIndicator`,
+  `getRuntimeServerProblemLine` and `RemoteServerUpdateStatus` read `installWaiting`;
   `...forkRestartGuardMenuItems()` follows `checkForUpdatesItem` in
   `src/main/menu/register-app-menu.ts`; and one `notifyForkRestartGuardUpdaterStatus()` call
   after the status send in `src/main/updater/lifecycle/updater-status.ts` refreshes the menu row
@@ -8643,6 +8649,16 @@ any chat is busy, and asks first. The code is `src/main/fork/restart-guard/`.
   error, so no caller is told an install is coming that nothing runs. The decision is traced with
   `source: remote`. The remote method keeps its own authorization (`host-admin`); the guard only
   delays.
+- **The desktop shows the wait (BAD-1246):** Settings > Servers, where a paired server's update
+  is started: when that server holds the install, its row's status reads Waiting to restart and
+  its line says what it waits on, in the phone sheet's words (one formatter,
+  `remote-server-install-waiting-line.ts`, serves both). The desktop then reads the server's
+  `updater.getStatus` every 3 seconds, outside the update batch, so other servers can still be
+  checked and updated: the snapshot carries `installWaiting` (the wait, or null when none; absent
+  on a host that does not say, which is never read as a cancel) and `installing`. A new count is
+  shown as it changes; the install going ahead (installing, or a new process) moves the row to
+  Restarting and on to Updated as a restart asked for at once does; Stop Waiting on the server
+  clears the line and offers the update again. A server check while the wait holds keeps the row.
 - **Relay-kept chats (BAD-1227):** a chat whose agent upstream's provider relay hands to the
   terminal daemon at quit (macOS and Linux; upstream's own rule, `agentsStoppedByQuit`, which never
   relays a chat with app-bound grants such as a bot's tool key) is not busy for a quit or restart,

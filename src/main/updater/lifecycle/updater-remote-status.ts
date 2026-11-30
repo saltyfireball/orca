@@ -9,7 +9,10 @@ import type {
 import { hasServeUpdateSupervisor } from '../serve-update-handoff'
 import { getLinuxPackageType } from '../linux-package/linux-update-package-type'
 import { UpdaterNudge } from '../nudges/updater-nudge'
-import { guardForkRemoteInstall } from '../../fork/restart-guard/restart-guard-hooks'
+import {
+  forkRemoteInstallWaiting,
+  guardForkRemoteInstall
+} from '../../fork/restart-guard/restart-guard-hooks'
 import type { UpdateInstallMode, UpdateInstallTrigger } from './updater-state'
 
 export abstract class UpdaterRemoteStatus extends UpdaterNudge {
@@ -49,11 +52,18 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
   }
 
   protected getRemoteServerUpdaterSnapshot(runtimeId: string): RemoteServerUpdaterSnapshot {
+    // Fork (BAD-1246): a paired client follows an install held for busy agents until it runs or stops.
+    const installWaiting = forkRemoteInstallWaiting()
     return {
       appVersion: app.getVersion(),
       runtimeId,
       support: this.getRemoteServerUpdateSupport(),
-      status: this.getUpdateStatus()
+      status: this.getUpdateStatus(),
+      ...(installWaiting === undefined ? {} : { installWaiting }),
+      installing:
+        this.pendingQuitAndInstallTimer !== null ||
+        this.quitAndInstallInProgress ||
+        this.quittingForUpdate
     }
   }
 
