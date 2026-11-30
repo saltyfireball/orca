@@ -1577,6 +1577,14 @@ ones `SLRM-123 `).
     that ends before its mirrored pane attaches no longer leaves the step at `still running`: the server
     reports each OSC 133;D as a `command-finished` fact on its client event stream with its tab id, and
     `host-terminal-command-finish.ts` hands those to the step (an end before the server answers is kept).
+  - **The Run status outlives the item panel (BAD-1068).** Run brings the step's terminal forward, which
+    replaces the right sidebar and closes the item panel; the status and the watch for the command's end
+    lived in the panel, so going back to the item showed no Run line at all, and a quick command's end on a
+    server was lost with them (BAD-1069). Each step's run now lives in `bot-step-run-store.ts`, keyed by bot,
+    item, step and the step's computer, and the store (not the panel) listens for the end from this window's
+    panes and from the server's `command-finished` facts while any run waits. Back on the item the step reads
+    `still running` or `exit N`; a run whose terminal closed before its end reads the can't-read line. Tested
+    in `BotItemStepsRunRemount.test.tsx`: Run, unmount the panel, end the command, remount.
   - **One paste per startup (BAD-925).** Every live output chunk re-armed the startup delivery timer, and the
     echo of the paste itself arrived while the paste was still going, so a second paste could start: a
     command typed twice. Each startup is now delivered once (`startup-command-delivery.ts`; a start that
@@ -6045,6 +6053,7 @@ Apply these in this order. Each one is a single commit.
 300. `BAD-1150 Custom ACP agents read who posted a room turn in _meta.orca.author.poster (owner, automation, item, report, bot, handoff, unknown; the least trusted of the posts it serves) from the host's record of each post, and paired mail reads poster unknown; the owner can mark paired devices as theirs from the desktop window only, and a person's turn or room post from a marked device reads owner with the device's name`
 301. `BAD-1152 Custom ACP agents get the owner's typed words as their own prompt blocks, named by _meta.orca.author.typed, with Orca's notes and stopped history as separate leading blocks; for every agent, automation results ride fenced with cleaned names, SOUL.md and memory updates are fenced with Orca lookalikes marked, worker and skill names are cleaned; an item mail's comments carry commentBy (owner only from the desktop window)`
 302. `BAD-1154 A paired server's Claude account from the app: the status bar Claude menu's Servers section names each server's account and selects another there (an unreachable server reads Unreachable), Settings > Accounts > Claude has an Accounts on host picker, both through accounts.selectClaude on that server; orca account which and move now reach the host --environment or --pairing-code names instead of running on this computer`
+303. `BAD-1068 Owner steps: the Run status lives in a renderer store keyed by item and step, which keeps listening for the command's end after the item panel closes, so going back to the item reads still running or exit N (or the can't-read line when its terminal closed first)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -7678,7 +7687,7 @@ Upstream files only get short hooks, which keeps merges small:
   takes `pasteAndRun`; `terminal-command-finished-event.ts` carries an optional `tabId`, passed by
   `pane-agent-identity.ts` and `parked-terminal-command-status.ts`; `deferred-cold-restore-and-snapshot.ts`
   hands the startup delivery to the new `startup/startup-command-delivery.ts` (moved as it was, plus the
-  once-per-startup guard). BAD-944: `BotItemSteps.tsx` shows the opened or error line; `use-bot-step-terminal.ts` and `use-bot-step-run.ts` (fork files) activate the workspace and return a tab id or an error. BAD-1068 adds no upstream hook: the fork's `host-terminal-command.ts` (BAD-1069; was `bot-step-host-run.ts`) calls upstream `createWebRuntimeSessionTerminal`. BAD-1069: `run-quick-command-in-new-tab.ts` returns `{ host }` from that module for a paired server's workspace (plus a `quietHostFailure` arg), and `runtime-client-ipc-bridge.ts` passes each `terminalSideEffects` batch to `noteHostTerminalSideEffects`. BAD-762 moves the checklist into the ask's
+  once-per-startup guard). BAD-944: `BotItemSteps.tsx` shows the opened or error line; `use-bot-step-terminal.ts` and `use-bot-step-run.ts` (fork files; BAD-1068 moved its state to `bot-step-run-store.ts`) activate the workspace and return a tab id or an error. BAD-1068 adds no upstream hook: the fork's `host-terminal-command.ts` (BAD-1069; was `bot-step-host-run.ts`) calls upstream `createWebRuntimeSessionTerminal`. BAD-1069: `run-quick-command-in-new-tab.ts` returns `{ host }` from that module for a paired server's workspace (plus a `quietHostFailure` arg), and `runtime-client-ipc-bridge.ts` passes each `terminalSideEffects` batch to `noteHostTerminalSideEffects`. BAD-762 moves the checklist into the ask's
   card: `BotItemView.tsx` (via `use-bot-item-steps-place.tsx`), `BotItemActivityList.tsx`, `BotItemCommentCard.tsx` and `BotItemHeader.tsx`
   take a `steps` / `stepsLine` slot, `MobileBotItemPage.tsx`, `MobileBotItemActivity.tsx` and
   `MobileBotItemCommentCard.tsx` the same, and `bot-items-format.ts`, `specs/bot-items.ts`,

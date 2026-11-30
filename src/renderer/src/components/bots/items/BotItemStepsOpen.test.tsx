@@ -65,7 +65,9 @@ it('Open in terminal does the same, typing without Enter, and says it opened', (
   fireEvent.click(screen.getByRole('button', { name: 'Open in terminal' }))
   expect(useAppStore.getState().activeView).toBe('terminal')
   expect(startups()).toEqual([{ command: 'echo tidy', delivery: 'terminal-paste', typeOnly: true }])
-  expect(screen.getByRole('status').textContent).toContain('Opened a terminal')
+  expect(document.querySelector('[data-bot-item-step-launch]')?.textContent).toContain(
+    'Opened a terminal'
+  )
 })
 
 it('a bot workspace that is gone gives a plain error, and no terminal', () => {

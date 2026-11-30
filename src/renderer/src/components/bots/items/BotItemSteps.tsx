@@ -94,18 +94,20 @@ function StepRow({
   step,
   current,
   terminal,
-  onMark
+  onMark,
+  runKey
 }: {
   step: BotItemStep
   current: boolean
   terminal: BotStepTerminal | null
   onMark: BotItemStepMark
+  runKey: string
 }): React.JSX.Element {
   const t = useTranslate()
   const [opened, setOpened] = useState(false)
   const [failing, setFailing] = useState(false)
   const [busy, setBusy] = useState(false)
-  const run = useBotStepRun()
+  const run = useBotStepRun(runKey)
   // BAD-944: Open in terminal says it opened, or why it did not; never nothing.
   const [openNote, setOpenNote] = useState<string | null>(null)
   const [openFailed, setOpenFailed] = useState(false)
@@ -328,10 +330,13 @@ function StepRow({
 export function BotItemSteps({
   view,
   onMark,
-  terminalFor
+  terminalFor,
+  runScope = ''
 }: {
   view: BotItemStepsView
   onMark: BotItemStepMark
+  /** Names the item, so a step's Run status outlives this panel (BAD-1068). */
+  runScope?: string
   /** Desktop only: the phone has no Open in terminal. */
   terminalFor?: (step: BotItemStep) => BotStepTerminal
 }): React.JSX.Element {
@@ -356,6 +361,7 @@ export function BotItemSteps({
             current={step.index === current}
             terminal={terminalFor && step.command ? terminalFor(step) : null}
             onMark={onMark}
+            runKey={`${runScope}:${view.eventId}:${step.index}:${step.host ?? ''}`}
           />
         ))}
       </ol>

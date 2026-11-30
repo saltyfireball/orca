@@ -23,6 +23,7 @@ export function BotItemStepsPanel({
     <BotItemSteps
       view={item.steps}
       terminalFor={terminalFor}
+      runScope={`${bot.id}:${item.uid}`}
       onMark={(step, state, error) =>
         markBotItemStep(bot, item, step, state, error).then(
           () => true,
