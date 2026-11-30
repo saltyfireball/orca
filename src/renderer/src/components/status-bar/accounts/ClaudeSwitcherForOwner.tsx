@@ -50,7 +50,7 @@ import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import { claudeInactiveUsageId } from '../../../../../shared/agent-accounts/claude/claude-system-default-usage'
 import { claudeSwitcherScope } from './claude-switcher-scope'
-import { getOwnerAccountRows } from './owner-account-rows'
+import { getOwnerAccountRows, ForkServerClaudeAccounts } from './owner-account-rows'
 import {
   claudeAccountCardSignIn,
   useClaudeAccountSignIn,
@@ -350,6 +350,7 @@ export function ClaudeSwitcherForOwner({
     </AccountSwitchRowItem>
   )
 
+  // Why rosterKnown gates the rows: until the host lists its accounts, the empty roster's only row would claim "System default".
   return (
     <ProviderDetailsMenu
       provider={claude}
@@ -399,7 +400,6 @@ export function ClaudeSwitcherForOwner({
       open={open}
       onOpenChange={handleOpenChange}
     >
-      {/* Why: until the host lists its accounts, the empty roster's only row would claim "System default". */}
       {rosterKnown ? (
         <AccountSwitchSection
           heading={t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
@@ -416,6 +416,7 @@ export function ClaudeSwitcherForOwner({
           ) : null}
         </AccountSwitchSection>
       ) : null}
+      {chatAction ? null : <ForkServerClaudeAccounts open={open} />}
     </ProviderDetailsMenu>
   )
 }

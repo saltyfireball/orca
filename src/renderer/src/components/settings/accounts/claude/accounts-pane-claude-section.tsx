@@ -32,6 +32,7 @@ import {
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { ForkClaudeTokenAccountAdd } from '@/fork/claude-token-accounts/ForkClaudeTokenAccountAdd'
 import { renderClaudeAccountRow } from './accounts-pane-claude-account-row'
+import { ForkClaudeAccountHostPicker } from '@/fork/server-claude-accounts/ForkClaudeAccountHostPicker'
 
 export function renderClaudeAccountsSection(
   model: AccountsPaneSectionModel,
@@ -47,7 +48,6 @@ export function renderClaudeAccountsSection(
     claudeAction,
     isRemoteAccountScope,
     recordFeatureInteraction,
-    remoteAccountScopeNotice,
     runClaudeAccountAction,
     settings,
     accountOwner,
@@ -182,7 +182,7 @@ export function renderClaudeAccountsSection(
               ) : null}
             </div>
           </div>
-          {remoteAccountScopeNotice}
+          <ForkClaudeAccountHostPicker owner={accountOwner} />
           {accountRuntime.runtime === 'host' ? <ForkClaudeTokenAccountAdd model={model} /> : null}
           {isRemoteAccountScope ? (
             <HostAccountSignInPrompt

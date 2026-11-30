@@ -28,6 +28,8 @@ describe('which account forms follow --environment', () => {
     expect(accountFormActsOnServer('select', flags(SERVER, ['agent', 'claude']))).toBe(true)
     expect(accountFormActsOnServer('rm', flags(SERVER, ['agent', 'claude']))).toBe(true)
     expect(accountFormActsOnServer('add', flags(['pairing-code', 'x'], ...TOKEN_ADD))).toBe(true)
+    expect(accountFormActsOnServer('which', flags(SERVER))).toBe(true)
+    expect(accountFormActsOnServer('move', flags(['pairing-code', 'x']))).toBe(true)
   })
 
   it('keeps every other form on this machine', () => {
@@ -44,6 +46,8 @@ describe('which account forms follow --environment', () => {
     expect(ignoresRemoteSelection(['account', 'add'], flags(SERVER))).toBe(true)
     expect(ignoresRemoteSelection(['account', 'list'], flags())).toBe(true)
     expect(ignoresRemoteSelection(['account', 'list'], flags(SERVER))).toBe(false)
+    expect(ignoresRemoteSelection(['account', 'move'], flags(SERVER))).toBe(false)
+    expect(ignoresRemoteSelection(['account', 'which'], flags())).toBe(true)
   })
 })
 
