@@ -583,6 +583,61 @@ ones `SLRM-123 `).
     owner's prompt unchanged, the run row reading exactly the saved prompt, and a name with quote
     marks, backticks and new lines sanitized.
 
+  - **Every other post a room turn serves is fenced too (BAD-1140).** BAD-1139 fenced a run's
+    prompt; the other posts that are not the owner's typed words still followed their label line
+    as is, so a member bot's post from outside the room, an item update (its text holds mail
+    subjects), a worker report after a Stop or a tool's post with the owner token could carry a
+    forged frame a member read as Orca's. A member's local turn, a hand-off serving such a post and
+    a remote member's question now read it as:
+
+        <LABEL> (room message <id>), quoted between the markers below:
+        <<<
+        <post text, lookalike lines marked "(quoted) ">
+        >>>
+
+    with LABEL the post's label as before (`bot-group-post-label.ts`, `bot-room-post-source.ts`),
+    and the closing marker one longer than the text's longest run of `>` (at least three, the
+    opening marker as long), as for run text. A remote question masks local paths first. A post
+    the owner typed in the app (desktop or phone) is unchanged:
+
+        Original human instruction (room message <id>):
+        <post text>
+
+    and a post with images only still reads `(Attached images only.)` under its label. The
+    lookalike list gains `[Orca:`, `[Orca event:` and `Everything between the markers`. Orca's own
+    event header after a run's prompt carries those lines, so in a run's added text (Orca's) they
+    are marked only between its fences, the event text; the other lookalikes are marked anywhere
+    there, as before. Code: `src/main/fork/bot-rooms/bot-room-post-fence.ts`,
+    `quoteBotRoomFencedLookalikes` in `src/shared/fork/bot-room-frame-lookalikes.ts`. Proof:
+    `bot-room-post-fence.test.ts` (RPC dispatcher, room store, BotGroupRuntime, hand-offs and the
+    owner token store, real) posts each kind with a forged frame and checks the woken turn, a
+    hand-off and the remote question, and that the owner's typed post reads as typed.
+
+  - **A room's sessions take no slash command over the RPC (BAD-1140).** Structured send refused
+    text into a `bot-group-...` session, but `agentSession.conversationCommand` did not, so any
+    caller with the RPC could `/clear` or `/compact` a member's room session behind the room's
+    back. The handler now refuses a `bot-group-...` session the same way ("A group room's sessions
+    take no commands; ..."). Boundary compaction is Orca's own: it calls the chat host's
+    `conversationCommand` directly (`boundary-compaction-host.ts`), not the RPC, and still
+    compacts a member session. Code: `src/main/fork/bot-rooms/bot-room-session-commands.ts`.
+    Proof: `bot-room-session-commands.test.ts` runs the real handler and the live compaction port
+    on a real chat host.
+  - **`run:<id>` mail is held to the member rule (BAD-1140).** Mail to a room member session from
+    anything but a member session is refused, but the check read the `to` string, so `run:<id>`
+    of a Run a member session coordinates (it resolves to that session) got past it. The check
+    now also applies to the session the address resolved to. Proof:
+    `bot-room-run-address.test.ts` (`orchestration.send`, the recipient resolution and the
+    orchestration DB, real) refuses a chat outside the room by `run:` and by session address, and
+    lets a member session through.
+  - **A thread's owning chat never gets a run's raw text in a room (BAD-1140).** A run that
+    answers in its event's thread goes into the chat that owns the thread (`sendToSession`), with
+    the run's text as is. No path links a thread to a room member session today, but nothing
+    stopped one; the runtime's `sendToSession` now sends a member session's run through the room's
+    framed delivery (`sendBotGroupAutomationRun`), as `sendToBotChat` already did. Proof:
+    `bot-room-owner-route.test.ts` runs an event run through the real run service, launcher and
+    the runtime's bot automation sessions with the thread owned by a member session, and checks
+    the member got Orca's frame first and the forged prompt line marked.
+
 - **Stop a chat's turn from the CLI (BAD-1094).** Only the Stop button could interrupt a native
   chat's turn; `orca agent close` refuses a chat in a turn, and chat stall's Interrupt is in the
   window only. A bot service (through an MCP bridge, say) had no way to stop a chat that loops or
@@ -5774,6 +5829,7 @@ Apply these in this order. Each one is a single commit.
 294. `BAD-1135 A member's room turn names its room and thread: Orca's own line "Room id: <roomId>; thread id: <threadId or none>" after the frame's first sentence, before any quoted history or post, in local turns, hand-offs, a room automation's own turn and remote room questions, with the ids orca bot room read|post take`
 295. `BAD-1136 Restart guard decisions are traced (restart_guard_decision: kind, outcome shown/waiting/skipped, reason, busy chat and terminal agent counts) and an update install also waits for or asks about agents working in this host's terminal panes`
 296. `BAD-1139 A room automation's own turn leads with Orca's frame: the room sentence, place line and history, then Orca's maker label, then the saved prompt (the owner's as written; anyone else's fenced with lines that read like Orca's frame marked "(quoted) "), the event fenced after it; hand-offs, replays and remote questions read the same; the run row reads the prompt by forkInstructionsSpan; automation, bot and plugin names in Orca's labels are one line with no quote marks, bounded`
+297. `BAD-1140 Every post a room turn serves that is not a run and not typed by the owner in the app (a member bot's post from outside the room, an item update, a worker report after a Stop, the owner token's post) is fenced below its label with lookalike lines marked, in local turns, hand-offs and remote questions; [Orca:, [Orca event: and Everything between the markers are lookalikes; agentSession.conversationCommand refuses a room session (boundary compaction still runs); run: mail is held to the member rule on the session it resolves to; a thread's owning chat that is a member session gets a run through the room's frame`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -7454,7 +7510,13 @@ Upstream files only get short hooks, which keeps merges small:
   BAD-1139: `bot-group-turn-body.ts` sends a run's post after the frame through the fork's
   `botRoomRunInstructions` (its own turn, a hand-off and a replay) and sets
   `forkInstructionsSpan` on the own turn's `automationRun`; `bot-group-remote-question.ts` does
-  the same for a run's post. `automation-run-message.ts` adds `forkInstructionsSpan` to
+  the same for a run's post.
+  BAD-1140: `bot-group-turn-body.ts` and `bot-group-remote-question.ts` send any other post
+  through the fork's `botRoomPostInstruction` (they no longer import `botGroupPostLabel`);
+  `structured-agent-session-conversation-command.ts` calls
+  `refuseForkBotGroupConversationCommand` first; `bot-request-send.ts` adds
+  `isBotGroupMemberSession(receiving.chat)` to the member check; `bot-automation-sessions.ts`
+  routes `sendToSession` for a member session through `sendToGroupRoom`. `automation-run-message.ts` adds `forkInstructionsSpan` to
   `AutomationRunMessage` and its schema (`.catch(undefined)`), and `automationRunInstructions`
   reads it through the fork's `automationRunInstructionsAt`; `journal-storage-bot-schema.ts`
   declares it.

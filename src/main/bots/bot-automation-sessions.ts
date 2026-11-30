@@ -118,8 +118,11 @@ export function botAutomationSessions(
       }
       return chatThatTookIt(await deps.chats.sendToSession(bot.id, chat.sessionId, text, run))
     },
+    // Fork (BAD-1140): a room member session takes a run only through the room's framed delivery.
     sendToSession: async (bot, sessionId, text, run) =>
-      chatThatTookIt(await deps.chats.sendToSession(bot.id, sessionId, text, run)),
+      isBotGroupMemberSession(sessionId)
+        ? deps.sendToGroupRoom(bot, sessionId, text, run)
+        : chatThatTookIt(await deps.chats.sendToSession(bot.id, sessionId, text, run)),
     sendToChat: async (bot, text, run) =>
       chatThatTookIt(await deps.chats.sendToChat(bot.id, text, undefined, run))
   }

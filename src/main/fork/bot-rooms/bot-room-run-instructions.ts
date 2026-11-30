@@ -10,6 +10,7 @@ import {
   automationRunPostLabel
 } from '../../../shared/fork/automation-maker'
 import {
+  quoteBotRoomFencedLookalikes,
   quoteBotRoomFrameLookalikes,
   type AutomationRunInstructionsSpan
 } from '../../../shared/fork/bot-room-frame-lookalikes'
@@ -36,7 +37,8 @@ export function botRoomRunInstructions(
   // The launcher's own maker line after the prompt says what the label line above now says.
   const ownLine = automationRunFrameLine(automationRunMessageOrigin(run))
   const added = text.slice(run.instructionsLength)
-  const rest = quoteBotRoomFrameLookalikes(
+  // Fork (BAD-1140): Orca's event header stays as written; the event text in its fence is marked.
+  const rest = quoteBotRoomFencedLookalikes(
     words(ownLine && added.startsWith(`\n\n${ownLine}`) ? added.slice(ownLine.length + 2) : added)
   )
   const label = automationRunPostLabel(origin)

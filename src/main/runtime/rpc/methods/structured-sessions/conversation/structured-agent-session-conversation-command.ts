@@ -2,6 +2,7 @@ import type { z } from 'zod'
 import type { ConversationCommandParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import { recordMobileChatSend } from '../../../../../telemetry/mobile-client-telemetry'
 import type { RpcContext } from '../../../core'
+import { refuseForkBotGroupConversationCommand } from '../../../../../fork/bot-rooms/bot-room-session-commands'
 import {
   ensureStructuredHostInstalled,
   requireStructuredCapability,
@@ -14,6 +15,8 @@ export async function runConversationCommandForClient(
   params: z.infer<typeof ConversationCommandParams>,
   ctx: RpcContext
 ) {
+  // Fork (BAD-1140): a room's sessions take commands only from Orca itself (boundary compaction).
+  refuseForkBotGroupConversationCommand(params.envelope.sessionId)
   requireStructuredCapability(ctx)
   await ensureStructuredHostInstalled(ctx)
   const host = requireStructuredSessionHost(ctx, params.envelope.sessionId)

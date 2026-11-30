@@ -88,7 +88,11 @@ export async function sendToBot(
   }
   const receiving = mail.newChat ? { ...found, newChat: true } : found
   const callerSessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
-  if (mail.to.includes('bot-group-member-') && !isBotGroupMemberSession(callerSessionId)) {
+  // Fork (BAD-1140): held to the session the address resolved to, so `run:<id>` counts too.
+  if (
+    (mail.to.includes('bot-group-member-') || isBotGroupMemberSession(receiving.chat)) &&
+    !isBotGroupMemberSession(callerSessionId)
+  ) {
     throw new Error(
       'Group bot sessions accept peer requests only from current members of their own group.'
     )
