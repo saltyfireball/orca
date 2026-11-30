@@ -10,7 +10,10 @@ import { removeTreeSync } from '../../../shared/file-write/windows-transient-loc
 import { StructuredAgentSessionTurnCompletionFeed } from '../../native-chat/agent-session-wire/observations/structured-agent-session-turn-completion-feed'
 import type { StructuredAgentSessionStatusState } from '../../native-chat/agent-session-wire/observations/structured-agent-session-status-journal-projection'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
-import { FORK_AGENT_EVENT_METHODS } from '../../runtime/rpc/methods/fork/fork-agent-events'
+import {
+  AGENT_EVENTS_MAX_WAITERS,
+  FORK_AGENT_EVENT_METHODS
+} from '../../runtime/rpc/methods/fork/fork-agent-events'
 import { FORK_AGENT_EVENTS_HANDLERS } from '../../../cli/fork/agent-events-handlers'
 import type { ForkAgentEventsResult } from '../../../shared/fork/agent-event-feed'
 import { AgentEventSource, type AgentEventChatHost } from './agent-event-source'
@@ -141,9 +144,16 @@ function setup() {
     source = newSource()
     return source
   }
+  /** fork.agent.events over the real dispatcher, as one paired agent's CLI calls it. */
+  const rpc = (params: object) =>
+    dispatcher.dispatch(
+      { id: 'req', authToken: 'tok', method: 'fork.agent.events', params },
+      { caller: { kind: 'local-cli' } }
+    )
   return {
     finish,
     cli,
+    rpc,
     restart,
     get source() {
       return source
@@ -220,6 +230,26 @@ describe('orca agent events', () => {
     const result = await waiting
     expect(result.entries.map((entry) => entry.turnId)).toEqual(['t1'])
     expect(Date.now() - started).toBeLessThan(5_000)
+  })
+
+  it('holds 32 waits open at once and refuses the 33rd as unavailable', async () => {
+    const { finish, cli, rpc } = setup()
+    const { next } = await cli()
+    const held = Array.from({ length: AGENT_EVENTS_MAX_WAITERS }, () =>
+      rpc({ since: next, waitSeconds: 60 })
+    )
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(await rpc({ since: next, waitSeconds: 60 })).toMatchObject({
+      ok: false,
+      error: { code: 'agent_unavailable' }
+    })
+    // A read without a wait still answers.
+    expect(await rpc({ since: next })).toMatchObject({ ok: true })
+    finish('t1')
+    const answered = await Promise.all(held)
+    expect(answered.every((response) => response.ok)).toBe(true)
+    // Their slots are free again.
+    expect(await rpc({ waitSeconds: 1 })).toMatchObject({ ok: true })
   })
 
   it('a cursor older than the ring says gap', async () => {

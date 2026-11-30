@@ -50,7 +50,6 @@ import {
 } from './automation-trigger-runs'
 import { runDueAutomations } from './automation-due-runs'
 import { startChainedRuns } from './automation-chain-start'
-import { noteAgentEventPersonRun } from '../fork/agent-events/agent-event-ledger'
 
 const DEFAULT_TICK_MS = 60 * 1000
 
@@ -199,12 +198,9 @@ export class AutomationService {
 
   /** One run per source event; null when the automation no longer takes it (removed, paused, trigger gone). */
   async runForEvent(automationId: string, event: AutomationRunEvent, gate?: EventRunOptions) {
-    const run = await runForEvent(this.triggerRunContext(), automationId, event, gate)
-    // Fork (BAD-1097): a run the owner's own message started resets the agent event streak.
-    if (run && event.fromOwner && !run.status.startsWith('skipped')) {
-      noteAgentEventPersonRun(automationId)
-    }
-    return run
+    // Fork (BAD-1112): no event resets the agent event streak; an agent holding the owner's token
+    // posts as the owner, so only a person's manual run (automation.runNow) does.
+    return runForEvent(this.triggerRunContext(), automationId, event, gate)
   }
 
   async recordRefusedRun(automationId: string): Promise<void> {

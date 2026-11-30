@@ -40,6 +40,7 @@ import { botStartOptions } from './bot-start-options'
 import { forkCustomAcpBotOption } from '../../shared/fork/custom-acp-agents/custom-acp-bot'
 import { forkCustomAcpRecordRunsBot } from '../fork/custom-acp-agents/custom-acp-bot-session'
 import { BotSessionRefusedError } from './bot-session-refused-error'
+import { refusingBotRoomMemberSends as roomSafe } from '../fork/bot-rooms/bot-room-member-send'
 import { showBotSessionTab } from './bot-session-tab-show'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 
@@ -241,7 +242,8 @@ export function botChatSessions(deps: BotChatDependencies) {
       deliver(host, admitting, botId, sessionId, text, from, run)
     )
 
-  return { ensure, reset, withChat, sendToChat: send, sendToSession }
+  // Fork (BAD-1112): a room member's session takes turns only through the room's framed delivery.
+  return { ensure, reset, withChat, sendToChat: send, sendToSession: roomSafe(sendToSession) }
 }
 
 /** The selector native chat resolves a bot's home folder workspace by. */

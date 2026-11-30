@@ -8,6 +8,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { AGENT_EVENT_HOST_RUNS_PER_HOUR } from './agent-event-limits'
 
 export const AGENT_EVENT_LEDGER_FILE_NAME = 'fork-agent-event-ledger.json'
 const VERSION = 1
@@ -87,15 +88,16 @@ const isRefusals = (value: unknown): value is Refusals =>
   value !== null &&
   KINDS.every((kind) => isCount((value as Record<string, unknown>)[kind]))
 
-export function parseAgentEventLedger(raw: string): LedgerData {
+/** The ledger in `raw`; null when it is not a JSON object (a corrupt file). */
+export function parseAgentEventLedger(raw: string): LedgerData | null {
   let data: unknown
   try {
     data = JSON.parse(raw)
   } catch {
-    return empty()
+    return null
   }
-  if (typeof data !== 'object' || data === null) {
-    return empty()
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) {
+    return null
   }
   const row = data as Record<string, unknown>
   return {
@@ -132,14 +134,50 @@ export class AgentEventLedger {
   private saveTimer: ReturnType<typeof setTimeout> | null = null
 
   /** `path` null keeps it in memory only (no app data folder). */
-  constructor(private readonly path: string | null) {
+  constructor(
+    private readonly path: string | null,
+    now: number = Date.now()
+  ) {
     let raw: string | null = null
+    let unreadable = false
     try {
       raw = path ? readFileSync(path, 'utf8') : null
-    } catch {
-      raw = null
+    } catch (error) {
+      unreadable = (error as NodeJS.ErrnoException).code !== 'ENOENT'
     }
-    this.data = raw ? parseAgentEventLedger(raw) : empty()
+    const parsed = raw === null ? null : parseAgentEventLedger(raw)
+    if (parsed) {
+      this.data = parsed
+      return
+    }
+    this.data = empty()
+    if (raw !== null || unreadable) {
+      this.failClosed(now, raw !== null)
+    }
+  }
+
+  /**
+   * BAD-1112: a ledger that cannot be read must not lift the bounds it held. The file is moved
+   * aside and the host window starts full, so no agent-event start is admitted for an hour.
+   */
+  private failClosed(now: number, corrupt: boolean): void {
+    let movedTo: string | null = null
+    if (corrupt && this.path) {
+      const aside = `${this.path}.corrupt-${now}`
+      try {
+        renameSync(this.path, aside)
+        movedTo = aside
+      } catch (error) {
+        console.error('[automations] could not move the corrupt agent event ledger aside:', error)
+      }
+    }
+    console.error(
+      `[automations] the agent event ledger ${this.path} is ${corrupt ? 'corrupt' : 'unreadable'}${movedTo ? `; moved it to ${movedTo}` : ''}. Refusing every agent-event start for the next hour (host cap filled) so its streaks and counts cannot be skipped.`
+    )
+    this.data.starts = Array.from({ length: AGENT_EVENT_HOST_RUNS_PER_HOUR }, () => now)
+    if (movedTo) {
+      this.saveNow()
+    }
   }
 
   /** Admitted agent-event starts across the host in the hour before `now`. */
@@ -197,7 +235,7 @@ export class AgentEventLedger {
     this.saveNow()
   }
 
-  /** A person ran the automation (their window or phone, or their own message): count again. */
+  /** A person ran the automation from their window or phone: count again. */
   resetStreak(automationId: string): boolean {
     const noticed = this.data.noticed[automationId]
     if (noticed?.streak !== undefined) {
@@ -265,8 +303,9 @@ export function setActiveAgentEventLedger(ledger: AgentEventLedger | null): void
 }
 
 /**
- * A run a verified person started (a manual run from their window or phone, an event whose actor is
- * the owner): the automation's agent-event streak counts from zero again.
+ * A manual run a verified person started from their window or phone: the automation's agent-event
+ * streak counts from zero again. No event does (BAD-1112): an agent with the owner's token posts as
+ * the owner.
  */
 export function noteAgentEventPersonRun(automationId: string): void {
   if (active?.resetStreak(automationId)) {

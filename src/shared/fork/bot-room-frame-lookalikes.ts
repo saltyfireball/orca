@@ -79,6 +79,9 @@ export function automationRunInstructionsAt(
   text: string,
   span: AutomationRunInstructionsSpan
 ): string {
-  const sent = text.slice(span.start, span.start + span.length)
+  // A span from another host's message is clamped to the text it came with (BAD-1112).
+  const start = Math.min(Math.max(0, Math.trunc(span.start) || 0), text.length)
+  const length = Math.min(Math.max(0, Math.trunc(span.length) || 0), text.length - start)
+  const sent = text.slice(start, start + length)
   return span.quoted ? unquoteBotRoomFrameLookalikes(sent) : sent
 }

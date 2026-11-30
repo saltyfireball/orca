@@ -211,7 +211,11 @@ ones `SLRM-123 `).
     hours, at most 2,000) and of its refused ones (the same bounds, kept apart so a refusal flood
     never evicts a started key), and the refusals counted per automation and limit. A start is
     written to it before its run row; refusal counts are written a second later in one write. It
-    survives restarts.
+    survives restarts. A ledger file that is there but cannot be parsed (or read) fails closed
+    (BAD-1112): it is moved aside to `fork-agent-event-ledger.json.corrupt-<ms>`, logged with
+    `console.error`, and the new ledger starts with the host window full (60 starts at that
+    moment, saved at once), so no agent-event start is admitted for the next hour, across
+    restarts too. A missing file is a new, empty ledger as before.
   - **Refusals are no run rows.** A start the depth limit, the host cap or the streak refuses
     starts nothing and writes no row; it is counted in the ledger, logged once when the limit trips
     (`[automations] agent event starts [for automation <id>] are over <limit>; refusing them`) and
@@ -222,10 +226,16 @@ ones `SLRM-123 `).
     agent-event runs (`AGENT_EVENT_STREAK_LIMIT`) since a person last ran it refuses the next,
     however far apart they were, and stays refused until a person runs it. Only a verified person
     resets the count: `automation.runNow` from the desktop window or the paired phone
-    (`isPersonCaller` on the RPC caller, in `automations.ts`), or an event run whose actor is the
-    owner (`event.fromOwner`, in `AutomationService.runForEvent`). A schedule tick, a manual run
-    from the `orca` CLI (an agent's, here or over a pairing), a webhook, or any other event kind an
-    agent could cause does not reset it. A cycle the depth limit cannot see (a bot quick-task or
+    (`isPersonCaller` on the RPC caller, in `automations.ts`). A schedule tick, a manual run
+    from the `orca` CLI (an agent's, here or over a pairing), a webhook, or any event, the owner's
+    included, does not reset it (BAD-1112): an agent holding the owner's token posts to Slack or
+    GitHub as the owner, so `event.fromOwner` proves no person. The paired-device check holds
+    because the `orca` CLI sends `caller.orca-cli.v1` on every request it makes over a pairing
+    (`CLI_CLIENT_CAPABILITIES` in `websocket-transport.ts`, the only paired transport the CLI
+    has), which marks the caller `agent: true`; `isPersonCaller` also needs a phone pairing (which
+    `orca environment add` refuses) or the person-approvals capability (which the CLI never
+    sends). The only CLI calls without it are `environment add`'s one-time `status.get` and
+    pairing-ticket probes, which change nothing. A cycle the depth limit cannot see (a bot quick-task or
     `orchestration send --chat new` to another bot, a terminal coordinator known only by its
     handle) dies there.
   - **Host-wide cap.** Across every automation here, at most 60 agent-event runs started in the
@@ -236,8 +246,7 @@ ones `SLRM-123 `).
     runs, ever; N automations at most 20 x N; and the whole host at most 60 agent-event runs an
     hour (1,440 a day) whatever the automations, the lineage, the spacing of the runs, the number
     of refused events or the manual runs an agent makes. Each manual run by a person from the
-    window or phone, or event from the owner, buys that automation 20 more, still under the host's
-    60 an hour.
+    window or phone buys that automation 20 more, still under the host's 60 an hour.
   - **Rate cap.** At most 6 runs a minute per automation (`AGENT_EVENT_RUNS_PER_MINUTE`); the rest
     of that minute are dropped, logged once when the cap is hit and again with the count of drops
     when the minute ends (`[automations] dropped N agent events for automation <id> ...`).
@@ -286,8 +295,8 @@ ones `SLRM-123 `).
     `automation-run-row-words.ts` (labelled Event), `bot-event-sources.ts` (no connector),
     `bot-automation-rows.ts`, `bot-automation-when.ts` and `bot-automation-eval-grading.ts` take
     it; `pause-all-start-sites.ts` lists the source's `runForEvent`; the `automation.runNow`
-    handler in `automations.ts` and `AutomationService.runForEvent` call
-    `noteAgentEventPersonRun`. No setting and no RPC method.
+    handler in `automations.ts` calls `noteAgentEventPersonRun` (BAD-1112: `AutomationService.runForEvent`
+    no longer does). No setting and no RPC method.
 
 - **Agent event feed (BAD-1126).** A service outside Orca (a coordinator bot's mind that reaches
   Orca through the CLI on several computers) wanted each agent's finish, question and error without
@@ -323,14 +332,18 @@ ones `SLRM-123 `).
     (`inlineUntrusted`).
   - **Access.** `fork.agent.events` has `agent.read`'s permission (`workspace`): this host's owner
     and paired clients, over `--environment` too. It is not on the phone's method list and the cloud
-    connector has no path to it (its agent rules stay off the cloud, as before).
+    connector has no path to it (its agent rules stay off the cloud, as before). At most 32
+    `--wait` calls are held open at once per host (`AGENT_EVENTS_MAX_WAITERS`, BAD-1112); the next
+    is refused at once with `agent_unavailable` and a read without `--wait` still answers.
   - **Not silent.** When an automation's streak or the host cap refuses its first agent-event start
     of a trip, Orca mails the automation's bot once, as status mail from `orca:automations` into the
     chat that takes its mail (its Home Chat by default): which automation, which limit, and how it
     lifts (a person's Run now from the window or phone resets the streak; the host cap clears as its
     hour ages out). The ledger keeps when each was sent (`noticed`), so a restart in the trip does not
     send it again; a streak trip ends when a person resets the streak, a host trip when any start is
-    admitted again. The log lines are unchanged.
+    admitted again. The log lines are unchanged. The automation's name in the notice goes through
+    `automationLabelName` (no quote marks, ( ) ; : dropped, 40 characters; BAD-1112), so a name
+    cannot close its quotes and add a sentence of Orca's.
   - **`orca agent read --json` gains `lastTurn: {id, number, endedAt}`**, the last finish or error
     this host's feed holds for that Orca session ID (null when none in the last 7 days; `number`
     null). The session store keeps no turn number, so none is invented.
@@ -637,6 +650,24 @@ ones `SLRM-123 `).
     `bot-room-owner-route.test.ts` runs an event run through the real run service, launcher and
     the runtime's bot automation sessions with the thread owned by a member session, and checks
     the member got Orca's frame first and the forged prompt line marked.
+  - **Hardening (BAD-1112).** A name in Orca's label that the owner did not choose (any maker but
+    the owner: an agent's or plugin's automation, the bot or plugin naming the maker) also loses
+    `(`, `)`, `;` and `:` (and their full-width forms) and is cut at 40 characters, so it cannot
+    pose as a clause of the label; the owner's keeps BAD-1139's rule (80). `automationRunInstructionsAt`
+    clamps a `forkInstructionsSpan` to the text it came with (a negative start reads from 0, a
+    length past the end stops there). And one guard in the bot chats' `sendToSession` refuses a
+    `bot-group-member-...` session ("That chat is a bot's seat in a room; it takes messages only
+    through the room."): the room's own framed delivery sends its turns through `sendAgentTurn`
+    in `bot-group-delivery.ts`, not through it, and the automation launcher's member route
+    (BAD-1140) goes through `sendToGroupRoom` before it. So Send again on a run card
+    (`bots.sendRunAgain`), an offer card's answer (`bots.offer.answer`) and any later direct caller
+    cannot put unframed text in a member's room session. Code:
+    `src/main/fork/bot-rooms/bot-room-member-send.ts`. Proof: `bot-room-run-turn-order.test.ts`
+    (a long non-owner name cut at 40 without the clause marks while the owner's stays whole, and
+    an out-of-range span clamped); `bots-offer-answer.test.ts` runs both RPC handlers over the real
+    bot chat send and checks a member session is refused with nothing sent while the bot's own
+    chat still takes Send again; the room tests (`bot-room-owner-route.test.ts` and the rest)
+    still deliver.
 
 - **Stop a chat's turn from the CLI (BAD-1094).** Only the Stop button could interrupt a native
   chat's turn; `orca agent close` refuses a chat in a turn, and chat stall's Interrupt is in the
@@ -5830,6 +5861,7 @@ Apply these in this order. Each one is a single commit.
 295. `BAD-1136 Restart guard decisions are traced (restart_guard_decision: kind, outcome shown/waiting/skipped, reason, busy chat and terminal agent counts) and an update install also waits for or asks about agents working in this host's terminal panes`
 296. `BAD-1139 A room automation's own turn leads with Orca's frame: the room sentence, place line and history, then Orca's maker label, then the saved prompt (the owner's as written; anyone else's fenced with lines that read like Orca's frame marked "(quoted) "), the event fenced after it; hand-offs, replays and remote questions read the same; the run row reads the prompt by forkInstructionsSpan; automation, bot and plugin names in Orca's labels are one line with no quote marks, bounded`
 297. `BAD-1140 Every post a room turn serves that is not a run and not typed by the owner in the app (a member bot's post from outside the room, an item update, a worker report after a Stop, the owner token's post) is fenced below its label with lookalike lines marked, in local turns, hand-offs and remote questions; [Orca:, [Orca event: and Everything between the markers are lookalikes; agentSession.conversationCommand refuses a room session (boundary compaction still runs); run: mail is held to the member rule on the session it resolves to; a thread's owning chat that is a member session gets a run through the room's frame`
+298. `BAD-1112 Agent event and room hardening: only a person's manual run (window or phone) resets an automation's agent-event streak, not an owner event; a corrupt agent-event ledger is moved aside and fails closed for an hour; at most 32 fork.agent.events waits per host; trip notice and non-owner maker names drop quote marks and ( ) ; : and are cut at 40; forkInstructionsSpan is clamped; the bot chats' sendToSession refuses a room member session`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -7383,8 +7415,8 @@ Upstream files only get short hooks, which keeps merges small:
   `automation-chat-row.ts`, `automation-event-words.ts`, `automation-event-prompt.ts` and
   `bot-automation-eval-grading.ts` add the source to their per-source tables;
   `pause-all-start-sites.ts` lists `agent-event-source.ts`; the `automation.runNow` RPC handler
-  (`automations.ts`) resets the streak for a person caller and `AutomationService.runForEvent` for
-  an owner's event (`noteAgentEventPersonRun`).
+  (`automations.ts`) resets the streak for a person caller (`noteAgentEventPersonRun`); BAD-1112
+  took the owner's-event reset back out of `AutomationService.runForEvent`.
 
 - Agent event feed (BAD-1126), one small edit in a stock file: `src/cli/specs/index.ts` spreads
   `FORK_AGENT_EVENTS_COMMAND_SPECS`. `fork.agent.events` is spread into `FORK_RPC_METHODS`, the
@@ -7516,7 +7548,10 @@ Upstream files only get short hooks, which keeps merges small:
   `structured-agent-session-conversation-command.ts` calls
   `refuseForkBotGroupConversationCommand` first; `bot-request-send.ts` adds
   `isBotGroupMemberSession(receiving.chat)` to the member check; `bot-automation-sessions.ts`
-  routes `sendToSession` for a member session through `sendToGroupRoom`. `automation-run-message.ts` adds `forkInstructionsSpan` to
+  routes `sendToSession` for a member session through `sendToGroupRoom`. BAD-1112:
+  `bot-chat-session.ts` returns its `sendToSession` wrapped in the fork's
+  `refusingBotRoomMemberSends`, which refuses a member session.
+  `automation-run-message.ts` adds `forkInstructionsSpan` to
   `AutomationRunMessage` and its schema (`.catch(undefined)`), and `automationRunInstructions`
   reads it through the fork's `automationRunInstructionsAt`; `journal-storage-bot-schema.ts`
   declares it.

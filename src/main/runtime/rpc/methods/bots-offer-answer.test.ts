@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type * as BotChatSession from '../../../bots/bot-chat-session'
 import type { RpcContext } from '../core'
 import { BOT_OFFER_ANSWER_METHOD } from './bots-offer-answer'
+import { BOT_RUN_SEND_AGAIN_METHOD } from './bots-run-send-again'
 
 type Send = {
   envelope: { sessionId: string }
@@ -85,5 +86,63 @@ describe('bots.offer.answer', () => {
       body: { origin: 'card-answer', blocks: [{ type: 'text', text: 'Dismiss' }] }
     })
     expect(sends[0]).not.toHaveProperty('personsMessage')
+  })
+})
+
+// BAD-1112: a room member's session takes turns only through the room's framed delivery.
+describe("direct sends into a room member's session", () => {
+  const member = 'bot-group-member-b1'
+  const notStarted = {
+    kind: 'automation-run-not-started',
+    run: {
+      runId: 'run-1',
+      automation: { id: 'auto-1', name: 'Sweep', bot: { botId: 'b1' } },
+      trigger: 'manual',
+      instructionsLength: 9
+    },
+    actsFor: [],
+    error: 'busy',
+    text: 'Sweep it.',
+    at: 1
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: send-again reads only these.
+  const withRun = {
+    ...runtime,
+    bots: runtime.bots,
+    ensureStructuredAgentSessionHost: async () => host,
+    getOrchestrationDb: () => ({ claimBotRunResend: () => true })
+  } as unknown as RpcContext['runtime']
+
+  it('refuses an offer-card answer and Send again into it, sending nothing', async () => {
+    sends.length = 0
+    await expect(
+      BOT_OFFER_ANSWER_METHOD.handler(
+        { botId: 'b1', sessionId: member, text: 'Dismiss' },
+        { caller: { kind: 'desktop' }, runtime }
+      )
+    ).rejects.toThrow(/takes messages only through the room/)
+    Object.assign(host, {
+      conversation: async () => ({
+        journal: {
+          reads: { runMentions: async () => ({ items: [{ body: notStarted }], sent: [] }) },
+          queuedMessages: { list: async () => [] }
+        }
+      })
+    })
+    await expect(
+      BOT_RUN_SEND_AGAIN_METHOD.handler(
+        { botId: 'b1', sessionId: member, runId: 'run-1' },
+        { caller: { kind: 'desktop' }, runtime: withRun }
+      )
+    ).rejects.toThrow(/takes messages only through the room/)
+    expect(sends).toEqual([])
+    // The same Send again into the bot's own chat goes.
+    await expect(
+      BOT_RUN_SEND_AGAIN_METHOD.handler(
+        { botId: 'b1', sessionId: 'chat-1', runId: 'run-1' },
+        { caller: { kind: 'desktop' }, runtime: withRun }
+      )
+    ).resolves.toEqual({ sessionId: 'chat-1' })
+    expect(sends).toHaveLength(1)
   })
 })
