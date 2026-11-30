@@ -20,6 +20,7 @@ import { runtimeCardChatStart } from '../../../../fork/card-routing/card-route-s
 import { runtimeCardRouteClaims } from '../../../../fork/card-routing/card-route-claims'
 import { FORK_OWNER_TOKEN_METHODS } from './fork-owner-token'
 import { FORK_BOT_ROOM_METHODS } from './fork-bot-rooms'
+import { FORK_BOT_PROFILE_METHODS } from './fork-bot-profile'
 
 export const FORK_QUICK_TASK_METHODS = [
   defineMethod({
@@ -47,5 +48,7 @@ export const FORK_QUICK_TASK_METHODS = [
   // BAD-737: the owner token, and the item answer it allows, ride here so the registry stays as it is.
   ...FORK_OWNER_TOKEN_METHODS,
   // BAD-1092: group rooms read, posted into and stopped by owner token.
-  ...FORK_BOT_ROOM_METHODS
+  ...FORK_BOT_ROOM_METHODS,
+  // BAD-1096: a bot's purpose (SOUL.md description) and the unread requests a pause drops.
+  ...FORK_BOT_PROFILE_METHODS
 ] as const

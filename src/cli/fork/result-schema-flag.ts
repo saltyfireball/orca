@@ -14,7 +14,9 @@ import { RuntimeClientError } from '../runtime/connection/types'
 export const FORK_RESULT_SCHEMA_FLAGS = ['result-schema', 'result-schema-file']
 export const FORK_RESULT_FLAGS = ['result', 'result-file']
 
-function readTextOrFile(
+/** `--<flag> <text>` or `--<flag>-file <path>` (relative to `cwd`), at most `maxBytes`; BAD-1096's
+ *  `--purpose` reads through it too. */
+export function readForkTextOrFileFlag(
   flags: Map<string, string | boolean>,
   cwd: string,
   flag: string,
@@ -44,6 +46,19 @@ function readTextOrFile(
   }
   if (utf8Bytes(value) > maxBytes) {
     throw new RuntimeClientError('invalid_argument', `--${flag} takes at most ${maxBytes} bytes.`)
+  }
+  return value
+}
+
+function readTextOrFile(
+  flags: Map<string, string | boolean>,
+  cwd: string,
+  flag: string,
+  maxBytes: number
+): string | undefined {
+  const value = readForkTextOrFileFlag(flags, cwd, flag, maxBytes)
+  if (value === undefined) {
+    return undefined
   }
   try {
     JSON.parse(value)

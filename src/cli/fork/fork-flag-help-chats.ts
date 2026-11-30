@@ -197,7 +197,13 @@ export const FORK_CHAT_FLAG_HELP: ForkFlagHelp = {
     agent: ['<agent>', 'With --all: only bots of this agent; with --bot: move it to this agent'],
     model: ['<id>', 'Model its new chats start on'],
     effort: ['<level>', 'Reasoning effort its new chats start on'],
-    clear: ['', 'Remove the choice, so new chats start on the native chat defaults']
+    clear: ['', 'Remove the choice, so new chats start on the native chat defaults'],
+    name: ['<new>', 'With --bot: rename it; it keeps its id, home and chats'],
+    pause: ['', 'With --bot: pause it, dropping its unread requests (--yes when there are any)'],
+    resume: ['', 'With --bot: resume it and deliver the mail held while paused'],
+    yes: ['', 'Pause even though unread requests are dropped (they are lost)'],
+    purpose: ['<text>', "With --bot: what it is for, written as SOUL.md's first paragraph"],
+    'purpose-file': ['<path>', 'Read the purpose from a file (relative to this folder)']
   },
   'bot connect': {
     bot: ['<name>', 'Bot to link (name or id)'],

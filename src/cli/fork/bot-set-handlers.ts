@@ -14,6 +14,12 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { BotsListResult } from '../bots/bot'
 import { readForkBotAgentPick, type ForkBotAgentPick } from './custom-acp-bot-agent'
+import {
+  assertBotRenameFree,
+  confirmBotPause,
+  readBotProfileChange,
+  setBotPurpose
+} from './bot-set-profile'
 
 export type BotSetRow = {
   id: string
@@ -22,6 +28,13 @@ export type BotSetRow = {
   /** BAD-873: the custom ACP agent a `custom-acp` bot runs. */
   customAcpAgent?: string
   launch: BotLaunch | null
+  /** BAD-1096: set when the call paused or resumed the bot. */
+  paused?: boolean
+  /** BAD-1096: the unread requests a pause dropped. */
+  droppedRequests?: number
+  /** BAD-1096: the purpose written to SOUL.md, and whether the file changed. */
+  purpose?: string
+  purposeChanged?: boolean
 }
 export type BotSetResult = { bots: BotSetRow[] }
 
@@ -80,9 +93,20 @@ export function readBotLaunchChange(flags: Map<string, string | boolean>): ForkB
 
 export function formatBotSetResult(result: BotSetResult): string {
   return result.bots
-    .map(
-      (bot) =>
-        `${bot.name} (${bot.customAcpAgent ?? bot.agent}): ${describeForkBotLaunch(bot.launch)}`
+    .map((bot) =>
+      [
+        `${bot.name} (${bot.customAcpAgent ?? bot.agent}): ${describeForkBotLaunch(bot.launch)}`,
+        ...(bot.paused === undefined
+          ? []
+          : [
+              bot.paused
+                ? `  paused; dropped ${bot.droppedRequests ?? 0} unread request${bot.droppedRequests === 1 ? '' : 's'}`
+                : '  resumed'
+            ]),
+        ...(bot.purpose === undefined
+          ? []
+          : [`  purpose${bot.purposeChanged ? '' : ' (unchanged)'}: ${bot.purpose}`])
+      ].join('\n')
     )
     .join('\n')
 }
@@ -107,7 +131,9 @@ export const FORK_BOT_SET_HANDLERS: Record<string, CommandHandler> = {
     const pick =
       ctx.flags.has('bot') && agentFlag ? await readForkBotAgentPick(ctx, agentFlag) : null
     const launchAsked = LAUNCH_FLAGS.some((flag) => ctx.flags.has(flag))
-    const change = pick && !launchAsked ? null : readBotLaunchChange(ctx.flags)
+    // BAD-1096: rename, pause or resume and purpose, for one bot.
+    const profile = readBotProfileChange(ctx.flags, ctx.cwd)
+    const change = (pick || profile) && !launchAsked ? null : readBotLaunchChange(ctx.flags)
     if (pick?.agent === 'custom-acp' && change) {
       throw invalid(
         `${agentFlag} is a custom ACP agent, which picks its own model; leave out --model, --effort and --clear.`
@@ -123,17 +149,42 @@ export const FORK_BOT_SET_HANDLERS: Record<string, CommandHandler> = {
       },
       change ?? {}
     )
+    if (profile?.name !== undefined) {
+      assertBotRenameFree(listed.result.bots, chosen[0]!, profile.name)
+    }
+    const dropped = profile?.paused === true ? await confirmBotPause(ctx, chosen[0]!) : undefined
     // Each launch is checked before any is saved, so a bad choice changes no bot.
     const planned = chosen.map((bot) => {
       try {
-        return { bot, updates: botSetUpdates(bot, pick, change) }
+        return {
+          bot,
+          updates: {
+            ...botSetUpdates(bot, pick, change),
+            ...(profile?.name !== undefined ? { name: profile.name } : {}),
+            ...(profile?.paused !== undefined ? { paused: profile.paused } : {})
+          }
+        }
       } catch (error) {
         throw invalid(`${bot.name}: ${error instanceof Error ? error.message : String(error)}`)
       }
     })
     const rows: BotSetRow[] = []
     for (const { bot, updates } of planned) {
-      const saved = await ctx.client.call<{ bot: Bot }>('bots.update', { botId: bot.id, updates })
+      const saved =
+        Object.keys(updates).length > 0
+          ? await ctx.client.call<{ bot: Bot }>('bots.update', { botId: bot.id, updates })
+          : { result: { bot } }
+      const written =
+        profile?.purpose !== undefined
+          ? await setBotPurpose(ctx, saved.result.bot, profile.purpose).catch((error: unknown) => {
+              const why = error instanceof Error ? error.message : String(error)
+              throw invalid(
+                Object.keys(updates).length > 0
+                  ? `Saved ${saved.result.bot.name}'s other changes, but not its purpose: ${why}`
+                  : why
+              )
+            })
+          : undefined
       rows.push({
         id: bot.id,
         name: saved.result.bot.name,
@@ -141,7 +192,14 @@ export const FORK_BOT_SET_HANDLERS: Record<string, CommandHandler> = {
         ...(saved.result.bot.customAcpAgent
           ? { customAcpAgent: saved.result.bot.customAcpAgent }
           : {}),
-        launch: saved.result.bot.launch ?? null
+        launch: saved.result.bot.launch ?? null,
+        ...(profile?.paused !== undefined
+          ? {
+              paused: saved.result.bot.paused === true,
+              ...(dropped !== undefined ? { droppedRequests: dropped } : {})
+            }
+          : {}),
+        ...(written ? { purpose: written.purpose, purposeChanged: written.changed } : {})
       })
     }
     printResult({ ...listed, result: { bots: rows } }, ctx.json, formatBotSetResult)

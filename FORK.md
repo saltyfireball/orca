@@ -41,6 +41,43 @@ ones `SLRM-123 `).
 
 ## What the fork changes
 
+- **Bot profile from the CLI (BAD-1096).** A bot could be renamed, paused or resumed only in its
+  settings, and what it is for (its SOUL.md description) only by editing SOUL.md or asking the bot.
+  - `orca bot set --bot <name> [--name <new>] [--pause [--yes] | --resume] [--purpose <text> |
+    --purpose-file <path>] [--json]`, beside the launch flags of "Bot model from the CLI" and in
+    the same call. `--all` refuses these flags: they change one bot.
+  - `--name` and `--pause`/`--resume` ride on stock `bots.update` (`updates.name`, `updates.paused`)
+    in one call, so the side effects are the settings' own: a rename keeps the bot's id, home folder
+    and chats (only its workspace name follows), and a name another bot holds, in any case, is
+    refused, by the CLI before anything is saved and by the host (`bot_name_taken`). A pause drops
+    the bot's unread requests (`dropUnreadBotRequests`, each sender told), a resume releases mail
+    held while paused.
+  - `--pause` first reads `fork.bots.unreadRequests` (the count `listUnreadBotRequests` gives, the
+    requests a pause drops) and is refused, with nothing changed, when it is above 0 and `--yes` is
+    absent; the output (and `--json`, `droppedRequests`) says how many it dropped. A request that
+    arrives between the count and the pause is dropped too.
+  - `--purpose` (one line after whitespace runs collapse, 1 to 1000 characters, not starting with
+    `#`; `--purpose-file` reads it relative to the current folder) goes through
+    `fork.bots.purpose.set`, which rewrites only SOUL.md's description paragraph: the first
+    paragraph that is not a heading, as `soulDescription` reads it for bot lists. With none before
+    the first `##` section the purpose goes after the `# Title` (or first), so a section's text is
+    never taken for it; the starter line counts as the description. The rest of the file is kept
+    byte for byte. The write runs as one step on the bot's memory queue (`memory.after`, the queue
+    `bots.memory.*` and turn ends use), so it never interleaves with another home write; it replaces
+    the file only if it still holds what was read (three tries), refuses a bot with no SOUL.md, and
+    logs `[bots] purpose changed in SOUL.md` with the bot id. The bot's next turn is told SOUL.md
+    changed, as for any edit it did not make itself. `--json` gives `purpose` and `purposeChanged`.
+  - Callers: the same as today. `bots.update` gates neither `name` nor `paused`, and the purpose
+    write is gated as `bots.memory.edit` is (`workspace`, Bots on), so an agent's CLI may run all of
+    it, as it may change a bot's launch.
+  - Proof: `bot-profile.test.ts` (the CLI handler over the real RPC dispatcher, `bots.update`, the
+    fork methods, BotController, the store, the orchestration database and SOUL.md on a temp home:
+    a taken name changes nothing, a rename keeps the id, the purpose replaces only the description,
+    a pause with an unread request is refused without `--yes` and drops it with it, resume; and
+    `withSoulPurpose` against `soulDescription`).
+  - Code is in `src/cli/fork/bot-set-profile.ts`, `src/shared/fork/bot-soul-purpose.ts`,
+    `src/main/fork/bot-profile/` and `src/main/runtime/rpc/methods/fork/fork-bot-profile.ts`.
+
 - **Bot rooms from the CLI (BAD-1092).** Group rooms were RPC only, and every method but the list
   was the owner's window and phone (`assertBotGroupOwner`), so a bot's own service outside Orca
   could not read a room, post into one, or have a scheduled wake answer in the room it was asked
@@ -3926,7 +3963,8 @@ ones `SLRM-123 `).
     A launch the create brings wins, so the quick task router keeps `forkQuickTaskRouterModel`.
     Unset keeps upstream. Bots already made keep theirs.
   - Code is in `src/shared/fork/launch-defaults/launch-defaults-bot.ts` and
-    `src/cli/fork/bot-set-*`.
+    `src/cli/fork/bot-set-*`. BAD-1096 adds rename, pause and purpose to the same command; see Bot
+    profile from the CLI.
 
 - **Bot connect from the CLI (BAD-640).** Linear and GitHub keep the owner's link once per
   computer, but each bot is turned on for them one at a time in its Connectors setup.
@@ -5238,6 +5276,7 @@ Apply these in this order. Each one is a single commit.
 276. `BAD-1083 The group composer placeholder is "Message, @ for a bot" and the idle pill holds its field to one line, so it no longer wraps below the box on a phone`
 277. `BAD-1094 orca agent stop <id> stops the running turn of a chat through the agentSession.cancel handler the Stop button sends, with its caller check and side effects; the chat stays open, an idle chat answers not running`
 278. `BAD-1092 Bot rooms from the CLI: bots.groups owner methods refuse an agent's orca CLI over a pairing; orca bot room list|members|read|post|stop (read, post and stop by owner token), post --as-bot records a member bot's line that is quoted to the others and hands off under the hop limit and turn cap; automations --runs-in room:<roomId>[:<threadId>]`
+279. `BAD-1096 Bot profile from the CLI: orca bot set --bot B --name N | --pause [--yes] | --resume on bots.update, a pause refused without --yes when it drops unread requests (fork.bots.unreadRequests); --purpose | --purpose-file rewrites only SOUL.md's description paragraph through fork.bots.purpose.set, on the bot's memory queue with a guarded replace`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -6443,6 +6482,10 @@ Upstream files only get short hooks, which keeps merges small:
   `automation.runs` handler (`rpc/methods/automations/automations.ts`) passes each of its four
   replies through `withAutomationRunCloseDecisions`; `automation-format.ts` prints the decision in
   `formatAutomationRun` and `formatAutomationRuns`.
+- Bot profile from the CLI (BAD-1096): no stock file changes. `FORK_QUICK_TASK_METHODS`
+  (`fork-quick-task.ts`) spreads `FORK_BOT_PROFILE_METHODS`; the specs and handler are the fork's
+  `bot-set-*`, the flag lines in `fork-flag-help-chats.ts`; `result-schema-flag.ts` exports `readForkTextOrFileFlag` for `--purpose-file`. The
+  RPC params catalog is regenerated.
 - Stop a chat's turn from the CLI (BAD-1094): `FORK_WORKER_ARCHIVE_METHODS` also spreads
   `FORK_AGENT_STOP_METHODS` and `FORK_WORKER_CLEANUP_COMMAND_SPECS` lists `agent stop`, in the
   `fork-worker-cleanup` handler group; the RPC params catalog is regenerated. One stock edit:

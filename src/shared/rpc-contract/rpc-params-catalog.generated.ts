@@ -80,6 +80,7 @@ import {
   ForkBotRoomReadParams,
   ForkBotRoomStopParams
 } from '../fork/bot-rooms'
+import { ForkBotPurposeSetParams, ForkBotUnreadRequestsParams } from '../fork/bot-soul-purpose'
 import { ForkClashesLocalParams, ForkClashesScanParams } from '../fork/branch-clashes-wire'
 import { ForkCardRouteClaimsParams, ForkCardRouteStartParams } from '../fork/card-routing'
 import { ForkChatHandoffStartParams, ForkChatHistoryParams } from '../fork/chat-handoff-wire'
@@ -1863,6 +1864,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.botRooms.post': ForkBotRoomPostParams,
   'fork.botRooms.read': ForkBotRoomReadParams,
   'fork.botRooms.stop': ForkBotRoomStopParams,
+  'fork.bots.purpose.set': ForkBotPurposeSetParams,
+  'fork.bots.unreadRequests': ForkBotUnreadRequestsParams,
   'fork.cardRoute.claims': ForkCardRouteClaimsParams,
   'fork.cardRoute.start': ForkCardRouteStartParams,
   'fork.chatHandoff.history': ForkChatHistoryParams,
