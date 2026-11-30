@@ -3,6 +3,7 @@
 // fans out to its paired servers. One shared poll serves every mounted reader.
 import { useCallback, useSyncExternalStore } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import {
   FORK_PAUSE_ALL_SERVER_TIMEOUT_MS,
   FORK_PAUSE_ALL_SET_METHOD,
@@ -16,7 +17,7 @@ const CALL_TIMEOUT_MS = FORK_PAUSE_ALL_SERVER_TIMEOUT_MS + 4_000
 
 let current: ForkPauseAllState | null = null
 const listeners = new Set<() => void>()
-let timer: ReturnType<typeof setInterval> | null = null
+let stopPolling: (() => void) | null = null
 
 function publish(next: ForkPauseAllState | null): void {
   if (JSON.stringify(next) === JSON.stringify(current)) {
@@ -43,17 +44,23 @@ async function refresh(): Promise<void> {
   }
 }
 
-function subscribe(listener: () => void): () => void {
+/** Exported for the polling test. */
+export function subscribeForkPauseAll(listener: () => void): () => void {
   listeners.add(listener)
-  if (!timer) {
-    void refresh()
-    timer = setInterval(() => void refresh(), POLL_MS)
+  if (!stopPolling) {
+    // BAD-1199: reads now, then every POLL_MS only while the window shows (4x slower behind another
+    // app), so a hidden or minimized window no longer wakes the host every 5 s for a status bar.
+    stopPolling = installWindowVisibilityInterval({
+      run: () => void refresh(),
+      intervalMs: POLL_MS,
+      slowWhileUnfocused: true
+    })
   }
   return () => {
     listeners.delete(listener)
-    if (listeners.size === 0 && timer) {
-      clearInterval(timer)
-      timer = null
+    if (listeners.size === 0 && stopPolling) {
+      stopPolling()
+      stopPolling = null
       current = null
     }
   }
@@ -62,7 +69,7 @@ function subscribe(listener: () => void): () => void {
 /** This host's pause-all state, or null before it is read or where the host has no pause-all. */
 export function useForkPauseAllState(): ForkPauseAllState | null {
   return useSyncExternalStore(
-    subscribe,
+    subscribeForkPauseAll,
     () => current,
     () => current
   )

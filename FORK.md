@@ -2186,6 +2186,15 @@ ones `SLRM-123 `).
   sweep over a real git worktree. The event-loop probe (`event-loop-delay-probe.ts`) now names the
   synchronous call behind any stall of 250 ms or more, not only 1 s or more: the 88 unnamed stalls of
   0.7 to 1.0 s were the same once-a-minute archive SELECT under the old bar. No upstream file changed.
+- **Fork pollers rest while the window is hidden (BAD-1199, performance audit).** Two always-on
+  renderer polls ran on a plain `setInterval`: the status bar's Pause all state (every 5 s, one
+  runtime RPC) and the worker archive status read (every 60 s, a host query over every finished
+  dispatch). Both now run through `installWindowVisibilityInterval` with `slowWhileUnfocused`: no
+  reads while the window is hidden or minimized, a quarter as many behind another app, one read on
+  showing again. `use-fork-pause-all.ts` (`subscribeForkPauseAll`) and
+  `ForkWorkerArchiveReporter.tsx` (`startWorkerArchiveStatusPoll`); the focus report keeps its
+  own timer. `fork-poll-visibility.test.ts` runs the real wiring with fake timers. No upstream file
+  changed.
 - **Hide and close bot chats (BAD-669).** Since BAD-658 a chat with no tab lists under its bot
   while it runs, waits or is new, or within `forkBotChatRecentMinutes`, and there was no way to
   dismiss one. A side chat's row in a bot's sidebar section now has a right-click menu and a hover
@@ -6268,6 +6277,7 @@ Apply these in this order. Each one is a single commit.
 309. `BAD-1190 The worker archive's read of finished dispatches finds each report time in one grouped pass instead of a per-dispatch scan of every message, which blocked the main process about 1.4 s once a minute; adds a typing-latency benchmark for the native chat composer`
 310. `BAD-1192 Claude chats and panes Orca starts on System default or a browser account drop the auth variables the shell profile exports (CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN and the rest), unless Claude is sent to a gateway; a token account keeps only its own value; a provider still running on the shell's token shows in orca account which and the account chip, is relaunched at its next message, and orca account move to its own account relaunches it`
 311. `BAD-1190 Worker cleanup and archive sweeps keep a held worktree's git state until its HEAD or index moves or 30 minutes pass (178 worktrees were re-read every 5 minutes, 28 git status runs a minute), and the event-loop probe names the sync call behind any stall of 250 ms or more`
+312. `BAD-1199 Pause all's status poll and the worker archive's status read run only while the window shows (a quarter as often behind another app) instead of on a plain timer`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
