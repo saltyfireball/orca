@@ -115,10 +115,26 @@ describe('orchestration send --as-service', () => {
     ['a non-bot recipient', { to: 'term_x' }],
     ['--from', { from: 'term_x' }],
     ['--on', { on: 'alpha' }],
-    ['a worker report', { type: 'worker_done' }]
+    ['a worker report', { type: 'worker_done' }],
+    ['--on to another server without --reply-to', { to: 'orca_session_id:abc', on: 'alpha' }],
+    ['--on with a Dispatch', { to: 'dispatch:ctx_1', on: 'alpha', 'reply-to': 'bot:Docs' }]
   ])('refuses %s', async (_label, extra) => {
     await expect(send({ 'as-service': true, ...extra })).rejects.toBeInstanceOf(Error)
     expect(callMock).not.toHaveBeenCalledWith('orchestration.send', expect.anything(), undefined)
     expect(callMock.mock.calls.map(([method]) => method)).not.toContain('orchestration.send')
+  })
+
+  // BAD-1222: a worker, by its Dispatch or session, here or on another server with a reply-to bot.
+  it.each([
+    ['a Dispatch', { to: 'dispatch:ctx_1' }],
+    ['a session', { to: 'orca_session_id:abc' }],
+    [
+      'a session on another server',
+      { to: 'orca_session_id:abc', on: 'alpha', 'reply-to': 'bot:Docs' }
+    ]
+  ])('sends to %s with no sender', async (_label, extra) => {
+    await send({ 'as-service': true, ...extra })
+    const sent = callMock.mock.calls.find(([method]) => method === 'orchestration.send')
+    expect(sent?.[1]).toMatchObject({ to: extra.to, from: undefined })
   })
 })

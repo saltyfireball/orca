@@ -1,0 +1,189 @@
+// Fork (BAD-1222): a service (`send --as-service`) mails a worker, by `--to dispatch:<id>` or
+// `--to orca_session_id:<id> [--on <server>]`, and the worker's answer goes to its `--reply-to` bot chat.
+// Mail here is stored with no sender and its route kept in a fork table of the orchestration
+// database (created on first use, so upstream's schema stays untouched); mail to another server
+// goes as peer mail carried under the reply-to bot's chat, so the answer comes back to that chat.
+import type Database from '../../sqlite/sync-database'
+import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { PeerMailSender } from '../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import { OrchestrationError } from '../../runtime/orchestration/orchestration-error'
+import { sessionAddress } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-conversation'
+import { runtimeBotChats } from '../../bots/bot-chat-session'
+import { botOfAddress } from '../../../shared/bot-roster'
+import type { ServiceReplyTo } from './service-reply-to'
+
+const ready = new WeakSet<Database.Database>()
+
+function ensureTable(db: Database.Database): void {
+  if (!ready.has(db)) {
+    db.exec(`CREATE TABLE IF NOT EXISTS fork_service_mail_routes (
+      message_id TEXT PRIMARY KEY,
+      reply_to TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`)
+    ready.add(db)
+  }
+}
+
+/** Hook (send-methods.ts): keeps where the answer to a service's mail to a worker goes. */
+export function forkRecordServiceMailRoute(
+  db: Pick<OrchestrationDb, 'db'>,
+  receipt: unknown,
+  replyTo: ServiceReplyTo | undefined
+): void {
+  const id = sentMessageId(receipt)
+  if (!replyTo || !id) {
+    return
+  }
+  ensureTable(db.db)
+  db.db
+    .prepare('INSERT OR IGNORE INTO fork_service_mail_routes (message_id, reply_to) VALUES (?, ?)')
+    .run(id, JSON.stringify(replyTo))
+}
+
+/** The reply-to bot chat a service named for its mail to a worker; null for any other mail. */
+export function readServiceMailRoute(
+  db: Pick<OrchestrationDb, 'db'>,
+  messageId: string
+): ServiceReplyTo | null {
+  ensureTable(db.db)
+  const row = db.db
+    .prepare('SELECT reply_to FROM fork_service_mail_routes WHERE message_id = ?')
+    .get(messageId) as { reply_to: string } | undefined
+  if (!row) {
+    return null
+  }
+  try {
+    const parsed = JSON.parse(row.reply_to) as Partial<ServiceReplyTo>
+    return typeof parsed.botId === 'string' && typeof parsed.botName === 'string'
+      ? {
+          botId: parsed.botId,
+          botName: parsed.botName,
+          ...(typeof parsed.chat === 'string' ? { chat: parsed.chat } : {})
+        }
+      : null
+  } catch {
+    return null
+  }
+}
+
+function sentMessageId(receipt: unknown): string | undefined {
+  if (!receipt || typeof receipt !== 'object' || !('message' in receipt)) {
+    return undefined
+  }
+  const { message } = receipt as { message?: { id?: unknown } }
+  return typeof message?.id === 'string' ? message.id : undefined
+}
+
+/** Whether `to` names a worker or agent session a service may mail besides a bot. */
+export function isServiceWorkerAddress(to: string | undefined): boolean {
+  return to !== undefined && /^(dispatch:|orca_session_id:)\S/.test(to)
+}
+
+/** The service's sender on the receiving server's card: its name (a bot here shows that bot), never the bot chat that carries it. */
+function servicePeerSender(
+  runtime: OrcaRuntimeService,
+  serviceName: string | undefined
+): { sender: PeerMailSender; senderLabel: string } {
+  const computer = runtime.readMachineName()
+  const name = serviceName?.trim()
+  const bot = name ? botOfAddress(runtime.bots.list(), name) : null
+  const shown = bot?.name ?? name ?? `a service on ${computer}`
+  return {
+    sender: {
+      name: shown,
+      computer,
+      ...(bot ? { bot: { id: bot.id, name: bot.name, avatar: bot.avatar ?? null } } : {})
+    },
+    senderLabel: `${shown} on ${computer}`
+  }
+}
+
+/** `send --as-service --on <server>`: the bot chat here that carries the mail and gets its replies,
+ *  and the service's name for the card there. Refused without `--reply-to`: a reply from another
+ *  server needs a chat here to land in. */
+export async function servicePeerMailCaller(
+  runtime: OrcaRuntimeService,
+  params: { serviceName?: string; to?: string },
+  replyTo: ServiceReplyTo | undefined
+): Promise<{
+  caller: { address: string; paneKey: null }
+  sender: PeerMailSender
+  senderLabel: string
+}> {
+  if (!replyTo) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      `A service's mail to another server is answered there, so name the bot chat here that takes the answer: --reply-to bot:<name> [--reply-chat <id>]. Nothing was sent.`,
+      { effectsApplied: false }
+    )
+  }
+  let chat = replyTo.chat
+  if (!chat) {
+    await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+    chat = await runtimeBotChats(runtime).withChat(replyTo.botId, (sessionId) => sessionId)
+  }
+  return {
+    caller: { address: sessionAddress(chat), paneKey: null },
+    ...servicePeerSender(runtime, params.serviceName)
+  }
+}
+
+/** Hook (remote-owned-route.ts): a service's mail to a worker a paired server runs for this Orca's
+ *  Run, with a reply-to bot here. It goes to that worker as `--on` mail would, not as the Run's
+ *  coordinator, so its answer comes back to the bot's chat instead of the coordinator's. */
+export function isServiceMailToRemoteWorker(
+  method: string,
+  values: Record<string, unknown>,
+  ctx: { orchestrationCaller?: unknown }
+): boolean {
+  return (
+    method === 'orchestration.send' &&
+    values.from === undefined &&
+    !ctx.orchestrationCaller &&
+    typeof values.replyTo === 'string'
+  )
+}
+
+/** The worker's own address on the server that runs it, from that server's record of its Dispatch. */
+export function remoteWorkerAddress(shown: unknown, dispatchId: string, server: string): string {
+  const dispatch =
+    shown && typeof shown === 'object' && 'dispatch' in shown
+      ? (shown as { dispatch?: { assigneeHandle?: unknown } }).dispatch
+      : undefined
+  const handle = dispatch?.assigneeHandle
+  if (typeof handle !== 'string' || handle === '') {
+    throw new OrchestrationError(
+      'dispatch_inactive',
+      `Worker ${dispatchId} on ${server} has no agent to take mail. Nothing was sent.`,
+      { effectsApplied: false }
+    )
+  }
+  return handle
+}
+
+/** The newest Dispatch whose worker is that session here, when it is one. */
+export function workerDispatchOfSession(
+  db: Pick<OrchestrationDb, 'db'>,
+  sessionId: string
+): string | null {
+  const row = db.db
+    .prepare(
+      'SELECT id FROM dispatch_contexts WHERE assignee_orca_session_id = ? ORDER BY rowid DESC LIMIT 1'
+    )
+    .get(sessionId) as { id: string } | undefined
+  return row?.id ?? null
+}
+
+/** Hook (bot-chat-address.ts): `--to bot:<name> --chat <id>` naming a worker's session, not a chat of that bot. */
+export function forkWorkerSessionChatRefusal(
+  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'readMachineName'>,
+  botName: string,
+  sessionId: string
+): string | null {
+  const dispatchId = workerDispatchOfSession(runtime.getOrchestrationDb(), sessionId)
+  return dispatchId
+    ? `${sessionId} is a worker's session on ${runtime.readMachineName()}, not a chat of ${botName}. Mail that worker with --to orca_session_id:${sessionId} or --to dispatch:${dispatchId}.`
+    : null
+}

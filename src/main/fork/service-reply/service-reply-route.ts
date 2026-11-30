@@ -14,6 +14,7 @@ import { refuse } from '../../runtime/rpc/methods/orchestration/messaging/bot-re
 import { botRequestRecord } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-record'
 import { NO_SENDER_ADDRESS } from '../../runtime/rpc/methods/orchestration/messaging/service-sender-snapshot'
 import type { ServiceReplyTo } from './service-reply-to'
+import { isServiceWorkerAddress, readServiceMailRoute } from './service-worker-mail'
 
 const invalid = (message: string): never => {
   throw new OrchestrationError('invalid_argument', `${message} Nothing was sent.`, {
@@ -24,7 +25,7 @@ const invalid = (message: string): never => {
 /** The reply route a service send names, checked before anything is stored; undefined without one. */
 export async function serviceReplyToOfSend(
   runtime: OrcaRuntimeService,
-  params: { replyTo?: string; replyChat?: string; to?: string; type?: string },
+  params: { replyTo?: string; replyChat?: string; to?: string; type?: string; on?: string },
   serviceSend: boolean
 ): Promise<ServiceReplyTo | undefined> {
   const { replyTo, replyChat } = params
@@ -38,8 +39,15 @@ export async function serviceReplyToOfSend(
       "--reply-to routes a service's answer; an agent's answer already comes back to its own chat, so send without it."
     )
   }
-  if (params.to === undefined || parseBotAddress(params.to) === null) {
-    return invalid('--reply-to goes with --to bot:<name>.')
+  // Fork (BAD-1222): a worker, by its Dispatch or session, takes a service's mail too; mail to
+  // another server (`on`) is held to one agent or bot there by the peer send.
+  const named =
+    params.to !== undefined &&
+    (params.on !== undefined ||
+      parseBotAddress(params.to) !== null ||
+      isServiceWorkerAddress(params.to))
+  if (!named) {
+    return invalid('--reply-to goes with --to bot:<name>, dispatch:<id> or orca_session_id:<id>.')
   }
   if (params.type !== 'question' && params.type !== 'handoff') {
     return invalid(
@@ -78,11 +86,14 @@ export async function serviceReplyAddress(
   if (original.from_handle !== NO_SENDER_ADDRESS) {
     return null
   }
-  const record = botRequestRecord(runtime.getOrchestrationDb(), original.id)
-  if (!record) {
+  const db = runtime.getOrchestrationDb()
+  const record = botRequestRecord(db, original.id)
+  // Fork (BAD-1222): a service's mail to a worker keeps its route beside the mail.
+  const workerRoute = record ? null : readServiceMailRoute(db, original.id)
+  if (!record && !workerRoute) {
     return null
   }
-  const replyTo = record.fromService?.replyTo
+  const replyTo = record ? record.fromService?.replyTo : workerRoute
   if (!replyTo) {
     return noRoute(
       `${original.id} came from a service outside Orca that gave no --reply-to, so nothing reads a reply to it. Give your answer in your final message, where your owner reads it.`

@@ -20,6 +20,8 @@ import { sendClientAsk } from './client-ask-send'
 import type { SendParams } from './send-params'
 import type { SendRecipientWarning } from './recipient-routing'
 import { uploadPeerMailFiles } from './peer-mail-files'
+import { serviceReplyToOfSend } from '../../../../../fork/service-reply/service-reply-route'
+import { servicePeerMailCaller } from '../../../../../fork/service-reply/service-worker-mail'
 import { PeerMailMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import {
   forgetPeerQuestionOut,
@@ -62,14 +64,25 @@ export async function sendPeerMail(args: {
       NOTHING_SENT
     )
   }
-  const caller = peerMailLocalCaller({ ...args, from: params.from })
+  // Fork (BAD-1222): a service carries its mail under the reply-to bot's chat here.
+  const service =
+    params.from === undefined && !args.orchestrationCaller && params.replyTo !== undefined
+      ? await servicePeerMailCaller(
+          runtime,
+          params,
+          await serviceReplyToOfSend(runtime, { ...params, to }, true)
+        )
+      : undefined
+  const caller = service?.caller ?? peerMailLocalCaller({ ...args, from: params.from })
   const toBot =
     parseBotAddress(to) !== null || params.chat !== undefined || params.item !== undefined
   const server = await requirePeerMailServer(runtime, params.on, toBot, type)
-  const askers = await peerMailSendingAskers(runtime, args.orchestrationCaller, caller, {
-    ...params,
-    to
-  })
+  const askers = service
+    ? undefined
+    : await peerMailSendingAskers(runtime, args.orchestrationCaller, caller, {
+        ...params,
+        to
+      })
   const conversation = runtime.getOrchestrationDb().openHomePeerMailConversation({
     environmentId: server.environmentId,
     peerFingerprint: peerMailPairing(server),
@@ -107,7 +120,7 @@ export async function sendPeerMail(args: {
     const held = await deliverPeerMail(runtime, server, conversation, {
       id,
       to,
-      senderLabel: peerMailSenderLabel(runtime, caller.address),
+      senderLabel: service?.senderLabel ?? peerMailSenderLabel(runtime, caller.address),
       subject: params.subject,
       body: params.body,
       type,
@@ -116,7 +129,7 @@ export async function sendPeerMail(args: {
       chat: params.chat,
       item: params.item,
       attachments,
-      sender: peerMailSender(runtime, caller.address),
+      sender: service?.sender ?? peerMailSender(runtime, caller.address),
       ...(askers ? { askers } : {})
     })
     warnings.push(...held)

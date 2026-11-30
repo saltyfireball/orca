@@ -10,6 +10,7 @@ import { orchestrationSkillRecoveryData } from '../../../../../../shared/orchest
 import { SendParams } from './send-params'
 import { NO_SENDER_ADDRESS, serviceSenderSnapshot } from './service-sender-snapshot'
 import { serviceReplyToOfSend } from '../../../../../fork/service-reply/service-reply-route'
+import { forkRecordServiceMailRoute } from '../../../../../fork/service-reply/service-worker-mail'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { assertSendParamsDeliverable } from './send-params-checks'
 import { resolveMessageRun } from '../routing'
@@ -325,6 +326,8 @@ export const ORCHESTRATION_SEND_METHODS = [
           withSendWarnings: (sent) =>
             finished?.receipt(withSendWarnings(sent)) ?? withSendWarnings(sent)
         })
+        // Fork (BAD-1222): a service's mail to a worker keeps where its answer goes.
+        forkRecordServiceMailRoute(db, sent, noSenderSnapshot ? serviceReplyTo : undefined)
         followThroughWorkerReport(
           runtime,
           db,

@@ -1,4 +1,4 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork's reopened-worker hooks (FORK.md, BAD-1210) add lines to the one route. */
+/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork's reopened-worker hooks (FORK.md, BAD-1210) and service mail to a paired server's worker (BAD-1222) add lines to the one route. */
 import { randomUUID } from 'node:crypto'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext, RpcMethod, RpcRequest } from '../../../rpc/core'
@@ -36,6 +36,7 @@ import { explainRemoteServerFailure } from './remote-server-unreachable'
 import { serverOwnsPlacedWorkers, startRemoteOwnedWorker } from './remote-owned-start'
 import { settleUnansweredAbandon, stopRemoteWorker } from './remote-owned-stop'
 import { forkRemoteFollowUps } from '../../../../fork/remote-follow-ups/remote-follow-up-hooks'
+import { forkServiceMailToRemoteWorker } from '../../../../fork/service-reply/service-worker-remote'
 
 type Routed = { handled: false } | { handled: true; result: unknown }
 
@@ -82,6 +83,11 @@ export async function routeRemoteOwnedCall(
   checkDeclaredOrchestrationAccess(access, params, ctx)
   // The forward carries the ordinary contract, so the server would run a missing receipt anew.
   refuseReplayOnly(request)
+  // Fork (BAD-1222): a service's mail goes to the worker as --on mail, answered to its reply-to bot.
+  const forked = await forkServiceMailToRemoteWorker(runtime, request, subject, values, ctx)
+  if (forked) {
+    return forked
+  }
   const record = subject.dispatchId ? getRemoteDispatch(db, subject.dispatchId) : undefined
   if (request.method === 'orchestration.workerShow' && record) {
     // A status read is this Orca's record, never a call there: instant whatever the server is doing.

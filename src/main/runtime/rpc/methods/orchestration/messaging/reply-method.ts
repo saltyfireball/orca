@@ -29,6 +29,8 @@ import { formatFinishedReportReplyRefusal } from '../../../../../../shared/orche
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import { serviceReplyAddress } from '../../../../../fork/service-reply/service-reply-route'
+import { readServiceMailRoute } from '../../../../../fork/service-reply/service-worker-mail'
+import { resolveReplyRecipient } from './recipient-routing'
 import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
 
 export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
@@ -164,11 +166,21 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         { effectsApplied: false, followUp }
       )
     }
-    const recipient = resolveCheckedReplyRecipient(runtime, db, routed, {
-      from: params.from,
-      caller: sessionCallerOf(orchestrationCaller),
-      terminalRecipient
-    })
+    // Fork (BAD-1222): a worker answers a service's mail as its recipient; only the route is the bot chat's.
+    const recipient =
+      serviceReply && readServiceMailRoute(db, original.id)
+        ? resolveReplyRecipient({
+            runtime,
+            db,
+            originalFrom: serviceReply,
+            originalRunId: undefined,
+            terminalRecipient
+          })
+        : resolveCheckedReplyRecipient(runtime, db, routed, {
+            from: params.from,
+            caller: sessionCallerOf(orchestrationCaller),
+            terminalRecipient
+          })
     const replyFrom = params.from ?? original.to_handle
     const answerTurn = await groupAnswerTurn(
       runtime,

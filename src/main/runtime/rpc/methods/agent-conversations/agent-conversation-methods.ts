@@ -16,6 +16,7 @@ import {
 import { resolveAgentConversation } from '../../../agent-conversations/agent-conversation-address'
 import { readAgentConversation } from '../../../agent-conversations/agent-conversation-read'
 import { forkAgentRowsWithCommandGuards } from '../../../../fork/command-guards/command-guards-agent-rows'
+import { forkAgentRowsWithWorker } from '../../../../fork/service-reply/agent-worker-rows'
 import { forkAgentReadPlace } from '../../../../fork/agent-read-place/agent-read-place'
 import type { ForkAgentReadPlace } from '../../../../../shared/fork/agent-read-place'
 
@@ -46,7 +47,12 @@ export const AGENT_CONVERSATION_METHODS = [
       return {
         orcaSessionId: resolved.orcaSessionId,
         kind: resolved.kind,
-        places: forkAgentRowsWithCommandGuards(await agentConversationPlaces(runtime, resolved))
+        // Fork (BAD-1222): a worker's session names its Dispatch and coordinator.
+        places: forkAgentRowsWithWorker(
+          runtime,
+          resolved.orcaSessionId,
+          forkAgentRowsWithCommandGuards(await agentConversationPlaces(runtime, resolved))
+        )
       }
     }
   }),

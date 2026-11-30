@@ -8,6 +8,7 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import { forkCommandGuardRowLines } from '../fork/command-guards-handlers'
+import { forkAgentWorkerRowLines } from '../../shared/fork/agent-worker-line'
 import { getOptionalWorktreeSelector } from '../workspace-selection/workspace-selector'
 import {
   annotateOmittedHostScope,
@@ -119,6 +120,7 @@ function formatAgentRow(row: AgentConversationRow): string {
     `  id: ${address(row)}`,
     ...(row.title ? [`  title: ${row.title}`] : []),
     ...forkCommandGuardRowLines(row),
+    ...forkAgentWorkerRowLines(row),
     ...(row.lastAssistantMessage
       ? [`  last reply: ${row.lastAssistantMessage.replace(/\s+/g, ' ').slice(0, 200)}`]
       : [])

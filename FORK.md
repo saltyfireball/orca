@@ -632,6 +632,50 @@ ones `SLRM-123 `).
     `--reply-to` and `--reply-chat`. Fork files: `custom-acp-final-answer.ts`,
     `service-send-specs.ts`, `fork-flag-help-orchestration.ts`.
 
+- **A service mails a worker and gets its answer in a bot chat (BAD-1222).** A service with no
+  Orca terminal or chat (`send --as-service`, BAD-742) could mail only `bot:<name>`: `--to
+  dispatch:<id>` and `--to orca_session_id:<id>` were refused (`--as-service mails a bot`), and
+  without the flag such a process has no sender to send from. A worker's session is no bot's chat,
+  so `--to bot:<name> --chat <its id>` was refused too.
+  - **Use.** `orca orchestration send --as-service [--service-name <name>] [--reply-to bot:<name>
+    [--reply-chat <id>]] --to dispatch:<id>` or `--to orca_session_id:<id>`. The mail lands in that
+    worker's mailbox from the service (the same display-only sender `--service-name` gives bot mail,
+    BAD-1075), and the worker's `orchestration reply --id` goes into the reply-to bot's chat (its
+    Home Chat without `--reply-chat`), as a bot's answer does (BAD-1093). Without `--reply-to` the
+    mail is sent as before and a reply has no reader.
+  - **On another server.** `--to orca_session_id:<id> --on <server> --reply-to bot:<name>` goes as
+    `--on` mail carried under the reply-to bot's chat here (the Home Chat at send time without
+    `--reply-chat`), shown there as `<service name> on <this computer>`; the worker's reply comes
+    back over that conversation into the bot's chat. `--to dispatch:<id>` of a worker a paired server
+    runs for a Run here (`worker-start --on`), with `--reply-to`, is sent the same way to that
+    worker's handle on the server (read from the server's record of the Dispatch), not forwarded as
+    the Run's coordinator, so the answer reaches the bot's chat instead of the coordinator. Only
+    this computer needs the update; the server takes it as ordinary `--on` mail.
+  - **Refused before anything is sent:** any other recipient (a terminal handle, a Run, a group),
+    `--from`, `--on` with anything but `--to orca_session_id:`, and `--on` without `--reply-to`,
+    since its answer needs a chat here. The rules of BAD-742 (never
+    from inside an Orca terminal or chat, no worker reports) and BAD-1093 (`--type question` or
+    `handoff` with `--reply-to`, a bot here) stand. The server holds `--on` mail to one agent or
+    bot, as for any `--on` mail; nothing new reaches a terminal.
+  - **Shown.** `--to bot:<name> --chat <id>` naming a worker's session says `<id> is a worker's
+    session on <computer>, not a chat of <name>` and gives the `--to orca_session_id:` and
+    `--to dispatch:` forms. `orca agent show orca_session_id:<id>` on a worker's session prints
+    `worker: dispatch:<id> · coordinated from <computer>` (or `coordinated here`), with the bot that
+    started it and the coordinator's chat when this computer knows them.
+  - Not covered: a service's mail that starts a settled worker's follow-up, and mail to a worker
+    of a legacy federated Run, keep no reply route (a reply has no reader). A paired server's
+    Dispatch mailed without `--reply-to` is forwarded as before, as the Run's coordinator: the host
+    cannot tell a service from the owner's own sender-less call.
+  - Proof: `service-worker-mail.test.ts` runs the real CLI against a real RPC server and two paired
+    runtimes: by Dispatch here (lands from the service, the worker's CLI reply lands in the named
+    bot chat, nothing for `unknown`), by session on the paired server and by a Dispatch that server
+    runs for a Run here (delivered there from the service's name, the reply relayed back into the
+    bot's Home Chat; only the server's Dispatch lookup is answered from its store directly), the
+    refusals, the bot-chat refusal for a worker's session and the `agent show` line.
+  - Code is in `src/main/fork/service-reply/service-worker-mail.ts` (the route table, the `--on`
+    carrier, the refusal), `service-worker-remote.ts`, `agent-worker-rows.ts` and
+    `src/shared/fork/agent-worker-line.ts`.
+
 - **Bot rooms from the CLI (BAD-1092).** Group rooms were RPC only, and every method but the list
   was the owner's window and phone (`assertBotGroupOwner`), so a bot's own service outside Orca
   could not read a room, post into one, or have a scheduled wake answer in the room it was asked
@@ -6472,6 +6516,7 @@ Apply these in this order. Each one is a single commit.
 318. `BAD-1203 An idle project costs no git: the Branch clashes check keeps a project's remotes, base and worktree list until its git state moves or 30 minutes pass (6 git runs per project every 5.5 minutes before), and the worktree catalog keeps rows whose admin fingerprint still matches for 30 minutes instead of re-listing every 5`
 319. `BAD-1210 A reopened worker on a paired server reads as its new Dispatch (working, then finished) on the item, the work list and the idle nudge, and a reply to its mail by message id goes to that server`
 320. `BAD-1208 A git workspace's first turn checkpoint borrows the project's objects, so committed files are only hashed, then packs them into its own store`
+321. `BAD-1222 A service mails a worker: orchestration send --as-service --to dispatch:<id> or orca_session_id:<id> [--on <server>] lands in the worker's chat from the service, and the worker's reply goes to the --reply-to bot chat; a paired server's worker goes as --on mail carried under that bot chat; agent show prints a worker's Dispatch and coordinator`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -8152,6 +8197,18 @@ Upstream files only get short hooks, which keeps merges small:
   `ForkDecisionInboxRow.tsx` gives it Dismiss only and `inbox-format.ts` labels it. The fork files
   `automation-chain-runs.ts` (`chainDepthOfRun` reads a depth on any event) and
   `automation-chain-start.ts` (records through `recordSkippedEventRun`) changed too.
+- A service mails a worker (BAD-1222), small edits in stock files: `send-methods.ts` records the
+  reply route after a point-to-point send (`forkRecordServiceMailRoute`); `reply-method.ts` routes a
+  worker's reply by it (`readServiceMailRoute`, `resolveReplyRecipient` with the bot chat);
+  `peer-mail-send.ts` carries a service's `--on` mail under the reply-to chat
+  (`servicePeerMailCaller`); `remote-owned-route.ts` sends a service's mail to a paired server's
+  worker as `--on` mail (`forkServiceMailToRemoteWorker`) instead of forwarding it;
+  `bot-chat-address.ts` names a worker's session (`forkWorkerSessionChatRefusal`);
+  `agent-conversation-methods.ts` adds `forkAgentRowsWithWorker` to `agent.show`;
+  `agent-conversation-contracts.ts` adds the optional `forkWorker` row field and
+  `agent-conversations.ts` prints `forkAgentWorkerRowLines`. Fork files: `service-sender.ts`,
+  `service-send-specs.ts`, `service-reply-route.ts`.
+
 - Bot rooms from the CLI (BAD-1092), small edits in stock files: `bot-groups.ts` refuses an agent
   caller in `assertBotGroupOwner` (one condition); `bot-group-schema.ts` adds `fromPost` and
   `startsBotGroupRequest` reads it; `bot-group-post-label.ts`, `bot-group-turn-body.ts`

@@ -1,4 +1,4 @@
-// Fork (BAD-742): `orchestration send --as-service` mails a bot from a background service (an MCP
+// Fork (BAD-742, BAD-1222): `orchestration send --as-service` mails a bot or a worker from a background service (an MCP
 // bridge, a scheduler) that runs outside every Orca terminal and chat, so it has no handle to send from.
 import { parseBotAddress } from '../../../shared/bot-roster'
 import { ORCA_SCRUB_SAFE_PANE_ENV } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
@@ -22,13 +22,27 @@ export function assertServiceSend(
 ): void {
   const invalid = (message: string): RuntimeClientError =>
     new RuntimeClientError('invalid_argument', `${message} Nothing was sent.`)
-  if (to === undefined || parseBotAddress(to) === null) {
-    throw invalid('--as-service mails a bot, so send it with --to bot:<name>.')
-  }
-  if (getOptionalStringFlag(flags, 'from') || getOptionalStringFlag(flags, 'on')) {
+  // Fork (BAD-1222): a worker, by its Dispatch or session, besides a bot.
+  const toWorker = to !== undefined && /^(dispatch:|orca_session_id:)\S/.test(to)
+  if (to === undefined || (parseBotAddress(to) === null && !toWorker)) {
     throw invalid(
-      '--as-service sends as no terminal, so it takes neither --from nor --on (a paired server needs a terminal or chat to answer).'
+      '--as-service mails a bot or a worker, so send it with --to bot:<name>, --to dispatch:<id> or --to orca_session_id:<id>.'
     )
+  }
+  if (getOptionalStringFlag(flags, 'from')) {
+    throw invalid('--as-service sends as no terminal, so it takes no --from.')
+  }
+  if (getOptionalStringFlag(flags, 'on')) {
+    if (!to.startsWith('orca_session_id:')) {
+      throw invalid(
+        '--as-service --on mails one agent on that server: --to orca_session_id:<id>. A worker this Orca runs elsewhere goes by --to dispatch:<id> without --on.'
+      )
+    }
+    if (!getOptionalStringFlag(flags, 'reply-to')) {
+      throw invalid(
+        "--as-service --on needs --reply-to bot:<name>: the answer comes back from that server into that bot's chat here."
+      )
+    }
   }
   if (type === 'worker_done' || type === 'heartbeat') {
     throw invalid(`--type ${type} is a worker's report, which a service has none to make.`)

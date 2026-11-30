@@ -16,6 +16,7 @@ import { resolveItem } from '../../bots-items-write-support'
 import { refuse } from './bot-recipient'
 import { mayReachBot, sendToBot } from './bot-request-send'
 import { itemMailFilesBody, withItemMailFiles } from './bot-item-mail-files'
+import { forkWorkerSessionChatRefusal } from '../../../../../fork/service-reply/service-worker-mail'
 
 /** `--chat new`: the receiving bot starts a new chat for a handoff or question. */
 export const BOT_NEW_CHAT = 'new'
@@ -114,7 +115,10 @@ export async function botChatAddress(
   if (!sessionId || botOfSession(runtime.bots, sessionId)?.id !== bot.id) {
     return refuse({
       code: 'bot_chat_not_found',
-      message: `${bot.name} has no chat ${chat}, so pick one that \`orca bot chats --bot "${bot.name}"\` lists.`
+      message:
+        // Fork (BAD-1222): a worker's session says so, and how to mail it.
+        (sessionId && forkWorkerSessionChatRefusal(runtime, bot.name, sessionId)) ||
+        `${bot.name} has no chat ${chat}, so pick one that \`orca bot chats --bot "${bot.name}"\` lists.`
     })
   }
   return formatOrcaSessionAddress(sessionId)
