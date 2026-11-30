@@ -11,6 +11,7 @@ import {
   type BotRoomTurnPoster
 } from '../../../shared/fork/bot-room-turn-poster'
 import { forkOwnerMarkedDeviceName } from '../device-approval/owner-device-marks'
+import type { AgentJournalTypedBy } from '../../../shared/agent-session/journal/agent-journal-typed-by'
 import type {
   ForkCustomAcpTurn,
   ForkTypedBlocks
@@ -42,8 +43,18 @@ export type AcpTurnAuthor = {
   device?: string
   /** BAD-1152: on `owner`, the first and last prompt block typed in this send. */
   typed?: ForkTypedBlocks
+  /** BAD-1166: on any kind, each stopped message this prompt carries, by block range, and who
+   *  typed it as the host recorded its send. */
+  carried?: AcpCarriedMessage[]
   /** BAD-1152: on an item mail (`from` orca:items), who wrote the comments it carries. */
   commentBy?: NonNullable<AgentJournalMessageItem['forkItemCommentBy']>
+}
+
+export type AcpCarriedMessage = {
+  from: number
+  to: number
+  typist: 'owner' | 'unknown'
+  device?: string
 }
 
 /** What the host recorded about the send: who asked for it and the kind of its sender. */
@@ -55,6 +66,16 @@ const labelName = (name: string): string => automationLabelName(name, true).slic
 const markedDevice = (deviceId: string): string | null => {
   const name = forkOwnerMarkedDeviceName(deviceId)
   return name === null ? null : labelName(name)
+}
+
+/** The owner, from a send's `typedBy`: the desktop window, or (BAD-1150) a device the owner marked
+ *  as theirs, read now. Null for anything else, an agent's CLI over a marked pairing included. */
+function ownerTypist(typedBy: AgentJournalTypedBy | undefined): { device?: string } | null {
+  if (typedBy?.by === 'host') {
+    return {}
+  }
+  const device = typedBy?.by === 'device' ? markedDevice(typedBy.deviceId) : null
+  return device ? { device } : null
 }
 
 function makerOf(
@@ -141,12 +162,9 @@ export function acpTurnAuthor(
   // Only the desktop window is the owner: a paired device's account is what the device declares,
   // so even one matching the host's is not proof (bot-typed-in-orca.ts); (BAD-1150) unless the
   // owner marked that device as theirs. An agent's CLI over it is never the owner.
-  if (typed?.by === 'host') {
-    return { kind: 'owner' }
-  }
-  const device = typed?.by === 'device' ? markedDevice(typed.deviceId) : null
-  if (device) {
-    return { kind: 'owner', device }
+  const owner = ownerTypist(typed)
+  if (owner) {
+    return { kind: 'owner', ...owner }
   }
   // Orca's own sends (a continue after a restart or a limit, idle recovery, a guard's note) name no sender.
   if (!typed && submitted?.origin === 'host' && submitted.source === undefined) {
@@ -167,21 +185,35 @@ export function forkCustomAcpDispatch(
 ): { body: AgentJournalMessageItem; meta?: { orca: { author: AcpTurnAuthor } } } {
   const own = agent === CUSTOM_ACP_AGENT ? input.forkCustomAcpTurn : undefined
   const body = own?.body ?? input.body
-  const meta = forkCustomAcpTurnMeta(agent, body, input.submittedAs, own?.typed)
+  const meta = forkCustomAcpTurnMeta(agent, body, input.submittedAs, own)
   return meta ? { body, meta } : { body }
 }
 
 /** `_meta` for a custom ACP agent's prompt; other agents get none. `typed` (BAD-1152) names the
- *  prompt blocks typed in this send, given only on an owner's turn. */
+ *  prompt blocks typed in this send, given only on an owner's turn; `carried` (BAD-1166) the
+ *  stopped messages it carries, on any turn. */
 export function forkCustomAcpTurnMeta(
   agent: string,
   body: AgentJournalMessageItem,
   submitted: AcpTurnSubmittedAs | undefined,
-  typed?: ForkTypedBlocks
+  own?: Pick<ForkCustomAcpTurn, 'typed' | 'carried'>
 ): { orca: { author: AcpTurnAuthor } } | undefined {
   if (agent !== CUSTOM_ACP_AGENT) {
     return undefined
   }
   const author = acpTurnAuthor(body, submitted)
-  return { orca: { author: author.kind === 'owner' && typed ? { ...author, typed } : author } }
+  const typed = author.kind === 'owner' ? own?.typed : undefined
+  const carried = own?.carried?.map(({ from, to, typedBy }): AcpCarriedMessage => {
+    const owner = ownerTypist(typedBy)
+    return owner ? { from, to, typist: 'owner', ...owner } : { from, to, typist: 'unknown' }
+  })
+  return {
+    orca: {
+      author: {
+        ...author,
+        ...(typed ? { typed } : {}),
+        ...(carried?.length ? { carried } : {})
+      }
+    }
+  }
 }

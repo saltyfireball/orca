@@ -189,4 +189,22 @@ describe('the poster of a room turn', () => {
       poster: 'handoff'
     })
   })
+
+  // Invariant (FORK.md "Room poster"): a custom agent may treat poster owner as a turn no member's
+  // @mention woke. Changing this needs the agent side told first.
+  it('never reads owner on a turn a mention woke', async () => {
+    const h = setup()
+    await h.markPhone(true)
+    const owners = [
+      await h.typed(DESKTOP),
+      await h.typed({ kind: 'paired-device', deviceId: h.phone.deviceId })
+    ]
+    for (const owner of owners) {
+      expect(authorOf(owner)).toMatchObject({ poster: 'owner' })
+      expect(authorOf({ ...owner, mentioned: true }, owner)).toMatchObject({ poster: 'handoff' })
+      const [woken] = await h.reply(owner.id, owner.turns[0]!.botId, '@Di have a look.')
+      expect(woken).toMatchObject({ mentioned: true })
+      expect(authorOf(woken!, h.groups.store.message(owner.id)!)?.poster).toBe('handoff')
+    }
+  })
 })

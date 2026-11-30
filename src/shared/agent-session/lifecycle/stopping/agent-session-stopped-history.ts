@@ -9,6 +9,7 @@ import type {
   AgentJournalMessageItem,
   AgentJournalSubmission
 } from '../../journal/agent-session-journal-types'
+import type { AgentJournalTypedBy } from '../../journal/agent-journal-typed-by'
 import {
   classifyDispatchRejection,
   dispatchWasWithdrawn
@@ -30,6 +31,8 @@ export type StoppedHistoryJournal = {
 export type OwedStoppedMessage = {
   clientMessageId: string
   words: string
+  /** Fork (BAD-1166): where it was typed, from its journal body. */
+  typedBy?: AgentJournalTypedBy
 }
 
 /** A command or goal, or words starting with a slash command, which only work at the prompt start:
@@ -134,13 +137,18 @@ export function agentSessionStoppedHistoryOwed(
       }
       const { clientMessageId, acceptedSequence } = submission
       const body = journal.body(clientMessageId)
-      const words = isOrdinaryPersonMessage(body) ? messageWords(body) : ''
+      const person = isOrdinaryPersonMessage(body) ? body : null
+      const words = person ? messageWords(person) : ''
       return words.length > 0 && deliveryBytes(words) + wordsBytes('x') <= MAX_PROMPT_BYTES
-        ? [{ clientMessageId, words, acceptedSequence }]
+        ? [{ clientMessageId, words, acceptedSequence, typedBy: person?.typedBy }]
         : []
     })
     .sort((left, right) => left.acceptedSequence - right.acceptedSequence)
-    .map(({ clientMessageId, words }) => ({ clientMessageId, words }))
+    .map(({ clientMessageId, words, typedBy }) => ({
+      clientMessageId,
+      words,
+      ...(typedBy ? { typedBy } : {})
+    }))
 }
 
 /** A message's words as an agent joins its text blocks. */

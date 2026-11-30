@@ -3,6 +3,7 @@
 // leading blocks, and `typed` names exactly the blocks typed in this send. Other agents keep the
 // joined text.
 import type { AgentJournalMessageItem } from '../../agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTypedBy } from '../../agent-session/journal/agent-journal-typed-by'
 import {
   STOPPED_MESSAGE_INTERRUPTED_MARKER,
   type OwedStoppedMessage
@@ -11,7 +12,14 @@ import {
 /** The first and last prompt block typed in this send. */
 export type ForkTypedBlocks = { from: number; to: number }
 
-export type ForkCustomAcpTurn = { body: AgentJournalMessageItem; typed?: ForkTypedBlocks }
+/** BAD-1166: a carried stopped message's blocks, with where the host recorded it was typed. */
+export type ForkCarriedBlocks = ForkTypedBlocks & { typedBy?: AgentJournalTypedBy }
+
+export type ForkCustomAcpTurn = {
+  body: AgentJournalMessageItem
+  typed?: ForkTypedBlocks
+  carried?: ForkCarriedBlocks[]
+}
 
 /** `body` with `lead` (Orca's notes, in the order they ride) and each stopped message (with the
  *  record of its Stop, as the joined text has it) ahead of its own blocks, each a block. */
@@ -20,13 +28,21 @@ export function forkCustomAcpTurnOf(
   lead: readonly string[],
   stopped: readonly OwedStoppedMessage[] = []
 ): ForkCustomAcpTurn {
-  const notes = [
-    ...lead,
+  const notes = lead.filter((text) => text.length > 0)
+  // Owed messages always have words, so each is exactly one block.
+  const carried = stopped.map(({ typedBy }, index) => ({
+    from: notes.length + index,
+    to: notes.length + index,
+    ...(typedBy ? { typedBy } : {})
+  }))
+  const leading = [
+    ...notes,
     ...stopped.map((entry) => `${entry.words}\n\n${STOPPED_MESSAGE_INTERRUPTED_MARKER}`)
-  ].filter((text) => text.length > 0)
-  const blocks = [...notes.map((text) => ({ type: 'text' as const, text })), ...body.blocks]
+  ]
+  const blocks = [...leading.map((text) => ({ type: 'text' as const, text })), ...body.blocks]
   return {
     body: { ...body, blocks },
-    ...(body.blocks.length > 0 ? { typed: { from: notes.length, to: blocks.length - 1 } } : {})
+    ...(body.blocks.length > 0 ? { typed: { from: leading.length, to: blocks.length - 1 } } : {}),
+    ...(carried.length > 0 ? { carried } : {})
   }
 }

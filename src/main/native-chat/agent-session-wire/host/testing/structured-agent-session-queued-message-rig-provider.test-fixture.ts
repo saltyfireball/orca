@@ -1,6 +1,7 @@
 import type { AgentSessionAccountHome } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { readTestJournalSnapshot } from '../../../agent-session-journal/journal-observation.test-support'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
+import type { AgentJournalTypedBy } from '../../../../../shared/agent-session/journal/agent-journal-typed-by'
 import { vi, type Mock } from 'vitest'
 import { parseAgentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -16,7 +17,8 @@ import type { StructuredAgentSessionHost } from '../structured-agent-session-hos
 import { startsWhenPublished } from './structured-agent-session-instant-start.test-fixture'
 import {
   HOST_TEST_NOW as NOW,
-  HOST_TEST_THREAD as THREAD
+  HOST_TEST_THREAD as THREAD,
+  hostTestMessage
 } from './structured-agent-session-host-test-data.test-fixture'
 
 export type QueuedRigProviderOptions = {
@@ -265,7 +267,18 @@ export function eventually(assertion: () => void | Promise<void>): Promise<void>
 export type RigSendOptions = {
   internal?: true
   from?: AgentMessageSource
+  /** Where the client send handler recorded it was typed. */
+  typedBy?: AgentJournalTypedBy
   carried?: Readonly<Record<string, string>>
   /** The runtime fence the client last saw; the rig's first one otherwise. */
   fence?: number
+}
+
+/** A send's body, with the sender and typist fields the client send handler sets. */
+export function rigSendBody(text: string, options?: RigSendOptions) {
+  return {
+    ...hostTestMessage(text),
+    ...(options?.from ? { from: options.from } : {}),
+    ...(options?.typedBy ? { typedBy: options.typedBy } : {})
+  }
 }

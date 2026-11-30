@@ -2175,7 +2175,7 @@ ones `SLRM-123 `).
     - Both are sent on `session/new` and again on every reopen. A plain chat sends no `_meta`.
   - **Turn author (BAD-1146).** Every `session/prompt` and `_session/steering` call to a custom agent
     carries `_meta.orca.author`, who authored the turn, so the agent need not read it from the text:
-    `{ kind, maker?, makerName?, from?, roomId?, threadId?, poster?, device?, typed?, commentBy? }`.
+    `{ kind, maker?, makerName?, from?, roomId?, threadId?, poster?, device?, typed?, carried?, commentBy? }`.
     - `owner`: typed by the owner at the desktop window (`typedBy` host), or (BAD-1150) by a person
       on a phone paired straight to this computer that the owner marked as theirs (see "Owner's own
       devices"), which adds
@@ -2188,12 +2188,22 @@ ones `SLRM-123 `).
       custom agent's turn keeps them as their own blocks: what Orca adds ahead of a person's words
       (the mentions note, the bot's turn context, unread automation results) rides as separate
       leading blocks, never joined into the typed ones. Earlier messages a Stop cut short and this
-      send carries are the owner's too, but each rides as its own block ahead of `typed` (its words
-      and the `[Request interrupted by user]` record), so `typed` is exactly what was typed in this
-      send. The host builds this form beside the joined one at hand-over
+      send carries each ride as its own block ahead of `typed` (its words and the
+      `[Request interrupted by user]` record), so `typed` is exactly what was typed in this send;
+      `carried` (BAD-1166) says who typed each. The host builds this form beside the joined one at hand-over
       (`forkTurn` on the ride-along, `custom-acp-turn-split.ts`) and only the ACP adapter, for a
       custom agent, sends it (`forkCustomAcpDispatch`); Claude, Codex and other agents keep the
       joined text.
+    - **Carried stopped messages (BAD-1166).** On any kind, a prompt that carries stopped
+      messages has `carried: [{ from, to, typist, device? }]`, one per message in prompt order: its
+      block range and `typist` from the host's record of that message's send (its journal body's
+      `typedBy`, which `agentSessionStoppedHistoryOwed` keeps on each `OwedStoppedMessage`), read
+      as the author's is: `owner` for the desktop window, or a phone the owner marked (with
+      `device`, the mark read when the carrying turn is handed to the agent, not when the stopped message was sent); `unknown` for anything else (an unmarked device, an agent's
+      CLI send even over a marked pairing, no record). Never from the text. `typed` is unchanged.
+      No carry, no `carried` key. `forkCustomAcpTurnOf` records each message's range and `typedBy`
+      on the split turn; `forkCustomAcpTurnMeta` maps them through the same owner check as the
+      author (`ownerTypist`).
     - `automation`: a bot automation's run, with `maker` (`owner`, `own` for the reading bot's own,
       `bot`, `agent` for an agent chat of no bot, `plugin`, `orca`, `legacy`, `owner-token`,
       `unknown`) and `makerName` (the bot's or plugin's name as `automationLabelName` cleans it,
@@ -2228,6 +2238,11 @@ ones `SLRM-123 `).
       - A turn serving several posts reads the least trusted, in the order owner, automation, item,
         report, bot, handoff, unknown. A hand-off of the owner's post is `handoff`; a hand-off of an
         unmarked device's post is `unknown`.
+      - **Invariant (BAD-1166): poster `owner` never rides with a mention.** `botRoomTurnPosts`
+        adds `handoff` whenever a member's reply woke the bot (`message.mentioned`), and `handoff`
+        is less trusted than `owner`, so such a turn reads `handoff` or less. A custom agent on the
+        other side may rely on it; changing it needs the agent side told first. Pinned by
+        `bot-room-turn-poster.test.ts` ("never reads owner on a turn a mention woke").
       - `forkTypedBy` is set on the stored room line from the send's transport only (`bots.groups.send`
         passes it as an option, never a param), and `forkRoomTurn` is host-written as before.
     - `host`: Orca's own sends (a restart or usage-limit continue, idle recovery, a guard's note, a
@@ -2257,7 +2272,8 @@ ones `SLRM-123 `).
         description are one line without brackets (`inlineUntrusted`, the description cut at 400).
       - Already fenced or cleaned, unchanged: the mentions note (names and purposes inert and
         quoted), recent chats, the unanswered-question note, active work. Orca's own text (bot
-        rules, Orca rules, skills header) is unchanged. Stopped history is the owner's own words.
+        rules, Orca rules, skills header) is unchanged. Stopped history is a person's own earlier
+        words, unfenced; `carried` (BAD-1166) says whose.
     - Code: `custom-acp-turn-author.ts`; proof `custom-acp-turn-author.test.ts` runs an owner send
       through the client send handler, a bot's automation through the real launcher, mail, a room
       turn body and a host send on pebble and reads each prompt's `_meta`. BAD-1150 adds a marked
@@ -2271,7 +2287,13 @@ ones `SLRM-123 `).
       result fenced; `ride-along-notes.test.ts` runs the same send through the host's hand-over to
       the Claude/Codex adapter (joined, fenced, cleaned) and checks the split turn beside it;
       `item-comment-by.test.ts` mails comments from the window, the owner token, a paired device
-      and another sender through the item store and the mail-to-chat builder.
+      and another sender through the item store and the mail-to-chat builder. BAD-1166:
+      `stopped-message-typist.test.ts` stops messages typed at the window, by an agent's CLI, on a
+      marked phone, on an unmarked one and by an agent's CLI over the marked pairing, then sends
+      the next turn through the real host, journal, Stop, hand-over and the ACP adapter's split,
+      and reads `carried` (owner, unknown, owner with device, unknown, unknown, with each block),
+      that the next turn has no `carried`, and that a phone unmarked before the send reads
+      `unknown`; `bot-room-turn-poster.test.ts` pins the mention invariant.
   - **Answering requests (BAD-904).** A custom agent often answers in its final message and never
     runs `orca orchestration reply`. When a bot's custom agent turn ends, its final message (the
     prose after its last tool call, unless it is only the quiet marker) is sent as the reply to
@@ -6080,6 +6102,7 @@ Apply these in this order. Each one is a single commit.
 302. `BAD-1154 A paired server's Claude account from the app: the status bar Claude menu's Servers section names each server's account and selects another there (an unreachable server reads Unreachable), Settings > Accounts > Claude has an Accounts on host picker, both through accounts.selectClaude on that server; orca account which and move now reach the host --environment or --pairing-code names instead of running on this computer`
 303. `BAD-1068 Owner steps: the Run status lives in a renderer store keyed by item and step, which keeps listening for the command's end after the item panel closes, so going back to the item reads still running or exit N (or the can't-read line when its terminal closed first)`
 304. `BAD-1159 Group chats take a sidebar color like bots (edge, wash, ring on the faces); a bot's color is saved on its record (forkRowColor) and a group's beside its record on its host, so every computer and phone shows it; picked from the row's Color menu, a bot's settings or a group's Manage members, with colors in use offered and a reset; orca bot set --color and orca bot room color; the desktop's older per-bot colors move onto the records`
+305. `BAD-1166 Custom ACP agents read who typed each stopped message a turn carries in _meta.orca.author.carried ({from, to, typist owner|unknown, device?}, from the host's record of that message's send, on any kind), and FORK.md pins that a room turn a mention woke never reads poster owner`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -7925,6 +7948,12 @@ Upstream files only get short hooks, which keeps merges small:
     (`structuredMailMessage`) spreads `forkItemCommentByOf(message)` on both bodies;
     `agent-journal-bot-message-fields.ts` adds `forkItemCommentBy`, `journal-storage-schema.ts`
     declares it, and `agentSessionMessagePayload` and `queued-message-edit.ts` drop it.
+    BAD-1166: `agent-session-stopped-history.ts` gives `OwedStoppedMessage` an optional `typedBy`,
+    which `agentSessionStoppedHistoryOwed` copies from each owed message's journal body. The
+    queued-message test rig (`structured-agent-session-queued-message-rig.test-fixture.ts`, its
+    `RigSendOptions` in `structured-agent-session-queued-message-rig-provider.test-fixture.ts`)
+    takes a `typedBy` send option, as the client send handler sets it (the body built by the
+    provider fixture's `rigSendBody`, which keeps the rig file under its line cap).
   - **Create.** `structured-agent-session-create.ts` calls `forkCustomAcpCreate` (strip the option,
     pin the home). `structured-agent-session-precommit-refusal.ts` keeps the reason of its refusal
     (`forkCustomAcpRefusalMessage`).

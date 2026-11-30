@@ -154,7 +154,7 @@ Orca sends persona text only to bot chats. A plain chat sends no `_meta` on `ses
   sent only when `promptCapabilities.image` is advertised.
 - **Who wrote the turn (BAD-1146).** `_meta.orca.author` is set by Orca from its own record of the
   send; nothing in the text changes it. Shape:
-  `{kind: "owner" | "automation" | "mail" | "room" | "host" | "unknown", maker?, makerName?, from?, roomId?, threadId?, poster?, device?, typed?, commentBy?}`.
+  `{kind: "owner" | "automation" | "mail" | "room" | "host" | "unknown", maker?, makerName?, from?, roomId?, threadId?, poster?, device?, typed?, carried?, commentBy?}`.
   `maker` (on `automation`, and on a room automation's own `room` turn) is one of `owner`, `own`,
   `bot`, `agent`, `plugin`, `orca`, `legacy`, `owner-token`, `unknown`; `makerName` is the bot's or
   plugin's name; `from` is a mail sender's mailbox address; `roomId` and `threadId` name a room
@@ -171,7 +171,8 @@ Orca sends persona text only to bot chats. A plain chat sends no `_meta` on `ses
   an unmarked device's, a post from before Orca kept this). When a turn serves several posts it is
   the least trusted of them, in that order, with `unknown` last. A question from a room on another
   computer arrives as `mail` with `poster: "unknown"`: who posted it there is not known here, and so
-  does any other mail from a paired computer.
+  does any other mail from a paired computer. A turn a member's `@Name` reply woke is never
+  `owner`: it serves a hand-off, so it reads `handoff` or less trusted.
   Example: `{"kind": "room", "roomId": "room-harbor", "poster": "owner", "device": "Pocket phone"}`.
 - **What the owner typed (BAD-1152).** On an `owner` turn, `typed: {from, to}` names, by index,
   the prompt blocks the person typed in this send. Anything Orca adds ahead of them (a note on the
@@ -182,6 +183,14 @@ Orca sends persona text only to bot chats. A plain chat sends no `_meta` on `ses
   `{"kind": "owner", "typed": {"from": 1, "to": 1}}`. Orca's notes quote other people's words
   between `<<<` and `>>>` markers (more `<` and `>` when the text holds a run of them), with any
   line that reads like Orca's own marked `(quoted) `.
+- **Carried stopped messages (BAD-1166).** A prompt (of any `kind`) that carries earlier messages
+  a Stop cut short has `carried: [{from, to, typist, device?}]`, one entry per message in prompt
+  order: the block range holding its words and `[Request interrupted by user]` line, and `typist`,
+  from Orca's record of that message's send: `owner` (typed at the desktop window, or on a phone
+  the owner marked as theirs, which adds `device`) or `unknown` (anything else, an agent's CLI
+  send included). `typed` still names only this send's own blocks. A prompt that carries none has
+  no `carried`. Example: `{"kind": "owner", "typed": {"from": 2, "to": 2}, "carried": [{"from": 0,
+  "to": 0, "typist": "owner"}, {"from": 1, "to": 1, "typist": "unknown"}]}`.
 - **Item comments (BAD-1152).** An item mail (`from` is `orca:items`) that carries comments has
   `commentBy`: `owner` only when they were written in the owner's own window or on a phone the
   owner marked as theirs, else `owner-token`,
