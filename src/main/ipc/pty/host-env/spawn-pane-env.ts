@@ -7,6 +7,7 @@ import { applyScrubSafeAgentEnvAliases } from '../../../../shared/agent-hook-lis
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import { applyForkWorktreePortEnv } from '../../../fork/worktree-ports/worktree-ports-service'
+import { stampForkProgramResumeToken } from '../../../fork/program-resume/program-resume-live'
 
 export type PtySpawnPane = {
   paneKey: string
@@ -47,6 +48,8 @@ export function stampPtySpawnPaneEnv(
   const { pane } = args
   // Fork (SLRM-2383): the workspace's port block as ORCA_PORT and ORCA_PORT_0..N-1 (FORK.md).
   applyForkWorktreePortEnv(env, pane?.worktreeId)
+  // Fork (BAD-1230): the pane's OSC 7577 token, so its programs can announce a resume command.
+  stampForkProgramResumeToken(env, pane?.paneKey ?? null)
   if (!pane) {
     // Shell/hook identity must name this spawn's own pane, never an unproved renderer key.
     delete env.ORCA_PANE_KEY

@@ -7,6 +7,7 @@ import type {
 import type { RuntimeSyncedLeaf } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { OrcaRuntimeWithPreparePtyExecutionContext } from '../launch/terminal-execution-context'
 import { advertisedUrlWatcher } from '../../../ports/advertised-url-watcher'
+import { forkProgramResumeIngest } from '../../../fork/program-resume/program-resume-live'
 import { appendNormalizedToTailBuffer } from './tail/terminal-tail-buffer'
 import { normalizeTerminalChunk } from './terminal-ansi-normalization'
 import { observeTerminalCommandPaint } from '../input/terminal-command-paint-record'
@@ -109,6 +110,7 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
     this.recordRecentPtyOutput(ptyId, data)
     // Use advertised dev-server URLs for workspace ports instead of kernel bind addresses.
     advertisedUrlWatcher.ingest(ptyId, data, at)
+    forkProgramResumeIngest(ptyId, data)
     // Capture query ownership in the ingestion/drop tick; queued writes must not reinterpret later subscriber/settings changes.
     const forwardQueryReplies = this.shouldAnswerQueriesForLiveChunk(ptyId)
     // Hydrate before tracking live data: publish the seeded state/chain first or a late seed could overwrite live bytes.

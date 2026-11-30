@@ -32,6 +32,10 @@ import type { ForkLettersRuntime } from './letters/letters-deps'
 import { startForkGoalLoop } from './goal-loop/goal-live'
 import type { GoalLoopRuntime } from './goal-loop/goal-service'
 import {
+  startForkProgramResume,
+  type ForkProgramResumeRuntime
+} from './program-resume/program-resume-live'
+import {
   startForkWorktreeSnapshotPrune,
   type ForkSnapshotPruneRuntime
 } from './worktree-snapshots/worktree-snapshot-prune'
@@ -47,7 +51,8 @@ export function startForkRuntimeSettleServices(
     ForkDigestRuntime &
     ForkLettersRuntime &
     GoalLoopRuntime &
-    ForkSnapshotPruneRuntime
+    ForkSnapshotPruneRuntime &
+    ForkProgramResumeRuntime
 ): void {
   // SLRM-2309: park chats and terminal agents stopped on a usage limit, resume at the reset.
   startForkLimitResume(runtime)
@@ -83,6 +88,8 @@ export function startForkRuntimeSettleServices(
   startForkGoalLoop(runtime)
   // BAD-767: prune expired worktree snapshots on a timer, not only when another is taken.
   startForkWorktreeSnapshotPrune(runtime)
+  // BAD-1230: offer a pane's OSC 7577 resume command after a restart lost its program.
+  startForkProgramResume(runtime)
 }
 
 type SettleRuntime = Parameters<typeof startForkRuntimeSettleServices>[0]

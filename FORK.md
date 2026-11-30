@@ -41,6 +41,54 @@ ones `SLRM-123 `).
 
 ## What the fork changes
 
+- **Program Resume (OSC 7577): a program outside the catalog comes back in its pane after a
+  restart (BAD-1230).** Programs such as Crush, pi and Hermes Agent announce the command that
+  resumes them with the Program Resume Protocol (OSC 7577, rev 0.5). Orca had no reader for it, so
+  a pane whose process the restart lost (the terminal host went down with the app: an update, a
+  crash) came back as an empty shell unless Orca knew the agent itself.
+  - **Token.** Each pane's first process gets a fresh `OSC7577_TOKEN` (24 random bytes, base64url),
+    bound to its PTY when the spawn commits; a reattach keeps the PTY's earlier token. A spawn that
+    names no pane gets none, and a token Orca itself inherited is removed, never passed on. A report
+    counts only when its mac (`sha256(body:token)`) matches that PTY's token and its time is within
+    60 s of the clock, so text a pane prints (`cat`, logs, a remote host without the token) cannot
+    make a record. Then the body is parsed strictly: a malformed report is rejected and removes its
+    owner's record; a `clear=1` removes it; an older report for the same owner never replaces a
+    newer one; a process running as root accepts none.
+  - **Saved.** `fork-program-resume.json` in the app's data folder (mode 0600): per pane the last
+    command (argv and cwd), per PTY its token, and the executables a person said yes to. Records
+    and tokens of panes no longer in any layout (a pane a person closed) are dropped at start.
+  - **Offer.** When a pane comes back with a fresh shell and its record is from an earlier app run,
+    the command is offered once (the record is used up either way), under Resume work on restart
+    (`nativeChatResumeWorkOnRestart`). The line typed is `command` and each argv element in single
+    quotes, behind `cd '<cwd>' &&` when the program sent a cwd, so nothing in it expands and shell
+    functions or aliases are skipped; it is typed at the shell's first prompt mark, or after 5 s.
+    Before an executable's first run the desktop app's dialog shows that exact line (Don't Run is
+    the default); a yes is remembered for that executable as announced (its bare name or path, not
+    the whole argv), so later restarts run it without asking. A no runs nothing, and the record is
+    gone, so the next restart does not run it either.
+  - **Never.** Nothing is offered or run while Pause all is on (also checked again after the
+    confirm), for a pane a person closed, for a pane whose spawn carries its own launch or that has
+    a saved agent session (a catalog agent keeps Orca's own resume, so the two never both fire),
+    with the setting off, on a server (no one to ask), on Windows, or for a command holding a
+    backslash or a control, bidi or invisible character. An SSH pane gets the same token and the
+    same confirm; its line runs on the SSH host, where the pane's shell is.
+  - **Not covered.** Bytes the terminal host drops for a backgrounded pane under heavy output can
+    hold a report; programs report again when their command changes. The pid is not checked against
+    the process, and a program that exits without `clear` keeps its record until the pane's next
+    fresh shell.
+  - **Test.** `osc7577-report.test.ts`: the protocol's own recorded examples (its test token and
+    real macs) through the scanner split at every byte, and its invalid examples.
+    `program-resume-service.test.ts`: a report signed with the pane's minted token, the app run
+    ends, the next run's fresh shell gets the confirm with the exact line and the line typed, a
+    remembered yes, and nothing for Pause all (before and during the confirm), a closed pane, a
+    catalog agent's own resume, the setting off, a reattached pane, a decline, or another pane's
+    token.
+  - **Code.** `src/main/fork/program-resume/`. Upstream hooks: `spawn-pane-env.ts`
+    (`stampForkProgramResumeToken`), `spawn-operation.ts` (`forkProgramResumeSpawnCommitted` after
+    a committed spawn), `pty-output-ingestion.ts` (`forkProgramResumeIngest` in `onPtyData`). Fork
+    files: `runtime-settle-hooks.ts` (`startForkProgramResume`), `restart-guard.ts` (sets the
+    confirm), `pause-all-starters.ts` (the `program-resume` row).
+
 - **Claude launches drop the shell's auth (BAD-1192).** A host on System default whose shell
   profile (`.zshenv`, `.bashrc`) exports `CLAUDE_CODE_OAUTH_TOKEN` ran every Orca Claude chat on
   that token: chats start from the login shell's env, which Orca kept to carry PATH and proxy auth,
@@ -6608,6 +6656,7 @@ Apply these in this order. Each one is a single commit.
 327. `BAD-1228 MCP profiles reach Codex and ACP chats: a Codex chat's thread config turns off each server of its own config the profile drops, an ACP agent that loads only Orca's servers (OMP) gets only the kept ones at session start, and one that loads its own config refuses a named profile; a worker takes its coordinator chat's own profile unless the start names another`
 328. `BAD-1229 Result schema: orca best-of takes --result-schema and declares it on every attempt, best-of show prints each attempt's value, and a paired server's value that fails the home check is kept as a rejected result with its error, said in the imported done, worker-read and run-show`
 329. `BAD-1246 The desktop's paired-server row shows an update install the server holds for busy agents (Waiting to restart, and what it waits on in the phone sheet's words), follows it through updater.getStatus and clears when the install runs or is stopped there`
+330. `BAD-1230 Program Resume: a pane's OSC 7577 resume command, read with the pane's own token, is offered after a restart under Resume work on restart, confirmed once per executable, and never run while Pause all is on, for a closed pane or beside a catalog agent's own resume`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

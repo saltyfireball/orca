@@ -266,6 +266,15 @@ export const PAUSE_ALL_STARTERS: readonly PauseAllStarter[] = [
     }
   },
   {
+    id: 'program-resume',
+    starter: "A pane's OSC 7577 resume command after a restart (Program Resume)",
+    answer: 'skipped',
+    reason:
+      'Not offered while the switch is on, and a confirmed one is not typed if it was turned on while the confirm was open; the pane keeps its fresh shell.',
+    gates: [{ file: 'src/main/fork/program-resume/program-resume-live.ts', calls: 1 }],
+    orcad: { from: 'src/main/fork/runtime-settle-hooks.ts', call: 'startForkProgramResume' }
+  },
+  {
     id: 'reviewer-gate',
     starter: "Reviewer-gate reviews started by a running worker's report",
     answer: 'allowed',
