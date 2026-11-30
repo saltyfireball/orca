@@ -20,6 +20,7 @@ import { restoreProvisionalPtySize } from './spawn-options-assembly'
 import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { releaseStoppedPaneBinding } from '../pane/pane-owner-replacement'
+import { forkProgramResumeSpawnCommitted } from '../../../fork/program-resume/program-resume-live'
 import {
   admitColdRestoreReattach,
   captureSavedResumeCleanup,
@@ -165,6 +166,13 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
       if (!ctx.result.isReattach) {
         runtime?.rememberSavedTerminalLaunchResult?.(outcome.result.id, outcome.result)
       }
+      // Fork (BAD-1230): bind the pane's OSC 7577 token; a lost program's command is offered once.
+      forkProgramResumeSpawnCommitted({
+        paneKey: facts.savedResumePaneKey ?? facts.paneKey ?? null,
+        ptyId: outcome.result.id,
+        isReattach: ctx.result.isReattach === true,
+        launches: Boolean(args.command?.trim() || args.launchAgent || facts.launchConfig)
+      })
     }
     finish(outcome)
     // Runtime hidden P2 follows the awaited prompt-intent wrapper and never an exited result.

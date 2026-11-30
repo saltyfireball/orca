@@ -27,6 +27,8 @@ import { chatSurviveWillSurvive } from '../chat-survive/chat-survive-detach'
 import { listBusyChatsFor, listBusyTerminalAgents, type BusyChat } from './busy-chats'
 import { recordRestartGuardDecision } from './restart-guard-decision-trace'
 import { askBeforeRestart, askWhileWaiting, waitingLabel } from './restart-guard-dialog'
+import { askProgramResume } from '../program-resume/program-resume-dialog'
+import { setForkProgramResumeConfirm } from '../program-resume/program-resume-live'
 import { setForkRestartGuardHooks } from './restart-guard-hooks'
 import { createSystemShutdownLatch } from './system-shutdown-latch'
 import {
@@ -196,6 +198,8 @@ export function installForkRestartGuard(): void {
     onUpdaterStatus: refreshMenu
   })
   registerUpdateInstallWaitIpc()
+  // BAD-1230: a restored pane's resume command is confirmed here, the desktop app's own dialog.
+  setForkProgramResumeConfirm((offer) => askProgramResume(showMessageBox, offer))
   app.prependListener('before-quit', (event: Event) => {
     try {
       const verdict = getGuard().onBeforeQuit({
