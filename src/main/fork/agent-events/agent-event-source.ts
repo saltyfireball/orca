@@ -16,7 +16,11 @@ import type { AgentPaneChange } from '../../agent-hooks/observations/agent-trans
 import type { EventStartGate } from '../../automations/automation-trigger-runs'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
+  AGENT_EVENT_HOST_RUNS_PER_HOUR,
   AgentEventRateLimit,
+  agentEventHostRefusal
+} from './agent-event-limits'
+import {
   agentEventKey,
   agentEventStartsFor,
   wantsAgentEvent,
@@ -48,6 +52,7 @@ export type AgentEventSourceDeps = {
   parentOf?: (agentId: string) => string | undefined
   now: () => number
   limit?: AgentEventRateLimit
+  log?: (line: string) => void
 }
 
 export type AgentEventTerminalReads = {
@@ -73,26 +78,69 @@ function promptText(body: AgentJournalRenderItem['body'] | undefined): string | 
   return null
 }
 
-/** The event path drops any event's own chain; the gate gives this host's count back, or refuses. */
-function chainGate(start: AgentEventStart): EventStartGate | undefined {
-  if (!start.refusal && !start.event.chain) {
-    return undefined
-  }
-  return {
-    reserve: async () =>
-      start.refusal
-        ? { refused: true, skipped: start.refusal }
-        : { event: start.event, runId: randomUUID() },
-    created: () => {}
-  }
-}
-
 export class AgentEventSource {
   private readonly seen = new Set<string>()
   private readonly limit: AgentEventRateLimit
+  private readonly log: (line: string) => void
+  /** Starts the host cap let through whose run is not in history yet. */
+  private admitting = 0
+  /** Starts the host cap refused since it last let one through. */
+  private hostRefused = 0
 
   constructor(private readonly deps: AgentEventSourceDeps) {
     this.limit = deps.limit ?? new AgentEventRateLimit()
+    this.log = deps.log ?? ((line) => console.warn(line))
+  }
+
+  private hostRefusal(): string | undefined {
+    const refusal = agentEventHostRefusal(
+      this.deps.automations(),
+      this.deps.runsOf,
+      this.deps.now(),
+      this.admitting
+    )
+    if (refusal) {
+      this.hostRefused += 1
+      if (this.hostRefused === 1) {
+        this.log(
+          `[automations] agent event starts are over the host cap of ${AGENT_EVENT_HOST_RUNS_PER_HOUR} an hour; refusing them as skipped runs`
+        )
+      }
+    } else if (this.hostRefused > 0) {
+      this.log(
+        `[automations] refused ${this.hostRefused} agent event start${this.hostRefused === 1 ? '' : 's'} over the host cap of ${AGENT_EVENT_HOST_RUNS_PER_HOUR} an hour`
+      )
+      this.hostRefused = 0
+    }
+    return refusal
+  }
+
+  /**
+   * Asked in the automation's lane once the event is new (not a replay or a fold): the start's own
+   * refusal, else the host cap, else the event with its chain (the event path drops any other
+   * source's chain). Returns the gate and a release for a start that never reached its run.
+   */
+  private startGate(start: AgentEventStart): { gate: EventStartGate; release: () => void } {
+    let held = false
+    const release = () => {
+      if (held) {
+        held = false
+        this.admitting -= 1
+      }
+    }
+    const gate: EventStartGate = {
+      reserve: async () => {
+        const refusal = start.refusal ?? this.hostRefusal()
+        if (refusal) {
+          return { refused: true, skipped: refusal }
+        }
+        held = true
+        this.admitting += 1
+        return { event: start.event, runId: randomUUID() }
+      },
+      created: release
+    }
+    return { gate, release }
   }
 
   /** One chat's turn end or new prompt, as the host's turn-completion stream gives it. */
@@ -198,11 +246,13 @@ export class AgentEventSource {
         if (!this.limit.take(start.automationId, this.deps.now())) {
           continue
         }
+        const { gate, release } = this.startGate(start)
         await this.deps
-          .runForEvent(start.automationId, start.event, chainGate(start))
+          .runForEvent(start.automationId, start.event, gate)
           .catch((error: unknown) => {
             console.warn('[automations] agent event run failed to start:', error)
           })
+          .finally(release)
       }
     } catch (error) {
       console.warn('[automations] agent event failed:', error)

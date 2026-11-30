@@ -1,7 +1,6 @@
 // Fork (BAD-1097, FORK.md "Agent event triggers"): which automations an agent's finish, question or
 // error starts. Pure; the source hands each start to the event path every trigger uses.
 import {
-  AGENT_EVENT_RUNS_PER_MINUTE,
   AGENT_FILTER_ANY,
   isAgentTrigger,
   type AgentEvent,
@@ -17,8 +16,10 @@ import {
   isFinalAutomationRunStatus,
   type AutomationRun
 } from '../../../shared/automations/history/automation-run'
+import { inlineUntrusted } from '../../../shared/quoted-text-fence'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
 import { chainDepthOfRun } from '../../automations/automation-chain-runs'
+import { agentEventStreakRefusal } from './agent-event-limits'
 
 const MAX_DETAIL_CHARS = 2400
 
@@ -64,8 +65,13 @@ const DETAIL_LABELS: Record<AgentEvent, string> = {
   error: 'Error'
 }
 
+/** The agent's title on one line, so it cannot pose as a line of its own. */
+const occurrenceTitle = (occurrence: Pick<AgentOccurrence, 'title'>): string | null =>
+  (occurrence.title && inlineUntrusted(occurrence.title)) || null
+
 export function describeAgentOccurrence(occurrence: AgentOccurrence): string {
-  const { kind, title, detail, event } = occurrence
+  const { kind, detail, event } = occurrence
+  const title = occurrenceTitle(occurrence)
   const who = kind === 'chat' ? 'Agent chat' : 'Terminal agent'
   const clipped =
     detail &&
@@ -75,8 +81,8 @@ export function describeAgentOccurrence(occurrence: AgentOccurrence): string {
     kind === 'chat'
       ? `Orca session: ${ORCA_SESSION_ADDRESS_PREFIX}${occurrence.agentId}`
       : `Terminal: ${occurrence.terminalHandle ?? occurrence.agentId}`,
-    ...(occurrence.workspaceId ? [`Workspace: ${occurrence.workspaceId}`] : []),
-    ...(occurrence.bot ? [`Bot: ${occurrence.bot.name}`] : []),
+    ...(occurrence.workspaceId ? [`Workspace: ${inlineUntrusted(occurrence.workspaceId)}`] : []),
+    ...(occurrence.bot ? [`Bot: ${inlineUntrusted(occurrence.bot.name)}`] : []),
     ...(clipped ? [`${DETAIL_LABELS[event]}:\n${clipped}`] : [])
   ]
     .join('\n')
@@ -127,10 +133,6 @@ export function isOwnRunAgent(
 const MAX_LINEAGE_STEPS = 16
 /** A run's own turn end can be recorded a moment after the run is marked done. */
 const RUN_END_GRACE_MS = 10_000
-/** Backstop: this many agent-event runs in a row within the window, none started otherwise, stop the next. */
-export const AGENT_EVENT_STREAK_LIMIT = 10
-export const AGENT_EVENT_STREAK_WINDOW_MS = 30 * 60_000
-
 /** The agent, then who started it, and so on up: a run's workers and sub-chats lead to its agent. */
 export function agentLineage(
   agentId: string,
@@ -192,32 +194,6 @@ export function owningRunOf(
   return null
 }
 
-const isAgentEventRun = (run: AutomationRun): boolean =>
-  run.trigger === 'event' && run.event?.source === 'agent'
-
-/**
- * The backstop no lineage gap can get past: the automation's last runs were all agent events,
- * close together, with no run a person, a schedule or another event kind started between.
- */
-export function agentEventStreakRefusal(
-  runs: readonly AutomationRun[],
-  at: number
-): string | undefined {
-  const recent = runs
-    .filter(
-      (run) =>
-        !run.status.startsWith('skipped') &&
-        run.createdAt <= at &&
-        at - run.createdAt < AGENT_EVENT_STREAK_WINDOW_MS
-    )
-    .toSorted((a, b) => b.createdAt - a.createdAt)
-    .slice(0, AGENT_EVENT_STREAK_LIMIT)
-  if (recent.length < AGENT_EVENT_STREAK_LIMIT || !recent.every(isAgentEventRun)) {
-    return undefined
-  }
-  return `Agent event streak limit: the last ${AGENT_EVENT_STREAK_LIMIT} runs of this automation within ${AGENT_EVENT_STREAK_WINDOW_MS / 60_000} minutes were all started by agent events. Run it by hand, on its schedule or from another event to start counting again.`
-}
-
 /** Whether any enabled bot automation listens for this event, so the source can skip its reads. */
 export function wantsAgentEvent(automations: readonly Automation[], event: AgentEvent): boolean {
   return automations.some(
@@ -232,7 +208,8 @@ export function wantsAgentEvent(automations: readonly Automation[], event: Agent
  * The starts an occurrence causes: one per enabled bot automation with a matching `agent.*` rule,
  * never one whose own run is this agent. An agent that is, or was started by, any automation's run
  * carries that run's chain one deeper, so automations waking each other stop at the depth limit
- * like `automation.*`; the streak backstop stops what lineage cannot see.
+ * like `automation.*`; the streak backstop stops what lineage cannot see, and the source applies
+ * the host-wide cap.
  */
 export function agentEventStartsFor(input: {
   occurrence: AgentOccurrence
@@ -244,6 +221,7 @@ export function agentEventStartsFor(input: {
 }): AgentEventStart[] {
   const { occurrence, automations, runsOf, maxDepth, parentOf } = input
   const text = describeAgentOccurrence(occurrence)
+  const actor = occurrenceTitle(occurrence)
   // Read once, and only when something matched: the chain of the run this agent is, if any.
   const chainOf = () => {
     const lineage = agentLineage(occurrence.agentId, parentOf)
@@ -280,7 +258,7 @@ export function agentEventStartsFor(input: {
     const refusal =
       depth > maxDepth
         ? `Chain depth limit: this run would be ${depth} automation-started runs deep and the limit is ${maxDepth}. It followed an agent event from a run of "${followed}".`
-        : agentEventStreakRefusal(ownRuns, occurrence.occurredAt)
+        : agentEventStreakRefusal(ownRuns)
     return [
       {
         automationId: automation.id,
@@ -290,7 +268,7 @@ export function agentEventStartsFor(input: {
           event: occurrence.event,
           key: agentEventKey(occurrence),
           occurredAt: occurrence.occurredAt,
-          ...(occurrence.title ? { actor: occurrence.title } : {}),
+          ...(actor ? { actor } : {}),
           ...(occurrence.workspaceId ? { place: occurrence.workspaceId } : {}),
           ...(chain ? { chain } : {}),
           text
@@ -299,46 +277,4 @@ export function agentEventStartsFor(input: {
       }
     ]
   })
-}
-
-/** Each automation's agent-event starts in the current minute; the ones over the cap are counted. */
-export class AgentEventRateLimit {
-  private readonly windows = new Map<string, { start: number; taken: number; dropped: number }>()
-
-  constructor(
-    private readonly perMinute = AGENT_EVENT_RUNS_PER_MINUTE,
-    private readonly log: (line: string) => void = (line) => console.warn(line)
-  ) {}
-
-  /** True when the automation may start one more run now. */
-  take(automationId: string, now: number): boolean {
-    const window = this.windows.get(automationId)
-    if (!window || now - window.start >= 60_000) {
-      this.flush(automationId)
-      this.windows.set(automationId, { start: now, taken: 1, dropped: 0 })
-      return true
-    }
-    if (window.taken < this.perMinute) {
-      window.taken += 1
-      return true
-    }
-    window.dropped += 1
-    if (window.dropped === 1) {
-      this.log(
-        `[automations] agent events for automation ${automationId} are over ${this.perMinute} runs a minute; dropping the rest of this minute`
-      )
-    }
-    return false
-  }
-
-  /** Says how many of an automation's events the last minute dropped. */
-  private flush(automationId: string): void {
-    const dropped = this.windows.get(automationId)?.dropped ?? 0
-    if (dropped > 0) {
-      this.log(
-        `[automations] dropped ${dropped} agent event${dropped === 1 ? '' : 's'} for automation ${automationId} over the cap of ${this.perMinute} a minute`
-      )
-    }
-    this.windows.delete(automationId)
-  }
 }
