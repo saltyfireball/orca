@@ -74,6 +74,7 @@ export type ForkWorkerArchiveHold =
   | 'kept-open'
   | 'taken-over'
   | 'pinned'
+  | 'in-review'
   | 'used-after-done'
   | 'focused'
 
@@ -101,6 +102,8 @@ export type WorkerWorkspaceFacts = {
   /** Every dispatch that used the workspace. */
   dispatches: readonly WorkerWorkspaceDispatchFacts[]
   pinned: boolean
+  /** BAD-1269: its board status is In review (a card waiting on a deploy): kept until it moves on. */
+  inReview?: boolean
   /** Someone typed into its chat or terminal, or an agent started a turn, after it finished. */
   usedAfterDone: boolean
   /** Its tab is the one a window shows now. */
@@ -159,6 +162,9 @@ export async function decideWorkerWorkspace(args: {
   }
   if (facts.pinned) {
     return { kind: 'hold', reason: 'pinned' }
+  }
+  if (facts.inReview) {
+    return { kind: 'hold', reason: 'in-review' }
   }
   if (facts.usedAfterDone) {
     return { kind: 'hold', reason: 'used-after-done' }

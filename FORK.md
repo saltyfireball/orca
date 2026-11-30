@@ -219,6 +219,28 @@ ones `SLRM-123 `).
     Dispatch and the worker's real `worker_done`, then the real query and pass: removed when its own
     chat was the last use, kept when another chat was used after the finish or the stamp is later.
 
+- **A follow-up's own turn is not use of its workspace, and In review keeps one (BAD-1269).** Clean,
+  merged workspaces whose worker took follow-ups (sends to its finished Dispatch) still read "used
+  after the worker finished" after BAD-1184, with no agent open and an activity stamp older than the
+  first report. Each follow-up Dispatch has its own terminal record in the same chat pane, and the
+  turn rule compared the pane's last turn start (`forkWorkerTurnStartedAt`, the newest turn: the
+  follow-up's own) with each Dispatch's own finish, so every Dispatch before the last read as used
+  by the one after it.
+  - **The rule.** A pane's last turn counts as use only when it started after the newest finish of
+    the Dispatches in that chat (matched by chat session, `chatSessionOfPane`, now in
+    `worker-archive-pane.ts`; a terminal pane by its key), plus the usual 5 s. A turn after the last
+    report (someone typed into the chat) still holds. Untracked files are unchanged: a scratch folder
+    that git does not ignore still blocks as uncommitted changes.
+  - **Keep mark.** A finished worker's workspace whose board status is `in-review` is held (reason
+    `in-review`, "its board status is In review"), also by the timer pass and the guarded `worktree
+    rm`, for a card that waits on a deploy: `orca worktree set --worktree <sel> --workspace-status
+    in-review` (with `--environment` for a server), and any other status lets it go. Nothing sets
+    that status on its own; Remove anyway still offers it.
+  - **Test.** `worker-archive-follow-up.test.ts`: the first Dispatch's terminal is released through
+    the real release calls before the real follow-up send, so each Dispatch has its own record in one
+    pane as on a host; the real turn hook then marks the follow-up's turn (removed) or a turn after
+    the last report (kept), and an `in-review` workspace is kept until its status moves on.
+
 - **A bot closes its server workspace whose uncommitted patch already landed (BAD-1165).** A worker
   that may not commit (its guards refuse `git commit`) hands its patch back and leaves it in its
   checkout, often staged. Once the patch landed on the default branch, `orca worktree rm --worktree
@@ -6778,6 +6800,7 @@ Apply these in this order. Each one is a single commit.
 333. `BAD-1261 orca servers install-wait counts only chats an outside install's restart would cut (a chat chat survive carries over is kept, an idle one never counts), and after installs were held off forkServerUpdateInstallCapMinutes (120) the install goes at the first moment no cut chat is inside a tool call; the reply, the trace and the dev lane's log say why`
 334. `BAD-1265 A service's mail reads as the service to the agent that receives it: the text header and a bot request's botRequest.from name it (Relay (service on <computer>), or a service on <computer>) from the request's record, also when it came from a paired computer, instead of UNKNOWN (unknown) and your owner's agent`
 335. `BAD-1266 A chat stopped at its usage limit shows in orca agent list|show and orca bot chats (the limit's words, reset, account, held mail), orca chat continue <id> [--account] [--model] continues it as its Continue button does (also with --environment), and mail held behind a reset over an hour off tells the bot's Home chat once per stop, naming other subscription accounts with room for a model's own limit`
+336. `BAD-1269 Worker cleanup: a follow-up's own turn in its worker's chat is not use after the earlier Dispatch's report (only a turn after the chat's newest report is), and a finished worker's workspace with board status in-review is kept (reason in-review)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

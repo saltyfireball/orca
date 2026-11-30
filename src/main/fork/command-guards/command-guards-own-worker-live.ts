@@ -14,7 +14,7 @@ import { workerArchiveReasonText } from '../../../shared/fork/worker-archive-tex
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { appLostWorkGit } from '../lost-work/lost-work-app-git'
 import { readWorkerArchiveLanding } from '../worker-archive/worker-archive-git'
-import { chatSessionOfPane } from '../worker-archive/worker-archive-own-session'
+import { chatSessionOfPane } from '../worker-archive/worker-archive-pane'
 import { makeBotOf, makeCreatorBotOf } from '../worker-archive/worker-archive-bot'
 import { listWorkerWorkspaceRecords } from '../worker-archive/worker-archive-query'
 import { listRemoteWorkerWorkspaces } from '../worker-archive/worker-archive-remote-bots'

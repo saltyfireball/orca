@@ -23,6 +23,11 @@ import {
   type SessionCallerHarness,
   WORKSPACE_X
 } from '../../runtime/rpc/orchestration/callers/session.test-fixture'
+import {
+  forkWorkerTurnStartedAt,
+  noteForkWorkerTurn,
+  resetForkWorkerTurns
+} from '../worker-cleanup/worker-cleanup-activity'
 import { chatSessionOf } from '../worker-cleanup/worker-cleanup-release'
 import { runWorkerArchivePass } from './worker-archive-cleanup'
 import {
@@ -143,6 +148,22 @@ describe('a worker given a follow-up, finished again and closed', () => {
       terminalOwnership: 'created'
     })
     h.db.failWorkerStart(first, 'dispatch_input', 'Reported')
+    // Its terminal is released after the report, as on a host, so the follow-up gets a record of its
+    // own in the same chat pane (BAD-1269).
+    const release = h.db.requestWorkerTerminalRelease(first)
+    if (release.disposition !== 'requested') {
+      throw new Error('Expected the finished worker to have a release request')
+    }
+    h.db.settleWorkerTerminalRelease(release.resource.id)
+    // The follow-up came half an hour after that report.
+    for (const table of ['worker_dispatches', 'worker_terminal_resources']) {
+      const owner = table === 'worker_dispatches' ? 'dispatch_id' : 'owner_dispatch_id'
+      h.db.db
+        .prepare(
+          `UPDATE ${table} SET updated_at = datetime('now', '-30 minutes') WHERE ${owner} = ?`
+        )
+        .run(first)
+    }
     // The coordinator sends the finished Dispatch more work: Orca reopens the same chat for it.
     const sent = resultOf(
       await h.dispatch(
@@ -179,19 +200,35 @@ describe('a worker given a follow-up, finished again and closed', () => {
   })
 
   afterEach(async () => {
+    resetForkWorkerTurns()
     await Promise.resolve()
     h.close()
     vi.restoreAllMocks()
   })
 
-  /** The closed chat was last used `ownAt` after the last report; the workspace was stamped at `stampAt`. */
-  async function cleanup(ownAt: number, stampAt: number, otherAt?: number) {
+  /**
+   * The closed chat was last used `ownAt` after the last report; the workspace was stamped at
+   * `stampAt`. `turnAt`: the chat's pane started a turn then (the real turn hook), relative to the
+   * last report. `status`: the workspace's board status.
+   */
+  async function cleanup(
+    ownAt: number,
+    stampAt: number,
+    otherAt?: number,
+    extra: { turnAt?: number; status?: string } = {}
+  ) {
     const records = listWorkerWorkspaceRecords(h.db)
     const [record] = records
     expect(record.dispatches.map((entry) => entry.dispatchId).sort()).toEqual(
       [first, followUp].sort()
     )
     const finishedAt = Math.max(...record.dispatches.map((entry) => entry.finishedAtMs))
+    if (extra.turnAt !== undefined) {
+      for (const pane of new Set(record.dispatches.map((entry) => entry.paneKey))) {
+        noteForkWorkerTurn(pane!, true, finishedAt + extra.turnAt)
+        noteForkWorkerTurn(pane!, false, finishedAt + extra.turnAt + MINUTE)
+      }
+    }
     h.records.get(SESSION_Y)!.lastTurn = { state: 'settled', at: finishedAt + ownAt }
     if (otherAt !== undefined) {
       h.records.set(OTHER, {
@@ -231,10 +268,11 @@ describe('a worker given a follow-up, finished again and closed', () => {
           branch: 'tree-x',
           createdAt: record.created.workerStartedAt - MINUTE,
           isPinned: false,
+          ...(extra.status ? { workspaceStatus: extra.status } : {}),
           isMainWorktree: false,
           lastActivityAt
         }),
-        turnStartedAt: () => undefined,
+        turnStartedAt: forkWorkerTurnStartedAt,
         focused: new Set(),
         botOf: () => null,
         landing: async () => ({ dirtyFiles: 0, unlandedCommits: 0 }),
@@ -259,5 +297,42 @@ describe('a worker given a follow-up, finished again and closed', () => {
     expect(await cleanup(5 * MINUTE, 30 * MINUTE)).toMatchObject([
       { outcome: 'skip', reason: 'used-after-done' }
     ])
+  })
+
+  // BAD-1269: the follow-up runs in the first Dispatch's chat, so its turn starts after the first
+  // report. That turn is the worker's own work; only a turn after the newest report is use.
+  describe('when the follow-up ran in the same chat', () => {
+    beforeEach(() => {
+      const [record] = listWorkerWorkspaceRecords(h.db)
+      const byId = new Map(record.dispatches.map((entry) => [entry.dispatchId, entry]))
+      expect(byId.get(followUp)!.finishedAtMs - byId.get(first)!.finishedAtMs).toBeGreaterThan(
+        20 * MINUTE
+      )
+      // Each Dispatch has its own record, both in the one chat pane.
+      expect(new Set(record.dispatches.map((entry) => entry.paneKey)).size).toBe(1)
+      expect(record.dispatches.every((entry) => entry.paneKey !== null)).toBe(true)
+    })
+
+    it("is removed: the follow-up's own turn is not use after the first report", async () => {
+      expect(await cleanup(0, 0, undefined, { turnAt: -10 * MINUTE })).toMatchObject([
+        { outcome: 'remove' }
+      ])
+    })
+
+    it('stays when its chat started a turn after the last report', async () => {
+      expect(await cleanup(0, 0, undefined, { turnAt: 5 * MINUTE })).toMatchObject([
+        { outcome: 'skip', reason: 'used-after-done' }
+      ])
+    })
+  })
+
+  // BAD-1269: a board status of In review is a keep mark for a card waiting on a deploy.
+  it('stays while its board status is In review, and goes once it moves on', async () => {
+    expect(await cleanup(5 * MINUTE, 5 * MINUTE, undefined, { status: 'in-review' })).toMatchObject(
+      [{ outcome: 'skip', reason: 'in-review', canForce: true }]
+    )
+    expect(await cleanup(5 * MINUTE, 5 * MINUTE, undefined, { status: 'completed' })).toMatchObject(
+      [{ outcome: 'remove' }]
+    )
   })
 })

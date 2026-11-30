@@ -96,6 +96,7 @@ function worktreeView(
     ...(record.baseRef ? { baseRef: record.baseRef } : {}),
     ...(record.createdAt !== undefined ? { createdAt: record.createdAt } : {}),
     isPinned: record.isPinned === true,
+    ...(record.workspaceStatus ? { workspaceStatus: record.workspaceStatus } : {}),
     isMainWorktree: record.isMainWorktree === true,
     lastActivityAt: record.lastActivityAt ?? 0,
     ...(unsupported ? { unsupported } : {})

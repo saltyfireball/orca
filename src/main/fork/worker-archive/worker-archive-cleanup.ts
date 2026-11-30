@@ -13,6 +13,7 @@ import {
   type ForkWorkerCleanupRow,
   type WorkerWorkspaceLanding
 } from '../../../shared/fork/worker-archive'
+import { chatSessionOfPane } from './worker-archive-pane'
 import type { WorkerWorkspaceRecord } from './worker-archive-query'
 
 /** Stock stamps whole seconds; a workspace made after the worker started reuses a path, not a worker. */
@@ -28,6 +29,8 @@ export type WorkerArchiveWorktree = {
   baseRef?: string
   createdAt?: number
   isPinned: boolean
+  /** BAD-1269: the board status id; `in-review` keeps the workspace. */
+  workspaceStatus?: string
   isMainWorktree: boolean
   lastActivityAt: number
   /** Why git cannot be read here (another host's project, a folder): the workspace is left alone. */
@@ -93,17 +96,40 @@ function sameBot(bot: WorkerArchiveBot | null, wanted: string): boolean {
   return bot !== null && (bot.id.toLowerCase() === needle || bot.name.toLowerCase() === needle)
 }
 
+/** The chat a pane belongs to (a follow-up may show it in another tab); the pane itself otherwise. */
+function turnOwner(paneKey: string | null): string {
+  return chatSessionOfPane(paneKey) ?? paneKey ?? ''
+}
+
+/**
+ * BAD-1269: when each chat's newest dispatch finished. A follow-up Dispatch runs in the chat of the
+ * one before it, so its turn is the worker's own work, not use after the earlier report.
+ */
+function lastFinishByChat(record: WorkerWorkspaceRecord): Map<string, number> {
+  const found = new Map<string, number>()
+  for (const dispatch of record.dispatches) {
+    if (dispatch.paneKey) {
+      const owner = turnOwner(dispatch.paneKey)
+      found.set(owner, Math.max(found.get(owner) ?? 0, dispatch.finishedAtMs))
+    }
+  }
+  return found
+}
+
 function usedAfterDone(
   deps: WorkerArchiveDeps,
   record: WorkerWorkspaceRecord,
   worktree: WorkerArchiveWorktree,
   finishedAtMs: number
 ): boolean {
+  const lastFinish = lastFinishByChat(record)
   for (const dispatch of record.dispatches) {
     const turnAt = dispatch.paneKey ? deps.turnStartedAt(dispatch.paneKey) : undefined
     if (
       turnAt !== undefined &&
-      turnAt > dispatch.finishedAtMs + FORK_WORKER_ARCHIVE_REPORT_SLACK_MS
+      turnAt >
+        (lastFinish.get(turnOwner(dispatch.paneKey)) ?? dispatch.finishedAtMs) +
+          FORK_WORKER_ARCHIVE_REPORT_SLACK_MS
     ) {
       return true
     }
@@ -175,6 +201,7 @@ export async function runWorkerArchivePass(
       facts: {
         dispatches: record.dispatches,
         pinned: worktree.isPinned,
+        inReview: worktree.workspaceStatus === 'in-review',
         usedAfterDone: usedAfterDone(deps, record, worktree, finishedAtMs),
         focused: deps.focused.has(worktree.id)
       },

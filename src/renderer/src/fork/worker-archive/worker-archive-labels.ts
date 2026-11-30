@@ -22,6 +22,8 @@ export function workerArchiveShortLabel(
       return t('fork.workerArchive.short.kept', 'kept open')
     case 'pinned':
       return t('fork.workerArchive.short.pinned', 'pinned')
+    case 'in-review':
+      return t('fork.workerArchive.short.inReview', 'in review')
     case 'focused':
       return t('fork.workerArchive.short.focused', 'in use')
     case 'used-after-done':
@@ -67,6 +69,11 @@ export function workerArchiveReasonSentence(
       return t('fork.workerArchive.reason.kept', 'You kept this worker open.')
     case 'pinned':
       return t('fork.workerArchive.reason.pinned', 'The workspace is pinned.')
+    case 'in-review':
+      return t(
+        'fork.workerArchive.reason.inReview',
+        'Its board status is In review. Move it on to let cleanup remove it.'
+      )
     case 'focused':
       return t('fork.workerArchive.reason.focused', 'The workspace is open in a window.')
     case 'used-after-done':

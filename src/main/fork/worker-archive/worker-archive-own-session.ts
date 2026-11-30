@@ -4,18 +4,8 @@
 // that has no other terminal is not used by anyone else, so its activity stamp is not held against it.
 import { workerWorkspaceFinishedAt } from '../../../shared/fork/worker-archive'
 import { ACTIVITY_STAMP_SLACK_MS } from './worker-archive-cleanup'
+import { chatSessionOfPane } from './worker-archive-pane'
 import type { WorkerWorkspaceRecord } from './worker-archive-query'
-
-const CHAT_PANE = 'structured-agent-session-'
-
-/** The chat session a structured pane belongs to, whatever tab shows it now; null for a terminal pane. */
-export function chatSessionOfPane(paneKey: string | null | undefined): string | null {
-  if (!paneKey?.startsWith(CHAT_PANE)) {
-    return null
-  }
-  const end = paneKey.indexOf(':')
-  return paneKey.slice(CHAT_PANE.length, end === -1 ? undefined : end) || null
-}
 
 /** The part of a `worktree ps` row this reads. */
 export type OwnSessionPsRow = {

@@ -17,6 +17,8 @@ export function workerArchiveReasonText(
       return 'you took the terminal over'
     case 'pinned':
       return 'pinned'
+    case 'in-review':
+      return 'its board status is In review'
     case 'used-after-done':
       return 'used after the worker finished'
     case 'focused':
