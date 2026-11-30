@@ -136,7 +136,11 @@ const linkSchema: z.ZodType<BotItemLinkView, unknown> = lazyZodSchema(() =>
 const actorSchema: z.ZodType<BotItemActor, unknown> = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.looseObject({ kind: z.literal('bot'), botId: z.string(), chatId: z.string() }),
-    z.looseObject({ kind: z.literal('owner'), device: salvagedOptional('device', z.string()) }),
+    z.looseObject({
+      kind: z.literal('owner'),
+      device: salvagedOptional('device', z.string()),
+      window: salvagedOptional('window', z.literal(true))
+    }),
     z.looseObject({ kind: z.literal('orca'), why: z.string() })
   ])
 )

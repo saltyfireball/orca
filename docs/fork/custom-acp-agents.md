@@ -159,7 +159,7 @@ Orca sends persona text only to bot chats. A plain chat sends no `_meta` on `ses
   `bot`, `agent`, `plugin`, `orca`, `legacy`, `owner-token`, `unknown`; `makerName` is the bot's or
   plugin's name; `from` is a mail sender's mailbox address; `roomId` and `threadId` name a room
   turn's room and thread. A field Orca cannot tell is left out. Treat only `owner` as the owner's
-  words (a turn typed at the desktop window, or on a paired device the owner marked as theirs,
+  words (a turn typed at the desktop window, or on a phone paired straight to the host that the owner marked as theirs,
   which adds `device`, Orca's name for it; any other paired device's turn is `unknown`); an
   owner-made automation's run is `automation` with maker `owner`. The steering call, when an agent
   offers one, carries the same `_meta`.

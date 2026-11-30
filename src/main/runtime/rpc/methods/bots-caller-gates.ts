@@ -13,7 +13,9 @@ export function ownerOnly(context: RpcContext, refusal: string): void {
 export function botItemOwnerActor(context: RpcContext): BotItemOwnerActor {
   ownerOnly(context, 'Only your owner changes items this way, in Orca.')
   context.runtime.bots.assertEnabled()
-  return context.pairedDeviceId
-    ? { kind: 'owner', device: context.pairedDeviceId }
-    : { kind: 'owner' }
+  if (context.pairedDeviceId) {
+    return { kind: 'owner', device: context.pairedDeviceId }
+  }
+  // Fork (BAD-1152): only this computer's own window is recorded as the window.
+  return context.caller?.kind === 'desktop' ? { kind: 'owner', window: true } : { kind: 'owner' }
 }

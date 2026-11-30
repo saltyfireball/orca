@@ -8,7 +8,9 @@ const REFUSAL = 'Only your owner changes items this way, in Orca.'
 export function ownerActor(context: RpcContext): BotItemOwnerActor {
   ownerOnly(context, REFUSAL)
   context.runtime.bots.assertEnabled()
-  return context.pairedDeviceId
-    ? { kind: 'owner', device: context.pairedDeviceId }
-    : { kind: 'owner' }
+  if (context.pairedDeviceId) {
+    return { kind: 'owner', device: context.pairedDeviceId }
+  }
+  // Fork (BAD-1152): only this computer's own window is recorded as the window.
+  return context.caller?.kind === 'desktop' ? { kind: 'owner', window: true } : { kind: 'owner' }
 }

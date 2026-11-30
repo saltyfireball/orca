@@ -85,7 +85,11 @@ function actorOf(value: unknown): BotItemActor {
   }
   if (fields?.kind === 'owner') {
     const device = str(fields.device)
-    return device ? { kind: 'owner', device } : { kind: 'owner' }
+    if (device) {
+      return { kind: 'owner', device }
+    }
+    // Fork (BAD-1152): this computer's own window, as the owner panel recorded it.
+    return fields.window === true ? { kind: 'owner', window: true } : { kind: 'owner' }
   }
   return { kind: 'orca', why: str(fields?.why) ?? 'orca' }
 }

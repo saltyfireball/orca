@@ -18,9 +18,9 @@ function commentByOf(actor: BotItemActor | undefined): ForkItemCommentBy {
   if (actor?.kind !== 'owner') {
     return 'unknown'
   }
-  // An owner write with no device is the window's: the owner panel refuses agents' CLI callers.
+  // Only a write the host recorded as this computer's own window.
   if (actor.device === undefined) {
-    return 'owner'
+    return actor.window === true ? 'owner' : 'unknown'
   }
   return actor.device === FORK_OWNER_TOKEN_DEVICE ? 'owner-token' : 'device'
 }

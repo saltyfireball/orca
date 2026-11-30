@@ -167,7 +167,7 @@ export function botItemLinksOnePerChain(links: readonly BotItemLinkView[]): BotI
 
 export type BotItemActor =
   | { kind: 'bot'; botId: string; chatId: string }
-  | { kind: 'owner'; device?: string }
+  | { kind: 'owner'; device?: string; window?: true }
   | { kind: 'orca'; why: string }
 
 export const BOT_ITEM_EVENT_KINDS = [

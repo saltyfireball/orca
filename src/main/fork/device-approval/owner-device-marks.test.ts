@@ -119,13 +119,20 @@ it('lets only the desktop window mark a device, and a marked device types as the
   expect(await h.mark('no-such-device', true)).toMatchObject({ ok: false })
 })
 
+it('marks only a phone paired straight to this computer', async () => {
+  const h = setup()
+  // A paired computer's person/agent split is its own client's claim, so it cannot be marked.
+  expect(await h.mark(h.laptop.deviceId, true)).toMatchObject({ ok: false })
+  expect(authorOf({ by: 'device', deviceId: h.laptop.deviceId })).toEqual({ kind: 'unknown' })
+})
+
 it('drops the mark with the pairing', async () => {
   const h = setup()
-  await h.mark(h.laptop.deviceId, true)
-  const typed = { by: 'device' as const, deviceId: h.laptop.deviceId }
-  expect(authorOf(typed)).toEqual({ kind: 'owner', device: 'Spare laptop' })
+  await h.mark(h.phone.deviceId, true)
+  const typed = { by: 'device' as const, deviceId: h.phone.deviceId }
+  expect(authorOf(typed)).toEqual({ kind: 'owner', device: 'Pocket phone' })
   expect(
-    await h.call('fork.devices.revoke', { target: h.laptop.deviceId }, { kind: 'desktop' })
+    await h.call('fork.devices.revoke', { target: h.phone.deviceId }, { kind: 'desktop' })
   ).toMatchObject({ ok: true })
   expect(authorOf(typed)).toEqual({ kind: 'unknown' })
   const saved = () => JSON.parse(readFileSync(join(dir, OWNER_DEVICES_FILE), 'utf8'))

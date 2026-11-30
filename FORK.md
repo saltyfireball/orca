@@ -2112,7 +2112,8 @@ ones `SLRM-123 `).
     carries `_meta.orca.author`, who authored the turn, so the agent need not read it from the text:
     `{ kind, maker?, makerName?, from?, roomId?, threadId?, poster?, device?, typed?, commentBy? }`.
     - `owner`: typed by the owner at the desktop window (`typedBy` host), or (BAD-1150) by a person
-      on a paired device the owner marked as theirs (see "Owner's own devices"), which adds
+      on a phone paired straight to this computer that the owner marked as theirs (see "Owner's own
+      devices"), which adds
       `device`, the host's name for that device (one line, quote marks dropped, cut at 40). Any
       other paired device's turn is `unknown`: its account is what the device declares, so even a
       match is not proof. An agent's CLI over a marked device's pairing (`typedBy` agent) is still
@@ -3363,12 +3364,13 @@ ones `SLRM-123 `).
     this computer's own window (caller `desktop`): a paired desktop or phone, an agent's CLI over a
     pairing, the local CLI (the owner token's holder and agents) are all refused. `fork.devices.list`
     returns `ownerMarked` only to the window, so a server's list shows no button.
-  - **What a mark covers.** One pairing row, by its host-held device id: what arrives over that
-    row's own connections. The host cannot tell apart installations that share one row, so a mark
-    covers them all. A phone relayed through a paired computer has its own row (`parentDeviceId`,
-    listed under it with `via`) and its own mark: a mark on the relaying computer covers only what
-    is typed on that computer, not its phones. A re-keyed install (`forkedFrom`) is a new row and
-    starts unmarked. An agent's CLI over a marked pairing is never the owner.
+  - **What can be marked.** Only a phone paired straight to this computer (scope `mobile`, no
+    `parentDeviceId`). A paired computer cannot be marked: whether its caller is a person or an
+    agent is a capability its own client declares, so an agent on it could leave that out and read
+    as the owner. A relayed phone cannot be marked either, since its traffic passes through such a
+    computer. A mark covers one pairing row, by its host-held device id. A re-keyed install
+    (`forkedFrom`) is a new row and starts unmarked. The mark is read when a turn is sent to the
+    agent, not when it was typed: marking or unmarking changes how a queued turn reads.
   - **Removal.** Removing a pairing (or its parent) removes the row, and the mark goes with it: a
     read finds no row, drops the mark and saves. Unmarking works the same way.
   - **State.** `fork-owner-devices.json` in the data folder (mode 0600, `{version: 1, devices}`).
