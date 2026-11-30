@@ -21,6 +21,8 @@ export const phoneBotSchema = z.looseObject({
   avatarColor: BotSchema.shape.avatarColor,
   // A newer host's outfit this phone doesn't draw reads as none.
   avatarOutfit: BotSchema.shape.avatarOutfit,
+  // Fork (BAD-1159): its row's color, as the desktop's sidebar draws it.
+  forkRowColor: BotSchema.shape.forkRowColor,
   paused: z.boolean(),
   agent: z.string(),
   permissionMode: salvagedOptional('permissionMode', z.enum(AGENT_CHAT_PERMISSION_MODES)),
@@ -62,7 +64,7 @@ export type ListedBot = Pick<
   PhoneBot,
   'id' | 'name' | 'folderWorkspaceId' | 'avatar' | 'paused' | 'chatSessionId'
 > &
-  Partial<Pick<PhoneBot, 'avatarColor' | 'sharedFrom' | 'createdAt'>>
+  Partial<Pick<PhoneBot, 'avatarColor' | 'sharedFrom' | 'createdAt' | 'forkRowColor'>>
 
 /** The bot's saved state as a phone edit returns it. */
 export const phoneBotReply = z.looseObject({ bot: phoneBotSchema })

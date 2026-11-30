@@ -47,6 +47,46 @@ export function forkBotRowColor(
   return colors && Object.hasOwn(colors, botKey) ? normalizeForkBotRowColor(colors[botKey]) : null
 }
 
+/** BAD-1159: the bot's row color: its record's when set (null is none), else this desktop's older
+ *  per-bot setting, which the row moves onto the record. */
+export function forkBotRowColorOf(
+  bot: { forkRowColor?: string | null },
+  settings: BadgeSettings | null | undefined,
+  botKey: string
+): string | null {
+  return bot.forkRowColor !== undefined
+    ? normalizeForkBotRowColor(bot.forkRowColor)
+    : forkBotRowColor(settings, botKey)
+}
+
+/** A typed color (`--color`): a palette name, `#rgb`/`#rrggbb` with or without the `#`, or `none`
+ *  for no color. Undefined when it is none of those. */
+export function parseForkRowColorInput(value: string): string | null | undefined {
+  const text = value.trim().toLowerCase()
+  if (text === 'none' || text === 'reset') {
+    return null
+  }
+  const named = FORK_BOT_ROW_PALETTE.find(({ id }) => id === text)
+  return named
+    ? named.hex
+    : (normalizeForkBotRowColor(text.startsWith('#') ? text : `#${text}`) ?? undefined)
+}
+
+export const FORK_ROW_COLOR_INPUT_HELP = `${FORK_BOT_ROW_PALETTE.map(({ id }) => id).join(', ')}, a hex color like #14b8a6, or none`
+
+/** Colors rows wear that the palette lacks, first seen first, so the picker offers them again. */
+export function forkRowColorsInUse(colors: readonly (string | null | undefined)[]): string[] {
+  const palette = new Set<string>(FORK_BOT_ROW_PALETTE.map(({ hex }) => hex))
+  const seen = new Set<string>()
+  for (const color of colors) {
+    const hex = normalizeForkBotRowColor(color)
+    if (hex && !palette.has(hex)) {
+      seen.add(hex)
+    }
+  }
+  return [...seen].slice(0, 8)
+}
+
 /** The settings write for a bot's color; null clears it, and the map stays free of empty entries. */
 export function forkBotRowColorsWith(
   colors: Record<string, string> | undefined,

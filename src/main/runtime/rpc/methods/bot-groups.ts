@@ -13,6 +13,7 @@ import { runtimeBotGroups } from '../../../bots/bot-group-runtime'
 import { defineMethod, type RpcContext } from '../core'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { forkBotRoomPostTypedBy } from '../../../fork/bot-rooms/bot-room-turn-posters'
+import { withForkBotGroupRowColors } from '../../../fork/bot-row-colors/bot-group-row-colors'
 
 /** Rooms are run by their human owner, on the desktop or a paired device. Fork (BAD-1092): an
  *  agent's orca CLI over a device's pairing is not the owner. */
@@ -45,9 +46,14 @@ export const BOT_GROUP_METHODS = [
     name: 'bots.groups.list',
     permission: 'workspace',
     params: null,
-    handler: (_params, { runtime }) => ({
-      groups: runtime.bots.enabled() ? runtimeBotGroups(runtime).store.listing() : []
-    })
+    handler: (_params, { runtime }) => {
+      if (!runtime.bots.enabled()) {
+        return { groups: [] }
+      }
+      const { store } = runtimeBotGroups(runtime)
+      // Fork (BAD-1159): each group's row color, kept beside its record.
+      return { groups: withForkBotGroupRowColors(store.db, store.listing()) }
+    }
   }),
   defineMethod({
     name: 'bots.groups.create',

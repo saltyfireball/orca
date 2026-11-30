@@ -3,12 +3,15 @@
 // `bots.groups.*` methods stay the owner's window and phone only.
 import { createHash } from 'node:crypto'
 import {
+  FORK_BOT_ROOM_COLOR_METHOD,
   FORK_BOT_ROOM_POST_METHOD,
   FORK_BOT_ROOM_READ_METHOD,
   FORK_BOT_ROOM_STOP_METHOD,
+  ForkBotRoomColorParams,
   ForkBotRoomPostParams,
   ForkBotRoomReadParams,
   ForkBotRoomStopParams,
+  type ForkBotRoomColorResult,
   type ForkBotRoomPostResult,
   type ForkBotRoomReadResult,
   type ForkBotRoomStopResult
@@ -19,6 +22,8 @@ import { readBotRoom } from '../../../../fork/bot-rooms/bot-room-read'
 import { postAsRoomBot } from '../../../../fork/bot-rooms/bot-room-post'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 import { ownerTokenStore } from './fork-owner-token'
+import { assertBotGroupOwner } from '../bot-groups'
+import { setForkBotGroupRowColor } from '../../../../fork/bot-row-colors/bot-group-row-colors'
 
 const BAD_TOKEN = 'The owner token is missing, wrong or revoked. Nothing was read or posted.'
 
@@ -147,6 +152,26 @@ export const forkBotRoomMethods = (tokens: () => OwnerTokenStore = ownerTokenSto
       }
       console.info(`[owner-token] room ${room.id} stopped via owner token`)
       return { stopped: stopping, refused }
+    }
+  }),
+  defineMethod({
+    name: FORK_BOT_ROOM_COLOR_METHOD,
+    permission: 'workspace',
+    params: ForkBotRoomColorParams,
+    handler: async (params, context): Promise<ForkBotRoomColorResult> => {
+      // The owner's window and phone set it as they rename the group; a shell needs the owner token.
+      if (params.ownerToken === undefined) {
+        assertBotGroupOwner(context)
+      }
+      const groups =
+        params.ownerToken === undefined
+          ? runtimeBotGroups(context.runtime)
+          : admit(tokens, { ownerToken: params.ownerToken }, context, 'color')
+      context.runtime.bots.assertEnabled()
+      requireRoom(groups, params.groupId, undefined)
+      setForkBotGroupRowColor(groups.store.db, params.groupId, params.color)
+      groups.changed()
+      return { groupId: params.groupId, color: params.color }
     }
   })
 ]

@@ -2,9 +2,10 @@ import { defineFixture } from '../../component-fixtures/component-fixture'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import { useAppStore } from '@/store'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { BotRow } from '@/components/bots/BotRow'
+import { BotGroupRow } from '@/components/bots/BotGroupRow'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { Bot } from '../../../../shared/bot-types'
@@ -33,10 +34,10 @@ function bot(id: string, name: string, paused = false): Bot {
   }
 }
 
-const idle = bot('idle', 'Idle bot')
+const idle = { ...bot('idle', 'Idle bot'), forkRowColor: '#a855f7' }
 const asking = bot('asking', 'Needs you bot')
 const working = bot('working', 'Working bot')
-const tinted = bot('tinted', 'Colored bot')
+const tinted = { ...bot('tinted', 'Colored bot'), forkRowColor: '#14b8a6' }
 const paused = bot('paused', 'Paused bot', true)
 const bots = [idle, asking, working, tinted, paused]
 
@@ -65,12 +66,6 @@ export const botRowBadges = defineFixture({
   },
   setup: () => {
     publishBots(bots, { threadReplies: false, webhooks: undefined, waits: {} })
-    useAppStore.setState((state) => ({
-      settings: state.settings && {
-        ...state.settings,
-        forkBotRowColors: { 'local/tinted': '#14b8a6', 'local/idle': '#a855f7' }
-      }
-    }))
   },
   render: () => (
     <ConfirmationDialogProvider>
@@ -86,6 +81,74 @@ export const botRowBadges = defineFixture({
             })}
             isActive={false}
             onOpen={() => {}}
+          />
+        ))}
+      </div>
+    </ConfirmationDialogProvider>
+  )
+})
+
+// BAD-1159: colors saved on the bot record and beside the group record, a group with none.
+const scout = { ...bot('scout', 'Scout'), forkRowColor: '#3b82f6' }
+const ledger = { ...bot('ledger', 'Ledger'), forkRowColor: '#f97316' }
+const beacon = { ...bot('beacon', 'Beacon'), forkRowColor: '#d946ef' }
+
+function group(id: string, name: string, members: Bot[], color?: string): BotGroup {
+  return {
+    id,
+    name,
+    hostId: 'local',
+    revision: 1,
+    folder: `group-${id}`,
+    folderWorkspaceId: `fw-${id}`,
+    createdAt: 1,
+    members: members.map((member) => ({ botId: member.id, sessionId: `room-${member.id}` })),
+    replyMode: { kind: 'all' },
+    latest: { authorName: 'Scout', text: 'Release notes are drafted.', at: now - 120_000 },
+    ...(color ? { forkRowColor: color } : {})
+  }
+}
+
+const rooms = [
+  { group: group('harbor', 'Harbor', [scout, ledger], '#14b8a6'), members: [scout, ledger] },
+  { group: group('lighthouse', 'Lighthouse', [ledger, beacon]), members: [ledger, beacon] }
+]
+
+export const botAndGroupRowColors = defineFixture({
+  width: 320,
+  setup: () => {
+    publishBots([scout, ledger, beacon], { threadReplies: false, webhooks: undefined, waits: {} })
+  },
+  render: () => (
+    <ConfirmationDialogProvider>
+      <div className="flex flex-col gap-1 bg-worktree-sidebar p-2 text-worktree-sidebar-foreground">
+        {[scout, ledger, beacon].map((owner) => (
+          <BotRow
+            key={owner.id}
+            bot={owner}
+            home={makeFolderWorkspace({
+              id: owner.folderWorkspaceId,
+              name: owner.name,
+              folderPath: `/bots/${owner.folder}`
+            })}
+            isActive={false}
+            onOpen={() => {}}
+          />
+        ))}
+        {rooms.map(({ group: room, members }) => (
+          <BotGroupRow
+            key={room.id}
+            group={room}
+            home={makeFolderWorkspace({
+              id: room.folderWorkspaceId,
+              name: room.name,
+              folderPath: `/bots/${room.folder}`
+            })}
+            members={members}
+            isActive={false}
+            onOpen={() => {}}
+            onManageMembers={() => {}}
+            onDelete={() => {}}
           />
         ))}
       </div>

@@ -77,6 +77,7 @@ import { ForkBotChatCleanupParams } from '../fork/bot-chat-cleanup'
 import { ForkBotChatCloseParams } from '../fork/bot-chat-hide'
 import { ForkBotChatOlderParams } from '../fork/bot-chat-list-filter'
 import {
+  ForkBotRoomColorParams,
   ForkBotRoomPostParams,
   ForkBotRoomReadParams,
   ForkBotRoomStopParams
@@ -1867,6 +1868,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.botChat.close': ForkBotChatCloseParams,
   'fork.botChat.older': ForkBotChatOlderParams,
   'fork.botItems.ownerAnswer': ForkOwnerItemAnswerParams,
+  'fork.botRooms.color': ForkBotRoomColorParams,
   'fork.botRooms.post': ForkBotRoomPostParams,
   'fork.botRooms.read': ForkBotRoomReadParams,
   'fork.botRooms.stop': ForkBotRoomStopParams,

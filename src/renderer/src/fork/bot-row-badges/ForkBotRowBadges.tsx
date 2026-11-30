@@ -1,7 +1,7 @@
 // Bot row badges and color (FORK.md "Bot row badges and colors"): count pills beside a bot's
 // name, an idle look for its picture, and the per-bot tint. Every input is a count or state the
 // row already holds, so the pills agree with the row's own line and status dots.
-import React from 'react'
+import React, { useEffect } from 'react'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
@@ -9,12 +9,15 @@ import type { Bot } from '../../../../shared/bot-types'
 import {
   forkBotRowBadgesEnabled,
   forkBotRowColor,
+  forkBotRowColorOf,
+  forkBotRowColorsWith,
   forkBotRowColorStyle,
   forkBotRowState,
   type ForkBotRowCounts,
   type ForkBotRowState
 } from '../../../../shared/fork/bot-row-badges'
 import { botSidebarEntryKey } from '@/components/bots/bot-sidebar-entry-keys'
+import { setForkBotRowColor } from './ForkBotColorMenu'
 
 export type ForkBotRowDecor = {
   state: ForkBotRowState
@@ -30,9 +33,36 @@ export function useForkBotRowDecor(
 ): ForkBotRowDecor {
   // Primitive selections, so unrelated settings writes do not repaint every row.
   const badges = useAppStore((s) => forkBotRowBadgesEnabled(s.settings))
-  const color = useAppStore((s) => forkBotRowColor(s.settings, botSidebarEntryKey(bot)))
+  const key = botSidebarEntryKey(bot)
+  const color = useAppStore((s) => forkBotRowColorOf(bot, s.settings, key))
+  const legacy = useAppStore((s) => forkBotRowColor(s.settings, key))
+  useMoveLegacyColor(bot, input.offline ? null : legacy)
   const state = forkBotRowState({ ...input, paused: bot.paused })
   return { state, counts: input.counts, badges, color }
+}
+
+// Keys tried this run, so a host that cannot keep the color is asked once, not on every render.
+const moving = new Set<string>()
+
+/** BAD-1159: a color this desktop kept for a bot moves onto the bot's record, once, so every
+ *  computer and phone shows it; a bot whose record already has one keeps its record's. */
+function useMoveLegacyColor(bot: Bot, legacy: string | null): void {
+  const key = botSidebarEntryKey(bot)
+  const unset = bot.forkRowColor === undefined
+  useEffect(() => {
+    if (!legacy || moving.has(key)) {
+      return
+    }
+    moving.add(key)
+    if (!unset) {
+      const { settings, updateSettings } = useAppStore.getState()
+      void updateSettings({
+        forkBotRowColors: forkBotRowColorsWith(settings?.forkBotRowColors, key, null)
+      })
+      return
+    }
+    void setForkBotRowColor(bot, legacy).catch(() => moving.delete(key))
+  }, [bot, key, legacy, unset])
 }
 
 /** The pills: Needs you in the attention color, then Working with the working spinner. */

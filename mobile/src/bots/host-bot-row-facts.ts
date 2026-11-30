@@ -34,6 +34,8 @@ export type MobileBotRowFacts = {
   /** Its chats were read: only its live and unread ones list under it, so it has no fold of its own. */
   listsChats?: true
   avatar: MobileBotAvatarSource
+  /** Fork (BAD-1159): its row's color; null or absent is none. */
+  color?: string | null
   /** Rolled up with its workspaces, for the bot's own screen. */
   status: BotRowStatus
   /** The row's dot: the bot's own turn only. */

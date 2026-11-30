@@ -72,6 +72,7 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
         )
       }
       title={row.title}
+      tint={row.kind === 'bot' ? row.bot.forkRowColor : row.group.forkRowColor}
       unread={row.unread}
       preview={
         props.nameComputer
