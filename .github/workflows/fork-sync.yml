@@ -200,7 +200,7 @@ jobs:
 
       - name: Fork tests
         if: steps.merge.outputs.changed == 'true' || (inputs.release && steps.plan.outputs.released == 'false')
-        run: pnpm test src/shared/fork src/main/fork src/main/updater src/renderer/src/components/native-chat/fork config/scripts/fork --maxWorkers=2
+        run: pnpm test src/shared/fork src/main/fork src/main/updater src/renderer/src/components/native-chat/fork config/scripts/fork src/main/antigravity/antigravity-own-client-identity.test.ts --maxWorkers=2
 
       # Mirrors release-mac-build.yml: the install-mobile-dependencies action.
       - name: Install mobile dependencies

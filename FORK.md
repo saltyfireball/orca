@@ -6189,10 +6189,13 @@ ones `SLRM-123 `).
     1.5.1 and later offer every model to any client). Upstream retired Orca's managed ACP server in
     v1.4.278 (#48305, every chat runs on agy), so the picker note for its Gemini-only listing is
     gone; the dialect hook `modelListNote` stays, unused.
-  - **No internal Google APIs.** Nothing under `src/main/antigravity` or
-    `src/main/rate-limits/providers/antigravity` calls cloudcode-pa or another internal Google
-    endpoint; usage comes from agy's own `/usage` command. A test reads both folders and fails if one
-    appears.
+  - **No internal Google APIs.** Nothing under `src/main/antigravity` calls cloudcode-pa or another
+    internal Google endpoint. Orca reads no Antigravity usage since upstream v1.4.280 (#50137
+    removed the usage reader and `src/main/rate-limits/providers/antigravity`) and reaches agy only
+    over ACP. A test reads the folder and fails if such a call appears or the folder is gone; it runs
+    in fork-sync's Fork tests step, and `config/scripts/fork/fork-tests-guards.test.mjs` fails if
+    that step stops naming it (BAD-1231: the deleted folder broke the guard after the v1.4.280
+    merge while the sync stayed green, because the step did not run it).
   - Code is in `antigravity-acp-launch-spec.ts` (`agyAcpClientInfo`, in `antigravity-acp-runtime-probe.ts`),
     `antigravity-agy-model-gate.ts` (also `isAntigravityGeminiModel`), `acp-launch-model-refusal.ts`
     and the test `antigravity-own-client-identity.test.ts`.
@@ -6538,6 +6541,7 @@ Apply these in this order. Each one is a single commit.
 320. `BAD-1208 A git workspace's first turn checkpoint borrows the project's objects, so committed files are only hashed, then packs them into its own store`
 321. `BAD-1222 A service mails a worker: orchestration send --as-service --to dispatch:<id> or orca_session_id:<id> [--on <server>] lands in the worker's chat from the service, and the worker's reply goes to the --reply-to bot chat; a paired server's worker goes as --on mail carried under that bot chat; a worker-start --on carries the coordinator's chat, so agent show and run-show on the worker's server name its Dispatch and coordinator (home machine, bot, chat)`
 322. `BAD-1225 Tests: the lost work sandbox's git runners end stdin through endSubprocessStdin, so a git that exits before reading it no longer raises an unhandled write EPIPE that fails the fork test set`
+323. `BAD-1231 Tests: the Antigravity internal-API guard reads only src/main/antigravity (upstream v1.4.280 deleted the usage reader's folder, so the guard threw on a clean checkout) and runs in fork-sync's Fork tests step, which a config test now pins; FORK.md no longer says usage comes from agy's /usage`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

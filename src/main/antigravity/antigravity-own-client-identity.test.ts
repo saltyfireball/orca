@@ -83,10 +83,12 @@ describe('agy below 1.5.1 refuses a non-Gemini model before the session opens', 
 })
 
 describe('no direct Google internal API calls', () => {
-  // Google told other clients that calling its internal APIs can get an account flagged; usage
-  // comes from agy's own /usage command.
+  // Google told other clients that calling its internal APIs can get an account flagged. Orca
+  // reads no Antigravity usage since upstream v1.4.280 (#50137 removed the usage reader and its
+  // folder) and reaches agy only over ACP. A root that no longer exists fails here, so a move
+  // is noticed instead of leaving the guard reading nothing.
   const INTERNAL = /cloudcode-pa|v1internal|daily-cloudcode|autopush-cloudcode|sandbox\.googleapis/
-  const roots = ['src/main/antigravity', 'src/main/rate-limits/providers/antigravity']
+  const roots = ['src/main/antigravity']
 
   function sources(dir: string): string[] {
     return readdirSync(dir).flatMap((name) => {
@@ -99,7 +101,9 @@ describe('no direct Google internal API calls', () => {
   }
 
   it.each(roots)('%s names no internal Google endpoint outside comments', (root) => {
-    const offenders = sources(join(process.cwd(), root)).filter((path) =>
+    const files = sources(join(process.cwd(), root))
+    expect(files.length).toBeGreaterThan(0)
+    const offenders = files.filter((path) =>
       readFileSync(path, 'utf8')
         .split('\n')
         .some((line) => !/^\s*(\/\/|\*|\/\*)/.test(line) && INTERNAL.test(line))
