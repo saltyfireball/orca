@@ -234,6 +234,19 @@ export function agentLaunchSetupCatalogState(
                   agent: entry.label
                 })
               : null
+  // BAD-1189: a host whose listing failed or never came shows the built-in list; say so.
+  const seedOnly =
+    hasModels &&
+    entry.catalog.origin === 'unknown' &&
+    !entry.catalog.listingInProgress &&
+    (entry.catalogRead === 'failed' || entry.catalogRead === 'settled')
+  const unread = seedOnly
+    ? t(
+        'fork.modelCatalog.unread',
+        "Could not read this host's {{agent}} models; these are the usual ones. Type a model id to use another.",
+        { agent: entry.label }
+      )
+    : null
   const commandRefused =
     surface === 'chat' && entry.catalog.unavailable?.reason === 'agentCommandNotRunnable'
   const catalogMessage = catalogPending
@@ -251,9 +264,9 @@ export function agentLaunchSetupCatalogState(
             ? t('agentPicker.catalogEmpty', '{{agent}} has no available models.', {
                 agent: entry.label
               })
-            : null))
+            : unread))
   // Retry reads the models again in place; an empty or unsupported answer would just repeat.
-  const catalogRetryable = missing !== null && !commandRefused
+  const catalogRetryable = (missing !== null || unread !== null) && !commandRefused
   return { hasModels, catalogPending, catalogMessage, catalogRetryable }
 }
 

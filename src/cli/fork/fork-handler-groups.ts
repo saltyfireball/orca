@@ -44,6 +44,12 @@ export const FORK_HANDLER_GROUPS: readonly HandlerGroup[] = [
     keys: ['account which', 'account move'],
     load: async () => (await import('./account-move-handlers.js')).FORK_ACCOUNT_MOVE_HANDLERS
   },
+  // BAD-1189: the model catalog of an agent's selected account on a host (FORK.md).
+  {
+    name: 'fork-models-list',
+    keys: ['models list'],
+    load: async () => (await import('./models-list-handlers.js')).FORK_MODELS_LIST_HANDLERS
+  },
   // SLRM-2096: list unmerged and forgotten work (FORK.md "Lost work").
   {
     name: 'fork-lost-work',

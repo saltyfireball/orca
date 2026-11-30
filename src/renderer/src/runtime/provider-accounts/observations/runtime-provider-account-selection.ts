@@ -7,6 +7,7 @@ import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { translate } from '@/i18n/i18n'
 import { readClaudeRunningSessionsPolicy } from '@/lib/provider-accounts/claude-account-switch-sessions'
 import { REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS } from './runtime-provider-accounts-client'
+import { forgetServerClaudeModelCatalog } from '@/fork/server-claude-accounts/server-account-model-catalog-forget'
 
 export type ProviderAccountSelection = {
   accountId: string | null
@@ -30,13 +31,16 @@ export async function selectClaudeProviderAccount(
     if (selection.runtime === 'wsl' && selection.accountId === null) {
       throw new Error(claudeRemoteWslDefaultUnavailableMessage())
     }
-    return callRuntimeRpc<ClaudeAccountSelectResult>(
+    const selected = await callRuntimeRpc<ClaudeAccountSelectResult>(
       target,
       'accounts.selectClaude',
       // Why the policy: the server's own setting is not the one this app's Settings edits.
       { accountId: selection.accountId, runningSessions: readClaudeRunningSessionsPolicy() },
       { timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS }
     )
+    // BAD-1189: the server's model list is now another account's.
+    forgetServerClaudeModelCatalog(target)
+    return selected
   }
   return window.api.claudeAccounts.select(selection)
 }

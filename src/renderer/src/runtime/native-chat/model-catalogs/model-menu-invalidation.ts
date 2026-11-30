@@ -18,6 +18,11 @@ import {
   subscribeHostStructuredAgents
 } from '../agent-catalogs/host-structured-agents'
 import { runtimeEnvironmentContinuityStamp } from '../../rpc/environment-revisions/runtime-environment-revision'
+// BAD-1189 (FORK.md): a server's answers follow the account selected there.
+import {
+  serverAccountModelCatalogEpoch,
+  subscribeServerAccountModelCatalog
+} from '@/fork/server-claude-accounts/server-account-model-catalog-epoch'
 
 export function modelMenuRequestContext(target: RuntimeClientTarget): string {
   const state = useAppStore.getState()
@@ -30,7 +35,8 @@ export function modelMenuRequestContext(target: RuntimeClientTarget): string {
           runtimeEnvironmentContinuityStamp(target.environmentId),
           status?.hostContactEpoch,
           status?.connectionGeneration,
-          lastVerifiedRuntimeStatus(status)?.runtimeId
+          lastVerifiedRuntimeStatus(status)?.runtimeId,
+          serverAccountModelCatalogEpoch(target.environmentId)
         ]
   )
 }
@@ -67,6 +73,10 @@ export function subscribeModelMenuInvalidation(
           }
         })
       : subscribeRuntimeHostContactRegained(target.environmentId, invalidate)
+  const stopAccount =
+    target.kind === 'environment'
+      ? subscribeServerAccountModelCatalog(target.environmentId, invalidate)
+      : () => {}
   let settings = useAppStore.getState().settings
   const stopStore = useAppStore.subscribe((state) => {
     const previous = settings
@@ -83,6 +93,7 @@ export function subscribeModelMenuInvalidation(
   return () => {
     stopAgents()
     stopHost()
+    stopAccount()
     stopStore()
   }
 }

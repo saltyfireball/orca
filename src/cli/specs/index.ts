@@ -50,6 +50,7 @@ import { MCP_COMMAND_SPECS } from './mcp'
 // SLRM-1503: orca account which / move (FORK.md).
 import { FORK_ACCOUNT_MOVE_COMMAND_SPECS } from '../fork/account-move-specs'
 import { FORK_LOST_WORK_COMMAND_SPECS } from '../fork/lost-work-specs'
+import { FORK_MODELS_LIST_COMMAND_SPECS } from '../fork/models-list-specs'
 import { FORK_WORKER_CLEANUP_COMMAND_SPECS } from '../fork/worker-cleanup-specs'
 import { FORK_AGENT_EVENTS_COMMAND_SPECS } from '../fork/agent-events-specs'
 import { FORK_AGENT_QUEUE_COMMAND_SPECS } from '../fork/agent-queue-specs'
@@ -155,6 +156,7 @@ export const COMMAND_SPECS: CommandSpec[] = withForkDoneContractFlags(
           ...PAIR_COMMAND_SPECS,
           ...FORK_ACCOUNT_MOVE_COMMAND_SPECS,
           ...FORK_LOST_WORK_COMMAND_SPECS,
+          ...FORK_MODELS_LIST_COMMAND_SPECS,
           ...FORK_WORKER_CLEANUP_COMMAND_SPECS,
           ...FORK_AGENT_EVENTS_COMMAND_SPECS,
           ...FORK_AGENT_QUEUE_COMMAND_SPECS,

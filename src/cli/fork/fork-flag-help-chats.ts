@@ -31,6 +31,9 @@ const OWNER_STEPS_HELP: Record<string, ForkFlagHelpLine> = {
 }
 
 export const FORK_CHAT_FLAG_HELP: ForkFlagHelp = {
+  'models list': {
+    agent: ['<agent>', 'Agent whose models to list (default claude)']
+  },
   'account which': {
     session: ['<id>', 'Only the chat with this session id']
   },

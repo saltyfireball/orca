@@ -976,6 +976,30 @@ ones `SLRM-123 `).
     row). Fork file `pooled-limits-machine.ts` and its test.
   - **Not covered.** Whether a given account's CLI lists its extra models in `-p` mode is the
     CLI's answer; if it does not, the typed id is the way to pick one.
+  - **On a paired server (BAD-1189).** A bot, worker, automation or chat whose workspace is on a
+    paired server lists that server's selected account: the picker reads the server's
+    `agentSession.modelCatalog` over runtime RPC, and the server lists under its own account
+    folder. When this app selects the server's Claude account (BAD-1154), it drops the answers it
+    held for that server (`forgetServerClaudeModelCatalog`: the server's snapshots and an epoch in
+    `modelMenuRequestContext` that open pickers listen to), so the next read is the new account's.
+    When a read failed or the host answered no listing, the picker still shows the usual models but
+    says `Could not read this host's Claude models; these are the usual ones. Type a model id to
+    use another.` with Retry; the typed id row stays.
+  - **`orca models list [--agent claude] [--environment <server>] [--json]`.** Prints the catalog
+    of the agent's selected account on the host (`--environment` / `--pairing-code` for a paired
+    server): each id as `--model` takes it, its name, and `default`, `more` (folded under More
+    models) or `hidden` (a short name another row lists by full id). A host with no listing says
+    so. Files: `src/cli/fork/models-list-specs.ts`, `models-list-handlers.ts`.
+  - **More models.** The pickers fold a row that names a versioned model another row already
+    lists under another id. A CLI that lists `claude-fable-5-2[1m]` (named just `Fable`) beside
+    `fable` folds it, so a short listing shows `More models (1)` with that one 1M-context row. A
+    model the account's CLI does not list (in `-p` mode) is not in the picker at all; type its id.
+  - **Files and test.** `src/renderer/src/fork/server-claude-accounts/server-account-model-catalog-epoch.ts`
+    and `server-account-model-catalog-forget.ts`; `server-account-model-list.test.ts` runs the
+    real Claude probe and catalog service for a server and a local host and the server's real
+    RPC handler, then the bot picker's catalog read and `orca models list` through the runtime
+    RPC transport: the server account's made-up extra model is listed and the local host's
+    listing never runs.
 
 - **No keychain password prompt after an update on a headless serve (BAD-949).** The Safe Storage
   key lives in the login keychain, and macOS partitions each item's access list by the signer's
@@ -6157,6 +6181,7 @@ Apply these in this order. Each one is a single commit.
 305. `BAD-1166 Custom ACP agents read who typed each stopped message a turn carries in _meta.orca.author.carried ({from, to, typist owner|unknown, device?}, from the host's record of that message's send, on any kind), and FORK.md pins that a room turn a mention woke never reads poster owner`
 306. `BAD-1165 A bot closes its own server workspace whose uncommitted patch landed: the fork's git runners pass stdin again (leftover files had all read as dirty), a file changed on the base after HEAD by a commit of the workspace's card counts as landed, and a plain orca worktree rm forces past leftovers after the snapshot when the host's own worker cleanup would remove the workspace`
 307. `BAD-1184 Worker cleanup removes a clean, merged workspace whose worker took a follow-up and whose chat is closed now: with nothing open, an activity stamp no later than the workers' own chats' last use, with no other chat used since the finish, is not use`
+308. `BAD-1189 A bot, worker or chat on a paired server lists the server's selected Claude account's models (its agentSession.modelCatalog over RPC); selecting that server's account from the app drops this app's held answers for it; a picker whose host read failed or answered no listing says so and keeps the typed id row; orca models list [--agent] [--environment] [--json] prints a host's catalog with ids, names, default and More models marks`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -6459,6 +6484,11 @@ Upstream files only get short hooks, which keeps merges small:
   "rosterKnown" JSX comment became a line comment above the `return`.
   `accounts-pane-claude-section.tsx` renders `ForkClaudeAccountHostPicker` where it rendered
   `remoteAccountScopeNotice` (the Codex section keeps the notice).
+- Server model catalog (BAD-1189): `model-menu-invalidation.ts` adds the server's account epoch
+  to `modelMenuRequestContext` and subscribes to it in `subscribeModelMenuInvalidation`;
+  `runtime-provider-account-selection.ts` calls `forgetServerClaudeModelCatalog` after a remote
+  `accounts.selectClaude`; `agent-launch-setup-option-rows.ts` (`agentLaunchSetupCatalogState`)
+  adds the unread-host line and its Retry.
 - Plain removal of landed leftovers (BAD-1165): `worktree.ts`'s `worktree.rm` handler passes its
   params through `withForkLeftoverForce` (`src/main/fork/worker-archive/worker-archive-rm-leftovers.ts`)
   before queueing the removal; it adds `force: true` only to an unforced removal without a nested plan
