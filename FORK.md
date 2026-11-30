@@ -2277,6 +2277,29 @@ ones `SLRM-123 `).
   under both the supervisor and the launcher (built from source), plus the launcher's process
   tree, a provider tree stopped after a broker SIGKILL, and an exec failure;
   `chat-survive-supervised-launch.test.ts`. No upstream file changed.
+- **Endless loops step at the rings' cadence (BAD-1206, performance audit).** The audit saw the
+  renderer at 3 to 52 percent CPU and WindowServer at 34 to 46 percent with almost no long tasks:
+  frames, not work. The working rings already step 12 times a second on one document clock
+  (upstream), but three loops that stay in view while agents work drew every refresh: lucide svgs
+  with `animate-spin` (Chromium cannot composite an svg transform), `animate-pulse` dots and the
+  worker chip's dot grid (`worker-dock-dot-wave`, ease-in-out). `idle-loop-cadence.css` gives them
+  stepped timing (12 a second for spin and pulse, at most 12 for the wave) and
+  `ForkIdleLoopCadence` anchors every `spin` and `pulse` loop to the document clock on
+  `animationstart`, so loops in view step on the same frames. The CSS sets only the timing, so
+  `animate-none`, the offscreen pauses and reduced motion still stop them. Code is in
+  `src/renderer/src/fork/idle-loops/`, mounted through `ForkRootHosts`.
+  - **Measured** with `pnpm bench:idle-cpu -- --headful --worktrees 40 --agents-per-worktree 4
+    --app-loops 8` (160 working agents seeded, 44 agent rows mounted; `--app-loops` mounts the app's
+    own loop markup, styled only by the app's CSS) on a Linux box, two 40 s runs each: the GPU
+    process fell from 5.1 to 2.6 percent CPU; renderer CPU stayed about 10 percent (its compositor
+    still ticks each frame while any loop runs). The same sidebar without those loops idles at 2.5
+    percent with one running animation (the card's ring): the sidebar itself was not the cost.
+  - **Benchmark fixes** (upstream files, `config/scripts/performance/idle-cpu/`): it waited for a
+    plain-object count of `agentStatusByPaneKey`, which is now a keyed table (always 10 keys), so
+    any run seeding more than 10 agents timed out; the repo add retries through a concurrent catalog
+    refresh; a Linux box without a display runs `--headful` on Ozone's headless backend; the report
+    adds Chromium's style, layout and task time per second, the window's frame rate and running
+    animations by name with their timing. `idle-cpu-app-loops.mjs` is new.
 - **Hide and close bot chats (BAD-669).** Since BAD-658 a chat with no tab lists under its bot
   while it runs, waits or is new, or within `forkBotChatRecentMinutes`, and there was no way to
   dismiss one. A side chat's row in a bot's sidebar section now has a right-click menu and a hover
@@ -6381,6 +6404,7 @@ Apply these in this order. Each one is a single commit.
 314. `BAD-1211 An outside install no longer cuts a server's running turns: orca servers install-wait (fork.serverUpdate.installWait) waits until no turn runs, up to the server's turn wait (30 minutes), and records each start, go-ahead and give-up with the busy chats in the trace as server_update_install; the dev lane runs it before installing on its own machine and retries later when the wait runs out`
 315. `BAD-1207 The fork's git runners (branch clashes, worker archive and cleanup, lost work, command guards, main sync, turn checkpoints, worktree snapshots and reclaim) name themselves on every git span (87.5 percent of a daemon trace's git spans read unattributed), and the trace gains a process.memory sample every 5 minutes and an app.startup span from process start to first window load`
 316. `BAD-1205 A surviving chat runs its provider through the native launcher under its broker instead of a second Electron runtime running the Node supervisor: per chat 189 to 100 MB RSS and 38 to 21 MB private memory (1 MB of output), and a broker killed outright still takes the provider tree down`
+317. `BAD-1206 Endless svg spins, pulses and the worker chip's dot wave step 12 times a second on one document clock instead of drawing every refresh; the idle CPU benchmark runs again past 10 agents, works on a Linux box without a display and reports renderer work, frame rate and running loops`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

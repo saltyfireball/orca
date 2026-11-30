@@ -1,0 +1,21 @@
+/* BAD-1206: endless loops that stay in view while agents work step at the working rings' cadence
+   (12 frames a second, main.css .agent-working-spinner) instead of drawing every refresh. Unlayered,
+   so it outranks Tailwind's utilities layer; it sets only the timing, so animate-none, the
+   offscreen pauses and reduced motion still stop these loops. */
+
+/* spin is 1 s a turn: 12 steps a turn, as the rings. Chromium cannot composite an svg's transform,
+   so a smooth svg spin repainted the renderer at the display's full rate. */
+.animate-spin {
+  animation-timing-function: steps(12, end);
+}
+
+/* pulse is two 1 s halves (to 50 percent opacity and back): 12 steps each. */
+.animate-pulse {
+  animation-timing-function: steps(12, end);
+}
+
+/* The worker chip's wave: its segments run 0.5, 0.7 and 0.8 s; 6 steps keeps each at 12 a second
+   or fewer. The element type outranks main.css's own rule for the cells. */
+span.worker-dock-dot-grid > * {
+  animation-timing-function: steps(6, end);
+}

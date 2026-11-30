@@ -19,10 +19,12 @@ import {
 import {
   runZustandPublications,
   snapshotRendererTimingProbe,
+  startRendererWorkMetrics,
   startRendererTimingProbe,
   stopRendererTimingProbe
 } from './idle-cpu-renderer-timing-probe.mjs'
 import { installSyntheticVisibleSpinners } from './idle-cpu-synthetic-spinners.mjs'
+import { installAppLoops } from './idle-cpu-app-loops.mjs'
 
 const DEFAULT_WARMUP_MS = 15_000
 const DEFAULT_SAMPLE_MS = 30_000
@@ -58,7 +60,8 @@ function parseArgs(argv) {
     disableRendererAnimations: false,
     syntheticVisibleSpinners: 0,
     syntheticSpinnerAnimation: 'smooth',
-    syntheticSpinnerSteps: 12
+    syntheticSpinnerSteps: 12,
+    appLoops: 0
   }
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]
@@ -102,6 +105,8 @@ function parseArgs(argv) {
       options.syntheticSpinnerAnimation = readValue()
     } else if (arg === '--synthetic-spinner-steps') {
       options.syntheticSpinnerSteps = Number(readValue())
+    } else if (arg === '--app-loops') {
+      options.appLoops = Number(readValue())
     } else if (arg === '--help') {
       printUsage()
       process.exit(0)
@@ -119,7 +124,8 @@ function parseArgs(argv) {
     'zustandPublications',
     'zustandPublicationIntervalMs',
     'syntheticVisibleSpinners',
-    'syntheticSpinnerSteps'
+    'syntheticSpinnerSteps',
+    'appLoops'
   ]) {
     if (!Number.isFinite(options[key]) || options[key] < 0) {
       throw new Error(`Invalid --${key}: ${options[key]}`)
@@ -136,6 +142,7 @@ function parseArgs(argv) {
   )
   options.syntheticVisibleSpinners = Math.max(0, Math.floor(options.syntheticVisibleSpinners))
   options.syntheticSpinnerSteps = Math.max(1, Math.floor(options.syntheticSpinnerSteps))
+  options.appLoops = Math.floor(options.appLoops)
   if (!['smooth', 'steps'].includes(options.syntheticSpinnerAnimation)) {
     throw new Error(`Invalid --synthetic-spinner-animation: ${options.syntheticSpinnerAnimation}`)
   }
@@ -153,7 +160,7 @@ function parseArgs(argv) {
 }
 function printUsage() {
   console.log(
-    `Usage: node config/scripts/performance/idle-cpu/run-idle-cpu-benchmark.mjs [options]\n\nOptions:\n  --warmup-ms <n>    Time to wait after app readiness before sampling (default ${DEFAULT_WARMUP_MS})\n  --sample-ms <n>    Sampling window duration (default ${DEFAULT_SAMPLE_MS})\n  --interval-ms <n>  Sampling cadence (default ${DEFAULT_INTERVAL_MS})\n  --worktrees <n>    Seed repo worktree count, including primary (default ${DEFAULT_WORKTREE_COUNT})\n  --lineage-depth <n>  Nest all worktrees under one expanded lineage, up to this depth\n  --agents-per-worktree <n>  Seed this many visible inline agent rows per worktree\n  --zustand-publications <n>  Publish exactly this many store updates during sampling\n  --zustand-publication-interval-ms <n>  Publication cadence (default ${DEFAULT_ZUSTAND_PUBLICATION_INTERVAL_MS})\n  --headful          Show the Electron window while measuring\n  --skip-build       Reuse out/main/index.js instead of building first\n  --output <path>    Write JSON report to this path\n  --disable-renderer-animations  Inject measurement-only CSS that disables animations/transitions\n  --synthetic-visible-spinners <n>  Measurement-only: add visible working spinners\n  --synthetic-spinner-animation <smooth|steps>  Spinner animation style (default smooth)\n  --synthetic-spinner-steps <n>  Step count for --synthetic-spinner-animation steps (default 12)\n`
+    `Usage: node config/scripts/performance/idle-cpu/run-idle-cpu-benchmark.mjs [options]\n\nOptions:\n  --warmup-ms <n>    Time to wait after app readiness before sampling (default ${DEFAULT_WARMUP_MS})\n  --sample-ms <n>    Sampling window duration (default ${DEFAULT_SAMPLE_MS})\n  --interval-ms <n>  Sampling cadence (default ${DEFAULT_INTERVAL_MS})\n  --worktrees <n>    Seed repo worktree count, including primary (default ${DEFAULT_WORKTREE_COUNT})\n  --lineage-depth <n>  Nest all worktrees under one expanded lineage, up to this depth\n  --agents-per-worktree <n>  Seed this many visible inline agent rows per worktree\n  --zustand-publications <n>  Publish exactly this many store updates during sampling\n  --zustand-publication-interval-ms <n>  Publication cadence (default ${DEFAULT_ZUSTAND_PUBLICATION_INTERVAL_MS})\n  --headful          Show the Electron window while measuring\n  --skip-build       Reuse out/main/index.js instead of building first\n  --output <path>    Write JSON report to this path\n  --disable-renderer-animations  Inject measurement-only CSS that disables animations/transitions\n  --synthetic-visible-spinners <n>  Measurement-only: add visible working spinners\n  --synthetic-spinner-animation <smooth|steps>  Spinner animation style (default smooth)\n  --synthetic-spinner-steps <n>  Step count for --synthetic-spinner-animation steps (default 12)\n  --app-loops <n>    Mount n sets of the app's own loop markup (svg animate-spin, animate-pulse, worker dot grid)\n`
   )
 }
 function run(command, args, options = {}) {
@@ -248,7 +255,15 @@ function createIdleRepo(worktreeCount) {
   return { repoDir, cleanupDirs }
 }
 
+// A Linux box with no display server still renders a shown window through Ozone's headless backend.
+function needsHeadlessOzone(env = process.env) {
+  return process.platform === 'linux' && !env.DISPLAY && !env.WAYLAND_DISPLAY
+}
+
 function launchArgs(mainPath, headful) {
+  if (headful && needsHeadlessOzone()) {
+    return ['--ozone-platform=headless', mainPath]
+  }
   if (headful || process.platform !== 'linux') {
     return [mainPath]
   }
@@ -267,7 +282,21 @@ function sleep(ms) {
 }
 
 async function collectRendererIdleState(page) {
-  return page.evaluate(() => {
+  return page.evaluate(async () => {
+    // The window's frame rate bounds what a smooth loop can cost: a stepped one draws at most its steps.
+    const displayFramesPerSecond = await new Promise((resolve) => {
+      let frames = 0
+      const startedAt = performance.now()
+      const tick = () => {
+        frames += 1
+        if (performance.now() - startedAt < 1000) {
+          requestAnimationFrame(tick)
+        } else {
+          resolve(Math.round((frames * 1000) / (performance.now() - startedAt)))
+        }
+      }
+      requestAnimationFrame(tick)
+    })
     const describeElement = (element) => {
       if (!(element instanceof Element)) {
         return null
@@ -299,10 +328,26 @@ async function collectRendererIdleState(page) {
         target: describeElement(target)
       }
     })
+    const running = document
+      .getAnimations({ subtree: true })
+      .filter((animation) => animation.playState === 'running')
+    // Running loops by keyframes name: each visible infinite one keeps the compositor producing frames.
+    const runningByName = {}
+    for (const animation of running) {
+      const name =
+        'animationName' in animation ? animation.animationName : animation.constructor.name
+      const target = animation.effect instanceof KeyframeEffect ? animation.effect.target : null
+      const entry = (runningByName[name] ??= {
+        count: 0,
+        timing: target instanceof Element ? getComputedStyle(target).animationTimingFunction : null
+      })
+      entry.count += 1
+    }
     return {
       visibilityState: document.visibilityState,
-      runningAnimationCount: animations.filter((animation) => animation.playState === 'running')
-        .length,
+      displayFramesPerSecond,
+      runningAnimationCount: running.length,
+      runningByName,
       animations: animations.slice(0, 80)
     }
   })
@@ -367,14 +412,22 @@ async function main() {
       options.syntheticSpinnerAnimation,
       options.syntheticSpinnerSteps
     )
+    await installAppLoops(page, options.appLoops)
     const fixtureState = await page.evaluate(async (repoPath) => {
       const added = await window.api.repos.add({ path: repoPath })
       if ('error' in added) {
         return { error: added.error }
       }
       const store = window.__store
-      await store?.getState().fetchRepos({ runtimeEnvironmentId: null })
-      const repo = store?.getState().repos.find((candidate) => candidate.id === added.repo.id)
+      // A concurrent repos:changed refresh can supersede one fetch; retry until the catalog has it.
+      let repo
+      for (let attempt = 0; attempt < 60 && !repo; attempt += 1) {
+        await store?.getState().fetchRepos({ runtimeEnvironmentId: null })
+        repo = store?.getState().repos.find((candidate) => candidate.id === added.repo.id)
+        if (!repo) {
+          await new Promise((resolve) => setTimeout(resolve, 500))
+        }
+      }
       if (repo) {
         const detected = await store
           .getState()
@@ -420,13 +473,9 @@ async function main() {
       console.log(`[idle-cpu] scale fixture ${JSON.stringify(scaleFixtureState)}`)
     }
     await page.waitForFunction(
-      (expectedAgentRows) => {
-        const state = window.__store?.getState()
-        return (
-          state !== undefined &&
-          Object.keys(state.agentStatusByPaneKey ?? {}).length >= expectedAgentRows
-        )
-      },
+      // The status table is a keyed structure, not a plain object: count its rows.
+      (expectedAgentRows) =>
+        (window.__store?.getState().agentStatusByPaneKey?.size ?? 0) >= expectedAgentRows,
       scaleFixtureState.seededAgentRows,
       { timeout: 30_000 }
     )
@@ -443,6 +492,7 @@ async function main() {
     const rendererIdleState = await collectRendererIdleState(page)
     const rendererCensusBefore = await collectRendererCensus(page, options.lineageDepth)
     const rendererTimingBefore = await snapshotRendererTimingProbe(page)
+    const stopRendererWorkMetrics = await startRendererWorkMetrics(page)
     const publicationPromise = runZustandPublications(
       page,
       options.zustandPublications,
@@ -457,6 +507,7 @@ async function main() {
     const samples = sampled.samples
     const zustandPublications = sampled.workloadResult
     const rendererTimingAfter = await stopRendererTimingProbe(page)
+    const rendererWork = await stopRendererWorkMetrics()
     const rendererCensusAfter = await collectRendererCensus(page, options.lineageDepth)
     const report = {
       benchmark: 'orca-idle-cpu',
@@ -470,6 +521,7 @@ async function main() {
       rendererCensusBefore,
       rendererCensusAfter,
       rendererTiming: { before: rendererTimingBefore, after: rendererTimingAfter },
+      rendererWork,
       zustandPublications,
       samplingWindow: sampled.samplingWindow,
       sampleCount: samples.length,
@@ -492,6 +544,9 @@ async function main() {
           rendererCensusBefore: report.rendererCensusBefore,
           rendererCensusAfter: report.rendererCensusAfter,
           rendererTiming: report.rendererTiming,
+          rendererWork: report.rendererWork,
+          runningAnimationsByName: report.rendererIdleState.runningByName,
+          displayFramesPerSecond: report.rendererIdleState.displayFramesPerSecond,
           zustandPublications: report.zustandPublications,
           samplingWindow: report.samplingWindow
         },

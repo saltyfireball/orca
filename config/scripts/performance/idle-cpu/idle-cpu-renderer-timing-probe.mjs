@@ -189,3 +189,41 @@ export async function runZustandPublications(page, count, intervalMs) {
     { count, intervalMs }
   )
 }
+
+const RENDERER_WORK_METRICS = [
+  'RecalcStyleCount',
+  'RecalcStyleDuration',
+  'LayoutCount',
+  'LayoutDuration',
+  'ScriptDuration',
+  'TaskDuration',
+  'ThreadTime'
+]
+
+// Chromium's own counters: an idle renderer recalcs style and lays out nothing between inputs.
+export async function startRendererWorkMetrics(page) {
+  const session = await page.context().newCDPSession(page)
+  await session.send('Performance.enable', { timeDomain: 'threadTicks' })
+  const read = async () => {
+    const { metrics } = await session.send('Performance.getMetrics')
+    return Object.fromEntries(metrics.map((metric) => [metric.name, metric.value]))
+  }
+  const before = await read()
+  const startedAt = Date.now()
+  return async () => {
+    const after = await read()
+    const seconds = (Date.now() - startedAt) / 1000
+    const perSecond = {}
+    for (const name of RENDERER_WORK_METRICS) {
+      if (typeof before[name] === 'number' && typeof after[name] === 'number') {
+        const delta = after[name] - before[name]
+        // Durations come in seconds; report ms per second of wall time.
+        const scaled = name.endsWith('Count') ? delta : delta * 1000
+        perSecond[name.endsWith('Count') ? name : `${name}Ms`] =
+          Math.round((scaled / seconds) * 100) / 100
+      }
+    }
+    await session.detach().catch(() => undefined)
+    return { seconds: Math.round(seconds * 10) / 10, perSecond }
+  }
+}
