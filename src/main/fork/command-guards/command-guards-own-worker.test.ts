@@ -346,7 +346,7 @@ describe('a workspace a bot started on a paired server (case 2)', () => {
     )
   })
 
-  it('refuses work that is not on the base, and points leftovers at worker-cleanup (case 3)', async () => {
+  it('refuses work that is not on the base, and lets leftovers through (case 3, BAD-1165)', async () => {
     const remove = `orca worktree rm --worktree id:${workspace.id} --environment ${SERVER.name}`
     start({ psBot: { [home.id]: 'Pixie' }, paneOf: panes })
     writeFileSync(join(workspace.path, 'scratch.txt'), 'only here\n')
@@ -356,19 +356,66 @@ describe('a workspace a bot started on a paired server (case 2)', () => {
     rmSync(join(workspace.path, 'scratch.txt'))
     writeFileSync(join(workspace.path, 'README.md'), 'hello\n')
     writeFileSync(join(workspace.path, 'feature.txt'), 'feature\n')
-    // A change already on main: removable by worker-cleanup, which a plain rm cannot do.
+    // A change already on main: the removal snapshots it and forces past it.
     writeFileSync(join(workspace.path, 'README.md'), 'hello, staged elsewhere\n')
     writeFileSync(join(serverRepo, 'README.md'), 'hello, staged elsewhere\n')
     await sandbox.run(serverRepo, 'commit', '-q', '-am', 'the staged patch, committed elsewhere')
     await sandbox.run(serverRepo, 'push', '-q', 'origin', 'main')
     await sandbox.run(workspace.path, 'fetch', '-q', 'origin')
-    const leftovers = message(await ask(remove))
-    expect(leftovers).toContain('uncommitted-changes')
-    expect(leftovers).toContain(
-      `orca orchestration worker-cleanup --bot "Pixie" --environment ${SERVER.name}`
-    )
+    expect(await ask(remove)).toBeNull()
     expect((await cleanup('Pixie'))[0].rows).toMatchObject([
       { outcome: 'remove', leftoverFiles: 1 }
     ])
+  })
+
+  it('takes a staged patch that landed under its card and was changed again there (BAD-1165)', async () => {
+    const remove = `orca worktree rm --worktree id:${workspace.id} --environment ${SERVER.name}`
+    start({ psBot: { [home.id]: 'Pixie' }, paneOf: panes })
+    // The worker could not commit: its checkout sits on main with the patch staged.
+    await sandbox.run(workspace.path, 'reset', '-q', '--hard', 'origin/main')
+    const patch: Record<string, string> = {
+      'alpha.txt': 'alpha\n',
+      'beta.txt': 'beta one\nbeta two\n',
+      'gamma.txt': 'gamma\n',
+      'delta.txt': 'delta\n'
+    }
+    // The coordinator tidied two files before landing; later commits changed them again.
+    const landed: Record<string, string> = {
+      ...patch,
+      'beta.txt': 'beta one\nbeta two, tidied\n',
+      'gamma.txt': 'gamma, tidied\n'
+    }
+    for (const [file, text] of Object.entries(patch)) {
+      writeFileSync(join(workspace.path, file), text)
+      writeFileSync(join(serverRepo, file), landed[file])
+    }
+    await sandbox.run(workspace.path, 'add', 'alpha.txt', 'beta.txt', 'gamma.txt')
+    await sandbox.run(serverRepo, 'add', '.')
+    await sandbox.run(serverRepo, 'commit', '-q', '-m', 'BAD-7 Land the worker patch')
+    writeFileSync(join(serverRepo, 'beta.txt'), 'beta reworded\n')
+    writeFileSync(join(serverRepo, 'gamma.txt'), 'gamma, renamed later\n')
+    await sandbox.run(serverRepo, 'commit', '-q', '-am', 'BAD-7 Follow-up on the same card')
+    // Another card's commit touching a file the worker also changed proves nothing.
+    writeFileSync(join(workspace.path, 'epsilon.txt'), 'epsilon, the worker\n')
+    await sandbox.run(workspace.path, 'add', 'epsilon.txt')
+    writeFileSync(join(serverRepo, 'epsilon.txt'), 'epsilon, another card\n')
+    await sandbox.run(serverRepo, 'add', 'epsilon.txt')
+    await sandbox.run(serverRepo, 'commit', '-q', '-m', 'BAD-9 Unrelated card')
+    await sandbox.run(serverRepo, 'push', '-q', 'origin', 'main')
+    await sandbox.run(workspace.path, 'fetch', '-q', 'origin')
+
+    const refused = message(await ask(remove))
+    expect(refused).toContain('worker-not-finished')
+    expect(refused).toContain('uncommitted changes (1 files)')
+
+    await sandbox.run(workspace.path, 'rm', '-q', '--cached', 'epsilon.txt')
+    rmSync(join(workspace.path, 'epsilon.txt'))
+    expect(await ask(remove)).toBeNull()
+    expect((await cleanup('Pixie'))[0].rows).toMatchObject([
+      { outcome: 'remove', leftoverFiles: 4 }
+    ])
+    // Work under no card that reached the base still holds it.
+    writeFileSync(join(workspace.path, 'zeta.txt'), 'zeta\n')
+    expect(message(await ask(remove))).toContain('worker-not-finished')
   })
 })

@@ -18,7 +18,7 @@ export type OwnRemovalServerVerdict = {
   removable: boolean
   /** Why the server keeps it, worded for a person; absent when removable. */
   reason?: string
-  /** Uncommitted changes already on a base, which a plain removal cannot take. */
+  /** Uncommitted changes already on a base; the removal snapshots and forces past them (BAD-1165). */
   leftoverFiles?: number
 }
 

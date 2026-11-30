@@ -4,10 +4,14 @@
 // is leftover when its working copy and its staged copy both equal the file on one base (an absent
 // file equals an absent one), or equals an older version of that path in a base's history, or adds
 // only lines the base tip already has (BAD-1055: a first staged draft left behind); a nested
-// worktree is leftover when it is clean and its own commits are landed. Anything else is real work and still blocks removal. Every failure counts as dirty.
+// worktree is leftover when it is clean and its own commits are landed; a file a commit of the
+// workspace's card changed on the base after HEAD is too (BAD-1165, worker-archive-card-landed.ts).
+// Anything else is real work and still blocks removal. Every failure counts as dirty.
 import { lstat, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tryGit, type LostWorkGit } from '../lost-work/lost-work-git'
+import { readCardLandedPaths } from './worker-archive-card-landed'
+import { addedLines, historyBlobs } from './worker-archive-leftover-history'
 
 export type WorkerLeftovers = {
   /** Changes that are on no base: removal would lose them. */
@@ -100,88 +104,6 @@ async function workingStates(
   return states
 }
 
-const HISTORY_COMMITS = 200
-/** Past this size a changed file is not compared line by line. */
-const MAX_DIFF_CHARS = 512 * 1024
-const NULL_OID = /^0+$/
-
-/** Every blob `path` had in the last commits of `base` (`git log base --raw -- path`). */
-async function historyBlobs(
-  git: LostWorkGit,
-  cwd: string,
-  base: string,
-  path: string,
-  signal?: AbortSignal
-): Promise<Set<string>> {
-  const out = await tryGit(
-    git,
-    [
-      'log',
-      `--max-count=${HISTORY_COMMITS}`,
-      '--format=',
-      '--raw',
-      '--no-abbrev',
-      '--no-renames',
-      base,
-      '--',
-      `:(literal)${path}`
-    ],
-    { cwd, signal }
-  )
-  const blobs = new Set<string>()
-  for (const line of (out ?? '').split('\n')) {
-    // `:oldmode newmode oldoid newoid status<TAB>path`
-    const newOid = line.split('\t')[0].split(' ')[3]
-    if (line.startsWith(':') && newOid && !NULL_OID.test(newOid)) {
-      blobs.add(newOid)
-    }
-  }
-  return blobs
-}
-
-function nonBlank(lines: Iterable<string>): string[] {
-  return [...lines].filter((line) => line.trim().length > 0)
-}
-
-/** Lines the working copy (or the index) adds to HEAD; null when it cannot be told (binary, huge). */
-async function addedLines(
-  git: LostWorkGit,
-  cwd: string,
-  path: string,
-  untracked: boolean,
-  cached: boolean,
-  signal?: AbortSignal
-): Promise<string[] | null> {
-  if (untracked) {
-    const text = await readFile(join(cwd, path), 'utf8').catch(() => null)
-    return text === null || text.length > MAX_DIFF_CHARS || text.includes('\0')
-      ? null
-      : nonBlank(text.split('\n'))
-  }
-  const out = await tryGit(
-    git,
-    [
-      'diff',
-      ...(cached ? ['--cached'] : ['HEAD']),
-      '--unified=0',
-      '--no-color',
-      '--no-ext-diff',
-      '--',
-      `:(literal)${path}`
-    ],
-    { cwd, signal }
-  )
-  if (out === null || out.length > MAX_DIFF_CHARS || /^Binary files /m.test(out)) {
-    return null
-  }
-  return nonBlank(
-    out
-      .split('\n')
-      .filter((line) => line.startsWith('+') && !line.startsWith('+++'))
-      .map((line) => line.slice(1))
-  )
-}
-
 async function isNestedWorktree(cwd: string, path: string): Promise<boolean> {
   const text = await readFile(join(cwd, path, '.git'), 'utf8').catch(() => '')
   return text.startsWith('gitdir:')
@@ -220,7 +142,7 @@ export async function readWorkerLeftovers(
     paths.length > 0
       ? readStates(await tryGit(git, ['ls-files', '-s', '-z', '--', ...paths], { cwd, signal }), 1)
       : new Map<string, State>()
-  const baseStates: Map<string, State>[] = []
+  const baseStates = new Map<string, Map<string, State>>()
   for (const base of bases) {
     const states =
       paths.length > 0
@@ -233,24 +155,24 @@ export async function readWorkerLeftovers(
           )
         : new Map<string, State>()
     if (states) {
-      baseStates.push(states)
+      baseStates.set(base, states)
     }
   }
-  const onSomeBase = (path: string, staged: boolean): boolean => {
+  const onBase = (states: Map<string, State>, path: string, staged: boolean): boolean => {
     const work = working.get(path)
     const indexed = index?.get(path) ?? null
     if (work === undefined || (staged && index === null)) {
       return false
     }
-    return baseStates.some((states) => {
-      const base = states.get(path) ?? null
-      // A symlink or submodule on the base is not compared.
-      if (base && base.mode !== '100644' && base.mode !== '100755') {
-        return false
-      }
-      return sameState(work, base) && (!staged || sameState(indexed, base))
-    })
+    const base = states.get(path) ?? null
+    // A symlink or submodule on the base is not compared.
+    if (base && base.mode !== '100644' && base.mode !== '100755') {
+      return false
+    }
+    return sameState(work, base) && (!staged || sameState(indexed, base))
   }
+  const onSomeBase = (path: string, staged: boolean): boolean =>
+    [...baseStates.values()].some((states) => onBase(states, path, staged))
   const blobCache = new Map<string, Promise<Set<string>>>()
   const tipCache = new Map<string, Promise<Set<string> | null>>()
   const cached = <T>(map: Map<string, Promise<T>>, key: string, make: () => Promise<T>) => {
@@ -297,6 +219,8 @@ export async function readWorkerLeftovers(
     }
     return false
   }
+  /** BAD-1165: changes left after the content checks, each with the paths it needs landed. */
+  const pending: { paths: string[] }[] = []
   for (const entry of entries) {
     if (entry.path.endsWith('/')) {
       const folder = entry.path.slice(0, -1)
@@ -315,11 +239,35 @@ export async function readWorkerLeftovers(
     const conflicted = entry.xy.includes('U') || entry.xy === 'AA' || entry.xy === 'DD'
     const staged = entry.xy[0] !== ' ' && entry.xy[0] !== '?'
     const untracked = entry.xy === '??'
-    const landed =
+    const pathLanded =
       !conflicted &&
-      (onSomeBase(entry.path, staged) || (await onBaseHistory(entry.path, staged, untracked))) &&
-      (entry.from === undefined || onSomeBase(entry.from, staged))
-    if (landed) {
+      (onSomeBase(entry.path, staged) || (await onBaseHistory(entry.path, staged, untracked)))
+    const fromLanded = entry.from === undefined || onSomeBase(entry.from, staged)
+    if (pathLanded && fromLanded) {
+      result.leftover += 1
+    } else if (conflicted || working.get(entry.path) === undefined) {
+      result.dirty += 1
+    } else {
+      pending.push({
+        paths: [pathLanded ? [] : entry.path, fromLanded || !entry.from ? [] : entry.from].flat()
+      })
+    }
+  }
+  if (pending.length === 0) {
+    return result
+  }
+  const wanted = [...new Set(pending.flatMap((change) => change.paths))]
+  const byCard = new Set<string>()
+  for (const [base, states] of baseStates) {
+    const identical = files.flatMap((entry) =>
+      onBase(states, entry.path, entry.xy[0] !== ' ' && entry.xy[0] !== '?') ? [entry.path] : []
+    )
+    for (const path of await readCardLandedPaths(git, cwd, base, identical, wanted, signal)) {
+      byCard.add(path)
+    }
+  }
+  for (const change of pending) {
+    if (change.paths.every((path) => byCard.has(path))) {
       result.leftover += 1
     } else {
       result.dirty += 1

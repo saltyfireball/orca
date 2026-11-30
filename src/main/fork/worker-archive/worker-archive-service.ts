@@ -2,7 +2,7 @@
 // process's runtime, store and git. One hook inside installForkWorkerCleanup starts the timer;
 // the desktop, `orca serve` and orcad all run it for their own workspaces. A manual cleanup
 // (fork.workerCleanup.run) runs the same pass with the delay waived.
-import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { appLostWorkGit } from '../lost-work/lost-work-app-git'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import {
   getRepoExecutionHostId,
@@ -51,8 +51,7 @@ export const FORK_WORKER_ARCHIVE_IDLE_SWEEP_MS = 5 * 60_000
 /** What the sweep needs of a runtime; the real one is an OrcaRuntimeService. */
 type ArchiveRuntime = OrcaRuntimeService
 
-const git: LostWorkGit = async (args, options) =>
-  (await gitExecFileAsync(args, { cwd: options.cwd, signal: options.signal })).stdout
+const git: LostWorkGit = appLostWorkGit
 const gh: WorkerCleanupGh = async (args, options) =>
   (await ghExecFileAsync(args, { cwd: options.cwd, signal: options.signal })).stdout
 /** One fetch of a project's bases per manual cleanup is bounded by this. */

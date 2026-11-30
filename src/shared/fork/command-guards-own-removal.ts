@@ -17,7 +17,7 @@ export type OwnWorktreeRemovalFacts = {
   server?: string
   /** BAD-1031: why the server keeps the workspace (its worker cleanup's reason); absent when finished. */
   notFinished?: string
-  /** BAD-1031: uncommitted files already on a base: `worker-cleanup` removes them, a plain rm cannot. */
+  /** BAD-1031: uncommitted files already on a base, and nothing else uncommitted; the removal snapshots and forces past them (BAD-1165). */
   leftovers?: number
   /** `git status --porcelain` printed something; null when git could not be asked. */
   dirty: boolean | null
@@ -95,13 +95,9 @@ export function decideOwnWorktreeRemoval(
       `${facts.server ?? 'The host'} keeps the workspace: ${facts.notFinished}.`
     )
   }
-  if (facts.leftovers) {
-    return refuse(
-      'uncommitted-changes',
-      `Every uncommitted change in the workspace is already on the base branch; remove it with ${cleanup}, which keeps a snapshot of them.`
-    )
-  }
-  if (facts.dirty !== false) {
+  // BAD-1165: only landed changes are uncommitted; the removal snapshots them and forces past them.
+  const leftovers = facts.leftovers ?? 0
+  if (facts.dirty !== false && leftovers === 0) {
     return refuse(
       'uncommitted-changes',
       facts.dirty === null
@@ -124,6 +120,6 @@ export function decideOwnWorktreeRemoval(
   return {
     allowed: true,
     bot: callerBot,
-    reason: `bot ${callerBot} removed its own workspace${facts.server ? ` on ${facts.server}` : ''}: no agent running in it but its own finished worker, nothing uncommitted${facts.deleteBranch ? ', branch merged into the default branch' : ', branch kept'}`
+    reason: `bot ${callerBot} removed its own workspace${facts.server ? ` on ${facts.server}` : ''}: no agent running in it but its own finished worker, ${leftovers ? `${leftovers} uncommitted ${leftovers === 1 ? 'change' : 'changes'} already on the base branch (kept in a snapshot)` : 'nothing uncommitted'}${facts.deleteBranch ? ', branch merged into the default branch' : ', branch kept'}`
   }
 }

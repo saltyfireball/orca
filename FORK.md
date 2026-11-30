@@ -41,6 +41,38 @@ ones `SLRM-123 `).
 
 ## What the fork changes
 
+- **A bot closes its server workspace whose uncommitted patch already landed (BAD-1165).** A worker
+  that may not commit (its guards refuse `git commit`) hands its patch back and leaves it in its
+  checkout, often staged. Once the patch landed on the default branch, `orca worktree rm --worktree
+  <id> --environment <server>` from the bot's chat was still refused ("keeps the workspace:
+  uncommitted changes (N files)"), so such workspaces piled up on servers.
+  - **The runner bug.** The worker cleanup, the worker archive, the lost work scan and the guard's
+    local leftover read ran git through runners that dropped stdin, so `hash-object --stdin-paths`
+    hashed nothing and every leftover file (BAD-1031) read as dirty, even one identical to the base.
+    They now share `appLostWorkGit` (`src/main/fork/lost-work/lost-work-app-git.ts`), which passes it.
+  - **Landed under the card, changed again.** A file that matches no version of the base (the
+    coordinator tidied it before landing, and later commits changed it again) is also a leftover when
+    HEAD is on that base and a commit after HEAD there, whose subject starts with one of the
+    workspace's card keys, changed it. The card keys are those in the workspace's branch name and
+    those leading the commits after HEAD that brought a file of the checkout to exactly its base
+    content (proof the patch landed). A file no such commit touched, one only another card's commits
+    touched, a conflict, or a checkout whose HEAD is not on a base still holds the workspace
+    (`worker-archive-card-landed.ts`, read last by `readWorkerLeftovers`; its base history reads moved
+    to `worker-archive-leftover-history.ts`).
+  - **A plain removal takes leftovers.** The command guard now lets a bot's own removal through when
+    the only uncommitted changes are leftovers (it said to run `worker-cleanup` instead). `worktree.rm`
+    (local, or on the server for `--environment`) without `--force` and without a nested plan asks the
+    host's own worker cleanup as a dry run for that one workspace when its tree is dirty; when it
+    would remove it with leftovers and no nested worktrees, the removal forces as the cleanup does,
+    after the BAD-677 snapshot of those files. Anything else is unforced, so git's dirty-tree refusal
+    stands. Servers need this build (their dev lane).
+  - **Tests.** `command-guards-own-worker.test.ts` (the guard's hook entry point on real command
+    lines, the server's real archive pass and git): a staged patch landed tidied under its card and
+    changed again is allowed, another card's change to a file and a new untracked file still refuse.
+    `worker-archive-rm-leftovers.test.ts`: `worktree.rm` over the real RPC dispatcher, runtime, store
+    and git removes such a workspace without `--force` and leaves a snapshot ref; one with work on no
+    base is still refused. Both fail without the change.
+
 - **A paired server's Claude account from the app (BAD-1154).** A paired server's selected Claude
   account could be changed only with `orca account select --agent claude --environment <server>`
   (BAD-939). Settings > Accounts and the status bar Claude menu acted on this computer, or on the
@@ -829,8 +861,8 @@ ones `SLRM-123 `).
     with it through the stock nested removal, refused if that removal's plan names a nested
     worktree the check did not pass. A manual cleanup fetches each project's remote default
     branches once (`git fetch` of those refs only, 30 s) when a workspace reads as blocked, and
-    reads it again. The command guard does not remove leftovers itself (a plain `worktree rm` would
-    fail on the dirty tree): its refusal names the `worker-cleanup` command that does.
+    reads it again. Since BAD-1165 the command guard lets a plain `worktree rm` of leftovers through,
+    and the removal forces past them after the snapshot.
   - **The dry run says why.** `would remove (2 uncommitted changes are already on the base branch;
     the branch was squash-merged)`; `--json` rows carry `leftoverFiles`, `nestedWorktrees` and
     `landedBy`. The bots reference (`orca skills get orca-cli --reference bots`) names the commands.
@@ -877,7 +909,7 @@ ones `SLRM-123 `).
     the cleanup runs `git worktree remove` on it before the stock removal takes the workspace (what git
     refuses stays for the stock nested removal, and a nested worktree with work still holds). A local
     `worktree rm` refused for uncommitted changes that are all of these kinds now says so and points at
-    `worker-cleanup --bot`. The hourly timer pass stays offline (no gh), so cases 2 and 4 by pull
+    `worker-cleanup --bot` (since BAD-1165 the guard lets it through instead). The hourly timer pass stays offline (no gh), so cases 2 and 4 by pull
     request need a manual cleanup. Hosts need this build: the Mac its Dev update, a server its dev lane.
     Files: `worker-archive-leftovers.ts`, `worker-archive-squash.ts`, `worker-archive-nested.ts`,
     `worker-archive-service.ts`, `command-guards-own-removal.ts`, `command-guards-own-worker-*.ts`,
@@ -6103,6 +6135,7 @@ Apply these in this order. Each one is a single commit.
 303. `BAD-1068 Owner steps: the Run status lives in a renderer store keyed by item and step, which keeps listening for the command's end after the item panel closes, so going back to the item reads still running or exit N (or the can't-read line when its terminal closed first)`
 304. `BAD-1159 Group chats take a sidebar color like bots (edge, wash, ring on the faces); a bot's color is saved on its record (forkRowColor) and a group's beside its record on its host, so every computer and phone shows it; picked from the row's Color menu, a bot's settings or a group's Manage members, with colors in use offered and a reset; orca bot set --color and orca bot room color; the desktop's older per-bot colors move onto the records`
 305. `BAD-1166 Custom ACP agents read who typed each stopped message a turn carries in _meta.orca.author.carried ({from, to, typist owner|unknown, device?}, from the host's record of that message's send, on any kind), and FORK.md pins that a room turn a mention woke never reads poster owner`
+306. `BAD-1165 A bot closes its own server workspace whose uncommitted patch landed: the fork's git runners pass stdin again (leftover files had all read as dirty), a file changed on the base after HEAD by a commit of the workspace's card counts as landed, and a plain orca worktree rm forces past leftovers after the snapshot when the host's own worker cleanup would remove the workspace`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -6405,6 +6438,10 @@ Upstream files only get short hooks, which keeps merges small:
   "rosterKnown" JSX comment became a line comment above the `return`.
   `accounts-pane-claude-section.tsx` renders `ForkClaudeAccountHostPicker` where it rendered
   `remoteAccountScopeNotice` (the Codex section keeps the notice).
+- Plain removal of landed leftovers (BAD-1165): `worktree.ts`'s `worktree.rm` handler passes its
+  params through `withForkLeftoverForce` (`src/main/fork/worker-archive/worker-archive-rm-leftovers.ts`)
+  before queueing the removal; it adds `force: true` only to an unforced removal without a nested plan
+  that the host's worker cleanup would take.
 - Account chip hooks (SLRM-1503): `SortableTab.tsx` renders its title through `ForkTabTitle`
   (the stock title span plus the chip, one line, swapping the `TAB_LABEL_WIDTH_CLASSES` import
   so the file stays at max-lines); `DashboardAgentRow.tsx` renders

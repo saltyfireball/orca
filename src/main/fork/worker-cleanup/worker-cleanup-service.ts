@@ -1,7 +1,7 @@
 // Worker cleanup (FORK.md): the sweep wired to this process's runtime, database, git and gh. One
 // hook in the orchestration database binding installs it and hands over the stock auto-release
 // while the setting is on. The desktop bridge publishes its notices and runs Undo.
-import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { appLostWorkGit } from '../lost-work/lost-work-app-git'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import {
@@ -46,8 +46,7 @@ export type WorkerCleanupStore = {
   onSettingsChanged?: (listener: (updates: Partial<ForkGlobalSettings>) => void) => unknown
 }
 
-const git: LostWorkGit = async (args, options) =>
-  (await gitExecFileAsync(args, { cwd: options.cwd, signal: options.signal })).stdout
+const git: LostWorkGit = appLostWorkGit
 const gh: WorkerCleanupGh = async (args, options) =>
   (await ghExecFileAsync(args, { cwd: options.cwd, signal: options.signal })).stdout
 

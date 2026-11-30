@@ -12,7 +12,7 @@ import {
 import { parseForkWorkerCleanupResult } from '../../../shared/fork/worker-archive-parse'
 import { workerArchiveReasonText } from '../../../shared/fork/worker-archive-text'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { appLostWorkGit } from '../lost-work/lost-work-app-git'
 import { readWorkerArchiveLanding } from '../worker-archive/worker-archive-git'
 import { chatSessionOfPane } from '../worker-archive/worker-archive-own-session'
 import { makeBotOf, makeCreatorBotOf } from '../worker-archive/worker-archive-bot'
@@ -197,8 +197,7 @@ export function ownRemovalRemote(
 async function localLeftoversOf(path: string): Promise<number> {
   try {
     const landing = await readWorkerArchiveLanding(
-      async (args, options) =>
-        (await gitExecFileAsync(args, { cwd: options.cwd, signal: options.signal })).stdout,
+      appLostWorkGit,
       path,
       undefined,
       AbortSignal.timeout(SERVER_CALL_MS),

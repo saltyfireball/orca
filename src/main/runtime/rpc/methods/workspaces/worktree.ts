@@ -12,6 +12,7 @@ import { splitWorktreeId } from '../../../../../shared/worktree/id'
 import { buildCliWorkspaceProvenance } from '../../../../../shared/worktree/creation/cli-workspace-provenance'
 import { createWorktreeWithStartupAgent } from '../../../../agent-launch/startup-agent-worktree-create'
 import { defineMethod } from '../../core'
+import { withForkLeftoverForce } from '../../../../fork/worker-archive/worker-archive-rm-leftovers'
 import { buildManagedWorktreeCreateArgs, worktreeCreateRepoSelector } from './worktree-create-args'
 import { resolvePairedCallerHostId } from '../pairing/paired-caller-host-id'
 import { resolveRuntimeNavigationTarget } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
@@ -252,7 +253,8 @@ export const WORKTREE_METHODS = [
         runtime,
         params.worktree,
         resolvedHostId,
-        params,
+        // BAD-1165 (fork): only landed leftovers uncommitted: forces as worker-cleanup does.
+        await withForkLeftoverForce(runtime, params),
         (removal) => {
           const options = {
             ...removal,
