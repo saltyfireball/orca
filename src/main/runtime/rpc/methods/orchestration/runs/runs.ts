@@ -9,6 +9,7 @@ import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '
 import type { RunRow } from '../../../../orchestration/db/orchestration-records'
 import { currentDispatchAssigneeRun } from '../messaging/recipient-routing'
 import { forkRunResults } from '../../../../../fork/completion-contract/result-schema-live'
+import { forkRunCoordinator } from '../../../../../fork/service-reply/agent-worker-rows'
 import {
   RunCreateParams,
   RunCurrentParams,
@@ -174,7 +175,8 @@ export const ORCHESTRATION_RUN_METHODS = [
         throw new OrchestrationError('run_not_found', `Run ${params.id} was not found.`)
       }
       const removedWork = readRunRemovedWork(db.db, run.id, params)
-      const results = forkRunResults(db, run.id) // Fork (BAD-816): each Task's stored result
+      // Fork (BAD-816): each Task's stored result; (BAD-1222) a paired machine's coordinator.
+      const results = { ...forkRunResults(db, run.id), ...forkRunCoordinator(db, run.id) }
       return removedWork
         ? { run: exposeRun(run), removedWork, ...results }
         : { run: exposeRun(run), ...results }

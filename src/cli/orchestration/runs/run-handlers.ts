@@ -1,3 +1,7 @@
+import {
+  forkRunCoordinatorLine,
+  type ForkWorkerCoordinator
+} from '../../../shared/fork/agent-worker-line'
 import { forkRunResultsLine } from '../../fork/result-schema-format'
 import { abbreviateOrchestrationText } from '../../../shared/orchestration/orchestration-task-summary'
 import type { CommandHandler } from '../../dispatch/dispatch'
@@ -131,6 +135,7 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
       }
       removedWork?: RunRemovedWork
       forkResults?: unknown[]
+      forkCoordinator?: ForkWorkerCoordinator
     }>('orchestration.runShow', {
       id: getRequiredStringFlag(flags, 'id'),
       ...(removed ? { removed: true } : {}),
@@ -141,12 +146,13 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
         fields: (r) => ({
           ...runFields(r.run),
           removedWork: r.removedWork,
-          ...(r.forkResults ? { forkResults: r.forkResults } : {})
+          ...(r.forkResults ? { forkResults: r.forkResults } : {}),
+          ...(r.forkCoordinator ? { coordinator: r.forkCoordinator } : {})
         }),
         text: (_, r) =>
           removed
             ? formatRemovedWorkListing(r.run.id, r.removedWork, cursor)
-            : `${r.run.id}${r.run.legacy ? ' [legacy, inspect only]' : ''} ${r.run.objective}${formatRunRemovedWorkLine(r.run.id, r.removedWork)}${forkRunResultsLine(r)}`
+            : `${r.run.id}${r.run.legacy ? ' [legacy, inspect only]' : ''} ${r.run.objective}${formatRunRemovedWorkLine(r.run.id, r.removedWork)}${forkRunResultsLine(r)}${forkRunCoordinatorLine(r)}`
       })
       return
     }
@@ -155,7 +161,7 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
         ? formatRemovedWorkListing(r.run.id, r.removedWork, cursor)
         : `${r.run.id}${r.run.legacy ? ' [legacy, inspect only]' : ''} ${r.run.objective}\n` +
           `consumer generation ${r.run.consumer_generation}; created ${r.run.created_at}` +
-          `${formatRunRemovedWorkLine(r.run.id, r.removedWork)}${forkRunResultsLine(r)}`
+          `${formatRunRemovedWorkLine(r.run.id, r.removedWork)}${forkRunResultsLine(r)}${forkRunCoordinatorLine(r)}`
     )
   }
 }

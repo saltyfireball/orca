@@ -2,6 +2,7 @@
 // table of the orchestration database, created on first use so upstream's schema stays untouched.
 import type Database from '../../sqlite/sync-database'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { forkRecordCoordinatorChat } from '../service-reply/worker-coordinator'
 
 const ready = new WeakSet<Database.Database>()
 
@@ -16,12 +17,14 @@ function ensureTable(db: Database.Database): void {
   }
 }
 
-/** Hook (local-worker-start-dispatch.ts): keeps the bot a start named, when it named one. */
+/** Hook (local-worker-start-dispatch.ts): keeps the bot a start named, when it named one, and
+ *  (BAD-1222) the coordinator's chat on the machine that started it. */
 export function forkRecordStartedByBot(
   db: Pick<OrchestrationDb, 'db'>,
   dispatchId: string,
-  params: { forkStartedByBot?: string | undefined }
+  params: { forkStartedByBot?: string | undefined; forkCoordinatorChat?: string | undefined }
 ): void {
+  forkRecordCoordinatorChat(db, dispatchId, params.forkCoordinatorChat)
   if (!params.forkStartedByBot) {
     return
   }

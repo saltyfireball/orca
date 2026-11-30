@@ -116,12 +116,14 @@ describe('a worker started on a paired server from a bot chat', () => {
       orcaSessionId: CHAT,
       paneKey: null
     })
-    expect(carry).toEqual({ forkStartedByBot: 'Pixie' })
+    expect(carry).toEqual({ forkStartedByBot: 'Pixie', forkCoordinatorChat: CHAT })
+    // BAD-1222: a person's chat carries its chat alone.
     expect(
       forkStartedByBotCarry(runtime(macDb, BOTS), { orcaSessionId: 'sess-person', paneKey: null })
-    ).toEqual({})
+    ).toEqual({ forkCoordinatorChat: 'sess-person' })
     const parsed = WorkerStartParams.parse({ from: 'term', spec: 'x', ...carry })
     expect(parsed.forkStartedByBot).toBe('Pixie')
+    expect(parsed.forkCoordinatorChat).toBe(CHAT)
   })
 
   it('is found by --bot on the server alone, which has no bots of its own, and by no other bot', async () => {

@@ -6,17 +6,19 @@ import { makeCreatorBotOf } from './worker-archive-bot'
 export function forkStartedByBotCarry(
   runtime: OrcaRuntimeService,
   coordinator: { orcaSessionId?: string | null; paneKey?: string | null } | null | undefined
-): { forkStartedByBot?: string } {
+): { forkStartedByBot?: string; forkCoordinatorChat?: string } {
   if (!coordinator) {
     return {}
   }
+  // BAD-1222: the coordinator's chat, so the server's `agent show` and `run-show` can name it.
+  const chat = coordinator.orcaSessionId ? { forkCoordinatorChat: coordinator.orcaSessionId } : {}
   try {
     const bot = makeCreatorBotOf(runtime)({
       sessionId: coordinator.orcaSessionId ?? null,
       paneKey: coordinator.paneKey ?? null
     })
-    return bot ? { forkStartedByBot: bot.name } : {}
+    return bot ? { forkStartedByBot: bot.name, ...chat } : chat
   } catch {
-    return {}
+    return chat
   }
 }

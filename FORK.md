@@ -659,9 +659,16 @@ ones `SLRM-123 `).
     bot, as for any `--on` mail; nothing new reaches a terminal.
   - **Shown.** `--to bot:<name> --chat <id>` naming a worker's session says `<id> is a worker's
     session on <computer>, not a chat of <name>` and gives the `--to orca_session_id:` and
-    `--to dispatch:` forms. `orca agent show orca_session_id:<id>` on a worker's session prints
-    `worker: dispatch:<id> · coordinated from <computer>` (or `coordinated here`), with the bot that
-    started it and the coordinator's chat when this computer knows them.
+    `--to dispatch:` forms.
+  - **Whose worker it is.** On a worker's server a Run coordinated from a paired machine named its
+    coordinator only as `peer:peerconv_...`. A `worker-start --on` now carries the coordinator's chat
+    id beside the bot it already named (`forkCoordinatorChat` with `forkStartedByBot`, BAD-1038, in
+    the same fork params shape; an older server drops it), and the server keeps it with the Dispatch
+    (`fork_worker_coordinator_chat`). `orca agent show orca_session_id:<id>` on a worker's session
+    prints `worker: dispatch:<id> · coordinated from <computer> · bot <name> · chat
+    orca_session_id:<id>` (`coordinated here` and the Run's coordinator chat for a local Run), and
+    `run-show` adds `coordinator: ...` (`coordinator` in `--json`) for a Run coordinated from a
+    paired machine, from its newest worker's start. Each part shows only when known.
   - Not covered: a service's mail that starts a settled worker's follow-up, and mail to a worker
     of a legacy federated Run, keep no reply route (a reply has no reader). A paired server's
     Dispatch mailed without `--reply-to` is forwarded as before, as the Run's coordinator: the host
@@ -672,9 +679,13 @@ ones `SLRM-123 `).
     runs for a Run here (delivered there from the service's name, the reply relayed back into the
     bot's Home Chat; only the server's Dispatch lookup is answered from its store directly), the
     refusals, the bot-chat refusal for a worker's session and the `agent show` line.
+    `worker-coordinator.test.ts` starts a worker through the home's real `--on` route and
+    remote-owned start into the server's real params schema and start step (the BAD-798 rig): the
+    server's `agent show` line and `orchestration.runShow` name the home machine and the bot; the
+    chat id rides the same carry, through the real params schema and the server's record.
   - Code is in `src/main/fork/service-reply/service-worker-mail.ts` (the route table, the `--on`
-    carrier, the refusal), `service-worker-remote.ts`, `agent-worker-rows.ts` and
-    `src/shared/fork/agent-worker-line.ts`.
+    carrier, the refusal), `service-worker-remote.ts`, `agent-worker-rows.ts`,
+    `worker-coordinator.ts` and `src/shared/fork/agent-worker-line.ts`.
 
 - **Bot rooms from the CLI (BAD-1092).** Group rooms were RPC only, and every method but the list
   was the owner's window and phone (`assertBotGroupOwner`), so a bot's own service outside Orca
@@ -6516,7 +6527,7 @@ Apply these in this order. Each one is a single commit.
 318. `BAD-1203 An idle project costs no git: the Branch clashes check keeps a project's remotes, base and worktree list until its git state moves or 30 minutes pass (6 git runs per project every 5.5 minutes before), and the worktree catalog keeps rows whose admin fingerprint still matches for 30 minutes instead of re-listing every 5`
 319. `BAD-1210 A reopened worker on a paired server reads as its new Dispatch (working, then finished) on the item, the work list and the idle nudge, and a reply to its mail by message id goes to that server`
 320. `BAD-1208 A git workspace's first turn checkpoint borrows the project's objects, so committed files are only hashed, then packs them into its own store`
-321. `BAD-1222 A service mails a worker: orchestration send --as-service --to dispatch:<id> or orca_session_id:<id> [--on <server>] lands in the worker's chat from the service, and the worker's reply goes to the --reply-to bot chat; a paired server's worker goes as --on mail carried under that bot chat; agent show prints a worker's Dispatch and coordinator`
+321. `BAD-1222 A service mails a worker: orchestration send --as-service --to dispatch:<id> or orca_session_id:<id> [--on <server>] lands in the worker's chat from the service, and the worker's reply goes to the --reply-to bot chat; a paired server's worker goes as --on mail carried under that bot chat; a worker-start --on carries the coordinator's chat, so agent show and run-show on the worker's server name its Dispatch and coordinator (home machine, bot, chat)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -8206,8 +8217,10 @@ Upstream files only get short hooks, which keeps merges small:
   `bot-chat-address.ts` names a worker's session (`forkWorkerSessionChatRefusal`);
   `agent-conversation-methods.ts` adds `forkAgentRowsWithWorker` to `agent.show`;
   `agent-conversation-contracts.ts` adds the optional `forkWorker` row field and
-  `agent-conversations.ts` prints `forkAgentWorkerRowLines`. Fork files: `service-sender.ts`,
-  `service-send-specs.ts`, `service-reply-route.ts`.
+  `agent-conversations.ts` prints `forkAgentWorkerRowLines`; `runs.ts` adds `forkRunCoordinator` to
+  `orchestration.runShow` and `run-handlers.ts` prints `forkRunCoordinatorLine`. Fork files:
+  `service-sender.ts`, `service-send-specs.ts`, `service-reply-route.ts`,
+  `worker-started-by-bot.ts` (shape and record) and `worker-started-by-bot-carry.ts`.
 
 - Bot rooms from the CLI (BAD-1092), small edits in stock files: `bot-groups.ts` refuses an agent
   caller in `assertBotGroupOwner` (one condition); `bot-group-schema.ts` adds `fromPost` and
