@@ -138,6 +138,13 @@ export const FORK_WORKSPACE_FLAG_HELP: ForkFlagHelp = {
     now: NOW_HELP,
     wait: WAIT_HELP
   },
+  'servers install-wait': {
+    wait: [
+      '<minutes>',
+      "Most minutes to wait for running turns (default: the server's setting, 30)"
+    ],
+    source: ['<name>', 'What installs, recorded in the trace (letters, digits, . _ -)']
+  },
   'main-sync run': {
     repo: REPO_HELP
   },

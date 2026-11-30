@@ -201,7 +201,13 @@ export const FORK_HANDLER_GROUPS: readonly HandlerGroup[] = [
   // updates (FORK.md "Server updates"), one `orca servers` group.
   {
     name: 'fork-servers',
-    keys: ['servers health', 'servers list', 'servers update', 'servers rollback'],
+    keys: [
+      'servers health',
+      'servers list',
+      'servers update',
+      'servers rollback',
+      'servers install-wait'
+    ],
     load: async () => ({
       ...(await import('./server-health-handlers.js')).FORK_SERVER_HEALTH_HANDLERS,
       ...(await import('./servers-handlers.js')).FORK_SERVERS_HANDLERS

@@ -33,6 +33,36 @@ export const ForkServerUpdateRollbackParams = z.object({
   waitMinutes: WaitMinutes.optional()
 })
 
+/** BAD-1211: one step of an outside install's wait (dotfiles orca-server, run by the dev lane). */
+export const FORK_SERVER_INSTALL_WAIT_STEPS = ['start', 'check', 'go', 'gave-up'] as const
+export type ForkServerInstallWaitStep = (typeof FORK_SERVER_INSTALL_WAIT_STEPS)[number]
+
+export const ForkServerUpdateInstallWaitParams = z.object({
+  step: z.enum(FORK_SERVER_INSTALL_WAIT_STEPS),
+  /** What installs, for the trace (the dev lane passes `dev-lane`). */
+  source: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9._-]{1,64}$/)
+    .optional()
+})
+
+export type ForkServerInstallWaitChat = {
+  sessionId: string
+  name: string
+  workspace: string
+  /** turn, turn:<tool>, children (sub-agents or background commands still running). */
+  activity: string
+}
+
+export type ForkServerInstallWaitResult = {
+  /** Turns running now: the server update's own rule (busy chats less those only asking). */
+  busy: number
+  chats: ForkServerInstallWaitChat[]
+  /** The server's forkServerUpdateTurnWaitMinutes, the wait when the caller names none. */
+  waitMinutes: number
+}
+
 export const ForkServersListParams = z.object({})
 
 export const ForkServersUpdateParams = z.object({

@@ -6,7 +6,8 @@ type ForkValueFlags = { path: readonly string[]; flags: ReadonlySet<string> }
 
 const FORK_VALUE_FLAGS: readonly ForkValueFlags[] = [
   { path: ['servers', 'update'], flags: new Set(['wait']) },
-  { path: ['servers', 'rollback'], flags: new Set(['wait']) }
+  { path: ['servers', 'rollback'], flags: new Set(['wait']) },
+  { path: ['servers', 'install-wait'], flags: new Set(['wait']) }
 ]
 
 /** True when `flag`, seen after `commandPath`, takes the next token as its value on a fork command. */

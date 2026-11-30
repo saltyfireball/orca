@@ -2,6 +2,7 @@
 // through `clean` first, so a server cannot write control sequences to this terminal.
 import {
   FORK_SSH_MANAGED_MESSAGE,
+  type ForkServerInstallWaitResult,
   type ForkServerRow,
   type ForkServersListResult,
   type ForkServersRunResult,
@@ -83,4 +84,21 @@ export function formatRunRow(row: ForkServersRunRow): string {
 
 export function formatServersRun(result: ForkServersRunResult): string {
   return result.rows.map(formatRunRow).join('\n') || 'No servers.'
+}
+
+/** BAD-1211: the end of `orca servers install-wait`. */
+export function formatInstallWait(
+  result: ForkServerInstallWaitResult & { outcome: 'idle' | 'gave-up' }
+): string {
+  if (result.outcome === 'idle') {
+    return 'No agent turn is running; the install can go ahead.'
+  }
+  const lines = result.chats.map(
+    (chat) =>
+      `  ${clean(chat.workspace) || '-'}  ${clean(chat.name) || clean(chat.sessionId)}  (${clean(chat.activity)})`
+  )
+  return [
+    `${result.busy} agent turns were still running after ${result.waitMinutes} minutes; install later:`,
+    ...lines
+  ].join('\n')
 }

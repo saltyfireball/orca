@@ -6,8 +6,10 @@
 import { defineMethod, type RpcContext } from '../../core'
 import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
 import {
+  FORK_SERVER_UPDATE_DEFAULT_TURN_WAIT_MINUTES,
   isForkReleaseVersion,
   pickForkServerUpdateSettings,
+  readForkServerUpdateConfig,
   type ForkServerUpdateSettings
 } from '../../../../../shared/fork/server-update'
 import {
@@ -16,14 +18,20 @@ import {
   ForkServersRunParams,
   ForkServersUpdateParams,
   ForkServerUpdateApplyParams,
+  ForkServerUpdateInstallWaitParams,
   ForkServerUpdateRollbackParams,
   ForkServerUpdateStatusParams,
   type ForkServersListResult,
   type ForkServersRunResult,
+  type ForkServerInstallWaitResult,
   type ForkServerUpdateStartResult,
   type ForkServerUpdateStatus
 } from '../../../../../shared/fork/server-update-wire'
-import { liveForkServerUpdater } from '../../../../fork/server-update/server-update-live'
+import { forkServerInstallWaitStep } from '../../../../fork/server-update/server-install-wait'
+import {
+  listForkBusyTurns,
+  liveForkServerUpdater
+} from '../../../../fork/server-update/server-update-live'
 import { listForkServers } from '../../../../fork/server-update/servers-fleet'
 import { forkServersDeps, liveForkServersRuns } from '../../../../fork/server-update/servers-live'
 
@@ -56,6 +64,20 @@ export const FORK_SERVER_UPDATE_METHODS = [
     params: ForkServerUpdateRollbackParams,
     handler: async (params, ctx): Promise<ForkServerUpdateStartResult> =>
       liveForkServerUpdater().rollback(settings(ctx), params)
+  }),
+  defineMethod({
+    // BAD-1211: an outside install (dotfiles orca-server) asks before it restarts this server.
+    name: 'fork.serverUpdate.installWait',
+    permission: 'host-admin',
+    params: ForkServerUpdateInstallWaitParams,
+    handler: async (params, ctx): Promise<ForkServerInstallWaitResult> => {
+      const conf = readForkServerUpdateConfig(settings(ctx))
+      return forkServerInstallWaitStep(params, {
+        busyTurns: listForkBusyTurns,
+        waitMinutes:
+          'error' in conf ? FORK_SERVER_UPDATE_DEFAULT_TURN_WAIT_MINUTES : conf.turnWaitMinutes
+      })
+    }
   }),
   defineMethod({
     name: 'fork.servers.list',
