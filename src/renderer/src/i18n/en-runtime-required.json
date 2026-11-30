@@ -2332,6 +2332,9 @@
       "newSuggestions_one": "{{count}} new suggestion · click to see",
       "newSuggestions_other": "{{count}} new suggestions · click to see"
     },
+    "usageLimit": {
+      "continuesAt": "Continues at {{time}}"
+    },
     "webhooks": {
       "card": {
         "starts": "Webhook · starts “{{automation}}”",
@@ -3503,7 +3506,6 @@
   },
   "host": {
     "updates": {
-      "installWaiting": "Waiting for {{what}}{{names}} to finish. Orca restarts by itself once they do.",
       "waitChats_one": "{{count}} chat",
       "waitChats_other": "{{count}} chats",
       "waitTerminals_one": "{{count}} terminal agent",

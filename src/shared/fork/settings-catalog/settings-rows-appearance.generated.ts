@@ -64,8 +64,6 @@ export const FORK_SETTINGS_ROWS_APPEARANCE = {
     '{"t":{"k":"boolean"},"d":"Only toggles the app rail\'s Plugins page; Plugins stay reachable from Settings.","o":true}',
   showSkillsButton:
     '{"t":{"k":"boolean"},"d":"Only toggles the sidebar shortcut; Skills stay reachable from Settings.","o":true}',
-  showStatusBarMemory:
-    '{"t":{"k":"boolean"},"d":"Live Orca app memory beside the Resource Manager icon; off stops its sampling.","o":true}',
   showTasksButton:
     '{"t":{"k":"boolean"},"d":"Hides the Tasks sidebar button (also removes it from keyboard navigation)."}',
   showTitlebarAppName:

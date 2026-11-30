@@ -13,8 +13,14 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"enum","values":["codex","grok"]},"d":"The agent the avatar Generate tab used last; it opens on that agent while it can still run.","o":true}',
   botsEnabled:
     '{"t":{"k":"boolean"},"d":"Bots (Settings Bots), on unless turned off. Off hides every bot surface and skips bot runs; bot folders stay on disk.","o":true}',
+  deleteAgentTranscriptsWithWorkspace:
+    '{"t":{"k":"boolean"},"d":"Claude Code and Codex transcripts.","o":true}',
   deleteChatHistoryWithWorkspace:
-    '{"t":{"k":"boolean"},"d":"Workspace cleanup also deletes agent chat history whose Orca workspace folder is gone. Absent means off.","o":true}',
+    '{"t":{"k":"boolean"},"d":"The older combined switch, which older builds and hosts read: kept true only while both are on.","o":true}',
+  deleteOrcaChatsWithWorkspace:
+    '{"t":{"k":"boolean"},"d":"Orca\'s own chats; seeded on only for new profiles, so existing users keep their choice.","o":true}',
+  floatingWorkspaceInSettings:
+    '{"t":{"k":"boolean"},"d":"Frozen at first load: existing profiles keep Floating Workspace in Settings; new ones never see it.","o":true}',
   generatedAvatarDescriptions:
     '{"t":{"k":"record","of":{"k":"string"}},"d":"The description that made a bot\'s saved picture, by `host|bot|avatar`; shown as its caption.","o":true}',
   keybindings:

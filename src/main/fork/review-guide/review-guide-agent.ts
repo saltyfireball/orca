@@ -53,6 +53,7 @@ export async function runForkReviewGuideAgent(
   }
   return runClaudeGenerationAttempts({
     agentId: input.params.agentId,
+    canOmitEffort: Boolean(params.thinkingLevel),
     run: async (attempt): Promise<InternalTextGenerationResult> => {
       const planned = planCommitMessageGeneration(params, input.prompt, attempt)
       if (!planned.ok) {

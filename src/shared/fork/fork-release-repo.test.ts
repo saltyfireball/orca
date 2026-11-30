@@ -19,7 +19,6 @@ describe('fork release channels', () => {
       expect(isChannelSupportedOnPlatform('stable', platform)).toBe(true)
       expect(isChannelSupportedOnPlatform('rc', platform)).toBe(false)
       expect(isChannelSupportedOnPlatform('hourly', platform)).toBe(false)
-      expect(isChannelSupportedOnPlatform('daily', platform)).toBe(false)
       expect(isChannelSupportedOnPlatform('adhoc', platform)).toBe(false)
     }
   })

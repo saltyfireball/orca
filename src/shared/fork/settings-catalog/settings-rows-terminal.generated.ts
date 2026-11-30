@@ -29,6 +29,8 @@ export const FORK_SETTINGS_ROWS_TERMINAL = {
     '{"t":{"k":"boolean"},"d":"One-shot stamp: profiles saved under the old off default get flipped on once, after which an explicit opt-out sticks.","o":true}',
   terminalBackgroundOpacity:
     '{"t":{"k":"number"},"d":"Opacity of the terminal background, from 0 to 1.","o":true}',
+  terminalBoldBrightColors:
+    '{"t":{"k":"boolean"},"d":"Draw bold text in the bright ANSI palette (xterm default). Unset reads as true.","o":true}',
   terminalClipboardOnSelect:
     '{"t":{"k":"boolean"},"d":"X11/gnome-terminal \\"copy on select\\": selecting text auto-copies to the clipboard; default off."}',
   terminalColorOverrides:
