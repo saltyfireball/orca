@@ -16,6 +16,8 @@ import {
 import { resolveAgentConversation } from '../../../agent-conversations/agent-conversation-address'
 import { readAgentConversation } from '../../../agent-conversations/agent-conversation-read'
 import { forkAgentRowsWithCommandGuards } from '../../../../fork/command-guards/command-guards-agent-rows'
+import { forkAgentReadPlace } from '../../../../fork/agent-read-place/agent-read-place'
+import type { ForkAgentReadPlace } from '../../../../../shared/fork/agent-read-place'
 
 // Listing reads every workspace's open agents, so no workspace page may hide one.
 const AGENT_LIST_WORKTREE_LIMIT = 10_000
@@ -52,7 +54,10 @@ export const AGENT_CONVERSATION_METHODS = [
     name: 'agent.read',
     permission: 'workspace',
     params: AgentReadParams,
-    handler: async (params, ctx): Promise<AgentReadResult> =>
-      readAgentConversation(ctx, await resolveAgentConversation(ctx.runtime, params.id), params)
+    handler: async (params, ctx): Promise<AgentReadResult & ForkAgentReadPlace> => {
+      const resolved = await resolveAgentConversation(ctx.runtime, params.id)
+      const read = await readAgentConversation(ctx, resolved, params)
+      return { ...read, ...(await forkAgentReadPlace(ctx.runtime, resolved)) }
+    }
   })
 ]

@@ -41,6 +41,31 @@ ones `SLRM-123 `).
 
 ## What the fork changes
 
+- **Agent read place (BAD-1121).** A bridge that reads closed chats through `orca agent read <id>
+  --json` (no open tab) could not tell which folder the chat ran in, so it could not check that
+  folder against paths it must never expose. The JSON result now carries, beside `entries`:
+  - `workspace`: `{ id, path }`, the chat's worktree or workspace id from its record, and `path`,
+    its folder on this computer (a worktree id's path, a folder workspace's folder, a floating
+    chat's pinned folder). `path` is null for a chat on an SSH host or a folder workspace this
+    computer no longer has.
+  - `cwd`: the chat's pinned launch folder, else its workspace folder (chats run at the workspace
+    root); null when that is not known here.
+  - `bot`: `{ id, name }` of the bot whose Home this is (`botOfHomeWorkspace`), or whose room
+    member session this is (`botGroupRoomOfSession`, the room store's current members; `name` is
+    null when that bot is gone).
+  - A terminal agent: `workspace` only when all its open or sleeping places are in one workspace,
+    `bot` by that workspace's home, `cwd` always null (its shell can leave its start folder).
+  - Every field is null when unknown, never guessed, and the lookup failing leaves them null
+    rather than failing the read. Existing fields and shapes are unchanged. The place is added
+    after the read succeeds, so the same caller checks apply. No params change, so no RPC params
+    catalog change; no setting.
+  - Code is in `src/main/fork/agent-read-place/agent-read-place.ts` and
+    `src/shared/fork/agent-read-place.ts`; the test drives `agent.read` through the RPC
+    dispatcher, a real structured host, record store, journal and room store.
+  - Upstream hooks: the `agent.read` handler in `agent-conversation-methods.ts` spreads
+    `forkAgentReadPlace` into its result; `src/cli/specs/agent-conversations.ts` adds one note to
+    `agent read`.
+
 - **Agent event triggers (BAD-1097).** A coordinator bot that wanted to know when an agent or chat
   finished, asked something or failed had to poll on a schedule, and a poller that ticks misses a
   second finish between two ticks. Now `agent.finished`, `agent.question` and `agent.error` start a
@@ -5454,6 +5479,7 @@ Apply these in this order. Each one is a single commit.
 283. `BAD-1097 Agent event chains follow lineage: a worker or chat a run's agent starts carries the run's chain (agentRunParentOf, the Run index's links); the owning run is the one active at the occurrence, so a reused Home chat is not refused forever; a per-automation streak backstop skips an agent-event start after 10 agent-event runs in a row within 30 minutes, covering lineage gaps and run retention`
 284. `BAD-1097 Agent event spend is bounded whatever lineage sees: the per-automation streak backstop is count-based with no time window (20 agent-event runs in a row; a schedule tick does not reset it, a person's run or another event kind does; its own refusals keep it held through retention); a host-wide cap of 60 agent-event runs an hour across all automations records skipped runs with one counted log line; the agent's title, workspace and bot are one line each inside the quote fence`
 285. `BAD-1097 Agent event bounds read a ledger run retention cannot prune: fork-agent-event-ledger.json beside the store holds the host's start times, each automation's streak and its started and refused occurrence keys across restarts; refusals are counted and logged, never run rows; only a person's window or phone run or an owner's event resets the streak, not the CLI or a schedule`
+286. `BAD-1121 orca agent read --json names where the agent ran, closed chats included: workspace {id, path}, cwd and bot {id, name} (a bot's Home chat or room member session), each null when unknown, never guessed; existing fields unchanged`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

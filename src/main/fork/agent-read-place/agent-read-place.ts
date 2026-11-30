@@ -1,0 +1,107 @@
+// BAD-1121 (FORK.md "Agent read place"): the workspace, working folder and bot of the agent
+// `orca agent read` read, from the chat's own record (no open tab needed) or a terminal agent's
+// places, so a reader can check the folder against paths it must never expose.
+import type { Bot } from '../../../shared/bot-types'
+import { botOfHomeWorkspace } from '../../../shared/bots/bot-homes'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import type { ForkAgentReadPlace } from '../../../shared/fork/agent-read-place'
+import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
+import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { botGroupRoomOfSession } from '../../bots/bot-group-runtime'
+import type { ResolvedAgentConversation } from '../../runtime/agent-conversations/agent-conversation-address'
+import { agentConversationPlaces } from '../../runtime/agent-conversations/agent-conversation-list'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { forkLocalWorkspaceFolder } from '../workspace-folder/workspace-folder-path'
+
+const UNKNOWN: ForkAgentReadPlace = { workspace: null, cwd: null, bot: null }
+
+type BotRow = Pick<Bot, 'id' | 'name' | 'folderWorkspaceId'>
+
+export async function forkAgentReadPlace(
+  runtime: OrcaRuntimeService,
+  resolved: ResolvedAgentConversation
+): Promise<ForkAgentReadPlace> {
+  try {
+    return resolved.kind === 'chat'
+      ? chatPlace(runtime, resolved.record)
+      : await terminalPlace(runtime, resolved)
+  } catch {
+    return UNKNOWN
+  }
+}
+
+function chatPlace(
+  runtime: OrcaRuntimeService,
+  record: AgentSessionConversationView
+): ForkAgentReadPlace {
+  const { location, launchDirectory } = record
+  // A path on an SSH host is not a folder here; its id still says where the chat ran.
+  const here = location.executionHostId === LOCAL_EXECUTION_HOST_ID
+  const path = !here
+    ? null
+    : isFloatingWorkspaceId(location.workspaceId)
+      ? (launchDirectory ?? null)
+      : forkLocalWorkspaceFolder(location.workspaceId)
+  const bots = botRows(runtime)
+  return {
+    workspace: location.workspaceId ? { id: location.workspaceId, path } : null,
+    // Chats run at their workspace root unless a launch folder was pinned.
+    cwd: here ? (launchDirectory ?? path) : null,
+    bot: roomMemberBot(runtime, bots, record.sessionId) ?? homeBot(bots, here, location.workspaceId)
+  }
+}
+
+/** One workspace only when every open place of the agent is in the same one on this host. */
+async function terminalPlace(
+  runtime: OrcaRuntimeService,
+  resolved: ResolvedAgentConversation
+): Promise<ForkAgentReadPlace> {
+  const places = await agentConversationPlaces(runtime, resolved)
+  const ids = new Set(places.map((place) => place.worktreeId))
+  const local = places.every(
+    (place) => place.hostId === undefined || place.hostId === LOCAL_EXECUTION_HOST_ID
+  )
+  const [id] = ids
+  if (ids.size !== 1 || !id) {
+    return UNKNOWN
+  }
+  return {
+    workspace: { id, path: local ? forkLocalWorkspaceFolder(id) : null },
+    // A terminal's shell can leave its start folder, so its folder is not known.
+    cwd: null,
+    bot: homeBot(botRows(runtime), local, id)
+  }
+}
+
+function botRows(runtime: OrcaRuntimeService): readonly BotRow[] {
+  return runtime.bots.list()
+}
+
+function roomMemberBot(
+  runtime: OrcaRuntimeService,
+  bots: readonly BotRow[],
+  sessionId: string
+): ForkAgentReadPlace['bot'] {
+  let room: ReturnType<typeof botGroupRoomOfSession>
+  try {
+    room = botGroupRoomOfSession(runtime, sessionId)
+  } catch {
+    // The room store could not be read: the workspace and folder are still known.
+    return null
+  }
+  if (!room) {
+    return null
+  }
+  const { botId } = room.member
+  return { id: botId, name: bots.find((bot) => bot.id === botId)?.name ?? null }
+}
+
+function homeBot(
+  bots: readonly BotRow[],
+  here: boolean,
+  workspaceId: string
+): ForkAgentReadPlace['bot'] {
+  // Bot homes listed here are this computer's own.
+  const bot = here ? botOfHomeWorkspace(bots, workspaceId) : null
+  return bot ? { id: bot.id, name: bot.name } : null
+}
