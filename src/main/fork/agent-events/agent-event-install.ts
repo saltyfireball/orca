@@ -8,6 +8,7 @@ import {
   onStructuredAgentSessionHostChanged
 } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { hostChainMaxDepth } from '../../automations/automation-chain-runs'
+import { agentRunParentOf } from '../agent-guards/agent-guards-run-index'
 import { AgentEventSource } from './agent-event-source'
 
 export function installAgentEventTriggers(
@@ -25,6 +26,7 @@ export function installAgentEventTriggers(
     runForEvent: (automationId, event, gate) =>
       runtime.runAutomationForEvent(automationId, event, gate),
     maxDepth: () => hostChainMaxDepth(store.getSettings()),
+    parentOf: agentRunParentOf,
     now: () => Date.now()
   })
   const followChats = () => {

@@ -24,7 +24,7 @@ import { parseAutomationEventTrigger } from '../../../cli/automations/automation
 import { formatAgentTrigger } from '../../../cli/automations/automation-agent-trigger-spec'
 import type { AutomationAgentTrigger } from '../../../shared/automation-agent-triggers'
 import { AgentEventSource, type AgentEventChatHost } from './agent-event-source'
-import { AgentEventRateLimit } from './agent-event-starts'
+import { AGENT_EVENT_STREAK_LIMIT, AgentEventRateLimit } from './agent-event-starts'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -73,7 +73,7 @@ describe('agent.* automation triggers', () => {
     removeTreeSync(testState.dir)
   })
 
-  async function setup(perMinute = 6) {
+  async function setup(perMinute = 6, lineage = true) {
     const store = await createStore()
     const bot = seedBot(store, { name: 'Tessera' })
     const home = folderWorkspaceKey(bot.folderWorkspaceId)
@@ -126,6 +126,8 @@ describe('agent.* automation triggers', () => {
       }
     }
     const logs: string[] = []
+    // Who started each agent: a worker or sub-chat a run's chat started names that chat.
+    const parents = new Map<string, string>()
     const source = new AgentEventSource({
       automations: () => store.listAutomations(),
       runsOf: (id) => store.listAutomationRuns(id),
@@ -133,7 +135,8 @@ describe('agent.* automation triggers', () => {
       runForEvent: (id, event, gate) => service.runForEvent(id, event, gate),
       maxDepth: () => 3,
       now: () => Date.now(),
-      limit: new AgentEventRateLimit(perMinute, (line) => logs.push(line))
+      limit: new AgentEventRateLimit(perMinute, (line) => logs.push(line)),
+      ...(lineage ? { parentOf: (id: string) => parents.get(id) } : {})
     })
     feed.subscribe({
       id: 'fork-agent-event-triggers',
@@ -158,7 +161,14 @@ describe('agent.* automation triggers', () => {
           ...extra
         }
       )
-    return { store, service, source, host, observe, make, logs, bot }
+    const startWorker = (parent: string) => {
+      const id = `${parent} worker`
+      known.set(id, { params: { location } })
+      titles.set(id, `${titles.get(parent) ?? parent} worker`)
+      parents.set(id, parent)
+      return id
+    }
+    return { store, service, source, host, observe, make, logs, bot, startWorker }
   }
 
   const finish = (
@@ -181,6 +191,7 @@ describe('agent.* automation triggers', () => {
     expect(run?.event).toMatchObject({ source: 'agent', event: 'finished' })
     // A plain chat, no automation's run: depth 0.
     expect(run?.event?.chain).toBeUndefined()
+    expect(run?.status.startsWith('skipped')).toBe(false)
     expect(run?.event?.text).toContain('orca_session_id:chat-1')
     expect(run?.event?.text).toContain('All tests pass.')
 
@@ -287,10 +298,12 @@ describe('agent.* automation triggers', () => {
   async function finishRunChats(
     store: Awaited<ReturnType<typeof setup>>['store'],
     observe: (id: string, s: StructuredAgentSessionStatusState) => void,
-    automationIds: string[]
+    automationIds: string[],
+    steps: number,
+    finisherOf: (runChat: string) => string
   ) {
     const done = new Set<string>()
-    for (let step = 0; step < 12; step += 1) {
+    for (let step = 0; step < steps; step += 1) {
       await new Promise((resolve) => setTimeout(resolve, 60))
       const chats = automationIds
         .flatMap((id) => store.listAutomationRuns(id))
@@ -300,23 +313,35 @@ describe('agent.* automation triggers', () => {
       if (chats.length === 0) {
         return
       }
-      for (const id of chats) {
-        done.add(id)
+      for (const chat of chats) {
+        done.add(chat)
+        const id = finisherOf(chat)
         observe(id, state('t0', 'success'))
         finish(observe, id, 't1')
       }
     }
   }
 
-  async function chainOf(cycle: string[], kickoff: string) {
-    const { store, observe, make } = await setup()
+  // `worker`: each run's agent starts a worker and only the worker finishes, so the chain must
+  // follow lineage; `lineage: false` removes it.
+  async function chainOf(
+    cycle: string[],
+    kickoff: string,
+    options: { worker?: boolean; lineage?: boolean; steps?: number; perMinute?: number } = {}
+  ) {
+    const { store, observe, make, startWorker } = await setup(
+      options.perMinute ?? 6,
+      options.lineage ?? true
+    )
     const automations = cycle.map((name, index) =>
       make(`agent.finished contains="${cycle.at(index - 1)} run"`, { name })
     )
     observe(kickoff, state('t0', 'success'))
     finish(observe, kickoff, 't1')
     const ids = automations.map((automation) => automation.id)
-    await finishRunChats(store, observe, ids)
+    await finishRunChats(store, observe, ids, options.steps ?? 12, (chat) =>
+      options.worker ? startWorker(chat) : chat
+    )
     const runs = ids.flatMap((id) => store.listAutomationRuns(id))
     return {
       started: runs.filter((run) => !run.status.startsWith('skipped')),
@@ -335,6 +360,75 @@ describe('agent.* automation triggers', () => {
     const { started, skipped } = await chainOf(['alpha', 'beta', 'gamma'], 'gamma run 0')
     expect(started.map(chainDepthOfRun).toSorted()).toEqual([0, 1, 2, 3])
     expect(skipped).toHaveLength(1)
+  })
+
+  it("a worker the run's agent starts carries its chain: a two-automation cycle stops", async () => {
+    const { started, skipped } = await chainOf(['alpha', 'beta'], 'beta run 0', { worker: true })
+    expect(started.map(chainDepthOfRun).toSorted()).toEqual([0, 1, 2, 3])
+    expect(skipped).toHaveLength(1)
+    expect(skipped[0]?.error).toContain('Chain depth limit')
+  })
+
+  it("a worker the run's agent starts carries its chain: a three-automation cycle stops", async () => {
+    const { started, skipped } = await chainOf(['alpha', 'beta', 'gamma'], 'gamma run 0', {
+      worker: true
+    })
+    expect(started.map(chainDepthOfRun).toSorted()).toEqual([0, 1, 2, 3])
+    expect(skipped).toHaveLength(1)
+    expect(skipped[0]?.error).toContain('Chain depth limit')
+  })
+
+  it('with no lineage the streak backstop alone stops the cycle', async () => {
+    const { started, skipped } = await chainOf(['alpha', 'beta'], 'beta run 0', {
+      worker: true,
+      lineage: false,
+      steps: 40,
+      perMinute: 1000
+    })
+    expect(started.map(chainDepthOfRun).every((depth) => depth === 0)).toBe(true)
+    expect(started).toHaveLength(2 * AGENT_EVENT_STREAK_LIMIT)
+    expect(skipped).toHaveLength(1)
+    expect(skipped[0]?.error).toContain('Agent event streak limit')
+  })
+
+  it("a Home chat with an old deep run still fires for a person's later turn", async () => {
+    const { store, observe, make } = await setup()
+    const other = make('agent.error workspace=ws-none', { name: 'other' })
+    // Long before the turn below: the run was dispatched at 1 s and done at 2 s after the epoch.
+    const deep = store.createAutomationRun(other, 1_000, 'event', {
+      triggerId: 'r',
+      source: 'automation',
+      event: 'run_succeeded',
+      key: 'automation:old:run_succeeded',
+      occurredAt: 1_000,
+      chain: { automationId: other.id, runId: 'old', depth: 5 },
+      text: 'old'
+    })
+    store.updateAutomationRun({
+      runId: deep.id,
+      status: 'dispatched',
+      sessionKind: 'chat',
+      chatSessionId: 'chat-2',
+      dispatchedAt: 1_000,
+      launchedAt: 1_000
+    })
+    store.updateAutomationRun({
+      runId: deep.id,
+      status: 'completed',
+      outputSnapshot: {
+        format: 'plain_text',
+        content: 'done',
+        capturedAt: 2_000,
+        truncated: false
+      }
+    })
+    const watcher = make('agent.finished')
+    observe('chat-2', state('t0', 'success'))
+    finish(observe, 'chat-2', 't1')
+    await vi.waitFor(() => expect(store.listAutomationRuns(watcher.id)).toHaveLength(1))
+    const [run] = store.listAutomationRuns(watcher.id)
+    expect(run?.status.startsWith('skipped')).toBe(false)
+    expect(run?.event?.chain).toBeUndefined()
   })
 
   it('an --on value parses back to the same rule', () => {

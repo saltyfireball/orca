@@ -44,6 +44,8 @@ export type AgentEventSourceDeps = {
   ) => Promise<unknown>
   /** The host's chain depth limit (forkAutomationChainMaxDepth). */
   maxDepth: () => number
+  /** Who started an agent, so a run's workers and sub-chats carry its chain. */
+  parentOf?: (agentId: string) => string | undefined
   now: () => number
   limit?: AgentEventRateLimit
 }
@@ -189,7 +191,8 @@ export class AgentEventSource {
         occurrence,
         automations: this.deps.automations(),
         runsOf: this.deps.runsOf,
-        maxDepth: this.deps.maxDepth()
+        maxDepth: this.deps.maxDepth(),
+        parentOf: this.deps.parentOf
       })
       for (const start of starts) {
         if (!this.limit.take(start.automationId, this.deps.now())) {

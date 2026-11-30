@@ -67,15 +67,36 @@ ones `SLRM-123 `).
     together are two keys and two runs. A `--once` wait takes the first only.
   - **No self-loop.** An automation is never started by an agent that is one of its own runs (a
     run's `chatSessionId` or `terminalPaneKey`), so its own run's turn does not wake it again.
-  - **Chain depth.** An agent that is a run of any automation (`owningRunOf` reads every
-    automation's runs by `chatSessionId` or `terminalPaneKey`, the deepest when several) carries
-    that run's chain one deeper: the event is stamped `chain: { automationId, runId, depth }` with
+  - **Chain depth.** An agent that is, or was started by, a run of any automation carries that
+    run's chain one deeper: the event is stamped `chain: { automationId, runId, depth }` with
     `depth = chainDepthOfRun(owner) + 1`, through an `EventStartGate` because `runForEvent` drops
     any other source's own `chain`. Past `forkAutomationChainMaxDepth` (default 3,
     `hostChainMaxDepth`, shared with the own pull request loop limit) the start is a skipped run
     with `Chain depth limit: ...`, so two or more automations waking each other on agent events
     stop, and an `automation.*` rule after such a run counts from the same depth. A chat no
     automation ran is depth 0.
+    - **Lineage.** `agentLineage` walks the agent up through who started it (`agentRunParentOf`
+      in `agent-guards-run-index.ts`, the Run index's links: a sub-chat's `parentSessionId` in
+      the usage ledger, the agent queue's worker parents, and the orchestration database's
+      Dispatch creator, which outlives a restart), so a worker or chat that a run's agent starts
+      (`orca orchestration worker-start`, a new chat) inherits the run's chain. `owningRunOf`
+      takes the nearest agent in that line that is some run's `chatSessionId` or
+      `terminalPaneKey`.
+    - **The run active then.** On the agent itself the owner is the latest run on it whose window
+      holds the occurrence: from `launchedAt` (else dispatched, started, created) to, once the run
+      is final, its output capture (else usage collection) plus 10 s. A reused chat (a bot's Home
+      chat) with an old deep run is depth 0 again for a person's later turn. Up the lineage the
+      owner is the latest run started by then, since a worker may finish after its run did. A
+      terminal coordinator known only by its handle is not matched; the backstop covers it.
+  - **Streak backstop.** Independent of lineage: an agent-event start is a skipped run with
+    `Agent event streak limit: ...` when the automation's last 10 runs
+    (`AGENT_EVENT_STREAK_LIMIT`) within 30 minutes (`AGENT_EVENT_STREAK_WINDOW_MS`), not counting
+    skipped runs, were all agent-event runs, none started by a person, a schedule or another event
+    kind. Constants, no setting. A cycle the depth limit cannot see dies there, since a skipped
+    run starts no agent; a busy agent-event-only automation is held to 10 runs in 30 minutes. It
+    reads only the automation's own newest runs (retention keeps 100 per automation), so it is
+    also what covers retention: pruning another automation's old runs, or terminal retention
+    nulling a run's `terminalPaneKey`, can reset the depth a later event finds, never the streak.
   - **Rate cap.** At most 6 runs a minute per automation (`AGENT_EVENT_RUNS_PER_MINUTE`); the rest
     of that minute are dropped, logged once when the cap is hit and again with the count of drops
     when the minute ends (`[automations] dropped N agent events for automation <id> ...`).
@@ -91,7 +112,11 @@ ones `SLRM-123 `).
     failure; `bot=` and `contains=` filter; a bare rule hears only the bot's home; a run's own chat
     does not start it again; the cap drops and counts; a `--once` wait takes one; an `--on` value
     (and `workspace=*`) round-trips; two automations waking each other, and a three-automation
-    cycle, stop at depth 3 with one skipped run, and fail without the chain gate.
+    cycle, stop at depth 3 with one skipped run, and fail without the chain gate; the same two
+    cycles through a worker each run's agent starts (only the worker finishes) stop at depth 3,
+    and fail without lineage; with lineage removed the streak backstop alone stops a cycle after
+    10 runs each, and fails without it; a Home chat with an old completed depth-5 run fires at
+    depth 0 for a later turn, and fails without the run window; a plain chat fires at depth 0.
   - Code is in `src/main/fork/agent-events/` (`agent-event-starts.ts` the matcher, key and cap,
     `agent-event-source.ts` the chat and terminal source, `agent-event-install.ts` the runtime
     binding), `src/shared/automation-agent-triggers.ts` and
@@ -5382,6 +5407,7 @@ Apply these in this order. Each one is a single commit.
 280. `BAD-1093 A service's question or handoff to a bot gets its answer back: orchestration send --as-service --reply-to bot:<name> [--reply-chat <id>] mails the answer (orchestration reply, a custom ACP bot's final message) into that bot's chat (its Home Chat by default) from the bot that answered, on the original's thread; without --reply-to, a reply to a service's request is refused with reply_no_route and the receiving bot is told to answer in its final message`
 281. `BAD-1097 Agent event triggers: agent.finished, agent.question and agent.error start a bot automation from this computer's chats (turn-completion stream) and terminal agents (status-hook transitions), filtered by workspace=, bot=, kind= and contains=, once per session and turn, never from the automation's own run, at most 6 runs a minute per automation with counted drops, the agent's title, state and question quoted as data`
 282. `BAD-1097 Agent events from an automation run's chat or terminal carry that run's chain one deeper and stop at forkAutomationChainMaxDepth with a skipped run, so automations cannot wake each other forever; a rule with no workspace= or bot= hears only the automation bot's own home, workspace=* or bot=* opts into every agent`
+283. `BAD-1097 Agent event chains follow lineage: a worker or chat a run's agent starts carries the run's chain (agentRunParentOf, the Run index's links); the owning run is the one active at the occurrence, so a reused Home chat is not refused forever; a per-automation streak backstop skips an agent-event start after 10 agent-event runs in a row within 30 minutes, covering lineage gaps and run retention`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

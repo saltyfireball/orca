@@ -2,7 +2,7 @@
 // ledger and the worker start notes see it. Keep electron out of this file.
 import type { UsageLedgerData } from '../usage-ledger/usage-ledger-model'
 import { cleanUsagePrices, estimateChatCostUsd, usagePricer } from '../usage-ledger/usage-report'
-import { forkUsageLedgerSettings } from '../usage-ledger/usage-ledger-service'
+import { forkUsageLedgerData, forkUsageLedgerSettings } from '../usage-ledger/usage-ledger-service'
 import { forkAgentQueueRunParent } from '../agent-queue/agent-queue-service'
 import { isEquivalentPaneKey } from '../../runtime/orchestration/db/pane-key-match'
 import type { DurableRunParent } from './agent-guards-durable-links'
@@ -39,8 +39,8 @@ export function setAgentGuardDurableLinks(
 }
 
 /** A creator's pane key as the ledger knows that pane, when the two spell it differently. */
-function knownPane(data: UsageLedgerData, pane: string): string {
-  return Object.keys(data.chats).find((key) => isEquivalentPaneKey(key, pane)) ?? pane
+function knownPane(data: UsageLedgerData | null, pane: string): string {
+  return Object.keys(data?.chats ?? {}).find((key) => isEquivalentPaneKey(key, pane)) ?? pane
 }
 
 /**
@@ -48,8 +48,8 @@ function knownPane(data: UsageLedgerData, pane: string): string {
  * terminal pane key; `handle:<h>` names a coordinating terminal whose own pane is not known.
  * BAD-766: terminal workers, and chat workers started from a terminal, are linked too.
  */
-function runParentOf(data: UsageLedgerData, id: string): string | undefined {
-  const own = data.chats[id]?.parentSessionId
+function runParentOf(data: UsageLedgerData | null, id: string): string | undefined {
+  const own = data?.chats[id]?.parentSessionId
   if (own) {
     return own
   }
@@ -71,6 +71,11 @@ function runParentOf(data: UsageLedgerData, id: string): string | undefined {
   return 'pane' in durable
     ? knownPane(data, durable.pane)
     : (terminalLinks.paneOf(durable.handle) ?? `handle:${durable.handle}`)
+}
+
+/** BAD-1097: who started this agent now, for agent events to follow a run's workers and sub-chats. */
+export function agentRunParentOf(id: string): string | undefined {
+  return runParentOf(forkUsageLedgerData(), id)
 }
 
 /**

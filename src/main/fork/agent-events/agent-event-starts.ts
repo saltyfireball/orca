@@ -13,7 +13,10 @@ import {
   type AutomationRunEvent
 } from '../../../shared/automation-event-triggers'
 import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import {
+  isFinalAutomationRunStatus,
+  type AutomationRun
+} from '../../../shared/automations/history/automation-run'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
 import { chainDepthOfRun } from '../../automations/automation-chain-runs'
 
@@ -40,7 +43,7 @@ export type AgentOccurrence = {
 export type AgentEventStart = {
   automationId: string
   event: AutomationRunEvent
-  /** Set when the depth limit stops this start: the run history line saying why. */
+  /** Set when the depth or streak limit stops this start: the run history line saying why. */
   refusal?: string
 }
 
@@ -120,24 +123,99 @@ export function isOwnRunAgent(
   )
 }
 
-/** The automation run, of any automation, whose chat or terminal this agent is; the deepest when several. */
+/** How far up a chain of starters lineage is followed; a cycle in the links stops sooner. */
+const MAX_LINEAGE_STEPS = 16
+/** A run's own turn end can be recorded a moment after the run is marked done. */
+const RUN_END_GRACE_MS = 10_000
+/** Backstop: this many agent-event runs in a row within the window, none started otherwise, stop the next. */
+export const AGENT_EVENT_STREAK_LIMIT = 10
+export const AGENT_EVENT_STREAK_WINDOW_MS = 30 * 60_000
+
+/** The agent, then who started it, and so on up: a run's workers and sub-chats lead to its agent. */
+export function agentLineage(
+  agentId: string,
+  parentOf: ((id: string) => string | undefined) | undefined
+): string[] {
+  const lineage = [agentId]
+  let parent = parentOf?.(agentId)
+  while (parent && !lineage.includes(parent) && lineage.length <= MAX_LINEAGE_STEPS) {
+    lineage.push(parent)
+    parent = parentOf?.(parent)
+  }
+  return lineage
+}
+
+const runStartOf = (run: AutomationRun): number =>
+  run.launchedAt ?? run.dispatchedAt ?? run.startedAt ?? run.createdAt
+
+/** Whether the run was this agent's work at `at`: started by then and, once done, not long before. */
+function runCovers(run: AutomationRun, at: number, openEnded: boolean): boolean {
+  const start = runStartOf(run)
+  if (start > at || run.status.startsWith('skipped')) {
+    return false
+  }
+  if (openEnded || !isFinalAutomationRunStatus(run.status)) {
+    return true
+  }
+  const end = Math.max(start, run.outputSnapshot?.capturedAt ?? run.usage?.collectedAt ?? start)
+  return at <= end + RUN_END_GRACE_MS
+}
+
+/**
+ * The automation run, of any automation, this occurrence belongs to: on the agent itself, the
+ * latest run whose window holds the moment (a reused chat's later person turn is not that run's);
+ * else on the nearest starter up its lineage, the latest run begun by then (its worker may finish
+ * after the run did).
+ */
 export function owningRunOf(
   automations: readonly Pick<Automation, 'id'>[],
   runsOf: (automationId: string) => readonly AutomationRun[],
-  occurrence: Pick<AgentOccurrence, 'kind' | 'agentId'>
+  occurrence: Pick<AgentOccurrence, 'agentId' | 'occurredAt'>,
+  lineage: readonly string[] = [occurrence.agentId]
 ): AutomationRun | null {
-  let owner: AutomationRun | null = null
-  for (const automation of automations) {
-    for (const run of runsOf(automation.id)) {
+  const runs = automations.flatMap((automation) => runsOf(automation.id))
+  for (const [index, id] of lineage.entries()) {
+    let owner: AutomationRun | null = null
+    for (const run of runs) {
       if (
-        isOwnRunAgent([run], occurrence) &&
-        (!owner || chainDepthOfRun(run) > chainDepthOfRun(owner))
+        (run.chatSessionId === id || run.terminalPaneKey === id) &&
+        runCovers(run, occurrence.occurredAt, index > 0) &&
+        (!owner || runStartOf(run) > runStartOf(owner))
       ) {
         owner = run
       }
     }
+    if (owner) {
+      return owner
+    }
   }
-  return owner
+  return null
+}
+
+const isAgentEventRun = (run: AutomationRun): boolean =>
+  run.trigger === 'event' && run.event?.source === 'agent'
+
+/**
+ * The backstop no lineage gap can get past: the automation's last runs were all agent events,
+ * close together, with no run a person, a schedule or another event kind started between.
+ */
+export function agentEventStreakRefusal(
+  runs: readonly AutomationRun[],
+  at: number
+): string | undefined {
+  const recent = runs
+    .filter(
+      (run) =>
+        !run.status.startsWith('skipped') &&
+        run.createdAt <= at &&
+        at - run.createdAt < AGENT_EVENT_STREAK_WINDOW_MS
+    )
+    .toSorted((a, b) => b.createdAt - a.createdAt)
+    .slice(0, AGENT_EVENT_STREAK_LIMIT)
+  if (recent.length < AGENT_EVENT_STREAK_LIMIT || !recent.every(isAgentEventRun)) {
+    return undefined
+  }
+  return `Agent event streak limit: the last ${AGENT_EVENT_STREAK_LIMIT} runs of this automation within ${AGENT_EVENT_STREAK_WINDOW_MS / 60_000} minutes were all started by agent events. Run it by hand, on its schedule or from another event to start counting again.`
 }
 
 /** Whether any enabled bot automation listens for this event, so the source can skip its reads. */
@@ -152,20 +230,24 @@ export function wantsAgentEvent(automations: readonly Automation[], event: Agent
 
 /**
  * The starts an occurrence causes: one per enabled bot automation with a matching `agent.*` rule,
- * never one whose own run is this agent. An agent that is any automation's run carries that run's
- * chain one deeper, so automations waking each other stop at the depth limit like `automation.*`.
+ * never one whose own run is this agent. An agent that is, or was started by, any automation's run
+ * carries that run's chain one deeper, so automations waking each other stop at the depth limit
+ * like `automation.*`; the streak backstop stops what lineage cannot see.
  */
 export function agentEventStartsFor(input: {
   occurrence: AgentOccurrence
   automations: readonly Automation[]
   runsOf: (automationId: string) => readonly AutomationRun[]
   maxDepth: number
+  /** Who started an agent (a chat session id or pane key), for a run's workers and sub-chats. */
+  parentOf?: (agentId: string) => string | undefined
 }): AgentEventStart[] {
-  const { occurrence, automations, runsOf, maxDepth } = input
+  const { occurrence, automations, runsOf, maxDepth, parentOf } = input
   const text = describeAgentOccurrence(occurrence)
   // Read once, and only when something matched: the chain of the run this agent is, if any.
   const chainOf = () => {
-    const owner = owningRunOf(automations, runsOf, occurrence)
+    const lineage = agentLineage(occurrence.agentId, parentOf)
+    const owner = owningRunOf(automations, runsOf, occurrence, lineage)
     const name = automations.find((entry) => entry.id === owner?.automationId)?.name
     return owner
       ? {
@@ -178,7 +260,7 @@ export function agentEventStartsFor(input: {
         }
       : {}
   }
-  let lineage: ReturnType<typeof chainOf> | undefined
+  let chained: ReturnType<typeof chainOf> | undefined
   return automations.flatMap((automation) => {
     const own = automation.bot
     if (!automation.enabled || !own) {
@@ -188,12 +270,17 @@ export function agentEventStartsFor(input: {
       (entry): entry is AutomationAgentTrigger =>
         isAgentTrigger(entry) && matches(entry, occurrence, text, own.botId)
     )
-    if (!rule || isOwnRunAgent(runsOf(automation.id), occurrence)) {
+    const ownRuns = runsOf(automation.id)
+    if (!rule || isOwnRunAgent(ownRuns, occurrence)) {
       return []
     }
-    lineage ??= chainOf()
-    const { chain, followed } = lineage
+    chained ??= chainOf()
+    const { chain, followed } = chained
     const depth = chain?.depth ?? 0
+    const refusal =
+      depth > maxDepth
+        ? `Chain depth limit: this run would be ${depth} automation-started runs deep and the limit is ${maxDepth}. It followed an agent event from a run of "${followed}".`
+        : agentEventStreakRefusal(ownRuns, occurrence.occurredAt)
     return [
       {
         automationId: automation.id,
@@ -208,11 +295,7 @@ export function agentEventStartsFor(input: {
           ...(chain ? { chain } : {}),
           text
         } satisfies AutomationRunEvent,
-        ...(depth > maxDepth
-          ? {
-              refusal: `Chain depth limit: this run would be ${depth} automation-started runs deep and the limit is ${maxDepth}. It followed an agent event from a run of "${followed}".`
-            }
-          : {})
+        ...(refusal ? { refusal } : {})
       }
     ]
   })
