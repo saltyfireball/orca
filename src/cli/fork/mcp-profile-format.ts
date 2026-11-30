@@ -49,7 +49,7 @@ export function formatMcpChat(value: { chat: ForkMcpChatInfo | null }): string {
     return 'This host does not keep MCP profiles for chats.'
   }
   if (!chat.supported) {
-    return `MCP profiles apply to Claude chats only; this chat runs ${chat.provider ?? 'an unknown agent'}.`
+    return `MCP profiles apply to Claude and Codex chats and ACP agents that load only Orca's servers; this chat runs ${chat.provider ?? 'an unknown agent'}.`
   }
   const lines = [`next start: ${chat.next.profile} (${SOURCE_TEXT[chat.next.source]})`]
   const last = chat.last

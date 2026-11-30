@@ -18,6 +18,8 @@ import {
   runInForkAgentProfileLaunch
 } from './agent-profile-launch-scope'
 import { forkContinuedTaskId, forkReadTaskLaunch } from './agent-profile-task-store'
+import { forkWithCoordinatorMcpProfile } from '../mcp-profiles/mcp-coordinator-profile'
+import type { OrchestrationEntryCaller } from '../../runtime/orchestration/addressing/orchestration-caller-identity'
 
 type StartParams = {
   task?: string
@@ -27,16 +29,22 @@ type StartParams = {
   terminal?: string
 }
 
-/** The hook: `startWorker` run through `forkWithTaskProfileLaunch`. */
+/** The hook: `startWorker` run through `forkWithTaskProfileLaunch`, and (BAD-1228) with its
+ *  coordinator's MCP profile when nothing else names one. */
 export function forkTaskProfileStart<
   P extends StartParams,
-  C extends { runtime: { getOrchestrationDb: () => OrchestrationDb } },
+  C extends {
+    runtime: { getOrchestrationDb: () => OrchestrationDb }
+    orchestrationCaller?: OrchestrationEntryCaller
+  },
   F extends { of: string },
   R
 >(start: (params: P, ctx: C, followUp?: F) => Promise<R>) {
   return (params: P, ctx: C, followUp?: F): Promise<R> =>
     forkWithTaskProfileLaunch(ctx.runtime.getOrchestrationDb(), params, followUp?.of, () =>
-      start(params, ctx, followUp)
+      forkWithCoordinatorMcpProfile(ctx.orchestrationCaller, params, () =>
+        start(params, ctx, followUp)
+      )
     )
 }
 

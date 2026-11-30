@@ -2959,8 +2959,9 @@ ones `SLRM-123 `).
     `src/main/runtime/rpc/methods/fork/fork-sleepers.ts`, `src/renderer/src/fork/sleepers/` and
     `src/cli/fork/sleepers-*`.
 
-- **MCP profiles (SLRM-2101).** Choose which MCP (tool) servers a Claude chat loads. Everything
-  defaults to "all", which passes nothing to Claude, so stock behavior is unchanged.
+- **MCP profiles (SLRM-2101).** Choose which MCP (tool) servers a chat loads: a Claude chat, and
+  (BAD-1228) a Codex chat and an ACP chat whose agent loads only the servers Orca sends. Everything
+  defaults to "all", which passes nothing to the agent, so stock behavior is unchanged.
   - **Discovery** (`src/main/fork/mcp-profiles/claude-mcp-discovery.ts`) reads Claude's config the
     way Claude does, read-only: user servers (`mcpServers` in `~/.claude.json`, or
     `$CLAUDE_CONFIG_DIR/.claude.json` for an account with its own folder), local servers
@@ -3049,10 +3050,42 @@ ones `SLRM-123 `).
     between waits for it instead of running with every server, and a choice noted then is kept
     when the file is read. orcad awaits the load before its RPC server starts, so no client
     launch, retry or resume reaches it first.
+  - **Codex chats (BAD-1228).** A profile names servers, so it means the same set on any agent:
+    a Codex chat keeps the servers of its own config that the profile keeps. The launch resolution
+    notes the chat's profile on the launch (`forkMcpCodexLaunchProfile`); once the app-server is up
+    the session start asks it for the effective config (`config/read` from the chat's folder, so
+    every layer, project config and `-c` flag counts) and sets `mcp_servers.<name>.enabled = false`
+    in the thread's own config for each server the profile drops (`forkMcpCodexProfileOff`, the same
+    read a read-only run uses to turn them all off). The chat's strip and `orca mcp-profile show`
+    name the servers it kept. Checked on Codex 0.169.1: a thread started with that config spawned
+    only the kept server of three. A config that cannot be read, or a managed layer that keeps a
+    dropped server on, refuses a profile named for the chat ("This start was refused") and runs a
+    profile taken from a default with every server, saying why on the strip.
+  - **ACP chats (BAD-1228).** An agent whose ACP mode connects only the servers the client sends
+    (`AcpLaunchSpec.ownMcpServers`; OMP today) gets only the kept servers of its own config in
+    `session/new` and `session/load` (`forkMcpAcpOwnServers`). Every other ACP agent (Antigravity,
+    Cursor, Copilot, a custom ACP agent and the rest) loads its own config beside what Orca sends,
+    which Orca cannot narrow, so a named profile is refused there with that reason, at the call and
+    again at its chat start; a default one runs as stock and says why. `FORK_MCP_PROFILE_CHAT_AGENTS`
+    (`src/shared/fork/mcp-profiles.ts`) lists the agents that take one, and a test keeps it equal to
+    Claude, Codex and the ACP specs that have `ownMcpServers`. A terminal still takes a profile only
+    for Claude.
+  - **Servers Orca adds stay.** On every agent a profile narrows the agent's own config; a bot's
+    tools and the host's MCP list are Orca's own and still load, as on a Claude chat.
+  - **A worker takes its coordinator's profile (BAD-1228).** A worker or chat worker started by a
+    coordinator chat that has a profile of its own (named at its start, taken from its coordinator,
+    or picked on the chat) runs with the same one, unless the start names a profile (`--mcp-profile`,
+    a `--profile`'s, or the Task's on a retry or follow-up). A profile the coordinator only took from a
+    default is not carried, so the worker's own default applies. It is checked like a named one: an
+    agent it cannot narrow is refused, naming the coordinator's profile; a `--terminal` start
+    launches nothing and takes none; with `--on` the name goes to the server, which must have it.
+    The Task keeps it, so a retry runs with it too (`forkWithCoordinatorMcpProfile`, in the
+    `forkTaskProfileStart` hook).
   - **Settings** (Settings > Blackfish > MCP profiles): `forkMcpProfiles` ([]),
     `forkMcpDefaultInteractive`, `forkMcpDefaultWorker` and `forkMcpDefaultBackground` ("all"),
     and `forkMcpProjectProfiles` ([]).
-  - **Not covered.** Codex and other agents, chats inside WSL, Claude terminals on remote hosts
+  - **Not covered.** ACP agents that load their own config, Codex plugin servers (a Codex plugin can
+    bring its own; `features.plugins` stays as it is), Codex and other non-Claude terminals, chats inside WSL, Claude terminals on remote hosts
     or in WSL, and plugin or claude.ai connector servers, which Claude adds on its own and which
     any profile but "all" leaves out. A launch that names a profile where it cannot apply is
     refused with the reason (BAD-741), and so is one on a host that has not loaded MCP profiles
@@ -5939,10 +5972,12 @@ ones `SLRM-123 `).
     agent launch, worktree create and worker-start with a limited profile, a deleted profile, and a
     run whose MCP profile is gone, and (BAD-815) the account pointer of a new workspace's agent. With the install line taken out, every case fails but the deleted profile (the CLI's own resolve refuses that one either way).
   - **MCP profile on every surface.** A start that names one (`--mcp-profile`, or a profile's)
-    applies it to a Claude chat and a Claude terminal (see "MCP profiles", Terminals) and, with
+    applies it to a Claude chat and a Claude terminal (see "MCP profiles", Terminals), a Codex chat
+    and an ACP chat whose agent loads only Orca's servers (BAD-1228) and, with
     `--on`, on the server (see "MCP profiles", Paired servers). Where it cannot apply it is refused
-    with the reason, never run with every server: another agent (at the call, and again at its
-    chat or terminal), a remote or WSL terminal, and an older server or one without that profile.
+    with the reason, never run with every server: another agent or a non-Claude terminal (at the
+    call, and again at its chat or terminal), a remote or WSL terminal, and an older server or one
+    without that profile.
     The built-in `all` is never refused.
   - **Not covered yet.** A UI start does not switch accounts or apply an MCP profile (it refuses
     the pick instead), and the automation dialog cannot store one.
@@ -6549,6 +6584,7 @@ Apply these in this order. Each one is a single commit.
 322. `BAD-1225 Tests: the lost work sandbox's git runners end stdin through endSubprocessStdin, so a git that exits before reading it no longer raises an unhandled write EPIPE that fails the fork test set`
 323. `BAD-1231 Tests: the Antigravity internal-API guard reads only src/main/antigravity (upstream v1.4.280 deleted the usage reader's folder, so the guard threw on a clean checkout) and runs in fork-sync's Fork tests step, which a config test now pins; FORK.md no longer says usage comes from agy's /usage`
 324. `BAD-1226 Worker retry leaves a chat worker a person closed alone: the close report carries exitKind operator_close, and a test fails on any lost or exited worker stop with no exit kind`
+325. `BAD-1228 MCP profiles reach Codex and ACP chats: a Codex chat's thread config turns off each server of its own config the profile drops, an ACP agent that loads only Orca's servers (OMP) gets only the kept ones at session start, and one that loads its own config refuses a named profile; a worker takes its coordinator chat's own profile unless the start names another`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -7271,6 +7307,11 @@ Upstream files only get short hooks, which keeps merges small:
     and the raw `forkMcpProfile` param (the methods' own schemas drop it).
   - `structured-agent-session-entry-delegates.ts` calls `noteForkMcpNewChat` in `create`, so a new
     chat records the scope it was launched in.
+  - BAD-1228: `codex-structured-launch-resolution.ts` spreads `forkMcpCodexLaunchProfile(...)` last
+    in the launch; `codex-structured-session-state.ts` types it (`forkMcpProfile`, one line);
+    `codex-structured-session-start.ts` takes `forkMcpCodexProfileOff(connection, launch)` as
+    `mcpOff` when the run is not read-only; `acp-structured-launch-resolution.ts` passes the agent's
+    own servers through `forkMcpAcpOwnServers` (all from `mcp-codex-acp-launch.ts`).
   - `automation-chat-agent-launch.ts` imports `launchBackgroundAgentOnHost as launchAgentOnHost`,
     which runs the stock launch in the background scope.
   - `rpc-method-registry.ts` spreads `FORK_MCP_PROFILE_METHODS` last and the generated

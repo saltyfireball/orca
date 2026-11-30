@@ -511,10 +511,12 @@ describe('an MCP profile where it cannot apply', () => {
     )
 
   it('refuses a start of another agent before running, at the call and at its terminal', async () => {
-    expect(() => start({ agent: 'codex', forkMcpProfile: 'review-tools' })).toThrow(
-      /applies only to Claude, and codex takes none.*Nothing was started/
+    // BAD-1228: a Codex chat takes one; an agent that loads its own config beside Orca's does not.
+    expect(() => start({ agent: 'cursor', forkMcpProfile: 'review-tools' })).toThrow(
+      /cannot apply: cursor loads its own MCP config.*Nothing was started/
     )
-    expect(start({ agent: 'codex', forkMcpProfile: 'all' })).toBe('ran')
+    expect(start({ agent: 'cursor', forkMcpProfile: 'all' })).toBe('ran')
+    expect(start({ agent: 'codex', forkMcpProfile: 'review-tools' })).toBe('ran')
     const codexTerminal = withForkMcpLaunchScope(
       {
         request: {
@@ -534,7 +536,7 @@ describe('an MCP profile where it cannot apply', () => {
           }
         )
     )
-    await expect(codexTerminal).rejects.toThrow(/applies only to Claude, and codex takes none/)
+    await expect(codexTerminal).rejects.toThrow(/a codex terminal loads its own MCP config/)
   })
 
   it('refuses a Claude terminal it cannot reach, naming why', async () => {

@@ -34,6 +34,7 @@ import { codexStructuredPermissionPolicy } from '../../../../shared/agent-launch
 import { codexArgsMcpServerNames, codexStructuredLaunchArgs } from './codex-structured-launch-args'
 import { codexReadOnlyThreadConfig } from '../prompts/codex-structured-read-only'
 import { codexOrcaHooksOffArgs } from './codex-structured-orca-hooks-off'
+import { forkMcpCodexLaunchProfile } from '../../../fork/mcp-profiles/mcp-codex-acp-launch'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
@@ -235,7 +236,9 @@ export function codexStructuredLaunchPart(
             }
           : {}),
         ...(threadConfig ? { threadConfig } : {}),
-        ...(basis.readOnly && threadConfig ? { readOnly: basis.readOnly } : {})
+        ...(basis.readOnly && threadConfig ? { readOnly: basis.readOnly } : {}),
+        // Fork (FORK.md "MCP profiles", BAD-1228): the chat's profile, applied when its thread opens.
+        ...(await forkMcpCodexLaunchProfile(record.sessionId, launchDirectory, basis.readOnly))
       },
       env: withNativeChatVisualsEnv(
         withSessionMcpToolsEnv(

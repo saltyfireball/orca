@@ -36,9 +36,10 @@ export function forkAgentProfileTerminalLaunch<O extends TerminalLaunch, S>(
   sessionOptions: Readonly<Record<string, S | string>> | undefined
 ): { opts: O; sessionOptions: Readonly<Record<string, S | string>> | undefined } {
   if (opts.startupAgent) {
-    // An MCP profile narrows only Claude; a terminal of any other agent refuses it.
+    // An MCP profile narrows only a Claude terminal; a terminal of any other agent refuses it.
     assertForkMcpProfileApplies(currentForkMcpLaunchScope()?.profile, {
-      agent: opts.startupAgent
+      agent: opts.startupAgent,
+      surface: 'terminal'
     })
   }
   const launch = currentForkAgentProfileLaunch()
@@ -80,7 +81,10 @@ export async function forkAgentProfileChatCreate<P extends ChatCreate, R>(
   params: P,
   create: (params: P) => Promise<R>
 ): Promise<R> {
-  assertForkMcpProfileApplies(currentForkMcpLaunchScope()?.profile, { agent: params.provider })
+  assertForkMcpProfileApplies(currentForkMcpLaunchScope()?.profile, {
+    agent: params.provider,
+    surface: 'chat'
+  })
   const launch = currentForkAgentProfileLaunch()
   if (!launch || params.agent !== launch.agent) {
     return create(params)

@@ -9,6 +9,7 @@ import { botToolsOffInstruction } from '../../bots/bot-launch-tools'
 import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
 import { deliverHostMcpServersBesideConfig } from '../../mcp-servers/session-host-mcp-delivery'
 import { acpLaunchServers } from '../../bots/bot-tools-acp'
+import { forkMcpAcpOwnServers } from '../../fork/mcp-profiles/mcp-codex-acp-launch'
 import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
 
 import {
@@ -246,11 +247,15 @@ export function acpStructuredLaunchPart(
     // its other tools, a read-only session gets none.
     const ownServers = basis.readOnly
       ? []
-      : ((await spec.ownMcpServers?.({
-          cwd,
-          env: childEnvironmentView(env, inherited, envToDelete),
-          version: launchedVersion
-        })) ?? [])
+      : // Fork (FORK.md "MCP profiles", BAD-1228): only the chat's MCP profile's servers.
+        await forkMcpAcpOwnServers(
+          { sessionId: identity.sessionId, agent: spec.agent, cwd, readsOwn: !!spec.ownMcpServers },
+          (await spec.ownMcpServers?.({
+            cwd,
+            env: childEnvironmentView(env, inherited, envToDelete),
+            version: launchedVersion
+          })) ?? []
+        )
     // An agent that ignores a session's servers gets none of the host list's; a bot's own are noted off.
     const named = { env, cwd, also: ownServers.map((one) => one.name), hostOff: !!spec.botToolsOff }
     const tools = await deliverHostMcpServersBesideConfig(basis, spec.agent, named)

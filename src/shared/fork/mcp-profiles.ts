@@ -7,6 +7,14 @@ export const FORK_MCP_PROFILE_ALL = 'all'
 export const FORK_MCP_PROFILE_NONE = 'none'
 export const FORK_MCP_BUILT_IN_PROFILES = [FORK_MCP_PROFILE_ALL, FORK_MCP_PROFILE_NONE] as const
 
+/**
+ * BAD-1228: the chat agents whose launch Orca can narrow to a profile's servers. Claude takes a
+ * strict MCP config, Codex a thread config that turns the rest off, and an ACP agent whose ACP mode
+ * connects only the servers Orca sends (`AcpLaunchSpec.ownMcpServers`) gets only the kept ones.
+ * Every other ACP agent loads its own config beside Orca's, which Orca cannot narrow.
+ */
+export const FORK_MCP_PROFILE_CHAT_AGENTS: readonly string[] = ['claude', 'codex', 'omp']
+
 /** How a chat was started: by the user, as an orchestration worker, or by an automation. */
 export const FORK_MCP_LAUNCH_KINDS = ['interactive', 'worker', 'background'] as const
 export type ForkMcpLaunchKind = (typeof FORK_MCP_LAUNCH_KINDS)[number]
@@ -241,7 +249,7 @@ export type ForkMcpChatInfo = {
   last: ForkMcpLastLaunch | null
   /** The next start runs with a different profile than the running one. */
   changePending: boolean
-  /** Profiles apply to Claude chats only. */
+  /** The chat's agent takes MCP profiles (Claude, Codex, an ACP agent that loads only Orca's servers). */
   supported: boolean
 }
 

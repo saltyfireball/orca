@@ -6,6 +6,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { InvalidArgumentError } from '../../runtime/rpc/core'
 import {
   FORK_MCP_PROFILE_ALL,
+  FORK_MCP_PROFILE_CHAT_AGENTS,
   FORK_MCP_PROFILE_PARAM,
   type ForkMcpLaunchKind
 } from '../../../shared/fork/mcp-profiles'
@@ -72,17 +73,40 @@ const AGENT_FIELDS: Readonly<Record<string, string>> = {
   'orchestration.workerStart': 'agent'
 }
 
+/** Where a launch runs: a chat, a terminal (TUI), or not known yet at the call. */
+export type ForkMcpLaunchSurface = 'chat' | 'terminal'
+
+/** Why `agent` cannot take an MCP profile on `surface`; null when it can. */
+export function forkMcpProfileRefusal(
+  agent: string,
+  surface?: ForkMcpLaunchSurface
+): string | null {
+  if (surface === 'terminal' && agent !== 'claude') {
+    return `a ${agent} terminal loads its own MCP config, and only a Claude terminal takes one; start ${agent} as a chat`
+  }
+  if (!FORK_MCP_PROFILE_CHAT_AGENTS.includes(agent)) {
+    return `${agent} loads its own MCP config beside Orca's, which Orca cannot narrow`
+  }
+  return null
+}
+
 /**
- * BAD-741: an MCP profile narrows only Claude's servers. A launch of another agent that names one
- * is refused with the reason instead of running with every server.
+ * BAD-741, BAD-1228: an MCP profile narrows Claude, Codex chats and ACP agents that load only Orca's
+ * servers. A launch elsewhere that names one is refused with the reason instead of running with
+ * every server. `refusedBecause` says where an implicit profile came from.
  */
 export function assertForkMcpProfileApplies(
   profile: string | undefined,
-  where: { agent?: string }
+  where: { agent?: string; surface?: ForkMcpLaunchSurface },
+  refusedBecause = ''
 ): void {
-  if (profile && profile !== FORK_MCP_PROFILE_ALL && where.agent && where.agent !== 'claude') {
+  if (!profile || profile === FORK_MCP_PROFILE_ALL || !where.agent) {
+    return
+  }
+  const why = forkMcpProfileRefusal(where.agent, where.surface)
+  if (why) {
     throw new InvalidArgumentError(
-      `MCP profile "${profile}" applies only to Claude, and ${where.agent} takes none. Start it without the MCP profile. Nothing was started.`
+      `${refusedBecause}MCP profile "${profile}" cannot apply: ${why}. Start it without the MCP profile (or with --mcp-profile all). Nothing was started.`
     )
   }
 }
@@ -159,7 +183,11 @@ function mcpLaunchScope<T>(
     if (call.request.method !== 'orchestration.workerStart' || !text('on')) {
       assertForkMcpProfileKnown(profile)
     }
-    assertForkMcpProfileApplies(profile, { agent: text(AGENT_FIELDS[call.request.method]) })
+    assertForkMcpProfileApplies(profile, {
+      agent: text(AGENT_FIELDS[call.request.method]),
+      // A new workspace's startup agent is always a terminal.
+      ...(call.request.method === 'worktree.create' ? { surface: 'terminal' as const } : {})
+    })
   }
   return runInForkMcpLaunchScope({ kind, ...(profile ? { profile } : {}) }, run)
 }
