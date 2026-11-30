@@ -18,7 +18,7 @@ import type { WorkerWorkspaceRecord } from './worker-archive-query'
 /** Stock stamps whole seconds; a workspace made after the worker started reuses a path, not a worker. */
 const CREATED_CLOCK_SLACK_MS = 1_000
 /** Another client's activity stamp this soon after the report is not use of the worker. */
-const ACTIVITY_STAMP_SLACK_MS = 60_000
+export const ACTIVITY_STAMP_SLACK_MS = 60_000
 
 export type WorkerArchiveWorktree = {
   id: string
@@ -43,7 +43,10 @@ export type WorkerArchiveDeps = {
   worktree: (worktreeId: string) => WorkerArchiveWorktree | undefined
   /** When the agent in this pane last started a turn in this run. */
   turnStartedAt: (paneKey: string) => number | undefined
-  /** BAD-1055: workspaces where only the workers' own idle chats are open; their activity is not use. */
+  /**
+   * BAD-1055: workspaces where only the workers' own idle chats are open; BAD-1184: or nothing is
+   * open and the workers' own chats, closed now, were its last use. Their activity is not use.
+   */
   ownIdleChatsOnly?: ReadonlySet<string>
   /** Workspaces a window shows now. */
   focused: ReadonlySet<string>

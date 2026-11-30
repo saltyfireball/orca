@@ -27,7 +27,12 @@ import { startForkBackoffTimer } from '../fork-backoff-timer'
 import { forkWorkerTurnStartedAt } from '../worker-cleanup/worker-cleanup-activity'
 import { listWorkerCleanupCandidates } from '../worker-cleanup/worker-cleanup-query'
 import { chatSessionOf, closeThroughStockRelease } from '../worker-cleanup/worker-cleanup-release'
-import { workspacesWithOnlyOwnIdleChats } from './worker-archive-own-session'
+import {
+  workspacesLastUsedByOwnClosedChats,
+  workspacesWithOnlyOwnIdleChats
+} from './worker-archive-own-session'
+import { peekOpenedAgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store-slot'
+import { agentSessionRecordLastUsedAt } from '../../runtime/agent-session/records/agent-session-record-forget'
 import { publishWorkerCleanup, rememberNotice } from '../worker-cleanup/worker-cleanup-notices'
 import { installForkBotChatAutoClose } from '../bot-chat-close/bot-chat-auto-close-service'
 import { installForkAutomationRunAutoClose } from '../automation-run-close/automation-run-auto-close-service'
@@ -109,7 +114,11 @@ async function buildDeps(
     settings,
     nowMs: Date.now(),
     records,
-    ownIdleChatsOnly: await ownIdleChatWorkspaces(runtime, records),
+    ownIdleChatsOnly: await ownIdleChatWorkspaces(
+      runtime,
+      records,
+      (id) => byId.get(id)?.lastActivityAt
+    ),
     worktree: (id) => {
       const record = byId.get(id)
       return record ? worktreeView(record, repos) : undefined
@@ -150,17 +159,25 @@ async function buildDeps(
   }
 }
 
-/** BAD-1055: read once per pass; a workspace whose rows cannot be read keeps the activity rule. */
+/** BAD-1055, BAD-1184: read once per pass; a workspace whose rows cannot be read keeps the activity rule. */
 async function ownIdleChatWorkspaces(
   runtime: ArchiveRuntime,
-  records: Parameters<typeof workspacesWithOnlyOwnIdleChats>[1]
+  records: Parameters<typeof workspacesWithOnlyOwnIdleChats>[1],
+  stampOf: (worktreeId: string) => number | undefined
 ): Promise<Set<string>> {
   try {
     const ps = await runtime.getWorktreePs(Number.MAX_SAFE_INTEGER, true, false)
     const db = runtime.getOrchestrationDb()
-    return workspacesWithOnlyOwnIdleChats(ps.worktrees, records, (handle) =>
-      chatSessionOf(handle, db)
-    )
+    const sessionOfHandle = (handle: string) => chatSessionOf(handle, db)
+    const chats = (peekOpenedAgentSessionRecordStore()?.listRecords() ?? []).map((chat) => ({
+      sessionId: chat.sessionId,
+      workspaceId: chat.location.workspaceId,
+      lastUsedAt: agentSessionRecordLastUsedAt(chat)
+    }))
+    return new Set([
+      ...workspacesWithOnlyOwnIdleChats(ps.worktrees, records, sessionOfHandle),
+      ...workspacesLastUsedByOwnClosedChats(ps.worktrees, records, sessionOfHandle, chats, stampOf)
+    ])
   } catch {
     return new Set()
   }

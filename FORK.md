@@ -41,6 +41,26 @@ ones `SLRM-123 `).
 
 ## What the fork changes
 
+- **A worker's own closed chat is not use of its workspace (BAD-1184).** A clean, merged workspace
+  whose worker finished, was sent more work (a send to its finished Dispatch reopens the same chat as
+  a follow-up Dispatch), finished again and had its chat closed stayed: `worker-cleanup --dry-run`
+  said "used after the worker finished" and the guarded `worktree rm` refused with
+  `worker-not-finished`. The finish time was right (the follow-up's Dispatch is one of the
+  workspace's records, so its report counts); the worker's own chat had stamped the workspace's
+  activity after that, and the BAD-1055 rule that ignores such stamps (`ownIdleChatsOnly`) read only
+  open chats, so with the chat closed nothing excused it.
+  - **The rule.** With no agent and no terminal open in the workspace, its activity stamp is not use
+    when every chat recorded there and used after the worker finished is one of its workers' own
+    (matched by chat session, as before), and the stamp is no later than a minute after those chats
+    were last used (the record's last turn, `agentSessionRecordLastUsedAt`). Another chat used since
+    the finish, or a stamp later than the worker's chats (a shell opened afterwards), is still use.
+    Closed chats keep their records, which the pass reads once (`workspacesLastUsedByOwnClosedChats`
+    in `worker-archive-own-session.ts`, joined into `ownIdleChatsOnly` by `worker-archive-service.ts`).
+    The guard asks the host's own cleanup, so `worktree rm` follows. A server needs this build.
+  - **Test.** `worker-archive-follow-up.test.ts`: the real RPC send of a follow-up to a finished
+    Dispatch and the worker's real `worker_done`, then the real query and pass: removed when its own
+    chat was the last use, kept when another chat was used after the finish or the stamp is later.
+
 - **A bot closes its server workspace whose uncommitted patch already landed (BAD-1165).** A worker
   that may not commit (its guards refuse `git commit`) hands its patch back and leaves it in its
   checkout, often staged. Once the patch landed on the default branch, `orca worktree rm --worktree
@@ -6136,6 +6156,7 @@ Apply these in this order. Each one is a single commit.
 304. `BAD-1159 Group chats take a sidebar color like bots (edge, wash, ring on the faces); a bot's color is saved on its record (forkRowColor) and a group's beside its record on its host, so every computer and phone shows it; picked from the row's Color menu, a bot's settings or a group's Manage members, with colors in use offered and a reset; orca bot set --color and orca bot room color; the desktop's older per-bot colors move onto the records`
 305. `BAD-1166 Custom ACP agents read who typed each stopped message a turn carries in _meta.orca.author.carried ({from, to, typist owner|unknown, device?}, from the host's record of that message's send, on any kind), and FORK.md pins that a room turn a mention woke never reads poster owner`
 306. `BAD-1165 A bot closes its own server workspace whose uncommitted patch landed: the fork's git runners pass stdin again (leftover files had all read as dirty), a file changed on the base after HEAD by a commit of the workspace's card counts as landed, and a plain orca worktree rm forces past leftovers after the snapshot when the host's own worker cleanup would remove the workspace`
+307. `BAD-1184 Worker cleanup removes a clean, merged workspace whose worker took a follow-up and whose chat is closed now: with nothing open, an activity stamp no later than the workers' own chats' last use, with no other chat used since the finish, is not use`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
