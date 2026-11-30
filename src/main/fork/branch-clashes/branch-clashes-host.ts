@@ -2,7 +2,7 @@
 // desktop and every paired server answer `fork.clashes.local` with it. No Electron here: orcad runs
 // it too.
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { appLostWorkGit } from '../lost-work/lost-work-app-git'
 import { listCleanupGitWorktrees } from '../../ipc/workspace-cleanup/workspace-cleanup-worktree-listing'
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
@@ -26,8 +26,7 @@ import {
 
 const REPO_CONCURRENCY = 2
 
-const git: LostWorkGit = async (args, options) =>
-  (await gitExecFileAsync(args, { cwd: options.cwd, signal: options.signal })).stdout
+const git: LostWorkGit = appLostWorkGit('branch-clashes')
 
 const cache = new ForkClashCache()
 /** Scans running now, by project; a caller asking for the same one joins it. */

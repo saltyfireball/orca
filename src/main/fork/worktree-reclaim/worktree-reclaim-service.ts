@@ -5,6 +5,7 @@
 import { access } from 'node:fs/promises'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { gitRunnerWithCause } from '../../git/repository-git-cause'
 import { listCleanupGitWorktrees } from '../../ipc/workspace-cleanup/workspace-cleanup-worktree-listing'
 import { loadHooks } from '../../workspace-hooks/hooks'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
@@ -30,14 +31,17 @@ import {
 const DAY_MS = 86_400_000
 const GIT_TIMEOUT_MS = 2 * 60_000
 
-const git: ReclaimGit = async (args, options) =>
-  (
-    await gitExecFileAsync(args, {
-      cwd: options.cwd,
-      signal: options.signal,
-      timeout: GIT_TIMEOUT_MS
-    })
-  ).stdout
+const git: ReclaimGit = gitRunnerWithCause(
+  { family: 'cleanup', reason: 'worktree-reclaim', cache: 'uncached' },
+  async (args, options) =>
+    (
+      await gitExecFileAsync(args, {
+        cwd: options.cwd,
+        signal: options.signal,
+        timeout: GIT_TIMEOUT_MS
+      })
+    ).stdout
+)
 
 async function exists(path: string): Promise<boolean> {
   try {

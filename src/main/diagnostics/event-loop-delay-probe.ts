@@ -4,6 +4,7 @@ import { basename, join } from 'node:path'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
 import { hasActiveTraceSink, startSpan } from '../observability/tracer'
 import { subscribeSystemPowerLifecycle } from '../power/system-power-lifecycle'
+import { startProcessMemorySample } from '../fork/process-trace/process-trace-samples'
 import {
   longestSyncCall,
   recordSyncCallsOnThisThread,
@@ -304,6 +305,7 @@ export function startEventLoopDelayProbe(
   env: NodeJS.ProcessEnv = process.env
 ): void {
   const startedAt = performance.now()
+  startProcessMemorySample(processKind)
   const delayReport = isEventLoopDelayProbeEnabled(env)
     ? createDelayReport(processKind, userDataPath, startedAt)
     : null

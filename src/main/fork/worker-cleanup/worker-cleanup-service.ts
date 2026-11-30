@@ -47,7 +47,7 @@ export type WorkerCleanupStore = {
   onSettingsChanged?: (listener: (updates: Partial<ForkGlobalSettings>) => void) => unknown
 }
 
-const git: LostWorkGit = appLostWorkGit
+const git: LostWorkGit = appLostWorkGit('worker-cleanup')
 const gh: WorkerCleanupGh = async (args, options) =>
   (await ghExecFileAsync(args, { cwd: options.cwd, signal: options.signal })).stdout
 

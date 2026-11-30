@@ -3,6 +3,7 @@
 // serve`, orcad) installs its own settings reader; a process that never does snapshots nothing.
 import { access } from 'node:fs/promises'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { gitRunnerWithCause } from '../../git/repository-git-cause'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import {
   getRepoExecutionHostId,
@@ -41,16 +42,19 @@ function config(): ForkWorktreeSnapshotConfig {
 }
 
 function appGit(wslDistro?: string): SnapshotGit {
-  return async (args, options) =>
-    (
-      await gitExecFileAsync(args, {
-        cwd: options.cwd,
-        timeout: GIT_TIMEOUT_MS,
-        ...(options.stdin !== undefined ? { stdin: options.stdin } : {}),
-        ...(options.env ? { env: { ...process.env, ...options.env } } : {}),
-        ...(wslDistro ? { wslDistro } : {})
-      })
-    ).stdout
+  return gitRunnerWithCause(
+    { family: 'checkpoint', reason: 'worktree-snapshot', cache: 'uncached' },
+    async (args, options) =>
+      (
+        await gitExecFileAsync(args, {
+          cwd: options.cwd,
+          timeout: GIT_TIMEOUT_MS,
+          ...(options.stdin !== undefined ? { stdin: options.stdin } : {}),
+          ...(options.env ? { env: { ...process.env, ...options.env } } : {}),
+          ...(wslDistro ? { wslDistro } : {})
+        })
+      ).stdout
+  )
 }
 
 async function exists(path: string): Promise<boolean> {

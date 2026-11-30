@@ -29,6 +29,7 @@ import {
 /** Each server call fits inside the hook's 6 s check. */
 const SERVER_CALL_MS = 4_000
 const FINISHED = new Set(['succeeded', 'failed'])
+const commandGuardGit = appLostWorkGit('command-guard')
 
 type FactsRuntime = Pick<
   OrcaRuntimeService,
@@ -197,7 +198,7 @@ export function ownRemovalRemote(
 async function localLeftoversOf(path: string): Promise<number> {
   try {
     const landing = await readWorkerArchiveLanding(
-      appLostWorkGit,
+      commandGuardGit,
       path,
       undefined,
       AbortSignal.timeout(SERVER_CALL_MS),

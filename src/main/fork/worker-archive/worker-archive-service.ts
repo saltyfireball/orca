@@ -58,7 +58,7 @@ export const FORK_WORKER_ARCHIVE_IDLE_SWEEP_MS = 5 * 60_000
 /** What the sweep needs of a runtime; the real one is an OrcaRuntimeService. */
 type ArchiveRuntime = OrcaRuntimeService
 
-const git: LostWorkGit = appLostWorkGit
+const git: LostWorkGit = appLostWorkGit('worker-archive')
 const gh: WorkerCleanupGh = async (args, options) =>
   (await ghExecFileAsync(args, { cwd: options.cwd, signal: options.signal })).stdout
 /** One fetch of a project's bases per manual cleanup is bounded by this. */

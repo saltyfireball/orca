@@ -1,6 +1,7 @@
 // Keep main current (SLRM-2384, FORK.md): the one MainSyncService of this process, wired to the
 // runtime's store, the app's git runner and its workspace rows. Keep electron out of this file.
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { gitRunnerWithCause } from '../../git/repository-git-cause'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { ForkGlobalSettings } from '../../../shared/fork/fork-global-settings'
@@ -22,14 +23,17 @@ export type ForkMainSyncRuntime = {
 
 let service: MainSyncService | null = null
 
-const git: MainSyncGit = async (args, options) =>
-  (
-    await gitExecFileAsync(args, {
-      cwd: options.cwd,
-      signal: options.signal,
-      admissionTier: 'background'
-    })
-  ).stdout
+const git: MainSyncGit = gitRunnerWithCause(
+  { family: 'fetch', reason: 'main-sync', cache: 'uncached' },
+  async (args, options) =>
+    (
+      await gitExecFileAsync(args, {
+        cwd: options.cwd,
+        signal: options.signal,
+        admissionTier: 'background'
+      })
+    ).stdout
+)
 
 /** Checkouts with live terminals or a working agent, from the runtime's own workspace rows. */
 async function inUsePaths(runtime: ForkMainSyncRuntime): Promise<Set<string>> {

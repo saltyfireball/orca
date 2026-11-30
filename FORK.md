@@ -2229,6 +2229,31 @@ ones `SLRM-123 `).
   `ForkWorkerArchiveReporter.tsx` (`startWorkerArchiveStatusPoll`); the focus report keeps its
   own timer. `fork-poll-visibility.test.ts` runs the real wiring with fake timers. No upstream file
   changed.
+- **Git spans name the fork feature that ran them; startup and memory are traced (BAD-1207).**
+  The performance audit (BAD-1199) found 98 percent of `git.exec` spans with `git.caller =
+  unattributed`, so git cost could not be ranked by feature; a server's daemon trace read the
+  same (144,393 of 165,050 spans over 13.8 hours, 87.5 percent). Nearly all of them came from the
+  fork's own sweeps, whose runners carried no cause. Each runner now wraps every call in
+  `gitRunnerWithCause` (`src/main/git/repository-git-cause.ts`), so its spans carry `git.caller`,
+  `git.reason` and `git.operation`: `appLostWorkGit(feature)` (`lost-work-app-git.ts`) names
+  `branch-clashes`, `worker-archive`, `worker-cleanup`, `lost-work` and `command-guard`, and
+  `main-sync-live.ts`, `turn-checkpoint-live.ts`, `worktree-snapshot-service.ts` and
+  `worktree-reclaim-service.ts` name `main-sync`, `turn-checkpoint`, `worktree-snapshot` and
+  `worktree-reclaim`. An outer cause still wins, as before (a clash scan's worktree list reads
+  `branch-clashes`). On that trace the spans these runners spawn are about 96 percent of the
+  unattributed ones (about 3 percent of all spans stay unnamed, mostly `for-each-ref` and
+  `remote -v` reads of the repo catalog). The trace also gains `process.memory` every 5 minutes in
+  main and orcad (`memory.rssMb`, heap used and total, external, array buffers) and one
+  `app.startup` span in main from process start to the first window's `did-finish-load`, with each
+  startup milestone's ms since process start as `startup.<milestone>Ms`
+  (`src/main/fork/process-trace/process-trace-samples.ts`). Neither writes without a trace sink.
+  `lost-work-app-git.test.ts` runs the worker archive's landing read over a real repository and
+  fails when any span reads unattributed; `process-trace-samples.test.ts` covers both samples.
+  Upstream hooks: `git-operation-cause.ts` (the new families and reasons in `GitOperationCause`),
+  `repository-git-cause.ts` (`gitRunnerWithCause`), `tracer.ts` (`startSpan`'s optional
+  `startTimeUnixNano`), `event-loop-delay-probe.ts` (`startEventLoopDelayProbe` calls
+  `startProcessMemorySample`) and `startup-diagnostics.ts` (`logStartupMilestone` calls
+  `recordStartupPhase`).
 - **Hide and close bot chats (BAD-669).** Since BAD-658 a chat with no tab lists under its bot
   while it runs, waits or is new, or within `forkBotChatRecentMinutes`, and there was no way to
   dismiss one. A side chat's row in a bot's sidebar section now has a right-click menu and a hover
@@ -6331,6 +6356,7 @@ Apply these in this order. Each one is a single commit.
 312. `BAD-1199 Pause all's status poll and the worker archive's status read run only while the window shows (a quarter as often behind another app) instead of on a plain timer`
 313. `BAD-1202 A System default Claude launch keeps the auth the shell profile exports when the System default folder has no login of its own (a host that signs in only through a shell token), so such hosts are not refused as not signed in; the shell's auth is still dropped where it would override a real login, and on browser accounts; orca account which and the account chip show it as System default (shell token)`
 314. `BAD-1211 An outside install no longer cuts a server's running turns: orca servers install-wait (fork.serverUpdate.installWait) waits until no turn runs, up to the server's turn wait (30 minutes), and records each start, go-ahead and give-up with the busy chats in the trace as server_update_install; the dev lane runs it before installing on its own machine and retries later when the wait runs out`
+315. `BAD-1207 The fork's git runners (branch clashes, worker archive and cleanup, lost work, command guards, main sync, turn checkpoints, worktree snapshots and reclaim) name themselves on every git span (87.5 percent of a daemon trace's git spans read unattributed), and the trace gains a process.memory sample every 5 minutes and an app.startup span from process start to first window load`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

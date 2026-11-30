@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { hasActiveTraceSink } from './tracer'
 
 export type GitOperationCause = {
-  family: 'catalog' | 'refs' | 'status' | 'fetch' | 'setup'
+  family: 'catalog' | 'refs' | 'status' | 'fetch' | 'setup' | 'checkpoint' | 'cleanup'
   reason:
     | 'desktop-catalog'
     | 'runtime-catalog'
@@ -16,6 +16,16 @@ export type GitOperationCause = {
     | 'base-refresh'
     | 'conflict-preview'
     | 'setup-runner'
+    // Fork sweeps (FORK.md, BAD-1207): each feature's git runner names itself.
+    | 'branch-clashes'
+    | 'worker-archive'
+    | 'worker-cleanup'
+    | 'lost-work'
+    | 'command-guard'
+    | 'main-sync'
+    | 'turn-checkpoint'
+    | 'worktree-snapshot'
+    | 'worktree-reclaim'
   cache: 'miss' | 'expired' | 'refresh' | 'bypass-signal' | 'uncached'
 }
 

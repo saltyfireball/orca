@@ -1,4 +1,5 @@
 import { writeSync } from 'node:fs'
+import { recordStartupPhase } from '../../fork/process-trace/process-trace-samples'
 
 export const STARTUP_DIAGNOSTICS_ENV = 'ORCA_STARTUP_DIAGNOSTICS'
 
@@ -35,6 +36,7 @@ export function logStartupMilestone(
   event: string,
   details: Record<string, unknown> | (() => Record<string, unknown>) = {}
 ): void {
+  recordStartupPhase(event)
   if (isStartupDiagnosticsEnabled()) {
     const t = Math.round(performance.now())
     logStartupDiagnostic(event, { t, ...(typeof details === 'function' ? details() : details) })

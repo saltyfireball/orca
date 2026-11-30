@@ -15,6 +15,7 @@ import { normalizeRuntimePathForComparison } from '../../../shared/file-access/c
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { EnrichedAgentHookEventPayload } from '../../agent-hooks/server/server-types'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { gitRunnerWithCause } from '../../git/repository-git-cause'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import type { CheckpointGit } from './turn-checkpoint-shadow'
 import { createTurnCheckpointService, type TurnCheckpointService } from './turn-checkpoint-service'
@@ -38,15 +39,18 @@ function config(): ForkTurnCheckpointConfig {
     : { ...readForkTurnCheckpointSettings(null), enabled: false }
 }
 
-const appGit: CheckpointGit = async (args, options) =>
-  (
-    await gitExecFileAsync(args, {
-      cwd: options.cwd,
-      timeout: GIT_TIMEOUT_MS,
-      ...(options.stdin !== undefined ? { stdin: options.stdin } : {}),
-      ...(options.env ? { env: { ...process.env, ...options.env } } : {})
-    })
-  ).stdout
+const appGit: CheckpointGit = gitRunnerWithCause(
+  { family: 'checkpoint', reason: 'turn-checkpoint', cache: 'uncached' },
+  async (args, options) =>
+    (
+      await gitExecFileAsync(args, {
+        cwd: options.cwd,
+        timeout: GIT_TIMEOUT_MS,
+        ...(options.stdin !== undefined ? { stdin: options.stdin } : {}),
+        ...(options.env ? { env: { ...process.env, ...options.env } } : {})
+      })
+    ).stdout
+)
 
 /** Agents of this host busy in the workspace's folder right now, whichever workspace holds them. */
 function busyAgentsIn(workspacePath: string): string[] {

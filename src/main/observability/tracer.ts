@@ -121,6 +121,8 @@ export function startSpan(
     kind?: string
     attributes?: Record<string, unknown>
     shouldRecord?: SpanRecordDecision
+    /** A span reported after the fact, such as startup measured from process start. */
+    startTimeUnixNano?: bigint
   }
 ): ActiveSpan {
   if (!activeSink) {
@@ -129,7 +131,7 @@ export function startSpan(
   const parent = contextStorage.getStore()
   const traceId = parent?.traceId ?? genTraceId()
   const spanId = genSpanId()
-  const startTimeUnixNano = nowUnixNano()
+  const startTimeUnixNano = options?.startTimeUnixNano ?? nowUnixNano()
 
   const pending: PendingSpan = {
     name,

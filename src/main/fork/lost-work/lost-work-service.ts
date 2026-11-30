@@ -46,7 +46,7 @@ async function pathExists(path: string): Promise<boolean> {
   }
 }
 
-const git: LostWorkGit = appLostWorkGit
+const git: LostWorkGit = appLostWorkGit('lost-work')
 
 function toLostWorkRepo(repo: Repo): LostWorkRepo {
   return {
