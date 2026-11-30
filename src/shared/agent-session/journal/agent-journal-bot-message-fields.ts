@@ -70,4 +70,7 @@ export type AgentJournalBotMessageFields = {
   /** Fork (BAD-1146): a bot room member's turn, its room and thread, and (BAD-1150) who posted what
    *  it serves. Host-written, never sent to the agent but as a custom ACP agent's `_meta.orca.author`. */
   forkRoomTurn?: { roomId: string; threadId?: string; posts?: BotRoomTurnPost[] }
+  /** Fork (BAD-1152): on an item mail, who wrote the comments it carries, from the mail's
+   *  host-written payload. Host-written, never sent to the agent but as `_meta.orca.author`. */
+  forkItemCommentBy?: 'owner' | 'owner-token' | 'device' | 'bot' | 'unknown'
 }

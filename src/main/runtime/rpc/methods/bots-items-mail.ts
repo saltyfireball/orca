@@ -1,6 +1,7 @@
 // What one write changed on a chat's items, when that chat didn't make it: owner and other-agent changes
 // send one orchestration mail to that chat (or Home Chat when it takes no mail) and show a passive chat
 // note; same-bot sibling-chat changes only show the passive chat note without waking the bot.
+import { forkItemMailCommentBy } from '../../../fork/bot-items/item-comment-by'
 import type { Bot } from '../../../../shared/bot-types'
 import { botItemEventId, type BotItemActor } from '../../../../shared/bots/bot-items'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../shared/bots/bot-item-note-runs'
@@ -195,7 +196,9 @@ export async function sendBotItemMail(
       ...(images.length > 0 ? { images } : {}),
       // The owner's answer to a question the item's chat asked while its thread's turn ran; the reader
       // checks it is that chat (conversation-ask-answer.ts).
-      ...(asker ? { askedInConversation: asker } : {})
+      ...(asker ? { askedInConversation: asker } : {}),
+      // Fork (BAD-1152): who wrote its comments, for a custom ACP agent's turn author.
+      ...forkItemMailCommentBy(owed.changes)
     })
     const to = `orca_session_id:${sessionId}`
     db.insertMessage({

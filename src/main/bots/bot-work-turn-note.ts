@@ -4,6 +4,7 @@ import {
   type OrchestrationSessionWorkerState
 } from '../../shared/orchestration-session-workers'
 import { BOT_ORCA_CLI } from './bot-preamble'
+import { automationLabelName } from '../../shared/fork/automation-maker'
 import type { BotWorkCheck } from './bot-work-types'
 
 const STATE_WORDS: Record<OrchestrationSessionWorkerState, string> = {
@@ -28,9 +29,10 @@ export function botWorkTurnNote({ row, worker, workspace }: BotWorkCheck): strin
   if (!worker) {
     return `[Orca: this conversation's code work belongs to worker dispatch:${row.dispatchId}, whose state can't be read now. Send follow-ups on this work to it with ${send(row.dispatchId)}; a new, unrelated request may start a new worker.]`
   }
-  const where = workspace ? ` in ${cleanBotWorkText(workspace.name)}` : ''
+  // Fork (BAD-1152): names an agent chose are one short quoted line, without ( ) ; : (FORK.md).
+  const where = workspace ? ` in ${automationLabelName(workspace.name, true)}` : ''
   const on = worker.hostName ? ` on ${cleanBotWorkText(worker.hostName)}` : ''
-  const who = `worker "${cleanBotWorkText(worker.title)}"${worker.agent ? ` (${worker.agent})` : ''}${where}${on}, ${worker.idle ? 'idle' : STATE_WORDS[worker.state]}`
+  const who = `worker ${automationLabelName(worker.title, true)}${worker.agent ? ` (${worker.agent})` : ''}${where}${on}, ${worker.idle ? 'idle' : STATE_WORDS[worker.state]}`
   if (worker.host !== 'local' && !sessionWorkerIsRunning(worker)) {
     // A paired server refuses `send` to a finished worker.
     const worktree = worker.worktreeId ? ` --worktree id:${worker.worktreeId}` : ''

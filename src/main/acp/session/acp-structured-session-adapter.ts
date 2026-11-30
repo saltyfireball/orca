@@ -45,7 +45,7 @@ import { acpAcquireFailure } from './start/acp-startup-outcome'
 import { openAcpStart } from './start/acp-structured-start-open'
 import { admitStructuredAgentSessionInput } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
-import { forkCustomAcpTurnMeta } from '../../fork/custom-acp-agents/custom-acp-turn-author'
+import { forkCustomAcpDispatch } from '../../fork/custom-acp-agents/custom-acp-turn-author'
 
 export class AcpStructuredSessionAdapter implements SessionAdapter {
   readonly atRestCommands: AcpStructuredSessionAdapterDeps['atRestCommands']
@@ -131,9 +131,9 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     input: Parameters<SessionAdapter['dispatch']>[0],
     mail: boolean
   ): Promise<DispatchOutcome> {
-    const prompt = await acpDispatchPrompt(input.body, session)
-    // Fork (BAD-1146): who authored the turn, from Orca's record of the send, for a custom agent.
-    const meta = forkCustomAcpTurnMeta(session.spec.agent, input.body, input.submittedAs)
+    // Fork (BAD-1146, BAD-1152): a custom agent's turn author, and its typed blocks apart.
+    const { body, meta } = forkCustomAcpDispatch(session.spec.agent, input)
+    const prompt = await acpDispatchPrompt(body, session)
     if (!Array.isArray(prompt)) {
       return { state: 'rejected', ...prompt }
     }

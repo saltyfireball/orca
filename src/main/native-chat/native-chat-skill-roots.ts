@@ -1,4 +1,5 @@
 // The skill folders a chat loads beside the agent's own: Orca's visuals skill, then each linked project's.
+import { inlineUntrusted } from '../../shared/quoted-text-fence'
 
 /** One skills folder, in the shapes the agents take it. */
 export type NativeChatSkillRoot = {
@@ -54,7 +55,8 @@ function skillIndex(projects: readonly LinkedSkillListing[]): string[] {
     lines.push(header)
     size += header.length + 1
     for (const [index, skill] of project.skills.entries()) {
-      const line = `  - ${skill.name}: ${skill.description} → ${skill.skillFile}`
+      // Fork (BAD-1152): a skill's name and description are its author's words, one line each.
+      const line = `  - ${inlineUntrusted(skill.name)}: ${inlineUntrusted(skill.description, 400)} → ${skill.skillFile}`
       if (!fits(line)) {
         lines.push(`  - ${project.skills.length - index} more not listed`)
         size += 30
@@ -89,7 +91,7 @@ export function linkedSkillsSection(
             .filter((project) => !unloaded.includes(project))
             .map(
               (project) =>
-                `- ${project.name}: ${project.skills.map((skill) => skill.name).join(', ')}`
+                `- ${project.name}: ${project.skills.map((skill) => inlineUntrusted(skill.name)).join(', ')}`
             )
         ]
       : []),

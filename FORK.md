@@ -2110,20 +2110,37 @@ ones `SLRM-123 `).
     - Both are sent on `session/new` and again on every reopen. A plain chat sends no `_meta`.
   - **Turn author (BAD-1146).** Every `session/prompt` and `_session/steering` call to a custom agent
     carries `_meta.orca.author`, who authored the turn, so the agent need not read it from the text:
-    `{ kind, maker?, makerName?, from?, roomId?, threadId?, poster?, device? }`.
+    `{ kind, maker?, makerName?, from?, roomId?, threadId?, poster?, device?, typed?, commentBy? }`.
     - `owner`: typed by the owner at the desktop window (`typedBy` host), or (BAD-1150) by a person
       on a paired device the owner marked as theirs (see "Owner's own devices"), which adds
       `device`, the host's name for that device (one line, quote marks dropped, cut at 40). Any
       other paired device's turn is `unknown`: its account is what the device declares, so even a
       match is not proof. An agent's CLI over a marked device's pairing (`typedBy` agent) is still
       `unknown`.
+    - **Typed blocks (BAD-1152).** On `owner`, `typed: { from, to }` names the prompt blocks of
+      that `session/prompt` (and its steering call) the person typed in this send, by index. A
+      custom agent's turn keeps them as their own blocks: what Orca adds ahead of a person's words
+      (the mentions note, the bot's turn context, unread automation results) rides as separate
+      leading blocks, never joined into the typed ones. Earlier messages a Stop cut short and this
+      send carries are the owner's too, but each rides as its own block ahead of `typed` (its words
+      and the `[Request interrupted by user]` record), so `typed` is exactly what was typed in this
+      send. The host builds this form beside the joined one at hand-over
+      (`forkTurn` on the ride-along, `custom-acp-turn-split.ts`) and only the ACP adapter, for a
+      custom agent, sends it (`forkCustomAcpDispatch`); Claude, Codex and other agents keep the
+      joined text.
     - `automation`: a bot automation's run, with `maker` (`owner`, `own` for the reading bot's own,
       `bot`, `agent` for an agent chat of no bot, `plugin`, `orca`, `legacy`, `owner-token`,
       `unknown`) and `makerName` (the bot's or plugin's name as `automationLabelName` cleans it,
       without its quotes). An owner-made run is `automation` with maker `owner`, never `owner`.
     - `mail`: another agent's mail or task; `from` is the sender's mailbox address when it has one
       sender. For peer or paired mail that address is what the sender declares, not proof of who
-      it is. Mail from a paired computer (a sender with a `host`) also carries `poster: unknown`
+      it is. An item mail (`from` `orca:items`) that carries comments has `commentBy` (BAD-1152):
+      `owner` only when every comment was written in this computer's own window (the owner panel's
+      actor with no device), `owner-token`, `device` (a paired device; the BAD-1150 mark is not
+      read here), `bot`, or `unknown` for anything else or a mix. It is kept in the item mail's
+      host-written payload (`forkCommentBy`), read only from mail Orca wrote as `orca:items` (the
+      mail table refuses anyone else that sender), and set on the chat message as
+      `forkItemCommentBy`. Mail from a paired computer (a sender with a `host`) also carries `poster: unknown`
       (BAD-1150): a room on that computer asks its remote members this way, and who posted there
       is not known here.
     - `room`: a bot room member's turn, with `roomId` and `threadId` (absent on the main thread),
@@ -2157,6 +2174,24 @@ ones `SLRM-123 `).
       `automationRun.forkMaker`, `forkRoomTurn`, `memorySource`) and the submission's `origin` and
       `source`, never from the text, and a client cannot set those fields (the send schema refuses
       them). A field Orca cannot determine is left out. Other ACP agents get no author.
+    - **Ride-along notes (BAD-1152).** What rides ahead of a person's words, for every agent:
+      - Unread automation results: the head line says each result is the automation's output,
+        quoted as data; each name is one quoted line (`automationLabelName`, untrusted: no quote
+        marks, brackets, `( ) ; :`, cut at 40); each result (whitespace collapsed, cut at 400) is
+        fenced below its label with Orca lookalike lines marked `(quoted) `
+        (`forkAutomationResultLine`, `ride-along-fence.ts`).
+      - SOUL.md update: fenced, lookalikes marked, labelled as the bot's file and not the owner's
+        words. MEMORY.md and topic-file updates were fenced already; their lines now get the
+        lookalike marks too, their labels say they are not the owner's words, and a topic file's
+        name is one line without brackets (`inlineUntrusted`).
+      - The worker note (`bot-work-turn-note.ts`): the worker's title and its workspace's name are
+        one quoted line each (`automationLabelName`, untrusted); the host name in the command stays
+        as cleaned before, since the command needs it.
+      - Linked skills (the turn's skills update and the launch index): each skill's name and
+        description are one line without brackets (`inlineUntrusted`, the description cut at 400).
+      - Already fenced or cleaned, unchanged: the mentions note (names and purposes inert and
+        quoted), recent chats, the unanswered-question note, active work. Orca's own text (bot
+        rules, Orca rules, skills header) is unchanged. Stopped history is the owner's own words.
     - Code: `custom-acp-turn-author.ts`; proof `custom-acp-turn-author.test.ts` runs an owner send
       through the client send handler, a bot's automation through the real launcher, mail, a room
       turn body and a host send on pebble and reads each prompt's `_meta`. BAD-1150 adds a marked
@@ -2164,7 +2199,13 @@ ones `SLRM-123 `).
       room question; `bot-room-turn-poster.test.ts` reads each poster kind off a real room's posts
       (the window, a device marked and unmarked and its pairing removed, the owner token, a bot's
       post, an item, a report, an automation, hand-offs); `owner-device-marks.test.ts` proves the
-      mark method refuses every caller but the window.
+      mark method refuses every caller but the window. BAD-1152: every owner turn there checks
+      `typed`, and a words-only send with an unread automation result (name with quote marks and
+      brackets, a result opening with a fake `[Orca:` line) arrives as separate blocks with the
+      result fenced; `ride-along-notes.test.ts` runs the same send through the host's hand-over to
+      the Claude/Codex adapter (joined, fenced, cleaned) and checks the split turn beside it;
+      `item-comment-by.test.ts` mails comments from the window, the owner token, a paired device
+      and another sender through the item store and the mail-to-chat builder.
   - **Answering requests (BAD-904).** A custom agent often answers in its final message and never
     runs `orca orchestration reply`. When a bot's custom agent turn ends, its final message (the
     prose after its last tool call, unless it is only the quiet marker) is sent as the reply to
@@ -5968,6 +6009,7 @@ Apply these in this order. Each one is a single commit.
 298. `BAD-1112 Agent event and room hardening: only a person's manual run (window or phone) resets an automation's agent-event streak, not an owner event; a corrupt agent-event ledger is moved aside and fails closed for an hour; at most 32 fork.agent.events waits per host; trip notice and non-owner maker names drop quote marks and ( ) ; : and are cut at 40; forkInstructionsSpan is clamped; the bot chats' sendToSession refuses a room member session`
 299. `BAD-1146 Custom ACP agents read who authored each turn in _meta.orca.author on session/prompt and the steering call (owner, automation with its maker, mail with its sender, room with its ids, host, unknown), from Orca's record of the send and never the text; a non-owner automation run in a bot's own chat leads with Orca's label and fences the saved prompt with lookalike lines marked, built from its parts, and every own-chat event fence marks lookalikes`
 300. `BAD-1150 Custom ACP agents read who posted a room turn in _meta.orca.author.poster (owner, automation, item, report, bot, handoff, unknown; the least trusted of the posts it serves) from the host's record of each post, and paired mail reads poster unknown; the owner can mark paired devices as theirs from the desktop window only, and a person's turn or room post from a marked device reads owner with the device's name`
+301. `BAD-1152 Custom ACP agents get the owner's typed words as their own prompt blocks, named by _meta.orca.author.typed, with Orca's notes and stopped history as separate leading blocks; for every agent, automation results ride fenced with cleaned names, SOUL.md and memory updates are fenced with Orca lookalikes marked, worker and skill names are cleaned; an item mail's comments carry commentBy (owner only from the desktop window)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -7781,6 +7823,21 @@ Upstream files only get short hooks, which keeps merges small:
     `forkOwnerPostMarks(options)` (`viaOwnerToken`, `forkTypedBy`) in place of BAD-1123's line; `bots.groups.send` in `bot-groups.ts` passes
     `forkBotRoomPostTypedBy(context.caller)`. The RPC params catalog is regenerated
     (`fork.devices.markOwn`).
+    BAD-1152: `structured-agent-session-ride-along.ts` adds `forkTurn` (the notes it carries, each
+    apart, through `forkCustomAcpTurnOf`); `structured-agent-session-handover.ts` passes
+    `forkCustomAcpTurn: rideAlong.forkTurn(carried?.messages)` with the submission to
+    `dispatchSafely`, which hands it to the adapter's `dispatch` input
+    (`structured-agent-session-adapter.ts` declares it); `acp-structured-session-adapter.ts`
+    (`dispatchTo`) takes the body and `_meta` from `forkCustomAcpDispatch`.
+    `bot-automation-result-note.ts` (`automationResultsPreamble`) cleans names and fences results
+    through the fork's `forkAutomationResultLine` and no longer clips the whole (one fenced result
+    always fits). `bot-turn-memory-update.ts` fences SOUL.md and marks lookalikes in its fences
+    (`forkFencedQuote`), with the new labels; `bot-work-turn-note.ts` and
+    `native-chat-skill-roots.ts` clean names as above. `bots-items-mail.ts` adds
+    `forkItemMailCommentBy` to the item mail payload; `structured-mail-source.ts`
+    (`structuredMailMessage`) spreads `forkItemCommentByOf(message)` on both bodies;
+    `agent-journal-bot-message-fields.ts` adds `forkItemCommentBy`, `journal-storage-schema.ts`
+    declares it, and `agentSessionMessagePayload` and `queued-message-edit.ts` drop it.
   - **Create.** `structured-agent-session-create.ts` calls `forkCustomAcpCreate` (strip the option,
     pin the home). `structured-agent-session-precommit-refusal.ts` keeps the reason of its refusal
     (`forkCustomAcpRefusalMessage`).

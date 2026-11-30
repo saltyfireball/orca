@@ -154,7 +154,7 @@ Orca sends persona text only to bot chats. A plain chat sends no `_meta` on `ses
   sent only when `promptCapabilities.image` is advertised.
 - **Who wrote the turn (BAD-1146).** `_meta.orca.author` is set by Orca from its own record of the
   send; nothing in the text changes it. Shape:
-  `{kind: "owner" | "automation" | "mail" | "room" | "host" | "unknown", maker?, makerName?, from?, roomId?, threadId?, poster?, device?}`.
+  `{kind: "owner" | "automation" | "mail" | "room" | "host" | "unknown", maker?, makerName?, from?, roomId?, threadId?, poster?, device?, typed?, commentBy?}`.
   `maker` (on `automation`, and on a room automation's own `room` turn) is one of `owner`, `own`,
   `bot`, `agent`, `plugin`, `orca`, `legacy`, `owner-token`, `unknown`; `makerName` is the bot's or
   plugin's name; `from` is a mail sender's mailbox address; `roomId` and `threadId` name a room
@@ -173,6 +173,18 @@ Orca sends persona text only to bot chats. A plain chat sends no `_meta` on `ses
   computer arrives as `mail` with `poster: "unknown"`: who posted it there is not known here, and so
   does any other mail from a paired computer.
   Example: `{"kind": "room", "roomId": "room-harbor", "poster": "owner", "device": "Pocket phone"}`.
+- **What the owner typed (BAD-1152).** On an `owner` turn, `typed: {from, to}` names, by index,
+  the prompt blocks the person typed in this send. Anything Orca adds ahead of them (a note on the
+  bots the message names, the bot's changed SOUL.md or memory, unread automation results, earlier
+  messages a Stop cut short, each with its `[Request interrupted by user]` line) comes as separate
+  text blocks before `from`, never inside the typed ones. Example: a prompt of
+  `[{text: "[Since your last message: ...]"}, {text: "ship it"}]` carries
+  `{"kind": "owner", "typed": {"from": 1, "to": 1}}`. Orca's notes quote other people's words
+  between `<<<` and `>>>` markers (more `<` and `>` when the text holds a run of them), with any
+  line that reads like Orca's own marked `(quoted) `.
+- **Item comments (BAD-1152).** An item mail (`from` is `orca:items`) that carries comments has
+  `commentBy`: `owner` only when they were written in the owner's own window, else `owner-token`,
+  `device`, `bot` or `unknown` (a mix too).
 - **Streaming.** `session/update` with `agent_message_chunk`, `agent_thought_chunk`, `tool_call`,
   `tool_call_update` and `plan` streams into the chat as it arrives.
 - **End of turn.** The `session/prompt` result's `stopReason` (`end_turn`, `max_tokens`,

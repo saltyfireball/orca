@@ -146,7 +146,8 @@ export async function beginSubmissionHandover(
                       clientMessageId,
                       outgoing(),
                       requestedAt,
-                      submission,
+                      // Fork (BAD-1152): the typed blocks kept apart, for a custom ACP agent.
+                      { ...submission, forkCustomAcpTurn: rideAlong.forkTurn(carried?.messages) },
                       queued,
                       ownsChild,
                       prepareFresh,
@@ -243,6 +244,7 @@ async function dispatchSafely(
   requestedAt: number,
   submission: Pick<AgentJournalSubmission, 'origin' | 'source'> & {
     options?: AgentSessionExecutionOptions | undefined
+    forkCustomAcpTurn?: ReturnType<ReturnType<typeof structuredAgentSessionRideAlong>['forkTurn']>
   },
   queued: boolean,
   isCurrent: () => boolean,
@@ -250,7 +252,7 @@ async function dispatchSafely(
   signal?: AbortSignal
 ): Promise<AgentSessionDispatchOutcome> {
   const { admitFreshInput } = ctx
-  const { options: executionOptions, origin, source } = submission
+  const { options: executionOptions, origin, source, forkCustomAcpTurn } = submission
   try {
     const outcome = await ctx.adapter.dispatch({
       sessionId: ctx.sessionId,
@@ -258,6 +260,7 @@ async function dispatchSafely(
       body,
       // Fork (BAD-1146): who asked for the send, for a custom ACP agent's turn author.
       submittedAs: { ...(origin ? { origin } : {}), ...(source ? { source } : {}) },
+      ...(forkCustomAcpTurn ? { forkCustomAcpTurn } : {}),
       ...(executionOptions ? { executionOptions } : {}),
       ...(signal ? { signal } : {}),
       ...(admitFreshInput

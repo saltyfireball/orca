@@ -11,6 +11,10 @@ import {
   type BotRoomTurnPoster
 } from '../../../shared/fork/bot-room-turn-poster'
 import { forkOwnerMarkedDeviceName } from '../device-approval/owner-device-marks'
+import type {
+  ForkCustomAcpTurn,
+  ForkTypedBlocks
+} from '../../../shared/fork/custom-acp-agents/custom-acp-turn-split'
 
 export type AcpTurnAuthorMaker =
   | 'owner'
@@ -36,6 +40,10 @@ export type AcpTurnAuthor = {
   /** BAD-1150: the host's name for the paired device the owner marked as theirs, on `owner` (and a
    *  room's `owner` poster) typed there. */
   device?: string
+  /** BAD-1152: on `owner`, the first and last prompt block typed in this send. */
+  typed?: ForkTypedBlocks
+  /** BAD-1152: on an item mail (`from` orca:items), who wrote the comments it carries. */
+  commentBy?: NonNullable<AgentJournalMessageItem['forkItemCommentBy']>
 }
 
 /** What the host recorded about the send: who asked for it and the kind of its sender. */
@@ -72,12 +80,20 @@ function makerOf(
 const runMaker = (run: AutomationRunMessage) =>
   makerOf(run.forkMaker ?? { kind: 'legacy' }, run.automation.bot?.botId)
 
-function mailFrom(body: AgentJournalMessageItem): Pick<AcpTurnAuthor, 'from' | 'poster'> {
+function mailFrom(
+  body: AgentJournalMessageItem
+): Pick<AcpTurnAuthor, 'from' | 'poster' | 'commentBy'> {
   const senders = body.from?.senders ?? []
   const address = senders.length === 1 ? senders[0]?.party.address : undefined
   // A paired computer's mail may be a room question asked there; who posted it is not known here.
   const paired = senders.some((sender) => sender.host !== undefined)
-  return { ...(address ? { from: address } : {}), ...(paired ? { poster: 'unknown' } : {}) }
+  // BAD-1152: an item mail's comments, by who wrote them as the host recorded each.
+  const commentBy = body.forkItemCommentBy
+  return {
+    ...(address ? { from: address } : {}),
+    ...(paired ? { poster: 'unknown' } : {}),
+    ...(commentBy ? { commentBy } : {})
+  }
 }
 
 /** The turn's author from the host's record of its send. */
@@ -139,13 +155,33 @@ export function acpTurnAuthor(
   return { kind: 'unknown' }
 }
 
-/** `_meta` for a custom ACP agent's prompt; other agents get none. */
+/** What the ACP adapter sends: for a custom agent, the turn with its typed blocks apart
+ *  (BAD-1152) and its `_meta`; for any other, the body as given and no `_meta`. */
+export function forkCustomAcpDispatch(
+  agent: string,
+  input: {
+    body: AgentJournalMessageItem
+    submittedAs?: AcpTurnSubmittedAs
+    forkCustomAcpTurn?: ForkCustomAcpTurn
+  }
+): { body: AgentJournalMessageItem; meta?: { orca: { author: AcpTurnAuthor } } } {
+  const own = agent === CUSTOM_ACP_AGENT ? input.forkCustomAcpTurn : undefined
+  const body = own?.body ?? input.body
+  const meta = forkCustomAcpTurnMeta(agent, body, input.submittedAs, own?.typed)
+  return meta ? { body, meta } : { body }
+}
+
+/** `_meta` for a custom ACP agent's prompt; other agents get none. `typed` (BAD-1152) names the
+ *  prompt blocks typed in this send, given only on an owner's turn. */
 export function forkCustomAcpTurnMeta(
   agent: string,
   body: AgentJournalMessageItem,
-  submitted: AcpTurnSubmittedAs | undefined
+  submitted: AcpTurnSubmittedAs | undefined,
+  typed?: ForkTypedBlocks
 ): { orca: { author: AcpTurnAuthor } } | undefined {
-  return agent === CUSTOM_ACP_AGENT
-    ? { orca: { author: acpTurnAuthor(body, submitted) } }
-    : undefined
+  if (agent !== CUSTOM_ACP_AGENT) {
+    return undefined
+  }
+  const author = acpTurnAuthor(body, submitted)
+  return { orca: { author: author.kind === 'owner' && typed ? { ...author, typed } : author } }
 }

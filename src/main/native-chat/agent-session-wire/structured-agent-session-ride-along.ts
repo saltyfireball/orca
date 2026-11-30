@@ -9,8 +9,13 @@ import {
 import {
   agentSessionSendCarriesStoppedHistory,
   agentSessionSendDeliversStoppedHistory,
-  isPromptCommand
+  isPromptCommand,
+  type OwedStoppedMessage
 } from '../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import {
+  forkCustomAcpTurnOf,
+  type ForkCustomAcpTurn
+} from '../../../shared/fork/custom-acp-agents/custom-acp-turn-split'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AgentSessionHandoverContext } from './host/structured-agent-session-host-types'
 import { agentSessionInstructionsContext } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
@@ -28,6 +33,9 @@ export type StructuredAgentSessionRideAlong = {
    *  context again, so it never gets what its start already gave it. */
   claim: (fence: number, turnScope: AgentJournalTurnScope) => Promise<void>
   outgoing: (sent: AgentJournalMessageItem) => AgentJournalMessageItem
+  /** Fork (BAD-1152): the same turn for a custom ACP agent, each note and stopped message its own
+   *  block ahead of the typed ones. */
+  forkTurn: (stopped: readonly OwedStoppedMessage[] | undefined) => ForkCustomAcpTurn
   /** The agent took the turn: the host's context is given, and its row is written. */
   taken: (fence: number) => Promise<void>
 }
@@ -95,6 +103,16 @@ export function structuredAgentSessionRideAlong(
         ? withRideAlong(own, [mentions])
         : { ...own, blocks: [{ type: 'text' as const, text: mentions }, ...own.blocks] }
     },
+    forkTurn: (stopped) =>
+      forkCustomAcpTurnOf(
+        body,
+        [
+          ...(mentions ? [mentions] : []),
+          ...(plan?.text ? [plan.text] : []),
+          ...automationResultsRideAlong(results)
+        ],
+        stopped
+      ),
     taken: async (fence) => {
       const writeReceipt = ctx.recordRanOptions?.instructions
       if (!plan) {

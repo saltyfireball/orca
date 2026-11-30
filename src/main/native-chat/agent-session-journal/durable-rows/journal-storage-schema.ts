@@ -233,7 +233,8 @@ export const storedMessageBody = lazyZodSchema(() =>
         threadId: z.string().optional(),
         posts: z.array(BotRoomTurnPostSchema).optional()
       })
-      .optional()
+      .optional(),
+    forkItemCommentBy: z.enum(['owner', 'owner-token', 'device', 'bot', 'unknown']).optional()
   })
 )
 

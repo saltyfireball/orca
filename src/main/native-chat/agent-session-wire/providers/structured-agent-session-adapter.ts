@@ -1,4 +1,5 @@
 import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
+import type { ForkCustomAcpTurn } from '../../../../shared/fork/custom-acp-agents/custom-acp-turn-split'
 import type {
   AgentSessionMcpOperation,
   AgentSessionMcpResult
@@ -217,6 +218,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     body: AgentJournalMessageItem
     /** Fork (BAD-1146): who asked for the send and its sender's kind, as the submission records. */
     submittedAs?: Pick<AgentJournalSubmission, 'origin' | 'source'>
+    /** Fork (BAD-1152): the same turn with its typed blocks kept apart, for a custom ACP agent. */
+    forkCustomAcpTurn?: ForkCustomAcpTurn
     /** Apply immutable submission choices only to this dispatch. */
     executionOptions?: AgentSessionExecutionOptions
     /** Abort only before provider write, preserving the original signal reason so the host knows it was unwritten. */

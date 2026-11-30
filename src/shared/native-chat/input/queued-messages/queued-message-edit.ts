@@ -228,6 +228,7 @@ export function queuedMessageWithEdit(
     memorySource: _run,
     triggeredBy: _trigger,
     forkRoomTurn: _roomTurn,
+    forkItemCommentBy: _itemCommentBy,
     ...withoutSkills
   } = body
   const plainBody = { ...withoutSkills, ...(skills?.length ? { skills } : {}) }

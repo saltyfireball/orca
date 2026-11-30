@@ -1,4 +1,5 @@
 import type { ChatMailPlace } from '../../../../../shared/connectors/external-conversation-link'
+import { forkItemCommentByOf } from '../../../../fork/bot-items/item-comment-by'
 import { readAnswerSenderSnapshot } from '../../../../../shared/agent-session/journal/answer-sender-snapshot'
 /** Snapshot distinct sender provenance and join mail to its surviving Run, Dispatch and message records. */
 
@@ -188,6 +189,7 @@ export function structuredMailMessage(input: {
           ...(structuredAgentSessionBlocksTooLarge(noted) ? whole : noted),
           ...botItemMailImageBlocks(input.message)
         ],
+        ...forkItemCommentByOf(input.message),
         from: {
           ...from,
           orchestration: {
@@ -211,7 +213,13 @@ export function structuredMailMessage(input: {
     [input.message.id]
   ).trim()
   return {
-    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: pointer }], from },
+    body: {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: pointer }],
+      ...forkItemCommentByOf(input.message),
+      from
+    },
     whole: false
   }
 }
