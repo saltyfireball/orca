@@ -14,9 +14,12 @@ export const FORK_APP_BUNDLE_ID = 'com.saltyfireball.orca'
 // Its own id keeps the fork helper's Accessibility and Screen Recording grants apart from stock's,
 // and is what makes the helper trust the fork app (ForkTrustedOrcaApplication.swift).
 export const FORK_COMPUTER_USE_BUNDLE_ID = `${FORK_APP_BUNDLE_ID}.computer-use`
+// Its own id keeps a fork install's menu bar helper apart from stock's (BAD-1283).
+export const FORK_MENU_BAR_BUNDLE_ID = `${FORK_APP_BUNDLE_ID}.menu-bar`
 // The notification helper reads the authorization record of the bundle id it embeds.
 const FORK_STEP_ARGS = {
-  'build:notification-status-macos': ['--bundle-id', FORK_APP_BUNDLE_ID]
+  'build:notification-status-macos': ['--bundle-id', FORK_APP_BUNDLE_ID],
+  'build:menu-bar-macos': ['--bundle-id', FORK_MENU_BAR_BUNDLE_ID]
 }
 
 function readPackageJson() {

@@ -71,6 +71,12 @@ export function buildMenuBarApp({
   )
 }
 
+// Fork hook (BAD-1283): build:mac:fork passes --bundle-id so the helper carries the fork's id.
+export function menuBarBundleIdArg(argv) {
+  const index = argv.indexOf('--bundle-id')
+  return index === -1 ? undefined : argv[index + 1]
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
-  buildMenuBarApp()
+  buildMenuBarApp({ bundleId: menuBarBundleIdArg(process.argv.slice(2)) })
 }

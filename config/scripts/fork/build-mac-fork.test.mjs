@@ -5,12 +5,14 @@ import { describe, expect, it } from 'vitest'
 import {
   FORK_APP_BUNDLE_ID,
   FORK_COMPUTER_USE_BUNDLE_ID,
+  FORK_MENU_BAR_BUNDLE_ID,
   buildMacPhases,
   buildMacPrerequisiteScripts,
   electronBuilderArgs,
   forkPrerequisiteEnv,
   forkPrerequisiteStepArgs
 } from './build-mac-fork.mjs'
+import { menuBarBundleIdArg } from '../native-build/macos/build-menu-bar-macos.mjs'
 
 const repoRoot = resolve(import.meta.dirname, '../../..')
 const read = (path) => readFileSync(resolve(repoRoot, path), 'utf8')
@@ -36,6 +38,16 @@ describe('fork build:mac steps', () => {
       'run',
       'build:computer-macos'
     ])
+  })
+
+  it("builds upstream's menu bar helper with the fork's own id", () => {
+    const steps = buildMacPrerequisiteScripts(JSON.parse(read('package.json')).scripts['build:mac'])
+    expect(steps).toContain('build:menu-bar-macos')
+    const [, script, ...scriptArgs] = forkPrerequisiteStepArgs('build:menu-bar-macos')
+    expect(script).toBe('build:menu-bar-macos')
+    expect(menuBarBundleIdArg(scriptArgs)).toBe('com.saltyfireball.orca.menu-bar')
+    expect(FORK_MENU_BAR_BUNDLE_ID).toBe('com.saltyfireball.orca.menu-bar')
+    expect(menuBarBundleIdArg([])).toBeUndefined()
   })
 
   it("covers the helper steps in upstream's build:mac", () => {

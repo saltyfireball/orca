@@ -6803,6 +6803,7 @@ Apply these in this order. Each one is a single commit.
 334. `BAD-1265 A service's mail reads as the service to the agent that receives it: the text header and a bot request's botRequest.from name it (Relay (service on <computer>), or a service on <computer>) from the request's record, also when it came from a paired computer, instead of UNKNOWN (unknown) and your owner's agent`
 335. `BAD-1266 A chat stopped at its usage limit shows in orca agent list|show and orca bot chats (the limit's words, reset, account, held mail), orca chat continue <id> [--account] [--model] continues it as its Continue button does (also with --environment), and mail held behind a reset over an hour off tells the bot's Home chat once per stop, naming other subscription accounts with room for a model's own limit`
 336. `BAD-1269 Worker cleanup: a follow-up's own turn in its worker's chat is not use after the earlier Dispatch's report (only a turn after the chat's newest report is), and a finished worker's workspace with board status in-review is kept (reason in-review)`
+337. `BAD-1283 build:mac:fork builds upstream's menu bar helper as com.saltyfireball.orca.menu-bar`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -6955,8 +6956,11 @@ Upstream files only get short hooks, which keeps merges small:
   `FORK_LOCALIZED_IGNORE_GLOBS`).
 - Fork bundle ids (SLRM-1337). `build-mac-fork.mjs` builds the computer-use helper as
   `com.saltyfireball.orca.computer-use` and passes `--bundle-id com.saltyfireball.orca` to the
-  notification-status helper. One hook in `TrustedOrcaApplication.swift` makes that helper
-  trust the fork app. At runtime `src/main/fork/fork-app-identity.ts` reads the app's own
+  notification-status helper and `--bundle-id com.saltyfireball.orca.menu-bar` to the menu bar
+  helper (BAD-1283; upstream hook: `build-menu-bar-macos.mjs` reads `--bundle-id` through
+  `menuBarBundleIdArg`, where upstream always built the stock id), so a fork install's
+  `Orca Menu Bar.app` never shares stock's id. One hook in `TrustedOrcaApplication.swift` makes the
+  notification-status helper trust the fork app. At runtime `src/main/fork/fork-app-identity.ts` reads the app's own
   bundle id, used by one call each in `macos-tcc-prompt-watch.ts`,
   `macos-press-and-hold-default.ts`, `notification-system-settings-link.ts`,
   `shipit-leftover-recovery.ts` (so the fork never clears stock's ShipIt cache) and
@@ -8954,7 +8958,7 @@ and the tag all match it, and the release is a normal release
 upstream's `build:mac`, then electron-builder with the fork overlay. Upstream's `build:native` step
 is run as the macOS helper builds it lists (`nativeMacHelperScripts` reads them from
 `build-native-for-platform.mjs`), one by one, so the fork's `--bundle-id` reaches the
-notification-status helper (BAD-1282: since v1.4.284 `build:mac` builds the helpers through it). Without `FORK_VERSION` it
+notification-status and menu bar helpers (BAD-1282: since v1.4.284 `build:mac` builds the helpers through it). Without `FORK_VERSION` it
 makes a local build, `<version>-local.<time>.<sha>`. With `FORK_VERSION` set it needs
 `package.json` to hold that version, and builds exactly that version. `--prerequisites` runs
 only the steps before packaging and `--package` only electron-builder: the release workflow
@@ -9451,5 +9455,5 @@ Fork tests fixed in their own commit: the agent profiles host test passes upstre
 (`{ failed }`), the later-push test detaches the database as the old quit did (upstream folded
 `detachOrchestrationDbForQuit` into its conversion step), the worker archive test's registry mock
 gives `onStructuredAgentSessionHostChanged`, and the fork's `build:mac` expands `build:native` (see
-Building locally). Not settled here: upstream's new menu bar helper (`build:menu-bar-macos`) keeps
-stock's `com.stablyai.orca.menu-bar` id in a fork build.
+Building locally). Upstream's new menu bar helper (`build:menu-bar-macos`) kept stock's
+`com.stablyai.orca.menu-bar` id in a fork build until BAD-1283 gave it the fork's (see Fork bundle ids).
