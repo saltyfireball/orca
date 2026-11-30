@@ -1,5 +1,5 @@
-import fs from 'node:fs'
-import path from 'node:path'
+import fs, { readdirSync } from 'node:fs'
+import path, { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { planChangedChecks } from './check-changed-selection.mjs'
 
@@ -33,5 +33,18 @@ describe('injected-context ratchet selection', () => {
   it('does not run for an unrelated path', () => {
     expect(selects('README.md')).toBe(false)
     expect(selects('docs/STYLEGUIDE.md')).toBe(false)
+  })
+})
+
+it('plans the FIFO unit suite for an edit to only the slot process module', () => {
+  const directory = 'config/scripts/preflight/changed-checks'
+  const plan = planChangedChecks([`${directory}/check-changed-slot-processes.mjs`], {
+    scriptsDir: join(repo, 'config', 'scripts'),
+    listDirectory: (dir) => readdirSync(join(repo, dir))
+  })
+
+  expect(plan.unitTests).toEqual({
+    related: [],
+    colocated: [`${directory}/check-changed-slot.test.mjs`]
   })
 })

@@ -6458,7 +6458,9 @@ ones `SLRM-123 `).
     so older paired clients are unaffected. It lives in `src/shared/fork/update-preparing.ts`
     with a test.
   - **Upstream hooks.** `UpdateDownloadCardContent.tsx`, `GeneralUpdateSettingsSection.tsx` and
-    `UpdateStatusSegment.tsx` call `isUpdatePreparing`; `en.json` gains three strings.
+    `attention-update-notices.tsx` (`appUpdateNotice`, the status bar's attention pill, which
+    replaced `UpdateStatusSegment.tsx` in upstream v1.4.284) call `isUpdatePreparing`; `en.json`
+    gains three strings.
 
 ## Patch list
 
@@ -7029,10 +7031,11 @@ Upstream files only get short hooks, which keeps merges small:
   `plain-node-entry-guard.ts` it shares the `daemon-entry` line (a two-name `map`, so the file
   stays under max-lines). The builder overlay adds it to `asarUnpack`.
 - Tool relay grants (BAD-947): `BotToolRelay` takes its `RelayGrants` as a fourth constructor
-  argument (the singleton passes `forkRelayGrants()`, `src/main/fork/chat-survive/relay-grants-wiring.ts`),
-  `RelayGrants` has `protected` maps and `listenWith()` (any free port there), which
-  `BotToolRelay.listen()` calls so the fork's grants try the kept port first (`bot-tool-relay.ts`,
-  `bot-tool-relay-grants.ts`).
+  argument (the singleton passes `forkRelayGrants()`, `src/main/fork/chat-survive/relay-grants-wiring.ts`)
+  and hands it to upstream's `KeptRelayGrants` (a second constructor argument there,
+  `bot-tool-relay-kept-grants.ts`), `RelayGrants` has `protected` `grants` and `tokens` maps and
+  `listenWith()` (any free port there), which `BotToolRelay.listen()` calls so the fork's grants try
+  the kept port first (`bot-tool-relay.ts`, `bot-tool-relay-grants.ts`).
 - Chat survive spawn hook (SLRM-1394): `createClaudeCodeProcessSpawn` passes its `spawnImpl`
   through `forkChatSurviveSpawner` (`src/main/fork/chat-survive/chat-survive-spawn.ts`);
   `spawnProviderProcess` (`src/main/provider-process/provider-process-spawn.ts`) asks
@@ -7640,8 +7643,8 @@ Upstream files only get short hooks, which keeps merges small:
     `useMobileForkServerRefresh` and `useMobileForkServerSetup`, appends its rows to the run-target
     items and renders its status before the batch toggle in the `forkBatchToggle` slot;
     `NewWorktreeModalDrawers.tsx` takes the rows in its run-target items and sends a picked one to
-    `onForkServerSetup`; `use-new-workspace-repositories.ts` takes `serverGeneration` (passed to
-    `useServerRepos`) and returns `serverRepos`.
+    `onForkServerSetup`; `use-new-workspace-repositories.ts` takes `serverGeneration` (added to
+    upstream's own relist generation for `useServerRepos`) and returns `serverRepos`.
   - The three settings are in `src/shared/fork/fork-global-settings.ts` and
     `settings-rows-fork.generated.ts` is regenerated; the card is in the fork's Settings pane.
 
@@ -8729,7 +8732,8 @@ Upstream files only get short hooks, which keeps merges small:
       `forkCustomAcpBotInstructions` first.
   - **Answering requests (BAD-904).** `bot-request-outcome.ts` (`settleBotRequests`) calls
     `forkCustomAcpAnswerFromFinal` when a turn ends. `reply-method.ts` moves the store of a reply
-    to plain mail into the exported `storeMailReply`, which the handler and the fork call.
+    to plain mail into the exported `storeMailReply`, which the handler and the fork call; the
+    handler passes upstream's legacy-attachment refusals as its `refuse` callback, run inside the write.
     `bot-question-notices.ts` (`botQuestionNotices`) calls `forkCustomAcpAnswerBeforeNotice` first.
   - **CLI.**
     - `src/cli/specs/index.ts` spreads `FORK_CUSTOM_ACP_AGENT_COMMAND_SPECS`.
@@ -9401,3 +9405,41 @@ Choices where both sides changed:
   the fork's `usageLimitStopOf` does (BAD-707), since upstream's grace constant is not in the fork.
 - Mobile Digest screen: the Accounts styles it shares lost `group` (a grouped grey page now); the
   screen uses plain `ListGroup` and the grey bar as the Accounts screen does.
+
+## Merge notes: upstream v1.4.284 (BAD-1282)
+
+Git's merge base for v1.4.284 is the main commit under v1.4.282's release branch, so the plain merge
+was used (35 conflicts). A check with v1.4.282 as the base (`git merge-tree --merge-base=v1.4.282`)
+gave the same result for every file git merged by itself.
+
+Choices where both sides changed:
+
+- Status bar: upstream folded the update, server, skill and agent CLI segments into one attention
+  pill (#52791) and deleted `UpdateStatusSegment.tsx`; the fork's Preparing update state (BAD-938)
+  is now in `appUpdateNotice` (`attention-update-notices.tsx`).
+- Tool relay: upstream's `KeptRelayGrants` (agents a daemon keeps reach the relay through fronts)
+  owns the grants now; it takes the fork's `PersistedRelayGrants` (BAD-947) as its grants. That class's
+  owner-hash helper is `ownerHashes`, since upstream's `RelayGrants` has a private `hashesOf`.
+- Reply: upstream's legacy-attachment refusals run inside `storeMailReply` through its `refuse` argument;
+  a later reply to a bot request is an answer too (upstream), and a service's request still gets the
+  fork's `serviceAnswerView`.
+- Bots: upstream shows a usage limit as the sidebar badge alone (#52428), so the fork's `onOpenPlace`
+  is the only change left in `BotRowLineView`. The item comment card's question takes upstream's class,
+  without the fork's rule over owner steps; desktop and phone still draw the steps in the ask.
+  Upstream dropped Quote on phone comments; the phone's owner steps stay in the ask's card.
+- Automations: upstream preloads the launch modules (`chatDispatcher`, `launchTerminal`); the fork's
+  `mcp(...)` wrapper and launch default are applied inside them.
+- Orchestration database: upstream replaced the lazy compaction with an incremental conversion; the
+  fork's three installs (BAD-676, BAD-681) stay where the compaction was made.
+- Accounts: upstream's `AccountCard` row; a token account shows its status in the card's detail and no
+  Sign in again, as before. `account-list-format.ts` prints upstream's organization and the fork's
+  token note.
+- Pull request page: upstream's restyled tab bar; the Guide tab trigger dropped its own padding to match.
+- Phone new workspace: upstream's add-project flow and group target sit beside batch start and server
+  setup (SLRM-2395, SLRM-2406); `serverOf` is imported from upstream's `new-workspace-form-host.ts`.
+- `release-cut.yml` takes the tag's file (the fork's differences were upstream commits; upstream
+  workflows do not run here).
+
+Line limits: `provider-relay-launch-inventory.ts`, `structured-agent-session-status-feed.ts`,
+`structured-mail-source.ts` and the phone's `NewWorktreeModal.tsx` grew past their limits
+with upstream's changes, so each carries a `max-lines` disable naming its fork hook.

@@ -19,11 +19,8 @@ import {
   recordRemoteDispatchReport,
   recordRemoteDispatchState
 } from './remote-dispatch-records'
-import {
-  adoptRemoteAttempt,
-  currentRemoteAttempt,
-  noteRemoteRunLinkPeerRun
-} from './remote-placements'
+import { adoptRemoteAttempt, currentRemoteAttempt } from './remote-placements'
+import { noteRemoteRunLinkPeerRun } from './remote-placement-hold'
 import { recordMessageSenderDispatch } from '../messages/message-sender-dispatch'
 import { forkTakeRemoteResult } from '../../../../fork/completion-contract/result-schema-live'
 import { forkRemoteFollowUps } from '../../../../fork/remote-follow-ups/remote-follow-up-hooks'

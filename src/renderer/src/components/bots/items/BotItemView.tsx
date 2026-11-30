@@ -50,6 +50,7 @@ import { BotItemNavRow } from './BotItemStepper'
 import { BotItemLoading } from './BotItemLoading'
 import { useBotItemStepsPlace } from './use-bot-item-steps-place'
 import { BotItemCloseNote } from './BotItemCloseNote'
+import { BOT_ITEM_GUTTER as GUTTER } from './bot-item-gutter'
 
 const NO_FOLDERS: never[] = []
 
@@ -269,9 +270,9 @@ export function BotItemBody({
               bind()
               return comment.current?.restore(answer, plain) ?? false
             },
-            type: () => {
+            type: (words?: string) => {
               answerWaiting()
-              comment.current?.answer()
+              comment.current?.answer(words)
             },
             steps,
             sent
@@ -335,7 +336,7 @@ export function BotItemBody({
                         scrollRef={scrollRef}
                         stepsLine={ownerSteps.line}
                       />
-                      <div ref={contentRef} className="flex flex-col gap-4 px-3.5 pt-2">
+                      <div ref={contentRef} className={`flex flex-col gap-4 pt-2 ${GUTTER}`}>
                         {item.description ? (
                           <BotItemClampedText
                             text={item.description}

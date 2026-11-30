@@ -1,7 +1,11 @@
+import { acceptedAnswerSender } from '../../../../orchestration/mailbox/senders/accepted-answer-sender'
+import { resolveTerminalAgentRecipient, type TerminalAgentRecipient } from './session-recipient'
+import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import { acceptedAnswerSender } from '../../../../orchestration/mailbox/senders/accepted-answer-sender'
-import { resolveTerminalAgentRecipient } from './session-recipient'
+import { resolveBareOrchestrationRecipient } from './recipient-routing'
+import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { answerSenderRelayReport } from '../../../../orchestration/mailbox/senders/answer-sender-relay-report'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { deliverQuestionAnswer } from '../../../../orchestration/mailbox/questions/question-answer-delivery'
@@ -32,6 +36,13 @@ import { serviceReplyAddress } from '../../../../../fork/service-reply/service-r
 import { readServiceMailRoute } from '../../../../../fork/service-reply/service-worker-mail'
 import { resolveReplyRecipient } from './recipient-routing'
 import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
+import {
+  isLegacyAttachmentRefusal,
+  legacyAttachmentError,
+  legacyAttachmentRefusal,
+  refuseLegacyAttachedRecipient
+} from './legacy-attachment-recipient-refusal'
+import { supersededReplyWarning } from './superseded-reply-warning'
 
 export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   name: 'orchestration.reply',
@@ -188,11 +199,27 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       sessionCallerOf(orchestrationCaller)?.sessionId,
       params.body
     )
-    const reply = storeMailReply(runtime, original, recipient, replyFrom, params.body, answerTurn)
+    // Read before the reply is stored, so a reply to one's own mail never counts as newer mail.
+    const supersededWarning = supersededReplyWarning(db, original)
+    const reply = storeMailReply(
+      runtime,
+      original,
+      recipient,
+      replyFrom,
+      params.body,
+      answerTurn,
+      () => {
+        refuseLegacyAttachedRecipient(runtime, db, recipient.to, 'No reply was sent.')
+        refuseNewlyLegacyAttachedSender(runtime, db, original, terminalRecipient)
+      }
+    )
 
+    const warnings = [recipient.warning, supersededWarning].filter(
+      (warning) => warning !== undefined
+    )
     const receipt = {
       message: exposeMessage(reply),
-      ...(recipient.warning ? { warnings: [recipient.warning] } : {})
+      ...(warnings.length > 0 ? { warnings } : {})
     }
     return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () =>
       runtime.notifyMessageArrived(reply.to_handle, reply.type)
@@ -201,14 +228,15 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
 })
 
 /** Stores a reply to plain mail, with a bot request's answer record in the same write, and shows
- *  it in the room that answered it. */
+ *  it in the room that answered it. `refuse` runs inside the write, before the mail is stored. */
 export function storeMailReply(
   runtime: OrcaRuntimeService,
   original: MessageRow,
   recipient: { to: string; runId: string | undefined },
   replyFrom: string,
   body: string,
-  answerTurn: string | null
+  answerTurn: string | null,
+  refuse?: () => void
 ): MessageRow {
   const db = runtime.getOrchestrationDb()
   const senderDispatchId = db.getActiveDispatchForIdentity(
@@ -217,6 +245,7 @@ export function storeMailReply(
   )?.id
   // The answer's record and its mail commit together, so a crash between them can't keep one alone.
   const reply = runLifecycleWriteTransaction(db.db, 'reply_with_answer', () => {
+    refuse?.()
     const stored = db.insertMessage({
       from: replyFrom,
       senderDispatchId,
@@ -226,15 +255,40 @@ export function storeMailReply(
       threadId: original.thread_id ?? original.id,
       replyTo: original.id,
       runId: recipient.runId,
-      // Refuses a second answer to a bot request, before the original is marked read.
+      // Refuses a group room's second answer, before the original is marked read.
       payload: botAnswerPayload(db, original, answerTurn !== null)
     })
     db.markAsRead([original.id], { kind: 'reply' })
     return stored
   })
-  // Written only now, so a reply refused above (a second answer) never shows in the room.
+  // Written only now, so a reply refused above (the room's second answer) never shows in it.
   if (answerTurn) {
     runtimeBotGroups(runtime).saveAnswer(answerTurn, body)
   }
   return reply
+}
+
+// The answer turn awaited: a bare sender may have taken another Orca's Task meanwhile, wherever it routed.
+function refuseNewlyLegacyAttachedSender(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  original: MessageRow,
+  terminalRecipient: TerminalAgentRecipient
+): void {
+  const from = original.from_handle
+  // Cheap first for a terminal handle; a session address names its terminal only through the resolver.
+  const session = from.startsWith(ORCA_SESSION_ADDRESS_PREFIX) || isOrcaSessionId(from)
+  if (!session && !legacyAttachmentRefusal(db, from, runtime.getLiveTerminalPaneKey(from))) {
+    return
+  }
+  const current = resolveBareOrchestrationRecipient({
+    runtime,
+    db,
+    handle: from,
+    senderRunId: original.run_id,
+    terminalRecipient
+  })
+  if (!current.ok && isLegacyAttachmentRefusal(current)) {
+    throw legacyAttachmentError(current, 'No reply was sent.')
+  }
 }

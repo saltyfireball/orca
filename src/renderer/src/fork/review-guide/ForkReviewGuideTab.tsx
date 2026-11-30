@@ -34,7 +34,7 @@ export function ForkReviewGuideTabTrigger({
     return null
   }
   return (
-    <TabsTrigger value={FORK_REVIEW_GUIDE_TAB} className="px-3 py-2.5">
+    <TabsTrigger value={FORK_REVIEW_GUIDE_TAB}>
       <Compass className="size-3.5" />
       {t('fork.reviewGuide.tab', 'Guide')}
     </TabsTrigger>

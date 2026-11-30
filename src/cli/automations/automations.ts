@@ -37,12 +37,14 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { resolveCurrentWorktreeSelector } from '../workspace-selection/workspace-selector'
 import { getExplicitTarget } from './automation-target-flags'
 import {
+  getBaseBranchFlag,
   getEnabledFlag,
   getOptionalPromptFlag,
   getOptionalProviderFlag,
   getPromptFlag,
   getProviderFlag,
   getReuseSessionFlag,
+  getScheduleFlag,
   getSourceContextFlag,
   getWorkspaceModeFlag
 } from './automation-handler-flags'
@@ -66,7 +68,6 @@ import { printSavedAutomation } from '../webhooks/webhooks'
 import {
   AUTOMATION_EVENT_TRIGGER_HANDLERS,
   getCreateScheduleFlag,
-  getEditScheduleFlag,
   getEventTriggersFlag,
   withWontFire
 } from './automation-event-triggers-cli'
@@ -163,7 +164,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       repo: target.repo,
       workspace: target.workspace,
       workspaceMode,
-      baseBranch: getOptionalStringFlag(flags, 'base-branch'),
+      baseBranch: getBaseBranchFlag(flags) ?? undefined,
       reuseSession: getReuseSessionFlag(flags),
       ...getTimezoneFlags(flags),
       enabled: getEnabledFlag(flags),
@@ -199,7 +200,8 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
   'automations edit': async ({ flags, client, cwd, json }) => {
     const setupDecision = getAutomationSetupFlag(flags)
     const target = await getExplicitTarget(flags, cwd, client)
-    const schedule = getEditScheduleFlag(flags)
+    // `--trigger none` on edit leaves only the automation's events to start it.
+    const schedule = getScheduleFlag(flags, { allowEventOnly: true })
     const on = getEventTriggersFlag(flags)
     const once = getOnceFlags(flags)
     const botEdits = getBotTargetEditFlags(flags)
@@ -220,7 +222,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       repo: target.repo,
       workspace: target.workspace,
       workspaceMode: getWorkspaceModeFlag(flags),
-      baseBranch: getOptionalStringFlag(flags, 'base-branch'),
+      baseBranch: getBaseBranchFlag(flags),
       reuseSession: getReuseSessionFlag(flags),
       ...getTimezoneFlags(flags),
       enabled: getEnabledFlag(flags),

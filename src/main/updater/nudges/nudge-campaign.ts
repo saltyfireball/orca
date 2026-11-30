@@ -1,6 +1,7 @@
 import { net } from 'electron'
 import { currentForkStablyCloudEnabled } from '../../fork/stably-cloud/stably-cloud-source'
 import { compareVersions, isValidVersion } from '../releases/updater-fallback'
+import { recordRolloutPayload } from '../rollout/rollout-flags'
 
 export type NudgeConfig = {
   id: string
@@ -24,6 +25,8 @@ export async function fetchNudge(): Promise<NudgeConfig | null> {
     if (!json || typeof json !== 'object' || Array.isArray(json)) {
       return null
     }
+    // Rides the campaign poll, independent of whether a nudge is active.
+    void recordRolloutPayload(json)
 
     const { id, minVersion, maxVersion } = json as Record<string, unknown>
     if (typeof id !== 'string' || !id.trim()) {

@@ -125,7 +125,7 @@ export class PersistedRelayGrants extends RelayGrants {
     }
   }
 
-  private hashesOf(owner: string): string[] {
+  private ownerHashes(owner: string): string[] {
     return [...this.grants].filter(([, grant]) => grant.owner === owner).map(([hash]) => hash)
   }
 
@@ -147,7 +147,7 @@ export class PersistedRelayGrants extends RelayGrants {
     const latest = this.grants.get(current)!
     this.lastUsed.set(current, this.now())
     // Every key of the owner from an earlier run reaches what its latest launch named.
-    const mine = this.hashesOf(owner)
+    const mine = this.ownerHashes(owner)
     for (const hash of mine) {
       this.grants.set(hash, { owner, folders: { ...latest.folders } })
     }
@@ -176,7 +176,7 @@ export class PersistedRelayGrants extends RelayGrants {
 
   override revoke(owner: string): void {
     this.load()
-    for (const hash of this.hashesOf(owner)) {
+    for (const hash of this.ownerHashes(owner)) {
       this.grants.delete(hash)
       this.lastUsed.delete(hash)
     }

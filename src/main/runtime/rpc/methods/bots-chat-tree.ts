@@ -15,10 +15,12 @@ export const BOT_CHAT_TREE_METHODS = [
     permission: 'workspace',
     params: BotChatTreeRead,
     // Fork (BAD-734): closed chats are left out; `fork.botChat.older` pages them in.
-    handler: async (params, { runtime }) =>
-      params.chatId === undefined
+    handler: async (params, { runtime }) => {
+      runtime.bots.assertEnabled()
+      return params.chatId === undefined
         ? forkOpenBotChatTree(await readSharedBotChatTree(runtime, params))
         : readSharedBotChatTree(runtime, params)
+    }
   }),
   // Each bot's own side chats, pane and title, so its row's line says what any of them is doing.
   defineMethod({
@@ -26,13 +28,18 @@ export const BOT_CHAT_TREE_METHODS = [
     permission: 'workspace',
     params: BotChatsOwn,
     handler: async (params, { runtime }) => ({
-      chats: await readBotOwnChatPanes(runtimeBotChatTreeHost(runtime), params.botIds)
+      chats: runtime.bots.enabled()
+        ? await readBotOwnChatPanes(runtimeBotChatTreeHost(runtime), params.botIds)
+        : []
     })
   }),
   defineMethod({
     name: 'bots.chats.search',
     permission: 'workspace',
     params: BotChatSearch,
-    handler: (params, { runtime }) => searchBotChats(runtimeBotChatSearchHost(runtime), params)
+    handler: (params, { runtime }) => {
+      runtime.bots.assertEnabled()
+      return searchBotChats(runtimeBotChatSearchHost(runtime), params)
+    }
   })
 ]

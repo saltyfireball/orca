@@ -30,7 +30,7 @@ import { neutralizeLegacyTerminalShimDir } from '../pty/shell-startup/legacy-ter
 import { forkPostReadyAppName, installForkReady } from '../fork/fork-ready-foundation-hooks'
 import { configureWindowsHostGitEnvironmentReadiness } from '../git/command-runner/host-routing/windows-host-git-environment'
 import { setDefaultWslDistroOverride } from '../git/command-runner/host-routing/wsl-command-resolution'
-import { wslHookRelayManager } from '../agent-hooks/wsl-relay/wsl-hook-relay-manager'
+import * as LazyWslHookRelay from '../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
 import { applyAppIcon } from '../window/desktop-integration/app-icon'
 import { setBrowserNetworkProxySettingsResolver } from '../browser/sessions/proxy/browser-session-proxy'
 import { installPreviewProtocolHandlers } from './preview-protocol-handlers'
@@ -261,7 +261,7 @@ export async function initializeReadyFoundation(): Promise<void> {
     state.windowsShellPathHydration = null
     configureWindowsHostGitEnvironmentReadiness(null)
   }
-  wslHookRelayManager.setManagedHookSettingsResolver(() => state.store?.getSettings() ?? null)
+  LazyWslHookRelay.setWslHookRelaySettingsResolver(() => state.store?.getSettings() ?? null)
   logStartupMilestone('store-loaded')
   // Refresh the tiny pre-ready marker so next launch avoids reparsing settings.
   writeHttp1CompatibilityMarker(
@@ -289,9 +289,9 @@ export async function initializeReadyFoundation(): Promise<void> {
       agentHookServer.setStatusHooksEnabled(isAgentStatusHooksEnabled(settings))
       // The ensure gate blocks only new relays; stop live guests/timers on disable and resume on enable for existing panes.
       if (isAgentStatusHooksEnabled(settings)) {
-        wslHookRelayManager.resumeStoppedRelays()
+        LazyWslHookRelay.resumeLoadedWslHookRelays()
       } else {
-        wslHookRelayManager.disposeAll({ permanent: false })
+        LazyWslHookRelay.disposeLoadedWslHookRelays({ permanent: false })
       }
     }
   })

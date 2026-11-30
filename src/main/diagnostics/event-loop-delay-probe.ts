@@ -1,11 +1,12 @@
 import { appendFile } from 'node:fs/promises'
 import { loadavg } from 'node:os'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
 import { hasActiveTraceSink, startSpan } from '../observability/tracer'
 import { subscribeSystemPowerLifecycle } from '../power/system-power-lifecycle'
 import { startProcessMemorySample } from '../fork/process-trace/process-trace-samples'
 import {
+  describeSyncCall,
   longestSyncCall,
   recordSyncCallsOnThisThread,
   resetSyncCalls,
@@ -240,7 +241,11 @@ function traceStallWindow(processKind: EventLoopDelayWindow['process']) {
             }),
         ...(window.longGapSyncCall
           ? {
-              'eventLoop.longGapSyncCall': describeSyncCall(window.longGapSyncCall),
+              'eventLoop.longGapSyncCall': describeSyncCall(
+                window.longGapSyncCall.source,
+                window.longGapSyncCall.label,
+                SYNC_CALL_LABEL_CHARS
+              ),
               'eventLoop.longGapSyncCallMs': Math.round(window.longGapSyncCall.durationMs)
             }
           : {}),
@@ -249,13 +254,6 @@ function traceStallWindow(processKind: EventLoopDelayWindow['process']) {
       }
     }).end()
   }
-}
-
-// File names only and no SQL literals (VACUUM INTO, ATTACH): support captures must not carry paths.
-function describeSyncCall(call: SyncCallRecord): string {
-  const label =
-    call.source === 'fsync' ? basename(call.label) : call.label.replace(/'(?:[^']|'')*'/g, "'?'")
-  return `${call.source}: ${label.slice(0, SYNC_CALL_LABEL_CHARS)}`
 }
 
 function createDelayReport(

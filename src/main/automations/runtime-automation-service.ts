@@ -18,8 +18,22 @@ import { bindBotAutomations, botAutomationServiceOptions } from './bot-automatio
 import { automationSystemSettled } from './dispatch/automation-wake-settle'
 import { withForkAutomationLaunchDefault } from '../fork/launch-defaults/launch-defaults-apply'
 import { forkMcpLaunched as mcp } from '../fork/mcp-profiles/mcp-automation-profiles'
+import type { AutomationLauncher } from './launch/automation-launch'
+import type { launchAutomationChatAgent } from './launch/automation-chat-agent-launch'
+import type { launchAutomationTerminalAgent } from './launch/automation-terminal-launch'
+import type { automationRunSetupSkip } from './launch/automation-run-setup-skip'
 
 const MAX_REMEMBERED_LAUNCHES = 256
+
+type ChatLaunchDeps = {
+  launchAutomationChatAgent: typeof launchAutomationChatAgent
+  automationRunSetupSkip: typeof automationRunSetupSkip
+}
+
+type TerminalLaunchDeps = {
+  launchAutomationTerminalAgent: typeof launchAutomationTerminalAgent
+  automationRunSetupSkip: typeof automationRunSetupSkip
+}
 
 export function createRuntimeAutomationService(input: {
   store: Store
@@ -33,6 +47,101 @@ export function createRuntimeAutomationService(input: {
   const { store, runtime, claudeUsage, codexUsage } = input
   // Launch handles remain usable before pane-key lookup resolves.
   const launchedHandles = new Map<string, string>()
+  let chatLaunchDeps: ChatLaunchDeps | null = null
+  let terminalLaunchDeps: TerminalLaunchDeps | null = null
+  const loadChatLaunchDeps = async (): Promise<ChatLaunchDeps> => {
+    if (chatLaunchDeps) {
+      return chatLaunchDeps
+    }
+    const [{ launchAutomationChatAgent: launch }, { automationRunSetupSkip: setupSkip }] =
+      await Promise.all([
+        import('./launch/automation-chat-agent-launch'),
+        import('./launch/automation-run-setup-skip')
+      ])
+    chatLaunchDeps = { launchAutomationChatAgent: launch, automationRunSetupSkip: setupSkip }
+    return chatLaunchDeps
+  }
+  const loadTerminalLaunchDeps = async (): Promise<TerminalLaunchDeps> => {
+    if (terminalLaunchDeps) {
+      return terminalLaunchDeps
+    }
+    const [{ launchAutomationTerminalAgent: launch }, { automationRunSetupSkip: setupSkip }] =
+      await Promise.all([
+        import('./launch/automation-terminal-launch'),
+        import('./launch/automation-run-setup-skip')
+      ])
+    terminalLaunchDeps = {
+      launchAutomationTerminalAgent: launch,
+      automationRunSetupSkip: setupSkip
+    }
+    return terminalLaunchDeps
+  }
+  const chatDispatcher: AutomationLauncher = Object.assign(
+    async (request: Parameters<AutomationLauncher>[0]) => {
+      const deps = chatLaunchDeps ?? (await loadChatLaunchDeps())
+      const { terminalHandle, ...launched } = await mcp(deps.launchAutomationChatAgent)(runtime, {
+        ...request,
+        runs: store.listAutomationRuns(request.automation.id),
+        automation: withForkAutomationLaunchDefault(runtime, request.automation)
+      })
+      const launch = {
+        ...launched,
+        ...(await deps.automationRunSetupSkip(
+          runtime,
+          request.automation,
+          request.target.repo,
+          launched.workspaceId
+        ))
+      }
+      if (launch.terminalPaneKey && terminalHandle) {
+        launchedHandles.set(launch.terminalPaneKey, terminalHandle)
+        if (launchedHandles.size > MAX_REMEMBERED_LAUNCHES) {
+          launchedHandles.delete(launchedHandles.keys().next().value ?? '')
+        }
+      }
+      return launch
+    },
+    {
+      prepare: async () => {
+        await loadChatLaunchDeps()
+      }
+    }
+  )
+  const launchTerminal: AutomationLauncher = Object.assign(
+    async (request: Parameters<AutomationLauncher>[0]) => {
+      const deps = terminalLaunchDeps ?? (await loadTerminalLaunchDeps())
+      const { terminalHandle, ...launched } = await mcp(deps.launchAutomationTerminalAgent)(
+        runtime,
+        {
+          ...request,
+          runs: store.listAutomationRuns(request.automation.id),
+          automation: withForkAutomationLaunchDefault(runtime, request.automation)
+        }
+      )
+      const launch = {
+        ...launched,
+        ...(await deps.automationRunSetupSkip(
+          runtime,
+          request.automation,
+          request.target.repo,
+          launched.workspaceId
+        ))
+      }
+      if (launch.terminalPaneKey) {
+        launchedHandles.set(launch.terminalPaneKey, terminalHandle)
+        if (launchedHandles.size > MAX_REMEMBERED_LAUNCHES) {
+          launchedHandles.delete(launchedHandles.keys().next().value ?? '')
+        }
+      }
+      // Let the watcher retry wait timeouts until completion or its observation deadline.
+      return launch
+    },
+    {
+      prepare: async () => {
+        await loadTerminalLaunchDeps()
+      }
+    }
+  )
   const observer = createRuntimeAutomationRunTerminalObserver(runtime, {
     getAgentStatusRowsForPane: (paneKey) => runtime.getAgentStatusRowsForPane(paneKey),
     getAcceptedReply: (paneKey, leadTurnKey) => runtime.getAcceptedAgentReply(paneKey, leadTurnKey),
@@ -176,62 +285,9 @@ export function createRuntimeAutomationService(input: {
     onAutomationsChanged: (payload) => runtime.notifyAutomationsChanged(payload),
     allowRemoteHostScheduling: input.allowRemoteHostScheduling,
     ...botAutomationServiceOptions(runtime),
-    chatDispatcher: async (request) => {
-      const [{ launchAutomationChatAgent }, { automationRunSetupSkip }] = await Promise.all([
-        import('./launch/automation-chat-agent-launch'),
-        import('./launch/automation-run-setup-skip')
-      ])
-      const { terminalHandle, ...launched } = await mcp(launchAutomationChatAgent)(runtime, {
-        ...request,
-        runs: store.listAutomationRuns(request.automation.id),
-        automation: withForkAutomationLaunchDefault(runtime, request.automation)
-      })
-      const launch = {
-        ...launched,
-        ...(await automationRunSetupSkip(
-          runtime,
-          request.automation,
-          request.target.repo,
-          launched.workspaceId
-        ))
-      }
-      if (launch.terminalPaneKey && terminalHandle) {
-        launchedHandles.set(launch.terminalPaneKey, terminalHandle)
-        if (launchedHandles.size > MAX_REMEMBERED_LAUNCHES) {
-          launchedHandles.delete(launchedHandles.keys().next().value ?? '')
-        }
-      }
-      return launch
-    },
+    chatDispatcher,
     terminalLauncher: {
-      launch: async (request) => {
-        const [{ launchAutomationTerminalAgent }, { automationRunSetupSkip }] = await Promise.all([
-          import('./launch/automation-terminal-launch'),
-          import('./launch/automation-run-setup-skip')
-        ])
-        const { terminalHandle, ...launched } = await mcp(launchAutomationTerminalAgent)(runtime, {
-          ...request,
-          runs: store.listAutomationRuns(request.automation.id),
-          automation: withForkAutomationLaunchDefault(runtime, request.automation)
-        })
-        const launch = {
-          ...launched,
-          ...(await automationRunSetupSkip(
-            runtime,
-            request.automation,
-            request.target.repo,
-            launched.workspaceId
-          ))
-        }
-        if (launch.terminalPaneKey) {
-          launchedHandles.set(launch.terminalPaneKey, terminalHandle)
-          if (launchedHandles.size > MAX_REMEMBERED_LAUNCHES) {
-            launchedHandles.delete(launchedHandles.keys().next().value ?? '')
-          }
-        }
-        // Let the watcher retry wait timeouts until completion or its observation deadline.
-        return launch
-      },
+      launch: launchTerminal,
       available: () => runtime.canOpenRunTerminals()
     },
     runTerminalRetention: (owner) => createRuntimeRunTerminalRetention(owner, store, runtime)
