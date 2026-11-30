@@ -14,7 +14,11 @@ import {
   savedPairedSender
 } from '../../shared/orchestration/mailbox/paired-sender-name'
 import { AUTOMATION_EVENT_SOURCE_NAMES } from '../automations/automation-event-prompt'
-import { serviceAnswerRoute, type FromService } from '../fork/service-reply/service-reply-to'
+import {
+  serviceAnswerRoute,
+  serviceRequestSenderName,
+  type FromService
+} from '../fork/service-reply/service-reply-to'
 
 /** What Orca keeps beside the mail: never written from the sender's own fields. */
 export type BotRequestRecord = {
@@ -94,16 +98,19 @@ export function botRequestAskerLabel(asker: BotRequestAsker): string {
 const askersOf = (record: BotRequestRecord): string =>
   askedByOf(record).map(botRequestAskerLabel).join(', ')
 
+type SenderFields = 'fromBotName' | 'fromWorker' | 'fromPairedComputer' | 'fromPairedServer'
+
 /** Who sent it, as the receiving bot reads it. */
 export function botRequestSenderName(
-  record: Pick<
-    BotRequestRecord,
-    'fromBotName' | 'fromWorker' | 'fromPairedComputer' | 'fromPairedServer' | 'fromComputer'
-  >
+  record: Pick<BotRequestRecord, SenderFields | 'fromComputer' | 'fromService'>
 ): string {
   const paired = savedPairedSender(record)
   if (paired) {
     return pairedSenderName(paired)
+  }
+  // Fork (BAD-1265): a service has no bot, and is not the owner's agent either.
+  if (record.fromService) {
+    return serviceRequestSenderName(record.fromService)
   }
   if (!record.fromBotName) {
     return "your owner's agent"
@@ -176,15 +183,7 @@ const TITLE_SENDER_MAX = 40
 /** A request chat's title: a bot's own new chat is named for its subject alone; another sender's
  *  names who sent it first. Cut on a word, within the sidebar's room. */
 export function botRequestChatTitle(
-  record: Pick<
-    BotRequestRecord,
-    | 'fromBotId'
-    | 'fromBotName'
-    | 'fromWorker'
-    | 'fromPairedComputer'
-    | 'fromPairedServer'
-    | 'fromComputer'
-  >,
+  record: Pick<BotRequestRecord, 'fromBotId' | SenderFields | 'fromComputer' | 'fromService'>,
   botId: string,
   subject: string
 ): string {

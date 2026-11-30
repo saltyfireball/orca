@@ -13,6 +13,11 @@ import type { OrchestrationMailContent } from '../../../../../shared/agent-sessi
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
 import {
+  NO_SENDER_ADDRESS,
+  savedServiceSenderName
+} from '../../../../../shared/orchestration/mailbox/service-sender-name'
+import { serviceRequestSenderName } from '../../../../fork/service-reply/service-reply-to'
+import {
   formatReportFollowUpLine,
   type ReportFollowUpAction
 } from '../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
@@ -28,7 +33,9 @@ const RecordedPairedSender = lazyZodSchema(() =>
     fromBotName: z.string().nullish(),
     fromPairedComputer: z.string().optional(),
     fromPairedServer: z.string().optional(),
-    fromComputer: z.string().nullish()
+    fromComputer: z.string().nullish(),
+    // Fork (BAD-1265): a service's request, by the name the receiving bot reads.
+    fromService: z.object({ sender: z.string().optional() }).optional()
   })
 )
 
@@ -50,8 +57,26 @@ function recordedPairedSender(
     return null
   }
   const parsed = RecordedPairedSender.safeParse(record)
-  const paired = parsed.success ? savedPairedSender(parsed.data) : null
-  return paired ? pairedSenderName(paired) : null
+  if (!parsed.success) {
+    return null
+  }
+  const paired = savedPairedSender(parsed.data)
+  if (paired) {
+    return pairedSenderName(paired)
+  }
+  const { fromService } = parsed.data
+  return fromService ? serviceRequestSenderName(fromService) : null
+}
+
+/** Fork (BAD-1265): other mail from a service (to a worker, BAD-1222) by its card's saved name. */
+function savedServiceSender(msg: MessageRow): string | null {
+  if (msg.from_handle !== NO_SENDER_ADDRESS) {
+    return null
+  }
+  const saved = readAnswerSenderSnapshot(msg.answer_sender_snapshot)
+  return saved?.party.address === NO_SENDER_ADDRESS && saved.name
+    ? savedServiceSenderName(saved.name)
+    : null
 }
 
 function pairedSenderOf(
@@ -159,7 +184,7 @@ export function formatMessageBannerWithContent(
         : authority === 'legacy_read_only'
           ? ' [LEGACY READ-ONLY]'
           : ''
-  const paired = pairedSenderOf(msg, options.peerMail)
+  const paired = pairedSenderOf(msg, options.peerMail) ?? savedServiceSender(msg)
   const from = paired ?? `${msg.from_handle.toUpperCase()} (${msg.from_handle})`
 
   const header = `──── From: ${from}${priorityTag}${authorityTag} (${msg.type}) ────`

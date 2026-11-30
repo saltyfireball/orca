@@ -10,8 +10,14 @@ export type ServiceReplyTo = {
   chat?: string
 }
 
-/** On a request a service sent; `replyTo` is absent when it gave no `--reply-to`. */
-export type FromService = { replyTo?: ServiceReplyTo }
+/** On a request a service sent; `replyTo` is absent when it gave no `--reply-to`. `sender` (BAD-1265)
+ *  is who the receiving bot reads it is from, `Cassie (service on build-box)`; absent on older records. */
+export type FromService = { replyTo?: ServiceReplyTo; sender?: string }
+
+/** A service's request, named as the receiving bot reads it. */
+export function serviceRequestSenderName(fromService: FromService): string {
+  return fromService.sender?.trim() || 'a service outside Orca'
+}
 
 /** The receiving bot's view of where its answer goes, in place of the sender's conversation. */
 export function serviceAnswerRoute(

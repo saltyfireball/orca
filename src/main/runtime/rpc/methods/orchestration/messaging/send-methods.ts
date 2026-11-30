@@ -8,7 +8,11 @@ import {
 } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
 import { orchestrationSkillRecoveryData } from '../../../../../../shared/orchestration/orchestration-rpc-contract'
 import { SendParams } from './send-params'
-import { NO_SENDER_ADDRESS, serviceSenderSnapshot } from './service-sender-snapshot'
+import {
+  NO_SENDER_ADDRESS,
+  serviceSenderLabel,
+  serviceSenderSnapshot
+} from './service-sender-snapshot'
 import { serviceReplyToOfSend } from '../../../../../fork/service-reply/service-reply-route'
 import { forkRecordServiceMailRoute } from '../../../../../fork/service-reply/service-worker-mail'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
@@ -77,17 +81,19 @@ export const ORCHESTRATION_SEND_METHODS = [
       const db = runtime.getOrchestrationDb()
       const from = params.from ?? NO_SENDER_ADDRESS
       // Fork (BAD-1075): a sender with no terminal or chat is saved under the name its card shows.
-      const noSenderSnapshot =
-        from === NO_SENDER_ADDRESS && !orchestrationCaller
-          ? serviceSenderSnapshot(
-              {
-                bots: () => runtime.bots.list(),
-                machineName: () => runtime.readMachineName(),
-                pairedDeviceName: (id) => runtime.readPairedDeviceName(id)
-              },
-              { serviceName: params.serviceName, pairedDeviceId: context.pairedDeviceId }
-            )
-          : undefined
+      const asService = from === NO_SENDER_ADDRESS && !orchestrationCaller
+      const serviceSources = {
+        bots: () => runtime.bots.list(),
+        machineName: () => runtime.readMachineName(),
+        pairedDeviceName: (id: string) => runtime.readPairedDeviceName(id)
+      }
+      const serviceInput = {
+        serviceName: params.serviceName,
+        pairedDeviceId: context.pairedDeviceId
+      }
+      const noSenderSnapshot = asService
+        ? serviceSenderSnapshot(serviceSources, serviceInput)
+        : undefined
       // Fork (BAD-1093): where a service's answer goes, refused before anything is stored.
       const serviceReplyTo = await serviceReplyToOfSend(runtime, params, Boolean(noSenderSnapshot))
       const reporter = resolveWorkerReporterIdentity(runtime, db, {
@@ -185,7 +191,11 @@ export const ORCHESTRATION_SEND_METHODS = [
         ...(noSenderSnapshot
           ? {
               senderSnapshot: noSenderSnapshot,
-              fromService: serviceReplyTo ? { replyTo: serviceReplyTo } : {}
+              // Fork (BAD-1265): the receiving bot reads the service's name, not "your owner's agent".
+              fromService: {
+                sender: serviceSenderLabel(serviceSources, serviceInput),
+                ...(serviceReplyTo ? { replyTo: serviceReplyTo } : {})
+              }
             }
           : {})
       })

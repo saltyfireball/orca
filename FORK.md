@@ -1044,6 +1044,24 @@ ones `SLRM-123 `).
     `peer-mail-sender-snapshot.ts` shares `carriedSenderSnapshot`; the renderer's
     `useAgentMessageSenderBot` falls back to `useBotNamed` and `NativeChatAgentMessageCard.tsx`
     draws a carried avatar for any saved bot.
+  - **The receiving agent reads the name too (BAD-1265).** The row named the service, but the
+    mail's text header still read `From: UNKNOWN (unknown)` and a bot request's `botRequest.from`
+    read "your owner's agent", from a paired server or not. A service's bot request now saves who
+    sent it on the request's record (`fromService.sender`): `Relay (service on <computer>)` with
+    `--service-name` (a bot's name shows that bot), `a service on <computer>` without it, the
+    computer being the paired one for a call over a pairing. The header and `botRequest.from`
+    both read it; other mail from a service (to a worker, BAD-1222) has no request record, so its
+    header reads the card's saved name, `Relay (service)`. A pairing carries `serviceName` as it
+    is: the call reaches this computer's dispatcher with all its params, and the name was dropped
+    here, by the header and the request view. An older record without `sender` reads "a service
+    outside Orca".
+  - Proof: `service-sender-header.test.ts` sends through the RPC dispatcher as a paired
+    computer's call (and a local one) and reads the chat's turn text and payload; with the fix
+    undone every case reads `UNKNOWN (unknown)`.
+  - Code: `src/shared/orchestration/mailbox/service-sender-name.ts`; hooks:
+    `message-formatting.ts` (`recordedPairedSender` reads `fromService.sender`, and
+    `savedServiceSender`), `bot-request-view.ts` (`botRequestSenderName`), `send-methods.ts`
+    (`serviceSenderLabel` into `fromService`).
 
 - **The group composer's placeholder fits on one line on a phone (BAD-1083).** On an iPhone the
   group room's placeholder, "Message the group, @ to mention a bot", wrapped to a second line that
@@ -6714,6 +6732,7 @@ Apply these in this order. Each one is a single commit.
 331. `BAD-1252 orca agent custom env set <agent> (--env NAME | --env-file FILE) adds or updates only those variables of a custom ACP agent and keeps the rest, and env unset <agent> NAME... removes only those (fork.customAcpAgents.envSet|envUnset); values come from the shell or a file, are written by temp file and rename (0600), and are never printed`
 332. `BAD-1230 Program Resume hardening: a remembered yes is keyed on the executable, a hash of its other arguments and its cwd; shells, interpreters, wrappers, builtins and keywords as argv[0] and lines over 1 KB are never offered; Pause all, the setting and the pane are checked again right before the line is typed; the dialog shows the program and folder first; report times go with a pane's binding; Orca's own ssh processes never hold a pane token`
 333. `BAD-1261 orca servers install-wait counts only chats an outside install's restart would cut (a chat chat survive carries over is kept, an idle one never counts), and after installs were held off forkServerUpdateInstallCapMinutes (120) the install goes at the first moment no cut chat is inside a tool call; the reply, the trace and the dev lane's log say why`
+334. `BAD-1265 A service's mail reads as the service to the agent that receives it: the text header and a bot request's botRequest.from name it (Relay (service on <computer>), or a service on <computer>) from the request's record, also when it came from a paired computer, instead of UNKNOWN (unknown) and your owner's agent`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -8245,6 +8264,10 @@ Upstream files only get short hooks, which keeps merges small:
   `src/cli/specs/orchestration.ts` is untouched. The host is untouched.
   BAD-1075 adds `--service-name` the same way (`service-send-specs.ts`, fork flag help) and the
   host saves the service's display name (see its section).
+  BAD-1265 has the receiving agent read that name: `send-methods.ts` puts `serviceSenderLabel`
+  into the request's `fromService.sender`, `bot-request-view.ts` (`botRequestSenderName`) and
+  `message-formatting.ts` (`recordedPairedSender`, `savedServiceSender`) read it, from the fork's
+  `src/shared/orchestration/mailbox/service-sender-name.ts`.
 
 - Command guards in the agent's info (BAD-686), small edits in stock files:
   `agent-conversation-contracts.ts` adds the optional `commandGuard` field to
