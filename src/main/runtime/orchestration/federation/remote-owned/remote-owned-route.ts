@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork's reopened-worker hooks (FORK.md, BAD-1210) add lines to the one route. */
 import { randomUUID } from 'node:crypto'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext, RpcMethod, RpcRequest } from '../../../rpc/core'
@@ -34,6 +35,7 @@ import { latestRunLink, repairedListError } from './re-paired-run-list'
 import { explainRemoteServerFailure } from './remote-server-unreachable'
 import { serverOwnsPlacedWorkers, startRemoteOwnedWorker } from './remote-owned-start'
 import { settleUnansweredAbandon, stopRemoteWorker } from './remote-owned-stop'
+import { forkRemoteFollowUps } from '../../../../fork/remote-follow-ups/remote-follow-up-hooks'
 
 type Routed = { handled: false } | { handled: true; result: unknown }
 
@@ -237,7 +239,11 @@ function remoteSubject(
           ? value.slice('dispatch:'.length)
           : undefined
     const record = dispatchId ? getRemoteDispatch(db, dispatchId) : undefined
-    const question = kind === 'message' && value ? getRemoteOwnedQuestion(db, value) : undefined
+    // Fork (BAD-1210): a reply to any mail a server's worker sent, not only a question, goes there.
+    const question =
+      kind === 'message' && value
+        ? (getRemoteOwnedQuestion(db, value) ?? forkRemoteFollowUps.mailSender(db, field, value))
+        : undefined
     const conversationId = record?.conversation_id ?? question?.conversation_id
     const link = conversationId ? getRemoteRunLink(db, conversationId) : undefined
     if (link) {
@@ -283,6 +289,7 @@ async function forwardToLink(
       whileLink: ['open']
     })
     seedNamedDispatches(db, subject, answer)
+    forkRemoteFollowUps.forwarded(db, answer, values)
     return inServerTerms(answer, { server, forward, link })
   } catch (error) {
     const explained = explainRemoteServerFailure(error, { server, method, params, dispatchId })

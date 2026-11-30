@@ -5068,6 +5068,28 @@ ones `SLRM-123 `).
     server that can't be read leaves the host's record and upstream's mark as they were.
   - Code is in `src/shared/fork/bot-server-worker.ts` and `src/renderer/src/fork/bot-server-worker/`.
 
+- **Reopened server workers (BAD-1210).** `orchestration send --to dispatch:<id> --type dispatch` to a
+  finished worker a paired server owns reopens it there (`delivery: reopened`) under a new Dispatch
+  and a Task only the server holds. This Orca recorded that Dispatch but not which one it
+  continues, so the item listed it as `worker - missing`, `bot work list` kept the old finished
+  Dispatch, the idle-item nudge said nothing ran for the item, and `reply --id` to the new worker's
+  mail failed with `terminal_not_found`.
+  - A fork table of the orchestration database, `fork_remote_follow_ups` (created on first use,
+    rows dropped with their `remote_dispatches` row), keeps each server follow-up's earlier
+    Dispatch and the Task title the send gave it. It is filled from the send's answer (its
+    `followUpOf`) and from the server's `worker_state` items (their `followUpOf`), so a follow-up
+    the server started on its own is known too.
+  - A worker read (`readServerOwnedWorker`) takes the newest follow-up of the Dispatch it is asked
+    for, as a local lineage does, and reads one whose Task is the server's alone, titled from the
+    send's subject, else the earlier step's Task. The item that linked the first Dispatch shows the
+    new one as its worker, working then finished, and the work list and the nudge read the same.
+  - `lineageAncestors` steps back through these follow-ups, so a later `item link` of the new
+    Dispatch counts as the same worker, as a local follow-up does.
+  - A reply by message id to any mail a server's worker sent (not only a question) is forwarded
+    to that server, which holds the same message and the worker's terminal, as a question's
+    answer is. An ack or a `--thread-id` naming that mail stays on this Orca.
+  - Code is in `src/main/fork/remote-follow-ups/`.
+
 - **Card routing (BAD-694).** A Linear card reaches the bot that takes it without a "which bot?"
   question, and the work it starts can be found from the card.
   - `orca card route <KEY> [--hand-off] [--bot <name>] [--label-only] [--json]` reads the card
@@ -6381,6 +6403,7 @@ Apply these in this order. Each one is a single commit.
 314. `BAD-1211 An outside install no longer cuts a server's running turns: orca servers install-wait (fork.serverUpdate.installWait) waits until no turn runs, up to the server's turn wait (30 minutes), and records each start, go-ahead and give-up with the busy chats in the trace as server_update_install; the dev lane runs it before installing on its own machine and retries later when the wait runs out`
 315. `BAD-1207 The fork's git runners (branch clashes, worker archive and cleanup, lost work, command guards, main sync, turn checkpoints, worktree snapshots and reclaim) name themselves on every git span (87.5 percent of a daemon trace's git spans read unattributed), and the trace gains a process.memory sample every 5 minutes and an app.startup span from process start to first window load`
 316. `BAD-1205 A surviving chat runs its provider through the native launcher under its broker instead of a second Electron runtime running the Node supervisor: per chat 189 to 100 MB RSS and 38 to 21 MB private memory (1 MB of output), and a broker killed outright still takes the provider tree down`
+317. `BAD-1210 A reopened worker on a paired server reads as its new Dispatch (working, then finished) on the item, the work list and the idle nudge, and a reply to its mail by message id goes to that server`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -7507,6 +7530,16 @@ Upstream files only get short hooks, which keeps merges small:
     `fork-bot-set` group (`bot` is already in `cli-command-names.ts`).
   - `FORK_LAUNCH_KINDS` gains `bot`, so the Launch defaults card, `orca launch-defaults` and the
     generated settings rows list it.
+
+- Reopened server workers (BAD-1210), from `src/main/fork/remote-follow-ups/remote-follow-up-hooks.ts`:
+  - `remote-owned-route.ts` (one `max-lines` waiver line, as `remote-owned-start.ts` has):
+    `remoteSubject` asks `forkRemoteFollowUps.mailSender` after `getRemoteOwnedQuestion`, and
+    `forwardToLink` calls `forkRemoteFollowUps.forwarded` after `seedNamedDispatches`.
+  - `remote-owned-import.ts`: `importWorkerState` calls `forkRemoteFollowUps.imported` after
+    `adoptRemoteAttempt`.
+  - `bot-work-server-owned-worker.ts`: `readServerOwnedWorker` reads `newestRemoteFollowUp` and
+    titles a Task-less follow-up by `remoteFollowUpTitle`.
+  - `bot-item-dispatch-facts.ts`: `lineageAncestors` falls back to `remoteFollowUpOf`.
 
 - Bot connect from the CLI (BAD-640), from `src/cli/fork/bot-connect-*`: `src/cli/specs/index.ts`
   adds `FORK_BOT_CONNECT_COMMAND_SPECS` and `fork-handler-groups.ts` the `fork-bot-connect` group.

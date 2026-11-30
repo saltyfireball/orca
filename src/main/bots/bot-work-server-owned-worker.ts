@@ -12,6 +12,10 @@ import { getRemoteRunLink } from '../runtime/orchestration/db/remote-owned/remot
 import { exposeUtcTimestamp } from '../runtime/orchestration/db/utc-timestamp'
 import { remoteServerName } from '../runtime/orchestration/federation/remote-owned/remote-owned-reads'
 import type { BotWorkWorker } from './bot-work-types'
+import {
+  newestRemoteFollowUp,
+  remoteFollowUpTitle
+} from '../fork/remote-follow-ups/remote-follow-up-hooks'
 
 type ServerOwnedRuntime = Pick<
   OrcaRuntimeService,
@@ -47,18 +51,23 @@ export async function readServerOwnedWorker(
   dispatchId: string
 ): Promise<BotWorkWorker | null> {
   const db = runtime.getOrchestrationDb()
-  const record = getRemoteDispatch(db, dispatchId)
+  // Fork (BAD-1210): the newest follow-up the server started reads as the worker; its Task is the
+  // server's alone, so it is titled from the send that started it.
+  const record = getRemoteDispatch(db, newestRemoteFollowUp(db, dispatchId))
   const task = record && db.getTask(record.task_id)
-  if (!record || !task) {
+  const followUpTitle = record && !task ? remoteFollowUpTitle(db, record.dispatch_id) : null
+  if (!record) {
     return null
   }
   const link = getRemoteRunLink(db, record.conversation_id)
   const state = workerState(record, link?.state !== 'closed')
-  const display = buildOrchestrationTaskDisplayMetadata({
-    spec: task.spec,
-    taskTitle: task.task_title,
-    displayName: task.display_name
-  })
+  const display = task
+    ? buildOrchestrationTaskDisplayMetadata({
+        spec: task.spec,
+        taskTitle: task.task_title,
+        displayName: task.display_name
+      })
+    : { taskTitle: followUpTitle, displayName: null }
   return {
     dispatchId: record.dispatch_id,
     taskId: record.task_id,
