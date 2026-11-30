@@ -7,10 +7,7 @@ import { createHash } from 'node:crypto'
 import {
   FORK_MCP_PROFILE_ALL,
   FORK_MCP_PROFILE_NONE,
-  forkMcpProfilesInUse,
-  resolveForkMcpProfile,
-  selectForkMcpServers,
-  type ForkMcpLastLaunch
+  selectForkMcpServers
 } from '../../../shared/fork/mcp-profiles'
 import type { ReadOnlySessionMode } from '../../bots/bot-look-around-policy'
 import { discoverClaudeMcpServers, loadableClaudeMcpServers } from './claude-mcp-discovery'
@@ -21,7 +18,8 @@ import {
   managedMcpPolicyFiles,
   writeLaunchMcpConfig
 } from './mcp-launch-files'
-import { chatFolders, forkMcpConfig, forkMcpLoadedState } from './mcp-profiles-service'
+import { forkMcpChatLaunchChoice } from './mcp-chat-launch-choice'
+import { forkMcpConfig, forkMcpLoadedState } from './mcp-profiles-service'
 
 export type ForkMcpClaudeLaunch = {
   sessionId: string
@@ -85,27 +83,11 @@ export function forkMcpClaudeExtraArgs(
 
 /** Extra Claude arguments for this launch; empty when the chat runs with every server. */
 export async function forkMcpClaudeLaunchArgs(input: ForkMcpClaudeLaunch): Promise<ExtraArgs> {
-  const state = await forkMcpLoadedState()
-  if (!state) {
+  const launch = await forkMcpChatLaunchChoice(input.sessionId, 'claude', input.cwd, input.now)
+  if (!launch) {
     return {}
   }
-  const config = forkMcpConfig()
-  const saved = state.store.get(input.sessionId)
-  if (!forkMcpProfilesInUse(config) && !saved?.chosen) {
-    return {}
-  }
-  const now = input.now ?? Date.now
-  const choice = resolveForkMcpProfile(config, {
-    chosen: saved?.chosen ?? null,
-    kind: saved?.kind ?? 'interactive',
-    folders: await chatFolders(input.cwd)
-  })
-  const record = (last: Omit<ForkMcpLastLaunch, 'at' | 'profile'>): void =>
-    state.store.update(input.sessionId, (current) => ({
-      ...current,
-      provider: 'claude',
-      last: { at: now(), profile: choice.profile, ...last }
-    }))
+  const { choice, record } = launch
   if (choice.profile === FORK_MCP_PROFILE_ALL) {
     record({ applied: false, servers: [] })
     return {}
@@ -120,7 +102,7 @@ export async function forkMcpClaudeLaunchArgs(input: ForkMcpClaudeLaunch): Promi
     return { [STRICT]: null }
   }
   try {
-    const { kept, file } = await writeKeptServers(state.launchFolder, choice.profile, {
+    const { kept, file } = await writeKeptServers(launch.launchFolder, choice.profile, {
       cwd: input.cwd,
       configDir: input.configDir,
       configDirSet: !!input.env.CLAUDE_CONFIG_DIR?.trim(),

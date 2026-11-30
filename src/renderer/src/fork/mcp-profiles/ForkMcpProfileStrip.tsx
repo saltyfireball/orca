@@ -1,8 +1,9 @@
-// FORK.md "MCP profiles": a Claude chat's MCP profile, in the chat's status area.
+// FORK.md "MCP profiles": a chat's MCP profile, in the chat's status area.
 // Shown once any profile setting is in use. Choosing another profile applies at the chat's next
 // start; a new chat that has not sent its first message starts with it.
 import {
   FORK_MCP_PROFILE_ALL,
+  FORK_MCP_PROFILE_CHAT_AGENTS,
   FORK_MCP_PROFILE_NONE,
   forkMcpProfileConfigOf,
   forkMcpProfilesInUse,
@@ -45,7 +46,13 @@ export function ForkMcpProfileStrip({
   const settings = useAppStore((s) => s.settings)
   const { chat, choose } = useForkMcpChat(sessionId)
   const config = forkMcpProfileConfigOf(settings ?? {})
-  if (!chat || !(chat.supported || (chat.provider === null && agent === 'claude'))) {
+  if (
+    !chat ||
+    !(
+      chat.supported ||
+      (chat.provider === null && agent && FORK_MCP_PROFILE_CHAT_AGENTS.includes(agent))
+    )
+  ) {
     return null
   }
   if (!forkMcpProfilesInUse(config) && !chat.chosen && !chat.last?.applied) {

@@ -6,6 +6,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import {
   FORK_MCP_PROFILE_ALL,
+  FORK_MCP_PROFILE_CHAT_AGENTS,
   forkMcpProfileConfigOf,
   forkMcpProfileExists,
   resolveForkMcpProfile,
@@ -163,7 +164,7 @@ export async function forkMcpChat(sessionId: string): Promise<ForkMcpChatInfo | 
     next,
     last,
     changePending: last !== null && last.profile !== next.profile,
-    supported: provider === 'claude'
+    supported: provider !== null && FORK_MCP_PROFILE_CHAT_AGENTS.includes(provider)
   }
 }
 
@@ -204,7 +205,8 @@ export async function forkMcpList(folder?: string): Promise<ForkMcpListing> {
     notes: [
       ...discovery.notes,
       "Listed for Claude on its default account; a chat on another Claude account also loads that account's user servers.",
-      'Not listed: plugin and claude.ai connector servers, which Claude adds on its own (a profile other than "all" leaves them out), and Codex or other agents\' servers.'
+      'Not listed: plugin and claude.ai connector servers, which Claude adds on its own (a profile other than "all" leaves them out), and Codex or other agents\' servers.',
+      "A Codex chat, or an ACP agent that loads only Orca's servers, takes the same profiles by server name from its own config."
     ],
     profiles: config.profiles,
     defaults: config.defaults,

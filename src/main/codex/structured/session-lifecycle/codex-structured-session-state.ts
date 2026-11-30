@@ -32,6 +32,7 @@ import type { NativeChatVisualsLaunch } from '../../../native-chat/conversation-
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { CodexSandboxPolicy } from '../launch/codex-structured-sandbox-policy'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
+import type { ForkMcpCodexProfile } from '../../../fork/mcp-profiles/mcp-codex-acp-launch'
 
 export type CodexStructuredLaunch = CodexBotLaunchOptions & {
   prefixArgs?: readonly string[]
@@ -57,6 +58,8 @@ export type CodexStructuredLaunch = CodexBotLaunchOptions & {
   customCommand?: boolean
   /** Carries grants that end with this app (a bot's tool-relay token), so it can't outlive it. */
   appBoundGrants?: true
+  /** Fork (FORK.md "MCP profiles"): the chat's MCP profile, applied when its thread opens. */
+  forkMcpProfile?: ForkMcpCodexProfile
 }
 
 /** Boundaries retain host receipt time through buffering and retries. */
