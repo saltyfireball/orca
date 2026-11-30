@@ -10,6 +10,7 @@ import {
 import {
   EMPTY_TREE,
   MAX_PROMPT_CHARS,
+  ensureShadow,
   inShadow,
   pathExists,
   stageWorkTree,
@@ -19,6 +20,7 @@ import {
   type Shadow,
   type StoredCheckpoint
 } from './turn-checkpoint-shadow'
+import { borrowProjectObjects, settleBorrowedObjects } from './turn-checkpoint-borrow'
 
 function parseMeta(text: string): Meta | null {
   const start = text.indexOf('{')
@@ -191,6 +193,23 @@ export type CaptureOptions = {
  * second one for the same files; `created` says which happened.
  */
 export async function captureCheckpoint(
+  git: CheckpointGit,
+  shadow: Shadow,
+  options: CaptureOptions
+): Promise<{ checkpoint: StoredCheckpoint; created: boolean }> {
+  await ensureShadow(git, shadow)
+  const borrowed = await borrowProjectObjects(git, shadow)
+  const result = await writeCheckpoint(git, shadow, options)
+  if (borrowed) {
+    // The checkpoint is written either way; an unsettled borrow keeps it readable until the next.
+    await settleBorrowedObjects(git, shadow).catch((error: unknown) => {
+      console.warn(`[fork-turn-checkpoints] Could not pack ${shadow.gitDir}; will retry`, error)
+    })
+  }
+  return result
+}
+
+async function writeCheckpoint(
   git: CheckpointGit,
   shadow: Shadow,
   options: CaptureOptions

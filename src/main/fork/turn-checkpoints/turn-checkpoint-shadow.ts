@@ -11,7 +11,13 @@ import type {
   ForkTurnCheckpointKind
 } from '../../../shared/fork/turn-checkpoints'
 
-export type CheckpointGitOptions = { cwd: string; env?: Record<string, string>; stdin?: string }
+export type CheckpointGitOptions = {
+  cwd: string
+  env?: Record<string, string>
+  stdin?: string
+  /** Long work off every user path (BAD-1208): the app runs it at background git admission. */
+  background?: true
+}
 /** Runs git and resolves its stdout; rejects on a non-zero exit. */
 export type CheckpointGit = (args: string[], options: CheckpointGitOptions) => Promise<string>
 

@@ -4250,7 +4250,8 @@ ones `SLRM-123 `).
     per workspace, pruned after each checkpoint; the newest is always kept. `forkTurnCheckpoints`
     (on by default) turns the feature off.
   - Sweep (BAD-1134), at host start and then hourly (`turn-checkpoint-sweep.ts`): each store's
-    first checkpoint is a full copy of the workspace's files as loose objects (`gc.auto` is 0), so
+    first checkpoint was a full copy of the workspace's files as loose objects (`gc.auto` is 0;
+    a git workspace's first capture is packed since BAD-1208), so
     every short-lived worktree left about 220 MB behind it and nothing removed a store before its
     retention ran out (a host with worker worktrees had 55 of 57 stores, 6.5 of 6.8 GB, for
     folders already gone). The sweep deletes the store of a folder that is gone while its parent
@@ -4282,6 +4283,22 @@ ones `SLRM-123 `).
   - Measured (2026-11-22, a Mac laptop SSD, 1000 random 1 MB files = 1 GB): the first snapshot
     took 16.9 s, a turn with no change 60 ms, and a turn that rewrote 3 files and added one 177 ms.
     The perf contract test asserts an incremental snapshot of 4000 files stays under 2 s.
+  - First capture of a git workspace (BAD-1208): an empty store used to write every file as a
+    new loose object (12 first captures in a day took 263 s, up to 34.9 s for a fresh worktree of
+    a large repo on a laptop). Now a store with no index borrows the project's object folder
+    through `objects/info/alternates` for that capture, so a committed file is only hashed. Once
+    the checkpoint has its ref, one repack (`--window=0`, `pack.compression=1`, one thread, at
+    background git admission) copies what the store reaches into its own pack, the borrow is
+    dropped, and `rev-list --objects --all --indexed-objects` proves nothing is missing (on
+    failure the borrow is put back and the next capture settles it). The project's .git is only
+    read; a folder with no git, or a SHA-256 repository, captures as before
+    (`turn-checkpoint-borrow.ts`). Measured on a Linux SSD with the service over real git, a fresh
+    worktree of this repo (38,000 files, 377 MB), six first captures each, before and after
+    interleaved on a busy host (load 25 to 33): 8.9 to 12.4 s (median 9.4) before, 7.4 to 9.0 s
+    (median 8.9) after, and the store 116 MB in one pack instead of 230 MB in about 37,700 loose
+    files. On a quiet run the borrowed `git add -A` took 1.4 s against 11.8 s and the repack
+    5 s. The saving is larger where creating many small files is slow (the 34.9 s case was on a
+    laptop SSD); later captures are unchanged (about 0.3 s).
   - Code: `src/shared/fork/turn-checkpoints.ts`, `src/main/fork/turn-checkpoints/`,
     `src/main/runtime/rpc/methods/fork/fork-turn-checkpoints.ts` and
     `src/cli/fork/turn-checkpoints-*.ts`. The tests run real git in temp folders.
@@ -6454,6 +6471,7 @@ Apply these in this order. Each one is a single commit.
 317. `BAD-1206 Endless svg spins, pulses and the worker chip's dot wave step 12 times a second on one document clock instead of drawing every refresh; the idle CPU benchmark runs again past 10 agents, works on a Linux box without a display and reports renderer work, frame rate and running loops`
 318. `BAD-1203 An idle project costs no git: the Branch clashes check keeps a project's remotes, base and worktree list until its git state moves or 30 minutes pass (6 git runs per project every 5.5 minutes before), and the worktree catalog keeps rows whose admin fingerprint still matches for 30 minutes instead of re-listing every 5`
 319. `BAD-1210 A reopened worker on a paired server reads as its new Dispatch (working, then finished) on the item, the work list and the idle nudge, and a reply to its mail by message id goes to that server`
+320. `BAD-1208 A git workspace's first turn checkpoint borrows the project's objects, so committed files are only hashed, then packs them into its own store`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

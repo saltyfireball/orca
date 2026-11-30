@@ -47,6 +47,8 @@ beforeEach(async () => {
       child.on('close', (code) =>
         code === 0 ? resolve(stdout) : reject(new Error(`git ${args.join(' ')}: ${stderr.trim()}`))
       )
+      // A git that never reads stdin can exit first; its EPIPE is no test failure.
+      child.stdin.on('error', () => undefined)
       child.stdin.end(options.stdin ?? '')
     })
 })
@@ -313,6 +315,56 @@ describe('what stays out', () => {
     await writeFile(join(path, 'b.txt'), 'b\n')
     await service.captureForTurn(path, 'turn')
     expect((await readFile(join(path, '.git', 'index'))).equals(before)).toBe(true)
+  })
+
+  it('seeds a first capture from the project objects, then owns them (BAD-1208)', async () => {
+    const service = makeService()
+    const path = await repoWorkspace()
+    await mkdir(join(path, 'src'))
+    await Promise.all(
+      Array.from({ length: 30 }, (_, index) =>
+        writeFile(join(path, 'src', `f${index}.txt`), `committed ${index}\n`)
+      )
+    )
+    await sandbox.run(path, 'add', '.')
+    await sandbox.run(path, 'commit', '-q', '-m', 'more')
+    await writeFile(join(path, 'a.txt'), 'edited, not committed\n')
+    await writeFile(join(path, 'new.txt'), 'untracked\n')
+    const projectObjectsBefore = await sandbox.run(path, 'count-objects', '-v')
+
+    expect(await service.captureForTurn(path, 'baseline')).toBe(true)
+
+    const shadow = shadowFor(join(sandbox.root, 'store'), path)
+    expect(existsSync(join(shadow.gitDir, 'objects', 'info', 'alternates'))).toBe(false)
+    // Packed, not 30-odd loose copies of committed files.
+    const counts = await sandbox.run(shadow.gitDir, 'count-objects', '-v')
+    expect(Number(/^count: (\d+)$/m.exec(counts)?.[1])).toBe(0)
+    expect(Number(/^in-pack: (\d+)$/m.exec(counts)?.[1])).toBeGreaterThan(30)
+    await sandbox.run(shadow.gitDir, 'fsck', '--no-dangling')
+    expect(await sandbox.run(path, 'count-objects', '-v')).toBe(projectObjectsBefore)
+
+    // The store stands alone: with the project's git gone, restore still writes every file back.
+    const [baseline] = (await service.list(path)).checkpoints
+    await rm(join(path, '.git'), { recursive: true, force: true })
+    await writeFile(join(path, 'src', 'f3.txt'), 'agent edit\n')
+    await rm(join(path, 'new.txt'))
+    await service.restore(path, baseline.id)
+    expect(await read(path, join('src', 'f3.txt'))).toBe('committed 3\n')
+    expect(await read(path, 'a.txt')).toBe('edited, not committed\n')
+    expect(await read(path, 'new.txt')).toBe('untracked\n')
+  })
+
+  it('settles a borrow left by a capture that never finished', async () => {
+    const service = makeService()
+    const path = await repoWorkspace()
+    await service.captureForTurn(path, 'baseline')
+    const shadow = shadowFor(join(sandbox.root, 'store'), path)
+    const alternates = join(shadow.gitDir, 'objects', 'info', 'alternates')
+    await writeFile(alternates, `${join(path, '.git', 'objects')}\n`)
+    await writeFile(join(path, 'b.txt'), 'b\n')
+    expect(await service.captureForTurn(path, 'turn')).toBe(true)
+    expect(existsSync(alternates)).toBe(false)
+    await sandbox.run(shadow.gitDir, 'fsck', '--no-dangling')
   })
 
   it('leaves out files over the size cap, and restore never touches them', async () => {

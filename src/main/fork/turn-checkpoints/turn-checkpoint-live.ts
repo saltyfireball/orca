@@ -46,6 +46,7 @@ const appGit: CheckpointGit = gitRunnerWithCause(
       await gitExecFileAsync(args, {
         cwd: options.cwd,
         timeout: GIT_TIMEOUT_MS,
+        ...(options.background ? { admissionTier: 'background' as const } : {}),
         ...(options.stdin !== undefined ? { stdin: options.stdin } : {}),
         ...(options.env ? { env: { ...process.env, ...options.env } } : {})
       })
