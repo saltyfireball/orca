@@ -10,6 +10,7 @@ import {
   type AgentSessionRecordReader
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { isBotOwnChat } from './bot-own-chat'
+import { remoteFollowUpOf } from '../fork/remote-follow-ups/remote-follow-up-hooks'
 
 const ORIGIN_PREFIX = 'bot-item:'
 
@@ -25,7 +26,8 @@ export function lineageAncestors(db: OrchestrationDb, dispatchId: string): strin
   let id: string | null = dispatchId
   while (id && !seen.includes(id) && seen.length < 100) {
     seen.push(id)
-    id = db.getDispatchContextById(id)?.follow_up_of_dispatch_id ?? null
+    // Fork (BAD-1210): a paired server's follow-up continues the server Dispatch it was sent to.
+    id = db.getDispatchContextById(id)?.follow_up_of_dispatch_id ?? remoteFollowUpOf(db, id)
   }
   return seen
 }

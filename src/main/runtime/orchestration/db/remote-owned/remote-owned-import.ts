@@ -26,6 +26,7 @@ import {
 } from './remote-placements'
 import { recordMessageSenderDispatch } from '../messages/message-sender-dispatch'
 import { forkTakeRemoteResult } from '../../../../fork/completion-contract/result-schema-live'
+import { forkRemoteFollowUps } from '../../../../fork/remote-follow-ups/remote-follow-up-hooks'
 import { workerReportSignInMessage } from '../../workers/launch/worker-agent-computer-words'
 import {
   closeRemoteRunLink,
@@ -236,6 +237,7 @@ function importWorkerState(
     worktreeId: dispatch.worktreeId,
     earlierDispatchId: dispatch.followUpOf ?? dispatch.creatorDispatchId
   })
+  forkRemoteFollowUps.imported(db, dispatch)
   const record = recordRemoteDispatchState(
     db,
     dispatch.id,
