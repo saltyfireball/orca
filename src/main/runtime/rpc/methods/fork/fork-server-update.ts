@@ -6,6 +6,7 @@
 import { defineMethod, type RpcContext } from '../../core'
 import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
 import {
+  FORK_SERVER_UPDATE_DEFAULT_INSTALL_CAP_MINUTES,
   FORK_SERVER_UPDATE_DEFAULT_TURN_WAIT_MINUTES,
   isForkReleaseVersion,
   pickForkServerUpdateSettings,
@@ -29,7 +30,9 @@ import {
 } from '../../../../../shared/fork/server-update-wire'
 import { forkServerInstallWaitStep } from '../../../../fork/server-update/server-install-wait'
 import {
-  listForkBusyTurns,
+  forkChatInToolCall,
+  forkInstallDeferral,
+  listForkInstallTurns,
   liveForkServerUpdater
 } from '../../../../fork/server-update/server-update-live'
 import { listForkServers } from '../../../../fork/server-update/servers-fleet'
@@ -67,15 +70,22 @@ export const FORK_SERVER_UPDATE_METHODS = [
   }),
   defineMethod({
     // BAD-1211: an outside install (dotfiles orca-server) asks before it restarts this server.
+    // BAD-1261: only turns the restart cuts hold it, and past the cap only those in a tool call.
     name: 'fork.serverUpdate.installWait',
     permission: 'host-admin',
     params: ForkServerUpdateInstallWaitParams,
     handler: async (params, ctx): Promise<ForkServerInstallWaitResult> => {
       const conf = readForkServerUpdateConfig(settings(ctx))
+      const failed = 'error' in conf
       return forkServerInstallWaitStep(params, {
-        busyTurns: listForkBusyTurns,
-        waitMinutes:
-          'error' in conf ? FORK_SERVER_UPDATE_DEFAULT_TURN_WAIT_MINUTES : conf.turnWaitMinutes
+        turns: listForkInstallTurns,
+        inToolCall: forkChatInToolCall,
+        waitMinutes: failed ? FORK_SERVER_UPDATE_DEFAULT_TURN_WAIT_MINUTES : conf.turnWaitMinutes,
+        capMinutes: failed
+          ? FORK_SERVER_UPDATE_DEFAULT_INSTALL_CAP_MINUTES
+          : conf.installCapMinutes,
+        deferral: forkInstallDeferral,
+        now: Date.now
       })
     }
   }),

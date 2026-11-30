@@ -152,17 +152,32 @@ export function installWaitVerdict(run) {
   } catch {
     reply = null
   }
-  const chats = Array.isArray(reply?.chats) ? reply.chats : []
-  const listed = chats
-    .map((chat) => `${chat.workspace || '-'} ${chat.sessionId} (${chat.activity})`)
-    .join(', ')
+  const list = (value) =>
+    (Array.isArray(value) ? value : [])
+      .map((chat) => `${chat.workspace || '-'} ${chat.sessionId} (${chat.activity})`)
+      .join(', ')
+  // BAD-1261: chats chat survive carries over do not hold the install; say so in the log.
+  const kept = reply?.kept ? `; ${reply.kept} working chats survive the restart` : ''
   if (reply?.outcome === 'idle') {
-    return { go: true, note: 'no agent turn is running on this server' }
+    const passed = list(reply.passed)
+    if (reply.capped && passed) {
+      return {
+        go: true,
+        note: `installs held off ${reply.deferredMinutes} minutes, past the ${reply.capMinutes}-minute cap: going ahead with no cut chat inside a tool call; it cuts ${passed}${kept}`
+      }
+    }
+    return {
+      go: true,
+      note: `no agent turn the restart would cut is running on this server${kept}`
+    }
   }
   if (reply?.outcome === 'gave-up') {
+    const held = reply.deferredMinutes
+      ? ` (installs held off ${reply.deferredMinutes} minutes)`
+      : ''
     return {
       go: false,
-      note: `${reply.busy} agent turns still running after ${reply.waitMinutes} minutes: ${listed}`
+      note: `${reply.busy} agent turns still running after ${reply.waitMinutes} minutes${held}: ${list(reply.chats)}${kept}`
     }
   }
   // A CLI error is a JSON envelope on stdout with --json (unknown command, server unreachable).

@@ -148,6 +148,8 @@ export const FORK_SETTINGS_ROWS_FORK_MORE = {
     '{"t":{"k":"boolean"},"d":"Server updates: when this desktop starts on a new version, update every paired server to it. Off unless true.","o":true}',
   forkServerUpdateAutoRollback:
     '{"t":{"k":"boolean"},"d":"Server updates: put the old version back when the new one does not come up; unset is on.","o":true}',
+  forkServerUpdateInstallCapMinutes:
+    '{"t":{"k":"number"},"d":"Server updates: minutes an outside install (orca servers install-wait) may be held off by running turns; after that it goes ahead at the first moment no turn it would cut is inside a tool call. 0 holds it for as long as turns run; unset is 120.","o":true}',
   forkServerUpdateMacCertSha1:
     '{"t":{"k":"string"},"d":"Server updates: SHA-1 of the certificate a macOS app must be signed with before it is installed; unset is the fork\'s. Set it in the Settings file.","o":true}',
   forkServerUpdateMacTeamId:

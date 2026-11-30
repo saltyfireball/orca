@@ -2,6 +2,7 @@
 // through `clean` first, so a server cannot write control sequences to this terminal.
 import {
   FORK_SSH_MANAGED_MESSAGE,
+  type ForkServerInstallWaitChat,
   type ForkServerInstallWaitResult,
   type ForkServerRow,
   type ForkServersListResult,
@@ -86,19 +87,37 @@ export function formatServersRun(result: ForkServersRunResult): string {
   return result.rows.map(formatRunRow).join('\n') || 'No servers.'
 }
 
-/** BAD-1211: the end of `orca servers install-wait`. */
-export function formatInstallWait(
-  result: ForkServerInstallWaitResult & { outcome: 'idle' | 'gave-up' }
-): string {
-  if (result.outcome === 'idle') {
-    return 'No agent turn is running; the install can go ahead.'
-  }
-  const lines = result.chats.map(
+function chatLines(chats: readonly ForkServerInstallWaitChat[]): string[] {
+  return chats.map(
     (chat) =>
       `  ${clean(chat.workspace) || '-'}  ${clean(chat.name) || clean(chat.sessionId)}  (${clean(chat.activity)})`
   )
+}
+
+/** BAD-1211: the end of `orca servers install-wait`. BAD-1261: why it went ahead, and who it keeps. */
+export function formatInstallWait(
+  result: ForkServerInstallWaitResult & { outcome: 'idle' | 'gave-up' }
+): string {
+  const kept = result.kept
+    ? [`${result.kept} working chats survive the restart (chat survive) and do not hold it.`]
+    : []
+  if (result.outcome === 'idle') {
+    const passed = result.passed ?? []
+    if (result.capped && passed.length > 0) {
+      return [
+        `Installs were held off ${result.deferredMinutes} minutes, past the ${result.capMinutes}-minute cap; the install can go ahead now that no chat it cuts is inside a tool call. It cuts:`,
+        ...chatLines(passed),
+        ...kept
+      ].join('\n')
+    }
+    return [
+      'No agent turn the restart would cut is running; the install can go ahead.',
+      ...kept
+    ].join('\n')
+  }
   return [
     `${result.busy} agent turns were still running after ${result.waitMinutes} minutes; install later:`,
-    ...lines
+    ...chatLines(result.chats),
+    ...kept
   ].join('\n')
 }

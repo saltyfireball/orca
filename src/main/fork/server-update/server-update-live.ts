@@ -7,8 +7,11 @@ import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment
 import { pickForkReleaseVersion } from '../../../shared/fork/server-update'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
-import { listBusyChats, type BusyChat } from '../restart-guard/busy-chats'
+import { chatSurviveWillSurvive } from '../chat-survive/chat-survive-detach'
+import { readChatJournalTail } from '../chat-journal-tail'
+import { listBusyChats, listBusyChatsFor, type BusyChat } from '../restart-guard/busy-chats'
 import { defaultForkFetch } from './server-update-fetch'
+import { createInstallDeferral, type InstallWaitTurns } from './server-install-wait'
 import { spawnForkDetached } from './server-update-restart'
 import { createForkServerUpdater, type ForkServerUpdater } from './server-update-service'
 import type { ForkRun } from './server-update-stage'
@@ -27,6 +30,43 @@ export function listForkBusyTurns(): BusyChat[] {
     (chat) => chat.activity.kind !== 'question'
   )
 }
+
+/**
+ * BAD-1261: the same chats split for an outside install, which restarts the service as a restart
+ * does: a Claude chat chat survive would carry over is kept, not cut (the restart rule of
+ * `listBusyChatsFor`, not the update rule BAD-1057 gave the app's own installer).
+ */
+export function listForkInstallTurns(): InstallWaitTurns {
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    return { cut: [], kept: [] }
+  }
+  const summaries = host.loadedSessionIds().map((id) => host.readStatusSummary(id))
+  const atWork = (chat: BusyChat) => chat.activity.kind !== 'question'
+  const cut = listBusyChatsFor('restart', summaries, chatSurviveWillSurvive).filter(atWork)
+  const cutIds = new Set(cut.map((chat) => chat.sessionId))
+  const kept = listBusyChats(summaries).filter(
+    (chat) => atWork(chat) && !cutIds.has(chat.sessionId)
+  )
+  return { cut, kept }
+}
+
+/** A tool call of the chat is running now (newest journal page). Unreadable counts as running. */
+export async function forkChatInToolCall(sessionId: string): Promise<boolean> {
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    return false
+  }
+  try {
+    const { items } = await readChatJournalTail(host, sessionId)
+    return items.some((item) => item.body.kind === 'tool-call' && item.body.state === 'running')
+  } catch {
+    return true
+  }
+}
+
+/** One hold clock per server process: every outside install asks the same server. */
+export const forkInstallDeferral = createInstallDeferral()
 
 export function countForkBusyTurns(): number {
   return listForkBusyTurns().length

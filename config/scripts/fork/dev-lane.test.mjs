@@ -247,6 +247,35 @@ describe('dev-lane', () => {
     expect(runPass(t.options(), t.deps)).toMatchObject({ installed: ['self'], failed: [] })
   })
 
+  it('logs why an install went ahead past the cap, and the chats chat survive keeps (BAD-1261)', () => {
+    const verdict = installWaitVerdict({
+      status: 0,
+      stdout: JSON.stringify({
+        outcome: 'idle',
+        busy: 0,
+        waitMinutes: 30,
+        chats: [],
+        kept: 2,
+        deferredMinutes: 121,
+        capMinutes: 120,
+        capped: true,
+        passed: [{ sessionId: 'chat-7', workspace: 'reef', activity: 'turn' }]
+      })
+    })
+    expect(verdict).toEqual({
+      go: true,
+      note: 'installs held off 121 minutes, past the 120-minute cap: going ahead with no cut chat inside a tool call; it cuts reef chat-7 (turn); 2 working chats survive the restart'
+    })
+    expect(
+      installWaitVerdict({
+        status: 0,
+        stdout: JSON.stringify({ outcome: 'idle', busy: 0, chats: [], kept: 1, passed: [] })
+      }).note
+    ).toBe(
+      'no agent turn the restart would cut is running on this server; 1 working chats survive the restart'
+    )
+  })
+
   it('reads the install wait: only a server that says its turns still run holds the install', () => {
     expect(
       installWaitVerdict({ status: 0, stdout: '{"outcome":"idle","busy":0,"chats":[]}' }).go

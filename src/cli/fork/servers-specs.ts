@@ -56,9 +56,10 @@ export const FORK_SERVERS_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca servers install-wait [--wait <minutes>] [--source <name>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'wait', 'source'],
     notes: [
-      "For a script that replaces this server's install and restarts its service itself (the dev build lane runs dotfiles orca-server): run it first. It checks every 2 seconds until no chat is working on a turn or has a running sub-agent or background command, up to --wait minutes (default the server's forkServerUpdateTurnWaitMinutes, 30).",
-      'Exits 0 when nothing runs; exits 1 with the chats still running when the wait runs out, so the caller can try later. --json prints { outcome: idle | gave-up, busy, chats, waitMinutes }.',
-      "Each start, go-ahead and give-up is recorded in the server's trace as server_update_install, with the busy chats at that moment. --source names the caller there.",
+      "For a script that replaces this server's install and restarts its service itself (the dev build lane runs dotfiles orca-server): run it first. It checks every 2 seconds until no chat the restart would cut is working on a turn or has a running sub-agent or background command, up to --wait minutes (default the server's forkServerUpdateTurnWaitMinutes, 30). A chat that chat survive carries across the restart does not hold it.",
+      'Once installs have been held off for forkServerUpdateInstallCapMinutes (120; the clock runs across calls), only a chat inside a tool call holds it: the install goes at the first moment none is.',
+      'Exits 0 when nothing holds it; exits 1 with the chats still running when the wait runs out, so the caller can try later. --json prints { outcome: idle | gave-up, busy, chats, waitMinutes, kept, deferredMinutes, capMinutes, capped, passed }.',
+      "Each start, go-ahead and give-up is recorded in the server's trace as server_update_install, with the busy, kept and passed chats and the hold at that moment. --source names the caller there.",
       'It runs where the server runs (or pass --environment).'
     ],
     examples: [

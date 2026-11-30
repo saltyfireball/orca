@@ -56,11 +56,23 @@ export type ForkServerInstallWaitChat = {
 }
 
 export type ForkServerInstallWaitResult = {
-  /** Turns running now: the server update's own rule (busy chats less those only asking). */
+  /** Turns that hold the install now: chats at work (less those only asking) that the restart would
+   *  cut, and past the cap only those inside a tool call (BAD-1261). */
   busy: number
   chats: ForkServerInstallWaitChat[]
   /** The server's forkServerUpdateTurnWaitMinutes, the wait when the caller names none. */
   waitMinutes: number
+  /** BAD-1261: chats at work that chat survive carries across the restart; they never hold it.
+   *  Absent from older servers. */
+  kept?: number
+  /** Minutes this server has held outside installs off so far (0 when nothing holds it). */
+  deferredMinutes?: number
+  /** The server's forkServerUpdateInstallCapMinutes (0: no cap). */
+  capMinutes?: number
+  /** The hold passed the cap, so only chats inside a tool call count. */
+  capped?: boolean
+  /** Past the cap: chats the restart will cut that are at work but in no tool call right now. */
+  passed?: ForkServerInstallWaitChat[]
 }
 
 export const ForkServersListParams = z.object({})

@@ -1329,7 +1329,9 @@ ones `SLRM-123 `).
     their length. `self` first runs `orca servers install-wait --source dev-lane --json` (the CLI
     from `ORCA_CLI`, default `orca`; `--agent-wait-minutes N` sets its `--wait`, default the
     server's own setting) so the machine's server finishes its running turns (BAD-1211, see
-    Server updates); a wait that runs out fails the target, which is retried after
+    Server updates; since BAD-1261 a chat chat survive carries over does not hold it, and after
+    the server's install cap, 120 minutes, it goes at the first moment no cut chat is inside a tool
+    call, which the lane's log line says); a wait that runs out fails the target, which is retried after
     `--retry-minutes`, and a server that does not answer (down, or a build without the command)
     is installed on at once. Then it runs `orca-server install --update-app --no-pair` on the machine
     with `ORCA_SERVER_BLACKFISH_RELEASES` pointing at the dev release's download folder; any other
@@ -3877,7 +3879,7 @@ ones `SLRM-123 `).
     before it prints.
   - **Settings:** `forkServerUpdateAccept` (on), `forkServerUpdateReleasesUrl`,
     `forkServerUpdateMacCertSha1`, `forkServerUpdateMacTeamId`, `forkServerUpdateTurnWaitMinutes`
-    (30), `forkServerUpdateReadySeconds` (180), `forkServerUpdateAutoRollback` (on),
+    (30), `forkServerUpdateInstallCapMinutes` (120, BAD-1261), `forkServerUpdateReadySeconds` (180), `forkServerUpdateAutoRollback` (on),
     `forkServerUpdateAuto` (off).
   - **Outside installs (BAD-1211).** dotfiles `orca-server install --update-app` (which the dev
     build lane runs) replaces the install and restarts the service itself (`launchctl bootout` or
@@ -3896,6 +3898,25 @@ ones `SLRM-123 `).
     workspaces and activities at that moment). The dev lane runs it before installing on `self`
     (see Dev build lane). Code: `src/main/fork/server-update/server-install-wait.ts`,
     `waitForServerInstall` in `src/cli/fork/servers-handlers.ts`.
+  - **Only work a restart cuts, and a cap (BAD-1261).** A server that always runs agents never had
+    a moment with no turn, so its dev lane stayed on an old build for hours, retrying every half
+    hour. install-wait now counts only chats the restart would cut: a Claude chat that chat survive
+    carries across it (`chatSurviveWillSurvive`, the restart rule of `listBusyChatsFor`, not the
+    update rule BAD-1057 gave the app's own installer) is reported as `kept` and does not hold it,
+    and an idle chat (a worker done with its turn) never did. The server also keeps a hold clock
+    (`forkInstallDeferral`, in memory) from the first step that found a cut chat at work, across
+    install-wait calls; it resets on a go-ahead, or when no call has asked for longer than the cap
+    (at least an hour). Once the hold reaches `forkServerUpdateInstallCapMinutes` (default 120; 0
+    is no cap), only a cut chat inside a tool call holds the install (a running `tool-call` row on
+    its newest journal page, `forkChatInToolCall`; an unreadable page counts as running), so it
+    goes at the first moment none is, and the chats it then cuts are listed as `passed`. The reply
+    and each trace step carry `kept`, `deferredMinutes`, `capMinutes`, `capped` and `passed`
+    (trace: `kept`, `kept_sessions`, `deferred_minutes`, `cap_minutes`, `capped`, `passed`,
+    `passed_sessions`), the CLI's text says why it went ahead, and the dev lane's log line names
+    the cap, the hold and the chats cut, or the kept count. Tests (`server-install-wait.test.ts`,
+    the real CLI loop, RPC handler and chat host): a surviving chat mid-turn lets the install go at
+    once; a cut chat in a running tool call holds it past the cap and the install goes once the call
+    ends, recorded as capped; a cap of 0 holds it. `dev-lane.test.mjs` covers the log line.
   - **Not covered.** A server first has to run a build with this feature: update it once by hand.
     A turn that starts in the moment between the wait and the restart is cut. The Linux tarball
     is checked only against the sums file of the same release (there is no signature), so the
@@ -6692,6 +6713,7 @@ Apply these in this order. Each one is a single commit.
 330. `BAD-1230 Program Resume: a pane's OSC 7577 resume command, read with the pane's own token, is offered after a restart under Resume work on restart, confirmed once per executable, and never run while Pause all is on, for a closed pane or beside a catalog agent's own resume`
 331. `BAD-1252 orca agent custom env set <agent> (--env NAME | --env-file FILE) adds or updates only those variables of a custom ACP agent and keeps the rest, and env unset <agent> NAME... removes only those (fork.customAcpAgents.envSet|envUnset); values come from the shell or a file, are written by temp file and rename (0600), and are never printed`
 332. `BAD-1230 Program Resume hardening: a remembered yes is keyed on the executable, a hash of its other arguments and its cwd; shells, interpreters, wrappers, builtins and keywords as argv[0] and lines over 1 KB are never offered; Pause all, the setting and the pane are checked again right before the line is typed; the dialog shows the program and folder first; report times go with a pane's binding; Orca's own ssh processes never hold a pane token`
+333. `BAD-1261 orca servers install-wait counts only chats an outside install's restart would cut (a chat chat survive carries over is kept, an idle one never counts), and after installs were held off forkServerUpdateInstallCapMinutes (120) the install goes at the first moment no cut chat is inside a tool call; the reply, the trace and the dev lane's log say why`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

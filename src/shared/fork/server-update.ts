@@ -11,6 +11,9 @@ export const FORK_SERVER_UPDATE_MAC_BUNDLE_ID = 'com.saltyfireball.orca'
 export const FORK_SERVER_UPDATE_DEFAULT_TURN_WAIT_MINUTES = 30
 export const FORK_SERVER_UPDATE_DEFAULT_READY_SECONDS = 180
 export const FORK_SERVER_UPDATE_MAX_TURN_WAIT_MINUTES = 24 * 60
+/** BAD-1261: how long an outside install may be held off before it goes ahead between tool calls. */
+export const FORK_SERVER_UPDATE_DEFAULT_INSTALL_CAP_MINUTES = 120
+export const FORK_SERVER_UPDATE_MAX_INSTALL_CAP_MINUTES = 7 * 24 * 60
 export const FORK_SERVER_UPDATE_LINUX_SUMS_FILE = 'orca-server-sha256sums.txt'
 export const FORK_SERVER_UPDATE_MAC_MANIFEST_FILE = 'latest-mac.yml'
 
@@ -25,6 +28,8 @@ export type ForkServerUpdateSettings = {
   forkServerUpdateMacTeamId?: string
   /** Fork server updates: minutes a server waits for its running turns to finish before it gives up; unset is 30. */
   forkServerUpdateTurnWaitMinutes?: number
+  /** Fork server updates: minutes an outside install (orca servers install-wait) may be held off by running turns; after that it goes ahead at the first moment no turn it would cut is inside a tool call. 0 holds it for as long as turns run; unset is 120. */
+  forkServerUpdateInstallCapMinutes?: number
   /** Fork server updates: seconds a restarted server has to come up before the old version is put back; unset is 180. */
   forkServerUpdateReadySeconds?: number
   /** Fork server updates: put the old version back when the new one does not come up; unset is on. */
@@ -38,6 +43,7 @@ export type ForkServerUpdateConfig = {
   releasesUrl: string
   macRequirement: string
   turnWaitMinutes: number
+  installCapMinutes: number
   readySeconds: number
   autoRollback: boolean
   auto: boolean
@@ -130,6 +136,12 @@ export function readForkServerUpdateConfig(
       FORK_SERVER_UPDATE_DEFAULT_TURN_WAIT_MINUTES,
       0,
       FORK_SERVER_UPDATE_MAX_TURN_WAIT_MINUTES
+    ),
+    installCapMinutes: clampInt(
+      source.forkServerUpdateInstallCapMinutes,
+      FORK_SERVER_UPDATE_DEFAULT_INSTALL_CAP_MINUTES,
+      0,
+      FORK_SERVER_UPDATE_MAX_INSTALL_CAP_MINUTES
     ),
     readySeconds: clampInt(
       source.forkServerUpdateReadySeconds,
@@ -248,6 +260,7 @@ export function pickForkServerUpdateSettings(value: unknown): ForkServerUpdateSe
     ['forkServerUpdateMacCertSha1', text('forkServerUpdateMacCertSha1')],
     ['forkServerUpdateMacTeamId', text('forkServerUpdateMacTeamId')],
     ['forkServerUpdateTurnWaitMinutes', num('forkServerUpdateTurnWaitMinutes')],
+    ['forkServerUpdateInstallCapMinutes', num('forkServerUpdateInstallCapMinutes')],
     ['forkServerUpdateReadySeconds', num('forkServerUpdateReadySeconds')],
     ['forkServerUpdateAutoRollback', bool('forkServerUpdateAutoRollback')],
     ['forkServerUpdateAuto', bool('forkServerUpdateAuto')]
