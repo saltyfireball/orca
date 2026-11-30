@@ -38,7 +38,8 @@ import { listWorkerWorkspaceRecords } from './worker-archive-query'
 
 const hostRef = vi.hoisted((): { current: object | null } => ({ current: null }))
 vi.mock('../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
-  getStructuredAgentSessionHost: () => hostRef.current
+  getStructuredAgentSessionHost: () => hostRef.current,
+  onStructuredAgentSessionHostChanged: () => () => undefined
 }))
 
 const OTHER = testOrcaSessionId('5b1e0c7d-3f2a-4d8e-9c6b-7a4f2e1d0c9b')

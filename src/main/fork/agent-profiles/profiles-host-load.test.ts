@@ -33,7 +33,7 @@ const NOT_LOADED = /Agent profiles are not loaded on this computer/
 const ACTIVATION = resolve(__dirname, '../../backend/core-runtime-activation.ts')
 
 let userData = ''
-const cleanups: (() => unknown)[] = []
+const cleanups: ((state: { failed: boolean }) => unknown)[] = []
 
 beforeEach(() => {
   userData = mkdtempSync(join(tmpdir(), 'profiles-host-load-'))
@@ -41,7 +41,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).toReversed()) {
-    await cleanup()
+    await cleanup({ failed: false })
   }
   forkMarkHeadlessSettingsHost(false)
   uninstallForkMcpProfilesForTests()
@@ -181,7 +181,7 @@ describe('profiles on a host', () => {
     await expect(
       activateBackendRuntime(
         host,
-        (cleanup: () => unknown) => cleanups.push(cleanup),
+        (cleanup: (state: { failed: boolean }) => unknown) => cleanups.push(cleanup),
         stand(),
         () => undefined
       )

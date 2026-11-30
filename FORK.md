@@ -8951,7 +8951,10 @@ and the tag all match it, and the release is a normal release
 ## Building locally
 
 `node config/scripts/fork/build-mac-fork.mjs` runs the steps that come before packaging in
-upstream's `build:mac`, then electron-builder with the fork overlay. Without `FORK_VERSION` it
+upstream's `build:mac`, then electron-builder with the fork overlay. Upstream's `build:native` step
+is run as the macOS helper builds it lists (`nativeMacHelperScripts` reads them from
+`build-native-for-platform.mjs`), one by one, so the fork's `--bundle-id` reaches the
+notification-status helper (BAD-1282: since v1.4.284 `build:mac` builds the helpers through it). Without `FORK_VERSION` it
 makes a local build, `<version>-local.<time>.<sha>`. With `FORK_VERSION` set it needs
 `package.json` to hold that version, and builds exactly that version. `--prerequisites` runs
 only the steps before packaging and `--package` only electron-builder: the release workflow
@@ -9443,3 +9446,10 @@ Choices where both sides changed:
 Line limits: `provider-relay-launch-inventory.ts`, `structured-agent-session-status-feed.ts`,
 `structured-mail-source.ts` and the phone's `NewWorktreeModal.tsx` grew past their limits
 with upstream's changes, so each carries a `max-lines` disable naming its fork hook.
+
+Fork tests fixed in their own commit: the agent profiles host test passes upstream's cleanup state
+(`{ failed }`), the later-push test detaches the database as the old quit did (upstream folded
+`detachOrchestrationDbForQuit` into its conversion step), the worker archive test's registry mock
+gives `onStructuredAgentSessionHostChanged`, and the fork's `build:mac` expands `build:native` (see
+Building locally). Not settled here: upstream's new menu bar helper (`build:menu-bar-macos`) keeps
+stock's `com.stablyai.orca.menu-bar` id in a fork build.

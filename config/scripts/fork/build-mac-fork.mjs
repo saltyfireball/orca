@@ -29,13 +29,30 @@ export function buildMacPrerequisiteScripts(buildMacScript) {
   if (steps.at(-1) !== UPSTREAM_PACKAGE_STEP) {
     throw new Error(`build:mac no longer ends with "${UPSTREAM_PACKAGE_STEP}"; update FORK.md`)
   }
-  return steps.slice(0, -1).map((step) => {
+  return steps.slice(0, -1).flatMap((step) => {
     const match = /^pnpm run ([\w:-]+)$/.exec(step)
     if (!match) {
       throw new Error(`Unexpected build:mac step "${step}"`)
     }
-    return match[1]
+    // build:native runs the macOS helper builds itself, where the fork's step args can't reach them.
+    return match[1] === 'build:native' ? nativeMacHelperScripts() : [match[1]]
   })
+}
+
+const NATIVE_BUILD_SCRIPT = 'config/scripts/native-build/composition/build-native-for-platform.mjs'
+
+/** The helper scripts upstream's build:native runs in parallel on macOS, read from its list. */
+export function nativeMacHelperScripts(
+  source = readFileSync(resolve(NATIVE_BUILD_SCRIPT), 'utf8')
+) {
+  const list = /await Promise\.all\(\s*\[([^\]]*)\]/.exec(source)?.[1] ?? ''
+  const scripts = [...list.matchAll(/'(build:[\w-]+-macos)'/g)].map((found) => found[1])
+  if (scripts.length === 0) {
+    throw new Error(
+      `${NATIVE_BUILD_SCRIPT} no longer lists its macOS helper builds; update FORK.md`
+    )
+  }
+  return scripts
 }
 
 /** electron-builder arguments: the dev lane builds the zip only, since an update needs no dmg. */

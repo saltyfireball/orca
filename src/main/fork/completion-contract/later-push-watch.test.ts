@@ -278,9 +278,16 @@ describe('a push after a --require-pr-checks Task settled', () => {
     }
     // A process exit takes its timers with it; stop the database's maintenance before closing it.
     const quit = async ({ runtime, db }: ReturnType<typeof boot>) => {
-      await (
-        runtime as unknown as { detachOrchestrationDbForQuit: () => Promise<void> }
-      ).detachOrchestrationDbForQuit()
+      // As the quit's detach did before upstream v1.4.284 folded it into its conversion step.
+      const held = runtime as unknown as {
+        orchestrationDbClosedForQuit: boolean
+        orchestrationDbMaintenance: { stop: () => Promise<void> } | undefined
+        _orchestrationDb: unknown
+      }
+      held.orchestrationDbClosedForQuit = true
+      await held.orchestrationDbMaintenance?.stop()
+      held.orchestrationDbMaintenance = undefined
+      held._orchestrationDb = null
       db.close()
       dbs.splice(dbs.indexOf(db), 1)
     }
