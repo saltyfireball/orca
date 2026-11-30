@@ -75,6 +75,11 @@ import {
 import { ForkBotChatCleanupParams } from '../fork/bot-chat-cleanup'
 import { ForkBotChatCloseParams } from '../fork/bot-chat-hide'
 import { ForkBotChatOlderParams } from '../fork/bot-chat-list-filter'
+import {
+  ForkBotRoomPostParams,
+  ForkBotRoomReadParams,
+  ForkBotRoomStopParams
+} from '../fork/bot-rooms'
 import { ForkClashesLocalParams, ForkClashesScanParams } from '../fork/branch-clashes-wire'
 import { ForkCardRouteClaimsParams, ForkCardRouteStartParams } from '../fork/card-routing'
 import { ForkChatHandoffStartParams, ForkChatHistoryParams } from '../fork/chat-handoff-wire'
@@ -1855,6 +1860,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.botChat.close': ForkBotChatCloseParams,
   'fork.botChat.older': ForkBotChatOlderParams,
   'fork.botItems.ownerAnswer': ForkOwnerItemAnswerParams,
+  'fork.botRooms.post': ForkBotRoomPostParams,
+  'fork.botRooms.read': ForkBotRoomReadParams,
+  'fork.botRooms.stop': ForkBotRoomStopParams,
   'fork.cardRoute.claims': ForkCardRouteClaimsParams,
   'fork.cardRoute.start': ForkCardRouteStartParams,
   'fork.chatHandoff.history': ForkChatHistoryParams,

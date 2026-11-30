@@ -71,6 +71,7 @@ import {
 } from './automation-event-triggers-cli'
 import { callerChat } from './automation-caller-chat'
 import { getOnceFlags } from './automation-once-flag'
+import { forkRoomRunsInChat } from '../fork/bot-room-lookup'
 import { watchPrCreateFlags } from './automation-watch-pr'
 
 type AutomationCreateParams = Omit<AutomationCreateInput, 'projectId' | 'timezone'> & {
@@ -240,7 +241,18 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       current.bot && editNeedsBot(current, agentEdit)
         ? await findBot(client, current.bot.botId)
         : undefined
-    const bot = editedBotTarget(current, botEdits, current.bot ? agentEdit : undefined, liveBot)
+    // Fork (BAD-1092): --runs-in room:<roomId> names the bot's member session there.
+    const roomChat = current.bot
+      ? await forkRoomRunsInChat(client, getOptionalStringFlag(flags, 'runs-in'), {
+          id: current.bot.botId
+        })
+      : {}
+    const bot = editedBotTarget(
+      current,
+      { ...botEdits, ...roomChat },
+      current.bot ? agentEdit : undefined,
+      liveBot
+    )
     // Owner fencing covers the source host; moves must fence the destination too.
     const destination = await resolveAutomationDestination(client, target)
     const result = await client.call<{ automation: Automation }>('automation.update', {

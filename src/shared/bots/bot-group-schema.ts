@@ -132,6 +132,9 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     /** A member's line for a worker report that landed after the request it served was stopped: a
      *  request of its own, as `fromItems` is. */
     fromReports: z.literal(true).optional(),
+    /** Fork (BAD-1092): a member bot's post from outside the room (`orca bot room post --as-bot`):
+     *  a request of its own, as `fromItems` is, quoted as data and never as the owner's words. */
+    fromPost: z.literal(true).optional(),
     /** On a post an automation's run made, served as its owner's: the run, shown as its run row. */
     automationRun: AutomationRunMessageSchema.optional().catch(undefined),
     /** Beside `automationRun`: where the run's words came from and who did its event, so a hand-off
@@ -159,12 +162,15 @@ export type BotGroupMessageImage = z.infer<typeof BotGroupMessageImageSchema>
 export type BotGroupMessage = z.infer<typeof BotGroupMessageSchema>
 
 /** Whether a line starts a request of its own: a person's post, an item change made outside the
- *  room, or a worker report that landed after a Stop. */
+ *  room, a worker report that landed after a Stop, or (fork, BAD-1092) a member bot's post. */
 export function startsBotGroupRequest(
-  message: Pick<BotGroupMessage, 'author' | 'fromItems' | 'fromReports'>
+  message: Pick<BotGroupMessage, 'author' | 'fromItems' | 'fromReports' | 'fromPost'>
 ): boolean {
   return (
-    message.author.kind === 'owner' || message.fromItems === true || message.fromReports === true
+    message.author.kind === 'owner' ||
+    message.fromItems === true ||
+    message.fromReports === true ||
+    message.fromPost === true
   )
 }
 

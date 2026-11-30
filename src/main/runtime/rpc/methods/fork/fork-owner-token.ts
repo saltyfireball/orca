@@ -24,12 +24,13 @@ const BAD_TOKEN = 'The owner token is missing, wrong or revoked. Nothing was pos
 
 let defaultStore: OwnerTokenStore | null = null
 
-function userDataTokens(): OwnerTokenStore {
+/** The owner token's store in this app's data folder; BAD-1092's room methods check it too. */
+export function ownerTokenStore(): OwnerTokenStore {
   defaultStore ??= new OwnerTokenStore(getAppEnvironment().getPath('userData'))
   return defaultStore
 }
 
-export const forkOwnerTokenMethods = (tokens: () => OwnerTokenStore = userDataTokens) => [
+export const forkOwnerTokenMethods = (tokens: () => OwnerTokenStore = ownerTokenStore) => [
   defineMethod({
     name: FORK_OWNER_TOKEN_STATUS_METHOD,
     permission: 'workspace',

@@ -22,13 +22,15 @@ export function BotGroupPeerRequestLine({
             ? t('bots.groups.peerReplyRead', "{{reader}} read {{peer}}'s reply", line)
             : line.kind === 'items'
               ? t('bots.groups.peerReadItems', '{{bot}} read an update to its items', line)
-              : line.kind === 'paused'
-                ? t(
-                    'bots.groups.handoffsPaused',
-                    'Paused after {{count}} hand-offs. Reply to continue.',
-                    line
-                  )
-                : t('bots.groups.peerFollowedUp', '{{bot}} followed up', line)}
+              : line.kind === 'posted'
+                ? t('bots.groups.peerPosted', '{{bot}} posted from outside the room', line)
+                : line.kind === 'paused'
+                  ? t(
+                      'bots.groups.handoffsPaused',
+                      'Paused after {{count}} hand-offs. Reply to continue.',
+                      line
+                    )
+                  : t('bots.groups.peerFollowedUp', '{{bot}} followed up', line)}
     </p>
   )
 }

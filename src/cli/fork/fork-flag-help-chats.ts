@@ -217,6 +217,32 @@ export const FORK_CHAT_FLAG_HELP: ForkFlagHelp = {
     'request-id': ['<id>', 'A retry with the same id returns the comment already made'],
     'owner-token-file': ['<path>', 'File with the owner token (mode 600); else ORCA_OWNER_TOKEN']
   },
+  'bot room members': {
+    room: ['<room>', 'Group room id, thread id or group name; also accepted positionally'],
+    thread: ['<id>', "One of the group's threads"]
+  },
+  'bot room read': {
+    room: ['<room>', 'Group room id, thread id or group name; also accepted positionally'],
+    thread: ['<id>', "One of the group's threads"],
+    before: ['<sequence>', 'Lines before this sequence'],
+    limit: ['<n>', 'How many lines, newest first (default 40, at most 200)'],
+    'owner-token-file': ['<path>', 'File with the owner token (mode 600); else ORCA_OWNER_TOKEN']
+  },
+  'bot room post': {
+    room: ['<room>', 'Group room id, thread id or group name; also accepted positionally'],
+    text: ['<text>', 'The post'],
+    'text-file': ['<path|->', 'Read the post from a file or stdin'],
+    thread: ['<id>', "One of the group's threads"],
+    'as-bot': ['<name>', 'Post as this member bot instead of the owner'],
+    'request-id': ['<id>', 'A retry with the same id returns the post already made'],
+    'owner-token-file': ['<path>', 'File with the owner token (mode 600); else ORCA_OWNER_TOKEN']
+  },
+  'bot room stop': {
+    room: ['<room>', 'Group room id, thread id or group name; also accepted positionally'],
+    thread: ['<id>', "One of the group's threads"],
+    bot: ['<name>', 'Stop this member only'],
+    'owner-token-file': ['<path>', 'File with the owner token (mode 600); else ORCA_OWNER_TOKEN']
+  },
   digest: {
     since: ['<when>', 'How far back (90m, 12h, 2d, 1w) or a date and time; at most 90 days']
   },

@@ -23,7 +23,7 @@ export const FORK_BOT_ITEM_ANSWER_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['id'],
     notes: [
       'For a tool that acts for the owner outside Orca, such as an MCP server: it needs no bot chat or terminal, only the owner token. Your owner mints it in Settings > Blackfish > Owner token; none exists until then, and Revoke or a new mint ends the old one.',
-      'The token comes from --owner-token-file (a file only its owner can read, mode 600) or ORCA_OWNER_TOKEN. It allows this command only; every other owner action stays in Orca.',
+      'The token comes from --owner-token-file (a file only its owner can read, mode 600) or ORCA_OWNER_TOKEN. It allows this command and `orca bot room read|post|stop` only; every other owner action stays in Orca.',
       "It is the owner's own comment, as in the item's thread in Orca: on a Needs you item it answers the bot's question, moves the item to In progress and wakes the bot. --question e12 answers that question only (refused if the bot has asked another since); --plain comments without answering. The comment ends with a line saying it came by owner token.",
       '--bot <name> refuses an item of any other bot. --request-id makes a retry return the comment already made.'
     ],

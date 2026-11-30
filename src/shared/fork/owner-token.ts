@@ -1,6 +1,6 @@
 // Owner token (BAD-737, FORK.md): a secret the owner mints in Settings that lets a tool outside Orca
-// (an MCP server) answer or comment on a bot's item as the owner, and nothing else. None exists until
-// minted; the host keeps only its hash.
+// (an MCP server) answer or comment on a bot's item as the owner, and (BAD-1092) read, post into and
+// stop group rooms, and nothing else. None exists until minted; the host keeps only its hash.
 import * as z from 'zod'
 
 export const FORK_OWNER_TOKEN_STATUS_METHOD = 'fork.ownerToken.status'

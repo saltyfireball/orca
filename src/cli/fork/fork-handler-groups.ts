@@ -302,6 +302,12 @@ export const FORK_HANDLER_GROUPS: readonly HandlerGroup[] = [
     keys: ['bot item answer'],
     load: async () => (await import('./bot-item-answer.js')).FORK_BOT_ITEM_ANSWER_HANDLERS
   },
+  // BAD-1092: read, post into and stop group rooms (FORK.md "Bot rooms from the CLI").
+  {
+    name: 'fork-bot-rooms',
+    keys: ['bot room list', 'bot room members', 'bot room read', 'bot room post', 'bot room stop'],
+    load: async () => (await import('./bot-room-handlers.js')).FORK_BOT_ROOM_HANDLERS
+  },
   // BAD-688: export a chat or agent session, or share it as a link (FORK.md "Session export").
   {
     name: 'fork-session-export',

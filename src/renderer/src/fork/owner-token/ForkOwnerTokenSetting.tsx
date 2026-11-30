@@ -83,7 +83,7 @@ export function ForkOwnerTokenSetting(): React.JSX.Element {
         title={t('fork.ownerToken.title', 'Owner token')}
         description={t(
           'fork.ownerToken.description',
-          'Lets a tool you run outside Orca, such as an MCP server, answer or comment on a bot item as you with `orca bot item answer`. It allows nothing else, and each answer says it came by owner token. Keep it like a password: give it to that tool only, in a file only you can read or in {{env}}.',
+          'Lets a tool you run outside Orca, such as an MCP server, answer or comment on a bot item as you with `orca bot item answer`, and read, post into and stop group rooms with `orca bot room`, as you or as a member bot. It allows nothing else, and each item answer says it came by owner token. Keep it like a password: give it to that tool only, in a file only you can read or in {{env}}.',
           { env: FORK_OWNER_TOKEN_ENV }
         )}
       />

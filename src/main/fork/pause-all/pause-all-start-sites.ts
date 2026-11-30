@@ -26,6 +26,7 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
     'boundary-compaction'
   ],
   [`${M}fork/bot-room-hops/bot-room-hop-inbox.ts`, 'handOffGroupMentions', PERSON],
+  [`${M}fork/bot-rooms/bot-room-post.ts`, 'handOffGroupMentions', 'room-handoffs'],
   [`${M}fork/chat-handoff/chat-handoff-host.ts`, 'idleRecoveryChatPort', 'limit-handoff'],
   [`${M}fork/chat-handoff/chat-handoff-on-limit.ts`, 'forkChatHandoffService', 'limit-handoff'],
   [`${M}fork/goal-loop/goal-send.ts`, 'idleRecoveryPorts', 'goal-steps'],

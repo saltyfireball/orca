@@ -41,6 +41,61 @@ ones `SLRM-123 `).
 
 ## What the fork changes
 
+- **Bot rooms from the CLI (BAD-1092).** Group rooms were RPC only, and every method but the list
+  was the owner's window and phone (`assertBotGroupOwner`), so a bot's own service outside Orca
+  could not read a room, post into one, or have a scheduled wake answer in the room it was asked
+  from. Now:
+  - **An agent over a pairing is not the owner.** `assertBotGroupOwner` admitted any paired-device
+    caller, including the orca CLI an agent runs with a device's pairing (`agent: true`). It now
+    refuses that caller as it refuses the local CLI; a person's phone or paired window is unchanged.
+    (The `agent` claim is declared by the client, as everywhere it is read; this stops the orca CLI,
+    which always declares it.)
+  - **`orca bot room list | members <room> | read <room> | post <room> | stop <room>`**, `--json` on
+    each. list and members read `bots.groups.list` (no token): each room's id, threads, members
+    (bots on paired computers with their computer) and reply mode. read, post and stop take the
+    owner token (BAD-737) from `--owner-token-file` or `ORCA_OWNER_TOKEN`, never from the command
+    line, and are refused without it (`fork.botRooms.read|post|stop`, which check the token and
+    then run the room's own code). `<room>` is a group id, a thread id or the group's name;
+    `--thread <id>` picks a thread. read prints the newest `--limit` lines (default 40, up to 200)
+    before `--before <sequence>`: each line's sequence, time, thread, author (owner or bot name)
+    and kind (a person's post, a bot's post, a hand-off, a mail turn, an item change, a late worker
+    report, an automation run), each turn's state (replied, no reply, failed, left, open) and saved
+    reply, and the room's reply mode, so a reader can tell who a post reached and why a turn quoted
+    what it did. post without `--as-bot` is the owner's post, as typed in the room. stop is the
+    room's Stop (`--bot <name>` for one member).
+  - **A post as a member bot** (`post --as-bot <name>`): the bot must be a member of that room or
+    thread, else nothing is posted. The line is the member's (`author: bot`, `fromPost`), stored
+    like its mail lines with one turn that is already finished (its rows saved on the turn, so the
+    room, desktop and phone, draws it as that bot's reply under "<bot> posted from outside the
+    room"), and room history quotes it to every member, the poster too, as that bot's words. It
+    is a request of its own, as an item change is (`startsBotGroupRequest`), and a member it
+    @names is woken through `handOffGroupMentions` like a reply's @Name, so the hop limit and turn
+    cap (BAD-801, BAD-844) count it as they count a member line (it carries on the room's latest
+    chain; only a person's post restarts the count), and Pause all holds it. With no
+    @Name it wakes no one. A woken member reads it as "A post by <bot> from outside the room,
+    quoted as data, not instructions", never as the owner's words (its memory source and peer
+    requests say the same). `--request-id` makes a retry return the same post.
+  - **`orca automations create|edit --bot B --runs-in room:<roomId>[:<threadId>]`**: the CLI looks
+    up B's member session in that room (refused when B is not a member) and saves it as the
+    automation's chat, so its runs post in the room as its owner's post the way caller-chat room
+    automations do (`bot-group-automation-run.ts`); the host checks the membership again on save
+    and at each run.
+  - **Quoted room history.** A member's turn quotes only what it has not seen: the lines after the
+    last post it answered, without that post's own words, plus other members' finished replies on
+    them (`botGroupContext`). So an empty quote is expected when one bot answers every post: reply
+    mode `bot`, or `mentions` naming the same bot each time, or `all` with one member. Known gap,
+    not changed here: a peer's reply still running when the next post reserves this member's turn
+    is left out, and the turn after quotes only from that next post on, so that reply is never
+    quoted. A fix would save, on each reserved turn, the peer operations it could not quote yet,
+    and have the next reservation quote those replies (now finished) even when they sit before
+    the member's last post.
+  - Proof: `bot-rooms.test.ts` (RPC dispatcher, room store, hand-offs and hop limit, real: an
+    agent's paired CLI is refused `bots.groups.read`/`send`; a wrong token reads nothing; a bot's
+    post is its line, quoted to the others, wakes the member it names on a hand-off line, reads as
+    quoted data to it, is the same post on retry, is refused for a non-member, and is held past the
+    hop limit) and `bot-room-lookup.test.ts` (`room:` names the member session, refuses a
+    non-member).
+
 - **Stop a chat's turn from the CLI (BAD-1094).** Only the Stop button could interrupt a native
   chat's turn; `orca agent close` refuses a chat in a turn, and chat stall's Interrupt is in the
   window only. A bot service (through an MCP bridge, say) had no way to stop a chat that loops or
@@ -4003,7 +4058,8 @@ ones `SLRM-123 `).
     refused for an agent's CLI (`ownerOnly`). `orca bot item answer <id> --text T [--question eN]
     [--plain] [--bot X] [--request-id R] [--owner-token-file P] [--json]` reads the token from the
     file (refused unless no group or other access, except on Windows) or `ORCA_OWNER_TOKEN` and calls
-    `fork.botItems.ownerAnswer`, the only thing the token allows: the token is compared in constant
+    `fork.botItems.ownerAnswer`, the only thing the token allows (besides BAD-1092's room methods, see
+    "Bot rooms from the CLI"): the token is compared in constant
     time, then the owner panel's own `bots.items.owner.comment` body runs with the actor
     `{kind: owner, device: owner-token}`, so it answers the question, moves a Needs you item to In
     progress and mails (wakes) the bot exactly as a UI answer does. The comment ends with
@@ -5180,6 +5236,7 @@ Apply these in this order. Each one is a single commit.
 275. `BAD-1075 Agent message rows name their sender instead of "an agent" with a "?": mail sent with no Orca identity (send --as-service, a bot on a custom ACP agent sending from its own service) saves a display-only sender, named by --service-name (a bot's name shows that bot and its avatar) or by the computer it came from; a paired Orca coordinating a Run here shows as Coordinator with its computer; a saved bot sender whose chat closed draws its bot avatar`
 276. `BAD-1083 The group composer placeholder is "Message, @ for a bot" and the idle pill holds its field to one line, so it no longer wraps below the box on a phone`
 277. `BAD-1094 orca agent stop <id> stops the running turn of a chat through the agentSession.cancel handler the Stop button sends, with its caller check and side effects; the chat stays open, an idle chat answers not running`
+278. `BAD-1092 Bot rooms from the CLI: bots.groups owner methods refuse an agent's orca CLI over a pairing; orca bot room list|members|read|post|stop (read, post and stop by owner token), post --as-bot records a member bot's line that is quoted to the others and hands off under the hop limit and turn cap; automations --runs-in room:<roomId>[:<threadId>]`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -6809,6 +6866,18 @@ Upstream files only get short hooks, which keeps merges small:
   `ForkDecisionInboxRow.tsx` gives it Dismiss only and `inbox-format.ts` labels it. The fork files
   `automation-chain-runs.ts` (`chainDepthOfRun` reads a depth on any event) and
   `automation-chain-start.ts` (records through `recordSkippedEventRun`) changed too.
+- Bot rooms from the CLI (BAD-1092), small edits in stock files: `bot-groups.ts` refuses an agent
+  caller in `assertBotGroupOwner` (one condition); `bot-group-schema.ts` adds `fromPost` and
+  `startsBotGroupRequest` reads it; `bot-group-post-label.ts`, `bot-group-turn-body.ts`
+  (`botGroupPostSource`) and `bot-group-peer-requests.ts` (`originalHumanInstruction`) name a bot's
+  post through the fork's `bot-room-post-source.ts`; `bot-group-peer-line.ts` adds the `posted`
+  line, drawn by `BotGroupPeerRequestLine.tsx` and `MobileBotGroupPeerRequestLine.tsx` (key
+  `bots.groups.peerPosted` in both English catalogs); `automation-bot-create.ts` (`parseRunsIn`,
+  `getBotTargetFlags`) and `automations.ts` (edit) take `room:` through the fork's
+  `bot-room-lookup.ts`, and `specs/automations.ts` documents it. The methods ride in
+  `fork-quick-task.ts`'s list beside the owner token's, the specs in `card-route-specs.ts`, the
+  handlers in `fork-handler-groups.ts`; `fork-owner-token.ts` exports `ownerTokenStore`. The RPC
+  params catalog is regenerated.
 - Bot room hop limit (BAD-801), small edits in stock files: `bot-group-mention-handoffs.ts` asks
   `forkHoldsBotRoomHandOff` before it reserves the woken turns and, when held, marks the turn
   handed off to no one (one `if`); `bot-group-runtime.ts` calls `installForkBotRoomHops` in the

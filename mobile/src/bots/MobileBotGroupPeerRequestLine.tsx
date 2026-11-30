@@ -28,6 +28,8 @@ function peerLineText(t: Translate, line: BotGroupPeerLine): string {
       return t('bots.groups.peerFollowedUp', '{{bot}} followed up', line)
     case 'items':
       return t('bots.groups.peerReadItems', '{{bot}} read an update to its items', line)
+    case 'posted':
+      return t('bots.groups.peerPosted', '{{bot}} posted from outside the room', line)
     case 'paused':
       return t(
         'bots.groups.handoffsPaused',
@@ -51,6 +53,7 @@ function marked(line: BotGroupPeerLine): BotGroupPeerLine {
       return { ...line, reader: mark(line.reader), peer: mark(line.peer) }
     case 'followed':
     case 'items':
+    case 'posted':
       return { ...line, bot: mark(line.bot) }
     case 'paused':
       return line

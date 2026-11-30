@@ -6,6 +6,7 @@ import { botMessageBody, type BotRunFields } from './bot-chat-session'
 import { botGroupPostLabel } from './bot-group-post-label'
 import { BOT_ORCA_CLI } from './bot-preamble'
 import { automationRunMemoryLabel } from './bot-turn-source'
+import { forkBotRoomPostMemoryLabel } from '../fork/bot-rooms/bot-room-post-source'
 
 export type BotGroupTurnBodyInput = {
   /** The line the turn is on. */
@@ -35,6 +36,10 @@ export function botGroupPostSource(
   }
   if (original.fromReports) {
     return { memorySource: cleanBotMemoryLabel(`Worker report in ${roomName}`) }
+  }
+  // Fork (BAD-1092): a member bot's post from outside the room.
+  if (original.fromPost) {
+    return { memorySource: forkBotRoomPostMemoryLabel(original, roomName) }
   }
   return original.fromItems
     ? { memorySource: cleanBotMemoryLabel(`Item update in ${roomName}`) }

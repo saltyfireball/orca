@@ -40,6 +40,7 @@ import { callerChat } from './automation-caller-chat'
 import { automationItemFlag, linkAutomationToItem } from './automation-item-link'
 import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
 import type { AutomationOnce } from '../../shared/automation-once'
+import { BOT_ROOM_RUNS_IN_PREFIX, forkRoomRunsInChat } from '../fork/bot-room-lookup'
 
 // A bot brings its own folder and session, so these flags have nothing to set.
 const NOT_WITH_BOT_FLAGS = [
@@ -151,11 +152,18 @@ function parseRunsIn(raw: string | undefined, fallback: AutomationBotRunsIn): Ru
   if (raw === undefined || raw === 'new' || raw === 'chat') {
     return { runsIn: raw ?? fallback }
   }
+  // Fork (BAD-1092): its member session there is looked up once the bot is known.
+  if (raw.startsWith(BOT_ROOM_RUNS_IN_PREFIX)) {
+    return { runsIn: 'chat' }
+  }
   const id = raw.startsWith(BOT_CHAT_ID_PREFIX) ? raw.slice(BOT_CHAT_ID_PREFIX.length).trim() : ''
   if (id) {
     return { runsIn: 'chat', chat: { sessionId: id } }
   }
-  throw new RuntimeClientError('invalid_argument', '--runs-in must be new, chat or chat:<id>')
+  throw new RuntimeClientError(
+    'invalid_argument',
+    '--runs-in must be new, chat, chat:<id> or room:<roomId>[:<threadId>]'
+  )
 }
 
 function parseResultsTo(raw: string | undefined): AutomationBotResultsTo | undefined {
@@ -244,9 +252,10 @@ export async function getBotTargetFlags(
   }
   const resultsTo =
     asked ?? (once ? 'chat' : defaultResultsTo(runsIn, on, schedule, bot.threadReplies))
+  const room = await forkRoomRunsInChat(client, getOptionalStringFlag(flags, 'runs-in'), bot)
   return {
     bot,
-    target: withAgentSetup({ botId: bot.id, ...runsInChoice, resultsTo }, agentEdit, bot)
+    target: withAgentSetup({ botId: bot.id, ...runsInChoice, ...room, resultsTo }, agentEdit, bot)
   }
 }
 
