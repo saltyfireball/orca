@@ -1,5 +1,6 @@
 // agent.* triggers through the real wiring: the chat host's turn-completion feed emits, the source
 // matches against automations in a real store, and AutomationService starts the runs.
+import '../../runtime/rpc/dispatch/testing/unused-default-rpc-methods.test-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
@@ -29,6 +30,14 @@ import {
   AGENT_EVENT_STREAK_LIMIT,
   AgentEventRateLimit
 } from './agent-event-limits'
+import {
+  AGENT_EVENT_LEDGER_FILE_NAME,
+  AgentEventLedger,
+  setActiveAgentEventLedger
+} from './agent-event-ledger'
+import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
+import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
+import { AUTOMATION_METHODS } from '../../runtime/rpc/methods/automations/automations'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -73,6 +82,7 @@ describe('agent.* automation triggers', () => {
     testState.dir = mkdtempSync(join(tmpdir(), 'orca-agent-event-test-'))
   })
   afterEach(async () => {
+    setActiveAgentEventLedger(null)
     vi.useRealTimers()
     await closeTestStores()
     removeTreeSync(testState.dir)
@@ -95,10 +105,12 @@ describe('agent.* automation triggers', () => {
     for (const id of ['chat-1', 'chat-2', 'beta run 0', 'gamma run 0']) {
       known.set(id, { params: { location } })
     }
-    const service = new AutomationService(store, {
-      tickMs: 60_000,
-      botDispatcher: createBotAutomationDispatcher(sessions, fakeResults().results)
-    })
+    const newService = () =>
+      new AutomationService(store, {
+        tickMs: 60_000,
+        botDispatcher: createBotAutomationDispatcher(sessions, fakeResults().results)
+      })
+    let service = newService()
     const feed = new StructuredAgentSessionTurnCompletionFeed({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the feed reads only params here.
       sessions: known as never,
@@ -133,22 +145,58 @@ describe('agent.* automation triggers', () => {
     const logs: string[] = []
     // Who started each agent: a worker or sub-chat a run's chat started names that chat.
     const parents = new Map<string, string>()
-    const source = new AgentEventSource({
-      automations: () => store.listAutomations(),
-      runsOf: (id) => store.listAutomationRuns(id),
-      bots: () => store.getBots(),
-      runForEvent: (id, event, gate) => service.runForEvent(id, event, gate),
-      maxDepth: () => 3,
-      now: () => Date.now(),
-      limit: new AgentEventRateLimit(perMinute, (line) => logs.push(line)),
-      log: (line) => logs.push(line),
-      ...(lineage ? { parentOf: (id: string) => parents.get(id) } : {})
-    })
+    // The ledger file beside the store, as the installer opens it.
+    const ledgerPath = join(testState.dir, AGENT_EVENT_LEDGER_FILE_NAME)
+    const newSource = () => {
+      const ledger = new AgentEventLedger(ledgerPath)
+      setActiveAgentEventLedger(ledger)
+      return new AgentEventSource({
+        automations: () => store.listAutomations(),
+        runsOf: (id) => store.listAutomationRuns(id),
+        bots: () => store.getBots(),
+        runForEvent: (id, event, gate) => service.runForEvent(id, event, gate),
+        maxDepth: () => 3,
+        now: () => Date.now(),
+        ledger,
+        limit: new AgentEventRateLimit(perMinute, (line) => logs.push(line)),
+        log: (line) => logs.push(line),
+        ...(lineage ? { parentOf: (id: string) => parents.get(id) } : {})
+      })
+    }
+    let source = newSource()
     feed.subscribe({
       id: 'fork-agent-event-triggers',
       includePrompts: true,
       emit: (event) => void source.chatEvent(host, event)
     })
+    // Orca restarting: a new service and source on the same store and ledger file.
+    const restart = () => {
+      source.ledger.flush()
+      service.stop()
+      service = newService()
+      source = newSource()
+      return source
+    }
+    // automation.runNow over the real RPC method, as the window, the phone or an agent's CLI calls it.
+    const dispatcher = new RpcDispatcher({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runNow reads only these runtime members.
+      runtime: {
+        getRuntimeId: () => 'test-runtime',
+        runAutomationNow: (id: string) => service.runNow(id)
+      } as never,
+      methods: [...AUTOMATION_METHODS]
+    })
+    const runNowAs = async (
+      id: string,
+      caller: RpcCallerIdentity,
+      clientKind?: 'mobile'
+    ): Promise<void> => {
+      const response = await dispatcher.dispatch(
+        { id: 'req', authToken: 'tok', method: 'automation.runNow', params: { id } },
+        { caller, ...(clientKind ? { clientKind } : {}) }
+      )
+      expect(response).toMatchObject({ ok: true })
+    }
     const sequences = new Map<string, number>()
     const observe = (sessionId: string, value: StructuredAgentSessionStatusState) => {
       const sequence = (sequences.get(sessionId) ?? 0) + 1
@@ -174,7 +222,24 @@ describe('agent.* automation triggers', () => {
       parents.set(id, parent)
       return id
     }
-    return { store, service, source, host, observe, make, logs, bot, startWorker, titles }
+    return {
+      store,
+      get service() {
+        return service
+      },
+      get source() {
+        return source
+      },
+      host,
+      observe,
+      make,
+      logs,
+      bot,
+      startWorker,
+      titles,
+      restart,
+      runNowAs
+    }
   }
 
   const finish = (
@@ -343,7 +408,7 @@ describe('agent.* automation triggers', () => {
       stepMs?: number
     } = {}
   ) {
-    const { store, observe, make, startWorker } = await setup(
+    const { store, observe, make, startWorker, source } = await setup(
       options.perMinute ?? 6,
       options.lineage ?? true
     )
@@ -362,39 +427,46 @@ describe('agent.* automation triggers', () => {
       options.stepMs
     )
     const runs = ids.flatMap((id) => store.listAutomationRuns(id))
+    const refusals = ids.map((id) => source.ledger.refusals(id))
     return {
       started: runs.filter((run) => !run.status.startsWith('skipped')),
-      skipped: runs.filter((run) => run.status.startsWith('skipped'))
+      skipped: runs.filter((run) => run.status.startsWith('skipped')),
+      depth: refusals.reduce((sum, counts) => sum + counts.depth, 0),
+      streak: refusals.reduce((sum, counts) => sum + counts.streak, 0)
     }
   }
 
   it('two automations waking each other stop at the chain depth limit', async () => {
-    const { started, skipped } = await chainOf(['alpha', 'beta'], 'beta run 0')
+    const { started, skipped, depth } = await chainOf(['alpha', 'beta'], 'beta run 0')
     expect(started.map(chainDepthOfRun).toSorted()).toEqual([0, 1, 2, 3])
-    expect(skipped).toHaveLength(1)
-    expect(skipped[0]?.error).toContain('Chain depth limit')
+    // Refused in the ledger, never a run row.
+    expect(skipped).toEqual([])
+    expect(depth).toBe(1)
   })
 
   it('a three-automation cycle stops at the chain depth limit', async () => {
-    const { started, skipped } = await chainOf(['alpha', 'beta', 'gamma'], 'gamma run 0')
+    const { started, skipped, depth } = await chainOf(['alpha', 'beta', 'gamma'], 'gamma run 0')
     expect(started.map(chainDepthOfRun).toSorted()).toEqual([0, 1, 2, 3])
-    expect(skipped).toHaveLength(1)
+    expect(skipped).toEqual([])
+    expect(depth).toBe(1)
   })
 
   it("a worker the run's agent starts carries its chain: a two-automation cycle stops", async () => {
-    const { started, skipped } = await chainOf(['alpha', 'beta'], 'beta run 0', { worker: true })
-    expect(started.map(chainDepthOfRun).toSorted()).toEqual([0, 1, 2, 3])
-    expect(skipped).toHaveLength(1)
-    expect(skipped[0]?.error).toContain('Chain depth limit')
-  })
-
-  it("a worker the run's agent starts carries its chain: a three-automation cycle stops", async () => {
-    const { started, skipped } = await chainOf(['alpha', 'beta', 'gamma'], 'gamma run 0', {
+    const { started, skipped, depth } = await chainOf(['alpha', 'beta'], 'beta run 0', {
       worker: true
     })
     expect(started.map(chainDepthOfRun).toSorted()).toEqual([0, 1, 2, 3])
-    expect(skipped).toHaveLength(1)
-    expect(skipped[0]?.error).toContain('Chain depth limit')
+    expect(skipped).toEqual([])
+    expect(depth).toBe(1)
+  })
+
+  it("a worker the run's agent starts carries its chain: a three-automation cycle stops", async () => {
+    const { started, skipped, depth } = await chainOf(['alpha', 'beta', 'gamma'], 'gamma run 0', {
+      worker: true
+    })
+    expect(started.map(chainDepthOfRun).toSorted()).toEqual([0, 1, 2, 3])
+    expect(skipped).toEqual([])
+    expect(depth).toBe(1)
   })
 
   // Only Date is faked: the feed, the store and the event path read it; timers stay real.
@@ -403,7 +475,7 @@ describe('agent.* automation triggers', () => {
 
   it('with no lineage a slow cycle, one run every 4 minutes, stops at the streak count', async () => {
     fakeClock()
-    const { started, skipped } = await chainOf(['alpha', 'beta'], 'beta run 0', {
+    const { started, skipped, streak } = await chainOf(['alpha', 'beta'], 'beta run 0', {
       worker: true,
       lineage: false,
       steps: 2 * AGENT_EVENT_STREAK_LIMIT + 8,
@@ -412,84 +484,124 @@ describe('agent.* automation triggers', () => {
     })
     expect(started.map(chainDepthOfRun).every((depth) => depth === 0)).toBe(true)
     expect(started).toHaveLength(2 * AGENT_EVENT_STREAK_LIMIT)
-    expect(skipped).toHaveLength(1)
-    expect(skipped[0]?.error).toContain('Agent event streak limit')
+    expect(skipped).toEqual([])
+    expect(streak).toBe(1)
   })
 
-  it('a schedule tick does not reset the streak; a run a person started does', async () => {
-    fakeClock()
-    const { store, service, observe, make } = await setup(1000)
-    const auto = make('agent.finished workspace=*')
-    observe('chat-1', state('t0', 'success'))
-    const finishes = async (from: number, count: number) => {
-      for (let turn = from; turn < from + count; turn += 1) {
-        minutes(4)
-        finish(observe, 'chat-1', `t${turn}`)
-        await vi.waitFor(() =>
-          expect(
-            store.listAutomationRuns(auto.id).filter((run) => run.trigger === 'event')
-          ).toHaveLength(turn)
-        )
+  type Setup = Awaited<ReturnType<typeof setup>>
+  const occurrenceOf = (id: string, detail = 'done') => ({
+    event: 'finished' as const,
+    kind: 'chat' as const,
+    agentId: 'chat-1',
+    occurrenceId: id,
+    title: 'Work',
+    workspaceId: 'ws-alpha',
+    bot: null,
+    detail,
+    occurredAt: Date.now()
+  })
+  const eventRuns = (store: Setup['store'], id: string) =>
+    store.listAutomationRuns(id).filter((run) => run.trigger === 'event')
+  // Runs the automation by hand through automation.runNow, then marks its runs done, so retention
+  // counts them and prunes older rows.
+  const manualRuns = async (
+    ctx: Setup,
+    id: string,
+    count: number,
+    caller: RpcCallerIdentity,
+    clientKind?: 'mobile'
+  ) => {
+    for (let index = 0; index < count; index += 1) {
+      // A second apart: one time is one occurrence.
+      vi.setSystemTime(Date.now() + 1_000)
+      await ctx.runNowAs(id, caller, clientKind)
+      for (const run of ctx.store.listAutomationRuns(id)) {
+        if (run.status !== 'completed') {
+          ctx.store.updateAutomationRun({ runId: run.id, status: 'completed' })
+        }
       }
     }
-    const lastRun = () =>
-      store
-        .listAutomationRuns(auto.id)
-        .filter((run) => run.trigger === 'event')
-        .toSorted((a, b) => b.createdAt - a.createdAt)[0]
-    await finishes(1, AGENT_EVENT_STREAK_LIMIT - 1)
-    minutes(1)
-    store.createAutomationRun(auto, Date.now(), 'scheduled')
-    await finishes(AGENT_EVENT_STREAK_LIMIT, 1)
-    expect(lastRun()?.status.startsWith('skipped')).toBe(false)
-    await finishes(AGENT_EVENT_STREAK_LIMIT + 1, 1)
-    expect(lastRun()?.error).toContain('Agent event streak limit')
-    // Still held on the next one, until a person runs it.
-    await finishes(AGENT_EVENT_STREAK_LIMIT + 2, 1)
-    expect(lastRun()?.error).toContain('Agent event streak limit')
-    minutes(1)
-    await service.runNow(auto.id)
-    await finishes(AGENT_EVENT_STREAK_LIMIT + 3, 1)
-    expect(lastRun()?.status.startsWith('skipped')).toBe(false)
-  })
+  }
+  const agentCli: RpcCallerIdentity = { kind: 'local-cli' }
+  const agentOnPairing: RpcCallerIdentity = {
+    kind: 'paired-device',
+    deviceId: 'phone-1',
+    agent: true
+  }
 
-  it('the streak stays held after retention prunes the runs that tripped it', async () => {
+  it("a schedule tick and an agent's CLI manual runs do not reset the streak; the window's and phone's do", async () => {
     fakeClock()
-    const { store, source, make } = await setup(1000)
+    const ctx = await setup(1000)
+    const { store, source, make } = ctx
     const auto = make('agent.finished workspace=*')
-    const deliver = (id: string) => {
-      minutes(1)
-      return source.deliver({
-        event: 'finished',
-        kind: 'chat',
-        agentId: 'chat-1',
-        occurrenceId: id,
-        title: 'Loop',
-        workspaceId: 'ws-alpha',
-        bot: null,
-        detail: null,
-        occurredAt: Date.now()
-      })
+    let turn = 0
+    const next = async () => {
+      minutes(4)
+      turn += 1
+      await source.deliver(occurrenceOf(`t${turn}`))
     }
-    for (let index = 0; index < AGENT_EVENT_STREAK_LIMIT; index += 1) {
-      await deliver(`run-${index}`)
+    for (let index = 0; index < AGENT_EVENT_STREAK_LIMIT - 1; index += 1) {
+      await next()
     }
-    for (const run of store.listAutomationRuns(auto.id)) {
-      store.updateAutomationRun({ runId: run.id, status: 'completed' })
-    }
-    // More refusals than retention keeps: the runs that tripped the streak are pruned away.
-    for (let index = 0; index < 110; index += 1) {
-      await deliver(`refused-${index}`)
-    }
-    const runs = store.listAutomationRuns(auto.id)
-    expect(runs.every((run) => run.status.startsWith('skipped'))).toBe(true)
-    expect(runs.at(0)?.error).toContain('Agent event streak limit')
-    expect(runs.at(-1)?.error).toContain('Agent event streak limit')
+    store.createAutomationRun(auto, Date.now(), 'scheduled')
+    await next()
+    expect(eventRuns(store, auto.id)).toHaveLength(AGENT_EVENT_STREAK_LIMIT)
+    await next()
+    expect(eventRuns(store, auto.id)).toHaveLength(AGENT_EVENT_STREAK_LIMIT)
+    expect(source.ledger.refusals(auto.id).streak).toBe(1)
+    // 150 manual runs from an agent's orca CLI, here and over a pairing: still held, no host count.
+    const hostBefore = source.ledger.hostStarts(Date.now())
+    await manualRuns(ctx, auto.id, 75, agentCli)
+    await manualRuns(ctx, auto.id, 75, agentOnPairing)
+    // Retention has pruned every agent-event run row the streak counted.
+    expect(eventRuns(store, auto.id)).toEqual([])
+    expect(source.ledger.hostStarts(Date.now())).toBe(hostBefore)
+    await next()
+    expect(source.ledger.refusals(auto.id).streak).toBe(2)
+    expect(source.ledger.streak(auto.id)).toBe(AGENT_EVENT_STREAK_LIMIT)
+    // A person's manual run from the window counts from zero again.
+    await manualRuns(ctx, auto.id, 1, { kind: 'desktop' })
+    await next()
+    expect(source.ledger.refusals(auto.id).streak).toBe(2)
+    expect(source.ledger.streak(auto.id)).toBe(1)
+    // So does the phone's.
+    await manualRuns(ctx, auto.id, 1, { kind: 'paired-device', deviceId: 'phone-1' }, 'mobile')
+    expect(source.ledger.streak(auto.id)).toBe(0)
   })
 
-  it('the host-wide cap stops many automations, each under its own streak count', async () => {
+  it('a restart keeps the streak, the host window and the dedupe, past run retention', async () => {
     fakeClock()
-    const { store, observe, make, logs } = await setup(1000)
+    const ctx = await setup(1000)
+    const { store, make } = ctx
+    const looped = make('agent.finished workspace=* contains="loop"', { name: 'looped' })
+    const once = make('agent.finished workspace=* contains="ship"', { name: 'once' })
+    const first = occurrenceOf('first', 'ready to ship')
+    await ctx.source.deliver(first)
+    for (let index = 0; index <= AGENT_EVENT_STREAK_LIMIT; index += 1) {
+      minutes(1)
+      await ctx.source.deliver(occurrenceOf(`loop-${index}`, 'loop again'))
+    }
+    expect(eventRuns(store, looped.id)).toHaveLength(AGENT_EVENT_STREAK_LIMIT)
+    expect(eventRuns(store, once.id)).toHaveLength(1)
+    // An agent runs `once` by hand past retention, so its event run row is pruned away.
+    await manualRuns(ctx, once.id, 150, agentCli)
+    expect(eventRuns(store, once.id)).toEqual([])
+
+    const source = ctx.restart()
+    expect(source.ledger.hostStarts(Date.now())).toBe(AGENT_EVENT_STREAK_LIMIT + 1)
+    expect(source.ledger.refusals(looped.id).streak).toBe(1)
+    minutes(1)
+    await source.deliver(occurrenceOf('loop-after', 'loop again'))
+    expect(eventRuns(store, looped.id)).toHaveLength(AGENT_EVENT_STREAK_LIMIT)
+    expect(source.ledger.refusals(looped.id).streak).toBe(2)
+    // The first occurrence again, with no run row and no memory left of it: still nothing.
+    await source.deliver({ ...first, occurredAt: Date.now() })
+    expect(eventRuns(store, once.id)).toEqual([])
+  })
+
+  it('the host-wide cap stops many automations, and a refusal flood does not lift it', async () => {
+    fakeClock()
+    const { store, observe, make, logs, source } = await setup(1000)
     const count = 4
     const autos = Array.from({ length: count }, (_, index) =>
       make('agent.finished workspace=*', { name: `watcher ${index}` })
@@ -498,28 +610,36 @@ describe('agent.* automation triggers', () => {
     expect(perAutomation).toBeLessThan(AGENT_EVENT_STREAK_LIMIT)
     observe('chat-1', state('t0', 'success'))
     const runs = () => autos.flatMap((auto) => store.listAutomationRuns(auto.id))
-    for (let turn = 1; turn <= perAutomation + 2; turn += 1) {
+    const refused = () => autos.reduce((sum, auto) => sum + source.ledger.refusals(auto.id).host, 0)
+    for (let turn = 1; turn <= perAutomation; turn += 1) {
       minutes(0.5)
       finish(observe, 'chat-1', `t${turn}`)
       await vi.waitFor(() => expect(runs()).toHaveLength(turn * count))
     }
-    const started = runs().filter((run) => !run.status.startsWith('skipped'))
-    const refused = runs().filter((run) => run.status.startsWith('skipped'))
-    expect(started).toHaveLength(AGENT_EVENT_HOST_RUNS_PER_HOUR)
-    expect(refused).toHaveLength(2 * count)
-    expect(refused.every((run) => run.error?.includes('Agent event host limit'))).toBe(true)
+    // 500 more finishes: every start refused in the ledger, none a run row.
+    const flood = 500
+    for (let turn = 1; turn <= flood; turn += 1) {
+      finish(observe, 'chat-1', `flood-${turn}`)
+    }
+    await vi.waitFor(() => expect(refused()).toBe(flood * count))
+    for (const run of runs()) {
+      store.updateAutomationRun({ runId: run.id, status: 'completed' })
+    }
+    expect(runs()).toHaveLength(AGENT_EVENT_HOST_RUNS_PER_HOUR)
+    expect(runs().some((run) => run.status.startsWith('skipped'))).toBe(false)
+    // Still full half an hour on.
+    minutes(30)
+    finish(observe, 'chat-1', 'still-full')
+    await vi.waitFor(() => expect(refused()).toBe((flood + 1) * count))
+    expect(runs()).toHaveLength(AGENT_EVENT_HOST_RUNS_PER_HOUR)
     expect(logs.filter((line) => line.includes('host cap'))).toHaveLength(1)
-    // An hour on, the cap has room again and the drops are counted in one line.
-    minutes(61)
+    // An hour after the first starts the cap has room again, and the refusals are counted in one line.
+    minutes(31)
     finish(observe, 'chat-1', 'later')
-    await vi.waitFor(() =>
-      expect(runs().filter((run) => !run.status.startsWith('skipped'))).toHaveLength(
-        AGENT_EVENT_HOST_RUNS_PER_HOUR + count
-      )
-    )
+    await vi.waitFor(() => expect(runs()).toHaveLength(AGENT_EVENT_HOST_RUNS_PER_HOUR + count))
     expect(logs.filter((line) => line.includes('host cap'))).toEqual([
-      expect.stringContaining('over the host cap'),
-      expect.stringContaining(`refused ${2 * count} agent event starts`)
+      expect.stringContaining('are over the host cap'),
+      expect.stringContaining(`refused ${(flood + 1) * count} agent event starts over the host cap`)
     ])
   })
 

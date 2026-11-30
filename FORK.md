@@ -62,17 +62,18 @@ ones `SLRM-123 `).
     with no hooks is not seen. The stream is live only and baselines silently on attach, so an
     Orca restart replays nothing.
   - **Once per occurrence.** The run event's key is `agent:<kind>:<session id or pane key>:<turn,
-    prompt or transition id>:<event>`, deduped by the event path every trigger uses (run history,
-    so it holds across a restart) and by the source's own recent-key memory. Two finishes close
-    together are two keys and two runs. A `--once` wait takes the first only.
+    prompt or transition id>:<event>`, deduped by the event path every trigger uses (run history),
+    by the source's own recent-key memory, and by the ledger (below), which holds each automation's
+    started and refused occurrences for 24 hours across a restart and whatever retention prunes.
+    Two finishes close together are two keys and two runs. A `--once` wait takes the first only.
   - **No self-loop.** An automation is never started by an agent that is one of its own runs (a
     run's `chatSessionId` or `terminalPaneKey`), so its own run's turn does not wake it again.
   - **Chain depth.** An agent that is, or was started by, a run of any automation carries that
     run's chain one deeper: the event is stamped `chain: { automationId, runId, depth }` with
     `depth = chainDepthOfRun(owner) + 1`, through an `EventStartGate` because `runForEvent` drops
     any other source's own `chain`. Past `forkAutomationChainMaxDepth` (default 3,
-    `hostChainMaxDepth`, shared with the own pull request loop limit) the start is a skipped run
-    with `Chain depth limit: ...`, so two or more automations waking each other on agent events
+    `hostChainMaxDepth`, shared with the own pull request loop limit) the start is refused (counted
+    in the ledger and logged, no run row), so two or more automations waking each other on agent events
     stop, and an `automation.*` rule after such a run counts from the same depth. A chat no
     automation ran is depth 0.
     - **Lineage.** `agentLineage` walks the agent up through who started it (`agentRunParentOf`
@@ -88,28 +89,41 @@ ones `SLRM-123 `).
       chat) with an old deep run is depth 0 again for a person's later turn. Up the lineage the
       owner is the latest run started by then, since a worker may finish after its run did. A
       terminal coordinator known only by its handle is not matched; the backstop covers it.
-  - **Streak backstop.** Independent of lineage and of time: an agent-event start is a skipped
-    run with `Agent event streak limit: ...` when the automation's last 20 counted runs
-    (`AGENT_EVENT_STREAK_LIMIT`) were all agent-event runs, however far apart they were. A
-    scheduled tick neither counts nor breaks the streak (a schedule plus an agent rule gets no
-    fresh allowance each tick); a run a person started (a manual run, a person's message or post)
-    or another event kind breaks it. Skipped runs are not counted, except the streak refusals
-    themselves, so once it trips it stays tripped: retention (100 runs per automation) pruning the
-    20 runs that tripped it does not lift it. Constants, no setting. A cycle the depth limit
-    cannot see (a bot quick-task or `orchestration send --chat new` to another bot, a terminal
-    coordinator known only by its handle) dies there, since a skipped run starts no agent.
+  - **The ledger.** The streak and the host cap are counted in `fork-agent-event-ledger.json`,
+    beside the automation store (`orca-data.json`) in the app's data folder (mode 0600, written
+    atomically, `agent-event-ledger.ts`), never from run history, which retention prunes at 100
+    final rows per automation. It holds the host's admitted start times (the last 2 hours), each
+    automation's streak counter, a hash of each automation's started occurrences (the last 24
+    hours, at most 2,000) and of its refused ones (the same bounds, kept apart so a refusal flood
+    never evicts a started key), and the refusals counted per automation and limit. A start is
+    written to it before its run row; refusal counts are written a second later in one write. It
+    survives restarts.
+  - **Refusals are no run rows.** A start the depth limit, the host cap or the streak refuses
+    starts nothing and writes no row; it is counted in the ledger, logged once when the limit trips
+    (`[automations] agent event starts [for automation <id>] are over <limit>; refusing them`) and
+    once with the count when that limit next lets a start through (`[automations] refused N agent
+    event starts ... over <limit>`). So refused events, however many, cannot evict real runs. The
+    runs list shows no held note (it has no status line for this); the log is the record.
+  - **Streak backstop.** Independent of lineage and of time: an automation that has started 20
+    agent-event runs (`AGENT_EVENT_STREAK_LIMIT`) since a person last ran it refuses the next,
+    however far apart they were, and stays refused until a person runs it. Only a verified person
+    resets the count: `automation.runNow` from the desktop window or the paired phone
+    (`isPersonCaller` on the RPC caller, in `automations.ts`), or an event run whose actor is the
+    owner (`event.fromOwner`, in `AutomationService.runForEvent`). A schedule tick, a manual run
+    from the `orca` CLI (an agent's, here or over a pairing), a webhook, or any other event kind an
+    agent could cause does not reset it. A cycle the depth limit cannot see (a bot quick-task or
+    `orchestration send --chat new` to another bot, a terminal coordinator known only by its
+    handle) dies there.
   - **Host-wide cap.** Across every automation here, at most 60 agent-event runs started in the
-    last hour (`AGENT_EVENT_HOST_RUNS_PER_HOUR`, counted from run history plus starts admitted but
-    not yet recorded). Past it an agent-event start is a skipped run with `Agent event host limit:
-    ...`; the source logs once when the cap trips and once with the count of refusals when it
-    lets a start through again (`[automations] refused N agent event starts over the host cap
-    ...`). It is checked in the automation's lane after the replay and fold checks, so a replay is
-    never a refusal row.
+    last hour (`AGENT_EVENT_HOST_RUNS_PER_HOUR`, the ledger's start times). Manual and scheduled
+    runs do not count toward it. It is checked in the automation's lane after the replay and fold
+    checks.
   - **Worst case.** With no person stepping in, one automation starts at most 20 agent-event
     runs, ever; N automations at most 20 x N; and the whole host at most 60 agent-event runs an
-    hour (1,440 a day) whatever the automations, the lineage or the spacing of the runs. Each
-    manual run, person's message or other-kind event buys that automation 20 more, still under
-    the host's 60 an hour.
+    hour (1,440 a day) whatever the automations, the lineage, the spacing of the runs, the number
+    of refused events or the manual runs an agent makes. Each manual run by a person from the
+    window or phone, or event from the owner, buys that automation 20 more, still under the host's
+    60 an hour.
   - **Rate cap.** At most 6 runs a minute per automation (`AGENT_EVENT_RUNS_PER_MINUTE`); the rest
     of that minute are dropped, logged once when the cap is hit and again with the count of drops
     when the minute ends (`[automations] dropped N agent events for automation <id> ...`).
@@ -126,22 +140,27 @@ ones `SLRM-123 `).
     failure; `bot=` and `contains=` filter; a bare rule hears only the bot's home; a run's own chat
     does not start it again; the cap drops and counts; a `--once` wait takes one; an `--on` value
     (and `workspace=*`) round-trips; two automations waking each other, and a three-automation
-    cycle, stop at depth 3 with one skipped run, and fail without the chain gate; the same two
-    cycles through a worker each run's agent starts (only the worker finishes) stop at depth 3,
+    cycle, stop at depth 3 with one refusal in the ledger and no skipped row, and fail without the
+    chain gate; the same two cycles through a worker each run's agent starts (only the worker finishes) stop at depth 3,
     and fail without lineage; with lineage removed and a run every 4 minutes (a fake clock, so a
     30-minute window would never trip) the streak backstop alone stops a cycle after 20 runs each,
-    and fails without it; a scheduled run inside the streak does not reset it and a manual run
-    does (fails if either is changed); the streak still holds after 110 refusals prune the runs
-    that tripped it (fails without its own refusals counted); four automations each under their
-    own count stop at the host's 60 an hour with skipped runs and one log line, start again an
-    hour on with one counted line, and fail without the cap; a title holding a newline, a fence
-    marker and a forged `Bot:` line stays one line inside the quote fence (fails without
-    `inlineUntrusted` on the title); after 600 other occurrences (past the source's 512
-    remembered keys) a replay is deduped by run history alone (fails without the event path's
-    and the store's key checks); a Home chat with an old completed depth-5 run fires at
+    and fails without it; a schedule tick and 150 manual runs through the real `automation.runNow`
+    RPC method from an agent's CLI (local, and over a pairing) reset neither the streak nor the
+    host count while retention prunes every agent-event row, and a desktop and then a phone manual
+    run each reset it (fails if the CLI resets it, or without the person reset); a restart (a new
+    service, source and ledger on the same store and file) keeps the streak, its refusal count, the
+    host window and the dedupe of an occurrence whose run row retention pruned (fails with the
+    ledger in memory, or without its dedupe); four automations each under their own count stop at
+    the host's 60 an hour, 500 more finishes after that are all refused in the ledger with no run
+    row and one log line and still do not lift the cap half an hour on, and an hour on it starts
+    again with one counted line (fails without the cap; the depth tests fail if refusals are rows);
+    a title holding a newline, a fence marker and a forged `Bot:` line stays one line inside the
+    quote fence (fails without `inlineUntrusted` on the title); after 600 other occurrences (past the source's 512
+    remembered keys) a replay is deduped; a Home chat with an old completed depth-5 run fires at
     depth 0 for a later turn, and fails without the run window; a plain chat fires at depth 0.
   - Code is in `src/main/fork/agent-events/` (`agent-event-starts.ts` the matcher and key,
-    `agent-event-limits.ts` the streak, host and minute caps, `agent-event-source.ts` the chat and terminal source, `agent-event-install.ts` the runtime
+    `agent-event-limits.ts` the limits and the minute cap, `agent-event-ledger.ts` the ledger,
+    `agent-event-source.ts` the chat and terminal source, `agent-event-install.ts` the runtime
     binding), `src/shared/automation-agent-triggers.ts` and
     `src/cli/automations/automation-agent-trigger-spec.ts`.
   - Upstream hooks: `bot-automation-service-wiring.ts` calls `installAgentEventTriggers` in
@@ -152,7 +171,9 @@ ones `SLRM-123 `).
     `automation-event-prompt.ts`, `automation-chat-row.ts`, `automation-run-message.ts`,
     `automation-run-row-words.ts` (labelled Event), `bot-event-sources.ts` (no connector),
     `bot-automation-rows.ts`, `bot-automation-when.ts` and `bot-automation-eval-grading.ts` take
-    it; `pause-all-start-sites.ts` lists the source's `runForEvent`. No setting and no RPC method.
+    it; `pause-all-start-sites.ts` lists the source's `runForEvent`; the `automation.runNow`
+    handler in `automations.ts` and `AutomationService.runForEvent` call
+    `noteAgentEventPersonRun`. No setting and no RPC method.
 
 - **Bot profile from the CLI (BAD-1096).** A bot could be renamed, paused or resumed only in its
   settings, and what it is for (its SOUL.md description) only by editing SOUL.md or asking the bot.
@@ -5432,6 +5453,7 @@ Apply these in this order. Each one is a single commit.
 282. `BAD-1097 Agent events from an automation run's chat or terminal carry that run's chain one deeper and stop at forkAutomationChainMaxDepth with a skipped run, so automations cannot wake each other forever; a rule with no workspace= or bot= hears only the automation bot's own home, workspace=* or bot=* opts into every agent`
 283. `BAD-1097 Agent event chains follow lineage: a worker or chat a run's agent starts carries the run's chain (agentRunParentOf, the Run index's links); the owning run is the one active at the occurrence, so a reused Home chat is not refused forever; a per-automation streak backstop skips an agent-event start after 10 agent-event runs in a row within 30 minutes, covering lineage gaps and run retention`
 284. `BAD-1097 Agent event spend is bounded whatever lineage sees: the per-automation streak backstop is count-based with no time window (20 agent-event runs in a row; a schedule tick does not reset it, a person's run or another event kind does; its own refusals keep it held through retention); a host-wide cap of 60 agent-event runs an hour across all automations records skipped runs with one counted log line; the agent's title, workspace and bot are one line each inside the quote fence`
+285. `BAD-1097 Agent event bounds read a ledger run retention cannot prune: fork-agent-event-ledger.json beside the store holds the host's start times, each automation's streak and its started and refused occurrence keys across restarts; refusals are counted and logged, never run rows; only a person's window or phone run or an owner's event resets the streak, not the CLI or a schedule`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -6984,7 +7006,9 @@ Upstream files only get short hooks, which keeps merges small:
   `bot-automation-when.ts`, `automation-run-message.ts`, `automation-run-row-words.ts`,
   `automation-chat-row.ts`, `automation-event-words.ts`, `automation-event-prompt.ts` and
   `bot-automation-eval-grading.ts` add the source to their per-source tables;
-  `pause-all-start-sites.ts` lists `agent-event-source.ts`.
+  `pause-all-start-sites.ts` lists `agent-event-source.ts`; the `automation.runNow` RPC handler
+  (`automations.ts`) resets the streak for a person caller and `AutomationService.runForEvent` for
+  an owner's event (`noteAgentEventPersonRun`).
 
 - Session export (BAD-688), two small edits in stock files: `SortableTabContextMenu.tsx` renders
   `ForkSessionExportTabMenuItems` after the chat handoff items, and `src/cli/specs/index.ts` adds

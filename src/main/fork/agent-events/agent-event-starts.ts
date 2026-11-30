@@ -19,7 +19,6 @@ import {
 import { inlineUntrusted } from '../../../shared/quoted-text-fence'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
 import { chainDepthOfRun } from '../../automations/automation-chain-runs'
-import { agentEventStreakRefusal } from './agent-event-limits'
 
 const MAX_DETAIL_CHARS = 2400
 
@@ -44,7 +43,7 @@ export type AgentOccurrence = {
 export type AgentEventStart = {
   automationId: string
   event: AutomationRunEvent
-  /** Set when the depth or streak limit stops this start: the run history line saying why. */
+  /** Set when the chain depth limit stops this start: the log line saying why. */
   refusal?: string
 }
 
@@ -208,8 +207,8 @@ export function wantsAgentEvent(automations: readonly Automation[], event: Agent
  * The starts an occurrence causes: one per enabled bot automation with a matching `agent.*` rule,
  * never one whose own run is this agent. An agent that is, or was started by, any automation's run
  * carries that run's chain one deeper, so automations waking each other stop at the depth limit
- * like `automation.*`; the streak backstop stops what lineage cannot see, and the source applies
- * the host-wide cap.
+ * like `automation.*`; the source applies the ledger's streak backstop, for what lineage cannot
+ * see, and the host-wide cap.
  */
 export function agentEventStartsFor(input: {
   occurrence: AgentOccurrence
@@ -258,7 +257,7 @@ export function agentEventStartsFor(input: {
     const refusal =
       depth > maxDepth
         ? `Chain depth limit: this run would be ${depth} automation-started runs deep and the limit is ${maxDepth}. It followed an agent event from a run of "${followed}".`
-        : agentEventStreakRefusal(ownRuns)
+        : undefined
     return [
       {
         automationId: automation.id,

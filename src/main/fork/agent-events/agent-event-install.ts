@@ -10,6 +10,11 @@ import {
 import { hostChainMaxDepth } from '../../automations/automation-chain-runs'
 import { agentRunParentOf } from '../agent-guards/agent-guards-run-index'
 import { AgentEventSource } from './agent-event-source'
+import {
+  AgentEventLedger,
+  agentEventLedgerPath,
+  setActiveAgentEventLedger
+} from './agent-event-ledger'
 
 export function installAgentEventTriggers(
   service: Pick<AutomationService, 'stop'>,
@@ -19,7 +24,10 @@ export function installAgentEventTriggers(
     'runAutomationForEvent' | 'agentTransitions' | 'getTerminalHandleForPaneKey'
   >
 ): void {
+  const ledger = new AgentEventLedger(agentEventLedgerPath())
+  setActiveAgentEventLedger(ledger)
   const source = new AgentEventSource({
+    ledger,
     automations: () => store.listAutomations(),
     runsOf: (automationId) => store.listAutomationRuns(automationId),
     bots: () => store.getBots(),
@@ -55,6 +63,7 @@ export function installAgentEventTriggers(
     stopPanes()
     stopHost()
     stopChats?.()
+    ledger.flush()
     stop()
   }
 }

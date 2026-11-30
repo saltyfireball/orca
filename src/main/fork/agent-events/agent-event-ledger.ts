@@ -1,0 +1,239 @@
+// Fork (BAD-1097, FORK.md "Agent event triggers"): what bounds agent-event starts, kept apart from
+// run history so run retention can never lift a bound. `fork-agent-event-ledger.json` beside the
+// automation store (orca-data.json) in the app's data folder, mode 0600, written atomically: the
+// host's admitted start times (last two hours), each automation's agent-event streak, the
+// occurrences already started or refused (last 24 hours), and the refusals counted per automation.
+import { createHash, randomUUID } from 'node:crypto'
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+
+export const AGENT_EVENT_LEDGER_FILE_NAME = 'fork-agent-event-ledger.json'
+const VERSION = 1
+const HOUR_MS = 60 * 60_000
+const START_KEEP_MS = 2 * HOUR_MS
+const KEY_KEEP_MS = 24 * HOUR_MS
+/** Admitted keys are at most 60 an hour host-wide (1,440 a day); refused ones have their own cap. */
+const MAX_ADMITTED_KEYS = 2_000
+const MAX_REFUSED_KEYS = 2_000
+const MAX_AUTOMATIONS = 1_000
+/** Refusals only count up, so they are written a moment later in one write, not one per event. */
+const REFUSAL_SAVE_DELAY_MS = 1_000
+
+export type AgentEventRefusalKind = 'host' | 'streak' | 'depth'
+const KINDS: readonly AgentEventRefusalKind[] = ['host', 'streak', 'depth']
+
+type Refusals = Record<AgentEventRefusalKind, number>
+type LedgerData = {
+  version: typeof VERSION
+  /** When each admitted agent-event start was, across every automation. */
+  starts: number[]
+  /** Agent-event starts admitted in a row per automation since a person last ran it. */
+  streaks: Record<string, number>
+  /** Hash of automation id and event key, to when it was admitted. */
+  admitted: Record<string, number>
+  /** The same for refused starts, kept apart so a refusal flood never evicts an admitted key. */
+  refused: Record<string, number>
+  /** Refusals counted per automation, ever. */
+  refusals: Record<string, Refusals>
+}
+
+const empty = (): LedgerData => ({
+  version: VERSION,
+  starts: [],
+  streaks: {},
+  admitted: {},
+  refused: {},
+  refusals: {}
+})
+
+const isTime = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0
+
+const isCount = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0
+
+function record<T>(value: unknown, keep: (entry: unknown) => entry is T, max: number) {
+  const out: Record<string, T> = {}
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return out
+  }
+  for (const [key, entry] of Object.entries(value).slice(-max)) {
+    if (key.length <= 128 && keep(entry)) {
+      out[key] = entry
+    }
+  }
+  return out
+}
+
+const isRefusals = (value: unknown): value is Refusals =>
+  typeof value === 'object' &&
+  value !== null &&
+  KINDS.every((kind) => isCount((value as Record<string, unknown>)[kind]))
+
+export function parseAgentEventLedger(raw: string): LedgerData {
+  let data: unknown
+  try {
+    data = JSON.parse(raw)
+  } catch {
+    return empty()
+  }
+  if (typeof data !== 'object' || data === null) {
+    return empty()
+  }
+  const row = data as Record<string, unknown>
+  return {
+    version: VERSION,
+    starts: Array.isArray(row.starts) ? row.starts.filter(isTime).slice(-10_000) : [],
+    streaks: record(row.streaks, isCount, MAX_AUTOMATIONS),
+    admitted: record(row.admitted, isTime, MAX_ADMITTED_KEYS),
+    refused: record(row.refused, isTime, MAX_REFUSED_KEYS),
+    refusals: record(row.refusals, isRefusals, MAX_AUTOMATIONS)
+  }
+}
+
+export function agentEventLedgerPath(): string | null {
+  return hasAppEnvironment()
+    ? join(getAppEnvironment().getPath('userData'), AGENT_EVENT_LEDGER_FILE_NAME)
+    : null
+}
+
+const keyOf = (automationId: string, key: string): string =>
+  createHash('sha256').update(automationId).update('\0').update(key).digest('hex')
+
+function trim(entries: Record<string, number>, since: number, max: number): void {
+  const keys = Object.keys(entries)
+  for (const [index, key] of keys.entries()) {
+    if ((entries[key] ?? 0) < since || index < keys.length - max) {
+      delete entries[key]
+    }
+  }
+}
+
+export class AgentEventLedger {
+  private readonly data: LedgerData
+  private saveTimer: ReturnType<typeof setTimeout> | null = null
+
+  /** `path` null keeps it in memory only (no app data folder). */
+  constructor(private readonly path: string | null) {
+    let raw: string | null = null
+    try {
+      raw = path ? readFileSync(path, 'utf8') : null
+    } catch {
+      raw = null
+    }
+    this.data = raw ? parseAgentEventLedger(raw) : empty()
+  }
+
+  /** Admitted agent-event starts across the host in the hour before `now`. */
+  hostStarts(now: number): number {
+    return this.data.starts.filter((at) => at <= now && now - at < HOUR_MS).length
+  }
+
+  streak(automationId: string): number {
+    return this.data.streaks[automationId] ?? 0
+  }
+
+  /** Whether this automation already started, or refused, this occurrence. */
+  seen(automationId: string, key: string): boolean {
+    const hashed = keyOf(automationId, key)
+    return hashed in this.data.admitted || hashed in this.data.refused
+  }
+
+  refusals(automationId: string): Refusals {
+    const counts = this.data.refusals[automationId]
+    return counts ? { ...counts } : { host: 0, streak: 0, depth: 0 }
+  }
+
+  /** One more agent-event start of this automation, written before its run is created. */
+  admit(automationId: string, key: string, now: number): void {
+    this.prune(now)
+    this.data.starts.push(now)
+    this.data.streaks[automationId] = this.streak(automationId) + 1
+    this.data.admitted[keyOf(automationId, key)] = now
+    this.saveNow()
+  }
+
+  refuse(automationId: string, key: string, kind: AgentEventRefusalKind, now: number): void {
+    this.prune(now)
+    this.data.refused[keyOf(automationId, key)] = now
+    const counts = this.refusals(automationId)
+    counts[kind] += 1
+    this.data.refusals[automationId] = counts
+    this.saveSoon()
+  }
+
+  /** A person ran the automation (their window or phone, or their own message): count again. */
+  resetStreak(automationId: string): boolean {
+    if (!this.streak(automationId)) {
+      return false
+    }
+    delete this.data.streaks[automationId]
+    this.saveNow()
+    return true
+  }
+
+  /** Writes any pending refusal counts now. */
+  flush(): void {
+    if (this.saveTimer) {
+      this.saveNow()
+    }
+  }
+
+  private prune(now: number): void {
+    this.data.starts = this.data.starts.filter((at) => now - at < START_KEEP_MS)
+    trim(this.data.admitted, now - KEY_KEEP_MS, MAX_ADMITTED_KEYS - 1)
+    trim(this.data.refused, now - KEY_KEEP_MS, MAX_REFUSED_KEYS - 1)
+    for (const map of [this.data.streaks, this.data.refusals]) {
+      const keys = Object.keys(map)
+      for (const key of keys.slice(0, Math.max(0, keys.length - MAX_AUTOMATIONS))) {
+        delete map[key]
+      }
+    }
+  }
+
+  private saveSoon(): void {
+    if (this.saveTimer || !this.path) {
+      return
+    }
+    this.saveTimer = setTimeout(() => this.saveNow(), REFUSAL_SAVE_DELAY_MS)
+    this.saveTimer.unref?.()
+  }
+
+  private saveNow(): void {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer)
+      this.saveTimer = null
+    }
+    if (!this.path) {
+      return
+    }
+    const temp = `${this.path}.${randomUUID()}.tmp`
+    try {
+      mkdirSync(dirname(this.path), { recursive: true })
+      writeFileSync(temp, JSON.stringify(this.data), { mode: 0o600 })
+      renameSync(temp, this.path)
+    } catch (error) {
+      rmSync(temp, { force: true })
+      console.warn('[automations] could not save the agent event ledger:', error)
+    }
+  }
+}
+
+let active: AgentEventLedger | null = null
+
+export function setActiveAgentEventLedger(ledger: AgentEventLedger | null): void {
+  active = ledger
+}
+
+/**
+ * A run a verified person started (a manual run from their window or phone, an event whose actor is
+ * the owner): the automation's agent-event streak counts from zero again.
+ */
+export function noteAgentEventPersonRun(automationId: string): void {
+  if (active?.resetStreak(automationId)) {
+    console.warn(
+      `[automations] agent event streak of automation ${automationId} reset by a person's run`
+    )
+  }
+}

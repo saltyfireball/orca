@@ -1,7 +1,7 @@
 // Fork (BAD-1097, FORK.md "Agent event triggers"): the agent.* event source. It follows the chat
 // host's turn-completion stream (a turn's end, a new prompt) and terminal agents' status-hook
 // transitions, and starts each matching automation once per occurrence, on the same event path every
-// trigger uses (its key dedupes a replay; run history keeps it across restarts).
+// trigger uses (its key dedupes a replay; the ledger keeps it across restarts and run retention).
 import { randomUUID } from 'node:crypto'
 import type { AgentEvent } from '../../../shared/automation-agent-triggers'
 import type { AutomationRunEvent } from '../../../shared/automation-event-triggers'
@@ -17,9 +17,10 @@ import type { EventStartGate } from '../../automations/automation-trigger-runs'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   AGENT_EVENT_HOST_RUNS_PER_HOUR,
-  AgentEventRateLimit,
-  agentEventHostRefusal
+  AGENT_EVENT_STREAK_LIMIT,
+  AgentEventRateLimit
 } from './agent-event-limits'
+import { AgentEventLedger, type AgentEventRefusalKind } from './agent-event-ledger'
 import {
   agentEventKey,
   agentEventStartsFor,
@@ -51,6 +52,8 @@ export type AgentEventSourceDeps = {
   /** Who started an agent, so a run's workers and sub-chats carry its chain. */
   parentOf?: (agentId: string) => string | undefined
   now: () => number
+  /** What bounds the starts, apart from run history; in memory only when not given. */
+  ledger?: AgentEventLedger
   limit?: AgentEventRateLimit
   log?: (line: string) => void
 }
@@ -78,69 +81,91 @@ function promptText(body: AgentJournalRenderItem['body'] | undefined): string | 
   return null
 }
 
+const REFUSAL_WORDS: Record<AgentEventRefusalKind, string> = {
+  host: `the host cap of ${AGENT_EVENT_HOST_RUNS_PER_HOUR} agent-event runs an hour across all automations`,
+  streak: `the streak limit of ${AGENT_EVENT_STREAK_LIMIT} agent-event runs in a row with no person's run between`,
+  depth: 'the chain depth limit'
+}
+
 export class AgentEventSource {
   private readonly seen = new Set<string>()
   private readonly limit: AgentEventRateLimit
   private readonly log: (line: string) => void
-  /** Starts the host cap let through whose run is not in history yet. */
-  private admitting = 0
-  /** Starts the host cap refused since it last let one through. */
-  private hostRefused = 0
+  readonly ledger: AgentEventLedger
+  /** Refusals since each limit last let a start through: `host`, or `<kind>:<automation id>`. */
+  private readonly held = new Map<string, number>()
 
   constructor(private readonly deps: AgentEventSourceDeps) {
     this.limit = deps.limit ?? new AgentEventRateLimit()
     this.log = deps.log ?? ((line) => console.warn(line))
+    this.ledger = deps.ledger ?? new AgentEventLedger(null)
   }
 
-  private hostRefusal(): string | undefined {
-    const refusal = agentEventHostRefusal(
-      this.deps.automations(),
-      this.deps.runsOf,
-      this.deps.now(),
-      this.admitting
-    )
-    if (refusal) {
-      this.hostRefused += 1
-      if (this.hostRefused === 1) {
+  private refusalOf(start: AgentEventStart, now: number): AgentEventRefusalKind | null {
+    if (start.refusal) {
+      return 'depth'
+    }
+    if (this.ledger.hostStarts(now) >= AGENT_EVENT_HOST_RUNS_PER_HOUR) {
+      return 'host'
+    }
+    return this.ledger.streak(start.automationId) >= AGENT_EVENT_STREAK_LIMIT ? 'streak' : null
+  }
+
+  /** Counted in the ledger, never a run row, so refusals cannot evict real runs; logged once a trip. */
+  private refuse(start: AgentEventStart, kind: AgentEventRefusalKind, now: number): void {
+    this.ledger.refuse(start.automationId, start.event.key, kind, now)
+    const scope = kind === 'host' ? 'host' : `${kind}:${start.automationId}`
+    const count = (this.held.get(scope) ?? 0) + 1
+    this.held.set(scope, count)
+    if (count === 1) {
+      const which = kind === 'host' ? '' : ` for automation ${start.automationId}`
+      const why = kind === 'depth' ? ` (${start.refusal})` : ''
+      this.log(
+        `[automations] agent event starts${which} are over ${REFUSAL_WORDS[kind]}; refusing them${why}`
+      )
+    }
+  }
+
+  /** A start went through: each limit that held its automation, or the host, says how many it refused. */
+  private release(automationId: string): void {
+    for (const kind of ['host', 'streak', 'depth'] as const) {
+      const scope = kind === 'host' ? 'host' : `${kind}:${automationId}`
+      const count = this.held.get(scope)
+      if (count) {
+        this.held.delete(scope)
+        const which = kind === 'host' ? '' : ` for automation ${automationId}`
         this.log(
-          `[automations] agent event starts are over the host cap of ${AGENT_EVENT_HOST_RUNS_PER_HOUR} an hour; refusing them as skipped runs`
+          `[automations] refused ${count} agent event start${count === 1 ? '' : 's'}${which} over ${REFUSAL_WORDS[kind]}`
         )
       }
-    } else if (this.hostRefused > 0) {
-      this.log(
-        `[automations] refused ${this.hostRefused} agent event start${this.hostRefused === 1 ? '' : 's'} over the host cap of ${AGENT_EVENT_HOST_RUNS_PER_HOUR} an hour`
-      )
-      this.hostRefused = 0
     }
-    return refusal
   }
 
   /**
-   * Asked in the automation's lane once the event is new (not a replay or a fold): the start's own
-   * refusal, else the host cap, else the event with its chain (the event path drops any other
-   * source's chain). Returns the gate and a release for a start that never reached its run.
+   * Asked in the automation's lane once the event is new to run history (not a replay or a fold):
+   * an occurrence the ledger already holds starts nothing; else the depth limit, the host cap and the
+   * streak refuse it; else the ledger admits it and the event starts with its chain (the event path
+   * drops any other source's chain).
    */
-  private startGate(start: AgentEventStart): { gate: EventStartGate; release: () => void } {
-    let held = false
-    const release = () => {
-      if (held) {
-        held = false
-        this.admitting -= 1
-      }
-    }
-    const gate: EventStartGate = {
+  private startGate(start: AgentEventStart): EventStartGate {
+    return {
       reserve: async () => {
-        const refusal = start.refusal ?? this.hostRefusal()
-        if (refusal) {
-          return { refused: true, skipped: refusal }
+        const { automationId, event } = start
+        if (this.ledger.seen(automationId, event.key)) {
+          return { refused: true }
         }
-        held = true
-        this.admitting += 1
-        return { event: start.event, runId: randomUUID() }
+        const now = this.deps.now()
+        const refusal = this.refusalOf(start, now)
+        if (refusal) {
+          this.refuse(start, refusal, now)
+          return { refused: true }
+        }
+        this.ledger.admit(automationId, event.key, now)
+        this.release(automationId)
+        return { event, runId: randomUUID() }
       },
-      created: release
+      created: () => undefined
     }
-    return { gate, release }
   }
 
   /** One chat's turn end or new prompt, as the host's turn-completion stream gives it. */
@@ -243,16 +268,17 @@ export class AgentEventSource {
         parentOf: this.deps.parentOf
       })
       for (const start of starts) {
-        if (!this.limit.take(start.automationId, this.deps.now())) {
+        if (
+          this.ledger.seen(start.automationId, start.event.key) ||
+          !this.limit.take(start.automationId, this.deps.now())
+        ) {
           continue
         }
-        const { gate, release } = this.startGate(start)
         await this.deps
-          .runForEvent(start.automationId, start.event, gate)
+          .runForEvent(start.automationId, start.event, this.startGate(start))
           .catch((error: unknown) => {
             console.warn('[automations] agent event run failed to start:', error)
           })
-          .finally(release)
       }
     } catch (error) {
       console.warn('[automations] agent event failed:', error)

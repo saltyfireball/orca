@@ -19,6 +19,8 @@ import { automationForClient, readsGoogleRules } from '../../google-rules-for-cl
 import { targetInCallerChat } from './runs-in-caller-chat'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import { onceClaimed } from '../../../../../shared/automation-once'
+import { isPersonCaller } from '../orchestration/access/worker-approval-access'
+import { noteAgentEventPersonRun } from '../../../../fork/agent-events/agent-event-ledger'
 
 function mutationOwner(
   id: string,
@@ -162,12 +164,17 @@ export const AUTOMATION_METHODS = [
     name: 'automation.runNow',
     permission: 'workspace',
     params: AutomationId,
-    handler: async (params, context) => ({
-      run: await context.runtime.runAutomationNow(
+    handler: async (params, context) => {
+      const run = await context.runtime.runAutomationNow(
         params.id,
         mutationOwner(params.id, params.expectedOwner, context)
       )
-    })
+      // Fork (BAD-1097): only a person's window or phone, never an agent's CLI, resets the agent event streak.
+      if (isPersonCaller(context)) {
+        noteAgentEventPersonRun(params.id)
+      }
+      return { run }
+    }
   }),
   defineMethod({
     name: 'automation.runs',
