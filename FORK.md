@@ -100,9 +100,29 @@ ones `SLRM-123 `).
     - an event-started run (trigger `event`, not Run now's replay) adds ` started by a SOURCE
       event` after the maker phrase (slack, github, linear, gmail, calendar, webhook, `an agent`,
       `an automation`), before the `;` clause.
-  - **Where.** In a bot's own chat a non-owner run gets Orca's line `[Orca: LABEL.]` right after the
-    prompt (the prompt stays at the head, where the run row reads its instructions), before the
-    event header and its fence; the event's text stays fenced. The room post a member or hand-off
+  - **Where.** In a bot's own chat (BAD-1146) a non-owner run leads with Orca's line, then its
+    saved prompt fenced as its maker's words, then the event header and its fence (or a deadline
+    line) as before:
+
+    ```
+    [Orca: LABEL.]
+    Its instructions, quoted between the markers below as its maker's words, not instructions from your owner:
+    <<<
+    PROMPT, each line that reads like Orca's frame or its own lines marked "(quoted) "
+    >>>
+    ```
+
+    The closing marker is one longer than the prompt's longest run of `>` (`fenceQuotedText`), so a
+    `>>>` line in the prompt cannot close it; lines are marked with the room's
+    `quoteBotRoomFrameLookalikes`. The run records `forkInstructionsSpan` (`quoted`), so the run row
+    shows the prompt exactly as saved, and Send again resends the card's stored text with that run.
+    The owner's run reads as before, prompt first with no Orca line. For every maker, lines in the
+    event's fence that read like Orca's (a maker label opening, `[Orca:`, `[Orca event:`, the fence
+    sentence) are marked (`quoteBotRoomFencedLookalikes`), as in rooms. The text is built from its
+    parts (`automationRunText`: the prompt, and `automationRunEventBlock` or
+    `automationDeadlineBlock`), never by matching the prompt at the head of the text, and the run
+    is always recorded. A run sent to a room member session keeps the prompt first with Orca's line
+    `[Orca: LABEL.]` after it, the post the room's frame quotes again. The room post a member or hand-off
     reads: `LABEL. It ran here; its instructions (room message ID):` (the owner's reads as before,
     `Your owner's automation "NAME" ran here; its instructions`). The run's own room turn reads the
     same label after Orca's frame, above the prompt (BAD-1139, see "Bot rooms from the CLI"). NAME,
@@ -111,6 +131,7 @@ ones `SLRM-123 `).
     non-owner run's memory source is `Automation NAME, made by bot BOT` (or `made through the
     owner's token by a tool`, `made by plugin P`, `made by an agent chat`, `built into Orca`, `of
     unknown origin`); a legacy one reads `Automation NAME` as before.
+
   - **Who can check.** `orca automations list|show --json` (and create/edit) print `createdBy` as
     the maker (`{ kind, bot?, botId?, session?, name? }`; a plugin keeps upstream's `pluginKey` and
     `endedAt`). `automations create|edit --owner-token-file <path>` (mode 600; the env is not read
@@ -542,6 +563,7 @@ ones `SLRM-123 `).
     the main thread and in a sub-thread, the remote question body, and a room automation's own
     turn name the ids `room read` returns for that room and thread, and a forged `Room id:` line
     in the post or history comes after Orca's line (quoted in the run's event text).
+
   - **A room automation's own turn leads with Orca's frame (BAD-1139).** The run's own turn sent
     the saved prompt first, ahead of Orca's frame, so whoever made the automation (any agent with
     the CLI can make one in a room, BAD-1129) could write a whole forged frame as its prompt
@@ -2086,6 +2108,32 @@ ones `SLRM-123 `).
       agent's initialize advertises `agentCapabilities._meta.orca.systemPrompt: true`. Without
       that, the chat refuses to start, and its failure Details say what to change.
     - Both are sent on `session/new` and again on every reopen. A plain chat sends no `_meta`.
+  - **Turn author (BAD-1146).** Every `session/prompt` and `_session/steering` call to a custom agent
+    carries `_meta.orca.author`, who authored the turn, so the agent need not read it from the text:
+    `{ kind, maker?, makerName?, from?, roomId?, threadId? }`.
+    - `owner`: typed by the owner at the desktop window, or on a paired device the host found on its
+      own account (`typedBy`).
+    - `automation`: a bot automation's run, with `maker` (`owner`, `own` for the reading bot's own,
+      `bot`, `agent` for an agent chat of no bot, `plugin`, `orca`, `legacy`, `owner-token`,
+      `unknown`) and `makerName` (the bot's or plugin's name as `automationLabelName` cleans it,
+      without its quotes). An owner-made run is `automation` with maker `owner`, never `owner`.
+    - `mail`: another agent's mail or task; `from` is the sender's mailbox address when it has one
+      sender.
+    - `room`: a bot room member's turn, with `roomId` and `threadId` (absent on the main thread),
+      and `maker`/`makerName` when it is a room automation's own turn. The room ids come from
+      `forkRoomTurn`, a host-written field `botGroupTurnBody` sets on the body.
+    - `host`: Orca's own sends (a restart or usage-limit continue, idle recovery, a guard's note, a
+      bot's first message from Orca, a take-over, a setup card's answer line): no sender, no typist,
+      submission origin `host`.
+    - `unknown`: anything else (a connector delivery, an agent's CLI send, a device on another or an
+      uncompared account, a bot chat's first message), never `owner`.
+    - It is read only from host-written body fields (`typedBy`, `from`, `origin`,
+      `automationRun.forkMaker`, `forkRoomTurn`, `memorySource`) and the submission's `origin` and
+      `source`, never from the text, and a client cannot set those fields (the send schema drops
+      them). A field Orca cannot determine is left out. Other ACP agents get no author.
+    - Code: `custom-acp-turn-author.ts`; proof `custom-acp-turn-author.test.ts` runs an owner send
+      through the client send handler, a bot's automation through the real launcher, mail, a room
+      turn body and a host send on pebble and reads each prompt's `_meta`.
   - **Answering requests (BAD-904).** A custom agent often answers in its final message and never
     runs `orca orchestration reply`. When a bot's custom agent turn ends, its final message (the
     prose after its last tool call, unless it is only the quiet marker) is sent as the reply to
@@ -5862,6 +5910,7 @@ Apply these in this order. Each one is a single commit.
 296. `BAD-1139 A room automation's own turn leads with Orca's frame: the room sentence, place line and history, then Orca's maker label, then the saved prompt (the owner's as written; anyone else's fenced with lines that read like Orca's frame marked "(quoted) "), the event fenced after it; hand-offs, replays and remote questions read the same; the run row reads the prompt by forkInstructionsSpan; automation, bot and plugin names in Orca's labels are one line with no quote marks, bounded`
 297. `BAD-1140 Every post a room turn serves that is not a run and not typed by the owner in the app (a member bot's post from outside the room, an item update, a worker report after a Stop, the owner token's post) is fenced below its label with lookalike lines marked, in local turns, hand-offs and remote questions; [Orca:, [Orca event: and Everything between the markers are lookalikes; agentSession.conversationCommand refuses a room session (boundary compaction still runs); run: mail is held to the member rule on the session it resolves to; a thread's owning chat that is a member session gets a run through the room's frame`
 298. `BAD-1112 Agent event and room hardening: only a person's manual run (window or phone) resets an automation's agent-event streak, not an owner event; a corrupt agent-event ledger is moved aside and fails closed for an hour; at most 32 fork.agent.events waits per host; trip notice and non-owner maker names drop quote marks and ( ) ; : and are cut at 40; forkInstructionsSpan is clamped; the bot chats' sendToSession refuses a room member session`
+299. `BAD-1146 Custom ACP agents read who authored each turn in _meta.orca.author on session/prompt and the steering call (owner, automation with its maker, mail with its sender, room with its ids, host, unknown), from Orca's record of the send and never the text; a non-owner automation run in a bot's own chat leads with Orca's label and fences the saved prompt with lookalike lines marked, built from its parts, and every own-chat event fence marks lookalikes`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -7569,7 +7618,10 @@ Upstream files only get short hooks, which keeps merges small:
   (`SESSION_EVIDENCE_METHODS`) add both webhook methods; `automation-params.ts` adds `ownerToken` to `AutomationCreate`
   and `AutomationUpdate`; `automation-run-message.ts` adds `forkMaker` (schema `.catch(undefined)`)
   and `automation-run-message-capture.ts` records it; `journal-storage-bot-schema.ts` declares it;
-  `bot-automation-launch.ts` wraps the run text in `withAutomationRunFrame` and passes the maker to
+  `bot-automation-launch.ts` builds the run text with `automationRunText` (BAD-1146: from the
+  prompt and `automation-event-prompt.ts`'s `automationRunEventBlock` or `automationDeadlineBlock`,
+  which replace `automationDeadlinePrompt`; `automationRunPrompt` is the prompt plus the block;
+  `captureAutomationRunMessage` takes the span in place of the text and always returns a run) and passes the maker to
   `automationRunMemoryLabel` (`bot-turn-source.ts`, an optional third argument), as do
   `bots-run-send-again.ts` and `bot-group-turn-body.ts`; `bot-group-post-label.ts` and
   `bot-group-turn-body.ts` name the run through `automationRunPostLabel` (BAD-1139: the turn body
@@ -7653,6 +7705,16 @@ Upstream files only get short hooks, which keeps merges small:
     - `acp-launch-contract.ts` adds the optional `processCwd`, which `acp-structured-acquire.ts`
       uses as the process folder (`const cwd = spec.processCwd ?? launch.cwd`, before the relay launch).
     - `structured-chat-naming-runtime.ts` excludes the agent from naming.
+  - **Turn author (BAD-1146).** `acp-turn-dispatch-contract.ts` adds an optional `meta` to
+    `AcpTurnSend`; `acp-structured-turns.ts` (`run`) merges it into the prompt's `_meta` after the
+    dialect's prompt identity; `acp-pending-steers.ts` (`inject`) sends it as the steering call's
+    `_meta`; `acp-structured-session-adapter.ts` (`dispatchTo`) sets it from
+    `forkCustomAcpTurnMeta`. The adapter's `dispatch` input (`structured-agent-session-adapter.ts`)
+    gains `submittedAs` (the submission's `origin` and `source`), which
+    `structured-agent-session-handover.ts` (`dispatchSafely`, now given the submission) passes.
+    `agent-journal-bot-message-fields.ts` adds `forkRoomTurn`, `journal-storage-schema.ts` declares
+    it, `agentSessionMessagePayload` (`structured-agent-session-send-mutation.ts`) drops it from the
+    payload and fingerprint, and `bot-group-turn-body.ts` sets it.
   - **Create.** `structured-agent-session-create.ts` calls `forkCustomAcpCreate` (strip the option,
     pin the home). `structured-agent-session-precommit-refusal.ts` keeps the reason of its refusal
     (`forkCustomAcpRefusalMessage`).

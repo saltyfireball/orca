@@ -4,7 +4,8 @@ import type {
 } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import { automationRunMemoryLabel } from '../bots/bot-turn-source'
-import { automationMakerOf, withAutomationRunFrame } from '../../shared/fork/automation-maker'
+import { automationMakerOf, automationRunText } from '../../shared/fork/automation-maker'
+import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { automationRunOperationId } from './launch/automation-run-operation'
 import { LINEAR_ISSUE_KEY_PATTERN } from '../../shared/connector-bot-linear-contract'
 import type { LinkableChat } from '../external-conversations/external-conversation-chat-delivery'
@@ -16,9 +17,9 @@ import type { AutomationBotLauncher } from './launch/automation-launch'
 import type { BotRunCompletion, BotRunResult } from '../bots/bot-run-results'
 import type { BotRunSend, BotTurnWatch } from '../bots/bot-run-turn-watch'
 import {
-  automationDeadlinePrompt,
+  automationDeadlineBlock,
   automationEventAsker,
-  automationRunPrompt
+  automationRunEventBlock
 } from './automation-event-prompt'
 import { captureAutomationRunMessage } from './automation-run-message-capture'
 import type { BotRunFields } from '../bots/bot-chat-session'
@@ -170,31 +171,7 @@ export function createBotAutomationDispatcher(
   return async ({ automation, run, target }) => {
     const turns = await results.watch()
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null
-    // Fork (BAD-1129): a run of an automation its owner didn't make says who did, after the prompt.
     const maker = automationMakerOf(automation)
-    const text = withAutomationRunFrame(
-      automation.once?.by !== undefined && run.trigger === 'scheduled'
-        ? automationDeadlinePrompt(
-            automation.prompt,
-            automation.once.by,
-            Boolean(automation.on?.length)
-          )
-        : automationRunPrompt(automation.prompt, run.event, asker),
-      automation.prompt,
-      {
-        name: automation.name,
-        maker,
-        readerBotId: target.bot.id,
-        ...(run.trigger === 'event' && run.event ? { startedBy: run.event.source } : {})
-      }
-    )
-    const automationRun = captureAutomationRunMessage(automation, run, text, asker)
-    const fields: BotRunFields = {
-      memorySource: automationRunMemoryLabel(automation.name, run.event, maker),
-      ...(run.triggeredBy ? { triggeredBy: run.triggeredBy } : {}),
-      ...(automationRun ? { automationRun } : {}),
-      messageId: automationRunOperationId(run, 'run-message')
-    }
     const { runsIn } = target
     const chosenChat = automation.bot?.chat?.sessionId
     const saved = automation.bot?.resultsTo ?? 'chat'
@@ -207,6 +184,37 @@ export function createBotAutomationDispatcher(
         : runsIn === 'chat' && chosenChat
           ? { kind: 'bot-chat', chatId: chosenChat }
           : { kind: 'chat' }
+    // Fork (BAD-1129, BAD-1146): a run of an automation its owner didn't make says who did. A room
+    // member session takes the prompt first (the room's frame quotes it); the bot's own chat leads
+    // with Orca's label and fences the prompt. Built from the parts, never by matching the text.
+    const room = isBotGroupMemberSession(
+      destination.kind === 'session'
+        ? destination.sessionId
+        : destination.kind === 'bot-chat'
+          ? destination.chatId
+          : null
+    )
+    const framed = automationRunText(
+      automation.prompt,
+      automation.once?.by !== undefined && run.trigger === 'scheduled'
+        ? automationDeadlineBlock(automation.once.by, Boolean(automation.on?.length))
+        : automationRunEventBlock(run.event, asker),
+      {
+        name: automation.name,
+        maker,
+        readerBotId: target.bot.id,
+        ...(run.trigger === 'event' && run.event ? { startedBy: run.event.source } : {})
+      },
+      room
+    )
+    const { text } = framed
+    const automationRun = captureAutomationRunMessage(automation, run, asker, framed.span)
+    const fields: BotRunFields = {
+      memorySource: automationRunMemoryLabel(automation.name, run.event, maker),
+      ...(run.triggeredBy ? { triggeredBy: run.triggeredBy } : {}),
+      automationRun,
+      messageId: automationRunOperationId(run, 'run-message')
+    }
     let send: BotRunSend
     try {
       send =
@@ -234,22 +242,18 @@ export function createBotAutomationDispatcher(
                 })
     } catch (error) {
       turns.dispose()
-      results.couldNotStart(
-        target.bot,
-        automation,
-        automationRun && {
-          destination,
-          card: {
-            kind: 'automation-run-not-started',
-            run: automationRun,
-            actsFor: [...OWNER_ACTS_FOR],
-            error: notStartedError(error),
-            ...(error instanceof BotSessionRefusedError ? { refusal: error.data.refusal } : {}),
-            text,
-            at: Date.now()
-          }
+      results.couldNotStart(target.bot, automation, {
+        destination,
+        card: {
+          kind: 'automation-run-not-started',
+          run: automationRun,
+          actsFor: [...OWNER_ACTS_FOR],
+          error: notStartedError(error),
+          ...(error instanceof BotSessionRefusedError ? { refusal: error.data.refusal } : {}),
+          text,
+          at: Date.now()
         }
-      )
+      })
       throw error
     }
     // A run in the owning chat waits behind its running turn, so its result is posted through the

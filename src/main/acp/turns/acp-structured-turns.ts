@@ -239,9 +239,10 @@ export class AcpStructuredTurns {
   private run(send: Send, promptId: string, earlier?: Promise<PromptResponse>): void {
     const { lane } = this.deps
     // Inject identity only for dialects that echo it on turn events.
-    const meta = lane.translator.injectsPromptIdentity
+    const identity = lane.translator.injectsPromptIdentity
       ? { promptId, requestId: promptId }
       : undefined
+    const meta = identity || send.meta ? { ...identity, ...send.meta } : undefined
     const answered = earlier ?? this.deps.connection.prompt(send.prompt, meta)
     if (this.preparingSteers > 0) {
       this.cancelForSteer()

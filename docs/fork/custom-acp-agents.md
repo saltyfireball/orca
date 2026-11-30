@@ -150,8 +150,17 @@ Orca sends persona text only to bot chats. A plain chat sends no `_meta` on `ses
 
 ## Turns
 
-- `session/prompt {sessionId, prompt: [{type: "text", text}]}`. Images are sent only when
-  `promptCapabilities.image` is advertised.
+- `session/prompt {sessionId, prompt: [{type: "text", text}], _meta: {orca: {author}}}`. Images are
+  sent only when `promptCapabilities.image` is advertised.
+- **Who wrote the turn (BAD-1146).** `_meta.orca.author` is set by Orca from its own record of the
+  send; nothing in the text changes it. Shape:
+  `{kind: "owner" | "automation" | "mail" | "room" | "host" | "unknown", maker?, makerName?, from?, roomId?, threadId?}`.
+  `maker` (on `automation`, and on a room automation's own `room` turn) is one of `owner`, `own`,
+  `bot`, `agent`, `plugin`, `orca`, `legacy`, `owner-token`, `unknown`; `makerName` is the bot's or
+  plugin's name; `from` is a mail sender's mailbox address; `roomId` and `threadId` name a room
+  turn's room and thread. A field Orca cannot tell is left out. Treat only `owner` as the owner's
+  words; an owner-made automation's run is `automation` with maker `owner`. The steering call, when
+  an agent offers one, carries the same `_meta`.
 - **Streaming.** `session/update` with `agent_message_chunk`, `agent_thought_chunk`, `tool_call`,
   `tool_call_update` and `plan` streams into the chat as it arrives.
 - **End of turn.** The `session/prompt` result's `stopReason` (`end_turn`, `max_tokens`,

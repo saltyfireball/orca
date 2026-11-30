@@ -22,6 +22,7 @@ import type { AgentSessionRewindReason } from '../../../../shared/agent-session/
 import type {
   AgentJournalAnsweredTurnIdentity,
   AgentJournalMessageItem,
+  AgentJournalSubmission,
   AgentJournalTurnItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -214,6 +215,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     sessionId: string
     clientMessageId: string
     body: AgentJournalMessageItem
+    /** Fork (BAD-1146): who asked for the send and its sender's kind, as the submission records. */
+    submittedAs?: Pick<AgentJournalSubmission, 'origin' | 'source'>
     /** Apply immutable submission choices only to this dispatch. */
     executionOptions?: AgentSessionExecutionOptions
     /** Abort only before provider write, preserving the original signal reason so the host knows it was unwritten. */

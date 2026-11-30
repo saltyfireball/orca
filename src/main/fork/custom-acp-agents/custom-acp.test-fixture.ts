@@ -46,7 +46,7 @@ export type ReportParams = {
   [key: string]: unknown
   cwd?: string
   sessionId?: string
-  _meta?: { orca?: { context?: string; systemPrompt?: string } }
+  _meta?: { orca?: { context?: string; systemPrompt?: string; author?: unknown } }
 }
 
 export type ReportEntry = {

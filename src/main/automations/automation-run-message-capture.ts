@@ -16,6 +16,7 @@ import type {
 } from '../../shared/automations/automation-run-message'
 import type { AutomationEventAsker } from './automation-event-prompt'
 import { automationMakerOf } from '../../shared/fork/automation-maker'
+import type { AutomationRunInstructionsSpan } from '../../shared/fork/bot-room-frame-lookalikes'
 
 function runEvent(
   event: AutomationRunEvent,
@@ -51,17 +52,14 @@ function runEvent(
   }
 }
 
-/** Undefined when the sent text doesn't start with the saved prompt, so the chat can't show the
- *  instructions apart from the event; it then draws the message as it always has. */
+/** The run as its text was built from its parts: the saved prompt at the head, or at `span` (fork
+ *  BAD-1146: a non-owner run in a bot's own chat). */
 export function captureAutomationRunMessage(
   automation: BotAutomationFactsSource & Pick<Automation, 'prompt' | 'forkMaker' | 'createdBy'>,
   run: Pick<AutomationRun, 'id' | 'trigger' | 'scheduledFor' | 'event'>,
-  text: string,
-  asker: AutomationEventAsker | null
-): AutomationRunMessage | undefined {
-  if (!text.startsWith(automation.prompt)) {
-    return undefined
-  }
+  asker: AutomationEventAsker | null,
+  span?: AutomationRunInstructionsSpan
+): AutomationRunMessage {
   const wait = onceRunEnding(automation, run)
   return {
     runId: run.id,
@@ -73,6 +71,7 @@ export function captureAutomationRunMessage(
     ...(run.event ? { event: runEvent(run.event, run, asker) } : {}),
     instructionsLength: automation.prompt.length,
     // Fork (BAD-1129): the maker as it ran, so every turn that serves the run names it.
-    forkMaker: automationMakerOf(automation)
+    forkMaker: automationMakerOf(automation),
+    ...(span ? { forkInstructionsSpan: span } : {})
   }
 }

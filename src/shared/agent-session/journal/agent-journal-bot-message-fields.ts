@@ -66,4 +66,7 @@ export type AgentJournalBotMessageFields = {
   memorySource?: string
   /** Beside `memorySource`: who did the event that started the run, for the record. Host-written. */
   triggeredBy?: AutomationTriggeredBy
+  /** Fork (BAD-1146): a bot room member's turn, its room and thread. Host-written, never sent to
+   *  the agent but as a custom ACP agent's `_meta.orca.author`. */
+  forkRoomTurn?: { roomId: string; threadId?: string }
 }

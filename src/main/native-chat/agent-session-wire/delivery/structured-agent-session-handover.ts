@@ -146,7 +146,7 @@ export async function beginSubmissionHandover(
                       clientMessageId,
                       outgoing(),
                       requestedAt,
-                      submission.options,
+                      submission,
                       queued,
                       ownsChild,
                       prepareFresh,
@@ -241,18 +241,23 @@ async function dispatchSafely(
   clientMessageId: string,
   body: AgentJournalMessageItem,
   requestedAt: number,
-  executionOptions: AgentSessionExecutionOptions | undefined,
+  submission: Pick<AgentJournalSubmission, 'origin' | 'source'> & {
+    options?: AgentSessionExecutionOptions | undefined
+  },
   queued: boolean,
   isCurrent: () => boolean,
   prepare: (fence: number) => Promise<AgentJournalMessageItem>,
   signal?: AbortSignal
 ): Promise<AgentSessionDispatchOutcome> {
   const { admitFreshInput } = ctx
+  const { options: executionOptions, origin, source } = submission
   try {
     const outcome = await ctx.adapter.dispatch({
       sessionId: ctx.sessionId,
       clientMessageId,
       body,
+      // Fork (BAD-1146): who asked for the send, for a custom ACP agent's turn author.
+      submittedAs: { ...(origin ? { origin } : {}), ...(source ? { source } : {}) },
       ...(executionOptions ? { executionOptions } : {}),
       ...(signal ? { signal } : {}),
       ...(admitFreshInput

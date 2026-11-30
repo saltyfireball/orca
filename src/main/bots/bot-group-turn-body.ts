@@ -95,8 +95,15 @@ export function botGroupTurnBody({
           }
         }
       : base
-  return botMessageBody(text, {
-    ...(ownRun ?? botGroupPostSource(original, roomName)),
-    images: [...(original.images ?? []), ...(ownRun?.images ?? [])]
-  })
+  return {
+    ...botMessageBody(text, {
+      ...(ownRun ?? botGroupPostSource(original, roomName)),
+      images: [...(original.images ?? []), ...(ownRun?.images ?? [])]
+    }),
+    // Fork (BAD-1146): the room a custom ACP agent's `_meta.orca.author` names.
+    forkRoomTurn: {
+      roomId: message.groupId,
+      ...(message.threadId ? { threadId: message.threadId } : {})
+    }
+  }
 }

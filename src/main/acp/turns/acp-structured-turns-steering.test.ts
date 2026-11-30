@@ -46,8 +46,10 @@ it('injects mail when journal backpressure releases the already running prompt t
       'cancel'
     )
     const text = 'Use the new instructions'
+    // Fork (BAD-1146): a custom agent's turn author rides the steering call as `_meta`.
+    const meta = { orca: { author: { kind: 'mail', from: 'term_made_up' } } }
     turns.dispatch(
-      { clientMessageId: 'mail', requestedAt: 2, prompt: [{ type: 'text', text }] },
+      { clientMessageId: 'mail', requestedAt: 2, prompt: [{ type: 'text', text }], meta },
       'mail'
     )
     expect(prompt).toHaveBeenCalledTimes(1)
@@ -65,7 +67,8 @@ it('injects mail when journal backpressure releases the already running prompt t
     )
     expect(requestExtension).toHaveBeenCalledExactlyOnceWith('_session/steering', {
       sessionId: 'omp-session',
-      prompt: [{ type: 'text', text }]
+      prompt: [{ type: 'text', text }],
+      _meta: meta
     })
     expect(cancel).not.toHaveBeenCalled()
     expect(prompt).toHaveBeenCalledTimes(1)

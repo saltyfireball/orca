@@ -131,11 +131,15 @@ export class AcpPendingSteers {
     turn: AgentJournalItemIdentity
   ): Promise<void> {
     const stop = this.stopped
-    const { clientMessageId, prompt } = send
+    const { clientMessageId, prompt, meta } = send
     let outcome: 'injected' | 'promptRequired' | 'failed' | 'unknown' = 'unknown'
     try {
       const reply = steeringReply.safeParse(
-        await this.deps.connection.requestExtension('_session/steering', { sessionId, prompt })
+        await this.deps.connection.requestExtension('_session/steering', {
+          sessionId,
+          prompt,
+          ...(meta ? { _meta: meta } : {})
+        })
       )
       outcome = reply.success ? reply.data.outcome : 'failed'
     } catch (error) {

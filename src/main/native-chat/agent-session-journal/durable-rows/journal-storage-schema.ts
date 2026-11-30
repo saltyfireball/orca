@@ -225,7 +225,8 @@ export const storedMessageBody = lazyZodSchema(() =>
     triggeredBy: z
       .object({ source: z.string(), event: text, actor: text, actorId: text, place: text })
       .optional(),
-    automationRun: storedAutomationRun.optional()
+    automationRun: storedAutomationRun.optional(),
+    forkRoomTurn: z.object({ roomId: z.string(), threadId: z.string().optional() }).optional()
   })
 )
 
