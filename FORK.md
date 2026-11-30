@@ -200,6 +200,73 @@ ones `SLRM-123 `).
     handler in `automations.ts` and `AutomationService.runForEvent` call
     `noteAgentEventPersonRun`. No setting and no RPC method.
 
+- **Agent event feed (BAD-1126).** A service outside Orca (a coordinator bot's mind that reaches
+  Orca through the CLI on several computers) wanted each agent's finish, question and error without
+  polling. BAD-1097's triggers fit it badly: they fire only on the host that runs the automation
+  (most watched agents run on paired servers), a sink automation stops after 20 agent-event runs in
+  a row, and no turn id reaches the reader. Now each host keeps a read-only feed:
+  - **The ring.** The agent-event source (`agent-event-source.ts`) records every occurrence it sees,
+    whether or not an automation listens: a chat turn that ends `success` (finished) or `failure`
+    (error), a new pending question or permission prompt, a terminal agent's `turn-finished`,
+    `errored` or `needs-input` transition. One entry per occurrence key (the BAD-1097 key, so the
+    same dedupe); a Stop or superseded turn is none. Each entry has a cursor
+    (`<feed epoch>.<sequence>`, rising by one), kind, agent kind (chat or terminal), Orca session
+    ID (a terminal agent's when its row names one) and pane key, turn id (the chat's turn, or the
+    terminal transition; null for a chat's question), `turnNumber` (always null: Orca keeps no turn
+    count), occurrence id, time, workspace `{id, path}` (the path on this computer, null for an SSH
+    host), bot `{id, name}` of a bot's home, title (200 characters) and the text: a finish's last
+    message keeps its end, a question or error its start, at most 2,000 characters, with
+    `textClipped`.
+  - **Bounds and file.** The last 5,000 entries or 7 days, in `fork-agent-event-feed.jsonl` beside
+    the BAD-1097 ledger, mode 0600: a header line (epoch, next sequence), then one appended line
+    per entry; rewritten atomically once 500 lines past the bound or when entries age out. A
+    restart keeps the ring, the next sequence and the dedupe; a file with no readable header starts
+    a new epoch.
+  - **`orca agent events [--since <cursor>] [--wait <seconds>] [--kind finished|question|error]
+    [--agent chat|terminal] [--limit n] [--environment <paired>] [--json]`.** Answers the entries
+    after the cursor (with none, from the oldest kept), `next`, `more` (past `--limit`, default 100,
+    at most 500) and `gap`. `--wait` (at most 300 s) is held by the host (`fork.agent.events` waits
+    for the ring's append, released early when the caller disconnects) until a matching entry or
+    the time is up; the CLI's own timeout is the wait plus 30 s. Filters move the cursor past what
+    they skip. A cursor older than the oldest entry kept, or of another epoch (another host, a new
+    feed), answers `gap: true` and reads from the oldest kept. Plain output fences each text as
+    content (`untrustedContent`) and puts title, workspace and bot on one line each
+    (`inlineUntrusted`).
+  - **Access.** `fork.agent.events` has `agent.read`'s permission (`workspace`): this host's owner
+    and paired clients, over `--environment` too. It is not on the phone's method list and the cloud
+    connector has no path to it (its agent rules stay off the cloud, as before).
+  - **Not silent.** When an automation's streak or the host cap refuses its first agent-event start
+    of a trip, Orca mails the automation's bot once, as status mail from `orca:automations` into the
+    chat that takes its mail (its Home Chat by default): which automation, which limit, and how it
+    lifts (a person's Run now from the window or phone resets the streak; the host cap clears as its
+    hour ages out). The ledger keeps when each was sent (`noticed`), so a restart in the trip does not
+    send it again; a streak trip ends when a person resets the streak, a host trip when any start is
+    admitted again. The log lines are unchanged.
+  - **`orca agent read --json` gains `lastTurn: {id, number, endedAt}`**, the last finish or error
+    this host's feed holds for that Orca session ID (null when none in the last 7 days; `number`
+    null). The session store keeps no turn number, so none is invented.
+  - Proof: `agent-event-feed.test.ts` drives the real turn-completion feed into the source and a
+    ring file, and reads it through the `agent events` CLI handler over the real `fork.agent.events`
+    method on an `RpcDispatcher`: two quick finishes on one chat are two entries with turn ids `t1`
+    and `t2`; `--limit` pages with `more` and `--since`, and a `--kind` filter does not reread what
+    it skipped; a `--wait 60` answers within moments of the finish; after 5,002 entries the first
+    cursor answers `gap` (and a foreign epoch too); a restart (a new feed and source on the same
+    file) keeps the cursor and the dedupe and continues the sequence. `agent-event-triggers.test.ts`
+    checks the notices on a real orchestration database: the host cap trip mails each of four
+    automations once over 500 refusals and not again when it lifts; a streak trip mails once over
+    many refusals and a restart, and again after a person's run resets it and it trips anew.
+    `agent-read-place.test.ts` reads `lastTurn` through the real `agent.read`.
+  - Code is in `src/main/fork/agent-events/agent-event-feed.ts` (the ring),
+    `agent-event-feed-entry.ts` (an entry), `agent-event-trip-notice.ts` (the notice),
+    `src/shared/fork/agent-event-feed.ts` (params, types, plain output),
+    `src/main/runtime/rpc/methods/fork/fork-agent-events.ts` and
+    `src/cli/fork/agent-events-specs.ts`, `agent-events-handlers.ts`.
+  - Upstream hooks: `src/cli/specs/index.ts` spreads `FORK_AGENT_EVENTS_COMMAND_SPECS`. The rest
+    rides on fork files: `fork-rpc-methods.ts`, `fork-handler-groups.ts`,
+    `fork-flag-help-chats.ts`, the BAD-1097 source, ledger and installer, and BAD-1121's
+    `agent-read-place.ts` (`forkChatWorkspace` moved to `workspace-folder-path.ts` for both). The
+    RPC params catalog is regenerated; no setting.
+
 - **Bot profile from the CLI (BAD-1096).** A bot could be renamed, paused or resumed only in its
   settings, and what it is for (its SOUL.md description) only by editing SOUL.md or asking the bot.
   - `orca bot set --bot <name> [--name <new>] [--pause [--yes] | --resume] [--purpose <text> |
@@ -5497,6 +5564,7 @@ Apply these in this order. Each one is a single commit.
 285. `BAD-1097 Agent event bounds read a ledger run retention cannot prune: fork-agent-event-ledger.json beside the store holds the host's start times, each automation's streak and its started and refused occurrence keys across restarts; refusals are counted and logged, never run rows; only a person's window or phone run or an owner's event resets the streak, not the CLI or a schedule`
 286. `BAD-1121 orca agent read --json names where the agent ran, closed chats included: workspace {id, path}, cwd and bot {id, name} (a bot's Home chat or room member session), each null when unknown, never guessed; existing fields unchanged`
 287. `BAD-1123 The owner token's room post is marked: fork.botRooms.post stores viaOwnerToken on the owner's line, a woken member and its hand-offs read it as the owner's post sent through the owner token by a tool, not typed in the app, and orca bot room read shows via owner-token`
+288. `BAD-1126 Agent event feed: the agent-event source records every chat and terminal agent finish, question and error in a persisted ring (5,000 entries or 7 days, fork-agent-event-feed.jsonl) read by orca agent events --since/--wait/--kind/--agent/--limit with a gap flag; a tripped streak or host cap mails the automation's bot once per trip; orca agent read --json gains lastTurn`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -7052,6 +7120,12 @@ Upstream files only get short hooks, which keeps merges small:
   `pause-all-start-sites.ts` lists `agent-event-source.ts`; the `automation.runNow` RPC handler
   (`automations.ts`) resets the streak for a person caller and `AutomationService.runForEvent` for
   an owner's event (`noteAgentEventPersonRun`).
+
+- Agent event feed (BAD-1126), one small edit in a stock file: `src/cli/specs/index.ts` spreads
+  `FORK_AGENT_EVENTS_COMMAND_SPECS`. `fork.agent.events` is spread into `FORK_RPC_METHODS`, the
+  handler group is in `fork-handler-groups.ts`; the RPC params catalog is regenerated. The
+  `agent.read` handler is unchanged: `forkAgentReadPlace`, which it already spreads, adds
+  `lastTurn`.
 
 - Session export (BAD-688), two small edits in stock files: `SortableTabContextMenu.tsx` renders
   `ForkSessionExportTabMenuItems` after the chat handoff items, and `src/cli/specs/index.ts` adds

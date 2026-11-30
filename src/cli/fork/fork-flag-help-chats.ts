@@ -48,6 +48,17 @@ export const FORK_CHAT_FLAG_HELP: ForkFlagHelp = {
   'agent stop': {
     id: ['<id>', 'Orca session ID of the chat (orca_session_id:...)']
   },
+  // BAD-1126: the agent event feed.
+  'agent events': {
+    since: [
+      '<cursor>',
+      'Read the entries after this cursor (a `cursor` or `next` from an earlier read)'
+    ],
+    wait: ['<seconds>', 'Wait up to this long (at most 300) for a matching entry to land'],
+    kind: ['<kind>', 'Only finished, question or error entries'],
+    agent: ['<agent>', 'Only chat or terminal agents'],
+    limit: ['<n>', 'Most entries in one answer (default 100, at most 500)']
+  },
   // BAD-873: custom ACP agents.
   'agent custom add': {
     name: ['<name>', 'Lowercase letters, digits and dashes; also accepted positionally'],

@@ -8,6 +8,8 @@ import type { ProjectGroup } from '../../../shared/project/groups/project-group-
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { resolveTerminalWorkspacePath } from '../../../shared/shell/launch/terminal-startup-cwd'
+import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
+import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 
 export type ForkWorkspaceFolderStore = {
   getFolderWorkspace?: (id: string) => FolderWorkspace | undefined
@@ -44,4 +46,22 @@ function localFolderOf(folderWorkspaceId: string): string | null {
 export function forkLocalWorkspaceFolder(workspaceId: string | null | undefined): string | null {
   const path = resolveTerminalWorkspacePath(workspaceId ?? undefined, localFolderOf)
   return path && path.length > 0 ? path : null
+}
+
+/** A chat's workspace and its folder on this computer (BAD-1121's agent read, BAD-1126's feed). */
+export function forkChatWorkspace(
+  record: Pick<AgentSessionConversationView, 'location' | 'launchDirectory'>
+): { id: string; path: string | null } | null {
+  const { location, launchDirectory } = record
+  if (!location.workspaceId) {
+    return null
+  }
+  // A path on an SSH host is not a folder here; its id still says where the chat ran.
+  const path =
+    location.executionHostId !== LOCAL_EXECUTION_HOST_ID
+      ? null
+      : isFloatingWorkspaceId(location.workspaceId)
+        ? (launchDirectory ?? null)
+        : forkLocalWorkspaceFolder(location.workspaceId)
+  return { id: location.workspaceId, path }
 }

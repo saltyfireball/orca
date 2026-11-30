@@ -38,6 +38,11 @@ export type AgentOccurrence = {
   /** A terminal agent's handle, for `orca terminal` commands. */
   terminalHandle?: string | null
   occurredAt: number
+  /** BAD-1126, for the feed: the turn that ended (null for a question), the workspace's folder
+   *  here, and a terminal agent's Orca session ID. */
+  turnId?: string | null
+  workspacePath?: string | null
+  orcaSessionId?: string | null
 }
 
 export type AgentEventStart = {

@@ -2,11 +2,19 @@
 // total is bounded whatever lineage sees: the per-automation streak and the host-wide hour, counted
 // in the ledger (agent-event-ledger.ts), and the per-automation minute.
 import { AGENT_EVENT_RUNS_PER_MINUTE } from '../../../shared/automation-agent-triggers'
+import type { AgentEventRefusalKind } from './agent-event-ledger'
 
 /** Backstop: an automation whose last this many starts were agent events, with no person's run between, refuses the next. */
 export const AGENT_EVENT_STREAK_LIMIT = 20
 /** Host-wide: agent-event runs started across every automation in the last hour. */
 export const AGENT_EVENT_HOST_RUNS_PER_HOUR = 60
+
+/** Which limit refused a start, for the log lines and the bot's notice. */
+export const AGENT_EVENT_REFUSAL_WORDS: Record<AgentEventRefusalKind, string> = {
+  host: `the host cap of ${AGENT_EVENT_HOST_RUNS_PER_HOUR} agent-event runs an hour across all automations`,
+  streak: `the streak limit of ${AGENT_EVENT_STREAK_LIMIT} agent-event runs in a row with no person's run between`,
+  depth: 'the chain depth limit'
+}
 
 /** Each automation's agent-event starts in the current minute; the ones over the cap are counted. */
 export class AgentEventRateLimit {

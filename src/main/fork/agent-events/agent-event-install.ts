@@ -1,5 +1,6 @@
 // Fork (BAD-1097, FORK.md "Agent event triggers"): binds the agent.* source to the runtime's chat
-// host (followed across host changes) and terminal agent transitions, beside the scheduler.
+// host (followed across host changes) and terminal agent transitions, beside the scheduler. BAD-1126:
+// also the feed behind `orca agent events`, and the bot notice when a limit trips.
 import type { AutomationService } from '../../automations/automation-service'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -15,19 +16,41 @@ import {
   agentEventLedgerPath,
   setActiveAgentEventLedger
 } from './agent-event-ledger'
+import { AgentEventFeed, agentEventFeedPath, setActiveAgentEventFeed } from './agent-event-feed'
+import { mailAgentEventNotice } from './agent-event-trip-notice'
+import { forkLocalWorkspaceFolder } from '../workspace-folder/workspace-folder-path'
+import { botMailSession } from '../../bots/bot-mail-chat'
+import { runtimeBotChats } from '../../bots/bot-chat-session'
 
 export function installAgentEventTriggers(
   service: Pick<AutomationService, 'stop'>,
   store: Pick<Store, 'listAutomations' | 'listAutomationRuns' | 'getBots' | 'getSettings'>,
-  runtime: Pick<
-    OrcaRuntimeService,
-    'runAutomationForEvent' | 'agentTransitions' | 'getTerminalHandleForPaneKey'
-  >
+  runtime: OrcaRuntimeService
 ): void {
   const ledger = new AgentEventLedger(agentEventLedgerPath())
   setActiveAgentEventLedger(ledger)
+  const feed = new AgentEventFeed(agentEventFeedPath())
+  setActiveAgentEventFeed(feed)
   const source = new AgentEventSource({
     ledger,
+    feed,
+    mailBot: (botId, notice) =>
+      mailAgentEventNotice(
+        {
+          db: runtime.getOrchestrationDb(),
+          sessionOf: async (id) => {
+            const bot = runtime.bots.list().find((entry) => entry.id === id)
+            if (!bot) {
+              return null
+            }
+            const home = await runtimeBotChats(runtime).ensure(bot.id)
+            return botMailSession(runtime, bot, home)
+          },
+          notify: (to, type) => runtime.notifyMessageArrived(to, type)
+        },
+        botId,
+        notice
+      ),
     automations: () => store.listAutomations(),
     runsOf: (automationId) => store.listAutomationRuns(automationId),
     bots: () => store.getBots(),
@@ -54,7 +77,8 @@ export function installAgentEventTriggers(
     void source
       .terminalChange(change, {
         latestRow: (paneKey) => runtime.agentTransitions.latestRow(paneKey),
-        handleOf: (paneKey) => runtime.getTerminalHandleForPaneKey(paneKey)
+        handleOf: (paneKey) => runtime.getTerminalHandleForPaneKey(paneKey),
+        folderOf: forkLocalWorkspaceFolder
       })
       .catch(() => undefined)
   })
@@ -64,6 +88,7 @@ export function installAgentEventTriggers(
     stopHost()
     stopChats?.()
     ledger.flush()
+    setActiveAgentEventFeed(null)
     stop()
   }
 }

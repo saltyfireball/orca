@@ -23,6 +23,7 @@ import {
   hostTestOperationId
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { installForkWorkspaceFolders } from '../workspace-folder/workspace-folder-path'
+import { AgentEventFeed, setActiveAgentEventFeed } from '../agent-events/agent-event-feed'
 
 const ADA_HOME = '/home/dev/.orca/bots/ada'
 const ROOM_HOME = '/home/dev/.orca/bots/rooms/harbor'
@@ -130,8 +131,26 @@ describe('agent.read names where the chat ran', () => {
       limited: false,
       workspace: { id: 'repo-1::/work/app', path: '/work/app' },
       cwd: '/work/app',
-      bot: null
+      bot: null,
+      lastTurn: null
     })
+  })
+
+  it("names the last turn this host's agent event feed saw end (BAD-1126)", async () => {
+    await chat('chat-open-1', worktree('repo-1::/work/app'))
+    const feed = new AgentEventFeed(null)
+    setActiveAgentEventFeed(feed)
+    try {
+      const end = { kind: 'chat', agentId: 'chat-open-1', title: null, workspaceId: null } as const
+      const at = { bot: null, detail: null, occurredAt: Date.now() }
+      feed.append({ ...end, ...at, event: 'finished', occurrenceId: 't7', turnId: 't7' }, 'a')
+      feed.append({ ...end, ...at, event: 'question', occurrenceId: 'p1', turnId: null }, 'b')
+      expect(await read('chat-open-1')).toMatchObject({
+        lastTurn: { id: 't7', number: null, endedAt: at.occurredAt }
+      })
+    } finally {
+      setActiveAgentEventFeed(null)
+    }
   })
 
   it('a closed chat whose tab is gone still names its workspace and folder from its record', async () => {

@@ -2,6 +2,8 @@
 // host's turn-completion stream (a turn's end, a new prompt) and terminal agents' status-hook
 // transitions, and starts each matching automation once per occurrence, on the same event path every
 // trigger uses (its key dedupes a replay; the ledger keeps it across restarts and run retention).
+// BAD-1126: every occurrence also lands in the feed (agent-event-feed.ts), whether or not an
+// automation listens, and a limit that trips tells the automation's bot once.
 import { randomUUID } from 'node:crypto'
 import type { AgentEvent } from '../../../shared/automation-agent-triggers'
 import type { AutomationRunEvent } from '../../../shared/automation-event-triggers'
@@ -9,6 +11,7 @@ import type { Automation } from '../../../shared/automations/automation-definiti
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { Bot } from '../../../shared/bot-types'
 import { botOfHomeWorkspace } from '../../../shared/bots/bot-homes'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
 import type { AgentSessionTurnCompletionEvent } from '../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
@@ -17,10 +20,18 @@ import type { EventStartGate } from '../../automations/automation-trigger-runs'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   AGENT_EVENT_HOST_RUNS_PER_HOUR,
+  AGENT_EVENT_REFUSAL_WORDS as REFUSAL_WORDS,
   AGENT_EVENT_STREAK_LIMIT,
   AgentEventRateLimit
 } from './agent-event-limits'
-import { AgentEventLedger, type AgentEventRefusalKind } from './agent-event-ledger'
+import { agentEventTripNotice } from './agent-event-trip-notice'
+import {
+  AgentEventLedger,
+  type AgentEventRefusalKind,
+  type AgentEventTripKind
+} from './agent-event-ledger'
+import type { AgentEventFeed } from './agent-event-feed'
+import { forkChatWorkspace } from '../workspace-folder/workspace-folder-path'
 import {
   agentEventKey,
   agentEventStartsFor,
@@ -56,12 +67,25 @@ export type AgentEventSourceDeps = {
   ledger?: AgentEventLedger
   limit?: AgentEventRateLimit
   log?: (line: string) => void
+  /** BAD-1126: where every occurrence is recorded for `orca agent events`. */
+  feed?: AgentEventFeed
+  /** BAD-1126: mails a bot Orca's notice; never throws. */
+  mailBot?: (botId: string, notice: { subject: string; body: string }) => Promise<void>
 }
 
 export type AgentEventTerminalReads = {
   latestRow: (paneKey: string) => AgentStatusIpcPayload | null
   handleOf: (paneKey: string) => string | null
+  /** BAD-1126: the workspace's folder on this computer. */
+  folderOf?: (workspaceId: string) => string | null
 }
+
+const terminalOrcaSessionId = (id: string | null | undefined): string | null =>
+  !id
+    ? null
+    : id.startsWith(ORCA_SESSION_ADDRESS_PREFIX)
+      ? id
+      : `${ORCA_SESSION_ADDRESS_PREFIX}${id}`
 
 const TERMINAL_EVENTS: Record<string, AgentEvent> = {
   'turn-finished': 'finished',
@@ -79,12 +103,6 @@ function promptText(body: AgentJournalRenderItem['body'] | undefined): string | 
     return [`Permission: ${body.title}`, body.description].filter(Boolean).join('\n')
   }
   return null
-}
-
-const REFUSAL_WORDS: Record<AgentEventRefusalKind, string> = {
-  host: `the host cap of ${AGENT_EVENT_HOST_RUNS_PER_HOUR} agent-event runs an hour across all automations`,
-  streak: `the streak limit of ${AGENT_EVENT_STREAK_LIMIT} agent-event runs in a row with no person's run between`,
-  depth: 'the chain depth limit'
 }
 
 export class AgentEventSource {
@@ -124,6 +142,24 @@ export class AgentEventSource {
         `[automations] agent event starts${which} are over ${REFUSAL_WORDS[kind]}; refusing them${why}`
       )
     }
+    if (kind !== 'depth') {
+      this.noticeTrip(start.automationId, kind, now)
+    }
+  }
+
+  /** Once per trip, persisted in the ledger: the automation's bot is told why its runs stopped. */
+  private noticeTrip(automationId: string, kind: AgentEventTripKind, now: number): void {
+    const automation = this.deps.automations().find((entry) => entry.id === automationId)
+    const botId = automation?.bot?.botId
+    if (!this.deps.mailBot || !botId || !this.ledger.tripNoticeDue(automationId, kind)) {
+      return
+    }
+    this.ledger.noteTripNotice(automationId, kind, now)
+    void this.deps
+      .mailBot(botId, agentEventTripNotice(automation, kind))
+      .catch((error: unknown) => {
+        console.warn('[automations] could not tell the bot an agent event limit tripped:', error)
+      })
   }
 
   /** A start went through: each limit that held its automation, or the host, says how many it refused. */
@@ -192,11 +228,12 @@ export class AgentEventSource {
             }
           : null
     // A Stop or a superseded turn is the person's doing, not news.
-    if (!edge?.kind || !wantsAgentEvent(this.deps.automations(), edge.kind)) {
+    if (!edge?.kind || !this.wants(edge.kind)) {
       return
     }
     const record = host.deps?.store.getConversation(edge.sessionId)
     const workspaceId = record?.location.workspaceId ?? null
+    const workspace = record ? forkChatWorkspace(record) : null
     const summary = host.readStatusSummary(edge.sessionId)
     const failure =
       event.type === 'completion' ? (event.completion.failure?.detail?.text ?? null) : null
@@ -215,8 +252,15 @@ export class AgentEventSource {
       workspaceId,
       bot: this.botOf(workspaceId),
       detail,
-      occurredAt: edge.at
+      occurredAt: edge.at,
+      turnId: event.type === 'completion' ? edge.id : null,
+      workspacePath: workspace?.path ?? null
     })
+  }
+
+  /** The feed records every occurrence; without it only one an automation listens for is read. */
+  private wants(event: AgentEvent): boolean {
+    return this.deps.feed !== undefined || wantsAgentEvent(this.deps.automations(), event)
   }
 
   /** A terminal agent's hook transition; seeded and unchanged phases are not news. */
@@ -225,7 +269,7 @@ export class AgentEventSource {
       return
     }
     const event = TERMINAL_EVENTS[change.transition]
-    if (!event || !wantsAgentEvent(this.deps.automations(), event)) {
+    if (!event || !this.wants(event)) {
       return
     }
     const row = reads.latestRow(change.paneKey)
@@ -240,7 +284,10 @@ export class AgentEventSource {
       bot: this.botOf(workspaceId),
       detail: row?.lastAssistantMessage ?? null,
       terminalHandle: reads.handleOf(change.paneKey),
-      occurredAt: change.at
+      occurredAt: change.at,
+      turnId: String(change.at),
+      workspacePath: reads.folderOf?.(workspaceId) ?? null,
+      orcaSessionId: terminalOrcaSessionId(row?.orcaSessionId)
     })
   }
 
@@ -258,6 +305,14 @@ export class AgentEventSource {
     this.seen.add(key)
     if (this.seen.size > MAX_SEEN_KEYS) {
       this.seen.delete(this.seen.values().next().value ?? '')
+    }
+    try {
+      this.deps.feed?.append(occurrence, key)
+    } catch (error) {
+      console.warn('[automations] agent event feed failed:', error)
+    }
+    if (!wantsAgentEvent(this.deps.automations(), occurrence.event)) {
+      return
     }
     try {
       const starts = agentEventStartsFor({

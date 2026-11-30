@@ -1,17 +1,24 @@
 // BAD-1121 (FORK.md "Agent read place"): the workspace, working folder and bot of the agent
 // `orca agent read` read, from the chat's own record (no open tab needed) or a terminal agent's
-// places, so a reader can check the folder against paths it must never expose.
+// places, so a reader can check the folder against paths it must never expose. BAD-1126: and the
+// last turn this host's agent event feed saw it end.
 import type { Bot } from '../../../shared/bot-types'
 import { botOfHomeWorkspace } from '../../../shared/bots/bot-homes'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import type { ForkAgentReadPlace } from '../../../shared/fork/agent-read-place'
-import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
+import type {
+  ForkAgentReadLastTurn,
+  ForkAgentReadPlace
+} from '../../../shared/fork/agent-read-place'
+import { activeAgentEventFeed } from '../agent-events/agent-event-feed'
 import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { botGroupRoomOfSession } from '../../bots/bot-group-runtime'
 import type { ResolvedAgentConversation } from '../../runtime/agent-conversations/agent-conversation-address'
 import { agentConversationPlaces } from '../../runtime/agent-conversations/agent-conversation-list'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { forkLocalWorkspaceFolder } from '../workspace-folder/workspace-folder-path'
+import {
+  forkChatWorkspace,
+  forkLocalWorkspaceFolder
+} from '../workspace-folder/workspace-folder-path'
 
 const UNKNOWN: ForkAgentReadPlace = { workspace: null, cwd: null, bot: null }
 
@@ -20,13 +27,16 @@ type BotRow = Pick<Bot, 'id' | 'name' | 'folderWorkspaceId'>
 export async function forkAgentReadPlace(
   runtime: OrcaRuntimeService,
   resolved: ResolvedAgentConversation
-): Promise<ForkAgentReadPlace> {
+): Promise<ForkAgentReadPlace & ForkAgentReadLastTurn> {
+  const lastTurn = activeAgentEventFeed()?.lastTurnOf(resolved.orcaSessionId) ?? null
   try {
-    return resolved.kind === 'chat'
-      ? chatPlace(runtime, resolved.record)
-      : await terminalPlace(runtime, resolved)
+    const place =
+      resolved.kind === 'chat'
+        ? chatPlace(runtime, resolved.record)
+        : await terminalPlace(runtime, resolved)
+    return { ...place, lastTurn }
   } catch {
-    return UNKNOWN
+    return { ...UNKNOWN, lastTurn }
   }
 }
 
@@ -35,16 +45,12 @@ function chatPlace(
   record: AgentSessionConversationView
 ): ForkAgentReadPlace {
   const { location, launchDirectory } = record
-  // A path on an SSH host is not a folder here; its id still says where the chat ran.
   const here = location.executionHostId === LOCAL_EXECUTION_HOST_ID
-  const path = !here
-    ? null
-    : isFloatingWorkspaceId(location.workspaceId)
-      ? (launchDirectory ?? null)
-      : forkLocalWorkspaceFolder(location.workspaceId)
+  const workspace = forkChatWorkspace(record)
+  const path = workspace?.path ?? null
   const bots = botRows(runtime)
   return {
-    workspace: location.workspaceId ? { id: location.workspaceId, path } : null,
+    workspace,
     // Chats run at their workspace root unless a launch folder was pinned.
     cwd: here ? (launchDirectory ?? path) : null,
     bot: roomMemberBot(runtime, bots, record.sessionId) ?? homeBot(bots, here, location.workspaceId)

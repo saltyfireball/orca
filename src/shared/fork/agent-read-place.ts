@@ -8,3 +8,9 @@ export type ForkAgentReadPlace = {
   /** The bot whose Home this is, or whose room member session this is. */
   bot: { id: string; name: string | null } | null
 }
+
+/** BAD-1126: the last turn this host's agent event feed saw the agent end (finish or error); null
+ *  when it saw none in the last 7 days. `number` is null: Orca keeps no turn count. */
+export type ForkAgentReadLastTurn = {
+  lastTurn: { id: string; number: number | null; endedAt: number } | null
+}

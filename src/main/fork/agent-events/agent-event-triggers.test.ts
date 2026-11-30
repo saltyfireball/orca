@@ -38,6 +38,8 @@ import {
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { AUTOMATION_METHODS } from '../../runtime/rpc/methods/automations/automations'
+import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { mailAgentEventNotice } from './agent-event-trip-notice'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -147,6 +149,10 @@ describe('agent.* automation triggers', () => {
     const parents = new Map<string, string>()
     // The ledger file beside the store, as the installer opens it.
     const ledgerPath = join(testState.dir, AGENT_EVENT_LEDGER_FILE_NAME)
+    // BAD-1126: a tripped limit's notice, stored as mail for the bot's Home Chat.
+    const mailDb = new OrchestrationDb(':memory:')
+    const homeOf = (botId: string) => `orca_session_id:home-${botId}`
+    const notices = () => mailDb.getAllMessages(homeOf(bot.id), 100)
     const newSource = () => {
       const ledger = new AgentEventLedger(ledgerPath)
       setActiveAgentEventLedger(ledger)
@@ -160,6 +166,12 @@ describe('agent.* automation triggers', () => {
         ledger,
         limit: new AgentEventRateLimit(perMinute, (line) => logs.push(line)),
         log: (line) => logs.push(line),
+        mailBot: (botId, notice) =>
+          mailAgentEventNotice(
+            { db: mailDb, sessionOf: async (id) => `home-${id}`, notify: () => undefined },
+            botId,
+            notice
+          ),
         ...(lineage ? { parentOf: (id: string) => parents.get(id) } : {})
       })
     }
@@ -238,7 +250,8 @@ describe('agent.* automation triggers', () => {
       startWorker,
       titles,
       restart,
-      runNowAs
+      runNowAs,
+      notices
     }
   }
 
@@ -601,7 +614,7 @@ describe('agent.* automation triggers', () => {
 
   it('the host-wide cap stops many automations, and a refusal flood does not lift it', async () => {
     fakeClock()
-    const { store, observe, make, logs, source } = await setup(1000)
+    const { store, observe, make, logs, source, notices } = await setup(1000)
     const count = 4
     const autos = Array.from({ length: count }, (_, index) =>
       make('agent.finished workspace=*', { name: `watcher ${index}` })
@@ -633,6 +646,9 @@ describe('agent.* automation triggers', () => {
     await vi.waitFor(() => expect(refused()).toBe((flood + 1) * count))
     expect(runs()).toHaveLength(AGENT_EVENT_HOST_RUNS_PER_HOUR)
     expect(logs.filter((line) => line.includes('host cap'))).toHaveLength(1)
+    // BAD-1126: each automation's bot was told once in the trip, not once a refusal.
+    expect(notices()).toHaveLength(count)
+    expect(notices()[0]?.body).toContain('over the host cap')
     // An hour after the first starts the cap has room again, and the refusals are counted in one line.
     minutes(31)
     finish(observe, 'chat-1', 'later')
@@ -641,6 +657,38 @@ describe('agent.* automation triggers', () => {
       expect.stringContaining('are over the host cap'),
       expect.stringContaining(`refused ${(flood + 1) * count} agent event starts over the host cap`)
     ])
+    expect(notices()).toHaveLength(count)
+  })
+
+  it("a streak trip mails the automation's bot once, across a restart, and again after a person resets it", async () => {
+    fakeClock()
+    const ctx = await setup(1000)
+    const auto = ctx.make('agent.finished workspace=*', { name: 'Nightly watcher' })
+    let turn = 0
+    const deliver = async (times: number) => {
+      for (let index = 0; index < times; index += 1) {
+        minutes(4)
+        turn += 1
+        await ctx.source.deliver(occurrenceOf(`t${turn}`))
+      }
+    }
+    await deliver(AGENT_EVENT_STREAK_LIMIT)
+    expect(ctx.notices()).toEqual([])
+    await deliver(5)
+    expect(ctx.source.ledger.refusals(auto.id).streak).toBe(5)
+    expect(ctx.notices()).toHaveLength(1)
+    expect(ctx.notices()[0]).toMatchObject({
+      from_handle: 'orca:automations',
+      type: 'status',
+      subject: 'Automation "Nightly watcher" stopped starting on agent events'
+    })
+    expect(ctx.notices()[0]?.body).toContain('Run now')
+    ctx.restart()
+    await deliver(3)
+    expect(ctx.notices()).toHaveLength(1)
+    await manualRuns(ctx, auto.id, 1, { kind: 'desktop' })
+    await deliver(AGENT_EVENT_STREAK_LIMIT + 2)
+    expect(ctx.notices()).toHaveLength(2)
   })
 
   it("a title holding a newline and an instruction stays one line inside the event's quote fence", async () => {

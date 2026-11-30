@@ -2,7 +2,8 @@
 // run history so run retention can never lift a bound. `fork-agent-event-ledger.json` beside the
 // automation store (orca-data.json) in the app's data folder, mode 0600, written atomically: the
 // host's admitted start times (last two hours), each automation's agent-event streak, the
-// occurrences already started or refused (last 24 hours), and the refusals counted per automation.
+// occurrences already started or refused (last 24 hours), the refusals counted per automation, and
+// when each automation's bot was last told a limit tripped (BAD-1126).
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -36,7 +37,13 @@ type LedgerData = {
   refused: Record<string, number>
   /** Refusals counted per automation, ever. */
   refusals: Record<string, Refusals>
+  /** When the automation's bot was told its streak, or the host cap, refused it (BAD-1126). */
+  noticed: Record<string, TripNotices>
 }
+
+/** The limits whose trips the automation's bot is told of. */
+export type AgentEventTripKind = Extract<AgentEventRefusalKind, 'host' | 'streak'>
+type TripNotices = Partial<Record<AgentEventTripKind, number>>
 
 const empty = (): LedgerData => ({
   version: VERSION,
@@ -44,7 +51,8 @@ const empty = (): LedgerData => ({
   streaks: {},
   admitted: {},
   refused: {},
-  refusals: {}
+  refusals: {},
+  noticed: {}
 })
 
 const isTime = (value: unknown): value is number =>
@@ -65,6 +73,14 @@ function record<T>(value: unknown, keep: (entry: unknown) => entry is T, max: nu
   }
   return out
 }
+
+const isTripNotices = (value: unknown): value is TripNotices =>
+  typeof value === 'object' &&
+  value !== null &&
+  (['host', 'streak'] as const).every((kind) => {
+    const at = (value as Record<string, unknown>)[kind]
+    return at === undefined || isTime(at)
+  })
 
 const isRefusals = (value: unknown): value is Refusals =>
   typeof value === 'object' &&
@@ -88,7 +104,8 @@ export function parseAgentEventLedger(raw: string): LedgerData {
     streaks: record(row.streaks, isCount, MAX_AUTOMATIONS),
     admitted: record(row.admitted, isTime, MAX_ADMITTED_KEYS),
     refused: record(row.refused, isTime, MAX_REFUSED_KEYS),
-    refusals: record(row.refusals, isRefusals, MAX_AUTOMATIONS)
+    refusals: record(row.refusals, isRefusals, MAX_AUTOMATIONS),
+    noticed: record(row.noticed, isTripNotices, MAX_AUTOMATIONS)
   }
 }
 
@@ -163,8 +180,29 @@ export class AgentEventLedger {
     this.saveSoon()
   }
 
+  /**
+   * Whether this refusal starts a new trip the automation's bot has not been told of: a streak
+   * trip lasts until a person resets the streak; a host trip until any start is admitted again.
+   */
+  tripNoticeDue(automationId: string, kind: AgentEventTripKind): boolean {
+    const at = this.data.noticed[automationId]?.[kind]
+    if (at === undefined) {
+      return true
+    }
+    return kind === 'host' && this.data.starts.some((start) => start > at)
+  }
+
+  noteTripNotice(automationId: string, kind: AgentEventTripKind, now: number): void {
+    this.data.noticed[automationId] = { ...this.data.noticed[automationId], [kind]: now }
+    this.saveNow()
+  }
+
   /** A person ran the automation (their window or phone, or their own message): count again. */
   resetStreak(automationId: string): boolean {
+    const noticed = this.data.noticed[automationId]
+    if (noticed?.streak !== undefined) {
+      delete noticed.streak
+    }
     if (!this.streak(automationId)) {
       return false
     }
@@ -184,7 +222,7 @@ export class AgentEventLedger {
     this.data.starts = this.data.starts.filter((at) => now - at < START_KEEP_MS)
     trim(this.data.admitted, now - KEY_KEEP_MS, MAX_ADMITTED_KEYS - 1)
     trim(this.data.refused, now - KEY_KEEP_MS, MAX_REFUSED_KEYS - 1)
-    for (const map of [this.data.streaks, this.data.refusals]) {
+    for (const map of [this.data.streaks, this.data.refusals, this.data.noticed]) {
       const keys = Object.keys(map)
       for (const key of keys.slice(0, Math.max(0, keys.length - MAX_AUTOMATIONS))) {
         delete map[key]

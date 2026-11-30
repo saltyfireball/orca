@@ -56,6 +56,12 @@ export const FORK_HANDLER_GROUPS: readonly HandlerGroup[] = [
     keys: ['orchestration worker-cleanup', 'bot chats-cleanup', 'agent close', 'agent stop'],
     load: async () => (await import('./worker-cleanup-handlers.js')).FORK_WORKER_CLEANUP_HANDLERS
   },
+  // BAD-1126: this host's agent finishes, questions and errors (FORK.md "Agent event feed").
+  {
+    name: 'fork-agent-events',
+    keys: ['agent events'],
+    load: async () => (await import('./agent-events-handlers.js')).FORK_AGENT_EVENTS_HANDLERS
+  },
   // SLRM-2098: the agent launch queue (FORK.md).
   {
     name: 'fork-agent-queue',
