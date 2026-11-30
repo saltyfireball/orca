@@ -23,6 +23,8 @@ export type ClaudeHostSnapshot = {
 export type ForkClaudeChatAccount = ForkClaudeLaunchHome & {
   pin?: string | null
   pending?: true
+  /** BAD-1192: auth its running Claude got from the shell rather than its account. */
+  strayAuth?: string[]
 }
 
 export type ChatHomeEntry = ForkClaudeChatAccount | 'loading' | 'failed'
@@ -46,7 +48,8 @@ async function readChatAccount(
   return {
     ...session.launch,
     ...(session.pinned ? { pin: session.accountId } : {}),
-    ...(session.pending ? { pending: true } : {})
+    ...(session.pending ? { pending: true } : {}),
+    ...(session.strayAuth ? { strayAuth: session.strayAuth } : {})
   }
 }
 

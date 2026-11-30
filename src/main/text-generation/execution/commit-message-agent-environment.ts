@@ -1,5 +1,6 @@
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import { applyClaudeEnvPatch } from '../../claude-accounts/runtime-auth/environment'
+import { stripInheritedClaudeAuth } from '../../fork/claude-launch-auth/claude-inherited-auth'
 import { readShellStartupEnvVar } from '../../pty/shell-startup/shell-startup-env'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import {
@@ -155,7 +156,10 @@ export async function prepareLocalCommitMessageAgentEnv(
 
     if (agentId === 'claude' && resolvers.prepareForClaudeLaunch) {
       const preparation = await resolvers.prepareForClaudeLaunch(target)
-      const env = applyClaudeEnvPatch({ ...base }, preparation.envPatch)
+      const env = { ...base }
+      // BAD-1192: the account brings auth, never a token the shell profile exports (FORK.md).
+      stripInheritedClaudeAuth(env, undefined)
+      applyClaudeEnvPatch(env, preparation.envPatch)
       return { ok: true, env }
     }
   } catch (error) {

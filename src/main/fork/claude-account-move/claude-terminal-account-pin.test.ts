@@ -56,8 +56,9 @@ const AUTH: ClaudeRuntimeAuthPreparation = {
 describe('forkPinTerminalClaudeAccount', () => {
   it('leaves a pane without the marker alone', async () => {
     const env = { [CLAUDE_PROFILE_POINTER_ENV]: '/global-pointer' }
+    // BAD-1192: a Claude launch also says which auth its account sets (none here).
     expect(await forkPinTerminalClaudeAccount(env, undefined, AUTH, fakeRouter())).toEqual({
-      env,
+      env: { ...env, ORCA_CLAUDE_LAUNCH_AUTH: 'none' },
       auth: AUTH
     })
   })
@@ -104,7 +105,7 @@ describe('forkPinTerminalClaudeAccount', () => {
         AUTH,
         fakeRouter()
       )
-      expect(result).toEqual({ env: {}, auth: AUTH })
+      expect(result).toEqual({ env: { ORCA_CLAUDE_LAUNCH_AUTH: 'none' }, auth: AUTH })
     }
   })
 })

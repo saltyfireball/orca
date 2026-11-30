@@ -41,9 +41,15 @@ export type ForkClaudeAccount = {
 export type ForkClaudeAccountResolution =
   /** Not a Claude session, or its host has one account or none: the chip draws nothing. */
   | { kind: 'none' }
-  | { kind: 'unknown'; ownerKey: string; hostLabel: string | null }
+  /** `strayAuth` (BAD-1192): it signs in with auth the shell gave it, not its account's. */
+  | { kind: 'unknown'; ownerKey: string; hostLabel: string | null; strayAuth?: string[] }
   /** `movingTo` while a move to another account waits for the chat's turn to end. */
-  | { kind: 'account'; account: ForkClaudeAccount; movingTo?: ForkClaudeAccount }
+  | {
+      kind: 'account'
+      account: ForkClaudeAccount
+      movingTo?: ForkClaudeAccount
+      strayAuth?: string[]
+    }
   | { kind: 'mixed'; accounts: ForkClaudeAccount[] }
 
 export const NO_ACCOUNT: ForkClaudeAccountResolution = { kind: 'none' }

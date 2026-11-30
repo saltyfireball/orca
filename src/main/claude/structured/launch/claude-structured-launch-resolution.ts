@@ -4,6 +4,7 @@ import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import { prepareClaudeLaunchAccount, withClaudeLaunchAccountPin } from './claude-launch-account'
+import { noteClaudeLaunchAuth } from '../../../fork/claude-launch-auth/claude-stray-auth'
 import { assertStructuredAgentResolutionCurrent } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -269,6 +270,8 @@ export function claudeStructuredLaunchPart(
       accountHome.path,
       record.sessionId
     )
+    // BAD-1192: what this launch signs in with, so a provider that got other auth shows (FORK.md).
+    noteClaudeLaunchAuth(record.sessionId, env)
     const launchHome = accountRecipe.home
     // Read the config of the account directory the spawn pins, as session acquisition does.
     const chromeArgs = await claudeInChromeDefaultArgs(

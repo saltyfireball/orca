@@ -51,6 +51,9 @@ export type ForkClaudeSessionAccount = {
   accountLabel: string
   /** Where its live provider runs: null is System default, `undefined` none or unknown. */
   runningAccountId?: string | null
+  /** BAD-1192: auth variables the live provider got that its account did not set (a shell's
+   *  token), by name only; absent when there are none. It relaunches without them. */
+  strayAuth?: string[]
   /** Where it last launched; the account chip names a chat that has no pin by this folder. */
   launch: ForkClaudeLaunchHome
   /** True once moved: it no longer follows the account selection. */
@@ -80,6 +83,8 @@ export type ForkClaudeMoveResult = {
   busy?: ForkClaudeBusyActivity
   /** A running turn was stopped for `now`. */
   stopped?: true
+  /** BAD-1192: already on that account, but relaunched to drop auth the shell gave it. */
+  relaunch?: true
 }
 
 export type ForkClaudeMoveResponse = {

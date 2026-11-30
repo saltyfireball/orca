@@ -41,6 +41,8 @@ export type ClaudeAccountMoveDeps = {
   pins: Pick<ClaudeSessionAccountPins, 'get' | 'set'>
   /** Stop the running turn; false when the host refused. */
   stopTurn(record: AgentSessionRecord): Promise<boolean>
+  /** BAD-1192: auth the live provider got that its account did not set (names only). */
+  strayAuth?(sessionId: string): string[]
 }
 
 const SYSTEM_LABEL = 'System default'
@@ -116,6 +118,7 @@ export class ClaudeAccountMoveService {
     const pinned = pin !== undefined && this.deps.route(pin) !== null
     const accountId = pinned && pin !== undefined ? pin : this.deps.selectedAccountId()
     const runningAccountId = this.accountOfHome(this.deps.runningHome(record.sessionId))
+    const strayAuth = this.deps.strayAuth?.(record.sessionId) ?? []
     return {
       sessionId: record.sessionId,
       name: chatName(record, summary),
@@ -124,6 +127,7 @@ export class ClaudeAccountMoveService {
       accountId,
       accountLabel: this.label(accountId),
       ...(runningAccountId === undefined ? {} : { runningAccountId }),
+      ...(strayAuth.length > 0 ? { strayAuth } : {}),
       launch: this.deps.launchHome(record),
       pinned,
       pending: this.settlePending(record.sessionId),
@@ -206,41 +210,44 @@ export class ClaudeAccountMoveService {
     const previous = this.deps.pins.get(sessionId)
     const fromHome =
       running ?? agentSessionAccountHomePath(record.accountHome) ?? this.deps.systemHome()
-    if (running === toHome || (running === undefined && previous === accountId)) {
+    // BAD-1192: on the same account but signed in with the shell's auth, it relaunches instead.
+    const stray = running === toHome && (this.deps.strayAuth?.(sessionId).length ?? 0) > 0
+    if (!stray && (running === toHome || (running === undefined && previous === accountId))) {
       const saved = this.deps.pins.set(sessionId, accountId)
       this.pending.delete(sessionId)
       await saved
       return { sessionId, name, status: 'unchanged' }
     }
-    if (route.kind === 'account') {
+    if (route.kind === 'account' && !stray) {
       try {
         await this.deps.prepareAccount(route.accountId)
       } catch {
         return cantMove('account-setup-failed')
       }
     }
-    if (!(await this.deps.sharesHistory(fromHome, toHome))) {
+    if (!stray && !(await this.deps.sharesHistory(fromHome, toHome))) {
       return cantMove('history-not-shared')
     }
     // The pin and the pending entry change together, as before; only the file save is awaited.
     const saved = this.deps.pins.set(sessionId, accountId)
     const busy = busyActivity(summary)
+    const relaunch = stray ? { relaunch: true as const } : {}
     if (!busy || running === undefined) {
       this.pending.delete(sessionId)
       await saved
-      return { sessionId, name, status: 'moved' }
+      return { sessionId, name, status: 'moved', ...relaunch }
     }
     if (!this.pending.has(sessionId)) {
       this.pending.set(sessionId, { previous })
     }
     await saved
     if (!now) {
-      return { sessionId, name, status: 'queued', busy }
+      return { sessionId, name, status: 'queued', busy, ...relaunch }
     }
     if (!(await this.deps.stopTurn(record))) {
       return { ...cantMove('stop-failed'), busy }
     }
-    return { sessionId, name, status: 'moved', stopped: true }
+    return { sessionId, name, status: 'moved', stopped: true, ...relaunch }
   }
 
   /** Drop a queued move: the chat goes back to the account it followed before. */

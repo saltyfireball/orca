@@ -78,6 +78,17 @@ export function resolveEvidence(
     home: home.home ?? undefined,
     accountId: home.accountId
   })
+  if (home.strayAuth) {
+    // BAD-1192: the chip says what the chat really signs in with, on a one-account host too.
+    return launched.kind === 'account'
+      ? { kind: 'account', account: launched.account, strayAuth: home.strayAuth }
+      : {
+          kind: 'unknown',
+          ownerKey: owner.ownerKey,
+          hostLabel: owner.hostLabel,
+          strayAuth: home.strayAuth
+        }
+  }
   if (home.pin === undefined) {
     return launched
   }

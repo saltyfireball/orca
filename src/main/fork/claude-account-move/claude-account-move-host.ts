@@ -13,6 +13,7 @@ import { forkStopChatTurn } from '../chat-host-turn-stop'
 import { ClaudeAccountMoveService, type ClaudeAccountMoveDeps } from './claude-account-move-service'
 import { claudeChatLaunchHome } from './claude-chat-launch-home'
 import { pinnedClaudeRoute } from './claude-pinned-route'
+import { forkClaudeStrayAuth } from '../claude-launch-auth/claude-stray-auth'
 import { claudeSessionAccountPins } from './claude-session-account-pins'
 
 const CALLER_KEY = 'trusted-local:fork-claude-account-move'
@@ -55,7 +56,8 @@ function hostDeps(
       await router.prepareAccount(accountId)
     },
     pins: claudeSessionAccountPins(),
-    stopTurn: (record) => forkStopChatTurn(host, record.sessionId, CALLER_KEY)
+    stopTurn: (record) => forkStopChatTurn(host, record.sessionId, CALLER_KEY),
+    strayAuth: forkClaudeStrayAuth
   }
 }
 
