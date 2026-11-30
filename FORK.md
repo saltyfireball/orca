@@ -50,6 +50,10 @@ ones `SLRM-123 `).
     trigger-options --source agent`). `workspace=` takes workspace ids, `bot=` a bot's name or id
     (any case; its home's chats and terminals), `kind=` chats or terminal agents, `contains=` the
     event's text in any case.
+  - **Default scope.** A rule with neither `workspace=` nor `bot=` hears only the automation bot's
+    own home (its chats and terminals), so a bare rule never receives every chat's text on the
+    host. `workspace=*` or `bot=*` (`AGENT_FILTER_ANY`; a list naming `*` is just `*`) opts into
+    every agent here. `trigger-options` and the rule's description say which applies.
   - **What fires.** Chats: the host's turn-completion stream (`subscribeTurnCompletions` with
     `includePrompts`, the edge the phone's alerts use), so a turn that ends `success` is
     `finished`, `failure` is `error`, and a new pending question or permission prompt is
@@ -63,6 +67,15 @@ ones `SLRM-123 `).
     together are two keys and two runs. A `--once` wait takes the first only.
   - **No self-loop.** An automation is never started by an agent that is one of its own runs (a
     run's `chatSessionId` or `terminalPaneKey`), so its own run's turn does not wake it again.
+  - **Chain depth.** An agent that is a run of any automation (`owningRunOf` reads every
+    automation's runs by `chatSessionId` or `terminalPaneKey`, the deepest when several) carries
+    that run's chain one deeper: the event is stamped `chain: { automationId, runId, depth }` with
+    `depth = chainDepthOfRun(owner) + 1`, through an `EventStartGate` because `runForEvent` drops
+    any other source's own `chain`. Past `forkAutomationChainMaxDepth` (default 3,
+    `hostChainMaxDepth`, shared with the own pull request loop limit) the start is a skipped run
+    with `Chain depth limit: ...`, so two or more automations waking each other on agent events
+    stop, and an `automation.*` rule after such a run counts from the same depth. A chat no
+    automation ran is depth 0.
   - **Rate cap.** At most 6 runs a minute per automation (`AGENT_EVENT_RUNS_PER_MINUTE`); the rest
     of that minute are dropped, logged once when the cap is hit and again with the count of drops
     when the minute ends (`[automations] dropped N agent events for automation <id> ...`).
@@ -75,8 +88,10 @@ ones `SLRM-123 `).
   - Proof: `agent-event-triggers.test.ts` drives the real turn-completion feed into the source,
     a real store and `AutomationService`: two close finishes make two runs and a restarted source
     replaying one makes none; a question's text is inside the quote fence; an error names its
-    failure; `bot=` and `contains=` filter; a run's own chat does not start it again; the cap
-    drops and counts; a `--once` wait takes one; an `--on` value round-trips.
+    failure; `bot=` and `contains=` filter; a bare rule hears only the bot's home; a run's own chat
+    does not start it again; the cap drops and counts; a `--once` wait takes one; an `--on` value
+    (and `workspace=*`) round-trips; two automations waking each other, and a three-automation
+    cycle, stop at depth 3 with one skipped run, and fail without the chain gate.
   - Code is in `src/main/fork/agent-events/` (`agent-event-starts.ts` the matcher, key and cap,
     `agent-event-source.ts` the chat and terminal source, `agent-event-install.ts` the runtime
     binding), `src/shared/automation-agent-triggers.ts` and
@@ -5366,6 +5381,7 @@ Apply these in this order. Each one is a single commit.
 279. `BAD-1096 Bot profile from the CLI: orca bot set --bot B --name N | --pause [--yes] | --resume on bots.update, a pause refused without --yes when it drops unread requests (fork.bots.unreadRequests); --purpose | --purpose-file rewrites only SOUL.md's description paragraph through fork.bots.purpose.set, on the bot's memory queue with a guarded replace`
 280. `BAD-1093 A service's question or handoff to a bot gets its answer back: orchestration send --as-service --reply-to bot:<name> [--reply-chat <id>] mails the answer (orchestration reply, a custom ACP bot's final message) into that bot's chat (its Home Chat by default) from the bot that answered, on the original's thread; without --reply-to, a reply to a service's request is refused with reply_no_route and the receiving bot is told to answer in its final message`
 281. `BAD-1097 Agent event triggers: agent.finished, agent.question and agent.error start a bot automation from this computer's chats (turn-completion stream) and terminal agents (status-hook transitions), filtered by workspace=, bot=, kind= and contains=, once per session and turn, never from the automation's own run, at most 6 runs a minute per automation with counted drops, the agent's title, state and question quoted as data`
+282. `BAD-1097 Agent events from an automation run's chat or terminal carry that run's chain one deeper and stop at forkAutomationChainMaxDepth with a skipped run, so automations cannot wake each other forever; a rule with no workspace= or bot= hears only the automation bot's own home, workspace=* or bot=* opts into every agent`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

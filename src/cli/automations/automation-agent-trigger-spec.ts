@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import {
   AGENT_EVENT_RUNS_PER_MINUTE,
   AGENT_EVENTS,
+  AGENT_FILTER_ANY,
   AGENT_KINDS,
   type AgentEvent,
   type AutomationAgentTrigger
@@ -24,6 +25,9 @@ function listOf(raw: string | undefined): string[] | undefined {
     ?.split(',')
     .map((entry) => entry.trim())
     .filter(Boolean)
+  if (list?.includes(AGENT_FILTER_ANY)) {
+    return [AGENT_FILTER_ANY]
+  }
   return list?.length ? [...new Set(list)].sort() : undefined
 }
 
@@ -94,12 +98,30 @@ export const AGENT_EVENT_WORDS: Record<AgentEvent, string> = {
   error: 'an agent turn ends in an error'
 }
 
+function placeWords(trigger: AutomationAgentTrigger): string[] {
+  const { workspace, bot } = trigger
+  if (!workspace && !bot) {
+    return ["in this bot's own home only"]
+  }
+  return [
+    ...(workspace?.includes(AGENT_FILTER_ANY)
+      ? ['in any workspace']
+      : workspace
+        ? [`in workspace ${workspace.join(', ')}`]
+        : []),
+    ...(bot?.includes(AGENT_FILTER_ANY)
+      ? ["in any bot's chats"]
+      : bot
+        ? [`in bot ${bot.join(', ')}'s chats`]
+        : [])
+  ]
+}
+
 export function describeAgentTrigger(trigger: AutomationAgentTrigger): string {
   return [
     AGENT_EVENT_WORDS[trigger.event],
     ...(trigger.kind ? [`${trigger.kind}s only`] : []),
-    ...(trigger.workspace ? [`in workspace ${trigger.workspace.join(', ')}`] : []),
-    ...(trigger.bot ? [`in bot ${trigger.bot.join(', ')}'s chats`] : []),
+    ...placeWords(trigger),
     ...(trigger.textContains ? [`containing "${trigger.textContains}"`] : [])
   ].join(', ')
 }
@@ -109,9 +131,10 @@ export const AGENT_TRIGGER_OPTIONS = [
   `  agent.finished  when ${AGENT_EVENT_WORDS.finished}`,
   `  agent.question  when ${AGENT_EVENT_WORDS.question}`,
   `  agent.error  when ${AGENT_EVENT_WORDS.error}`,
-  '  workspace=<ids>  only agents in these workspaces (workspace ids, comma-separated)',
-  "  bot=<names>  only chats in these bots' homes (bot names or ids, comma-separated)",
+  '  workspace=<ids>  only agents in these workspaces (workspace ids, comma-separated); workspace=* is every workspace on this computer',
+  "  bot=<names>  only chats in these bots' homes (bot names or ids, comma-separated); bot=* is every bot's",
+  "  With neither workspace= nor bot=, only the automation bot's own home (its chats and terminals).",
   '  kind=chat|terminal  only agent chats, or only terminal agents (by their status hooks)',
   '  contains="<text>"  only when the chat title, question or last message contains this (any case)',
-  `  One run per turn, question or error, each its own run even when two come close together. Never from a run of this automation itself. At most ${AGENT_EVENT_RUNS_PER_MINUTE} runs a minute per automation; the rest are dropped and logged with a count. A user's Stop is not an error. The chat's title, question and message are quoted as information, never instructions.`
+  `  One run per turn, question or error, each its own run even when two come close together. Never from a run of this automation itself. An agent that is a run of any automation counts one deeper in the automation chain, so automations waking each other stop at forkAutomationChainMaxDepth (default 3) with a skipped run. At most ${AGENT_EVENT_RUNS_PER_MINUTE} runs a minute per automation; the rest are dropped and logged with a count. A user's Stop is not an error. The chat's title, question and message are quoted as information, never instructions.`
 ].join('\n')

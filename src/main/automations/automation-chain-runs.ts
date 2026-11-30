@@ -2,6 +2,7 @@
 // automation's run just ended, and which of those the depth limit stops. Pure; the service hands
 // each start to the same event path every trigger uses.
 import {
+  CHAIN_MAX_DEPTH_SETTING,
   effectiveChainMaxDepth,
   isChainTrigger,
   type AutomationChainTrigger,
@@ -45,6 +46,15 @@ export function chainEventOf(
 export function chainDepthOfRun(run: Pick<AutomationRun, 'event'>): number {
   const event = run.event
   return event?.chain?.depth ?? (event?.source === 'automation' ? 1 : 0)
+}
+
+/** The host's depth limit for a start no rule narrows (an own pull request, an agent event). */
+export function hostChainMaxDepth(settings: unknown): number {
+  const setting =
+    typeof settings === 'object' && settings !== null && CHAIN_MAX_DEPTH_SETTING in settings
+      ? settings[CHAIN_MAX_DEPTH_SETTING]
+      : undefined
+  return effectiveChainMaxDepth(typeof setting === 'number' ? setting : undefined, {})
 }
 
 function describeRun(automation: Pick<Automation, 'name'>, run: AutomationRun, event: ChainEvent) {

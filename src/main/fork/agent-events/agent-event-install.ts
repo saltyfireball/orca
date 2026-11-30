@@ -7,11 +7,12 @@ import {
   getStructuredAgentSessionHost,
   onStructuredAgentSessionHostChanged
 } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { hostChainMaxDepth } from '../../automations/automation-chain-runs'
 import { AgentEventSource } from './agent-event-source'
 
 export function installAgentEventTriggers(
   service: Pick<AutomationService, 'stop'>,
-  store: Pick<Store, 'listAutomations' | 'listAutomationRuns' | 'getBots'>,
+  store: Pick<Store, 'listAutomations' | 'listAutomationRuns' | 'getBots' | 'getSettings'>,
   runtime: Pick<
     OrcaRuntimeService,
     'runAutomationForEvent' | 'agentTransitions' | 'getTerminalHandleForPaneKey'
@@ -21,7 +22,9 @@ export function installAgentEventTriggers(
     automations: () => store.listAutomations(),
     runsOf: (automationId) => store.listAutomationRuns(automationId),
     bots: () => store.getBots(),
-    runForEvent: (automationId, event) => runtime.runAutomationForEvent(automationId, event),
+    runForEvent: (automationId, event, gate) =>
+      runtime.runAutomationForEvent(automationId, event, gate),
+    maxDepth: () => hostChainMaxDepth(store.getSettings()),
     now: () => Date.now()
   })
   const followChats = () => {

@@ -2,6 +2,7 @@
 // host's turn-completion stream (a turn's end, a new prompt) and terminal agents' status-hook
 // transitions, and starts each matching automation once per occurrence, on the same event path every
 // trigger uses (its key dedupes a replay; run history keeps it across restarts).
+import { randomUUID } from 'node:crypto'
 import type { AgentEvent } from '../../../shared/automation-agent-triggers'
 import type { AutomationRunEvent } from '../../../shared/automation-event-triggers'
 import type { Automation } from '../../../shared/automations/automation-definition'
@@ -12,12 +13,14 @@ import type { AgentSessionTurnCompletionEvent } from '../../../shared/agent-sess
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPaneChange } from '../../agent-hooks/observations/agent-transition-detector'
+import type { EventStartGate } from '../../automations/automation-trigger-runs'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   AgentEventRateLimit,
   agentEventKey,
   agentEventStartsFor,
   wantsAgentEvent,
+  type AgentEventStart,
   type AgentOccurrence
 } from './agent-event-starts'
 
@@ -34,7 +37,13 @@ export type AgentEventSourceDeps = {
   automations: () => readonly Automation[]
   runsOf: (automationId: string) => readonly AutomationRun[]
   bots: () => readonly Pick<Bot, 'id' | 'name' | 'folderWorkspaceId'>[]
-  runForEvent: (automationId: string, event: AutomationRunEvent) => Promise<unknown>
+  runForEvent: (
+    automationId: string,
+    event: AutomationRunEvent,
+    gate?: EventStartGate
+  ) => Promise<unknown>
+  /** The host's chain depth limit (forkAutomationChainMaxDepth). */
+  maxDepth: () => number
   now: () => number
   limit?: AgentEventRateLimit
 }
@@ -60,6 +69,20 @@ function promptText(body: AgentJournalRenderItem['body'] | undefined): string | 
     return [`Permission: ${body.title}`, body.description].filter(Boolean).join('\n')
   }
   return null
+}
+
+/** The event path drops any event's own chain; the gate gives this host's count back, or refuses. */
+function chainGate(start: AgentEventStart): EventStartGate | undefined {
+  if (!start.refusal && !start.event.chain) {
+    return undefined
+  }
+  return {
+    reserve: async () =>
+      start.refusal
+        ? { refused: true, skipped: start.refusal }
+        : { event: start.event, runId: randomUUID() },
+    created: () => {}
+  }
 }
 
 export class AgentEventSource {
@@ -165,15 +188,18 @@ export class AgentEventSource {
       const starts = agentEventStartsFor({
         occurrence,
         automations: this.deps.automations(),
-        runsOf: this.deps.runsOf
+        runsOf: this.deps.runsOf,
+        maxDepth: this.deps.maxDepth()
       })
       for (const start of starts) {
         if (!this.limit.take(start.automationId, this.deps.now())) {
           continue
         }
-        await this.deps.runForEvent(start.automationId, start.event).catch((error: unknown) => {
-          console.warn('[automations] agent event run failed to start:', error)
-        })
+        await this.deps
+          .runForEvent(start.automationId, start.event, chainGate(start))
+          .catch((error: unknown) => {
+            console.warn('[automations] agent event run failed to start:', error)
+          })
       }
     } catch (error) {
       console.warn('[automations] agent event failed:', error)

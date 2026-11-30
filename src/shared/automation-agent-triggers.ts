@@ -14,6 +14,9 @@ export type AgentKind = (typeof AGENT_KINDS)[number]
 /** Most runs one automation starts on agent events in a minute; the rest are dropped and counted. */
 export const AGENT_EVENT_RUNS_PER_MINUTE = 6
 
+/** workspace=* or bot=*: every agent on this host, not only the automation bot's own home. */
+export const AGENT_FILTER_ANY = '*'
+
 const MAX_FILTER_LENGTH = 200
 const MAX_FILTER_VALUES = 10
 
@@ -21,9 +24,10 @@ export type AutomationAgentTrigger = {
   id: string
   source: typeof AGENT_EVENT_SOURCE
   event: AgentEvent
-  /** Only agents in these workspaces, by workspace id; absent means any. */
+  /** Only agents in these workspaces, by workspace id; `*` means any. */
   workspace?: string[]
-  /** Only chats in these bots' homes, by bot id or name (any case). */
+  /** Only chats in these bots' homes, by bot id or name (any case); `*` means any. With neither
+   *  filter, only the automation bot's own home. */
   bot?: string[]
   /** Only chats or only terminal agents; absent means both. */
   kind?: AgentKind

@@ -2,6 +2,7 @@
 // error starts. Pure; the source hands each start to the event path every trigger uses.
 import {
   AGENT_EVENT_RUNS_PER_MINUTE,
+  AGENT_FILTER_ANY,
   isAgentTrigger,
   type AgentEvent,
   type AgentKind,
@@ -14,6 +15,7 @@ import {
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
+import { chainDepthOfRun } from '../../automations/automation-chain-runs'
 
 const MAX_DETAIL_CHARS = 2400
 
@@ -35,7 +37,12 @@ export type AgentOccurrence = {
   occurredAt: number
 }
 
-export type AgentEventStart = { automationId: string; event: AutomationRunEvent }
+export type AgentEventStart = {
+  automationId: string
+  event: AutomationRunEvent
+  /** Set when the depth limit stops this start: the run history line saying why. */
+  refusal?: string
+}
 
 export function agentEventKey(occurrence: AgentOccurrence): string {
   const { kind, agentId, occurrenceId, event } = occurrence
@@ -73,20 +80,29 @@ export function describeAgentOccurrence(occurrence: AgentOccurrence): string {
     .slice(0, MAX_AUTOMATION_EVENT_TEXT_LENGTH)
 }
 
-function matches(rule: AutomationAgentTrigger, occurrence: AgentOccurrence, text: string): boolean {
+function matches(
+  rule: AutomationAgentTrigger,
+  occurrence: AgentOccurrence,
+  text: string,
+  ownBotId: string
+): boolean {
   const bot = occurrence.bot
   return (
     rule.event === occurrence.event &&
     (rule.kind === undefined || rule.kind === occurrence.kind) &&
     (rule.workspace === undefined ||
+      rule.workspace.includes(AGENT_FILTER_ANY) ||
       (occurrence.workspaceId !== null && rule.workspace.includes(occurrence.workspaceId))) &&
-    (rule.bot === undefined ||
-      (bot !== null &&
-        rule.bot.some(
-          (entry) =>
-            entry.toLowerCase() === bot.id.toLowerCase() ||
-            entry.toLowerCase() === bot.name.toLowerCase()
-        ))) &&
+    // No workspace= or bot= is the automation bot's own home only.
+    (rule.bot === undefined
+      ? rule.workspace !== undefined || bot?.id === ownBotId
+      : rule.bot.includes(AGENT_FILTER_ANY) ||
+        (bot !== null &&
+          rule.bot.some(
+            (entry) =>
+              entry.toLowerCase() === bot.id.toLowerCase() ||
+              entry.toLowerCase() === bot.name.toLowerCase()
+          ))) &&
     (rule.textContains === undefined ||
       text.toLowerCase().includes(rule.textContains.toLowerCase()))
   )
@@ -104,6 +120,26 @@ export function isOwnRunAgent(
   )
 }
 
+/** The automation run, of any automation, whose chat or terminal this agent is; the deepest when several. */
+export function owningRunOf(
+  automations: readonly Pick<Automation, 'id'>[],
+  runsOf: (automationId: string) => readonly AutomationRun[],
+  occurrence: Pick<AgentOccurrence, 'kind' | 'agentId'>
+): AutomationRun | null {
+  let owner: AutomationRun | null = null
+  for (const automation of automations) {
+    for (const run of runsOf(automation.id)) {
+      if (
+        isOwnRunAgent([run], occurrence) &&
+        (!owner || chainDepthOfRun(run) > chainDepthOfRun(owner))
+      ) {
+        owner = run
+      }
+    }
+  }
+  return owner
+}
+
 /** Whether any enabled bot automation listens for this event, so the source can skip its reads. */
 export function wantsAgentEvent(automations: readonly Automation[], event: AgentEvent): boolean {
   return automations.some(
@@ -116,26 +152,48 @@ export function wantsAgentEvent(automations: readonly Automation[], event: Agent
 
 /**
  * The starts an occurrence causes: one per enabled bot automation with a matching `agent.*` rule,
- * never one whose own run is this agent.
+ * never one whose own run is this agent. An agent that is any automation's run carries that run's
+ * chain one deeper, so automations waking each other stop at the depth limit like `automation.*`.
  */
 export function agentEventStartsFor(input: {
   occurrence: AgentOccurrence
   automations: readonly Automation[]
   runsOf: (automationId: string) => readonly AutomationRun[]
+  maxDepth: number
 }): AgentEventStart[] {
-  const { occurrence, automations, runsOf } = input
+  const { occurrence, automations, runsOf, maxDepth } = input
   const text = describeAgentOccurrence(occurrence)
+  // Read once, and only when something matched: the chain of the run this agent is, if any.
+  const chainOf = () => {
+    const owner = owningRunOf(automations, runsOf, occurrence)
+    const name = automations.find((entry) => entry.id === owner?.automationId)?.name
+    return owner
+      ? {
+          chain: {
+            automationId: owner.automationId,
+            runId: owner.id,
+            depth: chainDepthOfRun(owner) + 1
+          },
+          followed: name ?? owner.automationId
+        }
+      : {}
+  }
+  let lineage: ReturnType<typeof chainOf> | undefined
   return automations.flatMap((automation) => {
-    if (!automation.enabled || !automation.bot) {
+    const own = automation.bot
+    if (!automation.enabled || !own) {
       return []
     }
     const rule = (automation.on ?? []).find(
       (entry): entry is AutomationAgentTrigger =>
-        isAgentTrigger(entry) && matches(entry, occurrence, text)
+        isAgentTrigger(entry) && matches(entry, occurrence, text, own.botId)
     )
     if (!rule || isOwnRunAgent(runsOf(automation.id), occurrence)) {
       return []
     }
+    lineage ??= chainOf()
+    const { chain, followed } = lineage
+    const depth = chain?.depth ?? 0
     return [
       {
         automationId: automation.id,
@@ -147,8 +205,14 @@ export function agentEventStartsFor(input: {
           occurredAt: occurrence.occurredAt,
           ...(occurrence.title ? { actor: occurrence.title } : {}),
           ...(occurrence.workspaceId ? { place: occurrence.workspaceId } : {}),
+          ...(chain ? { chain } : {}),
           text
-        } satisfies AutomationRunEvent
+        } satisfies AutomationRunEvent,
+        ...(depth > maxDepth
+          ? {
+              refusal: `Chain depth limit: this run would be ${depth} automation-started runs deep and the limit is ${maxDepth}. It followed an agent event from a run of "${followed}".`
+            }
+          : {})
       }
     ]
   })

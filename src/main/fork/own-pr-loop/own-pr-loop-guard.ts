@@ -5,16 +5,12 @@
 // forkAutomationChainMaxDepth; any own pull request start past the window cap stops too. A stop is a
 // skipped run with the reason. The delivery's head branch is only compared, never checked out or run.
 import { randomUUID } from 'node:crypto'
-import {
-  CHAIN_MAX_DEPTH_SETTING,
-  effectiveChainMaxDepth
-} from '../../../shared/automation-chain-triggers'
 import { takesOwnEvents, type AutomationRunEvent } from '../../../shared/automation-event-triggers'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { ConnectorDelivery } from '../../../shared/connectors/connector-cloud-contract'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
-import { chainDepthOfRun } from '../../automations/automation-chain-runs'
+import { chainDepthOfRun, hostChainMaxDepth } from '../../automations/automation-chain-runs'
 import type { EventStartGate } from '../../automations/automation-trigger-runs'
 import { normalizeLocalBranchName } from '../../runtime/workspaces/catalog/runtime-worktree-selection'
 
@@ -91,15 +87,6 @@ async function openerOf(
   return opener
 }
 
-function maxDepth(store: OwnPrLoopStore): number {
-  const settings = store.getSettings()
-  const setting =
-    typeof settings === 'object' && settings !== null && CHAIN_MAX_DEPTH_SETTING in settings
-      ? settings[CHAIN_MAX_DEPTH_SETTING]
-      : undefined
-  return effectiveChainMaxDepth(typeof setting === 'number' ? setting : undefined, {})
-}
-
 /** Why this own pull request may not start the automation now, or null when it may. */
 function refusalOf(
   deps: OwnPrLoopDeps,
@@ -108,7 +95,7 @@ function refusalOf(
 ): string | null {
   if (opener) {
     const depth = chainDepthOfRun(opener) + 1
-    const max = maxDepth(deps.store)
+    const max = hostChainMaxDepth(deps.store.getSettings())
     if (depth > max) {
       const after = opener.runNumber ? ` It followed run ${opener.runNumber}.` : ''
       return `${OWN_PR_LOOP_REASON} this run would be ${depth} runs deep, each started by a pull request the run before it opened, and the limit is ${max} (forkAutomationChainMaxDepth).${after}`
