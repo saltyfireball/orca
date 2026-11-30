@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { BotRoomTurnPostSchema } from '../../../../shared/fork/bot-room-turn-poster'
 import {
   AgentJournalKnownSchemas,
   AgentJournalRenderItemSchema
@@ -226,7 +227,13 @@ export const storedMessageBody = lazyZodSchema(() =>
       .object({ source: z.string(), event: text, actor: text, actorId: text, place: text })
       .optional(),
     automationRun: storedAutomationRun.optional(),
-    forkRoomTurn: z.object({ roomId: z.string(), threadId: z.string().optional() }).optional()
+    forkRoomTurn: z
+      .object({
+        roomId: z.string(),
+        threadId: z.string().optional(),
+        posts: z.array(BotRoomTurnPostSchema).optional()
+      })
+      .optional()
   })
 )
 

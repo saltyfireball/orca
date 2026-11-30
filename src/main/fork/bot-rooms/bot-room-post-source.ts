@@ -57,3 +57,21 @@ export function forkOwnerRemotePost<P extends Pick<BotGroupMessage, 'id' | 'text
     ...(options.viaOwnerToken ? { viaOwnerToken: true as const } : {})
   }
 }
+
+/** How the owner's room post was sent, as `sendBotGroupMessage` takes it from its caller. */
+export type ForkOwnerPostOptions = {
+  /** BAD-1123: the owner token's post (`fork.botRooms.post`), marked on the stored line. */
+  viaOwnerToken?: boolean
+  /** BAD-1150: where the owner typed it, from the send's transport (`bots.groups.send`). */
+  typedBy?: BotGroupMessage['forkTypedBy']
+}
+
+/** BAD-1123, BAD-1150: what the host marks on the owner's stored post from how it was sent. */
+export function forkOwnerPostMarks(
+  options: ForkOwnerPostOptions
+): Pick<BotGroupMessage, 'viaOwnerToken' | 'forkTypedBy'> {
+  return {
+    ...(options.viaOwnerToken ? { viaOwnerToken: true as const } : {}),
+    ...(options.typedBy ? { forkTypedBy: options.typedBy } : {})
+  }
+}

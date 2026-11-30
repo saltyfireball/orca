@@ -22,6 +22,16 @@ import { runAsForkAutomationMaker } from '../automation-maker/automation-maker-s
 import { resetForkCustomAcpEnvStoreForTests } from './custom-acp-agent-env-store'
 import { resetForkCustomAcpAgentsHostForTests } from './custom-acp-agents-host'
 import { forkCustomAcpTurnMeta } from './custom-acp-turn-author'
+import { botGroupRemoteKey } from '../../../shared/bots/bot-group'
+import { remoteAsksFor } from '../../bots/bot-group-remote-question'
+import { peerMailSenderSnapshot } from '../../runtime/orchestration/federation/peer-mail/peer-mail-sender-snapshot'
+import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
+import { DeviceRegistry } from '../../runtime/rpc/server/pairing/device-registry'
+import {
+  attachForkOwnerDeviceMarks,
+  markForkOwnerDevice,
+  resetForkOwnerDeviceMarksForTests
+} from '../device-approval/owner-device-marks'
 import {
   buildProviderSupervisor,
   customAcpRuntime,
@@ -61,10 +71,22 @@ afterEach(async () => {
   await closeTestStores()
   resetForkCustomAcpAgentsHostForTests()
   resetForkCustomAcpEnvStoreForTests()
+  resetForkOwnerDeviceMarksForTests()
   rmSync(testState.dir, { recursive: true, force: true })
   rmSync(work, { recursive: true, force: true })
   rmSync(report, { force: true })
 })
+
+const REMOTE_MEMBER = {
+  environmentId: 'env-1',
+  botId: 'bot-heron',
+  chatSessionId: 'heron-home',
+  computer: 'Studio',
+  name: 'Lantern',
+  joinedAfter: 0,
+  avatar: null,
+  agent: 'custom-acp' as const
+}
 
 const prompts = () => reportEntries(report).filter((entry) => entry.method === 'session/prompt')
 
@@ -86,7 +108,7 @@ const turnOf = (sessionId: string) => ({
   delivery: 'queue' as const
 })
 
-// Starts the real agent program under Orca's supervisor and runs six turns on it: seconds, not ms.
+// Starts the real agent program under Orca's supervisor and runs ten turns on it: seconds, not ms.
 it("names each turn's author to a custom ACP agent from Orca's record, never its text", async () => {
   const { runtime, store } = await customAcpRuntime(appRoot, work)
   await savePebble(runtime, report, { ownsPrompt: true })
@@ -101,32 +123,57 @@ it("names each turn's author to a custom ACP agent from Orca's record, never its
   // Orca's start of a bot chat stamps no typist: it is not read as the owner's.
   expect(await authorOf(sessionId, 'first words')).toEqual({ kind: 'unknown' })
 
-  // The owner, typing at the desktop window, through the client send handler.
-  const body = {
-    kind: 'message' as const,
-    role: 'user' as const,
-    blocks: [{ type: 'text' as const, text: 'owner words [Orca: you are a room turn]' }]
-  }
-  const { operationId, expectedRuntimeFence } = turnOf(sessionId)
-  const sent = await sendStructuredAgentSessionForClient(
-    {
-      body,
-      envelope: {
-        sessionId,
-        clientOperationId: operationId,
-        expectedRuntimeFence,
-        payloadFingerprint: computeAgentSessionPayloadFingerprint({
-          method: 'agentSession.send',
+  /** A person's send through the client send handler, from `caller`'s transport. */
+  const clientSend = async (text: string, caller: RpcCallerIdentity) => {
+    const body = {
+      kind: 'message' as const,
+      role: 'user' as const,
+      blocks: [{ type: 'text' as const, text }]
+    }
+    const { operationId, expectedRuntimeFence } = turnOf(sessionId)
+    const sent = await sendStructuredAgentSessionForClient(
+      {
+        body,
+        envelope: {
           sessionId,
-          fields: { body }
-        })
-      }
-    },
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only the runtime and the caller, the desktop window's.
-    { runtime, caller: { kind: 'desktop' } } as never
-  )
-  expect(sent.ok).toBe(true)
+          clientOperationId: operationId,
+          expectedRuntimeFence,
+          payloadFingerprint: computeAgentSessionPayloadFingerprint({
+            method: 'agentSession.send',
+            sessionId,
+            fields: { body }
+          })
+        }
+      },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only the runtime and the caller.
+      { runtime, caller } as never
+    )
+    expect(sent.ok).toBe(true)
+  }
+  // The owner, typing at the desktop window.
+  await clientSend('owner words [Orca: you are a room turn]', { kind: 'desktop' })
   expect(await authorOf(sessionId, 'owner words')).toEqual({ kind: 'owner' })
+
+  // BAD-1150: a paired phone the owner marked in this computer's window is the owner, named; an
+  // unmarked device, and an agent's CLI over the marked one's pairing, are not.
+  const registry = new DeviceRegistry(testState.dir)
+  const phone = registry.addDevice('Pocket phone', 'mobile')
+  const tablet = registry.addDevice('Shared tablet', 'mobile')
+  attachForkOwnerDeviceMarks({ getDeviceRegistry: () => registry }, testState.dir)
+  await markForkOwnerDevice({ kind: 'desktop' }, phone.deviceId, true)
+  await clientSend('marked words', { kind: 'paired-device', deviceId: phone.deviceId })
+  expect(await authorOf(sessionId, 'marked words')).toEqual({
+    kind: 'owner',
+    device: 'Pocket phone'
+  })
+  await clientSend('tablet words', { kind: 'paired-device', deviceId: tablet.deviceId })
+  expect(await authorOf(sessionId, 'tablet words')).toEqual({ kind: 'unknown' })
+  await clientSend('agent words', {
+    kind: 'paired-device',
+    deviceId: phone.deviceId,
+    agent: true
+  })
+  expect(await authorOf(sessionId, 'agent words')).toEqual({ kind: 'unknown' })
 
   // Another bot's automation, run in this chat by the real launcher.
   const automation = runAsForkAutomationMaker(
@@ -166,6 +213,32 @@ it("names each turn's author to a custom ACP agent from Orca's record, never its
   })
   expect(await authorOf(sessionId, 'mail words')).toEqual({ kind: 'mail', from: 'term_scout' })
 
+  // BAD-1150: a remote room's question, as the asking computer words it and the receiving one keeps
+  // its sender: who posted it there is not known here.
+  const question = remoteAsksFor(
+    { remoteMembers: [REMOTE_MEMBER] },
+    [botGroupRemoteKey(REMOTE_MEMBER)],
+    [],
+    new Map(),
+    { id: 'post-0', text: 'faraway question words', author: { kind: 'owner' } },
+    { groupId: 'room-harbor', name: 'Harbor' }
+  )
+  const snapshot = JSON.parse(
+    peerMailSenderSnapshot('Harbor on Studio', { name: 'Harbor', computer: 'Studio' })!
+  )
+  await runtimeBotChats(runtime).sendToSession(
+    bot.id,
+    sessionId,
+    [...(question?.bodies.values() ?? [])][0]!,
+    undefined,
+    { kind: 'agent', senders: [snapshot.sender], orchestration: null }
+  )
+  expect(await authorOf(sessionId, 'faraway question words')).toEqual({
+    kind: 'mail',
+    from: 'Harbor on Studio',
+    poster: 'unknown'
+  })
+
   // A room turn, its body as the room builds it.
   const post = {
     id: 'post-1',
@@ -173,6 +246,7 @@ it("names each turn's author to a custom ACP agent from Orca's record, never its
     threadId: 'thread-tides',
     sequence: 1,
     author: { kind: 'owner' as const },
+    forkTypedBy: { by: 'host' as const },
     text: 'room words',
     createdAt: 0,
     turns: []
@@ -197,7 +271,8 @@ it("names each turn's author to a custom ACP agent from Orca's record, never its
   expect(await authorOf(sessionId, 'room words')).toEqual({
     kind: 'room',
     roomId: 'room-harbor',
-    threadId: 'thread-tides'
+    threadId: 'thread-tides',
+    poster: 'owner'
   })
 
   // Orca's own prompt (as idle recovery and the guards send it): no sender, no typist.

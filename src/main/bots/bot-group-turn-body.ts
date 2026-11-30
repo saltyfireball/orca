@@ -9,6 +9,7 @@ import { forkBotRoomPostMemoryLabel } from '../fork/bot-rooms/bot-room-post-sour
 import { botRoomPlaceLine } from '../fork/bot-rooms/bot-room-place-line'
 import { botRoomRunInstructions } from '../fork/bot-rooms/bot-room-run-instructions'
 import { botRoomPostInstruction } from '../fork/bot-rooms/bot-room-post-fence'
+import { botRoomTurnPosts } from '../fork/bot-rooms/bot-room-turn-posters'
 
 export type BotGroupTurnBodyInput = {
   /** The line the turn is on. */
@@ -101,9 +102,11 @@ export function botGroupTurnBody({
       images: [...(original.images ?? []), ...(ownRun?.images ?? [])]
     }),
     // Fork (BAD-1146): the room a custom ACP agent's `_meta.orca.author` names.
+    // (BAD-1150) with who posted what it serves.
     forkRoomTurn: {
       roomId: message.groupId,
-      ...(message.threadId ? { threadId: message.threadId } : {})
+      ...(message.threadId ? { threadId: message.threadId } : {}),
+      posts: botRoomTurnPosts(message, original)
     }
   }
 }

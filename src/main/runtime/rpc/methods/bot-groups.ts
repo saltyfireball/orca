@@ -12,6 +12,7 @@ import {
 import { runtimeBotGroups } from '../../../bots/bot-group-runtime'
 import { defineMethod, type RpcContext } from '../core'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
+import { forkBotRoomPostTypedBy } from '../../../fork/bot-rooms/bot-room-turn-posters'
 
 /** Rooms are run by their human owner, on the desktop or a paired device. Fork (BAD-1092): an
  *  agent's orca CLI over a device's pairing is not the owner. */
@@ -102,7 +103,8 @@ export const BOT_GROUP_METHODS = [
       assertBotGroupOwner(context)
       return {
         message: await runtimeBotGroups(context.runtime).send(params, {
-          local: context.caller?.kind === 'desktop'
+          local: context.caller?.kind === 'desktop',
+          typedBy: forkBotRoomPostTypedBy(context.caller)
         })
       }
     }

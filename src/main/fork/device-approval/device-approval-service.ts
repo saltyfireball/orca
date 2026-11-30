@@ -11,6 +11,7 @@ import {
 import { EXCHANGE_PAIRING_TICKET_METHOD } from '../../../shared/remote-runtime/pairing/ticket-exchange-capability'
 import { REGISTER_DEVICE_KEY_METHOD } from '../../../shared/remote-runtime/pairing/device-key-capability'
 import { DeviceApprovalStore } from './device-approval-store'
+import { attachForkOwnerDeviceMarks, forgetForkOwnerDevice } from './owner-device-marks'
 import { errorResponse } from '../../runtime/rpc/responses/rpc-response'
 import { FORK_DEVICE_APPROVAL_PENDING_CODE } from '../../../shared/fork/device-approval'
 
@@ -60,6 +61,8 @@ export function attachForkDeviceApproval(
   }
   hosts.set(server, host)
   activeHost = host
+  // Fork BAD-1150: the owner's own devices, beside approval (FORK.md "Owner's own devices").
+  attachForkOwnerDeviceMarks(server, options.userDataPath)
 }
 
 /** The device, then whatever it was paired through, up to the row its pairing started from. */
@@ -160,27 +163,27 @@ function statusOf(
   return row.lastSeenAt === 0 ? 'unused-link' : 'not-approved'
 }
 
-export function listForkPairedDevices(): ForkDeviceListResult {
+/** `marked`: the owner's own devices, given only when this computer's own window asks (BAD-1150). */
+export function listForkPairedDevices(marked?: ReadonlySet<string>): ForkDeviceListResult {
   const { host, registry } = requireHost()
   host.store.prunePending((id) => registry.getDevice(id) !== null)
-  const devices = registry
-    .listDevices()
-    .filter((row) => !row.ephemeral)
-    .map((row) => {
-      const status = statusOf(host, registry, row)
-      const code = status === 'waiting' ? host.store.pendingFor(row.deviceId)?.code : undefined
-      const via = row.forkedFrom ?? row.parentDeviceId
-      return {
-        deviceId: row.deviceId,
-        name: row.name,
-        scope: row.scope,
-        status,
-        ...(code ? { code } : {}),
-        pairedAt: row.pairedAt,
-        lastSeenAt: row.lastSeenAt,
-        ...(via ? { via } : {})
-      }
-    })
+  const rows = registry.listDevices().filter((row) => !row.ephemeral)
+  const devices = rows.map((row) => {
+    const status = statusOf(host, registry, row)
+    const code = status === 'waiting' ? host.store.pendingFor(row.deviceId)?.code : undefined
+    const via = row.forkedFrom ?? row.parentDeviceId
+    return {
+      deviceId: row.deviceId,
+      name: row.name,
+      scope: row.scope,
+      status,
+      ...(code ? { code } : {}),
+      pairedAt: row.pairedAt,
+      lastSeenAt: row.lastSeenAt,
+      ...(via ? { via } : {}),
+      ...(marked ? { ownerMarked: marked.has(row.deviceId) } : {})
+    }
+  })
   return { enabled: host.enabled(), devices }
 }
 
@@ -226,6 +229,7 @@ async function removeRow(host: ApprovalHost, row: DeviceEntry): Promise<void> {
     throw new Error(`Could not remove ${row.name}; it may already be gone.`)
   }
   host.store.forget(row.deviceId)
+  await forgetForkOwnerDevice(row.deviceId)
 }
 
 /** Refuses a waiting device: its pairing is removed, so it has to pair again. */

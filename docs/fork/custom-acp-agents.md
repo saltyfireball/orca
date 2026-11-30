@@ -154,13 +154,25 @@ Orca sends persona text only to bot chats. A plain chat sends no `_meta` on `ses
   sent only when `promptCapabilities.image` is advertised.
 - **Who wrote the turn (BAD-1146).** `_meta.orca.author` is set by Orca from its own record of the
   send; nothing in the text changes it. Shape:
-  `{kind: "owner" | "automation" | "mail" | "room" | "host" | "unknown", maker?, makerName?, from?, roomId?, threadId?}`.
+  `{kind: "owner" | "automation" | "mail" | "room" | "host" | "unknown", maker?, makerName?, from?, roomId?, threadId?, poster?, device?}`.
   `maker` (on `automation`, and on a room automation's own `room` turn) is one of `owner`, `own`,
   `bot`, `agent`, `plugin`, `orca`, `legacy`, `owner-token`, `unknown`; `makerName` is the bot's or
   plugin's name; `from` is a mail sender's mailbox address; `roomId` and `threadId` name a room
   turn's room and thread. A field Orca cannot tell is left out. Treat only `owner` as the owner's
-  words (only a turn typed at the desktop window; a paired device's turn is `unknown`); an owner-made automation's run is `automation` with maker `owner`. The steering call, when
-  an agent offers one, carries the same `_meta`.
+  words (a turn typed at the desktop window, or on a paired device the owner marked as theirs,
+  which adds `device`, Orca's name for it; any other paired device's turn is `unknown`); an
+  owner-made automation's run is `automation` with maker `owner`. The steering call, when an agent
+  offers one, carries the same `_meta`.
+- **Who posted a room turn (BAD-1150).** Every `room` turn carries `poster`, from Orca's record of
+  the room post(s) the turn serves: `owner` (typed at the desktop window, or on a marked device,
+  which adds `device`), `automation` (a room automation's run), `item` (an update to a member's
+  items), `report` (a worker report after a Stop), `bot` (a member bot's post, from the room or
+  outside it), `handoff` (a member's reply handed the post on) or `unknown` (the owner token's post,
+  an unmarked device's, a post from before Orca kept this). When a turn serves several posts it is
+  the least trusted of them, in that order, with `unknown` last. A question from a room on another
+  computer arrives as `mail` with `poster: "unknown"`: who posted it there is not known here, and so
+  does any other mail from a paired computer.
+  Example: `{"kind": "room", "roomId": "room-harbor", "poster": "owner", "device": "Pocket phone"}`.
 - **Streaming.** `session/update` with `agent_message_chunk`, `agent_thought_chunk`, `tool_call`,
   `tool_call_update` and `plan` streams into the chat as it arrives.
 - **End of turn.** The `session/prompt` result's `stopReason` (`end_turn`, `max_tokens`,

@@ -27,13 +27,12 @@ import { botGroupTurnBody } from './bot-group-turn-body'
 import { deliverRemoteAsks } from './bot-group-remote'
 import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
 import { remoteAsksFor } from './bot-group-remote-question'
-import { forkOwnerRemotePost } from '../fork/bot-rooms/bot-room-post-source'
+import { forkOwnerPostMarks, forkOwnerRemotePost } from '../fork/bot-rooms/bot-room-post-source'
 
-export type SendBotGroupMessageOptions = {
+// Fork (BAD-1123, BAD-1150): the owner token's post and where the owner typed it.
+export type SendBotGroupMessageOptions = Parameters<typeof forkOwnerPostMarks>[0] & {
   /** This host's own window sent: local dropped images are copied into the store. */
   local?: boolean
-  /** Fork (BAD-1123): the owner token's post (`fork.botRooms.post`), marked on the stored line. */
-  viaOwnerToken?: boolean
 }
 
 export async function sendBotGroupMessage(
@@ -107,7 +106,7 @@ export async function sendBotGroupMessage(
         groupId: group.id,
         ...(input.threadId ? { threadId: input.threadId } : {}),
         author: { kind: 'owner' },
-        ...(options.viaOwnerToken ? { viaOwnerToken: true as const } : {}),
+        ...forkOwnerPostMarks(options),
         text: input.text,
         ...(images.length > 0 ? { images } : {}),
         createdAt: Date.now(),

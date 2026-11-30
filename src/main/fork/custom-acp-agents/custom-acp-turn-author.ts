@@ -6,6 +6,11 @@ import type { AgentJournalMessageItem } from '../../../shared/agent-session/jour
 import type { AutomationRunMessage } from '../../../shared/automations/automation-run-message'
 import { automationLabelName, type AutomationMaker } from '../../../shared/fork/automation-maker'
 import { CUSTOM_ACP_AGENT } from '../../../shared/fork/custom-acp-agents/custom-acp-agent-types'
+import {
+  leastTrustedRoomPoster,
+  type BotRoomTurnPoster
+} from '../../../shared/fork/bot-room-turn-poster'
+import { forkOwnerMarkedDeviceName } from '../device-approval/owner-device-marks'
 
 export type AcpTurnAuthorMaker =
   | 'owner'
@@ -25,12 +30,24 @@ export type AcpTurnAuthor = {
   from?: string
   roomId?: string
   threadId?: string
+  /** BAD-1150: on `room`, who posted what the turn serves, the least trusted of them; on mail from
+   *  a paired computer, always `unknown` (its room's record is not proof here). */
+  poster?: BotRoomTurnPoster
+  /** BAD-1150: the host's name for the paired device the owner marked as theirs, on `owner` (and a
+   *  room's `owner` poster) typed there. */
+  device?: string
 }
 
 /** What the host recorded about the send: who asked for it and the kind of its sender. */
 export type AcpTurnSubmittedAs = { origin?: 'client' | 'host'; source?: { kind: string } }
 
 const labelName = (name: string): string => automationLabelName(name, true).slice(1, -1)
+
+// A marked device's name as the host keeps it, one bounded line like a maker's.
+const markedDevice = (deviceId: string): string | null => {
+  const name = forkOwnerMarkedDeviceName(deviceId)
+  return name === null ? null : labelName(name)
+}
 
 function makerOf(
   maker: AutomationMaker,
@@ -55,10 +72,12 @@ function makerOf(
 const runMaker = (run: AutomationRunMessage) =>
   makerOf(run.forkMaker ?? { kind: 'legacy' }, run.automation.bot?.botId)
 
-function mailFrom(body: AgentJournalMessageItem): Pick<AcpTurnAuthor, 'from'> {
+function mailFrom(body: AgentJournalMessageItem): Pick<AcpTurnAuthor, 'from' | 'poster'> {
   const senders = body.from?.senders ?? []
   const address = senders.length === 1 ? senders[0]?.party.address : undefined
-  return address ? { from: address } : {}
+  // A paired computer's mail may be a room question asked there; who posted it is not known here.
+  const paired = senders.some((sender) => sender.host !== undefined)
+  return { ...(address ? { from: address } : {}), ...(paired ? { poster: 'unknown' } : {}) }
 }
 
 /** The turn's author from the host's record of its send. */
@@ -68,12 +87,13 @@ export function acpTurnAuthor(
 ): AcpTurnAuthor {
   const run = body.automationRun
   if (body.forkRoomTurn) {
-    const { roomId, threadId } = body.forkRoomTurn
+    const { roomId, threadId, posts } = body.forkRoomTurn
     return {
       kind: 'room',
       ...(run ? runMaker(run) : {}),
       roomId,
-      ...(threadId ? { threadId } : {})
+      ...(threadId ? { threadId } : {}),
+      ...leastTrustedRoomPoster(posts, markedDevice)
     }
   }
   if (run) {
@@ -103,9 +123,14 @@ export function acpTurnAuthor(
   }
   const typed = body.typedBy
   // Only the desktop window is the owner: a paired device's account is what the device declares,
-  // so even one matching the host's is not proof (bot-typed-in-orca.ts).
+  // so even one matching the host's is not proof (bot-typed-in-orca.ts); (BAD-1150) unless the
+  // owner marked that device as theirs. An agent's CLI over it is never the owner.
   if (typed?.by === 'host') {
     return { kind: 'owner' }
+  }
+  const device = typed?.by === 'device' ? markedDevice(typed.deviceId) : null
+  if (device) {
+    return { kind: 'owner', device }
   }
   // Orca's own sends (a continue after a restart or a limit, idle recovery, a guard's note) name no sender.
   if (!typed && submitted?.origin === 'host' && submitted.source === undefined) {

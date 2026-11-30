@@ -107,7 +107,11 @@ import {
   ForkCustomAcpAgentStartChatParams,
   ForkCustomAcpAgentsListParams
 } from '../fork/custom-acp-agents/custom-acp-agents-wire'
-import { ForkDeviceListParams, ForkDeviceTargetParams } from '../fork/device-approval'
+import {
+  ForkDeviceListParams,
+  ForkDeviceMarkOwnParams,
+  ForkDeviceTargetParams
+} from '../fork/device-approval'
 import { ForkDigestCollectParams, ForkDigestLocalParams } from '../fork/digest'
 import { ForkEndpointAddressesParams } from '../fork/endpoint-failover'
 import { ForkGoalListParams, ForkGoalSetParams, ForkGoalTargetParams } from '../fork/goal-loop-wire'
@@ -1892,6 +1896,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.devices.approve': ForkDeviceTargetParams,
   'fork.devices.deny': ForkDeviceTargetParams,
   'fork.devices.list': ForkDeviceListParams,
+  'fork.devices.markOwn': ForkDeviceMarkOwnParams,
   'fork.devices.revoke': ForkDeviceTargetParams,
   'fork.digest.collect': ForkDigestCollectParams,
   'fork.digest.local': ForkDigestLocalParams,

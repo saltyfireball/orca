@@ -2,6 +2,7 @@ import type { AutomationTriggeredBy } from '../../bots/bot-acts-for'
 import type { TookOverNotice } from '../../native-chat/took-over-notice'
 import type { ConnectorMessageAsker } from '../../connector-message-asker'
 import type { AutomationRunMessage } from '../../automations/automation-run-message'
+import type { BotRoomTurnPost } from '../../fork/bot-room-turn-poster'
 
 /** The account whose connector handed the delivery over, its conversation and ids. */
 export type AgentJournalConnectorDelivery = {
@@ -66,7 +67,7 @@ export type AgentJournalBotMessageFields = {
   memorySource?: string
   /** Beside `memorySource`: who did the event that started the run, for the record. Host-written. */
   triggeredBy?: AutomationTriggeredBy
-  /** Fork (BAD-1146): a bot room member's turn, its room and thread. Host-written, never sent to
-   *  the agent but as a custom ACP agent's `_meta.orca.author`. */
-  forkRoomTurn?: { roomId: string; threadId?: string }
+  /** Fork (BAD-1146): a bot room member's turn, its room and thread, and (BAD-1150) who posted what
+   *  it serves. Host-written, never sent to the agent but as a custom ACP agent's `_meta.orca.author`. */
+  forkRoomTurn?: { roomId: string; threadId?: string; posts?: BotRoomTurnPost[] }
 }

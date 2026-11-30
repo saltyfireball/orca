@@ -8,6 +8,7 @@ import type { NativeChatBlock, NativeChatMessage } from '../native-chat/native-c
 import { isQuietBotResult, quietBotResultText } from '../bot-quiet-result'
 import { AutomationRunMessageSchema } from '../automations/automation-run-message'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { BotRoomPostTypedBySchema } from '../fork/bot-room-turn-poster'
 import { BotGroupRemoteMemberSchema, StoredBotFailureSchema } from './bot-group-record-schema'
 
 export {
@@ -138,6 +139,9 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     /** Fork (BAD-1123): the owner's post sent through the owner token (`orca bot room post`), not
      *  typed in the window or on the phone. Set only by the host, never by a send's params. */
     viaOwnerToken: z.literal(true).optional(),
+    /** Fork (BAD-1150): where the owner's post was typed (this computer's window, or a paired device
+     *  by its id), from the send's transport. Set only by the host; absent on older posts. */
+    forkTypedBy: BotRoomPostTypedBySchema.optional().catch(undefined),
     /** On a post an automation's run made, served as its owner's: the run, shown as its run row. */
     automationRun: AutomationRunMessageSchema.optional().catch(undefined),
     /** Beside `automationRun`: where the run's words came from and who did its event, so a hand-off

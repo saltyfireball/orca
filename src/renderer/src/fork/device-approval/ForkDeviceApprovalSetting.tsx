@@ -1,5 +1,6 @@
 // SLRM-2271 (FORK.md "Device approval"): the switch for this computer, and the paired devices of
-// this computer or of a paired server, to approve, deny or remove. Also `orca devices`.
+// this computer or of a paired server, to approve, deny or remove. Also `orca devices`. BAD-1150:
+// this computer's own devices can be marked as the owner's (FORK.md "Owner's own devices").
 import React, { useCallback, useEffect, useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store'
@@ -40,11 +41,13 @@ function targetOf(hostId: string): RuntimeClientTarget {
 function DeviceRow({
   device,
   busy,
-  onAction
+  onAction,
+  onMarkOwn
 }: {
   device: ForkPairedDevice
   busy: boolean
   onAction: (method: string, target: string) => void
+  onMarkOwn: (deviceId: string, own: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const status: Record<ForkPairedDevice['status'], string> = {
@@ -59,12 +62,28 @@ function DeviceRow({
     device.scope === 'mobile'
       ? t('fork.deviceApproval.phone', 'Phone')
       : t('fork.deviceApproval.desktop', 'Desktop')
+  const mine = device.ownerMarked
+    ? ` - ${t('fork.deviceApproval.markedOwn', 'Yours: its messages reach custom agents as yours')}`
+    : ''
   return (
     <SettingsRow
       label={device.name}
-      description={`${kind} - ${status[device.status]}`}
+      description={`${kind} - ${status[device.status]}${mine}`}
       control={
         <div className="flex gap-2">
+          {/* BAD-1150: only this computer's own list carries the mark, so a server's has no button. */}
+          {device.ownerMarked !== undefined && device.status === 'approved' ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => onMarkOwn(device.deviceId, !device.ownerMarked)}
+            >
+              {device.ownerMarked
+                ? t('fork.deviceApproval.unmarkOwn', 'Not mine')
+                : t('fork.deviceApproval.markOwn', 'Mark as mine')}
+            </Button>
+          ) : null}
           {device.status === 'waiting' ? (
             <>
               <Button
@@ -134,10 +153,10 @@ export function ForkDeviceApprovalSetting({ settings, updateSettings }: Props): 
     void refresh()
   }, [refresh, enabled])
 
-  const act = async (method: string, target: string): Promise<void> => {
+  const act = async (method: string, params: Record<string, unknown>): Promise<void> => {
     setBusy(true)
     try {
-      await callRuntimeRpc(targetOf(hostId), method, { target }, { timeoutMs: CALL_TIMEOUT_MS })
+      await callRuntimeRpc(targetOf(hostId), method, params, { timeoutMs: CALL_TIMEOUT_MS })
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught))
     }
@@ -204,7 +223,8 @@ export function ForkDeviceApprovalSetting({ settings, updateSettings }: Props): 
           key={device.deviceId}
           device={device}
           busy={busy}
-          onAction={(method, target) => void act(method, target)}
+          onAction={(method, target) => void act(method, { target })}
+          onMarkOwn={(deviceId, own) => void act('fork.devices.markOwn', { deviceId, own })}
         />
       ))}
     </section>

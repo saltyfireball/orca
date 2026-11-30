@@ -2110,19 +2110,43 @@ ones `SLRM-123 `).
     - Both are sent on `session/new` and again on every reopen. A plain chat sends no `_meta`.
   - **Turn author (BAD-1146).** Every `session/prompt` and `_session/steering` call to a custom agent
     carries `_meta.orca.author`, who authored the turn, so the agent need not read it from the text:
-    `{ kind, maker?, makerName?, from?, roomId?, threadId? }`.
-    - `owner`: typed by the owner at the desktop window (`typedBy` host). A paired device's turn is
-      `unknown`: its account is what the device declares, so even a match is not proof.
+    `{ kind, maker?, makerName?, from?, roomId?, threadId?, poster?, device? }`.
+    - `owner`: typed by the owner at the desktop window (`typedBy` host), or (BAD-1150) by a person
+      on a paired device the owner marked as theirs (see "Owner's own devices"), which adds
+      `device`, the host's name for that device (one line, quote marks dropped, cut at 40). Any
+      other paired device's turn is `unknown`: its account is what the device declares, so even a
+      match is not proof. An agent's CLI over a marked device's pairing (`typedBy` agent) is still
+      `unknown`.
     - `automation`: a bot automation's run, with `maker` (`owner`, `own` for the reading bot's own,
       `bot`, `agent` for an agent chat of no bot, `plugin`, `orca`, `legacy`, `owner-token`,
       `unknown`) and `makerName` (the bot's or plugin's name as `automationLabelName` cleans it,
       without its quotes). An owner-made run is `automation` with maker `owner`, never `owner`.
     - `mail`: another agent's mail or task; `from` is the sender's mailbox address when it has one
       sender. For peer or paired mail that address is what the sender declares, not proof of who
-      it is.
+      it is. Mail from a paired computer (a sender with a `host`) also carries `poster: unknown`
+      (BAD-1150): a room on that computer asks its remote members this way, and who posted there
+      is not known here.
     - `room`: a bot room member's turn, with `roomId` and `threadId` (absent on the main thread),
       and `maker`/`makerName` when it is a room automation's own turn. The room ids come from
       `forkRoomTurn`, a host-written field `botGroupTurnBody` sets on the body.
+    - **Room poster (BAD-1150).** Every `room` turn has `poster`, from the host's record of the
+      post(s) it serves (`forkRoomTurn.posts`, set by `botGroupTurnBody` through
+      `botRoomTurnPosts`, `bot-room-turn-posters.ts`):
+      - `owner`: the owner's post with no label flags that `bots.groups.send` recorded as typed at
+        this computer's window (`forkTypedBy` host), or by a person on a marked device (adds
+        `device`, read when the turn is sent, so an unmark or a removed pairing reads `unknown`).
+      - `automation`: a room automation's run. `item`: an update to a member's items. `report`: a
+        worker report after a Stop. `bot`: a member bot's line, or its post from outside the room.
+      - `handoff`: the turn a member's `@Name` reply woke; it serves the reply and the post it
+        continues.
+      - `unknown`: the owner token's post, an unmarked device's post, an owner post with no
+        `forkTypedBy` (stored by an older build, or by any caller but the window or a person's
+        device), a journal row with no `posts` (written before this was kept).
+      - A turn serving several posts reads the least trusted, in the order owner, automation, item,
+        report, bot, handoff, unknown. A hand-off of the owner's post is `handoff`; a hand-off of an
+        unmarked device's post is `unknown`.
+      - `forkTypedBy` is set on the stored room line from the send's transport only (`bots.groups.send`
+        passes it as an option, never a param), and `forkRoomTurn` is host-written as before.
     - `host`: Orca's own sends (a restart or usage-limit continue, idle recovery, a guard's note, a
       bot's first message from Orca, a take-over, a setup card's answer line): no sender, no typist,
       submission origin `host`.
@@ -2135,7 +2159,12 @@ ones `SLRM-123 `).
       them). A field Orca cannot determine is left out. Other ACP agents get no author.
     - Code: `custom-acp-turn-author.ts`; proof `custom-acp-turn-author.test.ts` runs an owner send
       through the client send handler, a bot's automation through the real launcher, mail, a room
-      turn body and a host send on pebble and reads each prompt's `_meta`.
+      turn body and a host send on pebble and reads each prompt's `_meta`. BAD-1150 adds a marked
+      and an unmarked paired device's send, an agent's CLI send over the marked one, and a remote
+      room question; `bot-room-turn-poster.test.ts` reads each poster kind off a real room's posts
+      (the window, a device marked and unmarked and its pairing removed, the owner token, a bot's
+      post, an item, a report, an automation, hand-offs); `owner-device-marks.test.ts` proves the
+      mark method refuses every caller but the window.
   - **Answering requests (BAD-904).** A custom agent often answers in its final message and never
     runs `orca orchestration reply`. When a bot's custom agent turn ends, its final message (the
     prose after its last tool call, unless it is only the quiet marker) is sent as the reply to
@@ -3281,6 +3310,31 @@ ones `SLRM-123 `).
     locks out a device in use. A pairing link not yet used when the setting is turned on waits.
   - **State.** `fork-device-approvals.json` in the data folder (mode 0600). An unreadable file
     approves nobody rather than starting over.
+
+- **Owner's own devices (BAD-1150).** The owner can mark paired devices as theirs (Settings >
+  Blackfish > Remote servers > Device approval, "This computer", Mark as mine / Not mine on an
+  approved device). Default: none marked.
+  - **What it changes.** Only a custom ACP agent's `_meta.orca.author` reads it: a person's turn
+    from a marked device reads `owner` with `device` (see "Custom ACP agents", Turn author), and so
+    does a room post typed there (`poster`). Nothing else reads the mark: the bot-typed-in-orca
+    owner rule, sender lines and every other use of `typedBy` are unchanged.
+  - **Who can mark.** `fork.devices.markOwn {deviceId, own}` (host-admin) refuses every caller but
+    this computer's own window (caller `desktop`): a paired desktop or phone, an agent's CLI over a
+    pairing, the local CLI (the owner token's holder and agents) are all refused. `fork.devices.list`
+    returns `ownerMarked` only to the window, so a server's list shows no button.
+  - **What a mark covers.** One pairing row, by its host-held device id: what arrives over that
+    row's own connections. The host cannot tell apart installations that share one row, so a mark
+    covers them all. A phone relayed through a paired computer has its own row (`parentDeviceId`,
+    listed under it with `via`) and its own mark: a mark on the relaying computer covers only what
+    is typed on that computer, not its phones. A re-keyed install (`forkedFrom`) is a new row and
+    starts unmarked. An agent's CLI over a marked pairing is never the owner.
+  - **Removal.** Removing a pairing (or its parent) removes the row, and the mark goes with it: a
+    read finds no row, drops the mark and saves. Unmarking works the same way.
+  - **State.** `fork-owner-devices.json` in the data folder (mode 0600, `{version: 1, devices}`).
+    An unreadable file marks nobody.
+  - Code: `src/main/fork/device-approval/owner-device-marks.ts` (attached by
+    `attachForkDeviceApproval`), the method in `fork-device-approval.ts`, the button in
+    `ForkDeviceApprovalSetting.tsx`.
 
 - **Webhook automations (SLRM-2271).** Off by default (`forkWebhooks.enabled`, Settings >
   Blackfish > Remote servers > Webhooks). An outside service, such as a failed CI run, can
@@ -5913,6 +5967,7 @@ Apply these in this order. Each one is a single commit.
 297. `BAD-1140 Every post a room turn serves that is not a run and not typed by the owner in the app (a member bot's post from outside the room, an item update, a worker report after a Stop, the owner token's post) is fenced below its label with lookalike lines marked, in local turns, hand-offs and remote questions; [Orca:, [Orca event: and Everything between the markers are lookalikes; agentSession.conversationCommand refuses a room session (boundary compaction still runs); run: mail is held to the member rule on the session it resolves to; a thread's owning chat that is a member session gets a run through the room's frame`
 298. `BAD-1112 Agent event and room hardening: only a person's manual run (window or phone) resets an automation's agent-event streak, not an owner event; a corrupt agent-event ledger is moved aside and fails closed for an hour; at most 32 fork.agent.events waits per host; trip notice and non-owner maker names drop quote marks and ( ) ; : and are cut at 40; forkInstructionsSpan is clamped; the bot chats' sendToSession refuses a room member session`
 299. `BAD-1146 Custom ACP agents read who authored each turn in _meta.orca.author on session/prompt and the steering call (owner, automation with its maker, mail with its sender, room with its ids, host, unknown), from Orca's record of the send and never the text; a non-owner automation run in a bot's own chat leads with Orca's label and fences the saved prompt with lookalike lines marked, built from its parts, and every own-chat event fence marks lookalikes`
+300. `BAD-1150 Custom ACP agents read who posted a room turn in _meta.orca.author.poster (owner, automation, item, report, bot, handoff, unknown; the least trusted of the posts it serves) from the host's record of each post, and paired mail reads poster unknown; the owner can mark paired devices as theirs from the desktop window only, and a person's turn or room post from a marked device reads owner with the device's name`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -7580,7 +7635,8 @@ Upstream files only get short hooks, which keeps merges small:
   bot's post makes is a Pause all `room-handoffs` site in `pause-all-start-sites.ts`);
   `fork-owner-token.ts` exports `ownerTokenStore`. The RPC params catalog is regenerated.
   BAD-1123 adds `viaOwnerToken` to `bot-group-schema.ts` and to `SendBotGroupMessageOptions` in
-  `bot-group-delivery.ts` (stored on the owner's line when set); `bot-group-post-label.ts`,
+  `bot-group-delivery.ts` (stored on the owner's line when set; since BAD-1150 both through the
+  fork's `forkOwnerPostMarks`, see "Custom ACP agents" below); `bot-group-post-label.ts`,
   `bot-group-turn-body.ts` and `bot-group-peer-requests.ts` read it through the same fork
   `bot-room-post-source.ts`.
   BAD-1130: `bot-group-remote-question.ts` takes the post's label fields and names it with
@@ -7716,7 +7772,15 @@ Upstream files only get short hooks, which keeps merges small:
     `structured-agent-session-handover.ts` (`dispatchSafely`, now given the submission) passes.
     `agent-journal-bot-message-fields.ts` adds `forkRoomTurn`, `journal-storage-schema.ts` declares
     it, `agentSessionMessagePayload` (`structured-agent-session-send-mutation.ts`) drops it from the
-    payload and fingerprint, and `bot-group-turn-body.ts` sets it.
+    payload and fingerprint, and `bot-group-turn-body.ts` sets it. BAD-1150: `forkRoomTurn` gains
+    `posts` in `agent-journal-bot-message-fields.ts` and `journal-storage-schema.ts` (plain
+    `.optional()`: strict journal storage refuses a catch schema), which `bot-group-turn-body.ts` sets from the fork's `botRoomTurnPosts`;
+    `bot-group-schema.ts` adds `forkTypedBy` to `BotGroupMessageSchema` (`.catch(undefined)`);
+    `SendBotGroupMessageOptions` in `bot-group-delivery.ts` is the fork's `forkOwnerPostMarks`
+    options (`viaOwnerToken`, `typedBy`) plus `local`, and the stored owner's line spreads
+    `forkOwnerPostMarks(options)` (`viaOwnerToken`, `forkTypedBy`) in place of BAD-1123's line; `bots.groups.send` in `bot-groups.ts` passes
+    `forkBotRoomPostTypedBy(context.caller)`. The RPC params catalog is regenerated
+    (`fork.devices.markOwn`).
   - **Create.** `structured-agent-session-create.ts` calls `forkCustomAcpCreate` (strip the option,
     pin the home). `structured-agent-session-precommit-refusal.ts` keeps the reason of its refusal
     (`forkCustomAcpRefusalMessage`).

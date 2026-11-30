@@ -3,8 +3,13 @@
 import { defineMethod } from '../../core'
 import {
   ForkDeviceListParams,
+  ForkDeviceMarkOwnParams,
   ForkDeviceTargetParams
 } from '../../../../../shared/fork/device-approval'
+import {
+  forkOwnerMarkedDevices,
+  markForkOwnerDevice
+} from '../../../../fork/device-approval/owner-device-marks'
 import {
   approveForkDevice,
   denyForkDevice,
@@ -17,7 +22,18 @@ export const FORK_DEVICE_APPROVAL_METHODS = [
     name: 'fork.devices.list',
     permission: 'host-admin',
     params: ForkDeviceListParams,
-    handler: async () => listForkPairedDevices()
+    handler: async (_params, context) =>
+      listForkPairedDevices(
+        context.caller?.kind === 'desktop' ? await forkOwnerMarkedDevices() : undefined
+      )
+  }),
+  // BAD-1150: the owner's own devices; refused to every caller but this computer's own window.
+  defineMethod({
+    name: 'fork.devices.markOwn',
+    permission: 'host-admin',
+    params: ForkDeviceMarkOwnParams,
+    handler: async (params, context) =>
+      markForkOwnerDevice(context.caller, params.deviceId, params.own)
   }),
   defineMethod({
     name: 'fork.devices.approve',
