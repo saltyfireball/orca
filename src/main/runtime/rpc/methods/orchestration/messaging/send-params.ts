@@ -55,6 +55,10 @@ export const SendParams = lazyZodSchema(() =>
       /** Fork (BAD-1075): with no `from`, the name the card shows for the service sending it; a
        *  bot's name on this computer shows that bot. Display only. */
       serviceName: z.string().trim().min(1).max(80).optional(),
+      /** Fork (BAD-1093): with no `from`, the bot (`bot:<name>`) whose chat gets the answer. */
+      replyTo: OptionalString,
+      /** Fork (BAD-1093): with `replyTo`, which of that bot's chats; its Home Chat without it. */
+      replyChat: OptionalString,
       waitForLifecycleSettlement: OptionalBoolean,
       devMode: OptionalBoolean,
       // Fork (BAD-816): the worker's JSON result on a worker_done.

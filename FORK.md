@@ -77,6 +77,43 @@ ones `SLRM-123 `).
     `withSoulPurpose` against `soulDescription`).
   - Code is in `src/cli/fork/bot-set-profile.ts`, `src/shared/fork/bot-soul-purpose.ts`,
     `src/main/fork/bot-profile/` and `src/main/runtime/rpc/methods/fork/fork-bot-profile.ts`.
+- **A service's question to a bot gets its answer back in a bot's chat (BAD-1093).** A service
+  outside Orca (`orchestration send --as-service --to bot:<name> --type question|handoff`, BAD-742)
+  is saved as the sender `unknown`, which has no mailbox, so the answering bot's `orchestration
+  reply --id` went nowhere anything could read.
+  - **Use.** `--reply-to bot:<name>` names a bot on this computer; the answer to that message
+    (`orchestration reply --id`, and a custom ACP bot's final message where BAD-904 sends it as the
+    reply) is mailed into that bot's chat as an ordinary incoming message: `Re:` the subject, on the
+    original's thread with its id as `reply_to`, from the bot that answered, read as mail (quoted as
+    data). `--reply-chat <id>` picks one of that bot's chats (`chat:<id>`, the bare id or a session
+    address, refused unless it is that bot's); without it the bot's Home Chat at answer time takes
+    it. The receiving bot's request view says the answer goes to that bot's chat; the reply-to bot
+    reads which bot answered and that a service named it.
+  - **Refused before anything is sent:** `--reply-to` from a terminal or chat (whose answers
+    already come back to it), without `--as-service`, with `--to` that is not a bot, with a type
+    other than question or handoff, a name no bot here has (a paired computer's bot gets the same
+    wording `--to` gives; a service send takes no `--on`), and `--reply-chat` without `--reply-to`
+    or naming another bot's chat.
+  - **No route says so.** A service's request without `--reply-to` tells the receiving bot that no
+    one reads a reply and to answer in its final message, and `orchestration reply` to it is
+    refused with `reply_no_route` (nothing stored for `unknown`); a custom ACP bot's final message
+    is left in its chat. The same refusal names a reply-to bot or chat that is gone. `--service-name`
+    stays the name the request's card shows; sends without `--reply-to` are unchanged otherwise.
+  - Not covered: a notice that a service's request ended unanswered still goes to `unknown`, and a
+    reply-to bot on a paired computer is refused.
+  - Proof: `bot-no-sender-mail.test.ts` sends through `orchestration.send` and answers through
+    `orchestration.reply` on the real stores: the answer lands in the named chat and the Home
+    Chat, from the answering bot on the thread; no route is refused and stores nothing; an unknown
+    bot or another bot's chat is refused before sending.
+  - Code is in `src/main/fork/service-reply/` (`service-reply-route.ts` checks the send and routes
+    the answer, `service-reply-to.ts` the record field and views).
+  - Upstream hooks: `send-params.ts` adds `replyTo` and `replyChat`; `send-methods.ts` checks them
+    and passes `fromService` to the bot route; `bot-request-send.ts` saves it on the request record;
+    `bot-request-view.ts` adds `fromService` to `BotRequestRecord` and the request view's answer
+    route; `bot-request-outcome.ts` (`botAnswerOf`) gives the reply-to bot its answer view;
+    `reply-method.ts` routes the reply by `serviceReplyAddress`; `message-send-handler.ts` reads
+    `--reply-to` and `--reply-chat`. Fork files: `custom-acp-final-answer.ts`,
+    `service-send-specs.ts`, `fork-flag-help-orchestration.ts`.
 
 - **Bot rooms from the CLI (BAD-1092).** Group rooms were RPC only, and every method but the list
   was the owner's window and phone (`assertBotGroupOwner`), so a bot's own service outside Orca
@@ -5277,6 +5314,7 @@ Apply these in this order. Each one is a single commit.
 277. `BAD-1094 orca agent stop <id> stops the running turn of a chat through the agentSession.cancel handler the Stop button sends, with its caller check and side effects; the chat stays open, an idle chat answers not running`
 278. `BAD-1092 Bot rooms from the CLI: bots.groups owner methods refuse an agent's orca CLI over a pairing; orca bot room list|members|read|post|stop (read, post and stop by owner token), post --as-bot records a member bot's line that is quoted to the others and hands off under the hop limit and turn cap; automations --runs-in room:<roomId>[:<threadId>]`
 279. `BAD-1096 Bot profile from the CLI: orca bot set --bot B --name N | --pause [--yes] | --resume on bots.update, a pause refused without --yes when it drops unread requests (fork.bots.unreadRequests); --purpose | --purpose-file rewrites only SOUL.md's description paragraph through fork.bots.purpose.set, on the bot's memory queue with a guarded replace`
+280. `BAD-1093 A service's question or handoff to a bot gets its answer back: orchestration send --as-service --reply-to bot:<name> [--reply-chat <id>] mails the answer (orchestration reply, a custom ACP bot's final message) into that bot's chat (its Home Chat by default) from the bot that answered, on the original's thread; without --reply-to, a reply to a service's request is refused with reply_no_route and the receiving bot is told to answer in its final message`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

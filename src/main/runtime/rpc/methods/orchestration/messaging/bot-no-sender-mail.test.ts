@@ -4,7 +4,13 @@ import type { OrchestrationDb } from '../../../../orchestration/db/orchestration
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type * as RecipientRouting from './recipient-routing'
-import { DOCS_CHAT, setupBotMail } from './bot-recipient.test-fixture'
+import {
+  DOCS_CHAT,
+  RANGER_CHAT,
+  RANGER_THREAD,
+  setupBotMail,
+  withChat
+} from './bot-recipient.test-fixture'
 import { readAnswerSenderSnapshot } from '../../../../../../shared/agent-session/journal/answer-sender-snapshot'
 import { structuredMailSource } from '../../../../orchestration/mailbox/structured-mail/structured-mail-source'
 
@@ -35,8 +41,9 @@ describe('mail to a bot chat from a sender with no terminal', () => {
   const h = createOrchestrationRpcHarness()
   let db: OrchestrationDb
   let runtime: OrcaRuntimeService
+  let reply: ReturnType<typeof setupBotMail>['reply']
   beforeEach(() => {
-    ;({ db, runtime } = setupBotMail(h))
+    ;({ db, runtime, reply } = setupBotMail(h))
   })
   afterEach(() => h.cleanup())
 
@@ -92,5 +99,64 @@ describe('mail to a bot chat from a sender with no terminal', () => {
     const { source } = await serviceMail({})
     expect(source.senders[0]).toMatchObject({ name: 'a service on Test Mac' })
     expect(source.senders[0]?.bot).toBeUndefined()
+  })
+
+  // BAD-1093: a service has no mailbox, so --reply-to names the bot chat its answer goes to.
+  describe('a service question with --reply-to', () => {
+    const ask = (params: Record<string, unknown>) =>
+      h.call(
+        'orchestration.send',
+        {
+          to: 'bot:Docs',
+          chat: DOCS_CHAT,
+          type: 'question',
+          subject: 'Which package manager?',
+          body: 'For the install page.',
+          serviceName: 'scheduler',
+          ...params
+        },
+        { runtime }
+      )
+    const askedId = () => db.getAllMessagesForHandle(`orca_session_id:${DOCS_CHAT}`)[0]!.id
+    const answer = () => reply(DOCS_CHAT, { id: askedId(), body: 'pnpm, version 9.' })
+
+    it('mails the answer into the named chat, from the bot that answered, on the thread', async () => {
+      await ask({ replyTo: 'bot:Ranger', replyChat: `chat:${RANGER_CHAT}` })
+      const asked = db.getAllMessagesForHandle(`orca_session_id:${DOCS_CHAT}`)[0]!
+      expect(JSON.parse(asked.payload!).botRequest.answerAppears).toContain("Ranger's chat")
+      await answer()
+      const [reply] = db.getAllMessagesForHandle(`orca_session_id:${RANGER_CHAT}`)
+      expect(reply).toMatchObject({
+        from_handle: `orca_session_id:${DOCS_CHAT}`,
+        reply_to: asked.id,
+        thread_id: asked.thread_id ?? asked.id,
+        body: 'pnpm, version 9.'
+      })
+      expect(JSON.parse(reply!.payload!).botAnswer.from).toBe('Docs')
+      expect(db.getAllMessagesForHandle('unknown')).toHaveLength(0)
+    })
+
+    it("goes to the reply-to bot's Home Chat without --reply-chat", async () => {
+      withChat.mockImplementation((botId, work) =>
+        work(botId === 'ranger' ? RANGER_THREAD : DOCS_CHAT)
+      )
+      await ask({ replyTo: 'bot:Ranger' })
+      await answer()
+      expect(db.getAllMessagesForHandle(`orca_session_id:${RANGER_THREAD}`)).toHaveLength(1)
+    })
+
+    it('tells the answering bot a reply has no route without --reply-to, and stores none', async () => {
+      await ask({})
+      await expect(answer()).rejects.toMatchObject({ code: 'reply_no_route' })
+      expect(db.getAllMessagesForHandle('unknown')).toHaveLength(0)
+    })
+
+    it('refuses a bot that is not here, and a chat that is not its, before sending', async () => {
+      await expect(ask({ replyTo: 'bot:Nobody' })).rejects.toMatchObject({ code: 'bot_not_found' })
+      await expect(ask({ replyTo: 'bot:Ranger', replyChat: DOCS_CHAT })).rejects.toMatchObject({
+        code: 'bot_chat_not_found'
+      })
+      expect(db.getAllMessagesForHandle(`orca_session_id:${DOCS_CHAT}`)).toHaveLength(0)
+    })
   })
 })

@@ -14,6 +14,7 @@ import {
   savedPairedSender
 } from '../../shared/orchestration/mailbox/paired-sender-name'
 import { AUTOMATION_EVENT_SOURCE_NAMES } from '../automations/automation-event-prompt'
+import { serviceAnswerRoute, type FromService } from '../fork/service-reply/service-reply-to'
 
 /** What Orca keeps beside the mail: never written from the sender's own fields. */
 export type BotRequestRecord = {
@@ -51,6 +52,8 @@ export type BotRequestRecord = {
   askedInConversation?: string
   /** The request from another chat the sending turn was answering: what comes back goes on there. */
   answersRequest?: string
+  /** Fork (BAD-1093): sent by a service with no Orca identity, and where its answer goes. */
+  fromService?: FromService
 }
 
 const CHANNELS = new Set(['public_channel', 'private_channel', 'channel'])
@@ -225,6 +228,10 @@ export function botRequestView(
       answerAppears: `the Slack thread where ${askers} asked, as you`,
       ifThePostIsRefused: `${reply('<your answer>')}; ${sender} passes it on`
     }
+  }
+  if (record.fromService) {
+    const route = serviceAnswerRoute(record.fromService, reply('<your answer>'))
+    return { from: sender, for: askers, ...originLine(record), kind, ...route }
   }
   return {
     from: sender,

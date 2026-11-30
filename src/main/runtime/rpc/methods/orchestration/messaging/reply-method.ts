@@ -28,6 +28,7 @@ import {
 import { formatFinishedReportReplyRefusal } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
+import { serviceReplyAddress } from '../../../../../fork/service-reply/service-reply-route'
 import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
 
 export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
@@ -148,8 +149,11 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     if (db.getRun(original.run_id)?.home_database === 'remote') {
       return await replyToRemoteRunHome({ runtime, db, original, params, signal })
     }
+    // Fork (BAD-1093): a service's request is answered into the bot chat it named, else refused.
+    const serviceReply = await serviceReplyAddress(runtime, original)
+    const routed = serviceReply ? { ...original, from_handle: serviceReply } : original
     // Await first, so the refusals and routing below read state as it is after the wait.
-    const terminalRecipient = await resolveTerminalAgentRecipient(original.from_handle)
+    const terminalRecipient = await resolveTerminalAgentRecipient(routed.from_handle)
     // A finished task's worker never reads a reply to its report; refuse before marking or storing anything.
     const reportDispatchId = completionReportDispatchId(db, original)
     const followUp = reportDispatchId ? reportFollowUpAction(db, reportDispatchId) : undefined
@@ -160,7 +164,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         { effectsApplied: false, followUp }
       )
     }
-    const recipient = resolveCheckedReplyRecipient(runtime, db, original, {
+    const recipient = resolveCheckedReplyRecipient(runtime, db, routed, {
       from: params.from,
       caller: sessionCallerOf(orchestrationCaller),
       terminalRecipient

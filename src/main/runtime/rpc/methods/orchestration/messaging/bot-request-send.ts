@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: upstream's file sits at the limit; the fork's service reply route (FORK.md, BAD-1093) adds one field passed through. */
 /** Stores mail to a bot with Orca's record of the request beside it, after the checks pass. */
 
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
@@ -42,6 +43,7 @@ import { botRequestChain, botRequestSendKey } from './bot-request-chain'
 import { answersRequest, askedInConversation, botRequestSender } from './bot-request-record'
 import type { PairedSender } from '../../../../../../shared/orchestration/mailbox/paired-sender-name'
 import { resolveBareOrchestrationRecipient } from './recipient-routing'
+import type { FromService } from '../../../../../fork/service-reply/service-reply-to'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 
 type SendParamsInput = Pick<
@@ -72,7 +74,10 @@ export async function sendToBot(
     messageId?: string
     /** The recipient isn't woken until the caller runs `nudge`: an item it names is made first. */
     holdNudge?: boolean
-  } & Pick<SendBotRequestArgs, 'senderSnapshot' | 'pairedSender' | 'images' | 'onAdmitted'>
+  } & Pick<
+      SendBotRequestArgs,
+      'senderSnapshot' | 'pairedSender' | 'images' | 'onAdmitted' | 'fromService'
+    >
 ): Promise<{ receipt: unknown; nudge: () => void } | null> {
   const { runtime } = context
   const db = runtime.getOrchestrationDb()
@@ -129,6 +134,8 @@ type SendBotRequestArgs = ActingMail & {
   held?: (() => void)[]
   /** Commits with the request's admission, before anyone is woken for it. */
   onAdmitted?: () => void
+  /** Fork (BAD-1093): a service sent it, and where its answer goes. */
+  fromService?: FromService
 }
 
 /** Every refusal, from the first check to a blocked admission, leaves the owner's card. */
@@ -204,7 +211,8 @@ async function admitBotRequestMail(
     ...(acting.turn.origin ? { origin: acting.turn.origin } : {}),
     ...(acting.turn.originPlace ? { originPlace: acting.turn.originPlace } : {}),
     ...asked,
-    ...answersRequest(db, acting)
+    ...answersRequest(db, acting),
+    ...(args.fromService ? { fromService: args.fromService } : {})
   }
   // A worker's send is its own: another worker asking the same still gets an answer.
   const sendTurn = acting.worker ? `dispatch:${acting.worker}` : chain.turnKey

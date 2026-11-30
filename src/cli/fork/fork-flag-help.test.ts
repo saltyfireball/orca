@@ -20,6 +20,8 @@ const ADDED_TO_STOCK = [
   'card',
   'setup-missing',
   'as-service',
+  'reply-to',
+  'reply-chat',
   'done-check',
   'require-pr-checks',
   'done-max-rounds',

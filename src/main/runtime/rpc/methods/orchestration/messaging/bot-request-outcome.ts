@@ -32,6 +32,7 @@ import { readChatRequestError } from '../../../../orchestration/workers/turn-sto
 import { redactFailure } from '../../../../orchestration/workers/turn-stops/worker-turn-stop-wording'
 import { forkCustomAcpAnswerFromFinal } from '../../../../../fork/custom-acp-agents/custom-acp-final-answer'
 import { failureNamingHostCap } from './turn-host-cap-refusal'
+import { serviceAnswerView } from '../../../../../fork/service-reply/service-reply-to'
 
 const ACTIVE_DISPATCH = new Set(['pending', 'dispatched'])
 
@@ -71,9 +72,11 @@ export function botAnswerOf(
       "You already answered that request, so send new mail if there's more to say."
     )
   }
-  return {
-    botAnswer: { requestId: original.id, view: botAnswerView(record, answer.posted, shownInRoom) }
-  }
+  const replyTo = record.fromService?.replyTo
+  const view = replyTo
+    ? serviceAnswerView(replyTo, record.toBotName, record.purpose)
+    : botAnswerView(record, answer.posted, shownInRoom)
+  return { botAnswer: { requestId: original.id, view } }
 }
 
 /** The room turn a group member's answer to a request shows on, read before the reply is written;

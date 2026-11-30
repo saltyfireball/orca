@@ -127,6 +127,15 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
         '--service-name names a service sending with --as-service; an agent is named by its own chat. Nothing was sent.'
       )
     }
+    // Fork (BAD-1093): the bot chat a service's answer goes to.
+    const replyTo = getOptionalStringFlag(flags, 'reply-to')
+    const replyChat = getOptionalStringFlag(flags, 'reply-chat')
+    if ((replyTo !== undefined || replyChat !== undefined) && !asService) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        "--reply-to and --reply-chat route a service's answer, with --as-service; an agent's answer already comes back to its own chat. Nothing was sent."
+      )
+    }
     // Preserve the env handle across remints for older runtimes' lifecycle ownership checks.
     const from = asService
       ? undefined
@@ -142,6 +151,8 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       onClient: getOptionalStringFlag(flags, 'on-client'),
       subject: getRequiredStringFlag(flags, 'subject'),
       ...(serviceName !== undefined ? { serviceName } : {}),
+      ...(replyTo !== undefined ? { replyTo } : {}),
+      ...(replyChat !== undefined ? { replyChat } : {}),
       body,
       type,
       priority: getOptionalStringFlag(flags, 'priority'),

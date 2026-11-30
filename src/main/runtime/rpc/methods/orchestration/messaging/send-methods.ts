@@ -9,6 +9,7 @@ import {
 import { orchestrationSkillRecoveryData } from '../../../../../../shared/orchestration/orchestration-rpc-contract'
 import { SendParams } from './send-params'
 import { NO_SENDER_ADDRESS, serviceSenderSnapshot } from './service-sender-snapshot'
+import { serviceReplyToOfSend } from '../../../../../fork/service-reply/service-reply-route'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { assertSendParamsDeliverable } from './send-params-checks'
 import { resolveMessageRun } from '../routing'
@@ -86,6 +87,8 @@ export const ORCHESTRATION_SEND_METHODS = [
               { serviceName: params.serviceName, pairedDeviceId: context.pairedDeviceId }
             )
           : undefined
+      // Fork (BAD-1093): where a service's answer goes, refused before anything is stored.
+      const serviceReplyTo = await serviceReplyToOfSend(runtime, params, Boolean(noSenderSnapshot))
       const reporter = resolveWorkerReporterIdentity(runtime, db, {
         from,
         authority: orchestrationCompatibilityCallerAuthority,
@@ -178,7 +181,12 @@ export const ORCHESTRATION_SEND_METHODS = [
         to,
         sender,
         routing,
-        ...(noSenderSnapshot ? { senderSnapshot: noSenderSnapshot } : {})
+        ...(noSenderSnapshot
+          ? {
+              senderSnapshot: noSenderSnapshot,
+              fromService: serviceReplyTo ? { replyTo: serviceReplyTo } : {}
+            }
+          : {})
       })
       if ('receipt' in botRoute) {
         return botRoute.receipt

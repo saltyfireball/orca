@@ -16,6 +16,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { groupAnswerTurn } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
 import { storeMailReply } from '../../runtime/rpc/methods/orchestration/messaging/reply-method'
 import { resolveReplyRecipient } from '../../runtime/rpc/methods/orchestration/messaging/recipient-routing'
+import { serviceReplyAddress } from '../service-reply/service-reply-route'
 import { resolveTerminalAgentRecipient } from '../../runtime/rpc/methods/orchestration/messaging/session-recipient'
 
 /** Requests the turn took that still wait on an answer, to a plain local mailbox: a paired
@@ -82,12 +83,18 @@ export async function forkCustomAcpAnswerFromFinal(
       if (!original) {
         continue
       }
+      // BAD-1093: a service's request goes to the bot chat it named; with none, the final message stays in the chat.
+      const serviceReply = await serviceReplyAddress(runtime, original).catch(() => undefined)
+      if (serviceReply === undefined) {
+        continue
+      }
+      const originalFrom = serviceReply ?? original.from_handle
       const recipient = resolveReplyRecipient({
         runtime,
         db,
-        originalFrom: original.from_handle,
+        originalFrom,
         originalRunId: original.run_id,
-        terminalRecipient: await resolveTerminalAgentRecipient(original.from_handle)
+        terminalRecipient: await resolveTerminalAgentRecipient(originalFrom)
       })
       const answerTurn = await groupAnswerTurn(runtime, original, sessionId, body)
       const reply = storeMailReply(
