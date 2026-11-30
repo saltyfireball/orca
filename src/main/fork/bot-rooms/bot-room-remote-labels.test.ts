@@ -83,7 +83,7 @@ describe('remote room questions', () => {
       [],
       new Map(),
       original,
-      'Harbor'
+      { groupId: 'room-1', name: 'Harbor' }
     )
     const body = [...(asked?.bodies.values() ?? [])][0]!
     expect(body).toContain(`\n\n${label} (room message post-1):\nShip the fix tonight.`)

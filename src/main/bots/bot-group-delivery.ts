@@ -99,7 +99,7 @@ export async function sendBotGroupMessage(
       history,
       completed,
       forkOwnerRemotePost({ id: input.messageId, text: input.text, images }, options),
-      groups.store.get(group.id).name
+      { groupId: group.id, threadId: input.threadId, name: groups.store.get(group.id).name }
     )
     const stored = groups.store.append(
       {

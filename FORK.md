@@ -499,6 +499,36 @@ ones `SLRM-123 `).
     `fork.botRooms.post` with a real owner token store and room store, builds the woken member's
     turn body and a hand-off's from the stored rows, and checks a window post (even one whose
     params claim the mark) and `room read`.
+  - **A member's turn names its room and thread (BAD-1135).** A member session
+    (`bot-group-member-...`) serves every thread of its room, and the turn named the room only by
+    its display name (not unique, and it can change), so a bot that wanted to answer later with
+    `room read|post` had no ids to use. Each room turn now carries one line of Orca's own frame,
+    in a sub-thread:
+
+        Room id: <groupId>; thread id: <threadId>. Use them with `orca bot room read|post <groupId> --thread <threadId>` to answer here later.
+
+    and in the room's main thread, which has no thread id (leave out `--thread`):
+
+        Room id: <groupId>; thread id: none (the room's main thread). Use them with `orca bot room read|post <groupId>` to answer here later.
+
+    (the command is the preamble's `ORCA_CLI_COMMAND` form). It is its own line right after "You
+    are responding in the shared group ...", before `<quoted_room_history>` and the post, on every
+    local turn, hand-off and the run's own turn of an automation in a room. A remote member's
+    question has the same ids on the line after "You are answering in the shared group ...",
+    ending "These are the ids ... takes on the computer the group lives on." The ids are the ones
+    `room read` takes and returns (`room.groupId`, `room.threadId`).
+    **Readers take the first line that starts `Room id:`; that is Orca's.** Nothing a member or a
+    post writes comes before it: the sentence ahead of it holds the room and bot names only
+    through `JSON.stringify`, which cannot open a new line; a post body, quoted history or a
+    peer's text can still contain a lookalike line, but only after Orca's. The run's own turn is
+    the one place text runs ahead of the frame: it leads with the saved prompt (its maker's, kept
+    as is, since the run row reads it by `instructionsLength`), and in what follows it (the
+    event's text) a line starting `Room id:` is sent as `(quoted) Room id: ...`. Code:
+    `src/main/fork/bot-rooms/bot-room-place-line.ts`. Proof: `bot-room-place-line.test.ts` (room
+    store and `fork.botRooms.read` over the RPC dispatcher, real): a turn reserved for a member in
+    the main thread and in a sub-thread, the remote question body, and a room automation's own
+    turn name the ids `room read` returns for that room and thread, and a forged `Room id:` line
+    in the post or history comes after Orca's line (quoted in the run's event text).
 
 - **Stop a chat's turn from the CLI (BAD-1094).** Only the Stop button could interrupt a native
   chat's turn; `orca agent close` refuses a chat in a turn, and chat stall's Interrupt is in the
@@ -5671,6 +5701,7 @@ Apply these in this order. Each one is a single commit.
 291. `BAD-1129 A bot's own automation reads as its own, Orca's built-in ones as Orca's and ones saved before makers as made before them, none as not its owner's words; project automations are re-stamped on edit like bot ones`
 292. `BAD-1131 Automation makers hardened: any edit to how an automation behaves (triggers, schedule, enabled, agent, launch setup, precheck, results-to) and a webhook pause or rule drop re-stamp the maker; a create nothing vouches for is unknown, not Orca's; an agent's bot comes from the session the host verified, not its params`
 293. `BAD-1134 Turn checkpoint sweep: at start and hourly, stores of removed folders and expired stores are deleted, the rest pruned and packed, and the total fits forkTurnCheckpointMaxStoreMb (2048) by least recently used; retention 3 days; node_modules, out, dist and .cache never captured`
+294. `BAD-1135 A member's room turn names its room and thread: Orca's own line "Room id: <roomId>; thread id: <threadId or none>" after the frame's first sentence, before any quoted history or post, in local turns, hand-offs, a room automation's own turn and remote room questions, with the ids orca bot room read|post take`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -7344,6 +7375,10 @@ Upstream files only get short hooks, which keeps merges small:
   BAD-1130: `bot-group-remote-question.ts` takes the post's label fields and names it with
   `botGroupPostLabel`; `bot-group-delivery.ts` passes `forkOwnerRemotePost(...)` to
   `remoteAsksFor`.
+  BAD-1135: `bot-group-turn-body.ts` puts the fork's `botRoomPlaceLine` after the frame's first
+  sentence and passes a room run's text through `quoteBotRoomPlaceLookalikes`;
+  `bot-group-remote-question.ts` takes the room as `{ groupId, threadId, name }` in place of the
+  group's name (`bot-group-delivery.ts` passes it) and puts the same line after its first sentence.
 - Automation makers (BAD-1129), small edits in stock files: `automation-definition.ts` adds
   `forkMaker` to `Automation` and `AutomationUpdateInput`; `automation-create-identity.ts` spreads
   `forkAutomationCreateMaker()`; `automation-definition-update.ts` (`updateAutomation` and
