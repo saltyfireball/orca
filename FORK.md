@@ -1193,7 +1193,12 @@ ones `SLRM-123 `).
     watching `main` (`git ls-remote` every `--poll-seconds`, default 15) and runs a pass the moment it
     moves, until main has stayed put for N minutes, so a landing does not wait for the next timer
     tick. Log lines are stamped and phases (fetch, build and publish, install per target) report
-    their length. `self` runs `orca-server install --update-app --no-pair` on the machine
+    their length. `self` first runs `orca servers install-wait --source dev-lane --json` (the CLI
+    from `ORCA_CLI`, default `orca`; `--agent-wait-minutes N` sets its `--wait`, default the
+    server's own setting) so the machine's server finishes its running turns (BAD-1211, see
+    Server updates); a wait that runs out fails the target, which is retried after
+    `--retry-minutes`, and a server that does not answer (down, or a build without the command)
+    is installed on at once. Then it runs `orca-server install --update-app --no-pair` on the machine
     with `ORCA_SERVER_BLACKFISH_RELEASES` pointing at the dev release's download folder; any other
     name is an `orca-server` host alias and gets `--releases URL` (the script runs on the host over
     ssh and does not carry the environment there; a pass says so and fails that target when the
@@ -1217,7 +1222,8 @@ ones `SLRM-123 `).
     rebuilt, one failed install is retried alone after the wait, a failed build waits and a newer
     commit goes at once, a pass with no targets only publishes, a live pass lock is respected, the lock
     is let go before an install so the next commit builds during it, a commit is published before
-    any install, and `--follow-minutes` runs a pass when main moves. `dev-build.test.mjs` also covers
+    any install, `--follow-minutes` runs a pass when main moves, and an install on `self` whose
+    server still runs turns fails and goes after the retry wait (BAD-1211). `dev-build.test.mjs` also covers
     the install fingerprint (skip only when the inputs match), `build-mac-fork.test.mjs` the
     no-dmg arguments and that the projection stays, `phase-timing.test.mjs` the stamps and lengths.
   - **Dev update channel.** `forkUpdateChannel` (`release` default, `dev`; Settings > Blackfish >
@@ -3604,6 +3610,23 @@ ones `SLRM-123 `).
     `forkServerUpdateMacCertSha1`, `forkServerUpdateMacTeamId`, `forkServerUpdateTurnWaitMinutes`
     (30), `forkServerUpdateReadySeconds` (180), `forkServerUpdateAutoRollback` (on),
     `forkServerUpdateAuto` (off).
+  - **Outside installs (BAD-1211).** dotfiles `orca-server install --update-app` (which the dev
+    build lane runs) replaces the install and restarts the service itself (`launchctl bootout` or
+    `systemctl --user restart`), so before BAD-1211 every running turn on the server was cut, with
+    the background commands its chat had started (the server stops each chat's provider and its
+    process group), and the chat's worker report said "Orca quit during its turn".
+    `orca servers install-wait [--wait <minutes>] [--source <name>] [--json]` runs on the server
+    (or with `--environment`) before such an install: it calls `fork.serverUpdate.installWait`
+    (host-admin) every 2 s until no turn runs, by the same rule as the update above (the restart
+    guard's busy chats less those only waiting on a question, so a chat with a live sub-agent or
+    background command, a test run included, holds it), up to `--wait` or
+    `forkServerUpdateTurnWaitMinutes` (30). A go-ahead re-reads the server, so a turn that started
+    since the last check keeps the wait going. It exits 0 when nothing runs and 1, listing the
+    chats, when the wait ran out. Its start, go-ahead and give-up are each in the server's trace
+    as `server_update_install` (step, source, busy count, and the busy chats' session ids,
+    workspaces and activities at that moment). The dev lane runs it before installing on `self`
+    (see Dev build lane). Code: `src/main/fork/server-update/server-install-wait.ts`,
+    `waitForServerInstall` in `src/cli/fork/servers-handlers.ts`.
   - **Not covered.** A server first has to run a build with this feature: update it once by hand.
     A turn that starts in the moment between the wait and the restart is cut. The Linux tarball
     is checked only against the sums file of the same release (there is no signature), so the
@@ -6307,6 +6330,7 @@ Apply these in this order. Each one is a single commit.
 311. `BAD-1190 Worker cleanup and archive sweeps keep a held worktree's git state until its HEAD or index moves or 30 minutes pass (178 worktrees were re-read every 5 minutes, 28 git status runs a minute), and the event-loop probe names the sync call behind any stall of 250 ms or more`
 312. `BAD-1199 Pause all's status poll and the worker archive's status read run only while the window shows (a quarter as often behind another app) instead of on a plain timer`
 313. `BAD-1202 A System default Claude launch keeps the auth the shell profile exports when the System default folder has no login of its own (a host that signs in only through a shell token), so such hosts are not refused as not signed in; the shell's auth is still dropped where it would override a real login, and on browser accounts; orca account which and the account chip show it as System default (shell token)`
+314. `BAD-1211 An outside install no longer cuts a server's running turns: orca servers install-wait (fork.serverUpdate.installWait) waits until no turn runs, up to the server's turn wait (30 minutes), and records each start, go-ahead and give-up with the busy chats in the trace as server_update_install; the dev lane runs it before installing on its own machine and retries later when the wait runs out`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -6925,7 +6949,9 @@ Upstream files only get short hooks, which keeps merges small:
   - `src/cli/arguments/args.ts` asks `forkFlagTakesValue(commandPath, flag)`
     (`src/cli/fork/value-flags.ts`) before it treats a boolean-listed flag as bare, so
     `servers update|rollback --wait 5` reads like `--wait=5` while every other command keeps
-    `--wait` boolean.
+    `--wait` boolean. BAD-1211 adds `servers install-wait` to the group and to that list;
+    `fork.serverUpdate.installWait` is in `FORK_SERVER_UPDATE_METHODS` and
+    `rpc-params-catalog.generated.ts` is regenerated.
 
 - Image files in chat visuals (SLRM-2349), from `src/shared/fork/visual-image-fallback.ts`,
   `src/main/fork/visual-image/` and `src/renderer/src/fork/visual-image/`:
@@ -8303,7 +8329,9 @@ any chat is busy, and asks first. The code is `src/main/fork/restart-guard/`.
   logged ("[restart-guard] failing open") and the quit, restart or install goes ahead.
 - **Not covered:** relaunches the main process starts itself (profile switch and transfer, GPU
   fallback, WSL drive conversion, Windows run-as-administrator) and serve mode's remote update
-  install. A restart or install that runs after a wait takes the normal quit path, so the main
+  install. A headless server has no guard: its own update (Server updates) waits for turns, and an
+  install from outside it waits only when the installer runs `orca servers install-wait` first
+  (BAD-1211; the dev lane does on its own machine). A restart or install that runs after a wait takes the normal quit path, so the main
   process's cleanup and the will-quit flush run, but it skips the renderer's own restart
   preparation (as a plain Cmd-Q does). Startup recovery screens do not wait for the relaunch
   result, so a held relaunch there shows no toast.

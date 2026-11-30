@@ -16,6 +16,9 @@
 //   --follow-minutes N after a pass, keep watching the remote's main for N minutes and run a pass
 //                     the moment it moves, instead of waiting for the next timer tick (default 0)
 //   --poll-seconds N  how often --follow-minutes looks at the remote (default 15)
+//   --agent-wait-minutes N
+//                     before installing on `self`, how long to wait for this machine's server to
+//                     finish its running agent turns (default: the server's own setting, 30)
 //
 // A pass: fetch; take the commit the remote's main is at; build and publish it unless its dev
 // release already has this role's files (a rerun after a failed install does not rebuild); then
@@ -26,6 +29,13 @@
 // succeeded, so a failure is retried after --retry-minutes and a newer commit replaces it at once.
 // Builds queue behind other builds through `gate` (dev-build.mjs). Every log line is stamped with
 // the time and each phase (fetch, build, install per target) reports its length.
+//
+// BAD-1211: orca-server replaces the install and restarts the service, which cuts every running
+// turn (and the background commands it started) on that server. Before installing on `self` a pass
+// runs `orca servers install-wait` (the CLI from ORCA_CLI, default `orca` on PATH): the server
+// waits until no turn runs and records the install in its trace. A wait that runs out fails the
+// target, so it is tried again after --retry-minutes. A server that does not answer (down, or a
+// build without the command) is installed on at once, as before.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -60,7 +70,8 @@ export function parseArgs(argv, env = process.env) {
     remote: 'fork',
     retryMinutes: DEFAULT_RETRY_MINUTES,
     followMinutes: 0,
-    pollSeconds: DEFAULT_POLL_SECONDS
+    pollSeconds: DEFAULT_POLL_SECONDS,
+    agentWaitMinutes: null
   }
   const handlers = {
     '--repo': (v) => (options.repo = resolve(v)),
@@ -70,7 +81,8 @@ export function parseArgs(argv, env = process.env) {
     '--remote': (v) => (options.remote = v),
     '--retry-minutes': (v) => (options.retryMinutes = Number(v)),
     '--follow-minutes': (v) => (options.followMinutes = Number(v)),
-    '--poll-seconds': (v) => (options.pollSeconds = Number(v))
+    '--poll-seconds': (v) => (options.pollSeconds = Number(v)),
+    '--agent-wait-minutes': (v) => (options.agentWaitMinutes = Number(v))
   }
   for (let index = 0; index < rest.length; index += 2) {
     const handler = handlers[rest[index]]
@@ -103,7 +115,65 @@ export function parseArgs(argv, env = process.env) {
   if (!Number.isFinite(options.pollSeconds) || options.pollSeconds < 1) {
     throw new Error('--poll-seconds must be at least 1')
   }
+  if (
+    options.agentWaitMinutes !== null &&
+    !(Number.isInteger(options.agentWaitMinutes) && options.agentWaitMinutes >= 0)
+  ) {
+    throw new Error('--agent-wait-minutes must be a whole number of minutes')
+  }
   return options
+}
+
+/** The `orca servers install-wait` arguments for a target; null when the lane does not wait there. */
+export function installWaitArgs(target, agentWaitMinutes) {
+  if (target !== 'self') {
+    // orca-server installs on another host over ssh; that host's server is not reachable here.
+    return null
+  }
+  const args = ['servers', 'install-wait', '--source', 'dev-lane', '--json']
+  return agentWaitMinutes === null ? args : [...args, '--wait', String(agentWaitMinutes)]
+}
+
+/**
+ * What a finished `orca servers install-wait` means for the install: go, or wait for a later pass.
+ * `run` is spawnSync's result. Only an answer that the turns are still running holds the install;
+ * no CLI, no server, or a server without the command leaves it as it was before BAD-1211.
+ */
+export function installWaitVerdict(run) {
+  if (run.error) {
+    return {
+      go: true,
+      note: `could not run the orca CLI (${run.error.code ?? run.error.message}); installing without waiting`
+    }
+  }
+  let reply = null
+  try {
+    reply = JSON.parse(run.stdout ?? '')
+  } catch {
+    reply = null
+  }
+  const chats = Array.isArray(reply?.chats) ? reply.chats : []
+  const listed = chats
+    .map((chat) => `${chat.workspace || '-'} ${chat.sessionId} (${chat.activity})`)
+    .join(', ')
+  if (reply?.outcome === 'idle') {
+    return { go: true, note: 'no agent turn is running on this server' }
+  }
+  if (reply?.outcome === 'gave-up') {
+    return {
+      go: false,
+      note: `${reply.busy} agent turns still running after ${reply.waitMinutes} minutes: ${listed}`
+    }
+  }
+  // A CLI error is a JSON envelope on stdout with --json (unknown command, server unreachable).
+  const said =
+    (typeof reply?.error?.message === 'string' && reply.error.message) ||
+    `${run.stderr ?? ''}`.trim().split('\n').pop() ||
+    `exit ${run.status}`
+  return {
+    go: true,
+    note: `the server did not answer the wait (${said}); installing without waiting`
+  }
 }
 
 /** What `orca-server install` is run with for one target; null when this orca-server cannot do it. */
@@ -269,6 +339,7 @@ function installStep(options, deps, stateFile, result) {
     for (const target of pending) {
       deps.phase(`install on ${target}`)
       try {
+        deps.waitForAgents?.(target)
         deps.install(target, sha)
         updateState(stateFile, (current) => {
           current.installed = { ...current.installed, [target]: sha }
@@ -375,6 +446,25 @@ function realDeps(options) {
         args.push('--arch', options.arch)
       }
       execFileSync('node', args, { cwd: options.repo, stdio: 'inherit' })
+    },
+    waitForAgents: (target) => {
+      const args = installWaitArgs(target, options.agentWaitMinutes)
+      if (!args) {
+        return
+      }
+      timer.log(`asking this machine's server to finish its agent turns before the install`)
+      const verdict = installWaitVerdict(
+        spawnSync(process.env.ORCA_CLI || 'orca', args, {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+          // The server's own wait is the cap; this only stops a CLI that never returns.
+          timeout: ((options.agentWaitMinutes ?? 24 * 60) + 5) * 60_000
+        })
+      )
+      timer.log(verdict.note)
+      if (!verdict.go) {
+        throw new Error(verdict.note)
+      }
     },
     install: (target, sha) => {
       const command = installCommand(target, sha, { supportsReleasesFlag: supportsReleasesFlag() })

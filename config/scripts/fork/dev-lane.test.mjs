@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   inRetryWait,
   installCommand,
+  installWaitArgs,
+  installWaitVerdict,
   parseArgs,
   releasesUrl,
   roleAsset,
@@ -199,6 +201,85 @@ describe('dev-lane', () => {
     expect(polls).toBeGreaterThan(2)
   })
 
+  it('does not install on self while its server still runs agent turns, and retries after the wait', () => {
+    // BAD-1211: what `orca servers install-wait --json` prints when its wait runs out.
+    let reply = {
+      status: 1,
+      stdout: JSON.stringify({
+        outcome: 'gave-up',
+        busy: 1,
+        waitMinutes: 30,
+        chats: [{ sessionId: 'chat-1', workspace: 'reef', activity: 'turn:Bash' }]
+      })
+    }
+    const t = setup()
+    t.deps.waitForAgents = (target) => {
+      const args = installWaitArgs(target, null)
+      if (!args) {
+        return
+      }
+      t.calls.push(`wait ${target} ${args.join(' ')}`)
+      const verdict = installWaitVerdict(reply)
+      if (!verdict.go) {
+        throw new Error(verdict.note)
+      }
+    }
+    const logged = []
+    t.deps.log = (line) => logged.push(line)
+    const first = runPass(t.options(), t.deps)
+    expect(logged).toContainEqual(
+      expect.stringContaining(
+        '1 agent turns still running after 30 minutes: reef chat-1 (turn:Bash)'
+      )
+    )
+    expect(first).toMatchObject({
+      installed: ['host-b'],
+      failed: ['install of dev-0123456789ab on self']
+    })
+    expect(
+      t.calls.filter((call) => !call.startsWith('phase') && !call.startsWith('build'))
+    ).toEqual(['wait self servers install-wait --source dev-lane --json', `install host-b ${SHA}`])
+    reply = {
+      status: 0,
+      stdout: JSON.stringify({ outcome: 'idle', busy: 0, waitMinutes: 30, chats: [] })
+    }
+    t.advance(31 * 60_000)
+    expect(runPass(t.options(), t.deps)).toMatchObject({ installed: ['self'], failed: [] })
+  })
+
+  it('reads the install wait: only a server that says its turns still run holds the install', () => {
+    expect(
+      installWaitVerdict({ status: 0, stdout: '{"outcome":"idle","busy":0,"chats":[]}' }).go
+    ).toBe(true)
+    expect(
+      installWaitVerdict({
+        error: Object.assign(new Error('spawn orca ENOENT'), { code: 'ENOENT' })
+      })
+    ).toMatchObject({ go: true, note: expect.stringContaining('ENOENT') })
+    expect(
+      installWaitVerdict({ status: 1, stdout: '', stderr: 'Error: runtime unreachable\n' })
+    ).toMatchObject({ go: true, note: expect.stringContaining('runtime unreachable') })
+    expect(
+      installWaitVerdict({
+        status: 1,
+        stdout: JSON.stringify({
+          ok: false,
+          error: { message: 'Unknown command: servers install-wait' }
+        })
+      })
+    ).toMatchObject({ go: true, note: expect.stringContaining('Unknown command') })
+    expect(installWaitArgs('host-b', 5)).toBe(null)
+    expect(installWaitArgs('self', 5)).toEqual([
+      'servers',
+      'install-wait',
+      '--source',
+      'dev-lane',
+      '--json',
+      '--wait',
+      '5'
+    ])
+  })
+
   it('points self at the dev release by environment and a remote host by option', () => {
     expect(releasesUrl(SHA)).toBe(
       'https://github.com/saltyfireball/orca/releases/download/dev-0123456789ab'
@@ -234,6 +315,12 @@ describe('dev-lane', () => {
       'Bad install target'
     )
     expect(() => parseArgs(['mac', '--repo', '/r', '--x', '1'])).toThrow('Unknown argument')
+    expect(parseArgs(['mac', '--repo', '/r', '--agent-wait-minutes', '10']).agentWaitMinutes).toBe(
+      10
+    )
+    expect(() => parseArgs(['mac', '--repo', '/r', '--agent-wait-minutes', '-1'])).toThrow(
+      'whole number'
+    )
     expect(roleAsset('mac', 'x64')).toBe('latest-mac.yml')
     expect(roleAsset('server', 'arm64')).toBe('orca-server-linux-arm64.tar.gz')
     expect(inRetryWait({ failedSha: SHA, failedAt: 0 }, SHA, 60_000, 30)).toBe(true)

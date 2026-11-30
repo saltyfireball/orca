@@ -7,7 +7,7 @@ import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment
 import { pickForkReleaseVersion } from '../../../shared/fork/server-update'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
-import { listBusyChats } from '../restart-guard/busy-chats'
+import { listBusyChats, type BusyChat } from '../restart-guard/busy-chats'
 import { defaultForkFetch } from './server-update-fetch'
 import { spawnForkDetached } from './server-update-restart'
 import { createForkServerUpdater, type ForkServerUpdater } from './server-update-service'
@@ -18,14 +18,18 @@ import type { ForkRun } from './server-update-stage'
  * question: a turn at work, or a live sub-agent or background command. Terminal agents live in
  * the terminal daemon, which a server restart does not stop, so they never count.
  */
-export function countForkBusyTurns(): number {
+export function listForkBusyTurns(): BusyChat[] {
   const host = getStructuredAgentSessionHost()
   if (!host) {
-    return 0
+    return []
   }
   return listBusyChats(host.loadedSessionIds().map((id) => host.readStatusSummary(id))).filter(
     (chat) => chat.activity.kind !== 'question'
-  ).length
+  )
+}
+
+export function countForkBusyTurns(): number {
+  return listForkBusyTurns().length
 }
 
 /** This process's release version (orcad's own version is a build string; see the picker). */

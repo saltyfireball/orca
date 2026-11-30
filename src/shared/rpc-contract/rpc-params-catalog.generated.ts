@@ -158,6 +158,7 @@ import {
 } from '../fork/server-setup-wire'
 import {
   ForkServerUpdateApplyParams,
+  ForkServerUpdateInstallWaitParams,
   ForkServerUpdateRollbackParams,
   ForkServerUpdateStatusParams,
   ForkServersListParams,
@@ -1949,6 +1950,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.serverSetup.readiness': ForkServerSetupReadinessParams,
   'fork.serverSetup.run': ForkServerSetupRunParams,
   'fork.serverUpdate.apply': ForkServerUpdateApplyParams,
+  'fork.serverUpdate.installWait': ForkServerUpdateInstallWaitParams,
   'fork.serverUpdate.rollback': ForkServerUpdateRollbackParams,
   'fork.serverUpdate.status': ForkServerUpdateStatusParams,
   'fork.servers.list': ForkServersListParams,
