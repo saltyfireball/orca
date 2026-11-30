@@ -2300,6 +2300,31 @@ ones `SLRM-123 `).
     refresh; a Linux box without a display runs `--headful` on Ozone's headless backend; the report
     adds Chromium's style, layout and task time per second, the window's frame rate and running
     animations by name with their timing. `idle-cpu-app-loops.mjs` is new.
+- **Idle repositories stop costing git every 5.5 minutes (BAD-1203, performance audit).** A host
+  trace showed about 8 git runs per project every 5.5 minutes whether anything moved or not (83,475
+  in 22.5 hours across about 60 projects): the Branch clashes check asked each project for its
+  remotes twice, the remote's URL, the remote's HEAD and the base commit and listed its worktrees,
+  and the runtime worktree catalog re-listed each project once its 5-minute ceiling passed, even
+  when its admin fingerprint had not moved.
+  - **Branch clashes.** A project's remotes, base and worktree list are kept by `ClashRepoFactsCache`
+    (`src/main/fork/branch-clashes/branch-clashes-repo-facts.ts`, on `BlockedReadCache`) until its
+    worktree admin fingerprint (every worktree's HEAD and tip, packed refs, reftable), its `config`,
+    `FETCH_HEAD` or the base ref's file changes, or 30 minutes pass. A failed worktree listing is not
+    kept. One `git remote` now serves the project key and the base (`resolveLostWorkBase` takes the
+    list). `status` per branch worktree still runs each check when uncommitted changes count, so
+    edits show as before. Wired in `branch-clashes-host.ts` (`forkClashStoreDeps`).
+  - **Worktree catalog.** The local admin-fingerprint verifier's ceiling is 30 minutes
+    (`STATE_CACHE_MS`, the BAD-1190 bar) instead of 5: rows whose fingerprint still matches are
+    reused up to 30 minutes from their scan, and any commit, checkout, worktree add, move, lock or
+    removal changes the fingerprint and is listed at the next read, as before. Desktop and runtime
+    readers share it. Upstream hook below.
+  - **Measured.** One idle project over an hour: the clash checks ran 56 git commands before and 16
+    after (two reads to warm up, one at the 30-minute ceiling; about 10 an hour after that), and the
+    catalog read every 30 s listed worktrees 12 times before and 2 after.
+    `branch-clashes-repo-facts.performance.test.ts` (the host's wiring over a real repo: no git on
+    an idle check, a commit, push, remote change or the ceiling reads again) and
+    `worktree-catalog-ceiling.performance.test.ts` (the real verifier and catalog owner over a real
+    repo with a fake clock) fail when either change is reverted.
 - **Hide and close bot chats (BAD-669).** Since BAD-658 a chat with no tab lists under its bot
   while it runs, waits or is new, or within `forkBotChatRecentMinutes`, and there was no way to
   dismiss one. A side chat's row in a bot's sidebar section now has a right-click menu and a hover
@@ -6405,6 +6430,7 @@ Apply these in this order. Each one is a single commit.
 315. `BAD-1207 The fork's git runners (branch clashes, worker archive and cleanup, lost work, command guards, main sync, turn checkpoints, worktree snapshots and reclaim) name themselves on every git span (87.5 percent of a daemon trace's git spans read unattributed), and the trace gains a process.memory sample every 5 minutes and an app.startup span from process start to first window load`
 316. `BAD-1205 A surviving chat runs its provider through the native launcher under its broker instead of a second Electron runtime running the Node supervisor: per chat 189 to 100 MB RSS and 38 to 21 MB private memory (1 MB of output), and a broker killed outright still takes the provider tree down`
 317. `BAD-1206 Endless svg spins, pulses and the worker chip's dot wave step 12 times a second on one document clock instead of drawing every refresh; the idle CPU benchmark runs again past 10 agents, works on a Linux box without a display and reports renderer work, frame rate and running loops`
+318. `BAD-1203 An idle project costs no git: the Branch clashes check keeps a project's remotes, base and worktree list until its git state moves or 30 minutes pass (6 git runs per project every 5.5 minutes before), and the worktree catalog keeps rows whose admin fingerprint still matches for 30 minutes instead of re-listing every 5`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -8291,6 +8317,10 @@ Upstream files only get short hooks, which keeps merges small:
   - **Host and catalogs.** `mcp-profiles-host.ts` (a fork file) installs the agents on desktop and
     orcad, and `fork-global-settings.ts` intersects `ForkCustomAcpAgentSettings`. The settings and
     RPC params catalogs are regenerated.
+- Idle repositories (BAD-1203): `repo-worktree-admin-fingerprint.ts` imports `STATE_CACHE_MS` from
+  `src/main/fork/worktree-read-cache.ts` and uses it as `createLocalAdminFingerprintVerifier`'s
+  `ceilingMs` (upstream's `WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS`, 5 minutes). On a conflict,
+  keep upstream's verifier and set its ceiling to the fork constant again.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

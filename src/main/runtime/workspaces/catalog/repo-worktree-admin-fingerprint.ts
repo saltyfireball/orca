@@ -13,6 +13,7 @@ import {
   WORKTREE_SCAN_ADMIN_FINGERPRINT_TIMEOUT_MS,
   WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS
 } from './worktree-scan-admin-budget'
+import { STATE_CACHE_MS as FORK_VERIFIED_CATALOG_CEILING_MS } from '../../../fork/worktree-read-cache'
 
 // NUL can appear in neither a path nor a Git ref, so field boundaries stay unambiguous.
 const FIELD_SEPARATOR = '\u0000'
@@ -61,7 +62,8 @@ export function createLocalAdminFingerprintVerifier(
   repo: Pick<Repo, 'id' | 'path'>
 ): WorktreeCatalogVerifier {
   return {
-    ceilingMs: WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS,
+    // Fork (BAD-1203): an unchanged fingerprint keeps rows 30 min, not 5 (idle repos re-listed every 5.5 min).
+    ceilingMs: FORK_VERIFIED_CATALOG_CEILING_MS,
     probe: () => startSharedRepoWorktreeAdminFingerprintProbe(repo.id, repo.path),
     onUnknown: (reason) => warnWorktreeAdminFingerprintUnknownOnce(repo.id, reason)
   }

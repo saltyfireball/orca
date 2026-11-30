@@ -1,7 +1,8 @@
 // Branch clashes (FORK.md, SLRM-2394): the read-only git questions one host asks of its own
-// worktrees. Committed facts are cached by head and base commit, so a check where nothing moved
-// costs one `worktree list` and one base read per repository (plus `status` when uncommitted
-// changes count). No fetch, no checkout, no hooks or diff drivers, no file contents.
+// worktrees. Committed facts are cached by head and base commit, and a repository's remotes, base
+// and worktree list by its git state (BAD-1203), so a check where nothing moved runs no git for it
+// (only `status` per branch worktree when uncommitted changes count). No fetch, no checkout, no
+// hooks or diff drivers, no file contents.
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { composeWorktreeId } from '../../../shared/worktree/id'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
@@ -12,18 +13,23 @@ import {
   type ForkClashRepo
 } from '../../../shared/fork/branch-clashes'
 import {
+  listRemotes,
   LOST_WORK_OID,
   resolveLostWorkBase,
   shortBranchName,
   tryGit,
   type LostWorkGit
 } from '../lost-work/lost-work-git'
+import type { ClashRepoFacts, ClashRepoFactsCache } from './branch-clashes-repo-facts'
 
 export type ClashRepo = { id: string; name: string; path: string; defaultBranch?: string }
 
 export type ClashScanDeps = {
   git: LostWorkGit
   listWorktrees: (repo: ClashRepo, signal?: AbortSignal) => Promise<GitWorktreeInfo[]>
+  /** Keeps each repository's remotes, base and worktree list while its git state holds still. */
+  repoFacts?: ClashRepoFactsCache
+  now?: () => number
 }
 
 export type ClashScanOptions = { uncommitted: boolean; signal?: AbortSignal }
@@ -121,10 +127,14 @@ export async function readUncommittedFiles(
   return out === null ? null : nulSeparated(out).map((entry) => entry.slice(3))
 }
 
-async function readProjectKey(git: LostWorkGit, cwd: string, signal?: AbortSignal) {
-  const remotes =
-    (await tryGit(git, ['remote'], { cwd, signal }))?.split('\n').filter(Boolean) ?? []
-  const remote = remotes.includes('origin') ? 'origin' : remotes[0]
+/** `remotes` comes origin first, so its head is the remote the project is known by. */
+async function readProjectKey(
+  git: LostWorkGit,
+  cwd: string,
+  remotes: string[],
+  signal?: AbortSignal
+) {
+  const remote = remotes[0]
   if (!remote) {
     return null
   }
@@ -174,6 +184,28 @@ async function readBranch(
   }
 }
 
+/** One `git remote` serves both the project key and the base. */
+async function readClashRepoFacts(
+  deps: ClashScanDeps,
+  repo: ClashRepo,
+  signal?: AbortSignal
+): Promise<ClashRepoFacts> {
+  const remotes = await listRemotes(deps.git, repo.path, signal)
+  const projectKey = await readProjectKey(deps.git, repo.path, remotes, signal)
+  const base = await resolveLostWorkBase(deps.git, repo.path, repo.defaultBranch, signal, remotes)
+  if (!base?.oid) {
+    return { projectKey, base: null, worktrees: [] }
+  }
+  try {
+    return { projectKey, base, worktrees: await deps.listWorktrees(repo, signal) }
+  } catch (error) {
+    if (signal?.aborted) {
+      throw error
+    }
+    return { projectKey, base, worktrees: 'failed' }
+  }
+}
+
 /** One repository's unmerged worktree branches. Never throws for git trouble; it says so instead. */
 export async function scanClashRepo(
   deps: ClashScanDeps,
@@ -182,19 +214,15 @@ export async function scanClashRepo(
   options: ClashScanOptions
 ): Promise<ForkClashRepo> {
   const { signal } = options
-  const projectKey = await readProjectKey(deps.git, repo.path, signal)
+  const ask = () => readClashRepoFacts(deps, repo, signal)
+  const { projectKey, base, worktrees } = deps.repoFacts
+    ? await deps.repoFacts.read(repo, (deps.now ?? Date.now)(), ask)
+    : await ask()
   const empty = { repoId: repo.id, name: repo.name, projectKey, branches: [] }
-  const base = await resolveLostWorkBase(deps.git, repo.path, repo.defaultBranch, signal)
   if (!base?.oid) {
     return { ...empty, baseRef: null, incomplete: 'no default branch found' }
   }
-  let worktrees: GitWorktreeInfo[]
-  try {
-    worktrees = await deps.listWorktrees(repo, signal)
-  } catch (error) {
-    if (signal?.aborted) {
-      throw error
-    }
+  if (worktrees === 'failed') {
     return { ...empty, baseRef: base.ref, incomplete: 'could not list worktrees' }
   }
   const baseFacts = { oid: base.oid, branch: base.branch }

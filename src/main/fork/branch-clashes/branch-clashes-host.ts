@@ -23,18 +23,21 @@ import {
   type ClashRepo,
   type ClashScanDeps
 } from './branch-clashes-git'
+import { ClashRepoFactsCache } from './branch-clashes-repo-facts'
 
 const REPO_CONCURRENCY = 2
 
 const git: LostWorkGit = appLostWorkGit('branch-clashes')
 
 const cache = new ForkClashCache()
+const repoFacts = new ClashRepoFactsCache()
 /** Scans running now, by project; a caller asking for the same one joins it. */
 const inFlight = new Map<string, Promise<ForkClashHostReport>>()
 
-function storeDeps(store: RuntimeStore): ClashScanDeps {
+export function forkClashStoreDeps(store: RuntimeStore): ClashScanDeps {
   return {
     git,
+    repoFacts,
     listWorktrees: async (clashRepo, signal) => {
       const repo = store.getRepos().find((entry) => entry.id === clashRepo.id)
       return repo ? (await listCleanupGitWorktrees(store, repo, false, signal)).gitWorktrees : []
@@ -65,7 +68,7 @@ export async function scanForkClashesNow(
   store: RuntimeStore,
   project: string | undefined,
   signal?: AbortSignal,
-  deps: ClashScanDeps = storeDeps(store)
+  deps: ClashScanDeps = forkClashStoreDeps(store)
 ): Promise<ForkClashHostReport> {
   const settings: unknown = store.getSettings()
   const config = readForkBranchClashConfig(settings)

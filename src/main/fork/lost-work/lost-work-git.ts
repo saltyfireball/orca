@@ -54,7 +54,8 @@ function baseOf(ref: string, branch: string, oid: string): LostWorkBase {
   return { ref, branch, ...(LOST_WORK_OID.test(oid) ? { oid } : {}) }
 }
 
-async function listRemotes(git: LostWorkGit, cwd: string, signal?: AbortSignal) {
+/** The repository's remotes, origin first. */
+export async function listRemotes(git: LostWorkGit, cwd: string, signal?: AbortSignal) {
   const out = await tryGit(git, ['remote'], { cwd, signal })
   const remotes = (out ?? '')
     .split('\n')
@@ -89,9 +90,10 @@ export async function resolveLostWorkBase(
   git: LostWorkGit,
   cwd: string,
   override: string | undefined,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  knownRemotes?: string[]
 ): Promise<LostWorkBase | null> {
-  const remotes = await listRemotes(git, cwd, signal)
+  const remotes = knownRemotes ?? (await listRemotes(git, cwd, signal))
   if (override) {
     const stripped = remotes.find((remote) => override.startsWith(`${remote}/`))
     const branch = stripped ? override.slice(stripped.length + 1) : override
