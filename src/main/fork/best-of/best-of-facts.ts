@@ -8,6 +8,7 @@ import type {
   ForkBestOfCost
 } from '../../../shared/fork/best-of/best-of-wire'
 import type { ForkUsageReport } from '../../../shared/fork/usage-report'
+import type { ForkResultRead } from '../../../shared/fork/result-schema'
 
 export type ForkBestOfFactSources = {
   worker: (
@@ -19,6 +20,8 @@ export type ForkBestOfFactSources = {
     | { environment_id: string; environment_name: string; remote_worktree_id: string | null }
     | undefined
   task: (taskId: string) => { status: string; result: string | null } | undefined
+  /** The Task's result schema value; undefined when it declares no schema. */
+  result: (taskId: string) => ForkResultRead | undefined
   /** The usage report grouped by workspace, or null when the ledger is not running here. */
   usageByWorkspace: () => ForkUsageReport | null
 }
@@ -58,6 +61,7 @@ export function forkBestOfFacts(
       ? (federated.remote_worktree_id ?? worker?.worktree_id ?? null)
       : (worker?.worktree_id ?? null)
     const report = task?.result ?? null
+    const result = attempt.taskId ? sources.result(attempt.taskId) : undefined
     return {
       index: attempt.index,
       worktreeId,
@@ -68,7 +72,8 @@ export function forkBestOfFacts(
       taskStatus: task?.status ?? null,
       report,
       checks: parseForkBestOfChecks(report),
-      cost: federated ? null : costOf(usage(), worktreeId)
+      cost: federated ? null : costOf(usage(), worktreeId),
+      ...(result ? { result } : {})
     }
   })
 }

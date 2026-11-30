@@ -102,6 +102,7 @@ describe('forkBestOfFacts', () => {
             : undefined,
         task: (id) =>
           id === 't1' ? { status: 'completed', result: 'Tests: pass\nChecks: fail' } : undefined,
+        result: () => undefined,
         usageByWorkspace: () => ({
           by: 'workspace',
           days: null,

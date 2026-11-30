@@ -12,6 +12,7 @@ import { callOrchestrationMutation } from '../orchestration/recovery/mutation-re
 import { resolveCoordinatorTerminalHandle } from '../orchestration/identity/terminal-identity'
 import { isDevCliInvocation } from '../orchestration/recovery/runtime-compatibility'
 import { forkResolveAutoPlacement } from './auto-placement-resolve'
+import { readForkResultSchemaFlags } from './result-schema-flag'
 import {
   isForkBestOfLoserAction,
   readForkBestOfSettings,
@@ -120,7 +121,8 @@ async function start(ctx: HandlerContext): Promise<void> {
       agents: getOptionalStringFlag(flags, 'agents'),
       on: getOptionalStringFlag(flags, 'on'),
       repo: getOptionalStringFlag(flags, 'repo'),
-      baseBranch: getOptionalStringFlag(flags, 'base-branch')
+      baseBranch: getOptionalStringFlag(flags, 'base-branch'),
+      ...readForkResultSchemaFlags(flags, cwd)
     },
     {
       settings: await settings(local),

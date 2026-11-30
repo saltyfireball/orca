@@ -64,7 +64,8 @@ function ensureTables(handle: ContractDbHandle): Database.Database {
     // BAD-816: the result schema and the stored value, added on first use to an older table.
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SQLite returns the columns this statement selects.
     const columns = db.prepare('PRAGMA table_info(fork_done_contracts)').all() as { name: string }[]
-    for (const column of ['result_schema', 'result_value', 'result_at']) {
+    // BAD-1229: result_rejected, the home check's error for a paired server's value it refused.
+    for (const column of ['result_schema', 'result_value', 'result_at', 'result_rejected']) {
       if (!columns.some((entry) => entry.name === column)) {
         db.exec(`ALTER TABLE fork_done_contracts ADD COLUMN ${column} TEXT`)
       }
@@ -174,6 +175,7 @@ export function saveResultSchema(handle: ContractDbHandle, taskId: string, schem
        ON CONFLICT(task_id) DO UPDATE SET
          result_value = CASE WHEN result_schema IS excluded.result_schema THEN result_value END,
          result_at = CASE WHEN result_schema IS excluded.result_schema THEN result_at END,
+         result_rejected = CASE WHEN result_schema IS excluded.result_schema THEN result_rejected END,
          result_schema = excluded.result_schema`
     )
     .run(taskId, schema)
@@ -183,7 +185,7 @@ export function saveResultSchema(handle: ContractDbHandle, taskId: string, schem
 export function clearResultValue(handle: ContractDbHandle, taskId: string): void {
   ensureTables(handle)
     .prepare(
-      'UPDATE fork_done_contracts SET result_value = NULL, result_at = NULL WHERE task_id = ?'
+      'UPDATE fork_done_contracts SET result_value = NULL, result_at = NULL, result_rejected = NULL WHERE task_id = ?'
     )
     .run(taskId)
 }
@@ -199,33 +201,55 @@ export function readResultValue(handle: ContractDbHandle, taskId: string): Store
   return row?.result_value ? { value: row.result_value, at: row.result_at ?? '' } : null
 }
 
+/** BAD-1229: the home check's error for the value a paired server's done carried; null for none. */
+export function readResultRejection(
+  handle: ContractDbHandle,
+  taskId: string
+): { reason: string; at: string } | null {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SQLite returns the columns this statement selects.
+  const row = ensureTables(handle)
+    .prepare('SELECT result_rejected, result_at FROM fork_done_contracts WHERE task_id = ?')
+    .get(taskId) as { result_rejected: string | null; result_at: string | null } | undefined
+  return row?.result_rejected ? { reason: row.result_rejected, at: row.result_at ?? '' } : null
+}
+
+/** BAD-1229: a paired server's value that failed the home check: no value, the reason kept. */
+export function storeResultRejection(
+  handle: ContractDbHandle,
+  taskId: string,
+  reason: string
+): void {
+  ensureTables(handle)
+    .prepare(
+      "UPDATE fork_done_contracts SET result_value = NULL, result_rejected = ?, result_at = datetime('now') WHERE task_id = ? AND result_schema IS NOT NULL"
+    )
+    .run(reason, taskId)
+}
+
 export function storeResultValue(handle: ContractDbHandle, taskId: string, value: string): void {
   ensureTables(handle)
     .prepare(
-      "UPDATE fork_done_contracts SET result_value = ?, result_at = datetime('now') WHERE task_id = ? AND result_schema IS NOT NULL"
+      "UPDATE fork_done_contracts SET result_value = ?, result_rejected = NULL, result_at = datetime('now') WHERE task_id = ? AND result_schema IS NOT NULL"
     )
     .run(value, taskId)
 }
 
-/** Stored values of a Run's Tasks, oldest first, for the Run read. */
+/** Stored values of a Run's Tasks, and values the home check rejected, oldest first. */
 export function listRunResults(
   handle: ContractDbHandle,
   runId: string
-): { taskId: string; value: string; at: string }[] {
+): { taskId: string; value: string | null; rejected: string | null; at: string }[] {
   ensureTables(handle)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SQLite returns the columns this statement selects.
-  const rows = handle.db
+  return handle.db
     .prepare(
-      `SELECT c.task_id, c.result_value, c.result_at FROM fork_done_contracts c
+      `SELECT c.task_id AS taskId, c.result_value AS value, c.result_rejected AS rejected,
+         COALESCE(c.result_at, '') AS at FROM fork_done_contracts c
        JOIN tasks t ON t.id = c.task_id
-       WHERE t.run_id = ? AND c.result_value IS NOT NULL ORDER BY c.result_at, c.task_id`
+       WHERE t.run_id = ? AND (c.result_value IS NOT NULL OR c.result_rejected IS NOT NULL)
+       ORDER BY c.result_at, c.task_id`
     )
-    .all(runId) as { task_id: string; result_value: string; result_at: string | null }[]
-  return rows.map((row) => ({
-    taskId: row.task_id,
-    value: row.result_value,
-    at: row.result_at ?? ''
-  }))
+    .all(runId) as { taskId: string; value: string | null; rejected: string | null; at: string }[]
 }
 
 /** An attempt that changes no round or escalation: the later-push watch's reads of a settled Task. */

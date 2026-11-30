@@ -2,7 +2,8 @@
 // - `forkStoreResultSchema(db, taskId, params)`: from forkStoreDoneContract, beside the checks.
 // - `forkResultSchemaTaskSpec(taskId, cli, spec)`: the worker preamble's part for the schema.
 // - `forkTakeRemoteResult(db, mail)`: the Run home's import of a server's done, which stores the
-//   value the server checked and takes it out of the message.
+//   value the server checked and takes it out of the message; a value that fails the home check
+//   is kept as rejected with its error, which the imported done also says (BAD-1229).
 // - `forkResultOfDispatch(db, dispatchId)` and `forkRunResults(db, runId)`: worker-read and run-show.
 // An invalid schema fails the params themselves (registerForkResultSchemaCheck).
 // The gate itself is part of the completion contract (completion-gate.ts).
@@ -14,12 +15,15 @@ import {
   resultSchemaTaskText,
   type ForkResultRead
 } from '../../../shared/fork/result-schema'
+import { remoteResultRejectedText } from '../../../shared/fork/completion-contract'
 import {
   clearResultValue,
   listRunResults,
   readContract,
+  readResultRejection,
   readResultValue,
   saveResultSchema,
+  storeResultRejection,
   storeResultValue,
   type ContractDbHandle
 } from './contract-store'
@@ -131,12 +135,14 @@ export function resultNotDeclared(taskId: string): unknown {
 
 type ImportedMail = {
   taskId: string | null
-  message: { type: string; payload: string | null }
+  message: { type: string; payload: string | null; body: string }
 }
 
 /**
  * A server's done for a Task this home declared a schema on: the value the server checked is
  * checked again against the home's schema and stored here, and the message keeps no copy of it.
+ * A value that fails here is never stored: the Task keeps the error as its rejected result, and
+ * the done says so in its body and its payload's `forkResultRejected`.
  */
 export function forkTakeRemoteResult<M extends ImportedMail>(db: OrchestrationDb, mail: M): M {
   const { payload } = mail.message
@@ -153,6 +159,16 @@ export function forkTakeRemoteResult<M extends ImportedMail>(db: OrchestrationDb
     const checked = checkResultValue(schema, JSON.stringify(forkResult))
     if (checked.ok) {
       storeResultValue(db, mail.taskId, checked.canonical)
+    } else {
+      storeResultRejection(db, mail.taskId, checked.error)
+      return {
+        ...mail,
+        message: {
+          ...mail.message,
+          body: `${remoteResultRejectedText(checked.error)}\n\n${mail.message.body}`,
+          payload: JSON.stringify({ ...rest, forkResultRejected: checked.error })
+        }
+      }
     }
   }
   return { ...mail, message: { ...mail.message, payload: JSON.stringify(rest) } }
@@ -182,10 +198,18 @@ export function forkResultRead(
     return {}
   }
   const stored = readResultValue(db, taskId)
-  return { forkResult: stored ? readOf(stored.value, stored.at) : {} }
+  if (stored) {
+    return { forkResult: readOf(stored.value, stored.at) }
+  }
+  const rejected = readResultRejection(db, taskId)
+  return {
+    forkResult: rejected
+      ? { rejected: rejected.reason, ...(rejected.at ? { storedAt: rejected.at } : {}) }
+      : {}
+  }
 }
 
-/** `forkResults` for run-show: each Task of the Run with a stored value. */
+/** `forkResults` for run-show: each Task of the Run with a stored or a rejected value. */
 export function forkRunResults(
   db: ContractDbHandle,
   runId: string
@@ -195,7 +219,9 @@ export function forkRunResults(
     ? {
         forkResults: results.map((entry) => ({
           taskId: entry.taskId,
-          ...readOf(entry.value, entry.at)
+          ...(entry.value !== null
+            ? readOf(entry.value, entry.at)
+            : { rejected: entry.rejected ?? '', ...(entry.at ? { storedAt: entry.at } : {}) })
         }))
       }
     : {}

@@ -16,6 +16,7 @@ import {
 } from '../../../../../shared/fork/best-of/best-of-wire'
 import { forkBestOfStore } from '../../../../fork/best-of/best-of-store'
 import { forkBestOfFacts } from '../../../../fork/best-of/best-of-facts'
+import { forkResultRead } from '../../../../fork/completion-contract/result-schema-live'
 import { forkUsageReport } from '../../../../fork/usage-ledger/usage-report-service'
 import { getCanonicalUserDataPath } from '../../../../persistence/loading-store/user-data-path'
 
@@ -55,6 +56,7 @@ export const FORK_BEST_OF_METHODS = [
         worker: (id) => db.getWorkerDispatch(id),
         federated: (id) => db.getFederatedDispatch(id),
         task: (id) => db.getTask(id),
+        result: (id) => forkResultRead(db, id).forkResult,
         usageByWorkspace: () => forkUsageReport({ by: 'workspace' })
       })
       return { run, facts }

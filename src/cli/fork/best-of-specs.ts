@@ -2,6 +2,7 @@
 // words are never read as the bare command's count.
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import type { CommandSpec } from '../discovery/command-spec'
+import { FORK_RESULT_SCHEMA_FLAGS } from './result-schema-flag'
 
 const STATE_NOTE =
   "Runs are kept by this machine's Orca, also for attempts on paired servers; run these without --environment."
@@ -47,7 +48,7 @@ export const FORK_BEST_OF_COMMAND_SPECS: CommandSpec[] = [
     path: ['best-of'],
     summary: 'Send one task to 2 to 4 agents, each in its own new worktree, to compare and pick',
     usage:
-      'orca best-of <n> (--prompt <text> | --prompt-file <path|->) [--agents <agent[:model[:effort]],...>] [--on <auto|here|server>,...] [--repo <selector>] [--base-branch <ref>] [--json]',
+      'orca best-of <n> (--prompt <text> | --prompt-file <path|->) [--agents <agent[:model[:effort]],...>] [--on <auto|here|server>,...] [--repo <selector>] [--base-branch <ref>] [--result-schema <json> | --result-schema-file <path>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'count',
@@ -56,7 +57,8 @@ export const FORK_BEST_OF_COMMAND_SPECS: CommandSpec[] = [
       'agents',
       'on',
       'repo',
-      'base-branch'
+      'base-branch',
+      ...FORK_RESULT_SCHEMA_FLAGS
     ],
     positionalArgs: ['count'],
     notes: [
@@ -64,11 +66,13 @@ export const FORK_BEST_OF_COMMAND_SPECS: CommandSpec[] = [
       '--agents and --on are lists cycled over the attempts: --agents claude,codex with 3 attempts runs claude, codex, claude. Without them, Settings > Blackfish > Best of N gives the defaults (claude on auto).',
       'auto asks auto placement for a machine per attempt and needs --repo; here is this machine; any other value is a paired server, as worker-start --on takes it.',
       'Each attempt is asked to commit its work and to end its report with Tests: and Checks: lines, which the compare view reads.',
+      "--result-schema (or --result-schema-file) declares one JSON Schema on every attempt's Task, as worker-start does: each attempt must send a matching value with its worker_done (--result-file), and orca best-of show prints the values side by side.",
       'Compare and pick in the app (command palette: Best of N) or with `orca best-of show` and `orca best-of pick`.'
     ],
     examples: [
       'orca best-of 3 --prompt "Fix the flaky login test" --repo my-app',
-      'orca best-of 2 --prompt-file task.md --agents claude:opus,codex --on here'
+      'orca best-of 2 --prompt-file task.md --agents claude:opus,codex --on here',
+      'orca best-of 3 --prompt-file task.md --result-schema-file verdict.schema.json'
     ]
   }
 ]
