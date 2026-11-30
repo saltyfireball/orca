@@ -11,10 +11,10 @@ export type AutomationMaker =
   | { kind: 'owner-token' }
   | { kind: 'agent'; bot?: string; botId?: string; session?: string }
   | { kind: 'plugin'; name: string }
-  /** Orca made it itself outside any call: a shared bot's schedule, the Composio events automation. */
+  /** Orca made it itself, explicitly: a shared bot's schedule, the Composio events automation. */
   | { kind: 'orca' }
   | { kind: 'service' }
-  /** A record that names no maker. */
+  /** A record that names no maker, or a create nothing vouched for. */
   | { kind: 'unknown' }
   /** Made before Orca recorded makers. */
   | { kind: 'legacy' }

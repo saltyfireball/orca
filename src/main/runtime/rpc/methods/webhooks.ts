@@ -14,7 +14,10 @@ import {
 import type { WebhookHostService } from '../../../webhooks/webhook-host-service'
 import { dropWebhookRule } from '../../../webhooks/webhook-hooks'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import { defineMethod } from '../core'
+import { defineMethod, type RpcContext } from '../core'
+import { forkAutomationMakerOfCaller } from '../../../fork/automation-maker/automation-maker-caller'
+import { runAsForkAutomationMaker } from '../../../fork/automation-maker/automation-maker-scope'
+import { ownerTokenStore } from './fork/fork-owner-token'
 
 function webhooks(runtime: OrcaRuntimeService): WebhookHostService {
   const service = runtime.getWebhooks()
@@ -22,6 +25,12 @@ function webhooks(runtime: OrcaRuntimeService): WebhookHostService {
     throw new Error('webhooks_unavailable')
   }
   return service
+}
+
+/** Fork (BAD-1131): a pause or a dropped rule is an automation edit, stamped with its caller like one. */
+function asCaller<T>(context: RpcContext, run: () => T): T {
+  const maker = forkAutomationMakerOfCaller(context, undefined, undefined, ownerTokenStore)
+  return runAsForkAutomationMaker(maker, run)
 }
 
 // No CLI command or agent tool calls reveal, rotate or secret: keys stay out of transcripts. Owner
@@ -69,9 +78,10 @@ export const WEBHOOK_METHODS = [
     permission: 'workspace',
     params: WebhookPause,
     // One hook per automation, so pausing either is the same. pending: the cloud hasn't confirmed yet.
-    handler: async ({ hookId, paused }, { runtime }) => {
+    handler: async ({ hookId, paused }, context) => {
+      const { runtime } = context
       const automation = webhooks(runtime).automationOf(hookId)
-      await runtime.updateAutomation(automation.id, { enabled: !paused })
+      await asCaller(context, () => runtime.updateAutomation(automation.id, { enabled: !paused }))
       return { paused, pending: await webhooks(runtime).lifecyclePending(hookId) }
     }
   }),
@@ -79,10 +89,11 @@ export const WEBHOOK_METHODS = [
     name: 'webhooks.delete',
     permission: 'workspace',
     params: WebhookDelete,
-    handler: async ({ hookId }, { runtime }) => {
+    handler: async ({ hookId }, context) => {
+      const { runtime } = context
       // The cloud deletes the hook once nothing here lists its rule.
       await dropWebhookRule<Promise<unknown>>(webhooks(runtime).automationOf(hookId), {
-        setTriggers: (id, on) => runtime.updateAutomation(id, { on }),
+        setTriggers: (id, on) => asCaller(context, () => runtime.updateAutomation(id, { on })),
         remove: (id) => runtime.deleteAutomation(id)
       })
       return { removed: true, pending: await webhooks(runtime).lifecyclePending(hookId) }

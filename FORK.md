@@ -61,14 +61,25 @@ ones `SLRM-123 `).
     transport, never from params (an `AsyncLocalStorage` scope the store's write reads, as BAD-800's
     MCP profile does): `owner` (a person, `isPersonCaller`: the desktop window or a phone), `plugin`
     with its name, `owner-token` (the call carried the fork owner token, verified; a wrong one is
-    refused with nothing saved), `agent` with the caller chat's bot name and id (`botOfSession`)
-    and session, or `service` (a CLI call with no chat). Orca's own creates are `orca`: a create
-    outside any call, and the shared bot's paused schedules and the Composio events automation
-    explicitly (`runAsOrcaAutomationMaker`, so an agent's call that needs the Composio automation
-    does not make it the agent's). An `automation.update` that changes the prompt, the bot or where
-    it runs (bot id, runs-in, chat) makes its caller the maker, for bot and project automations
-    alike (`forkStampAutomationMaker` in the store's `updateAutomation`); a rename, pause, rule
-    edit or an edit outside a call does not. An automation saved before this has no record and
+    refused with nothing saved), `agent` with its bot name and id (`botOfSession`) and session, or
+    `service` (a CLI call with no chat). The agent's session is the one the dispatcher verified
+    from the CLI's own environment (`context.orchestrationCaller`, BAD-1131), never the
+    `callerSessionId` param, so an agent of one bot naming another bot's chat is still its own
+    bot's. A call that names a chat with no such binding (a CLI from before session evidence, a
+    WSL or SSH shell, whose session id is not this host's) records `agent` with no bot, which
+    never reads as any bot's own. Orca's own creates are `orca`, only explicitly: the shared bot's
+    paused schedules and the Composio events automation (`runAsOrcaAutomationMaker`, so an agent's
+    call that needs the Composio automation does not make it the agent's). A create nothing vouches
+    for (outside any call and not one of those) is `unknown` (BAD-1131). An edit inside a call
+    that changes how the automation behaves makes its caller the maker, for bot and project
+    automations alike (`forkStampAutomationMaker`, comparing the record before and after the
+    store's merge): the prompt, the bot (id, runs-in, chat, results-to), `on`, `once`, the
+    schedule (`rrule`, `dtstart`, timezone), `enabled`, the agent, extra arguments and the launch
+    setup, the precheck, the project and workspace, setup decision and session reuse (BAD-1131;
+    before it only the prompt, bot and runs-in). `webhooks.pause` and `webhooks.delete` (which
+    drops the rule from `on`) run in the same maker scope, and carry the CLI's session evidence
+    like `automation.update`. A rename, the missed-run grace or an edit outside a call (Orca's
+    own upkeep) does not. An automation saved before this has no record and
     reads `legacy`; an upstream plugin `createdBy` still reads as that plugin.
   - **The labels.** Each run's message records the maker as it ran (`forkMaker` on the
     `automationRun`, declared in the journal storage schema; an older run has none and reads
@@ -111,7 +122,11 @@ ones `SLRM-123 `).
     run's own room turn and a hand-off turn from the run it sent; a bot's own automation (and
     another member reading it), another bot's targeting it, a shared bot's built-in schedule, a
     legacy automation (a saved profile with its makers stripped, reloaded), an event run and
-    edits of bot and project automations are covered.
+    edits of bot and project automations are covered. BAD-1131 adds, over the same dispatcher with
+    session evidence the real caller resolver verifies: each behaviour edit re-stamps and a rename
+    does not, a `webhooks.delete` rule drop re-stamps, a create outside any call reads unknown,
+    the Composio events automation and a shared bot's schedule stay Orca's inside an agent's call,
+    and an agent of one bot naming another bot's chat gets its own bot, not the other's own label.
 
 - **Agent read place (BAD-1121).** A bridge that reads closed chats through `orca agent read <id>
   --json` (no open tab) could not tell which folder the chat ran in, so it could not check that
@@ -5640,6 +5655,7 @@ Apply these in this order. Each one is a single commit.
 289. `BAD-1129 Automation labels name who made the automation: the host records the maker (owner, owner-token, agent with its bot, plugin, service; unknown for older ones) on create and on an edit of the prompt, bot or runs-in, and every run reads it, with the event source, in the bot's own chat, the room post, the run's own room turn and hand-offs; orca automations --json shows createdBy`
 290. `BAD-1130 Remote room questions carry the same labels as a local room turn: the owner token's post, as-bot posts, item updates, worker reports and automation runs are no longer sent to a member on another computer as Original human instruction`
 291. `BAD-1129 A bot's own automation reads as its own, Orca's built-in ones as Orca's and ones saved before makers as made before them, none as not its owner's words; project automations are re-stamped on edit like bot ones`
+292. `BAD-1131 Automation makers hardened: any edit to how an automation behaves (triggers, schedule, enabled, agent, launch setup, precheck, results-to) and a webhook pause or rule drop re-stamp the maker; a create nothing vouches for is unknown, not Orca's; an agent's bot comes from the session the host verified, not its params`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -7315,13 +7331,16 @@ Upstream files only get short hooks, which keeps merges small:
   `remoteAsksFor`.
 - Automation makers (BAD-1129), small edits in stock files: `automation-definition.ts` adds
   `forkMaker` to `Automation` and `AutomationUpdateInput`; `automation-create-identity.ts` spreads
-  `forkAutomationCreateMaker()`; `automation-definition-update.ts` (`updateAutomation`) writes the
-  patch `forkStampAutomationMaker` returns; `bots-share-create-deps.ts` and
+  `forkAutomationCreateMaker()`; `automation-definition-update.ts` (`updateAutomation` and
+  `updateAutomations`) writes the merged record `forkStampAutomationMaker` returns; `bots-share-create-deps.ts` and
   `bots-composio-ingress.ts` create in `runAsOrcaAutomationMaker`; `botGroupTurnBody` takes
   `member: { botId, botName }` (`bot-group-delivery.ts` passes the turn) in place of `botName`, and
   `botGroupPostLabel` takes the reader's bot id (null for a remote member);
   `automations.ts` (RPC) works out the maker and runs
-  create and update in its scope; `automation-params.ts` adds `ownerToken` to `AutomationCreate`
+  create and update in its scope; BAD-1131: `webhooks.ts` (RPC) runs `webhooks.pause` and the
+  `webhooks.delete` rule drop in it (`asCaller`), and `orchestration-session-caller.ts`
+  (`SESSION_CALLER_METHODS`) and the CLI's `orchestration-compatibility-envelope.ts`
+  (`SESSION_EVIDENCE_METHODS`) add both webhook methods; `automation-params.ts` adds `ownerToken` to `AutomationCreate`
   and `AutomationUpdate`; `automation-run-message.ts` adds `forkMaker` (schema `.catch(undefined)`)
   and `automation-run-message-capture.ts` records it; `journal-storage-bot-schema.ts` declares it;
   `bot-automation-launch.ts` wraps the run text in `withAutomationRunFrame` and passes the maker to

@@ -105,7 +105,7 @@ export type Automation = {
   createdBy?: AutomationCreator
   /** Fork (BAD-800): the MCP profile every run applies; set only by its create, never by an edit. */
   forkMcpProfile?: string
-  /** Fork (BAD-1129): who made it, or last changed its prompt, bot or runs-in; host-set. Absent: unknown. */
+  /** Fork (BAD-1129): who made it, or last changed how it behaves; host-set. Absent: legacy. */
   forkMaker?: AutomationMaker
 }
 

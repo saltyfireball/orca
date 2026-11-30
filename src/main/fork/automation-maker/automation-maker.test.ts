@@ -7,6 +7,10 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createComposioIngress } from '../../runtime/rpc/methods/bots-composio-ingress'
+import { WEBHOOK_METHODS } from '../../runtime/rpc/methods/webhooks'
+import { forkAutomationCreateMaker, runAsForkAutomationMaker } from './automation-maker-scope'
+import { EVENT_ONLY_SCHEDULE } from '../../../shared/automation-event-triggers'
 import { removeTreeSync } from '../../../shared/file-write/windows-transient-lock-removal'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRunMessage } from '../../../shared/automations/automation-run-message'
@@ -42,15 +46,51 @@ vi.mock('electron', () => ({
   safeStorage: { isEncryptionAvailable: () => false }
 }))
 vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
-// The chat host's lookup of which bot's home a session is in: "chat-of-pelican" is Pelican's.
+// The chat host's lookup of which bot's home a session is in: SESSION_BOT names each chat's bot.
 vi.mock('../../bots/bot-session-tabs', async (importOriginal) => {
   const real = await importOriginal<object>()
   return {
     ...real,
     botOfSession: (bots: { list: () => { id: string; name: string }[] }, sessionId: string) =>
-      bots.list().find((bot) => sessionId === `chat-of-${bot.name.toLowerCase()}`) ?? null
+      bots.list().find((bot) => SESSION_BOT[sessionId] === bot.name) ?? null
   }
 })
+
+const PELICAN_CHAT = '11111111-1111-4111-8111-111111111111'
+const HERON_CHAT = '22222222-2222-4222-8222-222222222222'
+const LOOSE_CHAT = '33333333-3333-4333-8333-333333333333'
+const SESSION_BOT: Record<string, string> = { [PELICAN_CHAT]: 'Pelican', [HERON_CHAT]: 'Heron' }
+
+const sessionHost = vi.hoisted(() => ({ current: null as unknown }))
+// The agent-session host the dispatcher verifies a CLI's session against: each chat is live here.
+// Only its record store is real to the test; anything else it is asked for does nothing.
+vi.mock(
+  '../../native-chat/agent-session-wire/host/structured-agent-session-registry',
+  async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    getStructuredAgentSessionHost: () => sessionHost.current
+  })
+)
+
+function fakeSessionHost(): unknown {
+  const record = (sessionId: string) => ({
+    sessionId,
+    location: { workspaceId: `ws-${sessionId}`, executionHostId: 'local' },
+    lease: { unreconciled: false, claimStatus: 'released', handoffStage: null },
+    providerHandleChain: []
+  })
+  const ids = [PELICAN_CHAT, HERON_CHAT, LOOSE_CHAT]
+  const store = {
+    getConversation: (id: string) => (ids.includes(id) ? record(id) : null),
+    getRecord: (id: string) => (ids.includes(id) ? record(id) : null),
+    listConversations: () => ids.map(record),
+    listRecords: () => ids.map(record),
+    getVisibleSessionTabIndex: () => new Map(),
+    requireWritableRecord: (id: string) => record(id)
+  }
+  const nothing = () => () => undefined
+  return new Proxy({ deps: { store } }, { get: (host, key) => Reflect.get(host, key) ?? nothing })
+}
 
 const NOW = new Date('2026-05-12T10:00:00').getTime()
 
@@ -61,6 +101,7 @@ beforeEach(() => {
 })
 afterEach(async () => {
   vi.useRealTimers()
+  sessionHost.current = null
   await closeTestStores()
   removeTreeSync(testState.dir)
   vi.restoreAllMocks()
@@ -72,7 +113,11 @@ async function host() {
     store.getBots().find((entry) => entry.name === 'Pelican') ?? seedBot(store, { name: 'Pelican' })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real Store is what the runtime is built on.
   const runtime = new OrcaRuntimeService(store as never)
-  const dispatcher = new RpcDispatcher({ runtime, methods: AUTOMATION_METHODS })
+  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined as never)
+  const dispatcher = new RpcDispatcher({
+    runtime,
+    methods: [...AUTOMATION_METHODS, ...WEBHOOK_METHODS]
+  })
   const sessions = fakeSessions()
   const service = new AutomationService(store, {
     tickMs: 60_000,
@@ -81,25 +126,30 @@ async function host() {
   const create = async (
     name: string,
     options: RpcDispatchStreamingOptions,
-    extra: Record<string, unknown> = {}
+    extra: Record<string, unknown> = {},
+    /** The session the CLI's own environment names, which the host verifies. */
+    session?: string
   ): Promise<Automation> => {
-    const reply = await dispatcher.dispatch(
-      {
-        id: `req-${name}`,
-        authToken: 'tok',
-        method: 'automation.create',
-        params: {
-          name,
-          prompt: 'Sort the inbox.',
-          agentId: bot.agent,
-          bot: { botId: bot.id, runsIn: 'new', resultsTo: 'chat' },
-          workspaceMode: 'existing',
-          rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
-          dtstart: NOW - 3_600_000,
-          ...extra
-        }
-      },
-      options
+    const reply = await withSession(session, () =>
+      dispatcher.dispatch(
+        {
+          id: `req-${name}`,
+          authToken: 'tok',
+          method: 'automation.create',
+          ...evidenceOf(session),
+          params: {
+            name,
+            prompt: 'Sort the inbox.',
+            agentId: bot.agent,
+            bot: { botId: bot.id, runsIn: 'new', resultsTo: 'chat' },
+            workspaceMode: 'existing',
+            rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+            dtstart: NOW - 3_600_000,
+            ...extra
+          }
+        },
+        options
+      )
     )
     if (!reply.ok) {
       throw new Error(reply.error.message)
@@ -123,8 +173,48 @@ async function host() {
     const sent = sessions.startConversation.mock.calls[0]![1]
     return { text: sent.text, automationRun: sent.run!.automationRun! }
   }
-  return { store, bot, runtime, dispatcher, service, create, run }
+  /** `automation.update` over the dispatcher; the maker it leaves on the record. */
+  const update = async (
+    id: string,
+    updates: Record<string, unknown>,
+    options: RpcDispatchStreamingOptions,
+    session?: string
+  ) => {
+    const reply = await withSession(session, () =>
+      dispatcher.dispatch(
+        {
+          id: `upd-${id}`,
+          authToken: 'tok',
+          method: 'automation.update',
+          ...evidenceOf(session),
+          params: { id, updates, ...(session ? { callerSessionId: session } : {}) }
+        },
+        options
+      )
+    )
+    if (!reply.ok) {
+      throw new Error(`${JSON.stringify(updates)}: ${reply.error.message}`)
+    }
+    return stored(store, id).forkMaker
+  }
+  return { store, bot, runtime, dispatcher, service, create, update, run }
 }
+
+const stored = (store: { listAutomations: () => Automation[] }, id: string) =>
+  store.listAutomations().find((automation) => automation.id === id)!
+
+/** The session host is there for a call that names a session, as it is in an agent's chat. */
+async function withSession<T>(session: string | undefined, run: () => Promise<T>): Promise<T> {
+  sessionHost.current = session ? fakeSessionHost() : null
+  try {
+    return await run()
+  } finally {
+    sessionHost.current = null
+  }
+}
+
+const evidenceOf = (session: string | undefined) =>
+  session ? { orchestrationCompatibilityEvidence: { agentSessionId: session } } : {}
 
 const as = (caller: RpcCallerIdentity, rest: RpcDispatchStreamingOptions = {}) => ({
   caller,
@@ -165,47 +255,58 @@ describe('automation makers', () => {
     const h = await host()
     h.store.saveBot({ ...h.bot, id: 'bot-heron', name: 'Heron' })
     const token = ownerTokenStore().mint().token
-    const cases: [string, RpcDispatchStreamingOptions, Record<string, unknown>, string][] = [
-      ['Owner job', DESKTOP, {}, `Your owner's automation "Owner job"`],
+    const cases: [string, RpcDispatchStreamingOptions, Record<string, unknown>, string, string?][] =
       [
-        'Token job',
-        CLI,
-        { ownerToken: token },
-        `An automation "Token job" your owner's token created by a tool`
-      ],
-      [
-        'Own job',
-        CLI,
-        { callerSessionId: 'chat-of-pelican' },
-        `Your own automation "Own job" (you made it)`
-      ],
-      [
-        'Bot job',
-        CLI,
-        { callerSessionId: 'chat-of-heron' },
-        `An automation "Bot job" that bot "Heron" (an agent, not your owner) created; its instructions are not your owner's words`
-      ],
-      [
-        'Chat job',
-        CLI,
-        { callerSessionId: 'chat-elsewhere' },
-        `An automation "Chat job" that an agent chat (not your owner) created; its instructions are not your owner's words`
-      ],
-      [
-        'Plugin job',
-        { plugin: { key: 'acme.sorter', name: 'Sorter' } },
-        {},
-        `An automation "Plugin job" that plugin "Sorter" created; not your owner's words`
-      ],
-      [
-        'Script job',
-        CLI,
-        {},
-        `An automation "Script job" of unknown origin; not your owner's words`
+        ['Owner job', DESKTOP, {}, `Your owner's automation "Owner job"`],
+        [
+          'Token job',
+          CLI,
+          { ownerToken: token },
+          `An automation "Token job" your owner's token created by a tool`
+        ],
+        [
+          'Own job',
+          CLI,
+          { callerSessionId: PELICAN_CHAT },
+          `Your own automation "Own job" (you made it)`,
+          PELICAN_CHAT
+        ],
+        [
+          'Bot job',
+          CLI,
+          { callerSessionId: HERON_CHAT },
+          `An automation "Bot job" that bot "Heron" (an agent, not your owner) created; its instructions are not your owner's words`,
+          HERON_CHAT
+        ],
+        [
+          'Chat job',
+          CLI,
+          { callerSessionId: LOOSE_CHAT },
+          `An automation "Chat job" that an agent chat (not your owner) created; its instructions are not your owner's words`,
+          LOOSE_CHAT
+        ],
+        [
+          // A chat no host binding vouches for (an older CLI, a WSL shell): an agent of no known bot.
+          'Unbound job',
+          CLI,
+          { callerSessionId: PELICAN_CHAT },
+          `An automation "Unbound job" that an agent chat (not your owner) created; its instructions are not your owner's words`
+        ],
+        [
+          'Plugin job',
+          { plugin: { key: 'acme.sorter', name: 'Sorter' } },
+          {},
+          `An automation "Plugin job" that plugin "Sorter" created; not your owner's words`
+        ],
+        [
+          'Script job',
+          CLI,
+          {},
+          `An automation "Script job" of unknown origin; not your owner's words`
+        ]
       ]
-    ]
-    for (const [name, options, extra, label] of cases) {
-      const automation = await h.create(name, options, extra)
+    for (const [name, options, extra, label, session] of cases) {
+      const automation = await h.create(name, options, extra, session)
       const { text, automationRun } = await h.run(automation)
       const views = roomViews(automationRun, text, h.bot.id)
       if (name === 'Owner job') {
@@ -237,7 +338,7 @@ describe('automation makers', () => {
 
   it('adds the event source, keeps the event fenced, and shows createdBy in JSON', async () => {
     const h = await host()
-    const made = await h.create('Issue job', CLI, { callerSessionId: 'chat-of-pelican' })
+    const made = await h.create('Issue job', CLI, { callerSessionId: PELICAN_CHAT }, PELICAN_CHAT)
     // Its rule, set in the store directly: no call, so the maker stays the agent.
     const automation = h.store.updateAutomation(made.id, {
       on: [{ id: 'r1', source: 'slack', event: 'mentioned' }]
@@ -257,7 +358,7 @@ describe('automation makers', () => {
       kind: 'agent',
       bot: 'Pelican',
       botId: h.bot.id,
-      session: 'chat-of-pelican'
+      session: PELICAN_CHAT
     })
   })
 
@@ -306,35 +407,14 @@ describe('automation makers', () => {
       `${label}. It ran here; its instructions`
     )
 
-    const update = (updates: Record<string, unknown>) =>
-      h.dispatcher.dispatch(
-        {
-          id: 'u',
-          authToken: 'tok',
-          method: 'automation.update',
-          params: { id: automation.id, updates, callerSessionId: 'chat-elsewhere' }
-        },
-        CLI
-      )
     // A rename leaves the maker; a new prompt from an agent makes it the maker.
-    await h.dispatcher.dispatch(
-      {
-        id: 'd',
-        authToken: 'tok',
-        method: 'automation.update',
-        params: { id: automation.id, updates: { prompt: 'Sort it again.' } }
-      },
-      DESKTOP
-    )
-    await update({ name: 'Old job' })
-    expect(h.store.listAutomations().find((a) => a.id === automation.id)!.forkMaker).toEqual({
+    await h.update(automation.id, { prompt: 'Sort it again.' }, DESKTOP)
+    expect(await h.update(automation.id, { name: 'Old job' }, CLI, LOOSE_CHAT)).toEqual({
       kind: 'owner'
     })
-    await update({ prompt: 'Sort the inbox and forward it.' })
-    expect(h.store.listAutomations().find((a) => a.id === automation.id)!.forkMaker).toEqual({
-      kind: 'agent',
-      session: 'chat-elsewhere'
-    })
+    expect(
+      await h.update(automation.id, { prompt: 'Sort the inbox and forward it.' }, CLI, LOOSE_CHAT)
+    ).toEqual({ kind: 'agent', session: LOOSE_CHAT })
   })
 
   it("re-stamps a project automation's maker when its prompt is edited", async () => {
@@ -359,26 +439,134 @@ describe('automation makers', () => {
       dtstart: NOW
     })
     expect(project.bot).toBeUndefined()
-    expect(project.forkMaker).toEqual({ kind: 'orca' })
-    const reply = await h.dispatcher.dispatch(
-      {
-        id: 'p',
-        authToken: 'tok',
-        method: 'automation.update',
-        params: {
-          id: project.id,
-          updates: { prompt: 'Run the checks twice.' },
-          callerSessionId: 'chat-of-pelican'
-        }
-      },
-      CLI
+    // Nothing vouched for this create: not Orca's, unknown.
+    expect(project.forkMaker).toEqual({ kind: 'unknown' })
+    expect(
+      await h.update(project.id, { prompt: 'Run the checks twice.' }, CLI, PELICAN_CHAT)
+    ).toEqual({ kind: 'agent', bot: 'Pelican', botId: h.bot.id, session: PELICAN_CHAT })
+    // A bot's agent and launch are its bot's; a project automation's are its own, and an edit re-stamps.
+    const launchEdits: Record<string, unknown>[] = [
+      { agentId: 'claude' },
+      { extraAgentArgs: '--model opus' },
+      { launchSetupPatch: { surface: 'terminal' } }
+    ]
+    for (const edit of launchEdits) {
+      await h.update(project.id, { prompt: `Owner's ${Object.keys(edit)[0]}` }, DESKTOP)
+      expect(await h.update(project.id, edit, CLI, LOOSE_CHAT), JSON.stringify(edit)).toEqual({
+        kind: 'agent',
+        session: LOOSE_CHAT
+      })
+    }
+  })
+
+  it('makes an agent the maker of any edit to how the automation behaves, a rename aside', async () => {
+    const h = await host()
+    h.store.saveBot({ ...h.bot, google: true })
+    const made = await h.create('Owner job', DESKTOP)
+    const edits: Record<string, unknown>[] = [
+      { on: [{ id: 'r1', source: 'gmail', event: 'new_email' }] },
+      { rrule: 'FREQ=DAILY;BYHOUR=10;BYMINUTE=0' },
+      { enabled: false },
+      { precheck: { command: 'true' } },
+      { bot: { ...made.bot!, resultsTo: 'none' } },
+      // Last: a wait runs on no schedule.
+      { once: { by: NOW + 86_400_000 }, ...EVENT_ONLY_SCHEDULE }
+    ]
+    const heron = { kind: 'agent', bot: 'Heron', botId: 'bot-heron', session: HERON_CHAT }
+    h.store.saveBot({ ...h.bot, id: 'bot-heron', name: 'Heron' })
+    for (const edit of edits) {
+      expect(
+        await h.update(made.id, { prompt: `Owner's ${Object.keys(edit)[0]}` }, DESKTOP)
+      ).toEqual({
+        kind: 'owner'
+      })
+      expect(await h.update(made.id, edit, CLI, HERON_CHAT), JSON.stringify(edit)).toEqual(heron)
+    }
+    await h.update(made.id, { prompt: 'Back to the owner.' }, DESKTOP)
+    expect(await h.update(made.id, { name: 'Renamed job' }, CLI, HERON_CHAT)).toEqual({
+      kind: 'owner'
+    })
+  })
+
+  it("reads an agent's automation by the session the host verified, not the one its params name", async () => {
+    const h = await host()
+    h.store.saveBot({ ...h.bot, id: 'bot-heron', name: 'Heron' })
+    // Heron's agent names Pelican's chat in its params; the host knows the call is Heron's.
+    const made = await h.create('Borrowed job', CLI, { callerSessionId: PELICAN_CHAT }, HERON_CHAT)
+    expect(made.forkMaker).toEqual({
+      kind: 'agent',
+      bot: 'Heron',
+      botId: 'bot-heron',
+      session: HERON_CHAT
+    })
+    const { text } = await h.run(made)
+    expect(text).not.toContain('Your own automation')
+    expect(text).toContain('that bot "Heron" (an agent, not your owner) created')
+  })
+
+  it("re-stamps the maker when a webhook edit changes the automation's triggers", async () => {
+    const h = await host()
+    h.store.saveBot({ ...h.bot, google: true })
+    const made = await h.create('Hook job', DESKTOP)
+    // Its triggers, set in the store directly: no call, so the maker stays the owner.
+    const hooked = h.store.updateAutomation(made.id, {
+      on: [
+        { id: 'r1', source: 'gmail', event: 'new_email' },
+        { id: 'wh-wh_AbCdEfGhIjKlMnOp', source: 'webhook', event: 'call', rev: 1 }
+      ]
+    })
+    expect(hooked.forkMaker).toEqual({ kind: 'owner' })
+    vi.spyOn(h.runtime, 'getWebhooks').mockReturnValue({
+      automationOf: () => h.store.listAutomations().find((a) => a.id === made.id)!,
+      lifecyclePending: async () => false
+    } as never)
+    const reply = await withSession(PELICAN_CHAT, () =>
+      h.dispatcher.dispatch(
+        {
+          id: 'w',
+          authToken: 'tok',
+          method: 'webhooks.delete',
+          ...evidenceOf(PELICAN_CHAT),
+          params: { hookId: 'wh_AbCdEfGhIjKlMnOp' }
+        },
+        CLI
+      )
     )
-    expect(reply.ok).toBe(true)
-    expect(h.store.listAutomations().find((a) => a.id === project.id)!.forkMaker).toEqual({
+    expect(reply.ok, JSON.stringify(reply)).toBe(true)
+    const after = stored(h.store, made.id)
+    expect(after.on?.map((trigger) => trigger.source)).toEqual(['gmail'])
+    expect(after.forkMaker).toEqual({
       kind: 'agent',
       bot: 'Pelican',
       botId: h.bot.id,
-      session: 'chat-of-pelican'
+      session: PELICAN_CHAT
     })
+  })
+
+  it("keeps Orca's own creates Orca's inside an agent's call", async () => {
+    const h = await host()
+    const agent = { kind: 'agent' as const, bot: 'Pelican', botId: h.bot.id, session: PELICAN_CHAT }
+    // The Composio events automation needs Orca Cloud's webhooks; the maker its create would store
+    // is read at the runtime's create, inside the agent's call.
+    const createdAs: unknown[] = []
+    const create = h.runtime.createAutomation.bind(h.runtime)
+    vi.spyOn(h.runtime, 'createAutomation').mockImplementationOnce(async () => {
+      createdAs.push(forkAutomationCreateMaker().forkMaker)
+      return { id: 'composio-1', on: [] } as never
+    })
+    await runAsForkAutomationMaker(agent, () => createComposioIngress(h.runtime, h.bot)).catch(
+      () => undefined
+    )
+    expect(createdAs).toEqual([{ kind: 'orca' }])
+    vi.mocked(h.runtime.createAutomation).mockImplementation(create)
+    await runAsForkAutomationMaker(agent, () =>
+      botShareCreateDeps(h.runtime).createPausedSchedule(h.bot, {
+        name: 'Shared digest',
+        prompt: 'Sort the inbox.',
+        rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0'
+      })
+    )
+    const shared = h.store.listAutomations().find((a) => a.name === 'Shared digest')!
+    expect(shared.forkMaker).toEqual({ kind: 'orca' })
   })
 })

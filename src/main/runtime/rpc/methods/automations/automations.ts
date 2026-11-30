@@ -150,7 +150,7 @@ export const AUTOMATION_METHODS = [
     handler: async (params, context) => {
       refuseFromLookAround(params.callerSessionId, context)
       const caller = chatOfCaller(params.callerSessionId, context)
-      // Fork (BAD-1129): an edit to the prompt, bot or runs-in records its caller as the maker.
+      // Fork (BAD-1129, BAD-1131): an edit of how it behaves records its caller as the maker.
       const maker = forkAutomationMakerOfCaller(context, caller, params.ownerToken, ownerTokenStore)
       const automation = await runAsForkAutomationMaker(maker, () =>
         context.runtime.updateAutomation(params.id, params.updates, {

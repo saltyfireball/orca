@@ -1,18 +1,19 @@
-// Automation makers (BAD-1129, FORK.md): who an `automation.create` or `automation.update` call is,
-// proven by the transport and the owner token, never by what its params say.
+// Automation makers (BAD-1129, BAD-1131, FORK.md): who an `automation.create`, `automation.update`
+// or webhook edit call is, proven by the transport and the owner token, never by what its params say.
 import type { AutomationMaker } from '../../../shared/fork/automation-maker'
 import { botOfSession } from '../../bots/bot-session-tabs'
 import type { OwnerTokenStore } from '../owner-token/owner-token-store'
 import { InvalidArgumentError, type RpcContext } from '../../runtime/rpc/core'
 import { isPersonCaller } from '../../runtime/rpc/methods/orchestration/access/worker-approval-access'
+import { sessionCallerOf } from '../../runtime/orchestration/addressing/orchestration-caller-identity'
 
 const BAD_TOKEN = 'The owner token is missing, wrong or revoked. Nothing was saved.'
 const MAX_NAME = 200
 
 export function forkAutomationMakerOfCaller(
   context: RpcContext,
-  /** The caller's chat on this host (a paired client's claim names none). */
-  callerChat: string | undefined,
+  /** The chat the params claim; only says an agent called, never which one. */
+  claimedChat: string | undefined,
   ownerToken: string | undefined,
   tokens: () => Pick<OwnerTokenStore, 'verify'>
 ): AutomationMaker {
@@ -29,13 +30,19 @@ export function forkAutomationMakerOfCaller(
     }
     return { kind: 'owner-token' }
   }
-  if (callerChat) {
-    const bot = botOfSession(context.runtime.bots, callerChat)
+  // The session the dispatcher verified from the CLI's own environment, not the params.
+  const session = sessionCallerOf(context.orchestrationCaller)?.sessionId
+  if (session) {
+    const bot = botOfSession(context.runtime.bots, session)
     return {
       kind: 'agent',
       ...(bot ? { bot: bot.name.slice(0, MAX_NAME), botId: bot.id.slice(0, MAX_NAME) } : {}),
-      session: callerChat.slice(0, MAX_NAME)
+      session: session.slice(0, MAX_NAME)
     }
+  }
+  // A chat no binding vouches for (an older CLI, a WSL or SSH shell): an agent of no known bot.
+  if (claimedChat && context.pairedDeviceId === undefined) {
+    return { kind: 'agent' }
   }
   return { kind: 'service' }
 }

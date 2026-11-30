@@ -37,6 +37,9 @@ const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
   'agent.launchReplay',
   'automation.create',
   'automation.update',
+  // Fork (BAD-1131): webhook edits stamp their caller as the automation's maker.
+  'webhooks.pause',
+  'webhooks.delete',
   ...BOT_ITEM_WRITE_METHOD_NAMES,
   ...CONNECTOR_POST_METHOD_NAMES
 ])

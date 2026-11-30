@@ -65,7 +65,10 @@ export function updateAutomations(
       return { id, error: new Error('Automation not found.') }
     }
     try {
-      const updated = mergeAutomationUpdate(operations, current, updates)
+      const updated = forkStampAutomationMaker(
+        current,
+        mergeAutomationUpdate(operations, current, updates)
+      )
       written.set(id, updated)
       return { id, automation: automationWithLaunchSetup(updated) }
     } catch (error) {
@@ -92,9 +95,11 @@ export function updateAutomation(
   if (!current) {
     throw new Error('Automation not found.')
   }
-  // Fork (BAD-1129): an edit of the prompt or a bot's aim inside a call makes its caller the maker.
-  const stamped = forkStampAutomationMaker(current, updates)
-  const updated = mergeAutomationUpdate(operations, current, stamped, options)
+  // Fork (BAD-1129, BAD-1131): an edit of how it behaves inside a call makes its caller the maker.
+  const updated = forkStampAutomationMaker(
+    current,
+    mergeAutomationUpdate(operations, current, updates, options)
+  )
   // Replace the array to invalidate identity-keyed list projections.
   operations.state.automations = operations.state.automations.map((entry) =>
     entry.id === id ? updated : entry
