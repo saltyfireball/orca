@@ -20,6 +20,7 @@ import {
   type AutomationShowPayload
 } from './automation-format'
 import { printResult } from '../output/command-result-output'
+import { forkAutomationOwnerTokenParam } from '../fork/automation-owner-token'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
@@ -136,7 +137,9 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', "--item goes with --bot: a bot's own item")
     }
     if (bot) {
-      const saved = await createBotAutomation(client, flags, bot, schedule, on, once)
+      const saved = await createBotAutomation(client, flags, bot, schedule, on, once, {
+        ...(await forkAutomationOwnerTokenParam(flags, cwd))
+      })
       printSavedAutomation(saved, json, on)
       return
     }
@@ -177,7 +180,8 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     // The caller's chat lives on this client's host, so only a local write names it.
     const result = await writer.call<{ automation: Automation }>('automation.create', {
       ...params,
-      ...(writer === client ? callerChat() : {})
+      ...(writer === client ? callerChat() : {}),
+      ...(await forkAutomationOwnerTokenParam(flags, cwd))
     })
     await launch.assertCreated(writer, result.result.automation)
     printAutomationResult(result, json, formatAutomationShow)
@@ -257,6 +261,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     const destination = await resolveAutomationDestination(client, target)
     const result = await client.call<{ automation: Automation }>('automation.update', {
       id,
+      ...(await forkAutomationOwnerTokenParam(flags, cwd)),
       ...(expectedOwner ? { expectedOwner } : {}),
       ...(destination ? { destination } : {}),
       // A setup choice that relies on the current mode must not land after a switch to existing.

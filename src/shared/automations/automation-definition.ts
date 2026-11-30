@@ -9,6 +9,7 @@ import type {
 import type { AutomationEventTrigger } from '../automation-event-triggers'
 import type { AutomationBotTarget } from '../automation-bot-target'
 import type { AutomationOnce } from '../automation-once'
+import type { AutomationMaker } from '../fork/automation-maker'
 
 export type {
   AutomationBotResultsTo,
@@ -104,6 +105,8 @@ export type Automation = {
   createdBy?: AutomationCreator
   /** Fork (BAD-800): the MCP profile every run applies; set only by its create, never by an edit. */
   forkMcpProfile?: string
+  /** Fork (BAD-1129): who made it, or last changed its prompt, bot or runs-in; host-set. Absent: unknown. */
+  forkMaker?: AutomationMaker
 }
 
 export type AutomationCreateInput = {
@@ -168,5 +171,6 @@ export type AutomationUpdateInput = { launchSetupPatch?: AutomationLaunchSetupPa
     | 'enabled'
     | 'missedRunGraceMinutes'
     | 'createdBy'
+    | 'forkMaker'
   >
 >

@@ -90,7 +90,11 @@ export function sendRunAgain(
     }
     const { run, text } = found
     return deps.send(text, {
-      memorySource: automationRunMemoryLabel(run.automation.name, run.event),
+      memorySource: automationRunMemoryLabel(
+        run.automation.name,
+        run.event,
+        run.forkMaker ?? { kind: 'unknown' }
+      ),
       automationRun: run
     })
   })

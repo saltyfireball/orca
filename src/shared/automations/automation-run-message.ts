@@ -6,6 +6,7 @@ import type { WaitEnding } from '../automation-once'
 import type { BotAutomationFacts } from '../bots/bot-automation-rows'
 import type { AutomationRunTrigger } from './history/automation-run'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { AutomationMakerSchema, type AutomationMaker } from '../fork/automation-maker'
 
 /** Who the event's person was to the bot when the run was delivered; never recomputed later. */
 export type AutomationRunEventAsker = 'owner' | 'member' | 'other'
@@ -42,6 +43,8 @@ export type AutomationRunMessage = {
   event?: AutomationRunMessageEvent
   /** UTF-16 length of the saved prompt at the head of the sent text. */
   instructionsLength: number
+  /** Fork (BAD-1129): who made the automation when it ran; absent on older runs (unknown). */
+  forkMaker?: AutomationMaker
 }
 
 const finite = lazyZodSchema(() => z.number().finite())
@@ -119,7 +122,9 @@ export const AutomationRunMessageSchema = lazyZodSchema(() =>
     wait: WaitEndingSchema.optional(),
     toConversation: z.literal(true).optional(),
     event: EventSchema.optional(),
-    instructionsLength: z.number().int().nonnegative()
+    instructionsLength: z.number().int().nonnegative(),
+    // A maker this build can't read is no maker (unknown), never a lost run.
+    forkMaker: AutomationMakerSchema.optional().catch(undefined)
   })
 )
 

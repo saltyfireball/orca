@@ -21,6 +21,9 @@ import type { Automation } from '../../../../../shared/automations/automation-de
 import { onceClaimed } from '../../../../../shared/automation-once'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { noteAgentEventPersonRun } from '../../../../fork/agent-events/agent-event-ledger'
+import { forkAutomationMakerOfCaller } from '../../../../fork/automation-maker/automation-maker-caller'
+import { runAsForkAutomationMaker } from '../../../../fork/automation-maker/automation-maker-scope'
+import { ownerTokenStore } from '../fork/fork-owner-token'
 
 function mutationOwner(
   id: string,
@@ -111,24 +114,31 @@ export const AUTOMATION_METHODS = [
     name: 'automation.create',
     permission: 'workspace',
     params: AutomationCreate,
-    handler: async ({ callerSessionId, runsInDefault, waitInCallerChat, ...params }, context) => {
+    handler: async (
+      { callerSessionId, runsInDefault, waitInCallerChat, ownerToken, ...params },
+      context
+    ) => {
       refuseFromLookAround(callerSessionId, context)
       const caller = chatOfCaller(callerSessionId, context)
+      // Fork (BAD-1129): who made it, recorded on the automation for every run's label.
+      const maker = forkAutomationMakerOfCaller(context, caller, ownerToken, ownerTokenStore)
       const bot =
         params.bot && (runsInDefault || (waitInCallerChat && params.once))
           ? await targetInCallerChat(context.runtime, caller, params.bot, Boolean(params.once))
           : params.bot
       const { plugin } = context
       const input = { ...params, bot }
-      const automation = plugin
-        ? await context.runtime.createAutomation(
-            // Provenance comes from the in-process caller only; params cannot claim it.
-            { ...input, createdBy: { kind: 'plugin', pluginKey: plugin.key, name: plugin.name } },
-            undefined,
-            // A plugin disabled while the target resolved must not leave an automation it owns.
-            plugin.assertActive
-          )
-        : await context.runtime.createAutomation(input)
+      const automation = await runAsForkAutomationMaker(maker, () =>
+        plugin
+          ? context.runtime.createAutomation(
+              // Provenance comes from the in-process caller only; params cannot claim it.
+              { ...input, createdBy: { kind: 'plugin', pluginKey: plugin.key, name: plugin.name } },
+              undefined,
+              // A plugin disabled while the target resolved must not leave an automation it owns.
+              plugin.assertActive
+            )
+          : context.runtime.createAutomation(input)
+      )
       recordAutomationSavedCard(caller, 'created', automation)
       return { automation: automationForClient(automation, context) }
     }
@@ -139,12 +149,16 @@ export const AUTOMATION_METHODS = [
     params: AutomationUpdate,
     handler: async (params, context) => {
       refuseFromLookAround(params.callerSessionId, context)
-      const automation = await context.runtime.updateAutomation(params.id, params.updates, {
-        expectedOwner: mutationOwner(params.id, params.expectedOwner, context),
-        destination: params.destination,
-        expectedWorkspaceMode: params.expectedWorkspaceMode
-      })
       const caller = chatOfCaller(params.callerSessionId, context)
+      // Fork (BAD-1129): an edit to the prompt, bot or runs-in records its caller as the maker.
+      const maker = forkAutomationMakerOfCaller(context, caller, params.ownerToken, ownerTokenStore)
+      const automation = await runAsForkAutomationMaker(maker, () =>
+        context.runtime.updateAutomation(params.id, params.updates, {
+          expectedOwner: mutationOwner(params.id, params.expectedOwner, context),
+          destination: params.destination,
+          expectedWorkspaceMode: params.expectedWorkspaceMode
+        })
+      )
       recordAutomationSavedCard(caller, 'updated', automation)
       return { automation: automationForClient(automation, context) }
     }

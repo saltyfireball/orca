@@ -308,7 +308,8 @@ export async function createBotAutomation(
   { bot, target }: { bot: Bot; target: AutomationBotTarget },
   schedule: { rrule: string; dtstart: number },
   on: AutomationEventTrigger[] | undefined,
-  once?: AutomationOnce
+  once?: AutomationOnce,
+  fork: { ownerToken?: string } = {}
 ) {
   // Checked here too, since an older host saves the rule and it never fires.
   const refusal = botEventTriggerRefusal(bot, on ?? [])
@@ -330,7 +331,7 @@ export async function createBotAutomation(
     ...(on?.length ? { on } : {}),
     ...(once ? { once } : {}),
     ...callerChat(),
-    ...(flags.has('runs-in') ? {} : { runsInDefault: true })
+    ...(flags.has('runs-in') ? fork : { runsInDefault: true, ...fork })
   })
   if (item !== undefined) {
     await linkAutomationToItem(client, item, saved.result.automation.id)

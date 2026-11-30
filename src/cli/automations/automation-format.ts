@@ -1,6 +1,7 @@
 // Use authority-projected owners: stored target fields survive host removal and re-registration.
 
 import { formatForkAutomationRunTabClose } from '../../shared/fork/automation-run-auto-close'
+import { automationWithCreatedBy } from '../../shared/fork/automation-maker'
 import {
   automationModelEffort,
   formatAutomationModelEffort
@@ -41,8 +42,9 @@ export type AutomationShowPayload = {
 }
 
 /** An event-only automation stores a placeholder schedule so older Orcas never run it; JSON shows none. */
-export function automationJson(automation: Automation) {
-  return hasAutomationSchedule(automation)
+export function automationJson(stored: Automation) {
+  const automation = automationWithCreatedBy(stored)
+  return hasAutomationSchedule(stored)
     ? automation
     : { ...automation, rrule: null, dtstart: null, nextRunAt: null }
 }

@@ -15,6 +15,7 @@ import type {
   AutomationRunMessageEvent
 } from '../../shared/automations/automation-run-message'
 import type { AutomationEventAsker } from './automation-event-prompt'
+import { automationMakerOf } from '../../shared/fork/automation-maker'
 
 function runEvent(
   event: AutomationRunEvent,
@@ -53,7 +54,7 @@ function runEvent(
 /** Undefined when the sent text doesn't start with the saved prompt, so the chat can't show the
  *  instructions apart from the event; it then draws the message as it always has. */
 export function captureAutomationRunMessage(
-  automation: BotAutomationFactsSource & Pick<Automation, 'prompt'>,
+  automation: BotAutomationFactsSource & Pick<Automation, 'prompt' | 'forkMaker' | 'createdBy'>,
   run: Pick<AutomationRun, 'id' | 'trigger' | 'scheduledFor' | 'event'>,
   text: string,
   asker: AutomationEventAsker | null
@@ -70,6 +71,8 @@ export function captureAutomationRunMessage(
     ...(wait ? { wait } : {}),
     ...(automation.bot?.chat?.toConversation ? { toConversation: true as const } : {}),
     ...(run.event ? { event: runEvent(run.event, run, asker) } : {}),
-    instructionsLength: automation.prompt.length
+    instructionsLength: automation.prompt.length,
+    // Fork (BAD-1129): the maker as it ran, so every turn that serves the run names it.
+    forkMaker: automationMakerOf(automation)
   }
 }

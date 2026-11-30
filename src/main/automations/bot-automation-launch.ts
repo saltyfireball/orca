@@ -4,6 +4,7 @@ import type {
 } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import { automationRunMemoryLabel } from '../bots/bot-turn-source'
+import { automationMakerOf, withAutomationRunFrame } from '../../shared/fork/automation-maker'
 import { automationRunOperationId } from './launch/automation-run-operation'
 import { LINEAR_ISSUE_KEY_PATTERN } from '../../shared/connector-bot-linear-contract'
 import type { LinkableChat } from '../external-conversations/external-conversation-chat-delivery'
@@ -169,17 +170,26 @@ export function createBotAutomationDispatcher(
   return async ({ automation, run, target }) => {
     const turns = await results.watch()
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null
-    const text =
+    // Fork (BAD-1129): a run of an automation its owner didn't make says who did, after the prompt.
+    const maker = automationMakerOf(automation)
+    const text = withAutomationRunFrame(
       automation.once?.by !== undefined && run.trigger === 'scheduled'
         ? automationDeadlinePrompt(
             automation.prompt,
             automation.once.by,
             Boolean(automation.on?.length)
           )
-        : automationRunPrompt(automation.prompt, run.event, asker)
+        : automationRunPrompt(automation.prompt, run.event, asker),
+      automation.prompt,
+      {
+        name: automation.name,
+        maker,
+        ...(run.trigger === 'event' && run.event ? { startedBy: run.event.source } : {})
+      }
+    )
     const automationRun = captureAutomationRunMessage(automation, run, text, asker)
     const fields: BotRunFields = {
-      memorySource: automationRunMemoryLabel(automation.name, run.event),
+      memorySource: automationRunMemoryLabel(automation.name, run.event, maker),
       ...(run.triggeredBy ? { triggeredBy: run.triggeredBy } : {}),
       ...(automationRun ? { automationRun } : {}),
       messageId: automationRunOperationId(run, 'run-message')

@@ -136,7 +136,9 @@ export const AutomationCreate = lazyZodSchema(() =>
       // No --runs-in was given: it runs in the calling chat when that is one of the bot's own.
       runsInDefault: z.literal(true).optional(),
       // What a CLI from before runsInDefault sends for a wait given no --runs-in.
-      waitInCallerChat: z.literal(true).optional()
+      waitInCallerChat: z.literal(true).optional(),
+      // Fork (BAD-1129): the owner token, so the automation is recorded as made through it.
+      ownerToken: z.string().min(1).max(200).optional()
     })
     .superRefine(refuseUnknownNamedZone)
 )
@@ -181,6 +183,8 @@ export const AutomationUpdate = lazyZodSchema(() =>
     destination: Destination,
     callerSessionId: OptionalString,
     // An edit relying on the current new-per-run mode is refused if the stored mode changed first.
-    expectedWorkspaceMode: z.literal('new_per_run').optional()
+    expectedWorkspaceMode: z.literal('new_per_run').optional(),
+    // Fork (BAD-1129): the owner token, so the editor is recorded as the owner token.
+    ownerToken: z.string().min(1).max(200).optional()
   })
 )

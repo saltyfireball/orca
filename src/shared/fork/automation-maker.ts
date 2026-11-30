@@ -1,0 +1,191 @@
+// Automation makers (BAD-1129, FORK.md): who made or last re-aimed an automation, recorded by the host
+// from the transport, never from params, and the label each run carries so no turn reads an agent's,
+// plugin's or tool's automation as its owner's words.
+import * as z from 'zod'
+import type { AutomationRunEvent } from '../automation-event-triggers'
+import type { AutomationCreator } from '../automations/automation-definition'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
+
+export type AutomationMaker =
+  | { kind: 'owner' }
+  | { kind: 'owner-token' }
+  | { kind: 'agent'; bot?: string; session?: string }
+  | { kind: 'plugin'; name: string }
+  | { kind: 'service' }
+  | { kind: 'unknown' }
+
+const Name = lazyZodSchema(() => z.string().max(200))
+
+export const AutomationMakerSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('owner') }),
+    z.object({ kind: z.literal('owner-token') }),
+    z.object({ kind: z.literal('agent'), bot: Name.optional(), session: Name.optional() }),
+    z.object({ kind: z.literal('plugin'), name: Name }),
+    z.object({ kind: z.literal('service') }),
+    z.object({ kind: z.literal('unknown') })
+  ])
+)
+
+/** The automation's maker: its record, else a plugin creator upstream recorded, else unknown. */
+export function automationMakerOf(automation: {
+  forkMaker?: AutomationMaker
+  createdBy?: AutomationCreator
+}): AutomationMaker {
+  if (automation.forkMaker) {
+    return automation.forkMaker
+  }
+  return automation.createdBy?.kind === 'plugin'
+    ? { kind: 'plugin', name: automation.createdBy.name }
+    : { kind: 'unknown' }
+}
+
+export type AutomationRunOrigin = {
+  name: string
+  /** Absent on a run recorded before makers were: unknown. */
+  maker: AutomationMaker | undefined
+  /** The event source that started the run; absent for a schedule, Run now or a deadline. */
+  startedBy?: AutomationRunEvent['source']
+}
+
+/** A run's origin from what its message recorded. */
+export function automationRunMessageOrigin(run: {
+  automation: { name: string }
+  trigger: 'scheduled' | 'event' | 'manual'
+  event?: { source: AutomationRunEvent['source'] }
+  forkMaker?: AutomationMaker
+}): AutomationRunOrigin {
+  return {
+    name: run.automation.name,
+    maker: run.forkMaker,
+    ...(run.trigger === 'event' && run.event ? { startedBy: run.event.source } : {})
+  }
+}
+
+type Parts = { owner: boolean; phrase: string; started: string; caveat: string }
+
+const NOT_OWNERS = "; not your owner's words"
+
+function parts({ name, maker = { kind: 'unknown' }, startedBy }: AutomationRunOrigin): Parts {
+  const quoted = JSON.stringify(name)
+  const article = startedBy && /^[aeiou]/.test(startedBy) ? 'an' : 'a'
+  const started = startedBy ? ` started by ${article} ${startedBy} event` : ''
+  switch (maker.kind) {
+    case 'owner':
+      return { owner: true, phrase: `Your owner's automation ${quoted}`, started, caveat: '' }
+    case 'owner-token':
+      return {
+        owner: false,
+        phrase: `An automation ${quoted} your owner's token created by a tool`,
+        started,
+        caveat: ''
+      }
+    case 'agent':
+      return {
+        owner: false,
+        phrase: maker.bot
+          ? `An automation ${quoted} that bot ${JSON.stringify(maker.bot)} (an agent, not your owner) created`
+          : `An automation ${quoted} that an agent chat (not your owner) created`,
+        started,
+        caveat: "; its instructions are not your owner's words"
+      }
+    case 'plugin':
+      return {
+        owner: false,
+        phrase: `An automation ${quoted} that plugin ${JSON.stringify(maker.name)} created`,
+        started,
+        caveat: NOT_OWNERS
+      }
+    case 'service':
+    case 'unknown':
+      return {
+        owner: false,
+        phrase: `An automation ${quoted} of unknown origin`,
+        started,
+        caveat: NOT_OWNERS
+      }
+  }
+}
+
+/** Who a run's automation is from, as every turn that serves the run names it. */
+export function automationRunLabel(origin: AutomationRunOrigin): string {
+  const { phrase, started, caveat } = parts(origin)
+  return `${phrase}${started}${caveat}`
+}
+
+/** The label above a room post that is the run. */
+export function automationRunPostLabel(origin: AutomationRunOrigin): string {
+  const p = parts(origin)
+  return p.owner
+    ? `${p.phrase}${p.started} ran here; its instructions`
+    : `${automationRunLabel(origin)}. It ran here; its instructions`
+}
+
+/** The line after the run's own room turn, which leads with its instructions. */
+export function automationRunOwnTurnLine(origin: AutomationRunOrigin, messageId: string): string {
+  const p = parts(origin)
+  if (p.owner) {
+    return `The instructions above are your owner's automation ${JSON.stringify(origin.name)}${p.started}, which ran here (room message ${messageId}).`
+  }
+  const label = automationRunLabel(origin)
+  return `The instructions above are from ${label[0]!.toLowerCase()}${label.slice(1)}. It ran here (room message ${messageId}).`
+}
+
+/** Orca's line after the run's prompt in a bot's own chat; null for the owner's, which reads as before. */
+export function automationRunFrameLine(origin: AutomationRunOrigin): string | null {
+  return parts(origin).owner ? null : `[Orca: ${automationRunLabel(origin)}.]`
+}
+
+/** A short "who made it" for a memory label; null for the owner. */
+export function automationMakerMemoryNote(
+  maker: AutomationMaker = { kind: 'unknown' }
+): string | null {
+  switch (maker.kind) {
+    case 'owner':
+      return null
+    case 'owner-token':
+      return "made through the owner's token by a tool"
+    case 'agent':
+      return maker.bot ? `made by bot ${maker.bot}` : 'made by an agent chat'
+    case 'plugin':
+      return `made by plugin ${maker.name}`
+    case 'service':
+    case 'unknown':
+      return 'of unknown origin'
+  }
+}
+
+/** What `orca automations list|show --json` prints as `createdBy`: the maker, with upstream's plugin
+ *  fields (`pluginKey`, `endedAt`) kept for a plugin. */
+export function automationCreatedByView(automation: {
+  forkMaker?: AutomationMaker
+  createdBy?: AutomationCreator
+}): AutomationMaker | (AutomationCreator & { kind: 'plugin' }) {
+  const maker = automationMakerOf(automation)
+  return maker.kind === 'plugin' && automation.createdBy?.kind === 'plugin'
+    ? { ...automation.createdBy, ...maker }
+    : maker
+}
+
+/** A run's text in a bot's own chat with Orca's maker line right after the prompt, which stays at
+ *  the head (where the run row reads its instructions from); the owner's is unchanged. */
+export function withAutomationRunFrame(
+  text: string,
+  prompt: string,
+  origin: AutomationRunOrigin
+): string {
+  const line = automationRunFrameLine(origin)
+  if (!line || !text.startsWith(prompt)) {
+    return text
+  }
+  const rest = text.slice(prompt.length)
+  return `${prompt}\n\n${line}${rest}`
+}
+
+/** An automation as `--json` prints it: `createdBy` is its maker, the stored record field dropped. */
+export function automationWithCreatedBy<
+  A extends { forkMaker?: AutomationMaker; createdBy?: AutomationCreator }
+>(stored: A): Omit<A, 'forkMaker'> & { createdBy: ReturnType<typeof automationCreatedByView> } {
+  const { forkMaker: _maker, ...rest } = stored
+  return { ...rest, createdBy: automationCreatedByView(stored) }
+}
