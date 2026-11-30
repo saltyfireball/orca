@@ -6,8 +6,34 @@ import {
   CLAUDE_HOOK_PLUGIN_DIR_ENV,
   CLAUDE_MANAGED_HOOK_COMMAND_PATTERN
 } from '../../../agent-hook-listener/providers/claude/claude-hook-plugin'
+import {
+  CLAUDE_ENDPOINT_ENV_VARS,
+  CLAUDE_INHERITED_AUTH_ENV_VARS,
+  CLAUDE_PANE_LAUNCH_AUTH_ENV,
+  CLAUDE_PANE_LAUNCH_AUTH_VALUE_ENV
+} from '../../../fork/claude-launch-auth'
 
-/** Re-read account selection on every launch in Orca-routed panes with a real claude binary. Missing/empty pointer restores the user’s config; another pane override wins. Create account homes without a login silently and preserve Anthropic auth. Refuse nonabsolute pointers rather than run under the wrong account. */
+const AUTH_VARS = CLAUDE_INHERITED_AUTH_ENV_VARS.join(' ')
+const OWN_AUTH_VARS = 'CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_API_KEY'
+
+/** BAD-1192 (FORK.md): once, in a pane Orca started with Claude, after the user's startup files:
+ *  drop the auth they exported and put back the account's own value. Cleared after, so a later
+ *  typed `claude` in that shell is the user's own. Not when Claude is routed to a gateway. */
+function posixLaunchAuth(): string {
+  const endpoint = CLAUDE_ENDPOINT_ENV_VARS.map((name) => `\${${name}:-}`).join('')
+  return `  function __orca_claude_launch_auth {
+    local __orca_keep="\${${CLAUDE_PANE_LAUNCH_AUTH_ENV}:-}" __orca_value="\${${CLAUDE_PANE_LAUNCH_AUTH_VALUE_ENV}:-}"
+    unset ${CLAUDE_PANE_LAUNCH_AUTH_ENV} ${CLAUDE_PANE_LAUNCH_AUTH_VALUE_ENV}
+    if [ -z "${endpoint}" ]; then
+      unset ${AUTH_VARS}
+      case "\${ANTHROPIC_CUSTOM_HEADERS:-}" in *[Aa]uthorization*|*AUTHORIZATION*|*[Aa]pi-[Kk]ey*|*API-KEY*|*[Bb]earer*|*BEARER*) unset ANTHROPIC_CUSTOM_HEADERS ;; esac
+    fi
+    case "$__orca_keep" in ${OWN_AUTH_VARS}) [ -z "$__orca_value" ] || export "$__orca_keep=$__orca_value" ;; esac
+  }
+`
+}
+
+/** Re-read account selection on every launch in Orca-routed panes with a real claude binary. Missing/empty pointer restores the user’s config; another pane override wins. Create account homes without a login silently; a pane Orca launched drops shell auth once (BAD-1192). Refuse nonabsolute pointers rather than run under the wrong account. */
 export function getPosixClaudeShellFunction(): string {
   return `__orca_claude_binary="$(unalias claude 2>/dev/null || :; command -v claude 2>/dev/null || :)"
 # Why typeset -f: a user's own claude function wins; command -v prints its bare name, which -x tests against the cwd.
@@ -25,7 +51,8 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
     ! grep -qsE '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' "$1/settings.json" || return 0
     __orca_claude_plugins="\${CLAUDE_CODE_PLUGIN_DIRS:+$CLAUDE_CODE_PLUGIN_DIRS$__orca_sep}$__orca_plugin"
   }
-  function claude {
+${posixLaunchAuth()}  function claude {
+    [ -z "\${${CLAUDE_PANE_LAUNCH_AUTH_ENV}:-}" ] || __orca_claude_launch_auth
     local __orca_claude_home __orca_claude_pointer="\${ORCA_CLAUDE_PROFILE_POINTER:-}" __orca_claude_plugins
     if [[ "\${${ORCA_IMAGE_PROTOCOL_ENV}:-}" == '${ORCA_IMAGE_PROTOCOL_VALUE}' && -z "\${CLAUDE_CODE_FORCE_TERMINAL_IMAGES+x}" ]]; then
       local -x CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1
@@ -81,6 +108,21 @@ if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_P
     if test -n "$CLAUDE_CODE_PLUGIN_DIRS"; echo "$CLAUDE_CODE_PLUGIN_DIRS$sep$plugin"; else; echo "$plugin"; end
   end
   function claude
+    if set -q ${CLAUDE_PANE_LAUNCH_AUTH_ENV}
+      set -l keep "$${CLAUDE_PANE_LAUNCH_AUTH_ENV}"
+      set -l value "$${CLAUDE_PANE_LAUNCH_AUTH_VALUE_ENV}"
+      set -e -g ${CLAUDE_PANE_LAUNCH_AUTH_ENV}
+      set -e -g ${CLAUDE_PANE_LAUNCH_AUTH_VALUE_ENV}
+      if test -z "${CLAUDE_ENDPOINT_ENV_VARS.map((name) => `$${name}`).join('')}"
+        for name in ${AUTH_VARS}
+          set -e -g $name
+        end
+        string match -qir 'authorization|api-key|bearer' -- "$ANTHROPIC_CUSTOM_HEADERS"; and set -e -g ANTHROPIC_CUSTOM_HEADERS
+      end
+      if contains -- "$keep" ${OWN_AUTH_VARS.replace('|', ' ')}; and test -n "$value"
+        set -gx $keep "$value"
+      end
+    end
     test "$${ORCA_IMAGE_PROTOCOL_ENV}" = '${ORCA_IMAGE_PROTOCOL_VALUE}'; and not set -q CLAUDE_CODE_FORCE_TERMINAL_IMAGES; and set -lx CLAUDE_CODE_FORCE_TERMINAL_IMAGES 1
     if test -z "$ORCA_CLAUDE_PROFILE_POINTER"
       set -l plugins (__orca_claude_hook_plugin "$CLAUDE_CONFIG_DIR")
@@ -126,6 +168,16 @@ export function getPowerShellClaudeShellFunction(): string {
 if (($env:ORCA_CLAUDE_PROFILE_POINTER -or $env:${CLAUDE_HOOK_PLUGIN_DIR_ENV} -or $env:${ORCA_IMAGE_PROTOCOL_ENV} -ceq '${ORCA_IMAGE_PROTOCOL_VALUE}') -and $orcaClaudeCommand -and
     $orcaClaudeCommand.CommandType -in @("Application", "ExternalScript")) {
 function Global:claude {
+    if ($env:${CLAUDE_PANE_LAUNCH_AUTH_ENV}) {
+        $keep = $env:${CLAUDE_PANE_LAUNCH_AUTH_ENV}
+        $value = $env:${CLAUDE_PANE_LAUNCH_AUTH_VALUE_ENV}
+        Remove-Item Env:${CLAUDE_PANE_LAUNCH_AUTH_ENV}, Env:${CLAUDE_PANE_LAUNCH_AUTH_VALUE_ENV} -ErrorAction SilentlyContinue
+        if (-not (${CLAUDE_ENDPOINT_ENV_VARS.map((name) => `$env:${name}`).join(' -or ')})) {
+            foreach ($name in @(${CLAUDE_INHERITED_AUTH_ENV_VARS.map((name) => `'${name}'`).join(', ')})) { Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue }
+            if ("$env:ANTHROPIC_CUSTOM_HEADERS" -match 'authorization|api-key|bearer') { Remove-Item Env:ANTHROPIC_CUSTOM_HEADERS -ErrorAction SilentlyContinue }
+        }
+        if ($value -and ($keep -ceq 'CLAUDE_CODE_OAUTH_TOKEN' -or $keep -ceq 'ANTHROPIC_API_KEY')) { [Environment]::SetEnvironmentVariable($keep, $value, 'Process') }
+    }
     $names = @('CLAUDE_CONFIG_DIR', 'ORCA_CLAUDE_INJECTED_CONFIG_DIR', 'CLAUDE_CODE_FORCE_TERMINAL_IMAGES', 'CLAUDE_CODE_PLUGIN_DIRS')
     $saved = @{}
     foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }

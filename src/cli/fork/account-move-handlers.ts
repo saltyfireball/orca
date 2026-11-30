@@ -109,8 +109,17 @@ async function resolveAccount(ctx: HandlerContext, query: string): Promise<strin
   )
 }
 
+/** BAD-1192: what a chat really signs in with when the shell, not its account, gave it auth. */
+export function strayAuthLabel(names: readonly string[], accountLabel: string): string {
+  const what = names.every((name) => name.includes('KEY')) ? 'a key' : 'a token'
+  return `running on ${what} from the shell (${names.join(', ')}), not ${accountLabel}`
+}
+
 function sessionState(session: ForkClaudeSessionAccount): string {
   const notes: string[] = []
+  if (session.strayAuth) {
+    notes.push('relaunches without it at its next message')
+  }
   if (session.pending) {
     notes.push('move waiting for its turn to end')
   } else if (
@@ -135,7 +144,9 @@ export function formatWhich(result: ForkClaudeWhichResponse): string {
       session.host,
       session.sessionId,
       session.name,
-      `${session.accountLabel}${session.pinned ? ' (moved)' : ''}`,
+      session.strayAuth
+        ? strayAuthLabel(session.strayAuth, session.accountLabel)
+        : `${session.accountLabel}${session.pinned ? ' (moved)' : ''}`,
       sessionState(session)
     ])
   ]
@@ -151,6 +162,11 @@ function resultLine(result: ForkClaudeMoveResult): string {
   const chat = `${result.name} (${result.sessionId})`
   switch (result.status) {
     case 'moved':
+      if (result.relaunch) {
+        return result.stopped
+          ? `Relaunching ${chat}: it ran on auth from the shell; stopped its turn, and it starts again on its account at its next message.`
+          : `Relaunching ${chat}: it ran on auth from the shell; it starts again on its account at its next message.`
+      }
       return result.stopped
         ? `Moved ${chat}: stopped its turn; it resumes on the new account at its next message.`
         : `Moved ${chat}: it resumes on the new account at its next message.`

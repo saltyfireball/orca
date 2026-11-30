@@ -16,6 +16,7 @@ import {
   structuredAgentSessionLaunchPermission,
   structuredAgentSessionInputCompilerPermission
 } from '../options/structured-agent-session-launch-permission'
+import { forkClaudeStrayAuth } from '../../../fork/claude-launch-auth/claude-stray-auth'
 
 type RetirementDeps = Parameters<typeof retireOutgrownStructuredAgentSessionChild>[2]
 
@@ -71,6 +72,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
         return record ? ((await deps.launchAccountHome?.(record, 'identity')) ?? null) : null
       },
       launchAccountKey: () => deps.adapter.launchAccountKey?.(sessionId) ?? null,
+      launchedOnStrayAuth: () => forkClaudeStrayAuth(sessionId).length > 0,
       launchToolsChanged: async () => {
         const kept = await deps.adapter.keptLaunchOutgrown?.(
           sessionId,

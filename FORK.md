@@ -41,6 +41,63 @@ ones `SLRM-123 `).
 
 ## What the fork changes
 
+- **Claude launches drop the shell's auth (BAD-1192).** A host on System default whose shell
+  profile (`.zshenv`, `.bashrc`) exports `CLAUDE_CODE_OAUTH_TOKEN` ran every Orca Claude chat on
+  that token: chats start from the login shell's env, which Orca kept to carry PATH and proxy auth,
+  and `orca account which` still said System default.
+  - **Chats.** `claudeChildEnv` removes every auth variable the inherited env holds before the
+    user's Claude env from Orca's settings (the per-agent overlay) is laid on and before the account
+    router runs (`stripInheritedClaudeAuth`). So System default and a browser account sign in from
+    their config folder only; a token account adds its one variable, as before (BAD-906); a value
+    the user set in Orca's Claude env stays. Bots, workers, automations, the version probe and the
+    sign-in check share that env; commit-message runs strip the same way. Stripped:
+    `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`,
+    `CLAUDE_CODE_OAUTH_REFRESH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR`,
+    `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR`, `AWS_BEARER_TOKEN_BEDROCK`, `ANTHROPIC_FOUNDRY_API_KEY`,
+    `ANTHROPIC_FOUNDRY_AUTH_TOKEN`, `ANTHROPIC_AWS_API_KEY`, and `ANTHROPIC_CUSTOM_HEADERS` when it
+    carries an auth header (`src/shared/fork/claude-launch-auth.ts`).
+  - **Gateways keep theirs.** When the env sends Claude elsewhere (`ANTHROPIC_BASE_URL`,
+    `CLAUDE_CODE_USE_BEDROCK`, `_VERTEX` or `_FOUNDRY` set), nothing is stripped: that auth is the
+    gateway's, not an Anthropic login.
+  - **Terminal panes.** A pane's shell runs its startup files after spawn and can export the token
+    again, so a pane Orca starts with Claude carries `ORCA_CLAUDE_LAUNCH_AUTH` (the account's one
+    variable, or `none`) and, for a token account, `ORCA_CLAUDE_LAUNCH_AUTH_VALUE`
+    (`forkPinTerminalClaudeAccount` adds both). Orca's `claude` shell function (POSIX, fish,
+    PowerShell) applies it once, after the startup files: it unsets the auth variables, puts back the
+    account's value, and clears the marker. A `claude` typed later in that shell, and any `claude` in
+    a plain terminal, keeps the user's own env.
+  - **Showing it.** A provider started by an earlier build can survive a quit (chat survive) and be
+    adopted with the token it inherited. Each launch notes the auth names its env carries
+    (`noteClaudeLaunchAuth`); a running provider whose chat-survive launch fingerprint names auth that
+    the launch would not carry is on stray auth (`forkClaudeStrayAuth`). `orca account which` shows
+    it as `running on a token from the shell (CLAUDE_CODE_OAUTH_TOKEN), not System default` with
+    state `relaunches without it at its next message`; the account chip reads `Shell token`, with the
+    names and account on hover, on a one-account host too.
+  - **Relaunch.** The outgrown-child check retires such a provider before the chat's next message
+    (reason `stray-auth`), so the chat resumes with the clean env. `orca account move <its account>`
+    no longer says Unchanged for it: it answers `Relaunching ...`, and `--now` stops a running turn
+    first. Once the provider runs with this build's env nothing is stray, so it is not replaced again.
+  - **Where.** The same code runs on paired servers and in a WSL distro's orcad, so it applies there
+    once they run this build.
+  - **Not covered.** A user's own `claude` shell function, or an agent command that calls Claude by
+    absolute path, skips Orca's function, so a pane's startup files still win there.
+  - **Test.** `claude-launch-auth.test.ts`: a bash login profile exporting a made-up token, captured
+    by the real login-shell probe, through the chat base env, `claudeChildEnv`, the real account
+    router and the child env builder into a stub `claude` that records its env (System default: no
+    auth; token account: only its value); the real pane function after the profile (dropped once, a
+    later typed value kept; a token account's value over the export); and a surviving provider with
+    the token (stray, retired at the next message, `which` and `move` name it, a fresh one is not).
+  - **Code.** `src/main/fork/claude-launch-auth/`, `src/shared/fork/claude-launch-auth.ts`.
+    Upstream hooks: `claude-structured-child-env.ts` (`claudeChildEnv` strips),
+    `claude-structured-launch-resolution.ts` (notes the launch's auth),
+    `commit-message-agent-environment.ts` (strips), `structured-agent-session-outgrown-child.ts`
+    (`launchedOnStrayAuth`, reason `stray-auth`), `structured-agent-session-outgrown-retirement.ts`
+    (wires it), `claude-shell-function.ts` (the pane step in all three shells). Fork files:
+    `claude-terminal-account-pin.ts`, `claude-account-move-service.ts` and `-host.ts`,
+    `claude-account-move.ts` (`strayAuth`, `relaunch`), `account-move-handlers.ts`, and the account
+    chip (`claude-chip-host-cache.ts`, `claude-chip-resolve.ts`, `claude-account-identity.ts`,
+    `ForkClaudeAccountChip.tsx`).
+
 - **A worker's own closed chat is not use of its workspace (BAD-1184).** A clean, merged workspace
   whose worker finished, was sent more work (a send to its finished Dispatch reopens the same chat as
   a follow-up Dispatch), finished again and had its chat closed stayed: `worker-cleanup --dry-run`
@@ -1162,8 +1219,8 @@ ones `SLRM-123 `).
     `--environment`). The command must answer first, or nothing is added. Settings > Accounts >
     Claude has Add token account.
   - **Not covered.** A plain terminal where the user types `claude` follows the account's folder but
-    gets no value (only launches Orca makes do); a terminal whose inherited env already holds another
-    auth variable keeps it. Accounts in WSL.
+    gets no value (only launches Orca makes do), and keeps any auth its own env holds. Accounts in
+    WSL. (A pane Orca starts with Claude drops the shell's auth since BAD-1192.)
   - **On a paired server (BAD-939).** `--environment <server>` (or `--pairing-code`) now retargets the
     token account forms to that server: `account add` with `--token-kind`/`--token-command` (the label
     is checked against the server's accounts and the command runs on the server), `account list` (no
@@ -6157,6 +6214,7 @@ Apply these in this order. Each one is a single commit.
 305. `BAD-1166 Custom ACP agents read who typed each stopped message a turn carries in _meta.orca.author.carried ({from, to, typist owner|unknown, device?}, from the host's record of that message's send, on any kind), and FORK.md pins that a room turn a mention woke never reads poster owner`
 306. `BAD-1165 A bot closes its own server workspace whose uncommitted patch landed: the fork's git runners pass stdin again (leftover files had all read as dirty), a file changed on the base after HEAD by a commit of the workspace's card counts as landed, and a plain orca worktree rm forces past leftovers after the snapshot when the host's own worker cleanup would remove the workspace`
 307. `BAD-1184 Worker cleanup removes a clean, merged workspace whose worker took a follow-up and whose chat is closed now: with nothing open, an activity stamp no later than the workers' own chats' last use, with no other chat used since the finish, is not use`
+308. `BAD-1192 Claude chats and panes Orca starts on System default or a browser account drop the auth variables the shell profile exports (CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN and the rest), unless Claude is sent to a gateway; a token account keeps only its own value; a provider still running on the shell's token shows in orca account which and the account chip, is relaunched at its next message, and orca account move to its own account relaunches it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

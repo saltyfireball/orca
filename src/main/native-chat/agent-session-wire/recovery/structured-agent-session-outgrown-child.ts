@@ -114,6 +114,8 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchAccountHome?: () => Promise<AgentSessionAccountHome | null>
     launchAccountKey?: () => string | null
     launchToolsChanged?: () => Promise<boolean>
+    /** BAD-1192: the child signs in with auth its account did not set (a shell's token). */
+    launchedOnStrayAuth?: () => boolean
     /** The send about to be handed over; a new model pick may need the requested approval mode. */
     next?: AgentJournalSubmission
     requiresModelTransitionRestart?: (next: AgentJournalSubmission) => boolean
@@ -191,7 +193,9 @@ export async function retireOutgrownStructuredAgentSessionChild(
             ? 'account'
             : (await launchedWithOtherTools(session.child, deps.launchToolsChanged))
               ? 'tools'
-              : null
+              : child.phase !== 'starting' && !child.close && deps.launchedOnStrayAuth?.()
+                ? 'stray-auth'
+                : null
   if (
     reason === null ||
     structuredAgentSessionChildHasOpenWork(deps.work, await deps.work.currentWork()) ||

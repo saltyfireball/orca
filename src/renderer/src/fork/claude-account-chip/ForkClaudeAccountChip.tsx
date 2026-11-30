@@ -40,6 +40,9 @@ function bareLabel(account: ForkClaudeAccount): string {
 }
 
 function chipLabel(resolution: ForkClaudeAccountResolution, t: Translate = translate): string {
+  if ((resolution.kind === 'account' || resolution.kind === 'unknown') && resolution.strayAuth) {
+    return t('fork.accountChip.strayAuth', 'Shell token')
+  }
   if (resolution.kind === 'account') {
     return resolution.movingTo
       ? `${bareLabel(resolution.account)} -> ${resolution.movingTo.label}`
@@ -55,7 +58,7 @@ function chipLabel(resolution: ForkClaudeAccountResolution, t: Translate = trans
 }
 
 function chipColours(resolution: ForkClaudeAccountResolution): string[] {
-  if (resolution.kind === 'account') {
+  if (resolution.kind === 'account' && !resolution.strayAuth) {
     return resolution.movingTo
       ? [resolution.account.colour, resolution.movingTo.colour]
       : [resolution.account.colour]
@@ -125,6 +128,28 @@ function ChipHover({
   refreshKey: number
 }): React.JSX.Element {
   const t = useTranslate()
+  const strayAuth =
+    resolution.kind === 'account' || resolution.kind === 'unknown'
+      ? resolution.strayAuth
+      : undefined
+  const strayHelp = strayAuth ? (
+    <div className="text-muted-foreground">
+      {t(
+        'fork.accountChip.strayAuthHelp',
+        'Running on {{value0}} from the shell, not {{value1}}. It starts again on its account at its next message.',
+        {
+          value0: strayAuth.join(', '),
+          value1:
+            resolution.kind === 'account'
+              ? accountName(resolution.account, t)
+              : t('fork.accountChip.itsAccount', 'its account')
+        }
+      )}
+    </div>
+  ) : null
+  if (resolution.kind === 'unknown' && strayHelp) {
+    return strayHelp
+  }
   if (resolution.kind === 'unknown') {
     return (
       <div className="text-muted-foreground">
@@ -144,6 +169,7 @@ function ChipHover({
         : []
   return (
     <div className="space-y-3">
+      {strayHelp}
       {resolution.kind === 'mixed' ? (
         <div className="text-muted-foreground">
           {t('fork.accountChip.mixedHelp', 'Sessions here run on different accounts.')}
