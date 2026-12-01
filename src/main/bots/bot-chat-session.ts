@@ -41,10 +41,7 @@ import { botStartOptions } from './bot-start-options'
 import { forkCustomAcpBotOption } from '../../shared/fork/custom-acp-agents/custom-acp-bot'
 import { forkCustomAcpRecordRunsBot } from '../fork/custom-acp-agents/custom-acp-bot-session'
 import { BotSessionRefusedError } from './bot-session-refused-error'
-import {
-  refusingBotRoomMemberSends as roomSafe,
-  refusingBotRoomMemberOptionalSends as roomSafeOptional
-} from '../fork/bot-rooms/bot-room-member-send'
+import { refusingBotRoomMemberSends as roomSafe } from '../fork/bot-rooms/bot-room-member-send'
 import { showBotSessionTab } from './bot-session-tab-show'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 
@@ -269,7 +266,7 @@ export function botChatSessions(deps: BotChatDependencies) {
     withChat,
     sendToChat: send,
     sendToSession: roomSafe(sendToSession),
-    sendCardAnswer: roomSafeOptional(sendCardAnswer)
+    sendCardAnswer
   }
 }
 

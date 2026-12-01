@@ -1,7 +1,8 @@
 // FORK.md "agy skip-permissions guard" (BAD-877): an Antigravity chat on the host's agy gains
 // `--dangerously-skip-permissions` only in Full access, and Orca hands every permission request agy
-// sends to the person, in every mode. Upstream added the flag (#39471) and later deleted the tests
-// that held both; these go through the real launch resolver, acquire and permission handler.
+// sends to the person in every other mode; in Full access Orca allows it (upstream #53227, BAD-1342).
+// Upstream added the flag (#39471) and later deleted the tests that held both; these go through the
+// real launch resolver, acquire and permission handler.
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -156,8 +157,8 @@ describe('agy chat argv follows the saved permission mode', () => {
   })
 })
 
-describe('Orca hands every agy permission request to the person', () => {
-  it.each(SAVED_MODES)('saved %s', async (saved) => {
+describe('Orca hands every agy permission request to the person but in Full access', () => {
+  it.each(SAVED_MODES)('saved %s', async (saved, mode) => {
     const chat = await startAgyChat(saved)
     let answered: unknown = null
     void chat.agent
@@ -174,6 +175,13 @@ describe('Orca hands every agy permission request to the person', () => {
       })
     for (let i = 0; i < 10; i++) {
       await tick()
+    }
+    if (mode === 'full-access') {
+      // Full access: Orca allows what agy's flag did not skip (upstream #53227).
+      expect(answered).toMatchObject({
+        result: { outcome: { outcome: 'selected', optionId: 'allow' } }
+      })
+      return
     }
     // No answer from Orca: the request waits as an open approval in the chat, for the person.
     expect(answered).toBeNull()

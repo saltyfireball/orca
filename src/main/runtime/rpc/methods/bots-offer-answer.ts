@@ -6,6 +6,7 @@ import { botOfSession } from '../../../bots/bot-session-tabs'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { ownerOnly } from './bots-caller-gates'
+import { assertNotBotRoomMemberSession } from '../../../fork/bot-rooms/bot-room-member-send'
 
 /** Sends `line` as a card answer into `sessionId`, which must be one of the bot's chats, or into its Chat. */
 export async function tellBotCardAnswer(
@@ -21,6 +22,8 @@ export async function tellBotCardAnswer(
       throw new InvalidArgumentError("That chat isn't one of this bot's.")
     }
   }
+  // Fork (BAD-1112): a room member's seat takes turns only through the room.
+  assertNotBotRoomMemberSession(sessionId)
   // Until the host's send starts nothing reached the chat, so `sent: false` lets the card be pressed again
   // (such as a chat record it can't write); a failure after that may have, and keeps the card answered.
   let sending = false

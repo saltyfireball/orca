@@ -15,12 +15,10 @@ export function refusingBotRoomMemberSends<Rest extends unknown[], T>(
       : send(botId, sessionId, ...rest)
 }
 
-/** The same refusal for a send whose session is optional (none means the bot's Chat), such as a card answer. */
-export function refusingBotRoomMemberOptionalSends<Rest extends unknown[], T>(
-  send: (botId: string, sessionId: string | undefined, ...rest: Rest) => Promise<T>
-): (botId: string, sessionId: string | undefined, ...rest: Rest) => Promise<T> {
-  return (botId, sessionId, ...rest) =>
-    sessionId !== undefined && isBotGroupMemberSession(sessionId)
-      ? Promise.reject(new Error(BOT_ROOM_MEMBER_SEND_REFUSED))
-      : send(botId, sessionId, ...rest)
+/** Throws the same refusal for a room member's session: for a send that swallows its own errors,
+ *  such as an offer card's answer (`tellBotCardAnswer`), so the refusal still reaches the caller. */
+export function assertNotBotRoomMemberSession(sessionId: string | undefined): void {
+  if (sessionId !== undefined && isBotGroupMemberSession(sessionId)) {
+    throw new Error(BOT_ROOM_MEMBER_SEND_REFUSED)
+  }
 }

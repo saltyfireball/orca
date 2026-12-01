@@ -1795,8 +1795,8 @@ ones `SLRM-123 `).
   launches `agy acp`, and adds `--dangerously-skip-permissions` (approves tools, not plans) only in
   Full access, since agy has no Full access session mode (upstream #39471). In every other mode agy
   asks through `session/request_permission`, and Orca never answers those itself: each one opens as
-  an approval in the chat for the person (the spec's `permissionModeConfig` has no
-  `fullAccessAnswersRequests`). The readiness check is the one launch that always has the flag, so
+  an approval in the chat for the person. In Full access Orca allows the requests the flag did not
+  skip (upstream #53227 set `fullAccessAnswersRequests`, kept by BAD-1342). The readiness check is the one launch that always has the flag, so
   it only initializes and lists sessions. Upstream later deleted the tests that held this (#41177,
   #42521); the fork adds them back in `src/main/fork/agy-permission-guard/`, with no change to code:
   - `agy-chat-permission.test.ts` reads the launch mode from the chat record as the host does
@@ -1805,7 +1805,8 @@ ones `SLRM-123 `).
     Ask, Accept edits, own and Auto (agy chats have no Auto, so it asks), and
     `[acp, --dangerously-skip-permissions]` only for Full access; Orca sets agy's `default` or
     `accept-edits` session mode (none for own). A permission request agy sends then stays
-    unanswered by Orca and opens a pending approval, in all six cases.
+    unanswered by Orca and opens a pending approval in the five modes other than Full access, where
+    Orca allows it.
   - `agy-host-probe.test.ts` runs `checkAntigravityHostAcp` and `checkAntigravityHostAcpCompatible`
     on a scripted agy (the connection is the only stand-in): both launch with the flag, the first
     sends only `initialize` and `session/list`, the second only `initialize`.
@@ -8867,8 +8868,8 @@ Upstream files only get short hooks, which keeps merges small:
   `isBotGroupMemberSession(receiving.chat)` to the member check; `bot-automation-sessions.ts`
   routes `sendToSession` for a member session through `sendToGroupRoom`. BAD-1112:
   `bot-chat-session.ts` returns its `sendToSession` wrapped in the fork's
-  `refusingBotRoomMemberSends`, which refuses a member session, and upstream's `sendCardAnswer`
-  (an offer card's answer since v1.4.286) in `refusingBotRoomMemberOptionalSends`.
+  `refusingBotRoomMemberSends`, which refuses a member session; `bots-offer-answer.ts`
+  (`tellBotCardAnswer`) calls `assertNotBotRoomMemberSession` first (BAD-1342).
   `automation-run-message.ts` adds `forkInstructionsSpan` to
   `AutomationRunMessage` and its schema (`.catch(undefined)`), and `automationRunInstructions`
   reads it through the fork's `automationRunInstructionsAt`; `journal-storage-bot-schema.ts`
@@ -9822,8 +9823,13 @@ Choices where both sides changed:
 - Webhook rule removal: the fork's `asCaller` on `setTriggers` with upstream's
   `deleteAutomationRecordingCancelledWait` on remove. `orca orchestration send` keeps a service
   sender (no `--from`) and upstream's background wake sender.
-- Bot chats: upstream's `sendCardAnswer` (offer cards) refuses a room member's seat as
-  `sendToSession` does (BAD-1112).
+- Bot chats: an offer card's answer goes through upstream's `sendCardAnswer`, whose errors
+  `tellBotCardAnswer` turns into `sent: false`, so the room member check (BAD-1112) is
+  `assertNotBotRoomMemberSession` at the top of `tellBotCardAnswer`.
+- Antigravity: upstream now answers agy's permission requests in Full access (#53227); the fork keeps
+  that and its BAD-877 test holds the other five modes to the person.
+- Fork tests that fake the app environment give it `getVersion` (upstream's journal rollout flag reads
+  it), and upstream's daemon protocol updater test serves the fork's releases URL.
 - Line limits: `MobileBotItemActivity.tsx`, `automation-bot-create.ts`, `bot-chat-session.ts`,
   `bot-controller.ts`, `structured-agent-session-adapter.ts`, `agent-launch.ts` and
   `tui-agent-config.ts` grew past their limits with upstream's changes, so each carries a

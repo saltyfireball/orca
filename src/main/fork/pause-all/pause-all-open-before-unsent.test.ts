@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const faked = vi.hoisted(() => ({ userData: '' }))
 vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
-  getAppEnvironment: () => ({ getPath: () => faked.userData }),
+  getAppEnvironment: () => ({ getPath: () => faked.userData, getVersion: () => '1.0.0' }),
   hasAppEnvironment: () => true
 }))
 

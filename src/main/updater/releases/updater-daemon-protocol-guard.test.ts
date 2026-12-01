@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FORK_RELEASES_URL } from '../../../shared/fork/fork-release-repo'
 
 const { netFetchMock, netRequestMock } = vi.hoisted(() => ({
   netFetchMock: vi.fn(),
@@ -10,7 +11,8 @@ vi.mock('electron', () => ({ net: { fetch: netFetchMock, request: netRequestMock
 
 const ORIGINAL_PLATFORM = process.platform
 const ORIGINAL_ARCH = process.arch
-const RELEASES = 'https://github.com/stablyai/orca/releases'
+// Fork (BAD-1342): the fork's updater reads its own releases (FORK.md "The updater feed repoints").
+const RELEASES = FORK_RELEASES_URL
 const HOURLY = '1.4.281-hourly.202611281800'
 
 const LEGS = [
