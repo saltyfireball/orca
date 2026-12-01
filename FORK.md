@@ -2461,8 +2461,9 @@ ones `SLRM-123 `).
     bot). A paired computer's bot is sent to the cleanup by its name, since the server records
     the bot that started a worker there by name (BAD-1038); the server's own bot keeps the
     selector. A paired server's bots in the same roster do not count (their workspaces are
-    cleaned with `--environment` or `--include-remote`). Code: `src/cli/fork/worker-cleanup-bot.ts`;
-    `worker-cleanup-bot.test.ts` runs the CLI command against the real `bots.roster` method.
+    cleaned with `--environment` or `--include-remote`). Code: `src/cli/fork/worker-cleanup-bot.ts`.
+    `src/main/fork/worker-archive/worker-cleanup-paired-bot.test.ts` runs the CLI command against
+    the real `bots.roster` method (it lives under `src/main` so the CLI typecheck stays CLI-only).
 - **Worker archive read is one pass (BAD-1190).** A paced check of finished workers
   (`listWorkerWorkspaceRecords`, `src/main/fork/worker-archive/worker-archive-query.ts`) found each
   dispatch's report time with a subquery over every message that ran `json_extract` per dispatch
