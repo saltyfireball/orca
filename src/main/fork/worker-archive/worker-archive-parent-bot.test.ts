@@ -17,6 +17,8 @@ import {
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { loadOrCreateHostInstallationId } from '../../runtime/hosts/platform-probe/host-descriptor'
 import { FORK_WORKER_CLEANUP_METHODS } from '../../runtime/rpc/methods/fork/fork-worker-cleanup'
+import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
+import type { RpcDispatchStreamingOptions } from '../../runtime/rpc/dispatch/dispatcher-stream-options'
 import { buildRuntimeWorktreePsSummaries } from '../../runtime/workspaces/process-listing/runtime-worktree-ps-summaries'
 import {
   addTestWorktree,
@@ -28,6 +30,7 @@ import { judgeOwnWorktreeRemoval } from '../command-guards/command-guards-own-re
 import { forkOwnRemovalWorkerFactsOf } from '../command-guards/command-guards-own-worker-live'
 import { announceForkBotHomes } from './worker-archive-bot-homes-announce'
 import { forkRecordedBotsOfWorktrees } from './worker-started-by-bot'
+import { forkForgetRemovedDeviceBotHomes } from './worker-archive-parent-bot'
 
 const paths = vi.hoisted(() => ({ userData: '' }))
 vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
@@ -100,6 +103,7 @@ function serverRecord() {
 }
 
 const serverRuntime = {
+  getRuntimeId: () => 'runtime-server',
   requireStore: () => serverStore(),
   getOrchestrationDb: () => serverDb,
   listManagedWorktrees: async () => ({ worktrees: [serverRecord()] }),
@@ -147,10 +151,53 @@ async function callServer(environmentId: string, name: string, params: unknown):
   if (name === 'worktree.ps') {
     return serverRuntime.getWorktreePs()
   }
-  const target = method(name)
-  const parsed = target.params ? target.params.parse(params) : params
+  return dispatchOnServer(name, params, pairedAs(HOME_DEVICE))
+}
+
+const HOME_DEVICE = 'device-home'
+
+/** What the server's websocket transport stamps on a call from a paired computer. */
+function pairedAs(deviceId: string): RpcDispatchStreamingOptions {
+  return {
+    pairedDeviceId: deviceId,
+    clientKind: 'runtime',
+    callerScope: { kind: 'runtime-paired', grants: [] },
+    authenticatedCallerFingerprint: `fingerprint-${deviceId}`
+  }
+}
+
+/** The server's real dispatcher: admission, params and the caller the transport proved. */
+async function dispatchOnServer(
+  name: string,
+  params: unknown,
+  options: RpcDispatchStreamingOptions | undefined
+): Promise<unknown> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers read only the runtime methods stood in above.
-  return target.handler(parsed as never, { runtime: serverRuntime } as never)
+  const dispatcher = new RpcDispatcher({
+    runtime: serverRuntime as never,
+    methods: FORK_WORKER_CLEANUP_METHODS
+  })
+  const response = await dispatcher.dispatch(
+    { id: `req-${name}`, authToken: 'token', method: name, params },
+    options
+  )
+  if (!response.ok) {
+    throw new Error(`${response.error.code}: ${response.error.message}`)
+  }
+  return response.result
+}
+
+/** The bot homes the server keeps, by installation and workspace key. */
+function serverHomeRows(): unknown[] {
+  try {
+    return serverDb.db
+      .prepare(
+        'SELECT installation_id, workspace_key, bot_name FROM fork_paired_bot_homes ORDER BY workspace_key'
+      )
+      .all()
+  } catch {
+    return []
+  }
 }
 
 const homeRuntime = {
@@ -273,5 +320,91 @@ describe('a server workspace whose cross-store parent is a bot home', () => {
       allowed: false,
       failed: 'worker-not-finished'
     })
+  })
+})
+
+describe('who may announce bot homes (BAD-1303 follow-up)', () => {
+  const forged = (id: string) => ({
+    installationId: id,
+    homes: [{ workspaceKey: folderWorkspaceKey('folder-elsewhere'), name: 'Moss' }]
+  })
+
+  it('refuses another paired computer naming the home installation, and keeps its rows', async () => {
+    await homeCleanup('Wren')
+    const before = serverHomeRows()
+    expect(before).toEqual([
+      expect.objectContaining({
+        installation_id: installationId,
+        bot_name: 'Moss'
+      }),
+      expect.objectContaining({
+        installation_id: installationId,
+        bot_name: 'Wren'
+      })
+    ])
+
+    await expect(
+      dispatchOnServer(
+        FORK_WORKER_CLEANUP_BOT_HOMES_METHOD,
+        forged(installationId),
+        pairedAs('device-other')
+      )
+    ).rejects.toThrow(/Another paired computer/)
+    await expect(
+      dispatchOnServer(
+        'fork.workerCleanup.run',
+        { dryRun: true, botHomes: { installationId, homes: [] } },
+        pairedAs('device-other')
+      )
+    ).rejects.toThrow(/Another paired computer/)
+    expect(serverHomeRows()).toEqual(before)
+    expect(serverPsBot()).toBe('Wren')
+  })
+
+  it('refuses a local caller and a phone, which hold no pairing to announce from', async () => {
+    await expect(
+      dispatchOnServer(FORK_WORKER_CLEANUP_BOT_HOMES_METHOD, forged(installationId), undefined)
+    ).rejects.toThrow(/only from a paired computer/)
+    await expect(
+      dispatchOnServer(
+        'fork.workerCleanup.run',
+        { dryRun: true, botHomes: forged(installationId) },
+        undefined
+      )
+    ).rejects.toThrow(/only from a paired computer/)
+    await expect(
+      dispatchOnServer(FORK_WORKER_CLEANUP_BOT_HOMES_METHOD, forged(installationId), {
+        ...pairedAs('device-phone'),
+        clientKind: 'mobile',
+        callerScope: { kind: 'mobile' }
+      })
+    ).rejects.toThrow()
+    expect(serverHomeRows()).toEqual([])
+    expect(serverPsBot()).toBeUndefined()
+  })
+
+  it('lets the pairing that announced an installation replace its homes, and a new one once it is removed', async () => {
+    await homeCleanup('Wren')
+    await dispatchOnServer(
+      FORK_WORKER_CLEANUP_BOT_HOMES_METHOD,
+      { installationId, homes: [] },
+      pairedAs(HOME_DEVICE)
+    )
+    expect(serverHomeRows()).toEqual([])
+
+    forkForgetRemovedDeviceBotHomes(serverRuntime, HOME_DEVICE)
+    await dispatchOnServer(
+      FORK_WORKER_CLEANUP_BOT_HOMES_METHOD,
+      forged(installationId),
+      pairedAs('device-repaired')
+    )
+    expect(serverHomeRows()).toEqual([
+      expect.objectContaining({
+        installation_id: installationId,
+        bot_name: 'Moss'
+      })
+    ])
+    forkForgetRemovedDeviceBotHomes(serverRuntime, 'device-repaired')
+    expect(serverHomeRows()).toEqual([])
   })
 })

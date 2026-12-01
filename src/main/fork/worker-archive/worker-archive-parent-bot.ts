@@ -11,6 +11,7 @@ import {
 } from '../../runtime/orchestration/db/lifecycle-transition'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { ForkPairedBotHomes } from '../../../shared/fork/worker-archive'
+import type { RpcContext } from '../../runtime/rpc/core'
 import {
   folderWorkspaceKey,
   parseWorkspaceKey,
@@ -35,14 +36,44 @@ function ensureTable(db: Database.Database): void {
       updated_at TEXT NOT NULL DEFAULT (datetime('now')),
       PRIMARY KEY (installation_id, workspace_key)
     )`)
+    // BAD-1303 follow-up: the paired device that first announced an installation's homes; only
+    // that device may replace them, and they go when it is removed from the paired computers.
+    db.exec(`CREATE TABLE IF NOT EXISTS fork_paired_bot_home_owners (
+      installation_id TEXT PRIMARY KEY,
+      device_id TEXT NOT NULL
+    )`)
     ready.add(db)
   }
 }
 
-/** Replaces every bot home kept for that machine with the ones it names now. */
+export class ForkBotHomesRefusedError extends Error {
+  readonly code = 'fork_bot_homes_refused'
+}
+
+/** The paired device a bot-homes announce comes from; a local or phone caller may not send one. */
+export function forkBotHomesAnnouncer(
+  ctx: Pick<RpcContext, 'callerScope' | 'clientKind' | 'pairedDeviceId'>
+): string {
+  if (
+    ctx.callerScope?.kind !== 'runtime-paired' ||
+    ctx.clientKind !== 'runtime' ||
+    !ctx.pairedDeviceId
+  ) {
+    throw new ForkBotHomesRefusedError(
+      'Bot homes are taken only from a paired computer, for its own installation. Nothing was recorded.'
+    )
+  }
+  return ctx.pairedDeviceId
+}
+
+/**
+ * Replaces every bot home kept for that machine with the ones it names now. The first paired
+ * device to announce an installation owns it; another device naming it is refused.
+ */
 export function forkRecordPairedBotHomes(
   db: Pick<OrchestrationDb, 'db'>,
-  announced: ForkPairedBotHomes
+  announced: ForkPairedBotHomes,
+  deviceId: string
 ): void {
   ensureTable(db.db)
   const insert = db.db.prepare(
@@ -50,12 +81,48 @@ export function forkRecordPairedBotHomes(
   )
   const transaction = beginLifecycleWriteTransaction(db.db, 'fork_paired_bot_homes')
   try {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT names exactly this column.
+    const owner = db.db
+      .prepare('SELECT device_id FROM fork_paired_bot_home_owners WHERE installation_id = ?')
+      .get(announced.installationId) as { device_id: string } | undefined
+    if (owner && owner.device_id !== deviceId) {
+      throw new ForkBotHomesRefusedError(
+        'Another paired computer announces the bot homes of that installation. Nothing was recorded.'
+      )
+    }
+    db.db
+      .prepare(
+        'INSERT OR REPLACE INTO fork_paired_bot_home_owners (installation_id, device_id) VALUES (?, ?)'
+      )
+      .run(announced.installationId, deviceId)
     db.db
       .prepare('DELETE FROM fork_paired_bot_homes WHERE installation_id = ?')
       .run(announced.installationId)
     for (const home of announced.homes) {
       insert.run(announced.installationId, home.workspaceKey, home.name)
     }
+    commitLifecycleWriteTransaction(db.db, transaction)
+  } catch (error) {
+    rollbackLifecycleWriteTransaction(db.db, transaction)
+    throw error
+  }
+}
+
+/** A paired device was removed: the bot homes it announced go, so a new pairing can announce them. */
+export function forkForgetPairedBotHomesOf(
+  db: Pick<OrchestrationDb, 'db'>,
+  deviceId: string
+): void {
+  ensureTable(db.db)
+  const transaction = beginLifecycleWriteTransaction(db.db, 'fork_paired_bot_homes')
+  try {
+    db.db
+      .prepare(
+        `DELETE FROM fork_paired_bot_homes WHERE installation_id IN
+           (SELECT installation_id FROM fork_paired_bot_home_owners WHERE device_id = ?)`
+      )
+      .run(deviceId)
+    db.db.prepare('DELETE FROM fork_paired_bot_home_owners WHERE device_id = ?').run(deviceId)
     commitLifecycleWriteTransaction(db.db, transaction)
   } catch (error) {
     rollbackLifecycleWriteTransaction(db.db, transaction)
@@ -146,5 +213,17 @@ export function localBotHomes(
       workspaceKey: folderWorkspaceKey(bot.folderWorkspaceId),
       name: bot.name
     }))
+  }
+}
+
+/** The device-removal hook (FORK.md, BAD-1303 follow-up): logged, never thrown, as the revoke happened. */
+export function forkForgetRemovedDeviceBotHomes(
+  runtime: { getOrchestrationDb(): Pick<OrchestrationDb, 'db'> },
+  deviceId: string
+): void {
+  try {
+    forkForgetPairedBotHomesOf(runtime.getOrchestrationDb(), deviceId)
+  } catch (error) {
+    console.warn("[worker-archive] Forgetting a removed paired computer's bot homes failed:", error)
   }
 }

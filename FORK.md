@@ -254,6 +254,14 @@ ones `SLRM-123 `).
     `fork_paired_bot_homes` (`fork.workerCleanup.botHomes`). A server workspace whose cross-store
     parent matches one is that bot's; so is a local workspace whose folder parent is one of this
     machine's bot homes. Only the direct parent counts.
+  - **Who may announce (BAD-1303 follow-up, audit 2026-12-01).** Bot homes are taken only from a
+    paired computer: both `fork.workerCleanup.botHomes` and the `botHomes` of
+    `fork.workerCleanup.run` refuse a local caller or a phone (`fork_bot_homes_refused`, nothing
+    recorded). The first paired device to announce an installation id owns it (fork table
+    `fork_paired_bot_home_owners`); another paired device naming that id is refused and its rows
+    stay. Removing the owning device from the paired computers drops its homes and the claim, so a
+    re-made pairing can announce them again. The transport proves the device, not the installation
+    id, so one pairing can still claim an id no one has announced yet.
   - **Where it shows.** `worktree ps` names the bot (the `recordedBots` fallback). The cleanup, the
     timer pass and the guard's server verdict list such a workspace with `parentHome` beside the
     worker rows, under the same rules: pinned, `in-review`, focused, the delay, dirty files and
@@ -6978,6 +6986,7 @@ Apply these in this order. Each one is a single commit.
 344. `BAD-1313 orca best-of show and the compare dialog read each attempt's Tests: and Checks: lines and its report text from the worker's stored report (subject and body), not from the JSON it is stored as`
 345. `BAD-1318 orca bot set --bot <name> --tidy-up on|off|night|week switches a bot's nightly Tidy-up through bots.update, the call its settings make, and orca bot show prints the setting back`
 346. `BAD-1315 worker-cleanup --bot on a server, when a connected paired computer listed none of its bots, says so and names the setting (Who can ask > Paired servers on that computer) that lists a bot there, instead of ending at Bots: (none)`
+347. `BAD-1303 follow-up: bot homes are taken only from a paired computer, and only from the paired device that first announced that installation; another caller is refused and the rows stay, and a removed device's homes go with it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -8571,6 +8580,8 @@ Upstream files only get short hooks, which keeps merges small:
   `workspace-process-listing.ts` passes it.
   BAD-1303: `workspace-process-listing.ts` passes `this.store` as the second argument of
   `forkRecordedBotsOfWorktrees`, which adds the bot of a workspace under a bot home.
+  BAD-1303 follow-up: `runtime-rpc-mobile-devices.ts` calls `forkForgetRemovedDeviceBotHomes` after
+  `settleRemovedPairedClient` when a paired runtime device is removed (one line and one import).
   BAD-1314: `local-worker-start.ts` passes `callerWorktreeId` (the caller's workspace it already
   resolved) to `createLocalWorkerStartDispatch`, whose `forkRecordStartedByBot` call falls back to
   `forkInheritedStartedByBot`; `remote-owned-start.ts` awaits `forkStartedByBotCarry`, now given a

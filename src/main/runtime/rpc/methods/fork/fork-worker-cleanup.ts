@@ -19,7 +19,10 @@ import { cleanUpPairedServers } from '../../../../fork/worker-archive/worker-arc
 import { forkRemoteBotWorktrees } from '../../../../fork/worker-archive/worker-archive-remote-live'
 import { noteForkWorkspaceFocus } from '../../../../fork/worker-archive/worker-archive-activity'
 import { readLocalBotHomes } from '../../../../fork/worker-archive/worker-archive-bot-homes-announce'
-import { forkRecordPairedBotHomes } from '../../../../fork/worker-archive/worker-archive-parent-bot'
+import {
+  forkBotHomesAnnouncer,
+  forkRecordPairedBotHomes
+} from '../../../../fork/worker-archive/worker-archive-parent-bot'
 import {
   readForkWorkerArchiveStatus,
   runForkWorkerCleanupLocal
@@ -54,9 +57,14 @@ export const FORK_WORKER_CLEANUP_METHODS = [
     permission: 'workspace',
     params: ForkWorkerCleanupRunParams,
     handler: async (params, ctx): Promise<ForkWorkerCleanupResult> => {
-      // BAD-1303: the calling machine's bot homes name workspaces nested under them here.
+      // BAD-1303: the calling machine's bot homes name workspaces nested under them here. Only a
+      // paired computer sends them, and only for the installation its pairing first announced.
       if (params.botHomes) {
-        forkRecordPairedBotHomes(ctx.runtime.getOrchestrationDb(), params.botHomes)
+        forkRecordPairedBotHomes(
+          ctx.runtime.getOrchestrationDb(),
+          params.botHomes,
+          forkBotHomesAnnouncer(ctx)
+        )
       }
       // BAD-1031: one named server only: this host's own workspaces are not part of it.
       const local =
@@ -77,7 +85,7 @@ export const FORK_WORKER_CLEANUP_METHODS = [
     permission: 'workspace',
     params: ForkPairedBotHomes,
     handler: (params, ctx) => {
-      forkRecordPairedBotHomes(ctx.runtime.getOrchestrationDb(), params)
+      forkRecordPairedBotHomes(ctx.runtime.getOrchestrationDb(), params, forkBotHomesAnnouncer(ctx))
       return { ok: true }
     }
   }),

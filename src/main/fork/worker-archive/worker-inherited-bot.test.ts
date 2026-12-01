@@ -230,7 +230,14 @@ async function callServer(environmentId: string, name: string, params: unknown):
   const target = method(name)
   const parsed = target.params ? target.params.parse(params) : params
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers read only the runtime methods stood in above.
-  return target.handler(parsed as never, { runtime: serverRuntime } as never)
+  // What the server's transport stamps on a call from the paired home (BAD-1303 follow-up).
+  const pairedHome = {
+    runtime: serverRuntime,
+    pairedDeviceId: 'device-home',
+    clientKind: 'runtime',
+    callerScope: { kind: 'runtime-paired', grants: [] }
+  }
+  return target.handler(parsed as never, pairedHome as never)
 }
 
 const homeRuntime = {
