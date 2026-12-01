@@ -1,0 +1,51 @@
+# BAD-1333: fork tests outside the folders fork-sync's Fork tests step runs whole
+# (FORK_TEST_FOLDERS in fork-tests.mjs). The step runs each file listed here, and
+# `node config/scripts/fork/fork-tests.mjs check` fails while a fork test (a file naming a BAD or
+# SLRM card, in a `fork` folder, or named *.fork.test.*) is neither in a folder nor here, and while a
+# line here names a file that is gone. One repo-relative path per line; `#` starts a comment.
+
+# Fork-owned test files.
+src/cli/orchestration/identity/service-sender.test.ts
+src/main/acp/session/acp-tool-free-permission-restart.test.ts
+src/main/antigravity/antigravity-own-client-identity.test.ts
+src/main/automations/dispatch/automation-dispatch-pause-all.test.ts
+src/main/bots/bot-controller.fork.test.ts
+src/main/bots/bot-items-link-join.fork.test.ts
+src/main/bots/bot-preamble.fork.test.ts
+src/main/bots/bot-request-chat-title.fork.test.ts
+src/main/bots/paired-bot-rosters.fork.test.ts
+src/main/claude/model-catalog/claude-account-model-list.test.ts
+src/main/claude/model-catalog/server-account-model-list.test.ts
+src/main/claude/structured/journal/claude-hook-no-verdict.test.ts
+src/main/host/electron-manual-redirect-fetch.fork.test.ts
+src/main/native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limit-carry-on.fork.test.ts
+src/main/native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limit-continue.fork.test.ts
+src/main/runtime/orchestration/legacy-remote-home/federated-contract-wiring.test.ts
+src/main/runtime/rpc/methods/fork/fork-owner-token.test.ts
+src/main/runtime/rpc/methods/orchestration/messaging/bot-no-sender-mail.test.ts
+src/main/runtime/rpc/methods/orchestration/messaging/service-sender-header.test.ts
+src/main/runtime/rpc/methods/orchestration/worker/start/placement/worker-worktree-creation-card.test.ts
+src/main/runtime/session-lifecycle/projection/browser-tab-favicon-data-urls.fork.test.ts
+src/renderer/src/components/bots/bot-row-activity-line.fork.test.ts
+src/renderer/src/components/bots/items/BotItemStepsHost.test.tsx
+src/renderer/src/components/bots/items/BotItemStepsHostTerminal.test.tsx
+src/renderer/src/components/bots/items/BotItemStepsKinds.test.tsx
+src/renderer/src/components/bots/items/BotItemStepsOpen.test.tsx
+src/renderer/src/components/bots/items/BotItemStepsPlacement.test.tsx
+src/renderer/src/components/bots/items/BotItemStepsRemoteRun.test.tsx
+src/renderer/src/components/bots/items/BotItemStepsRun.test.tsx
+src/renderer/src/components/bots/items/BotItemStepsRunRemount.test.tsx
+src/renderer/src/components/native-chat/media/images/NativeChatImageViewer.fork.test.tsx
+src/renderer/src/components/settings/runtime-environments/server-rows/runtime-server-row-install-waiting.test.ts
+src/shared/bots/bot-usage-limit-stop.fork.test.ts
+src/shared/keybindings/needs-you-keybinding.test.ts
+src/shared/native-chat/visuals/native-chat-visual-directive.fork.test.ts
+src/shared/remote-runtime/host-updates/remote-server-install-waiting.test.ts
+tests/e2e/remote/paired-runtime/accounts/server-claude-account-ui.unit.test.ts
+
+# Upstream test files that carry a fork case; they run whole and must pass anyway.
+src/main/acp/turns/acp-structured-turns-steering.test.ts
+src/main/diagnostics/main-sync-calls.test.ts
+src/main/runtime/orchestration/workers/turn-stops/chat-worker-exit-reporting.test.ts
+src/main/runtime/rpc/methods/bots-offer-answer.test.ts
+src/renderer/src/components/sidebar/workspace-card/surface/worktree-card-agent-row-menu.test.tsx

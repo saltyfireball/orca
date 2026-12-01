@@ -1,3 +1,5 @@
+// Fork (BAD-836, BAD-1231): Antigravity handshakes name Orca itself, and nothing under
+// src/main/antigravity calls an internal Google API. fork-sync's Fork tests step runs it.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { mkdtemp, rm } from 'node:fs/promises'
