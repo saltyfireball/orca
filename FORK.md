@@ -6128,9 +6128,12 @@ ones `SLRM-123 `).
   - **A closed chat worker (BAD-1226).** A person closing a running chat worker's chat (upstream
     v1.4.282) reports it lost with `exitKind` `operator_close`, like a closed terminal, so it is
     never retried and `orca retry show` says it was closed on purpose. A test
-    (`worker-stop-producers.test.ts`) reads the source for every `reason: 'lost'` or
-    `reason: 'exited'` literal and fails on one with no `exitKind`, so the next producer an upstream
-    merge adds is caught there instead of becoming a retry.
+    (`worker-stop-producers.test.ts`) reads every object literal in `src/main` and `src/shared`
+    whose `reason` the TypeScript checker types as `'lost'` or `'exited'` (a literal, a variable, a
+    parameter, a shorthand or a conditional; BAD-1333) and fails on one with no `exitKind` of its
+    own, or from a spread that always has one, or whose `exitKind` is plain undefined, so the next
+    producer an upstream merge adds is caught there instead of becoming a retry. A literal whose
+    contextual type has no `exitKind` (a daemon or broker reason) is no worker stop.
   - **How it restarts.** The same path as a message to a finished worker: the worker's own
     workspace, its saved conversation when its agent keeps one, and a new Task whose brief says why
     and repeats the original spec unchanged. No new permissions and no new spec. The restarts of
@@ -6572,9 +6575,10 @@ ones `SLRM-123 `).
     internal Google endpoint. Orca reads no Antigravity usage since upstream v1.4.280 (#50137
     removed the usage reader and `src/main/rate-limits/providers/antigravity`) and reaches agy only
     over ACP. A test reads the folder and fails if such a call appears or the folder is gone; it runs
-    in fork-sync's Fork tests step, and `config/scripts/fork/fork-tests-guards.test.mjs` fails if
-    that step stops naming it (BAD-1231: the deleted folder broke the guard after the v1.4.280
-    merge while the sync stayed green, because the step did not run it).
+    in fork-sync's Fork tests step through `config/scripts/fork/fork-test-extras.txt`, and
+    `config/scripts/fork/fork-tests-guards.test.mjs` fails if that step stops running it (BAD-1231:
+    the deleted folder broke the guard after the v1.4.280 merge while the sync stayed green, because
+    the step did not run it; BAD-1333 made the step's list checked, see Fork tests in How sync works).
   - Code is in `antigravity-acp-launch-spec.ts` (`agyAcpClientInfo`, in `antigravity-acp-runtime-probe.ts`),
     `antigravity-agy-model-gate.ts` (also `isAntigravityGeminiModel`), `acp-launch-model-refusal.ts`
     and the test `antigravity-own-client-identity.test.ts`.
@@ -6987,6 +6991,7 @@ Apply these in this order. Each one is a single commit.
 345. `BAD-1318 orca bot set --bot <name> --tidy-up on|off|night|week switches a bot's nightly Tidy-up through bots.update, the call its settings make, and orca bot show prints the setting back`
 346. `BAD-1315 worker-cleanup --bot on a server, when a connected paired computer listed none of its bots, says so and names the setting (Who can ask > Paired servers on that computer) that lists a bot there, instead of ending at Bots: (none)`
 347. `BAD-1303 follow-up: bot homes are taken only from a paired computer, and only from the paired device that first announced that installation; another caller is refused and the rows stay, and a removed device's homes go with it`
+348. `BAD-1333 Tests: fork-sync's Fork tests step runs every fork test (a file naming a BAD or SLRM card, in a fork folder, or named *.fork.test.*): the fork folders plus config/scripts/fork/fork-test-extras.txt, checked by fork-tests.mjs; the BAD-1226 producer scan reads types, so a lost or exited stop with a non-literal reason and no exit kind fails; two fork tests upstream had broken unseen pass again (federated-contract-wiring fakes getTerminalOrchestrationCliTarget, bot-items-link-join.fork keeps its Task in a real database for the batched result read)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -9203,7 +9208,16 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
      (unless `force_build`), when `release` is set. The run ends green, and its summary ends with the same kind of line.
    - **If the merge succeeds**, it installs and checks the result:
      - root typecheck
-     - the fork and updater tests
+     - the fork tests (BAD-1333): `node config/scripts/fork/fork-tests.mjs check`, then
+       `pnpm test` over `fork-tests.mjs list`. A fork test is a unit test file that names a fork
+       card (`BAD-123`, `SLRM-123`), sits in a folder named `fork`, or is named `*.fork.test.*`.
+       The step runs the folders the fork owns whole (`FORK_TEST_FOLDERS`: `src/shared/fork`,
+       `src/main/fork`, `src/main/updater`, `src/cli/fork`, `src/renderer/src/fork`,
+       `src/renderer/src/components/native-chat/fork`, `config/scripts/fork`) plus each file in
+       `config/scripts/fork/fork-test-extras.txt` (fork-owned files, then upstream files that carry
+       a fork case and run whole). The check fails the step while a fork test is in neither, or an
+       extra is gone or already in a folder, so a fork test added anywhere fails the sync until it
+       is listed, and no workflow edit is needed. Mobile tests (`mobile/`) are not in it.
      - mobile install and typecheck
    - It disables every workflow except fork-sync, then pushes with
      `git push origin HEAD:main`, a plain push that fast-forwards (it fails if `main` moved
