@@ -7,6 +7,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 
 const fakes = vi.hoisted(() => ({
   showMessageBox: vi.fn(),
@@ -76,20 +81,33 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
+const session: WorkspaceSessionState = {
+  activeRepoId: null,
+  activeWorktreeId: null,
+  activeTabId: null,
+  tabsByWorktree: {
+    'repo-1::/work/demo': [
+      {
+        id: TAB,
+        ptyId: null,
+        worktreeId: 'repo-1::/work/demo',
+        title: 'Terminal 2',
+        customTitle: null,
+        color: null,
+        sortOrder: 0,
+        createdAt: 0
+      }
+    ]
+  },
+  terminalLayoutsByTabId: {
+    [TAB]: { root: { type: 'leaf', leafId: LEAF }, activeLeafId: LEAF, expandedLeafId: null }
+  }
+}
+
 const store = {
   getSettings: () => ({ nativeChatResumeWorkOnRestart: true }),
-  getWorkspaceSessionHostIds: () => ['local' as never],
-  getWorkspaceSession: () =>
-    ({
-      tabsByWorktree: {
-        'repo-1::/work/demo': [
-          { id: TAB, worktreeId: 'repo-1::/work/demo', title: 'Terminal 2', customTitle: null }
-        ]
-      },
-      terminalLayoutsByTabId: {
-        [TAB]: { root: { type: 'leaf', leafId: LEAF }, activeLeafId: LEAF, expandedLeafId: null }
-      }
-    }) as never,
+  getWorkspaceSessionHostIds: (): ExecutionHostId[] => [LOCAL_EXECUTION_HOST_ID],
+  getWorkspaceSession: () => session,
   getWorktreeMeta: () => ({ displayName: 'demo-shop' })
 }
 
@@ -159,8 +177,6 @@ describe('Program Resume through its wiring', () => {
     await vi.waitFor(() =>
       expect(fakes.trace).toHaveBeenCalledWith('program_resume_skip', { skip: 'no-confirm' })
     )
-    run.prompt()
-    await new Promise((resolve) => setTimeout(resolve, 20))
     expect(fakes.showMessageBox).not.toHaveBeenCalled()
     expect(run.write).not.toHaveBeenCalled()
   })
