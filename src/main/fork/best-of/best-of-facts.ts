@@ -9,6 +9,7 @@ import type {
 } from '../../../shared/fork/best-of/best-of-wire'
 import type { ForkUsageReport } from '../../../shared/fork/usage-report'
 import type { ForkResultRead } from '../../../shared/fork/result-schema'
+import { taskReport } from '../../bots/bot-items-linked-worker-prints'
 
 export type ForkBestOfFactSources = {
   worker: (
@@ -24,6 +25,15 @@ export type ForkBestOfFactSources = {
   result: (taskId: string) => ForkResultRead | undefined
   /** The usage report grouped by workspace, or null when the ledger is not running here. */
   usageByWorkspace: () => ForkUsageReport | null
+}
+
+/** A Task's result is stored as the worker's report in JSON; the compare view reads its text. */
+function reportText(result: string | null): string | null {
+  const report = taskReport(result)
+  if (!report) {
+    return null
+  }
+  return report.body ? `${report.subject}\n\n${report.body}` : report.subject
 }
 
 function costOf(report: ForkUsageReport | null, worktreeId: string | null): ForkBestOfCost | null {
@@ -60,7 +70,7 @@ export function forkBestOfFacts(
     const worktreeId = federated
       ? (federated.remote_worktree_id ?? worker?.worktree_id ?? null)
       : (worker?.worktree_id ?? null)
-    const report = task?.result ?? null
+    const report = reportText(task?.result ?? null)
     const result = attempt.taskId ? sources.result(attempt.taskId) : undefined
     return {
       index: attempt.index,
