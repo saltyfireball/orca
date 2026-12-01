@@ -167,7 +167,8 @@ import {
   ForkServersListParams,
   ForkServersRollbackParams,
   ForkServersRunParams,
-  ForkServersUpdateParams
+  ForkServersUpdateParams,
+  ForkUpdateInstallWaitResolveParams
 } from '../fork/server-update-wire'
 import { ForkSessionExportReadParams } from '../fork/session-export/session-export'
 import { ForkSettingsGetParams, ForkSettingsUpdateParams } from '../fork/settings-wire'
@@ -1981,6 +1982,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.turnCheckpoints.list': ForkTurnCheckpointsListParams,
   'fork.turnCheckpoints.restore': ForkTurnCheckpointsRestoreParams,
   'fork.turnCheckpoints.undo': ForkTurnCheckpointsUndoParams,
+  'fork.updateInstallWait.resolve': ForkUpdateInstallWaitResolveParams,
   'fork.usageLedger.report': ForkUsageReportParams,
   'fork.webhooks.add': ForkWebhookAddParams,
   'fork.webhooks.list': ForkWebhookListParams,

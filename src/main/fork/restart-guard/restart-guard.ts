@@ -23,6 +23,10 @@ import { isBackgroundLaunch } from '../../window/activation/foreground-activatio
 import type { ForkRestartHeld } from '../../../shared/fork/restart-guard-held'
 import type { RemoteServerUpdateInstallWait } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { FORK_UPDATE_INSTALL_WAIT_CHANNELS } from '../../../shared/fork/update-install-wait'
+import {
+  forkServerUpdateInstallCapMinutes,
+  pickForkServerUpdateSettings
+} from '../../../shared/fork/server-update'
 import { chatSurviveWillSurvive } from '../chat-survive/chat-survive-detach'
 import { listBusyChatsFor, listBusyTerminalAgents, type BusyChat } from './busy-chats'
 import { recordRestartGuardDecision } from './restart-guard-decision-trace'
@@ -196,6 +200,7 @@ export function installForkRestartGuard(): void {
     guardAutomaticInstall,
     guardRemoteInstall,
     remoteInstallWaiting: () => remoteInstallWaitOf(guard?.getProgress() ?? null),
+    resolveRemoteInstallWait,
     onUpdaterStatus: refreshMenu
   })
   registerUpdateInstallWaitIpc()
@@ -258,7 +263,7 @@ function guardRemoteInstall(install: () => void): RemoteServerUpdateInstallWait 
   let result: ReturnType<RestartGuard['whenIdle']>
   try {
     current = getGuard()
-    result = current.whenIdle('update', install, 'remote')
+    result = current.whenIdle('update', install, 'remote', remoteInstallCapMinutes())
   } catch (error) {
     logError(error)
     install()
@@ -277,6 +282,18 @@ function guardRemoteInstall(install: () => void): RemoteServerUpdateInstallWait 
       'Orca on this computer is waiting to quit or restart, or asking about it. Try again once it has.'
     )
   )
+}
+
+/** BAD-1335: a headless server has no one to press Restart Now, so its remote install is capped. */
+function remoteInstallCapMinutes(): number {
+  return forkServerUpdateInstallCapMinutes(
+    pickForkServerUpdateSettings(mainProcessState.store?.getSettings())
+  )
+}
+
+/** BAD-1335: Restart Now or Stop Waiting from a phone or paired client. */
+function resolveRemoteInstallWait(choice: 'now' | 'stop'): boolean {
+  return guard?.resolveRemote(choice) ?? false
 }
 
 async function guardRestart(

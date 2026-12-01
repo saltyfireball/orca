@@ -4188,7 +4188,8 @@ ones `SLRM-123 `).
     the cap, the hold and the chats cut, or the kept count. Tests (`server-install-wait.test.ts`,
     the real CLI loop, RPC handler and chat host): a surviving chat mid-turn lets the install go at
     once; a cut chat in a running tool call holds it past the cap and the install goes once the call
-    ends, recorded as capped; a cap of 0 holds it. `dev-lane.test.mjs` covers the log line.
+    ends, recorded as capped; a cap of 0 holds it. `dev-lane.test.mjs` covers the log line. The
+    same setting caps an install a phone or paired client asks for (BAD-1335, see Restart guard).
   - **Not covered.** A server first has to run a build with this feature: update it once by hand.
     A turn that starts in the moment between the wait and the restart is cut. The Linux tarball
     is checked only against the sums file of the same release (there is no signature), so the
@@ -7048,6 +7049,7 @@ Apply these in this order. Each one is a single commit.
 347. `BAD-1303 follow-up: bot homes are taken only from a paired computer, and only from the paired device that first announced that installation; another caller is refused and the rows stay, and a removed device's homes go with it`
 348. `BAD-1333 Tests: fork-sync's Fork tests step runs every fork test (a file naming a BAD or SLRM card, in a fork folder, or named *.fork.test.*): the fork folders plus config/scripts/fork/fork-test-extras.txt, checked by fork-tests.mjs; the BAD-1226 producer scan reads types, so a lost or exited stop with a non-literal reason and no exit kind fails; two fork tests upstream had broken unseen pass again (federated-contract-wiring fakes getTerminalOrchestrationCliTarget, bot-items-link-join.fork keeps its Task in a real database for the batched result read)`
 349. `BAD-1332 A scheduled or event automation whose account is at a known usage limit is held (one skipped row with the reset, later slots folded in) and fires once at the reset; a signed-out account skips with the reason and switches the automation off after 3 with one owner notice; a chat run a limit stopped is limit-stopped and completes when the limit resume finishes it; agent.error from a limit or sign-in starts nothing`
+350. `BAD-1335 An update install a phone or paired client asks for goes ahead after forkServerUpdateInstallCapMinutes (120) even with agents busy, traced as capped; fork.updateInstallWait.resolve (host-admin) is Restart Now or Stop Waiting for it, on the phone's sheet too; the phone follows the held install until it restarts or stops; upstream's managedServer.update reaches no fork server, so it is left as it is`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -7248,6 +7250,12 @@ Upstream files only get short hooks, which keeps merges small:
   `startRemoteServerUpdates` (`remote-server-updates.ts`) starts `followRemoteServerInstallWait`
   for an entry left waiting and its refresh keeps such an entry; `getRuntimeServerStatusIndicator`,
   `getRuntimeServerProblemLine` and `RemoteServerUpdateStatus` read `installWaiting`;
+  BAD-1335: `MOBILE_HOST_UPDATE_RPC_METHODS` (`runtime-rpc-mobile-host-update-methods.ts`) lists
+  `fork.updateInstallWait.resolve`; the phone's `SnapshotSchema` (`host-orca-update-operations.ts`)
+  reads `installWaiting` and `installing`, `restartHostOrcaUpdate` (`host-orca-update.ts`) follows
+  a held install through `followHostOrcaInstallWait` (`host-orca-install-wait.ts`), and
+  `HostOrcaUpdateSheet.tsx` (`onInstallWait`, passed by `HostUpdatesSection.tsx` and
+  `HostServerUpdateRows.tsx`) shows Restart Now and Stop Waiting;
   `...forkRestartGuardMenuItems()` follows `checkForUpdatesItem` in
   `src/main/menu/register-app-menu.ts`; and one `notifyForkRestartGuardUpdaterStatus()` call
   after the status send in `src/main/updater/lifecycle/updater-status.ts` refreshes the menu row
@@ -9151,6 +9159,30 @@ any chat is busy, and asks first. The code is `src/main/fork/restart-guard/`.
   shown as it changes; the install going ahead (installing, or a new process) moves the row to
   Restarting and on to Updated as a restart asked for at once does; Stop Waiting on the server
   clears the line and offers the update again. A server check while the wait holds keeps the row.
+- **A remote-started wait has a cap, and a remote stop (BAD-1335).** A headless server has no one
+  to press Restart Now, so a busy bot could hold a phone-requested update forever. An install wait
+  that `updater.install` started (or joined, if one was already on here) goes ahead once it has
+  waited `forkServerUpdateInstallCapMinutes` (default 120, the BAD-1261 setting; 0 is no cap), with
+  the chats still busy, and leaves a `restart_guard_decision` row with outcome `ended`, reason
+  `capped`, source `remote` and `cap_minutes`. A wait this app started itself (the menu row, an
+  automatic install) has no cap. `fork.updateInstallWait.resolve` (`host-admin`, the install's own
+  permission; `{ choice: 'now' | 'stop' }`) is Restart Now or Stop Waiting for an update wait from
+  a phone or paired client; it answers `{ resolved }` (false when no update install waits, or a
+  guard dialog is open on the host, which decides first) and traces outcome `ended`, reason
+  `remote-now` or `remote-stop`. The phone's Update Orca sheet shows Restart Now and Stop Waiting
+  in place of Restart Orca while the computer holds it.
+- **The phone follows the wait (BAD-1335).** After Restart Orca is held, the phone reads the
+  computer's `updater.getStatus` every 3 seconds with the desktop's follower
+  (`followRemoteServerInstallWait`), keeping the connection held: the note's count changes as
+  chats finish, the sheet moves on to Restarting and Updated when the install goes ahead, and a
+  stop there (or from the phone) clears the note and offers the update again. One follower per
+  computer; a second tap joins the host's wait. The phone reads `installWaiting` (malformed is
+  absent, never a stop) and `installing` from the snapshot.
+  Test: `update-install-remote-cap.test.ts`, through the real `updater.install` and resolve
+  methods, updater, guard wiring, a chat mid-turn and the phone's update store: the install goes
+  at 120 minutes and not before, never with a cap of 0; Stop Waiting and Restart Now from a client,
+  each traced; the phone's note clears on a stop and the sheet reaches Updated after Restart Now.
+  The guard's types moved to `restart-guard-types.ts` (re-exported by the machine).
 - **Relay-kept chats (BAD-1227):** a chat whose agent upstream's provider relay hands to the
   terminal daemon at quit (macOS and Linux; upstream's own rule, `agentsStoppedByQuit`, which never
   relays a chat with app-bound grants such as a bot's tool key) is not busy for a quit or restart,
@@ -9170,7 +9202,12 @@ any chat is busy, and asks first. The code is `src/main/fork/restart-guard/`.
   logged ("[restart-guard] failing open") and the quit, restart or install goes ahead.
 - **Not covered:** relaunches the main process starts itself (profile switch and transfer, GPU
   fallback, WSL drive conversion, Windows run-as-administrator). A remote install on a supervised
-  headless server waits as above (BAD-1227); an unsupervised one refuses remote installs. A headless server has no guard: its own update (Server updates) waits for turns, and an
+  headless server waits as above (BAD-1227), up to its cap (BAD-1335); an unsupervised one refuses
+  remote installs. Upstream's `managedServer.update` (#52332, an SSH-managed orcad a phone updates
+  through the desktop) passes no fork guard: it reaches only servers this desktop deployed over SSH
+  (`requireManagedOrcadEnvironment` refuses any other), never a fork server (a LaunchAgent or
+  systemd `orca serve`), and the orcad it replaces runs no restart guard. The desktop's Settings >
+  Servers row has no Restart Now or Stop Waiting of its own; the method is there for it. A headless server has no guard: its own update (Server updates) waits for turns, and an
   install from outside it waits only when the installer runs `orca servers install-wait` first
   (BAD-1211; the dev lane does on its own machine). A restart or install that runs after a wait takes the normal quit path, so the main
   process's cleanup and the will-quit flush run, but it skips the renderer's own restart

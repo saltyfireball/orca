@@ -332,6 +332,8 @@
       "waitTerminals_one": "{{count}} terminal agent",
       "waitTerminals_other": "{{count}} terminal agents",
       "installWaiting": "Waiting for {{what}}{{names}} to finish. Orca restarts by itself once they do.",
+      "restartNow": "Restart Now",
+      "stopWaiting": "Stop Waiting",
       "upToDate": "Up to date",
       "alreadyCurrent": "Orca is up to date",
       "serverUpdateAnyway": "Update {{server}} anyway?",

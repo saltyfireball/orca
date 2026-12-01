@@ -19,7 +19,8 @@ export function restartGuardDecisionData(
     chats: decision.busy.length - terminals,
     terminals,
     questions: decision.busy.filter((chat) => chat.activity.kind === 'question').length,
-    ...(decision.source ? { source: decision.source } : {})
+    ...(decision.source ? { source: decision.source } : {}),
+    ...(decision.capMinutes ? { cap_minutes: decision.capMinutes } : {})
   }
 }
 

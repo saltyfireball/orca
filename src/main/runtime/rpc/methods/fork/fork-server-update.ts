@@ -22,12 +22,15 @@ import {
   ForkServerUpdateInstallWaitParams,
   ForkServerUpdateRollbackParams,
   ForkServerUpdateStatusParams,
+  ForkUpdateInstallWaitResolveParams,
+  type ForkUpdateInstallWaitResolveResult,
   type ForkServersListResult,
   type ForkServersRunResult,
   type ForkServerInstallWaitResult,
   type ForkServerUpdateStartResult,
   type ForkServerUpdateStatus
 } from '../../../../../shared/fork/server-update-wire'
+import { resolveForkRemoteInstallWait } from '../../../../fork/restart-guard/restart-guard-hooks'
 import { forkServerInstallWaitStep } from '../../../../fork/server-update/server-install-wait'
 import {
   forkChatInToolCall,
@@ -88,6 +91,15 @@ export const FORK_SERVER_UPDATE_METHODS = [
         now: Date.now
       })
     }
+  }),
+  defineMethod({
+    // BAD-1335: Restart Now or Stop Waiting for an install updater.install left waiting on busy agents.
+    name: 'fork.updateInstallWait.resolve',
+    permission: 'host-admin',
+    params: ForkUpdateInstallWaitResolveParams,
+    handler: async (params): Promise<ForkUpdateInstallWaitResolveResult> => ({
+      resolved: resolveForkRemoteInstallWait(params.choice)
+    })
   }),
   defineMethod({
     name: 'fork.servers.list',

@@ -18,6 +18,8 @@ export type ForkRestartGuardHooks = {
   guardRemoteInstall: (install: () => void) => RemoteServerUpdateInstallWait | null
   /** BAD-1246: the update wait a paired client sees, or null when none holds an install. */
   remoteInstallWaiting: () => RemoteServerUpdateInstallWait | null
+  /** BAD-1335: a remote Restart Now or Stop Waiting; false when no update install waits. */
+  resolveRemoteInstallWait: (choice: 'now' | 'stop') => boolean
   onUpdaterStatus: () => void
 }
 
@@ -83,6 +85,14 @@ export function guardForkRemoteInstall(install: () => void): RemoteServerUpdateI
  */
 export function forkRemoteInstallWaiting(): RemoteServerUpdateInstallWait | null | undefined {
   return hooks?.remoteInstallWaiting()
+}
+
+/**
+ * BAD-1335: Restart Now or Stop Waiting for the update install this host holds, from a phone or
+ * paired client (fork.updateInstallWait.resolve). False when none waits.
+ */
+export function resolveForkRemoteInstallWait(choice: 'now' | 'stop'): boolean {
+  return hooks?.resolveRemoteInstallWait(choice) ?? false
 }
 
 /** The updater published a new status; the "Update Ready" menu row may change. */

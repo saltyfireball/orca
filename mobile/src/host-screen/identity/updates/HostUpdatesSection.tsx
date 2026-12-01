@@ -39,6 +39,7 @@ import {
   downloadHostOrcaUpdate,
   prepareHostOrcaUpdateSheet,
   readHostOrcaUpdate,
+  resolveHostOrcaInstallWait,
   restartHostOrcaUpdate,
   settleHostOrcaUpdate
 } from './host-orca-update'
@@ -189,6 +190,7 @@ export function HostUpdatesSection(props: {
       onClose={closeSheet}
       onDownload={() => void downloadHostOrcaUpdate(connections, hostId, props.hostName)}
       onRestart={() => void restartHostOrcaUpdate(connections, hostId)}
+      onInstallWait={(choice) => void resolveHostOrcaInstallWait(connections, hostId, choice)}
     />
   )
   const openSheet = () => {

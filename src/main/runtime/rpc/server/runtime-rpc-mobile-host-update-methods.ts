@@ -10,7 +10,9 @@ export const MOBILE_HOST_UPDATE_RPC_METHODS = [
   'updater.check',
   'updater.download',
   'updater.install',
-  'updater.restartImpact'
+  'updater.restartImpact',
+  // Fork (BAD-1335): the sheet's Restart Now and Stop Waiting for a restart the computer holds.
+  'fork.updateInstallWait.resolve'
 ] as const
 
 /** The desktop's own SSH-managed servers, which only it can update; spread into the paired-desktop

@@ -1,65 +1,18 @@
 // Holds a quit, restart or update install while native chats are busy, then lets it through.
 // Every failure here fails open: a broken guard must never trap the user in the app.
+import type {
+  RestartGuardDeps,
+  RestartGuardDecision,
+  RestartGuardKind,
+  RestartGuardProgress,
+  RestartGuardRequestResult,
+  RestartGuardSource,
+  RestartGuardWaitEnd,
+  BeforeQuitSignals
+} from './restart-guard-types'
 import type { BusyChat } from './busy-chats'
 
-export type RestartGuardKind = 'quit' | 'restart' | 'update'
-/** BAD-1227: who asked, when it was not this app's own window or updater. */
-export type RestartGuardSource = 'remote'
-export type RestartGuardChoice = 'wait' | 'now' | 'cancel'
-export type RestartGuardWaitingChoice = 'keep' | 'now' | 'stop'
-export type RestartGuardRequestResult = 'proceed' | 'waiting' | 'cancelled'
-/** How a wait ended: its intent ran ('proceeded') or the user stopped it ('stopped'). */
-export type RestartGuardWaitEnd = 'proceeded' | 'stopped'
-
-export type RestartGuardProgress = {
-  kind: RestartGuardKind
-  total: number
-  remaining: BusyChat[]
-}
-
-/**
- * BAD-1136: what the guard did with a request, for the trace. `shown` is a dialog, `waiting` a
- * wait with no dialog, `skipped` neither (and `reason` says why).
- */
-export type RestartGuardDecision = {
-  kind: RestartGuardKind
-  busy: readonly BusyChat[]
-  outcome: 'shown' | 'waiting' | 'skipped'
-  reason:
-    | 'busy'
-    | 'when-idle'
-    | 'no-busy'
-    | 'only-questions'
-    | 'approved'
-    | 'dialog-open'
-    | 'already-waiting'
-  /** Set for a request a phone or paired client made (BAD-1227). */
-  source?: RestartGuardSource
-}
-
-export type BeforeQuitSignals = {
-  defaultPrevented: boolean
-  /** OS shutdown or logout: never block it, or macOS cancels the logout. */
-  systemShutdown: boolean
-  /** Another owner already committed this quit (signal, supervisor, update, teardown started). */
-  committedElsewhere: boolean
-}
-
-export type RestartGuardDeps = {
-  readBusyChats: (kind: RestartGuardKind) => BusyChat[]
-  askBeforeRestart: (kind: RestartGuardKind, chats: BusyChat[]) => Promise<RestartGuardChoice>
-  askWhileWaiting: (progress: RestartGuardProgress) => Promise<RestartGuardWaitingChoice>
-  /** Reveals the window the dialog sits on; called before asking and on a repeated quit. */
-  bringForward: () => void
-  quitApp: () => void
-  schedule: (run: () => void, ms: number) => () => void
-  onProgress: (progress: RestartGuardProgress | null) => void
-  /** Called once per wait, after onProgress(null), with the wait's kind (SLRM-1569). */
-  onWaitEnded?: (kind: RestartGuardKind, end: RestartGuardWaitEnd) => void
-  now: () => number
-  onError: (error: unknown) => void
-  onDecision?: (decision: RestartGuardDecision) => void
-}
+export type * from './restart-guard-types'
 
 export const RESTART_GUARD_POLL_MS = 2000
 // Long enough for a relaunch's cleanup to reach before-quit, short enough not to bypass a later quit.
@@ -72,7 +25,10 @@ type Waiting = Intent & {
   seen: Set<string>
   remaining: BusyChat[]
   cancelTimer: () => void
+  cap: Cap
 }
+/** BAD-1335: a remote-started install goes ahead at this time even with chats still busy. */
+type Cap = { at: number; minutes: number } | null
 
 /** A chat waiting on the user's answer is listed but never holds a "when idle" wait. */
 function holdsWait(chat: BusyChat): boolean {
@@ -161,22 +117,29 @@ export class RestartGuard {
       return 'proceed'
     }
     if (choice === 'wait') {
-      return this.startWaiting({ kind, proceed }, busy)
+      return this.startWaiting({ kind, proceed }, busy, null)
     }
     return 'cancelled'
   }
 
-  /** "Restart when idle" picked up front (update menu item, automatic or remote install). */
-  whenIdle(kind: RestartGuardKind, proceed: Proceed, source?: RestartGuardSource) {
+  /**
+   * "Restart when idle" picked up front (update menu item, automatic or remote install).
+   * `capMinutes` (BAD-1335, a remote install's): after that long the install goes ahead anyway.
+   */
+  whenIdle(kind: RestartGuardKind, proceed: Proceed, source?: RestartGuardSource, capMinutes = 0) {
     const from = source ? { source } : {}
     const busy = this.prompting || this.waiting ? null : this.readBusy(kind)
     if (!busy) {
       const reason = this.prompting ? 'dialog-open' : 'already-waiting'
       const remaining = this.waiting?.remaining ?? []
       this.decide({ kind, busy: remaining, outcome: 'skipped', reason, ...from })
+      // A remote ask that joins an update wait started here caps it as its own wait would be.
+      if (this.waiting?.kind === kind && !this.waiting.cap) {
+        this.waiting.cap = this.capOf(capMinutes)
+      }
       return 'cancelled'
     }
-    const result = this.startWaiting({ kind, proceed }, busy)
+    const result = this.startWaiting({ kind, proceed }, busy, this.capOf(capMinutes))
     const reason = result === 'waiting' ? 'when-idle' : busy.length ? 'only-questions' : 'no-busy'
     const outcome = result === 'waiting' ? 'waiting' : 'skipped'
     this.decide({ kind, busy, outcome, reason, ...from })
@@ -232,6 +195,26 @@ export class RestartGuard {
     }
   }
 
+  /**
+   * BAD-1335: Restart Now or Stop Waiting from a phone or paired client, for an update wait only.
+   * False when there is none, or a guard dialog is open here (it decides first).
+   */
+  resolveRemote(choice: 'now' | 'stop'): boolean {
+    const waiting = this.waiting
+    if (!waiting || waiting.kind !== 'update' || this.prompting) {
+      return false
+    }
+    this.decide({
+      kind: waiting.kind,
+      busy: waiting.remaining,
+      outcome: 'ended',
+      reason: choice === 'now' ? 'remote-now' : 'remote-stop',
+      source: 'remote'
+    })
+    this.resolveWaiting(choice)
+    return true
+  }
+
   stopWaiting(): void {
     if (this.waiting) {
       this.endWaiting(this.waiting, 'stopped')
@@ -271,7 +254,11 @@ export class RestartGuard {
     }
   }
 
-  private startWaiting(intent: Intent, busy: BusyChat[]): RestartGuardRequestResult {
+  private capOf(minutes: number): Cap {
+    return minutes > 0 ? { at: this.deps.now() + minutes * 60_000, minutes } : null
+  }
+
+  private startWaiting(intent: Intent, busy: BusyChat[], cap: Cap): RestartGuardRequestResult {
     const blocking = busy.filter(holdsWait)
     // Nothing to wait for: the caller goes ahead, as with no busy chats at all.
     if (blocking.length === 0) {
@@ -282,7 +269,8 @@ export class RestartGuard {
       ...intent,
       seen: new Set(blocking.map((chat) => chat.sessionId)),
       remaining: blocking,
-      cancelTimer: () => {}
+      cancelTimer: () => {},
+      cap
     }
     this.waiting = waiting
     this.deps.onProgress(this.progressOf(waiting, waiting.kind))
@@ -300,6 +288,18 @@ export class RestartGuard {
     }
     const blocking = this.readBusy(waiting.kind).filter(holdsWait)
     if (blocking.length === 0) {
+      this.goNow(waiting, waiting.proceed)
+      return
+    }
+    if (waiting.cap && this.deps.now() >= waiting.cap.at) {
+      this.decide({
+        kind: waiting.kind,
+        busy: blocking,
+        outcome: 'ended',
+        reason: 'capped',
+        source: 'remote',
+        capMinutes: waiting.cap.minutes
+      })
       this.goNow(waiting, waiting.proceed)
       return
     }

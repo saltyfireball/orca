@@ -64,15 +64,6 @@ const SupportSchema = z
         : 'updater-unavailable'
   }))
 
-const SnapshotSchema = z
-  .looseObject({
-    appVersion: z.string(),
-    runtimeId: z.string(),
-    support: SupportSchema,
-    status: StatusSchema
-  })
-  .transform((snapshot): RemoteServerUpdaterSnapshot => snapshot)
-
 // Fork (BAD-1227): a host that holds the restart for busy agents says what for; a malformed one
 // reads as none, so the sheet falls back to waiting for the restart.
 const InstallWaitSchema = z.object({
@@ -80,6 +71,19 @@ const InstallWaitSchema = z.object({
   terminals: z.number().int().min(0),
   names: z.array(z.string()).catch([])
 })
+
+const SnapshotSchema = z
+  .looseObject({
+    appVersion: z.string(),
+    runtimeId: z.string(),
+    support: SupportSchema,
+    status: StatusSchema,
+    // Fork (BAD-1335): read while the phone follows a held restart; null is a wait stopped there,
+    // absent (an older host, or malformed) is never read as one.
+    installWaiting: InstallWaitSchema.nullable().optional().catch(undefined),
+    installing: z.boolean().optional().catch(undefined)
+  })
+  .transform((snapshot): RemoteServerUpdaterSnapshot => snapshot)
 
 const InstallSchema = z
   .looseObject({
@@ -127,3 +131,8 @@ export const updaterCheck = operation('updater.check', SnapshotSchema)
 export const updaterDownload = operation('updater.download', SnapshotSchema)
 export const updaterInstall = operation('updater.install', InstallSchema)
 export const updaterRestartImpactRead = operation('updater.restartImpact', ImpactSchema)
+// Fork (BAD-1335): Restart Now or Stop Waiting for a restart the computer holds for busy agents.
+export const updaterInstallWaitResolve = operation(
+  'fork.updateInstallWait.resolve',
+  z.looseObject({ resolved: z.boolean() })
+)

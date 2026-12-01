@@ -27,6 +27,9 @@ import {
   STATUS_READ_TIMEOUT_MS
 } from './host-orca-update-transport'
 import { createKeyedUpdateListeners } from './keyed-update-listeners'
+import { followHostOrcaInstallWait } from './host-orca-install-wait'
+
+export { resolveHostOrcaInstallWait } from './host-orca-install-wait'
 import { PHONE_UPDATE_TIMING, startEntry, withoutInstall } from './host-orca-update-entry'
 
 export type HostOrcaRestartImpact =
@@ -241,6 +244,17 @@ export async function restartHostOrcaUpdate(
   })
   if (updated?.phase === 'updated') {
     showVerifiedVersion(connections, hostId, owner, updated)
+  } else if (updated?.installWaiting) {
+    const alive = () => owners.get(hostId) === owner
+    const done = await followHostOrcaInstallWait(connections, hostId, updated, {
+      owner,
+      alive,
+      shown: () => read(hostId).entry?.installWaiting !== undefined,
+      onProgress: onProgress(hostId, owner)
+    })
+    if (done?.phase === 'updated') {
+      showVerifiedVersion(connections, hostId, owner, done)
+    }
   }
 }
 

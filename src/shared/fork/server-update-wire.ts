@@ -223,3 +223,16 @@ export function isForkServerUpdateStartResult(
 ): value is ForkServerUpdateStartResult {
   return isRecord(value) && (value.current === true || isJob(value.job))
 }
+
+/**
+ * BAD-1335: Restart Now or Stop Waiting for the update install a host holds for busy agents
+ * (updater.install's `waiting`), from a phone or paired client. Same permission as the install.
+ */
+export const ForkUpdateInstallWaitResolveParams = z.object({
+  choice: z.enum(['now', 'stop'])
+})
+
+export type ForkUpdateInstallWaitResolveResult = {
+  /** False when no update install was waiting, or a dialog on the host is open first. */
+  resolved: boolean
+}

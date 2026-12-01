@@ -28,7 +28,7 @@ export type ForkServerUpdateSettings = {
   forkServerUpdateMacTeamId?: string
   /** Fork server updates: minutes a server waits for its running turns to finish before it gives up; unset is 30. */
   forkServerUpdateTurnWaitMinutes?: number
-  /** Fork server updates: minutes an outside install (orca servers install-wait) may be held off by running turns; after that it goes ahead at the first moment no turn it would cut is inside a tool call. 0 holds it for as long as turns run; unset is 120. */
+  /** Fork server updates: minutes an outside install (orca servers install-wait) may be held off by running turns; after that it goes ahead at the first moment no turn it would cut is inside a tool call. An install a phone or paired client asks for (Restart Orca) goes ahead after the same time. 0 holds it for as long as turns run; unset is 120. */
   forkServerUpdateInstallCapMinutes?: number
   /** Fork server updates: seconds a restarted server has to come up before the old version is put back; unset is 180. */
   forkServerUpdateReadySeconds?: number
@@ -53,6 +53,16 @@ function clampInt(value: unknown, fallback: number, min: number, max: number): n
   return typeof value === 'number' && Number.isFinite(value)
     ? Math.min(max, Math.max(min, Math.round(value)))
     : fallback
+}
+
+/** BAD-1261, BAD-1335: the install cap alone, which needs none of the other settings to be valid. */
+export function forkServerUpdateInstallCapMinutes(source: ForkServerUpdateSettings): number {
+  return clampInt(
+    source.forkServerUpdateInstallCapMinutes,
+    FORK_SERVER_UPDATE_DEFAULT_INSTALL_CAP_MINUTES,
+    0,
+    FORK_SERVER_UPDATE_MAX_INSTALL_CAP_MINUTES
+  )
 }
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
@@ -137,12 +147,7 @@ export function readForkServerUpdateConfig(
       0,
       FORK_SERVER_UPDATE_MAX_TURN_WAIT_MINUTES
     ),
-    installCapMinutes: clampInt(
-      source.forkServerUpdateInstallCapMinutes,
-      FORK_SERVER_UPDATE_DEFAULT_INSTALL_CAP_MINUTES,
-      0,
-      FORK_SERVER_UPDATE_MAX_INSTALL_CAP_MINUTES
-    ),
+    installCapMinutes: forkServerUpdateInstallCapMinutes(source),
     readySeconds: clampInt(
       source.forkServerUpdateReadySeconds,
       FORK_SERVER_UPDATE_DEFAULT_READY_SECONDS,

@@ -13,6 +13,7 @@ import {
 } from '../../../components/list/ListGroup'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../../components/sheets/SheetPrimaryButton'
+import { SheetSecondaryButton } from '../../../components/sheets/SheetSecondaryButton'
 import { mobileTuiAgentLabel } from '../../../agents/mobile-tui-agents'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../i18n/mobile-i18n'
@@ -41,6 +42,8 @@ export function HostOrcaUpdateSheet(props: {
   onClose: () => void
   onDownload: () => void
   onRestart: () => void
+  /** Fork (BAD-1335): Restart Now or Stop Waiting while the computer holds the restart. */
+  onInstallWait: (choice: 'now' | 'stop') => void
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
@@ -147,14 +150,29 @@ export function HostOrcaUpdateSheet(props: {
             {versionRow}
             <HostOrcaInstallWaitingNote waiting={entry?.installWaiting} />
             <RestartImpactList impact={impact} />
-            <View style={styles.footer}>
-              <SheetPrimaryButton
-                label={t('host.updates.restartOrca', 'Restart Orca')}
-                disabled={!props.online || impact?.state === 'loading'}
-                busy={props.update.busy}
-                onPress={props.onRestart}
-              />
-            </View>
+            {entry?.installWaiting ? (
+              <View style={styles.footer}>
+                <SheetPrimaryButton
+                  label={t('host.updates.restartNow', 'Restart Now')}
+                  disabled={!props.online}
+                  onPress={() => props.onInstallWait('now')}
+                />
+                <SheetSecondaryButton
+                  label={t('host.updates.stopWaiting', 'Stop Waiting')}
+                  disabled={!props.online}
+                  onPress={() => props.onInstallWait('stop')}
+                />
+              </View>
+            ) : (
+              <View style={styles.footer}>
+                <SheetPrimaryButton
+                  label={t('host.updates.restartOrca', 'Restart Orca')}
+                  disabled={!props.online || impact?.state === 'loading'}
+                  busy={props.update.busy}
+                  onPress={props.onRestart}
+                />
+              </View>
+            )}
           </>
         ) : phase === 'downloading' || phase === 'checking-update' ? (
           <>
