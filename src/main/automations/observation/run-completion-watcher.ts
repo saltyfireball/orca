@@ -9,7 +9,8 @@ import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
 import { RetainedRunReconciler } from './retained-run-reconciliation'
 
 export type AutomationRunCompletionObservation = {
-  status: 'completed' | 'dispatch_failed'
+  /** Fork (BAD-1332): `skipped_unavailable` for a run its signed-out account refused. */
+  status: 'completed' | 'dispatch_failed' | 'skipped_unavailable'
   outputSnapshot?: AutomationRunOutputSnapshot | null
   error?: string | null
 } & AutomationRunFailureCodeFields

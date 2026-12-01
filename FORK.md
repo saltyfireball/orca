@@ -3809,6 +3809,61 @@ ones `SLRM-123 `).
     Tests: `structured-agent-session-usage-limit-carry-on.fork.test.ts` (the real stock sweep),
     `limit-carry-on-accounts.test.ts`.
 
+- **Automation limit hold: a run at a usage limit waits for the reset, and a signed-out account
+  stops burning slots (BAD-1332).** An automation knew nothing of usage limits or sign-in: each slot
+  that came due while its account was stopped at a limit launched into the limit, and a chat run
+  whose turn the limit ended was recorded `dispatch_failed` ("did not complete this run"), even when
+  the chat's limit resume (BAD-567, BAD-1059) finished the work later. A night at the limit left a
+  row of failed runs, and a signed-out account failed every slot in silence.
+  - **Held.** At fire time a scheduled or event run asks the account it would start on: the host's
+    selected Claude or Codex account (or System default), as the accounts snapshot the usage roster
+    and limit carry-on read. When its usage shows every window spent until a known reset
+    (`rateLimitSpentUntil`, overage counted), the run does not dispatch: it is recorded
+    `skipped_unavailable` with `Held: <account> is at its usage limit until <time>. Orca fires this run
+    once then.` (code `forkUsageLimitHeld`, `errorParams.resetsAt`). Later slots due before the
+    reset fold into that row (its occurrence count), and one run fires a minute after the reset,
+    however many slots passed, as long as the held row is still the automation's latest run (a
+    slot that ran since, or the automation switched off, drops it). The fired run is a scheduled
+    run (an event automation's carries the latest held event) and goes through every check again,
+    so a limit that moved holds it again. A hold recorded before a restart fires at its reset (at
+    once when that has passed). A limit with an unknown reset is not held. Nothing switches
+    accounts for a hold.
+  - **Signed out.** A Claude account that needs a sign-in (its folder holds no login and it does
+    not run on System default), or a chat run whose prompt was refused `notSignedIn`, records
+    `skipped_unavailable` with `Skipped: <account> is signed out.` (code `forkSignedOut`). After 3
+    such runs in a row the automation is switched off, and its owner is told once: the bot's Home
+    chat gets a status mail from `orca:automations`, another automation's owner the owner notice.
+  - **Limit-stopped.** A chat run whose turn a usage limit ended stays open (`dispatched`) and says
+    `Limit-stopped: its turn ended at a usage limit that resets <time>. ...` (code
+    `forkLimitStopped`). The observer follows the chat: the next turn that ends well (the limit
+    resume's continue) completes the run, another limit stop keeps it open with the new reset, any
+    other end fails it, and nothing within 6 hours of the reset fails it as not continued.
+  - **Agent events.** An `agent.error` from a turn a usage limit or a sign-in failure ended starts
+    no automation, so a limit does not grow a chain of bot runs.
+  - **Order.** Pause all and the spend cap refuse first, as before; a slot due while either is on
+    is refused by it, not folded. A held run whose reset comes while Pause all is on waits, asked
+    again each minute, and fires once it lifts. A person's own Run now is never held or skipped
+    for the account, and a wait (`once`) is never held.
+  - **Not covered.** The account is the host's selection: a bot or profile that would run on
+    another account is judged by the selected one, a WSL runtime's own selection is not read, and
+    Codex sign-in is not read (an API key can run it). A terminal-surface run that a limit stops is
+    judged as before. After a restart a limit-stopped run is followed from the chat's next turn end,
+    so a continue that finished while Orca was down settles at the 6-hour deadline.
+  - **Code.** `src/shared/fork/automation-limit-hold.ts` (copy, codes, history reads) and
+    `src/main/fork/automation-limit-hold/` (`automation-limit-hold.ts` the gate, fold, fire timers
+    and switch-off; `automation-account-state.ts`; `automation-limit-follow.ts` and
+    `automation-limit-stop-note.ts` for the observer; `automation-limit-hold-host.ts` binds it).
+    Pause all's starter table has the `automation-limit-hold` row. Upstream hooks are listed under
+    the patch list.
+  - **Test.** `automation-limit-hold.test.ts` runs a real store and AutomationService on its
+    scheduler tick with the real dispatch and launch runner, the hold bound to a runtime whose
+    snapshot says spent or signed out: three slots fold into one held row and one run fires after
+    the reset, Pause all refuses first and a held run waits for it to lift, Run now is not held,
+    three signed-out runs switch the automation off with one notice, and a hold survives a restart.
+    `automation-limit-follow.test.ts` drives the real chat run observer through a limit stop, a
+    second stop and the resumed turn, and a `notSignedIn` refusal. `agent-event-limit-errors.test.ts`
+    runs the real turn-completion feed into the agent event source. All fail with the fix undone.
+
 - **Limit stops: a chat stopped at its usage limit is seen, and continued from the CLI (BAD-1266).**
   A bot's chats stopped on a weekly limit of one model with a reset days off. Its other chats ran on
   other models and kept working, so nothing showed the stopped ones: `orca agent show` said only
@@ -6992,6 +7047,7 @@ Apply these in this order. Each one is a single commit.
 346. `BAD-1315 worker-cleanup --bot on a server, when a connected paired computer listed none of its bots, says so and names the setting (Who can ask > Paired servers on that computer) that lists a bot there, instead of ending at Bots: (none)`
 347. `BAD-1303 follow-up: bot homes are taken only from a paired computer, and only from the paired device that first announced that installation; another caller is refused and the rows stay, and a removed device's homes go with it`
 348. `BAD-1333 Tests: fork-sync's Fork tests step runs every fork test (a file naming a BAD or SLRM card, in a fork folder, or named *.fork.test.*): the fork folders plus config/scripts/fork/fork-test-extras.txt, checked by fork-tests.mjs; the BAD-1226 producer scan reads types, so a lost or exited stop with a non-literal reason and no exit kind fails; two fork tests upstream had broken unseen pass again (federated-contract-wiring fakes getTerminalOrchestrationCliTarget, bot-items-link-join.fork keeps its Task in a real database for the batched result read)`
+349. `BAD-1332 A scheduled or event automation whose account is at a known usage limit is held (one skipped row with the reset, later slots folded in) and fires once at the reset; a signed-out account skips with the reason and switches the automation off after 3 with one owner notice; a chat run a limit stopped is limit-stopped and completes when the limit resume finishes it; agent.error from a limit or sign-in starts nothing`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -8952,6 +9008,16 @@ Upstream files only get short hooks, which keeps merges small:
   `src/main/fork/worktree-read-cache.ts` and uses it as `createLocalAdminFingerprintVerifier`'s
   `ceilingMs` (upstream's `WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS`, 5 minutes). On a conflict,
   keep upstream's verifier and set its ceiling to the fork constant again.
+- Automation limit hold (BAD-1332): `automation-dispatch-request.ts` asks
+  `forkAutomationAccountRefusal` after Pause all and records it with `forkAutomationAccountRecorded`;
+  `automation-trigger-runs.ts` adds `forkAutomationHeldSlot` after `describeRefusal` in
+  `runScheduledOccurrence` and `admitEvent`; `automation-service.ts` adds `forkFireHeldRun` and calls
+  `forkAutomationRunSettled` beside `startChainedRuns`; `runtime-automation-service.ts` calls
+  `bindForkAutomationLimitHold`; `run-completion-watcher.ts` lets an observation be
+  `skipped_unavailable`; `automation-chat-run-observation.ts` returns the signed-out skip for a
+  `notSignedIn` rejection; `runtime-chat-run-observer.ts` asks `followForkAutomationRunLimit` before
+  settling and makes its deadline movable. Fork file: `agent-event-source.ts` gives no `error`
+  event for a failure that `isLimitOrSignInFailure`.
 - Limit stops (BAD-1266), small edits in stock files: `claude-limit-line.ts` reads a model's limit
   and an "at" reset; `claude-usage-limits.ts` maps an unnamed `seven_day_*` event to `weeklyModel`;
   `native-chat-usage-limit-cut.ts` gives `NativeChatUsageLimitCut` optional `window` and `limitText`,

@@ -16,6 +16,7 @@ import { readAutomationRunReceipt } from '../launch/automation-run-receipt'
 import { automationRunOperationId } from '../launch/automation-run-operation'
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
 import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { followForkAutomationRunLimit } from '../../fork/automation-limit-hold/automation-limit-follow'
 
 /** `sentByRun`: the run sent its prompt into an existing or new chat itself, under its run-derived
  *  message id, rather than through a launch that leaves a receipt. */
@@ -61,11 +62,14 @@ export async function observeAutomationChatRun(
     let submissionId = messageId
     let providerItemId: string | null = null
     let turnItemId: string | null = null
+    // Fork (BAD-1332): set once the run's turn ended at a usage limit and the run follows the chat's resume.
+    let stopLimitFollow: (() => void) | undefined
     const finish = (result?: AutomationRunCompletionObservation, error?: unknown): void => {
       if (settled) {
         return
       }
       settled = true
+      stopLimitFollow?.()
       source = null
       currentJournal = null
       cursor = undefined
@@ -80,7 +84,7 @@ export async function observeAutomationChatRun(
       }
     }
     const abort = (): void => finish(undefined, new Error('request_aborted'))
-    const deadline = setTimeout(
+    let deadline = setTimeout(
       () =>
         finish({
           status: 'dispatch_failed',
@@ -167,6 +171,26 @@ export async function observeAutomationChatRun(
           observed = recorded.catch(() => {})
           await recorded
           if (observation) {
+            // Fork (BAD-1332): limit-stopped, not failed; the chat's limit resume completes the run.
+            const follow = followForkAutomationRunLimit({
+              host,
+              run,
+              sessionId,
+              agent,
+              snapshot,
+              turnItemId: turnItem?.itemId ?? null,
+              observation,
+              following: stopLimitFollow !== undefined,
+              finish: (result) => finish(result),
+              rearm: (at) => {
+                clearTimeout(deadline)
+                deadline = setTimeout(() => finish(at.result), Math.max(1, at.at - Date.now()))
+              }
+            })
+            if (follow) {
+              stopLimitFollow ??= follow.stop
+              return
+            }
             finish(observation)
             return
           }

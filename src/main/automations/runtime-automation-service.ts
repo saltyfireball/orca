@@ -18,6 +18,7 @@ import { bindBotAutomations, botAutomationServiceOptions } from './bot-automatio
 import { automationSystemSettled } from './dispatch/automation-wake-settle'
 import { withForkAutomationLaunchDefault } from '../fork/launch-defaults/launch-defaults-apply'
 import { forkMcpLaunched as mcp } from '../fork/mcp-profiles/mcp-automation-profiles'
+import { bindForkAutomationLimitHold } from '../fork/automation-limit-hold/automation-limit-hold-host'
 import type { AutomationLauncher } from './launch/automation-launch'
 import type { launchAutomationChatAgent } from './launch/automation-chat-agent-launch'
 import type { launchAutomationTerminalAgent } from './launch/automation-terminal-launch'
@@ -295,6 +296,7 @@ export function createRuntimeAutomationService(input: {
   service.wakeGate.settled = () => automationSystemSettled()
   runtime.setAutomationService(service)
   bindBotAutomations(service, store, runtime)
+  bindForkAutomationLimitHold(service, store, runtime) // Fork (BAD-1332): FORK.md "Automation limit hold".
   return service
 }
 

@@ -8,6 +8,7 @@ import { missedBeyondGrace, recordMissedRun } from './dispatch/dispatch-refusal'
 import type { AutomationRunFailure } from '../../shared/automations/history/automation-run-failure-copy'
 import { onceClaimed } from '../../shared/automation-once'
 import { recordSkippedEventRun } from './automation-skipped-event-run'
+import { forkAutomationHeldSlot } from '../fork/automation-limit-hold/automation-limit-hold'
 
 /** What a wait does beyond a run, whose run row is how its chat shows it ended: its expiry with no
  *  run, and its deletion after the run. */
@@ -60,7 +61,9 @@ export async function runScheduledOccurrence(
 
   // Fold recurring refusals before creating rows so they do not evict real run history.
   const target = ctx.resolveTarget(automation)
-  const refusal = await ctx.describeRefusal(target)
+  // Fork (BAD-1332): a slot due while the automation is held at a usage limit folds into the held row.
+  const refusal =
+    (await ctx.describeRefusal(target)) ?? (await forkAutomationHeldSlot(automation, 'scheduled'))
   // Once WSL owns the schedule, avoid churning skips on the retained local copy.
   if (refusal?.errorCode === 'wslMoveOwnedByHost') {
     await ctx.runs.advanceNextRun(automation.id, now)
@@ -144,7 +147,8 @@ async function admitEvent(
     return { run: await recordMissedRun({ runs: ctx.runs, automation, scheduledFor, event }) }
   }
   const target = ctx.resolveTarget(automation)
-  const refusal = await ctx.describeRefusal(target)
+  const refusal =
+    (await ctx.describeRefusal(target)) ?? (await forkAutomationHeldSlot(automation, 'event'))
   const repeated = refusal
     ? await ctx.runs.repeatSkip(automationId, refusal.error, scheduledFor, event)
     : null

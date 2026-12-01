@@ -4,6 +4,7 @@
 // trigger uses (its key dedupes a replay; the ledger keeps it across restarts and run retention).
 // BAD-1126: every occurrence also lands in the feed (agent-event-feed.ts), whether or not an
 // automation listens, and a limit that trips tells the automation's bot once.
+import { isLimitOrSignInFailure } from '../../../shared/fork/automation-limit-hold'
 import { randomUUID } from 'node:crypto'
 import type { AgentEvent } from '../../../shared/automation-agent-triggers'
 import type { AutomationRunEvent } from '../../../shared/automation-event-triggers'
@@ -222,7 +223,9 @@ export class AgentEventSource {
               kind:
                 event.completion.outcome === 'success'
                   ? ('finished' as const)
-                  : event.completion.outcome === 'failure'
+                  : // BAD-1332: an error a usage limit or a sign-in caused is no news.
+                    event.completion.outcome === 'failure' &&
+                      !isLimitOrSignInFailure(event.completion.failure)
                     ? ('error' as const)
                     : null
             }

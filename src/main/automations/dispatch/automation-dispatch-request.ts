@@ -36,6 +36,10 @@ import {
 import { AutomationDispatchCancelledError } from './automation-dispatch-cancelled-error'
 import { forkPauseAllRefusal } from '../../fork/pause-all/pause-all-state'
 import { forkAutomationCapRefusal } from '../../fork/agent-guards/agent-guards-scopes'
+import {
+  forkAutomationAccountRecorded,
+  forkAutomationAccountRefusal
+} from '../../fork/automation-limit-hold/automation-limit-hold'
 import { withForkWebhookPayload } from '../../fork/webhooks/webhook-payload'
 import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
 
@@ -171,6 +175,14 @@ export async function requestAutomationDispatch(
   const paused = run.trigger === 'manual' ? null : forkPauseAllRefusal()
   if (paused) {
     return refuse({ error: paused })
+  }
+  // Fork (BAD-1332, FORK.md "Automation limit hold"): the account the run would start on is at a
+  // known usage limit (held, fired once at the reset) or signed out (skipped, counted to switch off).
+  const account = await forkAutomationAccountRefusal(automation, run.trigger)
+  if (account) {
+    const refused = await refuse(account)
+    forkAutomationAccountRecorded(automation, refused)
+    return refused
   }
   await ctx.runs.updateRun({
     runId: run.id,

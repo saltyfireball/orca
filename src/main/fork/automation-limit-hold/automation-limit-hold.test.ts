@@ -1,0 +1,238 @@
+// Automation limit hold (BAD-1332) through the real wiring: a real store and AutomationService on its
+// scheduler tick, the real dispatch request and launch runner, and the hold bound by
+// bindForkAutomationLimitHold to a runtime whose accounts snapshot says the account is at its limit
+// or signed out.
+import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { AutomationService } from '../../automations/automation-service'
+// Loaded up front: the service imports it lazily, which fake timers would never let settle.
+import '../../automations/dispatch/automation-dispatch-request'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { Store } from '../../persistence/loading-store/store'
+import {
+  AUTOMATION_HELD_CODE,
+  AUTOMATION_SIGNED_OUT_CODE,
+  AUTOMATION_SIGNED_OUT_SWITCH_OFF_AFTER
+} from '../../../shared/fork/automation-limit-hold'
+import { bindForkAutomationLimitHold } from './automation-limit-hold-host'
+import { setForkAutomationLimitHoldPorts } from './automation-limit-hold'
+
+vi.mock('electron', () => ({
+  app: { getPath: () => testState.dir },
+  safeStorage: {
+    isEncryptionAvailable: () => true,
+    encryptString: (plaintext: string) => Buffer.from(`encrypted:${plaintext}`, 'utf-8'),
+    decryptString: (ciphertext: Buffer) => ciphertext.toString('utf-8').slice('encrypted:'.length)
+  }
+}))
+
+const pause = vi.hoisted(() => ({ engaged: false }))
+vi.mock('../pause-all/pause-all-state', () => ({
+  forkPauseAllRefusal: () => (pause.engaged ? 'Paused by pause-all: test' : null)
+}))
+
+const HOUR = 60 * 60_000
+const RESET = Date.parse('2026-11-09T10:30:00Z')
+
+type Account = { spent: boolean; needsSignIn: boolean }
+
+function snapshot(account: Account) {
+  return {
+    claude: {
+      activeAccountId: 'acct-1',
+      accounts: [
+        {
+          id: 'acct-1',
+          email: 'night-owl@example.com',
+          displayName: 'Night owl',
+          authMethod: 'subscription-oauth',
+          createdAt: 1,
+          updatedAt: 1,
+          lastAuthenticatedAt: 1,
+          ...(account.needsSignIn ? { needsSignIn: true } : {})
+        }
+      ]
+    },
+    codex: { activeAccountId: null, accounts: [] },
+    rateLimits: {
+      claude: {
+        status: 'ok',
+        session: { usedPercent: account.spent ? 100 : 10, resetsAt: RESET, windowMinutes: 300 },
+        weekly: null,
+        monthly: null,
+        extraUsage: null,
+        updatedAt: Date.now()
+      },
+      codex: null,
+      inactiveClaudeAccounts: [],
+      inactiveCodexAccounts: []
+    }
+  }
+}
+
+async function setup(account: Account) {
+  const store = await createStore()
+  store.addRepo({ id: 'r1', path: '/repo', displayName: 'test', badgeColor: '#fff', addedAt: 1 })
+  const automation = store.createAutomation({
+    name: 'Hourly sweep',
+    prompt: 'Sweep the inbox',
+    agentId: 'claude',
+    projectId: 'r1',
+    workspaceMode: 'existing',
+    workspaceId: 'r1::wt1',
+    timezone: 'UTC',
+    rrule: '0 * * * *',
+    dtstart: new Date('2026-11-09T00:00:00Z').getTime()
+  })
+  const launch = vi.fn(async () => ({ workspaceId: 'wt-1', terminalSessionId: 'tab-1' }))
+  const service = new AutomationService(store, {
+    terminalLauncher: { launch, available: () => true }
+  })
+  const ownerNotices: { title: string; body: string }[] = []
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what the hold's host reads
+  const runtime = {
+    getAccountsSnapshot: async () => snapshot(account),
+    bots: { list: () => [] },
+    dispatchOwnerNotice: (notice: { title: string; body: string }) => ownerNotices.push(notice),
+    requireStore: () => store
+  } as unknown as OrcaRuntimeService
+  bindForkAutomationLimitHold(service, store, runtime)
+  return { store, automation, launch, service, ownerNotices }
+}
+
+function runsOf(store: Store, id: string) {
+  return [...store.listAutomationRuns(id)].sort((a, b) => a.createdAt - b.createdAt)
+}
+
+describe('automation limit hold', () => {
+  beforeEach(() => {
+    testState.dir = mkdtempSync(join(tmpdir(), 'orca-automation-limit-hold-test-'))
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval'] })
+    vi.setSystemTime(new Date('2026-11-09T07:59:30Z'))
+    pause.engaged = false
+  })
+
+  afterEach(async () => {
+    setForkAutomationLimitHoldPorts(null)
+    await closeTestStores()
+    vi.useRealTimers()
+    rmSync(testState.dir, { recursive: true, force: true })
+  })
+
+  it('holds every slot at a known limit in one row and fires one run at the reset', async () => {
+    const { store, automation, launch, service } = await setup({ spent: true, needsSignIn: false })
+    service.start()
+    // 08:00, 09:00 and 10:00 come due while the account is spent until 10:30.
+    await vi.advanceTimersByTimeAsync(2 * HOUR + 30 * 60_000)
+    expect(launch).not.toHaveBeenCalled()
+    const held = runsOf(store, automation.id)
+    expect(held).toHaveLength(1)
+    expect(held[0]).toMatchObject({
+      status: 'skipped_unavailable',
+      errorCode: AUTOMATION_HELD_CODE,
+      errorParams: { resetsAt: RESET, account: 'Night owl' },
+      occurrenceCount: 3
+    })
+    expect(held[0]?.error).toMatch(
+      /^Held: Night owl is at its usage limit until .+ fires this run once then\.$/
+    )
+
+    // Past the reset (and its margin) the hold fires once; the 11:00 slot is an ordinary run.
+    await vi.advanceTimersByTimeAsync(2 * 60_000)
+    expect(launch).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(25 * 60_000)
+    expect(launch).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(launch).toHaveBeenCalledTimes(2)
+    const after = runsOf(store, automation.id)
+    expect(after.map((run) => run.status)).toEqual([
+      'skipped_unavailable',
+      'dispatched',
+      'dispatched'
+    ])
+    expect(after[1]?.trigger).toBe('scheduled')
+    service.stop()
+  })
+
+  it('lets Pause all refuse first, and keeps a held run held until it lifts', async () => {
+    const { store, automation, launch, service } = await setup({ spent: true, needsSignIn: false })
+    pause.engaged = true
+    service.start()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(runsOf(store, automation.id)[0]?.error).toContain('Paused by pause-all')
+
+    // 09:00 is held and 10:00 folds into it.
+    pause.engaged = false
+    await vi.advanceTimersByTimeAsync(2 * HOUR)
+    expect(runsOf(store, automation.id).at(-1)).toMatchObject({
+      errorCode: AUTOMATION_HELD_CODE,
+      occurrenceCount: 2
+    })
+
+    // Pause all is on again when the reset comes: nothing fires while it stays on.
+    pause.engaged = true
+    await vi.advanceTimersByTimeAsync(RESET - Date.now() + 5 * 60_000)
+    expect(launch).not.toHaveBeenCalled()
+    pause.engaged = false
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(launch).toHaveBeenCalledTimes(1)
+    service.stop()
+  })
+
+  it("never holds a person's own Run now", async () => {
+    const { store, automation, launch, service } = await setup({ spent: true, needsSignIn: false })
+    await service.runNow(automation.id)
+    await vi.waitFor(() => expect(launch).toHaveBeenCalledTimes(1))
+    expect(runsOf(store, automation.id)[0]?.status).toBe('dispatched')
+  })
+
+  it('skips each signed-out run with the reason, switches off after a few and tells the owner once', async () => {
+    const { store, automation, launch, service, ownerNotices } = await setup({
+      spent: false,
+      needsSignIn: true
+    })
+    service.start()
+    await vi.advanceTimersByTimeAsync(5 * HOUR)
+    expect(launch).not.toHaveBeenCalled()
+    const runs = runsOf(store, automation.id)
+    expect(runs).toHaveLength(AUTOMATION_SIGNED_OUT_SWITCH_OFF_AFTER)
+    for (const run of runs) {
+      expect(run).toMatchObject({
+        status: 'skipped_unavailable',
+        errorCode: AUTOMATION_SIGNED_OUT_CODE
+      })
+      expect(run.error).toMatch(/^Skipped: Night owl is signed out\./)
+    }
+    expect(store.listAutomations().find((entry) => entry.id === automation.id)?.enabled).toBe(false)
+    expect(ownerNotices).toHaveLength(1)
+    expect(ownerNotices[0]?.title).toBe('Hourly sweep switched off: its account is signed out')
+    service.stop()
+  })
+
+  it('fires a hold recorded before a restart at its reset', async () => {
+    const first = await setup({ spent: true, needsSignIn: false })
+    first.service.start()
+    await vi.advanceTimersByTimeAsync(60_000)
+    first.service.stop()
+    setForkAutomationLimitHoldPorts(null)
+    expect(runsOf(first.store, first.automation.id)[0]?.errorCode).toBe(AUTOMATION_HELD_CODE)
+
+    // A new service on the same store, as after a restart; it binds the hold again.
+    const launch = vi.fn(async () => ({ workspaceId: 'wt-1', terminalSessionId: 'tab-1' }))
+    const service = new AutomationService(first.store, {
+      terminalLauncher: { launch, available: () => true }
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what the hold's host reads
+    const runtime = {
+      getAccountsSnapshot: async () => snapshot({ spent: false, needsSignIn: false }),
+      bots: { list: () => [] },
+      requireStore: () => first.store
+    } as unknown as OrcaRuntimeService
+    bindForkAutomationLimitHold(service, first.store, runtime)
+    await vi.advanceTimersByTimeAsync(RESET - Date.now() + 2 * 60_000)
+    expect(launch).toHaveBeenCalledTimes(1)
+  })
+})

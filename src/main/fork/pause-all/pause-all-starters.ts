@@ -44,6 +44,18 @@ export const PAUSE_ALL_STARTERS: readonly PauseAllStarter[] = [
     }
   },
   {
+    id: 'automation-limit-hold',
+    starter: 'Held automation runs fired at their usage-limit reset (BAD-1332)',
+    answer: 'held',
+    reason:
+      'A held run waits and is asked again each minute; a due slot is not folded into it while paused, so the dispatch records the pause.',
+    gates: [{ file: 'src/main/fork/automation-limit-hold/automation-limit-hold.ts', calls: 2 }],
+    orcad: {
+      from: 'src/main/orcad/host-runtime/orcad-automations.ts',
+      call: 'createRuntimeAutomationService'
+    }
+  },
+  {
     id: 'idle-recovery',
     starter: 'Idle recovery sweep and wakes',
     answer: 'skipped',

@@ -7,6 +7,7 @@ import {
 } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { createAutomationOutputSnapshotBuffer } from '../launch/automation-launch'
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
+import { automationSignedOutFailure } from '../../../shared/fork/automation-limit-hold'
 
 export function resolveChatAutomationRun(
   snapshot: AgentJournalSnapshot,
@@ -55,6 +56,10 @@ function observationForResolvedRun(
   }
   const turn = turnItem ? readAgentJournalTurn(turnItem.body) : null
   if (!turn || !turnItem) {
+    // Fork (BAD-1332): a prompt its signed-out account refused is skipped and counted, not failed.
+    if (submission.dispatchState === 'rejected' && submission.rejection?.kind === 'notSignedIn') {
+      return { status: 'skipped_unavailable', ...automationSignedOutFailure(`${agent}'s account`) }
+    }
     if (
       submission.dispatchState === 'rejected' &&
       automationAgentDidNotStart(submission.rejection)
