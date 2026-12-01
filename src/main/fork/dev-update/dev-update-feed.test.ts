@@ -46,9 +46,11 @@ vi.mock('../../updater/mac-install/macos-shipit-scheduling', () => ({
   configureMacShipItScheduling: () => {}
 }))
 vi.mock('../../updater/releases/updater-changelog', () => ({ fetchChangelog: async () => null }))
+vi.mock('../../updater/releases/updater-latest-stable-release', () => ({
+  fetchLatestStableReleaseTag: async () => ({ tag: stableTag })
+}))
 vi.mock('../../updater/releases/updater-prerelease-feed', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  fetchLatestStableReleaseTag: async () => stableTag,
   fetchNewerReleaseTagsWithReadiness: async () => ({
     state: stableTag ? 'ready' : 'no-newer',
     tags: stableTag ? [stableTag] : []

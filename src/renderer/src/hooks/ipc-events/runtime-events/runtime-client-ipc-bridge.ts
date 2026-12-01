@@ -2,7 +2,7 @@ import {
   registerLinearLinkedIssueRefresh,
   refreshDefaultLinkedLinearIssue
 } from '../../../lib/work-items/linear/linear-linked-issue-refresh'
-import { dispatchTerminalSideEffectBatch } from '@/components/terminal-pane/pty-transport/output/terminal-side-effect-facts-handler'
+import { enqueueTerminalSideEffectBatch } from '@/components/terminal-pane/pty-transport/output/terminal-side-effect-facts-handler'
 import { noteHostTerminalSideEffects } from '@/fork/host-terminal-command/host-terminal-command-finish'
 import { emitPairedBotsChanged, emitPairedBotsStreamCameBack } from '@/lib/bot-host-listing'
 import { readBotChangeScopeWithItems } from '../../../../../shared/bots/bot-change-scope'
@@ -105,7 +105,7 @@ export function registerRuntimeClientIpcBridge(
     }
     if (event.type === 'terminalSideEffects') {
       noteHostTerminalSideEffects(event.batch)
-      dispatchTerminalSideEffectBatch({
+      enqueueTerminalSideEffectBatch({
         ...event.batch,
         ptyId: toRemoteRuntimePtyId(event.batch.ptyId, environmentId)
       })

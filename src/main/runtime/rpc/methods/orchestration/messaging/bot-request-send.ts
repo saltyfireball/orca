@@ -47,6 +47,7 @@ import type { FromService } from '../../../../../fork/service-reply/service-repl
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { handoffMailbox } from '../../../../orchestration/dock/worker-dock-delegations'
 import { statusNoteInstead } from './bot-status-note'
+import { assertGroupRequestChat } from './bot-group-request-chat'
 
 type SendParamsInput = Pick<
   z.infer<typeof SendParams>,
@@ -55,7 +56,6 @@ type SendParamsInput = Pick<
 
 /** Mail that reaches a bot, by any address, is held to who the sending turn is for; null for other mail. */
 export async function sendToBot(
-  /** The send's own context: a status that answers a waiting bot is sent as a reply with it. */
   context: RpcContext,
   mail: ActingMail & {
     params: SendParamsInput
@@ -70,7 +70,7 @@ export async function sendToBot(
     holdNudge?: boolean
   } & Pick<
       SendBotRequestArgs,
-      'senderSnapshot' | 'pairedSender' | 'images' | 'onAdmitted' | 'fromService'
+      'senderSnapshot' | 'pairedSender' | 'images' | 'onAdmitted' | 'fromService' | 'chatPicked'
     >
 ): Promise<{ receipt: unknown; nudge: () => void } | null> {
   const { runtime } = context
@@ -138,6 +138,8 @@ type SendBotRequestArgs = ActingMail & {
   onAdmitted?: () => void
   /** Fork (BAD-1093): a service sent it, and where its answer goes. */
   fromService?: FromService
+  /** Orca picked the addressed chat (`--item`'s, a maker comment's); the sender didn't name it. */
+  chatPicked?: boolean
 }
 
 /** Every refusal, from the first check to a blocked admission, leaves the owner's card. */
@@ -181,12 +183,7 @@ async function admitBotRequestMail(
   const groupScope = isBotGroupMemberSession(acting.sessionId)
     ? await runtimeBotGroups(runtime).peerScope(acting.sessionId, target.id, acting.turn.rootItemId)
     : null
-  if (groupScope && receiving.newChat) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      "A group's bots answer in the group's own chats, so send it again without --chat new."
-    )
-  }
+  assertGroupRequestChat(groupScope, args, target.name)
   // Kept by uid: an item's number reads as a different item on a paired computer.
   const item = params.item ? await resolveItem(runtime.botItems.store(), params.item) : null
   const record: BotRequestRecord = {
@@ -248,7 +245,7 @@ async function admitBotRequestMail(
     return blockedReceipt(blocked).receipt
   }
   // The whole payload is Orca's, so the receiving bot never reads the sender's own fields as these.
-  const payload = botRequestPayload(record, messageId, args.images)
+  const payload = botRequestPayload(record, messageId, args.from, args.images)
   const request = {
     ...key,
     fromBotId: record.fromBotId,
@@ -319,7 +316,7 @@ async function admitBotRequestMail(
     if (reservation.kind !== 'reserved') {
       return Promise.resolve(blockedReceipt(reservation).receipt)
     }
-    return admitInNewChat(runtime, target, record, params.subject, {
+    return admitInNewChat(runtime, target, record, args.from, params.subject, {
       admit: (address) => admit(address, true),
       release: () => db.releaseBotRequest(messageId)
     })

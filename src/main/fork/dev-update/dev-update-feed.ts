@@ -4,10 +4,8 @@
 import { net } from 'electron'
 import { parse } from 'yaml'
 import { compareVersions, isValidVersion } from '../../updater/releases/updater-fallback'
-import {
-  fetchLatestStableReleaseTag,
-  normalizeTagToVersion
-} from '../../updater/releases/updater-prerelease-feed'
+import { normalizeTagToVersion } from '../../updater/releases/updater-prerelease-feed'
+import { fetchLatestStableReleaseTag } from '../../updater/releases/updater-latest-stable-release'
 import { FORK_RELEASE_REPO } from '../../../shared/fork/fork-release-repo'
 import { FORK_DEV_TAG_RE, forkUpdateChannel } from '../../../shared/fork/update-channel'
 
@@ -110,7 +108,9 @@ export async function pickForkDevBuild(currentVersion: string): Promise<ForkDevB
   if (!dev || !isValidVersion(dev.version) || compareVersions(dev.version, currentVersion) <= 0) {
     return null
   }
-  const stableTag = await fetchLatestStableReleaseTag()
+  // A release held back for the daemon protocol is still the newest release.
+  const latest = await fetchLatestStableReleaseTag(currentVersion)
+  const stableTag = latest.tag ?? latest.daemonProtocolHeldTag
   if (stableTag && compareVersions(normalizeTagToVersion(stableTag), dev.version) >= 0) {
     return null
   }

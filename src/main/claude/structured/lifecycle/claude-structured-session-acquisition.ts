@@ -1,3 +1,4 @@
+import type { ClaudeLateDispatchOutcome } from '../claude-structured-dispatch-state'
 import type { AgentSessionAcquisition } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { forkChatGuardOptions } from '../../../fork/command-guards/command-guards-native-chat'
 import { claudeChatConnectionOpener } from '../../relay/claude-kept-agent-connection'
@@ -122,7 +123,7 @@ export async function acquireClaudeSession({
       }
     }
     // Publish the echoed turn before settling its send to avoid transient idle status.
-    const settlements: sessionState.ClaudeLateDispatchOutcome[] = []
+    const settlements: ClaudeLateDispatchOutcome[] = []
     const turnOrigin = liveSession
       ? replay.resolveClaudeReplayTurn(liveSession, message, (settlement) =>
           settlements.push(settlement)

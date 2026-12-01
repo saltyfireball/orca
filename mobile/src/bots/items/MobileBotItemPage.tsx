@@ -35,6 +35,7 @@ import type { BotItemQuestionStepsSend } from '../../../../src/shared/bots/use-b
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import type { PhoneBot } from '../host-bots-operations'
 import { MobileBotItemActivity } from './MobileBotItemActivity'
+import { ItemWaitChatOpener } from './MobileItemWaitLines'
 import { MobileBotItemCommentBox } from './MobileBotItemCommentBox'
 import {
   MobileBotItemAskStrip,
@@ -96,7 +97,7 @@ export function MobileBotItemPage({
   hostName: string
   onBack: () => void
   setSheet: (sheet: BotItemSheet) => void
-  onOpenChat: (item: BotItem) => void
+  onOpenChat: (item: BotItem, chatId?: string) => void
   onOpenWorker: (worker: BotChatTreeWorker) => void
   onOpenFile: (path: string) => void
   /** The docked box's height, so a toast sits just above it. */
@@ -165,7 +166,9 @@ export function MobileBotItemPage({
     loaded: view.item !== null,
     host: view.item ? { item: view.item, events: view.events } : null,
     onOpenWithCard: jump.top,
-    send: quick
+    send: quick,
+    commentScope: `bot-item-comment:${uid}`,
+    hasDraft: !boxEmpty
   })
   const commentField = useRef<TextInputInstance>(null)
   const links = useMobileBotItemLinks({ bot, links: view.item?.links, onOpenWorker, onOpenFile })
@@ -317,17 +320,19 @@ export function MobileBotItemPage({
                   onPress={view.loadEarlier}
                 />
               ) : null}
-              <MobileBotItemActivity
-                item={item}
-                events={view.events}
-                attachments={{ client, onOpenFile }}
-                botAvatar={mobileBotAvatarSource(bot)}
-                pending={pending}
-                onReveal={jump.center}
-                sent={sent}
-                asking={askOpen}
-                steps={ownerSteps.inAsk}
-              />
+              <ItemWaitChatOpener value={(chatId) => onOpenChat(item, chatId)}>
+                <MobileBotItemActivity
+                  item={item}
+                  events={view.events}
+                  attachments={{ client, onOpenFile }}
+                  botAvatar={mobileBotAvatarSource(bot)}
+                  pending={pending}
+                  onReveal={jump.center}
+                  sent={sent}
+                  asking={askOpen}
+                  steps={ownerSteps.inAsk}
+                />
+              </ItemWaitChatOpener>
             </ScrollView>
             {/* A soft edge over the comment box: activity scrolling under it reads as more below. */}
             <MobileEdgeFade edge="bottom" color={colors.sheetSurface} />

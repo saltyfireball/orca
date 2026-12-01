@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: BAD-1342: upstream v1.4.286 brought this file to the 300-line limit; the fork's launch choice hook (FORK.md, withForkLaunchChoice) needs the extra lines. */
 /** Capability-gated surface routing; callers must inspect outcome.kind and receipt for fallback reasons.
  * Keep worktree.create's PTY/handle contract for older clients.
  * operationId adds durable at-most-once execution and recorded replay; unknown outcomes refuse, while stranded-surface recovery remains separate. */
@@ -56,6 +57,7 @@ import {
   withPlacement,
   type AgentLaunchView
 } from './agent-launch-tab-publication'
+import { legacyAgentLaunchCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
 
 type HostLaunchContext = RpcContext & {
   agentLaunchPolicy?: { onSurfacePublished?: (surface: AgentLaunchResult) => void }
@@ -97,8 +99,7 @@ async function runAgentLaunch(
   return withForkLaunchChoice(withPlacement(result, view), forkLaunch)
 }
 
-/** Legacy unnamed launches retain the 60-second create dedupe cache (repo/mutation id, no caller partition).
- * Named operations bypass it: durable admission alone decides execution, including existing-workspace launches. */
+/** Legacy unnamed launches retain the bounded create dedupe cache; named operations use durable admission. */
 function runLegacyAgentLaunch(
   params: AgentLaunchParams,
   context: HostLaunchContext
@@ -116,10 +117,12 @@ function runLegacyAgentLaunch(
       }
     )
   if (params.target.kind === 'create-worktree' && params.target.create.clientMutationId) {
-    const { repo, repoHostId } = params.target.create
+    const createTarget = params.target
     return context.runtime.dedupeWorktreeCreate(
-      repoHostId ? { repo, repoHostId } : repo,
-      `agent.launch:${params.target.create.clientMutationId}`,
+      legacyAgentLaunchCreateDedupeOptions(
+        { ...params, target: createTarget },
+        context.pairedDeviceId
+      ),
       execute
     )
   }

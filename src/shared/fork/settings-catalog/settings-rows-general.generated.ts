@@ -13,6 +13,8 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"enum","values":["codex","grok"]},"d":"The agent the avatar Generate tab used last; it opens on that agent while it can still run.","o":true}',
   botsEnabled:
     '{"t":{"k":"boolean"},"d":"Bots (Settings Bots), on unless turned off. Off hides every bot surface and skips bot runs; bot folders stay on disk.","o":true}',
+  botsOnboardingCardHidden:
+    '{"t":{"k":"boolean"},"d":"The sidebar\'s first-bot card stays hidden once its menu\'s Hide this card was picked.","o":true}',
   deleteAgentTranscriptsWithWorkspace:
     '{"t":{"k":"boolean"},"d":"Claude Code and Codex transcripts.","o":true}',
   deleteChatHistoryWithWorkspace:

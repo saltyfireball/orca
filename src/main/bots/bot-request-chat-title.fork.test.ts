@@ -7,6 +7,7 @@ it("titles another bot's card handoff with the card alone", () => {
   expect(
     botRequestChatTitle(
       { fromBotId: 'ranger', fromBotName: 'Ranger' },
+      'ranger-term',
       'docs',
       'ABC-12: Fix the docs'
     )

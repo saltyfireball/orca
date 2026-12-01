@@ -117,12 +117,15 @@ describe('an install a phone or paired client asks for (BAD-1227)', () => {
     relay.attached.clear()
     installForkRestartGuard()
     const updater = downloadedUpdater()
-    configureRemoteServerUpdater({
-      getSnapshot: (runtimeId) => updater.getRemoteServerUpdaterSnapshot(runtimeId),
-      check: (runtimeId) => updater.getRemoteServerUpdaterSnapshot(runtimeId),
-      download: (runtimeId) => updater.getRemoteServerUpdaterSnapshot(runtimeId),
-      install: (runtimeId) => updater.installRemoteServerUpdate(runtimeId)
-    })
+    configureRemoteServerUpdater(
+      {
+        getSnapshot: (runtimeId) => updater.getRemoteServerUpdaterSnapshot(runtimeId),
+        check: (runtimeId) => updater.getRemoteServerUpdaterSnapshot(runtimeId),
+        download: (runtimeId) => updater.getRemoteServerUpdaterSnapshot(runtimeId),
+        install: (runtimeId) => updater.installRemoteServerUpdate(runtimeId)
+      },
+      'interactive'
+    )
   })
   afterEach(async () => {
     // Ends any wait a test left, so the next starts with none.
@@ -332,15 +335,18 @@ describe("the desktop's server row while the server holds the install (BAD-1246)
       installs.push(trigger)
       runtimeId = 'runtime-after-update'
     })
-    configureRemoteServerUpdater({
-      getSnapshot: (id) => updater.getRemoteServerUpdaterSnapshot(id),
-      check: (id) => updater.getRemoteServerUpdaterSnapshot(id),
-      download: (id) => {
-        state.currentStatus = { state: 'downloaded', version: '2.0.0' }
-        return updater.getRemoteServerUpdaterSnapshot(id)
+    configureRemoteServerUpdater(
+      {
+        getSnapshot: (id) => updater.getRemoteServerUpdaterSnapshot(id),
+        check: (id) => updater.getRemoteServerUpdaterSnapshot(id),
+        download: (id) => {
+          state.currentStatus = { state: 'downloaded', version: '2.0.0' }
+          return updater.getRemoteServerUpdaterSnapshot(id)
+        },
+        install: (id) => updater.installRemoteServerUpdate(id)
       },
-      install: (id) => updater.installRemoteServerUpdate(id)
-    })
+      'interactive'
+    )
   })
   afterEach(async () => {
     await electron.handlers.get(FORK_UPDATE_INSTALL_WAIT_CHANNELS.stop)?.({ sender: undefined })

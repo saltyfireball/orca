@@ -48,7 +48,8 @@ const EVENT_KINDS = hostUnionArms<BotItemEventKind>({
   unsnoozed: true,
   steps: true,
   step: true,
-  steps_done: true
+  steps_done: true,
+  wait_ended: true
 })
 
 const PR_STATES = hostUnionArms<Extract<BotItemPullRequest, { shown: true }>['state']>({
@@ -128,7 +129,13 @@ const linkSchema: z.ZodType<BotItemLinkView, unknown> = lazyZodSchema(() =>
       kind: z.literal('automation'),
       ref: z.string(),
       name: z.string().nullable(),
-      active: z.boolean()
+      active: z.boolean(),
+      on: salvagedOptional(
+        'on',
+        z.array(
+          z.looseObject({ source: z.string(), event: z.string(), subject: z.string().optional() })
+        )
+      )
     })
   ])
 )

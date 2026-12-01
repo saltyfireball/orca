@@ -61,6 +61,7 @@ export function agentSessionMessagePayload(body: AgentJournalMessageItem): Agent
     automationRun: _automationRun,
     forkRoomTurn: _forkRoomTurn,
     forkItemCommentBy: _forkItemCommentBy,
+    itemOwner: _itemOwner,
     ...payload
   } = body
   return payload

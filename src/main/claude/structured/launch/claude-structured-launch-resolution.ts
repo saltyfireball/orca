@@ -249,18 +249,19 @@ export function claudeStructuredLaunchPart(
     // Resolve auth after awaited launch preparation; account routing is rechecked below.
     // Claude's agent runs under the terminal daemon wherever it can.
     const tools = await basis.toolServers(true)
-    const { command, prefixArgs, env } = await resolveClaudeStructuredInvocation(
+    const {
+      command,
+      prefixArgs,
+      env: baseEnv
+    } = await resolveClaudeStructuredInvocation(
       envDeps,
       (base) =>
         withNativeChatVisualsEnv(
-          withSessionMcpToolsEnv(
-            {
-              ...withClaudeArtifactDefault(base),
-              // The turn translator relies on Claude's authoritative idle frame when no result arrives.
-              [CLAUDE_SESSION_STATE_EVENTS_ENV]: '1'
-            },
-            tools
-          ),
+          {
+            ...withClaudeArtifactDefault(base),
+            // The turn translator relies on Claude's authoritative idle frame when no result arrives.
+            [CLAUDE_SESSION_STATE_EVENTS_ENV]: '1'
+          },
           visuals?.visuals ?? null
         ),
       sources,
@@ -268,20 +269,18 @@ export function claudeStructuredLaunchPart(
     )
     const accountRecipe = await prepareClaudeLaunchAccount(
       router,
-      env,
+      baseEnv,
       accountHome.path,
       record.sessionId
     )
     // BAD-1202: System default with no login of its own runs on the shell's token, as plain claude.
-    const shellAuth = await restoreShellClaudeAuthOnSystemDefault(env, sources, accountRecipe)
+    const shellAuth = await restoreShellClaudeAuthOnSystemDefault(baseEnv, sources, accountRecipe)
     // BAD-1192: what this launch signs in with, so a provider that got other auth shows (FORK.md).
-    noteClaudeLaunchAuth(record.sessionId, env, shellAuth)
+    noteClaudeLaunchAuth(record.sessionId, baseEnv, shellAuth)
     const launchHome = accountRecipe.home
     // Read the config of the account directory the spawn pins, as session acquisition does.
-    const chromeArgs = await claudeInChromeDefaultArgs(
-      { ...env, ...claudeConfigDirEnvPatch(launchHome, { env }) },
-      [...prefixArgs, ...launchArgs]
-    )
+    const launchEnv = { ...baseEnv, ...claudeConfigDirEnvPatch(launchHome, { env: baseEnv }) }
+    const chromeArgs = await claudeInChromeDefaultArgs(launchEnv, [...prefixArgs, ...launchArgs])
     const resumesTranscript = resumedWithoutRouter ?? (await resumes(launchHome))
     if (fork?.throughEntryId && !resumesTranscript) {
       // Fork sources must pass the same account-history check as resumes.
@@ -295,11 +294,13 @@ export function claudeStructuredLaunchPart(
         hasTranscript: deps.hasTranscript
       })
     }
+    // Refused, no host server reaches Claude, so none is recorded as Orca's or leaks its token.
+    const offered = refused.mcpConfig ? tools.beside(tools.hostNames).tools : tools
     // The host list's servers the launch account's own Claude config doesn't already name.
-    const launchEnv = { ...env, ...claudeConfigDirEnvPatch(launchHome, { env }) }
-    const delivered = await deliverHostMcpServers(record.sessionId, 'Claude Code', tools, () =>
+    const delivered = await deliverHostMcpServers(record.sessionId, 'Claude Code', offered, () =>
       claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
     )
+    const env = withSessionMcpToolsEnv(baseEnv, delivered)
     return {
       launch: {
         pathToClaudeCodeExecutable: command,
@@ -335,7 +336,7 @@ export function claudeStructuredLaunchPart(
           deps.cliFlags ? deps.cliFlags.check(flag, probeLaunch, ...budget) : 'unknown',
         continuesChain,
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
-        ...(tools.appBound ? { appBoundGrants: true as const } : {}),
+        ...(delivered.appBound ? { appBoundGrants: true as const } : {}),
         ...(sources.configuredProgram ? { configuredProgram: sources.configuredProgram } : {}),
         ...(fork && head && !continuesChain
           ? { forkedFromKey: agentSessionProviderHandleKey(head) }

@@ -51,6 +51,8 @@ export const FORK_SETTINGS_ROWS_CHAT = {
     '{"t":{"k":"boolean"},"d":"Off keeps chats unnamed without running a naming agent. Absent means on.","o":true}',
   nativeChatCiResultLines:
     '{"t":{"k":"boolean"},"d":"Lines saying how CI went on a pull request the chat opened or pushed to. Absent means on.","o":true}',
+  nativeChatComposerDetails:
+    '{"t":{"k":"boolean"},"d":"The computer, folder, branch and sign-in row under the composer; off for new profiles, on for older ones.","o":true}',
   nativeChatComposerSpellcheck:
     '{"t":{"k":"boolean"},"d":"Spellcheck and autocorrect (system text replacement) in the chat composer; absent means on.","o":true}',
   nativeChatIdleStopMinutes:

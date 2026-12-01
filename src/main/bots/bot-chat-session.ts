@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: BAD-1342: upstream v1.4.286 brought this file to the 300-line limit; the fork's custom ACP agent and room member send hooks (FORK.md, BAD-1112) need the extra lines. */
 // A bot's sessions are native chats in its home folder; its Chat is the one ongoing one, shared by the owner in Orca and by its direct messages.
 import { OWNER_ACTS_FOR, type AutomationTriggeredBy } from '../../shared/bots/bot-acts-for'
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
@@ -15,9 +16,9 @@ import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requ
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { nameNewHome, type BotHomeHost } from './bot-home-chat-name'
 export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
-import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { requireStructuredHost } from './bot-structured-host'
+export { requireStructuredHost } from './bot-structured-host'
 import {
   sendAgentTurn,
   type StructuredAgentTurnHost,
@@ -40,7 +41,10 @@ import { botStartOptions } from './bot-start-options'
 import { forkCustomAcpBotOption } from '../../shared/fork/custom-acp-agents/custom-acp-bot'
 import { forkCustomAcpRecordRunsBot } from '../fork/custom-acp-agents/custom-acp-bot-session'
 import { BotSessionRefusedError } from './bot-session-refused-error'
-import { refusingBotRoomMemberSends as roomSafe } from '../fork/bot-rooms/bot-room-member-send'
+import {
+  refusingBotRoomMemberSends as roomSafe,
+  refusingBotRoomMemberOptionalSends as roomSafeOptional
+} from '../fork/bot-rooms/bot-room-member-send'
 import { showBotSessionTab } from './bot-session-tab-show'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 
@@ -242,25 +246,36 @@ export function botChatSessions(deps: BotChatDependencies) {
       deliver(host, admitting, botId, sessionId, text, from, run)
     )
 
+  /** An owner's card answer into `sessionId`, or into the Chat; `sending` runs as the host's send starts. */
+  const sendCardAnswer = (
+    botId: string,
+    sessionId: string | undefined,
+    text: string,
+    sending: () => void
+  ): Promise<Delivered> =>
+    deliverUnderLock(botId, async (host, bot, admitting) => {
+      const send: StructuredAgentTurnHost['send'] = (...args) => {
+        sending()
+        return admitting.send(...args)
+      }
+      const chat = sessionId ?? (await open(host, bot))
+      return deliver(host, { ...admitting, send }, botId, chat, text, 'card-answer')
+    })
+
   // Fork (BAD-1112): a room member's session takes turns only through the room's framed delivery.
-  return { ensure, reset, withChat, sendToChat: send, sendToSession: roomSafe(sendToSession) }
+  return {
+    ensure,
+    reset,
+    withChat,
+    sendToChat: send,
+    sendToSession: roomSafe(sendToSession),
+    sendCardAnswer: roomSafeOptional(sendCardAnswer)
+  }
 }
 
 /** The selector native chat resolves a bot's home folder workspace by. */
 export function botWorkspaceSelector(bot: Pick<Bot, 'folderWorkspaceId'>): string {
   return `id:${folderWorkspaceKey(bot.folderWorkspaceId)}`
-}
-
-/** Installs the native-chat host on first use. */
-export async function requireStructuredHost(
-  runtime: OrcaRuntimeService
-): Promise<StructuredAgentSessionHost> {
-  await runtime.ensureStructuredAgentSessionHost()
-  const installed = getStructuredAgentSessionHost()
-  if (!installed) {
-    throw new Error('structured_sessions_unavailable')
-  }
-  return installed
 }
 
 /** A new native chat in the bot's home, through native chat's own create, on the bot's agent (and its

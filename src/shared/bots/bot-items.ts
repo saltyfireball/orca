@@ -1,5 +1,6 @@
 // Bot items: what a bot is doing for its owner and what it needs from them. One list per host; each
 // item belongs to one bot and one of its chats. The host's store is the truth; this is the wire shape.
+import type { AutomationLabelTrigger } from '../automations/automation-wait-label'
 import type { BotItemDecision } from './bot-item-ask'
 import type { ForkBotItemServerWorker } from '../fork/bot-server-worker'
 import type { BotItemStepsView } from './bot-item-steps'
@@ -146,7 +147,14 @@ export type BotItemLinkView =
   | { kind: 'file'; ref: string }
   /** `automations create --item`: a wait or schedule that will wake the bot for it. `active`: it still
    *  exists and is on. */
-  | { kind: 'automation'; ref: string; name: string | null; active: boolean }
+  | {
+      kind: 'automation'
+      ref: string
+      name: string | null
+      active: boolean
+      /** Its triggers while it exists, for its label; absent from older hosts. */
+      on?: AutomationLabelTrigger[]
+    }
 
 /** One link per worker: a bot can link several steps of one follow-up chain, and each step reads as the
  *  chain's newest Dispatch, so all but the first are the same worker again. */
@@ -181,7 +189,9 @@ export const BOT_ITEM_EVENT_KINDS = [
   // Fork BAD-747: an agent's owner steps, and the owner's marks on them.
   'steps',
   'step',
-  'steps_done'
+  'steps_done',
+  /** A linked automation ended: ran on its event or deadline, expired, or was cancelled. */
+  'wait_ended'
 ] as const
 export type BotItemEventKind = (typeof BOT_ITEM_EVENT_KINDS)[number]
 

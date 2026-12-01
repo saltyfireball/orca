@@ -1,4 +1,5 @@
 import type { AutomationTriggeredBy } from '../../bots/bot-acts-for'
+import type { BotItemOwner } from '../../bots/bot-item-owner'
 import type { TookOverNotice } from '../../native-chat/took-over-notice'
 import type { ConnectorMessageAsker } from '../../connector-message-asker'
 import type { AutomationRunMessage } from '../../automations/automation-run-message'
@@ -73,4 +74,6 @@ export type AgentJournalBotMessageFields = {
   /** Fork (BAD-1152): on an item mail, who wrote the comments it carries, from the mail's
    *  host-written payload. Host-written, never sent to the agent but as `_meta.orca.author`. */
   forkItemCommentBy?: 'owner' | 'owner-token' | 'device' | 'bot' | 'unknown'
+  /** Owning bot of an item-mail card preserved across a human queued-message edit. Host-written, never sent to the agent. */
+  itemOwner?: BotItemOwner
 }

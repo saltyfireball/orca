@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: BAD-1342: upstream v1.4.286 brought this file to the 400-line limit; the fork's owner steps in the ask's card (FORK.md, BAD-747) need the extra lines. */
 // An item's Activity on the phone, in the desktop's order and words: comments on their own cards (an
 // agent's question with its question lines), and one muted line per other event between them; comments
 // sent from the box that the host's read doesn't show yet come last, as sent. A reply's quote shows its
@@ -7,6 +8,7 @@ import { Pressable, Text, View, type HostInstance } from 'react-native'
 import {
   AlarmClock,
   AlarmClockOff,
+  Hourglass,
   ChevronDown,
   CircleCheck,
   CircleX,
@@ -23,6 +25,8 @@ import {
   type BotItemActivityEntry
 } from '../../../../src/shared/bots/bot-item-activity'
 import { botItemActorName } from '../../../../src/shared/bots/bot-item-actor-name'
+import { linkedWaitsOnly } from '../../../../src/shared/automations/item-wait-events'
+import { MobileItemWaitEndedLine, MobileItemWaitSetLine } from './MobileItemWaitLines'
 import {
   BOT_ITEM_STATUSES,
   type BotItem,
@@ -143,8 +147,11 @@ function EventLine({ event, item }: { event: BotItemEvent; item: BotItem }) {
             : t('bots.items.activity.made', 'added this item')}
         </Text>
       )
-    case 'linked':
-      return (
+    case 'linked': {
+      const waits = linkedWaitsOnly(data)
+      return waits ? (
+        <MobileItemWaitSetLine by={by} automations={waits} />
+      ) : (
         <Text style={styles.line}>
           <Text style={styles.actor}>{by}</Text>{' '}
           {t('bots.items.activity.linked', 'linked {{links}}', {
@@ -152,6 +159,9 @@ function EventLine({ event, item }: { event: BotItemEvent; item: BotItem }) {
           })}
         </Text>
       )
+    }
+    case 'wait_ended':
+      return <MobileItemWaitEndedLine data={data} />
     case 'snoozed':
       return (
         <Text style={styles.line}>
@@ -231,6 +241,8 @@ function EntryIcon({ entry }: { entry: LineEntry }) {
       return <Pencil size={ICON} color={colors.textMuted} />
     case 'linked':
       return <Link size={ICON} color={colors.textMuted} />
+    case 'wait_ended':
+      return <Hourglass size={ICON} color={colors.textMuted} />
     case 'snoozed':
       return <AlarmClock size={ICON} color={colors.textMuted} />
     case 'unsnoozed':

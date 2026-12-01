@@ -116,18 +116,21 @@ beforeEach(async () => {
     runtimeId = 'runtime-after'
     state.currentStatus = { state: 'idle', version: '2.0.0' }
   })
-  configureRemoteServerUpdater({
-    getSnapshot: (id) => ({
-      ...updater.getRemoteServerUpdaterSnapshot(id),
-      ...(installs.length ? { appVersion: '2.0.0' } : {})
-    }),
-    check: (id) => updater.getRemoteServerUpdaterSnapshot(id),
-    download: (id) => {
-      state.currentStatus = { state: 'downloaded', version: '2.0.0' }
-      return updater.getRemoteServerUpdaterSnapshot(id)
+  configureRemoteServerUpdater(
+    {
+      getSnapshot: (id) => ({
+        ...updater.getRemoteServerUpdaterSnapshot(id),
+        ...(installs.length ? { appVersion: '2.0.0' } : {})
+      }),
+      check: (id) => updater.getRemoteServerUpdaterSnapshot(id),
+      download: (id) => {
+        state.currentStatus = { state: 'downloaded', version: '2.0.0' }
+        return updater.getRemoteServerUpdaterSnapshot(id)
+      },
+      install: (id) => updater.installRemoteServerUpdate(id)
     },
-    install: (id) => updater.installRemoteServerUpdate(id)
-  })
+    'interactive'
+  )
   rig = await createQueuedMessageTestRig({ sessionId: CHAT })
   setStructuredAgentSessionHost(rig.host)
   await rig.workingSend()

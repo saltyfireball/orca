@@ -694,7 +694,8 @@ ones `SLRM-123 `).
   - Upstream hooks: `bot-automation-service-wiring.ts` calls `installAgentEventTriggers` in
     `bindBotAutomations`; `automation-event-triggers.ts` adds the `agent` kinds, union arm and
     checks (`isHostTrigger` beside the chain rule); `automation-chain-triggers.ts` lists `agent`
-    in `NoCloud`; `automation-event-trigger-spec.ts` parses, formats, describes and lists it;
+    in `NoCloud`; `automation-event-trigger-spec.ts` parses, formats and describes it, and
+    `automation-trigger-options.ts` lists it;
     `connector-triggers.ts` keeps it off the cloud; the source maps in `automation-event-words.ts`,
     `automation-event-prompt.ts`, `automation-chat-row.ts`, `automation-run-message.ts`,
     `automation-run-row-words.ts` (labelled Event), `bot-event-sources.ts` (no connector),
@@ -6690,8 +6691,9 @@ ones `SLRM-123 `).
     permission restart is made once per mode. A later change of the same kind, after the window, is
     a new change.
   - **Upstream hooks.** `structured-agent-session-outgrown-child.ts` (`replacedForSameReasonJustNow`
-    before the stop) and `structured-agent-session-input-handover.ts` (`restartedForMode`; the file carries a `max-lines`
-    disable naming this hook).
+    before the stop) and `structured-agent-session-input-handover.ts` (`restartedForMode`), which
+    passes it to upstream's `createFreshInputAdmission`
+    (`structured-agent-session-fresh-input-admission.ts`, its `restartedForMode` argument).
   - Code is tested in `src/main/acp/session/acp-tool-free-permission-restart.test.ts`, which runs the
     real host, ACP adapter and a scripted agent whose launch never matches the chat's mode.
 
@@ -7212,7 +7214,8 @@ Upstream files only get short hooks, which keeps merges small:
   `ForkAgentStateColorSetting` renders at the end of `AdvancedPane.tsx`.
 - The updater feed repoints.
 - One call each in `release-channel.ts`, `updater-release-builds.ts` and
-  `electron-updater-loader.ts`.
+  `electron-updater-loader.ts`; `updater-latest-stable-release.ts` reads the fork's
+  `/releases/latest` (`FORK_RELEASES_URL`, `FORK_RELEASE_TAG_PATH_RE`).
 - One `vi.mock` in each of four upstream tests that cover release repos. It swaps in
   `src/shared/fork/testing/fork-release-repo-upstream-policy.ts`, so those tests keep
   covering upstream's channels.
@@ -7374,7 +7377,7 @@ Upstream files only get short hooks, which keeps merges small:
   `managed.onExit` handler with the delivery's `onExit`, which removes the launch file first
   (`src/main/fork/mcp-profiles/mcp-bot-tools-launch.ts`, imported through
   `src/main/fork/claude-stream-hooks.ts`). The import takes four more lines, so the file waives
-  max-lines. `claudeSignInFolder` (`bot-tools-host.ts`) mirrors only HTTP tools without saved
+  max-lines. `claudeSignInFolder` (`bot-tools-claude-sign-in-folder.ts`) mirrors only HTTP tools without saved
   values, and `bot-tool-secret-scrub.ts` also removes a mirrored entry with env values.
 - Test runner PATH (SLRM-1394): `run-vitest.mjs` puts `node_modules/.bin` first on the Vitest
   PATH when it runs the pinned Bun. Under Bun the Claude SDK runs a script CLI with `bun`, and the
@@ -7513,7 +7516,8 @@ Upstream files only get short hooks, which keeps merges small:
     `forkEnumerateProcesses()` (`src/main/fork/memory-truth/process-source.ts`, which reads
     `readForkUnixProcessTable()` and adds the process group; Windows keeps upstream's sweep) and returns
     `forkAugmentMemorySnapshot(...)`, which adds `forkTruth` and makes the stock rows and totals
-    count whole trees. The collector stays electron-free: chat roots and settings are injected
+    count whole trees. Upstream's in-app browser pages (`browserProcesses`, v1.4.286) stay their own
+    bucket and are left out of the app's "other". The collector stays electron-free: chat roots and settings are injected
     by `installForkMemoryWatch`, called in `src/main/index.ts` after `installForkRestartGuard()`
     (one line; it waits for app ready before its first sample).
   - `forkTruth?` on `MemorySnapshot` (`process-stats-types.ts`), `ForkMemoryGlobalSettings` in
@@ -8697,7 +8701,7 @@ Upstream files only get short hooks, which keeps merges small:
   `isConnectorTrigger` read `isHostTrigger`, and the validation calls `assertedAgentTrigger`;
   `automation-chain-triggers.ts` adds `agent` to `NoCloud`; `connector-triggers.ts` keeps agent
   rules out of the cloud's list and deliveries; `automation-event-trigger-spec.ts` parses,
-  formats, describes and lists them; `bot-event-sources.ts`, `bot-automation-rows.ts`,
+  formats and describes them, and `automation-trigger-options.ts` lists them; `bot-event-sources.ts`, `bot-automation-rows.ts`,
   `bot-automation-when.ts`, `automation-run-message.ts`, `automation-run-row-words.ts`,
   `automation-chat-row.ts`, `automation-event-words.ts`, `automation-event-prompt.ts` and
   `bot-automation-eval-grading.ts` add the source to their per-source tables;
@@ -8863,7 +8867,8 @@ Upstream files only get short hooks, which keeps merges small:
   `isBotGroupMemberSession(receiving.chat)` to the member check; `bot-automation-sessions.ts`
   routes `sendToSession` for a member session through `sendToGroupRoom`. BAD-1112:
   `bot-chat-session.ts` returns its `sendToSession` wrapped in the fork's
-  `refusingBotRoomMemberSends`, which refuses a member session.
+  `refusingBotRoomMemberSends`, which refuses a member session, and upstream's `sendCardAnswer`
+  (an offer card's answer since v1.4.286) in `refusingBotRoomMemberOptionalSends`.
   `automation-run-message.ts` adds `forkInstructionsSpan` to
   `AutomationRunMessage` and its schema (`.catch(undefined)`), and `automationRunInstructions`
   reads it through the fork's `automationRunInstructionsAt`; `journal-storage-bot-schema.ts`
@@ -8975,7 +8980,7 @@ Upstream files only get short hooks, which keeps merges small:
     `_meta`; `acp-structured-session-adapter.ts` (`dispatchTo`) sets it from
     `forkCustomAcpTurnMeta`. The adapter's `dispatch` input (`structured-agent-session-adapter.ts`)
     gains `submittedAs` (the submission's `origin` and `source`), which
-    `structured-agent-session-handover.ts` (`dispatchSafely`, now given the submission) passes.
+    `dispatchSafely` (`structured-agent-session-handover-dispatch.ts`, now given the submission) passes.
     `agent-journal-bot-message-fields.ts` adds `forkRoomTurn`, `journal-storage-schema.ts` declares
     it, `agentSessionMessagePayload` (`structured-agent-session-send-mutation.ts`) drops it from the
     payload and fingerprint, and `bot-group-turn-body.ts` sets it. BAD-1150: `forkRoomTurn` gains
@@ -8990,7 +8995,7 @@ Upstream files only get short hooks, which keeps merges small:
     BAD-1152: `structured-agent-session-ride-along.ts` adds `forkTurn` (the notes it carries, each
     apart, through `forkCustomAcpTurnOf`); `structured-agent-session-handover.ts` passes
     `forkCustomAcpTurn: rideAlong.forkTurn(carried?.messages)` with the submission to
-    `dispatchSafely`, which hands it to the adapter's `dispatch` input
+    `dispatchSafely` (`structured-agent-session-handover-dispatch.ts`), which hands it to the adapter's `dispatch` input
     (`structured-agent-session-adapter.ts` declares it); `acp-structured-session-adapter.ts`
     (`dispatchTo`) takes the body and `_meta` from `forkCustomAcpDispatch`.
     `bot-automation-result-note.ts` (`automationResultsPreamble`) cleans names and fences results
@@ -9789,3 +9794,40 @@ Fork tests fixed in their own commit: the agent profiles host test passes upstre
 gives `onStructuredAgentSessionHostChanged`, and the fork's `build:mac` expands `build:native` (see
 Building locally). Upstream's new menu bar helper (`build:menu-bar-macos`) kept stock's
 `com.stablyai.orca.menu-bar` id in a fork build until BAD-1283 gave it the fork's (see Fork bundle ids).
+
+## Merge notes: upstream v1.4.286 (BAD-1342)
+
+Git's merge base for v1.4.286 is the same main commit as for v1.4.284 (v1.4.285 sits on its own
+release branch and is not merged), so the plain merge was used: 42 conflicts.
+
+Choices where both sides changed:
+
+- Code upstream moved out of a file the fork hooks: `dispatchSafely` is in
+  `structured-agent-session-handover-dispatch.ts` and takes the fork's submission (`submittedAs`,
+  `forkCustomAcpTurn`); the fresh-input admission is `createFreshInputAdmission`
+  (`structured-agent-session-fresh-input-admission.ts`), given BAD-1316's `restartedForMode`;
+  `claudeSignInFolder` is in `bot-tools-claude-sign-in-folder.ts` with BAD-821's filter;
+  trigger options and the source list are in `automation-trigger-options.ts`, which offers the
+  fork's `automation` and `agent` sources; `fetchLatestStableReleaseTag` is in
+  `updater-latest-stable-release.ts`, pointed at the fork's releases, and the dev channel reads its
+  result's `tag` (or the tag held for the daemon protocol). Three of those files fell under their
+  `max-lines` limit, so their disables are gone.
+- Claude launch: upstream builds the session MCP env after the account is picked (`baseEnv`); the
+  fork's account route, shell auth (BAD-1202) and launch auth note (BAD-1192) read and fill `baseEnv`.
+- Item mail: upstream's `itemOwner` and the fork's `forkItemCommentBy` and `forkRoomTurn` are all in
+  the journal fields, storage schema and payload strip; upstream's `wait_ended` item event sits
+  beside the fork's `steps`, `step` and `steps_done` in the kinds, schema, CLI view and Activity.
+- Remote-owned mail: the fork's service mail to a remote worker (BAD-1222) is routed before
+  upstream's `refuseRemoteItemMail`.
+- Webhook rule removal: the fork's `asCaller` on `setTriggers` with upstream's
+  `deleteAutomationRecordingCancelledWait` on remove. `orca orchestration send` keeps a service
+  sender (no `--from`) and upstream's background wake sender.
+- Bot chats: upstream's `sendCardAnswer` (offer cards) refuses a room member's seat as
+  `sendToSession` does (BAD-1112).
+- Line limits: `MobileBotItemActivity.tsx`, `automation-bot-create.ts`, `bot-chat-session.ts`,
+  `bot-controller.ts`, `structured-agent-session-adapter.ts`, `agent-launch.ts` and
+  `tui-agent-config.ts` grew past their limits with upstream's changes, so each carries a
+  `max-lines` disable naming its fork hook.
+- Tests: the remote update install tests pass upstream's new install mode (`'interactive'`), and
+  the fork's chat title test passes the sender address upstream added. The settings catalog is
+  regenerated for upstream's new setting.

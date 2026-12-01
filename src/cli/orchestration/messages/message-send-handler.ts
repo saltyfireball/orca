@@ -29,6 +29,7 @@ import {
 } from '../identity/terminal-identity'
 import { assertServiceSend } from '../identity/service-sender'
 import { resolveCallerFilePath } from '../../arguments/caller-file-path'
+import { isBackgroundWakeSender } from '../../../shared/orchestration/mailbox/background-wake-sender'
 
 const WORKER_DONE_RETRY_MS = 120_000
 
@@ -138,9 +139,13 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       )
     }
     // Preserve the env handle across remints for older runtimes' lifecycle ownership checks.
+    // A background job's wake keeps its sender name; the host still binds the session it runs as.
+    const declared = getOptionalStringFlag(flags, 'from')
     const from = asService
       ? undefined
-      : await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
+      : isBackgroundWakeSender(declared)
+        ? declared
+        : await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
     const sendParams = {
       from,
       to,

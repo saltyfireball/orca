@@ -74,6 +74,8 @@ export const LOCALIZATION_SURFACES = {
         'host-updates',
         'remote-server-install-waiting-line.ts'
       ),
+      path.join('src', 'shared', 'automations', 'automation-wait-label.ts'),
+      path.join('src', 'shared', 'automations', 'item-wait-copy.ts'),
       path.join('src', 'shared', 'bots', 'bot-look-around-every-label.ts'),
       path.join('src', 'shared', 'bots', 'bot-settings-row-lines.ts'),
       path.join('src', 'shared', 'bots', 'bot-template-text.ts'),

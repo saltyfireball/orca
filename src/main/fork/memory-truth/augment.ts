@@ -161,19 +161,21 @@ function upgradeSnapshot(
     worktree.memory = memory
     worktree.cpu = cpu
   }
-  // Electron's main and renderers stay as upstream measured them; everything else of the app's is
-  // "other" (GPU and utility processes, helpers, the terminal host).
+  // Electron's main and renderers, and upstream's in-app browser pages, stay as upstream measured
+  // them; everything else of the app's is "other" (GPU and utility processes, helpers, the terminal host).
   const app = snapshot.app
+  const browser = snapshot.browserProcesses ?? { memory: 0, cpu: 0 }
   const other: UsageValues = {
     ...app.other,
-    memory: Math.max(0, truth.app.total - app.main.memory - app.renderer.memory),
-    cpu: Math.max(app.other.cpu, appCpu - app.main.cpu - app.renderer.cpu)
+    memory: Math.max(0, truth.app.total - app.main.memory - app.renderer.memory - browser.memory),
+    cpu: Math.max(app.other.cpu, appCpu - app.main.cpu - app.renderer.cpu - browser.cpu)
   }
   app.other = other
   app.memory = app.main.memory + app.renderer.memory + other.memory
   app.cpu = app.main.cpu + app.renderer.cpu + other.cpu
   snapshot.totalMemory = truth.grandTotal
-  snapshot.totalCpu = app.cpu + sessions.reduce((sum, session) => sum + session.cpu, 0)
+  snapshot.totalCpu =
+    app.cpu + browser.cpu + sessions.reduce((sum, session) => sum + session.cpu, 0)
 }
 
 export type ForkAugmentDeps = {

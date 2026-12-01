@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: BAD-1342: upstream v1.4.286 brought this file to the 300-line limit; the fork's submittedAs and forkCustomAcpTurn dispatch fields (FORK.md, BAD-1146, BAD-1152) need the extra lines. */
 import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type { ForkCustomAcpTurn } from '../../../../shared/fork/custom-acp-agents/custom-acp-turn-split'
 import type {
@@ -75,6 +76,8 @@ export type AgentSessionAcquisition = {
   /** Which saved account this child launched on, when the home alone can't say (see
    *  `launchAccountKey`). */
   accountKey?: string
+  /** Billing/auth identity recorded on `launchedAccount.accountId` when distinct from `accountKey`. */
+  launchedAccountId?: string
 }
 
 /** The host creates the command’s running turn; the child translator ends it and writes its result. */
