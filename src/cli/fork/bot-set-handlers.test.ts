@@ -7,6 +7,7 @@ import {
   forkBotLaunchAfter,
   withForkBotDefaultLaunch
 } from '../../shared/fork/launch-defaults/launch-defaults-bot'
+import { botShowRow, formatBotShow, readBotTidyUpFlag } from './bot-set-tidy-up'
 
 const bot = (name: string, agent = 'claude', launch?: Bot['launch']): Bot =>
   ({ id: `id-${name}`, name, agent, ...(launch ? { launch } : {}) }) as Bot
@@ -114,5 +115,37 @@ describe('the bot launch default', () => {
     const router: Create = { name: 'Dispatcher', launch: { model: 'haiku' } }
     expect(withForkBotDefaultLaunch(router, settings)).toBe(router)
     expect(withForkBotDefaultLaunch(plain, {})).toBe(plain)
+  })
+})
+
+describe('orca bot set --tidy-up', () => {
+  it('reads off, on, night and week, and refuses anything else', () => {
+    expect(readBotTidyUpFlag(flags({}))).toBeUndefined()
+    expect(readBotTidyUpFlag(flags({ 'tidy-up': 'off' }))).toEqual({ on: false })
+    expect(readBotTidyUpFlag(flags({ 'tidy-up': 'ON' }))).toEqual({ on: true })
+    expect(readBotTidyUpFlag(flags({ 'tidy-up': 'week' }))).toEqual({ on: true, every: 'week' })
+    expect(readBotTidyUpFlag(flags({ 'tidy-up': 'night' }))).toEqual({ on: true, every: 'night' })
+    expect(() => readBotTidyUpFlag(flags({ 'tidy-up': 'daily' }))).toThrow('--tidy-up takes')
+  })
+
+  it('prints the change and shows the setting with its defaults', () => {
+    expect(
+      formatBotSetResult({
+        bots: [
+          {
+            id: '1',
+            name: 'Ada',
+            agent: 'claude',
+            launch: null,
+            tidyUp: { on: false, every: 'night' }
+          }
+        ]
+      })
+    ).toBe('Ada (claude): native chat defaults\n  tidy-up: off')
+    const row = botShowRow(bot('Ada'))
+    expect(row.tidyUp).toEqual({ on: true, every: 'night' })
+    expect(formatBotShow({ bot: row })).toBe(
+      'Ada (claude)  id: id-Ada\n  launch: native chat defaults\n  tidy-up: on, each night'
+    )
   })
 })

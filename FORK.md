@@ -6565,6 +6565,26 @@ ones `SLRM-123 `).
   - Code is tested in `src/main/acp/session/acp-tool-free-permission-restart.test.ts`, which runs the
     real host, ACP adapter and a scripted agent whose launch never matches the chat's mode.
 
+- **Bot Tidy-up from the CLI (BAD-1318).** A bot's nightly Tidy-up (Memory upkeep in its
+  settings) could be switched only in the Settings UI, so a bot or an agent could not turn it off
+  for a bot whose memory lives outside its folder, where the run rewrites a MEMORY.md it does not use.
+  - `orca bot set --bot <name> --tidy-up on|off|night|week [--json]`, beside the other `bot set`
+    flags and in the same `bots.update` call the settings switch makes (`updates.tidyUp`, only the
+    changed fields): `off` sends `{ on: false }`; `on` sends `{ on: true }`, keeping the bot's pace;
+    `night` and `week` send `{ on: true, every }`. The host merges it with `patchTidyUp`, so turning
+    it on from off stamps `since` with now and nights it was off for are not caught up, as in
+    Settings. The runner reads the bot list on every tick, so the next night follows it. `--all`
+    refuses `--tidy-up` (it sets one bot), and a bot whose agent has no Tidy-up is refused. With
+    `--environment` it sets a bot of that paired server. The output and `--json` row (`tidyUp`)
+    show the setting as saved.
+  - `orca bot show --bot <name> [--json]` reads one bot back from `bots.list`: id, name, agent,
+    paused, launch and `tidyUp` (`{ on, every, since? }` with the defaults filled in, null for an
+    agent without Tidy-up), so a script can check the switch.
+  - Code is in `src/cli/fork/bot-set-tidy-up.ts` and `bot-set-handlers.ts`; tested in
+    `src/main/fork/bot-tidy-up-cli/bot-tidy-up-cli.test.ts` through the real handlers, RPC
+    dispatcher, `bots.update`, BotController and store, and the real Tidy-up runner: a bot turned
+    off gets no run that night while the others do, and turned on again it does.
+
 ## Patch list
 
 Apply these in this order. Each one is a single commit.
@@ -6911,6 +6931,7 @@ Apply these in this order. Each one is a single commit.
 339. `BAD-1306 orca bot room stop counts the member turns that were running and stopped, not the members asked: the result adds asked and each member's wasRunning and stopped, and the CLI says when nothing was running`
 340. `BAD-1314 A worker started by a caller that is no bot's chat (orca best-of from a terminal in a bot worker's workspace, here or on a paired server) records the bot that owns the caller's workspace, so worktree ps names it on the workspaces the run makes, worker-cleanup --bot takes them and the guarded worktree rm by that bot's agents is allowed`
 341. `BAD-1316 An agent replaced for a mode or reason is not replaced again for it within a minute, so a launch that cannot match the mode read for its chat stops restarting the agent every second and filling the provider handle chain`
+342. `BAD-1318 orca bot set --bot <name> --tidy-up on|off|night|week switches a bot's nightly Tidy-up through bots.update, the call its settings make, and orca bot show prints the setting back`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -8175,6 +8196,9 @@ Upstream files only get short hooks, which keeps merges small:
   (`fork-quick-task.ts`) spreads `FORK_BOT_PROFILE_METHODS`; the specs and handler are the fork's
   `bot-set-*`, the flag lines in `fork-flag-help-chats.ts`; `result-schema-flag.ts` exports `readForkTextOrFileFlag` for `--purpose-file`. The
   RPC params catalog is regenerated.
+- Bot Tidy-up from the CLI (BAD-1318): no stock file changes and no new RPC method, so the RPC
+  params catalog is unchanged. `bot show` is a second spec in `bot-set-specs.ts` and a second key
+  of the `fork-bot-set` handler group; the flag lines are in `fork-flag-help-chats.ts`.
 - Stop a chat's turn from the CLI (BAD-1094): `FORK_WORKER_ARCHIVE_METHODS` also spreads
   `FORK_AGENT_STOP_METHODS` and `FORK_WORKER_CLEANUP_COMMAND_SPECS` lists `agent stop`, in the
   `fork-worker-cleanup` handler group; the RPC params catalog is regenerated. One stock edit:

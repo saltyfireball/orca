@@ -298,9 +298,10 @@ export const FORK_HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('./quick-task-handlers.js')).FORK_QUICK_TASK_HANDLERS
   },
   // BAD-635: a bot's model and effort, for one bot or all (FORK.md "Bot model from the CLI").
+  // BAD-1318: bot show reads one bot back (FORK.md "Bot Tidy-up from the CLI").
   {
     name: 'fork-bot-set',
-    keys: ['bot set'],
+    keys: ['bot set', 'bot show'],
     load: async () => (await import('./bot-set-handlers.js')).FORK_BOT_SET_HANDLERS
   },
   // BAD-640: link connected Linear and GitHub to one bot or all (FORK.md "Bot connect from the CLI").

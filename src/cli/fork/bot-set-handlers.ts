@@ -20,6 +20,13 @@ import {
   readBotProfileChange,
   setBotPurpose
 } from './bot-set-profile'
+import {
+  assertBotTidiesUp,
+  describeBotTidyUp,
+  FORK_BOT_SHOW_HANDLERS,
+  readBotTidyUpFlag
+} from './bot-set-tidy-up'
+import { botTidyUp, type BotTidyUp } from '../../shared/bots/bot-tidy-up'
 
 export type BotSetRow = {
   id: string
@@ -37,6 +44,8 @@ export type BotSetRow = {
   purposeChanged?: boolean
   /** BAD-1159: set when the call set the bot's row color; null is none. */
   color?: string | null
+  /** BAD-1318: set when the call set the bot's Tidy-up, as saved. */
+  tidyUp?: BotTidyUp
 }
 export type BotSetResult = { bots: BotSetRow[] }
 
@@ -108,7 +117,8 @@ export function formatBotSetResult(result: BotSetResult): string {
         ...(bot.purpose === undefined
           ? []
           : [`  purpose${bot.purposeChanged ? '' : ' (unchanged)'}: ${bot.purpose}`]),
-        ...(bot.color === undefined ? [] : [`  color: ${bot.color ?? 'none'}`])
+        ...(bot.color === undefined ? [] : [`  color: ${bot.color ?? 'none'}`]),
+        ...(bot.tidyUp === undefined ? [] : [`  tidy-up: ${describeBotTidyUp(bot.tidyUp)}`])
       ].join('\n')
     )
     .join('\n')
@@ -136,7 +146,13 @@ export const FORK_BOT_SET_HANDLERS: Record<string, CommandHandler> = {
     const launchAsked = LAUNCH_FLAGS.some((flag) => ctx.flags.has(flag))
     // BAD-1096: rename, pause or resume and purpose, for one bot.
     const profile = readBotProfileChange(ctx.flags, ctx.cwd)
-    const change = (pick || profile) && !launchAsked ? null : readBotLaunchChange(ctx.flags)
+    // BAD-1318: Tidy-up on or off, and how often, for one bot.
+    const tidyUp = readBotTidyUpFlag(ctx.flags)
+    if (tidyUp && !ctx.flags.has('bot')) {
+      throw invalid('--tidy-up sets one bot: name it with --bot <name>.')
+    }
+    const change =
+      (pick || profile || tidyUp) && !launchAsked ? null : readBotLaunchChange(ctx.flags)
     if (pick?.agent === 'custom-acp' && change) {
       throw invalid(
         `${agentFlag} is a custom ACP agent, which picks its own model; leave out --model, --effort and --clear.`
@@ -155,6 +171,9 @@ export const FORK_BOT_SET_HANDLERS: Record<string, CommandHandler> = {
     if (profile?.name !== undefined) {
       assertBotRenameFree(listed.result.bots, chosen[0]!, profile.name)
     }
+    if (tidyUp) {
+      assertBotTidiesUp(pick ? { name: chosen[0]!.name, agent: pick.agent } : chosen[0]!)
+    }
     const dropped = profile?.paused === true ? await confirmBotPause(ctx, chosen[0]!) : undefined
     // Each launch is checked before any is saved, so a bad choice changes no bot.
     const planned = chosen.map((bot) => {
@@ -165,7 +184,8 @@ export const FORK_BOT_SET_HANDLERS: Record<string, CommandHandler> = {
             ...botSetUpdates(bot, pick, change),
             ...(profile?.name !== undefined ? { name: profile.name } : {}),
             ...(profile?.paused !== undefined ? { paused: profile.paused } : {}),
-            ...(profile?.color !== undefined ? { forkRowColor: profile.color } : {})
+            ...(profile?.color !== undefined ? { forkRowColor: profile.color } : {}),
+            ...(tidyUp ? { tidyUp } : {})
           }
         }
       } catch (error) {
@@ -204,9 +224,11 @@ export const FORK_BOT_SET_HANDLERS: Record<string, CommandHandler> = {
             }
           : {}),
         ...(written ? { purpose: written.purpose, purposeChanged: written.changed } : {}),
-        ...(profile?.color !== undefined ? { color: saved.result.bot.forkRowColor ?? null } : {})
+        ...(profile?.color !== undefined ? { color: saved.result.bot.forkRowColor ?? null } : {}),
+        ...(tidyUp ? { tidyUp: botTidyUp(saved.result.bot) } : {})
       })
     }
     printResult({ ...listed, result: { bots: rows } }, ctx.json, formatBotSetResult)
-  }
+  },
+  ...FORK_BOT_SHOW_HANDLERS
 }
