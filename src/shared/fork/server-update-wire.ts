@@ -3,6 +3,7 @@
 // asks its paired servers one at a time. No call carries an address, a checksum or a signer: the
 // server reads those from its own settings.
 import { z } from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 const Version = z
   .string()
@@ -228,9 +229,9 @@ export function isForkServerUpdateStartResult(
  * BAD-1335: Restart Now or Stop Waiting for the update install a host holds for busy agents
  * (updater.install's `waiting`), from a phone or paired client. Same permission as the install.
  */
-export const ForkUpdateInstallWaitResolveParams = z.object({
-  choice: z.enum(['now', 'stop'])
-})
+export const ForkUpdateInstallWaitResolveParams = lazyZodSchema(() =>
+  z.object({ choice: z.enum(['now', 'stop']) })
+)
 
 export type ForkUpdateInstallWaitResolveResult = {
   /** False when no update install was waiting, or a dialog on the host is open first. */

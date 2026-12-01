@@ -85,7 +85,7 @@ async function call(method: string, params: unknown = null): Promise<unknown> {
 function decisions(): Record<string, unknown>[] {
   return trace.record.mock.calls
     .filter(([name]) => name === RESTART_GUARD_DECISION_TRACE)
-    .map(([, data]) => data as Record<string, unknown>)
+    .map(([, data]): Record<string, unknown> => data)
 }
 
 function setCap(minutes: number | undefined): void {
@@ -197,12 +197,9 @@ describe('a phone or paired client ends the wait (BAD-1335)', () => {
       resolved: true
     })
     await vi.waitFor(() => expect(installs).toEqual(['remote']))
-    expect(decisions().map(({ outcome, reason }) => `${outcome}:${reason}`)).toEqual([
-      'waiting:when-idle',
-      'ended:remote-stop',
-      'waiting:when-idle',
-      'ended:remote-now'
-    ])
+    expect(
+      decisions().map(({ outcome, reason }) => `${String(outcome)}:${String(reason)}`)
+    ).toEqual(['waiting:when-idle', 'ended:remote-stop', 'waiting:when-idle', 'ended:remote-now'])
   })
 })
 
@@ -251,6 +248,7 @@ describe('the phone follows the held restart (BAD-1335)', () => {
     ;(await phone()).store.forgetHostOrcaUpdate(HOST)
   })
 
+  // The phone's follower reads the host's status every 3 s, as in the app, so a test spans a few reads.
   it('clears its note when someone stops the wait, and offers the update again', async () => {
     const { store, connections, client } = await phone()
     await store.readHostOrcaUpdate(client, HOST)
@@ -271,6 +269,7 @@ describe('the phone follows the held restart (BAD-1335)', () => {
     expect(installs).toEqual([])
   }, 20_000)
 
+  // The phone's follower reads the host's status every 3 s, as in the app, so a test spans a few reads.
   it('Restart Now from the phone restarts the computer, and the sheet follows it there', async () => {
     const { store, connections, client } = await phone()
     await store.readHostOrcaUpdate(client, HOST)
