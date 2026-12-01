@@ -78,7 +78,12 @@ export function serverVerdictOf(row: ForkWorkerCleanupRow | undefined): OwnRemov
   if (!row) {
     return { removable: false, reason: 'it is not a finished worker workspace there' }
   }
-  const parentBot = row.parentHome && row.botName ? { parentBot: row.botName } : {}
+  const parentBot =
+    row.parentHome && row.botName
+      ? { parentBot: row.botName }
+      : row.botName && row.workerAgents
+        ? { workerBot: row.botName, workerAgents: row.workerAgents }
+        : {}
   if (row.outcome === 'remove') {
     return {
       removable: true,

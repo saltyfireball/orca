@@ -219,6 +219,8 @@ export type ForkWorkerCleanupRow = {
   server?: string
   /** BAD-1303: no worker made it; its parent is the home of `botName`. */
   parentHome?: true
+  /** BAD-1314: on a bot's worker row, its finished workers' terminal handles and pane keys. */
+  workerAgents?: string[]
   error?: string
 }
 

@@ -64,9 +64,13 @@ describe("a worker's coordinator on the server that runs it", () => {
     expect(forkRunCoordinatorLine(shown)).toBe('\ncoordinator: coordinated from home · bot Pilot')
   })
 
-  it("carries a coordinator chat's id with the start, and the server names it", () => {
+  it("carries a coordinator chat's id with the start, and the server names it", async () => {
     const home = { bots: { list: () => [] } } as unknown as OrcaRuntimeService
-    const carry = forkStartedByBotCarry(home, { orcaSessionId: HOME_CHAT, paneKey: null })
+    const carry = await forkStartedByBotCarry(
+      home,
+      { orcaSessionId: HOME_CHAT, paneKey: null },
+      async () => null
+    )
     const params = WorkerStartParams.parse({ from: 'run:peer', spec: 'x', ...carry })
     const db = new OrchestrationDb(':memory:')
     try {

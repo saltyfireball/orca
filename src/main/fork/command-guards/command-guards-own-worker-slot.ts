@@ -22,6 +22,10 @@ export type OwnRemovalServerVerdict = {
   leftoverFiles?: number
   /** BAD-1303: no worker made it; its parent is this bot's home on the asking machine. */
   parentBot?: string
+  /** BAD-1314: the bot the server's own records name for its workers there (one a bot worker started). */
+  workerBot?: string
+  /** BAD-1314: those workers' finished agents, which may stay open idle. */
+  workerAgents?: readonly string[]
 }
 
 export type OwnRemovalRemote = {

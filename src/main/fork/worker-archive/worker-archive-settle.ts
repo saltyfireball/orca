@@ -19,7 +19,12 @@ export async function settleWorkspace(
   options: WorkerArchiveOptions,
   outcome: WorkerArchiveOutcome,
   worktree: WorkerArchiveWorktree,
-  owner: { botName: string | null; finishedAtMs: number; parentHome?: true },
+  owner: {
+    botName: string | null
+    finishedAtMs: number
+    parentHome?: true
+    workerAgents?: string[]
+  },
   decide: () => Promise<WorkerArchiveVerdict>
 ): Promise<void> {
   const { rows, status } = outcome
@@ -30,7 +35,8 @@ export async function settleWorkspace(
     path: worktree.path,
     botName: owner.botName,
     finishedAtMs: owner.finishedAtMs,
-    ...(owner.parentHome ? { parentHome: true as const } : {})
+    ...(owner.parentHome ? { parentHome: true as const } : {}),
+    ...(owner.workerAgents?.length ? { workerAgents: owner.workerAgents } : {})
   }
   const skip = (
     reason: ForkWorkerArchiveReason,

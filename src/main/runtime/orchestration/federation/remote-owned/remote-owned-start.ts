@@ -41,6 +41,7 @@ import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
 import { callRemoteOwnedServer } from './remote-owned-calls'
 import { resolveCrossMachineChildParent } from '../cross-machine-child-parent'
+import { resolveDispatchCallerWorktreeId } from '../../../rpc/methods/orchestration/orchestration-caller-workspace'
 import { remoteForwardKey } from './remote-forward-caller'
 import { forkStartedByBotCarry } from '../../../../fork/worker-archive/worker-started-by-bot-carry'
 import { forkAgentProfileRemoteOwnedCarry } from '../../../../fork/agent-profiles/agent-profile-remote-carry'
@@ -240,7 +241,9 @@ export async function startRemoteOwnedWorker(
       ? { retryOf: params.retryOf, task: task.id }
       : { spec: task.spec, ...(task.task_title ? { taskTitle: task.task_title } : {}) }),
     ...contractWire,
-    ...forkStartedByBotCarry(runtime, coordinator),
+    ...(await forkStartedByBotCarry(runtime, coordinator, () =>
+      resolveDispatchCallerWorktreeId(runtime, params.from, ctx.orchestrationCaller)
+    )),
     adoptTaskId: task.id,
     ...(crossStoreParent ? { crossStoreParent } : {}),
     ...lineage

@@ -146,7 +146,8 @@ export async function startLocalWorker(args: {
     resolvedWorktreeId: resolvedWorktree?.id,
     repoSelector: creationTarget?.repoSelector,
     agent,
-    launchReceipt: launch.receipt
+    launchReceipt: launch.receipt,
+    callerWorktreeId: coordinatorWorktreeId
   })
   releaseRetriedWorkerTerminal(runtime, db, params)
   const task = started.task

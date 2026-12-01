@@ -9,6 +9,7 @@ import type { WorkerStartInput } from './worker-start-input'
 import type { startLocalWorker } from './local-worker-start'
 import { forkStoreDoneContract } from '../../../../../../fork/completion-contract/completion-gate-live'
 import { forkRecordStartedByBot } from '../../../../../../fork/worker-archive/worker-started-by-bot'
+import { forkInheritedStartedByBot } from '../../../../../../fork/worker-archive/worker-inherited-bot'
 import { resolveDispatchCreator } from '../../runs/dispatch-creator'
 import { refuseClaimedWorkerTerminal } from '../../../../../orchestration/db/worker-dispatch/worker-terminal-claim'
 import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
@@ -38,7 +39,8 @@ export function createLocalWorkerStartDispatch(
     resolvedWorktreeId,
     repoSelector,
     agent,
-    launchReceipt
+    launchReceipt,
+    callerWorktreeId
   }: {
     params: WorkerStartInput
     requestedWorktree: string
@@ -48,6 +50,8 @@ export function createLocalWorkerStartDispatch(
     repoSelector: string | undefined
     agent: TuiAgent | undefined
     launchReceipt: OrchestrationWorkerLaunchReceipt
+    /** Fork (BAD-1314): the caller's workspace, whose bot a start from no bot chat inherits. */
+    callerWorktreeId?: string
   }
 ) {
   const retainedRun = followUp?.retainedChat ? bindRun() : undefined
@@ -152,7 +156,13 @@ export function createLocalWorkerStartDispatch(
     ...(chatLineage ? { chatLineage } : {})
   }) // Fork (BAD-676, BAD-763): the done checks and review the start declared, or the continued Task's.
   forkStoreDoneContract(db, started.task.id, params, followUp?.of)
-  // Fork (BAD-1038): the bot a paired machine says started this worker, for worker-cleanup --bot.
-  forkRecordStartedByBot(db, started.dispatch.id, params)
+  // Fork (BAD-1038, BAD-1314): the bot a paired machine says started this worker, else the bot of
+  // the caller's workspace when the caller is no bot chat, for worker-cleanup --bot.
+  forkRecordStartedByBot(db, started.dispatch.id, {
+    ...params,
+    forkStartedByBot:
+      params.forkStartedByBot ??
+      forkInheritedStartedByBot(runtime, db, coordinator, callerWorktreeId)
+  })
   return { run, started, retained, effects }
 }

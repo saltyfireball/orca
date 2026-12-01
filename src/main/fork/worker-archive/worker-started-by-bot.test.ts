@@ -111,15 +111,21 @@ afterEach(() => {
 })
 
 describe('a worker started on a paired server from a bot chat', () => {
-  it('sends the bot with the start and the server keeps it past the params schema', () => {
-    const carry = forkStartedByBotCarry(runtime(macDb, BOTS), {
-      orcaSessionId: CHAT,
-      paneKey: null
-    })
+  it('sends the bot with the start and the server keeps it past the params schema', async () => {
+    const noWorkspace = async () => null
+    const carry = await forkStartedByBotCarry(
+      runtime(macDb, BOTS),
+      { orcaSessionId: CHAT, paneKey: null },
+      noWorkspace
+    )
     expect(carry).toEqual({ forkStartedByBot: 'Pixie', forkCoordinatorChat: CHAT })
     // BAD-1222: a person's chat carries its chat alone.
     expect(
-      forkStartedByBotCarry(runtime(macDb, BOTS), { orcaSessionId: 'sess-person', paneKey: null })
+      await forkStartedByBotCarry(
+        runtime(macDb, BOTS),
+        { orcaSessionId: 'sess-person', paneKey: null },
+        noWorkspace
+      )
     ).toEqual({ forkCoordinatorChat: 'sess-person' })
     const parsed = WorkerStartParams.parse({ from: 'term', spec: 'x', ...carry })
     expect(parsed.forkStartedByBot).toBe('Pixie')

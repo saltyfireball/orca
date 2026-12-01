@@ -20,6 +20,7 @@ const Row = z.object({
   canForce: z.boolean(),
   server: z.string().optional(),
   parentHome: z.literal(true).optional(),
+  workerAgents: z.array(z.string()).max(200).optional(),
   error: z.string().optional()
 })
 

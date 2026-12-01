@@ -24,6 +24,7 @@ type BotRuntime = Pick<OrcaRuntimeService, 'bots' | 'requireStore'> &
     botChatTreeIndex?: {
       botOfSession: (sessionId: string) => string | null
       botOfPane: (paneKey: string) => string | null
+      botOfWorktree?: (worktreeId: string) => string | null
     } | null
   }
 

@@ -146,6 +146,32 @@ function usedAfterDone(
   )
 }
 
+/** BAD-1314: the agents of a bot's finished workers, so a guard elsewhere knows them as its own. */
+function finishedWorkerAgents(
+  record: WorkerWorkspaceRecord,
+  bot: WorkerArchiveBot | null
+): string[] | undefined {
+  if (!bot) {
+    return undefined
+  }
+  const agents = new Set<string>()
+  for (const dispatch of record.dispatches) {
+    if (dispatch.state !== 'succeeded' && dispatch.state !== 'failed') {
+      continue
+    }
+    for (const name of [dispatch.terminalHandle, dispatch.paneKey]) {
+      if (name) {
+        agents.add(name)
+      }
+    }
+    const session = dispatch.paneKey ? chatSessionOfPane(dispatch.paneKey) : null
+    if (session) {
+      agents.add(`structured-agent-session-${session}`)
+    }
+  }
+  return [...agents]
+}
+
 export async function runWorkerArchivePass(
   deps: WorkerArchiveDeps,
   options: WorkerArchiveOptions
@@ -181,7 +207,7 @@ export async function runWorkerArchivePass(
       options,
       outcome,
       worktree,
-      { botName: bot?.name ?? null, finishedAtMs },
+      { botName: bot?.name ?? null, finishedAtMs, workerAgents: finishedWorkerAgents(record, bot) },
       () =>
         decideWorkerWorkspace({
           facts: {

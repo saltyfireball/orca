@@ -272,7 +272,9 @@ async function readServerFacts(
   const workers = remote.ownWorkers(environment.id, target.id, callerBot)
   // BAD-1303: no worker of the bot made it, but the server nests it under the bot's home here.
   const verdict = await remote.verdict(environment.id, target.id)
-  const owned = workers.owned || verdict?.parentBot === callerBot
+  // BAD-1314: or the server's records name the bot for workers a bot worker started there.
+  const serverWorkers = verdict?.workerBot === callerBot ? new Set(verdict.workerAgents) : null
+  const owned = workers.owned || verdict?.parentBot === callerBot || serverWorkers !== null
   facts.targetBot = owned ? callerBot : null
   if (!owned) {
     return { id: target.id, branch }
@@ -280,7 +282,9 @@ async function readServerFacts(
   const rows = await remote.psRows(environment.id, target.id)
   facts.agentsRunning = busyAgents(rows, target.id, (agent) =>
     [agent.address, agent.paneKey].some(
-      (name) => name !== undefined && workers.finishedHandles.has(name)
+      (name) =>
+        name !== undefined &&
+        (workers.finishedHandles.has(name) || serverWorkers?.has(name) === true)
     )
   )
   if (!verdict) {

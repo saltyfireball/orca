@@ -277,6 +277,36 @@ ones `SLRM-123 `).
     `command-guards-own-worker-live.ts`. Upstream hook: `workspace-process-listing.ts` passes
     `this.store` to `forkRecordedBotsOfWorktrees`.
 
+- **A workspace a bot's worker's run makes is that bot's (BAD-1314).** `orca best-of` run by a bot's
+  worker on a paired server (from a terminal in the worker's workspace) made attempt workspaces under
+  no bot: the server's `worktree ps` showed none, the bot's `worker-cleanup --bot` skipped them and
+  the guarded `worktree rm` from the bot's chat refused them as `target-not-owned`. Each attempt is
+  a worker start, and a start named a bot only when its caller was that bot's own chat (or, with
+  `--on`, when the home machine named it); the caller here was a terminal, and a server has no bots.
+  - **The rule.** A worker start whose caller is no bot's chat or pane inherits the bot that owns
+    the caller's workspace, the same workspace `--worktree new-child` nests under: a bot's home, a
+    workspace its bot chat tree places (its workers' and runs'), or a workspace whose worker or
+    parent home names a bot on this machine (`forkRecordedBotsOfWorktrees`, which is how a server
+    knows the bot of a worker the home started there). The start records it in
+    `fork_worker_started_by_bot` as a paired machine's name is, so it holds after the caller's
+    terminal is gone. A start with `--on` sends the same bot to the server. Any start of a worker
+    does this, not only best-of.
+  - **On a server.** The cleanup row of a worker workspace with a bot now lists its finished workers'
+    agents (`workerAgents`: terminal handles, pane keys and chat sessions). The guard on the home
+    machine counts a server workspace as the caller bot's when the server's row names that bot for
+    its workers, and lets those agents stay open idle; any other agent there still refuses. Servers
+    need this build.
+  - **Test.** `worker-inherited-bot.test.ts`: on a server database with no bots and a bot's worker
+    in a workspace, the real best-of start core calls the real `startWorker` from a terminal in that
+    workspace; both attempts record the bot, the real `worktree ps` summary names it on the attempt's
+    workspace, the home's real `worker-cleanup --bot` reaches the server's real pass (real git), the
+    guard allows that bot only and refuses with another agent open, and a caller in no bot's
+    workspace records nothing; the `--on` carry names the bot of a placed or home workspace.
+  - **Code.** `worker-inherited-bot.ts`, `worker-started-by-bot-carry.ts`,
+    `worker-archive-cleanup.ts` (`finishedWorkerAgents`), `worker-archive-settle.ts`,
+    `command-guards-own-worker-live.ts` (`serverVerdictOf`), `command-guards-own-removal.ts`.
+    Upstream hooks: `local-worker-start.ts`, `local-worker-start-dispatch.ts`, `remote-owned-start.ts`.
+
 - **A bot closes its server workspace whose uncommitted patch already landed (BAD-1165).** A worker
   that may not commit (its guards refuse `git commit`) hands its patch back and leaves it in its
   checkout, often staged. Once the patch landed on the default branch, `orca worktree rm --worktree
@@ -6859,6 +6889,7 @@ Apply these in this order. Each one is a single commit.
 337. `BAD-1283 build:mac:fork builds upstream's menu bar helper as com.saltyfireball.orca.menu-bar`
 338. `BAD-1303 A workspace whose parent is a bot's home (on this machine, or on the paired machine for a server workspace created with --parent-environment) is that bot's: worktree ps names it, worker-cleanup --bot and the timer pass take it when no agent is open and it is clean and merged or unchanged, and the guarded worktree rm by that bot's agents is allowed`
 339. `BAD-1306 orca bot room stop counts the member turns that were running and stopped, not the members asked: the result adds asked and each member's wasRunning and stopped, and the CLI says when nothing was running`
+340. `BAD-1314 A worker started by a caller that is no bot's chat (orca best-of from a terminal in a bot worker's workspace, here or on a paired server) records the bot that owns the caller's workspace, so worktree ps names it on the workspaces the run makes, worker-cleanup --bot takes them and the guarded worktree rm by that bot's agents is allowed`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -8449,6 +8480,10 @@ Upstream files only get short hooks, which keeps merges small:
   `workspace-process-listing.ts` passes it.
   BAD-1303: `workspace-process-listing.ts` passes `this.store` as the second argument of
   `forkRecordedBotsOfWorktrees`, which adds the bot of a workspace under a bot home.
+  BAD-1314: `local-worker-start.ts` passes `callerWorktreeId` (the caller's workspace it already
+  resolved) to `createLocalWorkerStartDispatch`, whose `forkRecordStartedByBot` call falls back to
+  `forkInheritedStartedByBot`; `remote-owned-start.ts` awaits `forkStartedByBotCarry`, now given a
+  reader of the caller's workspace (`resolveDispatchCallerWorktreeId`, one import).
 
 - Automation run triggers (BAD-689), small edits in stock files: `automation-event-triggers.ts`
   adds the `automation` source to `AUTOMATION_EVENT_KINDS`, `AutomationEventTrigger`,
