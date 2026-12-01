@@ -233,7 +233,14 @@ export const FORK_CHAT_FLAG_HELP: ForkFlagHelp = {
     yes: ['', 'Pause even though unread requests are dropped (they are lost)'],
     purpose: ['<text>', "With --bot: what it is for, written as SOUL.md's first paragraph"],
     'purpose-file': ['<path>', 'Read the purpose from a file (relative to this folder)'],
-    color: ['<color>', 'With --bot: its sidebar row color (a palette name, #hex or none)']
+    color: ['<color>', 'With --bot: its sidebar row color (a palette name, #hex or none)'],
+    'tidy-up': [
+      '<on|off|night|week>',
+      'With --bot: its overnight memory Tidy-up on, off, or its pace'
+    ]
+  },
+  'bot show': {
+    bot: ['<name>', 'Bot to show (name or id)']
   },
   'bot connect': {
     bot: ['<name>', 'Bot to link (name or id)'],
