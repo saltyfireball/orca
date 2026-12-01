@@ -2453,7 +2453,16 @@ ones `SLRM-123 `).
     worker workspaces found". With `--include-remote` the bot may live only on a paired server, so
     that run is not checked. The check is `requireKnownBot` in `src/cli/bots/bot.ts`. Upstream hook:
     `src/cli/bots/bot.ts` (the one exported function before `findBot`). Tests in
-    `worker-cleanup-handlers.test.ts` and `bot-chat-cleanup-handlers.test.ts` use the real lookup.
+    `bot-chat-cleanup-handlers.test.ts` uses the real lookup.
+  - Paired computer's bot (BAD-1315). On a server, `worker-cleanup --bot` takes a bot of a computer
+    paired to it, as `orca bot list` there shows it: the check reads `bots.roster` with
+    `allComputers` (the server's own bots and each connected paired computer's), not `bots.list`
+    (the server's own only, so a worker there was told `No bot named ... Bots: (none)` for its own
+    bot). A paired computer's bot is sent to the cleanup by its name, since the server records
+    the bot that started a worker there by name (BAD-1038); the server's own bot keeps the
+    selector. A paired server's bots in the same roster do not count (their workspaces are
+    cleaned with `--environment` or `--include-remote`). Code: `src/cli/fork/worker-cleanup-bot.ts`;
+    `worker-cleanup-bot.test.ts` runs the CLI command against the real `bots.roster` method.
 - **Worker archive read is one pass (BAD-1190).** A paced check of finished workers
   (`listWorkerWorkspaceRecords`, `src/main/fork/worker-archive/worker-archive-query.ts`) found each
   dispatch's report time with a subquery over every message that ran `json_extract` per dispatch
@@ -6911,6 +6920,7 @@ Apply these in this order. Each one is a single commit.
 339. `BAD-1306 orca bot room stop counts the member turns that were running and stopped, not the members asked: the result adds asked and each member's wasRunning and stopped, and the CLI says when nothing was running`
 340. `BAD-1314 A worker started by a caller that is no bot's chat (orca best-of from a terminal in a bot worker's workspace, here or on a paired server) records the bot that owns the caller's workspace, so worktree ps names it on the workspaces the run makes, worker-cleanup --bot takes them and the guarded worktree rm by that bot's agents is allowed`
 341. `BAD-1316 An agent replaced for a mode or reason is not replaced again for it within a minute, so a launch that cannot match the mode read for its chat stops restarting the agent every second and filling the provider handle chain`
+342. `BAD-1315 On a server, worker-cleanup --bot takes a bot of a paired computer as orca bot list there shows it (bots.roster), and sends its name, so a worker on the server can clean up its bot's workspaces`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
