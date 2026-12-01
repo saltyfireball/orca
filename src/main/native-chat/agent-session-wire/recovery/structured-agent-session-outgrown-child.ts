@@ -203,9 +203,33 @@ export async function retireOutgrownStructuredAgentSessionChild(
   ) {
     return
   }
+  if (replacedForSameReasonJustNow(session, reason, Date.now())) {
+    deps.logger.warn('not replacing an agent again for the reason it was just replaced for', {
+      scope: 'outgrown-child',
+      sessionId,
+      reason
+    })
+    return
+  }
   // Says why, so an agent replaced instead of changed live can be traced.
   deps.logger.warn('replacing an outgrown agent', { scope: 'outgrown-child', sessionId, reason })
   await stopOutgrown(sessionId, deps)
+}
+
+/** Fork (BAD-1316): a replacement agent that is outgrown for the very reason the one before it was
+ *  replaced for was not fixed by a launch, and replacing it again only adds a provider handle each
+ *  time until the chat's chain is full (a Tidy-up restarted its agent 257 times in 200 s). Only a
+ *  repeat within this window counts: a later change of the same kind is a new one. */
+const REPLACED_AGAIN_WINDOW_MS = 60_000
+const lastReplaced = new WeakMap<object, { reason: string; at: number }>()
+
+function replacedForSameReasonJustNow(session: object, reason: string, at: number): boolean {
+  const last = lastReplaced.get(session)
+  if (last && last.reason === reason && at - last.at < REPLACED_AGAIN_WINDOW_MS) {
+    return true
+  }
+  lastReplaced.set(session, { reason, at })
+  return false
 }
 
 function stopOutgrown(

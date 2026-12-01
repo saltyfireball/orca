@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: BAD-1316: upstream sits at the 300-line limit; the fork's restart-once-per-mode hook (FORK.md) needs the extra lines. */
 import {
   StructuredAgentSessionInputNotAdmitted,
   type StructuredAgentSessionInputAdmission
@@ -43,6 +44,10 @@ export async function beginStructuredAgentSessionInputHandover(
   isDisposed: () => boolean
 ): Promise<StructuredAgentSessionPendingHandover | null> {
   let binding = awaitedChild
+  // Fork (BAD-1316): the mode a restart of this submission already made for. A child launched for
+  // a mode and still reading as another cannot be fixed by launching it again, and each launch
+  // adds a provider handle until the chain is full and the chat dies.
+  let restartedForMode: string | undefined
   let recorder = deps.recordRanOptions?.(sessionId, binding.fence)
   const ownsInput = () => deps.sessions.get(sessionId) === session
   const isBound = () => deps.sessions.get(sessionId) === session && session.child === binding
@@ -94,6 +99,7 @@ export async function beginStructuredAgentSessionInputHandover(
           const mode = deps.immediatePermission?.(sessionId)
           if (
             mode &&
+            mode !== restartedForMode &&
             (deps.adapter.permissionModeRequiresAcquisition?.(sessionId, mode) ??
               mode !== binding.permissionMode)
           ) {
@@ -185,15 +191,19 @@ export async function beginStructuredAgentSessionInputHandover(
               }
               const latest = deps.immediatePermission?.(sessionId)
               const permissionAcquire =
-                (reason === 'auto' && latest === 'auto') ||
-                (!!latest &&
-                  (deps.adapter.permissionModeRequiresAcquisition?.(sessionId, latest) ??
-                    latest !== binding.permissionMode))
+                latest !== restartedForMode &&
+                ((reason === 'auto' && latest === 'auto') ||
+                  (!!latest &&
+                    (deps.adapter.permissionModeRequiresAcquisition?.(sessionId, latest) ??
+                      latest !== binding.permissionMode)))
               // Past the hold a replay stays acked, so only 'due' (never 'pending') replaces a child.
               const acquire =
                 reason === 'tools' ? await toolsDue() : reason === 'replaced' || permissionAcquire
               if (!acquire) {
                 return null
+              }
+              if (permissionAcquire) {
+                restartedForMode = latest ?? undefined
               }
               await (deps.stopPermissionTransitionChild
                 ? deps.stopPermissionTransitionChild(sessionId)

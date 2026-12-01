@@ -6545,6 +6545,26 @@ ones `SLRM-123 `).
     replaced `UpdateStatusSegment.tsx` in upstream v1.4.284) call `isUpdatePreparing`; `en.json`
     gains three strings.
 
+- **A chat's agent is replaced once for a mode, not every second (BAD-1316).** A bot's nightly
+  Tidy-up on a custom ACP agent failed three nights running with "never finished starting". The log
+  showed no start limit: the host started and stopped the agent 257 times in 200 s, each start
+  adding a resumed link to the chat's provider handle chain, until the chain was full and the start
+  was refused. Cause: build 1.4.282 launched a tool-free run asking and read its permission mode as
+  the chat's saved one (upstream #51990, in 1.4.283 and later), so every ready agent looked
+  outgrown. The fix was already in main; this entry bounds the same loop for any mode a launch
+  cannot change.
+  - **What the user sees.** Nothing, unless a launch keeps disagreeing with the mode read for the
+    chat: the agent is then replaced once for it and the message goes to the replacement.
+  - **Rule.** An outgrown check that finds the same reason again within 60 s of replacing the agent
+    for it leaves the new agent running and logs "not replacing an agent again". The send's own
+    permission restart is made once per mode. A later change of the same kind, after the window, is
+    a new change.
+  - **Upstream hooks.** `structured-agent-session-outgrown-child.ts` (`replacedForSameReasonJustNow`
+    before the stop) and `structured-agent-session-input-handover.ts` (`restartedForMode`; the file carries a `max-lines`
+    disable naming this hook).
+  - Code is tested in `src/main/acp/session/acp-tool-free-permission-restart.test.ts`, which runs the
+    real host, ACP adapter and a scripted agent whose launch never matches the chat's mode.
+
 ## Patch list
 
 Apply these in this order. Each one is a single commit.
@@ -6890,6 +6910,7 @@ Apply these in this order. Each one is a single commit.
 338. `BAD-1303 A workspace whose parent is a bot's home (on this machine, or on the paired machine for a server workspace created with --parent-environment) is that bot's: worktree ps names it, worker-cleanup --bot and the timer pass take it when no agent is open and it is clean and merged or unchanged, and the guarded worktree rm by that bot's agents is allowed`
 339. `BAD-1306 orca bot room stop counts the member turns that were running and stopped, not the members asked: the result adds asked and each member's wasRunning and stopped, and the CLI says when nothing was running`
 340. `BAD-1314 A worker started by a caller that is no bot's chat (orca best-of from a terminal in a bot worker's workspace, here or on a paired server) records the bot that owns the caller's workspace, so worktree ps names it on the workspaces the run makes, worker-cleanup --bot takes them and the guarded worktree rm by that bot's agents is allowed`
+341. `BAD-1316 An agent replaced for a mode or reason is not replaced again for it within a minute, so a launch that cannot match the mode read for its chat stops restarting the agent every second and filling the provider handle chain`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
