@@ -254,6 +254,8 @@ describe('auto-close of finished automation run chats', () => {
     const automation = research()
     const run = runInto(automation)
     await personSendsAt(ENDED_AT + 20 * MIN)
+    // As in the typed case above: the rig's provider never answers, so the send's turn is settled here.
+    await turnSettledAt(ENDED_AT + 21 * MIN)
     const value = { ...deps(ENDED_AT + 3 * 24 * 60 * MIN), working: async () => false }
     expect(await sweepAutomationRunAutoCloseWith(value)).toBe(false)
     const method = AUTOMATION_METHODS.find((entry) => entry.name === 'automation.runs')!
