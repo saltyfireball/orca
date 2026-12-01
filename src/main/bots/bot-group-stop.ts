@@ -4,6 +4,7 @@ import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-seri
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { requireStructuredHost } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
+import { forkStopBotRoomMember } from '../fork/bot-rooms/bot-room-stop-turns'
 
 /** The cutoff and the cancels are one room operation, so a send at the new revision cannot start
  *  a turn that a late cancel then stops. */
@@ -48,22 +49,24 @@ export function stopBotGroup(
     groups.changed(group.id)
     const host = await requireStructuredHost(groups.runtime)
     return Promise.all(
-      previous.members.filter(stopping).map(({ sessionId }) =>
-        host.cancel(
-          { callerKey: `bot-group-stop:${groupId}` },
-          {
-            envelope: {
-              sessionId,
-              clientOperationId: mintAgentSessionOperationId(Date.now()),
-              expectedRuntimeFence:
-                host.deps.store.requireWritableRecord(sessionId).lease.runtimeFence,
-              payloadFingerprint: structuredAgentSessionPayloadFingerprint({
-                method: 'agentSession.cancel',
+      previous.members.filter(stopping).map(({ botId: memberId, sessionId }) =>
+        forkStopBotRoomMember(host, { botId: memberId, sessionId }, () =>
+          host.cancel(
+            { callerKey: `bot-group-stop:${groupId}` },
+            {
+              envelope: {
                 sessionId,
-                fields: {}
-              })
+                clientOperationId: mintAgentSessionOperationId(Date.now()),
+                expectedRuntimeFence:
+                  host.deps.store.requireWritableRecord(sessionId).lease.runtimeFence,
+                payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+                  method: 'agentSession.cancel',
+                  sessionId,
+                  fields: {}
+                })
+              }
             }
-          }
+          )
         )
       )
     )

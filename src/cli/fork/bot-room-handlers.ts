@@ -221,10 +221,19 @@ export const FORK_BOT_ROOM_HANDLERS: Record<string, CommandHandler> = {
       ...(botId ? { botId } : {})
     })
     printResult(response, ctx.json, (value) =>
-      [
-        `Stopped ${value.stopped} member${value.stopped === 1 ? '' : 's'} in ${pick.group.name}.`,
-        ...value.refused
-      ].join('\n')
+      [botRoomStopText(value, pick.group.name), ...value.refused].join('\n')
     )
   }
+}
+
+/** BAD-1306: counts only turns that were running, never the members merely asked to stop. */
+export function botRoomStopText(value: ForkBotRoomStopResult, room: string): string {
+  if (value.stopped === 0) {
+    const unsure = value.refused.length > 0 || value.members.some((member) => member.wasRunning)
+    return unsure
+      ? `No running turn in ${room} was confirmed stopped; its members will start nothing from earlier posts.`
+      : `Nothing was running in ${room}; its members will start nothing from earlier posts.`
+  }
+  const names = value.members.filter((member) => member.stopped).map((member) => member.bot)
+  return `Stopped ${value.stopped} running turn${value.stopped === 1 ? '' : 's'} in ${room} (${names.join(', ')}).`
 }

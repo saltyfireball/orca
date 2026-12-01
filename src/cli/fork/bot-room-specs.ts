@@ -80,7 +80,12 @@ export const FORK_BOT_ROOM_COMMAND_SPECS: CommandSpec[] = [
       'orca bot room stop <room> [--thread <id>] [--bot <name>] [--owner-token-file <path>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'room', 'thread', 'bot', 'owner-token-file'],
     positionalArgs: ['room'],
-    notes: [ROOM_NOTE, TOKEN_NOTE, '--bot <name> stops that member only.'],
+    notes: [
+      ROOM_NOTE,
+      TOKEN_NOTE,
+      '--bot <name> stops that member only.',
+      "It counts only the turns that were running and stopped; --json adds asked (members asked to stop) and each member's wasRunning and stopped."
+    ],
     examples: ['orca bot room stop Harbor --owner-token-file ~/.config/room-service/owner-token']
   },
   {

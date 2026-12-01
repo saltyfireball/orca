@@ -869,6 +869,23 @@ ones `SLRM-123 `).
     quoted. A fix would save, on each reserved turn, the peer operations it could not quote yet,
     and have the next reservation quote those replies (now finished) even when they sit before
     the member's last post.
+  - **stop counts running turns, not members (BAD-1306).** `stopped` was the number of members
+    asked to stop, so a Stop in a room with nothing running answered "Stopped 2 members", and a
+    reader said turns were stopped that never existed. Now each member's Stop first reads its
+    chat's own working state (the one its Stop button shows), on the room's queue just before the
+    cancel; `stopped` counts the members that were working and whose chat's Stop answered
+    `cancelled`. The result adds `asked` (members asked to stop) and
+    `members: [{ bot, wasRunning, stopped }]`. The CLI prints "Nothing was running in <room>; its
+    members will start nothing from earlier posts." when none was, "No running turn in <room> was
+    confirmed stopped; ..." when a working member's Stop was refused or could not be reached, else
+    "Stopped N running turn(s) in <room> (names)." The room's cutoff is saved either way, as before. Callers that
+    pass `stopped` on (a room service's MCP stop tool) report the right number unchanged. Code:
+    `src/main/fork/bot-rooms/bot-room-stop-turns.ts`. Upstream hook: `bot-group-stop.ts` wraps
+    each member's `host.cancel` in `forkStopBotRoomMember`, which adds `botId` and `wasRunning`
+    to its result (the window's and phone's `bots.groups.stop` read only `ok` and `refusal`).
+    Proof: `bot-room-stop-turns.test.ts` (RPC dispatcher, room store, BotGroupRuntime and the real
+    chat host holding both members' chats: nothing running answers stopped 0, asked 2; with one
+    member's turn running it answers stopped 1 and names that member).
   - Proof: `bot-group-owner-caller.test.ts` (an agent's paired CLI is refused `bots.groups.read`
     and `send`, a person's phone and window are not) and `bot-rooms.test.ts` (RPC dispatcher, room
     store, hand-offs and hop limit, real: a wrong token reads nothing; a bot's
@@ -6841,6 +6858,7 @@ Apply these in this order. Each one is a single commit.
 336. `BAD-1269 Worker cleanup: a follow-up's own turn in its worker's chat is not use after the earlier Dispatch's report (only a turn after the chat's newest report is), and a finished worker's workspace with board status in-review is kept (reason in-review)`
 337. `BAD-1283 build:mac:fork builds upstream's menu bar helper as com.saltyfireball.orca.menu-bar`
 338. `BAD-1303 A workspace whose parent is a bot's home (on this machine, or on the paired machine for a server workspace created with --parent-environment) is that bot's: worktree ps names it, worker-cleanup --bot and the timer pass take it when no agent is open and it is clean and merged or unchanged, and the guarded worktree rm by that bot's agents is allowed`
+339. `BAD-1306 orca bot room stop counts the member turns that were running and stopped, not the members asked: the result adds asked and each member's wasRunning and stopped, and the CLI says when nothing was running`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

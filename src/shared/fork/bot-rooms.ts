@@ -126,4 +126,20 @@ export type ForkBotRoomPostResult = {
   woke: string[]
 }
 
-export type ForkBotRoomStopResult = { stopped: number; refused: string[] }
+export type ForkBotRoomStopMember = {
+  /** The member's bot name. */
+  bot: string
+  /** Its chat was working (a turn running, or a sent message being taken up) when the Stop reached it. */
+  wasRunning: boolean
+  /** That running turn was stopped by its chat's own Stop. */
+  stopped: boolean
+}
+
+export type ForkBotRoomStopResult = {
+  /** Running member turns that were stopped (BAD-1306); 0 when nothing was running. */
+  stopped: number
+  /** Members asked to stop: every member of the room or thread, or the one `botId` names. */
+  asked: number
+  members: ForkBotRoomStopMember[]
+  refused: string[]
+}

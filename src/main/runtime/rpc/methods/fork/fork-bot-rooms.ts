@@ -20,6 +20,7 @@ import type { OwnerTokenStore } from '../../../../fork/owner-token/owner-token-s
 import { runtimeBotGroups } from '../../../../bots/bot-group-runtime'
 import { readBotRoom } from '../../../../fork/bot-rooms/bot-room-read'
 import { postAsRoomBot } from '../../../../fork/bot-rooms/bot-room-post'
+import { botRoomMemberStopped } from '../../../../fork/bot-rooms/bot-room-stop-turns'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 import { ownerTokenStore } from './fork-owner-token'
 import { assertBotGroupOwner } from '../bot-groups'
@@ -136,22 +137,30 @@ export const forkBotRoomMethods = (tokens: () => OwnerTokenStore = ownerTokenSto
           'That bot is not a member of this room. Nothing was stopped.'
         )
       }
-      const stopping = room.members.filter(
+      const asked = room.members.filter(
         (member) => !params.botId || member.botId === params.botId
       ).length
       let refused: string[] = []
+      let members: ForkBotRoomStopResult['members'] = []
       try {
         const results = await groups.stop(room.id, params.botId, params.threadId)
         refused = results.flatMap((result) =>
           result.ok ? [] : [result.refusal?.message ?? 'Stop could not be confirmed.']
         )
+        const names = new Map(groups.runtime.bots.list().map((bot) => [bot.id, bot.name]))
+        members = results.map((result) => ({
+          bot: names.get(result.botId) ?? result.botId,
+          wasRunning: result.wasRunning,
+          stopped: botRoomMemberStopped(result)
+        }))
       } catch (error) {
         // The room's cutoff is saved before the members' sessions are told; a session that can't
         // be reached still starts nothing new under the posts before the Stop.
         refused = [error instanceof Error ? error.message : String(error)]
       }
-      console.info(`[owner-token] room ${room.id} stopped via owner token`)
-      return { stopped: stopping, refused }
+      const stopped = members.filter((member) => member.stopped).length
+      console.info(`[owner-token] room ${room.id} stopped via owner token (${stopped} running)`)
+      return { stopped, asked, members, refused }
     }
   }),
   defineMethod({
