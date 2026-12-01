@@ -277,6 +277,19 @@ ones `SLRM-123 `).
     `command-guards-own-worker-live.ts`. Upstream hook: `workspace-process-listing.ts` passes
     `this.store` to `forkRecordedBotsOfWorktrees`.
 
+- **Best-of compare reads the attempts' Tests: and Checks: lines (BAD-1313).** `orca best-of show`
+  and the compare dialog said "tests not reported, checks not reported" though each attempt's report
+  ended with `Tests:` and `Checks:` lines. A Task's result is the worker's report stored as JSON
+  (subject, body and the rest), so the body's newlines were escaped and the line match never hit;
+  the report text shown was that JSON too. The facts now read the report through the stored
+  report's subject and body (upstream's `taskReport`), so the checks parse and the report reads as
+  the worker wrote it; a plain-text result is still its own report.
+  - **Test.** `best-of-report-checks.test.ts`: two workers' real `orchestration send --type
+    worker_done` through the real RPC dispatcher into the orchestration store, then the real
+    `fork.bestOf.record` and `fork.bestOf.show`: `Tests: none` / `Checks: none` read as not run,
+    `**Tests**: passed` / `**Checks**: failed` as pass and FAIL, and the printed report is the text.
+  - **Code.** `src/main/fork/best-of/best-of-facts.ts`.
+
 - **`orca best-of` starts from a chat with no pane (BAD-1312).** Run from a bot's chat or a chat
   worker (a structured session: `ORCA_AGENT_SESSION_ID` set, no terminal handle), `orca best-of`
   refused with "Run orca best-of from an Orca terminal or chat" while `orca orchestration
@@ -6925,6 +6938,7 @@ Apply these in this order. Each one is a single commit.
 340. `BAD-1314 A worker started by a caller that is no bot's chat (orca best-of from a terminal in a bot worker's workspace, here or on a paired server) records the bot that owns the caller's workspace, so worktree ps names it on the workspaces the run makes, worker-cleanup --bot takes them and the guarded worktree rm by that bot's agents is allowed`
 341. `BAD-1316 An agent replaced for a mode or reason is not replaced again for it within a minute, so a launch that cannot match the mode read for its chat stops restarting the agent every second and filling the provider handle chain`
 342. `BAD-1312 orca best-of run from a chat with no pane (a bot's chat, a chat worker) starts its attempts with that chat as the caller, as orchestration worker-start does, instead of refusing`
+343. `BAD-1313 orca best-of show and the compare dialog read each attempt's Tests: and Checks: lines and its report text from the worker's stored report (subject and body), not from the JSON it is stored as`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
