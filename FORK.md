@@ -277,6 +277,19 @@ ones `SLRM-123 `).
     `command-guards-own-worker-live.ts`. Upstream hook: `workspace-process-listing.ts` passes
     `this.store` to `forkRecordedBotsOfWorktrees`.
 
+- **`orca best-of` starts from a chat with no pane (BAD-1312).** Run from a bot's chat or a chat
+  worker (a structured session: `ORCA_AGENT_SESSION_ID` set, no terminal handle), `orca best-of`
+  refused with "Run orca best-of from an Orca terminal or chat" while `orca orchestration
+  worker-start` worked there. Best-of now resolves its caller as worker-start does: in such a chat
+  the CLI sends no `--from` and the host names the chat's session as the caller, so the attempts'
+  Run is that chat's. From a folder workspace (a bot's home) each attempt needs `--repo`, as a
+  worker-start `--worktree new-top-level` does; the host's refusal says so in the attempt's error.
+  - **Test.** `best-of-chat-caller.test.ts`: the real `best-of` handler and the real
+    `RuntimeClient` in a structured session's environment, over a real local socket to the real RPC
+    dispatcher, its session-caller resolution and the real worker start; both starts carry the
+    session and no `--from`, both attempts are in one Run whose coordinator is the chat's session.
+  - **Code.** `src/cli/fork/best-of-handlers.ts`.
+
 - **A workspace a bot's worker's run makes is that bot's (BAD-1314).** `orca best-of` run by a bot's
   worker on a paired server (from a terminal in the worker's workspace) made attempt workspaces under
   no bot: the server's `worktree ps` showed none, the bot's `worker-cleanup --bot` skipped them and
@@ -4501,7 +4514,7 @@ ones `SLRM-123 `).
   - Start: `orca best-of <n> (--prompt <text> | --prompt-file <path|->) [--agents
     agent[:model[:effort]],...] [--on auto|here|<server>,...] [--repo <selector>]
     [--base-branch <ref>] [--result-schema <json> | --result-schema-file <path>]`, run from an
-    Orca terminal or chat. Each attempt is a stock supervised
+    Orca terminal or chat (a chat with no pane too, BAD-1312). Each attempt is a stock supervised
     orchestration worker (`orchestration.workerStart`, `--worktree new-top-level`, named
     `best-of-<tag>-<n>`), kept open, and all attempts share one Run: the first start makes or
     joins the caller's Run and the rest join it in parallel. `--agents` and `--on` are lists
@@ -6911,6 +6924,7 @@ Apply these in this order. Each one is a single commit.
 339. `BAD-1306 orca bot room stop counts the member turns that were running and stopped, not the members asked: the result adds asked and each member's wasRunning and stopped, and the CLI says when nothing was running`
 340. `BAD-1314 A worker started by a caller that is no bot's chat (orca best-of from a terminal in a bot worker's workspace, here or on a paired server) records the bot that owns the caller's workspace, so worktree ps names it on the workspaces the run makes, worker-cleanup --bot takes them and the guarded worktree rm by that bot's agents is allowed`
 341. `BAD-1316 An agent replaced for a mode or reason is not replaced again for it within a minute, so a launch that cannot match the mode read for its chat stops restarting the agent every second and filling the provider handle chain`
+342. `BAD-1312 orca best-of run from a chat with no pane (a bot's chat, a chat worker) starts its attempts with that chat as the caller, as orchestration worker-start does, instead of refusing`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
