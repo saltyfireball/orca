@@ -1,26 +1,29 @@
 // BAD-1230 (FORK.md "Program Resume (OSC 7577)"): the one Program Resume service of this process and
 // its hooks. The spawn hooks give each pane's first process its token and bind it to the PTY; the
 // output hook reads reports; the runtime settle hook attaches settings, panes and the PTY writer;
-// the desktop app's restart guard sets the confirm (a server has none, so nothing is offered there).
+// the desktop app's restart guard sets the confirm (`orca serve` and orcad have none, so nothing is
+// offered there, and the skip is a trace row).
 // Keep electron out of this file: orcad loads it.
 import { randomUUID } from 'node:crypto'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { layoutContainsLeafId } from '../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from '../../../shared/worktree/id'
+import { hasUnsafeShellCharacters } from '../../../shared/fork/shell-fence'
+import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { isClosedPaneFenced } from '../../persistence/terminal-topology/pane-ownership/closed-pane-binding-fence'
-import { isForkPauseAllEngaged } from '../pause-all/pause-all-state'
+import { isForkPauseAllEngaged, onForkPauseAllChanged } from '../pause-all/pause-all-state'
 import { PROGRAM_RESUME_FILE_NAME } from './program-resume-file'
 import { OSC7577_TOKEN_ENV } from './osc7577-token-env'
-import {
-  ProgramResumeService,
-  type ProgramResumeOffer,
-  type SpawnCommitted
-} from './program-resume-service'
+import { ProgramResumeService } from './program-resume-service'
+import type { ProgramResumeOffer, SpawnCommitted } from './program-resume-types'
 
 const PROMPT_WAIT_MS = 5000
+const PANE_LABEL_MAX = 120
+export const PROGRAM_RESUME_SKIP_TRACE = 'program_resume_skip'
 
 // A token from the terminal this app was started in is never passed on (the protocol's rule): gone
 // at load, before any pane or ssh process starts.
@@ -77,6 +80,7 @@ type ProgramResumeStore = {
   getSettings: () => { nativeChatResumeWorkOnRestart?: boolean }
   getWorkspaceSessionHostIds?: () => readonly ExecutionHostId[]
   getWorkspaceSession?: (hostId: ExecutionHostId) => WorkspaceSessionState | null | undefined
+  getWorktreeMeta?: (worktreeId: string) => { displayName?: string } | undefined
 }
 
 export type ForkProgramResumeRuntime = {
@@ -109,6 +113,45 @@ function paneHasOwnResume(store: ProgramResumeStore, paneKey: string): boolean {
   return anySession(store, (session) => Boolean(session.sleepingAgentSessionsByPaneKey?.[paneKey]))
 }
 
+function workspaceName(store: ProgramResumeStore, worktreeId: string): string {
+  const named = store.getWorktreeMeta?.(worktreeId)?.displayName
+  if (named) {
+    return named
+  }
+  const path = splitWorktreeId(worktreeId)?.worktreePath ?? worktreeId
+  return basename(path.split(FOLDER_WORKSPACE_INSTANCE_SEPARATOR)[0]) || worktreeId
+}
+
+function paneTab(store: ProgramResumeStore, tabId: string) {
+  for (const hostId of store.getWorkspaceSessionHostIds?.() ?? []) {
+    const tabsByWorktree = store.getWorkspaceSession?.(hostId)?.tabsByWorktree ?? {}
+    for (const tabs of Object.values(tabsByWorktree)) {
+      const tab = tabs.find((candidate) => candidate.id === tabId)
+      if (tab) {
+        return tab
+      }
+    }
+  }
+  return null
+}
+
+/** "Workspace - tab" for the confirm; null when the pane is not found or the text is unreadable
+ *  (a tab title can come from pane output). */
+function describePane(store: ProgramResumeStore, paneKey: string): string | null {
+  const pane = parsePaneKey(paneKey)
+  const tab = pane ? paneTab(store, pane.tabId) : null
+  if (!tab) {
+    return null
+  }
+  const title = tab.customTitle || tab.title
+  const workspace = workspaceName(store, tab.worktreeId)
+  const label = title ? `${workspace} - ${title}` : workspace
+  if (hasUnsafeShellCharacters(label)) {
+    return null
+  }
+  return label.length > PANE_LABEL_MAX ? `${label.slice(0, PANE_LABEL_MAX - 3)}...` : label
+}
+
 /** Runtime settle hook (desktop, `orca serve` and orcad). */
 export function startForkProgramResume(runtime: ForkProgramResumeRuntime): void {
   const store = runtime.requireStore()
@@ -118,6 +161,14 @@ export function startForkProgramResume(runtime: ForkProgramResumeRuntime): void 
     paneExists: (paneKey) => paneInLayouts(store, paneKey),
     hasOwnResume: (paneKey) => paneHasOwnResume(store, paneKey),
     confirm: confirm ? (offer) => confirm!(offer) : null,
-    write: (ptyId, data) => runtime.writeTerminalPreviewInput(ptyId, data)
+    write: (ptyId, data) => runtime.writeTerminalPreviewInput(ptyId, data),
+    onPauseAllReleased: (listener) =>
+      onForkPauseAllChanged((state) => {
+        if (!state.engaged) {
+          listener()
+        }
+      }),
+    describePane: (paneKey) => describePane(store, paneKey),
+    onSkip: (skip) => recordDurableCrashBreadcrumb(PROGRAM_RESUME_SKIP_TRACE, { skip })
   })
 }

@@ -1,0 +1,167 @@
+// BAD-1336: Program Resume through its real wiring: the restart guard's install (which sets the
+// confirm), the live service's hooks and the Pause all switch file. A restart under Pause all keeps
+// the command and offers it once the switch is released, naming the pane; under `orca serve` no
+// dialog opens and the skip is a trace row. Electron and the trace sink are stand-ins.
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+
+const fakes = vi.hoisted(() => ({
+  showMessageBox: vi.fn(),
+  trace: vi.fn()
+}))
+
+vi.mock('electron', () => ({
+  app: {
+    prependListener: vi.fn(),
+    on: vi.fn(),
+    whenReady: () => new Promise(() => undefined),
+    focus: vi.fn(),
+    quit: vi.fn(),
+    getVersion: () => '1.0.0',
+    isPackaged: true
+  },
+  dialog: { showMessageBox: fakes.showMessageBox },
+  ipcMain: { handle: vi.fn(), removeHandler: vi.fn() },
+  powerMonitor: { on: vi.fn() }
+}))
+vi.mock('../../menu/register-app-menu', () => ({ rebuildAppMenu: vi.fn() }))
+vi.mock('../../crash-reporting/breadcrumbs/durable-crash-breadcrumb', () => ({
+  recordDurableCrashBreadcrumb: fakes.trace
+}))
+
+const TAB = 'tab-7'
+const LEAF = '0b7f3a52-9c1e-4d7a-8f60-2a4b5c6d7e8f'
+const PANE = `${TAB}:${LEAF}`
+const LINE = 'cd /work/demo && command pi --session 5f0c1a2b-3d4e-4f50-8a6b-7c8d9e0f1a2b'
+
+let dir: string
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'program-resume-live-'))
+  setAppEnvironment({
+    getPath: () => dir,
+    getAppPath: () => dir,
+    getVersion: () => '0.0.0-test',
+    isPackaged: () => false,
+    onWillQuit: () => {},
+    exit: () => {},
+    getAppMetrics: () => []
+  })
+  fakes.showMessageBox.mockReset().mockResolvedValue({ response: 0, checkboxChecked: false })
+  fakes.trace.mockReset()
+  // The pane's program announced itself in an earlier app run, which then went down.
+  await writeFile(
+    join(dir, 'fork-program-resume.json'),
+    JSON.stringify({
+      version: 1,
+      records: {
+        [PANE]: {
+          ptyId: 'pty-1',
+          pid: 4242,
+          time: 1_795_543_200,
+          argv: ['pi', '--session', '5f0c1a2b-3d4e-4f50-8a6b-7c8d9e0f1a2b'],
+          cwd: '/work/demo',
+          runId: 'earlier-run'
+        }
+      },
+      bindings: {},
+      trusted: []
+    })
+  )
+})
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true })
+})
+
+const store = {
+  getSettings: () => ({ nativeChatResumeWorkOnRestart: true }),
+  getWorkspaceSessionHostIds: () => ['local' as never],
+  getWorkspaceSession: () =>
+    ({
+      tabsByWorktree: {
+        'repo-1::/work/demo': [
+          { id: TAB, worktreeId: 'repo-1::/work/demo', title: 'Terminal 2', customTitle: null }
+        ]
+      },
+      terminalLayoutsByTabId: {
+        [TAB]: { root: { type: 'leaf', leafId: LEAF }, activeLeafId: LEAF, expandedLeafId: null }
+      }
+    }) as never,
+  getWorktreeMeta: () => ({ displayName: 'demo-shop' })
+}
+
+/** One app start: the restart guard installs, the runtime settles, the pane gets a fresh shell. */
+async function appStart(serve: boolean) {
+  vi.resetModules()
+  const { mainProcessState } = await import('../../startup/main-process-state')
+  mainProcessState.isServeMode = serve
+  const { installForkRestartGuard } = await import('../restart-guard/restart-guard')
+  installForkRestartGuard()
+  const live = await import('./program-resume-live')
+  const pauseAll = await import('../pause-all/pause-all-state')
+  const write = vi.fn(async () => true)
+  live.startForkProgramResume({ requireStore: () => store, writeTerminalPreviewInput: write })
+  live.stampForkProgramResumeToken({}, PANE)
+  live.forkProgramResumeSpawnCommitted({
+    paneKey: PANE,
+    ptyId: 'pty-2',
+    isReattach: false,
+    launches: false
+  })
+  const prompt = () => live.forkProgramResumeIngest('pty-2', '\x1b]133;A\x07$ ')
+  return { write, prompt, pauseAll }
+}
+
+async function savedRecord() {
+  const text = await readFile(join(dir, 'fork-program-resume.json'), 'utf8').catch(() => '{}')
+  return JSON.parse(text).records?.[PANE]
+}
+
+describe('Program Resume through its wiring', () => {
+  it('keeps a command over restarts under Pause all and offers it, naming the pane, once released', async () => {
+    const { writeForkPauseAll } = await import('../pause-all/pause-all-state')
+    writeForkPauseAll(true, { by: 'test' })
+    let run = await appStart(false)
+    await vi.waitFor(() =>
+      expect(fakes.trace).toHaveBeenCalledWith('program_resume_skip', { skip: 'paused' })
+    )
+    await vi.waitFor(async () => expect((await savedRecord())?.heldByPause).toBe(true))
+
+    // A second restart while still paused: the command is still kept.
+    fakes.trace.mockClear()
+    run = await appStart(false)
+    await vi.waitFor(() =>
+      expect(fakes.trace).toHaveBeenCalledWith('program_resume_skip', { skip: 'paused' })
+    )
+    await vi.waitFor(async () => expect((await savedRecord())?.heldByPause).toBe(true))
+    expect(fakes.showMessageBox).not.toHaveBeenCalled()
+
+    run.pauseAll.writeForkPauseAll(false, { by: 'test' })
+    await vi.waitFor(() => expect(fakes.showMessageBox).toHaveBeenCalledTimes(1))
+    const { detail } = fakes.showMessageBox.mock.calls[0][0]
+    expect(detail.split('\n').slice(0, 5)).toEqual([
+      'Program: pi',
+      'Folder: /work/demo',
+      'Pane: demo-shop - Terminal 2',
+      '',
+      LINE
+    ])
+    run.prompt()
+    await vi.waitFor(() => expect(run.write).toHaveBeenCalledWith('pty-2', `${LINE}\r`))
+    await vi.waitFor(async () => expect(await savedRecord()).toBeUndefined())
+  })
+
+  it('opens no dialog under orca serve and leaves a trace row instead', async () => {
+    const run = await appStart(true)
+    await vi.waitFor(() =>
+      expect(fakes.trace).toHaveBeenCalledWith('program_resume_skip', { skip: 'no-confirm' })
+    )
+    run.prompt()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(fakes.showMessageBox).not.toHaveBeenCalled()
+    expect(run.write).not.toHaveBeenCalled()
+  })
+})

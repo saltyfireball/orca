@@ -1,9 +1,10 @@
-// BAD-1230: the confirm before a command's first resume in a pane. It shows the program and the
-// folder on their own lines, then the exact line that will be typed; Don't run is the default, and
-// the yes is remembered for that executable, its other arguments and its cwd only.
+// BAD-1230: the confirm before a command's first resume in a pane. It shows the program, the folder
+// and the pane on their own lines, then the exact line that will be typed; Don't run is the default,
+// and the yes is remembered for that executable, the shape of its other arguments (a new session id
+// does not ask again, BAD-1336) and its cwd only.
 import type { MessageBoxOptions, MessageBoxReturnValue } from 'electron'
 import { translateMain } from '../../i18n/main-i18n'
-import type { ProgramResumeOffer } from './program-resume-service'
+import type { ProgramResumeOffer } from './program-resume-types'
 
 type ShowMessageBox = (options: MessageBoxOptions) => Promise<MessageBoxReturnValue>
 
@@ -33,7 +34,7 @@ export async function askProgramResume(
   return response === RUN_BUTTON
 }
 
-/** The program and the folder on their own lines first, so a long line cannot hide either. */
+/** The program, the folder and the pane on their own lines first, so a long line cannot hide them. */
 export function programResumeDetail(offer: ProgramResumeOffer): string {
   const program = translateMain('fork.programResume.program', 'Program: {{executable}}', {
     executable: offer.argv[0]
@@ -41,9 +42,12 @@ export function programResumeDetail(offer: ProgramResumeOffer): string {
   const folder = translateMain('fork.programResume.folder', 'Folder: {{cwd}}', {
     cwd: offer.cwd ?? translateMain('fork.programResume.noFolder', "(the shell's current folder)")
   })
+  const pane = offer.pane
+    ? `\n${translateMain('fork.programResume.pane', 'Pane: {{pane}}', { pane: offer.pane })}`
+    : ''
   const note = translateMain(
     'fork.programResume.detail',
-    'The program announced this command itself. Run types exactly this line into the pane, and later restarts run this same command in this folder without asking again.'
+    'The program announced this command itself. Run types exactly this line into the pane, and later restarts run this same command in this folder without asking again, also for another session.'
   )
-  return `${program}\n${folder}\n\n${offer.line}\n\n${note}`
+  return `${program}\n${folder}${pane}\n\n${offer.line}\n\n${note}`
 }

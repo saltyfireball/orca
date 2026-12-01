@@ -178,14 +178,35 @@ export function programResumeLine(argv: readonly string[], cwd: string | null): 
 
 export type ProgramResumeTrust = { executable: string; argsSha256: string; cwd: string | null }
 
-/** What a person's yes is remembered by: the executable as announced, its other arguments (as a
- *  hash) and its cwd. Any difference asks again. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+/** Flags whose value names a session: a new session must not ask again. */
+const SESSION_FLAGS = new Set(['--session', '--session-id', '--resume'])
+/** A session value that is a plain id; a path or anything else stays exact. */
+const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/
+const SESSION_SLOT = '\u0000session'
+
+/** The arguments with session ids (a uuid, or a plain id after a session flag) made one slot. */
+export function programResumeArgShape(args: readonly string[]): string[] {
+  return args.map((arg, index) => {
+    const eq = arg.indexOf('=')
+    if (eq > 0 && SESSION_FLAGS.has(arg.slice(0, eq)) && SESSION_ID.test(arg.slice(eq + 1))) {
+      return `${arg.slice(0, eq)}=${SESSION_SLOT}`
+    }
+    const value =
+      UUID.test(arg) || (SESSION_FLAGS.has(args[index - 1] ?? '') && SESSION_ID.test(arg))
+    return value ? SESSION_SLOT : arg
+  })
+}
+
+/** What a person's yes is remembered by: the executable as announced, the shape of its other
+ *  arguments (session ids made one slot, as a hash) and its cwd. Any other difference, an extra
+ *  argument among them, asks again. */
 export function programResumeTrust(
   argv: readonly string[],
   cwd: string | null
 ): ProgramResumeTrust {
   const argsSha256 = createHash('sha256')
-    .update(JSON.stringify(argv.slice(1)))
+    .update(JSON.stringify(programResumeArgShape(argv.slice(1))))
     .digest('hex')
   return { executable: argv[0], argsSha256, cwd }
 }

@@ -42,7 +42,8 @@ ones `SLRM-123 `).
 ## What the fork changes
 
 - **Program Resume (OSC 7577): a program outside the catalog comes back in its pane after a
-  restart (BAD-1230).** Programs such as Crush, pi and Hermes Agent announce the command that
+  restart (BAD-1230, BAD-1336).** Programs such as Crush, pi, Hermes Agent, Mistral Vibe (3.2.0)
+  and Herdr announce the command that
   resumes them with the Program Resume Protocol (OSC 7577, rev 0.5). Orca had no reader for it, so
   a pane whose process the restart lost (the terminal host went down with the app: an update, a
   crash) came back as an empty shell unless Orca knew the agent itself.
@@ -73,17 +74,27 @@ ones `SLRM-123 `).
     (`nativeChatResumeWorkOnRestart`). The line typed is `command` and each argv element in single
     quotes, behind `cd '<cwd>' &&` when the program sent a cwd, so nothing in it expands and shell
     functions or aliases are skipped; it is typed at the shell's first prompt mark, or after 5 s.
-    Before a command's first run the desktop app's dialog shows the program (argv[0]) and the
-    folder on their own lines, then that exact line (Don't Run is the default); a yes is remembered
-    for that executable as announced, a sha256 of its other arguments and its cwd, so a later
-    restart runs the same command in the same folder without asking, and any other arguments or
-    folder ask again (a yes from the first release, kept by executable alone, asks again too). A no
+    Before a command's first run the desktop app's dialog shows the program (argv[0]), the folder
+    and the pane (its workspace and tab, so several restored panes are told apart; left out when the
+    title holds a control, bidi or invisible character) on their own lines, then that exact line
+    (Don't Run is the default); a yes is remembered for that executable as announced, a sha256 of
+    the shape of its other arguments and its cwd, so a later restart runs the same command in the
+    same folder without asking. The shape makes a session id one slot: an argument that is a uuid,
+    or a plain id (letters, digits, `._:-`, not starting with `-`) after `--session`,
+    `--session-id` or `--resume` (or `=` joined), so a new session does not ask again (BAD-1336);
+    another executable, another folder, an extra or other argument, or a session value that is a
+    path asks again (a yes from the first release, kept by executable alone, asks again too). A no
     runs nothing, and the record is gone, so the next restart does not run it either.
+  - **Pause all holds it (BAD-1336).** An offer Pause all stops (before the confirm, after it, or
+    at the prompt) keeps its record, marked held for the pane's fresh shell, and is made once the
+    switch is released; a restart while still paused keeps it again, also when that shell is
+    reattached. A report from the pane in the meantime replaces it, and a closed pane drops it.
   - **Never.** Nothing is offered or run while Pause all is on (checked again after the confirm,
     and again with the setting and the pane after the wait for the prompt, right before the line is
-    typed, on both the confirmed and the remembered path), for a pane a person closed, for a pane whose spawn carries its own launch or that has
+    typed, on both the confirmed and the remembered path; held as above), for a pane a person closed, for a pane whose spawn carries its own launch or that has
     a saved agent session (a catalog agent keeps Orca's own resume, so the two never both fire),
-    with the setting off, on a server (no one to ask), on Windows, for a command holding a
+    with the setting off, on a server (`orca serve` and orcad: no window to ask in, so no dialog is
+    ever opened there; the offer is skipped, BAD-1336), on Windows, for a command holding a
     backslash or a control, bidi or invisible character, for a line over 1 KB, or for an argv[0]
     that runs whatever its arguments say or is not a program: a shell or interpreter (sh, bash, zsh,
     fish, dash, ksh, python*, node, deno, bun, perl, ruby, php, lua and the like, by base name), a
@@ -95,6 +106,9 @@ ones `SLRM-123 `).
     hold a report; programs report again when their command changes. The pid is not checked against
     the process, and a program that exits without `clear` keeps its record until the pane's next
     fresh shell.
+  - **Trace.** Every offer not made leaves a `program_resume_skip` breadcrumb with its reason
+    (`paused`, `no-confirm` on a server, `setting-off`, `own-resume`, `pane-closed`,
+    `unsupported`).
   - **Test.** `osc7577-report.test.ts`: the protocol's own recorded examples (its test token and
     real macs) through the scanner split at every byte, and its invalid examples.
     `program-resume-service.test.ts`: a report signed with the pane's minted token, the app run
@@ -104,14 +118,20 @@ ones `SLRM-123 `).
     token; a yes asks again for other arguments, another folder or an old name-only entry; a shell,
     interpreter, wrapper, builtin or keyword and a line over 1 KB are never offered; Pause all, a
     close or the setting turned off during the prompt wait stops the line on both paths; report
-    times go with a replaced or pruned binding. `program-resume-dialog.test.ts`: program and folder
-    lines before the line. `osc7577-token-env.test.ts`: a real OpenSSH with `SendEnv OSC7577_TOKEN`
+    times go with a replaced or pruned binding; Pause all holds the offer (before or during the
+    confirm) and it is made at release, over a restart and a reattached shell, and a newer report
+    replaces it; a new session id does not ask again, an extra argument, a path session value or
+    another executable does; the offer names the pane. `program-resume-dialog.test.ts`: program,
+    folder and pane lines before the line. `program-resume-live.test.ts` (the real restart guard
+    install, live hooks and Pause all file): two restarts under Pause all keep the command, release
+    offers it naming the pane and types it; under `orca serve` no dialog opens and the skip is
+    traced. `osc7577-token-env.test.ts`: a real OpenSSH with `SendEnv OSC7577_TOKEN`
     and the token in the app's env; its ProxyCommand (ssh's own env) has no token.
   - **Code.** `src/main/fork/program-resume/`. Upstream hooks: `spawn-pane-env.ts`
     (`stampForkProgramResumeToken`), `spawn-operation.ts` (`forkProgramResumeSpawnCommitted` after
     a committed spawn), `pty-output-ingestion.ts` (`forkProgramResumeIngest` in `onPtyData`). Fork
     files: `runtime-settle-hooks.ts` (`startForkProgramResume`), `restart-guard.ts` (sets the
-    confirm), `pause-all-starters.ts` (the `program-resume` row). Upstream hooks for the ssh env:
+    confirm, except under `orca serve`), `pause-all-starters.ts` (the `program-resume` row). Upstream hooks for the ssh env:
     `system-ssh-command.ts` (`withoutOsc7577Token(process.env)` on both spawns) and
     `plain-ssh-terminal-sessions.ts` (`withoutOsc7577Token` on the pty env).
 
@@ -7050,6 +7070,7 @@ Apply these in this order. Each one is a single commit.
 348. `BAD-1333 Tests: fork-sync's Fork tests step runs every fork test (a file naming a BAD or SLRM card, in a fork folder, or named *.fork.test.*): the fork folders plus config/scripts/fork/fork-test-extras.txt, checked by fork-tests.mjs; the BAD-1226 producer scan reads types, so a lost or exited stop with a non-literal reason and no exit kind fails; two fork tests upstream had broken unseen pass again (federated-contract-wiring fakes getTerminalOrchestrationCliTarget, bot-items-link-join.fork keeps its Task in a real database for the batched result read)`
 349. `BAD-1332 A scheduled or event automation whose account is at a known usage limit is held (one skipped row with the reset, later slots folded in) and fires once at the reset; a signed-out account skips with the reason and switches the automation off after 3 with one owner notice; a chat run a limit stopped is limit-stopped and completes when the limit resume finishes it; agent.error from a limit or sign-in starts nothing`
 350. `BAD-1335 An update install a phone or paired client asks for goes ahead after forkServerUpdateInstallCapMinutes (120) even with agents busy, traced as capped; fork.updateInstallWait.resolve (host-admin) is Restart Now or Stop Waiting for it, on the phone's sheet too; the phone follows the held install until it restarts or stops; upstream's managedServer.update reaches no fork server, so it is left as it is`
+351. `BAD-1336 Program Resume: Pause all holds an offer (the record is kept over restarts) and it is made once released; a remembered yes is keyed on the argument shape with session ids made one slot, so a new session does not ask again; the confirm names the pane; orca serve never opens the dialog and each offer not made is a program_resume_skip trace row; Mistral Vibe and Herdr named as adopters`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -8,6 +8,7 @@ import { randomBytes } from 'node:crypto'
 import { createOsc7577Scanner, mayHoldOsc7577, type Osc7577Scanner } from './osc7577-scanner'
 import { readOsc7577Report } from './osc7577-report'
 import { Osc7577ReportTimes } from './osc7577-report-times'
+import { ProgramResumePauseHold, type HeldOffer } from './program-resume-pause-hold'
 import {
   programResumeLine,
   programResumeTrust,
@@ -23,52 +24,12 @@ import {
 
 const PROMPT_START = '\x1b]133;A'
 
-export type ProgramResumeOffer = {
-  paneKey: string
-  ptyId: string
-  argv: readonly string[]
-  cwd: string | null
-  /** Exactly what is typed into the pane. */
-  line: string
-}
-
-export type ProgramResumeSkip =
-  | 'setting-off'
-  | 'own-resume'
-  | 'pane-closed'
-  | 'paused'
-  | 'unsupported'
-  | 'no-confirm'
-
-/** What needs the runtime; attached once it settles. Until then offers wait. */
-export type ProgramResumeHost = {
-  resumeWorkOnRestart: () => boolean
-  paused: () => boolean
-  paneExists: (paneKey: string) => boolean
-  /** The pane has Orca's own resume for a catalog agent (a saved agent session). */
-  hasOwnResume: (paneKey: string) => boolean
-  /** Null where no person can answer (a server); nothing is offered there. */
-  confirm: ((offer: ProgramResumeOffer) => Promise<boolean>) | null
-  write: (ptyId: string, data: string) => Promise<boolean> | boolean
-}
-
-export type ProgramResumeDeps = {
-  path: string | null
-  nowMs: () => number
-  runId: string
-  platform: NodeJS.Platform
-  /** A terminal running as root accepts no report (the protocol's elevated rule). */
-  elevated: boolean
-  promptWaitMs: number
-}
-
-export type SpawnCommitted = {
-  paneKey: string | null
-  ptyId: string
-  isReattach: boolean
-  /** The spawn carries a launch of its own (Orca resuming a catalog agent, or a startup command). */
-  launches: boolean
-}
+import type {
+  ProgramResumeDeps,
+  ProgramResumeHost,
+  ProgramResumeSkip,
+  SpawnCommitted
+} from './program-resume-types'
 
 export class ProgramResumeService {
   private state: ProgramResumeState = emptyProgramResumeState()
@@ -81,6 +42,8 @@ export class ProgramResumeService {
   private readonly scanners = new Map<string, Osc7577Scanner>()
   private readonly promptWaiters = new Map<string, () => void>()
   private readonly reportTimes = new Osc7577ReportTimes()
+  private readonly pauseHold = new ProgramResumePauseHold()
+  private stopPauseAllListener: (() => void) | null = null
 
   constructor(private readonly deps: ProgramResumeDeps) {
     this.loaded = deps.path
@@ -92,6 +55,8 @@ export class ProgramResumeService {
 
   attachHost(host: ProgramResumeHost): void {
     this.host = host
+    this.stopPauseAllListener?.()
+    this.stopPauseAllListener = host.onPauseAllReleased?.(() => this.releaseHeld()) ?? null
     void this.loaded.then(() => {
       this.pruneClosedPanes(host)
       this.waitingForHost.splice(0).forEach((run) => run())
@@ -114,12 +79,20 @@ export class ProgramResumeService {
     this.pendingTokens.delete(paneKey)
     await this.loaded
     const record = this.state.records[paneKey]
-    if (spawn.isReattach) {
+    this.pauseHold.forget(paneKey)
+    if (spawn.isReattach && !(record?.heldByPause && record.ptyId === ptyId)) {
       // The process lived through the restart: its record is this run's, never an offer.
       if (record?.ptyId === ptyId && record.runId !== this.deps.runId) {
         record.runId = this.deps.runId
         this.save()
       }
+      return
+    }
+    if (spawn.isReattach) {
+      // The shell Pause all held an offer for lived through the restart: the offer still waits.
+      delete this.state.records[paneKey]
+      this.queueOffer(paneKey, ptyId, record!, spawn.launches)
+      this.save()
       return
     }
     for (const [id, binding] of Object.entries(this.state.bindings)) {
@@ -235,6 +208,21 @@ export class ProgramResumeService {
     }
   }
 
+  private releaseHeld(): void {
+    this.pauseHold.release(this.state.records, ({ paneKey, ptyId, record, launches }) =>
+      this.queueOffer(paneKey, ptyId, record, launches)
+    )
+    this.save()
+  }
+
+  private skipped(skip: ProgramResumeSkip, held: HeldOffer): ProgramResumeSkip {
+    if (skip === 'paused' && this.pauseHold.hold(this.state.records, held)) {
+      this.save()
+    }
+    this.host?.onSkip?.(skip)
+    return skip
+  }
+
   private skipReason(
     host: ProgramResumeHost,
     paneKey: string,
@@ -263,14 +251,16 @@ export class ProgramResumeService {
   ): Promise<ProgramResumeSkip | 'declined' | 'ran'> {
     const host = this.host!
     const line = this.deps.platform === 'win32' ? null : programResumeLine(record.argv, record.cwd)
+    const held = { paneKey, ptyId, record, launches }
     const skip = this.skipReason(host, paneKey, launches) ?? (line === null ? 'unsupported' : null)
     if (skip) {
       console.info('[fork-program-resume] a pane resume is not offered', { paneKey, skip })
-      return skip
+      return this.skipped(skip, held)
     }
     const trust = programResumeTrust(record.argv, record.cwd)
     const trusted = this.state.trusted.some((entry) => sameProgramResumeTrust(entry, trust))
-    const offer = { paneKey, ptyId, argv: record.argv, cwd: record.cwd, line: line! }
+    const pane = host.describePane?.(paneKey) ?? null
+    const offer = { paneKey, ptyId, argv: record.argv, cwd: record.cwd, pane, line: line! }
     if (!trusted && !(await host.confirm!(offer))) {
       console.info('[fork-program-resume] a person declined a pane resume', { paneKey })
       return 'declined'
@@ -279,7 +269,7 @@ export class ProgramResumeService {
     const late = this.skipReason(host, paneKey, launches)
     if (late) {
       console.info('[fork-program-resume] a confirmed pane resume is not run', { paneKey, late })
-      return late
+      return this.skipped(late, held)
     }
     if (!trusted) {
       this.state.trusted.push(trust)
@@ -290,7 +280,7 @@ export class ProgramResumeService {
     const atPrompt = this.skipReason(host, paneKey, launches)
     if (atPrompt) {
       console.info('[fork-program-resume] a pane resume is not typed', { paneKey, atPrompt })
-      return atPrompt
+      return this.skipped(atPrompt, held)
     }
     await host.write(ptyId, `${line}\r`)
     console.info('[fork-program-resume] resumed a program in its pane', { paneKey })

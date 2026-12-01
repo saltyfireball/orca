@@ -3,7 +3,8 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ProgramResumeService, type ProgramResumeHost } from './program-resume-service'
+import { ProgramResumeService } from './program-resume-service'
+import type { ProgramResumeHost } from './program-resume-types'
 import { PROGRAM_RESUME_MAX_LINE_BYTES } from './program-resume-command'
 
 const PANE = 'tab-1:leaf-1'
@@ -100,9 +101,8 @@ describe('Program Resume across an app restart', () => {
     expect(second.write).toHaveBeenCalledWith('pty-1', `${line}\r`)
   })
 
-  it('runs nothing while Pause all is on, for a closed pane, or with Orca resuming its agent', async () => {
+  it('runs nothing for a closed pane, with the setting off or with Orca resuming its agent', async () => {
     for (const [host, launches] of [
-      [{ paused: () => true }, false],
       [{ paneExists: () => false }, false],
       [{ hasOwnResume: () => true }, false],
       [{ resumeWorkOnRestart: () => false }, false],
@@ -125,17 +125,78 @@ describe('Program Resume across an app restart', () => {
     expect(next.write).not.toHaveBeenCalled()
   })
 
-  it('does not run when Pause all is turned on while the confirm is open', async () => {
-    await programAnnounced(['pi'])
-    let paused = false
-    const run = await paneRestored({
-      paused: () => paused,
-      confirm: vi.fn(async () => {
+  it('holds the offer while Pause all is on, before or during the confirm, and makes it once released', async () => {
+    for (const during of [false, true]) {
+      const flag = during ? '--during' : '--before'
+      await programAnnounced(['crush', flag])
+      let paused = !during
+      let release = (): void => undefined
+      const confirm = vi.fn(async () => {
         paused = true
         return true
       })
+      const run = await paneRestored({
+        paused: () => paused,
+        confirm,
+        onPauseAllReleased: (listener) => {
+          release = listener
+          return () => undefined
+        }
+      })
+      expect(run.write).not.toHaveBeenCalled()
+      expect(run.service.record(PANE)?.heldByPause).toBe(true)
+      paused = false
+      confirm.mockImplementation(async () => true)
+      release()
+      run.service.ingest('pty-1', '\x1b]133;A\x07$ ')
+      await run.service.idle()
+      expect(run.write).toHaveBeenCalledWith('pty-1', `command crush ${flag}\r`)
+      expect(run.service.record(PANE)).toBeUndefined()
+    }
+  })
+
+  it('keeps a held command over a restart under Pause all, also when its shell is reattached', async () => {
+    await programAnnounced(['crush', '--session', 'abc'])
+    await paneRestored({ paused: () => true })
+    const kept = await paneRestored({ paused: () => true })
+    expect(kept.service.record(PANE)?.heldByPause).toBe(true)
+
+    const reattached = appRun()
+    await reattached.service.spawnCommitted({
+      paneKey: PANE,
+      ptyId: 'pty-1',
+      isReattach: true,
+      launches: false
     })
-    expect(run.write).not.toHaveBeenCalled()
+    reattached.service.ingest('pty-1', '\x1b]133;A\x07$ ')
+    await reattached.service.idle()
+    expect(reattached.write).toHaveBeenCalledWith('pty-1', 'command crush --session abc\r')
+  })
+
+  it('drops a held command when the pane reports a new one before Pause all is released', async () => {
+    await programAnnounced(['crush', '--session', 'abc'])
+    let release = (): void => undefined
+    const run = appRun({
+      paused: () => true,
+      onPauseAllReleased: (listener) => {
+        release = listener
+        return () => undefined
+      }
+    })
+    const token = run.service.mintToken(PANE)
+    await run.service.spawnCommitted({
+      paneKey: PANE,
+      ptyId: 'pty-1',
+      isReattach: false,
+      launches: false
+    })
+    await run.service.idle()
+    run.service.ingest('pty-1', announce(token, ['crush', '--session', 'new']))
+    await run.service.idle()
+    release()
+    await run.service.idle()
+    expect(run.confirm).not.toHaveBeenCalled()
+    expect(run.service.record(PANE)?.argv).toEqual(['crush', '--session', 'new'])
   })
 
   it('offers nothing for a pane whose process lived through the restart', async () => {
@@ -188,7 +249,10 @@ describe('Program Resume across an app restart', () => {
     expect((await paneRestored()).confirm).toHaveBeenCalledTimes(1)
 
     for (const [argv, cwd] of [
-      [['pi', '--session', 'two'], '/work/a'],
+      [['pi', '--model', 'big', '--session', 'one'], '/work/a'],
+      [['pi', '--session', 'one', '--yolo'], '/work/a'],
+      [['pi', '--session', '../other/one'], '/work/a'],
+      [['/opt/other/pi', '--session', 'one'], '/work/a'],
       [['pi', '--session', 'one'], '/work/b'],
       [['pi', '--session', 'one'], undefined]
     ] as const) {
@@ -202,6 +266,34 @@ describe('Program Resume across an app restart', () => {
     const same = await paneRestored()
     expect(same.confirm).not.toHaveBeenCalled()
     expect(same.write).toHaveBeenCalledWith('pty-1', 'cd /work/a && command pi --session one\r')
+  })
+
+  it('does not ask again for a new session of a command a person said yes to', async () => {
+    const first = '5f0c1a2b-3d4e-4f50-8a6b-7c8d9e0f1a2b'
+    await programAnnounced(['pi', '--session', first, '--model', 'big'], '/work/a')
+    expect((await paneRestored()).confirm).toHaveBeenCalledTimes(1)
+    for (const argv of [
+      ['pi', '--session', 'a7c3e9f1-0b2d-4e6f-8a1c-3e5f7a9b1c2d', '--model', 'big'],
+      ['pi', '--session', 'chat-2026-12-01', '--model', 'big'],
+      ['pi', '--session=a7c3e9f1-0b2d-4e6f-8a1c-3e5f7a9b1c2d', '--model', 'big']
+    ]) {
+      if (argv[1].includes('=')) {
+        await programAnnounced(['pi', `--session=${first}`, '--model', 'big'], '/work/a')
+        await paneRestored()
+      }
+      await programAnnounced(argv, '/work/a')
+      const run = await paneRestored({ confirm: vi.fn(async () => false) })
+      expect(run.confirm, argv.join(' ')).not.toHaveBeenCalled()
+      expect(run.write, argv.join(' ')).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('names the pane in the offer', async () => {
+    await programAnnounced(['pi'])
+    const run = await paneRestored({ describePane: () => 'demo-shop - Terminal 2' })
+    expect(run.confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ pane: 'demo-shop - Terminal 2' })
+    )
   })
 
   it('asks again for an executable trusted by name alone in an older file', async () => {

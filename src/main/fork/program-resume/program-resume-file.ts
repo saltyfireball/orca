@@ -2,7 +2,7 @@
 // as the protocol asks: a saved command is as sensitive as a shell startup file). Per pane, the
 // command its program last announced; per PTY, the token its first process got, so a pane the
 // terminal host kept alive over a restart still verifies; and the commands a person said yes to
-// (executable, a hash of its other arguments, and cwd).
+// (executable, a hash of the shape of its other arguments, and cwd).
 import { randomUUID } from 'node:crypto'
 import { chmod, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { z } from 'zod'
@@ -19,7 +19,9 @@ function recordSchema() {
     argv: z.array(z.string().max(4096)).min(1).max(OSC7577_MAX_ARGV),
     cwd: z.string().max(4096).nullable(),
     /** The app run that last saw the program alive: only an earlier run's record is offered. */
-    runId: z.string().max(64)
+    runId: z.string().max(64),
+    /** Pause all held this command's offer for the pane's shell under ptyId (BAD-1336). */
+    heldByPause: z.literal(true).optional()
   })
 }
 export type ProgramResumeRecord = z.infer<ReturnType<typeof recordSchema>>

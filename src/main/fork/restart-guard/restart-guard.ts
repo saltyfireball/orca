@@ -205,7 +205,10 @@ export function installForkRestartGuard(): void {
   })
   registerUpdateInstallWaitIpc()
   // BAD-1230: a restored pane's resume command is confirmed here, the desktop app's own dialog.
-  setForkProgramResumeConfirm((offer) => askProgramResume(showMessageBox, offer))
+  // BAD-1336: never under `orca serve`, which has no window: the offer is skipped and traced.
+  if (!mainProcessState.isServeMode) {
+    setForkProgramResumeConfirm((offer) => askProgramResume(showMessageBox, offer))
+  }
   app.prependListener('before-quit', (event: Event) => {
     try {
       const verdict = getGuard().onBeforeQuit({
