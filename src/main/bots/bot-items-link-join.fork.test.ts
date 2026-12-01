@@ -2,6 +2,7 @@
 // retry's report is not its own. Kept apart from upstream's link-join tests.
 import { expect, it, vi } from 'vitest'
 import type { IssueInfo, PRInfo } from '../../shared/github/pull-requests/pull-request-types'
+import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotItemLinkKind } from '../../shared/bots/bot-items'
 import type { BotWorkRuntime } from './bot-work-runtime'
@@ -71,17 +72,28 @@ const join = new BotItemLinkJoin({} as BotWorkRuntime, () => ({
 const link = (kind: BotItemLinkKind, ref: string) => ({ itemUid: 'i1', kind, ref, addedEvent: 1 })
 
 it("keeps a server attempt's report empty when a local retry of its Task reported", async () => {
-  const runtime = {
-    getOrchestrationDb: () => ({ getTask: () => ({ result: '{"subject":"Local result"}' }) })
+  // Upstream reads Task results in one SQL batch, so the Task lives in a real database.
+  const db = new OrchestrationDb(':memory:')
+  const task = db.createTask({ runId: 'run_legacy_local', spec: 'Fix share dialog' })
+  db.db
+    .prepare('UPDATE tasks SET result = ? WHERE id = ?')
+    .run('{"subject":"Local result"}', task.id)
+  const runtime = { getOrchestrationDb: () => db }
+  const taskId = worker.taskId
+  worker.taskId = task.id
+  try {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readWorkers is mocked; the states read only the database
+    const withTasks = new BotItemLinkJoin(runtime as unknown as BotWorkRuntime, () => ({
+      pr: {},
+      issue: {}
+    }))
+    const reads = await withTasks.readLinkedWorkers(['ctx_1', 'ctx_srv'])
+    expect(reads.get('ctx_1')?.report).toEqual({ subject: 'Local result', body: null })
+    expect(reads.get('ctx_srv')?.report).toBeNull()
+  } finally {
+    worker.taskId = taskId
+    db.close()
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: report() reads only getTask
-  const withTasks = new BotItemLinkJoin(runtime as unknown as BotWorkRuntime, () => ({
-    pr: {},
-    issue: {}
-  }))
-  const reads = await withTasks.readLinkedWorkers(['ctx_1', 'ctx_srv'])
-  expect(reads.get('ctx_1')?.report).toEqual({ subject: 'Local result', body: null })
-  expect(reads.get('ctx_srv')?.report).toBeNull()
 })
 
 it('marks a worker its server runs as its own with that server, and only that worker (BAD-642)', () => {
