@@ -77,6 +77,8 @@ export type ForkWorkerArchiveHold =
   | 'in-review'
   | 'used-after-done'
   | 'focused'
+  /** BAD-1303: a workspace under a bot home with no worker has an agent open in it. */
+  | 'agent-open'
 
 /** Work that removal would lose: the one-click "Remove anyway" asks first. */
 export type ForkWorkerArchiveBlock = 'uncommitted-changes' | 'unmerged-commits' | 'git-unknown'
@@ -215,6 +217,8 @@ export type ForkWorkerCleanupRow = {
   canForce: boolean
   /** The worker's own server, for a row read from a paired server. */
   server?: string
+  /** BAD-1303: no worker made it; its parent is the home of `botName`. */
+  parentHome?: true
   error?: string
 }
 
@@ -233,6 +237,20 @@ export type ForkWorkerCleanupResult = {
   }[]
 }
 
+/**
+ * BAD-1303: the bot homes of one Orca (its store installationId and each home's workspace key), so a
+ * paired server can name the bot of a workspace whose cross-store parent is one of them.
+ */
+export const ForkPairedBotHomes = z.object({
+  installationId: z.string().min(1).max(256),
+  homes: z
+    .array(
+      z.object({ workspaceKey: z.string().min(1).max(1024), name: z.string().min(1).max(256) })
+    )
+    .max(500)
+})
+export type ForkPairedBotHomes = z.infer<typeof ForkPairedBotHomes>
+
 export const ForkWorkerCleanupRunParams = z.object({
   bot: z.string().min(1).max(256).optional(),
   dryRun: z.boolean().optional(),
@@ -247,7 +265,9 @@ export const ForkWorkerCleanupRunParams = z.object({
    */
   botWorktrees: z.array(z.string().min(1).max(1024)).max(2000).optional(),
   /** BAD-1031: with includeRemote, ask only this paired server (its name or id) and skip this host. */
-  environment: z.string().min(1).max(256).optional()
+  environment: z.string().min(1).max(256).optional(),
+  /** BAD-1303: the calling machine's bot homes; the server keeps them before its pass. */
+  botHomes: ForkPairedBotHomes.optional()
 })
 export type ForkWorkerCleanupRunParams = z.infer<typeof ForkWorkerCleanupRunParams>
 
@@ -273,8 +293,15 @@ export const ForkWorkerArchiveFocusParams = z.object({
 export type ForkWorkerArchiveFocusParams = z.infer<typeof ForkWorkerArchiveFocusParams>
 
 export const FORK_WORKER_CLEANUP_RUN_METHOD = 'fork.workerCleanup.run'
+/** BAD-1303: a paired machine tells a server its bot homes. */
+export const FORK_WORKER_CLEANUP_BOT_HOMES_METHOD = 'fork.workerCleanup.botHomes'
 export const FORK_WORKER_CLEANUP_SERVER_TIMEOUT_MS = 120_000
 
 export function isForcibleWorkerArchiveReason(reason: ForkWorkerArchiveReason): boolean {
-  return reason !== 'running' && reason !== 'remote-project' && reason !== 'not-a-git-workspace'
+  return (
+    reason !== 'running' &&
+    reason !== 'agent-open' &&
+    reason !== 'remote-project' &&
+    reason !== 'not-a-git-workspace'
+  )
 }

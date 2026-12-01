@@ -26,6 +26,8 @@ export function workerArchiveShortLabel(
       return t('fork.workerArchive.short.inReview', 'in review')
     case 'focused':
       return t('fork.workerArchive.short.focused', 'in use')
+    case 'agent-open':
+      return t('fork.workerArchive.short.agentOpen', 'agent open')
     case 'used-after-done':
       return t('fork.workerArchive.short.used', 'used after done')
     case 'taken-over':
@@ -76,6 +78,8 @@ export function workerArchiveReasonSentence(
       )
     case 'focused':
       return t('fork.workerArchive.reason.focused', 'The workspace is open in a window.')
+    case 'agent-open':
+      return t('fork.workerArchive.reason.agentOpen', 'An agent is open in the workspace.')
     case 'used-after-done':
       return t(
         'fork.workerArchive.reason.used',

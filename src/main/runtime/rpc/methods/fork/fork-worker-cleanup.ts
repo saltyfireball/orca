@@ -6,7 +6,9 @@ import { defineMethod, type RpcContext } from '../../core'
 import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
 import { listEnvironments } from '../../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import {
+  FORK_WORKER_CLEANUP_BOT_HOMES_METHOD,
   FORK_WORKER_CLEANUP_RUN_METHOD,
+  ForkPairedBotHomes,
   ForkWorkerArchiveFocusParams,
   ForkWorkerArchiveStatusParams,
   ForkWorkerCleanupRunParams,
@@ -16,6 +18,8 @@ import { boundedForkPairedCall } from '../../../../fork/paired-server-call/paire
 import { cleanUpPairedServers } from '../../../../fork/worker-archive/worker-archive-remote'
 import { forkRemoteBotWorktrees } from '../../../../fork/worker-archive/worker-archive-remote-live'
 import { noteForkWorkspaceFocus } from '../../../../fork/worker-archive/worker-archive-activity'
+import { readLocalBotHomes } from '../../../../fork/worker-archive/worker-archive-bot-homes-announce'
+import { forkRecordPairedBotHomes } from '../../../../fork/worker-archive/worker-archive-parent-bot'
 import {
   readForkWorkerArchiveStatus,
   runForkWorkerCleanupLocal
@@ -29,10 +33,12 @@ async function withServers(
   const call = boundedForkPairedCall((environmentId, method, callParams, timeoutMs) =>
     ctx.runtime.callOrchestrationWorkerServer(environmentId, method, callParams, timeoutMs)
   )
+  const botHomes = await readLocalBotHomes(ctx.runtime)
   const servers = await cleanUpPairedServers(
     {
       listEnvironments: () => listEnvironments(getAppEnvironment().getPath('userData')),
       callEnvironment: call,
+      ...(botHomes ? { botHomes } : {}),
       ...(params.bot !== undefined
         ? { botWorktreesOn: forkRemoteBotWorktrees(ctx.runtime, params.bot) }
         : {})
@@ -48,6 +54,10 @@ export const FORK_WORKER_CLEANUP_METHODS = [
     permission: 'workspace',
     params: ForkWorkerCleanupRunParams,
     handler: async (params, ctx): Promise<ForkWorkerCleanupResult> => {
+      // BAD-1303: the calling machine's bot homes name workspaces nested under them here.
+      if (params.botHomes) {
+        forkRecordPairedBotHomes(ctx.runtime.getOrchestrationDb(), params.botHomes)
+      }
       // BAD-1031: one named server only: this host's own workspaces are not part of it.
       const local =
         params.includeRemote && params.environment !== undefined
@@ -60,6 +70,15 @@ export const FORK_WORKER_CLEANUP_METHODS = [
               ...(params.botWorktrees ? { botWorktrees: params.botWorktrees } : {})
             })
       return params.includeRemote ? withServers(local, params, ctx) : local
+    }
+  }),
+  defineMethod({
+    name: FORK_WORKER_CLEANUP_BOT_HOMES_METHOD,
+    permission: 'workspace',
+    params: ForkPairedBotHomes,
+    handler: (params, ctx) => {
+      forkRecordPairedBotHomes(ctx.runtime.getOrchestrationDb(), params)
+      return { ok: true }
     }
   }),
   defineMethod({

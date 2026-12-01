@@ -18,10 +18,12 @@ import { chatSessionOfPane } from '../worker-archive/worker-archive-pane'
 import { makeBotOf, makeCreatorBotOf } from '../worker-archive/worker-archive-bot'
 import { listWorkerWorkspaceRecords } from '../worker-archive/worker-archive-query'
 import { listRemoteWorkerWorkspaces } from '../worker-archive/worker-archive-remote-bots'
+import { readLocalBotHomes } from '../worker-archive/worker-archive-bot-homes-announce'
 import type { OwnRemovalPsRow } from './command-guards-own-removal'
 import {
   setForkOwnRemovalWorkerFacts,
   type OwnRemovalRemote,
+  type OwnRemovalServerVerdict,
   type OwnRemovalServerWorkspace,
   type OwnRemovalWorkerFacts
 } from './command-guards-own-worker-slot'
@@ -72,14 +74,20 @@ export function ownIdleWorkerPanes(
 }
 
 /** The server's own cleanup answer on one workspace, as a dry run, in the guard's terms. */
-export function serverVerdictOf(row: ForkWorkerCleanupRow | undefined) {
+export function serverVerdictOf(row: ForkWorkerCleanupRow | undefined): OwnRemovalServerVerdict {
   if (!row) {
     return { removable: false, reason: 'it is not a finished worker workspace there' }
   }
+  const parentBot = row.parentHome && row.botName ? { parentBot: row.botName } : {}
   if (row.outcome === 'remove') {
-    return { removable: true, ...(row.leftoverFiles ? { leftoverFiles: row.leftoverFiles } : {}) }
+    return {
+      removable: true,
+      ...(row.leftoverFiles ? { leftoverFiles: row.leftoverFiles } : {}),
+      ...parentBot
+    }
   }
   return {
+    ...parentBot,
     removable: false,
     reason: row.reason ? workerArchiveReasonText(row.reason, row) : 'its worker cleanup keeps it'
   }
@@ -181,10 +189,12 @@ export function ownRemovalRemote(
       }
     },
     verdict: async (environmentId, worktreeId) => {
+      const botHomes = await readLocalBotHomes(runtime)
       const result = parseForkWorkerCleanupResult(
         await call(environmentId, FORK_WORKER_CLEANUP_RUN_METHOD, {
           dryRun: true,
-          only: [worktreeId]
+          only: [worktreeId],
+          ...(botHomes ? { botHomes } : {})
         })
       )
       return result

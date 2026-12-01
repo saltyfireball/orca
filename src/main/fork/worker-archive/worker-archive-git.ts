@@ -4,6 +4,7 @@
 // null, which the decision treats as "unknown": the workspace stays.
 import type { WorkerWorkspaceLanding } from '../../../shared/fork/worker-archive'
 import type { WorkerCleanupGh } from '../worker-cleanup/worker-cleanup-git'
+import { splitWorktreeId } from '../../../shared/worktree/id'
 import { landedAnotherWay } from './worker-archive-squash'
 import { readWorkerLeftovers } from './worker-archive-leftovers'
 import {
@@ -175,4 +176,25 @@ export async function fetchWorkerArchiveBases(
     fetched = fetched || out !== null
   }
   return fetched
+}
+
+/** One fetch of a project's bases per manual cleanup is bounded by this. */
+const FETCH_TIMEOUT_MS = 30_000
+
+/** BAD-1031: a blocked workspace's project fetches its bases once per cleanup, then is read again. */
+export function refreshBasesOncePerProject(
+  git: LostWorkGit
+): (worktree: { id: string; path: string }) => Promise<boolean> {
+  const fetched = new Map<string, Promise<boolean>>()
+  return (worktree) => {
+    const project = splitWorktreeId(worktree.id)?.repoId ?? worktree.path
+    let done = fetched.get(project)
+    if (!done) {
+      done = fetchWorkerArchiveBases(git, worktree.path, AbortSignal.timeout(FETCH_TIMEOUT_MS))
+      fetched.set(project, done)
+      return done
+    }
+    // A later workspace of a fetched project has nothing new to read.
+    return Promise.resolve(false)
+  }
 }

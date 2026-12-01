@@ -3,6 +3,7 @@
 import type Database from '../../sqlite/sync-database'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { forkRecordCoordinatorChat } from '../service-reply/worker-coordinator'
+import { listParentOwnedWorkspaces } from './worker-archive-parent-bot'
 
 const ready = new WeakSet<Database.Database>()
 
@@ -51,12 +52,20 @@ export function readStartedByBotNames(
   }
 }
 
-/** Workspace id to the bot a paired machine recorded for the worker that made it. */
+/**
+ * Workspace id to the bot a paired machine recorded for the worker that made it, and (BAD-1303) to
+ * the bot whose home is the parent of a workspace no such worker made.
+ */
 export function forkRecordedBotsOfWorktrees(
-  db: Pick<OrchestrationDb, 'db'> | null
+  db: Pick<OrchestrationDb, 'db'> | null,
+  store?: Parameters<typeof listParentOwnedWorkspaces>[0]
 ): ReadonlyMap<string, string> | undefined {
   if (!db) {
     return undefined
+  }
+  const found = new Map<string, string>()
+  for (const owned of listParentOwnedWorkspaces(store, db)) {
+    found.set(owned.worktreeId, owned.botName)
   }
   try {
     ensureTable(db.db)
@@ -69,10 +78,13 @@ export function forkRecordedBotsOfWorktrees(
            JOIN worker_dispatches w ON w.dispatch_id = b.dispatch_id`
       )
       .all() as { bot_name: string; worktree_id: string | null }[]
-    return new Map(
-      rows.flatMap((row) => (row.worktree_id ? [[row.worktree_id, row.bot_name]] : []))
-    )
+    for (const row of rows) {
+      if (row.worktree_id) {
+        found.set(row.worktree_id, row.bot_name)
+      }
+    }
   } catch {
-    return new Map()
+    // The recorded workers cannot be read; the parent homes above still name their bots.
   }
+  return found
 }

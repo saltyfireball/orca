@@ -1,19 +1,21 @@
 // Worker archive (FORK.md, BAD-669): one pass over the workspaces worker starts created. It turns
 // the facts into a row per workspace (removed, or left with the reason) and removes those that
 // are due. No runtime, Electron or git here: every dependency is injected, so each rule is
-// tested with fakes. Never deletes a branch and never touches a workspace a worker did not create.
+// tested with fakes. Never deletes a branch and never touches a workspace a worker did not create,
+// except one whose parent is a bot's home (BAD-1303).
 import {
   FORK_WORKER_ARCHIVE_REPORT_SLACK_MS,
   decideWorkerWorkspace,
   forkWorkerArchiveDelayMinutes,
-  isForcibleWorkerArchiveReason,
   workerWorkspaceFinishedAt,
-  type ForkWorkerArchiveReason,
   type ForkWorkerArchiveStatus,
   type ForkWorkerCleanupRow,
+  type WorkerArchiveVerdict,
   type WorkerWorkspaceLanding
 } from '../../../shared/fork/worker-archive'
 import { chatSessionOfPane } from './worker-archive-pane'
+import type { ParentOwnedWorkspace } from './worker-archive-parent-bot'
+import { settleWorkspace } from './worker-archive-settle'
 import type { WorkerWorkspaceRecord } from './worker-archive-query'
 
 /** Stock stamps whole seconds; a workspace made after the worker started reuses a path, not a worker. */
@@ -53,6 +55,10 @@ export type WorkerArchiveDeps = {
   ownIdleChatsOnly?: ReadonlySet<string>
   /** Workspaces a window shows now. */
   focused: ReadonlySet<string>
+  /** BAD-1303: workspaces no worker made whose parent is a bot's home. */
+  parentOwned?: readonly ParentOwnedWorkspace[]
+  /** BAD-1303: workspaces with an agent open; null when that could not be read. */
+  agentsOpen?: ReadonlySet<string> | null
   botOf: (record: WorkerWorkspaceRecord) => WorkerArchiveBot | null
   landing: (worktree: WorkerArchiveWorktree) => Promise<WorkerWorkspaceLanding>
   /**
@@ -145,9 +151,10 @@ export async function runWorkerArchivePass(
   options: WorkerArchiveOptions
 ): Promise<WorkerArchiveOutcome> {
   const delayMs = forkWorkerArchiveDelayMinutes(deps.settings) * 60_000
-  const rows: ForkWorkerCleanupRow[] = []
-  const status: ForkWorkerArchiveStatus[] = []
+  const outcome: WorkerArchiveOutcome = { rows: [], status: [] }
+  const seen = new Set<string>()
   for (const record of deps.records) {
+    seen.add(record.worktreeId)
     const worktree = deps.worktree(record.worktreeId)
     if (!worktree || worktree.isMainWorktree) {
       continue
@@ -169,95 +176,85 @@ export async function runWorkerArchivePass(
     }
     const bot = own ?? (named && options.bot ? { id: options.bot, name: options.bot } : null)
     const finishedAtMs = workerWorkspaceFinishedAt(record)
-    const base = {
-      worktreeId: worktree.id,
-      name: worktree.name,
-      branch: worktree.branch,
-      path: worktree.path,
-      botName: bot?.name ?? null,
-      finishedAtMs
-    }
-    const skip = (
-      reason: ForkWorkerArchiveReason,
-      extra: Partial<ForkWorkerCleanupRow> = {},
-      dueAtMs?: number
-    ): void => {
-      const canForce = isForcibleWorkerArchiveReason(reason)
-      rows.push({ ...base, outcome: 'skip', reason, canForce, ...extra })
-      status.push({
-        worktreeId: worktree.id,
-        reason,
-        canForce,
-        ...(dueAtMs !== undefined ? { dueAtMs } : {}),
-        ...(extra.dirtyFiles !== undefined ? { dirtyFiles: extra.dirtyFiles } : {}),
-        ...(extra.unlandedCommits !== undefined ? { unlandedCommits: extra.unlandedCommits } : {})
-      })
-    }
-    if (worktree.unsupported) {
-      skip(worktree.unsupported)
-      continue
-    }
-    const verdict = await decideWorkerWorkspace({
-      facts: {
-        dispatches: record.dispatches,
-        pinned: worktree.isPinned,
-        inReview: worktree.workspaceStatus === 'in-review',
-        usedAfterDone: usedAfterDone(deps, record, worktree, finishedAtMs),
-        focused: deps.focused.has(worktree.id)
-      },
-      nowMs: deps.nowMs,
-      delayMs,
-      ignoreDelay: options.mode === 'manual',
-      readLanding: () => readLanding(deps, worktree)
-    })
-    const confirmed = options.force?.has(worktree.id) === true
-    if (
-      verdict.kind === 'archive' ||
-      (confirmed && verdict.kind !== 'wait' && !isRunning(verdict))
-    ) {
-      const landing = verdict.kind === 'archive' ? verdict.landing : undefined
-      const nested = landing?.nestedWorktrees ?? []
-      // Leftovers make the tree dirty to git: the removal forces, and Orca snapshots them first.
-      const force = verdict.kind !== 'archive' || Boolean(landing?.leftoverFiles)
-      const removed: ForkWorkerCleanupRow = {
-        ...base,
-        outcome: 'remove',
-        canForce: false,
-        ...(landing?.leftoverFiles ? { leftoverFiles: landing.leftoverFiles } : {}),
-        ...(nested.length > 0 ? { nestedWorktrees: nested.length } : {}),
-        ...(landing?.landedBy ? { landedBy: landing.landedBy } : {})
-      }
-      if (options.dryRun) {
-        rows.push(removed)
-        continue
-      }
-      try {
-        await (nested.length > 0
-          ? deps.remove(worktree, force, nested)
-          : deps.remove(worktree, force))
-        rows.push(removed)
-      } catch (error) {
-        rows.push({
-          ...base,
-          outcome: 'failed',
-          canForce: false,
-          error: error instanceof Error ? error.message : String(error)
+    await settleWorkspace(
+      deps,
+      options,
+      outcome,
+      worktree,
+      { botName: bot?.name ?? null, finishedAtMs },
+      () =>
+        decideWorkerWorkspace({
+          facts: {
+            dispatches: record.dispatches,
+            pinned: worktree.isPinned,
+            inReview: worktree.workspaceStatus === 'in-review',
+            usedAfterDone: usedAfterDone(deps, record, worktree, finishedAtMs),
+            focused: deps.focused.has(worktree.id)
+          },
+          nowMs: deps.nowMs,
+          delayMs,
+          ignoreDelay: options.mode === 'manual',
+          readLanding: () => readLanding(deps, worktree)
         })
-      }
+    )
+  }
+  for (const owned of deps.parentOwned ?? []) {
+    const worktree = seen.has(owned.worktreeId) ? undefined : deps.worktree(owned.worktreeId)
+    if (
+      !worktree ||
+      worktree.isMainWorktree ||
+      // Not a worker's: a workspace git cannot read here is left out, not listed as held.
+      worktree.unsupported ||
+      (options.only && !options.only.has(worktree.id)) ||
+      (options.bot !== undefined &&
+        !sameBot({ id: owned.botName, name: owned.botName }, options.bot))
+    ) {
       continue
     }
-    if (verdict.kind === 'wait') {
-      skip('not-due', {}, verdict.dueAtMs)
-    } else if (verdict.kind === 'hold') {
-      skip(verdict.reason)
-    } else {
-      skip(verdict.reason, {
-        dirtyFiles: verdict.landing.dirtyFiles,
-        unlandedCommits: verdict.landing.unlandedCommits
-      })
-    }
+    const finishedAtMs = Math.max(worktree.createdAt ?? 0, worktree.lastActivityAt)
+    await settleWorkspace(
+      deps,
+      options,
+      outcome,
+      worktree,
+      { botName: owned.botName, finishedAtMs, parentHome: true },
+      () => decideParentOwnedWorkspace(deps, options, worktree, finishedAtMs, delayMs)
+    )
   }
-  return { rows, status }
+  return outcome
+}
+
+/**
+ * BAD-1303: a workspace under a bot home that no worker made is finished when no agent is open in
+ * it (unreadable counts as open) and its last activity is the delay old; the rest is the worker rules.
+ */
+async function decideParentOwnedWorkspace(
+  deps: WorkerArchiveDeps,
+  options: WorkerArchiveOptions,
+  worktree: WorkerArchiveWorktree,
+  finishedAtMs: number,
+  delayMs: number
+): Promise<WorkerArchiveVerdict> {
+  if (deps.agentsOpen == null || deps.agentsOpen.has(worktree.id)) {
+    return { kind: 'hold', reason: 'agent-open' }
+  }
+  // A manual cleanup waives the delay, not the minute an agent takes to start in a new workspace.
+  if (options.mode === 'manual' && deps.nowMs < finishedAtMs + ACTIVITY_STAMP_SLACK_MS) {
+    return { kind: 'wait', dueAtMs: finishedAtMs + ACTIVITY_STAMP_SLACK_MS }
+  }
+  return decideWorkerWorkspace({
+    facts: {
+      dispatches: [{ state: 'succeeded', finishedAtMs, keptOpen: false, takenOver: false }],
+      pinned: worktree.isPinned,
+      inReview: worktree.workspaceStatus === 'in-review',
+      usedAfterDone: false,
+      focused: deps.focused.has(worktree.id)
+    },
+    nowMs: deps.nowMs,
+    delayMs,
+    ignoreDelay: options.mode === 'manual',
+    readLanding: () => readLanding(deps, worktree)
+  })
 }
 
 const UNREADABLE: WorkerWorkspaceLanding = { dirtyFiles: null, unlandedCommits: null }
@@ -273,8 +270,4 @@ async function readLanding(
     return landing
   }
   return deps.landing(worktree).catch(() => UNREADABLE)
-}
-
-function isRunning(verdict: { kind: string; reason?: string }): boolean {
-  return verdict.kind === 'hold' && verdict.reason === 'running'
 }

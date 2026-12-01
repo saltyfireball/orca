@@ -44,9 +44,11 @@ import {
   type WorkerArchiveDeps,
   type WorkerArchiveWorktree
 } from './worker-archive-cleanup'
-import { fetchWorkerArchiveBases, readWorkerArchiveLanding } from './worker-archive-git'
+import { readWorkerArchiveLanding, refreshBasesOncePerProject } from './worker-archive-git'
 import { listWorkerWorkspaceRecords } from './worker-archive-query'
 import { makeBotOf } from './worker-archive-bot'
+import { parentOwnedFacts } from './worker-archive-parent-bot'
+import { announceForkBotHomes } from './worker-archive-bot-homes-announce'
 import { removeRegisteredNestedWorktrees, removeWithLandedNested } from './worker-archive-nested'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import type { WorkerCleanupGh } from '../worker-cleanup/worker-cleanup-git'
@@ -61,8 +63,6 @@ type ArchiveRuntime = OrcaRuntimeService
 const git: LostWorkGit = appLostWorkGit('worker-archive')
 const gh: WorkerCleanupGh = async (args, options) =>
   (await ghExecFileAsync(args, { cwd: options.cwd, signal: options.signal })).stdout
-/** One fetch of a project's bases per manual cleanup is bounded by this. */
-const FETCH_TIMEOUT_MS = 30_000
 
 function isArchiveRuntime(runtime: unknown): runtime is ArchiveRuntime {
   // The hook receives the runtime through a narrower type; the real one has these methods.
@@ -112,16 +112,20 @@ async function buildDeps(
   const repos = store?.getRepos() ?? []
   const listed = await runtime.listManagedWorktrees(undefined, Number.MAX_SAFE_INTEGER)
   const byId = new Map(listed.worktrees.map((entry) => [entry.id, entry]))
-  const records = listWorkerWorkspaceRecords(runtime.getOrchestrationDb())
+  const db = runtime.getOrchestrationDb()
+  const records = listWorkerWorkspaceRecords(db)
+  const ps = await runtime.getWorktreePs(Number.MAX_SAFE_INTEGER, true, false).catch(() => null)
   return {
     settings,
     nowMs: Date.now(),
     records,
-    ownIdleChatsOnly: await ownIdleChatWorkspaces(
+    ownIdleChatsOnly: ownIdleChatWorkspaces(
       runtime,
+      ps,
       records,
       (id) => byId.get(id)?.lastActivityAt
     ),
+    ...parentOwnedFacts(store, db, ps),
     worktree: (id) => {
       const record = byId.get(id)
       return record ? worktreeView(record, repos) : undefined
@@ -138,7 +142,7 @@ async function buildDeps(
         })
       return mode === 'manual' ? read() : readAutoWorkerArchiveLanding(worktree, read)
     },
-    ...(mode === 'manual' ? { refreshBases: refreshOncePerProject() } : {}),
+    ...(mode === 'manual' ? { refreshBases: refreshBasesOncePerProject(git) } : {}),
     remove: async (worktree, force, landedNested = []) => {
       const nested = await removeRegisteredNestedWorktrees(git, worktree.path, landedNested)
       const selector = `id:${worktree.id}`
@@ -167,13 +171,16 @@ async function buildDeps(
 }
 
 /** BAD-1055, BAD-1184: read once per pass; a workspace whose rows cannot be read keeps the activity rule. */
-async function ownIdleChatWorkspaces(
+function ownIdleChatWorkspaces(
   runtime: ArchiveRuntime,
+  ps: Awaited<ReturnType<ArchiveRuntime['getWorktreePs']>> | null,
   records: Parameters<typeof workspacesWithOnlyOwnIdleChats>[1],
   stampOf: (worktreeId: string) => number | undefined
-): Promise<Set<string>> {
+): Set<string> {
+  if (!ps) {
+    return new Set()
+  }
   try {
-    const ps = await runtime.getWorktreePs(Number.MAX_SAFE_INTEGER, true, false)
     const db = runtime.getOrchestrationDb()
     const sessionOfHandle = (handle: string) => chatSessionOf(handle, db)
     const chats = (peekOpenedAgentSessionRecordStore()?.listRecords() ?? []).map((chat) => ({
@@ -187,22 +194,6 @@ async function ownIdleChatWorkspaces(
     ])
   } catch {
     return new Set()
-  }
-}
-
-/** BAD-1031: a blocked workspace's project fetches its bases once per cleanup, then is read again. */
-function refreshOncePerProject(): NonNullable<WorkerArchiveDeps['refreshBases']> {
-  const fetched = new Map<string, Promise<boolean>>()
-  return (worktree) => {
-    const project = splitWorktreeId(worktree.id)?.repoId ?? worktree.path
-    let done = fetched.get(project)
-    if (!done) {
-      done = fetchWorkerArchiveBases(git, worktree.path, AbortSignal.timeout(FETCH_TIMEOUT_MS))
-      fetched.set(project, done)
-      return done
-    }
-    // A later workspace of a fetched project has nothing new to read.
-    return Promise.resolve(false)
   }
 }
 
@@ -288,6 +279,7 @@ export async function sweepForkWorkerArchive(): Promise<boolean> {
   if (!state || state.running) {
     return true
   }
+  announceForkBotHomes(state.runtime)
   const settings = settingsOf(state.runtime)
   if (!forkWorkerArchiveEnabled(settings)) {
     lastStatus = []

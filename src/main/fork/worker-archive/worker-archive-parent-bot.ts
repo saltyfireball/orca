@@ -1,0 +1,150 @@
+// Worker archive (FORK.md, BAD-1303): a workspace no worker made whose parent is a bot's home is
+// that bot's. A local parent is read from this store's own bots; a parent in another Orca store
+// (`worktree create --parent-environment`) is named by the bot homes that store's machine told this
+// one about, kept in a fork table of the orchestration database so upstream's schema stays as is.
+import type Database from '../../sqlite/sync-database'
+import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import {
+  beginLifecycleWriteTransaction,
+  commitLifecycleWriteTransaction,
+  rollbackLifecycleWriteTransaction
+} from '../../runtime/orchestration/db/lifecycle-transition'
+import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+import type { ForkPairedBotHomes } from '../../../shared/fork/worker-archive'
+import {
+  folderWorkspaceKey,
+  parseWorkspaceKey,
+  type WorkspaceKey
+} from '../../../shared/workspace/identity/workspace-scope'
+
+export type ParentOwnedWorkspace = { worktreeId: string; botName: string }
+
+type ParentBotStore = Pick<
+  RuntimeStore,
+  'getBots' | 'getAllWorkspaceLineage' | 'getAllCrossStoreWorkspaceLineage'
+>
+
+const ready = new WeakSet<Database.Database>()
+
+function ensureTable(db: Database.Database): void {
+  if (!ready.has(db)) {
+    db.exec(`CREATE TABLE IF NOT EXISTS fork_paired_bot_homes (
+      installation_id TEXT NOT NULL,
+      workspace_key TEXT NOT NULL,
+      bot_name TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (installation_id, workspace_key)
+    )`)
+    ready.add(db)
+  }
+}
+
+/** Replaces every bot home kept for that machine with the ones it names now. */
+export function forkRecordPairedBotHomes(
+  db: Pick<OrchestrationDb, 'db'>,
+  announced: ForkPairedBotHomes
+): void {
+  ensureTable(db.db)
+  const insert = db.db.prepare(
+    'INSERT OR REPLACE INTO fork_paired_bot_homes (installation_id, workspace_key, bot_name) VALUES (?, ?, ?)'
+  )
+  const transaction = beginLifecycleWriteTransaction(db.db, 'fork_paired_bot_homes')
+  try {
+    db.db
+      .prepare('DELETE FROM fork_paired_bot_homes WHERE installation_id = ?')
+      .run(announced.installationId)
+    for (const home of announced.homes) {
+      insert.run(announced.installationId, home.workspaceKey, home.name)
+    }
+    commitLifecycleWriteTransaction(db.db, transaction)
+  } catch (error) {
+    rollbackLifecycleWriteTransaction(db.db, transaction)
+    throw error
+  }
+}
+
+/** `<installationId>\n<workspaceKey>` to the bot name; empty when none was ever told. */
+function readPairedBotHomes(db: Pick<OrchestrationDb, 'db'>): ReadonlyMap<string, string> {
+  try {
+    ensureTable(db.db)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT names exactly these columns.
+    const rows = db.db
+      .prepare('SELECT installation_id, workspace_key, bot_name FROM fork_paired_bot_homes')
+      .all() as { installation_id: string; workspace_key: string; bot_name: string }[]
+    return new Map(
+      rows.map((row) => [homeKey(row.installation_id, row.workspace_key), row.bot_name])
+    )
+  } catch {
+    return new Map()
+  }
+}
+
+function homeKey(installationId: string, workspaceKey: string): string {
+  return `${installationId}\n${workspaceKey}`
+}
+
+function worktreeOf(childKey: WorkspaceKey): string | null {
+  const child = parseWorkspaceKey(childKey)
+  return child?.type === 'worktree' ? child.worktreeId : null
+}
+
+/** Each worktree of this store whose direct parent is a bot home, here or on a paired machine. */
+export function listParentOwnedWorkspaces(
+  store: ParentBotStore | null | undefined,
+  db: Pick<OrchestrationDb, 'db'> | null | undefined
+): ParentOwnedWorkspace[] {
+  if (!store) {
+    return []
+  }
+  const found = new Map<string, string>()
+  const localHomes = new Map(
+    (store.getBots?.() ?? []).map((bot) => [folderWorkspaceKey(bot.folderWorkspaceId), bot.name])
+  )
+  for (const lineage of Object.values(store.getAllWorkspaceLineage?.() ?? {})) {
+    const worktreeId = worktreeOf(lineage.childWorkspaceKey)
+    const bot = localHomes.get(lineage.parentWorkspaceKey)
+    if (worktreeId && bot) {
+      found.set(worktreeId, bot)
+    }
+  }
+  const paired = db ? readPairedBotHomes(db) : new Map<string, string>()
+  for (const lineage of Object.values(store.getAllCrossStoreWorkspaceLineage?.() ?? {})) {
+    const worktreeId = worktreeOf(lineage.childWorkspaceKey)
+    const bot = paired.get(homeKey(lineage.parent.installationId, lineage.parent.workspaceKey))
+    if (worktreeId && bot && !found.has(worktreeId)) {
+      found.set(worktreeId, bot)
+    }
+  }
+  return [...found].map(([worktreeId, botName]) => ({ worktreeId, botName }))
+}
+
+/** BAD-1303: the pass's facts of these workspaces; an unreadable `worktree ps` holds them all. */
+export function parentOwnedFacts(
+  store: ParentBotStore | null | undefined,
+  db: Pick<OrchestrationDb, 'db'>,
+  ps: { worktrees: readonly { worktreeId: string; agents: readonly unknown[] }[] } | null
+): { parentOwned: ParentOwnedWorkspace[]; agentsOpen: ReadonlySet<string> | null } {
+  return {
+    parentOwned: listParentOwnedWorkspaces(store, db),
+    agentsOpen: ps
+      ? new Set(ps.worktrees.filter((row) => row.agents.length > 0).map((row) => row.worktreeId))
+      : null
+  }
+}
+
+/** This store's bot homes as a paired server keys them; null without an installation id. */
+export function localBotHomes(
+  store: Pick<RuntimeStore, 'getBots'> | null | undefined,
+  installationId: string | undefined
+): ForkPairedBotHomes | null {
+  if (!installationId) {
+    return null
+  }
+  return {
+    installationId,
+    homes: (store?.getBots?.() ?? []).map((bot) => ({
+      workspaceKey: folderWorkspaceKey(bot.folderWorkspaceId),
+      name: bot.name
+    }))
+  }
+}

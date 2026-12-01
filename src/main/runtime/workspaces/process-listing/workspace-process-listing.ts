@@ -68,7 +68,10 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       resolvedWorktrees,
       platformByRepoId,
       worktreeId,
-      recordedBots: forkRecordedBotsOfWorktrees(this.getOrchestrationDbIfAvailable?.() ?? null)
+      recordedBots: forkRecordedBotsOfWorktrees(
+        this.getOrchestrationDbIfAvailable?.() ?? null,
+        this.store
+      )
     })
     const getSummary = createRuntimeWorktreePsSummaryLookup(
       summaries,

@@ -20,6 +20,8 @@ export type OwnRemovalServerVerdict = {
   reason?: string
   /** Uncommitted changes already on a base; the removal snapshots and forces past them (BAD-1165). */
   leftoverFiles?: number
+  /** BAD-1303: no worker made it; its parent is this bot's home on the asking machine. */
+  parentBot?: string
 }
 
 export type OwnRemovalRemote = {

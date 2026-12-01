@@ -1,0 +1,277 @@
+// BAD-1303, through the real wiring: a paired server's workspace that no worker made, created with a
+// cross-store parent that is a bot's home on the home machine. The home announces its bot homes
+// through the real RPC method, the server's `worktree ps` names the bot, the home's
+// `worker-cleanup --bot` reaches the server's real pass (real git in a temporary repo), and the
+// guarded `worktree rm` from that bot's chat reads the server's answer. Only the stores and the
+// transport between the two machines are stood in.
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ForkWorkerCleanupResult } from '../../../shared/fork/worker-archive'
+import { FORK_WORKER_CLEANUP_BOT_HOMES_METHOD } from '../../../shared/fork/worker-archive'
+import {
+  folderWorkspaceKey,
+  worktreeWorkspaceKey
+} from '../../../shared/workspace/identity/workspace-scope'
+import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { loadOrCreateHostInstallationId } from '../../runtime/hosts/platform-probe/host-descriptor'
+import { FORK_WORKER_CLEANUP_METHODS } from '../../runtime/rpc/methods/fork/fork-worker-cleanup'
+import { buildRuntimeWorktreePsSummaries } from '../../runtime/workspaces/process-listing/runtime-worktree-ps-summaries'
+import {
+  addTestWorktree,
+  makeTestRepo,
+  mergeIntoMain,
+  type TestRepo
+} from '../command-guards/command-guards-own-removal.test-fixture'
+import { judgeOwnWorktreeRemoval } from '../command-guards/command-guards-own-removal'
+import { forkOwnRemovalWorkerFactsOf } from '../command-guards/command-guards-own-worker-live'
+import { announceForkBotHomes } from './worker-archive-bot-homes-announce'
+import { forkRecordedBotsOfWorktrees } from './worker-started-by-bot'
+
+const paths = vi.hoisted(() => ({ userData: '' }))
+vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
+  getAppEnvironment: () => ({ getPath: () => paths.userData })
+}))
+const SERVER = { id: 'env-server-a', name: 'server-a' }
+vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
+  listEnvironments: async () => [SERVER]
+}))
+
+const HOME_FOLDER = 'folder-home-wren'
+const BOTS = [
+  { id: 'bot-wren', name: 'Wren', folderWorkspaceId: HOME_FOLDER },
+  { id: 'bot-moss', name: 'Moss', folderWorkspaceId: 'folder-home-moss' }
+]
+const HOUR = 60 * 60_000
+
+let repo: TestRepo
+let work: ReturnType<typeof addTestWorktree>
+let installationId: string
+let serverDb: OrchestrationDb
+let homeDb: OrchestrationDb
+let agentsInWork: { paneKey: string; state: string }[]
+
+const method = (name: string) => {
+  const found = FORK_WORKER_CLEANUP_METHODS.find((entry) => entry.name === name)
+  if (!found) {
+    throw new Error(`no method ${name}`)
+  }
+  return found
+}
+
+/** The server's own store: no bots, and the workspace's parent saved in another store. */
+function serverStore() {
+  return {
+    getBots: () => [],
+    getRepos: () => [{ id: 'repo1', path: repo.main, displayName: 'repo', kind: 'git' }],
+    getSettings: () => ({}),
+    getAllWorktreeMeta: () => ({}),
+    getAllWorkspaceLineage: () => ({}),
+    getAllCrossStoreWorkspaceLineage: () => ({
+      [worktreeWorkspaceKey(work.id)]: {
+        childWorkspaceKey: worktreeWorkspaceKey(work.id),
+        childInstanceId: 'instance-work',
+        parent: {
+          installationId,
+          workspaceKey: folderWorkspaceKey(HOME_FOLDER),
+          instanceId: 'instance-home'
+        },
+        origin: 'cli' as const,
+        capture: { source: 'explicit-cli-flag' as const, confidence: 'explicit' as const },
+        createdAt: Date.now() - 3 * HOUR
+      }
+    })
+  }
+}
+
+function serverRecord() {
+  return {
+    id: work.id,
+    repoId: 'repo1',
+    displayName: 'feature-one',
+    path: work.path,
+    branch: `refs/heads/${work.branch}`,
+    isMainWorktree: false,
+    isPinned: false,
+    createdAt: Date.now() - 3 * HOUR,
+    lastActivityAt: Date.now() - 3 * HOUR
+  }
+}
+
+const serverRuntime = {
+  requireStore: () => serverStore(),
+  getOrchestrationDb: () => serverDb,
+  listManagedWorktrees: async () => ({ worktrees: [serverRecord()] }),
+  removeManagedWorktree: async () => undefined,
+  getWorktreePs: async () => ({
+    worktrees: [{ worktreeId: work.id, agents: agentsInWork, bot: serverPsBot() }]
+  })
+}
+
+/** What the server's `worktree ps` says owns the workspace, through the real summary builder. */
+function serverPsBot(): string | undefined {
+  const row = {
+    ...serverRecord(),
+    comment: '',
+    linkedIssue: null,
+    linkedPR: null,
+    linkedLinearIssue: null,
+    isArchived: false,
+    isUnread: false,
+    sortOrder: 0,
+    parentWorktreeId: null,
+    childWorktreeIds: [],
+    lineage: null,
+    git: { path: work.path, head: 'abc', branch: work.branch, isBare: false, isMainWorktree: false }
+  }
+  const summaries = buildRuntimeWorktreePsSummaries({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test store with the reads the builder makes.
+    store: serverStore() as never,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fields the builder reads.
+    resolvedWorktrees: [row as never],
+    platformByRepoId: new Map(),
+    recordedBots: forkRecordedBotsOfWorktrees(serverDb, serverStore())
+  })
+  return [...summaries.values()].find((summary) => summary.worktreeId === work.id)?.bot
+}
+
+/** The paired transport: the home's calls land on the server's real handlers. */
+async function callServer(environmentId: string, name: string, params: unknown): Promise<unknown> {
+  expect(environmentId).toBe(SERVER.id)
+  if (name === 'worktree.show') {
+    return {
+      worktree: { id: work.id, path: work.path, branch: work.branch, isMainWorktree: false }
+    }
+  }
+  if (name === 'worktree.ps') {
+    return serverRuntime.getWorktreePs()
+  }
+  const target = method(name)
+  const parsed = target.params ? target.params.parse(params) : params
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers read only the runtime methods stood in above.
+  return target.handler(parsed as never, { runtime: serverRuntime } as never)
+}
+
+const homeRuntime = {
+  requireStore: () => ({ getBots: () => BOTS }),
+  bots: { list: () => BOTS },
+  getOrchestrationDb: () => homeDb,
+  isWorkerAgentInTurn: () => false,
+  callOrchestrationWorkerServer: vi.fn(callServer)
+}
+
+async function homeCleanup(bot: string): Promise<ForkWorkerCleanupResult> {
+  const run = method('fork.workerCleanup.run')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the home handler reads only the runtime methods stood in above.
+  return (await run.handler(
+    run.params.parse({ bot, dryRun: true, includeRemote: true, environment: SERVER.name }) as never,
+    { runtime: homeRuntime } as never
+  )) as ForkWorkerCleanupResult
+}
+
+async function guardedRemoval(paneBot: string) {
+  return judgeOwnWorktreeRemoval(
+    {
+      bots: () => BOTS,
+      botIdOfPane: () => paneBot,
+      botIdOfSession: () => null,
+      botIdOfWorktree: () => null,
+      resolveWorktree: async () => {
+        throw new Error('the target is on the server')
+      },
+      psRows: async () => [],
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the facts read only the runtime methods stood in above.
+      workerFacts: forkOwnRemovalWorkerFactsOf(homeRuntime as never, async () => [SERVER])
+    },
+    { workspaceId: 'home-ws', root: '/elsewhere', paneKey: 'tab:1' },
+    { selector: `id:${work.id}`, deleteBranch: false, environment: SERVER.name },
+    [],
+    20_000
+  )
+}
+
+beforeAll(() => {
+  // One profile for the file: the app caches its user data path on first read.
+  paths.userData = mkdtempSync(join(tmpdir(), 'parent-bot-home-'))
+})
+
+afterAll(() => {
+  rmSync(paths.userData, { recursive: true, force: true })
+})
+
+beforeEach(async () => {
+  installationId = await loadOrCreateHostInstallationId(paths.userData)
+  repo = makeTestRepo()
+  work = addTestWorktree(repo, 'feature-one')
+  mergeIntoMain(repo, work.branch)
+  serverDb = new OrchestrationDb(':memory:')
+  homeDb = new OrchestrationDb(':memory:')
+  agentsInWork = []
+})
+
+afterEach(() => {
+  serverDb.close()
+  homeDb.close()
+  rmSync(dirname(repo.main), { recursive: true, force: true })
+})
+
+describe('a server workspace whose cross-store parent is a bot home', () => {
+  it('is that bot once the home announces its homes: ps names it and cleanup takes it', async () => {
+    expect(serverPsBot()).toBeUndefined()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the announce reads only the runtime methods stood in above.
+    announceForkBotHomes(homeRuntime as never)
+    await vi.waitFor(() =>
+      expect(homeRuntime.callOrchestrationWorkerServer).toHaveBeenCalledWith(
+        SERVER.id,
+        FORK_WORKER_CLEANUP_BOT_HOMES_METHOD,
+        expect.anything(),
+        expect.any(Number)
+      )
+    )
+    await vi.waitFor(() => expect(serverPsBot()).toBe('Wren'))
+
+    const result = await homeCleanup('Wren')
+    expect(result.servers[0]).toMatchObject({ ok: true })
+    expect(result.servers[0].rows).toEqual([
+      expect.objectContaining({
+        worktreeId: work.id,
+        botName: 'Wren',
+        outcome: 'remove',
+        parentHome: true
+      })
+    ])
+    expect((await homeCleanup('Moss')).servers[0].rows).toEqual([])
+  })
+
+  it('lets that bot remove it through the guard, and no other bot', async () => {
+    expect((await guardedRemoval('bot-wren')).decision).toMatchObject({
+      allowed: true,
+      bot: 'Wren'
+    })
+    expect((await guardedRemoval('bot-moss')).decision).toMatchObject({
+      allowed: false,
+      failed: 'target-not-owned'
+    })
+  })
+
+  it('keeps it while an agent is open in it, for cleanup and the guard', async () => {
+    agentsInWork = [{ paneKey: 'tab:9', state: 'done' }]
+    const row = (await homeCleanup('Wren')).servers[0].rows[0]
+    expect(row).toMatchObject({ outcome: 'skip', reason: 'agent-open', canForce: false })
+    expect((await guardedRemoval('bot-wren')).decision).toMatchObject({
+      allowed: false,
+      failed: 'agent-running'
+    })
+  })
+
+  it('keeps it when its tree is dirty', async () => {
+    writeFileSync(join(work.path, 'notes.txt'), 'not committed\n')
+    const row = (await homeCleanup('Wren')).servers[0].rows[0]
+    expect(row).toMatchObject({ outcome: 'skip', reason: 'uncommitted-changes' })
+    expect((await guardedRemoval('bot-wren')).decision).toMatchObject({
+      allowed: false,
+      failed: 'worker-not-finished'
+    })
+  })
+})

@@ -23,6 +23,8 @@ export function workerArchiveReasonText(
       return 'used after the worker finished'
     case 'focused':
       return 'open in a window now'
+    case 'agent-open':
+      return 'an agent is open in it'
     case 'not-due':
       return 'waiting for the archive delay'
     case 'uncommitted-changes':

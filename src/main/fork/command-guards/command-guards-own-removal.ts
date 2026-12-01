@@ -270,8 +270,11 @@ async function readServerFacts(
   facts.target = { id: target.id, branch }
   facts.server = environment.name
   const workers = remote.ownWorkers(environment.id, target.id, callerBot)
-  facts.targetBot = workers.owned ? callerBot : null
-  if (!workers.owned) {
+  // BAD-1303: no worker of the bot made it, but the server nests it under the bot's home here.
+  const verdict = await remote.verdict(environment.id, target.id)
+  const owned = workers.owned || verdict?.parentBot === callerBot
+  facts.targetBot = owned ? callerBot : null
+  if (!owned) {
     return { id: target.id, branch }
   }
   const rows = await remote.psRows(environment.id, target.id)
@@ -280,7 +283,6 @@ async function readServerFacts(
       (name) => name !== undefined && workers.finishedHandles.has(name)
     )
   )
-  const verdict = await remote.verdict(environment.id, target.id)
   if (!verdict) {
     facts.notFinished = 'its worker cleanup could not be read'
   } else if (!verdict.removable) {

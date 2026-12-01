@@ -241,6 +241,42 @@ ones `SLRM-123 `).
     pane as on a host; the real turn hook then marks the follow-up's turn (removed) or a turn after
     the last report (kept), and an `in-review` workspace is kept until its status moves on.
 
+- **A workspace under a bot home is that bot's, worker or not (BAD-1303).** A workspace created on a
+  paired server with a parent in another Orca store (`orca worktree create --environment <server>
+  --parent-worktree <a bot's home> --parent-environment <the home machine>`, as a chat bridge does)
+  stayed under no bot: the server's `worktree ps` showed bot null, `worker-cleanup --bot` skipped it
+  and the guarded `worktree rm` from the bot's chat refused it as `target-not-owned`. Ownership came
+  only from worker starts, and a server keeps no bots of its own.
+  - **Bot homes.** Each machine tells its paired servers its bot homes (its store installationId,
+    each home's workspace key and the bot's name): from the archive timer once per server per run (a
+    server that fails is asked again after 5 minutes), and with every `fork.workerCleanup.run` it
+    sends (`botHomes`). The server keeps the latest list per machine in the fork table
+    `fork_paired_bot_homes` (`fork.workerCleanup.botHomes`). A server workspace whose cross-store
+    parent matches one is that bot's; so is a local workspace whose folder parent is one of this
+    machine's bot homes. Only the direct parent counts.
+  - **Where it shows.** `worktree ps` names the bot (the `recordedBots` fallback). The cleanup, the
+    timer pass and the guard's server verdict list such a workspace with `parentHome` beside the
+    worker rows, under the same rules: pinned, `in-review`, focused, the delay, dirty files and
+    unlanded commits hold it. With no worker, it is finished once no agent is open in it (reason
+    `agent-open`, never removed anyway; an unreadable `worktree ps` holds it too) and its last
+    activity (or creation) is the delay old; a manual cleanup waives the delay but not the first
+    minute. A workspace git cannot read here is left out. The guard on the home machine counts a
+    server workspace as the caller bot's when the server's verdict names it as that bot's
+    (`parentBot`); any open agent there still refuses.
+  - **Servers** need this build to keep the homes and show the bot; an older server ignores the
+    field and fails the announce, which is retried.
+  - **Test.** `worker-archive-parent-bot.test.ts`: a real temporary repo as the server's checkout
+    with a cross-store parent of a bot home; the home announces through the real method, the real
+    `worktree ps` summary names the bot, the home's real `worker-cleanup --bot` handler reaches the
+    server's real pass (removed when merged and clean, nothing for another bot, `agent-open` with an
+    agent open, `uncommitted-changes` when dirty), and the real guard allows that bot only.
+  - **Code.** `worker-archive-parent-bot.ts`, `worker-archive-bot-homes-announce.ts`,
+    `worker-archive-settle.ts` (the pass's per-workspace step, split out), `worker-archive-cleanup.ts`,
+    `worker-archive-service.ts`, `worker-started-by-bot.ts` (`forkRecordedBotsOfWorktrees` takes the
+    store), `fork-worker-cleanup.ts`, `worker-archive-remote.ts`, `command-guards-own-removal.ts`,
+    `command-guards-own-worker-live.ts`. Upstream hook: `workspace-process-listing.ts` passes
+    `this.store` to `forkRecordedBotsOfWorktrees`.
+
 - **A bot closes its server workspace whose uncommitted patch already landed (BAD-1165).** A worker
   that may not commit (its guards refuse `git commit`) hands its patch back and leaves it in its
   checkout, often staged. Once the patch landed on the default branch, `orca worktree rm --worktree
@@ -6804,6 +6840,7 @@ Apply these in this order. Each one is a single commit.
 335. `BAD-1266 A chat stopped at its usage limit shows in orca agent list|show and orca bot chats (the limit's words, reset, account, held mail), orca chat continue <id> [--account] [--model] continues it as its Continue button does (also with --environment), and mail held behind a reset over an hour off tells the bot's Home chat once per stop, naming other subscription accounts with room for a model's own limit`
 336. `BAD-1269 Worker cleanup: a follow-up's own turn in its worker's chat is not use after the earlier Dispatch's report (only a turn after the chat's newest report is), and a finished worker's workspace with board status in-review is kept (reason in-review)`
 337. `BAD-1283 build:mac:fork builds upstream's menu bar helper as com.saltyfireball.orca.menu-bar`
+338. `BAD-1303 A workspace whose parent is a bot's home (on this machine, or on the paired machine for a server workspace created with --parent-environment) is that bot's: worktree ps names it, worker-cleanup --bot and the timer pass take it when no agent is open and it is clean and merged or unchanged, and the guarded worktree rm by that bot's agents is allowed`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -8392,6 +8429,8 @@ Upstream files only get short hooks, which keeps merges small:
   `remote-owned-start.ts` spreads `forkStartedByBotCarry` into the server start;
   `runtime-worktree-ps-summaries.ts` takes `recordedBots` as a last-resort bot of a workspace and
   `workspace-process-listing.ts` passes it.
+  BAD-1303: `workspace-process-listing.ts` passes `this.store` as the second argument of
+  `forkRecordedBotsOfWorktrees`, which adds the bot of a workspace under a bot home.
 
 - Automation run triggers (BAD-689), small edits in stock files: `automation-event-triggers.ts`
   adds the `automation` source to `AUTOMATION_EVENT_KINDS`, `AutomationEventTrigger`,

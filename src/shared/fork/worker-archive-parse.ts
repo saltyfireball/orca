@@ -19,6 +19,7 @@ const Row = z.object({
   landedBy: z.enum(['files', 'squash', 'pull-request']).optional(),
   canForce: z.boolean(),
   server: z.string().optional(),
+  parentHome: z.literal(true).optional(),
   error: z.string().optional()
 })
 

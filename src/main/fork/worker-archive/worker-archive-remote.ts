@@ -6,6 +6,7 @@ import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurr
 import {
   FORK_WORKER_CLEANUP_RUN_METHOD,
   FORK_WORKER_CLEANUP_SERVER_TIMEOUT_MS,
+  type ForkPairedBotHomes,
   type ForkWorkerCleanupResult,
   type ForkWorkerCleanupRunParams
 } from '../../../shared/fork/worker-archive'
@@ -28,6 +29,8 @@ export type WorkerArchiveRemoteDeps = {
    * machine. The server cannot name that bot itself, so they are sent along.
    */
   botWorktreesOn?: (environmentId: string) => readonly string[]
+  /** BAD-1303: this machine's bot homes, so a server names workspaces nested under them. */
+  botHomes?: ForkPairedBotHomes
 }
 
 /** BAD-1031: `environment` names one server, by its id or its name; absent means all. */
@@ -78,7 +81,12 @@ export async function cleanUpPairedServers(
       const answer = await deps.callEnvironment(
         environment.id,
         FORK_WORKER_CLEANUP_RUN_METHOD,
-        { ...forward, includeRemote: false, ...(botWorktrees.length > 0 ? { botWorktrees } : {}) },
+        {
+          ...forward,
+          includeRemote: false,
+          ...(botWorktrees.length > 0 ? { botWorktrees } : {}),
+          ...(deps.botHomes ? { botHomes: deps.botHomes } : {})
+        },
         FORK_WORKER_CLEANUP_SERVER_TIMEOUT_MS
       )
       const result = parseForkWorkerCleanupResult(answer)
