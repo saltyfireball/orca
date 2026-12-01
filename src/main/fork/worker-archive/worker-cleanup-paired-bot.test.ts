@@ -1,12 +1,12 @@
 // BAD-1315: on a server, `worker-cleanup --bot` takes a paired computer's bot, read through the real
 // bots.roster method `orca bot list` reads; only the cleanup run itself is caught here.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { OrcaRuntimeService } from '../../main/runtime/orca-runtime'
-import { clientAskPullStarted } from '../../main/runtime/orchestration/federation/client-asks/client-ask-listeners'
-import { RpcDispatcher } from '../../main/runtime/rpc/dispatcher'
-import { BOT_METHODS } from '../../main/runtime/rpc/methods/bots'
-import type { BotRosterEntry } from '../../shared/bot-roster'
-import { FORK_WORKER_CLEANUP_HANDLERS } from './worker-cleanup-handlers'
+import { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { clientAskPullStarted } from '../../runtime/orchestration/federation/client-asks/client-ask-listeners'
+import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
+import { BOT_METHODS } from '../../runtime/rpc/methods/bots'
+import type { BotRosterEntry } from '../../../shared/bot-roster'
+import { FORK_WORKER_CLEANUP_HANDLERS } from '../../../cli/fork/worker-cleanup-handlers'
 
 afterEach(() => vi.restoreAllMocks())
 
