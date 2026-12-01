@@ -59,7 +59,7 @@ function home(capabilities: string[], settings?: Record<string, unknown>) {
     getNestedWorkerMaxDepth: () => 4,
     getRuntimeId: () => 'runtime_home',
     ensureOrchestrationFederationRelay: () => undefined,
-    getTerminalOrchestrationCliCommand: () => 'orca',
+    getTerminalOrchestrationCliTarget: () => ({ cliCommand: 'orca' }),
     notifyMessageArrived: () => undefined,
     getTerminalPaneKey: () => 'tab-c::22222222-2222-4222-8222-222222222222',
     getTerminalProcessIncarnation: () => 'pid-c',
