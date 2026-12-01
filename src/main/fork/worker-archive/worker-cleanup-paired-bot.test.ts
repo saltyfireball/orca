@@ -10,7 +10,10 @@ import { FORK_WORKER_CLEANUP_HANDLERS } from '../../../cli/fork/worker-cleanup-h
 
 afterEach(() => vi.restoreAllMocks())
 
-function serverWith(ownBots: BotRosterEntry[]) {
+function serverWith(
+  ownBots: BotRosterEntry[],
+  clientBots: { id: string; name: string }[] = [{ id: 'bot_docs', name: 'Docs' }]
+) {
   const runtime = new OrcaRuntimeService(null)
   vi.spyOn(runtime.bots, 'roster').mockResolvedValue(ownBots)
   vi.spyOn(runtime, 'listOrchestrationWorkerServers').mockResolvedValue([])
@@ -21,7 +24,7 @@ function serverWith(ownBots: BotRosterEntry[]) {
       session: 's',
       installationId: 'install_a',
       name: 'Desk Mac',
-      bots: [{ id: 'bot_docs', name: 'Docs' }]
+      bots: clientBots
     }
   )
   const dispatcher = new RpcDispatcher({ runtime, methods: BOT_METHODS })
@@ -82,5 +85,15 @@ describe('worker-cleanup --bot on a server', () => {
       'No bot named "Old Name". Bots: Ops, Docs'
     )
     expect(runs).toHaveLength(1)
+  })
+
+  it('says a connected paired computer listed none of its bots, and why', async () => {
+    const { client, runs } = serverWith([], [])
+    const failure = run(client, 'Docs')
+    await expect(failure).rejects.toThrow(
+      'No bot named "Docs". Bots: (none). "Desk Mac" (paired computer) is connected and lists none of its bots here.'
+    )
+    await expect(failure).rejects.toThrow("the bot's Who can ask > Paired servers")
+    expect(runs).toHaveLength(0)
   })
 })

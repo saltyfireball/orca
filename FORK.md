@@ -2490,6 +2490,12 @@ ones `SLRM-123 `).
     cleaned with `--environment` or `--include-remote`). Code: `src/cli/fork/worker-cleanup-bot.ts`.
     `src/main/fork/worker-archive/worker-cleanup-paired-bot.test.ts` runs the CLI command against
     the real `bots.roster` method (it lives under `src/main` so the CLI typecheck stays CLI-only).
+    A paired computer names to the server only its bots a person there lets that server ask without
+    a card (the bot's Who can ask > Paired servers, or Always allow on an ask's card; none paused,
+    none while bots are off there: `pairedServerPullParams`), so its other bots are not in the
+    roster by design. When the selector matches nothing and a connected paired computer listed no
+    bots (or more than it named), the error says so and names that setting, instead of ending at
+    `Bots: (none)`.
 - **Worker archive read is one pass (BAD-1190).** A paced check of finished workers
   (`listWorkerWorkspaceRecords`, `src/main/fork/worker-archive/worker-archive-query.ts`) found each
   dispatch's report time with a subquery over every message that ran `json_extract` per dispatch
@@ -6971,6 +6977,7 @@ Apply these in this order. Each one is a single commit.
 343. `BAD-1312 orca best-of run from a chat with no pane (a bot's chat, a chat worker) starts its attempts with that chat as the caller, as orchestration worker-start does, instead of refusing`
 344. `BAD-1313 orca best-of show and the compare dialog read each attempt's Tests: and Checks: lines and its report text from the worker's stored report (subject and body), not from the JSON it is stored as`
 345. `BAD-1318 orca bot set --bot <name> --tidy-up on|off|night|week switches a bot's nightly Tidy-up through bots.update, the call its settings make, and orca bot show prints the setting back`
+346. `BAD-1315 worker-cleanup --bot on a server, when a connected paired computer listed none of its bots, says so and names the setting (Who can ask > Paired servers on that computer) that lists a bot there, instead of ending at Bots: (none)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

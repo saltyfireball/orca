@@ -34,6 +34,30 @@ export async function resolveWorkerCleanupBot(
   const names = [...new Set([...own, ...paired].map((bot) => bot.name))]
   throw new RuntimeClientError(
     'invalid_argument',
-    `No bot named "${selector}". Bots: ${names.length > 0 ? names.join(', ') : '(none)'}`
+    `No bot named "${selector}". Bots: ${names.length > 0 ? names.join(', ') : '(none)'}${pairedComputersNote(result.clients ?? [])}`
+  )
+}
+
+// A paired computer names to its server only the bots a person there lets this server ask without a
+// card (pairedServerPullParams), so a bot missing from the roster may be one it keeps unlisted.
+function pairedComputersNote(clients: readonly BotRosterClient[]): string {
+  const notes = clients.flatMap((entry) =>
+    entry.bots.length === 0
+      ? [
+          `${JSON.stringify(entry.name)} (paired computer) is connected and lists none of its bots here.`
+        ]
+      : entry.moreBots
+        ? [
+            `${JSON.stringify(entry.name)} (paired computer) lets this computer ask more bots than it names.`
+          ]
+        : []
+  )
+  if (notes.length === 0) {
+    return ''
+  }
+  return (
+    `. ${notes.join(' ')} A paired computer lists only its bots that may take asks from here: on` +
+    " that computer, add this one under the bot's Who can ask > Paired servers (or answer an ask's" +
+    ' card with Always allow), and keep the bot unpaused.'
   )
 }
