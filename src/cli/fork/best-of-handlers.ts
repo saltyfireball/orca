@@ -107,13 +107,8 @@ async function start(ctx: HandlerContext): Promise<void> {
   const { flags, cwd } = ctx
   const count = Number(getRequiredStringFlag(flags, 'count'))
   const prompt = (await readTextOrFileFlag(flags, cwd, 'prompt', true)) ?? ''
+  // As worker-start: undefined in a chat with no pane, whose session the host names as the caller.
   const from = await resolveCoordinatorTerminalHandle(flags, cwd, local)
-  if (!from) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      'Run orca best-of from an Orca terminal or chat: each attempt is a worker started by it.'
-    )
-  }
   const run = await startForkBestOf(
     {
       count,
