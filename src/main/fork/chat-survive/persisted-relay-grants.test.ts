@@ -105,6 +105,35 @@ describe('persisted relay grants (BAD-947)', () => {
     })
   })
 
+  it('a revoked host MCP reach never comes back: not from a launch that began before it, not after a restart (BAD-1384)', async () => {
+    const { path, grants } = fileIn()
+    const first = relayOn(grants())
+    const folders = { bot: '/bots/one', host: '/host/mcp' }
+    const early = await first.grant('bot-1', folders)
+    const before = first.hostRevocationGeneration('bot-1')
+    await first.revokeHostMcp('bot-1')
+    expect(first.kept.of(early.token)?.folders.host).toBeUndefined()
+    // A launch that sampled its generation before the revocation is refused its host folder.
+    await first.grant('bot-1', folders, { hostRevocationGeneration: before })
+    expect(first.kept.of(early.token)?.folders.host).toBeUndefined()
+    expect(first.kept.of(early.token)?.folders.bot).toBeDefined()
+    first.close()
+    // A key of an earlier run is stripped too, and the file holds it so across a restart.
+    const second = relayOn(grants())
+    const older = await second.grant('bot-1', folders)
+    second.close()
+    const third = relayOn(grants())
+    await third.grant('bot-2', {})
+    expect(third.kept.of(older.token)?.folders.host).toBeDefined()
+    await third.revokeHostMcp('bot-1')
+    third.close()
+    expect(readFileSync(path, 'utf8')).not.toContain('/host/mcp')
+    const fourth = relayOn(grants())
+    await fourth.grant('bot-2', {})
+    expect(fourth.kept.of(older.token)?.folders.host).toBeUndefined()
+    expect(fourth.kept.of(older.token)?.folders.bot).toBeDefined()
+  })
+
   it('keeps nothing while chat survive is off, and removes what an earlier run left', async () => {
     const on = fileIn()
     const first = relayOn(on.grants())

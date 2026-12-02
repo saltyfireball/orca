@@ -2460,6 +2460,10 @@ ones `SLRM-123 `).
   one has the path in its saved fingerprint, so that one hand-off is still refused. Test: a real
   broker and provider run a long command across a hand-off and an adopt whose launch names a new
   MCP config file with the same servers (`chat-survive-adopt.test.ts`).
+  (BAD-1384) `PersistedRelayGrants.grant` dropped upstream's `hostRevocationGeneration` argument, so a launch that
+  sampled its generation before a host MCP revoke got the host folder back, and `dropHost` reached only this run's
+  keys and never saved: it now strips the host reach on every key of the owner, an earlier run's too, and saves.
+  Test: `persisted-relay-grants.test.ts` and the upstream `bots-tools-host-mcp.test.ts` (now in the fork test set).
   (BAD-975) An adopted chat kept its turn, but its running tool calls showed failed after the
   restart: the restarted app's open (`settleGoneGeneration` and the journal's open recovery) and
   its attach (`settleStaleStructuredAgentSessionState`) treated the chat as gone, since only
@@ -7352,6 +7356,7 @@ Apply these in this order. Each one is a single commit.
 359. `BAD-1375 A computer that paired again while its old pairing is still listed on a server no longer fails that server's worker-cleanup: the refused bot-homes announce is named in the answer, kept in worker-cleanup status on both machines, and the server's owner clears the claim with orca devices reset-bot-homes (orca devices bot-homes lists the claims)`
 360. `BAD-1378 Pause all holds the wakes Orca gives an agent by mail: a chat worker's background-exit wake (also the 30 second fallback) and the mail wake of an Agent-slept terminal agent wait while paused and run once at resume-all; the starter table has rows for them and for the report paths it allows, and its test fails for a file that inserts a message and notifies without a row`
 361. `BAD-1377 An MCP profile also narrows the host MCP list upstream v1.4.286 switched on: a Claude chat (direct or relay-kept), a Codex chat and an OMP chat keep a host-list server only when the profile keeps its name (none keeps none), a bot's own tools always load, and the chat's strip names the host servers a start left out`
+362. `BAD-1384 A revoked host MCP reach no longer comes back: the fork's persisted relay grants dropped the revocation generation a launch carries (so a launch begun before a revoke re-granted the host list) and left an earlier run's keys and the saved file holding it; they now pass the generation on and strip and save the host reach on revoke; bots-tools-host-mcp.test.ts joins the fork test set, so Fork sync runs the test that caught it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

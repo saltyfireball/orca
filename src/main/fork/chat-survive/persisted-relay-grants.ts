@@ -140,9 +140,10 @@ export class PersistedRelayGrants extends RelayGrants {
     this.dirty = false
   }
 
-  override grant(owner: string, folders: RelayFolders): string {
+  override grant(owner: string, folders: RelayFolders, hostRevocationGeneration?: number): string {
     this.load()
-    const token = super.grant(owner, folders)
+    // BAD-1384: the generation is how a launch that began before a host MCP revocation is refused.
+    const token = super.grant(owner, folders, hostRevocationGeneration)
     const current = hashKey(token)
     const latest = this.grants.get(current)!
     this.lastUsed.set(current, this.now())
@@ -172,6 +173,22 @@ export class PersistedRelayGrants extends RelayGrants {
       this.dirty = true
     }
     return grant
+  }
+
+  /** Host MCP reach ends on every key of the owner, an earlier run's too, and the file keeps it so (BAD-1384). */
+  override dropHost(owner: string): void {
+    this.load()
+    super.dropHost(owner)
+    for (const hash of this.ownerHashes(owner)) {
+      const grant = this.grants.get(hash)
+      if (grant?.folders.host !== undefined) {
+        this.grants.set(hash, {
+          owner,
+          folders: grant.folders.bot ? { bot: grant.folders.bot } : {}
+        })
+      }
+    }
+    this.save()
   }
 
   override revoke(owner: string): void {
