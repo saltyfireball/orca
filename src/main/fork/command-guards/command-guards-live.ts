@@ -19,6 +19,7 @@ import {
 } from '../../../shared/fork/command-guards'
 import { shellCommandOfToolCall } from '../../../shared/fork/command-guards-shell-tools'
 import { evaluateCommandGuard } from '../../../shared/fork/command-guards-rules'
+import { startForkComputerOwnWindow } from '../computer-own-window/computer-own-window-live'
 import type {
   ForkCommandGuardsAllowResult,
   ForkCommandGuardsListResult
@@ -80,6 +81,8 @@ export function commandGuardConfig(): CommandGuardConfig {
  */
 export function startForkCommandGuards(next: ForkCommandGuardsRuntime): void {
   runtime = next
+  // BAD-1376: the computer-use own-window setting reads the same store.
+  startForkComputerOwnWindow(settings)
   settleCommandGuardStart()
   if (process.env.VITEST) {
     return

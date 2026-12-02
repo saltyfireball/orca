@@ -41,6 +41,42 @@ ones `SLRM-123 `).
 
 ## What the fork changes
 
+- **`orca computer` cannot act in Orca's own windows (BAD-1376).** Orca's windows hold its approval
+  cards, the guard switches, Pause all and the restart prompt, so an agent that could click in them
+  could approve itself. Input actions (click, type-text, press-key, hotkey, set-value, paste-text,
+  drag, scroll, secondary actions) aimed at Orca are refused with `app_blocked`; reading them
+  (`get-app-state`, screenshots, `list-windows`) stays allowed.
+  - **Who counts as Orca.** macOS: the stable (`com.stablyai.orca`), dev (`com.stablyai.orca.dev` and
+    `com.stablyai.orca.dev.<name>`) and fork (`com.saltyfireball.orca`) bundle ids, checked on the
+    app the request resolves to (`ForkOrcaOwnApplication.swift`, called from `actionResult` in the
+    helper's `main.swift`). Windows and Linux: the process that owns the sidecar, any process below
+    it, and any process named `orca` or `blackfish` (walked up to 8 parents).
+  - **Coordinates.** macOS already refuses a click whose point has another window on top
+    (`window_not_focused`), so a point under an Orca window is refused. Windows asks `WindowFromPoint`
+    for the window drawn at the point, so a covering Orca window refuses (click and drag). Linux has
+    no hit test: a point inside any Orca window's rectangle is refused, even when that window is
+    behind the target.
+  - **The one switch.** `forkComputerUseAllowOrcaWindows` (off by default), a card in the Settings
+    pane under Agents and workers, for the owner's own live checks. It is an `agent-limit` key, so
+    `orca settings set` refuses it, and the command guards' `guard-config` rule refuses a
+    `settings set|reset|import` that names it. `callComputerSidecarAction` sets the request fields
+    `orcaWindowsAllowed` and `orcaPid` on every action after dropping whatever the caller sent under
+    those names; a request that reaches a provider without them is blocked.
+  - **Not covered.** Orca's web client in a browser tab is a window of the browser, not of Orca; the
+    block does not see it. Reading is allowed on purpose (an agent that can read cannot approve).
+  - **Code.** `src/shared/fork/computer-own-window.ts`, `src/main/fork/computer-own-window/`,
+    `src/renderer/src/fork/computer-own-window/`, `ForkOrcaOwnApplication.swift`. Upstream hooks:
+    `sidecar-client.ts` (`callComputerSidecarAction` passes its params through
+    `forkComputerActionParams`), `desktop-script-provider-client.ts` and `-types.ts` (the two request
+    fields reach the bridge), `native/computer-use-macos/.../main.swift` (`rejectOrcaWindowInput`),
+    `native/computer-use-linux/runtime.py` and `native/computer-use-windows/runtime.ps1` (the checks
+    above), `command-guards-live.ts` (`startForkComputerOwnWindow(settings)`),
+    `command-guards-rules.ts` (the `guard-config` pattern also matches `forkComputerUse*`),
+    `settings-access.ts` and the regenerated settings catalog, `ForkSettingsPane.tsx` and
+    `fork-settings-pane-catalog.ts`. Tests: `computer-own-window-live.test.ts` (a real forked child
+    answers over the sidecar's IPC with the params it got), `runtime_own_window_test.py`,
+    `ForkOrcaOwnApplicationTests.swift`.
+
 - **Token usage per bot, chat and worker (BAD-1367).** `orca usage tokens` adds up Claude Code's
   tokens (input, cache read, cache write, output, and the model) for a window, per host, per bot
   (with each model), per model, and the ten largest chats and workers, on this machine and its
@@ -7202,6 +7238,7 @@ Apply these in this order. Each one is a single commit.
 353. `BAD-1208 A first turn checkpoint packs only what its checkpoints reach (pack-objects from the store's refs), not the project's promisor packs, so a partial-clone project's store is the worktree's size again; the sweep's gc skips an open borrow and drops a copied .promisor pack`
 354. `BAD-1367 orca usage tokens: Claude Code tokens (in, cache read, cache write, out, model) per host, bot, model, chat and worker for 24 hours and 7 days, from the session logs on this machine and its paired servers, read in a worker thread with a per-file cache, each message id once; a worker counts under the bot and item that started it; counts only`
 355. `BAD-1372 Plain terminals skip a token account: a shell the user types in gets its own Claude account pointer and CLAUDE_CONFIG_DIR only when the account would really sign in there (not a token account, or one whose folder has a claude.ai login), so a typed claude runs the host's own login; agent launches keep the account's folder and token; the same on servers and in WSL`
+356. `BAD-1376 orca computer cannot click, type or press keys in Orca's own windows (stable, dev and fork bundle ids on macOS; the Orca process and its helpers on Windows and Linux), also at a point an Orca window covers; reading stays allowed; forkComputerUseAllowOrcaWindows (off, set only in the Settings screen) lets the owner's live checks through`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

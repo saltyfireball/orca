@@ -16,6 +16,7 @@ import { isComputerSidecarDiagnostic, logComputerDiagnostic } from './computer-s
 import { validateComputerSidecarPasteText } from '../action-contracts/computer-sidecar-paste-validation'
 import { RuntimeClientError } from '../runtime-client-error'
 import { assertTeamAllowsComputerUse } from '../computer-team-policy'
+import { forkComputerActionParams } from '../../fork/computer-own-window/computer-own-window-live'
 import { getForkedChildEntryPath } from '../../worker-threads/forked-child-entry-path'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { COMPUTER_SIDECAR_DEV_BUILD_ENV } from './computer-sidecar-dev-build-env'
@@ -101,7 +102,11 @@ export async function callComputerSidecarAction(
   }
   return rejectContradictedComputerAction(
     normalizeComputerActionResult(
-      (await getComputerSidecar().call(method, params)) as ComputerActionResult
+      // BAD-1376: the host, not the caller, says whether Orca's own windows take input.
+      (await getComputerSidecar().call(
+        method,
+        forkComputerActionParams(params)
+      )) as ComputerActionResult
     )
   )
 }

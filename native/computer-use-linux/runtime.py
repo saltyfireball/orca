@@ -73,6 +73,11 @@ BLOCKED_APP_FRAGMENTS = (
     "nordpass",
     "proton pass",
 )
+# BAD-1376: Orca's own windows hold its approval cards and switches, so input never reaches them (reading
+# stays allowed) unless the host setting forkComputerUseAllowOrcaWindows lets it. The host sets
+# orcaWindowsAllowed and orcaPid on every request; a request without them is blocked.
+ORCA_PROCESS_NAMES = ("orca", "blackfish")
+ORCA_ANCESTRY_DEPTH = 8
 CLIPBOARD_COMMAND_TIMEOUT_SECONDS = 2
 CLIPBOARD_OWNER_SETTLE_SECONDS = 0.05
 CLIPBOARD_PASTE_SETTLE_SECONDS = 0.15
@@ -537,6 +542,71 @@ def reject_blocked_app(app):
     haystacks = [name_of(app).lower()] + [name_of(window).lower() for _, window in windows_for(app)]
     if any(fragment in value for fragment in BLOCKED_APP_FRAGMENTS for value in haystacks):
         raise RuntimeError(f'appBlocked("{name_of(app)}")')
+
+
+def proc_stat(pid):
+    """(command name, parent pid) of a process from /proc, or (None, 0) when it is gone."""
+    try:
+        with open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as handle:
+            text = handle.read()
+        name = text[text.index("(") + 1:text.rindex(")")]
+        return name.lower(), int(text[text.rindex(")") + 2:].split()[1])
+    except (OSError, ValueError, IndexError):
+        return None, 0
+
+
+def is_orca_pid(pid, own_pid=0, stat=proc_stat):
+    """The Orca process that owns this sidecar, a helper of it, or any process named like Orca."""
+    current = int(pid or 0)
+    for _ in range(ORCA_ANCESTRY_DEPTH):
+        if current <= 0:
+            return False
+        if own_pid and current == own_pid:
+            return True
+        name, parent = stat(current)
+        if name is None:
+            return False
+        if name in ORCA_PROCESS_NAMES:
+            return True
+        current = parent
+    return False
+
+
+def is_orca_app(app, own_pid=0, stat=proc_stat):
+    return name_of(app).lower() in ORCA_PROCESS_NAMES or is_orca_pid(pid_of(app), own_pid, stat)
+
+
+def orca_windows_allowed(operation):
+    return operation.get("orcaWindowsAllowed") is True
+
+
+def own_pid_of(operation):
+    try:
+        return int(operation.get("orcaPid") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def reject_orca_window_input(app, operation, stat=proc_stat):
+    if not orca_windows_allowed(operation) and is_orca_app(app, own_pid_of(operation), stat):
+        raise RuntimeError(f'appBlocked("{name_of(app)}"): Orca\'s own window; input is blocked so an agent '
+                           "cannot answer its approval cards or change its switches")
+
+
+def reject_points_in_orca_windows(points, operation, orca_rects=None):
+    """Pointer input lands on whatever is drawn at the point, so a point inside an Orca window is refused even
+    when the target's own window reaches under it. Linux has no cheap hit test, so an Orca window behind the
+    target counts too."""
+    if orca_windows_allowed(operation):
+        return
+    if orca_rects is None:
+        own_pid = own_pid_of(operation)
+        orca_rects = [rect for app in desktop_apps() if is_orca_app(app, own_pid)
+                      for _, window in windows_for(app) for rect in [screen_rect(window)] if rect is not None]
+    for x, y in points:
+        if any(r.x <= x < r.x + r.width and r.y <= y < r.y + r.height for r in orca_rects):
+            raise RuntimeError('appBlocked("Orca"): the point is inside one of Orca\'s own windows; no pointer '
+                               "input was sent")
 
 
 def action_labels(node):
@@ -2553,6 +2623,7 @@ def run_operation(operation):
         }
 
     app = find_app(operation.get("app", ""))
+    reject_orca_window_input(app, operation)
     _, window = choose_window(app, operation.get("windowId"), operation.get("windowIndex"))
     was_active = (has_state(window, Atspi.StateType.ACTIVE), any_window_active(app))
     saved = operation.get("element")
@@ -2563,8 +2634,10 @@ def run_operation(operation):
         points(Placement(app, window))  # Why first: a stale or off-window target is not a reason to ask for a raise.
         require_pointer_route(operation, what, hint)
         restore_pointer_window(app, window)
+        placed_points = points(Placement(app, window))
+        reject_points_in_orca_windows(placed_points, operation)
         with pointer_put_back():
-            send(*points(Placement(app, window)))
+            send(*placed_points)
 
     if tool == "click":
         preferred = preferred_action(node)

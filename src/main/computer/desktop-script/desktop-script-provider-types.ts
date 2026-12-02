@@ -167,6 +167,9 @@ export type BridgeRequest = {
   screenshotScale?: number
   screenshotMaxEdge?: number
   restoreWindow?: boolean
+  /** BAD-1376: set by the host (never the agent): input to Orca's own windows is allowed, and the pid of the Orca process that owns the sidecar. */
+  orcaWindowsAllowed?: boolean
+  orcaPid?: number
   /** launch_app: let the started app take the foreground. */
   activate?: boolean
 }

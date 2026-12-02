@@ -19,6 +19,7 @@ import {
   isWindowChangedAction,
   verifyDesktopAction
 } from './actions/desktop-script-action'
+import { orcaWindowRequestFields } from '../../fork/computer-own-window/computer-own-window-request'
 import { validateComputerProviderActionParams } from '../action-contracts/computer-provider-action-validation'
 import { execBridge, mapBridgeError } from './desktop-script-provider-bridge'
 import { launchBridgeApp, listBridgeApps } from './desktop-script-apps'
@@ -178,7 +179,8 @@ export class DesktopScriptProviderClient {
       windowBounds: null,
       ...actionWindowTarget,
       ...screenshotRequestParams(params),
-      restoreWindow: params.restoreWindow === true
+      restoreWindow: params.restoreWindow === true,
+      ...orcaWindowRequestFields(params)
     })
     const action = verifyDesktopAction(
       desktopActionMetadataFromResponse(

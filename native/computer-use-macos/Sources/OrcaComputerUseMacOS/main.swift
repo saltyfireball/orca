@@ -333,6 +333,8 @@ final class Provider {
 
     private func actionResult(params requestParams: [String: JSONValue], action runAction: ([String: JSONValue]) throws -> [String: Any]) throws -> [String: Any] {
         let app = try resolveApp(try requiredString(requestParams, "app"))
+        // BAD-1376: input never reaches Orca's own windows (reads stay allowed) unless the host setting lets it.
+        try rejectOrcaWindowInput(app, params: requestParams)
         // Why: the main run loop keeps NSRunningApplication current while requests run on connection threads.
         let frontBefore = ForegroundDelivery.Observation(
             frontmost: app.app.isActive,
@@ -867,6 +869,16 @@ final class Provider {
     private func rejectBlockedApp(_ app: AppDescriptor) throws {
         if let bundle = app.bundleId, blockedBundleIds.contains(bundle) {
             throw ProviderError.coded("app_blocked", "app '\(bundle)' is blocked for safety")
+        }
+    }
+
+    private func rejectOrcaWindowInput(_ app: AppDescriptor, params: [String: JSONValue]) throws {
+        let allowed = params[ForkOrcaOwnApplication.allowParamKey]?.bool == true
+        if ForkOrcaOwnApplication.blocksInput(bundleId: app.bundleId, allowed: allowed) {
+            throw ProviderError.coded(
+                "app_blocked",
+                "app '\(app.bundleId ?? "")' is Orca's own window: input is blocked so an agent cannot answer its approval cards or change its switches"
+            )
         }
     }
 

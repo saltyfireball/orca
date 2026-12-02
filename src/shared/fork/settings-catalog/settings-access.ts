@@ -58,6 +58,8 @@ const AGENT_LIMITS: SettingsKey[] = [
   'forkLettersWindowMinutes',
   'forkLettersLoopEach',
   'forkLettersFromPaired',
+  // BAD-1376: lets `orca computer` act in Orca's own windows, so an agent must not set it.
+  'forkComputerUseAllowOrcaWindows',
   'forkBoardMaxOpenPerChat',
   // BAD-560: continuing a person's own chats after a restart answers the restart offer for them.
   'forkAutoContinueInteractive',

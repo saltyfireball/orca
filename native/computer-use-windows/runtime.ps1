@@ -108,6 +108,23 @@ public static class OrcaDesktopWin32 {
     private static extern bool IsWindowVisible(IntPtr hwnd);
 
     [DllImport("user32.dll")]
+    private static extern IntPtr WindowFromPoint(POINT point);
+
+    // BAD-1376: the process that owns the top-level window drawn at a screen point (0 when none).
+    public static int ProcessIdAtPoint(int x, int y) {
+        POINT point = new POINT();
+        point.X = x;
+        point.Y = y;
+        IntPtr hwnd = WindowFromPoint(point);
+        if (hwnd == IntPtr.Zero) { return 0; }
+        IntPtr root = GetAncestor(hwnd, 2);
+        if (root != IntPtr.Zero) { hwnd = root; }
+        uint processId;
+        GetWindowThreadProcessId(hwnd, out processId);
+        return (int)processId;
+    }
+
+    [DllImport("user32.dll")]
     private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
 
     [DllImport("user32.dll")]
@@ -818,6 +835,43 @@ function Assert-OrcaInputAllowed($Process) {
     # Why: UIPI silently drops input to a higher-integrity process; unknown levels proceed as before.
     if ($targetLevel -lt 0 -or $ownLevel -lt 0 -or $targetLevel -le $ownLevel) { return }
     throw "target_elevated: $(Get-OrcaAppName $Process) runs as administrator, so Windows blocks input to it from Orca; no input was sent"
+}
+
+# BAD-1376: Orca's own windows hold its approval cards and switches, so input never reaches them
+# (reading stays allowed) unless the host setting forkComputerUseAllowOrcaWindows lets it. The host sets
+# orcaWindowsAllowed and orcaPid on every request; a request without them is blocked.
+$script:OrcaWindowsAllowed = $false
+$script:OrcaOwnPid = 0
+$OrcaOwnProcessNames = @("orca", "blackfish")
+
+function Test-OrcaOwnProcessId([int]$ProcessId) {
+    $current = $ProcessId
+    for ($depth = 0; $depth -lt 8 -and $current -gt 0; $depth++) {
+        if ($script:OrcaOwnPid -gt 0 -and $current -eq $script:OrcaOwnPid) { return $true }
+        $info = Get-CimInstance Win32_Process -Filter "ProcessId=$current" -ErrorAction SilentlyContinue
+        if ($null -eq $info) { return $false }
+        $name = ([string]$info.Name).ToLowerInvariant()
+        if ($name.EndsWith(".exe")) { $name = $name.Substring(0, $name.Length - 4) }
+        if ($OrcaOwnProcessNames -contains $name) { return $true }
+        $current = [int]$info.ParentProcessId
+    }
+    $false
+}
+
+function Assert-OrcaNotOwnWindow($Process) {
+    if ($script:OrcaWindowsAllowed) { return }
+    if (Test-OrcaOwnProcessId ([int]$Process.Id)) {
+        throw "appBlocked(`"$($Process.ProcessName)`"): Orca's own window; input is blocked so an agent cannot answer its approval cards or change its switches"
+    }
+}
+
+# The pointer lands on what is drawn at the point, so a part of the target covered by an Orca window counts as Orca's.
+function Assert-OrcaPointNotOwnWindow([int]$ScreenX, [int]$ScreenY) {
+    if ($script:OrcaWindowsAllowed) { return }
+    $owner = [OrcaDesktopWin32]::ProcessIdAtPoint($ScreenX, $ScreenY)
+    if ($owner -gt 0 -and (Test-OrcaOwnProcessId $owner)) {
+        throw "appBlocked(`"Orca`"): the point is inside one of Orca's own windows; no pointer input was sent"
+    }
 }
 
 function Get-OrcaWindowFrame([IntPtr]$WindowHandle, $RootElement) {
@@ -2344,6 +2398,7 @@ function Get-OrcaElementScreenPoint($Element) {
 }
 
 function Send-OrcaMouseClick([int]$ScreenX, [int]$ScreenY, [string]$Button, [int]$Count, [string]$Modifiers) {
+    Assert-OrcaPointNotOwnWindow $ScreenX $ScreenY
     [void][OrcaDesktopWin32]::SetCursorPos($ScreenX, $ScreenY)
     $buttonName = if ([string]::IsNullOrWhiteSpace($Button)) { "left" } else { $Button.ToLowerInvariant() }
     switch ($buttonName) {
@@ -2378,6 +2433,8 @@ function Send-OrcaDrag($From, $To) {
     $startY = [int]$From.y
     $endX = [int]$To.x
     $endY = [int]$To.y
+    Assert-OrcaPointNotOwnWindow $startX $startY
+    Assert-OrcaPointNotOwnWindow $endX $endY
     [void][OrcaDesktopWin32]::SetCursorPos($startX, $startY)
     [OrcaDesktopWin32]::mouse_event($MouseEvents.LeftDown, 0, 0, 0, [UIntPtr]::Zero)
     for ($step = 1; $step -le 12; $step++) {
@@ -2546,6 +2603,9 @@ function Invoke-OrcaOperation($Operation) {
     }
 
     $process = Find-OrcaProcess $Operation.app
+    $script:OrcaWindowsAllowed = $Operation.orcaWindowsAllowed -eq $true
+    $script:OrcaOwnPid = if ($null -ne $Operation.orcaPid) { [int]$Operation.orcaPid } else { 0 }
+    Assert-OrcaNotOwnWindow $process
     Assert-OrcaInputAllowed $process
     $handle = Resolve-OrcaTargetWindow $process $Operation.windowId $Operation.windowIndex
     $root = Get-OrcaRootElement $process $handle

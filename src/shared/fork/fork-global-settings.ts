@@ -18,6 +18,7 @@ import type { ForkServerHealthSettings } from './server-health'
 import type { ForkServerUpdateSettings } from './server-update'
 import type { ForkAgentGuardSettings } from './agent-guards'
 import type { ForkCommandGuardSettings } from './command-guards'
+import type { ForkComputerOwnWindowSettings } from './computer-own-window'
 import type { ForkSessionExportSettings } from './session-export/session-export'
 import type { ForkWorktreePortsSettings } from './worktree-ports'
 import type { ForkWorktreeSnapshotSettings } from './worktree-snapshots'
@@ -81,6 +82,7 @@ export type ForkGlobalSettings = ForkCustomAppThemeSettings &
   ForkAgentGuardSettings &
   /** Fork (BAD-686): deny destructive agent shell commands. */
   ForkCommandGuardSettings &
+  ForkComputerOwnWindowSettings &
   /** Fork (BAD-688): export a chat or agent session as Markdown, HTML or JSON. */
   ForkSessionExportSettings &
   /** Fork (SLRM-2383): a block of ports per workspace, exported as ORCA_PORT and ORCA_PORT_0..N-1. */

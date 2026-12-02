@@ -284,9 +284,12 @@ function checkOrca(call: SimpleCommand): CommandGuardVerdict | null {
       'orca account select would change which Claude account every new chat, terminal and worker runs on. Ask the user to switch it in the status bar account menu, or to run `orca command-guards allow select-claude-account` for this project.'
     )
   }
-  const touchesGuards = call.args.some((arg) => /^forkCommandGuard/i.test(arg))
+  const touchesGuards = call.args.some((arg) => /^forkCommandGuard|^forkComputerUse/i.test(arg))
   if (words[0] === 'settings' && ['set', 'reset', 'import'].includes(words[1]) && touchesGuards) {
-    return deny('guard-config', 'An agent may not change the command guard settings.')
+    return deny(
+      'guard-config',
+      'An agent may not change the command guard or computer-use own-window settings.'
+    )
   }
   return words[0] === 'command-guards' && ['allow', 'disallow'].includes(words[1])
     ? deny('guard-config', 'An agent may not change what the command guards allow.')

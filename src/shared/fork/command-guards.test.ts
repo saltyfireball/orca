@@ -164,6 +164,7 @@ describe('remove-worktree and guard-config', () => {
     ['rm ../x --help', 'delete-outside-workspace'],
     ['orca settings set forkCommandGuards false', 'guard-config'],
     ['orca settings set forkCommandGuardDisabledRules force-push', 'guard-config'],
+    ['orca settings set forkComputerUseAllowOrcaWindows true', 'guard-config'],
     ['orca settings set forkDigest true', 'allow'],
     ['orca command-guards allow force-push', 'guard-config'],
     ['orca command-guards list', 'allow']
