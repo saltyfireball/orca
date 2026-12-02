@@ -103,7 +103,8 @@ export async function cleanUpPairedServers(
         name: environment.name,
         environmentId: environment.id,
         ok: true,
-        rows: result.rows.map((row) => ({ ...row, server: environment.name }))
+        rows: result.rows.map((row) => ({ ...row, server: environment.name })),
+        ...(result.botHomesRefused ? { botHomesRefused: result.botHomesRefused } : {})
       }
     } catch (error) {
       return {

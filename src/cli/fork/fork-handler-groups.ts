@@ -1,4 +1,5 @@
 import type { HandlerGroup } from '../dispatch/handler-group-manifest'
+import { FORK_DEVICE_APPROVAL_KEYS } from './device-approval-keys'
 
 /**
  * The fork's CLI command groups, spread into `HANDLER_GROUPS` by one hook so the upstream
@@ -152,7 +153,7 @@ export const FORK_HANDLER_GROUPS: readonly HandlerGroup[] = [
   // SLRM-2271: approve, deny and revoke paired devices (FORK.md "Device approval").
   {
     name: 'fork-device-approval',
-    keys: ['devices list', 'devices approve', 'devices deny', 'devices revoke'],
+    keys: FORK_DEVICE_APPROVAL_KEYS,
     load: async () => (await import('./device-approval-handlers.js')).FORK_DEVICE_APPROVAL_HANDLERS
   },
   // SLRM-2271: signed webhooks that start automation runs (FORK.md "Webhook automations").

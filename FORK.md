@@ -469,6 +469,18 @@ ones `SLRM-123 `).
     stay. Removing the owning device from the paired computers drops its homes and the claim, so a
     re-made pairing can announce them again. The transport proves the device, not the installation
     id, so one pairing can still claim an id no one has announced yet.
+  - **After re-pairing (BAD-1375).** A computer that pairs again gets a new device id, so a server
+    that still lists its old pairing refuses its announce. That no longer fails the cleanup: the
+    server cleans what its stored homes prove and answers `botHomesRefused` (named by `orca
+    orchestration worker-cleanup` as `Note: <server>: bot homes not taken: ...`). The announcing
+    computer keeps each refusal from its timer or a cleanup, warns once in its log and lists it in
+    `fork.workerCleanup.status` (`botHomesRefusals`); the server lists the claims that refused one
+    (`botHomesRefused`, installation ids only). To recover, on the server run `orca devices
+    bot-homes` to see the claim and `orca devices reset-bot-homes <installation>`; the stored homes
+    stay for cleanup and the next paired computer to announce is taken. The reset is
+    `pairing-admin`, which a paired computer never holds, so only the server's own owner runs it
+    (a paired computer still cannot clear a claim to take an installation over). Revoking the old
+    device still drops its claim. No expiry: a claim lapses only by revoke or reset.
   - **Where it shows.** `worktree ps` names the bot (the `recordedBots` fallback). The cleanup, the
     timer pass and the guard's server verdict list such a workspace with `parentHome` beside the
     worker rows, under the same rules: pinned, `in-review`, focused, the delay, dirty files and
@@ -7305,6 +7317,7 @@ Apply these in this order. Each one is a single commit.
 356. `BAD-1376 orca computer cannot click, type or press keys in Orca's own windows (stable, dev and fork bundle ids on macOS; the Orca process and its helpers on Windows and Linux), also at a point an Orca window covers; reading stays allowed; forkComputerUseAllowOrcaWindows (off, set only in the Settings screen) lets the owner's live checks through`
 357. `BAD-1374 Pairing and device approval need a person: orca pair and orca devices approve from an agent (an agent marker in the CLI's environment, or a terminal that hosts an agent) wait for Allow in the desktop app and are refused under orca serve; command guard rule pair-device refuses both from a guarded agent; every link and approval raises one owner notice naming who asked`
 358. `BAD-1381 A Linux server (orcad) built with ORCA_FORK_STABLY_CLOUD_DEFAULT=on now starts with upstream's cloud services on, as the Mac app does (its esbuild bundle never carried the define, so every server read the default as off and showed "Orca Cloud sign-in" as unavailable); the bots Connect dialog for a server whose sign-in is off names the setting and a Blackfish build instead of upstream's release build`
+359. `BAD-1375 A computer that paired again while its old pairing is still listed on a server no longer fails that server's worker-cleanup: the refused bot-homes announce is named in the answer, kept in worker-cleanup status on both machines, and the server's owner clears the claim with orca devices reset-bot-homes (orca devices bot-homes lists the claims)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

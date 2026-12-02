@@ -27,7 +27,8 @@ const Row = z.object({
 const Result = z.object({
   dryRun: z.boolean(),
   enabled: z.boolean(),
-  rows: z.array(Row)
+  rows: z.array(Row),
+  botHomesRefused: z.string().max(2000).optional()
 })
 
 export function parseForkWorkerCleanupResult(value: unknown): ForkWorkerCleanupResult | null {

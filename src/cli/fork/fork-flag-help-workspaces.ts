@@ -93,6 +93,9 @@ export const FORK_WORKSPACE_FLAG_HELP: ForkFlagHelp = {
   'devices revoke': {
     target: TARGET_HELP
   },
+  'devices reset-bot-homes': {
+    installation: ['<id>', 'The installation id a refused cleanup or `devices bot-homes` names']
+  },
   'webhooks list': {
     bot: ['<name>', "List this bot's webhooks instead"]
   },

@@ -6,7 +6,9 @@
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import {
+  FORK_BOT_HOMES_CLAIMED_TEXT,
   FORK_WORKER_CLEANUP_BOT_HOMES_METHOD,
+  type ForkBotHomesRefusal,
   type ForkPairedBotHomes
 } from '../../../shared/fork/worker-archive'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -25,6 +27,39 @@ type AnnounceRuntime = Pick<OrcaRuntimeService, 'callOrchestrationWorkerServer'>
 /** Per server id: the list it last took, or when it last failed. */
 const sent = new Map<string, { list: string } | { failedAt: number }>()
 let running = false
+/** BAD-1375: per server id, the announce it refused because another device holds the claim. */
+const refusals = new Map<string, ForkBotHomesRefusal>()
+
+/** The refusals this computer got, for `fork.workerCleanup.status`; empty when every server took the list. */
+export function readForkBotHomesRefusals(): ForkBotHomesRefusal[] {
+  return [...refusals.values()]
+}
+
+export function isBotHomesRefusalText(text: string): boolean {
+  return text.includes(FORK_BOT_HOMES_CLAIMED_TEXT)
+}
+
+/** A server named a claim it holds (or took the list again): keep it for status and warn once. */
+export function noteForkBotHomesRefusal(
+  serverId: string,
+  server: string,
+  message: string | undefined,
+  nowMs = Date.now()
+): void {
+  if (message === undefined) {
+    refusals.delete(serverId)
+    return
+  }
+  if (!refusals.has(serverId)) {
+    console.warn(`[worker-archive] ${server} refused this computer's bot homes: ${message}`)
+  }
+  refusals.set(serverId, { server, message, atMs: nowMs })
+}
+
+export function resetForkBotHomesAnnounceState(): void {
+  sent.clear()
+  refusals.clear()
+}
 
 /** This machine's bot homes, or null when its installation id cannot be read. */
 export async function readLocalBotHomes(
@@ -62,7 +97,7 @@ async function announce(runtime: AnnounceRuntime, nowMs: number): Promise<void> 
     )
     const environments = await listEnvironments(getAppEnvironment().getPath('userData'))
     await Promise.all(
-      environments.map(async ({ id }) => {
+      environments.map(async ({ id, name }) => {
         const last = sent.get(id)
         if (last && ('list' in last ? last.list === list : nowMs - last.failedAt < RETRY_MS)) {
           return
@@ -70,8 +105,13 @@ async function announce(runtime: AnnounceRuntime, nowMs: number): Promise<void> 
         try {
           await call(id, FORK_WORKER_CLEANUP_BOT_HOMES_METHOD, homes, CALL_MS)
           sent.set(id, { list })
-        } catch {
+          noteForkBotHomesRefusal(id, name, undefined)
+        } catch (error) {
           sent.set(id, { failedAt: nowMs })
+          const text = error instanceof Error ? error.message : String(error)
+          if (isBotHomesRefusalText(text)) {
+            noteForkBotHomesRefusal(id, name, text, nowMs)
+          }
         }
       })
     )

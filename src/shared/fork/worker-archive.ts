@@ -236,8 +236,31 @@ export type ForkWorkerCleanupResult = {
     ok: boolean
     error?: string
     rows: ForkWorkerCleanupRow[]
+    /** BAD-1375: the server cleaned, but kept another device's claim on this computer's bot homes. */
+    botHomesRefused?: string
   }[]
+  /** BAD-1375: this host's own cleanup ran, but the bot homes sent with it were refused. */
+  botHomesRefused?: string
 }
+
+/** BAD-1375: the start of the refusal an announce gets when another paired device holds the claim. */
+export const FORK_BOT_HOMES_CLAIMED_TEXT =
+  'Another paired computer announces the bot homes of that installation'
+
+/** BAD-1375: one installation's claim on a server, and the announce it last refused. */
+export type ForkBotHomesClaim = {
+  installationId: string
+  ownerDeviceId: string
+  homes: number
+  refusedDeviceId?: string
+  refusedAt?: string
+}
+
+export const ForkBotHomesResetParams = z.object({ installationId: z.string().min(1).max(256) })
+export type ForkBotHomesResetParams = z.infer<typeof ForkBotHomesResetParams>
+
+/** BAD-1375: an announce this computer made and a server refused, shown by name. */
+export type ForkBotHomesRefusal = { server: string; message: string; atMs: number }
 
 /**
  * BAD-1303: the bot homes of one Orca (its store installationId and each home's workspace key), so a
@@ -297,6 +320,8 @@ export type ForkWorkerArchiveFocusParams = z.infer<typeof ForkWorkerArchiveFocus
 export const FORK_WORKER_CLEANUP_RUN_METHOD = 'fork.workerCleanup.run'
 /** BAD-1303: a paired machine tells a server its bot homes. */
 export const FORK_WORKER_CLEANUP_BOT_HOMES_METHOD = 'fork.workerCleanup.botHomes'
+export const FORK_WORKER_CLEANUP_BOT_HOMES_CLAIMS_METHOD = 'fork.workerCleanup.botHomesClaims'
+export const FORK_WORKER_CLEANUP_BOT_HOMES_RESET_METHOD = 'fork.workerCleanup.resetBotHomes'
 export const FORK_WORKER_CLEANUP_SERVER_TIMEOUT_MS = 120_000
 
 export function isForcibleWorkerArchiveReason(reason: ForkWorkerArchiveReason): boolean {

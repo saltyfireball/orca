@@ -54,5 +54,30 @@ export const FORK_DEVICE_APPROVAL_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['target'],
     notes: ['Its open connections close at once.', TARGET_NOTE, HOST_NOTE],
     examples: ['orca devices revoke 3f2a9c']
+  },
+  {
+    path: ['devices', 'bot-homes'],
+    summary: 'List the bot-home claims on this host and any announce one refused',
+    usage: 'orca devices bot-homes [--environment <name>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS],
+    notes: [
+      'A paired computer tells a server its bot homes; the first paired device to do so owns that installation. A computer that paired again under a new device id is refused until the claim is reset.',
+      HOST_NOTE
+    ],
+    examples: ['orca devices bot-homes --environment build-box']
+  },
+  {
+    path: ['devices', 'reset-bot-homes'],
+    summary:
+      "Clear an installation's bot-home claim so the next paired computer to announce is taken",
+    usage: 'orca devices reset-bot-homes <installation> [--environment <name>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'installation'],
+    positionalArgs: ['installation'],
+    notes: [
+      'Owner only, run on that host (a paired computer is refused). Run it after a computer paired again while its old pairing is still listed. The stored homes stay for cleanup until the next announce replaces them.',
+      'The installation id is the one `orca devices bot-homes` or the refused cleanup names.',
+      HOST_NOTE
+    ],
+    examples: ['orca devices reset-bot-homes 3f2a9c1e-0000-0000-0000-000000000000']
   }
 ]

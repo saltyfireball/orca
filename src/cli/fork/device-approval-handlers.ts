@@ -3,6 +3,11 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+import {
+  FORK_WORKER_CLEANUP_BOT_HOMES_CLAIMS_METHOD,
+  FORK_WORKER_CLEANUP_BOT_HOMES_RESET_METHOD,
+  type ForkBotHomesClaim
+} from '../../shared/fork/worker-archive'
 import type {
   ForkDeviceActionResult,
   ForkDeviceListResult,
@@ -82,12 +87,42 @@ async function act(ctx: HandlerContext, method: string, verb: string): Promise<v
   printResult(result, ctx.json, (r) => `${r.name} (${r.deviceId.slice(0, 12)}): ${verb}`)
 }
 
+function claimLine(claim: ForkBotHomesClaim): string {
+  const refused = claim.refusedDeviceId
+    ? `  REFUSED device ${claim.refusedDeviceId.slice(0, 12)} at ${claim.refusedAt ?? '?'} (reset to take it)`
+    : ''
+  return `${claim.installationId}  owner ${claim.ownerDeviceId.slice(0, 12)}  ${claim.homes} homes${refused}`
+}
+
+export function formatBotHomesClaims(result: { claims: ForkBotHomesClaim[] }): string {
+  return result.claims.length === 0
+    ? 'No bot-home claims.'
+    : result.claims.map(claimLine).join('\n')
+}
+
 export const FORK_DEVICE_APPROVAL_HANDLERS: Record<string, CommandHandler> = {
   'devices list': async (ctx) => {
     const result = await ctx.client
       .call<ForkDeviceListResult>('fork.devices.list', {})
       .catch(incompatible)
     printResult(result, ctx.json, formatDeviceList)
+  },
+  'devices bot-homes': async (ctx) => {
+    const result = await ctx.client
+      .call<{ claims: ForkBotHomesClaim[] }>(FORK_WORKER_CLEANUP_BOT_HOMES_CLAIMS_METHOD, {})
+      .catch(incompatible)
+    printResult(result, ctx.json, formatBotHomesClaims)
+  },
+  'devices reset-bot-homes': async (ctx) => {
+    const installationId = getRequiredStringFlag(ctx.flags, 'installation')
+    const result = await ctx.client
+      .call<{ reset: boolean }>(FORK_WORKER_CLEANUP_BOT_HOMES_RESET_METHOD, { installationId })
+      .catch(incompatible)
+    printResult(result, ctx.json, (r) =>
+      r.reset
+        ? 'Claim cleared: the next paired computer to announce that installation is taken.'
+        : 'No claim on that installation.'
+    )
   },
   'devices approve': (ctx) => act(ctx, 'fork.devices.approve', 'approved'),
   'devices deny': (ctx) => act(ctx, 'fork.devices.deny', 'denied and removed'),

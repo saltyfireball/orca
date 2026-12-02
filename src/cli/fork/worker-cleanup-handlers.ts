@@ -70,7 +70,13 @@ export function formatWorkerCleanup(result: ForkWorkerCleanupResult): string {
       )
     }
   }
+  if (result.botHomesRefused) {
+    lines.push(`Note: bot homes were not taken: ${result.botHomesRefused}`)
+  }
   for (const server of result.servers) {
+    if (server.botHomesRefused) {
+      lines.push(`Note: ${server.name}: bot homes not taken: ${server.botHomesRefused}`)
+    }
     if (!server.ok) {
       lines.push(`Note: ${server.name}: not cleaned up: ${server.error ?? 'no answer'}`)
     }

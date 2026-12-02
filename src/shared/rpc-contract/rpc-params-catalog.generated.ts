@@ -196,6 +196,7 @@ import {
   ForkWebhookTargetParams
 } from '../fork/webhooks'
 import {
+  ForkBotHomesResetParams,
   ForkPairedBotHomes,
   ForkWorkerArchiveFocusParams,
   ForkWorkerArchiveStatusParams,
@@ -1997,7 +1998,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.webhooks.remove': ForkWebhookTargetParams,
   'fork.webhooks.rotate': ForkWebhookTargetParams,
   'fork.workerCleanup.botHomes': ForkPairedBotHomes,
+  'fork.workerCleanup.botHomesClaims': ForkWorkerArchiveStatusParams,
   'fork.workerCleanup.focus': ForkWorkerArchiveFocusParams,
+  'fork.workerCleanup.resetBotHomes': ForkBotHomesResetParams,
   'fork.workerCleanup.run': ForkWorkerCleanupRunParams,
   'fork.workerCleanup.status': ForkWorkerArchiveStatusParams,
   'fork.workerRetry.policy': ForkWorkerRetryPolicyParams,

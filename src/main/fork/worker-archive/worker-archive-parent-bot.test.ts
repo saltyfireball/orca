@@ -28,7 +28,12 @@ import {
 } from '../command-guards/command-guards-own-removal.test-fixture'
 import { judgeOwnWorktreeRemoval } from '../command-guards/command-guards-own-removal'
 import { forkOwnRemovalWorkerFactsOf } from '../command-guards/command-guards-own-worker-live'
-import { announceForkBotHomes } from './worker-archive-bot-homes-announce'
+import {
+  announceForkBotHomes,
+  readForkBotHomesRefusals,
+  resetForkBotHomesAnnounceState
+} from './worker-archive-bot-homes-announce'
+import { formatWorkerCleanup } from '../../../cli/fork/worker-cleanup-handlers'
 import { forkRecordedBotsOfWorktrees } from './worker-started-by-bot'
 import { forkForgetRemovedDeviceBotHomes } from './worker-archive-parent-bot'
 
@@ -151,10 +156,12 @@ async function callServer(environmentId: string, name: string, params: unknown):
   if (name === 'worktree.ps') {
     return serverRuntime.getWorktreePs()
   }
-  return dispatchOnServer(name, params, pairedAs(HOME_DEVICE))
+  return dispatchOnServer(name, params, pairedAs(callingDevice))
 }
 
 const HOME_DEVICE = 'device-home'
+/** The device id the home's connection to the server carries; a computer that paired again has a new one. */
+let callingDevice = HOME_DEVICE
 
 /** What the server's websocket transport stamps on a call from a paired computer. */
 function pairedAs(deviceId: string): RpcDispatchStreamingOptions {
@@ -255,6 +262,8 @@ beforeEach(async () => {
   serverDb = new OrchestrationDb(':memory:')
   homeDb = new OrchestrationDb(':memory:')
   agentsInWork = []
+  callingDevice = HOME_DEVICE
+  resetForkBotHomesAnnounceState()
 })
 
 afterEach(() => {
@@ -350,13 +359,14 @@ describe('who may announce bot homes (BAD-1303 follow-up)', () => {
         pairedAs('device-other')
       )
     ).rejects.toThrow(/Another paired computer/)
+    // BAD-1375: the cleanup call itself goes on and names the refusal; the rows stay.
     await expect(
       dispatchOnServer(
         'fork.workerCleanup.run',
         { dryRun: true, botHomes: { installationId, homes: [] } },
         pairedAs('device-other')
       )
-    ).rejects.toThrow(/Another paired computer/)
+    ).resolves.toMatchObject({ botHomesRefused: expect.stringMatching(/Another paired computer/) })
     expect(serverHomeRows()).toEqual(before)
     expect(serverPsBot()).toBe('Wren')
   })
@@ -406,5 +416,86 @@ describe('who may announce bot homes (BAD-1303 follow-up)', () => {
     ])
     forkForgetRemovedDeviceBotHomes(serverRuntime, 'device-repaired')
     expect(serverHomeRows()).toEqual([])
+  })
+})
+
+describe('a computer that paired again while its old device is still listed (BAD-1375)', () => {
+  const REPAIRED = 'device-repaired'
+
+  it('still cleans what the stored homes prove and names the refused announce', async () => {
+    await homeCleanup('Wren')
+    const before = serverHomeRows()
+    callingDevice = REPAIRED
+
+    const result = await homeCleanup('Wren')
+
+    expect(result.servers[0]).toMatchObject({ ok: true })
+    expect(result.servers[0].rows[0]).toMatchObject({ outcome: 'remove', botName: 'Wren' })
+    expect(result.servers[0].botHomesRefused).toMatch(/Another paired computer/)
+    expect(result.servers[0].botHomesRefused).toContain(`reset-bot-homes ${installationId}`)
+    expect(formatWorkerCleanup(result)).toMatch(/server-a: bot homes not taken: Another paired/)
+    expect(serverHomeRows()).toEqual(before)
+  })
+
+  it('shows the refusal on the announcing computer, and on the server beside the claim', async () => {
+    await homeCleanup('Wren')
+    callingDevice = REPAIRED
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the announce reads only the runtime methods stood in above.
+    announceForkBotHomes(homeRuntime as never, Date.now() + 10 * 60_000)
+    await vi.waitFor(() => expect(readForkBotHomesRefusals()).toHaveLength(1))
+    expect(readForkBotHomesRefusals()[0]).toMatchObject({ server: 'server-a' })
+    expect(readForkBotHomesRefusals()[0].message).toMatch(/Another paired computer/)
+
+    const status = (await dispatchOnServer(
+      'fork.workerCleanup.status',
+      {},
+      pairedAs(HOME_DEVICE)
+    )) as { botHomesRefused: { installationId: string }[] }
+    expect(status.botHomesRefused).toEqual([expect.objectContaining({ installationId })])
+    expect(JSON.stringify(status)).not.toContain(REPAIRED)
+  })
+
+  it('lets the owner reset the claim, and the next announce is taken', async () => {
+    await homeCleanup('Wren')
+    callingDevice = REPAIRED
+    await homeCleanup('Wren')
+    const claims = (await dispatchOnServer('fork.workerCleanup.botHomesClaims', {}, undefined)) as {
+      claims: { installationId: string; refusedDeviceId?: string }[]
+    }
+    expect(claims.claims).toEqual([
+      expect.objectContaining({ installationId, refusedDeviceId: REPAIRED })
+    ])
+
+    await expect(
+      dispatchOnServer('fork.workerCleanup.resetBotHomes', { installationId }, undefined)
+    ).resolves.toEqual({ reset: true })
+
+    const result = await homeCleanup('Wren')
+    expect(result.servers[0].botHomesRefused).toBeUndefined()
+    const after = (await dispatchOnServer('fork.workerCleanup.botHomesClaims', {}, undefined)) as {
+      claims: { ownerDeviceId: string; refusedDeviceId?: string }[]
+    }
+    expect(after.claims).toHaveLength(1)
+    expect(after.claims[0].ownerDeviceId).toBe(REPAIRED)
+    expect(after.claims[0].refusedDeviceId).toBeUndefined()
+  })
+
+  it('refuses a paired computer asking for the reset, so it cannot take an installation over', async () => {
+    await homeCleanup('Wren')
+    await expect(
+      dispatchOnServer(
+        'fork.workerCleanup.resetBotHomes',
+        { installationId },
+        pairedAs('device-other')
+      )
+    ).rejects.toThrow()
+    await expect(
+      dispatchOnServer(
+        FORK_WORKER_CLEANUP_BOT_HOMES_METHOD,
+        { installationId, homes: [] },
+        pairedAs('device-other')
+      )
+    ).rejects.toThrow(/Another paired computer/)
+    expect(serverHomeRows()).toHaveLength(2)
   })
 })

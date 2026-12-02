@@ -10,7 +10,11 @@ import {
   rollbackLifecycleWriteTransaction
 } from '../../runtime/orchestration/db/lifecycle-transition'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type { ForkPairedBotHomes } from '../../../shared/fork/worker-archive'
+import {
+  FORK_BOT_HOMES_CLAIMED_TEXT,
+  type ForkBotHomesClaim,
+  type ForkPairedBotHomes
+} from '../../../shared/fork/worker-archive'
 import type { RpcContext } from '../../runtime/rpc/core'
 import {
   folderWorkspaceKey,
@@ -42,12 +46,33 @@ function ensureTable(db: Database.Database): void {
       installation_id TEXT PRIMARY KEY,
       device_id TEXT NOT NULL
     )`)
+    // BAD-1375: an announce another device's claim refused, kept until the claim changes, so the
+    // server can show it instead of the announcing computer retrying in silence.
+    db.exec(`CREATE TABLE IF NOT EXISTS fork_paired_bot_home_refusals (
+      installation_id TEXT PRIMARY KEY,
+      device_id TEXT NOT NULL,
+      refused_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`)
     ready.add(db)
   }
 }
 
 export class ForkBotHomesRefusedError extends Error {
   readonly code = 'fork_bot_homes_refused'
+}
+
+/** BAD-1375: another paired device holds the claim; the caller's own work still goes ahead. */
+export class ForkBotHomesClaimedError extends ForkBotHomesRefusedError {
+  constructor(
+    readonly installationId: string,
+    readonly deviceId: string
+  ) {
+    super(forkBotHomesClaimedText(installationId))
+  }
+}
+
+export function forkBotHomesClaimedText(installationId: string): string {
+  return `${FORK_BOT_HOMES_CLAIMED_TEXT}. Nothing was recorded. If this computer was paired again, an owner runs \`orca devices reset-bot-homes ${installationId}\` on this server, and the next announce is taken.`
 }
 
 /** The paired device a bot-homes announce comes from; a local or phone caller may not send one. */
@@ -86,9 +111,7 @@ export function forkRecordPairedBotHomes(
       .prepare('SELECT device_id FROM fork_paired_bot_home_owners WHERE installation_id = ?')
       .get(announced.installationId) as { device_id: string } | undefined
     if (owner && owner.device_id !== deviceId) {
-      throw new ForkBotHomesRefusedError(
-        'Another paired computer announces the bot homes of that installation. Nothing was recorded.'
-      )
+      throw new ForkBotHomesClaimedError(announced.installationId, deviceId)
     }
     db.db
       .prepare(
@@ -101,11 +124,84 @@ export function forkRecordPairedBotHomes(
     for (const home of announced.homes) {
       insert.run(announced.installationId, home.workspaceKey, home.name)
     }
+    db.db
+      .prepare('DELETE FROM fork_paired_bot_home_refusals WHERE installation_id = ?')
+      .run(announced.installationId)
     commitLifecycleWriteTransaction(db.db, transaction)
+  } catch (error) {
+    rollbackLifecycleWriteTransaction(db.db, transaction)
+    if (error instanceof ForkBotHomesClaimedError) {
+      noteRefusal(db, error)
+    }
+    throw error
+  }
+}
+
+function noteRefusal(db: Pick<OrchestrationDb, 'db'>, error: ForkBotHomesClaimedError): void {
+  try {
+    db.db
+      .prepare(
+        `INSERT OR REPLACE INTO fork_paired_bot_home_refusals (installation_id, device_id, refused_at)
+         VALUES (?, ?, datetime('now'))`
+      )
+      .run(error.installationId, error.deviceId)
+  } catch (writeError) {
+    console.warn('[worker-archive] Keeping a refused bot-homes announce failed:', writeError)
+  }
+}
+
+/**
+ * BAD-1375: the owner clears an installation's claim (a computer paired again while its old pairing
+ * stays listed). The stored homes stay for cleanup; the next paired device to announce is taken.
+ */
+export function forkResetBotHomesClaim(
+  db: Pick<OrchestrationDb, 'db'>,
+  installationId: string
+): { reset: boolean } {
+  ensureTable(db.db)
+  const transaction = beginLifecycleWriteTransaction(db.db, 'fork_paired_bot_homes')
+  try {
+    const removed = db.db
+      .prepare('DELETE FROM fork_paired_bot_home_owners WHERE installation_id = ?')
+      .run(installationId)
+    db.db
+      .prepare('DELETE FROM fork_paired_bot_home_refusals WHERE installation_id = ?')
+      .run(installationId)
+    commitLifecycleWriteTransaction(db.db, transaction)
+    return { reset: removed.changes > 0 }
   } catch (error) {
     rollbackLifecycleWriteTransaction(db.db, transaction)
     throw error
   }
+}
+
+/** BAD-1375: each claimed installation, how many homes it holds and the announce last refused. */
+export function forkReadBotHomesClaims(db: Pick<OrchestrationDb, 'db'>): ForkBotHomesClaim[] {
+  ensureTable(db.db)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT names exactly these columns.
+  const rows = db.db
+    .prepare(
+      `SELECT o.installation_id AS installationId, o.device_id AS ownerDeviceId,
+              (SELECT COUNT(*) FROM fork_paired_bot_homes h WHERE h.installation_id = o.installation_id) AS homes,
+              r.device_id AS refusedDeviceId, r.refused_at AS refusedAt
+         FROM fork_paired_bot_home_owners o
+         LEFT JOIN fork_paired_bot_home_refusals r ON r.installation_id = o.installation_id
+        ORDER BY o.installation_id`
+    )
+    .all() as {
+    installationId: string
+    ownerDeviceId: string
+    homes: number
+    refusedDeviceId: string | null
+    refusedAt: string | null
+  }[]
+  return rows.map((row) => ({
+    installationId: row.installationId,
+    ownerDeviceId: row.ownerDeviceId,
+    homes: row.homes,
+    ...(row.refusedDeviceId ? { refusedDeviceId: row.refusedDeviceId } : {}),
+    ...(row.refusedAt ? { refusedAt: row.refusedAt } : {})
+  }))
 }
 
 /** A paired device was removed: the bot homes it announced go, so a new pairing can announce them. */
@@ -122,6 +218,12 @@ export function forkForgetPairedBotHomesOf(
            (SELECT installation_id FROM fork_paired_bot_home_owners WHERE device_id = ?)`
       )
       .run(deviceId)
+    db.db
+      .prepare(
+        `DELETE FROM fork_paired_bot_home_refusals WHERE device_id = ? OR installation_id IN
+           (SELECT installation_id FROM fork_paired_bot_home_owners WHERE device_id = ?)`
+      )
+      .run(deviceId, deviceId)
     db.db.prepare('DELETE FROM fork_paired_bot_home_owners WHERE device_id = ?').run(deviceId)
     commitLifecycleWriteTransaction(db.db, transaction)
   } catch (error) {

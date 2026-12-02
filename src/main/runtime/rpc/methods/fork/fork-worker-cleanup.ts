@@ -6,8 +6,11 @@ import { defineMethod, type RpcContext } from '../../core'
 import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
 import { listEnvironments } from '../../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import {
+  FORK_WORKER_CLEANUP_BOT_HOMES_CLAIMS_METHOD,
   FORK_WORKER_CLEANUP_BOT_HOMES_METHOD,
+  FORK_WORKER_CLEANUP_BOT_HOMES_RESET_METHOD,
   FORK_WORKER_CLEANUP_RUN_METHOD,
+  ForkBotHomesResetParams,
   ForkPairedBotHomes,
   ForkWorkerArchiveFocusParams,
   ForkWorkerArchiveStatusParams,
@@ -18,10 +21,17 @@ import { boundedForkPairedCall } from '../../../../fork/paired-server-call/paire
 import { cleanUpPairedServers } from '../../../../fork/worker-archive/worker-archive-remote'
 import { forkRemoteBotWorktrees } from '../../../../fork/worker-archive/worker-archive-remote-live'
 import { noteForkWorkspaceFocus } from '../../../../fork/worker-archive/worker-archive-activity'
-import { readLocalBotHomes } from '../../../../fork/worker-archive/worker-archive-bot-homes-announce'
 import {
+  noteForkBotHomesRefusal,
+  readForkBotHomesRefusals,
+  readLocalBotHomes
+} from '../../../../fork/worker-archive/worker-archive-bot-homes-announce'
+import {
+  ForkBotHomesClaimedError,
   forkBotHomesAnnouncer,
-  forkRecordPairedBotHomes
+  forkReadBotHomesClaims,
+  forkRecordPairedBotHomes,
+  forkResetBotHomesClaim
 } from '../../../../fork/worker-archive/worker-archive-parent-bot'
 import {
   readForkWorkerArchiveStatus,
@@ -48,7 +58,23 @@ async function withServers(
     },
     params
   )
+  for (const server of servers) {
+    if (server.environmentId && server.ok) {
+      noteForkBotHomesRefusal(server.environmentId, server.name, server.botHomesRefused)
+    }
+  }
   return { ...local, servers }
+}
+
+/** Installations whose claim refused another device's announce; no device ids, status is open to workspaces. */
+function refusedClaims(ctx: RpcContext): { installationId: string; refusedAt: string }[] {
+  try {
+    return forkReadBotHomesClaims(ctx.runtime.getOrchestrationDb()).flatMap((claim) =>
+      claim.refusedAt ? [{ installationId: claim.installationId, refusedAt: claim.refusedAt }] : []
+    )
+  } catch {
+    return []
+  }
 }
 
 export const FORK_WORKER_CLEANUP_METHODS = [
@@ -59,12 +85,19 @@ export const FORK_WORKER_CLEANUP_METHODS = [
     handler: async (params, ctx): Promise<ForkWorkerCleanupResult> => {
       // BAD-1303: the calling machine's bot homes name workspaces nested under them here. Only a
       // paired computer sends them, and only for the installation its pairing first announced.
+      // BAD-1375: a claim another device holds does not fail the cleanup: what the stored homes
+      // prove is cleaned and the refusal is named in the answer. A local caller or phone still fails.
+      let botHomesRefused: string | undefined
       if (params.botHomes) {
-        forkRecordPairedBotHomes(
-          ctx.runtime.getOrchestrationDb(),
-          params.botHomes,
-          forkBotHomesAnnouncer(ctx)
-        )
+        const announcer = forkBotHomesAnnouncer(ctx)
+        try {
+          forkRecordPairedBotHomes(ctx.runtime.getOrchestrationDb(), params.botHomes, announcer)
+        } catch (error) {
+          if (!(error instanceof ForkBotHomesClaimedError)) {
+            throw error
+          }
+          botHomesRefused = error.message
+        }
       }
       // BAD-1031: one named server only: this host's own workspaces are not part of it.
       const local =
@@ -77,7 +110,8 @@ export const FORK_WORKER_CLEANUP_METHODS = [
               ...(params.only ? { only: params.only } : {}),
               ...(params.botWorktrees ? { botWorktrees: params.botWorktrees } : {})
             })
-      return params.includeRemote ? withServers(local, params, ctx) : local
+      const answered = params.includeRemote ? await withServers(local, params, ctx) : local
+      return botHomesRefused ? { ...answered, botHomesRefused } : answered
     }
   }),
   defineMethod({
@@ -89,11 +123,37 @@ export const FORK_WORKER_CLEANUP_METHODS = [
       return { ok: true }
     }
   }),
+  // BAD-1375: the claims on this server and the announces they refused (read), and the owner's reset.
+  defineMethod({
+    name: FORK_WORKER_CLEANUP_BOT_HOMES_CLAIMS_METHOD,
+    permission: 'pairing-admin',
+    params: ForkWorkerArchiveStatusParams,
+    handler: (_params, ctx) => ({
+      claims: forkReadBotHomesClaims(ctx.runtime.getOrchestrationDb())
+    })
+  }),
+  defineMethod({
+    name: FORK_WORKER_CLEANUP_BOT_HOMES_RESET_METHOD,
+    // pairing-admin is never granted to a paired computer: only this host's owner resets a claim,
+    // so a paired device cannot clear the claim of another and take the installation over.
+    permission: 'pairing-admin',
+    params: ForkBotHomesResetParams,
+    handler: (params, ctx) => {
+      return forkResetBotHomesClaim(ctx.runtime.getOrchestrationDb(), params.installationId)
+    }
+  }),
   defineMethod({
     name: 'fork.workerCleanup.status',
     permission: 'workspace',
     params: ForkWorkerArchiveStatusParams,
-    handler: () => ({ status: readForkWorkerArchiveStatus() })
+    handler: (_params, ctx) => {
+      return {
+        status: readForkWorkerArchiveStatus(),
+        // This computer's announces a server refused, and the claims here that refused one.
+        botHomesRefusals: readForkBotHomesRefusals(),
+        botHomesRefused: refusedClaims(ctx)
+      }
+    }
   }),
   defineMethod({
     name: 'fork.workerCleanup.focus',
