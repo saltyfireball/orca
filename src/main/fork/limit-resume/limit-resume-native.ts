@@ -13,7 +13,12 @@ import {
 } from '../../../shared/fork/limit-resume'
 import type { AgentSessionStatusSummary } from '../../../shared/agent-session/agent-session-wire'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
-import { USAGE_LIMIT_CONTINUE_CHAIN_LIMIT } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import {
+  readSavedUsageLimitCut,
+  USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
+  type HostUsageLimitCut
+} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import type { JournalSqlDatabase } from '../../native-chat/agent-session-journal/database/journal-sql-database'
 import { forkBoundaryCompactionTyped } from '../boundary-compaction/boundary-compaction-typed'
 import type { IdleRecoveryChatPort } from '../idle-recovery/idle-recovery-ports'
 import type { ForkLimitsActionOutcome } from '../../../shared/fork/limit-resume-wire'
@@ -72,9 +77,22 @@ export function forkUsageLimitHeld(sessionId: string, overdueMs = 0): boolean {
 }
 
 export type LimitResumeNativeHost = {
-  deps: { store: { listVisibleSessionIds: () => readonly string[] } }
-  readStatusSummary: (sessionId: string) => AgentSessionStatusSummary | undefined
+  deps: {
+    journalDatabase: JournalSqlDatabase
+    store: {
+      listVisibleSessionIds: () => readonly string[]
+      /** Tabless chats nobody closed (bot and worker chats): the stock sweep continues them too. */
+      listBackgroundSessionIds: () => readonly string[]
+      getRecord: (
+        sessionId: string
+      ) => { provider: string; conversationName?: string | null } | null
+    }
+  }
   usageLimitContinue: {
+    readState: (
+      sessionId: string,
+      cut: HostUsageLimitCut | null
+    ) => AgentSessionStatusSummary['usageLimitContinue']
     cancel: (input: { sessionId: string; turnItemId: string; resetsAt: number }) => Promise<void>
   }
 }
@@ -87,22 +105,51 @@ const STATE: Record<string, LimitResumeEntry['state'] | undefined> = {
   failed: 'exhausted'
 }
 
+type NativeContinue = {
+  cut: HostUsageLimitCut
+  published: NonNullable<AgentSessionStatusSummary['usageLimitContinue']>
+}
+
+/** BAD-1366: a chat's continue as the stock sweep judges it, read from its saved journal as
+ *  `orca bot chats` reads it (limit-stop-read.ts), so a chat never loaded since start-up, which
+ *  has published no status, is read too. Null when it stopped on no limit or has no schedule. */
+async function readNativeContinue(
+  host: LimitResumeNativeHost,
+  sessionId: string
+): Promise<NativeContinue | null> {
+  const cut = await readSavedUsageLimitCut(host.deps.journalDatabase, sessionId).catch(() => null)
+  const published = cut ? host.usageLimitContinue.readState(sessionId, cut) : undefined
+  return cut && published ? { cut, published } : null
+}
+
+/** Every chat the stock sweep looks at: those with a tab and the tabless ones nobody closed. */
+function openChats(host: LimitResumeNativeHost): string[] {
+  const { store } = host.deps
+  return [...new Set([...store.listVisibleSessionIds(), ...store.listBackgroundSessionIds()])]
+}
+
 /** The native chats the stock continue has parked, as `orca limits list` shows them. */
-export function limitResumeNativeEntries(
+export async function limitResumeNativeEntries(
   host: LimitResumeNativeHost | null,
   rows: ReadonlyMap<string, LimitResumeChatRow>
-): LimitResumeEntry[] {
+): Promise<LimitResumeEntry[]> {
   if (!host) {
     return []
   }
+  const read = await Promise.all(
+    openChats(host).map(async (sessionId) => ({
+      sessionId,
+      found: await readNativeContinue(host, sessionId)
+    }))
+  )
   const entries: LimitResumeEntry[] = []
-  for (const sessionId of host.deps.store.listVisibleSessionIds()) {
-    const summary = host.readStatusSummary(sessionId)
-    const scheduled = summary?.usageLimitContinue
-    const state = scheduled ? STATE[scheduled.state] : undefined
-    if (!summary || !scheduled || !state) {
+  for (const { sessionId, found } of read) {
+    const state = found ? STATE[found.published.state] : undefined
+    const record = host.deps.store.getRecord(sessionId)
+    if (!found || !state || !record) {
       continue
     }
+    const scheduled = found.published
     const row = rows.get(sessionId)
     entries.push({
       id: `chat:${sessionId}`,
@@ -110,8 +157,8 @@ export function limitResumeNativeEntries(
       paneKey: row?.paneKey ?? `chat:${sessionId}`,
       sessionId,
       worktreeId: row?.worktreeId ?? null,
-      agent: summary.agent,
-      title: row?.title ?? '',
+      agent: record.provider,
+      title: row?.title ?? record.conversationName ?? '',
       resetsAt: scheduled.resetsAt,
       resumeAt: scheduled.continueAt ?? scheduled.resetsAt,
       tries: 0,
@@ -123,21 +170,24 @@ export function limitResumeNativeEntries(
   return entries
 }
 
-/** `orca limits cancel` for a native chat: the stock "Don't continue". */
+/** `orca limits cancel` for a native chat: the stock "Don't continue", for the very cut the stock
+ *  sweep holds (its saved turn and reset). True once the chat reads cancelled. */
 export async function cancelLimitResumeNative(
   host: LimitResumeNativeHost | null,
   sessionId: string
 ): Promise<boolean> {
-  const scheduled = host?.readStatusSummary(sessionId)?.usageLimitContinue
-  if (!host || !scheduled) {
+  const found = host ? await readNativeContinue(host, sessionId) : null
+  if (!host || !found) {
     return false
   }
-  await host.usageLimitContinue.cancel({
-    sessionId,
-    turnItemId: scheduled.turnItemId,
-    resetsAt: scheduled.resetsAt
-  })
-  return true
+  if (found.published.state === 'scheduled') {
+    await host.usageLimitContinue.cancel({
+      sessionId,
+      turnItemId: found.cut.turnItemId,
+      resetsAt: found.cut.resetsAt ?? found.published.resetsAt
+    })
+  }
+  return (await readNativeContinue(host, sessionId))?.published.state !== 'scheduled'
 }
 
 /** `orca limits resume-now` for a native chat: the stock continue message, sent now as a queued

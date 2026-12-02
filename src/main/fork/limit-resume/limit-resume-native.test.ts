@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AgentSessionStatusSummary } from '../../../shared/agent-session/agent-session-wire'
 import {
   clearForkBoundaryCompactionTyped,
   setForkBoundaryCompactionTyped
@@ -30,21 +29,42 @@ afterEach(() => {
   clearForkBoundaryCompactionTyped()
 })
 
-function host(state: 'scheduled' | 'cancelled' | 'failed' | 'off'): LimitResumeNativeHost & {
-  cancel: ReturnType<typeof vi.fn>
-} {
-  const cancel = vi.fn(async () => {})
+// The saved journal's cut, as the host reads it for a chat: s1 stopped on a limit, s2 did not.
+vi.mock(
+  '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain',
+  async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    readSavedUsageLimitCut: async (_db: unknown, id: string) =>
+      id === 's1' ? { turnItemId: 't1', resetsAt: 1000, chain: 0 } : null
+  })
+)
+
+type State = 'scheduled' | 'cancelled' | 'failed' | 'off'
+
+function host(
+  initial: State,
+  open: { tabs: string[]; background: string[] } = { tabs: ['s1', 's2'], background: [] }
+): LimitResumeNativeHost & { cancel: ReturnType<typeof vi.fn> } {
+  let state = initial
+  const cancel = vi.fn(async () => {
+    state = 'cancelled'
+  })
   return {
     cancel,
-    deps: { store: { listVisibleSessionIds: () => ['s1', 's2'] } },
-    readStatusSummary: (id) =>
-      id === 's1'
-        ? ({
-            agent: 'claude',
-            usageLimitContinue: { turnItemId: 't1', resetsAt: 1000, continueAt: 2000, state }
-          } as unknown as AgentSessionStatusSummary)
-        : undefined,
-    usageLimitContinue: { cancel }
+    deps: {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mocked readSavedUsageLimitCut above never reads the database
+      journalDatabase: {} as never,
+      store: {
+        listVisibleSessionIds: () => open.tabs,
+        listBackgroundSessionIds: () => open.background,
+        getRecord: (id) => ({ provider: 'claude', conversationName: `Chat ${id}` })
+      }
+    },
+    usageLimitContinue: {
+      readState: (_id, cut) =>
+        cut ? { turnItemId: cut.turnItemId, resetsAt: 1000, continueAt: 2000, state } : undefined,
+      cancel
+    }
   }
 }
 
@@ -73,13 +93,20 @@ describe('limit resume native hooks', () => {
     expect(forkUsageLimitHeld('s1')).toBe(false)
   })
 
-  it('lists the chats the stock continue parked, by their row', () => {
+  it('lists the chats the stock continue parked, by their row', async () => {
     const rows = new Map([['s1', { paneKey: 'p:1', worktreeId: 'w', title: 'Fix it' }]])
-    expect(limitResumeNativeEntries(host('scheduled'), rows)).toEqual([
+    expect(await limitResumeNativeEntries(host('scheduled'), rows)).toEqual([
       expect.objectContaining({ id: 'chat:s1', paneKey: 'p:1', resumeAt: 2000, state: 'parked' })
     ])
-    expect(limitResumeNativeEntries(host('off'), rows)).toEqual([])
-    expect(limitResumeNativeEntries(null, rows)).toEqual([])
+    expect(await limitResumeNativeEntries(host('off'), rows)).toEqual([])
+    expect(await limitResumeNativeEntries(null, rows)).toEqual([])
+  })
+
+  it('lists a tabless chat the stock sweep continues, named by its record (BAD-1366)', async () => {
+    const tabless = host('scheduled', { tabs: [], background: ['s1'] })
+    expect(await limitResumeNativeEntries(tabless, new Map())).toEqual([
+      expect.objectContaining({ id: 'chat:s1', paneKey: 'chat:s1', title: 'Chat s1' })
+    ])
   })
 
   it('cancels through the stock cancel', async () => {

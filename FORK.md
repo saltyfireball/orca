@@ -3746,7 +3746,8 @@ ones `SLRM-123 `).
     it on by itself), caps its chain at `forkLimitResumeMaxTries` (stock counts at most 5), and
     holds a chat whose message box has text (`forkLimitResumeHoldWhileTyping`), from the same
     window report boundary compaction reads. With no reset known, stock waits for the account's
-    usage to show room. Only chats with an open tab are continued, as in stock.
+    usage to show room. As in stock, an open chat is continued: one with a tab, or a tabless one
+    nobody closed (a bot's or a worker's chat).
   - **Terminal agents** (`forkLimitResumeTerminals`, on). Every 30 s, the bottom 24 lines of the
     screen of each Claude Code and Codex terminal agent on this host that is not working (or has
     reported nothing for 2 min) are read for a limit line:
@@ -3782,6 +3783,18 @@ ones `SLRM-123 `).
     (ids or a 4+ character prefix; `--environment` for a paired server). Resume now refuses a busy
     agent or text in its prompt and does not count as a try. `orca settings` cannot write the
     message.
+  - **The list holds every chat the stock continue will send (BAD-1366).** The list read only chats
+    with a tab, from the status each had published, while the stock sweep also continues tabless
+    bot and worker chats and `orca bot chats` reads each chat's saved journal. So a bot's chats
+    stopped at a weekly limit showed "Orca continues it" in `orca bot chats`, were missing from
+    `orca limits list`, and `orca limits cancel chat:<id>` answered "Nothing parked matches". Now a
+    native chat's entry is read as `orca bot chats` reads it: every open chat (tab or tabless), its
+    cut from the saved journal, its state from the stock sweep's own reading. `orca limits cancel`
+    sends the stock "Don't continue" for that saved cut and answers cancelled only once the chat
+    reads so; the sweep then sends nothing for that stop and `orca bot chats` says Orca will not
+    continue it. Mail held behind a cancelled stop still wakes it after the reset (limit carry-on,
+    below), as after the chat's own "Don't continue". Test: `limit-stop-cancel.test.ts` (a real chat
+    host with a tabless chat, the stock continue on).
   - Code is in `src/shared/fork/limit-resume*.ts`, `src/main/fork/limit-resume/` and
     `src/renderer/src/fork/limit-resume/`.
 
@@ -7074,6 +7087,7 @@ Apply these in this order. Each one is a single commit.
 349. `BAD-1332 A scheduled or event automation whose account is at a known usage limit is held (one skipped row with the reset, later slots folded in) and fires once at the reset; a signed-out account skips with the reason and switches the automation off after 3 with one owner notice; a chat run a limit stopped is limit-stopped and completes when the limit resume finishes it; agent.error from a limit or sign-in starts nothing`
 350. `BAD-1335 An update install a phone or paired client asks for goes ahead after forkServerUpdateInstallCapMinutes (120) even with agents busy, traced as capped; fork.updateInstallWait.resolve (host-admin) is Restart Now or Stop Waiting for it, on the phone's sheet too; the phone follows the held install until it restarts or stops; upstream's managedServer.update reaches no fork server, so it is left as it is`
 351. `BAD-1336 Program Resume: Pause all holds an offer (the record is kept over restarts) and it is made once released; a remembered yes is keyed on the argument shape with session ids made one slot, so a new session does not ask again; the confirm names the pane; orca serve never opens the dialog and each offer not made is a program_resume_skip trace row; Mistral Vibe and Herdr named as adopters`
+352. `BAD-1366 orca limits list lists every chat orca bot chats says Orca continues, tabless bot and worker chats too, read from the chat's saved journal; orca limits cancel sends the stock Don't continue for it, so the stock sweep sends nothing and orca bot chats no longer promises a continue`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

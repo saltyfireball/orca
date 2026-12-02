@@ -59,11 +59,12 @@ function settingsSource(): LimitResumeSettingsSource {
   }
 }
 
-/** Every parked chat and terminal agent on this host, soonest first. */
-export function forkLimitResumeEntries(): LimitResumeEntry[] {
+/** Every parked chat and terminal agent on this host, soonest first. A chat is read from its saved
+ *  journal each time (BAD-1366), tabless bot and worker chats too, as `orca bot chats` reads it. */
+export async function forkLimitResumeEntries(): Promise<LimitResumeEntry[]> {
   const settings = readLimitResumeSettings(settingsSource())
   const terminals = settings.enabled ? (sweep?.entries(settings) ?? []) : []
-  const chats = limitResumeNativeEntries(getStructuredAgentSessionHost(), lastRows.chats)
+  const chats = await limitResumeNativeEntries(getStructuredAgentSessionHost(), lastRows.chats)
   return [...terminals, ...chats].sort((a, b) => a.resumeAt - b.resumeAt)
 }
 
@@ -72,16 +73,18 @@ export function onForkLimitResumeChanged(listener: Listener): () => void {
   return () => listeners.delete(listener)
 }
 
-function publish(): void {
-  const entries = forkLimitResumeEntries()
+/** Publishes, and gives back, the entries as they stand now. */
+async function publish(): Promise<LimitResumeEntry[]> {
+  const entries = await forkLimitResumeEntries()
   const next = JSON.stringify(entries)
   if (next === lastSent) {
-    return
+    return entries
   }
   lastSent = next
   for (const listener of listeners) {
     listener(entries)
   }
+  return entries
 }
 
 async function pass(): Promise<boolean> {
@@ -94,24 +97,23 @@ async function pass(): Promise<boolean> {
     // Off: no agent row or screen is read; only the setting is, as the timer backs off.
     sweep.clear()
     lastRows = { terminals: [], chats: new Map() }
-    publish()
+    await publish()
     return false
   }
   lastRows = await readLimitResumeRows(live)
   let busy = false
   // Pause all (BAD-685, FORK.md): no terminal is resumed while paused; parked entries stay.
   if (isForkPauseAllEngaged()) {
-    publish()
-    return forkLimitResumeEntries().length > 0
+    return (await publish()).length > 0
   }
   if (settings.terminals) {
     busy = await sweep.pass(settings)
   } else {
     sweep.clear()
   }
-  publish()
   // Native chats the stock continue parked keep the label fresh at the base cadence.
-  return busy || forkLimitResumeEntries().length > 0
+  const entries = await publish()
+  return busy || entries.length > 0
 }
 
 /** Idempotent. Runtime tests reach the start-up hook too; the sweep stays off there. */
@@ -158,8 +160,8 @@ async function startSweep(): Promise<void> {
   })
 }
 
-function matchEntry(query: string): LimitResumeEntry {
-  const entries = forkLimitResumeEntries()
+async function matchEntry(query: string): Promise<LimitResumeEntry> {
+  const entries = await forkLimitResumeEntries()
   const exact = entries.filter((entry) => entry.id === query || entry.sessionId === query)
   const matches =
     exact.length > 0
@@ -179,24 +181,24 @@ function matchEntry(query: string): LimitResumeEntry {
 
 /** `orca limits resume-now <id>`: tell it to go on now; a draft or a busy agent refuses it. */
 export async function forkLimitResumeNow(query: string): Promise<ForkLimitsActionResult> {
-  const entry = matchEntry(query)
+  const entry = await matchEntry(query)
   const settings = readLimitResumeSettings(settingsSource())
   const outcome =
     entry.kind === 'chat' && entry.sessionId
       ? await resumeLimitResumeNativeNow(idleRecoveryChatPort(), entry.sessionId)
       : ((await sweep?.resumeNow(entry.paneKey, settings)) ?? 'refused')
-  publish()
+  await publish()
   return { entry, outcome }
 }
 
 /** `orca limits cancel <id>`: leave this stop to the user. */
 export async function forkLimitResumeCancel(query: string): Promise<ForkLimitsActionResult> {
-  const entry = matchEntry(query)
+  const entry = await matchEntry(query)
   const done =
     entry.kind === 'chat' && entry.sessionId
       ? await cancelLimitResumeNative(getStructuredAgentSessionHost(), entry.sessionId)
       : ((await sweep?.cancel(entry.paneKey)) ?? false)
-  publish()
+  await publish()
   return {
     entry: { ...entry, ...(done ? { state: 'cancelled' as const } : {}) },
     outcome: done ? 'cancelled' : 'refused'

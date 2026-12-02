@@ -22,7 +22,7 @@ export const FORK_LIMIT_RESUME_METHODS = [
     params: ForkLimitsListParams,
     handler: async (): Promise<ForkLimitsListResult> => ({
       now: Date.now(),
-      entries: forkLimitResumeEntries()
+      entries: await forkLimitResumeEntries()
     })
   }),
   defineMethod({
