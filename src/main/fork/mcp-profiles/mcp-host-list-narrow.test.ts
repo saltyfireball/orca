@@ -114,7 +114,9 @@ const identity = (sessionId: string) =>
 async function claudeLoads(sessionId: string): Promise<{ strict: boolean; servers: string[] }> {
   const part = claudeStructuredLaunchPart({
     resolveLaunchArgs: () => [],
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch reads only the account kind.
     resolveAuthPolicy: () => ({ account: 'system' }) as never,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a stock CLI path, never run.
     resolveCommand: () => ({ command: '/opt/claude/bin/claude', prefixArgs: [] }) as never,
     hasTranscript: async () => false
   })
@@ -213,6 +215,7 @@ describe('an OMP chat with an MCP profile', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: read only for a resumed session; this one is new.
       savedSession: {} as never,
       resolveCommand: () => '/opt/omp/bin/omp',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the probe's answer as the launch reads it.
       probeVersion: async () => ({ status: 'ok', version: '99.0.0' }) as never,
       dataDirectory: join(root, 'data'),
       inheritedEnv: {}
