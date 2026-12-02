@@ -41,6 +41,62 @@ ones `SLRM-123 `).
 
 ## What the fork changes
 
+- **Token usage per bot, chat and worker (BAD-1367).** `orca usage tokens` adds up Claude Code's
+  tokens (input, cache read, cache write, output, and the model) for a window, per host, per bot
+  (with each model), per model, and the ten largest chats and workers, on this machine and its
+  paired servers. `orca limits usage` gives only each account's percentage; this says who used it.
+  - **Where the numbers come from.** Every assistant row of a Claude Code session log
+    (`<config folder>/projects/<folder>/<session>.jsonl`, and a sub-agent's
+    `<session>/subagents/*.jsonl`, which names its parent session) carries its API message's usage
+    and model. A message spans several rows (one per content block), so each message id counts
+    once, with the highest of each count its rows give; a resumed or forked session copies earlier
+    rows into another file, and such a message counts in the oldest file. The folders read are
+    `~/.claude/projects` and every Claude config folder Orca knows (its accounts and the folders it
+    saw Claude use). Only usage, model, time, session id and working folder are read out; no
+    message text leaves the reader, and the report holds counts plus Orca's own names.
+  - **Who it belongs to.** A chat is found by the Claude session ids in its record (a /clear adds
+    one). A chat with a Dispatch is a worker (its newest Dispatch). A worker belongs to the bot its
+    start named (`fork_worker_started_by_bot`), else to the bot of the chat (or worker) that created
+    it, else to the owner of the bot item that links its Dispatch; its item is that item, or the
+    one its creating worker works for. A chat belongs to the bot whose home it lives in. A Claude
+    session Orca has no record of is a terminal worker when it ran in a worker's workspace, else
+    the bot's whose home it ran in, else no bot's. A chat shows a name only when a person gave it
+    one (an automatic name can quote its first message). Every row goes to one host and one bot or
+    to no bot, so the bots of a window add up to its hosts.
+  - **Paired servers.** `fork.tokenUsage.report` asks each paired server's
+    `fork.tokenUsage.machine` (4 at a time, 55 s each, as pooled limits does) and checks the answer
+    field by field. A server's worker that this machine started is counted under the bot and item
+    this machine knows it by (its `remote_dispatches` row: the dispatch id is the same on both).
+    A server on an older build is listed as having no token usage, one that does not answer as
+    not answering.
+  - **Cheap.** The reading runs in its own worker thread (`fork-token-usage-worker-entry`), never
+    on main or orcad's loop: the logs and the read-only SQL over `orchestration.db` and
+    `bot-items.sqlite` are all there. A log is read once, then only the bytes it gained (a log only
+    grows; a smaller one is read again); files older than the widest window are not opened. The
+    records (ids, times, models, counts) are saved in `fork-token-usage-cache.json` in the app's
+    data folder (mode 0600) and kept 31 days, so a restart reads only what changed. A caller waits
+    45 s; a first read that takes longer goes on in the worker and the machine says it is still
+    reading. The worker exits after 2 idle minutes.
+  - **CLI.** `orca usage tokens [--since 24h|7d|<n>h|<n>d[,...]] [--bot <name>] [--top <n>]
+    [--local] [--json]`. Without `--since`, the last 24 hours and the last 7 days. Windows run from
+    1 hour to 30 days.
+  - **For an agent (the orca-mcp bridge).** Call `orca usage tokens --json` (or the runtime RPC
+    `fork.tokenUsage.report` with `{ windows?: string[], bot?: string, local?: boolean, top?: number }`).
+    The result is `ForkTokenUsageReport` (`src/shared/fork/token-usage.ts`): `machines` (name and
+    status), and per window `total`, `hosts`, `bots` (`bot: null` is no bot) and `top`, each with
+    `total` and `models` of `{ messages, input, cacheRead, cacheWrite, output }`. The bridge's own
+    tool is a separate change in orca-mcp.
+  - **Not covered.** Codex and other agents. A chat moved to another machine counts its copied
+    history on both. The read-only database reader needs the app running (it holds the files open).
+  - **Test.** `token-usage.test.ts`: fixture session logs and real orchestration and bot-items
+    databases for a desktop and a paired server, through the real scan handler behind the worker
+    request queue and the desktop's report. The bots add up to the hosts in every field; a server's
+    worker counts under the bot whose chat started it, with its item; one message over two rows and
+    in a copied log counts once; the windows; no message text or automatic name in the report; a
+    new worker reads the saved cache to the same numbers and an appended row counts once.
+  - **Code.** `src/main/fork/token-usage/`, `src/shared/fork/token-usage*.ts`,
+    `src/main/runtime/rpc/methods/fork/fork-token-usage.ts`, `src/cli/fork/usage-tokens-handlers.ts`.
+
 - **Program Resume (OSC 7577): a program outside the catalog comes back in its pane after a
   restart (BAD-1230, BAD-1336).** Programs such as Crush, pi, Hermes Agent, Mistral Vibe (3.2.0)
   and Herdr announce the command that
@@ -7101,6 +7157,7 @@ Apply these in this order. Each one is a single commit.
 351. `BAD-1336 Program Resume: Pause all holds an offer (the record is kept over restarts) and it is made once released; a remembered yes is keyed on the argument shape with session ids made one slot, so a new session does not ask again; the confirm names the pane; orca serve never opens the dialog and each offer not made is a program_resume_skip trace row; Mistral Vibe and Herdr named as adopters`
 352. `BAD-1366 orca limits list lists every chat orca bot chats says Orca continues, tabless bot and worker chats too, read from the chat's saved journal; orca limits cancel sends the stock Don't continue for it, so the stock sweep sends nothing and orca bot chats no longer promises a continue`
 353. `BAD-1208 A first turn checkpoint packs only what its checkpoints reach (pack-objects from the store's refs), not the project's promisor packs, so a partial-clone project's store is the worktree's size again; the sweep's gc skips an open borrow and drops a copied .promisor pack`
+354. `BAD-1367 orca usage tokens: Claude Code tokens (in, cache read, cache write, out, model) per host, bot, model, chat and worker for 24 hours and 7 days, from the session logs on this machine and its paired servers, read in a worker thread with a per-file cache, each message id once; a worker counts under the bot and item that started it; counts only`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -8029,6 +8086,15 @@ Upstream files only get short hooks, which keeps merges small:
   - `system-ssh-command.ts` (`spawnSystemSsh`, `spawnSystemSshCommand`) passes
     `env: withoutOsc7577Token(process.env)`, and `plain-ssh-terminal-sessions.ts` wraps its pty env
     in `withoutOsc7577Token`, so ssh never holds a pane token.
+
+- Token usage (BAD-1367), the scan worker's entry `src/main/fork/token-usage/fork-token-usage-worker-entry.ts`
+  in four build lists: `config/build-plugins/main-build-entry-points.ts`
+  (`fork-token-usage-worker-entry`), `config/build-plugins/worker-thread-entry-names.ts`,
+  `config/main-blocking-worker-entries.json` and `ORCAD_CHILD_ENTRY_POINTS` in
+  `config/scripts/orcad-distribution/server-bundle/orcad-entry-build.mjs` (`forkTokenUsage`). The
+  worker reuses the `orca-usage-scan` thread role, so `worker-thread-roles.ts` is unchanged. On a
+  conflict keep upstream's list and add the one entry again. `rpc-params-catalog.generated.ts` is
+  regenerated.
 
 - PR babysitter (SLRM-2386), from `src/shared/fork/pr-babysit*.ts`, `src/main/fork/pr-babysit/`,
   `src/main/fork/idle-recovery/idle-recovery-sources.ts`, `src/cli/fork/babysit-*` and

@@ -69,6 +69,12 @@ export const FORK_ORCHESTRATION_FLAG_HELP: ForkFlagHelp = {
     by: ['<grouping>', 'chat (default), coordinator, workspace, day or card'],
     days: ['<n>', 'Only the last n days, today included']
   },
+  'usage tokens': {
+    since: ['<windows>', 'Windows of 1h to 30d, comma separated (default 24h,7d)'],
+    bot: ['<name>', 'Only this bot'],
+    top: ['<n>', 'How many of the largest chats and workers (default 10)'],
+    local: ['', 'Leave out paired servers']
+  },
   'limits resume-now': {
     id: PARKED_AGENT_HELP
   },

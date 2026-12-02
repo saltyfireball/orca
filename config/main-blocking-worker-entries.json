@@ -10,6 +10,7 @@
   "src/main/ipc/command-path/command-path-directory-worker-entry.ts": "Dedicated worker-thread entry; blocking work stays off Electron main.",
   "src/main/worker-thread-child-process/worker-thread-child-process-entry.ts": "Dedicated worker-thread entry; blocking work stays off Electron main.",
   "src/main/usage/scan-worker/usage-scan-worker-entry.ts": "Dedicated worker-thread entry; blocking work stays off Electron main.",
+  "src/main/fork/token-usage/fork-token-usage-worker-entry.ts": "Fork (BAD-1367): dedicated worker-thread entry; session log reads and read-only SQL stay off Electron main and orcad's loop.",
   "src/main/codex/trust/project-trust/codex-project-trust-worker-entry.ts": "Dedicated worker-thread entry; Codex launch trust grants, the ownership ledger and the Codex hook launch pass stay off Electron main and orcad's loop.",
   "src/main/codex/history/disk-usage/codex-history-disk-usage-worker-entry.ts": "Dedicated worker-thread entry; blocking work stays off Electron main.",
   "src/main/codex/history/cleanup/codex-rollout-history-references-worker-entry.ts": "Dedicated worker-thread entry; blocking work stays off Electron main.",

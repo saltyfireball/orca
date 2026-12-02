@@ -105,11 +105,12 @@ export const FORK_HANDLER_GROUPS: readonly HandlerGroup[] = [
     keys: ['mcp-profile list', 'mcp-profile show', 'mcp-profile set'],
     load: async () => (await import('./mcp-profile-handlers.js')).FORK_MCP_PROFILE_HANDLERS
   },
-  // SLRM-2104: tokens and estimated cost of native Claude chats (FORK.md).
+  // SLRM-2104: tokens and estimated cost of native Claude chats; BAD-1367: Claude Code tokens per
+  // bot, chat and worker across paired servers (FORK.md).
   {
     name: 'fork-usage-report',
-    keys: ['usage-report'],
-    load: async () => (await import('./usage-report-handlers.js')).FORK_USAGE_REPORT_HANDLERS
+    keys: ['usage-report', 'usage tokens'],
+    load: async () => (await import('./usage-tokens-handlers.js')).FORK_USAGE_HANDLERS
   },
   // Fork: the Decision inbox of chats waiting on the user (FORK.md "Idle recovery").
   {

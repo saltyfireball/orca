@@ -9,6 +9,7 @@ import { FORK_SLEEPERS_METHODS } from './fork-sleepers'
 import { FORK_IDLE_RECOVERY_RPC_METHODS } from './fork-idle-recovery'
 import { FORK_MCP_PROFILE_METHODS } from './fork-mcp-profiles'
 import { FORK_USAGE_REPORT_METHODS } from './fork-usage-report'
+import { FORK_TOKEN_USAGE_METHODS } from './fork-token-usage'
 import { FORK_AUTO_PLACEMENT_METHODS } from './fork-auto-placement'
 import { FORK_SERVER_SETUP_METHODS } from './fork-server-setup'
 import { FORK_BATCH_START_METHODS } from './fork-batch-start'
@@ -50,6 +51,8 @@ export const FORK_RPC_METHODS = [
   ...FORK_MCP_PROFILE_METHODS,
   // SLRM-2104: the usage report behind `orca usage-report` (FORK.md).
   ...FORK_USAGE_REPORT_METHODS,
+  // BAD-1367: token totals per bot, chat and worker across paired servers, behind `orca usage tokens` (FORK.md).
+  ...FORK_TOKEN_USAGE_METHODS,
   // SLRM-2267: a server's own LAN and Tailscale addresses, for endpoint failover (FORK.md).
   ...FORK_ENDPOINT_ADDRESSES_METHODS,
   // Fork: idle recovery, the Decision inbox behind `orca inbox` (FORK.md).
