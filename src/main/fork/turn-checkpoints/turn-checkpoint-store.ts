@@ -20,7 +20,7 @@ import {
   type Shadow,
   type StoredCheckpoint
 } from './turn-checkpoint-shadow'
-import { borrowProjectObjects, settleBorrowedObjects } from './turn-checkpoint-borrow'
+import { borrowProjectObjects, readyForGc, settleBorrowedObjects } from './turn-checkpoint-borrow'
 
 function parseMeta(text: string): Meta | null {
   const start = text.indexOf('{')
@@ -290,5 +290,8 @@ export async function looseObjectCount(git: CheckpointGit, shadow: Shadow): Prom
 
 /** Packs the store and drops objects no checkpoint reaches any more. */
 export async function packStore(git: CheckpointGit, shadow: Shadow): Promise<void> {
+  if (!(await readyForGc(shadow))) {
+    return
+  }
   await inShadow(git, shadow, ['gc', '--prune=now', '--quiet'])
 }
