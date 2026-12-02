@@ -180,11 +180,18 @@ export function codexStructuredLaunchPart(
     // Codex merges a same-named server from Orca into one of its own, so that one runs alone.
     // Its tools may take the daemon's front unless the run is kept on a shared server, which has
     // none; a launch given one runs on its own relayed app-server even with sharing on (opener).
-    const offered = await basis.toolServers(
-      !configuredProgram &&
-        process.platform !== 'win32' &&
-        codexPooledRunOf(record.sessionId) === null
+    const forkMcp = await forkMcpCodexLaunchProfile(
+      record.sessionId,
+      launchDirectory,
+      basis.readOnly,
+      await basis.toolServers(
+        !configuredProgram &&
+          process.platform !== 'win32' &&
+          codexPooledRunOf(record.sessionId) === null
+      )
     )
+    // Fork (FORK.md "MCP profiles", BAD-1377): without the host list's servers the profile drops.
+    const offered = forkMcp.tools
     const tools = await deliverHostMcpServers(record.sessionId, 'Codex', offered, async () => [
       ...(await (
         await import('../../../bots/bot-tools-codex')
@@ -248,7 +255,7 @@ export function codexStructuredLaunchPart(
         ...(threadConfig ? { threadConfig } : {}),
         ...(basis.readOnly && threadConfig ? { readOnly: basis.readOnly } : {}),
         // Fork (FORK.md "MCP profiles", BAD-1228): the chat's profile, applied when its thread opens.
-        ...(await forkMcpCodexLaunchProfile(record.sessionId, launchDirectory, basis.readOnly))
+        ...forkMcp.launch
       },
       env: withNativeChatVisualsEnv(
         withSessionMcpToolsEnv(

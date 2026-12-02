@@ -236,6 +236,8 @@ export type ForkMcpLastLaunch = {
   skipped?: string
   /** The servers the launch was given, when applied. */
   servers: string[]
+  /** BAD-1377: the host MCP list's servers the profile left out, when applied. */
+  hostDropped?: string[]
 }
 
 export type ForkMcpChatInfo = {

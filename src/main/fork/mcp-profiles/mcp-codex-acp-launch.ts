@@ -5,7 +5,8 @@
 //   config (`forkMcpCodexProfileOff`), as a read-only run turns off all of them.
 // - ACP: an agent whose ACP mode connects only the servers Orca sends gets only the kept ones of
 //   its own (`forkMcpAcpOwnServers`); one that loads its own config cannot be narrowed.
-// Servers Orca itself delivers (a bot's tools, the host's MCP list) stay, as on a Claude chat.
+// A bot's own tools stay, as on a Claude chat. BAD-1377: the host's MCP list is narrowed by the
+// same profile before either agent's launch delivers it (mcp-host-list-narrow.ts).
 import type { McpServer } from '../../acp/generated/acp-protocol.generated'
 import type { CodexAppServerConnection } from '../../codex/app-server/codex-app-server-connection-types'
 import { codexReadOnlyMcpOff } from '../../codex/structured/prompts/codex-structured-read-only'
@@ -16,29 +17,56 @@ import {
   forkMcpRecordLaunch
 } from './mcp-chat-launch-choice'
 import { forkMcpConfig } from './mcp-profiles-service'
+import type { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
+import {
+  forkMcpHostRecord,
+  forkMcpNarrowHostList,
+  type ForkMcpHostNarrowed
+} from './mcp-host-list-narrow'
 
-/** What a Codex chat's launch carries to its session start. Plain data: the launch is kept. */
-export type ForkMcpCodexProfile = { sessionId: string; profile: string; named: boolean }
+/** What a Codex chat's launch carries to its session start. Plain data: the launch is kept.
+ *  `host`: the host list's servers the profile kept and left out, when the chat had any. */
+export type ForkMcpCodexProfile = {
+  sessionId: string
+  profile: string
+  named: boolean
+  host?: Pick<ForkMcpHostNarrowed, 'kept' | 'dropped'>
+}
 
-/** The resolution hook: the profile this start narrows to; none for every server or a read-only run
- *  (which turns every server off itself). */
+/** The resolution hook: the profile this start narrows to, none for every server or a read-only run
+ *  (which turns every server off itself), and the session's servers without the host list's ones
+ *  the profile leaves out (BAD-1377). */
 export async function forkMcpCodexLaunchProfile(
   sessionId: string,
   cwd: string,
-  readOnly: unknown
-): Promise<{ forkMcpProfile?: ForkMcpCodexProfile }> {
+  readOnly: unknown,
+  tools: SessionMcpTools
+): Promise<{ tools: SessionMcpTools; launch: { forkMcpProfile?: ForkMcpCodexProfile } }> {
+  const stock = { tools, launch: {} }
   if (readOnly) {
-    return {}
+    return stock
   }
   const launch = await forkMcpChatLaunchChoice(sessionId, 'codex', cwd)
   if (!launch) {
-    return {}
+    return stock
   }
-  if (launch.choice.profile === FORK_MCP_PROFILE_ALL) {
+  const { profile } = launch.choice
+  if (profile === FORK_MCP_PROFILE_ALL) {
     launch.record({ applied: false, servers: [] })
-    return {}
+    return stock
   }
-  return { forkMcpProfile: { sessionId, profile: launch.choice.profile, named: launch.named } }
+  const host = forkMcpNarrowHostList(profile, tools)
+  return {
+    tools: host.tools,
+    launch: {
+      forkMcpProfile: {
+        sessionId,
+        profile,
+        named: launch.named,
+        ...(tools.hostNames.size > 0 ? { host: { kept: host.kept, dropped: host.dropped } } : {})
+      }
+    }
+  }
 }
 
 const KEY = /^mcp_servers\.(.+)\.enabled$/
@@ -71,11 +99,18 @@ export async function forkMcpCodexProfileOff(
   const kept = selectForkMcpServers(forkMcpConfig(), profile.profile, names)
   forkMcpRecordLaunch(profile.sessionId, 'codex', profile.profile, {
     applied: true,
-    servers: kept
+    ...forkMcpHostRecord(kept, profile.host)
   })
   return Object.fromEntries(
     Object.entries(off).filter(([key]) => !kept.includes(KEY.exec(key)?.[1] ?? ''))
   )
+}
+
+export type ForkMcpAcpServers = {
+  own: McpServer[]
+  /** BAD-1377: the session's servers without the host list's ones the profile leaves out; absent
+   *  when no profile applies. */
+  narrowHost?: (tools: SessionMcpTools) => SessionMcpTools
 }
 
 /**
@@ -86,15 +121,15 @@ export async function forkMcpCodexProfileOff(
 export async function forkMcpAcpOwnServers(
   input: { sessionId: string; agent: string; cwd: string; readsOwn: boolean },
   own: readonly McpServer[]
-): Promise<McpServer[]> {
+): Promise<ForkMcpAcpServers> {
   const launch = await forkMcpChatLaunchChoice(input.sessionId, input.agent, input.cwd)
   if (!launch) {
-    return [...own]
+    return { own: [...own] }
   }
   const { profile } = launch.choice
   if (profile === FORK_MCP_PROFILE_ALL) {
     launch.record({ applied: false, servers: [] })
-    return [...own]
+    return { own: [...own] }
   }
   if (!input.readsOwn) {
     forkMcpCannotApply(
@@ -102,7 +137,7 @@ export async function forkMcpAcpOwnServers(
       input.agent,
       `${input.agent} loads its own MCP config beside Orca's, which Orca cannot narrow`
     )
-    return [...own]
+    return { own: [...own] }
   }
   const kept = selectForkMcpServers(
     forkMcpConfig(),
@@ -110,5 +145,12 @@ export async function forkMcpAcpOwnServers(
     own.map((server) => server.name)
   )
   launch.record({ applied: true, servers: kept })
-  return own.filter((server) => kept.includes(server.name))
+  return {
+    own: own.filter((server) => kept.includes(server.name)),
+    narrowHost: (tools) => {
+      const host = forkMcpNarrowHostList(profile, tools)
+      launch.record({ applied: true, ...forkMcpHostRecord(kept, host) })
+      return host.tools
+    }
+  }
 }

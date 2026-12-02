@@ -2,7 +2,8 @@
 // profile and, for anything but "all", returns the arguments that make Claude load only the
 // profile's servers: `--strict-mcp-config` plus `--mcp-config <file>` with the kept servers'
 // own definitions. Nothing here ever fails a launch; a profile that cannot apply runs the chat
-// with every server and says why on the chat.
+// with every server and says why on the chat. BAD-1377: an applied profile also narrows the
+// host MCP list's servers the chat would get (mcp-host-list-narrow.ts).
 import { createHash } from 'node:crypto'
 import {
   FORK_MCP_PROFILE_ALL,
@@ -20,6 +21,8 @@ import {
 } from './mcp-launch-files'
 import { forkMcpChatLaunchChoice } from './mcp-chat-launch-choice'
 import { forkMcpConfig, forkMcpLoadedState } from './mcp-profiles-service'
+import { forkMcpHostRecord, forkMcpNarrowHostList } from './mcp-host-list-narrow'
+import { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
 
 export type ForkMcpClaudeLaunch = {
   sessionId: string
@@ -38,6 +41,8 @@ export type ForkMcpClaudeLaunch = {
 
 type ExtraArgs = Record<string, string | null>
 
+export type ForkMcpClaudeLaunched = { args: ExtraArgs; tools: SessionMcpTools }
+
 const STRICT = 'strict-mcp-config'
 const CONFIG = 'mcp-config'
 
@@ -54,8 +59,10 @@ async function skipReason(input: ForkMcpClaudeLaunch): Promise<string | null> {
   return null
 }
 
-/** The hook's call: a chat's launch basis and what the launch resolved. A reply-only run has no MCP
- *  servers from any config (BAD-795), so a profile's `--mcp-config` must not bring some back. */
+/** The hook's call: a chat's launch basis, what the launch resolved and its session's servers.
+ *  A reply-only run has no MCP servers from any config (BAD-795), so a profile's `--mcp-config`
+ *  must not bring some back. BAD-1377: `tools` comes back without the host list's servers the
+ *  profile leaves out. */
 export function forkMcpClaudeExtraArgs(
   basis: {
     record: { sessionId: string; location: { wslDistro?: string | null } }
@@ -64,42 +71,49 @@ export function forkMcpClaudeExtraArgs(
   cwd: string,
   configDir: string,
   env: Readonly<Record<string, string | undefined>>,
-  userArgs: Readonly<Record<string, string | null>>
-): Promise<ExtraArgs> {
+  userArgs: Readonly<Record<string, string | null>>,
+  tools: SessionMcpTools
+): Promise<ForkMcpClaudeLaunched> {
   const { record } = basis
   if (basis.readOnly === 'reply-only') {
-    return Promise.resolve({})
+    return Promise.resolve({ args: {}, tools })
   }
   const wsl = !!record.location.wslDistro
-  return forkMcpClaudeLaunchArgs({
-    sessionId: record.sessionId,
-    cwd,
-    configDir,
-    env,
-    wsl,
-    userArgs
-  })
+  return forkMcpClaudeLaunch(
+    { sessionId: record.sessionId, cwd, configDir, env, wsl, userArgs },
+    tools
+  )
 }
 
 /** Extra Claude arguments for this launch; empty when the chat runs with every server. */
 export async function forkMcpClaudeLaunchArgs(input: ForkMcpClaudeLaunch): Promise<ExtraArgs> {
+  return (await forkMcpClaudeLaunch(input, SessionMcpTools.none)).args
+}
+
+/** The launch's extra Claude arguments, and its session's servers narrowed to the profile. */
+export async function forkMcpClaudeLaunch(
+  input: ForkMcpClaudeLaunch,
+  tools: SessionMcpTools
+): Promise<ForkMcpClaudeLaunched> {
+  const stock = { args: {}, tools }
   const launch = await forkMcpChatLaunchChoice(input.sessionId, 'claude', input.cwd, input.now)
   if (!launch) {
-    return {}
+    return stock
   }
   const { choice, record } = launch
   if (choice.profile === FORK_MCP_PROFILE_ALL) {
     record({ applied: false, servers: [] })
-    return {}
+    return stock
   }
   const skipped = await skipReason(input)
   if (skipped) {
     record({ applied: false, skipped, servers: [] })
-    return {}
+    return stock
   }
+  const host = forkMcpNarrowHostList(choice.profile, tools)
   if (choice.profile === FORK_MCP_PROFILE_NONE) {
-    record({ applied: true, servers: [] })
-    return { [STRICT]: null }
+    record({ applied: true, ...forkMcpHostRecord([], host) })
+    return { args: { [STRICT]: null }, tools: host.tools }
   }
   try {
     const { kept, file } = await writeKeptServers(launch.launchFolder, choice.profile, {
@@ -108,8 +122,8 @@ export async function forkMcpClaudeLaunchArgs(input: ForkMcpClaudeLaunch): Promi
       configDirSet: !!input.env.CLAUDE_CONFIG_DIR?.trim(),
       fileId: input.sessionId
     })
-    record({ applied: true, servers: kept })
-    return { [STRICT]: null, [CONFIG]: file }
+    record({ applied: true, ...forkMcpHostRecord(kept, host) })
+    return { args: { [STRICT]: null, [CONFIG]: file }, tools: host.tools }
   } catch (error) {
     // The message only: server definitions never reach a log.
     console.warn('[fork-mcp-profiles] could not build the MCP config', (error as Error).message)
@@ -118,7 +132,7 @@ export async function forkMcpClaudeLaunchArgs(input: ForkMcpClaudeLaunch): Promi
       skipped: 'The MCP config for this chat could not be written.',
       servers: []
     })
-    return {}
+    return stock
   }
 }
 
