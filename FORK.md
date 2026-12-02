@@ -4807,6 +4807,18 @@ ones `SLRM-123 `).
     files. On a quiet run the borrowed `git add -A` took 1.4 s against 11.8 s and the repack
     5 s. The saving is larger where creating many small files is slow (the 34.9 s case was on a
     laptop SSD); later captures are unchanged (about 0.3 s).
+    Packing is `pack-objects --revs --all --reflog --indexed-objects` (the same speed settings),
+    then the old packs and loose copies go, not `repack -a`: with the borrow in place that also
+    copied every promisor pack it could see, so for a project that is a partial clone the store
+    took the project's whole fetched history (a 536 MB store, 430 MB of it a copy of the
+    project's promisor pack, against 114 MB before BAD-1208). The sweep's gc skips a store whose
+    borrow is still open and first deletes any `.promisor` marker in a store (a store has no
+    promisor remote, and gc keeps every object of a marked pack), so a store bloated that way
+    drops the copy at its next pack. Measured on a fresh worktree of this repo (43,000 objects):
+    borrowed `git add -A` 6 s, pack 3 s, store 117 MB in one pack. The test makes the project a
+    blob-filtered clone of a local remote with twelve versions of each file and asserts one pack,
+    no `.promisor`, exactly the reachable objects, under a quarter of the project's packs, and a
+    later capture and a restore with the borrow and the project's .git gone.
   - Code: `src/shared/fork/turn-checkpoints.ts`, `src/main/fork/turn-checkpoints/`,
     `src/main/runtime/rpc/methods/fork/fork-turn-checkpoints.ts` and
     `src/cli/fork/turn-checkpoints-*.ts`. The tests run real git in temp folders.
@@ -7088,6 +7100,7 @@ Apply these in this order. Each one is a single commit.
 350. `BAD-1335 An update install a phone or paired client asks for goes ahead after forkServerUpdateInstallCapMinutes (120) even with agents busy, traced as capped; fork.updateInstallWait.resolve (host-admin) is Restart Now or Stop Waiting for it, on the phone's sheet too; the phone follows the held install until it restarts or stops; upstream's managedServer.update reaches no fork server, so it is left as it is`
 351. `BAD-1336 Program Resume: Pause all holds an offer (the record is kept over restarts) and it is made once released; a remembered yes is keyed on the argument shape with session ids made one slot, so a new session does not ask again; the confirm names the pane; orca serve never opens the dialog and each offer not made is a program_resume_skip trace row; Mistral Vibe and Herdr named as adopters`
 352. `BAD-1366 orca limits list lists every chat orca bot chats says Orca continues, tabless bot and worker chats too, read from the chat's saved journal; orca limits cancel sends the stock Don't continue for it, so the stock sweep sends nothing and orca bot chats no longer promises a continue`
+353. `BAD-1208 A first turn checkpoint packs only what its checkpoints reach (pack-objects from the store's refs), not the project's promisor packs, so a partial-clone project's store is the worktree's size again; the sweep's gc skips an open borrow and drops a copied .promisor pack`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
