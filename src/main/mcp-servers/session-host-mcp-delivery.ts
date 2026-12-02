@@ -158,9 +158,12 @@ export async function deliverHostMcpServersBesideConfig(
     hostOff?: boolean
     /** The agent runs under the terminal daemon. */
     relays?: boolean
+    /** Fork (FORK.md "MCP profiles", BAD-1377): the chat's MCP profile narrows the host list. */
+    narrow?: (tools: SessionMcpTools) => SessionMcpTools
   }
 ): Promise<SessionMcpTools> {
-  const tools = await basis.toolServers(launch.relays === true)
+  const listed = await basis.toolServers(launch.relays === true)
+  const tools = launch.narrow ? launch.narrow(listed) : listed
   noteSessionIgnoresHostMcp(basis.record.sessionId, launch.hostOff === true)
   const offered = launch.hostOff ? tools.beside(tools.hostNames).tools : tools
   return deliverHostMcpServers(basis.record.sessionId, agent, offered, async () => {

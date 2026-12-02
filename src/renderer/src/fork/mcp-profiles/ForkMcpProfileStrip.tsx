@@ -27,11 +27,23 @@ function serversText(t: Translate, chat: ForkMcpChatInfo): string {
         })
       : t('fork.mcpProfiles.strip.every', 'Running with every server.')
   }
-  return last.servers.length
+  const running = last.servers.length
     ? t('fork.mcpProfiles.strip.servers', 'Running with: {{servers}}', {
         servers: last.servers.join(', ')
       })
     : t('fork.mcpProfiles.strip.noServers', 'Running with no MCP servers.')
+  const left = hostDroppedText(t, chat)
+  return left ? `${running} ${left}` : running
+}
+
+/** BAD-1377: the servers of Orca's MCP list the profile left out of this chat. */
+function hostDroppedText(t: Translate, chat: ForkMcpChatInfo): string | null {
+  const dropped = chat.last?.applied ? (chat.last.hostDropped ?? []) : []
+  return dropped.length
+    ? t('fork.mcpProfiles.strip.hostDropped', "Left out from Orca's MCP list: {{servers}}", {
+        servers: dropped.join(', ')
+      })
+    : null
 }
 
 export function ForkMcpProfileStrip({
@@ -61,6 +73,7 @@ export function ForkMcpProfileStrip({
   const running = chat.last?.profile ?? chat.next.profile
   const names = [FORK_MCP_PROFILE_ALL, FORK_MCP_PROFILE_NONE, ...config.profiles.map((p) => p.name)]
   const label = t('fork.mcpProfiles.strip.label', 'MCP profile')
+  const hostLeft = hostDroppedText(t, chat)
   return (
     <div
       className="mx-3 mb-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
@@ -101,6 +114,7 @@ export function ForkMcpProfileStrip({
           )}
         </span>
       ) : null}
+      {hostLeft ? <span>{hostLeft}</span> : null}
       {chat.last?.skipped ? (
         <span className="text-amber-600 dark:text-amber-400">
           {t('fork.mcpProfiles.strip.notApplied', 'Profile not applied')}

@@ -3539,8 +3539,23 @@ ones `SLRM-123 `).
     (`src/shared/fork/mcp-profiles.ts`) lists the agents that take one, and a test keeps it equal to
     Claude, Codex and the ACP specs that have `ownMcpServers`. A terminal still takes a profile only
     for Claude.
-  - **Servers Orca adds stay.** On every agent a profile narrows the agent's own config; a bot's
-    tools and the host's MCP list are Orca's own and still load, as on a Claude chat.
+  - **A bot's tools stay; the host's MCP list is narrowed (BAD-1377).** On every agent a profile
+    narrows the agent's own config, and a bot's own tools still load. Upstream v1.4.286 turned on
+    Orca's host MCP list (the MCP servers page), whose servers every chat gets at launch; before
+    BAD-1377 a profile left them all in, "none" included, because they reach Claude in the same
+    launch file as a bot's tools. Now an applied profile keeps a host-list server only when it
+    keeps the name ("none" keeps none; an allow or deny list reads host names as it reads the
+    agent's own), the same rule on a Claude chat (direct or kept on the relay: both come from the
+    one launch resolution, `forkMcpClaudeExtraArgs`), a Codex chat (`forkMcpCodexLaunchProfile`,
+    before the host servers go into the thread config) and an OMP chat (`forkMcpAcpOwnServers`'
+    `narrowHost`). The list is narrowed before it is delivered, so the chat's `/mcp` tray and its
+    relay grant match what it loads. A profile that does not apply (Claude's skip reasons, an ACP
+    agent that loads its own config and runs a default profile as stock) leaves the host list
+    whole, as it leaves the agent's own. The strip names the host servers a start left out ("Left
+    out from Orca's MCP list: ..."; `hostDropped` on the chat's last launch) and counts the kept
+    ones among its servers. Code: `src/main/fork/mcp-profiles/mcp-host-list-narrow.ts`; test
+    `mcp-host-list-narrow.test.ts` runs each agent's real launch part with a bot tool and two host
+    servers.
   - **A worker takes its coordinator's profile (BAD-1228).** A worker or chat worker started by a
     coordinator chat that has a profile of its own (named at its start, taken from its coordinator,
     or picked on the chat) runs with the same one, unless the start names a profile (`--mcp-profile`,
@@ -7292,6 +7307,7 @@ Apply these in this order. Each one is a single commit.
 355. `BAD-1372 Plain terminals skip a token account: a shell the user types in gets its own Claude account pointer and CLAUDE_CONFIG_DIR only when the account would really sign in there (not a token account, or one whose folder has a claude.ai login), so a typed claude runs the host's own login; agent launches keep the account's folder and token; the same on servers and in WSL`
 356. `BAD-1376 orca computer cannot click, type or press keys in Orca's own windows (stable, dev and fork bundle ids on macOS; the Orca process and its helpers on Windows and Linux), also at a point an Orca window covers; reading stays allowed; forkComputerUseAllowOrcaWindows (off, set only in the Settings screen) lets the owner's live checks through`
 357. `BAD-1374 Pairing and device approval need a person: orca pair and orca devices approve from an agent (an agent marker in the CLI's environment, or a terminal that hosts an agent) wait for Allow in the desktop app and are refused under orca serve; command guard rule pair-device refuses both from a guarded agent; every link and approval raises one owner notice naming who asked`
+358. `BAD-1377 An MCP profile also narrows the host MCP list upstream v1.4.286 switched on: a Claude chat (direct or relay-kept), a Codex chat and an OMP chat keep a host-list server only when the profile keeps its name (none keeps none), a bot's own tools always load, and the chat's strip names the host servers a start left out`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -8028,8 +8044,10 @@ Upstream files only get short hooks, which keeps merges small:
 
 - MCP profiles (SLRM-2101), from `src/main/fork/mcp-profiles/`, `src/cli/fork/mcp-profile-*`
   and `src/renderer/src/fork/mcp-profiles/`:
-  - `claude-structured-launch-resolution.ts` spreads `forkMcpClaudeExtraArgs(...)` last in the
-    launch's `extraArgs`; it returns nothing unless a profile other than "all" applies.
+  - `claude-structured-launch-resolution.ts` calls `forkMcpClaudeExtraArgs(...)` with the
+    session's servers before the host list is delivered, offers its `tools` (the host list
+    narrowed to the profile, BAD-1377) to `deliverHostMcpServers`, and spreads its `args` last in
+    the launch's `extraArgs`; both are unchanged unless a profile other than "all" applies.
   - `dispatcher.ts` runs unary calls through `withForkMcpLaunchScope` (imported through a
     re-export in `rpc-active-caller.ts`, as `dispatcher.ts` is at max-lines). It passes through
     every method but `agent.launch`, `agent.launchReplay`, `worktree.create` and
@@ -8037,11 +8055,14 @@ Upstream files only get short hooks, which keeps merges small:
     and the raw `forkMcpProfile` param (the methods' own schemas drop it).
   - `structured-agent-session-entry-delegates.ts` calls `noteForkMcpNewChat` in `create`, so a new
     chat records the scope it was launched in.
-  - BAD-1228: `codex-structured-launch-resolution.ts` spreads `forkMcpCodexLaunchProfile(...)` last
-    in the launch; `codex-structured-session-state.ts` types it (`forkMcpProfile`, one line);
+  - BAD-1228: `codex-structured-launch-resolution.ts` passes the session's servers through
+    `forkMcpCodexLaunchProfile(...)` before delivering them (BAD-1377: its `tools`) and spreads its
+    `launch` last in the launch; `codex-structured-session-state.ts` types it (`forkMcpProfile`, one line);
     `codex-structured-session-start.ts` takes `forkMcpCodexProfileOff(connection, launch)` as
     `mcpOff` when the run is not read-only; `acp-structured-launch-resolution.ts` passes the agent's
-    own servers through `forkMcpAcpOwnServers` (all from `mcp-codex-acp-launch.ts`).
+    own servers through `forkMcpAcpOwnServers` (all from `mcp-codex-acp-launch.ts`) and (BAD-1377)
+    hands its `narrowHost` to `deliverHostMcpServersBesideConfig` as `narrow`, an optional field
+    `session-host-mcp-delivery.ts` applies to the session's servers before anything else.
   - `automation-chat-agent-launch.ts` imports `launchBackgroundAgentOnHost as launchAgentOnHost`,
     which runs the stock launch in the background scope.
   - `rpc-method-registry.ts` spreads `FORK_MCP_PROFILE_METHODS` last and the generated

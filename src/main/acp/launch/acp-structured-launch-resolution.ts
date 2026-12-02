@@ -9,7 +9,10 @@ import { botToolsOffInstruction } from '../../bots/bot-launch-tools'
 import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
 import { deliverHostMcpServersBesideConfig } from '../../mcp-servers/session-host-mcp-delivery'
 import { acpLaunchServers } from '../../bots/bot-tools-acp'
-import { forkMcpAcpOwnServers } from '../../fork/mcp-profiles/mcp-codex-acp-launch'
+import {
+  forkMcpAcpOwnServers,
+  type ForkMcpAcpServers
+} from '../../fork/mcp-profiles/mcp-codex-acp-launch'
 import { acpSpecRelays } from '../process/acp-relay-work-markers'
 import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
 
@@ -240,8 +243,8 @@ export function acpStructuredLaunchPart(
     const launchedVersion = version ?? launchVersion.version
     // The agent's own servers, which a same-named server from the host's list leaves running. Like
     // its other tools, a read-only session gets none.
-    const ownServers = basis.readOnly
-      ? []
+    const forkMcp: ForkMcpAcpServers = basis.readOnly
+      ? { own: [] }
       : // Fork (FORK.md "MCP profiles", BAD-1228): only the chat's MCP profile's servers.
         await forkMcpAcpOwnServers(
           { sessionId: identity.sessionId, agent: spec.agent, cwd, readsOwn: !!spec.ownMcpServers },
@@ -251,9 +254,18 @@ export function acpStructuredLaunchPart(
             version: launchedVersion
           })) ?? []
         )
+    const ownServers = forkMcp.own
     // An agent that ignores a session's servers gets none of the host list's; a bot's own are noted off.
     const also = ownServers.map((one) => one.name)
-    const named = { env, cwd, also, hostOff: !!spec.botToolsOff, relays: acpSpecRelays(spec) }
+    const named = {
+      env,
+      cwd,
+      also,
+      hostOff: !!spec.botToolsOff,
+      relays: acpSpecRelays(spec),
+      // Fork (BAD-1377): the profile narrows the host list too.
+      ...(forkMcp.narrowHost ? { narrow: forkMcp.narrowHost } : {})
+    }
     const tools = await deliverHostMcpServersBesideConfig(basis, spec.agent, named)
     // Why a bot's tools are off for this agent; its chat starts without them and is told so.
     const toolsOff = tools.servers.length > 0 ? spec.botToolsOff : undefined

@@ -294,8 +294,17 @@ export function claudeStructuredLaunchPart(
         hasTranscript: deps.hasTranscript
       })
     }
+    // Fork (FORK.md "MCP profiles"): the chat's MCP profile, which also narrows the host list (BAD-1377).
+    const forkMcp = await forkMcpClaudeExtraArgs(
+      basis,
+      cwd,
+      launchHome,
+      baseEnv,
+      discovery.extraArgs,
+      tools
+    )
     // Refused, no host server reaches Claude, so none is recorded as Orca's or leaks its token.
-    const offered = refused.mcpConfig ? tools.beside(tools.hostNames).tools : tools
+    const offered = refused.mcpConfig ? tools.beside(tools.hostNames).tools : forkMcp.tools
     // The host list's servers the launch account's own Claude config doesn't already name.
     const delivered = await deliverHostMcpServers(record.sessionId, 'Claude Code', offered, () =>
       claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
@@ -319,8 +328,7 @@ export function claudeStructuredLaunchPart(
             ...permission.extraArgs,
             ...thinkingDisplayArgs,
             ...chromeArgs,
-            // Fork (FORK.md "MCP profiles"): the chat's MCP profile, when it narrows the servers.
-            ...(await forkMcpClaudeExtraArgs(basis, cwd, launchHome, env, discovery.extraArgs))
+            ...forkMcp.args
           },
           // Claude owns where a resumed conversation continues; the stored leaf is Orca's bookkeeping.
           ...(resumesTranscript
