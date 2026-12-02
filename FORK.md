@@ -1957,6 +1957,18 @@ ones `SLRM-123 `).
     with the services on and behave as before; only a build that leaves it unset (a standalone build)
     is off. `config/scripts/fork/fork-sync-cloud-default.test.mjs` fails if the workflow loses the line,
     a job overrides it, or the build stops reading that name.
+  - **Servers (BAD-1381).** The Linux server's headless bundle is built by esbuild, not
+    electron-vite, and carried no define for the name, so a server built under `on` still read the
+    default as off: Connect Linear for a server bot said sign-in was missing and told the user to
+    install upstream's release. `config/scripts/fork/stably-cloud-define.mjs` gives esbuild the same
+    value, `orcad-entry-build.mjs` spreads it into the server bundle's defines, and
+    `stably-cloud-define.test.mjs` bundles the real reader with those options and runs it in a child
+    process (on gives true, unset or any other value gives false; it fails with the fix undone). A
+    server already installed from an older build stays off until it is updated, or until
+    `orca settings set forkStablyCloudEnabled true --environment <name>` (a saved value wins). The
+    bots dialog for a server whose sign-in is off says so and names that setting and a Blackfish
+    build, never upstream's release build. The sign-in address and client id are the public
+    constants in upstream's client source (no key is added or read).
   - **Not covered, on purpose.** Feedback and crash reports (their own setting, BAD-895);
     telemetry (PostHog) and the diagnostics upload, which are already off in a fork build because it
     injects no key or token; GitHub-hosted data (the plugin catalog repository, release feeds, the
@@ -7292,6 +7304,7 @@ Apply these in this order. Each one is a single commit.
 355. `BAD-1372 Plain terminals skip a token account: a shell the user types in gets its own Claude account pointer and CLAUDE_CONFIG_DIR only when the account would really sign in there (not a token account, or one whose folder has a claude.ai login), so a typed claude runs the host's own login; agent launches keep the account's folder and token; the same on servers and in WSL`
 356. `BAD-1376 orca computer cannot click, type or press keys in Orca's own windows (stable, dev and fork bundle ids on macOS; the Orca process and its helpers on Windows and Linux), also at a point an Orca window covers; reading stays allowed; forkComputerUseAllowOrcaWindows (off, set only in the Settings screen) lets the owner's live checks through`
 357. `BAD-1374 Pairing and device approval need a person: orca pair and orca devices approve from an agent (an agent marker in the CLI's environment, or a terminal that hosts an agent) wait for Allow in the desktop app and are refused under orca serve; command guard rule pair-device refuses both from a guarded agent; every link and approval raises one owner notice naming who asked`
+358. `BAD-1381 A Linux server (orcad) built with ORCA_FORK_STABLY_CLOUD_DEFAULT=on now starts with upstream's cloud services on, as the Mac app does (its esbuild bundle never carried the define, so every server read the default as off and showed "Orca Cloud sign-in" as unavailable); the bots Connect dialog for a server whose sign-in is off names the setting and a Blackfish build instead of upstream's release build`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -9185,6 +9198,9 @@ Upstream files only get short hooks, which keeps merges small:
   `ORCA_FORK_STABLY_CLOUD_DEFAULT` for main and renderer and `config/vitest.config.ts` defines it
   on; the settings catalog is regenerated. A sync that brings back a new upstream host in the main
   process fails `stably-cloud-hosts.test.ts` until the host is gated.
+  BAD-1381: `orcad-entry-build.mjs` spreads `forkStablyCloudDefine()` into
+  `ORCAD_COMMONJS_MODULE_OPTIONS.define`; `bot-host-sign-in-from-here.tsx` and `en.json` word the
+  `bots.host.signIn.unconfigured` text.
 
 - Custom ACP agents (BAD-873), small edits in stock files:
   - **The agent id.** `custom-acp` is added to `tui-agent.ts`, `tui-agent-config.ts` (detection

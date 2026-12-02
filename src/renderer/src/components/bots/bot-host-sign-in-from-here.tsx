@@ -69,7 +69,7 @@ export function BotHostSignInBlocked({
       <p>
         {t(
           'bots.host.signIn.unconfigured',
-          'Orca on {{host}} was built without Orca Cloud sign-in. Install Orca’s release build there to sign it in.',
+          'Orca Cloud sign-in is off on {{host}}. Turn on Upstream’s cloud services there (orca settings set forkStablyCloudEnabled true), or update Orca on it to a Blackfish build, then sign it in from here.',
           { host }
         )}
       </p>

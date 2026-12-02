@@ -30743,7 +30743,7 @@
         "start": "Sign in on {{host}}",
         "trust": "Anyone paired to {{host}} can use its account’s connectors.",
         "updateFirst": "Update Orca on {{host}}, then sign it in from here.",
-        "unconfigured": "Orca on {{host}} was built without Orca Cloud sign-in. Install Orca’s release build there to sign it in.",
+        "unconfigured": "Orca Cloud sign-in is off on {{host}}. Turn on Upstream’s cloud services there (orca settings set forkStablyCloudEnabled true), or update Orca on it to a Blackfish build, then sign it in from here.",
         "unread": "Couldn’t read {{host}}’s Orca sign-in.",
         "readAgain": "Try again"
       },

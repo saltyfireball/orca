@@ -4,6 +4,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { basename, dirname, join } from 'node:path'
+import { forkStablyCloudDefine } from '../../fork/stably-cloud-define.mjs'
 
 const root = join(import.meta.dirname, '../../..', '..')
 const require = createRequire(import.meta.url)
@@ -69,7 +70,9 @@ export const ORCAD_COMMONJS_MODULE_OPTIONS = {
   define: {
     'import.meta.url': '__orcadModuleUrl',
     // Why only when on: an undeclared switch already reads as off, so other builds keep their bytes.
-    ...turnedOnDarkBuildDefines()
+    ...turnedOnDarkBuildDefines(),
+    // Fork (BAD-1381): the server's build default for upstream's cloud services, as the app has.
+    ...forkStablyCloudDefine()
   },
   logOverride: { 'empty-import-meta': 'error' }
 }
