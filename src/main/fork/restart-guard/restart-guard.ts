@@ -33,6 +33,8 @@ import { recordRestartGuardDecision } from './restart-guard-decision-trace'
 import { askBeforeRestart, askWhileWaiting, waitingLabel } from './restart-guard-dialog'
 import { askProgramResume } from '../program-resume/program-resume-dialog'
 import { setForkProgramResumeConfirm } from '../program-resume/program-resume-live'
+import { setForkPairingPersonConfirm } from '../pairing-person/pairing-person-gate'
+import { askPairingPerson } from '../pairing-person/pairing-person-dialog'
 import { setForkRestartGuardHooks } from './restart-guard-hooks'
 import { createSystemShutdownLatch } from './system-shutdown-latch'
 import {
@@ -208,6 +210,8 @@ export function installForkRestartGuard(): void {
   // BAD-1336: never under `orca serve`, which has no window: the offer is skipped and traced.
   if (!mainProcessState.isServeMode) {
     setForkProgramResumeConfirm((offer) => askProgramResume(showMessageBox, offer))
+    // BAD-1374: an agent's pairing link or device approval waits for the person here.
+    setForkPairingPersonConfirm((ask, signal) => askPairingPerson(showMessageBox, ask, signal))
   }
   app.prependListener('before-quit', (event: Event) => {
     try {

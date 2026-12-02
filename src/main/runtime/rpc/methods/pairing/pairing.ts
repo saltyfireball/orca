@@ -1,4 +1,5 @@
 import { defineMethod } from '../../core'
+import { forkPairingOfferPerson } from '../../../../fork/pairing-person/pairing-person-rpc'
 import {
   DECLARE_ORCA_ACCOUNT_METHOD,
   DeclareOrcaAccountParamsSchema
@@ -48,12 +49,19 @@ export const PAIRING_METHODS = [
       if (!ctx.pairingOffers) {
         throw new Error('pairing_context_unavailable')
       }
-      const { callerTerminalHandle, ...offer } = params
-      return await ctx.pairingOffers.create(
+      const { callerTerminalHandle, callerAgentMarker, ...offer } = params
+      // Fork (BAD-1374): an agent's link waits for a person's yes; each link raises an owner notice.
+      const person = await forkPairingOfferPerson(ctx, offer, {
+        agentMarker: callerAgentMarker,
+        terminalHandle: callerTerminalHandle
+      })
+      const result = await ctx.pairingOffers.create(
         offer,
         pairedCreatorOfTerminal(callerTerminalHandle),
         pairedCreatorInstanceOfTerminal(callerTerminalHandle)
       )
+      person.minted(result)
+      return result
     }
   }),
   defineMethod({

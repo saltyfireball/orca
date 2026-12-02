@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { MobilePairingConnectionMode } from './mobile-pairing-connection-mode'
+import { PAIRING_AGENT_MARKER_MAX_LENGTH } from '../../fork/pairing-person'
 
 export const PAIRING_CREATE_OFFER_METHOD = 'pairing.createOffer'
 
@@ -13,7 +14,9 @@ export const PairingCreateOfferParamsSchema = lazyZodSchema(() =>
       grantDesktopControl: z.boolean().optional(),
       rotate: z.boolean().optional(),
       /** The terminal `orca pair` ran in; one a paired client opened tags the offer with that client. */
-      callerTerminalHandle: z.string().min(1).max(256).optional()
+      callerTerminalHandle: z.string().min(1).max(256).optional(),
+      /** Fork (BAD-1374): the agent marker in the CLI's environment; an agent's link waits for a person. */
+      callerAgentMarker: z.string().min(1).max(PAIRING_AGENT_MARKER_MAX_LENGTH).optional()
     })
     .strict()
     .refine((params) => params.scope === 'mobile' || params.relay !== true, {

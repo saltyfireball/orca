@@ -16,6 +16,7 @@ import {
   listForkPairedDevices,
   revokeForkDevice
 } from '../../../../fork/device-approval/device-approval-service'
+import { forkApproveDevicePerson } from '../../../../fork/pairing-person/pairing-person-rpc'
 
 export const FORK_DEVICE_APPROVAL_METHODS = [
   defineMethod({
@@ -39,7 +40,14 @@ export const FORK_DEVICE_APPROVAL_METHODS = [
     name: 'fork.devices.approve',
     permission: 'host-admin',
     params: ForkDeviceTargetParams,
-    handler: async (params) => approveForkDevice(params.target)
+    // BAD-1374: an agent's approval waits for a person in the app.
+    handler: async (params, context) =>
+      forkApproveDevicePerson(
+        context,
+        params.target,
+        { agentMarker: params.callerAgentMarker, terminalHandle: params.callerTerminalHandle },
+        () => approveForkDevice(params.target)
+      )
   }),
   defineMethod({
     name: 'fork.devices.deny',

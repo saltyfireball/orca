@@ -44,6 +44,7 @@ import { installForkSyncStatusBridge } from './fork/sync-status/sync-status-brid
 import { installForkApfsCloneSettingsReader } from './fork/apfs-clone/apfs-clone-settings-reader'
 import { installForkIdleRecoveryBridge } from './fork/idle-recovery/idle-recovery-bridge'
 import { setIdleRecoveryDesktopNotifier } from './fork/idle-recovery/idle-recovery-notify'
+import { setForkPairingPersonSettings } from './fork/pairing-person/pairing-person-gate'
 import { startForkIdleRecovery } from './fork/idle-recovery/idle-recovery-service'
 import {
   formatProfileStateStartupFailure,
@@ -252,6 +253,8 @@ if (preflightReady) {
       new Notification({ title, body }).show()
     }
   })
+  // Fork (BAD-1374): the owner notice of a pairing link reads the inbox's notify targets.
+  setForkPairingPersonSettings(() => state.store?.getSettings())
   startForkIdleRecovery(() => state.store?.getSettings(), {
     store: () => state.store,
     runtime: () => state.core.runtime

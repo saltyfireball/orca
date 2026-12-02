@@ -6,6 +6,10 @@ import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { PAIRING_OFFER_CREATOR_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/pairing/pairing-offer-creator-capability'
 import {
+  FORK_PAIRING_PERSON_RUNTIME_CAPABILITY,
+  pairingAgentMarker
+} from '../../shared/fork/pairing-person'
+import {
   PAIRING_CREATE_OFFER_METHOD,
   type PairingCreateOfferParams,
   type PairingCreateOfferResult
@@ -14,15 +18,22 @@ import {
 /** The terminal this runs in, so a link minted from a paired client's terminal goes when that client is revoked. */
 async function callerTerminal(
   client: RuntimeClient
-): Promise<Pick<PairingCreateOfferParams, 'callerTerminalHandle'>> {
+): Promise<Pick<PairingCreateOfferParams, 'callerTerminalHandle' | 'callerAgentMarker'>> {
   const handle = process.env.ORCA_TERMINAL_HANDLE
-  if (!handle) {
+  // Fork (BAD-1374): the agent marker of this shell, so an agent's link waits for a person.
+  const marker = pairingAgentMarker(process.env)
+  if (!handle && !marker) {
     return {}
   }
-  const status = await client.call<RuntimeStatus>('status.get')
-  return status.result.capabilities?.includes(PAIRING_OFFER_CREATOR_RUNTIME_CAPABILITY)
-    ? { callerTerminalHandle: handle }
-    : {}
+  const capabilities = (await client.call<RuntimeStatus>('status.get')).result.capabilities ?? []
+  return {
+    ...(handle && capabilities.includes(PAIRING_OFFER_CREATOR_RUNTIME_CAPABILITY)
+      ? { callerTerminalHandle: handle }
+      : {}),
+    ...(marker && capabilities.includes(FORK_PAIRING_PERSON_RUNTIME_CAPABILITY)
+      ? { callerAgentMarker: marker }
+      : {})
+  }
 }
 
 export function formatPairingOffer(offer: PairingCreateOfferResult): string {

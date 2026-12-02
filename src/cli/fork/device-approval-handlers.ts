@@ -8,6 +8,7 @@ import type {
   ForkDeviceListResult,
   ForkPairedDevice
 } from '../../shared/fork/device-approval'
+import { pairingAgentMarker } from '../../shared/fork/pairing-person'
 
 const STATUS_LABEL: Record<ForkPairedDevice['status'], string> = {
   approved: 'approved',
@@ -62,10 +63,21 @@ function incompatible(error: unknown): never {
   throw error
 }
 
+/** BAD-1374: who runs `devices approve`; an older host drops the fields. */
+function approveCaller(): { callerAgentMarker?: string; callerTerminalHandle?: string } {
+  const marker = pairingAgentMarker(process.env)
+  const handle = process.env.ORCA_TERMINAL_HANDLE?.trim()
+  return {
+    ...(marker ? { callerAgentMarker: marker } : {}),
+    ...(handle ? { callerTerminalHandle: handle.slice(0, 256) } : {})
+  }
+}
+
 async function act(ctx: HandlerContext, method: string, verb: string): Promise<void> {
   const target = getRequiredStringFlag(ctx.flags, 'target')
+  const caller = method === 'fork.devices.approve' ? approveCaller() : {}
   const result = await ctx.client
-    .call<ForkDeviceActionResult>(method, { target })
+    .call<ForkDeviceActionResult>(method, { target, ...caller })
     .catch(incompatible)
   printResult(result, ctx.json, (r) => `${r.name} (${r.deviceId.slice(0, 12)}): ${verb}`)
 }

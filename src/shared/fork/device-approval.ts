@@ -3,6 +3,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import type { ForkGlobalSettings } from './fork-global-settings'
+import { PAIRING_AGENT_MARKER_MAX_LENGTH } from './pairing-person'
 
 /** The error code a waiting device gets; clients treat it as transient and keep their pairing. */
 export const FORK_DEVICE_APPROVAL_PENDING_CODE = 'device_approval_pending'
@@ -29,7 +30,12 @@ export type ForkDeviceListResult = { enabled: boolean; devices: ForkPairedDevice
 export type ForkDeviceActionResult = { deviceId: string; name: string }
 
 /** An approval code (any case, dash optional) or a device id. */
-export const ForkDeviceTargetParams = z.object({ target: z.string().trim().min(1).max(200) })
+export const ForkDeviceTargetParams = z.object({
+  target: z.string().trim().min(1).max(200),
+  /** BAD-1374: who asked, for approve: an agent's approval waits for a person. */
+  callerAgentMarker: z.string().min(1).max(PAIRING_AGENT_MARKER_MAX_LENGTH).optional(),
+  callerTerminalHandle: z.string().min(1).max(256).optional()
+})
 export type ForkDeviceTargetParams = z.infer<typeof ForkDeviceTargetParams>
 
 export function forkDeviceApprovalEnabled(

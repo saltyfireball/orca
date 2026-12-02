@@ -41,6 +41,58 @@ ones `SLRM-123 `).
 
 ## What the fork changes
 
+- **Pairing and device approval need a person (BAD-1374).** `orca pair` (an access link, with
+  `--grant-desktop-control`, or `--mobile`) reaches `pairing.createOffer`, and `orca devices
+  approve` reaches `fork.devices.approve`. Both act on the host owner's runtime token, which every
+  agent in a terminal pane or chat on the host holds too, so an agent could mint a link that hands
+  another device this computer, or let a waiting device in, with no person involved.
+  - **Who can pair and approve.** A person: the Orca window (Settings), a paired phone, a paired
+    window, a person's plain terminal pane, a shell outside Orca (an SSH login, a script the owner
+    runs) and a person at a paired computer's CLI (`--environment`). These get the link or the
+    approval at once, as before.
+  - **Who cannot without a person's yes.** An agent: the CLI's environment has one of the agent
+    markers (`PAIRING_AGENT_ENV_MARKERS` in `src/shared/fork/pairing-person.ts`: Claude Code's
+    `CLAUDECODE` and `CLAUDE_CODE_ENTRYPOINT`, Codex's `CODEX_THREAD_ID` and `CODEX_SESSION_ID`,
+    `GEMINI_CLI`, and Orca's own agent identities `ORCA_AGENT_SESSION_ID`,
+    `ORCA_AGENT_SESSION_TOOL_TOKEN`, `ORCA_BOT_TOOLS_TOKEN`, `ORCA_MCP_TOKEN`), or the terminal the
+    CLI ran in (`ORCA_TERMINAL_HANDLE`) hosts an agent by the runtime's own reading
+    (`getTerminalAgentStatus`). Orca strips the provider markers from the panes it starts and sets
+    its own only for agents, so a person's plain pane has none. The CLI sends the marker's name
+    (`callerAgentMarker`, only to a host with the status capability `fork.pairing.person.v1`) and
+    the terminal handle.
+  - **What an agent gets.** The desktop app asks (Allow, Don't Allow; Don't Allow is the default)
+    naming who asked and what (the flags, the device). Allow mints the link or approves; Don't Allow,
+    or no answer in 2 minutes (the question closes), returns an error the agent reads: `Refused: ...
+    needs a person, and AGENT asked ... Ask the user to run the command in their own terminal`.
+    Under `orca serve` or orcad there is no window to ask in, so an agent is refused outright.
+  - **Command guard.** Rule `pair-device` (BAD-686 guards; Claude Code in terminals, native chats
+    and chat workers) refuses `orca pair` and `orca devices approve` from an agent before they run,
+    with the reason in chat and the block in the guard audit. `--help` and `devices list|deny|revoke`
+    pass. Other harnesses are not read by command guards (BAD-675), which is why the host asks too.
+  - **Owner notice.** Every minted link and every approval raises one notice naming who asked
+    (and "you allowed it" when an agent's call was allowed): a desktop notification, and the
+    Decision inbox's webhook and command targets (`forkInboxNotifyWebhookUrl`,
+    `forkInboxNotifyCommand`, JSON with `event` `pairing-link-created` or `device-approved`), which
+    is how a phone hears it.
+  - **Limits.** The marker and the terminal handle are the caller's own report: an agent that
+    clears its environment, or runs `orca pair` over SSH on another host, is not seen here. The
+    guard reads command text and is not a sandbox. A phone cannot answer the question yet; only the
+    desktop app asks. A paired desktop's own terminal handle names a terminal there, so for a paired
+    computer's CLI only the marker counts.
+  - **Test.** `pairing-person.test.ts`: the real CLI handlers over the runtime socket with the owner
+    token, through the RPC admission and the pairing and device approval methods: a plain pane gets
+    the link at once with one notice; an agent marker is refused with no window, and with `--mobile`
+    and `--grant-desktop-control`; an agent's link comes only after Allow; Don't Allow and a timeout
+    refuse and close the question; a terminal that hosts an agent is asked with no marker; an agent's
+    `devices approve` is refused and a person's goes through. `pairing-person-guard.test.ts`: the
+    terminal hook denies each form and audits it, and lets help and the other device commands through.
+  - **Code.** `src/main/fork/pairing-person/`, `src/shared/fork/pairing-person.ts`,
+    `src/shared/fork/command-guards-pair-device.ts`. Upstream hooks:
+    `pairing.ts` (`pairing.createOffer` calls `forkPairingOfferPerson`),
+    `pairing-create-offer-contract.ts` (`callerAgentMarker`), `protocol-version.ts` (the capability),
+    `src/cli/server/pair.ts` (sends the marker), `src/main/index.ts` (the notice's settings). The
+    desktop's question is set in `restart-guard.ts` beside Program Resume's.
+
 - **`orca computer` cannot act in Orca's own windows (BAD-1376).** Orca's windows hold its approval
   cards, the guard switches, Pause all and the restart prompt, so an agent that could click in them
   could approve itself. Input actions (click, type-text, press-key, hotkey, set-value, paste-text,
@@ -7239,6 +7291,7 @@ Apply these in this order. Each one is a single commit.
 354. `BAD-1367 orca usage tokens: Claude Code tokens (in, cache read, cache write, out, model) per host, bot, model, chat and worker for 24 hours and 7 days, from the session logs on this machine and its paired servers, read in a worker thread with a per-file cache, each message id once; a worker counts under the bot and item that started it; counts only`
 355. `BAD-1372 Plain terminals skip a token account: a shell the user types in gets its own Claude account pointer and CLAUDE_CONFIG_DIR only when the account would really sign in there (not a token account, or one whose folder has a claude.ai login), so a typed claude runs the host's own login; agent launches keep the account's folder and token; the same on servers and in WSL`
 356. `BAD-1376 orca computer cannot click, type or press keys in Orca's own windows (stable, dev and fork bundle ids on macOS; the Orca process and its helpers on Windows and Linux), also at a point an Orca window covers; reading stays allowed; forkComputerUseAllowOrcaWindows (off, set only in the Settings screen) lets the owner's live checks through`
+357. `BAD-1374 Pairing and device approval need a person: orca pair and orca devices approve from an agent (an agent marker in the CLI's environment, or a terminal that hosts an agent) wait for Allow in the desktop app and are refused under orca serve; command guard rule pair-device refuses both from a guarded agent; every link and approval raises one owner notice naming who asked`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
