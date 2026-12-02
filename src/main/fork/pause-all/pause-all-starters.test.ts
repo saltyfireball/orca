@@ -8,8 +8,12 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { PAUSE_ALL_START_SITES } from './pause-all-start-sites'
-import { PAUSE_ALL_GATE_FUNCTIONS, PAUSE_ALL_START_PRIMITIVES } from './pause-all-start-primitives'
+import { PAUSE_ALL_MAIL_WAKE_SITES, PAUSE_ALL_START_SITES } from './pause-all-start-sites'
+import {
+  PAUSE_ALL_GATE_FUNCTIONS,
+  PAUSE_ALL_MAIL_WAKE_CALLS,
+  PAUSE_ALL_START_PRIMITIVES
+} from './pause-all-start-primitives'
 import { PAUSE_ALL_STARTERS } from './pause-all-starters'
 
 const ROOT = join(__dirname, '../../../..')
@@ -139,7 +143,11 @@ function callees(text: string): string[] {
   return found
 }
 
-const NAMES: readonly string[] = [...PAUSE_ALL_GATE_FUNCTIONS, ...PAUSE_ALL_START_PRIMITIVES]
+const NAMES: readonly string[] = [
+  ...PAUSE_ALL_GATE_FUNCTIONS,
+  ...PAUSE_ALL_START_PRIMITIVES,
+  ...PAUSE_ALL_MAIL_WAKE_CALLS
+]
 
 function countCalls(found: readonly string[], name: string): number {
   return found.filter((callee) => callee === name).length
@@ -240,6 +248,24 @@ describe('Pause all starters', () => {
     // A new unattended starter that calls one of these and is not listed shows here: add it to
     // PAUSE_ALL_STARTERS with its answer and its gate, and to PAUSE_ALL_START_SITES.
     expect(Object.fromEntries(found)).toEqual(Object.fromEntries(declared))
+  })
+
+  it('lists every file that inserts a message and notifies an agent, held or allowed with a reason', () => {
+    const found = files
+      .filter(({ found: calls }) => PAUSE_ALL_MAIL_WAKE_CALLS.every((name) => calls.includes(name)))
+      .map(({ file }) => file)
+      .sort()
+    // A new function that mails an agent and notifies it starts a turn: add its file to
+    // PAUSE_ALL_MAIL_WAKE_SITES, with a held row that gates it or an allowed row that says why not.
+    expect(found).toEqual(PAUSE_ALL_MAIL_WAKE_SITES.map((site) => site.file).sort())
+    for (const site of PAUSE_ALL_MAIL_WAKE_SITES) {
+      const row = PAUSE_ALL_STARTERS.find((entry) => entry.id === site.starter)
+      expect(row, `${site.file} names an unknown starter`).toBeDefined()
+      expect(
+        row!.answer === 'allowed' || row!.gates.some((gate) => gate.file === site.file),
+        `${site.file}: ${site.starter} neither gates it nor allows it`
+      ).toBe(true)
+    }
   })
 
   it('says for each gated row where orcad reaches it, from the files orcad loads', () => {

@@ -77,3 +77,19 @@ export const PAUSE_ALL_START_SITES = SITES.map(([file, primitive, starter]) => (
   primitive,
   starter
 }))
+
+/** Each file that inserts a message and calls notify (`PAUSE_ALL_MAIL_WAKE_CALLS`), and the row of
+ *  `PAUSE_ALL_STARTERS` that answers for it: a held row names the file as a gate, an allowed row says why. */
+const MAIL_WAKE_SITES: readonly [file: string, starter: string][] = [
+  [`${M}fork/agent-events/agent-event-trip-notice.ts`, 'agent-event-notice'],
+  [`${M}runtime/orchestration/workers/reports/worker-failure-escalation.ts`, 'worker-reports'],
+  [
+    `${M}runtime/orchestration/workers/turn-stops/chat-worker-background-wake.ts`,
+    'chat-worker-background-wake'
+  ]
+]
+
+export const PAUSE_ALL_MAIL_WAKE_SITES = MAIL_WAKE_SITES.map(([file, starter]) => ({
+  file,
+  starter
+}))

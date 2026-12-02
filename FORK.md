@@ -6770,6 +6770,23 @@ ones `SLRM-123 `).
     stays queued and the start hands it over once. A chat with a message already handed over and
     unanswered, or a cancelled launch, opens as upstream does. With the agent limit off,
     `orca agent queue list` says the launches are held and why.
+  - **Agent wakes by mail (BAD-1378).** Two wakes that give an agent a turn without a start
+    primitive are held. A chat worker whose background task ended (the wake, and the 30 second
+    fallback for agents whose own wake is best effort, both through
+    `wakeChatWorkerAfterBackgroundExit`) writes no wake mail and notifies nothing while paused;
+    resume-all gives the wake once, if the worker is still dispatched and not stopped. Mail that
+    reaches an Agent-slept terminal agent stays unread and the agent stays asleep while paused
+    (`SleptMailboxWake.request`); resume-all asks for its wake once. Both go through
+    `pause-all-worker-wakes.ts` (`forkPauseAllHoldsWorkerWake`); a held wake is kept in memory, so
+    a restart while paused drops it (the slept mail is asked again when the window loads; a chat
+    worker's wake is not, and the coordinator's own idle report covers it). The usage-limit stall
+    report and worker failure escalations only tell the coordinator and start no turn of the worker:
+    they are the `worker-reports` row, allowed with that reason. The starter test has a second
+    primitive: a file that calls both `insertMessage` and `notify` must be listed in
+    `PAUSE_ALL_MAIL_WAKE_SITES` (`pause-all-start-sites.ts`) with a held row that gates it or an
+    allowed row that says why. Explicit sends to a slept agent (terminal send, worker-start) are
+    not mail and go on. Upstream hooks: `chat-worker-background-wake.ts` and
+    `slept-mailbox-wake.ts`, one call each.
   - **What it never stops.** A person's own chats, sends and launches, "Run now" on an automation,
     `orca limits resume-now`, answering the Decision inbox, and a message an agent sends to a chat
     that already exists and is not a bot's. Reviewer-gate reviews started by a running worker's
@@ -7318,6 +7335,7 @@ Apply these in this order. Each one is a single commit.
 357. `BAD-1374 Pairing and device approval need a person: orca pair and orca devices approve from an agent (an agent marker in the CLI's environment, or a terminal that hosts an agent) wait for Allow in the desktop app and are refused under orca serve; command guard rule pair-device refuses both from a guarded agent; every link and approval raises one owner notice naming who asked`
 358. `BAD-1381 A Linux server (orcad) built with ORCA_FORK_STABLY_CLOUD_DEFAULT=on now starts with upstream's cloud services on, as the Mac app does (its esbuild bundle never carried the define, so every server read the default as off and showed "Orca Cloud sign-in" as unavailable); the bots Connect dialog for a server whose sign-in is off names the setting and a Blackfish build instead of upstream's release build`
 359. `BAD-1375 A computer that paired again while its old pairing is still listed on a server no longer fails that server's worker-cleanup: the refused bot-homes announce is named in the answer, kept in worker-cleanup status on both machines, and the server's owner clears the claim with orca devices reset-bot-homes (orca devices bot-homes lists the claims)`
+360. `BAD-1378 Pause all holds the wakes Orca gives an agent by mail: a chat worker's background-exit wake (also the 30 second fallback) and the mail wake of an Agent-slept terminal agent wait while paused and run once at resume-all; the starter table has rows for them and for the report paths it allows, and its test fails for a file that inserts a message and notifies without a row`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

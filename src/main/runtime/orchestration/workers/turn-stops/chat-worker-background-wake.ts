@@ -4,6 +4,7 @@ import { structuredAgentRuntimeMetadata } from '../../../agent-session/installat
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
+import { forkPauseAllHoldsWorkerWake } from '../../../../fork/pause-all/pause-all-worker-wakes'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
 
 /** How long Orca waits for a best-effort self-waking agent to start its own turn after a
@@ -45,6 +46,17 @@ export function wakeChatWorkerAfterBackgroundExit(
   const to = `dispatch:${dispatch.id}`
   // Mail already waiting (an `orca-bg-wake` WAKE, say) starts that turn by itself.
   if (db.getMessageById(id) || db.hasUnreadMessages(to)) {
+    return
+  }
+  // Fork (BAD-1378): Pause all holds this wake and gives it once at resume-all, if still owed.
+  if (
+    forkPauseAllHoldsWorkerWake(id, () => {
+      const current = db.getDispatchContextById(dispatch.id)
+      if (current?.status === 'dispatched' && !db.isWorkerStopRequested(current.id)) {
+        wakeChatWorkerAfterBackgroundExit(db, current, wait, deps)
+      }
+    })
+  ) {
     return
   }
   const commands = wait.commands?.length

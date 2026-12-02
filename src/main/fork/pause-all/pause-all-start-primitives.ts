@@ -12,7 +12,8 @@ export const PAUSE_ALL_GATE_FUNCTIONS = [
   'forkPauseAllHoldsRoomHandOff',
   'forkPauseAllHoldsBotMail',
   'forkPauseAllRefusesConnectorTurn',
-  'forkPauseAllHoldsLimitHandoff'
+  'forkPauseAllHoldsLimitHandoff',
+  'forkPauseAllHoldsWorkerWake'
 ] as const
 
 /** Calls that start agent work: a conversation, a launch, a room turn, an event run, a hand-off,
@@ -34,3 +35,8 @@ export const PAUSE_ALL_START_PRIMITIVES = [
 ] as const
 
 export type PauseAllStartPrimitive = (typeof PAUSE_ALL_START_PRIMITIVES)[number]
+
+/** The second kind of start (BAD-1378): a function that inserts a message and calls `notify` for an
+ *  agent gives it a turn without calling a primitive above. A file that calls both is a mail wake
+ *  site, listed in `pause-all-start-sites.ts` with the row that answers for it. */
+export const PAUSE_ALL_MAIL_WAKE_CALLS = ['insertMessage', 'notify'] as const

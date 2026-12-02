@@ -1,6 +1,7 @@
 import { mailboxOwnerPane } from './mailbox-owner-pane'
 import { SleepingMailHeldWorkspaces } from './sleeping-mail-held-workspaces'
 import { agentProviderSessionsEqual } from '../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { forkPauseAllHoldsWorkerWake } from '../../../../fork/pause-all/pause-all-worker-wakes'
 import { mailWakeObligation, type SleptMailRecord } from './mail-wake-obligation'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
@@ -227,6 +228,10 @@ export class SleptMailboxWake {
   }
 
   request(mailbox: string, reserved?: ReadonlySet<string>): void {
+    // Fork (BAD-1378): Pause all holds a slept agent's wake; the mail stays unread and this asks again at resume-all.
+    if (forkPauseAllHoldsWorkerWake(`slept:${mailbox}`, () => this.request(mailbox, reserved))) {
+      return
+    }
     // An empty reservation selects the same batch as none, so it reuses the refresh's read too.
     const reservedTypes = reserved?.size ? reserved : undefined
     if (reservedTypes || !this.passRefreshed?.has(mailbox)) {

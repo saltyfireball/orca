@@ -1,7 +1,15 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { sessionWorkerAgentState } from '../../../../../shared/orchestration-session-workers'
 import { sessionWorkerBackgroundWait } from '../../../rpc/methods/orchestration/worker/session-worker-background-wait'
+import {
+  resetForkPauseAllCacheForTests,
+  writeForkPauseAll
+} from '../../../../fork/pause-all/pause-all-state'
+import { resetForkPauseAllWorkerWakesForTests } from '../../../../fork/pause-all/pause-all-worker-wakes'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
@@ -22,6 +30,13 @@ import {
   chatPaneKey,
   structuredAgentSessionTabId
 } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+
+// Pause all (BAD-1378): the real switch, kept in a temporary data folder.
+const pauseDir = vi.hoisted(() => ({ userData: '' }))
+vi.mock('../../../../../shared/app-lifecycle/app-environment', () => ({
+  getAppEnvironment: () => ({ getPath: () => pauseDir.userData }),
+  hasAppEnvironment: () => pauseDir.userData !== ''
+}))
 
 const PANE = 'tab_worker:11111111-1111-4111-8111-111111111111'
 const HANDLE = 'term_worker'
@@ -697,6 +712,60 @@ describe('a worker waiting on its own background task', () => {
     it('does not wake a worker whose turn was stopped', () => {
       endWait('codex', chatRow('done', 'codex', 'cancellation'))
       expect(workerMail()).toEqual([])
+    })
+
+    describe('while Pause all is on (BAD-1378)', () => {
+      beforeEach(() => {
+        pauseDir.userData = mkdtempSync(join(tmpdir(), 'pause-all-wake-'))
+        resetForkPauseAllCacheForTests()
+        resetForkPauseAllWorkerWakesForTests()
+      })
+      afterEach(() => {
+        resetForkPauseAllWorkerWakesForTests()
+        resetForkPauseAllCacheForTests()
+        rmSync(pauseDir.userData, { recursive: true, force: true })
+        pauseDir.userData = ''
+      })
+
+      it('holds the wake of a Codex worker and gives it once at resume-all', () => {
+        writeForkPauseAll(true, { by: 'test' })
+        endWait('codex')
+        expect(workerMail()).toEqual([])
+        writeForkPauseAll(false, { by: 'test' })
+        expect(workerMail()).toEqual([
+          { from: BACKGROUND_WAKE_SENDER, body: expect.stringContaining('gh pr checks 1 --watch') }
+        ])
+        writeForkPauseAll(true, { by: 'test' })
+        writeForkPauseAll(false, { by: 'test' })
+        expect(workerMail()).toHaveLength(1)
+      })
+
+      it('holds the 30 second fallback wake and gives it once at resume-all', () => {
+        writeForkPauseAll(true, { by: 'test' })
+        endWait('antigravity')
+        advanceTo(TURN_END + SELF_WAKE_FALLBACK_MS)
+        expect(workerMail()).toEqual([])
+        writeForkPauseAll(false, { by: 'test' })
+        expect(workerMail()).toEqual([
+          { from: BACKGROUND_WAKE_SENDER, body: expect.stringContaining('gh pr checks 1 --watch') }
+        ])
+      })
+
+      it('does not give the held wake to a worker that settled meanwhile', () => {
+        writeForkPauseAll(true, { by: 'test' })
+        endWait('codex')
+        db.db
+          .prepare('UPDATE dispatch_contexts SET status = ? WHERE id = ?')
+          .run('completed', chatDispatch)
+        writeForkPauseAll(false, { by: 'test' })
+        expect(workerMail()).toEqual([])
+      })
+
+      it('still lets a person send mail to the worker', () => {
+        writeForkPauseAll(true, { by: 'test' })
+        db.insertMessage({ from: 'person', to: `dispatch:${chatDispatch}`, subject: 'hi', runId })
+        expect(workerMail().map((m) => m.from)).toEqual(['person'])
+      })
     })
   })
 })

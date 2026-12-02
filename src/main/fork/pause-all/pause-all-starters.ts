@@ -6,6 +6,8 @@
 // primitive must belong to a row here (`pause-all-start-sites.ts`). The gate functions and the
 // start primitives are listed in `pause-all-start-primitives.ts`.
 
+import { PAUSE_ALL_WAKE_STARTERS } from './pause-all-wake-starters'
+
 export type PauseAllAnswer = 'held' | 'refused' | 'skipped' | 'allowed'
 
 /** A file that asks the switch, and how many calls of a gate function it makes. */
@@ -301,13 +303,7 @@ export const PAUSE_ALL_STARTERS: readonly PauseAllStarter[] = [
     reason: 'The same operation replayed after a crash, never a fresh turn.',
     gates: []
   },
-  {
-    id: 'pr-waker',
-    starter: 'Bot pull request waker',
-    answer: 'allowed',
-    reason: 'Inert: it accepts pull request events and drops them.',
-    gates: []
-  },
+  ...PAUSE_ALL_WAKE_STARTERS,
   {
     id: PERSON,
     starter:
