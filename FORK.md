@@ -275,6 +275,49 @@ ones `SLRM-123 `).
     chip (`claude-chip-host-cache.ts`, `claude-chip-resolve.ts`, `claude-account-identity.ts`,
     `ForkClaudeAccountChip.tsx`).
 
+- **Plain terminals skip a token account (BAD-1372).** With a token account selected (BAD-906), every
+  new terminal got `CLAUDE_CONFIG_DIR` set to that account's folder, and Orca's `claude` shell
+  function sent a typed `claude` there too. That folder has no claude.ai login and the token goes
+  only to launches Orca makes. So a `claude` the user typed ran signed out there, fell back to any
+  token the shell exported, and billed the API instead of the user's own plan, while the same
+  `claude` outside Orca signed in from the user's own login.
+  - **Two pointers.** Agent launches (chats, workers, Orca-started Claude panes and their
+    `claude` function) keep the stock pointer `claude-profiles/selected-host` and the account's
+    `CLAUDE_CONFIG_DIR` and token, as before. Plain terminals now get
+    `claude-profiles/selected-host-terminal` as `ORCA_CLAUDE_PROFILE_POINTER`. It names the
+    account's folder only when a typed `claude` really signs in there: any account that is not a
+    token account (a browser account, as before), or a token account whose folder holds a claude.ai
+    login of its own (an access or refresh token in `.credentials.json`, or its Keychain item on
+    macOS). Otherwise it is empty, so the shell function runs System default: the user's own
+    `CLAUDE_CONFIG_DIR` or `~/.claude`, with whatever auth the shell has. A plain terminal gets the
+    account's `CLAUDE_CONFIG_DIR` in its spawn env under the same rule.
+  - **The login check.** The terminal env is built synchronously, so a token account folder's
+    login is read in the background (`ClaudeTerminalLoginCache`, at most every 5 seconds per
+    folder) and the terminal pointer is rewritten when the answer changes. Until the first answer,
+    a plain terminal runs System default; the shell function reads the pointer at every `claude`,
+    so the next one follows.
+  - **WSL.** A Windows host's WSL distro gets the same pair in the guest:
+    `selected-wsl-<build>-terminal` beside the stock pointer, written with it on publish and
+    launch, and given to plain WSL terminals (and to a WSL orcad's plain shells). A token account's
+    guest folder counts as signed in when its `.credentials.json`, read over the UNC share, holds
+    a login.
+  - **Servers.** A paired server (`orca serve`, orcad) builds its terminals with its own router,
+    so this applies there once it runs this build. A token-only server, whose System default has no
+    login and signs in through the token its shell exports, gets the same result as before for a
+    typed `claude`: the shell's token.
+  - **Not covered.** Terminals opened before this build keep the stock pointer until they are
+    reopened.
+  - **Test.** `claude-terminal-route.test.ts`: the real headless runtime (`orca serve`'s PTY wiring)
+    with a token account selected; a plain terminal's typed `claude` reaches a stand-in claude with
+    no `CLAUDE_CONFIG_DIR` and the shell's token, while an agent launch in a pane gets the account's
+    folder and its own token; a token account whose folder has a login, and a browser account, are
+    followed. `claude-terminal-route-wsl.test.ts`: the WSL router's two guest pointers for the same
+    three cases, with the guest behind a stand-in share.
+  - **Code.** `src/main/fork/claude-terminal-route/`. Upstream hooks: `claude-profile-router.ts`
+    (`terminalPointerPath`, `terminalProfile`, `writePointer` writes both, `terminalEnv`),
+    `claude-profile-wsl-router.ts` (`writeTerminalPointer` on publish and launch, both removed when
+    the distro has no account).
+
 - **A worker's own closed chat is not use of its workspace (BAD-1184).** A clean, merged workspace
   whose worker finished, was sent more work (a send to its finished Dispatch reopens the same chat as
   a follow-up Dispatch), finished again and had its chat closed stayed: `worker-cleanup --dry-run`
@@ -1644,9 +1687,9 @@ ones `SLRM-123 `).
     --token-command <command> [--select] [--json]` (works on a server's own `orca`, or with
     `--environment`). The command must answer first, or nothing is added. Settings > Accounts >
     Claude has Add token account.
-  - **Not covered.** A plain terminal where the user types `claude` follows the account's folder but
-    gets no value (only launches Orca makes do), and keeps any auth its own env holds. Accounts in
-    WSL. (A pane Orca starts with Claude drops the shell's auth since BAD-1192, unless System default
+  - **Not covered.** A plain terminal where the user types `claude` gets no value (only launches Orca
+    makes do), and keeps any auth its own env holds; since BAD-1372 it runs System default, not the
+    account's folder, unless that folder has a claude.ai login of its own. Accounts in WSL. (A pane Orca starts with Claude drops the shell's auth since BAD-1192, unless System default
     has no login of its own, BAD-1202.)
   - **On a paired server (BAD-939).** `--environment <server>` (or `--pairing-code`) now retargets the
     token account forms to that server: `account add` with `--token-kind`/`--token-command` (the label
@@ -7158,6 +7201,7 @@ Apply these in this order. Each one is a single commit.
 352. `BAD-1366 orca limits list lists every chat orca bot chats says Orca continues, tabless bot and worker chats too, read from the chat's saved journal; orca limits cancel sends the stock Don't continue for it, so the stock sweep sends nothing and orca bot chats no longer promises a continue`
 353. `BAD-1208 A first turn checkpoint packs only what its checkpoints reach (pack-objects from the store's refs), not the project's promisor packs, so a partial-clone project's store is the worktree's size again; the sweep's gc skips an open borrow and drops a copied .promisor pack`
 354. `BAD-1367 orca usage tokens: Claude Code tokens (in, cache read, cache write, out, model) per host, bot, model, chat and worker for 24 hours and 7 days, from the session logs on this machine and its paired servers, read in a worker thread with a per-file cache, each message id once; a worker counts under the bot and item that started it; counts only`
+355. `BAD-1372 Plain terminals skip a token account: a shell the user types in gets its own Claude account pointer and CLAUDE_CONFIG_DIR only when the account would really sign in there (not a token account, or one whose folder has a claude.ai login), so a typed claude runs the host's own login; agent launches keep the account's folder and token; the same on servers and in WSL`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

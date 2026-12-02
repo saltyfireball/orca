@@ -30,6 +30,10 @@ import {
   getClaudeWslSelectionKey,
   getSelectedClaudeAccountIdForTarget
 } from '../../selection/runtime-selection'
+import {
+  claudeGuestFolderHasInteractiveLogin,
+  claudeTerminalPointerPath
+} from '../../../fork/claude-terminal-route/claude-terminal-route'
 
 type WslSetup = (distro: string, guestHome: string, accountId: string) => Promise<void>
 
@@ -109,18 +113,40 @@ export class ClaudeWslProfileRouter {
     return posix.join(home, wslClaudeProfilePointer(this.args.dataRoot))
   }
 
+  /** BAD-1372 (FORK.md): plain terminals skip a token account whose guest folder has no login. */
+  private async writeTerminalPointer(
+    distro: string,
+    home: string,
+    profile: ClaudeProfileDescriptor | null
+  ): Promise<void> {
+    const token =
+      profile && findClaudeAccount(this.args.getSettings(), profile.accountId)?.tokenAuth
+    const follows =
+      profile &&
+      (!token ||
+        (await claudeGuestFolderHasInteractiveLogin(
+          toWindowsWslPath(posix.join(profile.home, '.credentials.json'), distro)
+        )))
+    await writePointer(
+      distro,
+      claudeTerminalPointerPath(this.pointerIn(home)),
+      follows ? profile.home : ''
+    )
+  }
+
   /** Publish the pointer before background setup; remove it when no accounts remain. */
   async publish(distro: string): Promise<void> {
     const { home, selected, profile } = await this.resolve(distro)
     if (!this.accountIn(distro)) {
       await runGuest(distro, {
-        script: 'rm -f -- "$1"',
-        args: [this.pointerIn(home)],
+        script: 'rm -f -- "$1" "$2"',
+        args: [this.pointerIn(home), claudeTerminalPointerPath(this.pointerIn(home))],
         loginPath: 'none'
       })
       return
     }
     await writePointer(distro, this.pointerIn(home), profile?.home ?? '')
+    await this.writeTerminalPointer(distro, home, profile)
     // Create missing or covered folders so the account can sign in separately.
     if (selected) {
       this.setUpInBackground(distro, home, selected.accountId)
@@ -149,6 +175,7 @@ export class ClaudeWslProfileRouter {
     if (this.accountIn(distro)) {
       const current = await this.routed(distro, home, this.selectedProfile(home, distro))
       await writePointer(distro, this.pointerIn(home), current?.home ?? '')
+      await this.writeTerminalPointer(distro, home, current)
     }
     return this.preparationFor(distro, home, profile)
   }

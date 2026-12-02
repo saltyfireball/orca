@@ -1,4 +1,4 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork's token account hooks (BAD-906, FORK.md) add a few lines. */
+/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork's token account hooks (BAD-906, FORK.md) add a few lines */
 import { claudeAccountUsagePreparation } from './claude-account-usage-preparation'
 import { claudeProfileSelectionHomes } from './claude-profile-selection-homes'
 import { prepareClaudeProfileForLaunch } from './claude-profile-launch-preparation'
@@ -51,6 +51,11 @@ import {
   runClaudeTokenCommand,
   type ClaudeTokenCommandResult
 } from '../../../fork/claude-token-accounts/claude-token-command'
+import {
+  ClaudeTerminalLoginCache,
+  claudeTerminalFollowsAccount,
+  claudeTerminalPointerPath
+} from '../../../fork/claude-terminal-route/claude-terminal-route'
 
 export type ClaudeProfileRouterSettings = Pick<
   GlobalSettings,
@@ -64,6 +69,15 @@ export type ClaudeProfileRouterSettings = Pick<
 /** Mirror the settings selection to a pointer file for Claude in existing terminals. */
 export class ClaudeProfileRouter {
   readonly pointerPath: string
+  /** BAD-1372: plain terminals read this one; it skips a token account with no login of its own. */
+  readonly terminalPointerPath: string
+  private readonly terminalLogins = new ClaudeTerminalLoginCache(() => {
+    try {
+      this.writePointer()
+    } catch (error) {
+      console.warn('[claude-profile] Could not update the Claude terminal pointer:', error)
+    }
+  })
   private readonly setups = new Map<string, Promise<ClaudeProfileSetupReport>>()
   private env: NodeJS.ProcessEnv
   private readonly envReady: Promise<unknown>
@@ -79,6 +93,7 @@ export class ClaudeProfileRouter {
     }
   ) {
     this.pointerPath = join(args.dataRoot, 'claude-profiles', 'selected-host')
+    this.terminalPointerPath = claudeTerminalPointerPath(this.pointerPath)
     this.env = args.env ?? process.env
     // Dock launches lack CLAUDE_CONFIG_DIR exported by shell startup files.
     this.envResolved = Boolean(args.env)
@@ -108,6 +123,17 @@ export class ClaudeProfileRouter {
   private routedProfile(): ClaudeProfileDescriptor | null {
     const profile = this.selectedProfile()
     return profile && !this.coveredBySystemDefault(profile.accountId) ? profile : null
+  }
+
+  /** BAD-1372: the routed account when a plain terminal's `claude` would really sign in there. */
+  private terminalProfile(): ClaudeProfileDescriptor | null {
+    const profile = this.routedProfile()
+    return profile &&
+      claudeTerminalFollowsAccount(this.savedAccount(profile.accountId), () =>
+        this.terminalLogins.loggedIn(profile.home)
+      )
+      ? profile
+      : null
   }
 
   accountLogin(accountId: string): ClaudeFolderLogin | null {
@@ -163,17 +189,25 @@ export class ClaudeProfileRouter {
   }
 
   private writePointer(): boolean {
-    if (this.args.getSettings().claudeManagedAccounts.length === 0) {
-      rmSync(this.pointerPath, { force: true })
-      return false
+    const none = this.args.getSettings().claudeManagedAccounts.length === 0
+    // BAD-1372: the stock pointer for agent launches, its terminal twin for plain terminals.
+    const pointers: [string, () => string][] = [
+      [this.pointerPath, () => this.routedProfile()?.home ?? ''],
+      [this.terminalPointerPath, () => this.terminalProfile()?.home ?? '']
+    ]
+    for (const [path, homeOf] of pointers) {
+      if (none) {
+        rmSync(path, { force: true })
+        continue
+      }
+      const home = homeOf()
+      // Avoid rewriting the pointer on every launch.
+      if (!existsSync(path) || readFileSync(path, 'utf8') !== home) {
+        mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+        writeFileAtomically(path, home, { mode: 0o600 })
+      }
     }
-    const home = this.routedProfile()?.home ?? ''
-    // Avoid rewriting the pointer on every launch.
-    if (!existsSync(this.pointerPath) || readFileSync(this.pointerPath, 'utf8') !== home) {
-      mkdirSync(dirname(this.pointerPath), { recursive: true, mode: 0o700 })
-      writeFileAtomically(this.pointerPath, home, { mode: 0o600 })
-    }
-    return true
+    return !none
   }
 
   private setUpInBackground(profile: ClaudeProfileDescriptor): void {
@@ -319,12 +353,14 @@ export class ClaudeProfileRouter {
   terminalEnv(target?: ClaudeAccountSelectionTarget): ClaudeEnvPatch {
     // Pass the pointer without waiting on the guest.
     if (target?.runtime === 'wsl') {
-      return { [CLAUDE_PROFILE_POINTER_ENV]: `~/${wslClaudeProfilePointer(this.args.dataRoot)}` }
+      return {
+        [CLAUDE_PROFILE_POINTER_ENV]: `~/${claudeTerminalPointerPath(wslClaudeProfilePointer(this.args.dataRoot))}`
+      }
     }
     // Save the user's value so the shell function can restore it on System default.
     const userConfigDir = readUserClaudeConfigDirAsSet(this.env)
     const base: ClaudeEnvPatch = {
-      [CLAUDE_PROFILE_POINTER_ENV]: this.pointerPath,
+      [CLAUDE_PROFILE_POINTER_ENV]: this.terminalPointerPath,
       ...(userConfigDir ? { [CLAUDE_USER_CONFIG_DIR_ENV]: userConfigDir } : {})
     }
     // Defer routing until the shell env resolves; the shell function will read the updated pointer.
@@ -338,7 +374,11 @@ export class ClaudeProfileRouter {
       if (profile) {
         this.setUpInBackground(profile)
       }
-      return { ...base, ...this.launchEnv() }
+      // BAD-1372: the account's folder only when a typed `claude` signs in there (not a token account).
+      const home = this.routedHome()
+      return home && this.terminalProfile()
+        ? { ...base, CLAUDE_CONFIG_DIR: home, [CLAUDE_INJECTED_CONFIG_DIR_ENV]: home }
+        : base
     } catch {
       return base
     }
