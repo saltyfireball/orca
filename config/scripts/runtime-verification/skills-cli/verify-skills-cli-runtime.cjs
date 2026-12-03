@@ -20,8 +20,11 @@ function runtimeImportSpecifiers(source, file) {
     ts.ScriptKind.JS
   )
   const specifiers = []
+  // Why a work stack: minified chunks hold comma chains thousands deep, which overflow a recursive walk.
+  const pending = [sourceFile]
 
-  function visit(node) {
+  while (pending.length > 0) {
+    const node = pending.pop()
     if (ts.isCallExpression(node) && node.arguments.length > 0) {
       const [argument] = node.arguments
       const expression = node.expression
@@ -37,10 +40,16 @@ function runtimeImportSpecifiers(source, file) {
         specifiers.push(argument.text)
       }
     }
-    ts.forEachChild(node, visit)
+    const children = []
+    ts.forEachChild(node, (child) => {
+      children.push(child)
+    })
+    // Reversed so pop() keeps source order.
+    for (let index = children.length - 1; index >= 0; index -= 1) {
+      pending.push(children[index])
+    }
   }
 
-  visit(sourceFile)
   return specifiers
 }
 

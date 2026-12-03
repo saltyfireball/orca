@@ -5,6 +5,7 @@
 # line here names a file that is gone. One repo-relative path per line; `#` starts a comment.
 
 # Fork-owned test files.
+config/scripts/runtime-verification/skills-cli/verify-skills-cli-runtime.test.mjs
 src/cli/orchestration/identity/service-sender.test.ts
 src/main/acp/session/acp-tool-free-permission-restart.test.ts
 src/main/antigravity/antigravity-own-client-identity.test.ts

@@ -7432,6 +7432,7 @@ Apply these in this order. Each one is a single commit.
 363. `BAD-1378 Pause all also holds a Claude chat worker's own background-exit turn: every structured Claude launch carries an SDK UserPromptSubmit hook that blocks the CLI's task-notification prompt while paused for a chat running an open Dispatch, the worker's finish is not reported meanwhile, and resume-all gives it one wake through its Dispatch mailbox`
 364. `BAD-1387 Linear on a host without Orca Cloud: forkLinearTokenCommand runs a command for a Linear API key when the host has no saved Linear key or login, kept in memory only; orca linear, card routing, bot Linear tools and orca bot connectors use it as the key's user; a refused key runs the command again; Linear wakes stay cloud-only; the server Connect Linear dialog names the setting`
 365. `BAD-1112 A bot with no connectors saves agent.* and automation.* rules: unheardEventTriggers skips host rules (isHostTrigger), the automation.create and automation.update params schema takes an automation and an agent arm, and a refusal names a source with no connector name instead of an empty one`
+366. `BAD-1389 The packaging check that lists a chunk's require() and import() calls (runtimeImportSpecifiers in verify-skills-cli-runtime.cjs) walks the syntax tree with a work stack instead of recursion: since upstream v1.4.287 the minified main-startup chunk holds a comma chain about 7,200 deep, which overflowed the stack and failed every Mac build in electron-builder; it reports the same imports in the same order`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -9455,6 +9456,13 @@ Upstream files only get short hooks, which keeps merges small:
   `FORK_CHAT_CONTINUE_METHODS`), `chat-handoff-specs.ts` (spreads the spec), `fork-handler-groups.ts`
   (`fork-chat-continue`), `fork-flag-help-chats.ts`, and `account-move-handlers.ts` (exports
   `resolveAccount`). The RPC params catalog is regenerated.
+
+- Packaging import scan (BAD-1389), one edit in a stock file: `runtimeImportSpecifiers` in
+  `config/scripts/runtime-verification/skills-cli/verify-skills-cli-runtime.cjs` walks with a work
+  stack, since a minified chunk's comma chains (an exports list, a glyph table) run thousands deep
+  and overflowed the recursive walk. Upstream's `packaged-main-bare-imports.cjs` calls the same
+  function. A merge that brings back `ts.forEachChild(node, visit)` there keeps the work stack;
+  `verify-skills-cli-runtime.test.mjs` (in `fork-test-extras.txt`) fails on a recursive walk.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads
