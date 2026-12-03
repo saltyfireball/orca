@@ -2,6 +2,7 @@
 // what the Settings card reads and writes on a host, this computer's or a paired server's.
 import { getStatus } from '../../linear/accounts/linear-account-client'
 import type { ForkLinearTokenCommandStatus } from '../../../shared/fork/linear-token-command-host'
+import type { LinearConnectionStatus } from '../../../shared/linear/workspace-types'
 import {
   FORK_LINEAR_TOKEN_COMMAND_KEY,
   forkLinearTokenCommand
@@ -35,4 +36,16 @@ export async function readLinearTokenCommandStatus(
     command,
     linear: forkLinearTokenCommand(settings) ? 'failing' : 'off'
   }
+}
+
+/** `orca bot connectors`' Linear detail when the command connects: who it connected as. */
+export function linearTokenCommandConnectorDetail(
+  status: Pick<LinearConnectionStatus, 'connected' | 'workspaces'>
+): string | undefined {
+  const workspace = status.connected
+    ? status.workspaces?.find((entry) => entry.id === LINEAR_TOKEN_COMMAND_WORKSPACE_ID)
+    : undefined
+  return workspace
+    ? `Connected via command as ${workspace.displayName} (${workspace.organizationName}).`
+    : undefined
 }

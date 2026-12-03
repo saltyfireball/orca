@@ -53,6 +53,7 @@ export const LINEAR_NO_KEY =
   'Connect Linear to your bot, or add a Linear API key in Settings › Integrations.'
 
 // linear: a Linear API key or a Connect Linear login on this computer.
+// linearDetail: fork (BAD-1387), how Linear connected when that is a token command.
 // google: the Google accounts connected on this computer; absent from hosts that report none.
 // googleApp: whether this computer has a Google app (client) to sign in with.
 // googleDefault: this computer's default as the host reads it: an account, none, or unreadable.
@@ -63,6 +64,7 @@ export type LocalSignIns = {
   server?: string | null
   cloudFailure?: string
   linear: boolean
+  linearDetail?: string
   google?: readonly GoogleAccountView[]
   googleApp?: boolean
   googleDefault?: GoogleDefaultRead
@@ -185,7 +187,8 @@ export function botConnectorServices(
       actsAs: 'owner',
       signedIn: local.linear,
       ...(local.linear ? {} : { gap: LINEAR_NO_KEY }),
-      wakes: botLinearWorkspaces(bot).length > 0
+      wakes: botLinearWorkspaces(bot).length > 0,
+      ...(local.linear && local.linearDetail ? { detail: local.linearDetail } : {})
     },
     {
       source: 'slack',

@@ -28,10 +28,15 @@ function shellInvocation(command: string): { program: string; args: string[] } {
     : { program: '/bin/sh', args: ['-c', command] }
 }
 
-/** Runs `command` in the user's shell environment (so tools on their PATH answer) and trims stdout. */
+/**
+ * Runs `command` in the user's shell environment (so tools on their PATH answer) and trims stdout.
+ * `allowJsonObject`: a value that is one JSON object may hold spaces and line breaks (BAD-1387's
+ * OAuth client credentials); any other value is still one word.
+ */
 export function runClaudeTokenCommand(
   command: string,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  options: { allowJsonObject?: boolean } = {}
 ): Promise<ClaudeTokenCommandResult> {
   const { program, args } = shellInvocation(command)
   return new Promise((resolve) => {
@@ -58,7 +63,8 @@ export function runClaudeTokenCommand(
           resolve({ ok: false, message: 'The command printed nothing' })
           return
         }
-        if (/\s/.test(value)) {
+        const jsonObject = options.allowJsonObject === true && value.startsWith('{')
+        if (!jsonObject && /\s/.test(value)) {
           resolve({ ok: false, message: 'The command printed more than one value' })
           return
         }

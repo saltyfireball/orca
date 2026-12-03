@@ -1,12 +1,23 @@
 // Linear from a token command (BAD-1387, FORK.md "Linear on a host without Orca Cloud"): when this
-// host has no saved Linear key or login, the command in forkLinearTokenCommand is run for an API
-// key. The key lives in this module's memory only: never in a file, a log or an error message.
+// host has no saved Linear key or login, the command in forkLinearTokenCommand is run for a Linear
+// secret: a personal API key, an OAuth app's client credentials (JSON), or an access token
+// (linear-token-command-credential.ts). The secret and any token from it live in memory only:
+// never in a file, a log or an error message.
 import { forkLinearTokenCommand } from '../../../shared/fork/linear-token-command'
 import type { LinearWorkspace } from '../../../shared/linear/workspace-types'
 import { runClaudeTokenCommand } from '../claude-token-accounts/claude-token-command'
 import { resolveLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
 import { createLinearClient } from '../../linear/requests/linear-sdk'
 import { workspaceFromLinearData } from '../../linear/accounts/linear-workspace-record'
+import {
+  forgetLinearAppToken,
+  linearAuthorization,
+  linearCommandAuth,
+  LinearTokenExchangeError,
+  parseLinearCommandSecret,
+  type LinearCommandAuth,
+  type LinearCommandSecret
+} from './linear-token-command-credential'
 
 /** The workspace id the command's key answers under; never written to the workspace file. */
 export const LINEAR_TOKEN_COMMAND_WORKSPACE_ID = 'token-command'
@@ -16,7 +27,7 @@ const KEY_REFRESH_MS = 10 * 60_000
 // A failing command is not run again for each Linear call.
 const FAILURE_RETRY_MS = 60_000
 
-export type LinearTokenCommandConnection = { workspace: LinearWorkspace; apiKey: string }
+export type LinearTokenCommandConnection = { workspace: LinearWorkspace; auth: LinearCommandAuth }
 
 type Answer = LinearTokenCommandConnection & { command: string; at: number }
 
@@ -33,36 +44,66 @@ export function installForkLinearTokenCommandSource(getSettings: () => unknown):
 export function forgetLinearTokenCommandKey(): void {
   answer = null
   failure = null
+  forgetLinearAppToken()
 }
 
-async function readAnswer(command: string): Promise<Answer | null> {
-  const ran = await runClaudeTokenCommand(command, await resolveLoginShellEnvironment())
+async function viewerWorkspace(auth: LinearCommandAuth): Promise<LinearWorkspace> {
+  const me = await createLinearClient(auth).viewer
+  const org = await me.organization
+  return { ...workspaceFromLinearData(me, org), id: LINEAR_TOKEN_COMMAND_WORKSPACE_ID }
+}
+
+// `renew`: Linear refused the token held for client credentials, so they are exchanged again.
+async function connect(
+  secret: LinearCommandSecret,
+  renew: boolean
+): Promise<LinearTokenCommandConnection> {
+  const auth = await linearCommandAuth(secret, { renew })
+  try {
+    return { auth, workspace: await viewerWorkspace(auth) }
+  } catch (error) {
+    if (secret.kind !== 'app' || renew) {
+      throw error
+    }
+    // A held app token Linear no longer takes (revoked): one fresh exchange.
+    const renewed = await linearCommandAuth(secret, { renew: true })
+    return { auth: renewed, workspace: await viewerWorkspace(renewed) }
+  }
+}
+
+async function readAnswer(command: string, renew: boolean): Promise<Answer | null> {
+  const ran = await runClaudeTokenCommand(command, await resolveLoginShellEnvironment(), {
+    allowJsonObject: true
+  })
   if (!ran.ok) {
     console.warn(`[linear] forkLinearTokenCommand gave no key: ${ran.message}`)
     return null
   }
+  const parsed = parseLinearCommandSecret(ran.value)
+  if (!parsed.ok) {
+    console.warn(`[linear] forkLinearTokenCommand gave no key: ${parsed.reason}`)
+    return null
+  }
   try {
-    const me = await createLinearClient({ apiKey: ran.value }).viewer
-    const org = await me.organization
-    const workspace = {
-      ...workspaceFromLinearData(me, org),
-      id: LINEAR_TOKEN_COMMAND_WORKSPACE_ID
-    }
-    return { command, apiKey: ran.value, workspace, at: Date.now() }
-  } catch {
-    // The provider's error may quote the request, so only that it failed is told.
+    const connection = await connect(parsed.secret, renew)
+    return { command, ...connection, at: Date.now() }
+  } catch (error) {
+    // The token exchange's own errors name no value; the SDK's may quote the request, so only
+    // that Linear refused is told.
     console.warn(
-      '[linear] Linear refused the key forkLinearTokenCommand printed, or could not be reached'
+      error instanceof LinearTokenExchangeError
+        ? `[linear] forkLinearTokenCommand: ${error.message}`
+        : '[linear] Linear refused what forkLinearTokenCommand printed, or could not be reached'
     )
     return null
   }
 }
 
-function refresh(command: string): Promise<Answer | null> {
+function refresh(command: string, renew = false): Promise<Answer | null> {
   if (pending?.command === command) {
     return pending.promise
   }
-  const promise = readAnswer(command).then((result) => {
+  const promise = readAnswer(command, renew).then((result) => {
     if (pending?.promise === promise) {
       pending = null
     }
@@ -78,7 +119,10 @@ function refresh(command: string): Promise<Answer | null> {
   return promise
 }
 
-/** The Linear workspace and key the saved command gives now; null when unset or failing. */
+/**
+ * The Linear workspace and auth the saved command gives now; null when unset or failing. `fresh`:
+ * Linear refused what is held, so the command runs again and client credentials are exchanged anew.
+ */
 export async function linearTokenCommandConnection(
   options: { fresh?: boolean } = {}
 ): Promise<LinearTokenCommandConnection | null> {
@@ -92,34 +136,38 @@ export async function linearTokenCommandConnection(
     if (now - answer.at >= KEY_REFRESH_MS) {
       void refresh(command)
     }
-    return { workspace: answer.workspace, apiKey: answer.apiKey }
+    return { workspace: answer.workspace, auth: answer.auth }
   }
   if (!options.fresh && failure?.command === command && now - failure.at < FAILURE_RETRY_MS) {
     return null
   }
-  const result = await refresh(command)
-  return result ? { workspace: result.workspace, apiKey: result.apiKey } : null
+  const result = await refresh(command, options.fresh === true)
+  return result ? { workspace: result.workspace, auth: result.auth } : null
 }
 
-/** The credential for the command's workspace; a refused key runs the command once more. */
-export async function linearTokenCommandCredential(): Promise<{
-  apiKey: string
-  reauthorize: () => Promise<string | null>
-} | null> {
+/**
+ * The credential for the command's workspace: an API key, or an OAuth access token, so the SDK
+ * sends `Authorization: KEY` or `Authorization: Bearer TOKEN`. A refused one runs the command once
+ * more (and renews an app token), and the call is retried with the new Authorization value.
+ */
+export async function linearTokenCommandCredential(): Promise<
+  (LinearCommandAuth & { reauthorize: () => Promise<string | null> }) | null
+> {
   const connection = await linearTokenCommandConnection()
   if (!connection) {
     return null
   }
-  let current = connection.apiKey
+  let current = linearAuthorization(connection.auth)
   return {
-    apiKey: current,
+    ...connection.auth,
     reauthorize: async () => {
-      const next = (await linearTokenCommandConnection({ fresh: true }))?.apiKey
-      if (!next || next === current) {
+      const next = (await linearTokenCommandConnection({ fresh: true }))?.auth
+      const authorization = next ? linearAuthorization(next) : null
+      if (!authorization || authorization === current) {
         return null
       }
-      current = next
-      return next
+      current = authorization
+      return authorization
     }
   }
 }

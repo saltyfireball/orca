@@ -11,6 +11,7 @@ import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
 import { resolveGoogleConnect } from '../../../google/google-connect-slot'
 import { readGoogleDefaultAccount } from '../../../google/google-credential-store'
 import { botOfSession } from '../../../bots/bot-session-tabs'
+import { linearTokenCommandConnectorDetail } from '../../../fork/linear-token-command/linear-token-command-host'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { CONNECTOR_ACT_METHOD } from './connector-act'
 
@@ -74,6 +75,7 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
                 : 'Orca Cloud could not list them.'
         }
     const googleConnect = await resolveGoogleConnect()
+    const linearStatus = await runtime.linearStatus()
     return {
       bot: bot.name,
       services: botConnectorServices(
@@ -87,7 +89,8 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
               : capabilities && !capabilities.ok
                 ? capabilities.message
                 : undefined,
-          linear: (await runtime.linearStatus()).connected,
+          linear: linearStatus.connected,
+          linearDetail: linearTokenCommandConnectorDetail(linearStatus),
           google: (await googleConnect?.accounts()) ?? [],
           googleApp: Boolean(await googleConnect?.client()),
           googleDefault: googleConnect ? await readGoogleDefaultAccount() : { email: null }

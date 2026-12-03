@@ -2125,18 +2125,30 @@ ones `SLRM-123 `).
 - **Linear on a host without Orca Cloud (BAD-1387).** A host with no Linear API key saved in
   Settings > Integrations and no Connect Linear login can still use Linear without an Orca Cloud
   sign-in: the setting `forkLinearTokenCommand` holds a shell command whose output is a Linear
-  personal API key (for example a secrets manager read). This is how a server's bots get Linear with
+  secret (for example a secrets manager read), in one of three shapes, read as the owner's own
+  Linear CLI reads its secret (BAD-1387 follow-up 2): a personal API key (`lin_api_...`), sent as
+  `Authorization: KEY`; an OAuth app's client credentials as JSON
+  `{"client_id": ..., "client_secret": ..., "scope": "read,write"}` (scope optional, that default),
+  exchanged at `https://api.linear.app/oauth/token` with the client_credentials grant (HTTP Basic
+  with the id and secret, the JSON's scope) for an access token that acts as the app; or an access
+  token already in hand. Both OAuth shapes build the Linear SDK client with `accessToken`, so it
+  sends `Authorization: Bearer TOKEN`. The JSON may span lines and hold spaces; any other output is
+  one value. An app token is held in memory with its expiry, reused across the command's re-reads
+  while the client credentials are the same, and exchanged again in its last day (or the second
+  half of a shorter life) and whenever Linear refuses it. This is how a server's bots get Linear with
   no sign-in by hand. A desktop connected the usual way keeps its saved key (that key or login always
   wins; the command is not run while one exists).
   - **What it gives.** The command's key acts as its user (the owner) for everything that goes
     through this host's Linear connection: `orca linear ...`, `orca card route`, the Linear tools of
-    every bot on the host, and `orca bot connectors`, which lists Linear as signed in. Its workspace
+    every bot on the host, and `orca bot connectors`, which lists Linear as signed in with a line
+    `Connected via command as NAME (ORGANIZATION).` (an app's name for client credentials). Its workspace
     shows under the id `token-command`, named after the key's organization and user.
   - **How the command runs.** As a token-command Claude account's does (BAD-906/BAD-1154, the same
     `runClaudeTokenCommand`): in the user's login shell environment, 20 seconds at most, one value on
     stdout, and a failure's message hides anything that looks like a value. The key is checked with
     Linear (viewer and organization) and kept in memory only: never in a file, the workspace file, a
-    log or an error message. A key older than 10 minutes is read again in the background; a key
+    log or an error message. A refused token exchange's warning names the HTTP status and Linear's
+    OAuth error code only (`Linear refused the client credentials (HTTP 401, invalid_client)`). A key older than 10 minutes is read again in the background; a key
     Linear refuses runs the command once more and retries the call with the new key, so a rotated
     secret is picked up without a restart. A failing command is not run again for 60 seconds. A
     changed setting is read on the next Linear call.
@@ -2145,7 +2157,7 @@ ones `SLRM-123 `).
     servers > Linear from a command, choose the server (BAD-1387 follow-up). The card's Host picker
     lists this computer and every paired server; the Command field edits the chosen host's value
     (empty is off), and a list under it shows each host's command and how it reaches Linear now
-    (connected via command as the key's user, connected with a saved key or login, not connected
+    (connected via command as the key's user, or the OAuth app's name for client credentials, connected with a saved key or login, not connected
     because the command gave no key, or not connected). This computer's value is written through
     the window's own settings; a server's through `fork.linearTokenCommand.set` on that server
     (settings-write), which takes a write only from a paired client (a window paired to it, caller
@@ -2167,7 +2179,15 @@ ones `SLRM-123 `).
     and the real Linear SDK against a local stub GraphQL server: the host is connected as the key's
     user and no file under the home folder holds the key; unset or blank is not connected; a failing
     command is not connected and its warning hides what it printed; a refused key runs the command
-    again and the call goes through with the rotated key. Each fails with its hook undone.
+    again and the call goes through with the rotated key. Each fails with its hook undone. The same
+    file's stub also answers `/oauth/token` (BAD-1387 follow-up 2): client-credentials JSON printed
+    over several lines is exchanged once (grant and scope checked), every GraphQL call carries
+    `Bearer` and the app token, the client has `accessToken` and no `apiKey`, and no new file holds
+    the client secret or token; a bare access token is sent as `Bearer`; a revoked app token is
+    renewed once and the call retried; a token in the second half of its life is renewed on the next
+    background re-read; refused client credentials leave the host not connected with a warning that
+    names no value. Each of these fails with the fix undone. `bot-connectors-view.test.ts` checks
+    the connectors detail line.
     `linear-token-command-host.test.ts` drives `fork.linearTokenCommand.*` over the real RPC
     dispatcher of a test runtime with a real settings store: a paired caller sets the command and
     reads back that Linear is connected via it as the stub's user, a failing command reads as not
@@ -7629,6 +7649,7 @@ Apply these in this order. Each one is a single commit.
 372. `BAD-1393 Owner-only actions need a person: orca resume-all, command-guards allow and disallow, devices deny, revoke and reset-bot-homes, and an orca settings write of a key that limits agents (caps, loop and command guards, device approval, the profile permission cap, the cloud switch) from an agent's shell wait for Allow in the desktop app as pairing does, and are refused under orca serve; agentSession.respondToApproval refuses the orca CLI as a caller`
 373. `BAD-1387 Settings > Blackfish > Remote servers > Linear from a command has a Host picker (this computer and each paired server) and shows each host's command and Linear connection; a server's value is set through fork.linearTokenCommand.set there, which takes writes only from a paired window and refuses that host's own CLI and agents; orca settings still refuses the key`
 374. `BAD-1367 orca usage tokens on a Linux server: the scan worker's entry ships in ORCAD_ARTIFACTS, so the install copies it; a failed scan answers failed with its reason instead of still reading, which the CLI shows`
+375. `BAD-1387 forkLinearTokenCommand also takes an OAuth app's client-credentials JSON (exchanged at Linear's token endpoint for an app token held in memory with its expiry, renewed before it expires or when Linear refuses it) or a bare access token, both sent as Bearer through the SDK's accessToken; orca bot connectors says who the command connected as`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -9554,6 +9575,10 @@ Upstream files only get short hooks, which keeps merges small:
   `ForkSettingsPane.tsx` and `endpoint-failover-search.ts` list the card; `fork-global-settings.ts`
   intersects the setting; `settings-access.ts` lists it as runs-command; the settings catalog is
   regenerated. No RPC params change.
+  Follow-up 2 (OAuth shapes): `bots-connectors.ts` (`bots.connectors`) reads the Linear status once
+  and passes `linearDetail: linearTokenCommandConnectorDetail(status)`; `bot-connectors-view.ts`
+  adds the optional `LocalSignIns.linearDetail` and shows it as the Linear row's `detail` when signed
+  in.
 
 - Custom ACP agents (BAD-873), small edits in stock files:
   - **The agent id.** `custom-acp` is added to `tui-agent.ts`, `tui-agent-config.ts` (detection

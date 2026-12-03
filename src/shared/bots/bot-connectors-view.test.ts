@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GoogleDefaultRead } from '../google/google-bot-accounts'
 import type { GoogleAccountView } from '../google/google-connect-types'
-import { botConnectorServices } from './bot-connectors-view'
+import { botConnectorServices, formatBotConnectors } from './bot-connectors-view'
 
 const account = (email: string): GoogleAccountView => ({
   email,
@@ -47,5 +47,26 @@ describe('orca bot connectors, Google', () => {
       unreadable: 'Keychain denied.'
     })?.detail
     expect(detail).toBe('Me@Work.com: Gmail ready; me@gmail.com: Gmail ready')
+  })
+})
+
+describe('orca bot connectors, Linear from a token command (fork, BAD-1387)', () => {
+  const linearRow = (linear: boolean, linearDetail?: string) =>
+    botConnectorServices(
+      { slack: null, linear: null, github: null, google: false },
+      { gh: 'signed-in', linear, ...(linearDetail ? { linearDetail } : {}) }
+    ).find((service) => service.source === 'linear')
+
+  it('says what the command connected as', () => {
+    const detail = 'Connected via command as Example Helper App (Example Org).'
+    expect(linearRow(true, detail)).toMatchObject({ signedIn: true, detail })
+    expect(
+      formatBotConnectors({
+        bot: 'Helper',
+        services: [linearRow(true, detail)!],
+        workspaces: []
+      })
+    ).toContain(`\n  ${detail}`)
+    expect(linearRow(false, detail)?.detail).toBeUndefined()
   })
 })
