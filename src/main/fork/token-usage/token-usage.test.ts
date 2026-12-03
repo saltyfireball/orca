@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { inProcessWorker } from '../../worker-threads/in-process-worker.test-fixture'
-import { TokenUsageClient } from './token-usage-client'
+import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
+import { TOKEN_USAGE_WORKER_ENTRY_FILENAME, TokenUsageClient } from './token-usage-client'
 import { _resetTokenUsageCachesForTests, handleTokenUsageScan } from './token-usage-worker-handler'
 import {
   readForkTokenUsageMachine,
@@ -16,6 +17,7 @@ import {
   type TokenUsageDeps
 } from './token-usage-service'
 import { tokenUsageFacts, type TokenUsageFactRecord } from './token-usage-facts'
+import { formatTokenUsage } from '../../../cli/fork/usage-tokens-handlers'
 import {
   FORK_TOKEN_FIELDS,
   type ForkTokenCounts,
@@ -457,5 +459,53 @@ describe('token usage through the real wiring (BAD-1367)', () => {
     client = new TokenUsageClient(inProcessWorker(handleTokenUsageScan).factory)
     const again = await readForkTokenUsageReport(desktop, { local: true, windows: ['24h'] })
     expect(group(again, '24h').total).toEqual(group(next, '24h').total)
+  })
+
+  // The worker entry was built but not shipped to Linux servers, so every scan failed at once and
+  // each ask answered "still reading its logs the first time" for good.
+  it('says why a machine cannot read its logs instead of reading forever', async () => {
+    const missingEntry = join(dir, 'install', TOKEN_USAGE_WORKER_ENTRY_FILENAME)
+    const broken = new TokenUsageClient(() =>
+      spawnWorkerThread(missingEntry, { name: 'orca-usage-scan' })
+    )
+    open.push({ close: () => broken.dispose() })
+    const server: TokenUsageDeps = {
+      ...serverFixture(),
+      scan: (body) => broken.scan(body),
+      lastScanError: () => broken.lastError(),
+      scanWaitMs: 10_000
+    }
+    const started = Date.now()
+    const report = await readForkTokenUsageReport(withServers(desktopFixture(), server), {})
+    expect(Date.now() - started).toBeLessThan(10_000)
+    const lab = report.machines.find((entry) => entry.name === 'lab-server')
+    expect(lab).toMatchObject({ status: 'failed' })
+    expect(lab?.error).toContain('fork-token-usage-worker-entry')
+    expect(report.machines[0]).toEqual({ name: 'this machine', status: 'ok' })
+
+    const local = await readForkTokenUsageReport(server, { local: true })
+    expect(local.machines).toEqual([
+      { name: 'this machine', status: 'failed', error: expect.stringContaining('worker') }
+    ])
+    expect(local.windows).toEqual([])
+    expect(formatTokenUsage(local)).toContain('this machine (could not read its logs: ')
+  })
+
+  it('reports an earlier failed scan when a later one outlasts the wait', async () => {
+    const worker = inProcessWorker(handleTokenUsageScan)
+    let asks = 0
+    worker.controls.crashesOn = () => ++asks === 1
+    worker.controls.hangsOn = () => asks >= 2
+    client.dispose()
+    client = new TokenUsageClient(worker.factory)
+    const desktop: TokenUsageDeps = {
+      ...desktopFixture(),
+      lastScanError: () => client.lastError(),
+      scanWaitMs: 300
+    }
+    const first = await readForkTokenUsageMachine(desktop, {})
+    expect(first).toMatchObject({ failed: expect.stringContaining('exited with code 1') })
+    const second = await readForkTokenUsageMachine(desktop, {})
+    expect(second).toMatchObject({ failed: expect.stringContaining('exited with code 1') })
   })
 })

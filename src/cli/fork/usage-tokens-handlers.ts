@@ -91,6 +91,8 @@ function machineWord(machine: ForkTokenUsageMachine): string {
       return machine.name
     case 'reading':
       return `${machine.name} (still reading its logs the first time; ask again shortly)`
+    case 'failed':
+      return `${machine.name} (could not read its logs: ${machine.error ?? 'unknown error'})`
     case 'no-probe':
       return `${machine.name} (no token usage in this version)`
     case 'unreachable':

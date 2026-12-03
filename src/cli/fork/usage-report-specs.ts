@@ -32,7 +32,7 @@ export const FORK_USAGE_REPORT_COMMAND_SPECS: CommandSpec[] = [
       'Read from the Claude Code session logs on each machine: input, cache read, cache write and output tokens and the model of every assistant message, each message id once. Counts only, never message text.',
       'Without --since: the last 24 hours and the last 7 days. Per host, per bot (with each model), per model, and the largest chats and workers.',
       'A worker counts under the bot whose chat started it (on a paired server too) and the bot item that links its Dispatch. A session Orca did not start counts under the bot whose home it ran in, else under no bot. The bots add up to the hosts.',
-      'The first run reads every log of the window and can take a minute; a machine still reading says so, and the next run reads only what changed.',
+      'The first run reads every log of the window and can take a minute; a machine still reading says so, one whose reader failed gives the reason, and the next run reads only what changed.',
       '--local leaves out paired servers. --json gives the same numbers for an agent.'
     ],
     examples: [

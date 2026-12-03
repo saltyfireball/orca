@@ -260,7 +260,15 @@ ones `SLRM-123 `).
     records (ids, times, models, counts) are saved in `fork-token-usage-cache.json` in the app's
     data folder (mode 0600) and kept 31 days, so a restart reads only what changed. A caller waits
     45 s; a first read that takes longer goes on in the worker and the machine says it is still
-    reading. The worker exits after 2 idle minutes.
+    reading. The worker exits after 2 idle minutes. A first read of about 450 recent logs (1.2 GB)
+    takes about 4 s on a Linux server.
+  - **A failed read is said, never "reading".** A scan that fails (the worker entry missing or
+    crashing, a read that throws) answers `{ now, failed }` with the reason, and the host shows
+    status `failed` with `error`; a later scan that outlasts the wait after a failed one with no
+    good one since reports that failure too (`TokenUsageClient.lastError`). The worker entry ships
+    to servers in `ORCAD_ARTIFACTS` (until it did, every Linux server answered "still reading" for
+    good); `config/scripts/fork/orcad-child-artifacts.test.mjs` fails when a child entry the
+    server build emits is not shipped (three upstream Codex entries are listed as upstream's).
   - **CLI.** `orca usage tokens [--since 24h|7d|<n>h|<n>d[,...]] [--bot <name>] [--top <n>]
     [--local] [--json]`. Without `--since`, the last 24 hours and the last 7 days. Windows run from
     1 hour to 30 days.
@@ -7620,6 +7628,7 @@ Apply these in this order. Each one is a single commit.
 371. `BAD-1391 Command guards read env -S as a command line, a POSIX shell's script as its first operand when -c is anywhere in its options (bash -c -x, sh -c --), fish, csh and tcsh -c, and the flock, prlimit, unbuffer, busybox, screen and tmux wrappers; a screen -X or tmux command the reader cannot see into sets the reader's problem, so unreadable-command answers`
 372. `BAD-1393 Owner-only actions need a person: orca resume-all, command-guards allow and disallow, devices deny, revoke and reset-bot-homes, and an orca settings write of a key that limits agents (caps, loop and command guards, device approval, the profile permission cap, the cloud switch) from an agent's shell wait for Allow in the desktop app as pairing does, and are refused under orca serve; agentSession.respondToApproval refuses the orca CLI as a caller`
 373. `BAD-1387 Settings > Blackfish > Remote servers > Linear from a command has a Host picker (this computer and each paired server) and shows each host's command and Linear connection; a server's value is set through fork.linearTokenCommand.set there, which takes writes only from a paired window and refuses that host's own CLI and agents; orca settings still refuses the key`
+374. `BAD-1367 orca usage tokens on a Linux server: the scan worker's entry ships in ORCAD_ARTIFACTS, so the install copies it; a failed scan answers failed with its reason instead of still reading, which the CLI shows`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -8559,7 +8568,9 @@ Upstream files only get short hooks, which keeps merges small:
     in `withoutOsc7577Token`, so ssh never holds a pane token.
 
 - Token usage (BAD-1367), the scan worker's entry `src/main/fork/token-usage/fork-token-usage-worker-entry.ts`
-  in four build lists: `config/build-plugins/main-build-entry-points.ts`
+  in five build lists: `ORCAD_ARTIFACTS` in
+  `src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts` (`fork-token-usage-worker-entry.js`,
+  so the server install copies it), `config/build-plugins/main-build-entry-points.ts`
   (`fork-token-usage-worker-entry`), `config/build-plugins/worker-thread-entry-names.ts`,
   `config/main-blocking-worker-entries.json` and `ORCAD_CHILD_ENTRY_POINTS` in
   `config/scripts/orcad-distribution/server-bundle/orcad-entry-build.mjs` (`forkTokenUsage`). The

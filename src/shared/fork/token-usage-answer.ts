@@ -2,7 +2,11 @@
 // counted. Names lose control characters (terminal escapes among them); a row past the limits is dropped.
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import type { ForkTokenUsageMachineReply, ForkTokenUsageRow } from './token-usage'
+import {
+  FORK_TOKEN_USAGE_ERROR_MAX,
+  type ForkTokenUsageMachineReply,
+  type ForkTokenUsageRow
+} from './token-usage'
 
 const MAX_ROWS = 5000
 const MAX_MODELS = 50
@@ -64,11 +68,19 @@ const readingSchema = lazyZodSchema(() =>
   z.object({ now: z.number().finite(), reading: z.literal(true) })
 )
 
+const failedSchema = lazyZodSchema(() =>
+  z.object({ now: z.number().finite(), failed: name(FORK_TOKEN_USAGE_ERROR_MAX) })
+)
+
 /** The server's answer, or null when it is not the shape this build reads. Bad rows are dropped. */
 export function parseForkTokenUsageReply(answer: unknown): ForkTokenUsageMachineReply | null {
   const reading = readingSchema.safeParse(answer)
   if (reading.success) {
     return reading.data
+  }
+  const failed = failedSchema.safeParse(answer)
+  if (failed.success) {
+    return failed.data
   }
   const parsed = answerSchema.safeParse(answer)
   if (!parsed.success) {

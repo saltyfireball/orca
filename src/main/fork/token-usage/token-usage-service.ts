@@ -8,6 +8,7 @@ import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallbac
 import {
   FORK_TOKEN_USAGE_DEFAULT_TOP,
   FORK_TOKEN_USAGE_DEFAULT_WINDOWS,
+  FORK_TOKEN_USAGE_ERROR_MAX,
   forkTokenWindowMs,
   type ForkTokenUsageMachineAnswer,
   type ForkTokenUsageMachineReply,
@@ -39,6 +40,8 @@ export type TokenUsageDeps = {
   now?: () => number
   /** How long a caller waits for this machine's scan; it goes on in the worker after that. */
   scanWaitMs?: number
+  /** Why the last scan failed, when none has succeeded since; null when the last one did. */
+  lastScanError?: () => string | null
 }
 
 /** A server waits this long for its own scan, under the desktop's probe timeout. */
@@ -55,28 +58,58 @@ function windowsOf(labels: readonly string[] | undefined, now: number) {
 }
 
 const READING = Symbol('reading')
+type ScanFailure = { failed: string }
+type ScanResult = TokenUsageScanValue | typeof READING | ScanFailure
+
+function failure(error: unknown): ScanFailure {
+  const text = error instanceof Error ? error.message : String(error)
+  return { failed: text.slice(0, FORK_TOKEN_USAGE_ERROR_MAX) }
+}
+
+function isFailure(value: ScanResult): value is ScanFailure {
+  return typeof value === 'object' && 'failed' in value
+}
 
 async function scanHere(
   deps: TokenUsageDeps,
   labels: readonly string[] | undefined,
   remoteOwners: boolean
-): Promise<TokenUsageScanValue | typeof READING> {
+): Promise<ScanResult> {
   const now = (deps.now ?? Date.now)()
-  const scan = deps.scan({
-    roots: deps.roots(),
-    cacheFile: deps.cacheFile,
-    windows: windowsOf(labels, now),
-    now,
-    facts: deps.facts(),
-    remoteOwners
-  })
-  // A first read past the wait keeps going in the worker; the next ask is fast.
-  scan.catch(() => undefined)
-  return withTimeout<TokenUsageScanValue | typeof READING>(
+  // A scan that fails (its worker cannot start, or the read throws) is reported as failed, never
+  // as still reading: a reader that can never finish must not look like a slow first read.
+  const scan = deps
+    .scan({
+      roots: deps.roots(),
+      cacheFile: deps.cacheFile,
+      windows: windowsOf(labels, now),
+      now,
+      facts: deps.facts(),
+      remoteOwners
+    })
+    .then(
+      (value): ScanResult => value,
+      (error: unknown): ScanResult => failure(error)
+    )
+  // A first read past the wait keeps going in the worker; the next ask is fast. If an earlier
+  // scan failed since the last good one (one that hung until its own timeout among them), say so.
+  const value = await withTimeout<ScanResult>(
     scan,
     deps.scanWaitMs ?? TOKEN_USAGE_SCAN_WAIT_MS,
     READING
   )
+  if (value === READING) {
+    const earlier = deps.lastScanError?.()
+    return earlier ? failure(earlier) : READING
+  }
+  return value
+}
+
+function machineReply(value: ScanResult, now: number): ForkTokenUsageMachineReply {
+  if (value === READING) {
+    return { now, reading: true }
+  }
+  return isFailure(value) ? { now, failed: value.failed } : value.answer
 }
 
 export async function readForkTokenUsageMachine(
@@ -84,7 +117,18 @@ export async function readForkTokenUsageMachine(
   params: { windows?: string[] }
 ): Promise<ForkTokenUsageMachineReply> {
   const value = await scanHere(deps, params.windows, false)
-  return value === READING ? { now: (deps.now ?? Date.now)(), reading: true } : value.answer
+  return machineReply(value, (deps.now ?? Date.now)())
+}
+
+function localResult(value: ScanResult): ForkTokenUsageMachineResult {
+  const name = TOKEN_USAGE_LOCAL_NAME
+  if (value === READING) {
+    return { machine: { name, status: 'reading' }, answer: null }
+  }
+  if (isFailure(value)) {
+    return { machine: { name, status: 'failed', error: value.failed }, answer: null }
+  }
+  return { machine: { name, status: 'ok' }, answer: value.answer }
 }
 
 function withOwners(
@@ -128,6 +172,9 @@ async function probe(
     if ('reading' in reply) {
       return { machine: { name, status: 'reading' }, answer: null }
     }
+    if ('failed' in reply) {
+      return { machine: { name, status: 'failed', error: reply.failed }, answer: null }
+    }
     return { machine: { name, status: 'ok' }, answer: reply }
   } catch (error) {
     const code = (error as { code?: unknown } | null)?.code
@@ -151,11 +198,9 @@ export async function readForkTokenUsageReport(
       probe(deps, environment, params.windows)
     )
   ])
-  const owners = local === READING ? {} : (local.remoteOwners ?? {})
+  const owners = local === READING || isFailure(local) ? {} : (local.remoteOwners ?? {})
   const results: ForkTokenUsageMachineResult[] = [
-    local === READING
-      ? { machine: { name: TOKEN_USAGE_LOCAL_NAME, status: 'reading' }, answer: null }
-      : { machine: { name: TOKEN_USAGE_LOCAL_NAME, status: 'ok' }, answer: local.answer },
+    localResult(local),
     ...remote.map((result) =>
       result.answer ? { ...result, answer: withOwners(result.answer, owners) } : result
     )

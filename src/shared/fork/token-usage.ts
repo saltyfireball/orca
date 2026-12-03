@@ -70,14 +70,27 @@ export type ForkTokenUsageMachineAnswer = {
   files: number
 }
 
-/** A machine whose first read of its logs is still going answers this; ask again shortly. */
+/**
+ * A machine whose first read of its logs is still going answers `reading`; ask again shortly.
+ * One whose read failed (its scan worker would not start, or a read threw) answers `failed` with
+ * the reason, so a broken reader is never shown as still reading.
+ */
 export type ForkTokenUsageMachineReply =
   | ForkTokenUsageMachineAnswer
   | { now: number; reading: true }
+  | { now: number; failed: string }
 
-export type ForkTokenUsageMachineStatus = 'ok' | 'reading' | 'unreachable' | 'no-probe'
+export type ForkTokenUsageMachineStatus = 'ok' | 'reading' | 'failed' | 'unreachable' | 'no-probe'
 
-export type ForkTokenUsageMachine = { name: string; status: ForkTokenUsageMachineStatus }
+export type ForkTokenUsageMachine = {
+  name: string
+  status: ForkTokenUsageMachineStatus
+  /** Why the read failed (status `failed` only). */
+  error?: string
+}
+
+/** The longest failure reason a machine reports. */
+export const FORK_TOKEN_USAGE_ERROR_MAX = 500
 
 export type ForkTokenUsageGroup = { total: ForkTokenCounts; models: ForkTokenModels }
 

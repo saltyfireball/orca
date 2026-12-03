@@ -45,12 +45,25 @@ export class TokenUsageClient {
     })
   }
 
+  private failure: string | null = null
+
+  /** Why the last scan failed, when none has succeeded since (a caller may have stopped waiting). */
+  lastError(): string | null {
+    return this.failure
+  }
+
   async scan(body: Omit<TokenUsageScanRequest, 'id'>): Promise<TokenUsageScanValue> {
-    const response = await this.queue.dispatch((id) => ({ ...body, id }), SCAN_TIMEOUT_MS)
-    if (!response.ok) {
-      throw new Error(response.error)
+    try {
+      const response = await this.queue.dispatch((id) => ({ ...body, id }), SCAN_TIMEOUT_MS)
+      if (!response.ok) {
+        throw new Error(response.error)
+      }
+      this.failure = null
+      return response.value
+    } catch (error) {
+      this.failure = error instanceof Error ? error.message : String(error)
+      throw error
     }
-    return response.value
   }
 
   dispose(): void {

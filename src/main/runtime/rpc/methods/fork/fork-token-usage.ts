@@ -41,6 +41,7 @@ function deps(ctx: RpcContext): TokenUsageDeps {
   const userDataPath = getCanonicalUserDataPath()
   return {
     scan: (body) => sharedTokenUsageClient().scan(body),
+    lastScanError: () => sharedTokenUsageClient().lastError(),
     facts: () =>
       tokenUsageFacts({
         bots: bots(ctx),
