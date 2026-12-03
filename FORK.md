@@ -7433,6 +7433,7 @@ Apply these in this order. Each one is a single commit.
 364. `BAD-1387 Linear on a host without Orca Cloud: forkLinearTokenCommand runs a command for a Linear API key when the host has no saved Linear key or login, kept in memory only; orca linear, card routing, bot Linear tools and orca bot connectors use it as the key's user; a refused key runs the command again; Linear wakes stay cloud-only; the server Connect Linear dialog names the setting`
 365. `BAD-1112 A bot with no connectors saves agent.* and automation.* rules: unheardEventTriggers skips host rules (isHostTrigger), the automation.create and automation.update params schema takes an automation and an agent arm, and a refusal names a source with no connector name instead of an empty one`
 366. `BAD-1389 The packaging check that lists a chunk's require() and import() calls (runtimeImportSpecifiers in verify-skills-cli-runtime.cjs) walks the syntax tree with a work stack instead of recursion: since upstream v1.4.287 the minified main-startup chunk holds a comma chain about 7,200 deep, which overflowed the stack and failed every Mac build in electron-builder; it reports the same imports in the same order`
+367. `BAD-1389 The chat-survive broker entry is one of the unpacked worker entries in main-chunk-groups.ts, so since upstream v1.4.287's coarse packed main chunks its shared code goes to unpacked node-* chunks instead of packed-workers-startup inside app.asar (which failed the Mac packaging check), and the main chunk budget guard checks its closure`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -7669,7 +7670,11 @@ Upstream files only get short hooks, which keeps merges small:
   `src/renderer/src/fork/sync-status/`.
 - The chat-survive broker entry (SLRM-1394): one entry in `main-build-entry-points.ts`, and in
   `plain-node-entry-guard.ts` it shares the `daemon-entry` line (a two-name `map`, so the file
-  stays under max-lines). The builder overlay adds it to `asarUnpack`.
+  stays under max-lines). The builder overlay adds it to `asarUnpack`, and
+  `main-chunk-groups.ts` lists it last in `UNPACKED_MAIN_WORKER_ENTRY_NAMES` (BAD-1389), so the
+  modules it shares go to unpacked `node-*` chunks and the main chunk budget guard checks its
+  closure. Without it, upstream v1.4.287's coarse packed chunks (#53714) put its shared code in
+  `packed-workers-startup` inside app.asar and the Mac packaging check failed.
 - Tool relay grants (BAD-947): `BotToolRelay` takes its `RelayGrants` as a fourth constructor
   argument (the singleton passes `forkRelayGrants()`, `src/main/fork/chat-survive/relay-grants-wiring.ts`)
   and hands it to upstream's `KeptRelayGrants` (a second constructor argument there,

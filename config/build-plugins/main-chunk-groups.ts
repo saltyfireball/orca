@@ -27,7 +27,9 @@ export const UNPACKED_MAIN_WORKER_ENTRY_NAMES = [
   'browser-extension-native-host-supervisor-entry',
   'computer-sidecar',
   'parcel-watcher-process-entry',
-  'orcad/orcad-local-serve-selection-entry'
+  'orcad/orcad-local-serve-selection-entry',
+  // Fork (BAD-1389): the chat-survive broker is unpacked by the fork's builder overlay.
+  'chat-survive-broker-entry'
 ] as const
 
 export const UNPACKED_MAIN_ENTRY_NAMES = [
