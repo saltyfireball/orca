@@ -44,6 +44,7 @@ import {
 import { LinkedPeople } from './LinearSetupParts'
 import { botLinearSetupStep, withLinearWorkspace } from './linear-setup-step'
 import { OrcaCloudSignInDialogBody, orcaCloudSignInReason } from '../orca-cloud-sign-in'
+import { ForkLinearTokenCommandHint } from '../../../fork/linear-token-command/ForkLinearTokenCommandHint'
 
 export const LINEAR = { id: 'linear', Icon: LinearIcon } as const
 
@@ -226,6 +227,7 @@ export function BotLinearSetupFlow({
             <p className="text-sm text-muted-foreground">
               {botLinearErrorMessage(step.code, hostName)}
             </p>
+            <ForkLinearTokenCommandHint host={hostName} />
             <DialogFooter>
               {closeButton}
               {step.code === BOT_SLACK_DESKTOP_ERRORS.signedOut ? (
@@ -249,6 +251,7 @@ export function BotLinearSetupFlow({
                 { name: bot.name }
               )}
             </p>
+            <ForkLinearTokenCommandHint host={hostName} />
             {step.error ? (
               <p role="alert" className="text-sm text-destructive">
                 {botLinearErrorMessage(step.error, hostName)}

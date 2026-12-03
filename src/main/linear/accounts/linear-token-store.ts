@@ -28,6 +28,11 @@ import { readCredentialFileProtection } from '../../credentials/credential-file-
 import { clearWorkspaceLogin, readWorkspaceLogin } from './linear-login-store'
 import { refreshLinearLogin, refreshLinearLoginIfDue } from './linear-login-refresh'
 import type { SecretAtRestProtection } from '../../../shared/secure-storage/secret-at-rest-protection'
+import {
+  forgetLinearTokenCommandKey,
+  LINEAR_TOKEN_COMMAND_WORKSPACE_ID,
+  linearTokenCommandCredential
+} from '../../fork/linear-token-command/linear-token-command-source'
 
 export async function saveWorkspaceToken(workspaceId: string, apiKey: string): Promise<void> {
   return inCredentialFileOrder(`${getWorkspaceTokenPath(workspaceId)}.mutation`, async () => {
@@ -54,11 +59,15 @@ export async function loadToken(
 
 // How Orca calls Linear for a workspace: its API key, else the login Connect Linear saved.
 // A login also carries how to swap in a fresh token when Linear refuses the one it holds.
+// Fork (BAD-1387): a key from forkLinearTokenCommand also carries how to run the command again.
 export type LinearCredential =
-  | { apiKey: string }
+  | { apiKey: string; reauthorize?: () => Promise<string | null> }
   | { accessToken: string; reauthorize: () => Promise<string | null> }
 
 export async function loadCredential(workspaceId: string): Promise<LinearCredential | null> {
+  if (workspaceId === LINEAR_TOKEN_COMMAND_WORKSPACE_ID) {
+    return linearTokenCommandCredential()
+  }
   const apiKey = await loadToken({ force: true, workspaceId })
   if (apiKey) {
     return { apiKey }
@@ -107,6 +116,13 @@ export async function clearToken(workspaceId?: string): Promise<void> {
 }
 
 async function clearStoredToken(workspaceId?: string): Promise<void> {
+  // Fork (BAD-1387): the command's key is only in memory; a refused one is read again next call.
+  if (!workspaceId || workspaceId === LINEAR_TOKEN_COMMAND_WORKSPACE_ID) {
+    forgetLinearTokenCommandKey()
+    if (workspaceId) {
+      return
+    }
+  }
   if (!workspaceId) {
     const state = await getWorkspaceState()
     for (const workspace of state.workspaces) {

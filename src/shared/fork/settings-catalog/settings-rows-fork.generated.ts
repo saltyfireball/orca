@@ -257,6 +257,8 @@ export const FORK_SETTINGS_ROWS_FORK = {
     '{"t":{"k":"boolean"},"d":"A limited chat may also move to an API key account, which bills per use; unset is off.","o":true}',
   forkLimitSwitchToTokenAccounts:
     '{"t":{"k":"boolean"},"d":"A limited chat may also move to a subscription-token account, whose usage Orca cannot read; unset is off.","o":true}',
+  forkLinearTokenCommand:
+    '{"t":{"k":"string"},"d":"A command whose output is a Linear API key, used when this host has no saved Linear connection; unset is none. Set it in the Settings screen.","o":true}',
   forkLostWork:
     '{"t":{"k":"object","fields":{"checks":{"k":"record","of":{"k":"boolean"},"keys":["finishedWorktrees","missingFolders","pullRequests","stashes","unmergedBranches","unmergedWorktrees","untrackedWorktrees"],"optional":true},"defaultBranches":{"k":"record","of":{"k":"string"},"optional":true},"archiveFolder":{"k":"string","optional":true},"squashLookback":{"k":"number","optional":true},"pullRequestLimit":{"k":"number","optional":true},"pullRequestTimeoutSeconds":{"k":"number","optional":true},"projectConcurrency":{"k":"number","optional":true},"itemConcurrency":{"k":"number","optional":true},"inUse":{"k":"object","fields":{"activeWorkspace":{"k":"boolean","optional":true},"liveTerminals":{"k":"boolean","optional":true},"openChats":{"k":"boolean","optional":true},"runningAgents":{"k":"boolean","optional":true},"sleepingChats":{"k":"boolean","optional":true}},"optional":true}}},"d":"The lost work scan\'s checks, base branches and archive folder.","o":true}'
 }

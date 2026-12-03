@@ -27,6 +27,7 @@ import {
   saveWorkspaceToken,
   getWorkspaceTokenProtection
 } from './linear-token-store'
+import { LINEAR_TOKEN_COMMAND_WORKSPACE_ID } from '../../fork/linear-token-command/linear-token-command-source'
 import { CredentialDecryptionError } from '../../credentials/integration-credential-file'
 import type {
   LinearConnectionStatus,
@@ -220,6 +221,11 @@ export async function testConnection(
     const me = await client.viewer
     const org = await me.organization
     const workspace = workspaceFromLinearData(me, org)
+    // Fork (BAD-1387): the command's key is never saved; its workspace keeps its own id.
+    if (resolvedWorkspaceId === LINEAR_TOKEN_COMMAND_WORKSPACE_ID) {
+      const commandWorkspace = { ...workspace, id: LINEAR_TOKEN_COMMAND_WORKSPACE_ID }
+      return { ok: true, viewer: commandWorkspace, workspace: commandWorkspace }
+    }
     if (!('apiKey' in credential)) {
       await upsertWorkspace(workspace, { select: true })
     } else if (resolvedWorkspaceId === LEGACY_WORKSPACE_ID) {

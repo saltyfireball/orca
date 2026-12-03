@@ -59,6 +59,7 @@ import { ForkServerHealthSetting } from '../server-health/ForkServerHealthSettin
 import { ForkServerHeartbeatSetting } from '../server-health/ForkServerHeartbeatSetting'
 import { ForkStablyCloudSetting } from '../stably-cloud/ForkStablyCloudSetting'
 import { ForkFeedbackEndpointSetting } from '../feedback-endpoint/ForkFeedbackEndpointSetting'
+import { ForkLinearTokenCommandSetting } from '../linear-token-command/ForkLinearTokenCommandSetting'
 import { ForkServerUpdateSetting } from '../server-update/ForkServerUpdateSetting'
 import { ForkApprovalTriageSetting } from '../approval-triage/ForkApprovalTriageSetting'
 import { ForkPromptStashSetting } from '../prompt-stash/ForkPromptStashSetting'
@@ -150,7 +151,8 @@ const SECTION_CARDS: Record<
     ['webhooks', ForkWebhooksSetting],
     ['server-update', ForkServerUpdateSetting],
     ['feedback-endpoint', ForkFeedbackEndpointSetting],
-    ['stably-cloud', ForkStablyCloudSetting]
+    ['stably-cloud', ForkStablyCloudSetting],
+    ['linear-token-command', ForkLinearTokenCommandSetting]
   ],
   sync: [['sync-notice', ForkSyncNoticeSetting]],
   about: [

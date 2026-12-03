@@ -21,6 +21,7 @@ export type ForkTextSettingKey =
   | 'forkQuickTaskRouterAgent'
   | 'forkQuickTaskRouterModel'
   | 'forkQuickTaskPlacementCommand'
+  | 'forkLinearTokenCommand'
 
 export function ForkTextSetting({
   settings,

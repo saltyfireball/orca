@@ -125,7 +125,9 @@ describe('fork settings access', () => {
       'voice',
       'forkCustomAppThemes',
       // BAD-873: env names only; the values are kept in a private store, never in settings.
-      'forkCustomAcpAgents'
+      'forkCustomAcpAgents',
+      // BAD-1387: the command that reads a key, not the key; it is shown like the notify command.
+      'forkLinearTokenCommand'
     ])
     const looksSecret =
       /token|secret|cookie|password|api_?key|credential|oauth|proxy|env(ironment)?\b|"[a-z]*auth[a-z]*"/i

@@ -5,6 +5,7 @@ import type { SettingsSearchEntry } from '@/components/settings/search/settings-
 import type { Translate } from '@/i18n/use-translate'
 import { stablyCloudSearchEntry } from '../stably-cloud/stably-cloud-search-entry'
 import { feedbackEndpointSearchEntry } from '../feedback-endpoint/feedback-endpoint-search-entry'
+import { linearTokenCommandSearchEntry } from '../linear-token-command/linear-token-command-search-entry'
 
 export function getForkRemoteSettingsSectionParts(
   t: Translate
@@ -80,7 +81,9 @@ export function getForkRemoteSettingsSectionParts(
       // BAD-895: the Feedback address card.
       feedbackEndpointSearchEntry(t),
       // BAD-896: the upstream cloud services card.
-      stablyCloudSearchEntry(t)
+      stablyCloudSearchEntry(t),
+      // BAD-1387: the Linear from a command card.
+      linearTokenCommandSearchEntry(t)
     ]
   ]
 }

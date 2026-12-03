@@ -2002,6 +2002,41 @@ ones `SLRM-123 `).
   - Code is in `src/shared/fork/stably-cloud.ts` (the reader and the build default),
     `src/main/fork/stably-cloud/` (the source the main process reads, the guarded fetch) and
     `src/renderer/src/fork/stably-cloud/` (the card and its search entry).
+- **Linear on a host without Orca Cloud (BAD-1387).** A host with no Linear API key saved in
+  Settings > Integrations and no Connect Linear login can still use Linear without an Orca Cloud
+  sign-in: the setting `forkLinearTokenCommand` holds a shell command whose output is a Linear
+  personal API key (for example a secrets manager read). This is how a server's bots get Linear with
+  no sign-in by hand. A desktop connected the usual way keeps its saved key (that key or login always
+  wins; the command is not run while one exists).
+  - **What it gives.** The command's key acts as its user (the owner) for everything that goes
+    through this host's Linear connection: `orca linear ...`, `orca card route`, the Linear tools of
+    every bot on the host, and `orca bot connectors`, which lists Linear as signed in. Its workspace
+    shows under the id `token-command`, named after the key's organization and user.
+  - **How the command runs.** As a token-command Claude account's does (BAD-906/BAD-1154, the same
+    `runClaudeTokenCommand`): in the user's login shell environment, 20 seconds at most, one value on
+    stdout, and a failure's message hides anything that looks like a value. The key is checked with
+    Linear (viewer and organization) and kept in memory only: never in a file, the workspace file, a
+    log or an error message. A key older than 10 minutes is read again in the background; a key
+    Linear refuses runs the command once more and retries the call with the new key, so a rotated
+    secret is picked up without a restart. A failing command is not run again for 60 seconds. A
+    changed setting is read on the next Linear call.
+  - **Setting it.** It is a runs-command setting (`settings-access.ts`), so `orca settings` will not
+    write it: set it in Settings > Blackfish > Remote servers > Linear from a command on the desktop,
+    or, on a server, add `"forkLinearTokenCommand": "<command>"` to the host's settings file once as
+    the owner. Clearing it disconnects; Disconnect in Settings does not (the command gives the key
+    again).
+  - **Not covered.** Linear-triggered automations (mentions, new issues, the bot's Linear wakes)
+    still need the cloud connector and so Orca Cloud; there is no webhook receiver for Linear here.
+    The Connect Linear dialog for a server bot says so and names the setting.
+  - **Tests.** `linear-token-command.test.ts` saves the setting, runs a real shell command that prints
+    a made-up key, and drives the real account client (`getStatus`, `getClients`, `testConnection`)
+    and the real Linear SDK against a local stub GraphQL server: the host is connected as the key's
+    user and no file under the home folder holds the key; unset or blank is not connected; a failing
+    command is not connected and its warning hides what it printed; a refused key runs the command
+    again and the call goes through with the rotated key. Each fails with its hook undone.
+  - Code is in `src/shared/fork/linear-token-command.ts` (the reader),
+    `src/main/fork/linear-token-command/` (the source, the in-memory key and its workspace) and
+    `src/renderer/src/fork/linear-token-command/` (the card, its search entry and the server hint).
 - **agy skip-permissions guard: tests only (BAD-877).** An Antigravity chat on the host's agy
   launches `agy acp`, and adds `--dangerously-skip-permissions` (approves tools, not plans) only in
   Full access, since agy has no Full access session mode (upstream #39471). In every other mode agy
@@ -7378,6 +7413,7 @@ Apply these in this order. Each one is a single commit.
 361. `BAD-1377 An MCP profile also narrows the host MCP list upstream v1.4.286 switched on: a Claude chat (direct or relay-kept), a Codex chat and an OMP chat keep a host-list server only when the profile keeps its name (none keeps none), a bot's own tools always load, and the chat's strip names the host servers a start left out`
 362. `BAD-1384 A revoked host MCP reach no longer comes back: the fork's persisted relay grants dropped the revocation generation a launch carries (so a launch begun before a revoke re-granted the host list) and left an earlier run's keys and the saved file holding it; they now pass the generation on and strip and save the host reach on revoke; bots-tools-host-mcp.test.ts joins the fork test set, so Fork sync runs the test that caught it`
 363. `BAD-1378 Pause all also holds a Claude chat worker's own background-exit turn: every structured Claude launch carries an SDK UserPromptSubmit hook that blocks the CLI's task-notification prompt while paused for a chat running an open Dispatch, the worker's finish is not reported meanwhile, and resume-all gives it one wake through its Dispatch mailbox`
+364. `BAD-1387 Linear on a host without Orca Cloud: forkLinearTokenCommand runs a command for a Linear API key when the host has no saved Linear key or login, kept in memory only; orca linear, card routing, bot Linear tools and orca bot connectors use it as the key's user; a refused key runs the command again; Linear wakes stay cloud-only; the server Connect Linear dialog names the setting`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -9279,6 +9315,19 @@ Upstream files only get short hooks, which keeps merges small:
   BAD-1381: `orcad-entry-build.mjs` spreads `forkStablyCloudDefine()` into
   `ORCAD_COMMONJS_MODULE_OPTIONS.define`; `bot-host-sign-in-from-here.tsx` and `en.json` word the
   `bots.host.signIn.unconfigured` text.
+
+- Linear from a token command (BAD-1387), small edits in stock files, each a call to
+  `src/main/fork/linear-token-command/linear-token-command-source.ts`:
+  `linear-workspace-registry.ts` (`getWorkspaceState`) passes its workspaces through
+  `withLinearTokenCommandWorkspace`; `linear-token-store.ts` answers `loadCredential` for the
+  `token-command` id from memory, lets an API key credential carry `reauthorize`, and forgets the key
+  instead of touching files in `clearStoredToken`; `linear-account-client.ts` (`testConnection`)
+  returns before saving anything for that id; `fork-ready-foundation-hooks.ts` (desktop) and
+  `core-runtime-activation.ts` (orcad) install the setting source; `BotLinearSetupFlow.tsx` renders
+  `ForkLinearTokenCommandHint` in its failed and connect steps; `ForkTextSetting.tsx`,
+  `ForkSettingsPane.tsx` and `endpoint-failover-search.ts` list the card; `fork-global-settings.ts`
+  intersects the setting; `settings-access.ts` lists it as runs-command; the settings catalog is
+  regenerated. No RPC params change.
 
 - Custom ACP agents (BAD-873), small edits in stock files:
   - **The agent id.** `custom-acp` is added to `tui-agent.ts`, `tui-agent-config.ts` (detection

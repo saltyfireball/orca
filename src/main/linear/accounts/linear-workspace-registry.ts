@@ -17,6 +17,7 @@ import {
 import type { LinearWorkspace } from '../../../shared/linear/workspace-types'
 import { createIntegrationStateFileCache } from '../../credentials/integration-state-file-cache'
 import { createIntegrationTokenFileCache } from '../../credentials/integration-token-file-cache'
+import { withLinearTokenCommandWorkspace } from '../../fork/linear-token-command/linear-token-command-source'
 
 export const workspaceTokenFileCache = createIntegrationTokenFileCache({
   service: 'Linear',
@@ -145,10 +146,11 @@ export async function getWorkspaceState(): Promise<LinearWorkspaceFile> {
   const presence = await Promise.all(
     file.workspaces.map((workspace) => hasStoredToken(workspace.id))
   )
-  const workspaces = [
+  // Fork (BAD-1387): with nothing saved, the workspace of forkLinearTokenCommand's key.
+  const workspaces = await withLinearTokenCommandWorkspace([
     ...(legacyWorkspace ? [legacyWorkspace] : []),
     ...file.workspaces.filter((_, index) => presence[index])
-  ]
+  ])
   const activeWorkspaceId =
     file.activeWorkspaceId &&
     workspaces.some((workspace) => workspace.id === file.activeWorkspaceId)

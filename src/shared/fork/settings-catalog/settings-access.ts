@@ -98,7 +98,9 @@ const RUNS_COMMAND: SettingsKey[] = [
   'forkServerUpdateMacCertSha1',
   'forkServerUpdateMacTeamId',
   // SLRM-2393: the text added to the prompt of every best-of attempt.
-  'forkBestOfAttemptNote'
+  'forkBestOfAttemptNote',
+  // BAD-1387: the command that prints this host's Linear API key.
+  'forkLinearTokenCommand'
 ]
 
 /** Programs the app runs that their own command saves, checked, with secrets kept elsewhere. */

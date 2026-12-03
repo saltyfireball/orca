@@ -41,6 +41,7 @@ import {
 import { startForkRuntimeSettleServices } from '../fork/runtime-settle-hooks'
 import { installForkHeadlessHost } from '../fork/headless-host'
 import { installForkStablyCloudSource } from '../fork/stably-cloud/stably-cloud-source'
+import { installForkLinearTokenCommandSource } from '../fork/linear-token-command/linear-token-command-source'
 
 export async function activateBackendRuntime(
   host: BackendCoreHost,
@@ -119,6 +120,7 @@ export async function activateBackendRuntime(
   )
   profileShutdown.store = profileStore
   installForkStablyCloudSource(() => profileStore.getSettings()) // Fork (BAD-896): before any cloud install below
+  installForkLinearTokenCommandSource(() => profileStore.getSettings()) // Fork (BAD-1387)
   const { installOrcadUsageService } = await import('../orcad/host-runtime/orcad-usage-service')
   const usageClients = installOrcadUsageService(profileStore, runtimeUserDataPath, registerCleanup)
   registerCleanup(() => worktreeRemovalLifetime.close())
