@@ -16,6 +16,7 @@ import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-work
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
 import { ensureStructuredAgentSessionHost } from '../runtime/agent-session/installation/structured-agent-session-runtime'
 import { installOnJournal } from '../runtime/agent-session/installation/structured-agent-session-host-assembly'
+import { runAsForkAutomationMaker } from '../fork/automation-maker/automation-maker-scope'
 
 vi.mock('electron', () => ({
   app: {
@@ -76,18 +77,21 @@ const BOT_HOME: FolderWorkspace = {
 async function storeWithAutomation(bot?: AutomationBotTarget) {
   const store = await createStore()
   store.addRepo({ id: 'r1', path: '/repo', displayName: 'test', badgeColor: '#fff', addedAt: 1 })
-  const automation = store.createAutomation({
-    name: 'Every half hour',
-    prompt: 'Check',
-    agentId: 'claude',
-    projectId: 'r1',
-    workspaceMode: 'existing',
-    workspaceId: 'r1::wt1',
-    timezone: 'UTC',
-    rrule: HALF_HOUR,
-    dtstart: new Date('2026-11-01T00:00:00Z').getTime(),
-    ...(bot ? { bot } : {})
-  })
+  // Fork (BAD-1129): the owner made it, so a bot run's prompt is sent as written, not labelled.
+  const automation = runAsForkAutomationMaker({ kind: 'owner' }, () =>
+    store.createAutomation({
+      name: 'Every half hour',
+      prompt: 'Check',
+      agentId: 'claude',
+      projectId: 'r1',
+      workspaceMode: 'existing',
+      workspaceId: 'r1::wt1',
+      timezone: 'UTC',
+      rrule: HALF_HOUR,
+      dtstart: new Date('2026-11-01T00:00:00Z').getTime(),
+      ...(bot ? { bot } : {})
+    })
+  )
   return { store, automation }
 }
 

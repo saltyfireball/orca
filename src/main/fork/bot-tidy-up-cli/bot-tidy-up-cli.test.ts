@@ -43,7 +43,8 @@ const DAY_MS = 24 * 60 * 60 * 1000
 /** 3:30 AM local, `days` after today: inside a night's tidy-up hours. */
 function nightAfter(days: number): number {
   const at = new Date(Date.now() + days * DAY_MS)
-  at.setHours(3, 30, 0, 0)
+  // Past 4 AM: upstream (v1.4.287) starts each bot at its own time in the night's first hour.
+  at.setHours(4, 10, 0, 0)
   return at.getTime()
 }
 

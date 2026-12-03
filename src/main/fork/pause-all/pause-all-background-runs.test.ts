@@ -186,7 +186,8 @@ describe('pause all over Look around', () => {
 
 describe('pause all over Tidy-up', () => {
   it('skips the night with the reason and runs the next night, not at resume', async () => {
-    const now = { at: at(2, 3, 30) }
+    // Past 4 AM: upstream (v1.4.287) starts each bot at its own time in the night's first hour.
+    const now = { at: at(2, 4, 10) }
     const r = rig(now)
     writeForkPauseAll(true, { by: 'cli' })
     await r.tidy.tick()
@@ -196,17 +197,17 @@ describe('pause all over Tidy-up', () => {
     expect(skipped!.error).toContain('Paused by pause-all')
 
     writeForkPauseAll(false, { by: 'cli' })
-    now.at = at(2, 4, 30)
+    now.at = at(2, 5, 30)
     await r.tidy.tick()
     expect(r.startConversation).not.toHaveBeenCalled()
 
-    now.at = at(3, 3, 30)
+    now.at = at(3, 4, 10)
     await r.tidy.tick()
     await vi.waitFor(() => expect(r.startConversation).toHaveBeenCalledTimes(1))
   })
 
   it('runs the night when not paused', async () => {
-    const r = rig({ at: at(2, 3, 30) })
+    const r = rig({ at: at(2, 4, 10) })
     await r.tidy.tick()
     await vi.waitFor(() => expect(r.startConversation).toHaveBeenCalledTimes(1))
   })

@@ -205,6 +205,8 @@ export async function escalateChatWorkerError(
             processExited: true,
             gone: {
               reason: 'exited',
+              // Fork (BAD-1226): worker retry reads the exit kind; this agent is gone, not closed.
+              exitKind: 'agent_exited',
               cause: `its agent couldn't restart: ${text}`,
               lastOutput: undefined
             }

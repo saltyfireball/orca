@@ -10183,3 +10183,13 @@ Choices where both sides changed:
   `closeSupersededLooks`, the rate limit state has `antigravity`, and automation run lists are
   read-only (`withAutomationRunCloseDecisions` and `AgentGuardScopesStore` take `readonly`). The
   settings catalog is regenerated for upstream's `automaticUpdateMode`.
+
+Fork tests fixed in their own commit: Tidy-up's nightly tests tick past 4 AM, since upstream starts
+each bot at its own time in the night's first hour (`tidyUpStartOffset`); the pause-all starter
+table names `bot-memory-tidy-up-reply.ts`, where Tidy-up's conversation now starts; upstream's new
+stop for a worker whose agent couldn't restart after an Orca restart
+(`chat-worker-error-escalation.ts`) names its exit kind, `agent_exited` (BAD-1226); the limit stop
+test's rig is restartable, since upstream restarts an idle agent whose last turn hit a usage limit
+on the next send (#54328); and upstream's `automation-run-hang-recovery.test.ts` makes its automation
+as the owner, so the fork's maker label (BAD-1129) leaves the prompt as written (it is in
+`fork-test-extras.txt`).

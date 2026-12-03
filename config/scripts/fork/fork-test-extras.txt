@@ -51,3 +51,4 @@ src/main/runtime/rpc/methods/bots-offer-answer.test.ts
 src/renderer/src/components/sidebar/workspace-card/surface/worktree-card-agent-row-menu.test.tsx
 src/main/runtime/orchestration/workers/turn-stops/worker-background-waits.test.ts
 src/main/runtime/rpc/methods/bots-tools-host-mcp.test.ts
+src/main/automations/automation-run-hang-recovery.test.ts

@@ -15,7 +15,7 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
   [`${M}bots/bot-group-delivery.ts`, 'deliverTurn', 'pending-room-turns'],
   [`${M}bots/bot-group-mention-handoffs.ts`, 'deliverTurn', 'room-handoffs'],
   [`${M}bots/bot-look-around-runner.ts`, 'startConversation', 'look-around'],
-  [`${M}bots/bot-memory-tidy-up-runner.ts`, 'startConversation', 'tidy-up'],
+  [`${M}bots/bot-memory-tidy-up-reply.ts`, 'startConversation', 'tidy-up'],
   [`${M}connector-cloud/connector-cloud-install.ts`, 'seam.send', 'pr-waker'],
   [`${M}connector-cloud/connector-deliveries.ts`, 'seam.start', 'connector-turns'],
   [`${M}connector-cloud/connector-deliveries.ts`, 'seam.send', 'connector-turns'],

@@ -2,7 +2,10 @@
 // BAD-681: a crew row's retry line names the worker's retry, its try number, reason and state.
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { CrewRow, type OrchestrationCrewRow } from '../../../../shared/orchestration/orchestration-crew'
+import {
+  CrewRow,
+  type OrchestrationCrewRow
+} from '../../../../shared/orchestration/orchestration-crew'
 import { ForkCrewRetryDetail } from './ForkCrewRetryDetail'
 
 afterEach(cleanup)

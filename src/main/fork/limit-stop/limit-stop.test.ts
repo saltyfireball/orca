@@ -144,7 +144,8 @@ async function sweep(): Promise<void> {
 
 describe('a chat stopped at a Fable limit (BAD-1266)', () => {
   beforeEach(async () => {
-    rig = await createQueuedMessageTestRig({ sessionId: CHAT })
+    // Upstream (v1.4.287) restarts an idle agent whose last turn hit a usage limit on the next send.
+    rig = await createQueuedMessageTestRig({ sessionId: CHAT, restartable: true })
     setStructuredAgentSessionHost(rig.host)
     await rig.store.setSessionTabVisibility(CHAT, true)
     await fableLimitedTurn()
@@ -231,7 +232,11 @@ describe('a chat stopped at a Fable limit (BAD-1266)', () => {
         startedAt: NOW,
         completedAt: NOW
       },
-      { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      // The continue ran on the agent started again after the limit, so its fence is that one's.
+      {
+        fence: rig.host.collaboratorsForTests().sessions.get(CHAT)!.child!.fence,
+        turnScope: AGENT_JOURNAL_THREAD_SCOPE
+      }
     )
     await eventually(async () => expect((await rig.handoff(card))?.handedOverAt).toBeDefined())
     expect(await continueChat({ id: `orca_session_id:${CHAT}` })).toEqual({
