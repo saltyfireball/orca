@@ -19,8 +19,10 @@ const repos = [
   { id: 'folder-1', path: '/home/test/notes', displayName: 'notes-folder', kind: 'folder' }
 ]
 
+// The Linear from a command card lists paired servers (BAD-1387); none here.
+const storeState = { repos, runtimeEnvironments: [] as { id: string; name: string }[] }
 vi.mock('../../store/index', () => ({
-  useAppStore: <T,>(select: (state: { repos: typeof repos }) => T): T => select({ repos })
+  useAppStore: <T,>(select: (state: typeof storeState) => T): T => select(storeState)
 }))
 
 const { ForkSettingsPane } = await import('./ForkSettingsPane')
