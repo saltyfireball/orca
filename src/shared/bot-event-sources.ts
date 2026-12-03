@@ -4,9 +4,9 @@ import {
   hasAutomationSchedule,
   type AutomationEventSource,
   isConnectorSource,
-  type AutomationEventTrigger,
-  type ConnectorEventSource
+  type AutomationEventTrigger
 } from './automation-event-triggers'
+import { isHostTrigger } from './automation-agent-triggers'
 import { isGoogleTrigger } from './automation-google-triggers'
 import type { Automation } from './automations/automation-definition'
 import type { Bot } from './bot-types'
@@ -70,20 +70,22 @@ export function unheardEventTriggers<Rule extends EventRule>(
   triggers: readonly Rule[]
 ): Rule[] {
   const heard = botEventSources(bot)
-  return triggers.filter(
-    (trigger) => trigger.source !== 'automation' && !heard.includes(trigger.source)
-  )
+  // Fork (BAD-1112): automation.* and agent.* happen on this host, so no connector is missing.
+  return triggers.filter((trigger) => !isHostTrigger(trigger) && !heard.includes(trigger.source))
 }
 
 const googleOff = (bot: BotConnectors) =>
   `Google is off for ${bot.name}; its owner can turn it on with \`orca google bot "${bot.name}" --on\``
 
 // "Slack", "Slack or GitHub", "Slack, GitHub or Linear".
+// A source with no connector name (one added later) reads as itself, never as nothing.
 function connectorNames(
-  sources: readonly ConnectorEventSource[],
+  sources: readonly AutomationEventSource[],
   conjunction: 'or' | 'and'
 ): string {
-  const names = [...new Set(sources.map((source) => CONNECTOR_SOURCE_NAMES[source]))]
+  const name = (source: AutomationEventSource) =>
+    isConnectorSource(source) ? CONNECTOR_SOURCE_NAMES[source] : source
+  const names = [...new Set(sources.map(name))]
   return names.length > 1
     ? `${names.slice(0, -1).join(', ')} ${conjunction} ${names.at(-1)}`
     : (names[0] ?? '')
@@ -158,17 +160,12 @@ export function botEventTriggerRefusal(
     const events = [...new Set(google.map(({ source, event }) => `${source}.${event}`))]
     return `${googleOff(bot)}. Until then ${events.join(', ')} would never start it.`
   }
-  const events = [
-    ...new Set(
-      unheard
-        .filter(({ source }) => isConnectorSource(source))
-        .map(({ source, event }) => `${source}.${event}`)
-    )
-  ]
+  const missing = unheard.filter(({ source }) => !isGoogleTrigger({ source }))
+  const events = [...new Set(missing.map(({ source, event }) => `${source}.${event}`))]
   const heard = botEventSources(bot).filter(isConnectorSource)
   return [
     `${bot.name} has no ${connectorNames(
-      unheard.map(({ source }) => source).filter(isConnectorSource),
+      missing.map(({ source }) => source),
       'or'
     )} connector, so ${events.join(', ')} would never start it.`,
     heard.length > 0

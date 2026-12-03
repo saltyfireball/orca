@@ -4,6 +4,9 @@ import type * as BotChatSession from '../../../bots/bot-chat-session'
 import type { RpcContext } from '../core'
 import { BOT_OFFER_ANSWER_METHOD } from './bots-offer-answer'
 import { BOT_RUN_SEND_AGAIN_METHOD } from './bots-run-send-again'
+import type { Bot } from '../../../../shared/bot-types'
+import { sendBotGroupAutomationRun } from '../../../bots/bot-group-automation-run'
+import { memberSession, room } from '../../../fork/bot-room-hops/bot-room-hops-test-room'
 
 type Send = {
   envelope: { sessionId: string }
@@ -39,7 +42,8 @@ const { host, sends, faults } = vi.hoisted(() => {
       }
       return { ok: true, value: { clientMessageId: 'm1', queued: {} } }
     },
-    waitForSendSettlement: async () => undefined
+    waitForSendSettlement: async () => undefined,
+    journalReads: async () => ({ operationSent: async () => false })
   }
   return { host, sends, faults }
 })
@@ -175,5 +179,17 @@ describe("direct sends into a room member's session", () => {
       )
     ).resolves.toEqual({ sessionId: 'chat-1' })
     expect(sends).toHaveLength(1)
+  })
+
+  it("the room's own delivery still sends into a member's seat", async () => {
+    sends.length = 0
+    const r = room({})
+    const ada = r.runtime.bots.list().find((bot) => bot.id === 'bot-a')!
+    await expect(
+      sendBotGroupAutomationRun(r.groups, ada as Bot, memberSession('bot-a'), 'Sweep it.')
+    ).resolves.toMatchObject({ sessionId: memberSession('bot-a') })
+    expect(sends).toHaveLength(1)
+    expect(sends[0]).toMatchObject({ envelope: { sessionId: memberSession('bot-a') } })
+    expect(JSON.stringify(sends[0]!.body)).toContain('Sweep it.')
   })
 })

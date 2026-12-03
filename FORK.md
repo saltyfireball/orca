@@ -861,6 +861,19 @@ ones `SLRM-123 `).
     the error (the provider's diagnostic) or the end of its last message.
   - Never sent to Orca Cloud: `connector-triggers.ts` drops agent rules from the cloud's list and
     refuses a delivery naming one, and results cannot go to a thread.
+  - **Saving one (BAD-1112).** An `agent.*` or `automation.*` rule needs no connector:
+    `unheardEventTriggers` in `bot-event-sources.ts` skips every `isHostTrigger` rule, so a bot
+    with no connectors saves one from `orca automations create --bot` (the CLI's check and the
+    host's `requireCreatableAutomationBot`). The `automation.create` and `automation.update` params
+    schema (`AutomationEventTriggers` in `automation-bot-params.ts`) has a strict arm for each, so
+    the host takes the rule instead of refusing it as an unknown source; the store still checks
+    their limits. A rule whose connector is missing is still refused and named (`Marlin has no
+    Slack connector, so slack.mentioned would never start it.`); a source with no connector name
+    reads as itself, never as an empty name. Proof: `agent-event-bot-create.test.ts` (saved over the
+    real `automation.create` on a real store for a bot with no connectors, one finish starts one
+    run and `fork-agent-event-ledger.json` is written; a Slack rule is refused naming Slack) and
+    `automation-bot-create-host-triggers.test.ts` (the CLI handler, `--once` too, and
+    `automation.run_failed`); both fail without either change.
   - Proof: `agent-event-triggers.test.ts` drives the real turn-completion feed into the source,
     a real store and `AutomationService`: two close finishes make two runs and a restarted source
     replaying one makes none; a question's text is inside the quote fence; an error names its
@@ -897,7 +910,9 @@ ones `SLRM-123 `).
     `automation-trigger-options.ts` lists it;
     `connector-triggers.ts` keeps it off the cloud; the source maps in `automation-event-words.ts`,
     `automation-event-prompt.ts`, `automation-chat-row.ts`, `automation-run-message.ts`,
-    `automation-run-row-words.ts` (labelled Event), `bot-event-sources.ts` (no connector),
+    `automation-run-row-words.ts` (labelled Event), `bot-event-sources.ts` (no connector, and
+    `unheardEventTriggers` skips `isHostTrigger` rules, BAD-1112), `automation-bot-params.ts` (the
+    `automation` and `agent` arms of `AutomationEventTriggers`, BAD-1112),
     `bot-automation-rows.ts`, `bot-automation-when.ts` and `bot-automation-eval-grading.ts` take
     it; `pause-all-start-sites.ts` lists the source's `runForEvent`; the `automation.runNow`
     handler in `automations.ts` calls `noteAgentEventPersonRun` (BAD-1112: `AutomationService.runForEvent`
@@ -1348,8 +1363,9 @@ ones `SLRM-123 `).
     (a long non-owner name cut at 40 without the clause marks while the owner's stays whole, and
     an out-of-range span clamped); `bots-offer-answer.test.ts` runs both RPC handlers over the real
     bot chat send and checks a member session is refused with nothing sent while the bot's own
-    chat still takes Send again; the room tests (`bot-room-owner-route.test.ts` and the rest)
-    still deliver.
+    chat still takes Send again, and that the room's own delivery (`sendBotGroupAutomationRun`
+    over the real room store and turn send) still reaches a member's session on the same host;
+    the room tests (`bot-room-owner-route.test.ts` and the rest) still deliver.
 
 - **Stop a chat's turn from the CLI (BAD-1094).** Only the Stop button could interrupt a native
   chat's turn; `orca agent close` refuses a chat in a turn, and chat stall's Interrupt is in the
@@ -7415,6 +7431,7 @@ Apply these in this order. Each one is a single commit.
 362. `BAD-1384 A revoked host MCP reach no longer comes back: the fork's persisted relay grants dropped the revocation generation a launch carries (so a launch begun before a revoke re-granted the host list) and left an earlier run's keys and the saved file holding it; they now pass the generation on and strip and save the host reach on revoke; bots-tools-host-mcp.test.ts joins the fork test set, so Fork sync runs the test that caught it`
 363. `BAD-1378 Pause all also holds a Claude chat worker's own background-exit turn: every structured Claude launch carries an SDK UserPromptSubmit hook that blocks the CLI's task-notification prompt while paused for a chat running an open Dispatch, the worker's finish is not reported meanwhile, and resume-all gives it one wake through its Dispatch mailbox`
 364. `BAD-1387 Linear on a host without Orca Cloud: forkLinearTokenCommand runs a command for a Linear API key when the host has no saved Linear key or login, kept in memory only; orca linear, card routing, bot Linear tools and orca bot connectors use it as the key's user; a refused key runs the command again; Linear wakes stay cloud-only; the server Connect Linear dialog names the setting`
+365. `BAD-1112 A bot with no connectors saves agent.* and automation.* rules: unheardEventTriggers skips host rules (isHostTrigger), the automation.create and automation.update params schema takes an automation and an agent arm, and a refusal names a source with no connector name instead of an empty one`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -2,6 +2,8 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { AUTOMATION_EVENT_KINDS } from '../automation-event-triggers'
+import { CHAIN_EVENT_SOURCE, CHAIN_EVENTS } from '../automation-chain-triggers'
+import { AGENT_EVENT_SOURCE, AGENT_EVENTS, AGENT_KINDS } from '../automation-agent-triggers'
 import { WEBHOOK_WHERE_OPS } from '../connector-webhook-contract'
 import { requiredString } from './rpc-param-primitives'
 import { BotAgentSetupSchema } from '../bots/bot-agent-setup'
@@ -129,6 +131,29 @@ export const AutomationEventTriggers = lazyZodSchema(() => {
             pick: z.array(FilterText).optional(),
             subjectFrom: FilterText.optional(),
             subject: FilterText.optional()
+          })
+          .strict(),
+        // Fork (BAD-1112): automation.* (BAD-689) and agent.* (BAD-1097) rules, matched on this host;
+        // the store checks their limits.
+        z
+          .object({
+            id: FilterText,
+            source: z.literal(CHAIN_EVENT_SOURCE),
+            event: z.enum(CHAIN_EVENTS),
+            automation: z.array(FilterText).optional(),
+            bot: z.array(FilterText).optional(),
+            maxDepth: z.number().optional()
+          })
+          .strict(),
+        z
+          .object({
+            id: FilterText,
+            source: z.literal(AGENT_EVENT_SOURCE),
+            event: z.enum(AGENT_EVENTS),
+            workspace: z.array(FilterText).optional(),
+            bot: z.array(FilterText).optional(),
+            kind: z.enum(AGENT_KINDS).optional(),
+            textContains: FilterText.optional()
           })
           .strict()
       ])
