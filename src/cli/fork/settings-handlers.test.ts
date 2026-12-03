@@ -12,6 +12,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { COMMAND_SPECS } from '../specs'
 import { getDefaultSettings } from '../../shared/orca-profiles/constants'
 import { redactForkSettings } from '../../shared/fork/settings-catalog/settings-plan'
+import { PAIRING_AGENT_ENV_MARKERS } from '../../shared/fork/pairing-person'
 import { FORK_HANDLER_GROUPS } from './fork-handler-groups'
 import { FORK_SETTINGS_HANDLERS, parseSettingValue } from './settings-handlers'
 import { FORK_SETTINGS_COMMAND_SPECS, withForkSettingsRootHelp } from './settings-specs'
@@ -68,9 +69,14 @@ beforeEach(() => {
   vi.spyOn(console, 'log').mockImplementation((line: string) => {
     printed.push(line)
   })
+  // BAD-1393: the CLI reports an agent's marker; the test may itself run inside an agent.
+  for (const name of [...PAIRING_AGENT_ENV_MARKERS, 'ORCA_TERMINAL_HANDLE']) {
+    vi.stubEnv(name, '')
+  }
 })
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
   rmSync(dir, { recursive: true, force: true })
 })

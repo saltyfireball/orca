@@ -2,6 +2,7 @@
 // feature from starting new work. Running turns finish. Pure parts shared by the host, the CLI,
 // the renderer and the tests.
 import { z } from 'zod'
+import { PAIRING_CALLER_REPORT_PARAMS } from './pairing-person'
 import { forkHostLine } from './letters-frame'
 
 export type ForkPauseAllSettings = {
@@ -93,7 +94,9 @@ export const ForkPauseAllSetParams = z.object({
   /** True when another host relays its own change: this host sets its state and does not fan out again. */
   relayed: z.boolean().optional(),
   /** Change this host only. Unset follows `forkPauseAllPairedServers` (on). */
-  localOnly: z.boolean().optional()
+  localOnly: z.boolean().optional(),
+  /** BAD-1393: who asked; an agent's release waits for a person. */
+  ...PAIRING_CALLER_REPORT_PARAMS
 })
 export type ForkPauseAllSetParams = z.infer<typeof ForkPauseAllSetParams>
 

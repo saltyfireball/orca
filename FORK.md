@@ -137,6 +137,56 @@ ones `SLRM-123 `).
     `src/cli/server/pair.ts` (sends the marker), `src/main/index.ts` (the notice's settings). The
     desktop's question is set in `restart-guard.ts` beside Program Resume's.
 
+- **Owner-only actions need a person (BAD-1393).** BAD-1374's question covers the owner's other
+  controls too. Every agent on the host holds the owner's runtime token, so before this an agent's
+  shell could release Pause all, raise its own spend cap, switch command guards off for every
+  harness (the guard-config rule reads Claude only), or remove the owner's devices.
+  - **The actions.** `orca resume-all` (`fork.pauseAll.set` with engaged false; engaging stays open
+    to every caller), `orca command-guards allow|disallow` (`fork.commandGuards.allow`), `orca
+    devices deny|revoke` (`fork.devices.deny|revoke`), `orca devices reset-bot-homes` (the
+    bot-homes claim reset), and `orca settings set|reset|apply` of a key that limits agents (the
+    `NEEDS_PERSON` list in `settings-access.ts`: the spend and automation caps, the loop guard and
+    its notice, every command guard key, `forkPauseAllPairedServers`, `forkDeviceApproval`,
+    `forkAgentProfilePermissionCap`, `forkBotRoomTurnCap` and `forkStablyCloudEnabled`).
+  - **What an agent's shell gets.** The same as for pairing: the CLI sends its agent marker and
+    terminal handle, and a call with either waits up to 2 minutes for Allow in the desktop app
+    ("An agent asks to change your controls"), or is refused at once under `orca serve` and orcad,
+    with `Refused: ... needs a person, and AGENT asked ... Ask the user to run the command in their
+    own terminal`. A person's terminal, a shell outside Orca, the Orca window, a phone and a paired
+    window act at once, as before. A settings write that names a listed key asks once for the whole
+    write; other keys in it wait with it, and a write of only unlisted keys never asks.
+  - **Why the settings keys ask rather than refuse.** A refused (`agent-limit`) key cannot be set
+    from any CLI, and a server has no Settings screen of its own: the documented way to set
+    `forkStablyCloudEnabled` or `forkDeviceApproval` on a server is `orca settings set ...
+    --environment NAME`. A person at a paired computer still does that; an agent there is refused
+    (a server has no window to ask in).
+  - **Approval cards.** `agentSession.respondToApproval` refuses the orca CLI as a caller, on this
+    host or over a device's pairing (`isAgentRpcCaller`), before it reaches the chat. No orca
+    command answers a card, so only an agent speaking the RPC by hand was refused; the Orca window,
+    a phone and a paired window answer as before. Answering a chat's question
+    (`respondToQuestion`) is unchanged.
+  - **Limits.** As for pairing, the marker and the terminal handle are the caller's own report: an
+    agent that clears its environment, or calls the RPC without the CLI, is not seen, except for
+    approval cards, which read the transport. The command guard rule `pair-device` still lets
+    `devices deny|revoke` through; the host asks behind it.
+  - **Test.** `owner-actions-person.test.ts`: the real CLI handlers over the runtime socket, the
+    RPC admission and the fork methods (stores in memory): an agent's resume-all is refused with no
+    window and the switch stays on, releases after Allow, and a person's goes at once; an agent
+    engages with no question; a terminal hosting an agent is asked with no marker; an agent's
+    command-guards allow and disallow, devices deny, revoke and reset-bot-homes are refused and a
+    person's go through; an agent's settings write of a cap, guard, device approval and cloud key is
+    refused and writes nothing, an unlisted key writes; `respondToApproval` refuses a local and a
+    paired CLI caller and lets the window and a phone through. One check reads the catalog: a fork
+    key whose name says it caps or guards agents (`Guard`, `Cap`, `Approval`, `PauseAll`,
+    `StablyCloud`) must need a person, be read-only, or be listed with the reason it is neither.
+  - **Code.** `forkRequireOwnerPerson` in `src/main/fork/pairing-person/pairing-person-rpc.ts`,
+    `src/main/fork/pairing-person/agent-approval-answer.ts`, `pairingCallerReport` and the
+    actions in `src/shared/fork/pairing-person.ts`, `NEEDS_PERSON` in `settings-access.ts`, the
+    fork methods (`fork-pause-all.ts`, `fork-command-guards.ts`, `fork-device-approval.ts`,
+    `fork-worker-cleanup.ts`, `fork-settings.ts`) and the CLI handlers. Upstream hook:
+    `structured-agent-session-prompt-response.ts` (`agentSession.respondToApproval` calls
+    `forkRefuseAgentApprovalAnswer`).
+
 - **`orca computer` cannot act in Orca's own windows (BAD-1376).** Orca's windows hold its approval
   cards, the guard switches, Pause all and the restart prompt, so an agent that could click in them
   could approve itself. Input actions (click, type-text, press-key, hotkey, set-value, paste-text,
@@ -4698,6 +4748,9 @@ ones `SLRM-123 `).
     this CLI; the managed account lists and selections; and the one-time migration markers. The
     lists are in
     `src/shared/fork/settings-catalog/settings-access.ts`.
+  - Keys that limit agents (caps, guards, device approval, the cloud switch; BAD-1393) are written
+    for a person, and an agent's write waits for a person's yes (see "Owner-only actions need a
+    person").
   - Secrets are never shown, exported or returned over RPC: `opencodeSessionCookie`,
     `httpProxyUrl` (it can hold a user and password) and `agentDefaultEnv` (API keys). They
     show as set or not set and can still be written with `orca settings set`.
@@ -6828,7 +6881,8 @@ ones `SLRM-123 `).
 - **Pause all: one switch that stops every unattended feature from starting work (BAD-685).**
   `orca pause-all` writes one persisted switch; while it is engaged, nothing unattended starts new
   work. Turns already running finish. `orca resume-all` releases it, and `orca pause-status` shows
-  it here and on every paired server.
+  it here and on every paired server. An agent's `orca resume-all` waits for a person (BAD-1393,
+  "Owner-only actions need a person"); anyone may engage it.
   - **What it stops.** Scheduled and event automations (webhook runs included) record the run as
     skipped with "Paused by pause-all" in run history and launch nothing; idle recovery reads,
     classifies and wakes nothing; the PR babysitter sends no fix request and merges nothing; PR
@@ -7537,6 +7591,7 @@ Apply these in this order. Each one is a single commit.
 369. `BAD-1390 An agent's orca agent send is not the person's: the CLI sends its agent marker, terminal and session, and an agent's message carries its sender (from) and a first line saying another agent wrote it, goes without personsMessage so the agent guards keep a loop or spend-cap pause, and is refused while Pause all is on (starter row agent-send); a person's send is unchanged`
 370. `BAD-1394 Worker retry line on the worker island: a worker's row above the chat composer says which retry it is, why its worker ended and whether Orca waits (and until when), restarted it or gave up, since upstream v1.4.287 deleted the Crew panel it sat in; the dead ForkCrewRetryDetail and its fixture are deleted`
 371. `BAD-1391 Command guards read env -S as a command line, a POSIX shell's script as its first operand when -c is anywhere in its options (bash -c -x, sh -c --), fish, csh and tcsh -c, and the flock, prlimit, unbuffer, busybox, screen and tmux wrappers; a screen -X or tmux command the reader cannot see into sets the reader's problem, so unreadable-command answers`
+372. `BAD-1393 Owner-only actions need a person: orca resume-all, command-guards allow and disallow, devices deny, revoke and reset-bot-homes, and an orca settings write of a key that limits agents (caps, loop and command guards, device approval, the profile permission cap, the cloud switch) from an agent's shell wait for Allow in the desktop app as pairing does, and are refused under orca serve; agentSession.respondToApproval refuses the orca CLI as a caller`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -2,7 +2,8 @@
 // and with `fleet` every paired server's); `fork.pauseAll.set` engages or releases it here and on
 // every paired server, for `orca pause-all` and `orca resume-all`, the status bar and the phone.
 // Changing it needs the host-admin permission, which the local user and a paired client that
-// manages this host hold; a phone may only read it.
+// manages this host hold; a phone may only read it. Engaging is open to all of them; an agent's
+// release waits for a person (BAD-1393, FORK.md "Owner-only actions").
 import { defineMethod } from '../../core'
 import {
   ForkPauseAllSetParams,
@@ -20,6 +21,7 @@ import {
 } from '../../../../fork/pause-all/pause-all-fleet'
 import { readForkPauseAll, writeForkPauseAll } from '../../../../fork/pause-all/pause-all-state'
 import { forkPauseAllHeldCounts } from '../../../../fork/pause-all/pause-all-held-counts'
+import { forkRequireOwnerPerson } from '../../../../fork/pairing-person/pairing-person-rpc'
 
 type Runtime = {
   requireStore: () => { getSettings: () => unknown }
@@ -71,12 +73,21 @@ export const FORK_PAUSE_ALL_METHODS = [
     name: 'fork.pauseAll.set',
     permission: 'host-admin',
     params: ForkPauseAllSetParams,
-    handler: (params, ctx): Promise<ForkPauseAllResult> =>
-      setPauseAllEverywhere(fleetDeps(ctx.runtime, params.relayed ? 'paired' : 'cli'), {
+    handler: async (params, ctx): Promise<ForkPauseAllResult> => {
+      if (!params.engaged) {
+        await forkRequireOwnerPerson(
+          ctx,
+          'resume-all',
+          params,
+          params.localOnly === true ? 'Pause all, on this host only.' : 'Pause all, everywhere.'
+        )
+      }
+      return setPauseAllEverywhere(fleetDeps(ctx.runtime, params.relayed ? 'paired' : 'cli'), {
         engaged: params.engaged,
         note: params.note ?? null,
         // A relayed change never fans out again, so two hosts paired to each other cannot loop.
         localOnly: params.relayed === true || params.localOnly === true || !pairedOn(ctx.runtime)
       })
+    }
   })
 ] as const

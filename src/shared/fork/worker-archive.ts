@@ -4,6 +4,7 @@
 // wire types and the one decision that says what happens to such a workspace. It has no git, no
 // database and no Electron, so every rule is tested with plain facts.
 import { z } from 'zod'
+import { PAIRING_CALLER_REPORT_PARAMS } from './pairing-person'
 import type { ForkGlobalSettings } from './fork-global-settings'
 
 export const FORK_WORKER_ARCHIVE_DEFAULT_DELAY_MINUTES = 120
@@ -256,7 +257,11 @@ export type ForkBotHomesClaim = {
   refusedAt?: string
 }
 
-export const ForkBotHomesResetParams = z.object({ installationId: z.string().min(1).max(256) })
+export const ForkBotHomesResetParams = z.object({
+  installationId: z.string().min(1).max(256),
+  /** BAD-1393: who asked; an agent's reset waits for a person. */
+  ...PAIRING_CALLER_REPORT_PARAMS
+})
 export type ForkBotHomesResetParams = z.infer<typeof ForkBotHomesResetParams>
 
 /** BAD-1375: an announce this computer made and a server refused, shown by name. */

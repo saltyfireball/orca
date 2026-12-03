@@ -4,7 +4,11 @@ import type {
   PairingCreateOfferParams,
   PairingCreateOfferResult
 } from '../../../shared/remote-runtime/pairing/pairing-create-offer-contract'
-import type { PairingPersonAction } from '../../../shared/fork/pairing-person'
+import type {
+  OwnerControlAction,
+  PairingCallerReport,
+  PairingPersonAction
+} from '../../../shared/fork/pairing-person'
 import {
   forkRequirePairingPerson,
   notifyForkPairingGranted,
@@ -73,4 +77,19 @@ export async function forkApproveDevicePerson<T extends { name: string }>(
   const result = approve()
   notifyForkPairingGranted('approve-device', verdict, `Device: ${result.name}.`)
   return result
+}
+
+/** BAD-1393: an owner control (FORK.md "Owner-only actions"): waits for a person when an agent asks. */
+export async function forkRequireOwnerPerson(
+  ctx: GateContext,
+  action: OwnerControlAction,
+  report: PairingCallerReport,
+  detail: string
+): Promise<void> {
+  await forkRequirePairingPerson(
+    ctx,
+    action,
+    { agentMarker: report.callerAgentMarker, terminalHandle: report.callerTerminalHandle },
+    detail
+  )
 }

@@ -109,6 +109,45 @@ const OWN_COMMAND: SettingsKey[] = [
   'forkCustomAcpAgents'
 ]
 
+/**
+ * BAD-1393 (FORK.md "Owner-only actions"): caps, guards and switches an agent must not loosen for
+ * itself. `orca settings` writes them for a person; an agent's write waits for a person's yes in
+ * the app (refused on a host with no window). Not read-only: a server's owner sets several of them
+ * with `orca settings --environment`, and a server has no Settings screen of its own.
+ */
+const NEEDS_PERSON: SettingsKey[] = [
+  // BAD-679: spend caps.
+  'forkAgentGuardSpendCapUsd',
+  'forkAgentGuardSpendCapScope',
+  'forkAgentGuardRunCapUsd',
+  'forkAutomationCapDayUsd',
+  'forkAutomationCapRunUsd',
+  'forkAutomationCapWeekUsd',
+  // The loop guard and its notice.
+  'forkAgentGuardLoop',
+  'forkAgentGuardLoopPause',
+  'forkAgentGuardLoopRepeats',
+  'forkAgentGuardNotify',
+  // BAD-686: command guards (the guard-config rule reads Claude only; this holds for every agent).
+  'forkCommandGuards',
+  'forkCommandGuardDisabledRules',
+  'forkCommandGuardProjectRules',
+  'forkCommandGuardAllowedDeleteRoots',
+  'forkCommandGuardAllowTempDeletes',
+  'forkCommandGuardProtectedBranches',
+  'forkCommandGuardBotOwnWorktreeRemoval',
+  'forkCommandGuardAuditLimit',
+  // BAD-685: whether Pause all reaches paired servers.
+  'forkPauseAllPairedServers',
+  // SLRM-2271: device approval; the widest mode an agent profile may ask for; bot room turns.
+  'forkDeviceApproval',
+  'forkAgentProfilePermissionCap',
+  'forkBotRoomTurnCap',
+  // BAD-896: whether the app talks to upstream's hosted services at all.
+  'forkStablyCloudEnabled'
+]
+const NEEDS_PERSON_SET: ReadonlySet<string> = new Set(NEEDS_PERSON)
+
 /** One-time migration and "already defaulted" markers. */
 const MARKERS: SettingsKey[] = [
   'agentWorkspaceTrustExistingReposMigrated',
@@ -167,6 +206,12 @@ const SECRETS: SettingsKey[] = [
 const SECRET_SET: ReadonlySet<string> = new Set(SECRETS)
 
 export const FORK_SETTINGS_SECRET_KEYS: readonly string[] = SECRETS
+export const FORK_SETTINGS_NEEDS_PERSON_KEYS: readonly string[] = NEEDS_PERSON
+
+/** BAD-1393: an agent's write of `key` from the CLI waits for a person. */
+export function forkSettingNeedsPerson(key: string): boolean {
+  return NEEDS_PERSON_SET.has(key)
+}
 export const FORK_SETTINGS_READ_ONLY_KEYS: readonly string[] = [...READ_ONLY.keys()]
 
 /** Why `orca settings` refuses to write `key`, or null when it may. */

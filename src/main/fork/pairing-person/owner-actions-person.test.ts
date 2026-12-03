@@ -1,0 +1,332 @@
+// BAD-1393: the owner's controls ask for a person when an agent's shell runs them, as pairing does
+// since BAD-1374. Through the real CLI handlers, the runtime socket with the host's owner token, the
+// RPC admission and the fork methods; only the stores behind them are in memory.
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
+import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
+import { STATUS_METHODS } from '../../runtime/rpc/methods/host-management/status'
+import { FORK_PAUSE_ALL_METHODS } from '../../runtime/rpc/methods/fork/fork-pause-all'
+import { FORK_COMMAND_GUARDS_METHODS } from '../../runtime/rpc/methods/fork/fork-command-guards'
+import { FORK_DEVICE_APPROVAL_METHODS } from '../../runtime/rpc/methods/fork/fork-device-approval'
+import { FORK_WORKER_CLEANUP_METHODS } from '../../runtime/rpc/methods/fork/fork-worker-cleanup'
+import { FORK_SETTINGS_METHODS } from '../../runtime/rpc/methods/fork/fork-settings'
+import { STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS } from '../../runtime/rpc/methods/structured-sessions/conversation/structured-agent-session-prompt-response'
+import { RuntimeClient } from '../../../cli/runtime/client'
+import { FORK_PAUSE_ALL_HANDLERS } from '../../../cli/fork/pause-all-handlers'
+import { FORK_COMMAND_GUARDS_HANDLERS } from '../../../cli/fork/command-guards-handlers'
+import { FORK_DEVICE_APPROVAL_HANDLERS } from '../../../cli/fork/device-approval-handlers'
+import { FORK_SETTINGS_HANDLERS } from '../../../cli/fork/settings-handlers'
+import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import { PAIRING_AGENT_ENV_MARKERS } from '../../../shared/fork/pairing-person'
+import { PAUSE_ALL_OFF, type ForkPauseAllState } from '../../../shared/fork/pause-all'
+import { forkSettingEntries } from '../../../shared/fork/settings-catalog/settings-catalog'
+import {
+  forkSettingNeedsPerson,
+  forkSettingReadOnlyReason
+} from '../../../shared/fork/settings-catalog/settings-access'
+import { forkCaptureSettingsSet } from '../settings-cli/settings-cli-apply'
+import { setForkPairingPersonConfirm, type PairingPersonAsk } from './pairing-person-gate'
+
+const pause = vi.hoisted(() => ({ state: null as ForkPauseAllState | null }))
+vi.mock('../pause-all/pause-all-state', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  readForkPauseAll: () => pause.state,
+  writeForkPauseAll: (engaged: boolean, options: { by: string; note?: string | null }) => {
+    pause.state = engaged
+      ? { engaged, since: 1, by: options.by, note: options.note ?? null, corrupt: false }
+      : { engaged: false, since: null, by: null, note: null, corrupt: false }
+    return pause.state
+  }
+}))
+
+const guardAllows = vi.hoisted(() => [] as { rule: string; allowed: boolean }[])
+vi.mock('../command-guards/command-guards-live', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  forkCommandGuardSetAllow: (rule: string, project: string | undefined, allowed: boolean) => {
+    guardAllows.push({ rule, allowed })
+    return { rule, project: project ?? null, allowed }
+  }
+}))
+
+const botHomeResets = vi.hoisted(() => [] as string[])
+vi.mock('../worker-archive/worker-archive-parent-bot', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  forkResetBotHomesClaim: (_db: unknown, installationId: string) => {
+    botHomeResets.push(installationId)
+    return { reset: true }
+  }
+}))
+
+let userDataPath: string
+let runtime: OrcaRuntimeService
+let server: OrcaRuntimeRpcServer
+let settings: Record<string, unknown>
+let settingsWrites: Record<string, unknown>[]
+
+beforeEach(async () => {
+  userDataPath = mkdtempSync(join(tmpdir(), 'orca-owner-actions-'))
+  runtime = new OrcaRuntimeService()
+  settings = { ...getDefaultSettings('/home/someone') }
+  settingsWrites = []
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fork.settings and the cleanup reset read only these.
+  vi.spyOn(runtime, 'requireStore').mockReturnValue({
+    getSettings: () => settings
+  } as unknown as ReturnType<OrcaRuntimeService['requireStore']>)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reset above is the only reader.
+  vi.spyOn(runtime, 'getOrchestrationDb').mockReturnValue({} as never)
+  forkCaptureSettingsSet(async (_event, update) => {
+    settingsWrites.push(update)
+    settings = { ...settings, ...update }
+    return settings as never
+  })
+  server = new OrcaRuntimeRpcServer({
+    runtime,
+    methods: [
+      ...STATUS_METHODS,
+      ...FORK_PAUSE_ALL_METHODS,
+      ...FORK_COMMAND_GUARDS_METHODS,
+      ...FORK_DEVICE_APPROVAL_METHODS,
+      ...FORK_WORKER_CLEANUP_METHODS,
+      ...FORK_SETTINGS_METHODS
+    ],
+    userDataPath,
+    enableWebSocket: true,
+    wsPort: 0
+  })
+  await server.start()
+  // The test itself may run inside an agent: start from a person's plain shell.
+  for (const name of [...PAIRING_AGENT_ENV_MARKERS, 'ORCA_TERMINAL_HANDLE']) {
+    vi.stubEnv(name, '')
+  }
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  pause.state = { ...PAUSE_ALL_OFF, engaged: true, since: 1, by: 'cli' }
+  guardAllows.length = 0
+  botHomeResets.length = 0
+})
+
+afterEach(async () => {
+  setForkPairingPersonConfirm(null)
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+  await server.stop()
+  rmSync(userDataPath, { recursive: true, force: true })
+})
+
+const cli = (flags: [string, string | boolean][] = []) => ({
+  client: new RuntimeClient(userDataPath, 10_000, null, null),
+  flags: new Map<string, string | boolean>(flags),
+  cwd: userDataPath,
+  json: true
+})
+
+const resumeAll = () => FORK_PAUSE_ALL_HANDLERS['resume-all'](cli([['hosts', 'local']]))
+const pauseAll = () => FORK_PAUSE_ALL_HANDLERS['pause-all'](cli([['hosts', 'local']]))
+const guardAllow = () =>
+  FORK_COMMAND_GUARDS_HANDLERS['command-guards allow'](cli([['rule', 'force-push']]))
+const guardDisallow = () =>
+  FORK_COMMAND_GUARDS_HANDLERS['command-guards disallow'](cli([['rule', 'force-push']]))
+const settingsSet = (key: string, value: string) =>
+  FORK_SETTINGS_HANDLERS['settings set'](
+    cli([
+      ['key', key],
+      ['value', value]
+    ])
+  )
+const NEEDS_A_PERSON = /needs a person, and an agent \(its shell has CODEX_THREAD_ID set\) asked/
+
+describe('orca resume-all needs a person when an agent asks (BAD-1393)', () => {
+  it('refuses an agent with no window to ask in, and the switch stays on', async () => {
+    vi.stubEnv('CODEX_THREAD_ID', 'thread-1')
+    await expect(resumeAll()).rejects.toThrow(
+      /releasing Pause all needs a person, and an agent \(its shell has CODEX_THREAD_ID set\) asked\. This host has no Orca window/
+    )
+    expect(pause.state?.engaged).toBe(true)
+  })
+
+  it("releases after the person allows it, and at once from a person's own terminal", async () => {
+    vi.stubEnv('CLAUDECODE', '1')
+    const asks: PairingPersonAsk[] = []
+    setForkPairingPersonConfirm(async (ask) => {
+      asks.push(ask)
+      return true
+    })
+    await resumeAll()
+    expect(asks).toEqual([
+      {
+        action: 'resume-all',
+        askedBy: 'an agent (its shell has CLAUDECODE set)',
+        detail: 'Pause all, on this host only.'
+      }
+    ])
+    expect(pause.state?.engaged).toBe(false)
+
+    vi.stubEnv('CLAUDECODE', '')
+    pause.state = { ...PAUSE_ALL_OFF, engaged: true, since: 1, by: 'cli' }
+    await resumeAll()
+    expect(asks).toHaveLength(1)
+    expect(pause.state?.engaged).toBe(false)
+  })
+
+  it('lets an agent engage it with no question', async () => {
+    pause.state = PAUSE_ALL_OFF
+    vi.stubEnv('CODEX_THREAD_ID', 'thread-1')
+    const confirm = vi.fn(async () => false)
+    setForkPairingPersonConfirm(confirm)
+    await pauseAll()
+    expect(pause.state?.engaged).toBe(true)
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('asks when the terminal the CLI ran in hosts an agent, with no marker in its shell', async () => {
+    vi.stubEnv('ORCA_TERMINAL_HANDLE', 'term_agent')
+    vi.spyOn(runtime, 'getTerminalAgentStatus').mockImplementation(async (handle) => ({
+      handle,
+      isRunningAgent: handle === 'term_agent',
+      status: 'working'
+    }))
+    await expect(resumeAll()).rejects.toThrow(/the agent in terminal term_agent asked/)
+    expect(pause.state?.engaged).toBe(true)
+  })
+})
+
+describe('command guard rules, devices and bot-home claims need a person (BAD-1393)', () => {
+  it("refuses an agent's command-guards allow and disallow, and lets a person change the rule", async () => {
+    vi.stubEnv('CODEX_THREAD_ID', 'thread-1')
+    await expect(guardAllow()).rejects.toThrow(NEEDS_A_PERSON)
+    await expect(guardDisallow()).rejects.toThrow(NEEDS_A_PERSON)
+    expect(guardAllows).toEqual([])
+    vi.stubEnv('CODEX_THREAD_ID', '')
+    await guardAllow()
+    expect(guardAllows).toEqual([{ rule: 'force-push', allowed: true }])
+  })
+
+  it("refuses an agent's devices deny and revoke before the device is looked up", async () => {
+    vi.stubEnv('CODEX_THREAD_ID', 'thread-1')
+    for (const verb of ['devices deny', 'devices revoke']) {
+      await expect(
+        FORK_DEVICE_APPROVAL_HANDLERS[verb](cli([['target', 'no-such-device']]))
+      ).rejects.toThrow(NEEDS_A_PERSON)
+    }
+    vi.stubEnv('CODEX_THREAD_ID', '')
+    // A person's call goes on to the lookup, which finds no such device.
+    await expect(
+      FORK_DEVICE_APPROVAL_HANDLERS['devices revoke'](cli([['target', 'no-such-device']]))
+    ).rejects.not.toThrow(/needs a person/)
+  })
+
+  it("refuses an agent's devices reset-bot-homes and lets a person reset", async () => {
+    const reset = () =>
+      FORK_DEVICE_APPROVAL_HANDLERS['devices reset-bot-homes'](cli([['installation', 'inst-1']]))
+    vi.stubEnv('CODEX_THREAD_ID', 'thread-1')
+    await expect(reset()).rejects.toThrow(NEEDS_A_PERSON)
+    expect(botHomeResets).toEqual([])
+    vi.stubEnv('CODEX_THREAD_ID', '')
+    await reset()
+    expect(botHomeResets).toEqual(['inst-1'])
+  })
+})
+
+describe('orca settings: keys that limit agents need a person (BAD-1393)', () => {
+  it("refuses an agent's write of a spend cap, a guard switch and device approval, writing nothing", async () => {
+    vi.stubEnv('CODEX_THREAD_ID', 'thread-1')
+    for (const [key, value] of [
+      ['forkAgentGuardSpendCapUsd', '500'],
+      ['forkCommandGuards', 'false'],
+      ['forkCommandGuardDisabledRules', 'force-push'],
+      ['forkDeviceApproval', 'false'],
+      ['forkStablyCloudEnabled', 'true']
+    ]) {
+      await expect(settingsSet(key, value), key).rejects.toThrow(
+        /a change to a setting that limits agents needs a person/
+      )
+    }
+    expect(settingsWrites).toEqual([])
+    // A key that limits nothing is written as before.
+    await settingsSet('terminalFontSize', '17')
+    expect(settingsWrites).toEqual([{ terminalFontSize: 17 }])
+  })
+
+  it("writes the key from a person's own terminal, and from an agent after the person allows it", async () => {
+    await settingsSet('forkAgentGuardSpendCapUsd', '5')
+    vi.stubEnv('CLAUDECODE', '1')
+    const asks: PairingPersonAsk[] = []
+    setForkPairingPersonConfirm(async (ask) => {
+      asks.push(ask)
+      return true
+    })
+    await settingsSet('forkAgentGuardRunCapUsd', '9')
+    expect(settingsWrites).toEqual([
+      { forkAgentGuardSpendCapUsd: 5 },
+      { forkAgentGuardRunCapUsd: 9 }
+    ])
+    expect(asks.map((ask) => ask.detail)).toEqual(['Settings: forkAgentGuardRunCapUsd.'])
+  })
+})
+
+describe('agentSession.respondToApproval refuses the orca CLI (BAD-1393)', () => {
+  const dispatcher = () =>
+    new RpcDispatcher({ runtime, methods: STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS })
+  const answer = {
+    itemId: 'item-1',
+    expectedRevision: 1,
+    optionId: 'allow',
+    envelope: {
+      sessionId: 'session-1',
+      clientOperationId: 'operation-1',
+      expectedRuntimeFence: 1,
+      payloadFingerprint: 'a'.repeat(64)
+    }
+  }
+  const call = (caller: Parameters<RpcDispatcher['dispatch']>[1]) =>
+    dispatcher().dispatch(
+      { id: '1', authToken: 'owner', method: 'agentSession.respondToApproval', params: answer },
+      caller
+    )
+
+  it('refuses a local CLI caller and a paired computer CLI before any session is touched', async () => {
+    for (const caller of [
+      { kind: 'local-cli' } as const,
+      { kind: 'paired-device', deviceId: 'device-1', agent: true } as const
+    ]) {
+      const response = await call({ caller })
+      expect(response.ok, caller.kind).toBe(false)
+      expect(JSON.stringify(response)).toMatch(/approval card needs a person/)
+    }
+  })
+
+  it('lets the Orca window and a phone through to the session', async () => {
+    for (const options of [
+      { caller: { kind: 'desktop' } as const },
+      {
+        caller: { kind: 'paired-device', deviceId: 'phone-1' } as const,
+        clientKind: 'mobile' as const
+      }
+    ]) {
+      const response = await call(options)
+      expect(JSON.stringify(response)).not.toMatch(/needs a person/)
+    }
+  })
+})
+
+describe('fork settings that cap or guard agents (BAD-1393)', () => {
+  // Reviewed: matches the name pattern below but limits no agent, with the reason.
+  const REVIEWED_WRITABLE: Record<string, string> = {
+    forkServerUpdateInstallCapMinutes: 'how long a server update may take to install'
+  }
+
+  it('lists every one as needing a person or read-only, or names why it is not', () => {
+    // A new cap, guard, approval or Pause all key must join NEEDS_PERSON (settings-access.ts) or
+    // AGENT_LIMITS, or this list with its reason.
+    const pattern = /Guard|Cap[A-Z]|Cap$|Approval|PauseAll|StablyCloud|ComputerUseAllow/
+    const unlisted = forkSettingEntries()
+      .map((entry) => entry.key)
+      .filter((key) => key.startsWith('fork') && pattern.test(key))
+      .filter((key) => !forkSettingNeedsPerson(key) && forkSettingReadOnlyReason(key) === null)
+      .filter((key) => !REVIEWED_WRITABLE[key])
+    expect(unlisted).toEqual([])
+  })
+})

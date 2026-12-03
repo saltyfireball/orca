@@ -9,6 +9,7 @@ import {
   redactForkSettings
 } from '../../../shared/fork/settings-catalog/settings-plan'
 import { forkSettingValuesEqual } from '../../../shared/fork/settings-catalog/settings-shape'
+import { forkSettingNeedsPerson } from '../../../shared/fork/settings-catalog/settings-access'
 import type {
   ForkSettingsGetResult,
   ForkSettingsUpdateResult
@@ -48,6 +49,8 @@ export type ForkSettingsCliDeps = {
   apply: (update: Record<string, unknown>) => Promise<void>
   /** Why this host cannot apply a change to `key`, or null. Asked only for keys that would change. */
   refuse?: (key: string) => string | null
+  /** BAD-1393: throws unless a person asked, for the keys that limit agents that would change. */
+  requirePerson?: (keys: string[]) => Promise<void>
 }
 
 export function readForkSettings(deps: ForkSettingsCliDeps): ForkSettingsGetResult {
@@ -79,6 +82,10 @@ export async function updateForkSettings(
   }
   if (dryRun || plan.rejected.length > 0 || plan.changes.length === 0) {
     return { applied: false, dryRun, changes: plan.changes, rejected: plan.rejected }
+  }
+  const limits = Object.keys(plan.update).filter(forkSettingNeedsPerson)
+  if (limits.length > 0) {
+    await deps.requirePerson?.(limits)
   }
   await deps.apply(plan.update)
   const after = deps.getSettings()

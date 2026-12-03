@@ -13,6 +13,7 @@ import {
 } from '../../../../fork/command-guards/command-guards-live'
 import { forkCommandGuardStatus } from '../../../../fork/command-guards/command-guards-status'
 import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
+import { forkRequireOwnerPerson } from '../../../../fork/pairing-person/pairing-person-rpc'
 
 export const FORK_COMMAND_GUARDS_METHODS = [
   defineMethod({
@@ -31,6 +32,15 @@ export const FORK_COMMAND_GUARDS_METHODS = [
     name: 'fork.commandGuards.allow',
     permission: 'workspace',
     params: ForkCommandGuardsAllowParams,
-    handler: async (params) => forkCommandGuardSetAllow(params.rule, params.project, params.allowed)
+    // BAD-1393: an agent's change, either way, waits for a person.
+    handler: async (params, ctx) => {
+      await forkRequireOwnerPerson(
+        ctx,
+        'command-guard-rule',
+        params,
+        `Rule ${params.rule}: ${params.allowed ? 'allowed' : 'on again'} ${params.project ? `in ${params.project}` : 'everywhere'}.`
+      )
+      return forkCommandGuardSetAllow(params.rule, params.project, params.allowed)
+    }
   })
 ] as const

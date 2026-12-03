@@ -1,6 +1,8 @@
 // BAD-1374 (FORK.md "Pairing and device approval need a person"): what a pairing link or a device
 // approval asked from an agent waits on. The CLI names the first agent marker its own environment
 // carries; the host adds what it knows of the caller's terminal. Pure, shared by the CLI and main.
+// BAD-1393 puts the owner's other controls behind the same question (FORK.md "Owner-only actions").
+import { z } from 'zod'
 
 /** A status capability: the host reads `callerAgentMarker` on pairing.createOffer. */
 export const FORK_PAIRING_PERSON_RUNTIME_CAPABILITY = 'fork.pairing.person.v1' as const
@@ -28,17 +30,61 @@ export function pairingAgentMarker(
   return PAIRING_AGENT_ENV_MARKERS.find((name) => (env[name]?.trim() ?? '') !== '')
 }
 
-export type PairingPersonAction =
-  | 'pair-link'
-  | 'pair-desktop-control'
-  | 'pair-mobile'
-  | 'approve-device'
+/** What the CLI reports of its caller; the host reads it for every action below. */
+export type PairingCallerReport = { callerAgentMarker?: string; callerTerminalHandle?: string }
+
+/** The caller report fields of a params schema; an older host strips them. */
+export const PAIRING_CALLER_REPORT_PARAMS = {
+  callerAgentMarker: z.string().min(1).max(PAIRING_AGENT_MARKER_MAX_LENGTH).optional(),
+  callerTerminalHandle: z.string().min(1).max(256).optional()
+}
+
+/** The CLI's own report: its first agent marker and the terminal it runs in. */
+export function pairingCallerReport(
+  env: Readonly<Record<string, string | undefined>>
+): PairingCallerReport {
+  const marker = pairingAgentMarker(env)
+  const handle = env.ORCA_TERMINAL_HANDLE?.trim()
+  return {
+    ...(marker ? { callerAgentMarker: marker } : {}),
+    ...(handle ? { callerTerminalHandle: handle.slice(0, 256) } : {})
+  }
+}
+
+/** Grants access to this computer (BAD-1374). */
+type PairingAccessAction = 'pair-link' | 'pair-desktop-control' | 'pair-mobile' | 'approve-device'
+
+/** BAD-1393: the owner's controls over agents and devices; engaging Pause all is not one. */
+export type OwnerControlAction =
+  | 'resume-all'
+  | 'command-guard-rule'
+  | 'guard-setting'
+  | 'deny-device'
+  | 'revoke-device'
+  | 'reset-bot-homes'
+
+export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
 export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'pair-link': 'a pairing link (access to this computer)',
   'pair-desktop-control': 'a pairing link that also controls this desktop',
   'pair-mobile': 'a phone pairing code',
-  'approve-device': 'approval of a waiting device'
+  'approve-device': 'approval of a waiting device',
+  'resume-all': 'releasing Pause all',
+  'command-guard-rule': 'a change to a command guard rule',
+  'guard-setting': 'a change to a setting that limits agents',
+  'deny-device': 'denying a waiting device',
+  'revoke-device': 'removing a paired device',
+  'reset-bot-homes': "clearing a paired computer's bot-homes claim"
+}
+
+export function isPairingAccessAction(action: PairingPersonAction): boolean {
+  return (
+    action === 'pair-link' ||
+    action === 'pair-desktop-control' ||
+    action === 'pair-mobile' ||
+    action === 'approve-device'
+  )
 }
 
 export const FORK_PAIRING_NEEDS_PERSON_CODE = 'pairing_needs_person'

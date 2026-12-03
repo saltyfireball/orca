@@ -18,6 +18,7 @@ import {
   type ForkWorkerCleanupResult
 } from '../../../../../shared/fork/worker-archive'
 import { boundedForkPairedCall } from '../../../../fork/paired-server-call/paired-server-call'
+import { forkRequireOwnerPerson } from '../../../../fork/pairing-person/pairing-person-rpc'
 import { cleanUpPairedServers } from '../../../../fork/worker-archive/worker-archive-remote'
 import { forkRemoteBotWorktrees } from '../../../../fork/worker-archive/worker-archive-remote-live'
 import { noteForkWorkspaceFocus } from '../../../../fork/worker-archive/worker-archive-activity'
@@ -138,7 +139,14 @@ export const FORK_WORKER_CLEANUP_METHODS = [
     // so a paired device cannot clear the claim of another and take the installation over.
     permission: 'pairing-admin',
     params: ForkBotHomesResetParams,
-    handler: (params, ctx) => {
+    handler: async (params, ctx) => {
+      // BAD-1393: an agent's reset waits for a person.
+      await forkRequireOwnerPerson(
+        ctx,
+        'reset-bot-homes',
+        params,
+        `Installation: ${params.installationId}.`
+      )
       return forkResetBotHomesClaim(ctx.runtime.getOrchestrationDb(), params.installationId)
     }
   }),

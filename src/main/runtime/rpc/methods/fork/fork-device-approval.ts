@@ -16,7 +16,10 @@ import {
   listForkPairedDevices,
   revokeForkDevice
 } from '../../../../fork/device-approval/device-approval-service'
-import { forkApproveDevicePerson } from '../../../../fork/pairing-person/pairing-person-rpc'
+import {
+  forkApproveDevicePerson,
+  forkRequireOwnerPerson
+} from '../../../../fork/pairing-person/pairing-person-rpc'
 
 export const FORK_DEVICE_APPROVAL_METHODS = [
   defineMethod({
@@ -53,12 +56,19 @@ export const FORK_DEVICE_APPROVAL_METHODS = [
     name: 'fork.devices.deny',
     permission: 'host-admin',
     params: ForkDeviceTargetParams,
-    handler: async (params) => denyForkDevice(params.target)
+    // BAD-1393: an agent's deny or revoke waits for a person, as approve does.
+    handler: async (params, context) => {
+      await forkRequireOwnerPerson(context, 'deny-device', params, `Device: ${params.target}.`)
+      return denyForkDevice(params.target)
+    }
   }),
   defineMethod({
     name: 'fork.devices.revoke',
     permission: 'host-admin',
     params: ForkDeviceTargetParams,
-    handler: async (params) => revokeForkDevice(params.target)
+    handler: async (params, context) => {
+      await forkRequireOwnerPerson(context, 'revoke-device', params, `Device: ${params.target}.`)
+      return revokeForkDevice(params.target)
+    }
   })
 ] as const

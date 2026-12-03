@@ -11,6 +11,7 @@ import {
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
+import { forkRefuseAgentApprovalAnswer } from '../../../../../fork/pairing-person/agent-approval-answer'
 import { RespondToQuestionParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-question-params'
 
 export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
@@ -18,11 +19,14 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
     name: 'agentSession.respondToApproval',
     permission: 'workspace',
     params: RespondParams,
-    handler: async (params, ctx) =>
-      requireSessionHost(ctx, params.envelope.sessionId).respondToPrompt(callerFor(ctx), {
+    handler: async (params, ctx) => {
+      // Fork (BAD-1393): an agent's orca CLI does not answer an approval card.
+      forkRefuseAgentApprovalAnswer(ctx)
+      return requireSessionHost(ctx, params.envelope.sessionId).respondToPrompt(callerFor(ctx), {
         ...params,
         kind: 'approval'
       })
+    }
   }),
   defineMethod({
     name: 'agentSession.respondToQuestion',

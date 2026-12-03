@@ -13,7 +13,7 @@ import type {
   ForkDeviceListResult,
   ForkPairedDevice
 } from '../../shared/fork/device-approval'
-import { pairingAgentMarker } from '../../shared/fork/pairing-person'
+import { pairingCallerReport } from '../../shared/fork/pairing-person'
 
 const STATUS_LABEL: Record<ForkPairedDevice['status'], string> = {
   approved: 'approved',
@@ -68,21 +68,12 @@ function incompatible(error: unknown): never {
   throw error
 }
 
-/** BAD-1374: who runs `devices approve`; an older host drops the fields. */
-function approveCaller(): { callerAgentMarker?: string; callerTerminalHandle?: string } {
-  const marker = pairingAgentMarker(process.env)
-  const handle = process.env.ORCA_TERMINAL_HANDLE?.trim()
-  return {
-    ...(marker ? { callerAgentMarker: marker } : {}),
-    ...(handle ? { callerTerminalHandle: handle.slice(0, 256) } : {})
-  }
-}
-
 async function act(ctx: HandlerContext, method: string, verb: string): Promise<void> {
   const target = getRequiredStringFlag(ctx.flags, 'target')
-  const caller = method === 'fork.devices.approve' ? approveCaller() : {}
+  // BAD-1374, BAD-1393: who asked; an agent's approve, deny or revoke waits for a person. An older
+  // host drops the fields.
   const result = await ctx.client
-    .call<ForkDeviceActionResult>(method, { target, ...caller })
+    .call<ForkDeviceActionResult>(method, { target, ...pairingCallerReport(process.env) })
     .catch(incompatible)
   printResult(result, ctx.json, (r) => `${r.name} (${r.deviceId.slice(0, 12)}): ${verb}`)
 }
@@ -116,7 +107,10 @@ export const FORK_DEVICE_APPROVAL_HANDLERS: Record<string, CommandHandler> = {
   'devices reset-bot-homes': async (ctx) => {
     const installationId = getRequiredStringFlag(ctx.flags, 'installation')
     const result = await ctx.client
-      .call<{ reset: boolean }>(FORK_WORKER_CLEANUP_BOT_HOMES_RESET_METHOD, { installationId })
+      .call<{ reset: boolean }>(FORK_WORKER_CLEANUP_BOT_HOMES_RESET_METHOD, {
+        installationId,
+        ...pairingCallerReport(process.env)
+      })
       .catch(incompatible)
     printResult(result, ctx.json, (r) =>
       r.reset
