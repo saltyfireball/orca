@@ -12,8 +12,9 @@ import {
   installForkLinearTokenCommandSource
 } from './linear-token-command-source'
 
-/** `paired`: a window paired to the server. `local`: the server's own `orca` CLI and its agents. */
-export type LinearTokenCommandTestCaller = 'paired' | 'local'
+/** `paired`: a window paired to the server. `paired-cli`: the `orca` CLI of a paired computer
+ *  (`--environment`). `local`: the server's own `orca` CLI and its agents. */
+export type LinearTokenCommandTestCaller = 'paired' | 'paired-cli' | 'local'
 
 export type LinearTokenCommandTestServer = {
   call: (as: LinearTokenCommandTestCaller, method: string, params?: unknown) => Promise<unknown>
@@ -35,15 +36,19 @@ export function createLinearTokenCommandTestServer(): LinearTokenCommandTestServ
     // Unstamped calls, as a local CLI's arrive.
     local: new RpcDispatcher({ runtime, methods })
   }
+  // The transport identity a paired window, and a paired computer's CLI, arrive with.
+  const transport = {
+    paired: { caller: { kind: 'paired-device', deviceId: 'device-1' } },
+    'paired-cli': { caller: { kind: 'paired-device', deviceId: 'device-1', agent: true } },
+    local: undefined
+  } as const
   let id = 0
   return {
     call: async (as, method, params) => {
-      const reply = await dispatchers[as].dispatch({
-        id: `req-${++id}`,
-        authToken: 'tok',
-        method,
-        params
-      })
+      const reply = await dispatchers[as === 'local' ? 'local' : 'paired'].dispatch(
+        { id: `req-${++id}`, authToken: 'tok', method, params },
+        transport[as]
+      )
       if (!reply.ok) {
         throw new Error(reply.error.message)
       }

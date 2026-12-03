@@ -1,10 +1,12 @@
 // Linear from a token command (BAD-1387 follow-up, FORK.md "Linear on a host without Orca Cloud"):
 // the Settings card reads and sets forkLinearTokenCommand on the host its picker names. The setting
 // runs a command, so a write is taken only from a paired client (a window paired to this host),
-// never from an unstamped local caller: this host's own `orca` CLI and the agents that run it.
+// never from an unstamped local caller (this host's own `orca` CLI and the agents that run it) and
+// never from the `orca` CLI over a device's pairing (`--environment`, isAgentRpcCaller).
 // `orca settings` refuses the key everywhere (settings-access.ts, runs-command).
 import { homedir } from 'node:os'
 import { defineMethod, type RpcContext } from '../../core'
+import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import {
   FORK_LINEAR_TOKEN_COMMAND_LOCAL_CLI_REFUSAL,
@@ -39,7 +41,7 @@ export const FORK_LINEAR_TOKEN_COMMAND_METHODS = [
     permission: 'settings-write',
     params: ForkLinearTokenCommandSetParams,
     handler: async ({ command }, ctx) => {
-      if (ctx.callerScope?.kind !== 'runtime-paired') {
+      if (ctx.callerScope?.kind !== 'runtime-paired' || isAgentRpcCaller(ctx.caller)) {
         throw new Error(FORK_LINEAR_TOKEN_COMMAND_LOCAL_CLI_REFUSAL)
       }
       const update = { [FORK_LINEAR_TOKEN_COMMAND_KEY]: command.trim() }

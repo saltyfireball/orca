@@ -2141,9 +2141,11 @@ ones `SLRM-123 `).
     because the command gave no key, or not connected). This computer's value is written through
     the window's own settings; a server's through `fork.linearTokenCommand.set` on that server
     (settings-write), which takes a write only from a paired client (a window paired to it, caller
-    scope `runtime-paired`) and refuses unstamped local callers, which are the server's own `orca`
-    CLI and its agents. No `orca` command calls it; a program holding a paired device's credential
-    could, with the same reach a paired window has. `fork.linearTokenCommand.status` (workspace)
+    scope `runtime-paired`). It refuses unstamped local callers, which are the server's own `orca`
+    CLI and its agents, and the `orca` CLI of a paired computer (`--environment`), which the
+    transport marks as an agent caller (`isAgentRpcCaller`, BAD-1393). No `orca` command calls it;
+    a program speaking the RPC by hand with a paired device's credential and no agent claim could,
+    with the same reach a paired window has. `fork.linearTokenCommand.status` (workspace)
     answers the command and the connection; it may run the command, so the card waits up to 45
     seconds. Upstream's `settings.update` is untouched (its schema is strict and has no fork key). A
     server keeps its settings in its profile database, not in a file to edit. Clearing it
@@ -2161,7 +2163,8 @@ ones `SLRM-123 `).
     `linear-token-command-host.test.ts` drives `fork.linearTokenCommand.*` over the real RPC
     dispatcher of a test runtime with a real settings store: a paired caller sets the command and
     reads back that Linear is connected via it as the stub's user, a failing command reads as not
-    connected, an unstamped local caller is refused and nothing is written, and `orca settings set
+    connected, an unstamped local caller and a paired computer's CLI are refused and nothing is
+    written, and `orca settings set
     forkLinearTokenCommand ... --environment` (the real CLI parser and handler, its calls sent to
     the server as a paired caller) is refused as runs-command. `ForkLinearTokenCommandSetting.test.tsx`
     renders the card, picks the paired server and sets its command, the calls going to that real

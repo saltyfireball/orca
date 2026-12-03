@@ -137,12 +137,17 @@ describe('fork.linearTokenCommand on a server', () => {
     expect(status).toEqual({ command: 'exit 3', linear: 'failing' })
   })
 
-  it("refuses the server's own CLI callers and writes nothing", async () => {
+  it("refuses the server's own CLI callers and a paired computer's CLI, and writes nothing", async () => {
     const server = createLinearTokenCommandTestServer()
     const call = server.call
     await expect(
       call('local', 'fork.linearTokenCommand.set', { command: 'echo nope' })
-    ).rejects.toThrow('not by this host')
+    ).rejects.toThrow('not by the `orca` CLI')
+    expect(server.savedCommand()).toBe('')
+    // Nor the `orca` CLI of a paired computer, which calls with that computer's pairing.
+    await expect(
+      call('paired-cli', 'fork.linearTokenCommand.set', { command: 'echo nope' })
+    ).rejects.toThrow('not by the `orca` CLI')
     expect(server.savedCommand()).toBe('')
     // Reading is open to them, as settings.get is.
     expect(await call('local', 'fork.linearTokenCommand.status')).toEqual({
@@ -168,12 +173,12 @@ describe('fork.linearTokenCommand on a server', () => {
     )
     validateCommandAndFlags(COMMAND_SPECS, parsed)
     expect(parsed.flags.get('environment')).toBe('example-server')
-    // A CLI reaching a server through --environment is a paired caller there.
+    // A CLI reaching a server through --environment calls with its computer's pairing.
     const client = {
       call: async (method: string, params: unknown) => ({
         id: '1',
         ok: true,
-        result: await call('paired', method, params),
+        result: await call('paired-cli', method, params),
         _meta: { runtimeId: 'test' }
       })
     }

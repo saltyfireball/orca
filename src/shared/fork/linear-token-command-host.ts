@@ -1,7 +1,7 @@
 // Linear from a token command (BAD-1387 follow-up, FORK.md "Linear on a host without Orca Cloud"):
 // the wire of the two methods the Settings card uses to read and set forkLinearTokenCommand on a
-// paired server. Writes are taken only from a paired client (a desktop or web window), never from
-// this host's own CLI; `orca settings` refuses the key as runs-command.
+// paired server. Writes are taken only from a paired window, never from the `orca` CLI (this host's
+// own or a paired computer's); `orca settings` refuses the key as runs-command.
 import * as z from 'zod'
 
 export const FORK_LINEAR_TOKEN_COMMAND_STATUS_METHOD = 'fork.linearTokenCommand.status'
@@ -30,4 +30,4 @@ export type ForkLinearTokenCommandStatus = {
 }
 
 export const FORK_LINEAR_TOKEN_COMMAND_LOCAL_CLI_REFUSAL =
-  "forkLinearTokenCommand runs a command on this host, so it is set only in the Settings screen (Settings > Blackfish > Remote servers > Linear from a command), not by this host's own CLI or agents."
+  'forkLinearTokenCommand runs a command on this host, so it is set only in the Settings screen (Settings > Blackfish > Remote servers > Linear from a command), not by the `orca` CLI or its agents, on this host or over a pairing.'
