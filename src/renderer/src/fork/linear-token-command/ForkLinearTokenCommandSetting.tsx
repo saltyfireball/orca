@@ -22,7 +22,7 @@ export function ForkLinearTokenCommandSetting({
         title={t('fork.linearTokenCommand.title', 'Linear from a command')}
         description={t(
           'fork.linearTokenCommand.description',
-          "For a host with no Linear API key saved in Settings > Integrations and no Connect Linear login: Orca runs this command and uses what it prints as a Linear API key, kept in memory only. `orca linear`, card routing and every bot on the host then act as the key's user. Mentions and new issues still wake bots only through Orca Cloud. For a server, set forkLinearTokenCommand in its settings file."
+          "For a host with no Linear API key saved in Settings > Integrations and no Connect Linear login: Orca runs this command and uses what it prints as a Linear API key, kept in memory only. `orca linear`, card routing and every bot on the host then act as the key's user. Mentions and new issues still wake bots only through Orca Cloud. For a server, set it here in a window paired to that server."
         )}
       />
       <ForkTextSetting

@@ -2021,10 +2021,11 @@ ones `SLRM-123 `).
     secret is picked up without a restart. A failing command is not run again for 60 seconds. A
     changed setting is read on the next Linear call.
   - **Setting it.** It is a runs-command setting (`settings-access.ts`), so `orca settings` will not
-    write it: set it in Settings > Blackfish > Remote servers > Linear from a command on the desktop,
-    or, on a server, add `"forkLinearTokenCommand": "<command>"` to the host's settings file once as
-    the owner. Clearing it disconnects; Disconnect in Settings does not (the command gives the key
-    again).
+    write it: set it in Settings > Blackfish > Remote servers > Linear from a command. For a server,
+    use that card in a window paired to the server, whose Settings screen writes the server's own
+    settings (`settings.update`, settings-write). A server keeps its settings in its profile
+    database, not in a file to edit. Clearing it disconnects; Disconnect in Settings does not (the
+    command gives the key again).
   - **Not covered.** Linear-triggered automations (mentions, new issues, the bot's Linear wakes)
     still need the cloud connector and so Orca Cloud; there is no webhook receiver for Linear here.
     The Connect Linear dialog for a server bot says so and names the setting.
