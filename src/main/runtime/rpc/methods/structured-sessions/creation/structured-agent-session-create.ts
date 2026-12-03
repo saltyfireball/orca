@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: BAD-1386: upstream v1.4.287 brought this file to the 300-line limit; the fork's custom ACP agent hook (FORK.md "Custom ACP agents") needs the extra lines. */
 import { computeAgentSessionPayloadFingerprint } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { StructuredSessionSurface } from '../../../../agent-session/lifecycle/structured-agent-session-close'
 import { structuredAgentSessionTabId } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -302,8 +303,18 @@ export async function createStructuredAgentSessionForWorktree(args: {
         payloadFingerprint: structuredAgentSessionCreateIntentFingerprint(args)
       }
     : args.envelope
+  const { signal, beforeDelivery } = args
+  // An aborted launch also withdraws the opening message once founding is under way.
+  const deliverable = signal
+    ? () => !signal.aborted && (beforeDelivery?.() ?? true)
+    : beforeDelivery
   const prepared = await resolveUncommittedStructuredCreate(
-    () => prepareStructuredAgentSessionCreateForWorktree({ ...args, envelope }),
+    () =>
+      prepareStructuredAgentSessionCreateForWorktree({
+        ...args,
+        envelope,
+        ...(deliverable ? { beforeDelivery: deliverable } : {})
+      }),
     args.agent
   )
   if ('refusal' in prepared) {

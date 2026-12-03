@@ -55,6 +55,8 @@ export const FORK_SETTINGS_ROWS_AGENTS = {
     '{"t":{"k":"enum","values":["agy","auto","orca"]},"d":"No longer read: Google-account chats always use agy\'s own login. Kept so older clients\' updates of this host-owned key are still accepted.","o":true}',
   antigravityServerAutoUpdateEnabled:
     '{"t":{"k":"boolean"},"d":"No longer read: Orca\'s Antigravity ACP server is retired. Kept so older clients\' updates of this host-owned key are still accepted.","o":true}',
+  antigravityUsageEnabled:
+    '{"t":{"k":"boolean"},"d":"Opt-in background Antigravity usage checks via `agy -p /usage`; off by default per Antigravity team\'s guidance."}',
   claudeAccountSwitchRunningSessions:
     '{"t":{"k":"enum","values":["ask","keep","restart"]},"d":"Absent means \'ask\'.","o":true}',
   claudeAgentTeamsDefaultDisabledMigrated:

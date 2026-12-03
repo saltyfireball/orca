@@ -15,14 +15,25 @@ import type { ClaudeRateLimitFetchOptions } from './claude-usage-fetch-options'
 import { abortedClaudeRateLimitResult, makeClaudeUsageResult } from './claude-usage-result'
 import { fetchClaudeTokenUsage } from '../../../fork/claude-token-accounts/claude-token-usage'
 import { CLAUDE_PROFILE_MISSING_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+import { withUsageReadingAccount } from '../usage-reading-account'
 
 /** Usage observes the account; only a user-started Claude process may refresh its login. */
 export async function fetchActiveClaudeRateLimits(
   options?: ClaudeRateLimitFetchOptions
 ): Promise<ProviderRateLimits> {
+  // Name the login a reading came from so its plan and errors never follow another account's.
+  return withUsageReadingAccount(
+    await readActiveClaudeRateLimits(options),
+    options?.authPreparation?.readingAccount
+  )
+}
+
+async function readActiveClaudeRateLimits(
+  options?: ClaudeRateLimitFetchOptions
+): Promise<ProviderRateLimits> {
   // Fork (BAD-940): a token or key account reads usage its own way.
   if (options?.authPreparation?.tokenUsage) {
-    return fetchClaudeTokenUsage(options, fetchActiveClaudeRateLimits)
+    return fetchClaudeTokenUsage(options, readActiveClaudeRateLimits)
   }
   const usageError = options?.authPreparation?.usageError
   if (usageError) {
@@ -98,18 +109,11 @@ export async function fetchActiveClaudeRateLimits(
           }
         : undefined
     )
-    // Name the login a reading came from so its plan never follows another account's reading.
     return usage.status === 'ok'
       ? {
           ...usage,
           ...(credentials.planType ? { planType: credentials.planType } : {}),
-          usageMetadata: {
-            ...usage.usageMetadata,
-            ...metadata,
-            ...(options?.authPreparation?.readingAccount
-              ? { readingAccount: options.authPreparation.readingAccount }
-              : {})
-          }
+          usageMetadata: { ...usage.usageMetadata, ...metadata }
         }
       : usage
   } catch (error) {

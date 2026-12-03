@@ -36,7 +36,7 @@ import type {
 } from './agent-guards-types'
 
 export type AgentGuardScopesStore = {
-  listAutomationRuns?: (automationId: string) => AutomationRun[]
+  listAutomationRuns?: (automationId: string) => readonly AutomationRun[]
   listAutomations?: () => Automation[]
 }
 

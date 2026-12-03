@@ -7,6 +7,8 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"boolean"},"d":"Capability gate for public artifact publishing; on for new profiles, enforced in main, not just the UI.","o":true}',
   artifactsEnabled:
     '{"t":{"k":"boolean"},"d":"Deprecated: Artifacts are always available. Use showArtifactsButton for sidebar visibility.","o":true}',
+  automaticUpdateMode:
+    '{"t":{"k":"enum","values":["auto","notify","off"]},"d":"When Orca checks for and installs updates: off, notify, or auto.","o":true}',
   automaticUpdates:
     '{"t":{"k":"boolean"},"d":"Download and install updates on their own; off by default.","o":true}',
   avatarGenerationAgent:
@@ -14,7 +16,9 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
   botsEnabled:
     '{"t":{"k":"boolean"},"d":"Bots (Settings Bots), on unless turned off. Off hides every bot surface and skips bot runs; bot folders stay on disk.","o":true}',
   botsOnboardingCardHidden:
-    '{"t":{"k":"boolean"},"d":"The sidebar\'s first-bot card stays hidden once its menu\'s Hide this card was picked.","o":true}',
+    '{"t":{"k":"boolean"},"d":"The sidebar\'s first-bot card stays hidden once Skip or its menu\'s Hide from sidebar was picked.","o":true}',
+  checkAgentCliUpdates:
+    '{"t":{"k":"boolean"},"d":"Whether Orca checks for updates to installed agent CLIs; absent/true enables checks.","o":true}',
   deleteAgentTranscriptsWithWorkspace:
     '{"t":{"k":"boolean"},"d":"Claude Code and Codex transcripts.","o":true}',
   deleteChatHistoryWithWorkspace:

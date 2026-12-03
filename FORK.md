@@ -10137,3 +10137,49 @@ Choices where both sides changed:
 - Tests: the remote update install tests pass upstream's new install mode (`'interactive'`), and
   the fork's chat title test passes the sender address upstream added. The settings catalog is
   regenerated for upstream's new setting.
+
+## Merge notes: upstream v1.4.287 (BAD-1386)
+
+Git's merge base for v1.4.287 is an upstream main commit (`f976711b2df`) that `main` has through
+v1.4.286, but v1.4.286's release branch had reverted some of that main work (the nightly Tidy-up
+slots, #52705), so a plain merge read the revert as the fork's own deletion and gave 62 conflicts,
+three of them files the fork never touched. The merge was made from
+`git merge-tree --merge-base=v1.4.286 main v1.4.287` instead (the tree under `main` really is
+v1.4.286 plus fork commits): 40 conflicts, no false deletes. When the sync's merge conflicts on a
+tag whose release branch reverted main work, do the same with the previous merged tag as the base.
+
+Choices where both sides changed:
+
+- Code upstream moved out of a file the fork hooks: Tidy-up's reply is `tidyUpReply` in
+  `bot-memory-tidy-up-reply.ts`, which takes the bot's agent for BAD-838's failure reason; Look
+  around's deps type is in `bot-look-around-runner-deps.ts`; `botMessageBody` is in
+  `bot-run-message-body.ts`; Codex context usage is `CodexContextUsageTracker`, and the fork's usage
+  ledger (BAD-679) observes the primary thread's token usage beside `contextUsage.recordPrimary`.
+- Settings > Updates: upstream's `UpdateStatusRow` replaced the section's status text, so the
+  Preparing state (BAD-938) is in its `downloading` line (`settings.about.status.preparing`) and
+  `ForkSyncStatusNotice` sits under the row. Keys only the old text used are gone from en.json.
+- Crew: upstream removed the disabled Crew UI (#53753), so `CrewRowDetails.tsx` is deleted and the
+  retry line (BAD-681) shows nowhere in the desktop app; `ForkCrewRetryDetail` and its fixture and
+  test render it on its own. `orca contract show` and the Task history still list retries.
+- Antigravity: upstream names Orca as the ACP client (version `1`); the fork keeps
+  `agyAcpClientInfo` (BAD-836), which sends the app version, and its `refuseModel`.
+- Claude usage: upstream labels each reading with the account it came from; a token account's
+  reading (BAD-940) goes through the same label. The structured launch keeps the record lookup before
+  the async child seal for the port block (SLRM-2383); upstream's admission check runs after it too.
+- Automations: upstream's launch gate (`gate.open`, `gate.accept`) and the fork's maker framing
+  (BAD-1129, BAD-1146) share one `fields`; a withdrawn run posts no not-started card, as upstream.
+  `automation-bot-create.ts` sends the owner token with upstream's `runsInDefault` rule.
+- Phone: the bot row's color tint (BAD-1159) is drawn in upstream's press-feedback view; the quick
+  task button and Settings use upstream's `NavBarButton` (upstream removed
+  `MobileHomeTabHeaderButton`); the PR page's changes card is gone upstream, the review guide row stays;
+  the digest screen's notes use upstream's `groupNote` style.
+- `check-changed-selection.test.mjs`: upstream deleted it with the check:changed slot (#52405); the
+  fork keeps the injected-context ratchet cases (BAD-690) and drops the slot case.
+- Line limits: `comment-markdown-element-renderers.tsx`,
+  `structured-agent-session-usage-limit-continue.ts`, `structured-agent-session-create.ts`,
+  `bot-group-delivery.ts` and `message-send-handler.ts` grew past their
+  limits with upstream's changes, so each carries a `max-lines` disable naming its fork hook.
+- Fork tests: stop stubs return a delivery (upstream's `BackgroundRunStop`), Look around fakes give
+  `closeSupersededLooks`, the rate limit state has `antigravity`, and automation run lists are
+  read-only (`withAutomationRunCloseDecisions` and `AgentGuardScopesStore` take `readonly`). The
+  settings catalog is regenerated for upstream's `automaticUpdateMode`.

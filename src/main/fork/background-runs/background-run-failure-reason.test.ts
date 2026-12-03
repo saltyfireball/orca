@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
 import { claudeInitializationAuthError } from '../../claude/structured/startup/claude-structured-init-proof'
 import { botAutomationSessions } from '../../bots/bot-automation-sessions'
-import { botMessageBody } from '../../bots/bot-chat-session'
+import { botMessageBody } from '../../bots/bot-run-message-body'
 import { BotLookAroundRunner } from '../../bots/bot-look-around-runner'
 import { BotLookAroundStore } from '../../bots/bot-look-around-store'
 import { upNextState } from '../../bots/bot-look-around-state'
@@ -105,7 +105,7 @@ async function signedOutHost() {
     store,
     sessions: { ...sessions, release: async () => {} },
     watchTurns: async () => watchBotTurnEnds(host),
-    stopTurn: async () => {},
+    stopTurn: async () => ({ outcome: 'accepted' as const }),
     turnRunning: () => false,
     turnOff: vi.fn(async () => {}),
     power,
@@ -128,7 +128,8 @@ describe('a background run whose agent refused to start', () => {
         ...deps,
         hadConversation: async () => true,
         usageLimitOf: async () => null,
-        usageLimitContinues: async () => false
+        usageLimitContinues: async () => false,
+        closeSupersededLooks: async () => {}
       })
       expect(looks.lookNow(BOT.id)).toEqual({ started: true })
       await vi.waitFor(() => expect(store.get(BOT.id).runs.at(-1)?.endedAt).toBeDefined(), WAIT)

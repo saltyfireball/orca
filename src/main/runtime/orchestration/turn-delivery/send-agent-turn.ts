@@ -34,9 +34,13 @@ export type StructuredSessionTurn = {
   /** Reused on a retry, so the host replays its recorded answer instead of sending twice. */
   operationId: string
   expectedRuntimeFence: number
+  /** Refuses fresh admission if the conversation's public epoch changed before this write ran. */
+  expectedEpoch?: string
   delivery: AgentTurnDelivery
   /** Host-local admission for an automated send. */
   beforeRun?: () => void
+  /** A pure check asked again inside the admission write, right before it commits; throws to refuse. */
+  admitting?: () => void
   /** Called once the host admitted it, queued or sent, before waiting for the agent to take it. */
   admitted?: () => void
   /** A person's text relayed by the host, so recovery keeps it as theirs. */
@@ -53,6 +57,9 @@ export type StructuredSessionTurnSend = {
   /** The caller's own readiness budget for the agent to take the message, its start included;
    *  the orchestration readiness timeout by default. */
   budgetMs?: number
+  /** Answer at admission, without waiting for the agent to take it: for a caller that keeps a
+   *  receipt and reads the turn later. */
+  admissionOnly?: true
 }
 
 /** Only Dispatch preambles lead with coordinator task text; external messages use the user-input route. */
@@ -93,8 +100,10 @@ export type TerminalTurnSend<TReceipt> = {
 /** sent may have no proven submission or remain pending; queued reports the host's current draft, including replay settlement. */
 export type StructuredSessionTurnOutcome =
   | { kind: 'refused'; refusal: AgentSessionWireRefusal }
-  | { kind: 'queued'; clientMessageId: string; queued: AgentSessionQueuedSendReceipt }
-  | { kind: 'sent'; clientMessageId: string; submission: AgentJournalSubmission | undefined }
+  | ({ clientMessageId: string; commandFingerprint: string } & (
+      | { kind: 'queued'; queued: AgentSessionQueuedSendReceipt }
+      | { kind: 'sent'; submission: AgentJournalSubmission | undefined }
+    ))
 
 export function sendAgentTurn(
   send: StructuredSessionTurnSend
@@ -150,7 +159,9 @@ async function sendStructuredSessionTurn(
     {
       ...message,
       ...(turn.beforeRun ? { beforeRun: turn.beforeRun } : {}),
+      ...(turn.admitting ? { admitting: turn.admitting } : {}),
       ...(turn.admitted ? { admitted: turn.admitted } : {}),
+      ...(turn.expectedEpoch !== undefined ? { expectedEpoch: turn.expectedEpoch } : {}),
       ...(turn.personsMessage ? { personsMessage: turn.personsMessage } : {})
     }
   )
@@ -158,14 +169,17 @@ async function sendStructuredSessionTurn(
     return { kind: 'refused', refusal: result.refusal }
   }
   turn.admitted?.()
-  const { clientMessageId } = result.value
+  const admission = {
+    clientMessageId: result.value.clientMessageId,
+    commandFingerprint: message.envelope.payloadFingerprint
+  }
   if ('queued' in result.value) {
-    return { kind: 'queued', clientMessageId, queued: result.value.queued }
+    return { kind: 'queued', ...admission, queued: result.value.queued }
   }
   // Admission is not delivery; one caller budget covers startup and settlement, leaving overdue submissions pending.
   const answered = agentSessionSendSubmission(result.value)
-  if (answered?.dispatchState !== 'pending') {
-    return { kind: 'sent', clientMessageId, submission: answered }
+  if (answered?.dispatchState !== 'pending' || send.admissionOnly) {
+    return { kind: 'sent', ...admission, submission: answered }
   }
   // Wait on the answered id: replayed queued drafts may have dispatched under a new id.
   // Fork (SLRM-2098): a chat held in the agent launch queue stops this wait at once (FORK.md).
@@ -177,7 +191,7 @@ async function sendStructuredSessionTurn(
   ).catch(() => undefined)
   return {
     kind: 'sent',
-    clientMessageId,
+    ...admission,
     submission: agentSessionSendSubmission(settled?.value) ?? answered
   }
 }

@@ -1,12 +1,9 @@
 // @vitest-environment happy-dom
-// BAD-681: a crew row's details name the worker's retry, its try number, reason and state.
+// BAD-681: a crew row's retry line names the worker's retry, its try number, reason and state.
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import {
-  CrewFrame,
-  type OrchestrationCrewRow
-} from '../../../../shared/orchestration/orchestration-crew'
-import { CrewRowDetails } from '../../components/orchestration-crew/CrewRowDetails'
+import { CrewRow, type OrchestrationCrewRow } from '../../../../shared/orchestration/orchestration-crew'
+import { ForkCrewRetryDetail } from './ForkCrewRetryDetail'
 
 afterEach(cleanup)
 
@@ -22,13 +19,18 @@ function row(forkRetry?: OrchestrationCrewRow['forkRetry']): OrchestrationCrewRo
   }
 }
 
-/** The row as the host sends it and the crew subscription parses it, then rendered. */
+/** The row as the host sends it and the crew row schema parses it, then its retry line rendered.
+ *  Upstream v1.4.287 removed the crew strip and its stream, so the line renders on its own. */
 function retryLine(forkRetry: OrchestrationCrewRow['forkRetry']) {
-  const frame = CrewFrame.safeParse({ type: 'rows', section: 'managing', rows: [row(forkRetry)] })
-  if (!frame.success || frame.data.type !== 'rows') {
-    throw new Error('the crew frame did not parse')
+  const parsed = CrewRow.safeParse(row(forkRetry))
+  if (!parsed.success) {
+    throw new Error('the crew row did not parse')
   }
-  const view = render(<CrewRowDetails row={frame.data.rows[0]!} />)
+  const view = render(
+    <dl>
+      <ForkCrewRetryDetail retry={parsed.data.forkRetry} />
+    </dl>
+  )
   return view.container.querySelector('[data-retry-state]')
 }
 

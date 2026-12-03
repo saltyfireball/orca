@@ -9,6 +9,7 @@ import {
   AutomationCreate,
   AutomationId,
   AutomationList,
+  AutomationRunCancel,
   AutomationRuns,
   AutomationUpdate
 } from '../../../../../shared/rpc-contract/automations/automation-params'
@@ -123,7 +124,9 @@ export const AUTOMATION_METHODS = [
       // Fork (BAD-1129): who made it, recorded on the automation for every run's label.
       const maker = forkAutomationMakerOfCaller(context, caller, ownerToken, ownerTokenStore)
       const bot =
-        params.bot && (runsInDefault || (waitInCallerChat && params.once))
+        params.bot &&
+        (runsInDefault ||
+          (params.once && (waitInCallerChat || (params.bot.runsIn === 'chat' && !params.bot.chat))))
           ? await targetInCallerChat(context.runtime, caller, params.bot, Boolean(params.once))
           : params.bot
       const { plugin } = context
@@ -189,6 +192,18 @@ export const AUTOMATION_METHODS = [
       }
       return { run }
     }
+  }),
+  defineMethod({
+    name: 'automation.cancelRun',
+    permission: 'workspace',
+    params: AutomationRunCancel,
+    handler: async (params, context) => ({
+      run: await context.runtime.cancelAutomationRun(
+        params.automationId,
+        params.runId,
+        mutationOwner(params.automationId, params.expectedOwner, context)
+      )
+    })
   }),
   defineMethod({
     name: 'automation.runs',

@@ -35,6 +35,7 @@ function state(overrides: Partial<RateLimitState>): RateLimitState {
     kimi: null,
     minimax: null,
     grok: null,
+    antigravity: null,
     cursor: null,
     zcode: null,
     muse: null,

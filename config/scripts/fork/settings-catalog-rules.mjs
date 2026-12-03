@@ -70,6 +70,7 @@ export function areaOf(key) {
 
 /** Descriptions for keys whose type carries no doc comment. A key with neither fails the build. */
 export const DESCRIPTIONS = {
+  automaticUpdateMode: 'When Orca checks for and installs updates: off, notify, or auto.',
   activeClaudeManagedAccountId: 'The managed Claude account in use; null means the system login.',
   activeClaudeManagedAccountIdsByRuntime:
     'The managed Claude account in use for each local runtime (host and WSL).',

@@ -118,7 +118,7 @@ function HostRows({ host, t, first }: { host: ForkDigestHost; t: T; first: boole
         )}
       </ListGroup>
       {section?.notes.map((note) => (
-        <Text key={note} style={styles.footerHintText}>
+        <Text key={note} style={styles.groupNote}>
           {note}
         </Text>
       ))}
@@ -198,7 +198,7 @@ export function MobileForkDigestScreen() {
       >
         {digest && totals ? (
           <>
-            <Text style={styles.footerHintText}>
+            <Text style={styles.groupNote}>
               {t('fork.digest.window', '{{since}} to {{until}}', {
                 since: when(digest.since),
                 until: when(digest.until)

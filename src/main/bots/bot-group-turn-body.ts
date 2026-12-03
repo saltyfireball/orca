@@ -2,7 +2,7 @@
 // that post's words came from, so memory never reads an event's or an item's text as the owner's.
 import type { BotGroupMessage, BotGroupTurn } from '../../shared/bots/bot-group'
 import { cleanBotMemoryLabel } from '../../shared/bots/bot-memory-source'
-import { botMessageBody, type BotRunFields } from './bot-chat-session'
+import { botMessageBody, type BotRunFields } from './bot-run-message-body'
 import { BOT_ORCA_CLI } from './bot-preamble'
 import { automationRunMemoryLabel } from './bot-turn-source'
 import { forkBotRoomPostMemoryLabel } from '../fork/bot-rooms/bot-room-post-source'

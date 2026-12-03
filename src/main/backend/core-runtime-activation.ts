@@ -278,6 +278,18 @@ export async function activateBackendRuntime(
   worktreeRemovalLifetime.resume(() => runtime.finishInterruptedWorktreeRemovals())
   // Fork (SLRM-2268, SLRM-2309): unattended and limit resume; the desktop and serve call it at settle.
   startForkRuntimeSettleServices(runtime)
+  void import('../workspaces/removal/worktree-trash')
+    .then(async ({ collectWorktreeTrashSweepRoots, sweepStaleWorktreeTrash }) =>
+      sweepStaleWorktreeTrash(
+        await collectWorktreeTrashSweepRoots(profileStore.getRepos(), profileStore.getSettings(), {
+          signal: worktreeRemovalLifetime.signal
+        }),
+        { signal: worktreeRemovalLifetime.signal }
+      )
+    )
+    .catch((error) => {
+      console.warn('[worktrees] Failed to sweep leftover worktree directories:', error)
+    })
   startOrcadSchedulers(runtime, profileStore, usageClients, registerCleanup)
   connector.connect()
   relay.start(rpc)

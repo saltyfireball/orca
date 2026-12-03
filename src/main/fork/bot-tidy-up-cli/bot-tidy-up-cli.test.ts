@@ -163,7 +163,7 @@ describe('orca bot set --tidy-up and orca bot show', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runner calls only startConversation and release here.
       sessions: { startConversation, sendToChat: vi.fn(), release: async () => {} } as never,
       watchTurns: async () => ({ next: () => new Promise<never>(() => {}), dispose: () => {} }),
-      stopTurn: async () => {},
+      stopTurn: async () => ({ outcome: 'accepted' }),
       turnRunning: () => false,
       noteTidied: () => {},
       turnOff: vi.fn(async () => {}),

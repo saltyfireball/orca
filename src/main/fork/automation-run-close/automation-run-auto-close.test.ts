@@ -272,13 +272,13 @@ describe('auto-close of finished automation run chats', () => {
     ])
     const paged = (await method.handler({ limit: 10 }, { runtime } as never)) as typeof listed
     expect(paged.runs[0]?.forkTabClose).toMatchObject({ outcome: 'kept', keep: 'typed' })
-    expect(formatAutomationRuns(listed)).toContain('tab kept: typed')
+    expect(formatAutomationRuns({ runs: [...listed.runs] })).toContain('tab kept: typed')
     expect(tabOpen()).toBe(true)
     // The person's chat closes by hand; the next sweep says so.
     await rig.host.setSessionTabVisibility(CHAT, false)
     await sweepAutomationRunAutoCloseWith(value)
     const after = (await method.handler({}, { runtime } as never)) as typeof listed
-    expect(formatAutomationRuns(after)).toContain('tab closed')
+    expect(formatAutomationRuns({ runs: [...after.runs] })).toContain('tab closed')
   })
 
   it('is off when forkAutomationRunAutoClose is false', async () => {

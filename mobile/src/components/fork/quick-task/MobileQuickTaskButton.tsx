@@ -8,7 +8,7 @@ import { useConnectedHostPicker } from '../../../host-catalog/selection/use-conn
 import type { HostProfile } from '../../../host-catalog/host-profile'
 import { useHostClient } from '../../../transport/connection/host-client-hooks'
 import { PickerModal } from '../../sheets/PickerModal'
-import { MobileHomeTabHeaderButton } from '../../../home/tabs/MobileHomeTabHeader'
+import { NavBarButton } from '../../nav-bar/NavBarButton'
 import { MobileQuickTaskSheet } from './MobileQuickTaskSheet'
 import { useQuickTaskSettings } from './quick-task-settings'
 
@@ -28,7 +28,7 @@ export function MobileQuickTaskButton(props: {
   }
   return (
     <>
-      <MobileHomeTabHeaderButton
+      <NavBarButton
         icon={ListPlus}
         disabled={props.connectedHosts.length === 0}
         active={hostId !== null}

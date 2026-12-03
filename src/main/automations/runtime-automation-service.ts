@@ -15,11 +15,12 @@ import {
   createRuntimeAutomationRunTerminalObserver
 } from './observation/runtime-terminal-run-observer'
 import { bindBotAutomations, botAutomationServiceOptions } from './bot-automation-service-wiring'
+import { runtimeBotRunsNotLaunched } from '../bots/bot-run-results'
 import { automationSystemSettled } from './dispatch/automation-wake-settle'
 import { withForkAutomationLaunchDefault } from '../fork/launch-defaults/launch-defaults-apply'
 import { forkMcpLaunched as mcp } from '../fork/mcp-profiles/mcp-automation-profiles'
 import { bindForkAutomationLimitHold } from '../fork/automation-limit-hold/automation-limit-hold-host'
-import type { AutomationLauncher } from './launch/automation-launch'
+import type { AutomationLaunch, AutomationLauncher } from './launch/automation-launch'
 import type { launchAutomationChatAgent } from './launch/automation-chat-agent-launch'
 import type { launchAutomationTerminalAgent } from './launch/automation-terminal-launch'
 import type { automationRunSetupSkip } from './launch/automation-run-setup-skip'
@@ -77,30 +78,38 @@ export function createRuntimeAutomationService(input: {
     }
     return terminalLaunchDeps
   }
+  /** The agent started: the run keeps it even if the step limit ends during the setup lookup. */
+  const finishLaunch = async (
+    deps: Pick<ChatLaunchDeps, 'automationRunSetupSkip'>,
+    request: Parameters<AutomationLauncher>[0],
+    { terminalHandle, ...launched }: AutomationLaunch & { terminalHandle: string | null }
+  ): Promise<AutomationLaunch> => {
+    if (launched.terminalPaneKey && terminalHandle) {
+      launchedHandles.set(launched.terminalPaneKey, terminalHandle)
+      if (launchedHandles.size > MAX_REMEMBERED_LAUNCHES) {
+        launchedHandles.delete(launchedHandles.keys().next().value ?? '')
+      }
+    }
+    request.gate.accept(launched)
+    return {
+      ...launched,
+      ...(await deps.automationRunSetupSkip(
+        runtime,
+        request.automation,
+        request.target.repo,
+        launched.workspaceId
+      ))
+    }
+  }
   const chatDispatcher: AutomationLauncher = Object.assign(
     async (request: Parameters<AutomationLauncher>[0]) => {
       const deps = chatLaunchDeps ?? (await loadChatLaunchDeps())
-      const { terminalHandle, ...launched } = await mcp(deps.launchAutomationChatAgent)(runtime, {
+      const opened = await mcp(deps.launchAutomationChatAgent)(runtime, {
         ...request,
         runs: store.listAutomationRuns(request.automation.id),
         automation: withForkAutomationLaunchDefault(runtime, request.automation)
       })
-      const launch = {
-        ...launched,
-        ...(await deps.automationRunSetupSkip(
-          runtime,
-          request.automation,
-          request.target.repo,
-          launched.workspaceId
-        ))
-      }
-      if (launch.terminalPaneKey && terminalHandle) {
-        launchedHandles.set(launch.terminalPaneKey, terminalHandle)
-        if (launchedHandles.size > MAX_REMEMBERED_LAUNCHES) {
-          launchedHandles.delete(launchedHandles.keys().next().value ?? '')
-        }
-      }
-      return launch
+      return finishLaunch(deps, request, opened)
     },
     {
       prepare: async () => {
@@ -111,31 +120,13 @@ export function createRuntimeAutomationService(input: {
   const launchTerminal: AutomationLauncher = Object.assign(
     async (request: Parameters<AutomationLauncher>[0]) => {
       const deps = terminalLaunchDeps ?? (await loadTerminalLaunchDeps())
-      const { terminalHandle, ...launched } = await mcp(deps.launchAutomationTerminalAgent)(
-        runtime,
-        {
-          ...request,
-          runs: store.listAutomationRuns(request.automation.id),
-          automation: withForkAutomationLaunchDefault(runtime, request.automation)
-        }
-      )
-      const launch = {
-        ...launched,
-        ...(await deps.automationRunSetupSkip(
-          runtime,
-          request.automation,
-          request.target.repo,
-          launched.workspaceId
-        ))
-      }
-      if (launch.terminalPaneKey) {
-        launchedHandles.set(launch.terminalPaneKey, terminalHandle)
-        if (launchedHandles.size > MAX_REMEMBERED_LAUNCHES) {
-          launchedHandles.delete(launchedHandles.keys().next().value ?? '')
-        }
-      }
+      const opened = await mcp(deps.launchAutomationTerminalAgent)(runtime, {
+        ...request,
+        runs: store.listAutomationRuns(request.automation.id),
+        automation: withForkAutomationLaunchDefault(runtime, request.automation)
+      })
       // Let the watcher retry wait timeouts until completion or its observation deadline.
-      return launch
+      return finishLaunch(deps, request, opened)
     },
     {
       prepare: async () => {
@@ -163,10 +154,13 @@ export function createRuntimeAutomationService(input: {
         }
         if (run.status === 'dispatching') {
           const records = runtime.openedAgentSessionRecordStore()
+          const automation = store.listAutomations().find((entry) => entry.id === run.automationId)
+          // A run that sends its own prompt (a chat, or any run of an agent identity) is settled, and
+          // its owner told, by observeCompletion, not stranded silently.
           if (
             (records && readAutomationRunReceipt(records, run)) ||
-            store.listAutomations().find((entry) => entry.id === run.automationId)?.surface ===
-              'chat'
+            automation?.surface === 'chat' ||
+            automation?.bot
           ) {
             return `automation:${run.id}`
           }
@@ -188,7 +182,10 @@ export function createRuntimeAutomationService(input: {
         if (run && handle.startsWith('automation:')) {
           if (!run.chatSessionId) {
             const records = await runtime.openAgentSessionRecordStore()
-            const bot = store.listAutomations().find((entry) => entry.id === run?.automationId)?.bot
+            const automation = store
+              .listAutomations()
+              .find((entry) => entry.id === run?.automationId)
+            const bot = automation?.bot
             // A run that sends its own prompt has no launch receipt: its prompt's chat is its receipt.
             const receipt =
               readAutomationRunReceipt(records, run) ??
@@ -203,6 +200,9 @@ export function createRuntimeAutomationService(input: {
                   'Agent'
               ) ?? 'Agent'
             if (!receipt) {
+              if (automation && bot) {
+                runtimeBotRunsNotLaunched(runtime)(automation)
+              }
               return {
                 status: 'dispatch_failed',
                 error: `${agent} could not confirm this run after Orca restarted. Open its workspace before running again.`
@@ -231,6 +231,9 @@ export function createRuntimeAutomationService(input: {
                 : `${agent} could not confirm this run's prompt. Open the run before trying again.`
             })
             if (!receipt.accepted) {
+              if (automation && bot) {
+                runtimeBotRunsNotLaunched(runtime)(automation)
+              }
               return { status: 'dispatch_failed', error: run.error }
             }
             if (receipt.kind === 'terminal') {

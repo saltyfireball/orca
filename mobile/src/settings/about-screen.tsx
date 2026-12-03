@@ -7,7 +7,7 @@ import { MobileThirdPartyNoticesRow } from '../components/fork/third-party-notic
 import { thirdPartyNoticesShipped } from '../components/fork/third-party-notices/third-party-notices-file'
 import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { spacing, typography } from '../theme/mobile-theme'
+import { spacing, type, typography } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { SettingsScreen, SettingsSection } from './settings-screen-frame'
@@ -104,8 +104,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingVertical: spacing.xl
   },
   brandName: {
-    fontSize: 22,
-    fontWeight: '800',
+    ...type.pageTitle,
     color: colors.textPrimary,
     marginTop: spacing.sm
   },

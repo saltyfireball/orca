@@ -83,10 +83,11 @@ function rig(now: { at: number }, io = memoryIo()) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runner calls only startConversation, sendToChat and release here.
     sessions: sessions as never,
     watchTurns,
-    stopTurn: async () => {},
+    stopTurn: async () => ({ outcome: 'accepted' }),
     turnRunning: () => false,
     usageLimitOf: async () => null,
     usageLimitContinues: async () => false,
+    closeSupersededLooks: async () => {},
     turnOff,
     power,
     now: () => now.at
@@ -107,7 +108,7 @@ function rig(now: { at: number }, io = memoryIo()) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runner calls only startConversation, sendToChat and release here.
     sessions: sessions as never,
     watchTurns,
-    stopTurn: async () => {},
+    stopTurn: async () => ({ outcome: 'accepted' }),
     turnRunning: () => false,
     noteTidied: () => {},
     turnOff,

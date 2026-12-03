@@ -1,3 +1,4 @@
+import { ClaudeSessionContinuationTracker } from '../../../shared/agent-hook-listener/claude-session-continuation'
 import {
   drainAgentHookSpoolAsync,
   type SpoolRecord
@@ -14,6 +15,7 @@ import { ClaudePermissionHookHolds } from './claude-permission-hook-hold'
 import { forkAgentGuardsObserveHook } from '../../fork/agent-guards/agent-guards-service'
 
 export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServerRuntimeEnv {
+  protected readonly claudeContinuations = new ClaudeSessionContinuationTracker()
   readonly claudeAgentViews = this.createClaudeAgentViews()
   protected readonly claudePermissionHooks = new ClaudePermissionHookHolds()
   private statusHookInitialization: Promise<void> | null = null
@@ -76,7 +78,7 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
   }
 
   /** A mod may stop checking in only where a click can probe its Claude process (a local pane with a
-   *  recorded process; Windows hooks record none). Elsewhere it keeps the 5 s check-in and 15 s rule. */
+   *  recorded process; Windows records none from the .cmd fallback or a host that can't read creation times). Elsewhere it keeps the 5 s check-in and 15 s rule. */
   protected claudeViewMayGoQuiet(body: unknown): boolean {
     const paneKey =
       body && typeof body === 'object' && 'paneKey' in body && typeof body.paneKey === 'string'
@@ -109,6 +111,9 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     after: EnrichedAgentHookEventPayload | null | undefined,
     emit = true
   ): boolean {
+    if (before && before !== after) {
+      this.claudeContinuations.requests.cancel(before.paneKey)
+    }
     const committed = super.commitStatusRowMutation(before, after, emit)
     // A row moving to another pane is not its Claude ending; the mod keeps its original pane key.
     const replaced =
@@ -136,6 +141,7 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     if (enabled === this.statusHooksEnabled) {
       return
     }
+    this.claudeContinuations.requests.clear()
     this.statusHookGeneration += 1
     if (!enabled) {
       this.claudeAgentViews.release()

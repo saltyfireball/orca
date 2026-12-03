@@ -51,8 +51,8 @@ export const CLI_CLIENT_CAPABILITIES = [
   RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
 ] as const
 
-// `agent read` prints chats as text the host projects, so it reads every chat agent; only that
-// request says so, leaving how other commands launch and list chats unchanged.
+// `agent read`, `send` and `wait` reach chats through the host, so they serve every chat agent;
+// only those requests say so, leaving how other commands launch and list chats unchanged.
 const AGENT_READ_CLIENT_CAPABILITIES = [
   ...CLI_CLIENT_CAPABILITIES,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
@@ -66,6 +66,8 @@ function clientCapabilitiesFor(method: string) {
   // client that says it speaks chats.
   // BAD-1266: `chat continue` sends through the chat's own send, behind the same gate.
   return method === 'agent.read' ||
+    method === 'agent.send' ||
+    method === 'agent.wait' ||
     method === FORK_AGENT_STOP_METHOD ||
     method === FORK_CHAT_CONTINUE_METHOD
     ? AGENT_READ_CLIENT_CAPABILITIES

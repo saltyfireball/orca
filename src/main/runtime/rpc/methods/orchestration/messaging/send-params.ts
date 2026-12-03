@@ -60,6 +60,8 @@ export const SendParams = lazyZodSchema(() =>
       replyTo: OptionalString,
       /** Fork (BAD-1093): with `replyTo`, which of that bot's chats; its Home Chat without it. */
       replyChat: OptionalString,
+      /** Stop a busy chat worker's current turn so this message delivers as its next turn. */
+      interrupt: OptionalBoolean,
       waitForLifecycleSettlement: OptionalBoolean,
       devMode: OptionalBoolean,
       // Fork (BAD-816): the worker's JSON result on a worker_done.
@@ -73,6 +75,28 @@ export const SendParams = lazyZodSchema(() =>
           message: getLifecycleGroupRecipientError(params.type),
           path: ['to']
         })
+      }
+      if (params.interrupt) {
+        if (isDispatchMutationMessageType(params.type)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `--interrupt cannot be used with --type ${params.type}.`,
+            path: ['interrupt']
+          })
+        } else if (params.on !== undefined || params.onClient !== undefined) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message:
+              '--interrupt targets a worker Dispatch (`--to dispatch:<id>`), not --on or --on-client peer mail.',
+            path: ['interrupt']
+          })
+        } else if (!params.to?.startsWith('dispatch:') || params.to.length <= 'dispatch:'.length) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: '--interrupt requires --to dispatch:<id>.',
+            path: ['interrupt']
+          })
+        }
       }
       // `--body "$(cat missing-file)"` expands to ''; completing the Task with it loses the report.
       if (params.type === 'worker_done' && params.body?.trim() === '') {

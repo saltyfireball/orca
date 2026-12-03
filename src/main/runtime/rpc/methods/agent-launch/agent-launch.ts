@@ -16,6 +16,7 @@ import { executeAgentLaunch } from '../../../../agent-launch/agent-launch-execut
 import { trackTerminalSpawnDispatch } from '../../../../agent-launch/agent-launch-not-started'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { defineMethod, type RpcContext } from '../../core'
+import type { HostLaunchContext } from './agent-launch-host-context'
 import {
   admitAgentLaunchOperation,
   agentLaunchOperationCallerKey,
@@ -59,10 +60,6 @@ import {
 } from './agent-launch-tab-publication'
 import { legacyAgentLaunchCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
 
-type HostLaunchContext = RpcContext & {
-  agentLaunchPolicy?: { onSurfacePublished?: (surface: AgentLaunchResult) => void }
-}
-
 async function runAgentLaunch(
   { intent, decidedMode, forkLaunch }: Awaited<ReturnType<typeof resolveUnlaunchedIntent>>,
   context: HostLaunchContext,
@@ -74,6 +71,7 @@ async function runAgentLaunch(
     runtime: context.runtime,
     intent,
     decidedMode,
+    ...(context.agentLaunchPolicy?.signal && { signal: context.agentLaunchPolicy.signal }),
     surfaces: agentLaunchSurfaceFactory(
       context,
       replaySafe?.attachOperationId,

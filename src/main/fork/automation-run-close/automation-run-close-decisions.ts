@@ -45,7 +45,7 @@ export function recordAutomationRunCloseDecisions(
 
 /** Hook (automation.runs): each listed run with the sweep's last decision on its chat tab. */
 export function withAutomationRunCloseDecisions<
-  T extends { run?: AutomationRun | null; runs?: AutomationRun[] }
+  T extends { run?: AutomationRun | null; runs?: readonly AutomationRun[] }
 >(result: T): T {
   if (decisions.size === 0) {
     return result
