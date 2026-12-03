@@ -1,6 +1,7 @@
-// Worker retry policy (BAD-681, FORK.md): the retry a crew row shows, read from the retry table by
-// the row's Dispatch. Called while a crew snapshot is built, so it only reads: a database where no
-// retry was ever recorded has no table yet, and that is one catalog lookup.
+// Worker retry policy (BAD-681, FORK.md): the retry a worker's row shows on the worker island
+// above the chat composer (BAD-1394) and in the crew read model, read from the retry table by the
+// row's Dispatch. Called while a dock or crew snapshot is built, so it only reads: a database where
+// no retry was ever recorded has no table yet, and that is one catalog lookup.
 import type Database from '../../sqlite/sync-database'
 import type { ForkCrewRetryState } from '../../../shared/fork/worker-retry-crew'
 import { WORKER_RETRY_HOLD_TEXT } from '../../../shared/fork/worker-retry'
@@ -90,4 +91,14 @@ export function forkDecorateCrewRetry<Row extends { forkRetry?: ForkCrewRetrySta
     row.forkRetry = retry
   }
   return row
+}
+
+/** Fork (BAD-1394): the retry field of a worker's row on the worker island above the chat
+ *  composer, spread into the row as it is built; empty when the worker has no retry. */
+export function forkWorkerDockRetry(
+  handle: { db: Database.Database } | null,
+  dispatchId: string
+): { forkRetry?: ForkCrewRetryState } {
+  const retry = forkCrewRetryOf(handle, dispatchId)
+  return retry ? { forkRetry: retry } : {}
 }

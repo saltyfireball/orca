@@ -19,6 +19,7 @@ import {
 } from '../../../messages/events/NativeChatEventRow'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { ActivityRowButton } from '@/components/bots/ActivityRowButton'
+import { useForkWorkerDockRetry } from '@/fork/worker-retry/worker-dock-retry'
 import type { WorkerDockEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
 import { formatAgentTypeLabel } from '../../../../../../../shared/agent-status/presentation/agent-type-label'
@@ -118,18 +119,24 @@ export const WorkerDockRow = memo(function WorkerDockRow({
       : ''
   const progressAge = useProgressNoteAge(row?.progressUpdatedAt)
   const progress = progressNote ? `${progressNote} ${progressAge}` : ''
+  // Fork (BAD-1394): a worker Orca waits to restart, restarted or gave up on says so here.
+  const retry = useForkWorkerDockRetry(row)
   const label = [
     mixed && row ? workerDockKindLabel(t, row.kind) : '',
     row ? workerDockSpokenTitle(row.kind, title) : title,
     row?.kind === 'worker' ? workerDockAgentLabel(row.agent) : '',
     state,
     progress,
+    retry?.text,
     remote
   ]
     .filter(Boolean)
     .join(' · ')
   // Line 2: what it is doing now (its note, else its state), and which agent runs it.
-  const detail = [progress || state, row?.kind === 'worker' ? workerDockAgentLabel(row.agent) : '']
+  const detail = [
+    retry?.text || progress || state,
+    row?.kind === 'worker' ? workerDockAgentLabel(row.agent) : ''
+  ]
     .filter(Boolean)
     .join(' · ')
   return (
@@ -189,7 +196,14 @@ export const WorkerDockRow = memo(function WorkerDockRow({
         }
         detail={
           // Always drawn, blank when there is nothing to say, so every row is one height.
-          <span className="block truncate text-2xs text-muted-foreground">
+          <span
+            className={cn(
+              'block truncate text-2xs text-muted-foreground',
+              retry?.gaveUp && 'text-destructive'
+            )}
+            data-retry-state={retry?.state}
+            title={retry?.text}
+          >
             {detail || '\u00a0'}
           </span>
         }

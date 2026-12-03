@@ -8,10 +8,16 @@ import { scopedCrewChange } from '../../runtime/orchestration/crew/crew-changes'
 
 export type RetryDbHandle = { db: Database.Database }
 
-/** The crew view shows each retry on its worker's row: a changed retry rebuilds those rows. */
+/** The worker island above the chat composer (BAD-1394) and the crew read model show each retry
+ *  on its worker's row: a changed retry marks those rows' dock sources changed, then wakes both. */
 function crewChanged(handle: RetryDbHandle, dispatchIds: (string | null | undefined)[]): void {
-  const changes = (handle as Partial<Pick<OrchestrationDb, 'crewChanges'>>).crewChanges
+  const { crewChanges: changes, workerDockSources: dock } = handle as Partial<
+    Pick<OrchestrationDb, 'crewChanges' | 'workerDockSources'>
+  >
   const ids = dispatchIds.filter((id): id is string => typeof id === 'string')
+  for (const id of ids) {
+    dock?.changedDispatch(id)
+  }
   if (changes && ids.length > 0) {
     changes.notify(scopedCrewChange(['assignments'], { dispatchIds: new Set(ids) }))
   }

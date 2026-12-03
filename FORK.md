@@ -6604,22 +6604,32 @@ ones `SLRM-123 `).
     running, limit reached, no coordinator, cannot be resumed, the worker reported); the digest
     has a "Worker retries" block per host. Retries waiting for their time
     arm again after an app restart.
-  - **Crew view and Task history.** A worker's row in its coordinator's crew view has a "Retry"
-    line in its details: the worker that ended says "Retry N waits until <time>", "Restarted as
-    retry N" or "Gave up at retry N (<why>)", each with the reason it ended; the worker a restart
-    started says "Retry N, started after: <reason>". Gave up covers a restart that failed and a
-    retry the policy wanted but could not make (limit reached, no coordinator, cannot be resumed);
-    the other skips were never retries and add no line. A change to a retry rebuilds the rows
-    that show it. The Task's history is `orca contract show <task_id>`, the place that lists a
-    Task's attempts: it also lists the Task's retries with their time, try, state, why and the
-    Dispatch a restart started, and on a restarted Task the retry and Task that started it.
+  - **Worker island and Task history (BAD-1394).** A worker's row on the worker island above
+    its coordinator chat's composer (the workers list upstream keeps over the composer) says on its
+    second line, in place of its state: the worker that ended "Retry N waits until <time>",
+    "Restarted as retry N" or "Gave up at retry N (<why>)" (in red), each with the reason it ended;
+    the worker a restart started "Retry N, started after: <reason>". The full line is the row's
+    tooltip and part of its accessible name. Gave up covers a restart that failed and a retry the
+    policy wanted but could not make (limit reached, no coordinator, cannot be resumed); the other
+    skips were never retries and add no line. A change to a retry marks those workers' island
+    sources changed and wakes the island, so an open island updates without a reload. A failed row
+    leaves the island after four hours or when cleared, as upstream's failed rows do. The line first
+    sat in the crew view's row details (BAD-681); upstream switched the Crew panel off and then
+    deleted it in v1.4.287 (#53753), so BAD-1394 moved it to the island. The Task's history is
+    `orca contract show <task_id>`, the place that lists a Task's attempts: it also lists the
+    Task's retries with their time, try, state, why and the Dispatch a restart started, and on a
+    restarted Task the retry and Task that started it.
+    Tests: `retry-dock.test.ts` (a real database, the island's live stream and the retry store)
+    and `worker-dock-retry.test.tsx` (the row through the snapshot schema and upstream's
+    `WorkerDockRow`, so it fails if an upstream merge removes that row again).
   - **Not done.** Moving the retry to another host (placement) or to the other provider (chat
     handoff) is not part of this change: a retry stays in its own workspace.
   - Code is in `src/main/fork/worker-retry/` (`worker-retry-live.ts` the hooks and the timers,
     `retry-store.ts`, `retry-digest.ts`), `src/shared/fork/worker-retry.ts`,
     `src/cli/fork/worker-retry-*.ts`,
     `src/main/runtime/rpc/methods/fork/fork-worker-retry.ts`, `retry-crew.ts` (the retry of a
-    crew row), `src/shared/fork/worker-retry-crew.ts` and `src/renderer/src/fork/worker-retry/`.
+    worker's island row and crew row), `src/shared/fork/worker-retry-crew.ts` (the retry field) and
+    `src/renderer/src/fork/worker-retry/worker-dock-retry.ts` (the island row's line).
 
 - **Agent profiles: named launch bundles that coordinators and the UI pick from (BAD-687).** A
   profile is an agent, an optional model, effort, permission mode, MCP profile and account, an
@@ -7506,6 +7516,7 @@ Apply these in this order. Each one is a single commit.
 367. `BAD-1389 The chat-survive broker entry is one of the unpacked worker entries in main-chunk-groups.ts, so since upstream v1.4.287's coarse packed main chunks its shared code goes to unpacked node-* chunks instead of packed-workers-startup inside app.asar (which failed the Mac packaging check), and the main chunk budget guard checks its closure`
 368. `BAD-1392 Fork recursive deletes of project trees (Worktree reclaim, APFS clone checkout and folder clone, server update staging) go through asar-transparent-fs, so a tree holding a *.asar file is deleted whole inside Electron; fork-recursive-deletes.test.ts fails on a recursive node:fs rm under src/main/fork outside a reasoned allowlist`
 369. `BAD-1390 An agent's orca agent send is not the person's: the CLI sends its agent marker, terminal and session, and an agent's message carries its sender (from) and a first line saying another agent wrote it, goes without personsMessage so the agent guards keep a loop or spend-cap pause, and is refused while Pause all is on (starter row agent-send); a person's send is unchanged`
+370. `BAD-1394 Worker retry line on the worker island: a worker's row above the chat composer says which retry it is, why its worker ended and whether Orca waits (and until when), restarted it or gave up, since upstream v1.4.287 deleted the Crew panel it sat in; the dead ForkCrewRetryDetail and its fixture are deleted`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -8899,10 +8910,15 @@ Upstream files only get short hooks, which keeps merges small:
   BAD-1226 adds the same one line to `reportChatWorkerClosedByUser` in `chat-worker-provider-death.ts`
   (`exitKind: 'operator_close'`), which upstream v1.4.282 added without one.
   The digest schema accepts the `skipped` retry status (`digest-schema.ts`).
-  The crew view: `orchestration-crew.ts` adds the optional `forkRetry` field to `CrewRow`;
+  The crew read model: `orchestration-crew.ts` adds the optional `forkRetry` field to `CrewRow`;
   `crew-party-snapshot.ts` wraps the managing row it pushes in `forkDecorateCrewRetry`, which
-  `crew-rules.ts` re-exports (the snapshot file is at its line limit); `CrewRowDetails.tsx`
-  renders `ForkCrewRetryDetail`. The retries in `orca contract show` change fork files only.
+  `crew-rules.ts` re-exports (the snapshot file is at its line limit). No screen reads crew rows
+  since upstream deleted the Crew panel (v1.4.287). The worker island (BAD-1394): `worker-dock.ts`
+  adds the optional `forkRetry` field to `WorkerDockEntry`; `worker-dock-read.ts` spreads
+  `forkWorkerDockRetry(db, dispatchId)` into each worker row it builds; `WorkerDockRow.tsx` calls
+  `useForkWorkerDockRetry(row)` and shows its text as line 2 (red when Orca gave up), in the
+  row's title and in its accessible name. The retries in `orca contract show` change fork files
+  only.
 
 - Agent slice limits (BAD-684), one small edit in a stock file: `terminal-scopes-runtime.ts` calls
   `forkApplyAgentSlice(resolved, log)` right after the terminal scopes resolve. The limits are
@@ -10331,9 +10347,10 @@ Choices where both sides changed:
 - Settings > Updates: upstream's `UpdateStatusRow` replaced the section's status text, so the
   Preparing state (BAD-938) is in its `downloading` line (`settings.about.status.preparing`) and
   `ForkSyncStatusNotice` sits under the row. Keys only the old text used are gone from en.json.
-- Crew: upstream removed the disabled Crew UI (#53753), so `CrewRowDetails.tsx` is deleted and the
-  retry line (BAD-681) shows nowhere in the desktop app; `ForkCrewRetryDetail` and its fixture and
-  test render it on its own. `orca contract show` and the Task history still list retries.
+- Crew: upstream removed the disabled Crew UI (#53753), so `CrewRowDetails.tsx` is deleted. The
+  retry line (BAD-681) moved to the worker's row on the worker island above the chat composer
+  (BAD-1394), and `ForkCrewRetryDetail` with its fixture is deleted. `orca contract show` and the
+  Task history still list retries.
 - Antigravity: upstream names Orca as the ACP client (version `1`); the fork keeps
   `agyAcpClientInfo` (BAD-836), which sends the app version, and its `refuseModel`.
 - Claude usage: upstream labels each reading with the account it came from; a token account's

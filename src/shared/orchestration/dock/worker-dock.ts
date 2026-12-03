@@ -1,6 +1,7 @@
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import * as z from 'zod'
 import { CrewParty } from '../orchestration-crew'
+import { ForkCrewRetry } from '../../fork/worker-retry-crew'
 
 export const WorkerDockSource = lazyZodSchema(() => z.object({ party: CrewParty }))
 export const WorkerDockSubscribe = lazyZodSchema(() =>
@@ -57,7 +58,9 @@ export const WorkerDockEntry = lazyZodSchema(() =>
     settlement: z.string().nullable(),
     resultId: z.string().nullable(),
     stoppable: z.boolean(),
-    ownerActionsAvailable: z.boolean().default(true)
+    ownerActionsAvailable: z.boolean().default(true),
+    /** Fork (BAD-1394): the worker's automatic retry (BAD-681); older hosts and clients skip it. */
+    forkRetry: ForkCrewRetry.optional()
   })
 )
 export type WorkerDockEntry = z.infer<typeof WorkerDockEntry>
