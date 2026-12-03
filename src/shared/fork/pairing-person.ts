@@ -34,9 +34,11 @@ export function pairingAgentMarker(
 export type PairingCallerReport = { callerAgentMarker?: string; callerTerminalHandle?: string }
 
 /** The caller report fields of a params schema; an older host strips them. */
-export const PAIRING_CALLER_REPORT_PARAMS = {
-  callerAgentMarker: z.string().min(1).max(PAIRING_AGENT_MARKER_MAX_LENGTH).optional(),
-  callerTerminalHandle: z.string().min(1).max(256).optional()
+export function pairingCallerReportParams() {
+  return {
+    callerAgentMarker: z.string().min(1).max(PAIRING_AGENT_MARKER_MAX_LENGTH).optional(),
+    callerTerminalHandle: z.string().min(1).max(256).optional()
+  }
 }
 
 /** The CLI's own report: its first agent marker and the terminal it runs in. */

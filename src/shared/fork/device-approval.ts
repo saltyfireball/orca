@@ -3,7 +3,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import type { ForkGlobalSettings } from './fork-global-settings'
-import { PAIRING_CALLER_REPORT_PARAMS } from './pairing-person'
+import { pairingCallerReportParams } from './pairing-person'
 
 /** The error code a waiting device gets; clients treat it as transient and keep their pairing. */
 export const FORK_DEVICE_APPROVAL_PENDING_CODE = 'device_approval_pending'
@@ -33,7 +33,7 @@ export type ForkDeviceActionResult = { deviceId: string; name: string }
 export const ForkDeviceTargetParams = z.object({
   target: z.string().trim().min(1).max(200),
   /** BAD-1374, BAD-1393: who asked; an agent's approve, deny or revoke waits for a person. */
-  ...PAIRING_CALLER_REPORT_PARAMS
+  ...pairingCallerReportParams()
 })
 export type ForkDeviceTargetParams = z.infer<typeof ForkDeviceTargetParams>
 

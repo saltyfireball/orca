@@ -1,7 +1,7 @@
 // Command guards (FORK.md, BAD-686): the fork.commandGuards.* RPC contract behind
 // `orca command-guards`. Plain objects, no transforms: the mobile RPC fence refuses wider shapes.
 import { z } from 'zod'
-import { PAIRING_CALLER_REPORT_PARAMS } from './pairing-person'
+import { pairingCallerReportParams } from './pairing-person'
 import type {
   CommandGuardAgentCoverage,
   CommandGuardAuditEntry,
@@ -21,7 +21,7 @@ export const ForkCommandGuardsAllowParams = z.object({
   /** False turns the rule back on. */
   allowed: z.boolean(),
   /** BAD-1393: who asked; an agent's change waits for a person. */
-  ...PAIRING_CALLER_REPORT_PARAMS
+  ...pairingCallerReportParams()
 })
 
 export type ForkCommandGuardsListResult = {

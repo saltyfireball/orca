@@ -21,6 +21,7 @@ import { FORK_COMMAND_GUARDS_HANDLERS } from '../../../cli/fork/command-guards-h
 import { FORK_DEVICE_APPROVAL_HANDLERS } from '../../../cli/fork/device-approval-handlers'
 import { FORK_SETTINGS_HANDLERS } from '../../../cli/fork/settings-handlers'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { PAIRING_AGENT_ENV_MARKERS } from '../../../shared/fork/pairing-person'
 import { PAUSE_ALL_OFF, type ForkPauseAllState } from '../../../shared/fork/pause-all'
 import { forkSettingEntries } from '../../../shared/fork/settings-catalog/settings-catalog'
@@ -31,7 +32,10 @@ import {
 import { forkCaptureSettingsSet } from '../settings-cli/settings-cli-apply'
 import { setForkPairingPersonConfirm, type PairingPersonAsk } from './pairing-person-gate'
 
-const pause = vi.hoisted(() => ({ state: null as ForkPauseAllState | null }))
+const pause = vi.hoisted(() => {
+  const holder: { state: ForkPauseAllState | null } = { state: null }
+  return holder
+})
 vi.mock('../pause-all/pause-all-state', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   readForkPauseAll: () => pause.state,
@@ -43,7 +47,10 @@ vi.mock('../pause-all/pause-all-state', async (importOriginal) => ({
   }
 }))
 
-const guardAllows = vi.hoisted(() => [] as { rule: string; allowed: boolean }[])
+const guardAllows = vi.hoisted(() => {
+  const list: { rule: string; allowed: boolean }[] = []
+  return list
+})
 vi.mock('../command-guards/command-guards-live', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   forkCommandGuardSetAllow: (rule: string, project: string | undefined, allowed: boolean) => {
@@ -52,7 +59,10 @@ vi.mock('../command-guards/command-guards-live', async (importOriginal) => ({
   }
 }))
 
-const botHomeResets = vi.hoisted(() => [] as string[])
+const botHomeResets = vi.hoisted(() => {
+  const list: string[] = []
+  return list
+})
 vi.mock('../worker-archive/worker-archive-parent-bot', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   forkResetBotHomesClaim: (_db: unknown, installationId: string) => {
@@ -61,10 +71,12 @@ vi.mock('../worker-archive/worker-archive-parent-bot', async (importOriginal) =>
   }
 }))
 
+type Store = ReturnType<OrcaRuntimeService['requireStore']>
+
 let userDataPath: string
 let runtime: OrcaRuntimeService
 let server: OrcaRuntimeRpcServer
-let settings: Record<string, unknown>
+let settings: GlobalSettings
 let settingsWrites: Record<string, unknown>[]
 
 beforeEach(async () => {
@@ -72,16 +84,15 @@ beforeEach(async () => {
   runtime = new OrcaRuntimeService()
   settings = { ...getDefaultSettings('/home/someone') }
   settingsWrites = []
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fork.settings and the cleanup reset read only these.
-  vi.spyOn(runtime, 'requireStore').mockReturnValue({
-    getSettings: () => settings
-  } as unknown as ReturnType<OrcaRuntimeService['requireStore']>)
+  const store = { getSettings: () => settings }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fork.settings reads only getSettings.
+  vi.spyOn(runtime, 'requireStore').mockReturnValue(store as unknown as Store)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reset above is the only reader.
   vi.spyOn(runtime, 'getOrchestrationDb').mockReturnValue({} as never)
   forkCaptureSettingsSet(async (_event, update) => {
     settingsWrites.push(update)
     settings = { ...settings, ...update }
-    return settings as never
+    return settings
   })
   server = new OrcaRuntimeRpcServer({
     runtime,
