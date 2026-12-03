@@ -16,7 +16,7 @@ export function ForkLinearTokenCommandHint({
     <p className="text-sm text-muted-foreground">
       {t(
         'fork.linearTokenCommand.serverHint',
-        "Without Orca Cloud: in a window paired to {{host}}, set Settings > Blackfish > Linear from a command (forkLinearTokenCommand) to a command that prints a Linear API key. orca linear and every bot on {{host}} then use Linear as that key's user; mentions and new issues don't wake bots that way.",
+        "Without Orca Cloud: in Settings > Blackfish > Remote servers > Linear from a command, choose {{host}} and enter a command that prints a Linear API key. orca linear and every bot on {{host}} then use Linear as that key's user; mentions and new issues don't wake bots that way.",
         { host }
       )}
     </p>

@@ -2081,11 +2081,22 @@ ones `SLRM-123 `).
     secret is picked up without a restart. A failing command is not run again for 60 seconds. A
     changed setting is read on the next Linear call.
   - **Setting it.** It is a runs-command setting (`settings-access.ts`), so `orca settings` will not
-    write it: set it in Settings > Blackfish > Remote servers > Linear from a command. For a server,
-    use that card in a window paired to the server, whose Settings screen writes the server's own
-    settings (`settings.update`, settings-write). A server keeps its settings in its profile
-    database, not in a file to edit. Clearing it disconnects; Disconnect in Settings does not (the
-    command gives the key again).
+    write it, on this computer or with `--environment`: set it in Settings > Blackfish > Remote
+    servers > Linear from a command, choose the server (BAD-1387 follow-up). The card's Host picker
+    lists this computer and every paired server; the Command field edits the chosen host's value
+    (empty is off), and a list under it shows each host's command and how it reaches Linear now
+    (connected via command as the key's user, connected with a saved key or login, not connected
+    because the command gave no key, or not connected). This computer's value is written through
+    the window's own settings; a server's through `fork.linearTokenCommand.set` on that server
+    (settings-write), which takes a write only from a paired client (a window paired to it, caller
+    scope `runtime-paired`) and refuses unstamped local callers, which are the server's own `orca`
+    CLI and its agents. No `orca` command calls it; a program holding a paired device's credential
+    could, with the same reach a paired window has. `fork.linearTokenCommand.status` (workspace)
+    answers the command and the connection; it may run the command, so the card waits up to 45
+    seconds. Upstream's `settings.update` is untouched (its schema is strict and has no fork key). A
+    server keeps its settings in its profile database, not in a file to edit. Clearing it
+    disconnects; Disconnect in Settings does not (the command gives the key again). A server on an
+    older build shows "Update Orca there to set this."
   - **Not covered.** Linear-triggered automations (mentions, new issues, the bot's Linear wakes)
     still need the cloud connector and so Orca Cloud; there is no webhook receiver for Linear here.
     The Connect Linear dialog for a server bot says so and names the setting.
@@ -2095,9 +2106,20 @@ ones `SLRM-123 `).
     user and no file under the home folder holds the key; unset or blank is not connected; a failing
     command is not connected and its warning hides what it printed; a refused key runs the command
     again and the call goes through with the rotated key. Each fails with its hook undone.
+    `linear-token-command-host.test.ts` drives `fork.linearTokenCommand.*` over the real RPC
+    dispatcher of a test runtime with a real settings store: a paired caller sets the command and
+    reads back that Linear is connected via it as the stub's user, a failing command reads as not
+    connected, an unstamped local caller is refused and nothing is written, and `orca settings set
+    forkLinearTokenCommand ... --environment` (the real CLI parser and handler, its calls sent to
+    the server as a paired caller) is refused as runs-command. `ForkLinearTokenCommandSetting.test.tsx`
+    renders the card, picks the paired server and sets its command, the calls going to that real
+    dispatcher; this computer's value goes through the window's own settings only.
   - Code is in `src/shared/fork/linear-token-command.ts` (the reader),
     `src/main/fork/linear-token-command/` (the source, the in-memory key and its workspace) and
-    `src/renderer/src/fork/linear-token-command/` (the card, its search entry and the server hint).
+    `src/renderer/src/fork/linear-token-command/` (the card, its host calls, its search entry and
+    the server hint), `src/shared/fork/linear-token-command-host.ts` (the wire) and
+    `src/main/runtime/rpc/methods/fork/fork-linear-token-command.ts` (the two methods, spread in
+    `fork-rpc-methods.ts`).
 - **agy skip-permissions guard: tests only (BAD-877).** An Antigravity chat on the host's agy
   launches `agy acp`, and adds `--dangerously-skip-permissions` (approves tools, not plans) only in
   Full access, since agy has no Full access session mode (upstream #39471). In every other mode agy
@@ -7517,6 +7539,7 @@ Apply these in this order. Each one is a single commit.
 368. `BAD-1392 Fork recursive deletes of project trees (Worktree reclaim, APFS clone checkout and folder clone, server update staging) go through asar-transparent-fs, so a tree holding a *.asar file is deleted whole inside Electron; fork-recursive-deletes.test.ts fails on a recursive node:fs rm under src/main/fork outside a reasoned allowlist`
 369. `BAD-1390 An agent's orca agent send is not the person's: the CLI sends its agent marker, terminal and session, and an agent's message carries its sender (from) and a first line saying another agent wrote it, goes without personsMessage so the agent guards keep a loop or spend-cap pause, and is refused while Pause all is on (starter row agent-send); a person's send is unchanged`
 370. `BAD-1394 Worker retry line on the worker island: a worker's row above the chat composer says which retry it is, why its worker ended and whether Orca waits (and until when), restarted it or gave up, since upstream v1.4.287 deleted the Crew panel it sat in; the dead ForkCrewRetryDetail and its fixture are deleted`
+371. `BAD-1387 Settings > Blackfish > Remote servers > Linear from a command has a Host picker (this computer and each paired server) and shows each host's command and Linear connection; a server's value is set through fork.linearTokenCommand.set there, which takes writes only from a paired window and refuses that host's own CLI and agents; orca settings still refuses the key`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
