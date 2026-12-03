@@ -22,11 +22,13 @@ import {
   readdir,
   readFile,
   rename,
-  rm,
   stat,
   unlink,
   writeFile
 } from 'node:fs/promises'
+// BAD-1392: inside Electron node:fs sees a file named *.asar as a folder and leaves it behind in a
+// recursive delete; the checkout trees are the project's files, which can hold one.
+import { rm } from '../../filesystem/asar-transparent-fs'
 import { randomBytes } from 'node:crypto'
 import { isAbsolute, join, resolve } from 'node:path'
 import { forkApfsCloneCheckoutEnabled } from '../../../shared/fork/apfs-clone'

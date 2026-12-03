@@ -1,14 +1,31 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FORK_WORKTREE_RECLAIM_DEFAULT_PATHS } from '../../../shared/fork/worktree-reclaim-glob'
 import {
   applyWorktreeReclaim,
   planWorktreeReclaim,
   type ReclaimGit
 } from './worktree-reclaim-files'
+
+// BAD-1392: node:fs/promises rm behaves as it does inside Electron (a *.asar file is a folder it
+// cannot delete), so a delete that goes through node:fs instead of the archive-safe fs fails here.
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  const { electronPatchedRm } = await import('../asar-delete-stand-in.test-fixture')
+  return { ...actual, rm: electronPatchedRm(actual.rm) }
+})
 
 // Hermetic: the machine's own global ignore file must not change what counts as ignored.
 const emptyHome = mkdtempSync(join(tmpdir(), 'reclaim-home-'))
@@ -129,6 +146,42 @@ describe('worktree reclaim', () => {
     expect(existsSync(join(outside, 'precious.txt'))).toBe(true)
     expect(existsSync(join(root, 'node_modules'))).toBe(true)
   })
+
+  it('deletes a build folder holding an .asar file whole (BAD-1392)', async () => {
+    write('dist/app.asar', 'archive')
+    write('dist/mac/Resources/app.asar', 'archive')
+    write('node_modules/electron/dist/resources/default_app.asar', 'archive')
+    const planned = await planWorktreeReclaim({ git, root, globs: ['dist', 'node_modules'] })
+    const result = await applyWorktreeReclaim(root, planned)
+    expect(result.filter((entry) => entry.skipped === 'error')).toEqual([])
+    expect(result.filter((entry) => entry.removed).map((entry) => entry.path)).toEqual([
+      'dist',
+      'node_modules',
+      'packages/a/node_modules'
+    ])
+    expect(existsSync(join(root, 'dist'))).toBe(false)
+    expect(existsSync(join(root, 'node_modules'))).toBe(false)
+  })
+
+  it.skipIf(process.getuid?.() === 0)(
+    'reports a delete that fails as skipped: error with its path',
+    async () => {
+      const locked = join(root, 'node_modules', 'pkg')
+      const planned = await planWorktreeReclaim({ git, root, globs: ['node_modules'] })
+      chmodSync(locked, 0o555)
+      try {
+        const result = await applyWorktreeReclaim(root, planned)
+        expect(result.find((entry) => entry.path === 'node_modules')).toEqual({
+          path: 'node_modules',
+          bytes: 0,
+          skipped: 'error'
+        })
+        expect(existsSync(join(locked, 'index.js'))).toBe(true)
+      } finally {
+        chmodSync(locked, 0o755)
+      }
+    }
+  )
 
   it('refuses a planned path that resolves outside the worktree', async () => {
     writeFileSync(join(outside, 'precious.txt'), 'keep')

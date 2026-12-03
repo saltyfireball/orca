@@ -2402,6 +2402,31 @@ ones `SLRM-123 `).
     `src/main/runtime/rpc/methods/fork/fork-worktree-reclaim.ts`,
     `src/cli/fork/worktree-reclaim-*.ts` and `src/renderer/src/fork/worktree-reclaim/`.
 
+- **Fork deletes of project trees use the archive-safe file system (BAD-1392).** Inside Electron,
+  `node:fs` sees a file named `*.asar` as a folder, so a recursive `fs.promises.rm` of a tree that
+  holds one deletes everything else, leaves the archive and its parent folders, and fails with
+  ENOTEMPTY (checked against the bundled Electron). Build output and `node_modules` hold such
+  files (Electron's own package ships `default_app.asar`), and so does every Orca release.
+  - **What uses it.** The fork's recursive deletes go through upstream's
+    `src/main/filesystem/asar-transparent-fs.ts` (`original-fs` in Electron, plain `node:fs`
+    elsewhere): Worktree reclaim (its reads too, so a size no longer counts an archive's
+    contents and an archive's inner `.env` or `.git` no longer blocks a folder), the APFS clone
+    checkout (clearing a new worktree, the clone stage, stale stages and the cache tree) and the
+    APFS folder clone's partial-copy cleanup, and server update staging. The card proposed
+    leaving server update staging on `node:fs` because its folders are Orca's own; they hold Orca
+    releases with `app.asar`, so removing `previous` on the second update failed, and it moved too.
+  - **A real failure** (a folder that cannot be deleted) is still reported by reclaim as
+    `skipped: 'error'` with its path.
+  - **Guard.** `fork-recursive-deletes.test.ts` parses every non-test file under `src/main/fork`
+    and fails on a recursive `rm`/`rmSync` from `node:fs` (any import form) outside its `ALLOWED`
+    list, where each file names why its folders never hold an archive (stock data snapshots,
+    turn checkpoint shadow git folders, the worktree move scratch folder).
+  - **Test.** `worktree-reclaim-files.test.ts` runs reclaim with `node:fs/promises` replaced by a
+    stand-in that fails like Electron (`asar-delete-stand-in.test-fixture.ts`), and
+    `asar-delete-stand-in.test.ts` pins the stand-in against the real Electron binary
+    (`ELECTRON_RUN_AS_NODE`, a real archive), skipped where Electron is not installed.
+  - No upstream file changes.
+
 - **Injected-context ratchet (BAD-690).** Orca adds its own text to every agent it launches, and
   every worker pays for each byte on every turn. `pnpm check:injected-context-ratchet` prints the
   bytes of each bundled skill guide (`skill-guides/**/*.md`), each installed skill stub
@@ -7434,6 +7459,7 @@ Apply these in this order. Each one is a single commit.
 365. `BAD-1112 A bot with no connectors saves agent.* and automation.* rules: unheardEventTriggers skips host rules (isHostTrigger), the automation.create and automation.update params schema takes an automation and an agent arm, and a refusal names a source with no connector name instead of an empty one`
 366. `BAD-1389 The packaging check that lists a chunk's require() and import() calls (runtimeImportSpecifiers in verify-skills-cli-runtime.cjs) walks the syntax tree with a work stack instead of recursion: since upstream v1.4.287 the minified main-startup chunk holds a comma chain about 7,200 deep, which overflowed the stack and failed every Mac build in electron-builder; it reports the same imports in the same order`
 367. `BAD-1389 The chat-survive broker entry is one of the unpacked worker entries in main-chunk-groups.ts, so since upstream v1.4.287's coarse packed main chunks its shared code goes to unpacked node-* chunks instead of packed-workers-startup inside app.asar (which failed the Mac packaging check), and the main chunk budget guard checks its closure`
+368. `BAD-1392 Fork recursive deletes of project trees (Worktree reclaim, APFS clone checkout and folder clone, server update staging) go through asar-transparent-fs, so a tree holding a *.asar file is deleted whole inside Electron; fork-recursive-deletes.test.ts fails on a recursive node:fs rm under src/main/fork outside a reasoned allowlist`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

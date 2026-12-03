@@ -2,7 +2,11 @@
 // in with the old one kept for a rollback. Every step that can fail runs before the swap, so a bad
 // download, checksum, signature or version leaves the running install untouched. Commands (ditto,
 // codesign, tar) run through `run` so tests pass a fake; nothing here reaches the network itself.
-import { lstat, mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
+import { lstat, mkdir, readdir, rename, stat } from 'node:fs/promises'
+// BAD-1392: these folders are Orca's own, but they hold Orca releases, and a release holds
+// app.asar, which node:fs inside Electron sees as a folder and cannot delete: the second update
+// failed on removing `previous`, and left it half deleted.
+import { rm } from '../../filesystem/asar-transparent-fs'
 import { basename, dirname, join } from 'node:path'
 import {
   forkLinuxServerTarball,

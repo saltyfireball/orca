@@ -7,7 +7,10 @@
 // Relative symlinks that leave the folder (pnpm links node_modules into a store as
 // `../../../Library/pnpm/...`) only work when the worktree sits at the same depth as the
 // project; otherwise the folder is skipped and the setup script installs as before.
-import { lstat, readdir, readlink, realpath, rm } from 'node:fs/promises'
+import { lstat, readdir, readlink, realpath } from 'node:fs/promises'
+// BAD-1392: a partial clone of node_modules can hold *.asar files (Electron's own package does),
+// which node:fs inside Electron would leave behind.
+import { rm } from '../../filesystem/asar-transparent-fs'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { forkApfsCloneFolders } from '../../../shared/fork/apfs-clone'
 import { readForkApfsCloneSettings } from './apfs-clone-settings-reader'

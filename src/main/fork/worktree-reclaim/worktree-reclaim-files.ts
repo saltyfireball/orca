@@ -2,7 +2,10 @@
 // paths match the reclaim globs, measures them, and deletes them. A path is deleted only when git
 // lists it as ignored and untracked, a glob names it, it holds no env file or nested repository,
 // and it resolves inside the worktree. Symlinks are never followed or removed.
-import { lstat, readdir, realpath, rm } from 'node:fs/promises'
+// BAD-1392: every read and delete goes through the archive-safe fs. Inside Electron node:fs sees a
+// file named *.asar as a folder, so a build folder holding one was half deleted and reported as
+// an error, and measuring walked into the archive.
+import { lstat, readdirWithFileTypes, realpath, rm } from '../../filesystem/asar-transparent-fs'
 import { dirname, isAbsolute, join, sep } from 'node:path'
 import type { ForkWorktreeReclaimEntry } from '../../../shared/fork/worktree-reclaim'
 import {
@@ -61,7 +64,7 @@ async function measure(path: string, signal?: AbortSignal): Promise<Measured> {
       bytes += process.platform === 'win32' ? info.size : info.blocks * 512
       continue
     }
-    for (const child of await readdir(current, { withFileTypes: true })) {
+    for (const child of await readdirWithFileTypes(current)) {
       if (child.name === '.git') {
         return { ok: false, reason: 'holds-git-folder' }
       }
