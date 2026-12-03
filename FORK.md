@@ -5295,6 +5295,25 @@ ones `SLRM-123 `).
     command named by a variable that is not a shell name (`$O <<EOF`is data, since`$O`is as
     often a CLI as a shell;`$SHELL`, `${SHELL:-sh}`, `$BASH`, `$0` and a variable set to a literal
     shell name earlier in the command do count as shells).
+    **Wrappers and shell options (BAD-1391).** The reader looks through more of the commands that
+    run another one (`src/shared/fork/command-guards-wrappers.ts`, options read by
+    `command-guards-options.ts`). A POSIX shell (`bash`, `sh`,
+    `zsh`, `dash`, `ksh`, `rbash`, `mksh`, `ash`) runs its first operand when `-c`is anywhere in
+    its options, so`bash -c -x 'cmd'`, `sh -c -- 'cmd'`and`bash -o pipefail -c 'cmd'`are read
+    (before, the word right after`-c`was taken as the script, so`-x`or`--`hid the command);`fish -c`/`--command`/`-C`, `csh -c`and`tcsh -c`are read too.`env -S` (`--split-string`)
+    is read as a command line of its own, env options included. `flock LOCK cmd`and`flock LOCK -c 'text'`, `prlimit [--RESOURCE=..] cmd`, `unbuffer cmd`, `busybox cmd`,
+    `screen [options] cmd`, `screen -X stuff 'text'` (`\n`and`^M`as new lines),`screen -X
+    exec|screen cmd`, and tmux's `-c`, `new-session`, `new-window`, `split-window`,
+    `respawn-pane|window`, `display-popup`, `pipe-pane`, `run-shell`, `if-shell`(its test, and
+    its commands as tmux commands) and`send-keys`(the typed text,`Enter`/`C-m`as a new line,`;`-separated tmux commands each) are read. A wrapper whose inner command the reader cannot
+    find sets the reader's problem, so `unreadable-command`answers when the text holds a watched
+    verb: any other`screen -X`command,`tmux send-keys -H` (hex keys) and any tmux command
+    outside the read list and a list of inert ones (`attach`, `ls`, `kill-session`, `display`,
+    ...), such as `set-hook`, `bind-key`, `source-file`and`set-option`. Still not read:
+    `taskset`, `chrt`, `numactl`, `systemd-run`, `script -c`, `watch`and`parallel`(they make a
+    heredoc fed to them shell text but their command arguments are not read), a tmux or screen
+    session driven from another command (a config file, a key binding pressed later), keys sent
+    by a hex code to text with no watched verb, and`env -S`escapes beyond`\_`.
   - **Overrides.** `forkCommandGuardDisabledRules` (comma list, every project) and
     `orca command-guards allow|disallow <rule> [--project NAME|PATH|ID]` (per project, kept in
     `forkCommandGuardProjectRules` by project id). All are `orca settings` keys too.
@@ -7434,6 +7453,7 @@ Apply these in this order. Each one is a single commit.
 365. `BAD-1112 A bot with no connectors saves agent.* and automation.* rules: unheardEventTriggers skips host rules (isHostTrigger), the automation.create and automation.update params schema takes an automation and an agent arm, and a refusal names a source with no connector name instead of an empty one`
 366. `BAD-1389 The packaging check that lists a chunk's require() and import() calls (runtimeImportSpecifiers in verify-skills-cli-runtime.cjs) walks the syntax tree with a work stack instead of recursion: since upstream v1.4.287 the minified main-startup chunk holds a comma chain about 7,200 deep, which overflowed the stack and failed every Mac build in electron-builder; it reports the same imports in the same order`
 367. `BAD-1389 The chat-survive broker entry is one of the unpacked worker entries in main-chunk-groups.ts, so since upstream v1.4.287's coarse packed main chunks its shared code goes to unpacked node-* chunks instead of packed-workers-startup inside app.asar (which failed the Mac packaging check), and the main chunk budget guard checks its closure`
+368. `BAD-1391 Command guards read env -S as a command line, a POSIX shell's script as its first operand when -c is anywhere in its options (bash -c -x, sh -c --), fish, csh and tcsh -c, and the flock, prlimit, unbuffer, busybox, screen and tmux wrappers; a screen -X or tmux command the reader cannot see into sets the reader's problem, so unreadable-command answers`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

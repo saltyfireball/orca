@@ -1,6 +1,6 @@
 // Command guards (FORK.md, BAD-686): a conservative reader for the shell text of an agent's Bash
 // call. It never runs anything. It splits the text into simple commands (words), looks through
-// wrappers (sudo, env, xargs, bash -c, eval) and tracks `cd`, and says when it could not read the
+// wrappers (sudo, env, xargs, bash -c, eval, tmux: command-guards-wrappers.ts) and tracks `cd`, and says when it could not read the
 // text so the rules can refuse a risky verb they cannot see into. Heredoc bodies are data unless
 // the command that reads them may run them (a shell, ssh, a pipe into one, a process substitution).
 
@@ -8,7 +8,6 @@ import { tokenize, type Segment } from './command-guards-tokens'
 import {
   COMPOUND_ENDS,
   COMPOUND_WORDS,
-  SHELLS,
   SUBSTITUTION,
   VARIABLE_SETTERS,
   baseName,
@@ -20,6 +19,7 @@ import {
   isShellReader,
   type Vars
 } from './command-guards-words'
+import { ASSIGNMENT, shellScripts, unwrap } from './command-guards-wrappers'
 
 export type SimpleCommand = {
   /** The command's base name: `/bin/rm` is `rm`. */
@@ -47,21 +47,7 @@ export type ShellRead = {
 
 const MAX_DEPTH = 5
 const MAX_COMMANDS = 200
-const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', '}'])
-const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
 const REDIRECT = /^\d*[<>]/
-const XARGS_WITH_VALUE = new Set(['-I', '-n', '-P', '-L', '-d', '-E', '-s', '-a'])
-const SUDO_WITH_VALUE = new Set(['-u', '-g', '-h', '-p', '-C', '-D', '-r', '-t', '-U', '-R'])
-const PLAIN_WRAPPERS = new Set([
-  'command',
-  'builtin',
-  'exec',
-  'nohup',
-  'time',
-  'setsid',
-  'stdbuf',
-  'caffeinate'
-])
 
 /** Drops redirections (`2>&1`, `> file`) with their target word. */
 function withoutRedirects(words: string[]): string[] {
@@ -76,48 +62,6 @@ function withoutRedirects(words: string[]): string[] {
     kept.push(words[i])
   }
   return kept
-}
-
-type Unwrapped = { words: string[]; stdinArgs: boolean } | null
-
-function skipOptions(words: string[], withValue: ReadonlySet<string>): string[] {
-  let i = 1
-  while (i < words.length && words[i].startsWith('-') && words[i] !== '--') {
-    i += withValue.has(words[i]) ? 2 : 1
-  }
-  return words.slice(i + (words[i] === '--' ? 1 : 0))
-}
-
-/** Looks through `sudo`, `env`, `xargs` and friends to the command they run. */
-function unwrap(input: string[]): Unwrapped {
-  let words = input
-  let stdinArgs = false
-  for (let guard = 0; guard < 12; guard += 1) {
-    while (words.length > 0 && (ASSIGNMENT.test(words[0]) || KEYWORDS.has(words[0]))) {
-      words = words.slice(1)
-    }
-    if (words.length === 0) {
-      return null
-    }
-    const name = baseName(words[0])
-    if (name === 'sudo' || name === 'doas') {
-      words = skipOptions(words, SUDO_WITH_VALUE)
-    } else if (name === 'env') {
-      words = skipOptions(words, new Set(['-u', '-C', '-S']))
-    } else if (name === 'xargs') {
-      stdinArgs = true
-      words = skipOptions(words, XARGS_WITH_VALUE)
-    } else if (name === 'nice' || name === 'ionice') {
-      words = skipOptions(words, new Set(['-n', '-c']))
-    } else if (name === 'timeout') {
-      words = skipOptions(words, new Set(['-s', '-k'])).slice(1)
-    } else if (PLAIN_WRAPPERS.has(name)) {
-      words = skipOptions(words, new Set())
-    } else {
-      return { words, stdinArgs }
-    }
-  }
-  return null
 }
 
 function joinCwd(cwd: string | null, target: string | undefined): string | null {
@@ -252,15 +196,14 @@ function read(
             : joinCwd(cwd, target)
       return
     }
-    const inline = SHELLS.has(name)
-      ? args.findIndex((arg) => /^-[a-z]*c[a-z]*$/.test(arg))
-      : name === 'eval'
-        ? -2
-        : -1
-    if (inline >= 0 && args[inline + 1] !== undefined) {
-      read(args[inline + 1], cwd, state, depth + 1, true, vars)
-    } else if (inline === -2) {
+    for (const script of [...unwrapped.scripts, ...shellScripts(name, args)]) {
+      read(script, cwd, state, depth + 1, true, vars)
+    }
+    if (name === 'eval') {
       read(args.join(' '), cwd, state, depth + 1, true, vars)
+    }
+    if (unwrapped.unread) {
+      fail(state, unwrapped.unread, raw.join(' '), blank(input, dataRanges))
     }
     state.out.push({ name, args, cwd, stdinArgs: unwrapped.stdinArgs })
   })
