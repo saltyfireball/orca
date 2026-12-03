@@ -2,7 +2,6 @@
 // approval asked from an agent waits on. The CLI names the first agent marker its own environment
 // carries; the host adds what it knows of the caller's terminal. Pure, shared by the CLI and main.
 // BAD-1393 puts the owner's other controls behind the same question (FORK.md "Owner-only actions").
-import { z } from 'zod'
 
 /** A status capability: the host reads `callerAgentMarker` on pairing.createOffer. */
 export const FORK_PAIRING_PERSON_RUNTIME_CAPABILITY = 'fork.pairing.person.v1' as const
@@ -32,14 +31,6 @@ export function pairingAgentMarker(
 
 /** What the CLI reports of its caller; the host reads it for every action below. */
 export type PairingCallerReport = { callerAgentMarker?: string; callerTerminalHandle?: string }
-
-/** The caller report fields of a params schema; an older host strips them. */
-export function pairingCallerReportParams() {
-  return {
-    callerAgentMarker: z.string().min(1).max(PAIRING_AGENT_MARKER_MAX_LENGTH).optional(),
-    callerTerminalHandle: z.string().min(1).max(256).optional()
-  }
-}
 
 /** The CLI's own report: its first agent marker and the terminal it runs in. */
 export function pairingCallerReport(

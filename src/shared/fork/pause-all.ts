@@ -2,7 +2,7 @@
 // feature from starting new work. Running turns finish. Pure parts shared by the host, the CLI,
 // the renderer and the tests.
 import { z } from 'zod'
-import { pairingCallerReportParams } from './pairing-person'
+import { pairingCallerReportParams } from './pairing-caller-report-params'
 import { forkHostLine } from './letters-frame'
 
 export type ForkPauseAllSettings = {

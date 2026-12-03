@@ -181,7 +181,9 @@ ones `SLRM-123 `).
     `StablyCloud`) must need a person, be read-only, or be listed with the reason it is neither.
   - **Code.** `forkRequireOwnerPerson` in `src/main/fork/pairing-person/pairing-person-rpc.ts`,
     `src/main/fork/pairing-person/agent-approval-answer.ts`, `pairingCallerReport` and the
-    actions in `src/shared/fork/pairing-person.ts`, `NEEDS_PERSON` in `settings-access.ts`, the
+    actions in `src/shared/fork/pairing-person.ts` (the params fields in
+    `pairing-caller-report-params.ts`, which the mobile page does not reach), `NEEDS_PERSON` in
+    `settings-access.ts`, the
     fork methods (`fork-pause-all.ts`, `fork-command-guards.ts`, `fork-device-approval.ts`,
     `fork-worker-cleanup.ts`, `fork-settings.ts`) and the CLI handlers. Upstream hook:
     `structured-agent-session-prompt-response.ts` (`agentSession.respondToApproval` calls

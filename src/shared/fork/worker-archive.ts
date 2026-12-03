@@ -4,7 +4,7 @@
 // wire types and the one decision that says what happens to such a workspace. It has no git, no
 // database and no Electron, so every rule is tested with plain facts.
 import { z } from 'zod'
-import { pairingCallerReportParams } from './pairing-person'
+import { pairingCallerReportParams } from './pairing-caller-report-params'
 import type { ForkGlobalSettings } from './fork-global-settings'
 
 export const FORK_WORKER_ARCHIVE_DEFAULT_DELAY_MINUTES = 120

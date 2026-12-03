@@ -3,7 +3,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import type { ForkGlobalSettings } from './fork-global-settings'
-import { pairingCallerReportParams } from './pairing-person'
+import { pairingCallerReportParams } from './pairing-caller-report-params'
 
 /** The error code a waiting device gets; clients treat it as transient and keep their pairing. */
 export const FORK_DEVICE_APPROVAL_PENDING_CODE = 'device_approval_pending'

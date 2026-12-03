@@ -1,7 +1,7 @@
 // Settings from the CLI (FORK.md): the fork.settings.* RPC contract between `orca settings`
 // and the app that answers.
 import { z } from 'zod'
-import { pairingCallerReportParams } from './pairing-person'
+import { pairingCallerReportParams } from './pairing-caller-report-params'
 import type { ForkSettingsChange, ForkSettingsRejection } from './settings-catalog/settings-plan'
 
 /** Most keys one request may name; the settings object has a few hundred. */
