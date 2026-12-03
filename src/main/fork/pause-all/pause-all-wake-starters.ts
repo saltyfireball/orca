@@ -1,9 +1,23 @@
 // Pause all (BAD-1378, FORK.md "Pause all"): the starter rows for the wakes Orca gives an agent by
 // mail, and the report paths that only tell a coordinator, with the inert pull request waker moved here to keep
-// the main table under the file length limit. Part of `PAUSE_ALL_STARTERS`.
+// the main table under the file length limit; and an agent's `orca agent send` (BAD-1390). Part of
+// `PAUSE_ALL_STARTERS`.
 import type { PauseAllStarter } from './pause-all-starters'
 
 export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
+  {
+    id: 'agent-send',
+    starter:
+      "`orca agent send` run by an agent (an agent marker in the CLI's environment, or a terminal that hosts an agent) into an existing chat (BAD-1390)",
+    answer: 'refused',
+    reason:
+      "The agent is told Pause all is on and nothing was sent; a person's own `orca agent send` (the Orca window, a phone, a plain terminal) goes, and a send resumed after a restart replays its operation.",
+    gates: [{ file: 'src/main/fork/agent-send-caller/agent-send-caller.ts', calls: 1 }],
+    orcad: {
+      from: 'src/main/runtime/rpc/methods/agent-conversations/agent-conversation-methods.ts',
+      call: 'sendToAgentConversation'
+    }
+  },
   {
     id: 'chat-worker-background-wake',
     starter:

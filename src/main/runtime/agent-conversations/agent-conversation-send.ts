@@ -21,8 +21,10 @@ import { sendAgentTurn } from '../orchestration/turn-delivery/send-agent-turn'
 import { OrchestrationError } from '../orchestration/orchestration-error'
 import { resolveAgentConversation } from './agent-conversation-address'
 import { AgentConversationRefusal } from './agent-conversation-refusal'
+import type { ForkAgentSendCallerParams } from '../../../shared/fork/agent-send-caller'
+import { forkAgentSendCaller } from '../../fork/agent-send-caller/agent-send-caller'
 
-type SendRequest = { id: string; text: string; now?: boolean }
+type SendRequest = { id: string; text: string; now?: boolean } & ForkAgentSendCallerParams
 
 /** `orca agent send`: one message into the chat an Orca session ID names, on this host, answered
  *  at admission with a receipt `agent wait` judges. Terminals are refused before any wake or write. */
@@ -40,11 +42,11 @@ export async function sendToAgentConversation(
       'This client sent `agent send` without a request ID, so Orca did not send it. Use the Orca CLI. Nothing was sent.'
     )
   }
-  const body: AgentJournalMessageItem = {
-    kind: 'message',
-    role: 'user',
-    blocks: [{ type: 'text', text: request.text }]
-  }
+  // Fork (BAD-1390): an agent's send names its sender and is not the person's; Pause all refuses it.
+  const fork = await forkAgentSendCaller(ctx, request, {
+    resuming: ctx.pendingMutationCheckpoint !== undefined
+  })
+  const body: AgentJournalMessageItem = fork.body(request.text)
   // A restart's pending send resumes its saved operation, so the chat replays it, never takes it twice.
   const resumed = readCheckpoint(ctx.pendingMutationCheckpoint)
   if (ctx.pendingMutationCheckpoint !== undefined && !resumed) {
@@ -74,7 +76,7 @@ export async function sendToAgentConversation(
       expectedRuntimeFence: target.chat.fence,
       expectedEpoch: target.chat.epoch,
       delivery: request.now ? 'now' : 'queue',
-      personsMessage: true
+      ...fork.turn
     }
   })
   if (outcome.kind === 'refused' && OUTCOME_UNKNOWN_REFUSALS.has(outcome.refusal.code)) {

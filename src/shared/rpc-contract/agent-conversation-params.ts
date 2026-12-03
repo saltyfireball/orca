@@ -7,6 +7,7 @@ import {
 } from '../agent-conversations/agent-conversation-contracts'
 import { isOrchestrationRetryRequestId } from '../orchestration/orchestration-retry-request-id'
 import { requiredString } from './rpc-param-primitives'
+import { forkAgentSendCallerFields } from '../fork/agent-send-caller'
 
 // Not strict: a newer CLI's filters must not break an older host's list.
 export const AgentListParams = lazyZodSchema(() =>
@@ -34,7 +35,9 @@ export const AgentSendParams = lazyZodSchema(() =>
     id: requiredString('Missing agent ID'),
     text: requiredString('Missing message text'),
     /** Steer the running turn instead of queueing behind it. */
-    now: z.boolean().optional()
+    now: z.boolean().optional(),
+    // Fork (BAD-1390): who runs the CLI, so an agent's send is not the person's.
+    ...forkAgentSendCallerFields()
   })
 )
 

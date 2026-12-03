@@ -41,6 +41,50 @@ ones `SLRM-123 `).
 
 ## What the fork changes
 
+- **An agent's `orca agent send` is not the person's (BAD-1390).** Upstream v1.4.287 added `orca
+  agent send` (`agent.send`, `sendToAgentConversation`), which writes a message straight into the
+  chat an Orca session ID names. Upstream sends it as the person's own (`personsMessage`, no
+  `from`), and every agent Orca starts has the CLI. So Pause all let it through (a person's send
+  goes on), the agent guards read the turn it started as a person's and lifted a loop or spend-cap
+  pause (one agent could lift another chat's pause), and the receiving agent saw a plain user
+  message.
+  - **Who is an agent.** The same test as BAD-1374: the CLI's environment has one of the agent
+    markers (`PAIRING_AGENT_ENV_MARKERS`), or the terminal it ran in hosts an agent by the
+    runtime's own reading. The CLI sends the marker's name (`callerAgentMarker`), its terminal
+    (`callerTerminalHandle`) and its Orca session (`callerAgentSessionId`; the last two only to
+    this host, not over `--environment`). The Orca window, a phone and a person's plain terminal are
+    the person.
+  - **What an agent's send does.** It still goes, but as the agent's: the message carries a sender
+    (`from`, an agent source naming the calling chat by its Orca session, or its terminal; with
+    neither, an unnamed agent) and goes without `personsMessage`, so the chat shows it as from that
+    agent and the agent guards read its turn as an agent's: a chat paused by the loop guard or a
+    spend cap stays paused and that turn is stopped. Its text opens with one line the receiving
+    agent reads: `[Sent by another agent (orca_session_id:...) with orca agent send. Your user did
+    not write this message.]`.
+  - **Pause all.** While the switch is engaged an agent's send is refused before anything is
+    written, with code `agent_unavailable` and a message that names Pause all; send it again after
+    `orca resume-all`. It is not held: unlike mail, an `agent send` has no queue to wait in. A send
+    resumed after a restart (a pending receipt) replays its operation and is not refused. Row
+    `agent-send` of the starter table (`pause-all-wake-starters.ts`); its test fails when the row
+    is removed.
+  - **The person.** The same command from the owner's own terminal, the window or a phone is
+    unchanged: the person's message, as typed, delivered while paused, and it lifts a guard's pause.
+  - **Limits.** The marker, the terminal handle and the session ID are the caller's own report, as
+    for BAD-1374: an agent that clears its environment and runs the CLI outside an agent's terminal
+    reads as a person. The host knows no terminal of a socket caller by itself. An older host drops
+    the fields and treats every send as the person's; an older CLI sends none, so its sends read as
+    the person's. Pause all is checked once,
+    before admission, not again inside the chat's admission write.
+  - **Test.** `agent-send-caller.test.ts`: `agent.send` through the RPC dispatcher, the real send,
+    a real chat host and journal, the real switch in a temporary data folder and the real guard
+    engine. An agent's send carries its sender and line and no `personsMessage`; a person's goes as
+    typed; a terminal that hosts an agent counts with no marker; Pause all refuses an agent's send
+    and sends nothing while a person's goes; a loop-paused chat stays paused for an agent's send and
+    is lifted by a person's.
+  - **Code.** `src/main/fork/agent-send-caller/`, `src/shared/fork/agent-send-caller.ts`. Upstream
+    hooks: `agent-conversation-send.ts` (one `forkAgentSendCaller` call builds the body, and
+    `...fork.turn` replaces `personsMessage: true`), `agent-conversation-params.ts` (the fields),
+    `src/cli/agents/agent-send-wait.ts` (sends them).
 - **Pairing and device approval need a person (BAD-1374).** `orca pair` (an access link, with
   `--grant-desktop-control`, or `--mobile`) reaches `pairing.createOffer`, and `orca devices
   approve` reaches `fork.devices.approve`. Both act on the host owner's runtime token, which every
@@ -6904,8 +6948,9 @@ ones `SLRM-123 `).
     `claude-structured-launch-resolution.ts` (the launch options, one changed line and an import)
     and `worker-background-waits.ts` (the install, and the skip in `reportChatFinish`).
   - **What it never stops.** A person's own chats, sends and launches, "Run now" on an automation,
-    `orca limits resume-now`, answering the Decision inbox, and a message an agent sends to a chat
-    that already exists and is not a bot's. Reviewer-gate reviews started by a running worker's
+    `orca limits resume-now`, answering the Decision inbox, and orchestration mail an agent sends to
+    a chat that already exists and is not a bot's. An agent's `orca agent send` is refused while
+    paused (BAD-1390, row `agent-send`). Reviewer-gate reviews started by a running worker's
     report run: the work is already running and holding the review would strand the report. Room
     turns a restart left between reservation and admission replay as the same operation.
   - **Fails closed.** The switch is `fork-pause-all.json` in the app's data folder (mode 0600,
@@ -7460,6 +7505,7 @@ Apply these in this order. Each one is a single commit.
 366. `BAD-1389 The packaging check that lists a chunk's require() and import() calls (runtimeImportSpecifiers in verify-skills-cli-runtime.cjs) walks the syntax tree with a work stack instead of recursion: since upstream v1.4.287 the minified main-startup chunk holds a comma chain about 7,200 deep, which overflowed the stack and failed every Mac build in electron-builder; it reports the same imports in the same order`
 367. `BAD-1389 The chat-survive broker entry is one of the unpacked worker entries in main-chunk-groups.ts, so since upstream v1.4.287's coarse packed main chunks its shared code goes to unpacked node-* chunks instead of packed-workers-startup inside app.asar (which failed the Mac packaging check), and the main chunk budget guard checks its closure`
 368. `BAD-1392 Fork recursive deletes of project trees (Worktree reclaim, APFS clone checkout and folder clone, server update staging) go through asar-transparent-fs, so a tree holding a *.asar file is deleted whole inside Electron; fork-recursive-deletes.test.ts fails on a recursive node:fs rm under src/main/fork outside a reasoned allowlist`
+369. `BAD-1390 An agent's orca agent send is not the person's: the CLI sends its agent marker, terminal and session, and an agent's message carries its sender (from) and a first line saying another agent wrote it, goes without personsMessage so the agent guards keep a loop or spend-cap pause, and is refused while Pause all is on (starter row agent-send); a person's send is unchanged`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -11,6 +11,7 @@ import {
   type AgentWaitResult
 } from '../../shared/agent-conversations/agent-conversation-contracts'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
+import { forkAgentSendCallerParams } from '../../shared/fork/agent-send-caller'
 
 /** `orca agent send` and `orca agent wait`: one message into a chat, then the end of its turn. */
 export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
@@ -19,7 +20,9 @@ export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
     const params = {
       id: getRequiredStringFlag(flags, 'id'),
       text: getRequiredStringFlag(flags, 'text'),
-      ...(flags.get('now') === true ? { now: true } : {})
+      ...(flags.get('now') === true ? { now: true } : {}),
+      // Fork (BAD-1390): the agent markers, terminal and session of this shell.
+      ...forkAgentSendCallerParams(process.env, client.isRemote)
     }
     const response = await client
       .call<AgentSendResult>(
