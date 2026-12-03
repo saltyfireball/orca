@@ -36,6 +36,11 @@ export function forkPauseAllHoldsWorkerWake(key: string, wake: () => void): bool
   return true
 }
 
+/** Whether the wake `key` waits for resume-all. */
+export function isForkPauseAllWorkerWakeHeld(key: string): boolean {
+  return held.has(key)
+}
+
 /** The wakes waiting for resume-all. */
 export function countForkPauseAllHeldWorkerWakes(): number {
   return held.size

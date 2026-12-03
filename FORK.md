@@ -6806,6 +6806,26 @@ ones `SLRM-123 `).
     allowed row that says why. Explicit sends to a slept agent (terminal send, worker-start) are
     not mail and go on. Upstream hooks: `chat-worker-background-wake.ts` and
     `slept-mailbox-wake.ts`, one call each.
+  - **A Claude chat worker's own background-exit turn (BAD-1378).** Claude does not wait for
+    Orca's wake: when a background task ends the CLI queues a task notification and runs it as a
+    prompt by itself, with nothing written to its input (Claude's runtime is `wakesOnBackgroundExit:
+    'guaranteed'`, so Orca sends no wake mail and the hold above never ran for it; a live check
+    saw such a worker take a turn while paused). Every structured Claude launch now carries an SDK
+    `UserPromptSubmit` hook callback (`pause-all-claude-self-wake.ts`, `forkPauseAllClaudeHooks`,
+    appended after any hooks the launch already has, so a kept agent's callback ids keep their
+    order). For a prompt that starts with `<task-notification>` it asks the holder
+    (`pause-all-self-wake-hold.ts`, installed by `WorkerBackgroundWaits`, here and on orcad): while
+    the switch is engaged and the chat runs an open Dispatch, the hook answers `block`, so Claude
+    makes no model call and drops that notification, and the wake is held once per Dispatch
+    (several tasks ending add their summary and output file to it). The worker's background finish
+    is not reported to the coordinator while it is held. resume-all gives one wake through the
+    Dispatch mailbox (`wakeChatWorkerAfterBackgroundExit`) if the worker is still dispatched and
+    not stopped. A person's prompt, a chat with no open Dispatch and every prompt while the switch
+    is off go on. Like the other wake holds it is kept in memory: a restart while paused drops it.
+    Not covered: ACP agents that wake themselves (Grok and the reactive dialects) still take their
+    own turn; only Orca's 30 second fallback for them is held. Upstream hooks:
+    `claude-structured-launch-resolution.ts` (the launch options, one changed line and an import)
+    and `worker-background-waits.ts` (the install, and the skip in `reportChatFinish`).
   - **What it never stops.** A person's own chats, sends and launches, "Run now" on an automation,
     `orca limits resume-now`, answering the Decision inbox, and a message an agent sends to a chat
     that already exists and is not a bot's. Reviewer-gate reviews started by a running worker's
@@ -7357,6 +7377,7 @@ Apply these in this order. Each one is a single commit.
 360. `BAD-1378 Pause all holds the wakes Orca gives an agent by mail: a chat worker's background-exit wake (also the 30 second fallback) and the mail wake of an Agent-slept terminal agent wait while paused and run once at resume-all; the starter table has rows for them and for the report paths it allows, and its test fails for a file that inserts a message and notifies without a row`
 361. `BAD-1377 An MCP profile also narrows the host MCP list upstream v1.4.286 switched on: a Claude chat (direct or relay-kept), a Codex chat and an OMP chat keep a host-list server only when the profile keeps its name (none keeps none), a bot's own tools always load, and the chat's strip names the host servers a start left out`
 362. `BAD-1384 A revoked host MCP reach no longer comes back: the fork's persisted relay grants dropped the revocation generation a launch carries (so a launch begun before a revoke re-granted the host list) and left an earlier run's keys and the saved file holding it; they now pass the generation on and strip and save the host reach on revoke; bots-tools-host-mcp.test.ts joins the fork test set, so Fork sync runs the test that caught it`
+363. `BAD-1378 Pause all also holds a Claude chat worker's own background-exit turn: every structured Claude launch carries an SDK UserPromptSubmit hook that blocks the CLI's task-notification prompt while paused for a chat running an open Dispatch, the worker's finish is not reported meanwhile, and resume-all gives it one wake through its Dispatch mailbox`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

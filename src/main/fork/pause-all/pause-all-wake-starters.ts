@@ -23,6 +23,19 @@ export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
     }
   },
   {
+    id: 'claude-self-wake',
+    starter:
+      "A Claude chat worker's own turn after its background task ended: the CLI runs the task notification as a prompt by itself, with no Orca wake (BAD-1378)",
+    answer: 'held',
+    reason:
+      "The launch's UserPromptSubmit hook blocks the notification before any model call and the worker's finish is not reported; resume-all gives it one wake through its Dispatch mailbox if it is still owed one.",
+    gates: [{ file: 'src/main/fork/pause-all/pause-all-self-wake-hold.ts', calls: 1 }],
+    orcad: {
+      from: 'src/main/claude/structured/launch/claude-structured-launch-resolution.ts',
+      call: 'forkPauseAllClaudeHooks'
+    }
+  },
+  {
     id: 'slept-mail-wake',
     starter: 'Mail waking an Agent-slept terminal agent in place (BAD-1378)',
     answer: 'held',

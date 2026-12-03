@@ -1,4 +1,4 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork's account pin and MCP profile hooks and read-only mark (FORK.md, SLRM-1503, SLRM-2101, BAD-795) add eleven lines to the one launch they shape. */
+/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork's account pin and MCP profile hooks, read-only mark and Pause all hook (FORK.md, SLRM-1503, SLRM-2101, BAD-795, BAD-1378) add twelve lines to the one launch they shape. */
 import { claudeBotSessionOptions } from './claude-bot-session-options'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
@@ -53,6 +53,7 @@ import {
   type AgentSessionRewindFork
 } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import { forkMcpClaudeExtraArgs } from '../../../fork/mcp-profiles/mcp-claude-launch'
+import { forkPauseAllClaudeHooks } from '../../../fork/pause-all/pause-all-claude-self-wake'
 
 export const CLAUDE_SESSION_STATE_EVENTS_ENV = 'CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS'
 
@@ -319,7 +320,10 @@ export function claudeStructuredLaunchPart(
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,
           ...discovery,
-          ...(await claudeBotSessionOptions(basis, linked.projects, delivered, refused)),
+          ...forkPauseAllClaudeHooks(
+            record.sessionId,
+            await claudeBotSessionOptions(basis, linked.projects, delivered, refused)
+          ),
           ...(promptSuggestions ? { promptSuggestions } : {}),
           extraArgs: {
             ...discovery.extraArgs,

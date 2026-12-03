@@ -19,6 +19,10 @@ import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
 import { observeWorker } from './worker-presence-report'
 import { terminalRequestError } from './terminal-request-error'
 import {
+  forkPauseAllHoldsSelfWakeOf,
+  installForkPauseAllSelfWakeHold
+} from '../../../../fork/pause-all/pause-all-self-wake-hold'
+import {
   failedLeadTurnFence,
   type WorkerTurnStopDispatch,
   type WorkerTurnStopReportDeps
@@ -57,6 +61,8 @@ export class WorkerBackgroundWaits {
       reportChatFinish: (paneKey, since) => this.reportChatFinish(paneKey, since)
     })
     deps.bindPendingFallback?.((paneKey) => this.hasPendingFallback(paneKey))
+    // Fork (BAD-1378): Pause all holds a Claude chat worker's own background-exit turn.
+    installForkPauseAllSelfWakeHold(deps)
   }
 
   /** True while `paneKey` is still idle on the exact turn end whose fallback wake is pending. */
@@ -264,6 +270,13 @@ export class WorkerBackgroundWaits {
         return
       }
       for (const worker of this.finishedWorkersOf(paneKey, row)) {
+        // Fork (BAD-1378): a worker whose own wake Pause all holds has not finished; resume-all wakes it.
+        if (
+          worker.target.kind === 'local' &&
+          forkPauseAllHoldsSelfWakeOf(worker.target.dispatch.id)
+        ) {
+          continue
+        }
         observeWorker(
           worker.db,
           worker.target,
