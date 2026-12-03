@@ -1,6 +1,10 @@
 // Command guards (FORK.md, BAD-686, BAD-785): word lists and small helpers the shell reader shares.
 
-export const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh'])
+// Shells that run a -c script (command-guards-wrappers.ts reads it, BAD-1391): POSIX shells run the
+// first operand when -c is among their options; fish, csh and tcsh take the word after -c.
+export const POSIX_SHELLS = ['bash', 'sh', 'zsh', 'dash', 'ksh', 'rbash', 'mksh', 'ash']
+export const NEXT_WORD_SHELLS = ['fish', 'csh', 'tcsh']
+export const SHELLS = new Set([...POSIX_SHELLS, ...NEXT_WORD_SHELLS])
 // Commands whose standard input is run as commands (heredoc bodies fed to them are shell text).
 export const SHELL_READERS = new Set([
   ...SHELLS,
