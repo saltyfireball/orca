@@ -9,7 +9,7 @@ export function linearTokenCommandSearchEntry(t: Translate = translate): Setting
     title: t('fork.linearTokenCommand.title', 'Linear from a command'),
     description: t(
       'fork.settingsPane.search.linearTokenCommand',
-      'Use Linear on a host with no saved Linear key and no Orca Cloud sign-in, from a command that prints an API key.'
+      'Use Linear on this computer or a paired server with no saved Linear key and no Orca Cloud sign-in, from a command that prints an API key.'
     ),
     keywords: [
       'linear',
@@ -18,6 +18,7 @@ export function linearTokenCommandSearchEntry(t: Translate = translate): Setting
       'command',
       'secret',
       'server',
+      'host',
       'forkLinearTokenCommand'
     ]
   }
