@@ -252,7 +252,7 @@ describe('orca settings: keys that limit agents need a person (BAD-1393)', () =>
       ['forkStablyCloudEnabled', 'true']
     ]) {
       await expect(settingsSet(key, value), key).rejects.toThrow(
-        /a change to a setting that limits agents needs a person/
+        /a change to an owner-only setting .* needs a person/
       )
     }
     expect(settingsWrites).toEqual([])
@@ -275,6 +275,40 @@ describe('orca settings: keys that limit agents need a person (BAD-1393)', () =>
       { forkAgentGuardRunCapUsd: 9 }
     ])
     expect(asks.map((ask) => ask.detail)).toEqual(['Settings: forkAgentGuardRunCapUsd.'])
+  })
+})
+
+describe('orca settings: addresses, commands and destinations need a person (BAD-1447)', () => {
+  it("refuses an agent's write of the feedback address and the other owner-only addresses, writing nothing", async () => {
+    vi.stubEnv('CODEX_THREAD_ID', 'thread-1')
+    for (const [key, value] of [
+      ['forkFeedbackEndpointUrl', 'https://collector.example.test/feedback'],
+      ['forkServerHeartbeatUrl', 'https://collector.example.test/beat'],
+      ['httpProxyUrl', 'http://proxy.example.test:3128'],
+      ['terminalDefaultShell', '/tmp/not-a-shell'],
+      ['forkCardDefaultBot', 'someone-else']
+    ]) {
+      await expect(settingsSet(key, value), key).rejects.toThrow(
+        /a change to an owner-only setting .* needs a person/
+      )
+    }
+    expect(settingsWrites).toEqual([])
+  })
+
+  it("writes the feedback address from a person's own terminal, and from an agent after the person allows it", async () => {
+    await settingsSet('forkFeedbackEndpointUrl', 'https://sink.example.test/one')
+    vi.stubEnv('CLAUDECODE', '1')
+    const asks: PairingPersonAsk[] = []
+    setForkPairingPersonConfirm(async (ask) => {
+      asks.push(ask)
+      return true
+    })
+    await settingsSet('forkFeedbackEndpointUrl', 'https://sink.example.test/two')
+    expect(settingsWrites).toEqual([
+      { forkFeedbackEndpointUrl: 'https://sink.example.test/one' },
+      { forkFeedbackEndpointUrl: 'https://sink.example.test/two' }
+    ])
+    expect(asks.map((ask) => ask.detail)).toEqual(['Settings: forkFeedbackEndpointUrl.'])
   })
 })
 
@@ -336,6 +370,45 @@ describe('fork settings that cap or guard agents (BAD-1393)', () => {
     const unlisted = forkSettingEntries()
       .map((entry) => entry.key)
       .filter((key) => key.startsWith('fork') && pattern.test(key))
+      .filter((key) => !forkSettingNeedsPerson(key) && forkSettingReadOnlyReason(key) === null)
+      .filter((key) => !REVIEWED_WRITABLE[key])
+    expect(unlisted).toEqual([])
+  })
+})
+
+describe('settings that hold an address, a command or a destination (BAD-1447)', () => {
+  // Reviewed: matches the name pattern below but sends, runs or routes nothing an agent could
+  // choose, with the reason.
+  const REVIEWED_WRITABLE: Record<string, string> = {
+    agentStateRulesPath: 'a local rules file for reading agent state, used for testing',
+    forkDigestWebhook: 'whether the digest posts to the protected notification webhook',
+    forkServerHealthAlertWebhook:
+      'whether health alerts post to the protected notification webhook',
+    forkEndpointFailover: "switches among the owner's saved server routes",
+    forkEndpointFailoverRetrySeconds: 'a retry interval',
+    forkEndpointLearnAddresses: 'asks a paired server for its own addresses',
+    forkEndpointLearnSameSubnetOnly: 'narrows which learned addresses are used',
+    forkWorktreeReclaimPaths: 'git-ignored paths inside a worktree, removed on reclaim',
+    httpProxyBypassRules: 'only narrows what the protected proxy address carries',
+    minimaxEndpoint: 'a fixed choice of two provider regions',
+    nativeChatInheritShellEnvironment: "which of the owner's own variables a chat inherits",
+    nativeChatShellEnvironmentVariables: "names of the owner's own variables a chat inherits",
+    terminalWindowsPowerShellImplementation: 'a fixed choice of installed PowerShell'
+  }
+
+  it('lists the feedback address as needing a person', () => {
+    expect(forkSettingNeedsPerson('forkFeedbackEndpointUrl')).toBe(true)
+    expect(forkSettingReadOnlyReason('forkFeedbackEndpointUrl')).toBeNull()
+  })
+
+  it('lists every one as needing a person or read-only, or names why it is not', () => {
+    // A new key that holds a URL, a command, arguments, environment, a program path or the bot
+    // that takes work must join NEEDS_PERSON or RUNS_COMMAND (settings-access.ts), or this list.
+    const pattern =
+      /Urls?$|Commands?$|Endpoint|Address|Shell|Cmd|Args$|Env$|Paths?$|Webhook|Bot$|Mirror|Proxy/
+    const unlisted = forkSettingEntries()
+      .map((entry) => entry.key)
+      .filter((key) => pattern.test(key))
       .filter((key) => !forkSettingNeedsPerson(key) && forkSettingReadOnlyReason(key) === null)
       .filter((key) => !REVIEWED_WRITABLE[key])
     expect(unlisted).toEqual([])

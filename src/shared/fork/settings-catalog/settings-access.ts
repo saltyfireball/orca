@@ -116,7 +116,8 @@ const OWN_COMMAND: SettingsKey[] = [
 
 /**
  * BAD-1393 (FORK.md "Owner-only actions"): caps, guards and switches an agent must not loosen for
- * itself. `orca settings` writes them for a person; an agent's write waits for a person's yes in
+ * itself, and (BAD-1447) the addresses, commands and destinations an agent must not choose for the
+ * owner. `orca settings` writes them for a person; an agent's write waits for a person's yes in
  * the app (refused on a host with no window). Not read-only: a server's owner sets several of them
  * with `orca settings --environment`, and a server has no Settings screen of its own.
  */
@@ -149,7 +150,32 @@ const NEEDS_PERSON: SettingsKey[] = [
   'forkAgentProfilePermissionCap',
   'forkBotRoomTurnCap',
   // BAD-896: whether the app talks to upstream's hosted services at all.
-  'forkStablyCloudEnabled'
+  'forkStablyCloudEnabled',
+  // BAD-1447: addresses the app sends to or listens on. An agent must not choose where feedback
+  // and crash reports, heartbeats, all network traffic or a phone's pairing go, where the Node
+  // runtime for servers is downloaded from, or open the webhook listener that starts runs.
+  'forkFeedbackEndpointUrl',
+  'forkServerHeartbeatUrl',
+  'forkWebhooks',
+  'httpProxyUrl',
+  'nodeDistMirrorUrl',
+  'mobilePairingCustomAddress',
+  'mobilePairingCustomAddresses',
+  // BAD-1447: programs, arguments and environment the app runs or offers to run. An agent must not
+  // swap the binary, flags or environment of every agent, the shell of every terminal, the saved
+  // quick commands, the dev plugins the app loads or the Android SDK whose tools it runs.
+  'agentCmdOverrides',
+  'agentDefaultArgs',
+  'agentDefaultEnv',
+  'terminalDefaultShell',
+  'terminalDefaultShellArgs',
+  'terminalWindowsShell',
+  'terminalQuickCommands',
+  'devPluginPaths',
+  'androidSdkPath',
+  // BAD-1447: the bots that take routed cards; an agent must not redirect the owner's cards.
+  'forkCardDefaultBot',
+  'forkCardNoProjectBot'
 ]
 const NEEDS_PERSON_SET: ReadonlySet<string> = new Set(NEEDS_PERSON)
 

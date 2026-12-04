@@ -72,7 +72,8 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'approve-device': 'approval of a waiting device',
   'resume-all': 'releasing Pause all',
   'command-guard-rule': 'a change to a command guard rule',
-  'guard-setting': 'a change to a setting that limits agents',
+  'guard-setting':
+    'a change to an owner-only setting (one that limits agents, or an address or command the app uses)',
   'deny-device': 'denying a waiting device',
   'revoke-device': 'removing a paired device',
   'reset-bot-homes': "clearing a paired computer's bot-homes claim",

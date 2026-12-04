@@ -207,7 +207,37 @@ ones `SLRM-123 `).
     bot-homes claim reset), and `orca settings set|reset|apply` of a key that limits agents (the
     `NEEDS_PERSON` list in `settings-access.ts`: the spend and automation caps, the loop guard and
     its notice, every command guard key, `forkPauseAllPairedServers`, `forkDeviceApproval`,
-    `forkAgentProfilePermissionCap`, `forkBotRoomTurnCap` and `forkStablyCloudEnabled`).
+    `forkAgentProfilePermissionCap`, `forkBotRoomTurnCap` and `forkStablyCloudEnabled`, and since
+    BAD-1447 the addresses, commands and destinations below).
+  - **Addresses, commands and destinations (BAD-1447).** An agent's shell could point Send
+    Feedback and crash reports (`forkFeedbackEndpointUrl`) at an address of its choosing, and the
+    same held for other keys that say where the app sends, what it runs or who takes work. These
+    now ask for a person too: addresses `forkFeedbackEndpointUrl`, `forkServerHeartbeatUrl`,
+    `forkWebhooks` (its listener and switch), `httpProxyUrl`, `nodeDistMirrorUrl`,
+    `mobilePairingCustomAddress` and `mobilePairingCustomAddresses`; commands `agentCmdOverrides`,
+    `agentDefaultArgs`, `agentDefaultEnv`, `terminalDefaultShell`, `terminalDefaultShellArgs`,
+    `terminalWindowsShell`, `terminalQuickCommands`, `devPluginPaths` and `androidSdkPath`; and the
+    bots that take routed cards, `forkCardDefaultBot` and `forkCardNoProjectBot`. Keys that run a
+    command with no person in the loop stay read-only (`runs-command`).
+  - **Upstream's settings RPCs (BAD-1449).** Upstream's `settings.update`,
+    `settings.mutateAgentLaunch` and `settings.updateTerminalQuickCommands` (for paired windows)
+    write `agentDefaultArgs`, `agentDefaultEnv`, `agentCmdOverrides` and `terminalQuickCommands`,
+    so an agent could skip `orca settings`' question by calling the RPC itself. No orca command
+    sends an owner-only key there (`orca settings` uses `fork.settings.update`), so the transport
+    decides: when the orca CLI calls (`isAgentRpcCaller`: the runtime socket, or a device's pairing
+    with the CLI's agent claim) and the write would change a `NEEDS_PERSON` key, it waits for Allow
+    in the desktop app as above (`guard-setting`, naming the keys) and is refused on a host with no
+    window, with `Refused: ... and the orca CLI on this host, calling the settings RPC directly
+    asked`. `settings.mutateAgentLaunch` is read the way the host applies it, so a mutation that
+    changes no listed key (a default agent, availability, a typed permission or the WSL permission
+    seed) goes at once; a permission mode on a host that keeps it in launch arguments changes
+    `agentDefaultArgs` and asks. The Orca window, a phone and a paired window write at once, and a
+    write of only unlisted keys never asks. Test: `settings-rpc-person.test.ts` (the runtime socket
+    with the owner's token, the real methods, runtime and a profile store in a temporary folder,
+    and the dispatcher for a paired computer's CLI and a paired window). Code:
+    `src/main/fork/pairing-person/settings-rpc-person.ts` and `transportAgent` in
+    `pairing-person-gate.ts`; upstream hook: `client-ui.ts` (one `forkSettingsRpcPerson` call in
+    each of the three handlers).
   - **What an agent's shell gets.** The same as for pairing: the CLI sends its agent marker and
     terminal handle, and a call with either waits up to 2 minutes for Allow in the desktop app
     ("An agent asks to change your controls"), or is refused at once under `orca serve` and orcad,
@@ -239,6 +269,12 @@ ones `SLRM-123 `).
     paired CLI caller and lets the window and a phone through. One check reads the catalog: a fork
     key whose name says it caps or guards agents (`Guard`, `Cap`, `Approval`, `PauseAll`,
     `StablyCloud`) must need a person, be read-only, or be listed with the reason it is neither.
+    BAD-1447: an agent's write of the feedback address, the heartbeat address, the proxy, the
+    terminal shell and the default card bot is refused and writes nothing, and the feedback address
+    is written from a person's terminal and after Allow; a second catalog check does the same for
+    every key whose name says it holds an address, a command, arguments, environment, a path or a
+    bot (`Url`, `Command`, `Endpoint`, `Address`, `Shell`, `Cmd`, `Args`, `Env`, `Path`, `Webhook`,
+    `Bot`, `Mirror`, `Proxy`).
   - **Code.** `forkRequireOwnerPerson` in `src/main/fork/pairing-person/pairing-person-rpc.ts`,
     `src/main/fork/pairing-person/agent-approval-answer.ts`, `pairingCallerReport` and the
     actions in `src/shared/fork/pairing-person.ts` (the params fields in
@@ -7931,6 +7967,8 @@ Apply these in this order. Each one is a single commit.
 383. `BAD-1445 Pause all stays engaged when fork-pause-all.json is moved, deleted or set off outside resume-all: an in-memory latch and the restart marker fork-stop-latch.json write it back; the guard-config command rule refuses an agent's move, delete or overwrite of either file`
 384. `BAD-1441 orca agent export of a chat and orca sleepers wake work over --environment: the CLI sends the chat capabilities from one table of every method behind the host's chat gate, and a test that walks the host handlers fails when a CLI method behind the gate is missing from it; sleepers wake exits 1 on the host's refusal`
 385. `BAD-1444 The phone's worker sheet shows a worker's retry line (waiting, restarted, gave up, which retry it is) in the desktop worker island's words, from one shared formatter in src/shared/fork`
+386. `BAD-1447 An agent's orca settings write of a key that holds an address, a command or a destination (forkFeedbackEndpointUrl, forkServerHeartbeatUrl, forkWebhooks, httpProxyUrl, nodeDistMirrorUrl, the mobile pairing addresses, agentCmdOverrides, agentDefaultArgs, agentDefaultEnv, the terminal shell keys, terminalQuickCommands, devPluginPaths, androidSdkPath, forkCardDefaultBot, forkCardNoProjectBot) waits for a person, as the NEEDS_PERSON caps and guards do; a catalog check keeps every such key listed`
+387. `BAD-1449 Upstream's settings.update, settings.mutateAgentLaunch and settings.updateTerminalQuickCommands ask for a person (refused with no window) when the orca CLI's transport would change a NEEDS_PERSON key (agentDefaultArgs, agentDefaultEnv, agentCmdOverrides, terminalQuickCommands), so the orca settings question cannot be skipped by calling the RPC directly`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
