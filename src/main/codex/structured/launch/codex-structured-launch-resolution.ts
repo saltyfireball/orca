@@ -188,11 +188,7 @@ export function codexStructuredLaunchPart(
       record.sessionId,
       launchDirectory,
       basis.readOnly,
-      await basis.toolServers(
-        !configuredProgram &&
-          process.platform !== 'win32' &&
-          codexPooledRunOf(record.sessionId) === null
-      )
+      await basis.toolServers(!configuredProgram && codexPooledRunOf(record.sessionId) === null)
     )
     // Fork (FORK.md "MCP profiles", BAD-1377): without the host list's servers the profile drops.
     const offered = forkMcp.tools

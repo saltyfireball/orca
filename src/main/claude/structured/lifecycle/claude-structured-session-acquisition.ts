@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: BAD-1448: upstream v1.4.290 brought this file to the 300-line limit; the fork's chat command guard options (FORK.md) needs the extra lines. */
 import type { ClaudeLateDispatchOutcome } from '../claude-structured-dispatch-state'
 import type { AgentSessionAcquisition } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { forkChatGuardOptions } from '../../../fork/command-guards/command-guards-native-chat'
@@ -29,6 +30,11 @@ import * as outcome from '../startup/claude-structured-startup-outcome'
 import { claudeStartupResultError } from '../../sdk-transport/claude-stream-json-exit-error'
 import * as ui from './claude-structured-plugin-ui-recovery'
 import { observeClaudeRootInit } from '../permissions/claude-permission-mode-ladder'
+import {
+  acceptsClaudeAcquisitionMessage,
+  withoutKeptClaudeUsage,
+  withClaudeAcquisitionUsage
+} from './claude-structured-acquisition-message'
 
 export async function acquireClaudeSession({
   input,
@@ -49,11 +55,10 @@ export async function acquireClaudeSession({
   let liveSession: sessionState.ClaudeSession | null = null
   let firstRootInit: sessionState.ClaudeSession['firstRootInit']
   let observedLeafUuid: string | null = null,
-    launched: { providerSessionId: string; resumesTranscript: boolean } | null = null
+    launched: ReturnType<typeof withClaudeAcquisitionUsage> | null = null
   // Preserve the CLI diagnostic when SDK cleanup reports a generic error.
   let childEnded: Error | null = null
   const initProof = proof.createClaudeInitProof()
-  // Owned by this acquisition alone, so a late frame cannot fail a replacement's open.
   const startup = outcome.createClaudeStartupOutcome()
   const childFailed = (error: Error, ended?: Promise<unknown>): void => {
     liveSession?.historyCatchUp?.abort()
@@ -79,20 +84,16 @@ export async function acquireClaudeSession({
     callbacks.deliver(attempt, sessionId, run, payload)
   const onMessage = (message: Record<string, unknown>): void => {
     if (
+      attempt.cancelled ||
       ui.ignoresClaudeRetiredConnection(liveSession, sessions.get(sessionId), exits.get(sessionId))
     ) {
       return
     }
     const init = proof.readClaudeInit(message)
-    if (proof.readClaudeFrameString(message, 'session_id') !== launched?.providerSessionId) {
-      if (launched && proof.claudeForeignFrameRefusesStartup(message, launched)) {
-        initProof.refuse()
-      }
+    if (!acceptsClaudeAcquisitionMessage(message, launched, initProof) || handlePluginUi(message)) {
       return
     }
-    if (handlePluginUi(message)) {
-      return
-    }
+    launched?.reportUsage?.(message)
     if (message.type === 'system' && message.subtype === 'init' && isRootClaudeFrame(message)) {
       firstRootInit ??= {
         permissionMode: proof.readClaudeFrameString(message, 'permissionMode')
@@ -182,8 +183,7 @@ export async function acquireClaudeSession({
       previous,
       attempt
     })
-    launched = launch
-    // Granted from this final launch before the connection can deliver a request.
+    launched = withClaudeAcquisitionUsage(input, deps.bindAccountRateLimits, launch)
     const permissions = claudeLaunchPermissions({ sessionId, prompts, emit }, launch)
     naming?.launch(launch)
     attempt.launch = launch
@@ -198,14 +198,13 @@ export async function acquireClaudeSession({
           cwd: launch.cwd,
           env: {
             ...launch.env,
-            // The saved account directory must override a conflicting environment overlay.
             ...claudeConfigDirEnvPatch(launch.claudeConfigDir, { env: launch.env })
           },
           ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {})
         },
         {
           onMessage,
-          ...permissions.handlers,
+          ...withoutKeptClaudeUsage(permissions.handlers, launched),
           onFault: childFailed,
           onExit: permissions.closeThen((error, exit) => {
             if (exit?.expected) {
@@ -235,7 +234,6 @@ export async function acquireClaudeSession({
     acquisitions.assertCurrent(sessionId, attempt)
     await connection.spawned
     if (connection.pid === undefined) {
-      // Await the spawn diagnostic instead of reporting only a missing PID.
       await initProof.promise
     }
     const process = await claudeProcessIdentity(

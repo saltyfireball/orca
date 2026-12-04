@@ -1,4 +1,5 @@
 import { agyUsageLimitAccounts } from '../../../antigravity/agy-usage-limit-accounts'
+import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat-backend'
 import { ensureStructuredAgentModelCatalogOwner } from '../model-catalog/structured-agent-model-catalog-wiring'
 import type { StructuredAgentModelCatalogDeps } from './structured-agent-runtime-registration-types'
 import { resolveStructuredCodexAccountKind } from '../environment/structured-agent-account-home'
@@ -27,13 +28,16 @@ import {
 } from '../environment/structured-agent-shell-environment'
 import { usageLimitAccountSources } from './usage-limit-account-usage'
 import { forkUsageLimitAutoContinueOn } from '../../../fork/limit-resume/limit-resume-native'
+import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 
 /** agy's saved accounts and sign-in methods share one home, so a hold reads which one starts now. */
 function withSavedAccounts(
   sources: ReturnType<typeof usageLimitAccountSources>,
   readAntigravityChatAuth: () => unknown
 ) {
-  const { witness, ...accounts } = agyUsageLimitAccounts(readAntigravityChatAuth)
+  const { witness, ...accounts } = agyUsageLimitAccounts(readAntigravityChatAuth, {
+    onDirectLoginChanged: () => restartIdleAgyChats({ runtime: 'host' })
+  })
   return {
     ...sources,
     ...accounts,
@@ -50,7 +54,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     return structuredAgentLaunchEnv(agent, settings, this.accounts.hostLaunchEnvFor(agent))
   }
 
-  protected structuredAgentCatalogDependencies(): StructuredAgentModelCatalogDeps {
+  protected structuredAgentCatalogDependencies(): StructuredAgentModelCatalogDeps &
+    Pick<StructuredAgentSessionRuntimeDeps, 'bindClaudeRateLimits'> {
     return {
       stateDirectory: getProfileUserDataPath(),
       // Resolve plain folder workspaces as well as git worktrees.
@@ -73,6 +78,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       resolveAgentCommandSettings: () => this.requireStore().getSettings(),
       resolveCodexAccountKind: (home) =>
         resolveStructuredCodexAccountKind(home, this.requireStore().getSettings()),
+      bindClaudeRateLimits: (home, accountId) =>
+        this.accounts.usageRateLimits()?.bindClaudeRateLimits(home, accountId),
       resolveAgentAccountHome: (agent) => this.resolveStructuredAgentAccountHome(agent, 'catalog'),
       ...(this.prepareCodexCatalogProbeHomeFn
         ? { prepareCodexCatalogProbeHome: this.prepareCodexCatalogProbeHomeFn }

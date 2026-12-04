@@ -13,6 +13,7 @@ import {
   type LimitResumeNativeHost
 } from './limit-resume-native'
 import type { IdleRecoveryChatPort } from '../idle-recovery/idle-recovery-ports'
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 
 const pause = vi.hoisted(() => ({ engaged: false }))
 vi.mock('../pause-all/pause-all-state', () => ({
@@ -127,7 +128,7 @@ describe('limit resume native hooks', () => {
     }
     expect(await resumeLimitResumeNativeNow(port, 'busy')).toBe('refused')
     expect(await resumeLimitResumeNativeNow(port, 's1')).toBe('sent')
-    expect(send).toHaveBeenCalledWith('s1', 'Continue where you left off.', 2)
+    expect(send).toHaveBeenCalledWith('s1', NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE, 2)
     setForkBoundaryCompactionTyped(1, ['s1'])
     expect(await resumeLimitResumeNativeNow(port, 's1')).toBe('refused')
   })

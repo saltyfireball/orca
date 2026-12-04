@@ -86,7 +86,8 @@ const MAIL_WAKE_SITES: readonly [file: string, starter: string][] = [
   [
     `${M}runtime/orchestration/workers/turn-stops/chat-worker-background-wake.ts`,
     'chat-worker-background-wake'
-  ]
+  ],
+  [`${M}runtime/rpc/methods/orchestration/messaging/send-point-to-point.ts`, 'orchestration-mail']
 ]
 
 export const PAUSE_ALL_MAIL_WAKE_SITES = MAIL_WAKE_SITES.map(([file, starter]) => ({

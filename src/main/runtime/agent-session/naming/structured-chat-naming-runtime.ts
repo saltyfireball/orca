@@ -92,7 +92,8 @@ export function structuredChatNamingDeps(
           'devin',
           'codebuddy',
           // Fork (FORK.md "Custom ACP agents").
-          'custom-acp'
+          'custom-acp',
+          'dsh'
         ].includes(record.provider)
       ) {
         return null

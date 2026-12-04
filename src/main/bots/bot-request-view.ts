@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: BAD-1448: upstream v1.4.290 brought this file to the 300-line limit; the fork's service reply route and card routing hooks (FORK.md) need the extra lines. */
 // What each side of a bot request reads, worked out from Orca's record of it: who sent it and for whom,
 // how to answer and where the answer appears, and what the sender does when an answer comes back.
 import { isCardChatSubject } from '../../shared/fork/card-routing'
@@ -20,6 +21,7 @@ import {
   serviceRequestSenderName,
   type FromService
 } from '../fork/service-reply/service-reply-to'
+import { BOT_REQUEST_UNREAD_NOTE } from './bot-request-pending-view'
 
 /** What Orca keeps beside the mail: never written from the sender's own fields. */
 export type BotRequestRecord = {
@@ -266,16 +268,18 @@ export function botRequestSentNext(record: BotRequestRecord): string {
       : `${bot} has it now; the room shows its answer on ${bot}'s turn when it comes. Tell the asker in one line that ${bot} has it.`
   }
   if (record.purpose === 'question') {
-    return answerStaysOnCard(record)
-      ? `${bot} answers you by mail, which wakes you; your owner sees the answer on its card, so finish the job with it without repeating it.`
-      : `${bot} answers you by mail, which wakes you; then finish the job with its answer.`
+    return `${
+      answerStaysOnCard(record)
+        ? `${bot} answers you by mail, which wakes you; your owner sees the answer on its card, so finish the job with it without repeating it.`
+        : `${bot} answers you by mail, which wakes you; then finish the job with its answer.`
+    } ${BOT_REQUEST_UNREAD_NOTE}`
   }
   if (botRequestAnswerRef(record)) {
-    return `${bot} has it now and answers in this thread itself. Tell the asker in one line that ${bot} has it.`
+    return `${bot} has it in its mail and answers in this thread itself. Tell the asker in one line that ${bot} has it. ${BOT_REQUEST_UNREAD_NOTE}`
   }
   return answerStaysOnCard(record)
-    ? `${bot} has it now; your owner sees its answer here on its own card when it comes. Tell them in one line that ${bot} has it.`
-    : `${bot} has it now; its answer comes back to you by mail, and you pass it on. Tell the asker in one line that ${bot} has it.`
+    ? `${bot} has it in its mail; your owner sees its answer here on its own card when it comes. Tell them in one line that ${bot} has it. ${BOT_REQUEST_UNREAD_NOTE}`
+    : `${bot} has it in its mail; its answer comes back to you by mail, and you pass it on. Tell the asker in one line that ${bot} has it. ${BOT_REQUEST_UNREAD_NOTE}`
 }
 
 // The owner's own chat shows the answer on the request's card; the bot adds only what is new.

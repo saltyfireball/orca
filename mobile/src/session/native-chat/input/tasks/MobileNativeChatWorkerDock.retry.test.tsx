@@ -46,6 +46,7 @@ vi.mock('../prompts/MobileNativeChatWorkerApproval', () => ({
 // The running dot spins with native Animated; a host element stands in.
 vi.mock('../../../../agents/presentation/AgentStateDot', () => ({
   AgentStateDot: 'AgentStateDot',
+  WorkingRing: 'WorkingRing',
   AGENT_FAILURE_COLOR: 'red'
 }))
 vi.mock(

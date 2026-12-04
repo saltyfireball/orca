@@ -12,6 +12,8 @@ import { AutomationService } from '../../automations/automation-service'
 import '../../automations/dispatch/automation-dispatch-request'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
+// v1.4.290 spreads each hourly run up to 3 minutes past its slot.
+import { SCHEDULED_START_WINDOW_MS } from '../../../shared/automations/scheduling/automation-schedule-spread'
 import {
   AUTOMATION_HELD_CODE,
   AUTOMATION_SIGNED_OUT_CODE,
@@ -161,7 +163,7 @@ describe('automation limit hold', () => {
     const { store, automation, launch, service } = await setup({ spent: true, needsSignIn: false })
     pause.engaged = true
     service.start()
-    await vi.advanceTimersByTimeAsync(60_000)
+    await vi.advanceTimersByTimeAsync(SCHEDULED_START_WINDOW_MS)
     expect(runsOf(store, automation.id)[0]?.error).toContain('Paused by pause-all')
 
     // 09:00 is held and 10:00 folds into it.
@@ -215,7 +217,7 @@ describe('automation limit hold', () => {
   it('fires a hold recorded before a restart at its reset', async () => {
     const first = await setup({ spent: true, needsSignIn: false })
     first.service.start()
-    await vi.advanceTimersByTimeAsync(60_000)
+    await vi.advanceTimersByTimeAsync(SCHEDULED_START_WINDOW_MS)
     first.service.stop()
     setForkAutomationLimitHoldPorts(null)
     expect(runsOf(first.store, first.automation.id)[0]?.errorCode).toBe(AUTOMATION_HELD_CODE)

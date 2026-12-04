@@ -47,7 +47,7 @@ describe('Codex worker entries a server starts ship with it (BAD-1398)', () => {
       'Codex rollout history references',
       async () => {
         const references = createCodexRolloutHistoryReferencesClient(new AbortController().signal)
-        await references.prepare([]).finally(() => references.close())
+        await references.scan([]).finally(() => references.close())
       }
     ],
     // Shared Codex history across accounts cleans up old account copies (macOS and Windows hosts).

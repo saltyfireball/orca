@@ -81,7 +81,7 @@ describe('the retry line of a worker on the worker island', () => {
     })
     const text = `Retry 1 waits until ${new Date(dueAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}: the worker process exited`
     expect(retry?.getAttribute('data-retry-state')).toBe('waiting')
-    expect(retry?.textContent).toBe(`${text} · Claude`)
+    expect(retry?.textContent).toBe(text)
     expect(retry?.getAttribute('title')).toBe(text)
     expect(open?.getAttribute('aria-label')).toContain(text)
     expect(retry?.className).not.toContain('text-destructive')
@@ -91,7 +91,7 @@ describe('the retry line of a worker on the worker island', () => {
     expect(
       line('failed', { attempt: 2, reason: 'a provider error', state: 'restarted', side: 'ended' })
         .retry?.textContent
-    ).toBe('Restarted as retry 2: a provider error · Claude')
+    ).toBe('Restarted as retry 2: a provider error')
     expect(
       line('running', {
         attempt: 2,
@@ -99,7 +99,7 @@ describe('the retry line of a worker on the worker island', () => {
         state: 'restarted',
         side: 'restart'
       }).retry?.textContent
-    ).toBe('Retry 2, started after: a provider error · Claude')
+    ).toBe('Retry 2, started after: a provider error')
   })
 
   it('shows that Orca gave up, and why, as a failure', () => {
@@ -111,7 +111,7 @@ describe('the retry line of a worker on the worker island', () => {
       detail: 'the limit was reached'
     })
     expect(retry?.textContent).toBe(
-      'Gave up at retry 2 (the limit was reached): the worker process exited · Claude'
+      'Gave up at retry 2 (the limit was reached): the worker process exited'
     )
     expect(retry?.className).toContain('text-destructive')
   })

@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: BAD-1448: upstream v1.4.290 brought this file to the 400-line limit; the fork's prompt stash key, SLRM-2397 (FORK.md) needs the extra lines. */
 import { useNativeChatComposerEditSession } from '../queue/editing/use-native-chat-composer-edit-session'
 import { useNativeChatComposerNotice } from './controls/use-native-chat-composer-notice'
 import { useNativeChatMobileHoldNotice } from '../host-access/use-native-chat-mobile-hold-notice'
@@ -412,6 +413,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             sessionOptionsSnapshot={sessionOptions.snapshot}
             contextUsage={contextUsageSummary}
             sessionOptionsPickerRequest={structuredTransport?.optionPickerRequest ?? null}
+            harnessSwitch={structuredTransport?.harnessSwitch ?? null}
             agent={agent}
             launchPrompt={launchPrompt}
             workspaceFooter={workspaceFooter}

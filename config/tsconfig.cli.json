@@ -18,7 +18,10 @@
     "../src/shared/**/*.spec.tsx",
     // tsconfig.tc.bot-evals.json checks them.
     "../src/cli/bot-automation-eval/**",
-    "../src/cli/bot-orchestration-eval/**"
+    "../src/cli/bot-orchestration-eval/**",
+    // Fork (BAD-1441): tsconfig.node.json checks them; they import the host runtime, which uses import.meta.
+    "../src/cli/fork/environment-chat-commands.test.ts",
+    "../src/cli/runtime/connection/cli-chat-audience-methods.test.ts"
   ],
   "compilerOptions": {
     // The CLI runs on Node 24; Node20 models synchronous ESM imports from CommonJS.

@@ -2054,7 +2054,7 @@ ones `SLRM-123 `).
     `preparation`, `runTokenCommand`, `tokenEnvPatch`), `claude-account-selection.ts` (`summarize`, `select`),
     `claude-account-usage-preparation.ts`, ``service.ts`
     (`addTokenAccount`, `checkTokenAccounts`, `tokenAccountDeps`), `remote-selection-scope.ts`
-    (`ignoresRemoteSelection`takes the flags) and`src/cli/index.ts`(passes them),`managed-account-types.ts`, the pinned launch and pane pin
+    (`ignoresRemoteSelection`takes the flags) and`src/cli/cli-main.ts`(passes them; was `src/cli/index.ts` before v1.4.290),`managed-account-types.ts`, the pinned launch and pane pin
     `claude-token-probe-env.ts`, `claude-token-usage.ts`, `claude-model-catalog-probe.ts` (`runClaudeListing`, `resolve`), `claude-model-catalog-signed-out.ts`, `claude-active-usage-fetch.ts`, `runtime-auth-types.ts` (`tokenUsage`), `rate-limit-types.ts`and`usage-error-copy.ts`(two failure kinds).
     files of SLRM-1503,`fork-rpc-methods.ts`, `src/cli/specs/account.ts`, `account.ts`and`account-list-format.ts`, `accounts-pane-types.ts` (one action name), and the Claude row and section of Settings > Accounts. The RPC params
     catalog is regenerated.
@@ -8073,7 +8073,8 @@ Upstream files only get short hooks, which keeps merges small:
 - The updater feed repoints.
 - One call each in `release-channel.ts`, `updater-release-builds.ts` and
   `electron-updater-loader.ts`; `updater-latest-stable-release.ts` reads the fork's
-  `/releases/latest` (`FORK_RELEASES_URL`, `FORK_RELEASE_TAG_PATH_RE`).
+  `/releases/latest` (`FORK_RELEASES_URL`, `FORK_RELEASE_TAG_PATH_RE`), and
+  `updater-release-feed-fetch.ts` the fork's releases feed (`FORK_RELEASE_TAG_HREF_RE`).
 - One `vi.mock` in each of four upstream tests that cover release repos. It swaps in
   `src/shared/fork/testing/fork-release-repo-upstream-policy.ts`, so those tests keep
   covering upstream's channels.
@@ -8769,8 +8770,8 @@ Upstream files only get short hooks, which keeps merges small:
   - `rpc-method-registry.ts` spreads `FORK_AUTO_PLACEMENT_METHODS`
     (`src/main/runtime/rpc/methods/fork/fork-auto-placement.ts`): `fork.placement.load` and
     `fork.placement.pick`; `rpc-params-catalog.generated.ts` is regenerated with it.
-  - `src/cli/index.ts` calls `forkResolveAutoPlacement(parsed, ...)` once the runtime client
-    class is loaded, before any routing.
+  - `src/cli/cli-main.ts` (`runCliMain`; `src/cli/index.ts` before v1.4.290) calls
+    `forkResolveAutoPlacement(parsed, ...)` once the runtime client class is loaded, before any routing.
   - `src/cli/specs/index.ts` adds `FORK_AUTO_PLACEMENT_COMMAND_SPECS` and wraps the list in
     `withForkAutoPlacementNotes`; `fork-handler-groups.ts` adds the `fork-auto-placement` group
     and `cli-command-names.ts` lists `placement`.
@@ -9105,7 +9106,8 @@ Upstream files only get short hooks, which keeps merges small:
 - Bot starting rules (SLRM-2459), from `src/shared/fork/bot-starting-rules.ts` and
   `src/renderer/src/fork/bot-starting-rules/`:
   - `src/main/bots/bot-controller.ts` passes a seeded bot's `proposalSoul` through
-    `forkBotStartingSoul(soul, settings)` (one import, one call); `bot-controller.test.ts` adds one
+    `forkBotStartingSoul(soul, settings)` (one import, one call), and hands the result to upstream's
+    `allocateBotHome` (`bot-home-workspace.ts`), which takes it as an optional last argument; `bot-controller.test.ts` adds one
     test for it.
   - `src/shared/bots/bot-proposal.ts` exports `READ_ONLY_START` (was a private const), so the fork
     replaces exactly upstream's block and the card shows it as the placeholder.
@@ -9159,7 +9161,8 @@ Upstream files only get short hooks, which keeps merges small:
     `buildBotSidebarTree` take an optional `recent` (`bot-chat-listing.ts`), `BotSidebarChats.tsx`
     passes it; `BotRowPlace` (`bot-row-line.ts`) gains an optional `paneKey`, which
     `BotRowActivityLine.tsx` makes clickable and `BotRow.tsx` opens with `forkOpenBotPlace`;
-    `NativeChatBotRequestCard.tsx` puts the subject inside the bot-name button.
+    `NativeChatBotRequestCard.tsx` passes `onOpen` to upstream's `NativeChatRequestSubject`
+    (`NativeChatSentSessionRequest.tsx`), which makes the subject open the bot's chat.
   - The settings are intersected in `fork-global-settings.ts`, `settings-rows-*.generated.ts` is
     regenerated, and the card is in the fork's Settings pane (Agents and workers).
 
@@ -9667,7 +9670,8 @@ Upstream files only get short hooks, which keeps merges small:
   `bot-items-reads.ts`, `bot-item-views.ts`, `bot-items-mail-text.ts`, `bots-items-add.ts`,
   `bots-items-write-methods.ts` and `bots-items-owner-methods.ts` carry the steps (the owner method
   is in `runtime-rpc-mobile-bot-methods.ts`'s phone list); `BotItemView.tsx`,
-  `BotItemActivityList.tsx` and `BotItemMarkdown.tsx` render them; `bot-items.ts` and
+  `BotItemEventCard.tsx` (the `steps`, `step` and `steps_done` events; `BotItemActivityList.tsx` before
+  v1.4.290) and `BotItemMarkdown.tsx` render them; `bot-items.ts` and
   `specs/bot-items.ts` in the CLI add `--steps-file`; `MobileBotItemPage.tsx` and
   `bot-item-operations.ts` show and mark them on the phone; `bot-preamble.ts` adds the rule;
   `ForkIdleRecoverySetting.tsx` has the three switches. BAD-925 (Run): `run-quick-command-in-new-tab.ts`
@@ -9885,11 +9889,12 @@ Upstream files only get short hooks, which keeps merges small:
     - `acp-launch-registry.ts` appends `CUSTOM_ACP_LAUNCH_SPEC`.
     - `acp-launch-command.ts` (`acpLaunchSpecForAccount`) returns `forkCustomAcpLaunchSpec` for
       `custom-acp`.
-    - `acp-launch-contract.ts` adds the optional `processCwd`, which `acp-structured-acquire.ts`
-      uses as the process folder (`const cwd = spec.processCwd ?? launch.cwd`, before the relay launch).
+    - `custom-acp-launch-spec.ts` sets upstream's `processCwd` (a function since v1.4.290, which
+      `acp-structured-spawn.ts` resolves before the relay launch) to the agent's saved folder.
     - `structured-chat-naming-runtime.ts` excludes the agent from naming.
   - **Turn author (BAD-1146).** `acp-turn-dispatch-contract.ts` adds an optional `meta` to
-    `AcpTurnSend`; `acp-structured-turns.ts` (`run`) merges it into the prompt's `_meta` after the
+    `AcpTurnSend`; `acp-structured-turn-settlement.ts` (`sendAcpTurnPrompt`; `acp-structured-turns.ts`
+    `run` before v1.4.290) merges it into the prompt's `_meta` after the
     dialect's prompt identity; `acp-pending-steers.ts` (`inject`) sends it as the steering call's
     `_meta`; `acp-structured-session-adapter.ts` (`dispatchTo`) sets it from
     `forkCustomAcpTurnMeta`. The adapter's `dispatch` input (`structured-agent-session-adapter.ts`)
@@ -9969,7 +9974,8 @@ Upstream files only get short hooks, which keeps merges small:
 - Limit stops (BAD-1266), small edits in stock files: `claude-limit-line.ts` reads a model's limit
   and an "at" reset; `claude-usage-limits.ts` maps an unnamed `seven_day_*` event to `weeklyModel`;
   `native-chat-usage-limit-cut.ts` gives `NativeChatUsageLimitCut` optional `window` and `limitText`,
-  which `journal-sql-status-cuts.ts` fills (`forkUsageLimitOfRow`, `forkUsageLimitCutFacts`);
+  which `journal-sql-usage-limit-lookup.ts` (`forkUsageLimitOfRow`) and `journal-sql-status-cuts.ts`
+  (`forkUsageLimitCutFacts`) fill;
   `agent-conversation-methods.ts` passes `agent.list` and `agent.show` rows through
   `forkAgentRowsWithLimitStop`; the `bots.chats` handler in `bots-chats.ts` passes its rows through
   `forkBotChatsWithLimitStop`; `agent-conversation-contracts.ts` and `bot-chat-row.ts` add the
@@ -10829,3 +10835,68 @@ test's rig is restartable, since upstream restarts an idle agent whose last turn
 on the next send (#54328); and upstream's `automation-run-hang-recovery.test.ts` makes its automation
 as the owner, so the fork's maker label (BAD-1129) leaves the prompt as written (it is in
 `fork-test-extras.txt`).
+
+## Merge notes: upstream v1.4.290 (BAD-1448)
+
+Git's merge base for v1.4.290 is an upstream main commit (`bf9e9d5d218`) older than v1.4.287's
+release branch, so a plain merge gave 118 conflicts, one a false modify/delete. As for v1.4.287,
+the merge was made from `git merge-tree --merge-base=v1.4.287 main v1.4.290`: 83 conflicts.
+
+Choices where both sides changed:
+
+- New upstream agents: `dsh` and `reasonix` sit beside the fork's `custom-acp` in every agent table.
+- Code upstream moved out of a file the fork hooks: the CLI's main is `cli-main.ts` (auto
+  placement, SLRM-2266); an item's Activity events are `BotItemEventCard.tsx`, which draws the
+  steps events (the fork's `BotItemFieldChange.tsx` is deleted, upstream has its own); ACP spawn is
+  `acp-structured-spawn.ts` and `processCwd` is a function, which a custom agent's saved folder
+  returns; a prompt's `_meta` is built in `acp-structured-turn-settlement.ts` (BAD-1146); the
+  journal's usage-limit lookup is `journal-sql-usage-limit-lookup.ts` (BAD-1266); the release feed
+  fetch is `updater-release-feed-fetch.ts`, pointed at the fork's releases; a bot's home is made by
+  `allocateBotHome`, given the fork's seeded SOUL.md; the worker launch preflight is
+  `preflightWorkerLaunchMode`, after which the pause-all check (BAD-799) runs; the published usage
+  limit state is `resolvePublishedUsageLimitState`, which reads the fork's chain limit; a request
+  subject is `NativeChatRequestSubject`, which takes the fork's `onOpen`.
+- `BotGroupStore` now takes the orchestration database behind a backend; the fork's room tables
+  (room hops, pause-all holds, row colors) read its new `db` getter, which holds the raw database.
+- Worktree catalog: upstream staggers each repo's verified ceiling by up to a quarter; the stagger now
+  applies to the fork's 30 minutes (BAD-1203) instead of upstream's 5.
+- Worker island row: upstream shows line 2 only when it says something; a worker's retry line
+  (BAD-1394) is that line when there is one.
+- Antigravity: upstream's floor is 1.5.15; the fork keeps 1.5.24 (BAD-1440), and its usage notice
+  row in the usage roster is gone with upstream's.
+- Upstream removed the post-create worktree invalidator call; the fork's ignored-folder clone
+  (SLRM-2270) stays at that place.
+- The CLI's two BAD-1441 tests that drive the host's RPC handlers moved from `tsconfig.cli.json` to
+  `tsconfig.node.json`: the host runtime now uses `import.meta`, which the CLI's CommonJS check refuses.
+- Line limits: `bot-request-view.ts`, `claude-structured-session-acquisition.ts`, `sidecar-client.ts`,
+  `pty-exit-lifecycle.ts`, `usage-error-copy.ts`, `core-runtime-activation.ts`,
+  `bot-memory-tidy-up-runner.ts`, `useSettingsNavigationMetadata.ts`, `NativeChatComposerPane.tsx`
+  and the phone's `MobileBotHomeRow.tsx` grew past their limits with upstream's changes, so each
+  carries a `max-lines` disable naming its fork hook; `acp-structured-acquire.ts` and
+  `comment-markdown-element-renderers.tsx` fell under theirs, so their disables are gone.
+- Fork tests: the agy readiness probe test calls the merged `checkAntigravityHostAcp` with its new
+  input and accepts the throwaway home flags upstream adds; bot automation fakes take the title
+  upstream passes to `startSession` (no `nameSession`); the Codex history references check calls
+  `scan`; the rate limit state has `copilot` and `deepseek`. The settings catalog is regenerated for
+  upstream's new settings.
+- The orcad artifact list ships `daemon-relay-entry.js` beside `daemon-entry.js`, since the fork's
+  relay entry (kept in the plain node entry guard) would otherwise be missing from a server bundle.
+- Branch clashes: upstream's worktree cleanup listing now reads the cached catalog (#56368); the
+  fork's clash check lists the repo's worktrees fresh through the cleanup git route instead.
+- Pause all: upstream's point-to-point orchestration mail is a wake starter, so it has its own
+  allowed row, `orchestration-mail`, in the pause-all start site map.
+- Antigravity's `auto` mode keeps upstream's mapping (#55293); the fork's permission test expects it.
+- The chat audience method scanner matches every `define*Method({` form, as upstream added more.
+- Later fork test fixes: `updater.install` takes an object now (upstream's `expectedVersion`); hourly
+  automations start up to 3 minutes past their slot (upstream's schedule spread), so the limit hold
+  test waits the start window; the paired account test's rate limit fake has
+  `getStateForAccountStream`; the retry line test drops the agent suffix upstream removed.
+- Two mobile fork tests already failing on main before this merge now pass: the group composer
+  placeholder is short in every language (de, es, fr, ja, ko, pt and zh-Hant were over the pill's
+  24 characters), and the Digest screen test reads its title through the translator. The phone's
+  worker sheet test mocks upstream's new `WorkingRing`.
+- Upstream's standalone (Bun) server slot lists its worker entries by hand; it ships the fork's
+  `daemon-relay-entry.js` and `fork-token-usage-worker-entry.js` as the Node slot does.
+- The custom ACP fixture stops the chat host before it opens a test's journal slot: a refused bot
+  start asks for the host again during the last test's stop, and that reinstall held the slot in
+  the last test's folder.

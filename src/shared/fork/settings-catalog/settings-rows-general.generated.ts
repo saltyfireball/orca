@@ -12,7 +12,7 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
   automaticUpdates:
     '{"t":{"k":"boolean"},"d":"Download and install updates on their own; off by default.","o":true}',
   avatarGenerationAgent:
-    '{"t":{"k":"enum","values":["codex","grok"]},"d":"The agent the avatar Generate tab used last; it opens on that agent while it can still run.","o":true}',
+    '{"t":{"k":"enum","values":["antigravity","codex","grok"]},"d":"The agent the avatar Generate tab used last; it opens on that agent while it can still run.","o":true}',
   botsEnabled:
     '{"t":{"k":"boolean"},"d":"Bots (Settings Bots), on unless turned off. Off hides every bot surface and skips bot runs; bot folders stay on disk.","o":true}',
   botsOnboardingCardHidden:
@@ -29,6 +29,8 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"boolean"},"d":"Frozen at first load: existing profiles keep Floating Workspace in Settings; new ones never see it.","o":true}',
   generatedAvatarDescriptions:
     '{"t":{"k":"record","of":{"k":"string"}},"d":"The description that made a bot\'s saved picture, by `host|bot|avatar`; shown as its caption.","o":true}',
+  giteaApiBaseUrl:
+    '{"t":{"k":"string","nullable":true},"d":"Trusted Gitea/Forgejo server URL (e.g. https://git.company.com) used when ORCA_GITEA_API_BASE_URL is unset.","o":true}',
   keybindings:
     '{"t":{"k":"record","of":{"k":"array","of":{"k":"string"}}},"d":"Legacy shortcut overrides; new writes go to ~/.orca/keybindings.json.","o":true}',
   languagePackSuggestionShown:
@@ -45,6 +47,8 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"array","of":{"k":"string"}},"d":"Notices turned off with Don\'t show again; Settings > Notifications turns each back on. Ids this build doesn\'t know are kept, so a newer build\'s opt-outs survive a downgrade.","o":true}',
   prAutoRefresh:
     '{"t":{"k":"enum","values":["default","minimal","off","reduced"]},"d":"Timed PR/review/checks refresh cadence on this host; absent means \'default\'.","o":true}',
+  providerAccountOrder:
+    '{"t":{"k":"object","fields":{"claude":{"k":"array","of":{"k":"string"},"optional":true},"codex":{"k":"array","of":{"k":"string"},"optional":true}}},"d":"The order saved accounts are tried in, per provider.","o":true}',
   runtimePairingInterface:
     '{"t":{"k":"object","fields":{"name":{"k":"string"},"address":{"k":"string"}},"nullable":true},"d":"Share this computer: interface picked for \\"Another device\\", kept while it is briefly disconnected.","o":true}',
   searchKeybindingSeed:
@@ -58,7 +62,7 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
   voiceDictationModeDefaultedToAuto:
     '{"t":{"k":"boolean"},"d":"One-shot migration flag for the Auto dictation-mode default; after migration an explicit Toggle sticks.","o":true}',
   workspaceCleanupPolicy:
-    '{"t":{"k":"object","fields":{"merged":{"k":"object","fields":{"enabled":{"k":"boolean"}}},"unchanged":{"k":"object","fields":{"enabled":{"k":"boolean"},"afterDays":{"k":"number"}}},"inactive":{"k":"object","fields":{"enabled":{"k":"boolean"},"afterDays":{"k":"number"},"action":{"k":"enum","values":["archive","delete"]}}},"automationRuns":{"k":"object","fields":{"enabled":{"k":"boolean"}}},"orchestrationWorkers":{"k":"object","fields":{"enabled":{"k":"boolean"}}},"keepWhen":{"k":"enum","values":["any-local-files","uncommitted"]}}},"d":"Host-owned automatic cleanup rules; read through resolveWorkspaceCleanupPolicy.","o":true}',
+    '{"t":{"k":"object","fields":{"botWorkspaces":{"k":"object","fields":{"enabled":{"k":"boolean"}}},"merged":{"k":"object","fields":{"enabled":{"k":"boolean"}}},"unchanged":{"k":"object","fields":{"enabled":{"k":"boolean"},"afterDays":{"k":"number"}}},"inactive":{"k":"object","fields":{"enabled":{"k":"boolean"},"afterDays":{"k":"number"},"action":{"k":"enum","values":["archive","delete"]}}},"automationRuns":{"k":"object","fields":{"enabled":{"k":"boolean"}}},"orchestrationWorkers":{"k":"object","fields":{"enabled":{"k":"boolean"}}},"keepWhen":{"k":"enum","values":["any-local-files","uncommitted"]}}},"d":"Host-owned automatic cleanup rules; read through resolveWorkspaceCleanupPolicy.","o":true}',
   wslHostOfferDismissed:
     '{"t":{"k":"boolean"},"d":"Declined the add-project offer to run a `\\\\\\\\wsl.localhost` project\'s distro as a host.","o":true}'
 }

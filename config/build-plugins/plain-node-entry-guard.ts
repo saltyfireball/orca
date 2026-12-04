@@ -20,6 +20,7 @@ const PLAIN_NODE_ENTRY_NAMES = [
   'browser-extension-native-host-supervisor-entry',
   // Fork (SLRM-1394): chat-survive-broker-entry shares this line to stay under max-lines.
   ...(['chat-survive-broker', 'daemon'] as const).map((n) => `${n}-entry` as const),
+  'daemon-relay-entry',
   'parcel-watcher-process-entry',
   // Utility process on desktop, forked child in orcad.
   'stt-worker',

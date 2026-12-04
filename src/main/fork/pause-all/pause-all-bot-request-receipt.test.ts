@@ -81,12 +81,12 @@ describe('the receipt of a request to a bot while paused', () => {
 
   it('says the bot has it when running, and that it waits for resume-all while paused', async () => {
     const running = await handOff('first')
-    expect(running.next).toContain('Docs has it now')
+    expect(running.next).toContain('Docs has it in its mail')
 
     writeForkPauseAll(true, { by: 'cli' })
     const paused = await handOff('second')
     expect(paused.message).toMatchObject({ to_handle: `orca_session_id:${DOCS_CHAT}` })
-    expect(paused.next).not.toContain('has it now')
+    expect(paused.next).not.toContain('has it in its mail')
     expect(paused.next).toContain('Paused by pause-all')
     expect(paused.next).toContain('reaches Docs once at resume-all')
     expect(paused.next).toContain('Tell the asker in one line that it waits for resume-all.')

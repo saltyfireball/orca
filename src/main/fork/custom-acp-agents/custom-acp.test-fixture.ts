@@ -13,6 +13,7 @@ import type { StructuredAgentSessionHost } from '../../native-chat/agent-session
 import { initOrcaProfilePaths } from '../../orca-profiles/profile-storage-paths'
 import { createStore, testState } from '../../persistence/persistence-test-harness'
 import { openTestAgentSessionRecordStoreSlot } from '../../runtime/agent-session/records/agent-session-record-store-test-harness'
+import { stopStructuredAgentSessionRuntime } from '../../runtime/agent-session/installation/structured-agent-session-runtime'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { mintAgentSessionOperationId } from '../../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -99,6 +100,9 @@ export async function callCustomAcp<T = unknown>(
 
 /** Opens the journal's slot as tests run its SQL worker; the runtime's install then finds it. */
 export async function openJournalSlot(): Promise<void> {
+  // A caller that asked for the host during the last test's stop installs it again once that stop
+  // ends, holding the slot in the last test's folder; this stop retires it first.
+  await stopStructuredAgentSessionRuntime()
   await openTestAgentSessionRecordStoreSlot({
     stateDirectory: testState.dir,
     hostId: 'local',

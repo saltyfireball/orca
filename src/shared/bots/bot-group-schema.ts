@@ -142,6 +142,8 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     /** Fork (BAD-1150): where the owner's post was typed (this computer's window, or a paired device
      *  by its id), from the send's transport. Set only by the host; absent on older posts. */
     forkTypedBy: BotRoomPostTypedBySchema.optional().catch(undefined),
+    /** Kept for recovery of completion intents written by hosts with detached replies. */
+    mailFollowUp: z.literal(true).optional(),
     /** On a post an automation's run made, served as its owner's: the run, shown as its run row. */
     automationRun: AutomationRunMessageSchema.optional().catch(undefined),
     /** Beside `automationRun`: where the run's words came from and who did its event, so a hand-off

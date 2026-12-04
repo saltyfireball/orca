@@ -47,7 +47,7 @@ import type { FromService } from '../../../../../fork/service-reply/service-repl
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { handoffMailbox } from '../../../../orchestration/dock/worker-dock-delegations'
 import { statusNoteInstead } from './bot-status-note'
-import { assertGroupRequestChat } from './bot-group-request-chat'
+import { groupRequestChat } from './bot-group-request-chat'
 
 type SendParamsInput = Pick<
   z.infer<typeof SendParams>,
@@ -183,7 +183,7 @@ async function admitBotRequestMail(
   const groupScope = isBotGroupMemberSession(acting.sessionId)
     ? await runtimeBotGroups(runtime).peerScope(acting.sessionId, target.id, acting.turn.rootItemId)
     : null
-  assertGroupRequestChat(groupScope, args, target.name)
+  const landsIn = groupRequestChat(groupScope, args, target.name)
   // Kept by uid: an item's number reads as a different item on a paired computer.
   const item = params.item ? await resolveItem(runtime.botItems.store(), params.item) : null
   const record: BotRequestRecord = {
@@ -220,8 +220,9 @@ async function admitBotRequestMail(
   const sendTurn = acting.worker ? `dispatch:${acting.worker}` : chain.turnKey
   const key = {
     rootKey: chain.rootKey ?? `send:${randomUUID()}`,
-    // Only this same send again is a duplicate; a new request to a bot the chain reached is delivered.
-    ...(sendTurn ? { sendKey: botRequestSendKey(sendTurn, target.id, purpose, params) } : {}),
+    // A send is keyed by the chat it lands in: only this same send to that chat again is a duplicate;
+    // a new request to a bot the chain reached is delivered.
+    ...(sendTurn ? { sendKey: botRequestSendKey(sendTurn, target, landsIn, purpose, params) } : {}),
     toBotId: target.id,
     purpose
   }

@@ -18,6 +18,10 @@ export type GitOperationCause = {
     | 'base-refresh'
     | 'conflict-preview'
     | 'setup-runner'
+    | 'cleanup-scan'
+    | 'cleanup-runner'
+    | 'branch-merged-check'
+    | 'at-risk-files'
     // Fork sweeps (FORK.md, BAD-1207): each feature's git runner names itself.
     | 'branch-clashes'
     | 'worker-archive'

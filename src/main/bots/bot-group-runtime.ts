@@ -142,7 +142,7 @@ export function isBotGroupHomeFolderWorkspace(
   if (!orchestration) {
     return false
   }
-  return new BotGroupStore(orchestration.db)
+  return new BotGroupStore(orchestration)
     .list()
     .some((group) => group.folderWorkspaceId === folderWorkspaceId)
 }
@@ -166,6 +166,9 @@ export function startBotGroupsSoon(runtime: OrcaRuntimeService, isCurrent: () =>
       if (isCurrent()) {
         const groups = runtimeBotGroups(runtime)
         settleStoredRoomMail(groups)
+        void import('./bot-group-latest')
+          .then(({ resumeBotGroupReplies }) => resumeBotGroupReplies(groups, isCurrent))
+          .catch(warn)
         void migrateBotGroupHomes(groups)
           .catch(warn)
           .then(() => groups.resumePending())
@@ -201,7 +204,7 @@ export class BotGroupRuntime {
   >()
 
   constructor(readonly runtime: OrcaRuntimeService) {
-    this.store = new BotGroupStore(runtime.getOrchestrationDb().db)
+    this.store = new BotGroupStore(runtime.getOrchestrationDb())
     installForkBotRoomHops(this)
     installForkPauseAllRoomHolds(this)
   }

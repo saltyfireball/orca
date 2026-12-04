@@ -76,7 +76,6 @@ describe("a thread's owning chat that is a room member session (BAD-1140)", () =
         startSession: async () => {
           throw new Error('no new conversation expected')
         },
-        nameSession: async () => {},
         sendToGroupRoom: (b, sessionId, text, run) =>
           sendBotGroupAutomationRun(r.groups, b, sessionId, text, run)
       }),

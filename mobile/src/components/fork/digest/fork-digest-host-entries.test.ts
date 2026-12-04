@@ -14,7 +14,7 @@ describe('digest host entries', () => {
 
   it('declares the digest screen before the catch-all page', () => {
     const names = HOST_STACK_SCREENS.map((screen) => screen.name)
-    expect(FORK_HOST_STACK_SCREENS[0].title).toBe('Digest')
+    expect(FORK_HOST_STACK_SCREENS[0].title((_key, fallback) => fallback)).toBe('Digest')
     expect(names.indexOf('[hostId]/digest')).toBeGreaterThan(-1)
     expect(names.indexOf('[hostId]/digest')).toBeLessThan(names.indexOf('[hostId]/[...page]'))
   })

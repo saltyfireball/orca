@@ -50,7 +50,6 @@ import {
 import { useRailPageListFocusRelease } from '@/components/app-rail/rail-page-list-focus-loss'
 import { setWorkspaceListRegionPresent } from '@/components/app-rail/workspace-list-region-presence'
 import { SidebarModalHost } from './SidebarModalHost'
-import { WorktreeCardsUpdateNotice } from './workspace-card/template/WorktreeCardsUpdateNotice'
 import { ForkSidebarSections, ForkTagFilterBar } from '@/fork/sidebar/ForkSidebarSections'
 
 const SidebarBotsSection = lazyWithRetry(() =>
@@ -274,7 +273,6 @@ function Sidebar({
             <>
               <LocalGitToolchainScanBanner />
               <StartupWorktreeRefreshStatus />
-              <WorktreeCardsUpdateNotice />
               <WorktreeCardsIntroNotice />
               {/* SLRM-2397: fork hook (FORK.md "Workspace tags") */}
               <ForkTagFilterBar />

@@ -192,7 +192,11 @@ export function createClaudeModelCatalogProbe(
         prefixArgs,
         cwd: listIn ?? process.cwd(),
         env: launchDirectory ? envWithPathRelativeTo(env, launchDirectory) : env,
-        configFiles: [join(homePath, 'settings.json')]
+        configFiles: [
+          join(homePath, 'settings.json'),
+          // Gateway model discovery lists from this cache, which Claude Code rewrites on its own.
+          join(homePath, 'cache', 'gateway-models.json')
+        ]
       }),
       identity: {
         command,

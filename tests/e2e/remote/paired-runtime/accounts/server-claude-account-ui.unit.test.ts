@@ -162,7 +162,11 @@ beforeAll(async () => {
     },
     rateLimits: {
       getAccountRefreshGenerations: () => [0, 0],
-      getState: async () => createEmptyRateLimitState()
+      getState: async () => createEmptyRateLimitState(),
+      getStateForAccountStream: async () => ({
+        rateLimits: createEmptyRateLimitState(),
+        usageRevision: 0
+      })
     }
   } as never)
   server = new OrcaRuntimeRpcServer({

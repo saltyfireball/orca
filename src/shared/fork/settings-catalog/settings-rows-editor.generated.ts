@@ -9,6 +9,10 @@ export const FORK_SETTINGS_ROWS_EDITOR = {
     '{"t":{"k":"boolean"},"d":"Opt-in: single-file diffs collapse unchanged regions, as the combined diff view already does; optional for legacy settings.","o":true}',
   diffDefaultView:
     '{"t":{"k":"enum","values":["inline","side-by-side"]},"d":"Whether diffs open inline or side by side."}',
+  diffFileEncoding:
+    '{"t":{"k":"enum","values":["big5hkscs","cp1125","cp437","cp850","cp852","cp857","cp865","cp866","cp950","eucjp","euckr","gb18030","gb2312","gbk","iso88591","iso885910","iso885911","iso885913","iso885914","iso885915","iso885916","iso88592","iso88593","iso88594","iso88595","iso88596","iso88597","iso88598","iso88599","koi8r","koi8ru","koi8t","koi8u","macroman","shiftjis","utf16be","utf16le","utf8","windows1250","windows1251","windows1252","windows1253","windows1254","windows1255","windows1256","windows1257","windows1258","windows874"]},"d":"Text encoding diffs read files in; utf8 by default.","o":true}',
+  diffGuessFileEncoding:
+    '{"t":{"k":"boolean"},"d":"Guess each file\'s text encoding when showing its diff.","o":true}',
   diffShowWhitespace: '{"t":{"k":"boolean"},"d":"Show whitespace-only changes in diffs."}',
   diffWordWrap: '{"t":{"k":"boolean"},"d":"Wrap long lines in diffs."}',
   editorAutoSave: '{"t":{"k":"boolean"},"d":"Save edited files without asking."}',

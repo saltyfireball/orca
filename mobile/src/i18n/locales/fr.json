@@ -581,9 +581,7 @@
       "pausedState": "En pause",
       "queuedState": "En file d'attente",
       "resume": "Reprendre",
-      "resumeSending": "Reprendre l'envoi des messages en file d'attente",
-      "foldedNextFrom": "{{summary}}, suivant de {{sender}} : {{message}}",
-      "foldedNext": "{{summary}}, suivant : {{message}}"
+      "resumeSending": "Reprendre l'envoi des messages en file d'attente"
     },
     "offlineQueue": {
       "failed": "Échec de l'envoi — touchez Envoyer pour réessayer",
@@ -3729,6 +3727,8 @@
       "you": "Vous",
       "sendAgainHint": "Renvoyer ce message",
       "steerHint": "Envoyer sans interrompre le modèle",
+      "interrupt": "Interrompre et envoyer",
+      "interruptHint": "Arrêter le tour en cours de l’agent et envoyer ce message maintenant",
       "sendNow": "Envoyer maintenant"
     },
     "queuedMessageComposer": {
@@ -6213,7 +6213,9 @@
           "kimiCredentialsMissingToken": "Le fichier d'identifiants Kimi ne contient pas de jeton d'accès",
           "kimiQuotaWindowsMissing": "La réponse d'utilisation Kimi ne contient pas de fenêtres de quota",
           "wslKimiHomeUnavailable": "Répertoire Kimi WSL indisponible pour {{distro}}",
-          "kimiSessionExpired": "Session Kimi expirée — exécutez kimi {{where}}, puis actualisez l'utilisation.",
+          "kimiSessionExpiredLocal": "La session Kimi a expiré — exécutez kimi sur l'ordinateur où tourne Orca, puis actualisez les données d'utilisation.",
+          "kimiSessionExpiredWsl": "La session Kimi a expiré — exécutez kimi dans WSL ({{distro}}), puis actualisez les données d'utilisation.",
+          "kimiSessionExpiredWslDefault": "La session Kimi a expiré — exécutez kimi dans la distribution WSL par défaut, puis actualisez les données d'utilisation.",
           "kimiUsageUnauthorizedHttp": "Requête d'utilisation Kimi non autorisée (HTTP {{status}})",
           "kimiUsageFailedHttp": "Échec de la requête d'utilisation Kimi (HTTP {{status}})",
           "grokNotSignedIn": "Non connecté à Grok — exécutez grok login",
@@ -6542,7 +6544,7 @@
       "removingDefault": "Si vous retirez {{name}}, le réglage « Réponses » passera à « Sur mention uniquement ».",
       "loadEarlierMessages": "Charger les messages précédents",
       "memberRemoved": "Membre retiré",
-      "composerPlaceholder": "Écrivez au groupe, @ pour mentionner un bot",
+      "composerPlaceholder": "Message, @ pour un bot",
       "repliesValue": "Réponses : {{value0}}",
       "whoAnswers": "Qui répond à vos messages",
       "peerAsked": "{{from}} a sollicité {{to}}",
@@ -6838,7 +6840,8 @@
         "showMore": "Afficher plus",
         "placeOf": "{{index}} sur {{total}}",
         "previous": "Élément précédent",
-        "next": "Élément suivant"
+        "next": "Élément suivant",
+        "numberLabel": "Élément {{number}}"
       },
       "readFailedShort": "Impossible de charger les éléments.",
       "lastRead": "Affichage des derniers éléments chargés.",
@@ -6947,7 +6950,11 @@
       "connectorFix": "Connectez-vous ou corrigez le problème",
       "questions": "{{count}} questions",
       "signInApps": "Se connecter à {{count}} apps",
-      "listSeparator": ", "
+      "listSeparator": ", ",
+      "sent": "« {{answer}} » envoyé",
+      "answer": "Répondre…",
+      "changed": "Cela a changé avant l’envoi de votre réponse. Vérifiez à nouveau.",
+      "alreadySent": "Elle a déjà été envoyée."
     },
     "access": {
       "titleOne": "Donner à {{person}} l’accès à {{name}} ?",
@@ -8508,6 +8515,7 @@
     "headerValue": "Valeur",
     "removeHeader": "Supprimer l'en-tête",
     "headers": "En-têtes",
+    "reenterHeader": "Saisir à nouveau les en-têtes",
     "headerEmpty": "Vide",
     "addHeader": "Ajouter un en-tête",
     "addButton": "Ajouter",
@@ -8526,6 +8534,7 @@
     "fromPlugins": "Issus de plugins",
     "inYourAgents": "Dans vos agents",
     "needsSignIn": "Connexion requise",
+    "unreadableHttp": "Impossible de lire les identifiants enregistrés ou la clé enregistrée. Reconnectez-vous ou ressaisissez les en-têtes ci-dessous.",
     "signIn": "Se connecter",
     "projectsOnly": "{{projects}} uniquement",
     "moreFor": "Plus d'actions pour {{name}}",
@@ -8598,6 +8607,8 @@
     "cloningName": "Clonage de {{name}}",
     "cloneRepository": "Cloner le dépôt",
     "clone": "Cloner",
+    "cancelClone": "Annuler le clonage",
+    "cancelCloneUnconfirmed": "Impossible de confirmer l’annulation. Le clonage est peut-être toujours en cours.",
     "cloningElapsed": "Clonage… {{elapsed}}",
     "repositoryUrl": "URL du dépôt",
     "name": "Nom",

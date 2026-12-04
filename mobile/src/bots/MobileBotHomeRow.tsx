@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: BAD-1448: upstream v1.4.290 brought this file to the 400-line limit; the fork's bot and group color tint, BAD-1159 (FORK.md) needs the extra lines. */
 import type React from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
@@ -201,20 +202,32 @@ export function MobileBotGroupRow({
     facts.members.length + (facts.group.remoteMembers?.length ?? 0),
     t
   )
+  const down = facts.host?.word !== undefined
   return (
     <MobileBotRowView
       avatar={
         <>
           <MobileBotFaceStack faces={facts.members} />
-          <MobileBotRowStatus dot={facts.dot} />
+          <MobileBotRowStatus dot={down ? null : facts.dot} />
         </>
       }
       title={item.displayName}
       tint={facts.group.forkRowColor}
       unread={item.unread}
-      preview={line.text}
-      age={line.at === null ? null : formatTimeAgo(line.at, now, t)}
+      preview={down ? '' : line.text}
+      accessibilityContext={[facts.host?.label, facts.host?.word].filter(Boolean).join(', ')}
+      previewLeading={
+        facts.host ? (
+          <HostContextPill
+            hostId={facts.host.id}
+            label={facts.host.label}
+            healthLabel={facts.host.word}
+          />
+        ) : null
+      }
+      age={down || line.at === null ? null : formatTimeAgo(line.at, now, t)}
       active={item.isActive}
+      dimmed={down}
       divider={divider}
       disabled={isReadOnly}
       onPress={onPress}
@@ -237,6 +250,7 @@ export function MobileBotRowView({
   tint = null,
   unread,
   preview,
+  accessibilityContext,
   previewBold,
   asking = false,
   previewLeading = null,
@@ -255,6 +269,8 @@ export function MobileBotRowView({
   tint?: string | null
   unread: boolean
   preview: string
+  /** Extra non-preview text (e.g. server pill and offline status) included in the accessible name. */
+  accessibilityContext?: string
   /** Search's matched words in the preview, drawn bold. */
   previewBold?: readonly BotSearchRange[]
   /** The line says what waits on the owner, in the asking colour. */
@@ -283,7 +299,12 @@ export function MobileBotRowView({
       delayLongPress={400}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={[title, preview, unread ? t('bots.chats.unread', 'Unread') : '']
+      accessibilityLabel={[
+        title,
+        accessibilityContext,
+        preview,
+        unread ? t('bots.chats.unread', 'Unread') : ''
+      ]
         .filter(Boolean)
         .join(', ')}
       style={active ? styles.active : undefined}

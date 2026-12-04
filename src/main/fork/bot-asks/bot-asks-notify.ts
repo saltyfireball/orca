@@ -24,7 +24,11 @@ import {
   type IdleRecoverySettingsSource
 } from '../../../shared/fork/idle-recovery-settings'
 import { sendForkNotifyTargets } from '../idle-recovery/idle-recovery-notify'
-import type { OwnerNotice } from '../../runtime/push/notifications/runtime-mobile-notification-controller'
+import type {
+  OwnerNotice,
+  RuntimeMobileNotificationController
+} from '../../runtime/push/notifications/runtime-mobile-notification-controller'
+import { getDefaultNotificationSettings } from '../../../shared/notifications/notification-settings-defaults'
 
 export const FORK_BOT_ASKS_STATE_FILE_NAME = 'fork-bot-asks.json'
 const FORGET_MS = 7 * 24 * 60 * 60_000
@@ -224,7 +228,7 @@ export function reportForkBotAsks(
   readers: {
     settings: () => unknown
     runtime: () =>
-      | { dispatchOwnerNotice: (notice: OwnerNotice, settings: { enabled: boolean }) => void }
+      | Pick<RuntimeMobileNotificationController, 'dispatchOwnerNotice'>
       | null
       | undefined
   }
@@ -237,7 +241,13 @@ export function reportForkBotAsks(
     sendTargets: sendForkNotifyTargets,
     phone: () => {
       const runtime = readers.runtime()
-      return runtime ? (notice) => runtime.dispatchOwnerNotice(notice, { enabled: true }) : null
+      return runtime
+        ? (notice) =>
+            runtime.dispatchOwnerNotice(notice, {
+              ...getDefaultNotificationSettings(),
+              enabled: true
+            })
+        : null
     }
   })
   return notifier.report(request)

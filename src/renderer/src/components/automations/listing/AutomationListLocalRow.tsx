@@ -42,7 +42,7 @@ import {
   getLocalAutomationLastRunSnapshot
 } from './automation-list-last-run'
 import { AutomationListLastRunCell } from './AutomationListLastRunCell'
-import { formatAutomationDateTime, formatAutomationNextRun } from '../automation-page-parts'
+import { formatAutomationDateTime } from '../automation-page-parts'
 import { getAutomationTargetAvailability } from '../hosts/automation-target-availability'
 import { automationModelEffortSummary } from '@/fork/automation-model-effort/automation-model-effort-label'
 import { getAgentLabel } from '../authoring/automation-draft-model'
@@ -158,9 +158,7 @@ export function AutomationListLocalRow({
     ? botAutomationWhen(automation)
     : formatUiAutomationSchedule(automation.rrule, t, intlLocale)
   const nextRunLabel = automation.enabled
-    ? automation.bot
-      ? automationNextRunLabel(automation, relativeNow, t, intlLocale)
-      : formatAutomationNextRun(automation.nextRunAt, relativeNow, t, intlLocale)
+    ? automationNextRunLabel(automation, relativeNow, t, intlLocale)
     : t('auto.components.automations.enablement.paused', 'Paused')
   const nextRunTitle = automation.nextRunAt
     ? formatAutomationDateTime(automation.nextRunAt, t, intlLocale)

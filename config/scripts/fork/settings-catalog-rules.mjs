@@ -70,6 +70,12 @@ export function areaOf(key) {
 
 /** Descriptions for keys whose type carries no doc comment. A key with neither fails the build. */
 export const DESCRIPTIONS = {
+  diffFileEncoding: 'Text encoding diffs read files in; utf8 by default.',
+  diffGuessFileEncoding: "Guess each file's text encoding when showing its diff.",
+  experimentalAccountSwitching: 'Experimental: switch between saved provider accounts.',
+  experimentalSharedCodexServersUserSet:
+    'Set when shared Codex servers were turned off by hand, so the default stays off.',
+  providerAccountOrder: 'The order saved accounts are tried in, per provider.',
   automaticUpdateMode: 'When Orca checks for and installs updates: off, notify, or auto.',
   activeClaudeManagedAccountId: 'The managed Claude account in use; null means the system login.',
   activeClaudeManagedAccountIdsByRuntime:

@@ -71,7 +71,7 @@ async function signedOutHost() {
   }
   const sessions = botAutomationSessions({
     // As a bot's background chat starts: created at rest with its opening message and the run's gates.
-    startSession: async (_bot, message, _actsFor, sessionId, gates) => {
+    startSession: async (_bot, _title, message, _actsFor, sessionId, gates) => {
       const firstMessage = {
         clientMessageId: message.clientMessageId,
         body: botMessageBody(message.text)
@@ -93,7 +93,6 @@ async function signedOutHost() {
       started.push(sessionId!)
       return sessionId!
     },
-    nameSession: async () => {},
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a look and a tidy-up only start conversations.
     chats: {} as never,
     chatTakingMail: unused,

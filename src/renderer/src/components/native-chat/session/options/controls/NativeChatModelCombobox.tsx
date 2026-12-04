@@ -41,6 +41,8 @@ type NativeChatModelComboboxProps = {
   onSelect: (value: string) => void
   /** The chat host's own CLI, too old for models on Orca's list. */
   cliUpdate?: SessionOptionsCliUpdate
+  /** Override search placeholder, e.g. "Search Claude models…" inside the many-harness switcher. */
+  placeholder?: string
 }
 
 export function NativeChatModelCombobox({
@@ -50,10 +52,12 @@ export function NativeChatModelCombobox({
   readOnlyReason,
   busy,
   onSelect,
-  cliUpdate
+  cliUpdate,
+  placeholder
 }: NativeChatModelComboboxProps): React.JSX.Element {
   const t = useTranslate()
-  const searchLabel = t('components.native-chat.composer.searchModels', 'Search models…')
+  const searchLabel =
+    placeholder ?? t('components.native-chat.composer.searchModels', 'Search models…')
   const search = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [legacyExpanded, toggleLegacy] = useLegacyModelsExpanded(

@@ -101,6 +101,15 @@ export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
     gates: []
   },
   {
+    id: 'orchestration-mail',
+    starter:
+      'Point-to-point orchestration mail (`orca orchestration send`): the message and the wake it asks for, staged since upstream v1.4.290',
+    answer: 'allowed',
+    reason:
+      "Its wake is notifyMessageArrived, where the held rows keep their own mail: a bot's chat (bot-mail), an Agent-slept terminal agent (slept-mail-wake) and an idle chat worker (chat-worker-background-wake).",
+    gates: []
+  },
+  {
     id: 'agent-event-notice',
     starter: "An agent event's trip notice to a bot's chat",
     answer: 'allowed',

@@ -142,8 +142,8 @@ const SAVED_MODES = [
   ['ask', 'ask', ['default'], false],
   ['accept-edits', 'accept-edits', ['accept-edits'], false],
   ['own', 'own', [], false],
-  // agy chats offer no Auto: a saved one asks, never anything wider.
-  ['auto', 'ask', ['default'], false],
+  // Upstream offers Approve for me in agy chats (#55293): agy's own auto mode, without the flag.
+  ['auto', 'auto', ['auto'], false],
   // agy has no Full access session mode: its default mode plus the launch flag.
   ['full-access', 'full-access', ['default'], true]
 ] as const

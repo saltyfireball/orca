@@ -9,6 +9,10 @@ import { forkCaptureSettingsSet } from '../../fork/settings-cli/settings-cli-app
 import { readSettingsWithRuntimeEnvironmentPreference } from '../runtime-environments/catalog/runtime-environment-preference'
 import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
 import { keepMainRecordedPREntries } from '../../github/pull-requests/refresh/main-recorded-pr-entries'
+import {
+  sharedCodexServersEnabled,
+  withEffectiveSharedCodexServersSetting
+} from '../../codex/app-server/shared-servers/codex-shared-server-rollout'
 
 const registryRoot = getRuntimeEnvironmentRegistryRoot
 
@@ -29,23 +33,29 @@ export function registerSettingsHandlers(
     }
   })
 
-  store.onSettingsChanged((updates, _settings, originWebContentsId) => {
+  store.onSettingsChanged((updates, settings, originWebContentsId) => {
     if ('automaticUpdateMode' in updates || 'automaticUpdates' in updates) {
       applyAutomaticUpdatesSetting()
     }
+    const rendererUpdates =
+      'experimentalSharedCodexServers' in updates ||
+      'experimentalSharedCodexServersUserSet' in updates
+        ? { ...updates, experimentalSharedCodexServers: sharedCodexServersEnabled(settings) }
+        : updates
     for (const window of BrowserWindow.getAllWindows()) {
       const isOrigin =
         originWebContentsId !== undefined && window.webContents.id === originWebContentsId
       if (!window.isDestroyed() && !isOrigin) {
-        window.webContents.send('settings:changed', updates)
+        window.webContents.send('settings:changed', rendererUpdates)
       }
     }
   })
 
-  ipcMain.handle(
-    'settings:get',
-    async () => await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot())
-  )
+  const readSettings = async (): Promise<GlobalSettings> =>
+    withEffectiveSharedCodexServersSetting(
+      await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot())
+    )
+  ipcMain.handle('settings:get', readSettings)
 
   ipcMain.handle(
     'settings:update-pr-bot-author-override',
@@ -58,13 +68,13 @@ export function registerSettingsHandlers(
         { prBotAuthorOverrides: next },
         { notifyListeners: true, originWebContentsId: event.sender.id }
       )
-      return store.getSettings()
+      return withEffectiveSharedCodexServersSetting(store.getSettings())
     }
   )
 
   // PTYs can bind before hydration; transport authority selection needs persisted settings synchronously.
   ipcMain.on('settings:get-sync', async (event) => {
-    event.returnValue = await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot())
+    event.returnValue = await readSettings()
   })
 
   // Fork (FORK.md "Settings from the CLI"): `orca settings` writes through this same handler.
@@ -85,7 +95,7 @@ export function registerSettingsHandlers(
         await import('../../ai-vault-search/session-search-enablement')
       applySessionSearchSettingsChange(before, result)
     }
-    return store.getSettings()
+    return withEffectiveSharedCodexServersSetting(store.getSettings())
   })
   ipcMain.handle('settings:set', settingsSet)
 
@@ -103,9 +113,11 @@ export function registerSettingsHandlers(
           await import('../../../shared/remote-runtime/host-store/runtime-environment-store')
         environmentId = (await resolveEnvironment(registryRoot(), requestedId)).id
       }
-      return store.updateSettings(
-        { activeRuntimeEnvironmentId: environmentId },
-        { notifyListeners: true, originWebContentsId: event.sender.id }
+      return withEffectiveSharedCodexServersSetting(
+        store.updateSettings(
+          { activeRuntimeEnvironmentId: environmentId },
+          { notifyListeners: true, originWebContentsId: event.sender.id }
+        )
       )
     }
   )

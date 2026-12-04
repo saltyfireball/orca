@@ -162,7 +162,7 @@ function pinnedSpec(agent: ForkCustomAcpAgent): AcpLaunchSpec {
     command: agent.command,
     args: () => [...(agent.args ?? [])],
     env,
-    ...(agent.cwd ? { processCwd: agent.cwd } : {}),
+    ...(agent.cwd ? { processCwd: () => agent.cwd as string } : {}),
     clientInfo: customAcpClientInfo(),
     account: customAcpAccount(
       forkCustomAcpEnvStoreLoaded()

@@ -121,7 +121,8 @@ function gatedHostMethods(): HostMethod[] {
   }
   const methods: HostMethod[] = []
   for (const { file, text, imports } of files) {
-    const blocks = text.split(/defineMethod\(\{/).slice(1)
+    // defineMethod and its wrappers (defineLayoutWriteMethod, ...).
+    const blocks = text.split(/define[A-Za-z]*Method\(\{/).slice(1)
     if (blocks.length === 0) {
       continue
     }

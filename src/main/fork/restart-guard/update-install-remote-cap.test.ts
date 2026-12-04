@@ -148,7 +148,7 @@ describe('a remote-started install wait has a cap (BAD-1335)', () => {
   it('installs after the default 120 minutes with the chat still busy, and traces why', async () => {
     await call('updater.download')
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-    expect(await call('updater.install')).toMatchObject({ waiting: { chats: 1 } })
+    expect(await call('updater.install', {})).toMatchObject({ waiting: { chats: 1 } })
 
     await vi.advanceTimersByTimeAsync(119 * 60_000)
     expect(installs).toEqual([])
@@ -172,7 +172,7 @@ describe('a remote-started install wait has a cap (BAD-1335)', () => {
     setCap(0)
     await call('updater.download')
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-    await call('updater.install')
+    await call('updater.install', {})
 
     await vi.advanceTimersByTimeAsync(24 * 60 * 60_000)
     expect(installs).toEqual([])
@@ -182,7 +182,7 @@ describe('a remote-started install wait has a cap (BAD-1335)', () => {
 describe('a phone or paired client ends the wait (BAD-1335)', () => {
   it('Stop Waiting drops the install, Restart Now runs it, each traced', async () => {
     await call('updater.download')
-    await call('updater.install')
+    await call('updater.install', {})
 
     expect(await call('fork.updateInstallWait.resolve', { choice: 'stop' })).toEqual({
       resolved: true
@@ -195,7 +195,7 @@ describe('a phone or paired client ends the wait (BAD-1335)', () => {
       resolved: false
     })
 
-    await call('updater.install')
+    await call('updater.install', {})
     expect(await call('fork.updateInstallWait.resolve', { choice: 'now' })).toEqual({
       resolved: true
     })

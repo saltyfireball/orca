@@ -43,7 +43,8 @@ describe('standing instructions on every start', () => {
       devin: false,
       codebuddy: true,
       // Fork (FORK.md "Custom ACP agents"): sent on every session/new and session/load.
-      'custom-acp': true
+      'custom-acp': true,
+      dsh: true
     })
   })
 

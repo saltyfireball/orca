@@ -51,11 +51,8 @@ vi.mock('../../acp/process/acp-agent-connection', async (importOriginal) => {
   }
 })
 
-const {
-  checkAntigravityHostAcp,
-  checkAntigravityHostAcpCompatible,
-  forgetAntigravityHostAcpChecks
-} = await import('../../antigravity/antigravity-host-acp')
+const { checkAntigravityHostAcp, forgetAntigravityHostAcpChecks } =
+  await import('../../antigravity/antigravity-host-acp')
 
 const folders: string[] = []
 afterEach(async () => {
@@ -74,6 +71,12 @@ async function agyProgram(): Promise<string> {
   return agy
 }
 
+/** The check's input: the program, an empty environment, and a home and state folder of its own. */
+function probe(agy: string) {
+  const dir = join(agy, '..')
+  return { command: agy, env: {}, envToDelete: [], homePath: dir, stateDirectory: dir }
+}
+
 function sentMethods(): string[] {
   return spawned.agents.flatMap((agent) =>
     agent.frames.flatMap((frame) => (frame.method === undefined ? [] : [frame.method]))
@@ -83,20 +86,28 @@ function sentMethods(): string[] {
 describe('the agy readiness check opens no session', () => {
   it('launches with the flag, then only initializes and lists sessions', async () => {
     const agy = await agyProgram()
-    await expect(checkAntigravityHostAcp(agy, {}, [])).resolves.toBe('ready')
+    await expect(checkAntigravityHostAcp(probe(agy), { sessions: true })).resolves.toBe('ready')
     expect(spawned.launches).toEqual([
-      expect.objectContaining({ command: agy, args: ['acp', '--dangerously-skip-permissions'] })
+      // Upstream adds the throwaway home's flags after these (#55296).
+      expect.objectContaining({
+        command: agy,
+        args: expect.arrayContaining(['acp', '--dangerously-skip-permissions'])
+      })
     ])
     expect(sentMethods()).toEqual(['initialize', 'session/list'])
   })
 
   it('the compatibility check only initializes', async () => {
     const agy = await agyProgram()
-    await expect(checkAntigravityHostAcpCompatible(agy, {}, [], { start: true })).resolves.toBe(
-      'ready'
-    )
+    await expect(
+      checkAntigravityHostAcp(probe(agy), { sessions: false, start: true })
+    ).resolves.toBe('ready')
     expect(spawned.launches).toEqual([
-      expect.objectContaining({ command: agy, args: ['acp', '--dangerously-skip-permissions'] })
+      // Upstream adds the throwaway home's flags after these (#55296).
+      expect.objectContaining({
+        command: agy,
+        args: expect.arrayContaining(['acp', '--dangerously-skip-permissions'])
+      })
     ])
     expect(sentMethods()).toEqual(['initialize'])
   })

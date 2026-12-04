@@ -9,6 +9,8 @@ export const FORK_SETTINGS_ROWS_AGENTS = {
     '{"t":{"k":"string","nullable":true},"d":"The managed Codex account in use; null means the system login."}',
   activeCodexManagedAccountIdsByRuntime:
     '{"t":{"k":"object","fields":{"host":{"k":"string","nullable":true},"wsl":{"k":"record","of":{"k":"string","nullable":true}}}},"d":"The managed Codex account in use for each local runtime (host and WSL).","o":true}',
+  agentBrowserUseEnabled:
+    '{"t":{"k":"boolean"},"d":"Settings > Browser > Agent Browser Use; default-on so existing CLI users keep access until explicitly disabled.","o":true}',
   agentCmdOverrides:
     '{"t":{"k":"record","of":{"k":"string"}},"d":"Per-agent CLI command overrides. A missing key means use the catalog default binary name."}',
   agentDefaultArgs:
@@ -55,8 +57,6 @@ export const FORK_SETTINGS_ROWS_AGENTS = {
     '{"t":{"k":"enum","values":["agy","auto","orca"]},"d":"No longer read: Google-account chats always use agy\'s own login. Kept so older clients\' updates of this host-owned key are still accepted.","o":true}',
   antigravityServerAutoUpdateEnabled:
     '{"t":{"k":"boolean"},"d":"No longer read: Orca\'s Antigravity ACP server is retired. Kept so older clients\' updates of this host-owned key are still accepted.","o":true}',
-  antigravityUsageEnabled:
-    '{"t":{"k":"boolean"},"d":"Opt-in background Antigravity usage checks via `agy -p /usage`; off by default per Antigravity team\'s guidance."}',
   claudeAccountSwitchRunningSessions:
     '{"t":{"k":"enum","values":["ask","keep","restart"]},"d":"Absent means \'ask\'.","o":true}',
   claudeAgentTeamsDefaultDisabledMigrated:
@@ -88,9 +88,9 @@ export const FORK_SETTINGS_ROWS_AGENTS = {
   computerAwakeMode:
     '{"t":{"k":"enum","values":["auto","off","on"]},"d":"Optional for mixed-version compatibility; the legacy boolean maps true to Auto.","o":true}',
   defaultTuiAgent:
-    '{"t":{"k":"enum","values":["aider","amp","ante","antigravity","aug","autohand","blank","claude","claude-agent-teams","cline","codebuddy","codebuff","codex","command-code","continue","copilot","crush","cursor","custom-acp","devin","droid","dsh","freebuff","goose","grok","hermes","jcode","kilo","kimi","kiro","mimo-code","mistral-vibe","muse","omp","openclaude","openclaw","opencode","opencode2","pi","prime-agent","qoder","qoder-cn","qwen-code","rovo","trae","zcode"],"nullable":true},"d":"New-workspace agent: null chooses first detected, blank launches no agent, otherwise select that TuiAgent."}',
+    '{"t":{"k":"enum","values":["aider","amp","ante","antigravity","aug","autohand","blank","claude","claude-agent-teams","cline","codebuddy","codebuff","codex","command-code","continue","copilot","crush","cursor","custom-acp","devin","droid","dsh","freebuff","goose","grok","hermes","jcode","kilo","kimi","kiro","mimo-code","mistral-vibe","muse","omp","openclaude","openclaw","opencode","opencode2","pi","prime-agent","qoder","qoder-cn","qwen-code","reasonix","rovo","trae","zcode"],"nullable":true},"d":"New-workspace agent: null chooses first detected, blank launches no agent, otherwise select that TuiAgent."}',
   disabledTuiAgents:
-    '{"t":{"k":"array","of":{"k":"enum","values":["aider","amp","ante","antigravity","aug","autohand","claude","claude-agent-teams","cline","codebuddy","codebuff","codex","command-code","continue","copilot","crush","cursor","custom-acp","devin","droid","dsh","freebuff","goose","grok","hermes","jcode","kilo","kimi","kiro","mimo-code","mistral-vibe","muse","omp","openclaude","openclaw","opencode","opencode2","pi","prime-agent","qoder","qoder-cn","qwen-code","rovo","trae","zcode"]}},"d":"Agents hidden from picker/auto-launch; detection stays a raw PATH snapshot."}',
+    '{"t":{"k":"array","of":{"k":"enum","values":["aider","amp","ante","antigravity","aug","autohand","claude","claude-agent-teams","cline","codebuddy","codebuff","codex","command-code","continue","copilot","crush","cursor","custom-acp","devin","droid","dsh","freebuff","goose","grok","hermes","jcode","kilo","kimi","kiro","mimo-code","mistral-vibe","muse","omp","openclaude","openclaw","opencode","opencode2","pi","prime-agent","qoder","qoder-cn","qwen-code","reasonix","rovo","trae","zcode"]}},"d":"Agents hidden from picker/auto-launch; detection stays a raw PATH snapshot."}',
   dismissedSkillFreshnessNudges:
     '{"t":{"k":"array","of":{"k":"string"}},"d":"Dismissed freshness tuples: no write authority, just suppress re-nudging the same official placement/revision.","o":true}',
   keepComputerAwakeWhileAgentsRun:

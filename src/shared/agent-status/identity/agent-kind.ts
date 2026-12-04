@@ -49,6 +49,7 @@ const TUI_AGENT_KIND_BY_AGENT = {
   muse: 'muse',
   zcode: 'zcode',
   dsh: 'dsh',
+  reasonix: 'reasonix',
   jcode: 'jcode',
   'custom-acp': 'custom-acp'
 } satisfies Record<TuiAgent, ConcreteAgentKind>

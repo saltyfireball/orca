@@ -3,7 +3,13 @@
 // it too.
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { appLostWorkGit } from '../lost-work/lost-work-app-git'
-import { listCleanupGitWorktrees } from '../../ipc/workspace-cleanup/workspace-cleanup-worktree-listing'
+import { listRepoWorktreeGraph } from '../../workspaces/catalog/repo-worktrees'
+import { resolveWorkspaceCleanupRepoGitRoute } from '../../ipc/workspace-cleanup/workspace-cleanup-git-route'
+import {
+  WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
+  withWorkspaceCleanupTimeout
+} from '../../ipc/workspace-cleanup/workspace-cleanup-scan-primitives'
+import { getLocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import {
@@ -80,9 +86,20 @@ export function forkClashStoreDeps(store: RuntimeStore, terminals?: ClashTermina
     git,
     repoFacts,
     ...(terminals ? { statusCache, activity: clashActivityReader(store, terminals) } : {}),
+    // The check lists only once its own repo facts moved, so it reads git, never the shared catalog
+    // that upstream v1.4.290 serves cleanup from (#56368), which can still hold the old heads.
     listWorktrees: async (clashRepo, signal) => {
       const repo = store.getRepos().find((entry) => entry.id === clashRepo.id)
-      return repo ? (await listCleanupGitWorktrees(store, repo, false, signal)).gitWorktrees : []
+      if (!repo || resolveWorkspaceCleanupRepoGitRoute(repo).kind === 'ssh') {
+        return []
+      }
+      const options = getLocalProjectWorktreeGitOptions(store, repo)
+      return withWorkspaceCleanupTimeout(
+        (timeout) => listRepoWorktreeGraph(repo, { ...options, signal: timeout }),
+        WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
+        'Timed out listing worktrees.',
+        signal
+      )
     }
   }
 }
