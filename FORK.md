@@ -268,7 +268,7 @@ ones `SLRM-123 `).
     good one since reports that failure too (`TokenUsageClient.lastError`). The worker entry ships
     to servers in `ORCAD_ARTIFACTS` (until it did, every Linux server answered "still reading" for
     good); `config/scripts/fork/orcad-child-artifacts.test.mjs` fails when a child entry the
-    server build emits is not shipped (three upstream Codex entries are listed as upstream's).
+    server build emits is not shipped, with no exceptions since BAD-1398.
   - **CLI.** `orca usage tokens [--since 24h|7d|<n>h|<n>d[,...]] [--bot <name>] [--top <n>]
     [--local] [--json]`. Without `--since`, the last 24 hours and the last 7 days. Windows run from
     1 hour to 30 days.
@@ -288,6 +288,27 @@ ones `SLRM-123 `).
     new worker reads the saved cache to the same numbers and an appended row counts once.
   - **Code.** `src/main/fork/token-usage/`, `src/shared/fork/token-usage*.ts`,
     `src/main/runtime/rpc/methods/fork/fork-token-usage.ts`, `src/cli/fork/usage-tokens-handlers.ts`.
+
+- **Codex history worker entries ship to servers (BAD-1398).** The server build emitted three
+  upstream Codex worker entries that `ORCAD_ARTIFACTS` did not list, so a server install never
+  copied them and each feature behind them failed on the server with its entry missing. All three
+  are started by a server, so all three ship:
+  - `codex-history-disk-usage-worker-entry.js`: the Codex history size line in Settings > Agents
+    (Delete agent history with workspace) for a project a server owns, through the server's
+    `workspaceCleanup.codexHistoryDiskUsage` RPC. Before, the line never showed for such a project.
+  - `codex-rollout-history-references-worker-entry.js`: the workspace cleanup runner's chat history
+    sweep (`workspaceCleanup.runNow` or the server's schedule) reads which Codex rollouts other
+    rollouts fork from before deleting the Codex chats of deleted workspaces. Before, every call
+    to the missing worker was refused, so no rollout was proven unreferenced and the sweep kept
+    every Codex chat of a deleted workspace on a server.
+  - `codex-account-copies-worker-entry.js`: shared Codex history across accounts cleans up old
+    account copies. It runs only on macOS and Windows hosts (a Linux host never starts it), so it
+    matters to a macOS or Windows server; it ships with the rest since every target shares the
+    JavaScript entries.
+  - **Test.** `src/main/fork/orcad-codex-worker-entries.test.ts` drives each feature's real client,
+    takes the entry path its worker spawn asks for and checks every server target's install list
+    has it (it failed for all three before). `config/scripts/fork/orcad-child-artifacts.test.mjs`
+    fails for any built child entry not shipped, with no exceptions.
 
 - **Program Resume (OSC 7577): a program outside the catalog comes back in its pane after a
   restart (BAD-1230, BAD-1336).** Programs such as Crush, pi, Hermes Agent, Mistral Vibe (3.2.0)
@@ -7650,6 +7671,7 @@ Apply these in this order. Each one is a single commit.
 373. `BAD-1387 Settings > Blackfish > Remote servers > Linear from a command has a Host picker (this computer and each paired server) and shows each host's command and Linear connection; a server's value is set through fork.linearTokenCommand.set there, which takes writes only from a paired window and refuses that host's own CLI and agents; orca settings still refuses the key`
 374. `BAD-1367 orca usage tokens on a Linux server: the scan worker's entry ships in ORCAD_ARTIFACTS, so the install copies it; a failed scan answers failed with its reason instead of still reading, which the CLI shows`
 375. `BAD-1387 forkLinearTokenCommand also takes an OAuth app's client-credentials JSON (exchanged at Linear's token endpoint for an app token held in memory with its expiry, renewed before it expires or when Linear refuses it) or a bare access token, both sent as Bearer through the SDK's accessToken; orca bot connectors says who the command connected as`
+376. `BAD-1398 Linux server installs ship the three Codex worker entries the server build emits (history disk usage, rollout history references, account copies) in ORCAD_ARTIFACTS, so Codex history size and the deleted-workspace chat sweep work on a server`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -8598,6 +8620,12 @@ Upstream files only get short hooks, which keeps merges small:
   worker reuses the `orca-usage-scan` thread role, so `worker-thread-roles.ts` is unchanged. On a
   conflict keep upstream's list and add the one entry again. `rpc-params-catalog.generated.ts` is
   regenerated.
+
+- Codex history worker entries (BAD-1398): three lines in `ORCAD_ARTIFACTS` in
+  `src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts`
+  (`codex-history-disk-usage-worker-entry.js`, `codex-rollout-history-references-worker-entry.js`,
+  `codex-account-copies-worker-entry.js`) under one `Fork (BAD-1398)` comment. Drop them once
+  upstream lists the same files; on a conflict keep upstream's list and add the missing ones again.
 
 - PR babysitter (SLRM-2386), from `src/shared/fork/pr-babysit*.ts`, `src/main/fork/pr-babysit/`,
   `src/main/fork/idle-recovery/idle-recovery-sources.ts`, `src/cli/fork/babysit-*` and
