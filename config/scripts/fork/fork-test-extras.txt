@@ -7,6 +7,7 @@
 # Fork-owned test files.
 config/scripts/runtime-verification/skills-cli/verify-skills-cli-runtime.test.mjs
 src/cli/orchestration/identity/service-sender.test.ts
+src/cli/runtime/connection/cli-chat-audience-methods.test.ts
 src/main/acp/session/acp-tool-free-permission-restart.test.ts
 src/main/antigravity/antigravity-outdated-floor.fork.test.ts
 src/main/antigravity/antigravity-own-client-identity.test.ts

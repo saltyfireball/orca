@@ -104,6 +104,8 @@ export function formatSleepers(result: ForkSleepersListResult): string {
     .join('\n')
 }
 
+type RevealReply = { ok?: boolean; refusal?: { code?: string; message?: string } } | null
+
 function incompatible(error: unknown): never {
   if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
     throw new RuntimeClientError(
@@ -187,7 +189,14 @@ export const FORK_SLEEPERS_HANDLERS: Record<string, CommandHandler> = {
   'sleepers wake': async (ctx) => {
     const row = pickSleeper((await list(ctx)).result.rows, getOptionalStringFlag(ctx.flags, 'id'))
     requireChat(row, 'wake')
-    const reply = await ctx.client.call<unknown>('agentSession.reveal', { sessionId: row.id })
+    const reply = await ctx.client.call<RevealReply>('agentSession.reveal', { sessionId: row.id })
+    // BAD-1441: the host answers a chat it cannot open with a refusal, not an error.
+    if (reply.result && typeof reply.result === 'object' && reply.result.ok === false) {
+      throw new RuntimeClientError(
+        reply.result.refusal?.code ?? 'runtime_error',
+        `${row.title}: ${reply.result.refusal?.message ?? "couldn't open the chat"}`
+      )
+    }
     printResult(reply, ctx.json, () => `${row.title}: opened; it starts on your next message`)
   },
   'sleepers pin': (ctx) => setPinned(ctx, true),

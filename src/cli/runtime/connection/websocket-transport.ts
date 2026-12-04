@@ -52,9 +52,10 @@ export const CLI_CLIENT_CAPABILITIES = [
   RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
 ] as const
 
-// `agent read`, `send` and `wait` reach chats through the host, so they serve every chat agent;
-// only those requests say so, leaving how other commands launch and list chats unchanged.
-const AGENT_READ_CLIENT_CAPABILITIES = [
+// A paired host admits a chat method only from a client that says it speaks chats (the host's
+// structured-agent-session gate). Only those requests say so, leaving how other commands launch and
+// list chats unchanged.
+const CHAT_CLIENT_CAPABILITIES = [
   ...CLI_CLIENT_CAPABILITIES,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
   CLAUDE_STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
@@ -62,26 +63,32 @@ const AGENT_READ_CLIENT_CAPABILITIES = [
   PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY
 ] as const
 
-// Fork (BAD-1189): `models list` reads agentSession.modelCatalog, which a paired host admits only
-// from a client that says it speaks chats; it reads the listing in the shape the app's pickers do.
+// Fork (BAD-1189): `models list` also reads the listing in the shape the app's pickers do.
 const MODEL_CATALOG_CLIENT_CAPABILITIES = [
-  ...AGENT_READ_CLIENT_CAPABILITIES,
+  ...CHAT_CLIENT_CAPABILITIES,
   AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY
 ] as const
 
+/** Fork (BAD-1441): every method the CLI calls whose host handler requires the chat audience, in
+ *  one table. cli-chat-audience-methods.test.ts walks the host handlers and fails when one the CLI
+ *  calls is missing here, or when a method here no longer needs it. */
+export const CLI_CHAT_AUDIENCE_METHODS: Readonly<Record<string, readonly string[]>> = {
+  'agent.read': CHAT_CLIENT_CAPABILITIES,
+  'agent.send': CHAT_CLIENT_CAPABILITIES,
+  'agent.wait': CHAT_CLIENT_CAPABILITIES,
+  // BAD-1094: `agent stop` runs a chat's own cancel.
+  [FORK_AGENT_STOP_METHOD]: CHAT_CLIENT_CAPABILITIES,
+  // BAD-1266: `chat continue` sends through the chat's own send.
+  [FORK_CHAT_CONTINUE_METHOD]: CHAT_CLIENT_CAPABILITIES,
+  'agentSession.modelCatalog': MODEL_CATALOG_CLIENT_CAPABILITIES,
+  // BAD-1441: `agent export` of a chat and `sleepers wake`.
+  'fork.sessionExport.read': CHAT_CLIENT_CAPABILITIES,
+  'agentSession.reveal': CHAT_CLIENT_CAPABILITIES
+}
+
 export function clientCapabilitiesFor(method: string): readonly string[] {
-  if (method === 'agentSession.modelCatalog') {
-    return MODEL_CATALOG_CLIENT_CAPABILITIES
-  }
-  // Fork (BAD-1094): `agent stop` runs a chat's own cancel, which a paired host admits only from a
-  // client that says it speaks chats.
-  // BAD-1266: `chat continue` sends through the chat's own send, behind the same gate.
-  return method === 'agent.read' ||
-    method === 'agent.send' ||
-    method === 'agent.wait' ||
-    method === FORK_AGENT_STOP_METHOD ||
-    method === FORK_CHAT_CONTINUE_METHOD
-    ? AGENT_READ_CLIENT_CAPABILITIES
+  return Object.hasOwn(CLI_CHAT_AUDIENCE_METHODS, method)
+    ? CLI_CHAT_AUDIENCE_METHODS[method]
     : CLI_CLIENT_CAPABILITIES
 }
 

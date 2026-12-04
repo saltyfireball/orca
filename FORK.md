@@ -1811,6 +1811,19 @@ ones `SLRM-123 `).
     sends the `agent read` capabilities plus the coherent-catalog one for that method (without
     them a paired host answered only `structured_agent_session_unsupported`); the app already
     sends them on every call to a paired server.
+  - **Every chat method the CLI calls, in one table (BAD-1441).** The chat capabilities went out
+    for a list of methods named one by one, so `orca agent export <chat> --environment` and
+    `orca sleepers wake <id> --environment` (`fork.sessionExport.read` and `agentSession.reveal`,
+    both behind the host's chat gate) got `structured_agent_session_unsupported`. They now sit in
+    `CLI_CHAT_AUDIENCE_METHODS` in `websocket-transport.ts` with `agent read|send|wait`,
+    `fork.agent.stop`, `fork.chat.continue` and `agentSession.modelCatalog`; every other method
+    sends the plain list. `cli-chat-audience-methods.test.ts` walks the host's RPC handlers in
+    `src/main`, finds each one that reaches `structured-agent-session-gate.ts` directly or through
+    the helpers it calls, keeps those the CLI names, runs the real gate with the capabilities the
+    CLI sends for each, and fails when the table misses one or lists one that no longer needs it.
+    `orca sleepers wake` now exits 1 with the host's reason when the host refuses to open the chat
+    (it printed "opened" for any answer). `environment-chat-commands.test.ts` runs both commands'
+    CLI handlers into the paired host's real RPC handlers as a paired CLI caller.
   - **More models.** The pickers fold a row that names a versioned model another row already
     lists under another id. A CLI that lists `claude-fable-5-2[1m]` (named just `Fable`) beside
     `fable` folds it, so a short listing shows `More models (1)` with that one 1M-context row. A
@@ -7908,6 +7921,7 @@ Apply these in this order. Each one is a single commit.
 381. `BAD-1446 The Codex reviewer's default line pins -c approval_policy=never beside --sandbox read-only, since codex exec 0.174.0 follows the host's approval settings; a run where exec declined an approval or warned that a human reviewer is required is a reviewer error, never a pass`
 382. `BAD-1440 Antigravity chats on agy older than 1.5.24 show the outdated warning (floor moved from 1.5.15): an older agy's default, accept-edits and auto modes skip protected paths, Ask rules and force_ask hooks; the warning names the paired server whose agy is old, on desktop and phone`
 383. `BAD-1445 Pause all stays engaged when fork-pause-all.json is moved, deleted or set off outside resume-all: an in-memory latch and the restart marker fork-stop-latch.json write it back; the guard-config command rule refuses an agent's move, delete or overwrite of either file`
+384. `BAD-1441 orca agent export of a chat and orca sleepers wake work over --environment: the CLI sends the chat capabilities from one table of every method behind the host's chat gate, and a test that walks the host handlers fails when a CLI method behind the gate is missing from it; sleepers wake exits 1 on the host's refusal`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -8243,6 +8257,8 @@ Upstream files only get short hooks, which keeps merges small:
   adds the unread-host line and its Retry.
   `clientCapabilitiesFor` (`src/cli/runtime/connection/websocket-transport.ts`, now exported) sends
   the `agent read` capabilities and the coherent-catalog one for `agentSession.modelCatalog`.
+  BAD-1441: `clientCapabilitiesFor` reads one table, `CLI_CHAT_AUDIENCE_METHODS`, for every
+  method behind the host's chat gate (`agent export` of a chat and `sleepers wake` added).
 - Plain removal of landed leftovers (BAD-1165): `worktree.ts`'s `worktree.rm` handler passes its
   params through `withForkLeftoverForce` (`src/main/fork/worker-archive/worker-archive-rm-leftovers.ts`)
   before queueing the removal; it adds `force: true` only to an unforced removal without a nested plan
