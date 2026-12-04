@@ -3,7 +3,7 @@
 // in the bot's own chat, in the room post a member reads, in the run's own room turn and in a
 // member's hand-off turn; a bot's own automation reads as its own, Orca's built-in ones as Orca's, an
 // event-started run adds its source, and an automation saved before makers reads as made before them.
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,7 +11,6 @@ import { createComposioIngress } from '../../runtime/rpc/methods/bots-composio-i
 import { WEBHOOK_METHODS } from '../../runtime/rpc/methods/webhooks'
 import { forkAutomationCreateMaker, runAsForkAutomationMaker } from './automation-maker-scope'
 import { EVENT_ONLY_SCHEDULE } from '../../../shared/automation-event-triggers'
-import { removeTreeSync } from '../../../shared/file-write/windows-transient-lock-removal'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import {
   automationRunInstructions,
@@ -114,7 +113,9 @@ afterEach(async () => {
   vi.useRealTimers()
   sessionHost.current = null
   await closeTestStores()
-  removeTreeSync(testState.dir)
+  // A run's last journal write can still land after the stores close (a CI runner showed
+  // ENOTEMPTY here), so the removal retries on every platform.
+  rmSync(testState.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
   vi.restoreAllMocks()
 })
 
