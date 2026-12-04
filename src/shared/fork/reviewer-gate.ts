@@ -43,7 +43,7 @@ export type ForkReviewerGateSettings = {
   forkReviewerGateOutputLines?: number
   /** Fork reviewer gate: the command that runs a Claude review. {prompt} and {model} are filled in; empty is the read-only default. */
   forkReviewerClaudeCommand?: string
-  /** Fork reviewer gate: the command that runs a Codex review. {prompt} and {model} are filled in; empty is the read-only default. */
+  /** Fork reviewer gate: the command that runs a Codex review. {prompt} and {model} are filled in; empty is the read-only default. Keep -c approval_policy=never beside --sandbox read-only: since Codex 0.174.0 exec otherwise follows the host's approval settings. */
   forkReviewerCodexCommand?: string
   /** Fork reviewer gate: model name passed to the reviewer as {model}; empty uses the reviewing tool's own default. */
   forkReviewerGateModel?: string
@@ -58,11 +58,18 @@ export const REVIEWER_GATE_MAX_REPEAT_REPORTS = 5
 /** Reviews of one head that could not produce a verdict before the Task escalates; the gate runs them itself, back to back (BAD-820). */
 export const REVIEWER_GATE_MAX_ERRORS_PER_HEAD = 2
 
-/** Read-only by the tool's own flags: Codex in its read-only sandbox, Claude in plan mode with read and git-read tools only. */
+/**
+ * Read-only by the tool's own flags: Codex in its read-only sandbox, Claude in plan mode with read and git-read tools only.
+ * BAD-1446: Codex 0.174.0 stopped forcing `codex exec` to approval policy never; it uses the host's
+ * configured policy, so a host whose config asks before commands had the reviewer's requests
+ * declined. The line pins never itself, so the review is the same on every host. Never is safe here
+ * only beside `--sandbox read-only`: keep the two together. Unquoted, so the same word reaches Codex
+ * through a POSIX shell and on Windows (a value that is not TOML is taken as a plain string).
+ */
 export const DEFAULT_CLAUDE_REVIEW_COMMAND =
   "claude -p {model} --permission-mode plan --allowedTools 'Read Grep Glob Bash(git diff:*) Bash(git log:*) Bash(git show:*) Bash(git status:*)' --disallowedTools 'Edit Write NotebookEdit' {prompt}"
 export const DEFAULT_CODEX_REVIEW_COMMAND =
-  'codex exec {model} --sandbox read-only --skip-git-repo-check {prompt}'
+  'codex exec {model} -c approval_policy=never --sandbox read-only --skip-git-repo-check {prompt}'
 
 export type ReviewerGateSettings = {
   enabled: boolean

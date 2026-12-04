@@ -91,7 +91,7 @@ export const FORK_SETTINGS_ROWS_FORK_MORE = {
   forkReviewerClaudeCommand:
     '{"t":{"k":"string"},"d":"Reviewer gate: the command that runs a Claude review. {prompt} and {model} are filled in; empty is the read-only default.","o":true}',
   forkReviewerCodexCommand:
-    '{"t":{"k":"string"},"d":"Reviewer gate: the command that runs a Codex review. {prompt} and {model} are filled in; empty is the read-only default.","o":true}',
+    '{"t":{"k":"string"},"d":"Reviewer gate: the command that runs a Codex review. {prompt} and {model} are filled in; empty is the read-only default. Keep -c approval_policy=never beside --sandbox read-only: since Codex 0.174.0 exec otherwise follows the host\'s approval settings.","o":true}',
   forkReviewerGate:
     '{"t":{"k":"boolean"},"d":"Reviewer gate (BAD-683): run a second agent\'s review before a worker\'s done settles a Task that asks for one. Off turns every review request into a plain done; unset is on.","o":true}',
   forkReviewerGateAllTasks:

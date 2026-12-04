@@ -6552,8 +6552,9 @@ ones `SLRM-123 `).
     host the workspace lives on, and the report is turned back at once ("held", the Task stays
     open). The reviewer is a command from settings, run with a prompt Orca writes (the head, the
     focus, read-only rules; no worker text). Defaults are read-only by the tool's own flags:
-    `codex exec --sandbox read-only` and `claude -p --permission-mode plan` with read and
-    `git diff/log/show/status` tools only, `--disallowedTools Edit Write`. Orca also reads the
+    `codex exec -c approval_policy=never --sandbox read-only` and `claude -p --permission-mode
+    plan` with read and `git diff/log/show/status` tools only, `--disallowedTools Edit Write`.
+    Orca also reads the
     checkout before and after: a review that changed it is not trusted (an error run). The
     reviewer ends with `VERDICT: CLEAN` or `VERDICT: FINDINGS <n>`.
   - **Result.** It is sent to the worker's own chat (or terminal) as a message: findings fenced as
@@ -6566,7 +6567,9 @@ ones `SLRM-123 `).
     `escalation` and the Task stays open. A review that is not a review (BAD-820) is an error, never
     a finding, and spends no round: a timeout, no VERDICT line, empty output, the checkout changed,
     or the reviewing tool's own sandbox failing (`bwrap:`, `RTM_NEWADDR`, `sandbox-exec:`, which
-    count even when the model wrote a VERDICT line after them). The gate retries it once by itself
+    count even when the model wrote a VERDICT line after them), or `codex exec` declining an
+    approval (BAD-1446: its warning that the thread asks a human for approval, or `approval
+    request failed`; these count even with a VERDICT line too). The gate retries it once by itself
     (2 runs of the head), then escalates at once: an `escalation` message to the Run's coordinator
     "reviewer could not run: <error>" and a Decision inbox row (source `contract`, dismissable;
     it leaves with the Task or a clean head), and the worker is told its done is held because the
@@ -6585,6 +6588,8 @@ ones `SLRM-123 `).
     a host; the rest wait), `forkReviewerGateOutputLines` (120), `forkReviewerClaudeCommand` and
     `forkReviewerCodexCommand` (empty is the read-only default; `{prompt}` and `{model}` are filled
     in; the line is run with `exec`; `orca settings` refuses both, BAD-1443), `forkReviewerGateModel` (empty is the tool's own default).
+    An owner's `forkReviewerCodexCommand` must carry `-c approval_policy=never` beside
+    `--sandbox read-only` (BAD-1446, below).
   - **Security.** The command comes from settings and the prompt from Orca, never from a worker.
     The reviewer's words reach the worker and the coordinator only inside a fence longer than any
     backtick run in them. A reviewer that reads a hostile repository can be talked into a
@@ -6601,6 +6606,45 @@ ones `SLRM-123 `).
     `reviewer-store.ts`, `reviewer-gate-live.ts` the hooks), `src/shared/fork/reviewer-gate.ts`
     (params, settings, prompt, verdict parser, the pure decision and texts),
     `src/cli/fork/reviewer-gate-flag.ts` and the review part of `fork.completionContract.show`.
+
+- **The Codex reviewer sets its own approval policy (BAD-1446).** Codex 0.174.0 stopped forcing
+  `codex exec` to approval policy never: a new run follows the host's configured approval settings
+  (a resumed one its saved policy), and where they call for a person exec prints a warning on
+  stderr and declines every request that needs an approval. The reviewer's default line had no
+  approval setting, so on a host whose Codex config asks before commands a reviewer that asked for
+  more than the sandbox allows was refused, and could still write `VERDICT: CLEAN` (the gate read it
+  as a pass). A host config with `approval_policy = "untrusted"` makes 0.174.0 exit at once ("no
+  longer supported").
+  - **Default.** `codex exec {model} -c approval_policy=never --sandbox read-only
+    --skip-git-repo-check {prompt}`: the same on every host, and the `-c` also overrides a host's
+    `untrusted`. Never is safe only because the same line sets the read-only sandbox: a request
+    the sandbox refuses fails instead of asking. Keep the two together. The value is unquoted so
+    the same word reaches Codex through a POSIX shell and on Windows (Codex takes a value that is
+    not TOML as a plain string). Checked live on 0.173.0 and 0.174.0: `approval: never`, `sandbox:
+    read-only`, the diff read and a verdict, with a host config asking a person.
+  - **An owner's line.** `forkReviewerCodexCommand` replaces the whole line, so it must carry the
+    same `-c approval_policy=never` beside `--sandbox read-only`. A line without it on such a host
+    is not a review (next point).
+  - **Declined is not a review.** A run whose output has exec's warning ("configured to ask a
+    human for approval", "rejects approval requests") or a declined request ("approval request
+    failed") is an error with that reason (`reviewer-gate-failure.ts`), never a finding or a pass,
+    even with a VERDICT line: retried once, then escalated as BAD-820 describes. The reason names
+    the fix.
+  - **Other `codex exec` callers** (read, unchanged): text generation (commit messages and other
+    text tasks, `commit-message-agent-specs-primary.ts`, `exec --ephemeral -s read-only`, prompt on
+    stdin) runs no tools and reads stdout; on 0.174.0 with a config that asks a person it prints the
+    warning on stderr and still answers (checked live). Avatar generation
+    (`avatar-image-agent-run.ts`, `exec --json -s read-only`) uses only the image tool, which saves
+    under `CODEX_HOME` and needs no shell or approval (read, not run). The bot evals
+    (`bot-automation-eval-host.ts`, `bot-orchestration-eval-conversation.ts`) pass
+    `--dangerously-bypass-approvals-and-sandbox`, which already pins never. None relies on exec
+    forcing never, so none is pinned.
+  - **Test.** `reviewer-codex-approval.test.ts`: the real gate, settings reader and local check
+    runner over a real git checkout, with a stand-in `codex` on PATH that acts as 0.174.0 on a host
+    that asks a person. The default line reviews and passes; an owner's line without the policy is
+    two error runs and an escalation naming `approval_policy=never`.
+  - Code is in `src/shared/fork/reviewer-gate.ts` (`DEFAULT_CODEX_REVIEW_COMMAND`) and
+    `src/shared/fork/reviewer-gate-failure.ts`.
 
 - **The contract follows the work: paired servers, retries, follow-ups and folders (BAD-763).**
   The completion contract (BAD-676) and the reviewer gate (BAD-683) used to hold only where the
@@ -7811,6 +7855,7 @@ Apply these in this order. Each one is a single commit.
 378. `BAD-1189 orca models list --environment works: the CLI sends the chat capabilities a paired host's agentSession.modelCatalog gate needs, instead of getting structured_agent_session_unsupported`
 379. `BAD-1439 An agent's orca chat continue is the agent's (its sender, no person mark, a guard pause stays) and its --account and --model are refused; an agent's chat continue and limits resume-now are refused while Pause all is on (starter rows agent-chat-continue, agent-limits-resume-now); an agent's orca agent send, chat continue or resume-now into a paused bot's own chat is refused naming the bot's pause; a person's are unchanged`
 380. `BAD-1443 orca guards resume, cap and automation-cap from an agent's shell wait for a person (forkRequireOwnerPerson, refused under orca serve and from a paired computer's agent CLI) and the guard-config command rule stops them; forkGoalJudgeCommand, forkReviewerClaudeCommand and forkReviewerCodexCommand are runs-command keys orca settings refuses`
+381. `BAD-1446 The Codex reviewer's default line pins -c approval_policy=never beside --sandbox read-only, since codex exec 0.174.0 follows the host's approval settings; a run where exec declined an approval or warned that a human reviewer is required is a reviewer error, never a pass`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
