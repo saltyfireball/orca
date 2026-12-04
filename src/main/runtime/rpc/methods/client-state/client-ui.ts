@@ -34,6 +34,11 @@ import {
   assertTerminalQuickCommandMutationReadableForClient,
   projectTerminalQuickCommandsForClient
 } from '../terminal/terminal-quick-command-client-capabilities'
+import {
+  forkAgentLaunchMutationKeys,
+  forkSettingsRpcPerson,
+  forkSettingsUpdateKeys
+} from '../../../../fork/pairing-person/settings-rpc-person'
 
 function uiForCaller(
   state: PersistedUIState,
@@ -91,9 +96,10 @@ export const CLIENT_UI_METHODS = [
     name: 'settings.mutateAgentLaunch',
     permission: 'settings-write',
     params: AgentLaunchSettingsMutation,
-    handler: async (params, { runtime }) => ({
-      settings: await runtime.mutateClientAgentLaunchSettings(params)
-    })
+    handler: async (params, ctx) => {
+      await forkSettingsRpcPerson(ctx, forkAgentLaunchMutationKeys(ctx, params))
+      return { settings: await ctx.runtime.mutateClientAgentLaunchSettings(params) }
+    }
   }),
   defineMethod({
     name: 'settings.get',
@@ -108,10 +114,12 @@ export const CLIENT_UI_METHODS = [
     name: 'settings.update',
     permission: 'settings-write',
     params: SettingsUpdate,
-    handler: async (params, { runtime }) => {
+    handler: async (params, ctx) => {
+      const { runtime } = ctx
       if (params.botsEnabled !== undefined) {
         assertTeamAllowsBots()
       }
+      await forkSettingsRpcPerson(ctx, forkSettingsUpdateKeys(params))
       return {
         settings: await runtime.updateClientSettings(params),
         ...(botsBlockedByTeam() ? { botsBlockedByTeam: true } : {})
@@ -134,12 +142,13 @@ export const CLIENT_UI_METHODS = [
     name: 'settings.updateTerminalQuickCommands',
     permission: 'settings-write',
     params: TerminalQuickCommandsUpdate,
-    handler: (params, ctx) => {
+    handler: async (params, ctx) => {
       assertTerminalQuickCommandMutationReadableForClient(
         ctx.runtime.getClientTerminalQuickCommands(),
         params.mutation,
         ctx
       )
+      await forkSettingsRpcPerson(ctx, ['terminalQuickCommands'])
       return {
         terminalQuickCommands: projectTerminalQuickCommandsForClient(
           ctx.runtime.updateClientTerminalQuickCommands(params.mutation),

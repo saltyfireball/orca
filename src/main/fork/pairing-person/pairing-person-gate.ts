@@ -59,6 +59,8 @@ type GateContext = Pick<
 export type PairingCallerEvidence = {
   agentMarker?: string
   terminalHandle?: string
+  /** BAD-1449: who asked, when the transport alone makes the caller an agent (the orca CLI). */
+  transportAgent?: string
 }
 
 async function terminalHostsAgent(ctx: GateContext, handle: string): Promise<boolean> {
@@ -90,7 +92,7 @@ export async function forkPairingAgentCaller(
   ) {
     return `the agent in terminal ${evidence.terminalHandle}`
   }
-  return null
+  return evidence.transportAgent ?? null
 }
 
 function personLabel(ctx: GateContext, evidence: PairingCallerEvidence): string {
