@@ -21,6 +21,7 @@ import { gatherForkClashes } from '../../../../fork/branch-clashes/branch-clashe
 import {
   forkClashesLatest,
   forkClashFleetDeps,
+  forkClashRuntimeTerminals,
   runForkClashCheck
 } from '../../../../fork/branch-clashes/branch-clashes-state'
 
@@ -43,7 +44,11 @@ export const FORK_BRANCH_CLASHES_METHODS = [
     permission: 'workspace',
     params: ForkClashesLocalParams,
     handler: async (params, ctx): Promise<ForkClashHostReport> =>
-      scanForkClashesHere(ctx.runtime.requireStore(), params.project)
+      scanForkClashesHere(
+        ctx.runtime.requireStore(),
+        params.project,
+        forkClashRuntimeTerminals(ctx.runtime)
+      )
   }),
   defineMethod({
     name: 'fork.clashes.scan',

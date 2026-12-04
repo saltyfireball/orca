@@ -3103,8 +3103,8 @@ ones `SLRM-123 `).
     worktree admin fingerprint (every worktree's HEAD and tip, packed refs, reftable), its `config`,
     `FETCH_HEAD` or the base ref's file changes, or 30 minutes pass. A failed worktree listing is not
     kept. One `git remote` now serves the project key and the base (`resolveLostWorkBase` takes the
-    list). `status` per branch worktree still runs each check when uncommitted changes count, so
-    edits show as before. Wired in `branch-clashes-host.ts` (`forkClashStoreDeps`).
+    list). `status` per branch worktree still ran each check when uncommitted changes count (kept
+    since BAD-1418, below). Wired in `branch-clashes-host.ts` (`forkClashStoreDeps`).
   - **Worktree catalog.** The local admin-fingerprint verifier's ceiling is 30 minutes
     (`STATE_CACHE_MS`, the BAD-1190 bar) instead of 5: rows whose fingerprint still matches are
     reused up to 30 minutes from their scan, and any commit, checkout, worktree add, move, lock or
@@ -3117,6 +3117,30 @@ ones `SLRM-123 `).
     an idle check, a commit, push, remote change or the ceiling reads again) and
     `worktree-catalog-ceiling.performance.test.ts` (the real verifier and catalog owner over a real
     repo with a fake clock) fail when either change is reverted.
+- **Idle workspaces stop costing a `git status` every check (BAD-1418, performance audit).** After
+  BAD-1203 a host trace still showed about 1,800 `git status` an hour, 99.7 percent of them from the
+  Branch clashes check: with uncommitted changes counting, it read `status` in every branch
+  worktree each check (about 200 workspaces, most of them old and idle, one each per 5.4 minutes).
+  - **What is kept.** `ClashStatusCache` (`src/main/fork/branch-clashes/branch-clashes-status-cache.ts`)
+    keeps a worktree's uncommitted files and reads them again only when its HEAD, index or HEAD log
+    moves (commits, staging, checkouts; stamped after the read, since `status` may refresh the
+    index), its workspace record's activity stamps change (`lastActivityAt`, `lastTerminalUseAt`,
+    the agent tier and its time: a terminal started or ended, typed into, an agent's turn began or
+    ended), an agent is working there now (tier `working`: read every check), one of its terminals
+    printed since the last read (the runtime's `ptysById`, by `lastOutputAt`), or `IDLE_STATUS_MS`
+    (6 hours) passes. The last covers an edit made outside Orca and left unstaged, which before
+    showed at the next check. A failed read is not kept.
+  - **Wiring.** `forkClashFleetDeps` (desktop poll, `orca clashes`) and `fork.clashes.local` (a
+    paired server's own report) pass the runtime's terminals (`forkClashRuntimeTerminals`) to
+    `scanForkClashesHere`; without them (`scanForkClashesNow`'s default deps) `status` runs every
+    check, as before. The desktop's poll tick moved to `branch-clashes-poll.ts` (no Electron) so a
+    test drives the loop the app runs.
+  - **Expected.** On that host about 200 idle workspaces / 6 hours is about 35 `status` an hour,
+    plus one per check (12 an hour) for each workspace with an agent at work or terminal output.
+    `branch-clashes-poll.performance.test.ts` runs the tick, the full check, the host's scan and its
+    git runner over a real repo with a fake clock: two idle worktrees cost 2 `status` over 24 checks
+    (48 before), and terminal output, staging, a stamp, a working agent and the idle bound each
+    read again and still show the clash. It fails when the terminals are not passed.
 - **Hide and close bot chats (BAD-669).** Since BAD-658 a chat with no tab lists under its bot
   while it runs, waits or is new, or within `forkBotChatRecentMinutes`, and there was no way to
   dismiss one. A side chat's row in a bot's sidebar section now has a right-click menu and a hover
@@ -7672,6 +7696,7 @@ Apply these in this order. Each one is a single commit.
 374. `BAD-1367 orca usage tokens on a Linux server: the scan worker's entry ships in ORCAD_ARTIFACTS, so the install copies it; a failed scan answers failed with its reason instead of still reading, which the CLI shows`
 375. `BAD-1387 forkLinearTokenCommand also takes an OAuth app's client-credentials JSON (exchanged at Linear's token endpoint for an app token held in memory with its expiry, renewed before it expires or when Linear refuses it) or a bare access token, both sent as Bearer through the SDK's accessToken; orca bot connectors says who the command connected as`
 376. `BAD-1398 Linux server installs ship the three Codex worker entries the server build emits (history disk usage, rollout history references, account copies) in ORCAD_ARTIFACTS, so Codex history size and the deleted-workspace chat sweep work on a server`
+377. `BAD-1418 Branch clashes keeps each worktree's uncommitted files until its HEAD, index or HEAD log moves, its workspace's activity stamps change, an agent works there, one of its terminals prints, or 6 hours pass, instead of a git status in every branch worktree each check (about 1,800 an hour on a host with 200 idle workspaces)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

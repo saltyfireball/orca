@@ -6,17 +6,12 @@ import { readForkBranchClashConfig } from '../../../shared/fork/branch-clashes'
 import { FORK_CLASHES_CHANNELS as CHANNELS } from '../../../shared/fork/branch-clashes-wire'
 import { mainProcessState } from '../../startup/main-process-state'
 import {
-  clearForkClashes,
   forkClashesLatest,
   forkClashFleetDeps,
   onForkClashesChanged,
   runForkClashCheck
 } from './branch-clashes-state'
-
-/** The first check waits for start-up work to settle. */
-const FIRST_CHECK_DELAY_MS = 30_000
-/** How often the timer looks at the setting; a check runs only once its interval has passed. */
-const TICK_MS = 30_000
+import { createForkClashTick, TICK_MS } from './branch-clashes-poll'
 
 function mainWindowContents(): Electron.WebContents | null {
   const window = mainProcessState.mainWindow
@@ -52,22 +47,6 @@ export function installForkBranchClashesApp(readSettings: () => unknown): void {
     return forkClashesLatest()
   })
   onForkClashesChanged((result) => mainWindowContents()?.send(CHANNELS.changed, result))
-  const startedAt = Date.now()
-  let lastCheckAt = 0
-  const tick = (): void => {
-    const config = readForkBranchClashConfig(readSettings())
-    if (!config.enabled) {
-      clearForkClashes()
-      return
-    }
-    const now = Date.now()
-    const latest = forkClashesLatest()
-    const last = Math.max(lastCheckAt, latest?.scannedAt ?? 0)
-    if (now - startedAt < FIRST_CHECK_DELAY_MS || now - last < config.intervalMinutes * 60_000) {
-      return
-    }
-    lastCheckAt = now
-    void check()
-  }
-  setInterval(tick, TICK_MS).unref()
+  const tick = createForkClashTick({ readSettings, check, now: Date.now })
+  setInterval(() => void tick(), TICK_MS).unref()
 }

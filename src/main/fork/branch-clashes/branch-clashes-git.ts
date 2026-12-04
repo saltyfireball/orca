@@ -1,8 +1,8 @@
 // Branch clashes (FORK.md, SLRM-2394): the read-only git questions one host asks of its own
 // worktrees. Committed facts are cached by head and base commit, and a repository's remotes, base
-// and worktree list by its git state (BAD-1203), so a check where nothing moved runs no git for it
-// (only `status` per branch worktree when uncommitted changes count). No fetch, no checkout, no
-// hooks or diff drivers, no file contents.
+// and worktree list by its git state (BAD-1203), and each worktree's uncommitted files until it or
+// its workspace shows activity (BAD-1418), so a check where nothing moved runs no git for it. No
+// fetch, no checkout, no hooks or diff drivers, no file contents.
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { composeWorktreeId } from '../../../shared/worktree/id'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
@@ -21,6 +21,7 @@ import {
   type LostWorkGit
 } from '../lost-work/lost-work-git'
 import type { ClashRepoFacts, ClashRepoFactsCache } from './branch-clashes-repo-facts'
+import type { ClashActivityReader, ClashStatusCache } from './branch-clashes-status-cache'
 
 export type ClashRepo = { id: string; name: string; path: string; defaultBranch?: string }
 
@@ -29,6 +30,10 @@ export type ClashScanDeps = {
   listWorktrees: (repo: ClashRepo, signal?: AbortSignal) => Promise<GitWorktreeInfo[]>
   /** Keeps each repository's remotes, base and worktree list while its git state holds still. */
   repoFacts?: ClashRepoFactsCache
+  /** Keeps each worktree's uncommitted files while it and its workspace stay idle (BAD-1418). */
+  statusCache?: ClashStatusCache
+  /** What each workspace shows of its activity; without it `status` runs every check. */
+  activity?: ClashActivityReader
   now?: () => number
 }
 
@@ -166,7 +171,15 @@ async function readBranch(
   }
   let files = facts.files
   if (options.uncommitted) {
-    const dirty = await readUncommittedFiles(deps.git, wt.path, options.signal)
+    const ask = () => readUncommittedFiles(deps.git, wt.path, options.signal)
+    const dirty = deps.statusCache
+      ? await deps.statusCache.read(
+          { id: composeWorktreeId(repo.id, wt.path), path: wt.path },
+          (deps.now ?? Date.now)(),
+          deps.activity,
+          ask
+        )
+      : await ask()
     files = dirty && dirty.length > 0 ? [...new Set([...files, ...dirty])] : files
   }
   if (files.length === 0 && facts.ahead === 0 && facts.behind === 0) {

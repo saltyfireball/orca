@@ -24,6 +24,7 @@ import {
   type ClashScanDeps
 } from './branch-clashes-git'
 import { ClashRepoFactsCache } from './branch-clashes-repo-facts'
+import { ClashStatusCache, type ClashActivityReader } from './branch-clashes-status-cache'
 
 const REPO_CONCURRENCY = 2
 
@@ -31,13 +32,54 @@ const git: LostWorkGit = appLostWorkGit('branch-clashes')
 
 const cache = new ForkClashCache()
 const repoFacts = new ClashRepoFactsCache()
+const statusCache = new ClashStatusCache()
 /** Scans running now, by project; a caller asking for the same one joins it. */
 const inFlight = new Map<string, Promise<ForkClashHostReport>>()
 
-export function forkClashStoreDeps(store: RuntimeStore): ClashScanDeps {
+/** This host's terminals: the workspace each runs in and when it last printed. */
+export type ClashTerminals = () =>
+  | Iterable<{ readonly worktreeId: string; readonly lastOutputAt: number | null }>
+  | undefined
+
+/** A workspace's activity from its record's stamps and its terminals' output (BAD-1418). */
+export function clashActivityReader(
+  store: RuntimeStore,
+  terminals: ClashTerminals
+): ClashActivityReader {
+  // One pass over the terminals per check, not one per worktree.
+  let outputByWorktree: Map<string, number> | null = null
+  return (worktreeId) => {
+    if (!outputByWorktree) {
+      outputByWorktree = new Map()
+      for (const pty of terminals() ?? []) {
+        const at = pty.lastOutputAt ?? 0
+        if (at > (outputByWorktree.get(pty.worktreeId) ?? 0)) {
+          outputByWorktree.set(pty.worktreeId, at)
+        }
+      }
+    }
+    const meta = store.getWorktreeMetaForHost
+      ? store.getWorktreeMetaForHost(worktreeId, LOCAL_EXECUTION_HOST_ID)
+      : store.getWorktreeMeta(worktreeId)
+    return {
+      stamp: [
+        meta?.lastActivityAt ?? 0,
+        meta?.lastTerminalUseAt ?? 0,
+        meta?.smartTier ?? '',
+        meta?.smartAt ?? 0
+      ].join('|'),
+      busy: meta?.smartTier === 'working',
+      outputAt: outputByWorktree.get(worktreeId) ?? null
+    }
+  }
+}
+
+/** Without `terminals` nothing tells an idle worktree from a busy one, so `status` runs each check. */
+export function forkClashStoreDeps(store: RuntimeStore, terminals?: ClashTerminals): ClashScanDeps {
   return {
     git,
     repoFacts,
+    ...(terminals ? { statusCache, activity: clashActivityReader(store, terminals) } : {}),
     listWorktrees: async (clashRepo, signal) => {
       const repo = store.getRepos().find((entry) => entry.id === clashRepo.id)
       return repo ? (await listCleanupGitWorktrees(store, repo, false, signal)).gitWorktrees : []
@@ -51,14 +93,20 @@ export function forkClashStoreDeps(store: RuntimeStore): ClashScanDeps {
  */
 export function scanForkClashesHere(
   store: RuntimeStore,
-  project: string | undefined
+  project: string | undefined,
+  terminals?: ClashTerminals
 ): Promise<ForkClashHostReport> {
   const key = project ?? ''
   const running = inFlight.get(key)
   if (running) {
     return running
   }
-  const next = scanForkClashesNow(store, project).finally(() => inFlight.delete(key))
+  const next = scanForkClashesNow(
+    store,
+    project,
+    undefined,
+    forkClashStoreDeps(store, terminals)
+  ).finally(() => inFlight.delete(key))
   inFlight.set(key, next)
   return next
 }

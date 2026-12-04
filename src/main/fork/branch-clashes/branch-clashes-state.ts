@@ -9,7 +9,8 @@ import {
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { gatherForkClashes, type ForkClashFleetDeps } from './branch-clashes-fleet'
-import { scanForkClashesHere } from './branch-clashes-host'
+import { scanForkClashesHere, type ClashTerminals } from './branch-clashes-host'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { boundedForkPairedCall } from '../paired-server-call/paired-server-call'
 
 export type ForkClashRuntime = {
@@ -22,10 +23,21 @@ export type ForkClashRuntime = {
   ) => Promise<unknown>
 }
 
+/**
+ * The runtime's terminals, for telling an idle workspace from a busy one (BAD-1418). Protected on
+ * the runtime; bracket access keeps the name type-checked against upstream renames (as the agent
+ * queue reads it). A runtime without them (a test stand-in) reads `status` every check.
+ */
+export function forkClashRuntimeTerminals(runtime: ForkClashRuntime): ClashTerminals | undefined {
+  const ptys = (runtime as unknown as OrcaRuntimeService)['ptysById'] as unknown
+  return ptys instanceof Map ? () => (ptys as OrcaRuntimeService['ptysById']).values() : undefined
+}
+
 export function forkClashFleetDeps(runtime: ForkClashRuntime): ForkClashFleetDeps {
+  const terminals = forkClashRuntimeTerminals(runtime)
   return {
     config: () => readForkBranchClashConfig(runtime.requireStore().getSettings()),
-    localReport: (project) => scanForkClashesHere(runtime.requireStore(), project),
+    localReport: (project) => scanForkClashesHere(runtime.requireStore(), project, terminals),
     listEnvironments: () => listEnvironments(getCanonicalUserDataPath()),
     // Bounded by its own deadline: a server stuck connecting is not waited on (SLRM-2447).
     callEnvironment: boundedForkPairedCall((environmentId, method, params, timeoutMs) =>
