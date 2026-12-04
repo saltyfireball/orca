@@ -7,6 +7,7 @@ import type {
 import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import {
+  AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY,
   AGENT_SESSION_RENAME_ONLY_CLIENT_CAPABILITY,
   PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY
@@ -61,7 +62,17 @@ const AGENT_READ_CLIENT_CAPABILITIES = [
   PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY
 ] as const
 
-function clientCapabilitiesFor(method: string) {
+// Fork (BAD-1189): `models list` reads agentSession.modelCatalog, which a paired host admits only
+// from a client that says it speaks chats; it reads the listing in the shape the app's pickers do.
+const MODEL_CATALOG_CLIENT_CAPABILITIES = [
+  ...AGENT_READ_CLIENT_CAPABILITIES,
+  AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY
+] as const
+
+export function clientCapabilitiesFor(method: string): readonly string[] {
+  if (method === 'agentSession.modelCatalog') {
+    return MODEL_CATALOG_CLIENT_CAPABILITIES
+  }
   // Fork (BAD-1094): `agent stop` runs a chat's own cancel, which a paired host admits only from a
   // client that says it speaks chats.
   // BAD-1266: `chat continue` sends through the chat's own send, behind the same gate.
