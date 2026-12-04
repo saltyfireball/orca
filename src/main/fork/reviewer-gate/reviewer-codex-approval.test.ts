@@ -81,6 +81,9 @@ function checkout(): string {
   const dir = folder('codex-approval-work-')
   const git = (...args: string[]) => execFileSync('git', args, { cwd: dir, stdio: 'pipe' })
   git('init', '-q')
+  // Its own identity: a CI runner has no global git user.
+  git('config', 'user.name', 'Test')
+  git('config', 'user.email', 'test@example.test')
   writeFileSync(join(dir, 'calc.py'), 'def add(a, b):\n    return a + b\n')
   git('add', '.')
   git('-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'start')
