@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const paths = vi.hoisted(() => ({ userData: '' }))
 vi.mock('../../../shared/app-lifecycle/app-environment', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  getAppEnvironment: () => ({ getPath: () => paths.userData }),
+  getAppEnvironment: () => ({ getPath: () => paths.userData, isPackaged: () => false }),
   hasAppEnvironment: () => true
 }))
 

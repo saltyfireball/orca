@@ -23,7 +23,7 @@ const paths = vi.hoisted(() => ({
   fixture: '../../runtime/rpc/methods/orchestration/messaging/bot-recipient.test-fixture'
 }))
 vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
-  getAppEnvironment: () => ({ getPath: () => paths.userData }),
+  getAppEnvironment: () => ({ getPath: () => paths.userData, isPackaged: () => false }),
   hasAppEnvironment: () => true
 }))
 vi.mock('../../bots/bot-session-tabs', async () => (await import(paths.fixture)).botSessionTabsMock)
