@@ -161,6 +161,8 @@ const NEEDS_PERSON: SettingsKey[] = [
   'nodeDistMirrorUrl',
   'mobilePairingCustomAddress',
   'mobilePairingCustomAddresses',
+  // BAD-1448: upstream v1.4.290's Gitea server, which the Gitea token is sent to.
+  'giteaApiBaseUrl',
   // BAD-1447: programs, arguments and environment the app runs or offers to run. An agent must not
   // swap the binary, flags or environment of every agent, the shell of every terminal, the saved
   // quick commands, the dev plugins the app loads or the Android SDK whose tools it runs.

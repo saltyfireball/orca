@@ -10938,3 +10938,6 @@ Choices where both sides changed:
 - The custom ACP fixture stops the chat host before it opens a test's journal slot: a refused bot
   start asks for the host again during the last test's stop, and that reinstall held the slot in
   the last test's folder.
+- Fork main gained BAD-1447 and BAD-1449 while this merge was made; upstream's new
+  `giteaApiBaseUrl` (the server the Gitea token goes to) joins the settings that wait for a person,
+  and `settings.update` keeps upstream's desktop-only artifact sharing check before the person check.
