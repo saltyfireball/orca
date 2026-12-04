@@ -19,6 +19,7 @@ import { room } from '../bot-room-hops/bot-room-hops-test-room'
 import { countPauseAllRoomHolds } from './pause-all-room-hold-store'
 import { releaseForkPauseAllRoomHolds } from './pause-all-room-release'
 import {
+  PAUSE_ALL_LATCH_FILE_NAME,
   PAUSE_ALL_STATE_FILE_NAME,
   resetForkPauseAllCacheForTests,
   writeForkPauseAll
@@ -63,6 +64,8 @@ describe('pause all over bot room hand-offs', () => {
 
     // The app stops; the switch is released while it is down; a new runtime opens the same database.
     rmSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME))
+    // Released by hand while the app was down: both files go (BAD-1445).
+    rmSync(join(paths.userData, PAUSE_ALL_LATCH_FILE_NAME), { force: true })
     resetForkPauseAllCacheForTests()
     const again = room({}, first.db)
     expect(await releaseForkPauseAllRoomHolds(again.groups)).toBe(1)
@@ -78,6 +81,8 @@ describe('pause all over bot room hand-offs', () => {
     writeForkPauseAll(true, { by: 'cli' })
     expect(await first.reply('post-1', 'bot-a', '@Bo have a look.')).toEqual([])
     rmSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME))
+    // Released by hand while the app was down: both files go (BAD-1445).
+    rmSync(join(paths.userData, PAUSE_ALL_LATCH_FILE_NAME), { force: true })
     resetForkPauseAllCacheForTests()
     const again = room({}, first.db)
     startBotGroupsSoon(again.runtime, () => true)

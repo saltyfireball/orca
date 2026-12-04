@@ -10,6 +10,8 @@ import {
   type OwnWorktreeRemovalRequest
 } from './command-guards-own-removal-request'
 import { ownerCommandVerdict } from './command-guards-guards-cli'
+import { pauseAllVerdicts } from './command-guards-pause-all-file'
+import { DELETERS, RISKY_WORD } from './command-guards-words'
 
 export { readOwnWorktreeRemoval }
 
@@ -44,11 +46,8 @@ export type CommandGuardVerdict =
       ownRemoval?: OwnWorktreeRemovalRequest
     }
 
-const DELETERS = new Set(['rm', 'rmdir', 'unlink', 'shred', 'rimraf'])
 const FORCE_PUSH_FLAG = /^--(force|force-with-lease|force-if-includes|mirror)(=.*)?$/
 const GIT_VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace'])
-const RISKY_WORD =
-  /(^|[^A-Za-z0-9_-])(rm|rmdir|unlink|shred|rimraf|git|orca|find|xargs)([^A-Za-z0-9_-]|$)/
 
 const deny = (rule: CommandGuardRuleId, reason: string): CommandGuardVerdict => ({
   allowed: false,
@@ -313,6 +312,7 @@ export function evaluateCommandGuard(
     }
     return call.name === 'orca' ? checkOrca(call) : null
   })
+  verdicts.unshift(...pauseAllVerdicts(commands, command)) // BAD-1445: first, so it names Pause all
   const risky = problem ? RISKY_WORD.exec(problem.scope) : null
   if (problem && risky) {
     verdicts.push(

@@ -5547,7 +5547,12 @@ ones `SLRM-123 `).
     repo's `origin/HEAD`, else `main` and `master`, or `forkCommandGuardProtectedBranches`; the
     current branch comes from `.git/HEAD`, so git is never run),
     `remove-worktree` (`git worktree remove`, `orca worktree rm`), `guard-config` (an agent
-    changing `forkCommandGuard*` settings or `orca command-guards allow`) and
+    changing `forkCommandGuard*` settings or `orca command-guards allow`; since BAD-1445 also
+    moving, deleting or overwriting the Pause all switch file `fork-pause-all.json` or its marker
+    `fork-stop-latch.json`: rm, rmdir, unlink, shred, rimraf, mv, cp, ln, install, rsync,
+    truncate, tee, dd, chmod, chown, chflags, find with -delete or -exec, and a `>` redirect, by
+    file name or a glob that starts with four characters of it, with a line that names Pause all;
+    `command-guards-pause-all-file.ts`) and
     `unreadable-command` (unbalanced quotes or nesting too deep, with a verb the guard watches).
     Wrappers are looked through: `sudo`, `env`, `command`, `nohup`, `xargs`, `bash -c`, `eval`,
     `$(...)`, backticks, and `cd` before the call.
@@ -7292,9 +7297,29 @@ ones `SLRM-123 `).
     report run: the work is already running and holding the review would strand the report. Room
     turns a restart left between reservation and admission replay as the same operation.
   - **Fails closed.** The switch is `fork-pause-all.json` in the app's data folder (mode 0600,
-    written atomically). A missing file is "not paused"; a file that exists but cannot be read or
-    parsed counts as paused, and `orca resume-all` clears it. A process with no app data folder
-    (unit tests) reads as not paused.
+    written atomically). A file that exists but cannot be read or parsed counts as paused, and
+    `orca resume-all` clears it. A process with no app data folder (unit tests) reads as not
+    paused.
+  - **Only resume-all releases it (BAD-1445).** Before, a missing file read as "not paused", so a
+    process of the same user that moved or deleted the file released the switch with no RPC call
+    and no person check (reproduced: after `mv` the next read answered off and the file stayed
+    gone). Now the host keeps the engaged state in memory once it reads or sets it (a latch only
+    `writeForkPauseAll(false)`, that is `fork.pauseAll.set` with `engaged: false`, clears), and a
+    second file, `fork-stop-latch.json` beside it (0600, written before the switch and removed
+    after it, so a crash between the two reads engaged), keeps it over a restart. When the switch
+    file is missing, or says off, while the latch or the marker says engaged, it is written back
+    with its first time, author and note, and a `[fork-pause-all]` warning is logged. A switch
+    engaged by an older build gets its marker at the first read. A host that never engaged it
+    reads off with no file and writes nothing. A paired server runs the same code with its own
+    data folder, so it keeps its own file and latch. The card proposed keeping the restart marker
+    in the settings; it is a file instead, because every gate reads the switch synchronously,
+    also before the settings store loads and on orcad, whose store differs. The command guards
+    refuse an agent's move, delete or overwrite of either file (rule `guard-config`, see Command
+    guards). Not a sandbox: a process of the same user that removes both files while the app is
+    down, moves the whole data folder, or edits the app's stores still gets through. Code:
+    `pause-all-state.ts`, `src/shared/fork/pause-all-files.ts`; tests `pause-all-state.test.ts`
+    and `pause-all-latch-rpc.test.ts` (through the CLI, the RPC server and the real file). Tests
+    that stand for a release by hand while the app was down now remove both files.
   - **Paired servers.** `fork.pauseAll.set` sets this host first, then asks every paired server
     (4 at a time, 8 s each) to set its own with `relayed: true`, so servers never fan out again. A
     server that did not answer, has no pause-all or refused is listed by name, in the CLI and in a
@@ -7882,6 +7907,7 @@ Apply these in this order. Each one is a single commit.
 380. `BAD-1443 orca guards resume, cap and automation-cap from an agent's shell wait for a person (forkRequireOwnerPerson, refused under orca serve and from a paired computer's agent CLI) and the guard-config command rule stops them; forkGoalJudgeCommand, forkReviewerClaudeCommand and forkReviewerCodexCommand are runs-command keys orca settings refuses`
 381. `BAD-1446 The Codex reviewer's default line pins -c approval_policy=never beside --sandbox read-only, since codex exec 0.174.0 follows the host's approval settings; a run where exec declined an approval or warned that a human reviewer is required is a reviewer error, never a pass`
 382. `BAD-1440 Antigravity chats on agy older than 1.5.24 show the outdated warning (floor moved from 1.5.15): an older agy's default, accept-edits and auto modes skip protected paths, Ask rules and force_ask hooks; the warning names the paired server whose agy is old, on desktop and phone`
+383. `BAD-1445 Pause all stays engaged when fork-pause-all.json is moved, deleted or set off outside resume-all: an in-memory latch and the restart marker fork-stop-latch.json write it back; the guard-config command rule refuses an agent's move, delete or overwrite of either file`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

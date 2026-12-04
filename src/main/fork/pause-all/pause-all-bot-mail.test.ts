@@ -40,6 +40,7 @@ import {
   resetForkPauseAllBotMailForTests
 } from './pause-all-bot-mail'
 import {
+  PAUSE_ALL_LATCH_FILE_NAME,
   PAUSE_ALL_STATE_FILE_NAME,
   resetForkPauseAllCacheForTests,
   writeForkPauseAll
@@ -167,6 +168,8 @@ describe('pause all over bot mail', () => {
 
     // The app stops, the switch is released meanwhile, and a new process starts.
     rmSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME))
+    // Released by hand while the app was down: both files go (BAD-1445).
+    rmSync(join(paths.userData, PAUSE_ALL_LATCH_FILE_NAME), { force: true })
     resetForkPauseAllCacheForTests()
     resetForkPauseAllBotMailForTests()
     const after = runtime()
@@ -186,6 +189,8 @@ describe('pause all over bot mail', () => {
     mail('kept')
     expect(selected(runtime().service)).toEqual([])
     rmSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME))
+    // Released by hand while the app was down: both files go (BAD-1445).
+    rmSync(join(paths.userData, PAUSE_ALL_LATCH_FILE_NAME), { force: true })
     resetForkPauseAllCacheForTests()
     resetForkPauseAllBotMailForTests()
 
@@ -208,6 +213,8 @@ describe('pause all over bot mail', () => {
     mail('kept')
     expect(selected(runtime().service)).toEqual([])
     rmSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME))
+    // Released by hand while the app was down: both files go (BAD-1445).
+    rmSync(join(paths.userData, PAUSE_ALL_LATCH_FILE_NAME), { force: true })
     resetForkPauseAllCacheForTests()
     resetForkPauseAllBotMailForTests()
     const after = runtime()

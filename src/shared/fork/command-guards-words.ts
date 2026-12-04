@@ -1,5 +1,11 @@
 // Command guards (FORK.md, BAD-686, BAD-785): word lists and small helpers the shell reader shares.
 
+// Commands that delete the paths they name (the delete rule), and the verbs that make an unreadable
+// command a refusal (command-guards-rules.ts).
+export const DELETERS = new Set(['rm', 'rmdir', 'unlink', 'shred', 'rimraf'])
+export const RISKY_WORD =
+  /(^|[^A-Za-z0-9_-])(rm|rmdir|unlink|shred|rimraf|git|orca|find|xargs)([^A-Za-z0-9_-]|$)/
+
 // Shells that run a -c script (command-guards-wrappers.ts reads it, BAD-1391): POSIX shells run the
 // first operand when -c is among their options; fish, csh and tcsh take the word after -c.
 export const POSIX_SHELLS = ['bash', 'sh', 'zsh', 'dash', 'ksh', 'rbash', 'mksh', 'ash']

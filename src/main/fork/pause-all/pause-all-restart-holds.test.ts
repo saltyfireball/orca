@@ -21,6 +21,7 @@ import {
 } from '../../runtime/orchestration/workers/restart-resume/terminal-worker-restart-resume'
 import { TerminalWorkerRestartOffers } from '../../runtime/orchestration/workers/restart-resume/terminal-worker-restart-offers'
 import {
+  PAUSE_ALL_LATCH_FILE_NAME,
   PAUSE_ALL_STATE_FILE_NAME,
   resetForkPauseAllCacheForTests,
   writeForkPauseAll
@@ -229,6 +230,8 @@ describe('a restart while Pause all is engaged', () => {
     await heldNoteSaved()
     // Released with no runtime here to hear it (another process removed the file).
     rmSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME))
+    // Released by hand while the app was down: both files go (BAD-1445).
+    rmSync(join(paths.userData, PAUSE_ALL_LATCH_FILE_NAME), { force: true })
     resetForkPauseAllCacheForTests()
     const next = appStart()
     next.recover(dispatchId)

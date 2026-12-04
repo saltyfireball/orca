@@ -31,7 +31,8 @@ export const COMMAND_GUARD_RULE_TEXT: Record<CommandGuardRuleId, string> = {
     'orca account select for Claude from an agent (the user switches accounts from the status bar, or allows it for a project)',
   'pair-device':
     'orca pair (an access link, --grant-desktop-control or --mobile) and orca devices approve from an agent (a person pairs and approves)',
-  'guard-config': "changing these guards' own settings from an agent",
+  'guard-config':
+    "changing these guards' own settings from an agent, and moving, deleting or overwriting the Pause all switch file",
   'unreadable-command':
     'a command with an rm, git push or similar verb that the guard could not read (unbalanced quotes)'
 }
