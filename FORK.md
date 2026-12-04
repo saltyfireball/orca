@@ -1724,7 +1724,11 @@ ones `SLRM-123 `).
     of the agent's selected account on the host (`--environment` / `--pairing-code` for a paired
     server): each id as `--model` takes it, its name, and `default`, `more` (folded under More
     models) or `hidden` (a short name another row lists by full id). A host with no listing says
-    so. Files: `src/cli/fork/models-list-specs.ts`, `models-list-handlers.ts`.
+    so. Files: `src/cli/fork/models-list-specs.ts`, `models-list-handlers.ts`. A paired host
+    admits `agentSession.modelCatalog` only from a client that says it speaks chats, so the CLI
+    sends the `agent read` capabilities plus the coherent-catalog one for that method (without
+    them a paired host answered only `structured_agent_session_unsupported`); the app already
+    sends them on every call to a paired server.
   - **More models.** The pickers fold a row that names a versioned model another row already
     lists under another id. A CLI that lists `claude-fable-5-2[1m]` (named just `Fable`) beside
     `fable` folds it, so a short listing shows `More models (1)` with that one 1M-context row. A
@@ -1734,7 +1738,9 @@ ones `SLRM-123 `).
     real Claude probe and catalog service for a server and a local host and the server's real
     RPC handler, then the bot picker's catalog read and `orca models list` through the runtime
     RPC transport: the server account's made-up extra model is listed and the local host's
-    listing never runs.
+    listing never runs. Each paired call reaches the server's handler with the capabilities its
+    client sends (the app's desktop list, the CLI's `clientCapabilitiesFor` answer), and the CLI's
+    plain list is refused, so the host's chat gate is in the test.
 
 - **No keychain password prompt after an update on a headless serve (BAD-949).** The Safe Storage
   key lives in the login keychain, and macOS partitions each item's access list by the signer's
@@ -7672,6 +7678,7 @@ Apply these in this order. Each one is a single commit.
 374. `BAD-1367 orca usage tokens on a Linux server: the scan worker's entry ships in ORCAD_ARTIFACTS, so the install copies it; a failed scan answers failed with its reason instead of still reading, which the CLI shows`
 375. `BAD-1387 forkLinearTokenCommand also takes an OAuth app's client-credentials JSON (exchanged at Linear's token endpoint for an app token held in memory with its expiry, renewed before it expires or when Linear refuses it) or a bare access token, both sent as Bearer through the SDK's accessToken; orca bot connectors says who the command connected as`
 376. `BAD-1398 Linux server installs ship the three Codex worker entries the server build emits (history disk usage, rollout history references, account copies) in ORCAD_ARTIFACTS, so Codex history size and the deleted-workspace chat sweep work on a server`
+377. `BAD-1189 orca models list --environment works: the CLI sends the chat capabilities a paired host's agentSession.modelCatalog gate needs, instead of getting structured_agent_session_unsupported`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -8005,6 +8012,8 @@ Upstream files only get short hooks, which keeps merges small:
   `runtime-provider-account-selection.ts` calls `forgetServerClaudeModelCatalog` after a remote
   `accounts.selectClaude`; `agent-launch-setup-option-rows.ts` (`agentLaunchSetupCatalogState`)
   adds the unread-host line and its Retry.
+  `clientCapabilitiesFor` (`src/cli/runtime/connection/websocket-transport.ts`, now exported) sends
+  the `agent read` capabilities and the coherent-catalog one for `agentSession.modelCatalog`.
 - Plain removal of landed leftovers (BAD-1165): `worktree.ts`'s `worktree.rm` handler passes its
   params through `withForkLeftoverForce` (`src/main/fork/worker-archive/worker-archive-rm-leftovers.ts`)
   before queueing the removal; it adds `force: true` only to an unforced removal without a nested plan
