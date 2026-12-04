@@ -30,7 +30,10 @@ export function pairingAgentMarker(
 }
 
 /** What the CLI reports of its caller; the host reads it for every action below. */
-export type PairingCallerReport = { callerAgentMarker?: string; callerTerminalHandle?: string }
+export type PairingCallerReport = {
+  callerAgentMarker?: string
+  callerTerminalHandle?: string
+}
 
 /** The CLI's own report: its first agent marker and the terminal it runs in. */
 export function pairingCallerReport(
@@ -55,6 +58,10 @@ export type OwnerControlAction =
   | 'deny-device'
   | 'revoke-device'
   | 'reset-bot-homes'
+  // BAD-1443: `orca guards resume`, `guards cap` and `guards automation-cap`.
+  | 'guard-resume'
+  | 'guard-cap'
+  | 'automation-cap'
 
 export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
@@ -68,7 +75,10 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'guard-setting': 'a change to a setting that limits agents',
   'deny-device': 'denying a waiting device',
   'revoke-device': 'removing a paired device',
-  'reset-bot-homes': "clearing a paired computer's bot-homes claim"
+  'reset-bot-homes': "clearing a paired computer's bot-homes claim",
+  'guard-resume': 'lifting a guard pause',
+  'guard-cap': "a change to a chat's or a Run's spend cap",
+  'automation-cap': "a change to an automation's spend caps"
 }
 
 export function isPairingAccessAction(action: PairingPersonAction): boolean {

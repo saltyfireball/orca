@@ -9,7 +9,7 @@ import {
   readOwnWorktreeRemoval,
   type OwnWorktreeRemovalRequest
 } from './command-guards-own-removal-request'
-import { pairDeviceVerdict } from './command-guards-pair-device'
+import { ownerCommandVerdict } from './command-guards-guards-cli'
 
 export { readOwnWorktreeRemoval }
 
@@ -294,7 +294,7 @@ function checkOrca(call: SimpleCommand): CommandGuardVerdict | null {
   }
   return words[0] === 'command-guards' && ['allow', 'disallow'].includes(words[1])
     ? deny('guard-config', 'An agent may not change what the command guards allow.')
-    : pairDeviceVerdict(call.args, words)
+    : ownerCommandVerdict(call.args, words)
 }
 
 /** Allow or deny one shell command the agent is about to run in the workspace. */

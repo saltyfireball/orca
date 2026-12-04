@@ -3,20 +3,27 @@
 // is fixed, and an answer to a paused agent goes through the Decision inbox's own answer.
 import { z } from 'zod'
 import { AGENT_GUARD_MAX_CAP_USD, type AgentGuardEntry } from './agent-guards'
+import { pairingCallerReportParams } from './pairing-caller-report-params'
 
 // Plain objects with no transforms or defaults: the mobile RPC fence refuses a schema whose parsed
 // shape is wider than what a sender may send.
 export const ForkGuardsListParams = z.object({})
 
 /** An id as `orca guards list` prints it, or a unique prefix of 4+ characters. */
-export const ForkGuardsTargetParams = z.object({ id: z.string().trim().min(1).max(600) })
+export const ForkGuardsTargetParams = z.object({
+  id: z.string().trim().min(1).max(600),
+  /** BAD-1443: who asked; an agent's resume waits for a person. */
+  ...pairingCallerReportParams()
+})
 
 /** A chat session id (or a unique prefix) and its own cap in USD; 0 drops the chat's own cap. */
 export const ForkGuardsCapParams = z.object({
   id: z.string().trim().min(1).max(600),
   usd: z.number().min(0).max(AGENT_GUARD_MAX_CAP_USD),
   /** BAD-679: cap the whole Run the chat belongs to (its coordinator and workers together). */
-  run: z.boolean().optional()
+  run: z.boolean().optional(),
+  /** BAD-1443: who asked; an agent's change waits for a person. */
+  ...pairingCallerReportParams()
 })
 
 const AutomationCapValue = z.number().min(0).max(AGENT_GUARD_MAX_CAP_USD).nullable().optional()
@@ -29,7 +36,9 @@ export const ForkGuardsAutomationCapParams = z.object({
   id: z.string().trim().min(1).max(200),
   run: AutomationCapValue,
   day: AutomationCapValue,
-  week: AutomationCapValue
+  week: AutomationCapValue,
+  /** BAD-1443: who asked; an agent's change waits for a person. */
+  ...pairingCallerReportParams()
 })
 
 /** A Run (BAD-679): a coordinator and its workers, with a cap that covers them together. */
@@ -75,7 +84,10 @@ export type ForkGuardsAutomationCapResult = {
  * - resumed: the pause is lifted (a chat's spend counts again from now).
  * - not-paused: it was not paused.
  */
-export type ForkGuardsResumeResult = { id: string; outcome: 'resumed' | 'not-paused' }
+export type ForkGuardsResumeResult = {
+  id: string
+  outcome: 'resumed' | 'not-paused'
+}
 
 export type ForkGuardsCapResult = {
   id: string

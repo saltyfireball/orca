@@ -3,6 +3,7 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { pairingCallerReport } from '../../shared/fork/pairing-person'
 import { agentGuardReasonText, type AgentGuardEntry } from '../../shared/fork/agent-guards'
 import type {
   ForkGuardsAutomationCapResult,
@@ -180,7 +181,9 @@ export const FORK_GUARDS_HANDLERS: Record<string, CommandHandler> = {
   'guards resume': async (ctx) => {
     const reply = await ctx.client
       .call<ForkGuardsResumeResult>('fork.guards.resume', {
-        id: requireId(ctx)
+        id: requireId(ctx),
+        // BAD-1443: an agent's resume waits for a person.
+        ...pairingCallerReport(process.env)
       })
       .catch(incompatible)
     printResult(reply, ctx.json, (r) =>
@@ -193,7 +196,8 @@ export const FORK_GUARDS_HANDLERS: Record<string, CommandHandler> = {
       .call<ForkGuardsCapResult>('fork.guards.cap', {
         id: requireId(ctx),
         usd,
-        ...(ctx.flags.get('run') === true ? { run: true } : {})
+        ...(ctx.flags.get('run') === true ? { run: true } : {}),
+        ...pairingCallerReport(process.env)
       })
       .catch(incompatible)
     printResult(reply, ctx.json, (r) => {
@@ -220,7 +224,8 @@ export const FORK_GUARDS_HANDLERS: Record<string, CommandHandler> = {
         id: requireId(ctx),
         ...(run !== undefined ? { run } : {}),
         ...(day !== undefined ? { day } : {}),
-        ...(week !== undefined ? { week } : {})
+        ...(week !== undefined ? { week } : {}),
+        ...pairingCallerReport(process.env)
       })
       .catch(incompatible)
     const cap = (usd: number): string => (usd > 0 ? `$${usd.toFixed(2)}` : 'none')

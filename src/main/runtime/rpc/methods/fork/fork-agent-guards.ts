@@ -20,6 +20,11 @@ import {
   forkAgentGuardSetAutomationCap,
   forkAgentGuardSetCap
 } from '../../../../fork/agent-guards/agent-guards-service'
+import { forkRequireOwnerPerson } from '../../../../fork/pairing-person/pairing-person-rpc'
+
+/** `$5.00`, or `default` for null (follow the setting again), for the person's question. */
+const usdText = (usd: number | null | undefined): string | null =>
+  usd === undefined ? null : usd === null ? 'default' : `$${usd.toFixed(2)}`
 
 // BAD-686: the command guards' methods ride along, so rpc-method-registry.ts is untouched.
 export const FORK_AGENT_GUARDS_METHODS = [
@@ -34,24 +39,50 @@ export const FORK_AGENT_GUARDS_METHODS = [
     name: 'fork.guards.resume',
     permission: 'workspace',
     params: ForkGuardsTargetParams,
-    handler: (params): Promise<ForkGuardsResumeResult> => forkAgentGuardResume(params.id)
+    // BAD-1443: lifting a pause, or setting a cap below, is the owner's: an agent's call waits for a
+    // person, as the settings keys behind the same guards do (BAD-1393). list stays open.
+    handler: async (params, ctx): Promise<ForkGuardsResumeResult> => {
+      await forkRequireOwnerPerson(ctx, 'guard-resume', params, `Agent ${params.id}.`)
+      return forkAgentGuardResume(params.id)
+    }
   }),
   defineMethod({
     name: 'fork.guards.cap',
     permission: 'workspace',
     params: ForkGuardsCapParams,
-    handler: (params): Promise<ForkGuardsCapResult> =>
-      forkAgentGuardSetCap(params.id, params.usd, params.run === true)
+    handler: async (params, ctx): Promise<ForkGuardsCapResult> => {
+      await forkRequireOwnerPerson(
+        ctx,
+        'guard-cap',
+        params,
+        `${params.run === true ? 'Run of' : 'Chat'} ${params.id}: ${params.usd > 0 ? `$${params.usd.toFixed(2)}` : 'back to the default'}.`
+      )
+      return forkAgentGuardSetCap(params.id, params.usd, params.run === true)
+    }
   }),
   defineMethod({
     name: 'fork.guards.automationCap',
     permission: 'workspace',
     params: ForkGuardsAutomationCapParams,
-    handler: (params): Promise<ForkGuardsAutomationCapResult> =>
-      forkAgentGuardSetAutomationCap(params.id, {
+    handler: async (params, ctx): Promise<ForkGuardsAutomationCapResult> => {
+      const caps = (
+        [
+          ['per run', params.run],
+          ['per day', params.day],
+          ['per 7 days', params.week]
+        ] as const
+      ).flatMap(([what, usd]) => (usdText(usd) === null ? [] : [`${what} ${usdText(usd)}`]))
+      await forkRequireOwnerPerson(
+        ctx,
+        'automation-cap',
+        params,
+        `Automation ${params.id}: ${caps.join(', ')}.`
+      )
+      return forkAgentGuardSetAutomationCap(params.id, {
         runUsd: params.run,
         dayUsd: params.day,
         weekUsd: params.week
       })
+    }
   })
 ] as const

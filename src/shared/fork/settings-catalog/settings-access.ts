@@ -100,7 +100,12 @@ const RUNS_COMMAND: SettingsKey[] = [
   // SLRM-2393: the text added to the prompt of every best-of attempt.
   'forkBestOfAttemptNote',
   // BAD-1387: the command that prints this host's Linear API key.
-  'forkLinearTokenCommand'
+  'forkLinearTokenCommand',
+  // BAD-1443: the goal loop's judge (BAD-682) and the reviewer gate's commands (BAD-683): one shell
+  // line the app runs, and the check of an agent's own work, which that agent must not swap.
+  'forkGoalJudgeCommand',
+  'forkReviewerClaudeCommand',
+  'forkReviewerCodexCommand'
 ]
 
 /** Programs the app runs that their own command saves, checked, with secrets kept elsewhere. */

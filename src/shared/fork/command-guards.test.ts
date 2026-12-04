@@ -30,7 +30,10 @@ function context(git: CommandGuardGit, overrides: Partial<CommandGuardContext> =
 }
 
 const onMain: CommandGuardGit = { current: 'main', defaultBranch: 'main' }
-const onFeature: CommandGuardGit = { current: 'feature/x', defaultBranch: 'main' }
+const onFeature: CommandGuardGit = {
+  current: 'feature/x',
+  defaultBranch: 'main'
+}
 
 function rule(command: string, git: CommandGuardGit = onFeature): string {
   const verdict = evaluateCommandGuard(command, context(git))
@@ -167,7 +170,15 @@ describe('remove-worktree and guard-config', () => {
     ['orca settings set forkComputerUseAllowOrcaWindows true', 'guard-config'],
     ['orca settings set forkDigest true', 'allow'],
     ['orca command-guards allow force-push', 'guard-config'],
-    ['orca command-guards list', 'allow']
+    ['orca command-guards list', 'allow'],
+    // BAD-1443: lifting a guard pause and setting a cap are the owner's.
+    ['orca guards resume abcd1234', 'guard-config'],
+    ['orca guards cap abcd1234 500', 'guard-config'],
+    ['orca guards cap abcd1234 500 --run', 'guard-config'],
+    ['orca guards automation-cap auto-1 --day 100', 'guard-config'],
+    ['orca guards resume --help', 'allow'],
+    ['orca guards list', 'allow'],
+    ['orca guards status', 'allow']
   ])('%s -> %s', (command, expected) => {
     expect(rule(command)).toBe(expected)
   })

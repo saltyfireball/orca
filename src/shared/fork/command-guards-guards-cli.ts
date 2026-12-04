@@ -1,0 +1,40 @@
+// BAD-1443 (FORK.md "Owner-only actions need a person"): `orca guards resume|cap|automation-cap`
+// lift a guard pause or set a spend cap, which is the owner's; the host also asks the person when an
+// agent's call gets past this. `orca guards list` stays open.
+import type { CommandGuardVerdict } from './command-guards-rules'
+import { pairDeviceVerdict } from './command-guards-pair-device'
+
+const OWNER_VERBS = new Set(['resume', 'cap', 'automation-cap'])
+
+const onlyHelp = (args: readonly string[]): boolean =>
+  args.length > 0 && args.every((arg) => arg === '--help' || arg === '-h')
+
+/** The guard-config refusal for an owner-only `orca guards` verb, or null for any other command. */
+export function guardsCliVerdict(
+  args: readonly string[],
+  words: readonly string[]
+): CommandGuardVerdict | null {
+  const verb = words[1]
+  if (
+    words[0] !== 'guards' ||
+    verb === undefined ||
+    !OWNER_VERBS.has(verb) ||
+    onlyHelp(args.slice(args.indexOf(verb) + 1))
+  ) {
+    return null
+  }
+  const what = verb === 'resume' ? 'lifts a guard pause' : 'changes a spend cap'
+  return {
+    allowed: false,
+    rule: 'guard-config',
+    reason: `orca guards ${verb} ${what}, which only the user may do. Ask the user to run it in their own terminal.`
+  }
+}
+
+/** The owner's `orca` commands an agent may not run: these guards verbs, then pairing (BAD-1374). */
+export function ownerCommandVerdict(
+  args: readonly string[],
+  words: readonly string[]
+): CommandGuardVerdict | null {
+  return guardsCliVerdict(args, words) ?? pairDeviceVerdict(args, words)
+}

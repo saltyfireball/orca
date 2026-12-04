@@ -18,7 +18,9 @@ import { redactForkSettings } from './settings-plan'
 import { checkForkSettingValue } from './settings-shape'
 
 const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..', '..')
-const defaults: Record<string, unknown> = { ...getDefaultSettings('/home/someone') }
+const defaults: Record<string, unknown> = {
+  ...getDefaultSettings('/home/someone')
+}
 
 describe('fork settings catalog', () => {
   it('has an entry for every key of the default settings object', () => {
@@ -92,6 +94,23 @@ describe('fork settings access', () => {
 
   it("keeps continuing a person's own chats out of reach of agents (BAD-560)", () => {
     expect(forkSettingReadOnlyReason('forkAutoContinueInteractive')).toMatch(/limits what agents/)
+  })
+
+  it('refuses every fork key that holds a command the app runs (BAD-1443)', () => {
+    // The goal judge and the reviewer gate's commands check an agent's own work.
+    for (const key of [
+      'forkGoalJudgeCommand',
+      'forkReviewerClaudeCommand',
+      'forkReviewerCodexCommand'
+    ]) {
+      expect(forkSettingReadOnlyReason(key), key).toMatch(/the app runs this command/)
+    }
+    // A new command key must join RUNS_COMMAND (settings-access.ts).
+    const unlisted = forkSettingEntries()
+      .filter((entry) => /^fork.*Command$/.test(entry.key))
+      .filter((entry) => !/the app runs/.test(forkSettingReadOnlyReason(entry.key) ?? ''))
+      .map((entry) => entry.key)
+    expect(unlisted).toEqual([])
   })
 
   it('treats every one-time marker as read-only', () => {

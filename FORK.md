@@ -248,6 +248,28 @@ ones `SLRM-123 `).
     `fork-worker-cleanup.ts`, `fork-settings.ts`) and the CLI handlers. Upstream hook:
     `structured-agent-session-prompt-response.ts` (`agentSession.respondToApproval` calls
     `forkRefuseAgentApprovalAnswer`).
+  - **Guards CLI and the checkers' commands (BAD-1443).** `orca guards resume`, `orca guards cap`
+    (also `--run`) and `orca guards automation-cap` (`fork.guards.resume`, `.cap` and
+    `.automationCap`) did the job of the cap and loop guard settings above with no person in front,
+    so an agent could lift its own pause (which also restarts its spend count) or raise a chat's,
+    Run's or automation's cap to 10000 USD. They now take the caller report and call
+    `forkRequireOwnerPerson` (actions `guard-resume`, `guard-cap`, `automation-cap`), with the same
+    answers as the actions above: an agent's shell or a terminal hosting an agent waits for Allow
+    ("lifting a guard pause needs a person ..."), a paired computer's agent CLI and a host with no
+    window are refused, and the window (its own IPC bridge), a phone, a paired window and a
+    person's terminal act at once. `orca guards list` and `orca command-guards status` stay open.
+    The command guard rule `guard-config` also stops `orca guards resume|cap|automation-cap` (help
+    passes), so a hook-capable agent is told before the call. `forkGoalJudgeCommand`,
+    `forkReviewerClaudeCommand` and `forkReviewerCodexCommand` join `RUNS_COMMAND`: the goal judge
+    and the reviewer gate check an agent's own work, and each is a shell line the app runs, so
+    `orca settings set|reset|apply` refuses them for everyone, as for the other command keys
+    (Settings > Blackfish sets them; only the CLI uses `fork.settings.update`). The marker limit
+    above holds: an agent that clears its environment reads as a person. Test:
+    `guards-person.test.ts` (CLI handlers over the socket, a paired computer's and a phone's call
+    through the dispatcher, the settings refusal); `settings-catalog.test.ts` requires every
+    `fork...Command` key to be runs-command; `command-guards.test.ts` has the rule's rows. Code:
+    the three methods in `fork-agent-guards.ts`, `guards-handlers.ts` (the report),
+    `agent-guards-wire.ts` (the params), `command-guards-guards-cli.ts` (the rule).
 
 - **`orca computer` cannot act in Orca's own windows (BAD-1376).** Orca's windows hold its approval
   cards, the guard switches, Pause all and the restart prompt, so an agent that could click in them
@@ -5479,7 +5501,8 @@ ones `SLRM-123 `).
     and on the sidebar agent row, in the row's muted text, with the reason on hover.
   - **CLI.** `orca guards list [--json]`, `orca guards resume <id>`, `orca guards cap <id> <usd>`
     (ids or a 4+ character prefix; `--environment` for a paired server), over `fork.guards.list`,
-    `.resume` and `.cap` (workspace permission). `orca inbox pause <id> --resume` on a guard's row
+    `.resume` and `.cap` (workspace permission; an agent's resume and cap wait for a person,
+    BAD-1443, "Owner-only actions need a person"). `orca inbox pause <id> --resume` on a guard's row
     resumes it too.
   - **State.** `fork-agent-guards.json` in the data folder (mode 0600): pauses, per-chat caps and
     the spend a resume set aside; a record with nothing left is dropped, any after 30 days.
@@ -6561,7 +6584,7 @@ ones `SLRM-123 `).
     `forkReviewerGateTimeoutSeconds` (1200), `forkReviewerGateMaxConcurrent` (2 reviews at once on
     a host; the rest wait), `forkReviewerGateOutputLines` (120), `forkReviewerClaudeCommand` and
     `forkReviewerCodexCommand` (empty is the read-only default; `{prompt}` and `{model}` are filled
-    in; the line is run with `exec`), `forkReviewerGateModel` (empty is the tool's own default).
+    in; the line is run with `exec`; `orca settings` refuses both, BAD-1443), `forkReviewerGateModel` (empty is the tool's own default).
   - **Security.** The command comes from settings and the prompt from Orca, never from a worker.
     The reviewer's words reach the worker and the coordinator only inside a fence longer than any
     backtick run in them. A reviewer that reads a hostile repository can be talked into a
@@ -6751,7 +6774,8 @@ ones `SLRM-123 `).
     that is really gone still ends through the missing window. `goal-restart-orcad.test.ts` runs
     it on the release orcad, with its daemon and a PTY that outlive the restart.
   - **Judge.** `--until-judge` runs the command in `forkGoalJudgeCommand` (none by default, and
-    the flag is refused without it). It is one shell line that reads a JSON object on stdin
+    the flag is refused without it; set in Settings > Blackfish, `orca settings` refuses it,
+    BAD-1443). It is one shell line that reads a JSON object on stdin
     (`criteria`, and `agent_output`, the agent's last message fenced as untrusted data) and prints
     `{"met": true, "reason": "..."}` or `met` / `not met` and a reason. A failed, slow or
     unreadable judge is "not met": it never ends a goal. The judge is skipped once the budget is
@@ -7786,6 +7810,7 @@ Apply these in this order. Each one is a single commit.
 377. `BAD-1418 Branch clashes keeps each worktree's uncommitted files until its HEAD, index or HEAD log moves, its workspace's activity stamps change, an agent works there, one of its terminals prints, or 6 hours pass, instead of a git status in every branch worktree each check (about 1,800 an hour on a host with 200 idle workspaces)`
 378. `BAD-1189 orca models list --environment works: the CLI sends the chat capabilities a paired host's agentSession.modelCatalog gate needs, instead of getting structured_agent_session_unsupported`
 379. `BAD-1439 An agent's orca chat continue is the agent's (its sender, no person mark, a guard pause stays) and its --account and --model are refused; an agent's chat continue and limits resume-now are refused while Pause all is on (starter rows agent-chat-continue, agent-limits-resume-now); an agent's orca agent send, chat continue or resume-now into a paused bot's own chat is refused naming the bot's pause; a person's are unchanged`
+380. `BAD-1443 orca guards resume, cap and automation-cap from an agent's shell wait for a person (forkRequireOwnerPerson, refused under orca serve and from a paired computer's agent CLI) and the guard-config command rule stops them; forkGoalJudgeCommand, forkReviewerClaudeCommand and forkReviewerCodexCommand are runs-command keys orca settings refuses`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
