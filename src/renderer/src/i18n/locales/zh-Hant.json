@@ -21363,7 +21363,8 @@
         "modelFallback": "Claude 已切換模型：{{from}} → {{to}}。",
         "forkedFrom": "分支來源",
         "forkedFromUnknown": "分支來源：另一個聊天",
-        "antigravityOutdated": "您的 Antigravity CLI 版本低於 1.5.15。當此對話進入閒置狀態時，背景子代理可能會被停止；已完成的背景命令可能要在您傳送下一則訊息後才會顯示。請執行 \"agy update\"，然後開始新的對話。",
+        "antigravityOutdated": "您的 Antigravity CLI 版本低於 1.5.24。在更新之前，它可能會不經詢問就讀寫 .env 和 .git 等受保護的檔案，並略過您的 Ask 規則和 force_ask 掛鉤。1.5.15 之前的版本還可能在此對話進入閒置狀態時停止背景子代理。請執行 \"agy update\"，然後開始新的對話。",
+        "antigravityOutdatedOnHost": "在 {{host}} 上：{{notice}}",
         "antigravityUpdated": "Antigravity CLI 已更新。開始新對話即可使用新版本。",
         "orcaStopReboot": "{{machine}} 在此回覆進行期間重新啟動了。",
         "orcaStopRebootUnnamed": "遠端伺服器在此回覆進行期間重新啟動了。"

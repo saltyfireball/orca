@@ -27,7 +27,21 @@ export function nativeChatHostStatusCopy(t: Translate) {
     ),
     'antigravity-outdated': t(
       'chat.hostStatus.antigravityOutdated',
-      'Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run "agy update", then start a new chat.'
+      'Your Antigravity CLI is older than 1.5.24. Until you update, it can read and write protected files such as .env and .git without asking, and skip your Ask rules and force_ask hooks. Releases before 1.5.15 can also stop a background subagent when this chat goes idle. Run "agy update", then start a new chat.'
     )
   }
+}
+
+/** Fork (BAD-1440): the old agy is the chat's host's, so the notice names that host when known. */
+export function antigravityOutdatedOnHostText(
+  notice: string,
+  hostName: string | null,
+  t: Translate
+): string {
+  return hostName === null
+    ? notice
+    : t('chat.hostStatus.antigravityOutdatedOnHost', 'On {{host}}: {{notice}}', {
+        host: hostName,
+        notice
+      })
 }

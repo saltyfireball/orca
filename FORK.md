@@ -7413,6 +7413,31 @@ ones `SLRM-123 `).
     `antigravity-agy-model-gate.ts` (also `isAntigravityGeminiModel`), `acp-launch-model-refusal.ts`
     and the test `antigravity-own-client-identity.test.ts`.
 
+- **An agy older than 1.5.24 is flagged as unsafe to run unattended (BAD-1440).** agy 1.5.24
+  (2026-12-04) fixed its default, accept-edits and auto modes skipping its built-in protection of
+  sensitive workspace paths (.env, .git, .vscode, ~/.gemini), the user's Ask rules and force_ask
+  hooks on file reads and writes. Orca runs Antigravity chats in default (Ask, and Full access with
+  agy's skip flag on top) or accept-edits, and its own-settings mode uses agy's configured mode, so
+  an older agy can touch those paths without asking in nearly every chat.
+  - **What the user sees.** The Antigravity dialect's `outdatedBelow` floor moved from 1.5.15
+    (upstream's, set because older agy ended the turn while subagents ran) to 1.5.24. A chat that
+    starts on agy below 1.5.24 gets the existing outdated warning row, now saying that agy can read
+    and write protected files without asking and skip Ask rules and force_ask hooks (and, below
+    1.5.15, stop a background subagent), with the same Update action. The chat still runs. On a
+    paired server the row says "On <server>: ..." (desktop and phone), since that server's agy is
+    the one to update; the version is read from the agy that answered the chat's `initialize`, so a
+    paired server's own agy is checked where it runs.
+  - **Limits.** Orca cannot enforce agy's own path protection; it can only say the harness is too
+    old. A paired server running an older Orca keeps that Orca's floor. The bypass itself was not
+    reproduced (read from Google's 1.5.24 release notes).
+  - Code is in `antigravity-dialect.ts` (`outdatedBelow`), the `antigravity-outdated` copy in
+    `agent-session-host-status-rows.ts`, `NativeChatHostStatusLine.tsx`
+    (`antigravityOutdatedOnHostText`), the phone's `native-chat-notice-copy.ts` and
+    `MobileNativeChatHostStatusRow.tsx`, and the locale catalogs. Tests:
+    `antigravity-outdated-floor.fork.test.ts` (the real handshake against a scripted agy at 1.5.23
+    and 1.5.24, for both Antigravity launch specs), `NativeChatHostStatusLine.fork.test.tsx` and
+    the phone's `native-chat-notice-copy.fork.test.ts`.
+
 - **A finished download says Preparing update, not Downloading 100% (BAD-938).** After the last
   `download-progress` event the updater unzips the archive and stages the install (on macOS,
   ShipIt) for minutes before it raises `update-downloaded`, and the status stayed
@@ -7856,6 +7881,7 @@ Apply these in this order. Each one is a single commit.
 379. `BAD-1439 An agent's orca chat continue is the agent's (its sender, no person mark, a guard pause stays) and its --account and --model are refused; an agent's chat continue and limits resume-now are refused while Pause all is on (starter rows agent-chat-continue, agent-limits-resume-now); an agent's orca agent send, chat continue or resume-now into a paused bot's own chat is refused naming the bot's pause; a person's are unchanged`
 380. `BAD-1443 orca guards resume, cap and automation-cap from an agent's shell wait for a person (forkRequireOwnerPerson, refused under orca serve and from a paired computer's agent CLI) and the guard-config command rule stops them; forkGoalJudgeCommand, forkReviewerClaudeCommand and forkReviewerCodexCommand are runs-command keys orca settings refuses`
 381. `BAD-1446 The Codex reviewer's default line pins -c approval_policy=never beside --sandbox read-only, since codex exec 0.174.0 follows the host's approval settings; a run where exec declined an approval or warned that a human reviewer is required is a reviewer error, never a pass`
+382. `BAD-1440 Antigravity chats on agy older than 1.5.24 show the outdated warning (floor moved from 1.5.15): an older agy's default, accept-edits and auto modes skip protected paths, Ask rules and force_ask hooks; the warning names the paired server whose agy is old, on desktop and phone`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -9908,6 +9934,15 @@ Upstream files only get short hooks, which keeps merges small:
   `pausedBotChatHoldsMail` now calls) and `structured-agent-session-send-admission.ts` (`fromAgent`
   is false for a message with `usageLimitContinuationOfTurnItemId`). A merge that drops one of them
   fails `chat-continue-caller.test.ts` or `agent-send-caller.test.ts`.
+- Antigravity outdated floor (BAD-1440), small edits in stock files: `antigravity-dialect.ts`
+  (`outdatedBelow.version` is 1.5.24, not upstream's 1.5.15), the `antigravity-outdated` English
+  copy in `agent-session-host-status-rows.ts`, `native-chat-notice-copy.ts` (mobile) and the
+  desktop and mobile locale catalogs (`antigravityOutdated`, plus the new
+  `antigravityOutdatedOnHost`), `NativeChatHostStatusLine.tsx` and
+  `MobileNativeChatHostStatusRow.tsx` (the warning card wraps the copy in
+  `antigravityOutdatedOnHostText` with the chat's host). A merge that brings back a lower floor or
+  upstream's copy fails `antigravity-outdated-floor.fork.test.ts`; a later upstream floor above
+  1.5.24 wins (update the test and copy).
 
 - Packaging import scan (BAD-1389), one edit in a stock file: `runtimeImportSpecifiers` in
   `config/scripts/runtime-verification/skills-cli/verify-skills-cli-runtime.cjs` walks with a work

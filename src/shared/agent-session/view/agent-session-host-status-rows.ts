@@ -12,9 +12,9 @@ export const AGENT_SESSION_HOST_STATUS_COPY = {
   /** The same, when replies above were dropped from the agent's history elsewhere. */
   'continued-outside-rewound':
     "Continued outside this chat. Earlier replies above are no longer in this conversation's history.",
-  /** An `agy` that can lose a background subagent to the idle stop. */
+  /** An `agy` before 1.5.24: its non-strict modes skip protected paths, Ask rules and force_ask hooks. */
   'antigravity-outdated':
-    'Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run "agy update", then start a new chat.'
+    'Your Antigravity CLI is older than 1.5.24. Until you update, it can read and write protected files such as .env and .git without asking, and skip your Ask rules and force_ask hooks. Releases before 1.5.15 can also stop a background subagent when this chat goes idle. Run "agy update", then start a new chat.'
 } as const
 
 export type AgentSessionHostStatusPresentation = keyof typeof AGENT_SESSION_HOST_STATUS_COPY

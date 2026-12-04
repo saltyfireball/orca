@@ -13,7 +13,7 @@ import { MONO_SIZE, TEXT_SIZE, scaledType } from '../messages/mobile-native-chat
 import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import type { MobileNativeChatNoticeView } from './mobile-native-chat-notice-context'
-import { nativeChatHostStatusCopy } from './native-chat-notice-copy'
+import { antigravityOutdatedOnHostText, nativeChatHostStatusCopy } from './native-chat-notice-copy'
 import { MobileNativeChatNoticeDisclosure } from './MobileNativeChatNoticeDisclosure'
 
 export function MobileNativeChatHostStatusRow({
@@ -67,6 +67,7 @@ function MobileNativeChatWarningHostStatusCard({
     return (
       <MobileNativeChatAntigravityUpdateCard
         cliUpdate={names.cliUpdate}
+        hostName={names.hostName}
         fontScale={fontScale}
         onLongPress={onLongPress}
       />
@@ -78,7 +79,15 @@ function MobileNativeChatWarningHostStatusCard({
     <WarningCardFrame
       fontScale={fontScale}
       muted={false}
-      text={nativeChatHostStatusCopy(t)[presentation]}
+      text={
+        presentation === 'antigravity-outdated'
+          ? antigravityOutdatedOnHostText(
+              nativeChatHostStatusCopy(t)[presentation],
+              names.hostName,
+              t
+            )
+          : nativeChatHostStatusCopy(t)[presentation]
+      }
       action={
         runInTerminal
           ? {
@@ -95,10 +104,12 @@ function MobileNativeChatWarningHostStatusCard({
 
 function MobileNativeChatAntigravityUpdateCard({
   cliUpdate,
+  hostName,
   fontScale,
   onLongPress
 }: {
   cliUpdate: Extract<NonNullable<MobileNativeChatNoticeView['cliUpdate']>, { kind: 'rpc' }>
+  hostName: string | null
   fontScale: number
   onLongPress?: () => void
 }): React.JSX.Element {
@@ -117,7 +128,11 @@ function MobileNativeChatAntigravityUpdateCard({
         'chat.hostStatus.antigravityUpdated',
         'Antigravity CLI updated. Start a new chat to use the new version.'
       )
-    : nativeChatHostStatusCopy(t)['antigravity-outdated']
+    : antigravityOutdatedOnHostText(
+        nativeChatHostStatusCopy(t)['antigravity-outdated'],
+        hostName,
+        t
+      )
   const label =
     run?.phase === 'running'
       ? t('host.updates.updating', 'Updating…')

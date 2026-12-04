@@ -8,6 +8,7 @@
 config/scripts/runtime-verification/skills-cli/verify-skills-cli-runtime.test.mjs
 src/cli/orchestration/identity/service-sender.test.ts
 src/main/acp/session/acp-tool-free-permission-restart.test.ts
+src/main/antigravity/antigravity-outdated-floor.fork.test.ts
 src/main/antigravity/antigravity-own-client-identity.test.ts
 src/main/automations/dispatch/automation-dispatch-pause-all.test.ts
 src/main/bots/bot-controller.fork.test.ts
@@ -37,6 +38,7 @@ src/renderer/src/components/bots/items/BotItemStepsRemoteRun.test.tsx
 src/renderer/src/components/bots/items/BotItemStepsRun.test.tsx
 src/renderer/src/components/bots/items/BotItemStepsRunRemount.test.tsx
 src/renderer/src/components/native-chat/media/images/NativeChatImageViewer.fork.test.tsx
+src/renderer/src/components/native-chat/messages/notices/NativeChatHostStatusLine.fork.test.tsx
 src/renderer/src/components/settings/runtime-environments/server-rows/runtime-server-row-install-waiting.test.ts
 src/shared/bots/bot-usage-limit-stop.fork.test.ts
 src/shared/keybindings/needs-you-keybinding.test.ts

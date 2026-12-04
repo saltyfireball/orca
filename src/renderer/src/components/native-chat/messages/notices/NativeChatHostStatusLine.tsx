@@ -11,6 +11,8 @@ import {
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useAppStore } from '@/store/index'
+import { structuredAgentSessionTargetPlace } from '@/components/native-chat/pane/ownership/use-structured-agent-session-host-label'
 import { AgentCliUpdateFailedChip } from '@/components/agent-cli-update/AgentCliUpdateFailedChip'
 import { NativeChatActionButton } from '../../composer/controls/NativeChatActionButton'
 import { useNativeChatHostSetupView } from '../../host-access/native-chat-host-setup'
@@ -31,6 +33,20 @@ function hostStatusText(presentation: AgentSessionHostStatusPresentation, t: Tra
     case 'antigravity-outdated':
       return t('components.native-chat.notices.antigravityOutdated', HOST_STATUS_COPY[presentation])
   }
+}
+
+/** Fork (BAD-1440): an old agy on a paired server is that server's to update, so say which one. */
+export function antigravityOutdatedOnHostText(
+  notice: string,
+  hostPlace: string | null,
+  t: Translate
+): string {
+  return hostPlace === null
+    ? notice
+    : t('components.native-chat.notices.antigravityOutdatedOnHost', 'On {{host}}: {{notice}}', {
+        host: hostPlace,
+        notice
+      })
 }
 
 const selectHostCanUpdate = (entry: RuntimeEnvironmentStatus | undefined): boolean =>
@@ -65,6 +81,12 @@ function NativeChatWarningHostStatusCard({
   const setup = useNativeChatHostSetupView()
   const environmentId = setup?.host?.kind === 'environment' ? setup.host.environmentId : null
   const remoteHostCanUpdate = useRuntimeHostStatusViewSelector(environmentId, selectHostCanUpdate)
+  const host = setup?.host
+  const hostPlace = useAppStore((state) =>
+    presentation === 'antigravity-outdated' && host?.kind === 'environment'
+      ? structuredAgentSessionTargetPlace(state, host, t)
+      : null
+  )
   const hostCanUpdate = environmentId === null || remoteHostCanUpdate
   const updated = presentation === 'antigravity-outdated' && setup?.update?.updated === true
   const update =
@@ -78,7 +100,7 @@ function NativeChatWarningHostStatusCard({
         'components.native-chat.notices.antigravityUpdated',
         'Antigravity CLI updated. Start a new chat to use the new version.'
       )
-    : hostStatusText(presentation, t)
+    : antigravityOutdatedOnHostText(hostStatusText(presentation, t), hostPlace, t)
   return (
     <div
       className={cn(

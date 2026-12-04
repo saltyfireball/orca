@@ -426,7 +426,8 @@
     "hostStatus": {
       "continuedOutside": "Continuou fora deste chat.",
       "continuedOutsideRewound": "Continuou fora deste chat. As respostas anteriores acima não fazem mais parte do histórico desta conversa.",
-      "antigravityOutdated": "Sua Antigravity CLI é anterior à versão 1.5.15. Um subagente em segundo plano pode ser interrompido quando este chat fica ocioso, e um comando em segundo plano concluído pode não aparecer até a sua próxima mensagem. Execute \"agy update\" e inicie um novo chat.",
+      "antigravityOutdated": "Sua Antigravity CLI é anterior à versão 1.5.24. Até você atualizar, ela pode ler e gravar arquivos protegidos como .env e .git sem perguntar e ignorar suas regras Ask e seus hooks force_ask. Versões anteriores à 1.5.15 também podem interromper um subagente em segundo plano quando este chat fica ocioso. Execute \"agy update\" e inicie um novo chat.",
+      "antigravityOutdatedOnHost": "Em {{host}}: {{notice}}",
       "antigravityUpdated": "Antigravity CLI atualizada. Inicie um novo chat para usar a nova versão.",
       "historyItemTooLarge": "Esta parte do chat era grande demais para ser exibida.",
       "historyRepaired": "Não foi possível carregar parte do histórico deste chat."
