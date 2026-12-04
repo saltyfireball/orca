@@ -85,6 +85,66 @@ ones `SLRM-123 `).
     hooks: `agent-conversation-send.ts` (one `forkAgentSendCaller` call builds the body, and
     `...fork.turn` replaces `personsMessage: true`), `agent-conversation-params.ts` (the fields),
     `src/cli/agents/agent-send-wait.ts` (sends them).
+- **An agent's `orca chat continue` is not the person's, and a paused bot's own chat refuses an
+  agent (BAD-1439).** Two neighbours of BAD-1390. `orca chat continue` (`fork.chat.continue`,
+  BAD-1266) sent a limit-stopped chat's Continue through the client send, the person's, for every
+  caller: from an agent's shell it was stored as the person's, started a turn while Pause all was
+  on, lifted a loop or spend-cap pause, and could first move the chat to another account
+  (`--account`) or model (`--model`). And `orca agent send` read only Pause all, not the target
+  bot's own pause, so an agent's send into a paused bot's own chat started a turn there.
+  - **Who is an agent.** BAD-1390's test and fields: the CLI sends `callerAgentMarker`,
+    `callerTerminalHandle` and `callerAgentSessionId` with `chat continue` and `limits resume-now`
+    too (`forkAgentCaller`).
+  - **An agent's `orca chat continue`.** Refused while Pause all is on, with BAD-1390's line
+    (reason `paused`), before anything moves or is sent. `--account` and `--model` are refused
+    (reason `needs-person`): moving a chat onto another subscription or model takes a person. Into
+    a paused bot's own chat it is refused (reason `paused`, the bot's line below). Otherwise the
+    Continue goes as the host's own automatic continue does (`host.send`, not the client send), with
+    the agent as its sender (`from`) and the first line `[Sent by another agent (...) with orca chat
+    continue. Your user did not write this message.]`; it is stored as the agent's, so a chat the
+    loop guard or a spend cap paused stays paused and that turn is stopped. An agent-marked message
+    normally waits behind a usage limit as agent mail does; a usage-limit continuation, which is
+    pinned to the cut's own turn, does not (`structured-agent-session-send-admission.ts`), or the
+    continue would be refused as superseded. A person's `orca chat continue` (the window, a phone,
+    a plain terminal) is unchanged, with both options, and goes while paused.
+  - **An agent's `orca limits resume-now`.** Refused while Pause all is on, and for a paused bot's
+    own chat, with the same lines (an error, exit 1). Before, a parked chat already waited for
+    everyone while paused or held by an agent guard (`forkUsageLimitHeld`), but a parked terminal
+    was typed into while paused: the sweep's `resumeNow` reads no switch. It differs from `chat
+    continue` in two ways, on purpose: it takes no account or model, and a chat's resume-now still
+    goes without a sender (idle recovery's chat port), because the only thing a person's reading of
+    it could lift, a guard pause, already refuses it. A person's resume-now of a parked terminal
+    still goes while paused, as before.
+  - **A paused bot's own chat.** `pausedBotOfOwnChat` (`bot-paused-mail.ts`, the read that holds a
+    paused bot's mail) is read for an agent's `orca agent send` once the target chat is resolved,
+    before anything is written, and for an agent's `chat continue` and `resume-now`: refused with
+    code `agent_unavailable` and `Bot NAME is paused, and AGENT ran ... into its own chat ... Ask the
+    user to resume the bot (orca bot set --bot "NAME" --resume) or to send it themselves. Nothing
+    was sent.` Workers in the bot's home are not its own chats and are not refused. A person's send
+    into a paused bot's own chat goes, as today: the person paused it and the send is their own act,
+    as with Pause all. A send resumed after a restart replays and is not refused.
+  - **Pause all table.** Rows `agent-chat-continue` (gate in `chat-continue.ts`) and
+    `agent-limits-resume-now` (a second gate in `limit-resume-service.ts`), both refused; the
+    `agent-send` row names the bot's pause. The table has 36 rows. `pause-all-starters.test.ts`
+    fails when either row is removed.
+  - **Limits.** BAD-1390's: the fields are the caller's own report, an older CLI sends none and an
+    older host drops them, so both read as the person's.
+  - **Test.** `chat-continue-caller.test.ts`: `fork.chat.continue` and `fork.limits.resumeNow`
+    through the RPC dispatcher, a real chat host and journal with a chat stopped at its usage limit,
+    the real switch in a temporary data folder and the real guard engine (an agent's Continue
+    carries its sender and keeps a loop pause, a person's lifts it; Pause all, a paused bot,
+    `--account` and `--model` refuse an agent and not a person). `agent-send-caller.test.ts` adds
+    the paused bot's own chat: an agent's send is refused naming the bot, a person's goes, and a
+    running bot's chat takes an agent's send.
+  - **Code.** `src/main/fork/agent-send-caller/agent-send-caller.ts` (`forkAgentCaller`,
+    `forkAgentMessage`, `forkAgentPauseAllLine`, `forkAgentPausedBotLine`),
+    `src/main/fork/limit-stop/chat-continue.ts`, `limit-resume-service.ts` (`forkLimitResumeNow`),
+    `fork-limit-resume.ts`, `src/shared/fork/limit-stop.ts` and `limit-resume-wire.ts` (the fields,
+    `ForkLimitsResumeNowParams`), `chat-continue-handlers.ts` and `limits-handlers.ts` (send them).
+    Upstream hooks: `agent-conversation-send.ts` (`admitTarget` calls `fork.admit` with the
+    resolved chat), `bot-paused-mail.ts` (`pausedBotOfOwnChat` split out of
+    `pausedBotChatHoldsMail`), `structured-agent-session-send-admission.ts` (`fromAgent` is false
+    for a usage-limit continuation). The RPC params catalog is regenerated.
 - **Pairing and device approval need a person (BAD-1374).** `orca pair` (an access link, with
   `--grant-desktop-control`, or `--mobile`) reaches `pairing.createOffer`, and `orca devices
   approve` reaches `fork.devices.approve`. Both act on the host owner's runtime token, which every
@@ -4432,6 +4492,9 @@ ones `SLRM-123 `).
     A chat not stopped at a limit answers so and exits 0. Over `fork.chat.continue`
     (`accounts-admin`, since it may move an account), on a paired host with `--environment`, whose
     send gate the CLI passes by naming the chat capabilities for this method, as for `agent stop`.
+    Run by an agent (BAD-1439) the Continue is the agent's, `--account` and `--model` are refused,
+    and Pause all or a paused bot refuses it (see "An agent's `orca chat continue` is not the
+    person's").
   - **The Home chat is told.** When mail waits behind a chat stopped with its reset more than an
     hour off, the bot's Home chat gets one status mail from `orca:limits` per stop (not per message):
     which chat, the limit, when it resets, whether Orca continues it, how many messages wait, and the
@@ -7153,9 +7216,11 @@ ones `SLRM-123 `).
     `claude-structured-launch-resolution.ts` (the launch options, one changed line and an import)
     and `worker-background-waits.ts` (the install, and the skip in `reportChatFinish`).
   - **What it never stops.** A person's own chats, sends and launches, "Run now" on an automation,
-    `orca limits resume-now`, answering the Decision inbox, and orchestration mail an agent sends to
-    a chat that already exists and is not a bot's. An agent's `orca agent send` is refused while
-    paused (BAD-1390, row `agent-send`). Reviewer-gate reviews started by a running worker's
+    a person's `orca limits resume-now` and `orca chat continue`, answering the Decision inbox, and
+    orchestration mail an agent sends to a chat that already exists and is not a bot's. An agent's
+    `orca agent send` is refused while paused (BAD-1390, row `agent-send`), and so are an agent's
+    `orca chat continue` and `orca limits resume-now` (BAD-1439, rows `agent-chat-continue` and
+    `agent-limits-resume-now`). Reviewer-gate reviews started by a running worker's
     report run: the work is already running and holding the review would strand the report. Room
     turns a restart left between reservation and admission replay as the same operation.
   - **Fails closed.** The switch is `fork-pause-all.json` in the app's data folder (mode 0600,
@@ -7720,6 +7785,7 @@ Apply these in this order. Each one is a single commit.
 376. `BAD-1398 Linux server installs ship the three Codex worker entries the server build emits (history disk usage, rollout history references, account copies) in ORCAD_ARTIFACTS, so Codex history size and the deleted-workspace chat sweep work on a server`
 377. `BAD-1418 Branch clashes keeps each worktree's uncommitted files until its HEAD, index or HEAD log moves, its workspace's activity stamps change, an agent works there, one of its terminals prints, or 6 hours pass, instead of a git status in every branch worktree each check (about 1,800 an hour on a host with 200 idle workspaces)`
 378. `BAD-1189 orca models list --environment works: the CLI sends the chat capabilities a paired host's agentSession.modelCatalog gate needs, instead of getting structured_agent_session_unsupported`
+379. `BAD-1439 An agent's orca chat continue is the agent's (its sender, no person mark, a guard pause stays) and its --account and --model are refused; an agent's chat continue and limits resume-now are refused while Pause all is on (starter rows agent-chat-continue, agent-limits-resume-now); an agent's orca agent send, chat continue or resume-now into a paused bot's own chat is refused naming the bot's pause; a person's are unchanged`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -9766,6 +9832,12 @@ Upstream files only get short hooks, which keeps merges small:
   `FORK_CHAT_CONTINUE_METHODS`), `chat-handoff-specs.ts` (spreads the spec), `fork-handler-groups.ts`
   (`fork-chat-continue`), `fork-flag-help-chats.ts`, and `account-move-handlers.ts` (exports
   `resolveAccount`). The RPC params catalog is regenerated.
+- An agent's chat continue and a paused bot's own chat (BAD-1439), small edits in stock files:
+  `agent-conversation-send.ts` (`admitTarget` takes `fork.admit` and calls it with the resolved
+  chat before the host is read), `bot-paused-mail.ts` (`pausedBotOfOwnChat`, which
+  `pausedBotChatHoldsMail` now calls) and `structured-agent-session-send-admission.ts` (`fromAgent`
+  is false for a message with `usageLimitContinuationOfTurnItemId`). A merge that drops one of them
+  fails `chat-continue-caller.test.ts` or `agent-send-caller.test.ts`.
 
 - Packaging import scan (BAD-1389), one edit in a stock file: `runtimeImportSpecifiers` in
   `config/scripts/runtime-verification/skills-cli/verify-skills-cli-runtime.cjs` walks with a work

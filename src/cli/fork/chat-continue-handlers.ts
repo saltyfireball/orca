@@ -10,6 +10,7 @@ import {
   forkChatContinueText,
   type ForkChatContinueResult
 } from '../../shared/fork/limit-stop'
+import { forkAgentSendCallerParams } from '../../shared/fork/agent-send-caller'
 import { resolveAccount } from './account-move-handlers'
 
 export const FORK_CHAT_CONTINUE_HANDLERS: Record<string, CommandHandler> = {
@@ -20,7 +21,9 @@ export const FORK_CHAT_CONTINUE_HANDLERS: Record<string, CommandHandler> = {
       .call<ForkChatContinueResult>(FORK_CHAT_CONTINUE_METHOD, {
         id: getRequiredStringFlag(ctx.flags, 'id'),
         ...(account !== undefined ? { accountId: await resolveAccount(ctx, account) } : {}),
-        ...(model ? { model } : {})
+        ...(model ? { model } : {}),
+        // BAD-1439: an agent's continue is the agent's; the host refuses its --account and --model.
+        ...forkAgentSendCallerParams(process.env, ctx.client.isRemote)
       })
       .catch((error: unknown) => {
         if (error instanceof RuntimeClientError && error.code === 'method_not_found') {

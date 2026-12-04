@@ -1,7 +1,7 @@
 // Pause all (BAD-1378, FORK.md "Pause all"): the starter rows for the wakes Orca gives an agent by
 // mail, and the report paths that only tell a coordinator, with the inert pull request waker moved here to keep
-// the main table under the file length limit; and an agent's `orca agent send` (BAD-1390). Part of
-// `PAUSE_ALL_STARTERS`.
+// the main table under the file length limit; and an agent's `orca agent send` (BAD-1390), `orca chat
+// continue` and `orca limits resume-now` (BAD-1439). Part of `PAUSE_ALL_STARTERS`.
 import type { PauseAllStarter } from './pause-all-starters'
 
 export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
@@ -11,11 +11,36 @@ export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
       "`orca agent send` run by an agent (an agent marker in the CLI's environment, or a terminal that hosts an agent) into an existing chat (BAD-1390)",
     answer: 'refused',
     reason:
-      "The agent is told Pause all is on and nothing was sent; a person's own `orca agent send` (the Orca window, a phone, a plain terminal) goes, and a send resumed after a restart replays its operation.",
+      "The agent is told Pause all is on and nothing was sent; a person's own `orca agent send` (the Orca window, a phone, a plain terminal) goes, and a send resumed after a restart replays its operation. An agent's send into the own chat of one paused bot is refused too, naming the bot's pause (BAD-1439).",
     gates: [{ file: 'src/main/fork/agent-send-caller/agent-send-caller.ts', calls: 1 }],
     orcad: {
       from: 'src/main/runtime/rpc/methods/agent-conversations/agent-conversation-methods.ts',
       call: 'sendToAgentConversation'
+    }
+  },
+  {
+    id: 'agent-chat-continue',
+    starter:
+      '`orca chat continue` run by an agent: the Continue of a chat its usage limit stopped (BAD-1439)',
+    answer: 'refused',
+    reason:
+      "The agent is told Pause all is on and nothing was moved or sent; a person's own `orca chat continue` goes, as the chat's Continue button does.",
+    gates: [{ file: 'src/main/fork/limit-stop/chat-continue.ts', calls: 1 }],
+    orcad: {
+      from: 'src/main/runtime/rpc/methods/fork/fork-chat-continue.ts',
+      call: 'forkChatContinue'
+    }
+  },
+  {
+    id: 'agent-limits-resume-now',
+    starter: '`orca limits resume-now` run by an agent, for a parked chat or terminal (BAD-1439)',
+    answer: 'refused',
+    reason:
+      "The agent is told Pause all is on and nothing was sent; a person's resume-now of a parked terminal goes (a parked chat waits for everyone while paused).",
+    gates: [{ file: 'src/main/fork/limit-resume/limit-resume-service.ts', calls: 1 }],
+    orcad: {
+      from: 'src/main/runtime/rpc/methods/fork/fork-limit-resume.ts',
+      call: 'forkLimitResumeNow'
     }
   },
   {

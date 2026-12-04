@@ -8,6 +8,7 @@ import {
   type AgentSessionUsageLimitWindow
 } from '../agent-session/failures/agent-session-usage-limit'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../agent-session/identity/orca-session-address-prefix'
+import { forkAgentSendCallerFields } from './agent-send-caller'
 
 /** A limit's reset this far off is not waited for in silence: the Home chat hears of it. */
 export const LIMIT_STOP_NOTICE_MIN_WAIT_MS = 60 * 60_000
@@ -125,7 +126,9 @@ export const ForkChatContinueParams = lazyZodSchema(() =>
     /** Move the chat to this Claude account first; null is System default. */
     accountId: z.string().min(1).max(200).nullable().optional(),
     /** Switch the chat's model first. */
-    model: z.string().min(1).max(200).optional()
+    model: z.string().min(1).max(200).optional(),
+    // BAD-1439: who runs it, as `agent.send` reports (BAD-1390); an agent's continue is not the person's.
+    ...forkAgentSendCallerFields()
   })
 )
 export type ForkChatContinueParams = z.infer<typeof ForkChatContinueParams>
@@ -136,6 +139,10 @@ export type ForkChatContinueRefusal =
   | 'account-move-failed'
   | 'model-refused'
   | 'refused'
+  /** BAD-1439: an agent's continue while Pause all is on or into a paused bot's own chat. */
+  | 'paused'
+  /** BAD-1439: an agent asked for --account or --model. */
+  | 'needs-person'
 
 export type ForkChatContinueResult =
   | {
@@ -173,5 +180,8 @@ export function forkChatContinueText(result: ForkChatContinueResult): string {
       return `The chat did not take that model${detail}`
     case 'refused':
       return `The chat did not continue${detail}`
+    case 'paused':
+    case 'needs-person':
+      return result.detail ?? 'The chat did not continue.'
   }
 }

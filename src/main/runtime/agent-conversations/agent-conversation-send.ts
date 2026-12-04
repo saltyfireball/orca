@@ -53,7 +53,7 @@ export async function sendToAgentConversation(
     // A checkpoint this host can't read may name an admitted operation; minting anew could send twice.
     throw unknownOutcome(mutation.requestId)
   }
-  const target = resumed ?? (await admitTarget(ctx, request.id, body))
+  const target = resumed ?? (await admitTarget(ctx, request.id, body, fork.admit))
   const { sessionId } = target.chat
   const host = await requireInstalledStructuredHost(ctx, sessionId)
   if (resumed) {
@@ -124,7 +124,8 @@ function unknownOutcome(requestId: string): OrchestrationError {
 async function admitTarget(
   ctx: RpcContext,
   id: string,
-  body: AgentJournalMessageItem
+  body: AgentJournalMessageItem,
+  forkAdmit: (sessionId: string) => void
 ): Promise<AgentSendCheckpoint> {
   const resolved = await resolveAgentConversation(ctx.runtime, id)
   if (resolved.kind === 'terminal') {
@@ -157,6 +158,8 @@ async function admitTarget(
       `Agent ${orcaSessionId} belongs to a bot group. Send through the group's conversation instead. Nothing was sent.`
     )
   }
+  // Fork (BAD-1439): an agent's send into a paused bot's own chat is refused, as its mail waits.
+  forkAdmit(sessionId)
   const host = await requireInstalledStructuredHost(ctx, sessionId)
   // Minted here on this host's clock: the chat admits only its own `<ms>-<hex>` operation shape.
   const operationId = mintAgentSessionOperationId(Date.now())

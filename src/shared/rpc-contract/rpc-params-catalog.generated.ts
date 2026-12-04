@@ -134,7 +134,11 @@ import {
   ForkLettersListParams,
   ForkLettersSendParams
 } from '../fork/letters-wire'
-import { ForkLimitsListParams, ForkLimitsTargetParams } from '../fork/limit-resume-wire'
+import {
+  ForkLimitsListParams,
+  ForkLimitsResumeNowParams,
+  ForkLimitsTargetParams
+} from '../fork/limit-resume-wire'
 import { ForkChatContinueParams } from '../fork/limit-stop'
 import { ForkLinearTokenCommandSetParams } from '../fork/linear-token-command-host'
 import { ForkLostWorkScanParams } from '../fork/lost-work'
@@ -1961,7 +1965,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.limits.cancel': ForkLimitsTargetParams,
   'fork.limits.list': ForkLimitsListParams,
   'fork.limits.machineUsage': ForkMachineUsageParams,
-  'fork.limits.resumeNow': ForkLimitsTargetParams,
+  'fork.limits.resumeNow': ForkLimitsResumeNowParams,
   'fork.limits.usage': ForkPooledLimitsParams,
   'fork.linearTokenCommand.set': ForkLinearTokenCommandSetParams,
   'fork.linearTokenCommand.status': null,

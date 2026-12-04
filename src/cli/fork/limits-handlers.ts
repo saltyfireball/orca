@@ -4,6 +4,7 @@ import { getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { LimitResumeEntry } from '../../shared/fork/limit-resume'
+import { forkAgentSendCallerParams } from '../../shared/fork/agent-send-caller'
 import type {
   ForkLimitsActionResult,
   ForkLimitsListResult
@@ -90,7 +91,11 @@ export const FORK_LIMITS_HANDLERS: Record<string, CommandHandler> = {
   },
   'limits resume-now': async (ctx) => {
     const reply = await ctx.client
-      .call<ForkLimitsActionResult>('fork.limits.resumeNow', { id: requireId(ctx) })
+      .call<ForkLimitsActionResult>('fork.limits.resumeNow', {
+        id: requireId(ctx),
+        // BAD-1439: an agent's resume-now is refused while Pause all is on.
+        ...forkAgentSendCallerParams(process.env, ctx.client.isRemote)
+      })
       .catch(incompatible)
     printResult(
       reply,

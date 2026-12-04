@@ -24,7 +24,6 @@ vi.mock('../../../shared/app-lifecycle/app-environment', async (importOriginal) 
 
 import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import type { AgentSendResult } from '../../../shared/agent-conversations/agent-conversation-contracts'
-import { readAgentGuardSettings } from '../../../shared/fork/agent-guards'
 import { forkAgentSendCallerParams } from '../../../shared/fork/agent-send-caller'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -37,13 +36,16 @@ import type { RpcResponse } from '../../runtime/rpc/core'
 import { AGENT_CONVERSATION_METHODS } from '../../runtime/rpc/methods/agent-conversations/agent-conversation-methods'
 import { readChatJournalTail } from '../chat-journal-tail'
 import { newestUserMessageSource } from '../agent-guards/agent-guards-chat-calls'
-import type { AgentGuardActPorts } from '../agent-guards/agent-guards-act'
-import { AgentGuardEngine } from '../agent-guards/agent-guards-engine'
 import { resetForkPauseAllCacheForTests, writeForkPauseAll } from '../pause-all/pause-all-state'
+import { loopPausedChat } from './agent-guard-loop-pause.test-fixture'
+import type { Bot } from '../../../shared/bot-types'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { HOST_TEST_LOCATION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 
 const CHAT = testOrcaSessionId('7a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d')
 const ADDRESS = `orca_session_id:${CHAT}`
 const AGENT_SHELL = { CLAUDECODE: '1', ORCA_TERMINAL_HANDLE: 'term_peer_agent' }
+const BOT_HOME = 'bot-home-harbor'
 const h = createOrchestrationRpcHarness()
 let rig: QueuedMessageTestRig | undefined
 
@@ -60,14 +62,25 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-async function start() {
+/** A bot whose home is the folder workspace the chat runs in: the chat is its own chat. */
+function homeBot(paused: boolean): Bot {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pause read uses only the bot's name, home and pause.
+  return { id: 'bot-harbor', name: 'Harbor', folderWorkspaceId: BOT_HOME, paused } as Bot
+}
+
+async function start(options: { bot?: Bot } = {}) {
   paths.userData = mkdtempSync(join(tmpdir(), 'orca-agent-send-caller-'))
   resetForkPauseAllCacheForTests()
-  const current = await createQueuedMessageTestRig({ sessionId: CHAT })
+  const current = await createQueuedMessageTestRig({
+    sessionId: CHAT,
+    ...(options.bot
+      ? { location: { ...HOST_TEST_LOCATION, workspaceId: folderWorkspaceKey(BOT_HOME) } }
+      : {})
+  })
   rig = current
   setStructuredAgentSessionHost(current.host)
   const state = h.setup(false, null, join(paths.userData, 'orchestration.sqlite'))
-  vi.spyOn(state.runtime.bots, 'list').mockReturnValue([])
+  vi.spyOn(state.runtime.bots, 'list').mockReturnValue(options.bot ? [options.bot] : [])
   vi.spyOn(state.runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
   const dispatcher = new RpcDispatcher({
     runtime: state.runtime,
@@ -160,55 +173,9 @@ it("refuses an agent's send while Pause all is on and sends nothing; a person's 
   accepted(await send(AGENT_SHELL, 'start working'))
 })
 
-/** The real guard engine over the chat's real journal, with the chat paused by the loop guard. */
-async function loopPausedChat(current: QueuedMessageTestRig) {
-  const ports: AgentGuardActPorts = {
-    chatInTurn: () => true,
-    chatTail: async (id) => (await readChatJournalTail(current.host, id)).items,
-    warnChat: vi.fn(async () => 'sent' as const),
-    stopChat: vi.fn(async () => true),
-    warnTerminal: vi.fn(async () => 'sent' as const),
-    stopTerminal: vi.fn(async () => true)
-  }
-  let now = 1000
-  const engine = new AgentGuardEngine({
-    ports,
-    records: new Map(),
-    save: async () => {},
-    now: () => now,
-    settings: () => readAgentGuardSettings({ forkAgentGuardLoopRepeats: 3 }),
-    spend: () => ({ totalUsd: null, isWorker: false }),
-    notify: () => {},
-    changed: () => {},
-    startedAt: 500
-  })
-  const meta = { kind: 'chat' as const, agent: 'claude', title: 'Worker', worktreeId: 'wt' }
-  for (let index = 0; index < 4; index += 1) {
-    now += 10
-    const call = { command: 'npm test' }
-    await engine.observe(CHAT, meta, {
-      tool: 'Bash',
-      input: call,
-      failed: true,
-      error: 'Exit code 1',
-      at: now
-    })
-  }
-  expect(engine.isPaused(CHAT)).toBe(true)
-  vi.mocked(ports.stopChat).mockClear()
-  /** The turn the newest message started begins, as the usage ledger reports it. */
-  const turnStarts = async (source: 'agent' | 'person') => {
-    await vi.waitFor(async () =>
-      expect(newestUserMessageSource(await ports.chatTail(CHAT))).toBe(source)
-    )
-    await engine.onTurn(CHAT, 'start')
-  }
-  return { engine, ports, turnStarts }
-}
-
 it("leaves a chat the loop guard paused paused, and stops the turn, for an agent's send", async () => {
   const { send, rig: current } = await start()
-  const { engine, ports, turnStarts } = await loopPausedChat(current)
+  const { engine, ports, turnStarts } = await loopPausedChat(current, CHAT)
 
   accepted(await send(AGENT_SHELL, 'keep going'))
   await turnStarts('agent')
@@ -219,11 +186,33 @@ it("leaves a chat the loop guard paused paused, and stops the turn, for an agent
 
 it("lifts the loop guard's pause for a person's send, as before", async () => {
   const { send, rig: current } = await start()
-  const { engine, ports, turnStarts } = await loopPausedChat(current)
+  const { engine, ports, turnStarts } = await loopPausedChat(current, CHAT)
 
   accepted(await send({}, 'go on'))
   await turnStarts('person')
 
   expect(engine.isPaused(CHAT)).toBe(false)
   expect(ports.stopChat).not.toHaveBeenCalled()
+})
+
+// BAD-1439: one bot's own pause, beside Pause all. The chat is the bot's own chat (its home's).
+it("refuses an agent's send into a paused bot's own chat, naming the pause; a person's still goes", async () => {
+  const { send, hostSend } = await start({ bot: homeBot(true) })
+
+  const refused = await send(AGENT_SHELL, 'pick up the next item')
+  expect(refused).toMatchObject({ ok: false, error: { code: 'agent_unavailable' } })
+  const message = refused.ok ? '' : refused.error.message
+  expect(message).toContain('Bot Harbor is paused')
+  expect(message).toContain('orca bot set --bot "Harbor" --resume')
+  expect(hostSend).not.toHaveBeenCalled()
+
+  // The person paused the bot; their own send is their act, as with Pause all.
+  accepted(await send({}, 'one thing before you rest'))
+  expect(sentText(hostSend)).toMatchObject({ personsMessage: true, from: undefined })
+})
+
+it("lets an agent's send into a running bot's own chat through, as the agent's", async () => {
+  const { send, hostSend } = await start({ bot: homeBot(false) })
+  accepted(await send(AGENT_SHELL, 'pick up the next item'))
+  expect(sentText(hostSend)).toMatchObject({ personsMessage: undefined, from: { kind: 'agent' } })
 })

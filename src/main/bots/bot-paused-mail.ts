@@ -21,12 +21,19 @@ export function pausedBotChatHoldsMail(runtime: BotMailRuntime, sessionId: strin
   if (forkPauseAllHoldsBotMail(runtime, sessionId)) {
     return true
   }
-  if (!botOfSession(runtime.bots, sessionId)?.paused) {
-    return false
+  return pausedBotOfOwnChat(runtime, sessionId) !== null
+}
+
+/** The paused bot whose own chat `sessionId` is, by its own pause (not Pause all). Fork (BAD-1439):
+ *  an agent's `orca agent send` and `orca chat continue` read it too. */
+export function pausedBotOfOwnChat(runtime: BotMailRuntime, sessionId: string): Bot | null {
+  const bot = botOfSession(runtime.bots, sessionId)
+  if (!bot?.paused) {
+    return null
   }
   const store = readAgentSessionRecordStore()
   const record = store?.getRecord(sessionId)
-  return Boolean(store && record && isBotOwnChat(record, runtime.getOrchestrationDb(), store))
+  return store && record && isBotOwnChat(record, runtime.getOrchestrationDb(), store) ? bot : null
 }
 
 /** On resume a bot's chats take the mail they held as after any busy period: each gets its idle

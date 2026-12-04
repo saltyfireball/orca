@@ -96,7 +96,13 @@ export async function admitStructuredAgentSessionSend(
           options: captured.options
         },
         fromPerson,
-        fromAgent: !fromPerson && params.body.from !== undefined,
+        // Fork (BAD-1439): an agent's `orca chat continue` is a usage-limit continuation pinned to
+        // the cut's turn; it lifts the limit as the host's own continue does instead of queueing
+        // behind it as agent mail. Its `from` still stores it as the agent's.
+        fromAgent:
+          !fromPerson &&
+          params.body.from !== undefined &&
+          params.usageLimitContinuationOfTurnItemId === undefined,
         deliveryMode: params.delivery === 'queue-if-active' ? 'queue' : 'steer',
         ...(queueOnly ? { queueOnly: true } : {}),
         ...(params.usageLimitContinuationOfTurnItemId !== undefined

@@ -3,7 +3,11 @@
 // hands the native-chat hooks their settings and runs the terminal sweep on a backoff timer:
 // every 30 s while some agent is parked, backing off to 2 min while none is or the feature is off.
 // Keep electron out of this file.
-import { isForkPauseAllEngaged } from '../pause-all/pause-all-state'
+import { forkPauseAllRefusal, isForkPauseAllEngaged } from '../pause-all/pause-all-state'
+import {
+  forkAgentPauseAllLine,
+  forkAgentPausedBotLine
+} from '../agent-send-caller/agent-send-caller'
 import {
   readLimitResumeSettings,
   type LimitResumeEntry,
@@ -34,6 +38,7 @@ import {
 import { LimitResumeSweep } from './limit-resume-sweep'
 
 export const FORK_LIMIT_RESUME_SWEEP_MS = 30_000
+const RESUME_NOW = 'orca limits resume-now'
 export const FORK_LIMIT_RESUME_IDLE_SWEEP_MS = 2 * 60_000
 
 export type LimitResumeServiceRuntime = LimitResumeRuntime & {
@@ -179,9 +184,28 @@ async function matchEntry(query: string): Promise<LimitResumeEntry> {
   return matches[0]
 }
 
-/** `orca limits resume-now <id>`: tell it to go on now; a draft or a busy agent refuses it. */
-export async function forkLimitResumeNow(query: string): Promise<ForkLimitsActionResult> {
+/** `orca limits resume-now <id>`: tell it to go on now; a draft or a busy agent refuses it. Run by an
+ *  agent (BAD-1439), it is refused while Pause all is on (a parked terminal is not otherwise) and for
+ *  a paused bot's own chat. */
+export async function forkLimitResumeNow(
+  query: string,
+  agentCaller: {
+    agent: string
+    runtime: Parameters<typeof forkAgentPausedBotLine>[0]
+  } | null = null
+): Promise<ForkLimitsActionResult> {
+  const paused = agentCaller ? forkPauseAllRefusal() : null
+  if (agentCaller && paused) {
+    throw new Error(forkAgentPauseAllLine(agentCaller.agent, RESUME_NOW, paused))
+  }
   const entry = await matchEntry(query)
+  const botPaused =
+    agentCaller && entry.kind === 'chat' && entry.sessionId
+      ? forkAgentPausedBotLine(agentCaller.runtime, entry.sessionId, agentCaller.agent, RESUME_NOW)
+      : null
+  if (botPaused) {
+    throw new Error(botPaused)
+  }
   const settings = readLimitResumeSettings(settingsSource())
   const outcome =
     entry.kind === 'chat' && entry.sessionId

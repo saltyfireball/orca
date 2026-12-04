@@ -22,6 +22,7 @@ import { resolveAgentConversation } from '../../runtime/agent-conversations/agen
 import { AgentConversationRefusal } from '../../runtime/agent-conversations/agent-conversation-refusal'
 import { forkPairingAgentCaller } from '../pairing-person/pairing-person-gate'
 import { forkPauseAllRefusal } from '../pause-all/pause-all-state'
+import { pausedBotOfOwnChat } from '../../bots/bot-paused-mail'
 
 type CallerContext = Pick<
   RpcContext,
@@ -33,11 +34,70 @@ export type ForkAgentSend = {
   body: (text: string) => AgentJournalMessageItem
   /** Spread into the turn: `personsMessage` for the person only. */
   turn: { personsMessage?: true }
+  /** Reads the chat the send resolved to before anything is written; throws to refuse. */
+  admit: (sessionId: string) => void
 }
 
 const PERSON: ForkAgentSend = {
   body: (text) => ({ kind: 'message', role: 'user', blocks: [{ type: 'text', text }] }),
-  turn: { personsMessage: true }
+  turn: { personsMessage: true },
+  admit: () => {}
+}
+
+/** Who runs a command: an agent (its label), or null for the person. BAD-1374's test: an
+ *  orchestration caller, an agent marker in the CLI's environment, or a terminal that hosts an agent. */
+export async function forkAgentCaller(
+  ctx: CallerContext,
+  request: ForkAgentSendCallerParams
+): Promise<string | null> {
+  return ctx.orchestrationCaller !== undefined
+    ? 'an agent session'
+    : forkPairingAgentCaller(ctx, {
+        agentMarker: request.callerAgentMarker,
+        terminalHandle: request.callerTerminalHandle
+      })
+}
+
+/** The refusal an agent gets for `command` while Pause all is on (`paused` is the switch's line). */
+export function forkAgentPauseAllLine(agent: string, command: string, paused: string): string {
+  return `Pause all is on, and ${agent} ran \`${command}\`: an agent's message starts no turn while everything is paused. ${paused} Send it again after that, or ask the user to send it. Nothing was sent.`
+}
+
+/** BAD-1439: an agent's message into the own chat of one paused bot is refused, as that bot's mail
+ *  waits; the person's goes (they paused it, and their send is their own act). */
+export function forkAgentPausedBotLine(
+  runtime: Parameters<typeof pausedBotOfOwnChat>[0],
+  sessionId: string,
+  agent: string,
+  command: string
+): string | null {
+  const bot = pausedBotOfOwnChat(runtime, sessionId)
+  return bot
+    ? `Bot ${bot.name} is paused, and ${agent} ran \`${command}\` into its own chat: a paused bot's chats start no turn from an agent, as its mail waits. Ask the user to resume the bot (\`orca bot set --bot ${JSON.stringify(bot.name)} --resume\`) or to send it themselves. Nothing was sent.`
+    : null
+}
+
+/** An agent's message: its sender as `from`, and a first line the receiving agent reads. */
+export async function forkAgentMessage(
+  ctx: CallerContext,
+  request: ForkAgentSendCallerParams,
+  agent: string,
+  command: string
+): Promise<(text: string) => AgentJournalMessageItem> {
+  const senders = await sendersOf(ctx, request)
+  const from: AgentMessageSource = { kind: 'agent', senders, orchestration: null }
+  const who = senders[0]?.party.address ?? agent
+  return (text) => ({
+    kind: 'message',
+    role: 'user',
+    blocks: [
+      {
+        type: 'text',
+        text: `[Sent by another agent (${who}) with ${command}. Your user did not write this message.]\n\n${text}`
+      }
+    ],
+    from
+  })
 }
 
 /** Who sends: the person, or an agent, which Pause all refuses unless this resumes a send already
@@ -47,13 +107,7 @@ export async function forkAgentSendCaller(
   request: ForkAgentSendCallerParams,
   options: { resuming: boolean }
 ): Promise<ForkAgentSend> {
-  const agent =
-    ctx.orchestrationCaller !== undefined
-      ? 'an agent session'
-      : await forkPairingAgentCaller(ctx, {
-          agentMarker: request.callerAgentMarker,
-          terminalHandle: request.callerTerminalHandle
-        })
+  const agent = await forkAgentCaller(ctx, request)
   if (!agent) {
     return PERSON
   }
@@ -61,25 +115,18 @@ export async function forkAgentSendCaller(
   if (paused) {
     throw new AgentConversationRefusal(
       CODES.unavailable,
-      `Pause all is on, and ${agent} ran \`orca agent send\`: an agent's message starts no turn while everything is paused. ${paused} Send it again after that, or ask the user to send it. Nothing was sent.`
+      forkAgentPauseAllLine(agent, 'orca agent send', paused)
     )
   }
-  const senders = await sendersOf(ctx, request)
-  const from: AgentMessageSource = { kind: 'agent', senders, orchestration: null }
-  const who = senders[0]?.party.address ?? agent
   return {
-    body: (text) => ({
-      kind: 'message',
-      role: 'user',
-      blocks: [
-        {
-          type: 'text',
-          text: `[Sent by another agent (${who}) with orca agent send. Your user did not write this message.]\n\n${text}`
-        }
-      ],
-      from
-    }),
-    turn: {}
+    body: await forkAgentMessage(ctx, request, agent, 'orca agent send'),
+    turn: {},
+    admit: (sessionId) => {
+      const refusal = forkAgentPausedBotLine(ctx.runtime, sessionId, agent, 'orca agent send')
+      if (refusal) {
+        throw new AgentConversationRefusal(CODES.unavailable, refusal)
+      }
+    }
   }
 }
 

@@ -4,6 +4,7 @@
 import { defineMethod } from '../../core'
 import {
   ForkLimitsListParams,
+  ForkLimitsResumeNowParams,
   ForkLimitsTargetParams,
   type ForkLimitsActionResult,
   type ForkLimitsListResult
@@ -14,6 +15,7 @@ import {
   forkLimitResumeNow
 } from '../../../../fork/limit-resume/limit-resume-service'
 import { FORK_POOLED_LIMITS_METHODS } from './fork-pooled-limits'
+import { forkAgentCaller } from '../../../../fork/agent-send-caller/agent-send-caller'
 
 export const FORK_LIMIT_RESUME_METHODS = [
   defineMethod({
@@ -28,8 +30,12 @@ export const FORK_LIMIT_RESUME_METHODS = [
   defineMethod({
     name: 'fork.limits.resumeNow',
     permission: 'workspace',
-    params: ForkLimitsTargetParams,
-    handler: (params): Promise<ForkLimitsActionResult> => forkLimitResumeNow(params.id)
+    params: ForkLimitsResumeNowParams,
+    // BAD-1439: an agent's resume-now is refused while Pause all is on, or into a paused bot's chat.
+    handler: async (params, ctx): Promise<ForkLimitsActionResult> => {
+      const agent = await forkAgentCaller(ctx, params)
+      return forkLimitResumeNow(params.id, agent ? { agent, runtime: ctx.runtime } : null)
+    }
   }),
   defineMethod({
     name: 'fork.limits.cancel',

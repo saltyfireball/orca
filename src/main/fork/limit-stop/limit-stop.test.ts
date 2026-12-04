@@ -6,10 +6,7 @@
 // whose turn the held mail goes.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
-import {
-  agentJournalItemKey,
-  agentJournalSubmissionKey
-} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import type { AgentConversationRow } from '../../../shared/agent-conversations/agent-conversation-contracts'
@@ -17,7 +14,6 @@ import type { BotChatRow } from '../../../shared/bots/bot-chat-row'
 import { forkLimitStopLines } from '../../../shared/fork/limit-stop'
 import { readLimitSwitchSettings } from '../../../shared/fork/limit-carry-on'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
-import { ClaudeUsageLimits } from '../../claude/structured/journal/claude-usage-limits'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   HOST_TEST_NOW as NOW,
@@ -32,6 +28,7 @@ import { FORK_CHAT_CONTINUE_METHODS } from '../../runtime/rpc/methods/fork/fork-
 import { LimitCarryOn } from '../limit-resume/limit-carry-on'
 import { setForkLimitCutObserver } from '../limit-resume/limit-resume-native'
 import { LimitStopNotice } from './limit-stop-notice'
+import { fableLimitedTurn, LIMIT_LINE, limitStopJournal } from './limit-stop-rig.test-fixture'
 import {
   forkAgentRowsWithLimitStop,
   forkBotChatsWithLimitStop,
@@ -42,7 +39,6 @@ const CHAT = '4b8e1d70-2c5a-4f93-9e16-7d0a3b5c8e21'
 const HOME = '9d3f6a52-81e4-4c07-b2d9-5e1f0a7c4b36'
 // Jan 19, 2027 6pm New York: four days after the rig's clock.
 const RESET = Date.parse('2027-01-19T23:00:00.000Z')
-const LIMIT_LINE = "You've hit your Fable limit · resets Jan 19 at 6pm (America/New_York)"
 const MAIL: AgentMessageSource = {
   kind: 'agent',
   senders: [],
@@ -52,38 +48,7 @@ const MAIL: AgentMessageSource = {
 let rig: QueuedMessageTestRig
 
 function journal() {
-  return rig.host.collaboratorsForTests().sessions.get(CHAT)!.journal
-}
-
-/** The turn the CLI's rate_limit assistant message ended, its row as the real parser words it. */
-async function fableLimitedTurn(): Promise<void> {
-  const row = new ClaudeUsageLimits(() => NOW).assistant({
-    type: 'assistant',
-    error: 'rate_limit',
-    parent_tool_use_id: null,
-    message: { content: [{ type: 'text', text: LIMIT_LINE }] }
-  })
-  if (!row) {
-    throw new Error('the limit line was not read as a usage limit')
-  }
-  const turn = { provider: 'orca' as const, clientMessageId: 'fable-limited' }
-  await journal().appendItem(
-    turn,
-    {
-      kind: 'turn',
-      turnId: 'fable-limited',
-      providerTurnId: 'fable-limited',
-      state: 'completed',
-      outcome: 'failure',
-      startedAt: NOW,
-      completedAt: NOW
-    },
-    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-  )
-  await journal().appendItem({ provider: 'orca', clientMessageId: 'fable-limited-row' }, row, {
-    fence: 1,
-    turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(turn) }
-  })
+  return limitStopJournal(rig, CHAT)
 }
 
 async function mail(text: string): Promise<string> {
@@ -148,7 +113,7 @@ describe('a chat stopped at a Fable limit (BAD-1266)', () => {
     rig = await createQueuedMessageTestRig({ sessionId: CHAT, restartable: true })
     setStructuredAgentSessionHost(rig.host)
     await rig.store.setSessionTabVisibility(CHAT, true)
-    await fableLimitedTurn()
+    await fableLimitedTurn(rig, CHAT)
   })
   afterEach(async () => {
     setForkLimitCutObserver(null)
