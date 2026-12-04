@@ -118,3 +118,98 @@ describe('wrappers and shells the guard reads (BAD-1391)', () => {
     expect(readShellCommands('tmux kill-server', '/w', null).readable).toBe(true)
   })
 })
+
+// BAD-1442: the reader's two limits answered nothing, and a wrapper option that takes a value hid
+// the command behind it (the value became the command name). Every refusal row here was allowed
+// before the fix.
+const VALUE_FORMS: [string, string][] = [
+  ['exec -a NAME {}', 'exec -aNAME {}'],
+  ['caffeinate -t 60 {}', 'caffeinate -i -w 42 {}'],
+  ['stdbuf -o L {}', 'stdbuf --output=L {}'],
+  ['time -o /tmp/t.txt {}', 'time --output=/tmp/t.txt {}'],
+  ['time -f %e {}', 'time --format=%e {}'],
+  ['sudo --user NAME {}', 'sudo --user=NAME {}'],
+  ['sudo --chdir /srv -u NAME {}', 'sudo --chdir=/srv {}'],
+  ['timeout --kill-after 5 10 {}', 'timeout --kill-after=5 10 {}'],
+  ['timeout --signal KILL 10 {}', 'timeout --signal=KILL 10 {}'],
+  ['nice --adjustment 5 {}', 'nice --adjustment=5 {}'],
+  ['ionice --class 2 --classdata 7 {}', 'ionice --class=2 {}'],
+  ['nohup -- {}', 'xargs --max-args 1 {}']
+]
+
+describe('wrapper options that take a value (BAD-1442)', () => {
+  it.each(VALUE_FORMS.flat().map((form) => [form.replace('{}', DELETE)]))(
+    '%s is refused as a delete',
+    (c) => {
+      expect(rule(c)).toBe('delete-outside-workspace')
+    }
+  )
+
+  it.each([
+    ['sudo --frobnicate NAME rm -rf /opt/data'],
+    ['timeout --wait-for 5 10 rm -rf /opt/data'],
+    ['exec -z NAME rm -rf /opt/data'],
+    ['nohup --later rm -rf /opt/data'],
+    ['nice --priority 5 rm -rf /opt/data']
+  ])('%s, an option the reader does not know, is answered as unreadable', (c) => {
+    expect(rule(c)).toBe('unreadable-command')
+  })
+
+  it('an unknown wrapper option names itself in the problem', () => {
+    const read = readShellCommands('stdbuf --mystery X ls', '/w', null)
+    expect(read.readable).toBe(false)
+    expect(read.problem?.why).toMatch(/stdbuf.*--mystery/)
+  })
+
+  it.each([
+    ['sudo -u NAME ls'],
+    ['sudo -u NAME rm -rf build'],
+    ['timeout 5 npm test'],
+    ['timeout -k 5 10 npm test'],
+    ['nice -n 5 make'],
+    ['nice -5 make'],
+    ['ionice -c 3 make'],
+    ['exec make'],
+    ['command -v git'],
+    ['time -p make'],
+    ['stdbuf -oL make test'],
+    ['caffeinate -dims npm test'],
+    ['setsid -f make'],
+    ['sudo -E -H make install'],
+    ['find . -name x | xargs -0 -n 1 -I{} echo {}'],
+    ['nohup npm run dev'],
+    ['sudo --help']
+  ])('%s is still allowed', (c) => {
+    expect(rule(c)).toBe('allow')
+  })
+})
+
+describe('the reader limits fail closed (BAD-1442)', () => {
+  it('a command behind more than 12 wrappers is unreadable', () => {
+    expect(rule(`${'nohup '.repeat(13)}${DELETE}`)).toBe('unreadable-command')
+    expect(rule(`${'command '.repeat(20)}${DELETE}`)).toBe('unreadable-command')
+    expect(rule(`${'nohup '.repeat(12)}ls`)).toBe('allow')
+    const read = readShellCommands(`${'nohup '.repeat(13)}${DELETE}`, '/w', null)
+    expect(read.problem?.why).toMatch(/wrappers/)
+  })
+
+  it('twelve wrappers are still read through', () => {
+    expect(rule(`${'nohup '.repeat(11)}${DELETE}`)).toBe('delete-outside-workspace')
+    expect(rule(`sudo -u NAME timeout 5 nice -n 5 ${DELETE}`)).toBe('delete-outside-workspace')
+  })
+
+  it('a call with more commands than the limit is unreadable as a whole', () => {
+    expect(rule(`${'true; '.repeat(201)}${DELETE}`)).toBe('unreadable-command')
+    expect(rule(`${'true; '.repeat(201)}rm -rf build`)).toBe('unreadable-command')
+    const nested = `bash -c '${'true; '.repeat(201)}' ; ${DELETE}`
+    expect(rule(nested)).toBe('unreadable-command')
+    expect(readShellCommands(`${'true; '.repeat(201)}ls`, '/w', null).problem?.why).toMatch(
+      /200 commands/
+    )
+  })
+
+  it('a call at the limit is still read', () => {
+    expect(rule(`${'true; '.repeat(150)}ls`)).toBe('allow')
+    expect(rule(`${'true; '.repeat(150)}${DELETE}`)).toBe('delete-outside-workspace')
+  })
+})

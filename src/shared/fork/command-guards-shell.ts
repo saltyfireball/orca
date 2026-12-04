@@ -79,6 +79,9 @@ type ReadState = {
   readable: boolean
   home: string | null
   problem: ShellProblem | null
+  /** The whole tool call: past the command limit, any of it may be a dropped command. */
+  root: string
+  tooMany: boolean
 }
 
 function fail(state: ReadState, why: string, part: string, scope: string): void {
@@ -180,7 +183,21 @@ function read(
         }
       }
     }
-    if (!unwrapped || state.out.length > MAX_COMMANDS) {
+    if (!unwrapped) {
+      return
+    }
+    if (state.out.length >= MAX_COMMANDS) {
+      // BAD-1442: the commands past the limit go unread, so the whole call is unreadable. This
+      // problem replaces an earlier one, whose scope may not hold the verb a dropped command uses.
+      if (!state.tooMany) {
+        state.tooMany = true
+        state.readable = false
+        state.problem = {
+          why: `it holds more than ${MAX_COMMANDS} commands`,
+          part: brief(raw.join(' ')),
+          scope: state.root
+        }
+      }
       return
     }
     const [first, ...rest] = unwrapped.words
@@ -226,7 +243,14 @@ export function readShellCommands(
   startCwd: string | null,
   home: string | null
 ): ShellRead {
-  const state: ReadState = { out: [], readable: true, home, problem: null }
+  const state: ReadState = {
+    out: [],
+    readable: true,
+    home,
+    problem: null,
+    root: command,
+    tooMany: false
+  }
   read(command, startCwd, state, 0, false, new Map())
   return {
     commands: state.out,

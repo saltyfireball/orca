@@ -5,6 +5,7 @@
 // (`unread`), so the unreadable-command rule answers instead of an allow.
 
 import { scanOptions, type OptionScan } from './command-guards-options'
+import { WRAPPER_OPTIONS, afterOptions } from './command-guards-wrapper-options'
 import { NEXT_WORD_SHELLS, POSIX_SHELLS, baseName } from './command-guards-words'
 
 export type Unwrapped = {
@@ -194,30 +195,8 @@ function screen(words: readonly string[]): { words: string[] } | Unread {
   return { words: words.slice(i) }
 }
 
-const XARGS_WITH_VALUE = new Set(['-I', '-n', '-P', '-L', '-d', '-E', '-s', '-a'])
-const SUDO_WITH_VALUE = new Set(['-u', '-g', '-h', '-p', '-C', '-D', '-r', '-t', '-U', '-R'])
-const PLAIN_WRAPPERS = new Set([
-  'command',
-  'builtin',
-  'exec',
-  'nohup',
-  'time',
-  'setsid',
-  'stdbuf',
-  'caffeinate',
-  'unbuffer',
-  'busybox'
-])
 export const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
 const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', '}'])
-
-function skipOptions(words: string[], withValue: ReadonlySet<string>): string[] {
-  let i = 1
-  while (i < words.length && words[i].startsWith('-') && words[i] !== '--') {
-    i += withValue.has(words[i]) ? 2 : 1
-  }
-  return words.slice(i + (words[i] === '--' ? 1 : 0))
-}
 
 /** env: -S (--split-string) is a command line of its own, options included; else the words after. */
 function env(input: string[]): string[] | Unread {
@@ -253,11 +232,13 @@ function flock(words: string[]): string[] | Unread {
     : after
 }
 
+const MAX_WRAPPERS = 12
+
 /** Looks through `sudo`, `env`, `xargs` and friends to the command they run. */
 export function unwrap(input: string[]): Unwrapped {
   let words = input
   let stdinArgs = false
-  for (let guard = 0; guard < 12; guard += 1) {
+  for (let guard = 0; guard < MAX_WRAPPERS; guard += 1) {
     while (words.length > 0 && (ASSIGNMENT.test(words[0]) || KEYWORDS.has(words[0]))) {
       words = words.slice(1)
     }
@@ -266,17 +247,8 @@ export function unwrap(input: string[]): Unwrapped {
     }
     const name = baseName(words[0])
     let next: string[] | Unread | { words: string[] }
-    if (name === 'sudo' || name === 'doas') {
-      next = skipOptions(words, SUDO_WITH_VALUE)
-    } else if (name === 'env') {
+    if (name === 'env') {
       next = env(words)
-    } else if (name === 'xargs') {
-      stdinArgs = true
-      next = skipOptions(words, XARGS_WITH_VALUE)
-    } else if (name === 'nice' || name === 'ionice') {
-      next = skipOptions(words, new Set(['-n', '-c']))
-    } else if (name === 'timeout') {
-      next = skipOptions(words, new Set(['-s', '-k'])).slice(1)
     } else if (name === 'flock') {
       next = flock(words)
     } else if (name === 'prlimit') {
@@ -285,8 +257,11 @@ export function unwrap(input: string[]): Unwrapped {
       next = screen(words)
     } else if (name === 'tmux') {
       next = tmux(words)
-    } else if (PLAIN_WRAPPERS.has(name)) {
-      next = skipOptions(words, new Set())
+    } else if (Object.hasOwn(WRAPPER_OPTIONS, name)) {
+      stdinArgs ||= name === 'xargs'
+      next = afterOptions(words, WRAPPER_OPTIONS[name])
+      // timeout DURATION command
+      next = name === 'timeout' && Array.isArray(next) ? next.slice(1) : next
     } else {
       return { words, stdinArgs, scripts: [], unread: null }
     }
@@ -298,5 +273,6 @@ export function unwrap(input: string[]): Unwrapped {
       return { words, stdinArgs, ...next }
     }
   }
-  return null
+  // BAD-1442: past the limit the command is not known, so say so (as the nesting limit does).
+  return { words, stdinArgs, scripts: [], unread: `it nests more than ${MAX_WRAPPERS} wrappers` }
 }

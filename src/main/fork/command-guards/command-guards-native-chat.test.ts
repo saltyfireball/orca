@@ -163,6 +163,17 @@ describe('heredocs in a native chat (BAD-785)', () => {
       surface: 'native-chat'
     })
   })
+
+  // BAD-1442: a wrapper option that takes a value, and the wrapper limit, through the chat's hook.
+  it.each([
+    ['timeout --kill-after 5 10 git push --force origin main', 'force-push'],
+    ['sudo --user=dev git push --force origin main', 'force-push'],
+    [`${'nohup '.repeat(13)}git push --force origin main`, 'unreadable-command']
+  ])('denies %s as %s', async (command, rule) => {
+    const reply = await forceTheHook(`chat-${randomUUID()}`, undefined, command)
+    expect(child(reply, 'hookSpecificOutput').permissionDecision).toBe('deny')
+    expect(listCommandGuardAudit(1)[0]).toMatchObject({ rule, surface: 'native-chat' })
+  })
 })
 
 describe('command guard proof: chat worker', () => {

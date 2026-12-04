@@ -5542,6 +5542,22 @@ ones `SLRM-123 `).
     heredoc fed to them shell text but their command arguments are not read), a tmux or screen
     session driven from another command (a config file, a key binding pressed later), keys sent
     by a hex code to text with no watched verb, and`env -S`escapes beyond`\_`.
+    **Limits and wrapper options fail closed (BAD-1442).** A command behind more than 12 wrappers
+    and a tool call of more than 200 commands set the reader's problem (`it nests more than 12
+    wrappers`, `it holds more than 200 commands`), as the nesting limit of 5 already did, so
+    `unreadable-command` answers when the text holds a watched verb; the 200-command problem's
+    scope is the whole call and it replaces an earlier problem. Before, both gave up silently and
+    the command was dropped. The argument wrappers (`sudo`, `doas`, `xargs`, `nice`, `ionice`,
+    `timeout`, `command`, `builtin`, `exec`, `nohup`, `time`, `setsid`, `stdbuf`, `caffeinate`,
+    `unbuffer`, `busybox`) each read their own option list (`WRAPPER_OPTIONS`in`command-guards-wrapper-options.ts`): short options alone, with a value (glued or the next word) or
+    an optional glued value (xargs `-i`), long options as `--name value`or`--name=value`and by
+    a unique prefix, and nice's`-5`. So `exec -a NAME cmd`, `caffeinate -t 60 cmd`,
+    `stdbuf -o L cmd`, `time -o FILE cmd`, `sudo --user NAME cmd`, `timeout --kill-after 5 10 cmd`,
+    `nice --adjustment 5 cmd`and`ionice --class 2 cmd`are read at`cmd` (before, the value was
+    taken as the command name and no rule matched). An option outside a wrapper's list sets the
+    reader's problem (`<wrapper> takes an option the guard does not know`) instead of a guess.
+    Tests: `command-guards-wrappers.test.ts`, and three forms through a chat's hook in
+    `command-guards-native-chat.test.ts`.
   - **Overrides.** `forkCommandGuardDisabledRules` (comma list, every project) and
     `orca command-guards allow|disallow <rule> [--project NAME|PATH|ID]` (per project, kept in
     `forkCommandGuardProjectRules` by project id). All are `orca settings` keys too.
