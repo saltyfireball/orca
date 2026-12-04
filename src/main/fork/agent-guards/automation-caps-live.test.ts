@@ -18,6 +18,7 @@ import { installForkUsageLedgerService } from '../usage-ledger/usage-ledger-serv
 import { forkUsageLedgerObserveClaudeEvent } from '../usage-ledger/usage-ledger-service'
 import { assistantFrame } from '../usage-ledger/usage-ledger-fixtures'
 import { automationCapsPath } from './automation-caps-state'
+import { PAIRING_AGENT_ENV_MARKERS } from '../../../shared/fork/pairing-person'
 import {
   agentGuardAutomationLimits,
   agentGuardAutomationRows,
@@ -147,12 +148,18 @@ function spendFifteenDollars(store: Store, automationId: string, chatId: string)
 
 beforeEach(() => {
   testState.dir = mkdtempSync(join(tmpdir(), 'fork-automation-caps-live-'))
+  // BAD-1443: an agent's automation-cap asks for a person; the test may run inside an agent, so
+  // start from a person's plain shell.
+  for (const name of [...PAIRING_AGENT_ENV_MARKERS, 'ORCA_TERMINAL_HANDLE']) {
+    vi.stubEnv(name, '')
+  }
 })
 
 afterEach(async () => {
   for (const flush of flushes.splice(0)) {
     flush()
   }
+  vi.unstubAllEnvs()
   await closeTestStores()
   rmSync(testState.dir, { recursive: true, force: true })
 })
