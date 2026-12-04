@@ -6,6 +6,7 @@
 #   fork-sync.sh merge       merge that tag into main as one merge commit; main is untouched on conflict
 #   fork-sync.sh merged-tag  the newest stable upstream tag merged into HEAD (needs a detect first)
 #   fork-sync.sh released    whether HEAD (or $SHA) already has a published fork release
+#   fork-sync.sh tests-due   whether HEAD (or $SHA) still needs a Fork tests run (none has passed on it)
 #   fork-sync.sh release-line  one summary line: did a release of main go out despite a conflict or skip
 #   fork-sync.sh publish     commit status.json to the status branch
 #
@@ -26,6 +27,8 @@ STATUS_BRANCH="${FORK_SYNC_STATUS_BRANCH:-fork-sync-status}"
 OUT="${GITHUB_OUTPUT:-/dev/null}"
 STATUS_REF='refs/fork-sync/status'
 STABLE_RE='^v[0-9]+\.[0-9]+\.[0-9]+$'
+# A Fork tests run that passes uploads an artifact named this plus the commit it tested (BAD-1333).
+TESTS_PASSED_PREFIX='fork-tests-passed-'
 
 # Runs a gh command, trying again after a 5xx, 429 or network error until FORK_SYNC_API_DEADLINE
 # seconds have passed. Any other failure (401, 403, 404, ...) fails at once, as does a deadline that
@@ -293,6 +296,28 @@ cmd_released() {
   fi
 }
 
+# Env: SHA (default HEAD), FORCE ('true' when the run asked for the fork tests). Outputs due=true
+# unless a Fork tests run already passed on that exact commit, read from the artifact that run
+# uploaded (fork-tests-passed-<sha>, unexpired). An upstream tag that conflicts is merged by hand and
+# the next run has nothing to merge; this is what still runs the fork tests on that merge.
+cmd_tests_due() {
+  local sha="${SHA:-$(git rev-parse HEAD)}" passed
+  if [ "${FORCE:-false}" = 'true' ]; then
+    output due 'true'
+    echo "The fork tests run on $sha: the run asked for them"
+    return 0
+  fi
+  passed="$(gh_retry gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$TESTS_PASSED_PREFIX$sha&per_page=100" \
+    --jq '[.artifacts[] | select(.expired == false)] | length')"
+  if [ "${passed:-0}" -gt 0 ]; then
+    output due 'false'
+    echo "The fork tests already passed on $sha"
+  else
+    output due 'true'
+    echo "The fork tests run on $sha: no Fork tests run has passed on it"
+  fi
+}
+
 # Env: WHY ('conflict' or 'skipped'), RELEASED (the sync job's released output), BUILD_RESULT
 # (build-mac's result), VERSION, SHA. One line for the run summary and log: whether main was
 # released although the upstream merge did not happen, and which release.
@@ -351,11 +376,12 @@ case "${1:-}" in
   merge) cmd_merge ;;
   merged-tag) cmd_merged_tag ;;
   released) cmd_released ;;
+  tests-due) cmd_tests_due ;;
   release-line) cmd_release_line ;;
   publish) cmd_publish ;;
   previous) cmd_previous ;;
   *)
-    echo "usage: $0 detect|merge|merged-tag|released|release-line|publish|previous" >&2
+    echo "usage: $0 detect|merge|merged-tag|released|tests-due|release-line|publish|previous" >&2
     exit 2
     ;;
 esac

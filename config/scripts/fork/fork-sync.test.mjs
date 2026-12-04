@@ -328,6 +328,53 @@ describe('fork-sync.sh', () => {
     expect(merge.out.merge_error).toBe('true')
   })
 
+  // BAD-1333: every upstream tag conflicted, the merge landed by hand, and the rerun had nothing to
+  // merge, so the Fork tests step never ran. tests-due runs it on any commit no Fork tests run passed on.
+  describe('tests-due', () => {
+    // A fake gh that answers the artifact count: 1 for a commit in `tested`, else 0.
+    function withTested(tested) {
+      const bin = join(root, 'bin')
+      mkdirSync(bin, { recursive: true })
+      const cases = tested.map((sha) => `  *fork-tests-passed-${sha}\\&*) echo 1 ;;\n`).join('')
+      writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$*" in\n${cases}  *) echo 0 ;;\nesac\n`)
+      chmodSync(join(bin, 'gh'), 0o755)
+      return { PATH: `${bin}:${process.env.PATH}`, GITHUB_REPOSITORY: 'example/fork' }
+    }
+
+    it('is due on a commit no Fork tests run passed on, and not on one that passed', () => {
+      setUp()
+      const job = join(root, 'job')
+      const tested = git(job, 'rev-parse', 'HEAD')
+      expect(sync('tests-due', withTested([tested])).out.due).toBe('false')
+      // A merge landed by hand moves main past the tested commit.
+      commit(job, 'fork-c.txt', 'c\n', 'hand merge')
+      const result = sync('tests-due', withTested([tested]))
+      expect(result.status).toBe(0)
+      expect(result.out.due).toBe('true')
+    })
+
+    it('is due when the run asks for the fork tests, whatever passed before', () => {
+      setUp()
+      const job = join(root, 'job')
+      const tested = git(job, 'rev-parse', 'HEAD')
+      expect(sync('tests-due', { ...withTested([tested]), FORCE: 'true' }).out.due).toBe('true')
+    })
+
+    it('fails, rather than skipping the tests, when the artifact list cannot be read', () => {
+      setUp()
+      const bin = join(root, 'bin')
+      mkdirSync(bin, { recursive: true })
+      writeFileSync(join(bin, 'gh'), "#!/bin/sh\necho 'HTTP 403: Forbidden' >&2\nexit 1\n")
+      chmodSync(join(bin, 'gh'), 0o755)
+      const result = sync('tests-due', {
+        PATH: `${bin}:${process.env.PATH}`,
+        GITHUB_REPOSITORY: 'example/fork'
+      })
+      expect(result.status).not.toBe(0)
+      expect(result.out.due).toBeUndefined()
+    })
+  })
+
   describe('released and release-line', () => {
     // A fake gh on PATH that lists the published release tags, one per line.
     function withReleases(tags) {

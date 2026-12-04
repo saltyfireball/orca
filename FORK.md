@@ -7969,6 +7969,7 @@ Apply these in this order. Each one is a single commit.
 385. `BAD-1444 The phone's worker sheet shows a worker's retry line (waiting, restarted, gave up, which retry it is) in the desktop worker island's words, from one shared formatter in src/shared/fork`
 386. `BAD-1447 An agent's orca settings write of a key that holds an address, a command or a destination (forkFeedbackEndpointUrl, forkServerHeartbeatUrl, forkWebhooks, httpProxyUrl, nodeDistMirrorUrl, the mobile pairing addresses, agentCmdOverrides, agentDefaultArgs, agentDefaultEnv, the terminal shell keys, terminalQuickCommands, devPluginPaths, androidSdkPath, forkCardDefaultBot, forkCardNoProjectBot) waits for a person, as the NEEDS_PERSON caps and guards do; a catalog check keeps every such key listed`
 387. `BAD-1449 Upstream's settings.update, settings.mutateAgentLaunch and settings.updateTerminalQuickCommands ask for a person (refused with no window) when the orca CLI's transport would change a NEEDS_PERSON key (agentDefaultArgs, agentDefaultEnv, agentCmdOverrides, terminalQuickCommands), so the orca settings question cannot be skipped by calling the RPC directly`
+388. `BAD-1333 Fork sync's Fork tests step also runs when the run merged nothing and no Fork tests run has passed on main's commit (an upstream merge landed by hand after a conflict), read from a fork-tests-passed-<sha> artifact each passing run uploads, and on a dispatch with fork_tests=true; merge and release runs are unchanged`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -10285,6 +10286,8 @@ publish a release: without it a manual run is a merge-only sync like the schedul
 `release` set, `force_build` rebuilds and releases anyway, and `skip_upstream` (default false)
 skips the upstream merge for one run and releases `main` as it is, to ship a fix on purpose; a
 skip_upstream run ends green and publishes no sync status, since it never looked at upstream.
+`fork_tests` (default false) checks `main` (typecheck, fork tests, mobile typecheck) even when a
+Fork tests run already passed on it; it builds and pushes nothing (BAD-1333).
 Release command: `gh workflow run fork-sync.yml -R saltyfireball/orca -f release=true`. It only
 runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-party action is pinned to a full commit SHA.
 
@@ -10328,6 +10331,16 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
        extra is gone or already in a folder, so a fork test added anywhere fails the sync until it
        is listed, and no workflow edit is needed. Mobile tests (`mobile/`) are not in it.
      - mobile install and typecheck
+   - **If nothing was merged and nothing is released** (no newer tag, a conflict, or
+     `skip_upstream`), `fork-sync.sh tests-due` checks `main` the same way (typecheck, fork tests,
+     mobile typecheck) when no Fork tests run has passed on its commit, or when the run was
+     dispatched with `fork_tests=true` (BAD-1333). Every upstream tag conflicts in practice, so the
+     merge lands by hand and the next run has nothing to merge: without this the fork tests never
+     ran on it. A Fork tests step that passes uploads an artifact named
+     `fork-tests-passed-<sha>` (90 days), which is what `tests-due` looks up by name; an expired
+     one only means the tests run again. A failed API call fails the step rather than skipping the
+     tests. Nothing is pushed or built: `gh workflow run fork-sync.yml -R saltyfireball/orca -f
+     fork_tests=true` checks `main` as it is.
    - It disables every workflow except fork-sync, then pushes with
      `git push origin HEAD:main`, a plain push that fast-forwards (it fails if `main` moved
      during the run, and is never forced).

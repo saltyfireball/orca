@@ -47,6 +47,19 @@ describe('fork-sync Fork tests step', () => {
     expect(run).toBeGreaterThan(list)
   })
 
+  // A run that merged nothing (the merge landed by hand after a conflict) still runs the step when
+  // no Fork tests run passed on main's commit, or when dispatched with fork_tests.
+  it('runs on a commit no Fork tests run has passed on, and records the commit once it passes', () => {
+    const workflow = readFileSync(path.join(root, '.github/workflows/fork-sync.yml'), 'utf8')
+    expect(workflow).toMatch(/\n {6}fork_tests:\n(?: {8}.*\n)*? {8}type: boolean\n/)
+    expect(workflow).toContain("FORCE: ${{ inputs.fork_tests && 'true' || 'false' }}")
+    expect(workflow).toContain('run: bash config/scripts/fork/fork-sync.sh tests-due')
+    const step = forkTestsStep()
+    expect(step).toContain("|| steps.due.outputs.due == 'true'")
+    expect(step).toContain('echo "sha=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"')
+    expect(workflow).toContain('name: fork-tests-passed-${{ steps.fork-tests.outputs.sha }}')
+  })
+
   it.each(GUARDS)('runs %s', (file) => {
     expect(forkTestFilters(root).some((filter) => file.startsWith(filter))).toBe(true)
   })
