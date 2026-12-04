@@ -6965,6 +6965,14 @@ ones `SLRM-123 `).
     Tests: `retry-dock.test.ts` (a real database, the island's live stream and the retry store)
     and `worker-dock-retry.test.tsx` (the row through the snapshot schema and upstream's
     `WorkerDockRow`, so it fails if an upstream merge removes that row again).
+  - **The phone's worker sheet (BAD-1444).** The phone reads the same dock rows (its snapshot
+    parse keeps `forkRetry`), and a coordinator chat's worker sheet shows the retry line as the
+    worker row's subtitle, after an open question and before the failure reason and the state, in
+    the island's words: both call `forkWorkerRetryText` in `src/shared/fork/worker-retry-line.ts`
+    (keys `fork.workerRetry.dock.*`, English inline and out of en.json, as every fork string). A
+    worker with no retry reads as before. The phone does not draw Gave up in red: the row's failed
+    mark already is. Test: `MobileNativeChatWorkerDock.retry.test.tsx` (the rows through the
+    snapshot schema, the real dock and worker row, with the sheet opened from the strip).
   - **Not done.** Moving the retry to another host (placement) or to the other provider (chat
     handoff) is not part of this change: a retry stays in its own workspace.
   - Code is in `src/main/fork/worker-retry/` (`worker-retry-live.ts` the hooks and the timers,
@@ -7922,6 +7930,7 @@ Apply these in this order. Each one is a single commit.
 382. `BAD-1440 Antigravity chats on agy older than 1.5.24 show the outdated warning (floor moved from 1.5.15): an older agy's default, accept-edits and auto modes skip protected paths, Ask rules and force_ask hooks; the warning names the paired server whose agy is old, on desktop and phone`
 383. `BAD-1445 Pause all stays engaged when fork-pause-all.json is moved, deleted or set off outside resume-all: an in-memory latch and the restart marker fork-stop-latch.json write it back; the guard-config command rule refuses an agent's move, delete or overwrite of either file`
 384. `BAD-1441 orca agent export of a chat and orca sleepers wake work over --environment: the CLI sends the chat capabilities from one table of every method behind the host's chat gate, and a test that walks the host handlers fails when a CLI method behind the gate is missing from it; sleepers wake exits 1 on the host's refusal`
+385. `BAD-1444 The phone's worker sheet shows a worker's retry line (waiting, restarted, gave up, which retry it is) in the desktop worker island's words, from one shared formatter in src/shared/fork`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -9334,7 +9343,8 @@ Upstream files only get short hooks, which keeps merges small:
   adds the optional `forkRetry` field to `WorkerDockEntry`; `worker-dock-read.ts` spreads
   `forkWorkerDockRetry(db, dispatchId)` into each worker row it builds; `WorkerDockRow.tsx` calls
   `useForkWorkerDockRetry(row)` and shows its text as line 2 (red when Orca gave up), in the
-  row's title and in its accessible name. The retries in `orca contract show` change fork files
+  row's title and in its accessible name. The phone (BAD-1444): `MobileNativeChatWorkerDock.tsx` puts
+  `forkWorkerRetryText(row.forkRetry, t)` into the worker row's subtitle chain. The retries in `orca contract show` change fork files
   only.
 
 - Agent slice limits (BAD-684), one small edit in a stock file: `terminal-scopes-runtime.ts` calls

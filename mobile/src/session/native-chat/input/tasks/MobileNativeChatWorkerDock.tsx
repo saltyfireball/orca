@@ -8,6 +8,7 @@ import {
   type WorkerDockEntry
 } from '../../../../../../src/shared/orchestration/dock/worker-dock'
 import type { BotChatTreeWorker } from '../../../../../../src/shared/bots/bot-chat-tree'
+import { forkWorkerRetryText } from '../../../../../../src/shared/fork/worker-retry-line'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { AgentStateDot } from '../../../../agents/presentation/AgentStateDot'
@@ -200,6 +201,9 @@ function MobileNativeChatWorkerDockImpl({
                 : null
             const preciseState = stateLabel(t, row.state)
             const question = row.question?.trim() || null
+            // Fork (BAD-1444): a worker Orca waits to restart, restarted or gave up on says so,
+            // in the desktop worker island's words (BAD-1394).
+            const retry = row.forkRetry ? forkWorkerRetryText(row.forkRetry, t) : null
             const reason =
               row.state === 'failed' || row.state === 'unexpected'
                 ? row.reason?.trim() || null
@@ -210,7 +214,7 @@ function MobileNativeChatWorkerDockImpl({
                 bot={NO_BOT}
                 worker={treeWorker(row)}
                 nested={false}
-                subtitle={question ?? reason ?? preciseState}
+                subtitle={question ?? retry ?? reason ?? preciseState}
                 stateLabel={preciseState}
                 onOpen={() => {
                   afterClose.current = openWorker
