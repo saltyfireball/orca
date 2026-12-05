@@ -41,6 +41,10 @@ import {
   type OrcadTemplateManifest
 } from './orcad-template-manifest'
 import { OrcadArtifactsUnavailableError } from '../diagnostics/orcad-host-unavailable'
+import {
+  devBuildReleaseOrcadTemplate,
+  devBuildUsesReleaseOrcadTemplate
+} from '../../fork/orcad-release-template/dev-build-orcad-template'
 
 type MaterializeOptions = PinnedRuntimeMaterializeOptions & {
   templateDir?: string
@@ -63,7 +67,7 @@ export async function materializeOrcadArtifact(
   options: MaterializeOptions = {}
 ): Promise<string> {
   options.signal?.throwIfAborted()
-  const templateDir = options.templateDir ?? resolveOrcadTemplateDir()
+  const templateDir = options.templateDir ?? (await resolveOrcadTemplateDir(options.signal))
   const cacheRoot =
     options.cacheRoot ?? join(getAppEnvironment().getPath('userData'), 'orcad-artifacts')
   const trustVerificationRecord = options.trustVerificationRecord === true
@@ -227,15 +231,24 @@ export function getOrcadTemplateCandidates(): string[] {
 }
 
 export function hasOrcadTemplate(): boolean {
-  return getOrcadTemplateCandidates().some((candidate) => existsSync(candidate))
+  return (
+    getOrcadTemplateCandidates().some((candidate) => existsSync(candidate)) ||
+    // Fork (BAD-1473): a Dev build deploys its matching release's template.
+    devBuildUsesReleaseOrcadTemplate()
+  )
 }
 
-function resolveOrcadTemplateDir(): string {
+async function resolveOrcadTemplateDir(signal?: AbortSignal): Promise<string> {
   const found = getOrcadTemplateCandidates().find((candidate) => existsSync(candidate))
-  if (!found) {
-    throw new OrcadArtifactsUnavailableError('The packaged orcad deployment template is missing')
+  if (found) {
+    return found
   }
-  return found
+  // Fork (BAD-1473): a Dev build ships no template; fetch its matching release's instead.
+  const release = devBuildReleaseOrcadTemplate()
+  if (release) {
+    return waitForPromiseWithSignal(release, signal)
+  }
+  throw new OrcadArtifactsUnavailableError('The packaged orcad deployment template is missing')
 }
 
 export function resetOrcadArtifactMaterializationsForTests(): void {

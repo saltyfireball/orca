@@ -1958,7 +1958,8 @@ ones `SLRM-123 `).
     --package --no-dmg` runs electron-builder for the `zip` target only; the update needs the zip, its
     blockmap and `latest-mac.yml`) and still runs the whole `build:desktop`, web client projection
     included: the packaged serve needs `out/renderer/.orca-web-client-files.json`, which it writes. The dev app ships no orcad
-    template, so it cannot install a server on an SSH host. Uploads the zip, its blockmap and
+    template (the Mac lane cannot build the Linux and Windows server slots); it deploys its
+    matching release's template instead (see "Release orcad template for a Dev build"). Uploads the zip, its blockmap and
     `latest-mac.yml` last, so the feed names only files that are already there.
   - **`server`.** `build:mobile-web`, `build:orcad-template --targets linux-<arch>-glibc`,
     `build:packages`, the pack script and its smoke on the host, then a checksum manifest for the
@@ -2031,6 +2032,36 @@ ones `SLRM-123 `).
     and reads the feed URL the updater was given: the newest ready dev build is pinned (the newest
     still uploading is skipped), a newer release wins over a dev build, a dev build not newer than
     the app is passed over, and `release`, set or unset, never reads the list.
+
+- **Release orcad template for a Dev build (BAD-1473).** A Dev build ships no orcad deployment
+  template, so `orca environment update` and Settings > Orca on an SSH host failed with "The
+  packaged orcad deployment template is missing" and a Dev-build Mac could not deploy or update
+  any SSH-managed server. Now, when the app's version is a Dev version (`X.Y.Z-dev.N`) and no
+  packaged template is found, the materializer takes the matching release's template instead.
+  - **Which release.** The release of the Dev version's own `X.Y.Z` (`vX.Y.Z`, what the Dev build
+    led up to) when its `latest-mac.yml` is published; else the latest release when it is older
+    than `X.Y.Z`. Anything else is an error naming the Dev version.
+  - **How.** It reads that release's `latest-mac.yml`, downloads the Mac zip it names (a bare asset
+    name in the same release folder), checks size and sha512 against the manifest, then streams the
+    zip twice (fflate): once for `Contents/Resources/orcad-template/`, once for the Resources files
+    its manifest points at (`packagedCommonPaths`, packaged ripgrep, packaged browser). The result is
+    kept in `userData/orcad-release-templates/v<X.Y.Z>/Resources/orcad-template` with a completion
+    marker; older releases there are removed. One fetch runs at a time per session. The materializer
+    then hashes every file against that manifest as it does for a packaged template, so the deployed
+    server is the release's orcad, byte for byte.
+  - **Failures.** A fetch, size, sha512 or missing-file failure throws
+    `ReleaseOrcadTemplateFetchError`, not `OrcadArtifactsUnavailableError`, so the session does not
+    remember "no template" and a later try fetches again. A release build with no template is
+    unchanged: the old error, nothing fetched.
+  - **Code.** `src/main/fork/orcad-release-template/`. Upstream hook:
+    `orcad-artifact-materializer.ts` (`hasOrcadTemplate` is true on a Dev build;
+    `resolveOrcadTemplateDir` is async and asks `devBuildReleaseOrcadTemplate` before it throws).
+  - **Test.** `release-orcad-template.test.ts`: `materializeOrcadArtifact` and
+    `bundledManagedOrcadVersion` on a Dev build with no packaged template and fetch answering a fake
+    release zip: the release's own template is deployed and kept (a later session downloads
+    nothing), the latest older release is taken when its own is not out, a zip whose sha512 does not
+    match or that lacks a referenced Resources file is refused and nothing is kept, and a release
+    build still reports the template missing and fetches nothing.
 
 - **Dev lane speed (BAD-992).** Covered inside "Dev build lane" above: persistent build worktree,
   install skipped on unchanged inputs, zip-only Mac build,
@@ -8054,6 +8085,7 @@ Apply these in this order. Each one is a single commit.
 388. `BAD-1333 Fork sync's Fork tests step also runs when the run merged nothing and no Fork tests run has passed on main's commit (an upstream merge landed by hand after a conflict), read from a fork-tests-passed-<sha> artifact each passing run uploads, and on a dispatch with fork_tests=true; merge and release runs are unchanged`
 389. `BAD-1470 A custom ACP agent that advertises promptCapabilities.embeddedContext gets each file the message attaches from the chat attachment store as an embedded resource block with its bytes, since its service may run on another computer; a pasted file reference or image chip goes at the end of the word or URL the caret is inside, never inside it`
 390. `BAD-1471 Show where work happens: an open item's row names its workers with their computer and state and opens them, dispatch: and orca_session_id: links and bare ids in a chat open the worker or chat on the chat's host, Agent Dashboard cards name their bot, card key and computer, and chats that share a title show their card or last ask`
+391. `BAD-1473 A Dev build with no packaged orcad deployment template deploys its matching release's template, taken from that release's Mac zip (sha512 checked against latest-mac.yml) and kept in userData, so a Dev-build Mac can update its SSH-managed servers`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
