@@ -53,6 +53,7 @@ import { focusMountedNativeChatEditor, mountedEditorView } from './native-chat-m
 import { useNativeChatComposerMount } from '../focus/native-chat-composer-mount'
 import { useNativeChatPromptEditorHandle } from '../../native-chat-prompt-editor-handle'
 import { useAppStore } from '@/store'
+import { attachmentInsertionPoint } from '../../../../../../shared/fork/attachment-insert-boundary'
 
 const NO_IMAGES: readonly string[] = []
 const NOT_COMPOSING = (): boolean => false
@@ -376,9 +377,21 @@ function NativePromptEditor({
               editor.view.dispatch(closeHistory(editor.state.tr))
             },
             insertFileReferences: (paths) => {
+              // BAD-1470: never inside a word or URL; at its end, after a space.
+              const { doc, selection } = editor.state
+              const caret = promptTextOffset(doc, selection.from)
+              const at = attachmentInsertionPoint(promptText(doc), caret)
               editor.commands.insertContentAt(
-                editor.state.selection.from,
-                paths.flatMap((path) => [fileReferenceContent(path), { type: 'text', text: ' ' }])
+                at.offset === caret ? selection.from : promptTextPosition(doc, at.offset, 'after'),
+                [
+                  ...(at.space ? [{ type: 'text', text: ' ' }] : []),
+                  ...paths.flatMap((path, index) => [
+                    fileReferenceContent(path),
+                    ...(index < paths.length - 1 || at.spaceAfter
+                      ? [{ type: 'text', text: ' ' }]
+                      : [])
+                  ])
+                ]
               )
             }
           }

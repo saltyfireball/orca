@@ -21,6 +21,7 @@ import {
   withoutImageReference
 } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
 import { withoutImageReferenceNodes } from './native-chat-prompt-document-text'
+import { attachmentInsertionPoint } from '../../../../../../shared/fork/attachment-insert-boundary'
 
 /** A chip for each image at the caret, or after the draft when the editor takes no input. */
 export function insertImageReferences(
@@ -35,6 +36,13 @@ export function insertImageReferences(
   if (!input?.insertText || input.disabled) {
     appendNativeChatDraftCache(scopeKey, tokens)
     return
+  }
+  // BAD-1470: a collapsed caret inside a word or URL moves to its end first.
+  if (input.selectionStart === input.selectionEnd) {
+    const { offset } = attachmentInsertionPoint(input.value, input.selectionStart)
+    if (offset !== input.selectionStart) {
+      input.setSelectionRange(offset, offset)
+    }
   }
   const before = input.value.slice(0, input.selectionStart)
   const after = input.value.slice(input.selectionEnd)

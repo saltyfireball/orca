@@ -165,6 +165,16 @@ Orca sends persona text only to bot chats. A plain chat sends no `_meta` on `ses
 
 - `session/prompt {sessionId, prompt: [{type: "text", text}], _meta: {orca: {author}}}`. Images are
   sent only when `promptCapabilities.image` is advertised.
+- **Attachments (BAD-1470).** A file or image the person attaches is named in the text as an
+  `@path` (or `@"path with spaces"`) under Orca's chat attachment store on the computer the program
+  runs on. If your work happens on another computer, that path is not there: advertise
+  `promptCapabilities.embeddedContext: true`, and each such attached file also arrives after the
+  text blocks as `{type: "resource", resource: {uri: "file://...", mimeType: "text/plain", text}}`
+  (UTF-8 text) or `{type: "resource", resource: {uri, mimeType?, blob}}` (base64; `mimeType` set for
+  images). Match a resource to its reference by turning the `uri` back into a path. Store the bytes
+  where you work and read them there. A file over 20 MiB, or past the prompt's size budget, keeps
+  only its reference. Only attachment-store files are embedded, never any other `@path`. With
+  `promptCapabilities.image` too, an image comes as an image block instead of a resource.
 - **Who wrote the turn (BAD-1146).** `_meta.orca.author` is set by Orca from its own record of the
   send; nothing in the text changes it. Shape:
   `{kind: "owner" | "automation" | "mail" | "room" | "host" | "unknown", maker?, makerName?, from?, roomId?, threadId?, poster?, device?, typed?, carried?, commentBy?}`.

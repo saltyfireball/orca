@@ -58,3 +58,4 @@ src/main/runtime/rpc/methods/bots-tools-host-mcp.test.ts
 src/main/automations/automation-run-hang-recovery.test.ts
 src/cli/automations/automation-bot-create-host-triggers.test.ts
 src/shared/bots/bot-connectors-view.test.ts
+src/renderer/src/components/native-chat/composer/editor/native-chat-attachment-insert-boundary.test.tsx

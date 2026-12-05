@@ -27,6 +27,8 @@ import type { AcpStructuredConnection } from '../process/acp-structured-connecti
 import { acpSessionAcceptsImages } from '../protocol/acp-image-capability'
 import type { ContentBlock } from '../generated/acp-protocol.generated'
 import { acpFileMentionLinks } from './acp-file-mention-links'
+import { customAcpAttachmentResources } from '../../fork/custom-acp-agents/custom-acp-attachment-resources'
+import { getAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 
 // Reserve space for the JSON-RPC envelope around the prompt blocks.
 const ACP_PROMPT_LINE_BUDGET = ACP_MAX_LINE_BYTES - 64 * 1024
@@ -120,11 +122,13 @@ async function imageBlock(
   return { block: { type: 'image', mimeType, data: data.toString('base64') }, bytes: data.length }
 }
 
-/** `mentionRoot` links each `@path` there, for agents that read only linked files. */
+/** `mentionRoot` links each `@path` there, for agents that read only linked files.
+ *  `attachmentStoreRoot` (BAD-1470) embeds each attached store file the text references. */
 export async function acpPromptBlocks(
   body: AgentJournalMessageItem,
   acceptsImages: boolean,
-  mentionRoot?: string
+  mentionRoot?: string,
+  attachmentStoreRoot?: string
 ): Promise<ContentBlock[]> {
   // Reserve later text and file references before allocating image capacity.
   const blocks: ContentBlock[] = body.blocks.map((block) => {
@@ -141,9 +145,25 @@ export async function acpPromptBlocks(
     )
   }
   const blockBytes = (block: ContentBlock): number => Buffer.byteLength(JSON.stringify(block))
+  const signal = AbortSignal.timeout(READ_TIMEOUT_MS)
+  if (attachmentStoreRoot !== undefined) {
+    // An image the agent takes as an image block is not embedded a second time.
+    const texts = blocks.flatMap((block, index) =>
+      block.type === 'text' && !(acceptsImages && body.blocks[index]?.type === 'image-ref')
+        ? [block.text]
+        : []
+    )
+    const used = 2 + blocks.length + blocks.reduce((n, b) => n + blockBytes(b), 0)
+    blocks.push(
+      ...(await customAcpAttachmentResources(texts, attachmentStoreRoot, {
+        perFileBytes: ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES,
+        encodedBudget: ACP_PROMPT_LINE_BUDGET - used,
+        signal
+      }))
+    )
+  }
   let encodedBytes =
     2 + Math.max(0, blocks.length - 1) + blocks.reduce((n, b) => n + blockBytes(b), 0)
-  const signal = AbortSignal.timeout(READ_TIMEOUT_MS)
   let imageCount = 0
   let imageBytes = 0
   for (const [index, block] of body.blocks.entries()) {
@@ -198,6 +218,21 @@ function isWithheldCommand(body: AgentJournalMessageItem, withheld: readonly str
   return text.startsWith('/') && withheld.includes(text.slice(1).split(/\s/, 1)[0].toLowerCase())
 }
 
+/** BAD-1470: the attachment store whose files ride as embedded resources, for an agent whose
+ *  dialect embeds attachments and whose initialize advertises `embeddedContext`. */
+async function acpEmbeddedAttachmentRoot(session: {
+  spec: Pick<AcpLaunchSpec, 'dialect'>
+  connection: Pick<AcpStructuredConnection, 'initialize'>
+}): Promise<string | undefined> {
+  if (!session.spec.dialect.embedsAttachments) {
+    return undefined
+  }
+  const initialized = await session.connection.initialize()
+  return initialized.agentCapabilities?.promptCapabilities?.embeddedContext === true
+    ? getAgentSessionAttachmentStore()?.rootDir
+    : undefined
+}
+
 export async function acpDispatchPrompt(
   body: AgentJournalMessageItem,
   session: {
@@ -216,7 +251,8 @@ export async function acpDispatchPrompt(
     return await acpPromptBlocks(
       body,
       await acpSessionAcceptsImages(session),
-      session.spec.dialect.linksFileMentions ? session.cwd : undefined
+      session.spec.dialect.linksFileMentions ? session.cwd : undefined,
+      await acpEmbeddedAttachmentRoot(session)
     )
   } catch (error) {
     if (error instanceof AcpPromptContentError) {

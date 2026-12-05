@@ -340,6 +340,9 @@ export type AcpDialect = {
   linksFileMentions?: true
   /** The agent advertises image prompts but drops image blocks, so images go as file references. */
   dropsPromptImages?: true
+  /** BAD-1470: attached files from the chat attachment store go as embedded resources too, when
+   *  the agent advertises `embeddedContext`; its program may work on another computer. */
+  embedsAttachments?: true
   /** Hide these commands and reject command-only prompts before dispatch. */
   withheldCommands?: readonly string[]
   /** Which sign-in a not-signed-in chat needs; absent is the agent's usual one. */

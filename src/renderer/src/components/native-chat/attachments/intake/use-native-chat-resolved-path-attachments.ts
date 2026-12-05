@@ -3,6 +3,7 @@ import { translate } from '@/i18n/i18n'
 import { NATIVE_FILE_DROP_MAX_PATHS } from '../../../../../../shared/file-import/native-file-drop'
 import { formatNativeChatFileReference } from '../../../../../../shared/native-chat/input/composer/agent-image-paste'
 import type { NativeChatComposerInput } from '../../composer/editor/native-chat-composer-input'
+import { attachmentInsertionPoint } from '../../../../../../shared/fork/attachment-insert-boundary'
 import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import { nativeChatAttachmentOwnerChangedNotice } from './native-chat-attachment-notices'
 import {
@@ -83,11 +84,14 @@ export function useNativeChatResolvedPathAttachments({
         input.insertFileReferences(paths)
         return
       }
-      const insertion = `${paths.map(formatNativeChatFileReference).join(' ')} `
+      const references = paths.map(formatNativeChatFileReference).join(' ')
       const caretAtInsert = input?.selectionStart ?? caret
       setDraft((prev) => {
-        const before = prev.slice(0, caretAtInsert)
-        const after = prev.slice(caretAtInsert)
+        // BAD-1470: never inside a word or URL; at its end, after a space.
+        const at = attachmentInsertionPoint(prev, caretAtInsert)
+        const insertion = `${at.space ? ' ' : ''}${references}${at.spaceAfter ? ' ' : ''}`
+        const before = prev.slice(0, at.offset)
+        const after = prev.slice(at.offset)
         setCaret(before.length + insertion.length)
         return before + insertion + after
       })

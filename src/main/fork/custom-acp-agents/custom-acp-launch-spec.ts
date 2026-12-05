@@ -134,7 +134,8 @@ export const CUSTOM_ACP_LAUNCH_SPEC: AcpLaunchSpec = {
   ignoreAgentCommandSetting: true,
   args: () => [],
   env: {},
-  dialect: {},
+  // BAD-1470: the program may hand its turns to a service elsewhere, which has no host paths.
+  dialect: { embedsAttachments: true },
   clientInfo: customAcpClientInfo(),
   loginCommand: [],
   account: customAcpAccount('This chat names no custom agent, so it cannot start.'),

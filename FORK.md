@@ -3585,6 +3585,41 @@ ones `SLRM-123 `).
       host does that when a starting chat's live work moves under three captures in a row, which a
       loaded CI machine hit once in the handoff test. Any other refusal still fails the poll
       (`custom-acp-chat-rows.test.ts`). No app code changed.
+- **Attachments reach a custom ACP agent's service, and a pasted reference never splits a word
+  (BAD-1470).** A custom ACP agent's program often hands its turns to a service on another
+  computer. Files and images attached in its chat were sent only as `@path` references to this
+  host's chat attachment store, which do not exist where that service runs, so it had to fetch
+  each file back first. And a pasted attachment's reference went in at the caret, so with the caret
+  inside a URL it split the link (`https://example.test/pa@"/tmp/shot.png" th`).
+  - **Embedded attachments.** When a custom ACP agent's `initialize` advertises
+    `promptCapabilities.embeddedContext: true`, each file the message references from this host's
+    chat attachment store also rides in the `session/prompt` as an embedded `resource` block:
+    `{uri: "file://<the path>", mimeType: "text/plain", text}` for UTF-8 text without NUL bytes,
+    else `{uri, mimeType?, blob}` (base64; `mimeType` for images). The text keeps its `@path`
+    references, so the agent can match each resource to the words by `uri`. An image the agent
+    takes as an image block (`promptCapabilities.image`) is not embedded a second time.
+  - **What is read.** Only committed files directly inside this host's attachment store, by real
+    path (a link that leads out is skipped). Any other `@path` in the text (a workspace file, a
+    path an agent's mail names) is never read for the agent. Each file is capped at 20 MiB and all
+    of them at the prompt line's budget; a file over either, gone, or not a regular file keeps only
+    its reference. An agent without the capability gets exactly what it got before. Other ACP
+    agents are unchanged (the dialect flag `embedsAttachments` is set only for `custom-acp`).
+  - **Paste position.** A file reference (`insertFileReferences`), an image chip
+    (`insertImageReferences`) and the no-editor fallback insert at the end of the word or URL a
+    collapsed caret is inside, with a space before when the text there does not end in one and a
+    space after when the text after does not start with one (`attachmentInsertionPoint`). A caret
+    between words, and a selection the paste replaces, are unchanged.
+  - **The agent's side.** Advertise `embeddedContext: true`, read `resource` blocks (`text` or
+    `blob`), and hand the bytes to the service, which stores them and reads them in place of the
+    `@path` references whose path matches each `uri`. See `docs/fork/custom-acp-agents.md`.
+  - Proof: `custom-acp-attachments.test.ts` (the real runtime, chat host, attachment store,
+    provider supervisor and ACP client on the pebble agent): a text and a PNG from the store arrive
+    as resources with their bytes, a workspace file the message names is not read, and an agent
+    without the capability gets the text only. `native-chat-attachment-insert-boundary.test.tsx`
+    (the real prompt editor and composer input): a file reference and an image chip pasted inside a
+    URL go after it, a word the caret ends gets a space, a caret between words stays.
+  - Code: `src/main/fork/custom-acp-agents/custom-acp-attachment-resources.ts`,
+    `src/shared/fork/attachment-insert-boundary.ts`.
 - **Lost work (SLRM-2096).** A Lost work button in the workspace cleanup dialog opens a scan of
   every local git project for work an agent worktree could lose. Nothing runs until you press
   Scan; the scan only reads git and can be stopped.
@@ -7970,6 +8005,7 @@ Apply these in this order. Each one is a single commit.
 386. `BAD-1447 An agent's orca settings write of a key that holds an address, a command or a destination (forkFeedbackEndpointUrl, forkServerHeartbeatUrl, forkWebhooks, httpProxyUrl, nodeDistMirrorUrl, the mobile pairing addresses, agentCmdOverrides, agentDefaultArgs, agentDefaultEnv, the terminal shell keys, terminalQuickCommands, devPluginPaths, androidSdkPath, forkCardDefaultBot, forkCardNoProjectBot) waits for a person, as the NEEDS_PERSON caps and guards do; a catalog check keeps every such key listed`
 387. `BAD-1449 Upstream's settings.update, settings.mutateAgentLaunch and settings.updateTerminalQuickCommands ask for a person (refused with no window) when the orca CLI's transport would change a NEEDS_PERSON key (agentDefaultArgs, agentDefaultEnv, agentCmdOverrides, terminalQuickCommands), so the orca settings question cannot be skipped by calling the RPC directly`
 388. `BAD-1333 Fork sync's Fork tests step also runs when the run merged nothing and no Fork tests run has passed on main's commit (an upstream merge landed by hand after a conflict), read from a fork-tests-passed-<sha> artifact each passing run uploads, and on a dispatch with fork_tests=true; merge and release runs are unchanged`
+389. `BAD-1470 A custom ACP agent that advertises promptCapabilities.embeddedContext gets each file the message attaches from the chat attachment store as an embedded resource block with its bytes, since its service may run on another computer; a pasted file reference or image chip goes at the end of the word or URL the caret is inside, never inside it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -9996,6 +10032,14 @@ Upstream files only get short hooks, which keeps merges small:
   - **Host and catalogs.** `mcp-profiles-host.ts` (a fork file) installs the agents on desktop and
     orcad, and `fork-global-settings.ts` intersects `ForkCustomAcpAgentSettings`. The settings and
     RPC params catalogs are regenerated.
+- Attachments for a custom ACP agent and paste position (BAD-1470): `acp-dialect.ts` adds the
+  optional `embedsAttachments` flag; `acp-prompt-content.ts` (`acpPromptBlocks`) takes an optional
+  attachment store root and appends `customAcpAttachmentResources` before images take their share
+  of the line budget, and `acpDispatchPrompt` passes the store root when the dialect has the flag and
+  `initialize` advertises `embeddedContext`. `NativeChatPromptEditor.tsx` (`insertFileReferences`),
+  `native-chat-composer-image-references.ts` (`insertImageReferences`) and
+  `use-native-chat-resolved-path-attachments.ts` (the no-editor fallback) place the insertion with
+  `attachmentInsertionPoint`.
 - Idle repositories (BAD-1203): `repo-worktree-admin-fingerprint.ts` imports `STATE_CACHE_MS` from
   `src/main/fork/worktree-read-cache.ts` and uses it as `createLocalAdminFingerprintVerifier`'s
   `ceilingMs` (upstream's `WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS`, 5 minutes). On a conflict,

@@ -7,6 +7,8 @@ import { createInterface } from 'node:readline'
 const reportPath = process.env.PEBBLE_REPORT
 const sessionId = process.env.PEBBLE_SESSION_ID || 'pebble-conversation-1'
 const takesSystemPrompt = process.env.PEBBLE_TAKES_SYSTEM_PROMPT === '1'
+// BAD-1470: advertise embedded resources in prompts, as a program for a service elsewhere would.
+const embeddedContext = process.env.PEBBLE_EMBEDDED_CONTEXT === '1'
 
 const report = (entry) => {
   if (reportPath) {
@@ -66,6 +68,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
         protocolVersion: 1,
         agentCapabilities: {
           loadSession: true,
+          ...(embeddedContext ? { promptCapabilities: { embeddedContext: true } } : {}),
           ...(takesSystemPrompt ? { _meta: { orca: { systemPrompt: true } } } : {})
         },
         agentInfo: { name: 'pebble', version: '0.0.1' },
