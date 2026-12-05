@@ -8,14 +8,8 @@ import {
 } from '../../../shared/fork/fleet-wire'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { BotRequestRow } from '../../runtime/orchestration/db/bot-requests/bot-request-store'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { fleetText, sqliteTime } from './owner-run-asks'
 import { botRequestSenderName, type BotRequestRecord } from '../../bots/bot-request-view'
-
-const TEXT_MAX = 400
-
-function sqliteTime(value: string): number {
-  return Date.parse(value.includes('T') ? value : `${value.replace(' ', 'T')}Z`)
-}
 
 function recordOf(row: BotRequestRow): BotRequestRecord | null {
   try {
@@ -51,14 +45,13 @@ export function openOwnerBotRequests(
       if (!record || !message) {
         return []
       }
-      const text = message.body.trim()
       return [
         {
           id: message.id,
           from: botRequestSenderName(record, message.from_handle),
           to: record.toBotName,
           subject: message.subject,
-          text: text.length > TEXT_MAX ? `${sliceAtCodeUnitLimit(text, TEXT_MAX - 1)}…` : text,
+          text: fleetText(message.body),
           at: sqliteTime(row.created_at),
           chat: parseOrcaSessionAddress(message.to_handle)
         }

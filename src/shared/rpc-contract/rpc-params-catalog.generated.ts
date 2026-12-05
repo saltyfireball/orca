@@ -124,7 +124,7 @@ import {
 } from '../fork/device-approval'
 import { ForkDigestCollectParams, ForkDigestLocalParams } from '../fork/digest'
 import { ForkEndpointAddressesParams } from '../fork/endpoint-failover'
-import { ForkFleetOwnerRequestsParams } from '../fork/fleet-wire'
+import { ForkFleetOwnerAsksParams } from '../fork/fleet-wire'
 import { ForkGoalListParams, ForkGoalSetParams, ForkGoalTargetParams } from '../fork/goal-loop-wire'
 import {
   ForkIdleRecoveryAnswerParams,
@@ -2015,7 +2015,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.digest.collect': ForkDigestCollectParams,
   'fork.digest.local': ForkDigestLocalParams,
   'fork.endpoints.addresses': ForkEndpointAddressesParams,
-  'fork.fleet.ownerRequests': ForkFleetOwnerRequestsParams,
+  'fork.fleet.ownerAsks': ForkFleetOwnerAsksParams,
   'fork.goal.clear': ForkGoalTargetParams,
   'fork.goal.list': ForkGoalListParams,
   'fork.goal.set': ForkGoalSetParams,

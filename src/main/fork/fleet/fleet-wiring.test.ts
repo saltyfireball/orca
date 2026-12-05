@@ -1,7 +1,7 @@
 // Fleet view (BAD-1503): `orca fleet waiting` and `orca fleet answer` through the real CLI handlers,
 // across two hosts. The paired server's items run on the real RPC dispatcher, bot items host and owner
 // token methods; this computer's bot to bot requests on the real orchestration database and
-// `fork.fleet.ownerRequests`. Canned: the roster, `worktree.ps`, and the Run mail and coordinators.
+// `fork.fleet.ownerAsks` (workers' questions and bot requests). Canned: the roster and `worktree.ps`.
 import '../../runtime/rpc/dispatch/testing/unused-default-rpc-methods.test-fixture'
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -21,7 +21,9 @@ import { FORK_QUICK_TASK_METHODS } from '../../runtime/rpc/methods/fork/fork-qui
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { BotRequestRecord } from '../../bots/bot-request-view'
 import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
-import { FORK_FLEET_OWNER_REQUESTS_METHOD } from '../../../shared/fork/fleet-wire'
+import { FORK_FLEET_OWNER_ASKS_METHOD } from '../../../shared/fork/fleet-wire'
+import { createRootDispatch } from '../../runtime/orchestration/db/root-dispatch-test-fixture'
+import { forkRecordStartedByBot } from '../worker-archive/worker-started-by-bot'
 import type { HandlerContext } from '../../../cli/dispatch/dispatch'
 import { RuntimeClientError } from '../../../cli/runtime/connection/types'
 
@@ -47,13 +49,8 @@ const { FORK_FLEET_HANDLERS } = await import('../../../cli/fork/fleet-handlers')
 
 const CHAT = 'chat-home'
 const SERVER = { name: 'build-box', on: 'build-box' }
-const PERSON_RUN = 'run_person'
-const BOT_RUN = 'run_bot'
-const ELSEWHERE_RUN = 'run_elsewhere'
-const coordinators: Record<string, unknown> = {
-  [BOT_RUN]: { forkCoordinator: { bot: 'Concierge', chat: 'x' } },
-  [ELSEWHERE_RUN]: { forkCoordinator: { coordinatedFrom: 'desk' } }
-}
+const LIVE_CHAT = testOrcaSessionId('00000000-0000-4000-8000-0000000011aa')
+const GONE_CHAT = testOrcaSessionId('00000000-0000-4000-8000-0000000000dd')
 
 let host: BotItemsHost | null = null
 let db: OrchestrationDb | null = null
@@ -98,7 +95,7 @@ function serverHost() {
 
 function localHost() {
   db = new OrchestrationDb(join(dir, 'orchestration.db'))
-  const method = FORK_QUICK_TASK_METHODS.find((m) => m.name === FORK_FLEET_OWNER_REQUESTS_METHOD)!
+  const method = FORK_QUICK_TASK_METHODS.find((m) => m.name === FORK_FLEET_OWNER_ASKS_METHOD)!
   const dispatcher = new RpcDispatcher({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reads only the orchestration database.
     runtime: { getRuntimeId: () => 'local', getOrchestrationDb: () => db } as never,
@@ -155,54 +152,38 @@ async function through(dispatcher: RpcDispatcher, method: string, params: unknow
   return response
 }
 
-const inbox = [
-  {
-    id: 'msg_person',
-    type: 'question',
-    from_handle: 'dispatch:ctx_a',
-    to_handle: `run:${PERSON_RUN}`,
-    subject: 'Which branch?',
-    body: 'Base it on main or the release branch?',
-    created_at: new Date().toISOString()
-  },
-  {
-    id: 'msg_bot',
-    type: 'question',
-    from_handle: 'dispatch:ctx_b',
-    to_handle: `run:${BOT_RUN}`,
-    subject: 'Which port?',
-    body: 'Use 8080?',
-    created_at: new Date().toISOString()
-  },
-  {
-    id: 'msg_done',
-    type: 'question',
-    from_handle: 'dispatch:ctx_c',
-    to_handle: `run:${PERSON_RUN}`,
-    subject: 'Old',
-    body: 'Answered already',
-    created_at: new Date().toISOString()
-  },
-  {
-    id: 'msg_done_reply',
-    type: 'status',
-    from_handle: `run:${PERSON_RUN}`,
-    to_handle: 'dispatch:ctx_c',
-    thread_id: 'msg_done',
-    subject: 'Re: Old',
-    body: 'Yes',
-    created_at: new Date().toISOString()
-  },
-  {
-    id: 'msg_elsewhere',
-    type: 'escalation',
-    from_handle: 'dispatch:ctx_d',
-    to_handle: `run:${ELSEWHERE_RUN}`,
-    subject: 'Stopped',
-    body: 'Worker stopped',
-    created_at: new Date().toISOString()
+/** A worker's question to a Run here; `bot` records the bot that started the worker. */
+function workerAsk(
+  orchestration: OrchestrationDb,
+  question: string,
+  coordinator: { chat?: string; bot?: string; answered?: true }
+): string {
+  const run = orchestration.createRun({
+    objective: question,
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: (coordinator.chat ?? null) as never
+  })
+  const task = orchestration.createTask({ runId: run.id, spec: question })
+  const worker = `term_${run.id}`
+  const dispatch = createRootDispatch(orchestration, task.id, worker)
+  forkRecordStartedByBot(orchestration, dispatch.id, { forkStartedByBot: coordinator.bot })
+  const { message } = orchestration.createQuestion({
+    runId: run.id,
+    dispatchId: dispatch.id,
+    askerHandle: worker,
+    question
+  })
+  if (coordinator.answered) {
+    orchestration.answerQuestion({
+      messageId: message.id,
+      runId: run.id,
+      body: 'Main',
+      consumerGeneration: run.consumer_generation
+    })
   }
-]
+  return message.id
+}
 
 function run(handler: string, flags: Record<string, string | true>, local: RpcDispatcher) {
   const printed: string[] = []
@@ -240,13 +221,15 @@ function run(handler: string, flags: Record<string, string | true>, local: RpcDi
               ]
             })
           case 'worktree.ps':
-            return ok({ worktrees: [], totalCount: 0, truncated: false })
+            return ok({
+              worktrees: [
+                { worktreeId: 'w1', agents: [{ orcaSessionId: LIVE_CHAT, state: 'working' }] }
+              ],
+              totalCount: 1,
+              truncated: false
+            })
           case 'bots.items.list':
             return ok({ items: [] })
-          case 'orchestration.inbox':
-            return ok({ messages: inbox, count: inbox.length })
-          case 'orchestration.runShow':
-            return ok(coordinators[(params as { id: string }).id] ?? {})
           default:
             return through(local, method, params)
         }
@@ -277,11 +260,8 @@ describe('orca fleet across this computer and a paired server', () => {
     const remote = serverHost()
     const local = localHost()
     server.call = (method, params) => {
-      if (method === 'orchestration.inbox') {
-        return ok({ messages: [], count: 0 })
-      }
-      if (method === FORK_FLEET_OWNER_REQUESTS_METHOD) {
-        return ok({ requests: [] })
+      if (method === FORK_FLEET_OWNER_ASKS_METHOD) {
+        return ok({ runAsks: [], requests: [] })
       }
       return through(remote.dispatcher, method, params)
     }
@@ -319,6 +299,11 @@ describe('orca fleet across this computer and a paired server', () => {
     request(local.db, 'Not for the owner', [])
     const answered = request(local.db, 'Already answered', [{ kind: 'owner' }])
     local.db.recordBotAnswer(answered)
+    const personRun = workerAsk(local.db, 'Base it on main or the release branch?', {})
+    const goneChat = workerAsk(local.db, 'Which port?', { chat: GONE_CHAT })
+    workerAsk(local.db, 'Which theme?', { chat: LIVE_CHAT })
+    workerAsk(local.db, 'Which bucket?', { bot: 'Concierge' })
+    workerAsk(local.db, 'Which base?', { answered: true })
 
     const waiting = await run('fleet waiting', {}, local.dispatcher)
     expect(
@@ -333,9 +318,15 @@ describe('orca fleet across this computer and a paired server', () => {
         ['Clean up the bucket', 'build-box', ['delete']]
       ])
     )
-    expect(waiting.questions.map((q: { id: string; why: string }) => [q.id, q.why])).toEqual([
-      ['msg_person', 'person-run']
-    ])
+    expect(
+      waiting.questions.map((q: { id: string; why: string; machine: string }) => [q.id, q.why])
+    ).toEqual(
+      expect.arrayContaining([
+        [personRun, 'person-run'],
+        [goneChat, 'coordinator-gone']
+      ])
+    )
+    expect(waiting.questions).toHaveLength(2)
     expect(
       waiting.requests.map((r: { id: string; from: string; to: string }) => [r.id, r.to])
     ).toEqual([[forOwner, 'Ranger']])

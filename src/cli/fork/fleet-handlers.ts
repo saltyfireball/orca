@@ -116,7 +116,7 @@ export const FORK_FLEET_HANDLERS: Record<string, CommandHandler> = {
       fleetAgentStates(ctx.client)
     ])
     const live = new Set([...states].filter(([, state]) => state !== 'done').map(([id]) => id))
-    const result = await readFleetWaiting(roster, live, Date.now(), days)
+    const result = await readFleetWaiting(roster, live, days)
     print(ctx, 'fleet-waiting', result, (value) => formatFleetWaiting(value))
   },
   'fleet answer': async (ctx) => {
