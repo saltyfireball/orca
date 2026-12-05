@@ -123,6 +123,7 @@ import {
 } from '../fork/device-approval'
 import { ForkDigestCollectParams, ForkDigestLocalParams } from '../fork/digest'
 import { ForkEndpointAddressesParams } from '../fork/endpoint-failover'
+import { ForkFleetOwnerRequestsParams } from '../fork/fleet-wire'
 import { ForkGoalListParams, ForkGoalSetParams, ForkGoalTargetParams } from '../fork/goal-loop-wire'
 import {
   ForkIdleRecoveryAnswerParams,
@@ -150,6 +151,7 @@ import { ForkLinearTokenCommandSetParams } from '../fork/linear-token-command-ho
 import { ForkLostWorkScanParams } from '../fork/lost-work'
 import { ForkMainSyncRunParams, ForkMainSyncStatusParams } from '../fork/main-sync'
 import { ForkMcpChatParams, ForkMcpChatSetParams, ForkMcpListParams } from '../fork/mcp-profiles'
+import { ForkOwnerRelayAnswerParams } from '../fork/owner-relay'
 import { ForkOwnerItemAnswerParams, ForkOwnerTokenEmptyParams } from '../fork/owner-token'
 import { ForkPauseAllSetParams, ForkPauseAllStatusParams } from '../fork/pause-all'
 import { ForkMachineUsageParams, ForkPooledLimitsParams } from '../fork/pooled-limits'
@@ -1970,6 +1972,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.botChat.close': ForkBotChatCloseParams,
   'fork.botChat.older': ForkBotChatOlderParams,
   'fork.botItems.ownerAnswer': ForkOwnerItemAnswerParams,
+  'fork.botItems.relayAnswer': ForkOwnerRelayAnswerParams,
   'fork.botRooms.color': ForkBotRoomColorParams,
   'fork.botRooms.post': ForkBotRoomPostParams,
   'fork.botRooms.read': ForkBotRoomReadParams,
@@ -2008,6 +2011,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.digest.collect': ForkDigestCollectParams,
   'fork.digest.local': ForkDigestLocalParams,
   'fork.endpoints.addresses': ForkEndpointAddressesParams,
+  'fork.fleet.ownerRequests': ForkFleetOwnerRequestsParams,
   'fork.goal.clear': ForkGoalTargetParams,
   'fork.goal.list': ForkGoalListParams,
   'fork.goal.set': ForkGoalSetParams,

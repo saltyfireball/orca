@@ -68,6 +68,7 @@ export const FORK_BOT_ITEM_ANSWER_HANDLERS: Record<string, CommandHandler> = {
       ...(botId ? { botId } : {}),
       ...(question ? { questionId: question } : {}),
       ...(flags.has('plain') ? { plain: true } : {}),
+      ...(flags.has('owner-quote') ? { ownerQuote: true } : {}),
       ...(requestId ? { requestId } : {})
     })
     const result = response.result

@@ -14,7 +14,16 @@ import {
 } from '../../../../../shared/fork/owner-token'
 import { OwnerTokenStore } from '../../../../fork/owner-token/owner-token-store'
 import { BotItemError } from '../../../../bots/bot-item-error'
-import { defineMethod, InvalidArgumentError } from '../../core'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
+import {
+  FORK_OWNER_RELAY_ANSWER_METHOD,
+  ForkOwnerRelayAnswerParams,
+  hardGateRefusal,
+  relayedAnswerText,
+  type ForkOwnerRelayAnswerResult,
+  type OwnerHardGate
+} from '../../../../../shared/fork/owner-relay'
+import { itemAskHardGates } from '../../../../fork/owner-token/owner-item-ask-gates'
 import { ownerOnly } from '../bots-caller-gates'
 import { ownerItemComment } from '../bots-items-owner-comment'
 import { resolveItem } from '../bots-items-write-support'
@@ -71,39 +80,90 @@ export const forkOwnerTokenMethods = (tokens: () => OwnerTokenStore = ownerToken
     share: 'not-shared',
     params: ForkOwnerItemAnswerParams,
     handler: async (params, context): Promise<ForkOwnerItemAnswerResult> => {
-      if (!tokens().verify(params.ownerToken)) {
-        console.warn('[owner-token] refused an item answer: the token did not match')
-        throw new InvalidArgumentError(BAD_TOKEN)
-      }
-      const { runtime } = context
-      runtime.bots.assertEnabled()
-      const store = runtime.botItems.store()
-      const item = await resolveItem(store, params.item)
-      if (params.botId !== undefined && item.ownerBotId !== params.botId) {
-        throw new BotItemError(
-          'invalid_argument',
-          `Item ${item.number} belongs to another bot. Nothing was posted.`
-        )
-      }
-      const { eventId } = await ownerItemComment(
-        {
-          item: item.uid,
-          text: `${params.text.trimEnd()}\n\n${FORK_OWNER_TOKEN_MARK}`,
-          ...(params.questionId !== undefined ? { questionId: params.questionId } : {}),
-          ...(params.plain ? { plain: true as const } : {}),
-          ...(params.requestId !== undefined ? { requestId: params.requestId } : {})
-        },
-        context,
-        { kind: 'owner', device: FORK_OWNER_TOKEN_DEVICE }
-      )
-      const after = await resolveItem(store, item.uid)
-      const owner = runtime.bots.list().find((bot) => bot.id === after.ownerBotId)?.name ?? null
-      console.info(
-        `[owner-token] item ${after.number} (${owner ?? after.ownerBotId}) answered via owner token, event ${eventId ?? 'none'}`
-      )
-      return { eventId, item: { number: after.number, status: after.status, owner } }
+      const { result } = await answerByOwnerToken(tokens(), params, context, {
+        plain: params.plain,
+        comment: (text) => `${text.trimEnd()}\n\n${FORK_OWNER_TOKEN_MARK}`
+      })
+      return result
+    }
+  }),
+  // BAD-1503: the same answer, relayed by a bot and marked as its relay.
+  defineMethod({
+    name: FORK_OWNER_RELAY_ANSWER_METHOD,
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ForkOwnerRelayAnswerParams,
+    handler: async (params, context): Promise<ForkOwnerRelayAnswerResult> => {
+      const { result, hardGates } = await answerByOwnerToken(tokens(), params, context, {
+        comment: (text) =>
+          relayedAnswerText({
+            text,
+            relayedBy: params.relayedBy,
+            quoted: params.ownerQuote === true
+          })
+      })
+      return { ...result, hardGates, quoted: params.ownerQuote === true }
     }
   })
 ]
 
 export const FORK_OWNER_TOKEN_METHODS = forkOwnerTokenMethods()
+
+type TokenAnswer = {
+  ownerToken: string
+  item: string
+  text: string
+  botId?: string
+  questionId?: string
+  requestId?: string
+  ownerQuote?: true
+}
+
+/** The owner's comment by owner token. An answer to a hard-gate ask (BAD-1503) must carry the owner's
+ *  own words (`ownerQuote`); a plain comment answers nothing, so it is never held back. */
+async function answerByOwnerToken(
+  store: OwnerTokenStore,
+  params: TokenAnswer,
+  context: RpcContext,
+  how: { plain?: true; comment: (text: string) => string }
+): Promise<{ result: ForkOwnerItemAnswerResult; hardGates: OwnerHardGate[] }> {
+  if (!store.verify(params.ownerToken)) {
+    console.warn('[owner-token] refused an item answer: the token did not match')
+    throw new InvalidArgumentError(BAD_TOKEN)
+  }
+  const { runtime } = context
+  runtime.bots.assertEnabled()
+  const items = runtime.botItems.store()
+  const item = await resolveItem(items, params.item)
+  if (params.botId !== undefined && item.ownerBotId !== params.botId) {
+    throw new BotItemError(
+      'invalid_argument',
+      `Item ${item.number} belongs to another bot. Nothing was posted.`
+    )
+  }
+  const hardGates = how.plain ? [] : await itemAskHardGates(items, item, params.questionId)
+  if (hardGates.length > 0 && params.ownerQuote !== true) {
+    console.warn(`[owner-token] refused an answer to item ${item.number}: a hard gate`)
+    throw new BotItemError('invalid_argument', hardGateRefusal(hardGates))
+  }
+  const { eventId } = await ownerItemComment(
+    {
+      item: item.uid,
+      text: how.comment(params.text),
+      ...(params.questionId !== undefined ? { questionId: params.questionId } : {}),
+      ...(how.plain ? { plain: true as const } : {}),
+      ...(params.requestId !== undefined ? { requestId: params.requestId } : {})
+    },
+    context,
+    { kind: 'owner', device: FORK_OWNER_TOKEN_DEVICE }
+  )
+  const after = await resolveItem(items, item.uid)
+  const owner = runtime.bots.list().find((bot) => bot.id === after.ownerBotId)?.name ?? null
+  console.info(
+    `[owner-token] item ${after.number} (${owner ?? after.ownerBotId}) answered via owner token, event ${eventId ?? 'none'}`
+  )
+  return {
+    result: { eventId, item: { number: after.number, status: after.status, owner } },
+    hardGates
+  }
+}

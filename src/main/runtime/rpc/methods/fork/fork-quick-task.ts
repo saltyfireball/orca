@@ -21,6 +21,12 @@ import { runtimeCardRouteClaims } from '../../../../fork/card-routing/card-route
 import { FORK_OWNER_TOKEN_METHODS } from './fork-owner-token'
 import { FORK_BOT_ROOM_METHODS } from './fork-bot-rooms'
 import { FORK_BOT_PROFILE_METHODS } from './fork-bot-profile'
+import {
+  FORK_FLEET_OWNER_REQUESTS_METHOD,
+  ForkFleetOwnerRequestsParams,
+  type ForkFleetOwnerRequestsResult
+} from '../../../../../shared/fork/fleet-wire'
+import { openOwnerBotRequests } from '../../../../fork/fleet/owner-bot-requests'
 
 export const FORK_QUICK_TASK_METHODS = [
   defineMethod({
@@ -53,5 +59,15 @@ export const FORK_QUICK_TASK_METHODS = [
   // BAD-1092: group rooms read, posted into and stopped by owner token.
   ...FORK_BOT_ROOM_METHODS,
   // BAD-1096: a bot's purpose (SOUL.md description) and the unread requests a pause drops.
-  ...FORK_BOT_PROFILE_METHODS
+  ...FORK_BOT_PROFILE_METHODS,
+  // BAD-1503: bot to bot questions for the owner that no reply answered, for `orca fleet waiting`.
+  defineMethod({
+    name: FORK_FLEET_OWNER_REQUESTS_METHOD,
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ForkFleetOwnerRequestsParams,
+    handler: async (params, ctx): Promise<ForkFleetOwnerRequestsResult> => ({
+      requests: openOwnerBotRequests(ctx.runtime.getOrchestrationDb(), params.days)
+    })
+  })
 ] as const

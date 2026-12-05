@@ -31,7 +31,9 @@ export const ForkOwnerItemAnswerParams = z
     /** A comment that answers no question: a Needs you item keeps waiting. */
     plain: z.literal(true).optional(),
     /** The caller's id for this answer: a repeat returns the comment already made. */
-    requestId: z.string().min(1).max(128).optional()
+    requestId: z.string().min(1).max(128).optional(),
+    /** Fork BAD-1503: the text is the owner's own words, unchanged; a hard-gate ask needs it. */
+    ownerQuote: z.literal(true).optional()
   })
   .refine((value) => value.text.trim().length > 0, 'Missing text')
 
