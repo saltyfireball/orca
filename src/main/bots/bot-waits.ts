@@ -14,6 +14,7 @@ import { appendOrcaChatCard } from '../runtime/orca-chat-card'
 import { runtimeBotChats } from './bot-chat-session'
 import { botChatTakingMail } from '../runtime/rpc/methods/bots-chats'
 import { automationHome } from './bot-conversation-acts-for'
+import { forkKeepEndedWait, forkReadEndedWait } from '../fork/ended-waits/ended-wait-archive'
 
 export function runtimeBotWaits(runtime: OrcaRuntimeService): AutomationOnceEffects {
   const chats = runtimeBotChats(runtime)
@@ -62,6 +63,8 @@ export function waitEndEffects(
       await expiredCard(automation)
       const result = await runtime.deleteAutomation(automation.id)
       if (result.removed) {
+        // Fork (BAD-1499): kept readable for 7 days.
+        forkKeepEndedWait(automation, [])
         await runtime.botItems.waitEnded({
           ...itemWaitFacts(automation),
           ending: { kind: 'expired', at: Date.now() }
@@ -71,7 +74,12 @@ export function waitEndEffects(
     remove: async (automationId) => {
       // Read first: the delete drops the wait's runs with it.
       const ended = waitEndedByRun(runtime, automationId)
+      const kept = forkReadEndedWait(runtime, automationId)
       const result = await runtime.deleteAutomation(automationId)
+      if (kept && result.removed) {
+        // Fork (BAD-1499): its record and runs stay readable for 7 days.
+        forkKeepEndedWait(kept.automation, kept.runs)
+      }
       if (ended && result.removed) {
         await runtime.botItems.waitEnded(ended)
       }

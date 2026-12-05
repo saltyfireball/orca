@@ -1,6 +1,7 @@
 // Automation makers (BAD-1129, BAD-1131, FORK.md): who an `automation.create`, `automation.update`
 // or webhook edit call is, proven by the transport and the owner token, never by what its params say.
-import type { AutomationMaker } from '../../../shared/fork/automation-maker'
+import type { AutomationMaker, AutomationMakerMachine } from '../../../shared/fork/automation-maker'
+import { isAgentRpcCaller } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { botOfSession } from '../../bots/bot-session-tabs'
 import type { OwnerTokenStore } from '../owner-token/owner-token-store'
 import { InvalidArgumentError, type RpcContext } from '../../runtime/rpc/core'
@@ -17,13 +18,16 @@ const MAX_NAME = 200
 
 export function forkAutomationMakerOfCaller(
   context: RpcContext,
-  /** The chat the params claim; only says an agent called, never which one. */
+  /** The chat the params claim; only says an agent called, never which one. A paired computer's
+   *  claim names a chat there, recorded as its report. */
   claimedChat: string | undefined,
   ownerToken: string | undefined,
   tokens: () => Pick<OwnerTokenStore, 'verify'>
 ): AutomationMaker {
+  // BAD-1499: every maker says which computer its call came from.
+  const machine = machineOf(context)
   if (context.plugin) {
-    return { kind: 'plugin', name: context.plugin.name.slice(0, MAX_NAME) }
+    return { kind: 'plugin', name: context.plugin.name.slice(0, MAX_NAME), machine }
   }
   // BAD-1505: an act the owner's deputy relayed here, already checked by fork.deputy.act.
   const relayedDeputy = forkDeputyMakerInScope(undefined)
@@ -31,14 +35,14 @@ export function forkAutomationMakerOfCaller(
     return relayedDeputy
   }
   if (isPersonCaller(context)) {
-    return { kind: 'owner' }
+    return { kind: 'owner', machine }
   }
   if (ownerToken !== undefined) {
     if (!tokens().verify(ownerToken)) {
       console.warn('[owner-token] refused an automation save: the token did not match')
       throw new InvalidArgumentError(BAD_TOKEN)
     }
-    return { kind: 'owner-token' }
+    return { kind: 'owner-token', machine }
   }
   // The session the dispatcher verified from the CLI's own environment, not the params.
   const session = sessionCallerOf(context.orchestrationCaller)?.sessionId
@@ -46,18 +50,47 @@ export function forkAutomationMakerOfCaller(
     // BAD-1505: the deputy bot's own chat, with the grant on, makes it for the owner.
     const deputy = forkDeputyOfSession(context)
     if (deputy) {
-      return forkDeputyMaker(deputy, session)
+      return { ...forkDeputyMaker(deputy, session), machine }
     }
     const bot = botOfSession(context.runtime.bots, session)
     return {
       kind: 'agent',
       ...(bot ? { bot: bot.name.slice(0, MAX_NAME), botId: bot.id.slice(0, MAX_NAME) } : {}),
-      session: session.slice(0, MAX_NAME)
+      session: session.slice(0, MAX_NAME),
+      machine
     }
   }
   // A chat no binding vouches for (an older CLI, a WSL or SSH shell): an agent of no known bot.
   if (claimedChat && context.pairedDeviceId === undefined) {
-    return { kind: 'agent' }
+    return { kind: 'agent', machine }
   }
-  return { kind: 'service' }
+  // BAD-1499: a paired computer's agent CLI (its pairing says so, or it names a chat there).
+  if (machine.kind === 'paired' && (claimedChat || isAgentRpcCaller(context.caller))) {
+    return {
+      kind: 'agent',
+      ...(claimedChat ? { session: claimedChat.slice(0, MAX_NAME) } : {}),
+      machine
+    }
+  }
+  return { kind: 'service', machine }
+}
+
+/** This computer by its name, or the paired one the call came through, by its pairing. */
+function machineOf(context: RpcContext): AutomationMakerMachine {
+  const deviceId = context.pairedDeviceId
+  if (deviceId === undefined) {
+    const name = readName(() => context.runtime.readMachineName())
+    return { kind: 'this', ...(name ? { name } : {}) }
+  }
+  const name = readName(() => context.runtime.readPairedDeviceName(deviceId))
+  return { kind: 'paired', deviceId: deviceId.slice(0, MAX_NAME), ...(name ? { name } : {}) }
+}
+
+function readName(read: () => string | null | undefined): string | null {
+  try {
+    return read()?.trim().slice(0, MAX_NAME) || null
+  } catch {
+    // A name that can't be read leaves the machine unnamed, never the save failed.
+    return null
+  }
 }

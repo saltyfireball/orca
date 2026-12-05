@@ -13,7 +13,9 @@ const FRAME_LOOKALIKES = [
   'room id:',
   "your owner's automation",
   'your own automation',
-  "orca's built-in automation"
+  "orca's built-in automation",
+  // BAD-1499: the head of a bot's own wake-up.
+  'this is your own scheduled wake-up'
 ]
 const ORCA_LINE_LOOKALIKES = ['[orca:', '[orca event:', 'everything between the markers']
 

@@ -294,7 +294,11 @@ describe("the owner's deputy", () => {
     const owners = await h.call('automation.create', h.automationInput('Porch light'), DESKTOP)
     expect(owners.ok).toBe(true)
     const porch = named(h.mac.store, 'Porch light')!
-    expect(automationJson(porch).createdBy).toEqual({ kind: 'owner' })
+    // BAD-1499: made at this computer's window.
+    expect(automationJson(porch).createdBy).toMatchObject({
+      kind: 'owner',
+      machine: { kind: 'this' }
+    })
     const edits = [
       act('automation.update', { id: porch.id, updates: { prompt: 'Turn the porch light on.' } }),
       act('automation.update', { id: porch.id, updates: { enabled: false } }),
