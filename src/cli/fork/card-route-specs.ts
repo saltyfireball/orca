@@ -4,6 +4,7 @@ import type { CommandSpec } from '../discovery/command-spec'
 import { FORK_CARD_FLAG } from './card-route-flag'
 import { FORK_BOT_ITEM_ANSWER_COMMAND_SPECS } from './bot-item-answer-specs'
 import { FORK_BOT_ROOM_COMMAND_SPECS } from './bot-room-specs'
+import { FORK_FLEET_COMMAND_SPECS } from './fleet-specs'
 
 export const FORK_CARD_ROUTE_COMMAND_SPECS: CommandSpec[] = [
   {
@@ -24,7 +25,9 @@ export const FORK_CARD_ROUTE_COMMAND_SPECS: CommandSpec[] = [
   // BAD-737: rides in this list so the spec index stays as it is.
   ...FORK_BOT_ITEM_ANSWER_COMMAND_SPECS,
   // BAD-1092: the same.
-  ...FORK_BOT_ROOM_COMMAND_SPECS
+  ...FORK_BOT_ROOM_COMMAND_SPECS,
+  // BAD-1503: the same.
+  ...FORK_FLEET_COMMAND_SPECS
 ]
 
 const WORKER_START = 'orchestration worker-start'

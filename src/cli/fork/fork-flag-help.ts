@@ -5,11 +5,13 @@ import { FORK_CHAT_FLAG_HELP } from './fork-flag-help-chats'
 import type { ForkFlagHelp } from './fork-flag-help-line'
 import { FORK_ORCHESTRATION_FLAG_HELP } from './fork-flag-help-orchestration'
 import { FORK_WORKSPACE_FLAG_HELP } from './fork-flag-help-workspaces'
+import { FORK_FLEET_FLAG_HELP } from './fork-flag-help-fleet'
 
 export const FORK_FLAG_HELP: ForkFlagHelp = {
   ...FORK_CHAT_FLAG_HELP,
   ...FORK_ORCHESTRATION_FLAG_HELP,
-  ...FORK_WORKSPACE_FLAG_HELP
+  ...FORK_WORKSPACE_FLAG_HELP,
+  ...FORK_FLEET_FLAG_HELP
 }
 
 /** Where the option text starts, as in the stock lines. */

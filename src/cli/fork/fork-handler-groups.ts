@@ -316,8 +316,9 @@ export const FORK_HANDLER_GROUPS: readonly HandlerGroup[] = [
   // BAD-694: a Linear card goes to the bot that takes it (FORK.md "Card routing").
   {
     name: 'fork-card-route',
-    keys: ['card route'],
-    load: async () => (await import('./card-route-handlers.js')).FORK_CARD_ROUTE_HANDLERS
+    keys: ['card route', 'fleet owners', 'fleet now', 'fleet waiting', 'fleet answer'],
+    // BAD-1503: `orca fleet` (FORK.md "Fleet view") rides in this group.
+    load: async () => (await import('./fleet-handlers.js')).FORK_CARD_ROUTE_AND_FLEET_HANDLERS
   },
   // BAD-737: the owner's item answer from any shell, by owner token (FORK.md "Owner token").
   {

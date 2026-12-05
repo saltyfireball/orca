@@ -7837,6 +7837,73 @@ ones `SLRM-123 `).
     `bot-chat-tree.ts`, `bot-chat-tree-schema.ts`, `bot-chat-tree-base.ts` and
     `bot-chat-tree-overlay.ts` (`asked`).
 
+- **Fleet view (BAD-1503).** A front-door bot (one that takes the owner's requests and passes them on)
+  spent turns working out which bot owns a repo or project, and had no one place to see what every
+  bot and worker was doing or what waited on the owner. `orca fleet` answers each in one call, across
+  this computer and every paired server that runs a bot (`bots.roster` with `allComputers`, as `orca
+  bot list` reads it); a server that does not answer is named and its bots are left out.
+  - **`orca fleet owners [<what>]`.** Each bot with its machine, purpose (SOUL.md's first paragraph),
+    the Linear projects or teams the owner's card map gives it (`forkCardRoutes`, the map `orca card
+    route` reads), the repos it claims on its own host (`fork.cardRoute.claims`, BAD-737), and the
+    `orchestration send` target that mails it; then the map's defaults. `<what>` names the bot for one
+    thing: a card key is routed by `runCardRoute` itself without a hand-off (so a `bot:` label, an
+    earlier owner and the repo inference all count), a project, team, repo or bot name is looked up in
+    the map, anything else gets the default bot.
+  - **`orca fleet now [--bot <name>]`.** Per bot, from the host that runs it: its open items
+    (`bots.items.list`, status, title and what each waits on: the Needs you ask or the Waiting note),
+    its live workers (`bots.work.list`: task, machine, state, start, card key, PR, progress note), its
+    5 most recently active chats that take mail (`bots.chats`) with each one's agent state from
+    `worktree ps` across servers, and its last ask and answer. Each row carries the link that opens
+    it: `dispatch:<id>` for a worker, `chat:<id>` for a chat (both open in a chat's Markdown, BAD-1471),
+    `orca://bot/<id>?botItem=<n>` for an item.
+  - **`orca fleet waiting [--days <n>]`.** Everything open on the owner, newest first, in the window
+    (7 days, at most 90): every bot's Needs you items with their ask, question lines, quick replies
+    and the recommended one, and the `--question` event; worker questions and escalations to a Run
+    (`orchestration.inbox`) that nothing in their thread answered from that Run and whose Run no live
+    agent coordinates (`orchestration.runShow`'s coordinator names no bot and no other computer it is
+    coordinated from, which lists it there, and either no chat, a person's own Run, or a chat no
+    `worktree ps` row on any host still shows); and questions one bot
+    sent another for the owner (the request's asked-by names the owner, as a front door's sends do)
+    with no outcome yet, so no reply answered them (`fork.fleet.ownerRequests`, new, read from the
+    host's `bot_requests` and `bot_request_outcomes`). A worker's question to a live bot or agent
+    coordinator is that agent's to answer and is left out; it shows as the bot's last ask in `now`.
+  - **`orca fleet answer`.** Answers one of those asks with the owner's words, marked as relayed:
+    `--item <n> --bot <name>` posts the owner's comment by owner token on the bot's host
+    (`fork.botItems.relayAnswer`, new: the BAD-737 answer with `relayedBy`), ending "Relayed from the
+    owner by <bot>."; `--message <id> [--on <server>]` replies with the same line
+    (`orchestration.reply`, whose own access rule still lets only a Run's coordinator answer a
+    worker's question).
+  - **Hard gates.** An ask whose words touch a secret, a sign-in, money, a delete, a force push or
+    sending to other people (`ownerHardGates`, `src/shared/fork/owner-relay.ts`) is refused unless
+    `--owner-quote` says the text is the owner's own words, unchanged; it is then posted as a quote
+    ending "the owner's own words, quoted". For an item the host reads the gate from the item's own
+    title, description and question event (`itemAskHardGates`), never from the caller, and the same
+    gate now holds `orca bot item answer` (`fork.botItems.ownerAnswer` takes `ownerQuote`); a plain
+    comment answers nothing and is not held. For a message the CLI reads it from the message on its
+    host first and refuses one it cannot find. `fleet waiting` marks each gated ask.
+  - **Limits.** A paired server's items take that server's owner token. A Run's coordinator chat on a
+    host that did not answer reads as gone. A server older than BAD-1503 lists no bot to bot requests
+    (named under errors) and refuses a relayed item answer. The gate is a word match: it errs toward
+    asking for the quote.
+  - **For orca-mcp.** Each command's `--json` is the tool's answer: `owners` gives `{bots: [{name,
+    machine, on, paused, purpose, repos, routes, send}], routes, defaults, match?, unreachable}`;
+    `now` gives `{bots: [{name, machine, purpose, items, workers, chats, last, errors?}],
+    unreachable}`; `waiting` gives `{items, questions, requests, errors, unreachable}`, each ask with
+    `machine`, `on` and `hardGates`; `answer` gives the item's number, status and owner or the reply
+    id, with `hardGates` and `quoted`.
+  - **Test.** `src/main/fork/fleet/fleet-wiring.test.ts`: the real `fleet waiting` and `fleet answer`
+    handlers over this computer and a paired server; the server's items on the real RPC dispatcher,
+    bot items host and owner token methods, this computer's requests on the real orchestration
+    database and `fork.fleet.ownerRequests`. It lists both Needs you items with the delete one gated,
+    only the person Run's unanswered question, and only the open request for the owner; refuses the
+    gated answer, by relay and by plain owner token, without the quote; posts it quoted with it; and
+    posts a plain relayed answer.
+  - **Code.** `src/cli/fork/fleet-*.ts`, `src/shared/fork/owner-relay.ts`,
+    `src/shared/fork/fleet-wire.ts`, `src/main/fork/fleet/`, `src/main/fork/owner-token/
+    owner-item-ask-gates.ts`, `fork-owner-token.ts` (the shared answer and the gate) and
+    `fork-quick-task.ts` (the requests method). No upstream hooks: the specs ride in
+    `FORK_CARD_ROUTE_COMMAND_SPECS` and the handlers in `FORK_HANDLER_GROUPS`.
+
 ## Patch list
 
 Apply these in this order. Each one is a single commit.
@@ -8236,6 +8303,7 @@ Apply these in this order. Each one is a single commit.
 392. `BAD-1471 Where work happens on the phone and for a paired computer's handoff: phone Items rows name and open their workers, phone chat links and bare ids open workers and chats, the phone's agent rows name a worker's bot and card, same-titled phone chats show their tell, and a Handed to row for a bot on this computer opens the chat it went to`
 393. `BAD-1502 The Device approval list says an approved phone left unmarked reaches custom agents unattributed until Mark as mine, and offers the mark only on rows that can take it`
 394. `BAD-1505 The owner's deputy: one bot named in Settings (forkDeputyGrant, agent-limit) may, from its own chat, create, edit, run and remove any automation and create bots with no card, here and relayed to paired servers through its host (fork.deputy.act, orca deputy, orca bot create without --offer); each act is recorded as the deputy's for the owner on the automation, its runs and the new bot and in fork-deputy-log.jsonl; bots.delete is ownerOnly`
+395. `BAD-1503 orca fleet owners, now, waiting and answer: who owns what by the card map and claimed repos, what every bot is doing, everything waiting on the owner across paired servers, and an answer relayed for the owner that a hard gate (secrets, sign-ins, money, deletes, force pushes, sending to people) takes only as the owner's quoted words`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
