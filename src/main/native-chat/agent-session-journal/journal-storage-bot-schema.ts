@@ -213,7 +213,15 @@ export const storedAutomationRun = lazyZodSchema(() =>
     home: text,
     // Fork (BAD-1129): who made the automation when it ran.
     forkMaker: z
-      .object({ kind: z.string(), bot: text, botId: text, session: text, name: text })
+      .object({
+        kind: z.string(),
+        bot: text,
+        botId: text,
+        session: text,
+        name: text,
+        // Fork (BAD-1499): the computer the maker's call came from.
+        machine: z.object({ kind: z.string(), deviceId: text, name: text }).optional()
+      })
       .optional(),
     // Fork (BAD-1139): where a room turn sent the prompt.
     forkInstructionsSpan: z

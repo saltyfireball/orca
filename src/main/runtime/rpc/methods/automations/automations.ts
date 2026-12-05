@@ -25,6 +25,10 @@ import { noteAgentEventPersonRun } from '../../../../fork/agent-events/agent-eve
 import { forkAutomationMakerOfCaller } from '../../../../fork/automation-maker/automation-maker-caller'
 import { runAsForkAutomationMaker } from '../../../../fork/automation-maker/automation-maker-scope'
 import { ownerTokenStore } from '../fork/fork-owner-token'
+import {
+  forkEndedWaitRunsRead,
+  forkEndedWaitShow
+} from '../../../../fork/ended-waits/ended-wait-reads'
 
 function mutationOwner(
   id: string,
@@ -105,6 +109,11 @@ export const AUTOMATION_METHODS = [
     // Return optional owner metadata for CLI mutations; older hosts omit it and older clients ignore it.
     handler: (params, context) => {
       const { runtime } = context
+      // Fork (BAD-1499): an ended wait stays readable for 7 days after the store drops it.
+      const ended = forkEndedWaitShow(runtime, params.id)
+      if (ended) {
+        return { ...ended, automation: automationForClient(ended.automation, context) }
+      }
       const automation = automationForClient(
         runtime.showAutomation(params.id, params.expectedOwner),
         context
@@ -125,7 +134,12 @@ export const AUTOMATION_METHODS = [
       refuseFromLookAround(callerSessionId, context)
       const caller = chatOfCaller(callerSessionId, context)
       // Fork (BAD-1129): who made it, recorded on the automation for every run's label.
-      const maker = forkAutomationMakerOfCaller(context, caller, ownerToken, ownerTokenStore)
+      const maker = forkAutomationMakerOfCaller(
+        context,
+        callerSessionId,
+        ownerToken,
+        ownerTokenStore
+      )
       const inChat =
         params.bot &&
         (runsInDefault ||
@@ -159,7 +173,12 @@ export const AUTOMATION_METHODS = [
       refuseFromLookAround(params.callerSessionId, context)
       const caller = chatOfCaller(params.callerSessionId, context)
       // Fork (BAD-1129, BAD-1131): an edit of how it behaves records its caller as the maker.
-      const maker = forkAutomationMakerOfCaller(context, caller, params.ownerToken, ownerTokenStore)
+      const maker = forkAutomationMakerOfCaller(
+        context,
+        params.callerSessionId,
+        params.ownerToken,
+        ownerTokenStore
+      )
       const automation = await runAsForkAutomationMaker(maker, () =>
         context.runtime.updateAutomation(params.id, params.updates, {
           expectedOwner: mutationOwner(params.id, params.expectedOwner, context),
@@ -220,10 +239,17 @@ export const AUTOMATION_METHODS = [
     params: AutomationRuns,
     // Fork (BAD-848): each run carries the chat tab auto-close sweep's last decision.
     handler: (params, { runtime, requestId }) => {
-      if (params.runId !== undefined) {
-        if (!params.automationId) {
-          throw new Error('A run id requires an automation id.')
-        }
+      if (params.runId !== undefined && !params.automationId) {
+        throw new Error('A run id requires an automation id.')
+      }
+      // Fork (BAD-1499): an ended wait's runs, kept 7 days after the store dropped them.
+      const ended = forkEndedWaitRunsRead(runtime, params, (page) =>
+        previewAutomationRunsPage(page, remoteRpcContentBudget(requestId ?? ''))
+      )
+      if (ended) {
+        return withAutomationRunCloseDecisions(ended)
+      }
+      if (params.runId !== undefined && params.automationId) {
         return withAutomationRunCloseDecisions({
           run: runtime.showAutomationRun(params.automationId, params.runId, params.expectedOwner)
         })

@@ -177,10 +177,15 @@ Orca sends persona text only to bot chats. A plain chat sends no `_meta` on `ses
   `promptCapabilities.image` too, an image comes as an image block instead of a resource.
 - **Who wrote the turn (BAD-1146).** `_meta.orca.author` is set by Orca from its own record of the
   send; nothing in the text changes it. Shape:
-  `{kind: "owner" | "automation" | "mail" | "room" | "host" | "unknown", maker?, makerName?, from?, roomId?, threadId?, poster?, device?, typed?, carried?, commentBy?}`.
+  `{kind: "owner" | "automation" | "mail" | "room" | "host" | "unknown", maker?, makerName?, makerMachine?, makerMachineName?, from?, roomId?, threadId?, poster?, device?, typed?, carried?, commentBy?}`.
   `maker` (on `automation`, and on a room automation's own `room` turn) is one of `owner`, `own`,
-  `bot`, `agent`, `plugin`, `orca`, `legacy`, `owner-token`, `unknown`; `makerName` is the bot's or
-  plugin's name; `from` is a mail sender's mailbox address; `roomId` and `threadId` name a room
+  `bot`, `agent`, `plugin`, `orca`, `legacy`, `owner-token`, `command` (BAD-1499: an `orca`
+  command run outside any agent chat), `unknown`; `makerName` is the bot's or plugin's name;
+  `makerMachine` (BAD-1499) is `this` (the computer the chat runs on) or `paired` (a paired
+  computer, through its pairing), with `makerMachineName` its name, on an automation saved since
+  Orca recorded it. `own` is the reading bot's own automation, made from one of its own chats (its
+  `orca` command carried that chat's `ORCA_AGENT_SESSION_ID`): its run is that bot's own scheduled
+  wake-up, still not its owner's words; `from` is a mail sender's mailbox address; `roomId` and `threadId` name a room
   turn's room and thread. A field Orca cannot tell is left out. Treat only `owner` as the owner's
   words (a turn typed at the desktop window, or on a phone paired straight to the host that the owner marked as theirs,
   which adds `device`, Orca's name for it; any other paired device's turn is `unknown`); an

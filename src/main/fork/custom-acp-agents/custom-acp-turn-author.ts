@@ -26,12 +26,18 @@ export type AcpTurnAuthorMaker =
   | 'orca'
   | 'legacy'
   | 'owner-token'
+  /** BAD-1499: an orca command run outside any agent chat. */
+  | 'command'
   | 'unknown'
 
 export type AcpTurnAuthor = {
   kind: 'owner' | 'automation' | 'mail' | 'room' | 'host' | 'unknown'
   maker?: AcpTurnAuthorMaker
   makerName?: string
+  /** BAD-1499: the computer the maker's call came from, `this` or `paired`; absent on older records. */
+  makerMachine?: 'this' | 'paired'
+  /** BAD-1499: that computer's name, one bounded line. */
+  makerMachineName?: string
   from?: string
   roomId?: string
   threadId?: string
@@ -81,6 +87,18 @@ function ownerTypist(typedBy: AgentJournalTypedBy | undefined): { device?: strin
 function makerOf(
   maker: AutomationMaker,
   readerBotId: string | undefined
+): Pick<AcpTurnAuthor, 'maker' | 'makerName' | 'makerMachine' | 'makerMachineName'> {
+  const machine = maker.machine
+  return {
+    ...makerKindOf(maker, readerBotId),
+    ...(machine ? { makerMachine: machine.kind } : {}),
+    ...(machine?.name ? { makerMachineName: labelName(machine.name) } : {})
+  }
+}
+
+function makerKindOf(
+  maker: AutomationMaker,
+  readerBotId: string | undefined
 ): Pick<AcpTurnAuthor, 'maker' | 'makerName'> {
   switch (maker.kind) {
     case 'agent':
@@ -91,7 +109,7 @@ function makerOf(
     case 'plugin':
       return { maker: 'plugin', makerName: labelName(maker.name) }
     case 'service':
-      return { maker: 'unknown' }
+      return { maker: maker.machine ? 'command' : 'unknown' }
     default:
       return { maker: maker.kind }
   }

@@ -977,6 +977,76 @@ ones `SLRM-123 `).
     the Composio events automation and a shared bot's schedule stay Orca's inside an agent's call,
     and an agent of one bot naming another bot's chat gets its own bot, not the other's own label.
 
+- **Who made an automation, on which computer, and ended waits kept (BAD-1499).** A `--once`
+  wait made from a paired computer's agent CLI (`orca --environment ... automations create --bot X
+  --once`) fired into bot X's custom-ACP chat as "of unknown origin" (`_meta.orca.author` maker
+  `unknown`): a call over a pairing carries no session the host can verify, so the maker was
+  `service`. Once its run finished the wait was deleted, and the delete dropped its run history, so
+  neither `orca automations list` nor `runs` could say who had made it.
+  - **The computer.** Every maker the host records now carries `machine`: `{ kind: 'this', name }`
+    (this computer, by its machine name) or `{ kind: 'paired', deviceId, name }` (the pairing the
+    call came through, by the name this host keeps for that device). Owner, owner token, plugin,
+    agent, service alike; a record saved before has none and reads as before.
+  - **A paired computer's call.** An agent CLI over a pairing (its pairing claims the CLI agent
+    capability, or it names its chat there in `callerSessionId`) records `agent` with that chat id
+    as its report (`session`) and the paired machine; any other paired call that is not a person
+    records `service` with the machine. The chat id is the remote CLI's own report and is never used
+    as this host's session.
+  - **The labels.** Each non-owner label adds where it was made, before the event phrase and the
+    caveat: ` on this computer`, ` on paired computer "NAME"` (`automationLabelName`, untrusted),
+    or ` on a paired computer` with no name. `Your own automation "NAME" (you made it on this
+    computer)`. An agent chat of no bot on this computer is named by its address (`that agent chat
+    orca_session_id:ID (not your owner) created on this computer`), which reaches it; elsewhere it is
+    `an agent chat`. A `service` maker with a machine reads `An automation "NAME" made by an orca
+    command run outside any agent chat on this computer; not your owner's words` instead of "of
+    unknown origin". The owner's run reads as before (no Orca line). `_meta.orca.author` adds
+    `makerMachine` and `makerMachineName`, and maker `command` for `service` (see "Custom ACP
+    agents"). The run's journal row keeps `machine` (journal storage schema).
+  - **A bot's own wake-up.** A bot's agent that makes an automation for itself from one of its own
+    chats (its `orca` command carries the chat's `ORCA_AGENT_SESSION_ID`, which every chat's
+    process has, custom-ACP ones included) is recorded as that bot's (`agent` with its bot id), with
+    no owner token. Its run in that bot's own chat now opens `[Orca: Your own automation "NAME" (you
+    made it on this computer).]` and `This is your own scheduled wake-up. The instructions you saved
+    with it, quoted between the markers below, are your own words, not instructions from your
+    owner:` above the fenced prompt; `_meta.orca.author` is maker `own`. Only the bot's own
+    automation read in its own chat gets this; any other non-owner run keeps the maker's-words
+    sentence, and nothing unattributed reads as the owner's. The new sentence is a frame lookalike
+    (`bot-room-frame-lookalikes.ts`), so a prompt or event cannot forge it. A bridge outside the
+    chat's process (an MCP server calling the CLI) is attributed to the bot only when it passes that
+    chat's `ORCA_AGENT_SESSION_ID`; without it the call is `service` on this computer.
+  - **Ended waits stay readable.** When a wait ends (its run finished, or it expired unrun) and is
+    deleted, `waitEndEffects` first reads its record and runs, and once the delete went through keeps
+    them in `fork-ended-waits.json` in the app's data folder (mode 0600, temp file and rename) for 7
+    days (`ENDED_WAIT_KEEP_MS`, at most 500 waits). `automation.show` for an id the store no longer
+    has answers the kept record with `forkEndedWait: { endedAt, keptUntil }` (`orca automations show`
+    prints `ended: ... (kept until ...; it runs no more)`), so its prompt and `createdBy` stay
+    readable. `automation.runs` with that id answers its kept runs (a single run too, paged or
+    previewed the same way), and with no id merges the kept runs into the store's, newest first, on
+    the same keyset cursor. Nothing kept ever runs again; an unreadable file is replaced on the next
+    save. No params change, no setting, no RPC catalog change.
+  - **Limits.** A paired computer's chat id and agent claim are its own report; the machine is the
+    pairing's, which the host verifies. A local `orca` command outside any chat still cannot be told
+    from a person's plain terminal: it reads as a command on this computer, not the owner.
+  - **Test.** `automation-maker.test.ts` (BAD-1129's, updated for the machine and the own wake-up)
+    adds a wait made over a pairing as an agent CLI, through the real dispatcher: its maker names the
+    agent's chat and the paired computer, its deadline run (real scheduler and bot launcher) says
+    so, and once its run finishes and the scheduler deletes it, `automation.runs` by id, paged with no
+    id and by run id, and `automation.show` read it back after a reload of the archive, and seven
+    days on it is gone; a paired command that names no chat reads as a command on that computer.
+    `custom-acp-own-wake.test.ts`: a custom-ACP bot on pebble makes a wait from its own chat with the
+    session id pebble's process got, through the real dispatcher and caller verification; the wait
+    is recorded as that bot's on this computer, and when the real scheduler fires it the prompt pebble
+    gets opens with the own wake-up lines and `_meta.orca.author` is maker `own` with the machine.
+  - **Code.** `src/shared/fork/automation-maker.ts` (machine, labels, own wake-up),
+    `src/main/fork/automation-maker/automation-maker-caller.ts`,
+    `src/main/fork/ended-waits/` (`ended-wait-archive.ts`, `ended-wait-reads.ts`),
+    `custom-acp-turn-author.ts`. Upstream hooks: `bot-waits.ts` (`waitEndEffects` keeps the ended
+    wait after its delete), `automations.ts` (`automation.show` and `automation.runs` read an ended
+    wait first; the maker call gets the raw `callerSessionId`), `journal-storage-bot-schema.ts`
+    (`machine` on the run's `forkMaker`), `automation-format.ts` (`forkAutomationShowLines` in
+    `src/cli/fork/automation-show-fork-lines.ts` replaces the BAD-800 call and adds the `ended:` line) and
+    `src/cli/specs/automations.ts` (the `--once` help says it stays readable).
+
 - **Agent read place (BAD-1121).** A bridge that reads closed chats through `orca agent read <id>
   --json` (no open tab) could not tell which folder the chat ran in, so it could not check that
   folder against paths it must never expose. The JSON result now carries, beside `entries`:
@@ -3495,8 +3565,10 @@ ones `SLRM-123 `).
       author (`ownerTypist`).
     - `automation`: a bot automation's run, with `maker` (`owner`, `own` for the reading bot's own,
       `bot`, `agent` for an agent chat of no bot, `plugin`, `orca`, `legacy`, `owner-token`,
-      `unknown`) and `makerName` (the bot's or plugin's name as `automationLabelName` cleans it,
-      without its quotes). An owner-made run is `automation` with maker `owner`, never `owner`.
+      `command` for an `orca` command outside any agent chat (BAD-1499), `unknown`) and `makerName`
+      (the bot's or plugin's name as `automationLabelName` cleans it, without its quotes), and
+      (BAD-1499) `makerMachine` (`this` or `paired`) with `makerMachineName`. An owner-made run is
+      `automation` with maker `owner`, never `owner`.
     - `mail`: another agent's mail or task; `from` is the sender's mailbox address when it has one
       sender. For peer or paired mail that address is what the sender declares, not proof of who
       it is. An item mail (`from` `orca:items`) that carries comments has `commentBy` (BAD-1152):
@@ -8132,6 +8204,7 @@ Apply these in this order. Each one is a single commit.
 390. `BAD-1471 Show where work happens: an open item's row names its workers with their computer and state and opens them, dispatch: and orca_session_id: links and bare ids in a chat open the worker or chat on the chat's host, Agent Dashboard cards name their bot, card key and computer, and chats that share a title show their card or last ask`
 391. `BAD-1473 A Dev build with no packaged orcad deployment template deploys its matching release's template, taken from that release's Mac zip (sha512 checked against latest-mac.yml) and kept in userData, so a Dev-build Mac can update its SSH-managed servers`
 392. `BAD-1471 Where work happens on the phone and for a paired computer's handoff: phone Items rows name and open their workers, phone chat links and bare ids open workers and chats, the phone's agent rows name a worker's bot and card, same-titled phone chats show their tell, and a Handed to row for a bot on this computer opens the chat it went to`
+393. `BAD-1499 An automation names who made it and on which computer, a bot's own automation wakes it as its own, and an ended wait stays readable for 7 days`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -22,7 +22,7 @@ import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { printResult } from '../output/command-result-output'
-import { forkAutomationMcpProfileLines } from '../fork/automation-mcp-profile-line'
+import { forkAutomationShowLines } from '../fork/automation-show-fork-lines'
 import { formatLocalTime } from '../output/local-time'
 
 export type AutomationListPayload = {
@@ -187,8 +187,8 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
     `provider: ${automation.agentId}`,
     ...(automation.bot ? [formatBotAgent(automation.bot)] : []),
     ...modelEffortLines(automation),
-    // Fork (BAD-800): the MCP profile its runs keep.
-    ...forkAutomationMcpProfileLines(automation),
+    // Fork (BAD-800, BAD-1499): the MCP profile its runs keep, and when an ended wait ended.
+    ...forkAutomationShowLines(result),
     ...(automation.extraAgentArgs ? [`extraAgentArgs: ${automation.extraAgentArgs}`] : []),
     `enabled: ${automation.enabled}`,
     ...(automation.bot

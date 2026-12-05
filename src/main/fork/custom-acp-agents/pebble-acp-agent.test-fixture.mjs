@@ -21,7 +21,9 @@ report({
   cwd: process.cwd(),
   pid: process.pid,
   token: process.env.PEBBLE_TOKEN ?? null,
-  home: process.env.ORCA_CUSTOM_AGENT_HOME ?? null
+  home: process.env.ORCA_CUSTOM_AGENT_HOME ?? null,
+  // BAD-1499: the chat's own session, which the orca commands this agent runs carry.
+  orcaSession: process.env.ORCA_AGENT_SESSION_ID ?? null
 })
 
 const send = (frame) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...frame })}\n`)
