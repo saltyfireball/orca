@@ -60,6 +60,8 @@ const AGENT_LIMITS: SettingsKey[] = [
   'forkLettersFromPaired',
   // BAD-1376: lets `orca computer` act in Orca's own windows, so an agent must not set it.
   'forkComputerUseAllowOrcaWindows',
+  // BAD-1505: the owner's deputy; an agent must not name itself, or widen it to another bot.
+  'forkDeputyGrant',
   'forkBoardMaxOpenPerChat',
   // BAD-560: continuing a person's own chats after a restart answers the restart offer for them.
   'forkAutoContinueInteractive',

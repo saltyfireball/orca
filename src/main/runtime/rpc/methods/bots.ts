@@ -1,4 +1,5 @@
 import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
+import { FORK_BOT_DELETE_REFUSAL, ownerOnly } from './bots-caller-gates'
 import {
   BotActivityRead,
   BotAvatarRead,
@@ -252,7 +253,10 @@ export const BOT_METHODS = [
     name: 'bots.delete',
     ...notShared('workspace'),
     params: BotDelete,
-    handler: async (params, { runtime }) => {
+    handler: async (params, context) => {
+      const { runtime } = context
+      // Fork (BAD-1505): deleting a bot, its home and its chats is the owner's own, even for a deputy.
+      ownerOnly(context, FORK_BOT_DELETE_REFUSAL)
       const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
       if (bot) {
         // Before anything goes: its home's purge would drop unsaved editor text, as on the desktop.

@@ -1,6 +1,7 @@
 // The search entries of the fork Settings pane's Chats section, one per card in the order the
 // pane renders them. Kept apart from `fork-settings-pane-catalog.ts` for its line budget; the same
 // rule holds: each title is the text its card renders (the pane test checks it).
+import { deputySearchEntry } from '../deputy/deputy-search-entry'
 import type { SettingsSearchEntry } from '@/components/settings/search/settings-search'
 import type { Translate } from '@/i18n/use-translate'
 import { quickTaskSearchEntry } from '../quick-task/quick-task-search-entry'
@@ -130,6 +131,7 @@ export function getForkChatsSearchEntries(t: Translate): SettingsSearchEntry[] {
     },
     quickTaskSearchEntry(t),
     botStartingRulesSearchEntry(t),
-    botRoomHopsSearchEntry(t)
+    botRoomHopsSearchEntry(t),
+    deputySearchEntry(t)
   ]
 }

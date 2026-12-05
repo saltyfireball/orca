@@ -35,6 +35,7 @@ import { FORK_CUSTOM_ACP_AGENT_METHODS } from './fork-custom-acp-agents'
 import { FORK_CLAUDE_TOKEN_ACCOUNT_METHODS } from './fork-claude-token-accounts'
 import { FORK_AGENT_EVENT_METHODS } from './fork-agent-events'
 import { FORK_LINEAR_TOKEN_COMMAND_METHODS } from './fork-linear-token-command'
+import { FORK_DEPUTY_METHODS } from './fork-deputy'
 
 export const FORK_RPC_METHODS = [
   // BAD-906: Claude accounts that sign in from a token or key (FORK.md).
@@ -104,5 +105,7 @@ export const FORK_RPC_METHODS = [
   // BAD-1126: the agent event feed behind `orca agent events` (FORK.md).
   ...FORK_AGENT_EVENT_METHODS,
   // BAD-1387: read and set a host's Linear token command from the Settings card (FORK.md).
-  ...FORK_LINEAR_TOKEN_COMMAND_METHODS
+  ...FORK_LINEAR_TOKEN_COMMAND_METHODS,
+  // BAD-1505: the owner's deputy, behind `orca deputy` and `orca bot create` (FORK.md).
+  ...FORK_DEPUTY_METHODS
 ] as const

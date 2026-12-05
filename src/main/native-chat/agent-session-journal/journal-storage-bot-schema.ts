@@ -211,9 +211,16 @@ export const storedAutomationRun = lazyZodSchema(() =>
       .optional(),
     instructionsLength: z.number(),
     home: text,
-    // Fork (BAD-1129): who made the automation when it ran.
+    // Fork (BAD-1129): who made the automation when it ran; BAD-1505: the owner's deputy.
     forkMaker: z
-      .object({ kind: z.string(), bot: text, botId: text, session: text, name: text })
+      .object({
+        kind: z.string(),
+        bot: text,
+        botId: text,
+        session: text,
+        name: text,
+        deputy: z.object({ ownerName: text, host: text }).optional()
+      })
       .optional(),
     // Fork (BAD-1139): where a room turn sent the prompt.
     forkInstructionsSpan: z

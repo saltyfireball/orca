@@ -116,6 +116,7 @@ import {
   ForkCustomAcpAgentStartChatParams,
   ForkCustomAcpAgentsListParams
 } from '../fork/custom-acp-agents/custom-acp-agents-wire'
+import { ForkDeputyActParams, ForkDeputyLogParams, ForkDeputyStatusParams } from '../fork/deputy'
 import {
   ForkDeviceListParams,
   ForkDeviceMarkOwnParams,
@@ -2000,6 +2001,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.customAcpAgents.list': ForkCustomAcpAgentsListParams,
   'fork.customAcpAgents.remove': ForkCustomAcpAgentRemoveParams,
   'fork.customAcpAgents.startChat': ForkCustomAcpAgentStartChatParams,
+  'fork.deputy.act': ForkDeputyActParams,
+  'fork.deputy.log': ForkDeputyLogParams,
+  'fork.deputy.status': ForkDeputyStatusParams,
   'fork.devices.approve': ForkDeviceTargetParams,
   'fork.devices.deny': ForkDeviceTargetParams,
   'fork.devices.list': ForkDeviceListParams,

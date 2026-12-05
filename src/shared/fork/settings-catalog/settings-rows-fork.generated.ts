@@ -165,6 +165,8 @@ export const FORK_SETTINGS_ROWS_FORK = {
     '{"t":{"k":"boolean"},"d":"Let `orca computer` click, type and press keys in Orca\'s own windows (for the owner\'s own live checks); unset is off. An agent cannot change it.","o":true}',
   forkCustomAcpAgents:
     '{"t":{"k":"array","of":{"k":"object","fields":{"name":{"k":"string"},"command":{"k":"string"},"args":{"k":"array","of":{"k":"string"},"optional":true},"cwd":{"k":"string","optional":true},"env":{"k":"array","of":{"k":"string"},"optional":true},"ownsPrompt":{"k":"boolean","optional":true}}}},"d":"Custom ACP agents: programs that speak ACP over stdio, run as chats and bots by name; unset is none. Saved by orca agent custom add|remove; env values are kept apart, in this host\'s private store.","o":true}',
+  forkDeputyGrant:
+    '{"t":{"k":"object","fields":{"botId":{"k":"string"},"botName":{"k":"string"},"ownerName":{"k":"string","optional":true},"grantedAt":{"k":"number"}},"nullable":true},"d":"The one bot that may manage every automation and create bots for you, here and on paired servers; unset is none. Set only in the Settings screen; an agent cannot change it.","o":true}',
   forkDeviceApproval:
     '{"t":{"k":"boolean"},"d":"A newly paired device needs approval from an approved device or this host\'s owner. Off unless true.","o":true}',
   forkDigest:

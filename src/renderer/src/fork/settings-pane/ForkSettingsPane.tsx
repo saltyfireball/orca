@@ -38,6 +38,7 @@ import { ForkDigestSetting } from '../digest/ForkDigestSetting'
 import { ForkQuickTaskSetting } from '../quick-task/ForkQuickTaskSetting'
 import { ForkBotStartingRulesSetting } from '../bot-starting-rules/ForkBotStartingRulesSetting'
 import { ForkBotRoomHopsSetting } from '../bot-room-hops/ForkBotRoomHopsSetting'
+import { ForkDeputySetting } from '../deputy/ForkDeputySetting'
 import { ForkLostWorkSettings } from '../lost-work/ForkLostWorkSettings'
 import { ForkSyncNoticeSetting } from '../sync-status/ForkSyncNoticeSetting'
 import { ForkAutoPlacementSetting } from '../auto-placement/ForkAutoPlacementSetting'
@@ -101,7 +102,8 @@ const SECTION_CARDS: Record<
     ['letters', ForkLettersSetting],
     ['quick-task', ForkQuickTaskSetting],
     ['bot-starting-rules', ForkBotStartingRulesSetting],
-    ['bot-room-hops', ForkBotRoomHopsSetting]
+    ['bot-room-hops', ForkBotRoomHopsSetting],
+    ['deputy', ForkDeputySetting]
   ],
   agents: [
     ['child-tally', ForkChildTallySetting],

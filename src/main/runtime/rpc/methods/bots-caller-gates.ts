@@ -5,6 +5,10 @@ import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 
 const SHARING_OFF = 'Sharing with teammates is not on for this Orca account.'
 
+/** Fork (BAD-1505): a hard gate the owner's deputy grant does not open. */
+export const FORK_BOT_DELETE_REFUSAL =
+  'Only your owner deletes a bot, its home or its chats, in Orca. A deputy cannot. Nothing was deleted.'
+
 /** Buttons in the owner's Orca; an agent's CLI never presses them. */
 export function ownerOnly(context: RpcContext, refusal: string): void {
   if (isAgentRpcCaller(context.caller)) {

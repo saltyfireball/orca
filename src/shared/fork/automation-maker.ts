@@ -15,7 +15,14 @@ import {
 export type AutomationMaker =
   | { kind: 'owner' }
   | { kind: 'owner-token' }
-  | { kind: 'agent'; bot?: string; botId?: string; session?: string }
+  | {
+      kind: 'agent'
+      bot?: string
+      botId?: string
+      session?: string
+      /** BAD-1505: made by the owner's deputy bot for the owner, under their grant. */
+      deputy?: AutomationMakerDeputy
+    }
   | { kind: 'plugin'; name: string }
   /** Orca made it itself, explicitly: a shared bot's schedule, the Composio events automation. */
   | { kind: 'orca' }
@@ -24,6 +31,9 @@ export type AutomationMaker =
   | { kind: 'unknown' }
   /** Made before Orca recorded makers. */
   | { kind: 'legacy' }
+
+/** The owner's deputy (BAD-1505): who it acted for, and the machine it runs on when relayed. */
+export type AutomationMakerDeputy = { ownerName?: string; host?: string }
 
 const Name = lazyZodSchema(() => z.string().max(200))
 
@@ -35,7 +45,10 @@ export const AutomationMakerSchema = lazyZodSchema(() =>
       kind: z.literal('agent'),
       bot: Name.optional(),
       botId: Name.optional(),
-      session: Name.optional()
+      session: Name.optional(),
+      deputy: z
+        .object({ ownerName: z.string().max(80).optional(), host: Name.optional() })
+        .optional()
     }),
     z.object({ kind: z.literal('plugin'), name: Name }),
     z.object({ kind: z.literal('orca') }),
@@ -138,6 +151,14 @@ function parts({
           caveat: ''
         }
       }
+      if (maker.deputy && maker.bot) {
+        return {
+          owner: false,
+          phrase: `An automation ${quoted} that bot ${automationLabelName(maker.bot, true)} made for your owner as their deputy`,
+          started,
+          caveat: "; its instructions are the deputy's, not your owner's own words"
+        }
+      }
       return {
         owner: false,
         phrase: maker.bot
@@ -210,6 +231,9 @@ export function automationMakerMemoryNote(
     case 'owner-token':
       return "made through the owner's token by a tool"
     case 'agent':
+      if (maker.deputy && maker.bot) {
+        return `made by bot ${maker.bot} for the owner as their deputy`
+      }
       return maker.bot ? `made by bot ${maker.bot}` : 'made by an agent chat'
     case 'plugin':
       return `made by plugin ${maker.name}`

@@ -6,6 +6,7 @@ import {
   BOT_ITEM_WRITE_METHOD_NAMES
 } from '../../../shared/bots/bot-items'
 import { CONNECTOR_POST_METHOD_NAMES } from '../../../shared/connector-action-contract'
+import { FORK_DEPUTY_SESSION_METHODS } from '../../../shared/fork/deputy-methods'
 import type { RuntimeOrchestrationEnvelope } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 export function createOrchestrationCompatibilityEnvelope(
@@ -43,6 +44,8 @@ const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
   // Fork (BAD-1131): webhook edits stamp their caller as the automation's maker.
   'webhooks.pause',
   'webhooks.delete',
+  // Fork (BAD-1505): the owner's deputy is the bot of the session the host verifies.
+  ...FORK_DEPUTY_SESSION_METHODS,
   ...BOT_ITEM_WRITE_METHOD_NAMES,
   ...CONNECTOR_POST_METHOD_NAMES
 ])

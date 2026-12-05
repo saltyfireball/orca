@@ -307,6 +307,99 @@ ones `SLRM-123 `).
     the three methods in `fork-agent-guards.ts`, `guards-handlers.ts` (the report),
     `agent-guards-wire.ts` (the params), `command-guards-guards-cli.ts` (the rule).
 
+- **The owner's deputy (BAD-1505).** The owner can name one bot, in Settings, that manages every
+  automation and creates bots for them, on this computer and on its paired servers, with no Create
+  bot card. Before this an agent's chat could only offer a bot (`orca bot create --offer`), its
+  automations on a paired server were saved as "of unknown origin", and nothing recorded that a bot
+  acted for its owner.
+  - **The grant.** `forkDeputyGrant` (`{ botId, botName, ownerName?, grantedAt }`, null or unset is
+    none), set only in Settings > Blackfish > Chats > Deputy (pick a bot, Make deputy; Turn off). It
+    names one bot by id, so a rename keeps it and another bot of the same name never matches. It is
+    an `agent-limit` key: `orca settings set|reset|apply` refuses it for every caller, and upstream's
+    `settings.update` has no field for it, so no agent can name itself, move the grant to another
+    bot or widen it. The host reads it from its own settings on every call, so Turn off stops the
+    next call.
+  - **Who is the deputy.** The host decides from the call, never from a token the bot holds: the
+    session the dispatcher verified from the CLI's own environment (`orchestrationCaller`, as for
+    BAD-1131's automation makers; `fork.deputy.status` and `fork.deputy.act` are session-evidence
+    methods on both sides) must be a chat in the granted bot's home that is the bot's own chat
+    (`isBotOwnChat`: not a worker a Dispatch started in its home), and not a look-around or tidy-up
+    run. Any other agent, another bot's chat, a worker in the deputy's home, a plain shell and a
+    paired computer's CLI are refused with `Refused: only the bot your owner made their deputy
+    (Settings > Blackfish > Deputy) may do this, from its own chat. Nothing was changed.` No owner
+    token is involved (BAD-737's token stays the owner's, and minting it stays `ownerOnly`).
+  - **What it may do.** One method, `fork.deputy.act` `{ action, params, environment? }`, with
+    `action` one of `automation.list|show|runs|create|update|delete|runNow` and `bots.create`.
+    Automation actions run the real `automation.*` handlers with their own params schemas, on any
+    automation (the owner's, the deputy's, any bot's): edit, enable and disable are
+    `automation.update`, run is `automation.runNow`, remove is `automation.delete`. `bots.create`
+    `{ name, agent?, seed: { purpose, watches?, does?, reports?, templateId? }, handOff? }` makes the
+    bot as the Create bot card does (a template's package with all its skills, or the seed alone; the
+    workspaces it is made for), and it speaks first as any new bot does. Nothing else: there is no
+    action that deletes a bot, its home or its chats, reads or sets a secret or sign-in, changes a
+    setting, a guard or a cap, or sends anything to other people.
+  - **Paired servers.** `environment` names a paired server. The deputy's own host checks the grant,
+    then relays the act over its own pairing (`callOrchestrationWorkerServer`) with `relayed: { bot,
+    botId, ownerName?, host }`. The server takes `relayed` only from a paired Orca's runtime: a
+    paired-device caller with no CLI agent claim, not a phone and not a plugin. The server's own
+    CLI, a paired computer's agent CLI and any call naming both `relayed` and `environment` are
+    refused. The server needs no grant of its own: the owner set it once, where the deputy lives.
+  - **Recorded as the deputy's.** An automation saved or re-aimed under the grant records
+    `forkMaker` `{ kind: 'agent', bot, botId, session?, deputy: { ownerName?, host? } }` (BAD-1129's
+    agent maker with the deputy mark; `host` when relayed), both through `fork.deputy.act` and through
+    a plain `orca automations create|edit` from the deputy's own chat. `--json` shows it as
+    `createdBy`; the automation's detail shows "Made by BOT for NAME" ("for you" with no name). A run
+    in another bot's chat reads `[Orca: An automation "NAME" that bot "BOT" made for your owner as
+    their deputy; its instructions are the deputy's, not your owner's own words.]` above its fenced
+    prompt (BAD-1146), so the receiving bot does not take it as the owner's own words, and a run in
+    the deputy's own chat reads as its own wake-up, `Your own automation "NAME" (you made it)`
+    (BAD-1499's rule). The run's stored maker carries the mark (declared in the journal storage
+    schema). A bot it makes records `forkMadeByDeputy` `{ bot, botId, ownerName?, host?, at }`.
+  - **The log.** Every change (not the reads) is appended to `fork-deputy-log.jsonl` in the app's
+    data folder (0600, newest 2000 kept): the action, the deputy and owner, the automation or bot
+    touched, the server it went to (`environment`) or came from (`relayedFrom`), and whether it
+    worked, with the error. The deputy's host logs each relayed act and the server logs it too. The
+    Deputy card shows the newest 20; `orca deputy log` and `fork.deputy.log` read it.
+  - **Hard gates stay the owner's.** The grant adds the acts above and nothing else, so every other
+    gate reads the deputy as any agent: `bots.delete` is now `ownerOnly` (an agent's CLI is refused;
+    the window and the phone delete as before; no `orca` command called it), the owner token, Pause
+    all's release, the guard and cap settings and commands (BAD-1393, BAD-1443), device pairing and
+    approval (BAD-1374) and approval cards stay closed to it. Guards, caps and Pause all apply to the
+    automations it makes as to any.
+  - **CLI.** `orca deputy status [--json]` (`{ grant: { botId, bot, ownerName, grantedAt } | null,
+    you }`), `orca deputy log [--limit N] [--json]` (`{ entries }`) and `orca deputy act --action A
+    [--params JSON] [--on SERVER] [--json]` (`{ result, environment? }`, `result` being the action's
+    own answer). `orca bot create` without `--offer` (same flags as the offer, `--on` for a server)
+    is the deputy's create; anyone else is refused, as before. These call this host, which relays;
+    the CLI's own `--environment` is not used for them, since a session id names a caller only here.
+  - **For orca-mcp.** Its tools call the commands above with `--json`; the shapes are
+    `ForkDeputyStatus`, `ForkDeputyLogEntry`, `ForkDeputyActParams` and `ForkDeputyActResult` in
+    `src/shared/fork/deputy.ts`. The bridge's own tools are a separate change in orca-mcp.
+  - **Limits.** As for BAD-1131, an Orca session id identifies a caller, it is not a credential:
+    every agent runs as the same user and holds the owner's runtime token, so an agent that sets
+    the deputy's session id in its own environment reads as the deputy, and anything holding the
+    computer's pairing can leave out the agent claim and relay. This is a guard against mistakes and
+    confused agents, not a sandbox, like the person gates. A server older than this has no
+    `fork.deputy.act` and the relay fails with `method_not_found`.
+  - **Test.** `deputy.test.ts`: the real dispatcher with session evidence the real caller resolver
+    verifies, the real automation, deputy, bot delete, owner token, Pause all and settings methods,
+    a real store and runtime with the real run service, a second runtime and store as the paired
+    server reached through the deputy host's relay, and the real `orca bot create` and `orca deputy
+    act` handlers. Without the grant an agent chat's act and `bot create` are refused and save
+    nothing; with it another bot's chat and a worker in the deputy's home are refused; the deputy
+    creates, edits, disables, runs and removes the owner's and its own automations here and creates
+    one on the server, each recorded as the deputy's for the owner, with the server's naming the
+    relaying host; a forged `relayed` from the server's CLI or a paired computer's agent CLI saves
+    nothing; the log lists each change with where it went; Turn off refuses the next call; run
+    labels read "made for your owner as their deputy" in another bot's chat and "Your own
+    automation" in its own; a bot is created here and on the server with `forkMadeByDeputy`; and
+    under the grant `bots.delete`, the owner token, Pause all's release and an `orca settings`
+    write of the grant are refused, and `bots.delete` is not an action.
+  - **Code.** `src/shared/fork/deputy.ts`, `deputy-methods.ts`, `deputy-made-bot.ts`,
+    `src/main/fork/deputy/`, `src/main/runtime/rpc/methods/fork/fork-deputy.ts`,
+    `src/cli/fork/deputy-*.ts`, `bot-set-deputy-handlers.ts`, `src/renderer/src/fork/deputy/`.
+    Upstream hooks are listed under the patch list.
+
 - **`orca computer` cannot act in Orca's own windows (BAD-1376).** Orca's windows hold its approval
   cards, the guard switches, Pause all and the restart prompt, so an agent that could click in them
   could approve itself. Input actions (click, type-text, press-key, hotkey, set-value, paste-text,
@@ -8142,6 +8235,7 @@ Apply these in this order. Each one is a single commit.
 391. `BAD-1473 A Dev build with no packaged orcad deployment template deploys its matching release's template, taken from that release's Mac zip (sha512 checked against latest-mac.yml) and kept in userData, so a Dev-build Mac can update its SSH-managed servers`
 392. `BAD-1471 Where work happens on the phone and for a paired computer's handoff: phone Items rows name and open their workers, phone chat links and bare ids open workers and chats, the phone's agent rows name a worker's bot and card, same-titled phone chats show their tell, and a Handed to row for a bot on this computer opens the chat it went to`
 393. `BAD-1502 The Device approval list says an approved phone left unmarked reaches custom agents unattributed until Mark as mine, and offers the mark only on rows that can take it`
+394. `BAD-1505 The owner's deputy: one bot named in Settings (forkDeputyGrant, agent-limit) may, from its own chat, create, edit, run and remove any automation and create bots with no card, here and relayed to paired servers through its host (fork.deputy.act, orca deputy, orca bot create without --offer); each act is recorded as the deputy's for the owner on the automation, its runs and the new bot and in fork-deputy-log.jsonl; bots.delete is ownerOnly`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -10211,6 +10305,16 @@ Upstream files only get short hooks, which keeps merges small:
   `pausedBotChatHoldsMail` now calls) and `structured-agent-session-send-admission.ts` (`fromAgent`
   is false for a message with `usageLimitContinuationOfTurnItemId`). A merge that drops one of them
   fails `chat-continue-caller.test.ts` or `agent-send-caller.test.ts`.
+- The owner's deputy (BAD-1505), small edits in stock files: `orchestration-session-caller.ts` and the
+  CLI's `orchestration-compatibility-envelope.ts` add `FORK_DEPUTY_SESSION_METHODS` to their
+  session-evidence lists; `bots.ts` makes `bots.delete` `ownerOnly` (`FORK_BOT_DELETE_REFUSAL` in
+  `bots-caller-gates.ts`); `bot-record-schemas.ts` adds `forkMadeByDeputy` and `bot-controller.ts`
+  lets a `BotOrigin` carry it; `journal-storage-bot-schema.ts` declares the maker's `deputy`;
+  `bot-create.ts` sends a create without `--offer` to `fork.deputy.act` (the flags are read once,
+  `proposalOf`); `src/cli/specs/bot.ts` and `src/cli/specs/index.ts` (the specs);
+  `AutomationDetail.tsx` spreads `automationDeputyProperties`. The RPC params catalog and the fork
+  settings catalog are regenerated. A merge that drops the `bots.delete` gate or the session
+  evidence fails `deputy.test.ts`.
 - Antigravity outdated floor (BAD-1440), small edits in stock files: `antigravity-dialect.ts`
   (`outdatedBelow.version` is 1.5.24, not upstream's 1.5.15), the `antigravity-outdated` English
   copy in `agent-session-host-status-rows.ts`, `native-chat-notice-copy.ts` (mobile) and the

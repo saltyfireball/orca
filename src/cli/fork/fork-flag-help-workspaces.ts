@@ -200,5 +200,14 @@ export const FORK_WORKSPACE_FLAG_HELP: ForkFlagHelp = {
   'review-guide': {
     pr: PR_HELP,
     repo: REPO_2_HELP
+  },
+  // BAD-1505 (FORK.md "The owner's deputy").
+  'deputy log': {
+    limit: ['<n>', 'Newest entries to show (1 to 500); default 50']
+  },
+  'deputy act': {
+    action: ['<action>', 'automation.list|show|runs|create|update|delete|runNow or bots.create'],
+    params: ['<json>', "The action's params as a JSON object"],
+    on: ['<server>', 'A paired server; this machine checks the grant and relays it']
   }
 }

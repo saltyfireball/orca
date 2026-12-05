@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { BotImportedFromSchema } from './bot-import'
 import { BotSharedFromSchema } from './bot-shared-from'
+import { ForkMadeByDeputySchema } from '../fork/deputy-made-bot'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-chat-permission-mode'
 import { optionalConnectorAvatarUrl } from '../connector-message-asker'
 import type { NativeChatAgent } from '../agent-launch/permissions/agent-chat-permission-support'
@@ -258,6 +259,8 @@ export const BotSchema = lazyZodSchema(() =>
     sharedFrom: BotSharedFromSchema.optional().catch(undefined),
     /** The built-in template it was made from. */
     templateId: z.string().max(64).optional().catch(undefined),
+    /** Fork (BAD-1505): made by the owner's deputy bot for the owner, with no Create bot card. */
+    forkMadeByDeputy: ForkMadeByDeputySchema.optional().catch(undefined),
     createdAt: z.number(),
     updatedAt: z.number()
   })

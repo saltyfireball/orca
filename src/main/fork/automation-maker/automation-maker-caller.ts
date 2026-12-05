@@ -6,6 +6,11 @@ import type { OwnerTokenStore } from '../owner-token/owner-token-store'
 import { InvalidArgumentError, type RpcContext } from '../../runtime/rpc/core'
 import { isPersonCaller } from '../../runtime/rpc/methods/orchestration/access/worker-approval-access'
 import { sessionCallerOf } from '../../runtime/orchestration/addressing/orchestration-caller-identity'
+import {
+  forkDeputyMaker,
+  forkDeputyMakerInScope,
+  forkDeputyOfSession
+} from '../deputy/deputy-grant'
 
 const BAD_TOKEN = 'The owner token is missing, wrong or revoked. Nothing was saved.'
 const MAX_NAME = 200
@@ -20,6 +25,11 @@ export function forkAutomationMakerOfCaller(
   if (context.plugin) {
     return { kind: 'plugin', name: context.plugin.name.slice(0, MAX_NAME) }
   }
+  // BAD-1505: an act the owner's deputy relayed here, already checked by fork.deputy.act.
+  const relayedDeputy = forkDeputyMakerInScope(undefined)
+  if (relayedDeputy) {
+    return relayedDeputy
+  }
   if (isPersonCaller(context)) {
     return { kind: 'owner' }
   }
@@ -33,6 +43,11 @@ export function forkAutomationMakerOfCaller(
   // The session the dispatcher verified from the CLI's own environment, not the params.
   const session = sessionCallerOf(context.orchestrationCaller)?.sessionId
   if (session) {
+    // BAD-1505: the deputy bot's own chat, with the grant on, makes it for the owner.
+    const deputy = forkDeputyOfSession(context)
+    if (deputy) {
+      return forkDeputyMaker(deputy, session)
+    }
     const bot = botOfSession(context.runtime.bots, session)
     return {
       kind: 'agent',

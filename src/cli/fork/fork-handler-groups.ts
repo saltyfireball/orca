@@ -301,10 +301,11 @@ export const FORK_HANDLER_GROUPS: readonly HandlerGroup[] = [
   },
   // BAD-635: a bot's model and effort, for one bot or all (FORK.md "Bot model from the CLI").
   // BAD-1318: bot show reads one bot back (FORK.md "Bot Tidy-up from the CLI").
+  // BAD-1505: orca deputy, in the same group for this file's line budget (FORK.md "The owner's deputy").
   {
     name: 'fork-bot-set',
-    keys: ['bot set', 'bot show'],
-    load: async () => (await import('./bot-set-handlers.js')).FORK_BOT_SET_HANDLERS
+    keys: ['bot set', 'bot show', 'deputy status', 'deputy log', 'deputy act'],
+    load: async () => (await import('./bot-set-deputy-handlers.js')).FORK_BOT_SET_DEPUTY_HANDLERS
   },
   // BAD-640: link connected Linear and GitHub to one bot or all (FORK.md "Bot connect from the CLI").
   {
