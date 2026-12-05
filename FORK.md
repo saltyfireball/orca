@@ -7886,7 +7886,8 @@ ones `SLRM-123 `).
   - **Limits.** A paired server's items take that server's owner token. A Run's coordinator chat on a
     host that did not answer reads as gone. A host older than BAD-1503 lists no Run asks or bot to bot
     requests (named under errors) and refuses a relayed item answer. The gate is a word match: it
-    errs toward asking for the quote.
+    errs toward asking for the quote, but a token counts as a secret only with its kind (an access,
+    API, auth or GitHub token), so design tokens are not one.
   - **For orca-mcp.** Each command's `--json` is the tool's answer: `owners` gives `{bots: [{name,
     machine, on, paused, purpose, repos, routes, send}], routes, defaults, match?, unreachable}`;
     `now` gives `{bots: [{name, machine, purpose, items, workers, chats, last, errors?}],

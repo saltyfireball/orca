@@ -280,7 +280,7 @@ describe('orca fleet across this computer and a paired server', () => {
     )
     await remote.items
       .store()
-      .set(plain.uid, { status: 'needs_you', comment: 'Light or dark?' }, actor)
+      .set(plain.uid, { status: 'needs_you', comment: 'Light or dark design tokens?' }, actor)
     const gated = await remote.items.store().add(
       {
         ownerBotId: 'ranger',
