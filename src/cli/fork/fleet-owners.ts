@@ -1,6 +1,8 @@
 // Fleet view (BAD-1503, FORK.md): `orca fleet owners`, who owns what. The owner's card map (Settings >
 // Blackfish, the one `orca card route` reads), each bot's claimed repos from the host that runs it, and
-// each bot's purpose. A card key is routed by `card route` itself, without a hand-off.
+// each bot's purpose. A card key is routed by `card route` itself, without a hand-off. A bot's repos are
+// the claims of the host it runs on only, so two bots of one name on two computers keep their own, and
+// the answer names the computer the bot lives on.
 import {
   isCardKey,
   readForkCardAskOwner,
@@ -10,7 +12,7 @@ import {
 } from '../../shared/fork/card-routing'
 import { botAddressArgument, botSendTarget, type BotRosterEntry } from '../../shared/bot-roster'
 import type { ForkSettingsGetResult } from '../../shared/fork/settings-wire'
-import { cardClaims } from './card-route-lookups'
+import { hostClaims } from './card-route-lookups'
 import type { CardRouteOutcome } from './card-route'
 import {
   FLEET_CALL_TIMEOUT_MS,
@@ -37,6 +39,9 @@ export type FleetOwnerMatch = {
   query: string
   /** Null when nothing names one. */
   bot: string | null
+  /** The computer the bot lives on, and what `--on` takes for it (null: the computer read). */
+  machine: string | null
+  on: string | null
   via: 'card' | 'route' | 'repo' | 'bot' | 'default' | null
   /** For a card key: `card route`'s own answer, or why the card could not be read. */
   card?: CardRouteOutcome
@@ -61,27 +66,47 @@ export type FleetOwnersCalls = {
 const routeBot = (outcome: CardRouteOutcome): string | null =>
   'bot' in outcome && typeof outcome.bot === 'string' ? outcome.bot : null
 
+/** The first bot `test` picks, a running one before a paused one of the same name. */
+function pick(
+  bots: readonly FleetOwnerBot[],
+  test: (bot: FleetOwnerBot) => boolean
+): FleetOwnerBot | undefined {
+  return bots.find((bot) => test(bot) && !bot.paused) ?? bots.find(test)
+}
+
+function matched(
+  query: string,
+  name: string | null,
+  via: FleetOwnerMatch['via'],
+  bots: readonly FleetOwnerBot[],
+  found?: FleetOwnerBot
+): FleetOwnerMatch {
+  const lower = name?.toLowerCase()
+  const bot = found ?? (lower ? pick(bots, (b) => b.name.toLowerCase() === lower) : undefined)
+  return { query, bot: name, machine: bot?.machine ?? null, on: bot?.on ?? null, via }
+}
+
 function matchOf(
   query: string,
   bots: readonly FleetOwnerBot[],
   defaults: FleetOwnersResult['defaults']
 ): FleetOwnerMatch {
   const key = query.trim().toLowerCase()
-  const route = bots.find((bot) => bot.routes.some((from) => from.toLowerCase() === key))
+  const route = pick(bots, (bot) => bot.routes.some((from) => from.toLowerCase() === key))
   if (route) {
-    return { query, bot: route.name, via: 'route' }
+    return matched(query, route.name, 'route', bots, route)
   }
-  const repo = bots.find((bot) => bot.repos.some((name) => name.toLowerCase() === key))
+  const repo = pick(bots, (bot) => bot.repos.some((name) => name.toLowerCase() === key))
   if (repo) {
-    return { query, bot: repo.name, via: 'repo' }
+    return matched(query, repo.name, 'repo', bots, repo)
   }
-  const named = bots.find((bot) => bot.name.toLowerCase() === key)
+  const named = pick(bots, (bot) => bot.name.toLowerCase() === key)
   if (named) {
-    return { query, bot: named.name, via: 'bot' }
+    return matched(query, named.name, 'bot', bots, named)
   }
   return defaults.bot && !defaults.askOwner
-    ? { query, bot: defaults.bot, via: 'default' }
-    : { query, bot: null, via: null }
+    ? matched(query, defaults.bot, 'default', bots)
+    : matched(query, null, null, bots)
 }
 
 export async function readFleetOwners(
@@ -95,7 +120,12 @@ export async function readFleetOwners(
       .then((response) => response.result.values)
       .catch(() => ({}))
   ])
-  const claims = await cardClaims(calls.client, calls.serverClient, [], roster.bots)
+  // Each host's own bots' claims, so a bot of the same name elsewhere does not take them.
+  const claims = new Map(
+    await Promise.all(
+      roster.hosts.map(async (host) => [host, await hostClaims(host.client)] as const)
+    )
+  )
   const map = readForkCardRoutes(settings)
   const routes = [...map].map(([from, bot]) => ({ from, bot }))
   const defaults = {
@@ -114,7 +144,9 @@ export async function readFleetOwners(
       purpose: bot.specialty,
       repos: [
         ...new Set(
-          claims.filter((claim) => claim.name.toLowerCase() === lower).flatMap((c) => c.repos)
+          (claims.get(host) ?? [])
+            .filter((claim) => claim.name.toLowerCase() === lower)
+            .flatMap((c) => c.repos)
         )
       ].sort(),
       routes: routes.filter((route) => route.bot.toLowerCase() === lower).map((r) => r.from),
@@ -128,11 +160,9 @@ export async function readFleetOwners(
   if (isCardKey(query.trim())) {
     const key = query.trim().toUpperCase()
     const routed = await calls.routeCard(key).then(
-      (card): FleetOwnerMatch => ({ query, bot: routeBot(card), via: 'card', card }),
+      (card): FleetOwnerMatch => ({ ...matched(query, routeBot(card), 'card', bots), card }),
       (error: unknown): FleetOwnerMatch => ({
-        query,
-        bot: null,
-        via: 'card',
+        ...matched(query, null, 'card', bots),
         error: error instanceof Error ? error.message : String(error)
       })
     )
@@ -159,7 +189,7 @@ export function formatFleetOwners(result: FleetOwnersResult): string {
   const head = match
     ? [
         match.bot
-          ? `${match.query}: ${match.bot}${match.via && match.via !== 'card' ? ` (by ${match.via})` : ''}`
+          ? `${match.query}: ${match.bot}${match.machine ? ` on ${match.machine}` : ''}${match.via && match.via !== 'card' ? ` (by ${match.via})` : ''}`
           : match.error
             ? `${match.query}: could not route the card: ${match.error}`
             : `${match.query}: no bot owns it.`

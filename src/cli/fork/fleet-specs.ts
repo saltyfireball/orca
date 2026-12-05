@@ -41,15 +41,22 @@ export const FORK_FLEET_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['fleet', 'waiting'],
     summary: 'Everything waiting on the owner, across every bot and paired server, in one list',
-    usage: 'orca fleet waiting [--days <n>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'days'],
+    usage: 'orca fleet waiting [--days <n>] [--include-ended] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'days', 'include-ended'],
+    booleanFlags: ['include-ended'],
     notes: [
       "Needs you items with their asks and options; worker questions and escalations to a Run that no reply answered and that no live agent coordinates (a person's own Run, or one whose coordinator chat is gone); and questions one bot sent another for the owner that no reply answered.",
-      "A worker question to a live bot or agent coordinator is that agent's to answer and is left out. --days looks back that far (7 by default, at most 90).",
+      "A worker question to a live bot or agent coordinator is that agent's to answer and is left out, as is any ask whose worker's task already finished. --days looks back that far (7 by default, at most 90).",
+      'A Run whose coordinator chat is gone has ended: its asks are counted per host, not listed; --include-ended lists them. Asks from ended Runs older than 7 days are left out either way.',
+      '--json adds totals: how many items, questions, requests and ended asks, in all and per host.',
       "Each ask says whether it is a hard gate (secrets, sign-ins, money, deletes, force pushes, sending to other people), which only the owner's own words answer.",
       HOSTS_NOTE
     ],
-    examples: ['orca fleet waiting', 'orca fleet waiting --days 2 --json']
+    examples: [
+      'orca fleet waiting',
+      'orca fleet waiting --days 2 --json',
+      'orca fleet waiting --include-ended'
+    ]
   },
   {
     path: ['fleet', 'answer'],

@@ -8,7 +8,8 @@ import type { BotRosterEntry, BotRosterServer } from '../../shared/bot-roster'
 
 export const FLEET_CALL_TIMEOUT_MS = 20_000
 
-export type FleetClient = Pick<RuntimeClient, 'call'>
+export type FleetClient = Pick<RuntimeClient, 'call'> &
+  Partial<Pick<RuntimeClient, 'environmentSelector'>>
 
 /** A computer the fleet reads: this one (`server` null), or a paired server. */
 export type FleetHost = { machine: string; server: BotRosterServer | null; client: FleetClient }
@@ -24,6 +25,13 @@ export type FleetRoster = {
 /** This computer's short name, as the fleet names it beside paired servers. */
 export function thisMachine(): string {
   return hostname().replace(/\.local$/i, '') || 'this computer'
+}
+
+/** The computer `client` reaches: the environment `--environment` named, else this one. Run from
+ *  another host with --environment (as a bridge on a server does), the runtime's own bots live on
+ *  that environment's computer, not on the one running the CLI. */
+export function fleetLocalMachine(client: FleetClient): string {
+  return client.environmentSelector?.trim() || thisMachine()
 }
 
 export type FleetServerClient = (server: BotRosterServer) => FleetClient
@@ -52,7 +60,7 @@ export async function readFleetRoster(
       { timeoutMs: FLEET_CALL_TIMEOUT_MS }
     )
   ).result
-  const local: FleetHost = { machine: thisMachine(), server: null, client }
+  const local: FleetHost = { machine: fleetLocalMachine(client), server: null, client }
   const servers = new Map<string, FleetHost>()
   for (const bot of bots) {
     if (bot.server && !servers.has(bot.server.on)) {

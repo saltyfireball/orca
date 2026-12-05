@@ -83,8 +83,13 @@ export function formatFleetWaiting(result: FleetWaitingResult, now = Date.now())
       ].join('\n')
     )
   }
+  const ended = result.ended.map(
+    (host) =>
+      `${host.machine}: ${host.count} ${host.count === 1 ? 'ask' : 'asks'} from ended Runs, --include-ended to list`
+  )
   return [
     ...(blocks.length ? blocks : ['Nothing waits on the owner.']),
+    ...(ended.length ? [ended.join('\n')] : []),
     ...result.errors.map((error) => `Could not read ${error}`),
     ...result.unreachable.map((server) => `${server} did not answer; its bots are not listed.`)
   ].join('\n\n')

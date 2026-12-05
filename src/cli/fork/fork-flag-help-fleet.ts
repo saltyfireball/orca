@@ -19,7 +19,11 @@ export const FORK_FLEET_FLAG_HELP: ForkFlagHelp = {
     bot: ['<name>', 'Only this bot']
   },
   'fleet waiting': {
-    days: ['<n>', 'Look back this many days (default 7, at most 90)']
+    days: ['<n>', 'Look back this many days (default 7, at most 90)'],
+    'include-ended': [
+      '',
+      'List the asks from ended Runs (no live coordinator chat) too, from the last 7 days'
+    ]
   },
   'fleet answer': {
     item: ['<n>', 'Item number, as `orca fleet waiting` prints it (with --bot)'],

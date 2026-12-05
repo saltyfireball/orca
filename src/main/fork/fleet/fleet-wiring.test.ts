@@ -1,5 +1,5 @@
-// Fleet view (BAD-1503): `orca fleet waiting` and `orca fleet answer` through the real CLI handlers,
-// across two hosts. The paired server's items run on the real RPC dispatcher, bot items host and owner
+// Fleet view (BAD-1503): `orca fleet waiting`, `orca fleet owners` and `orca fleet answer` through the
+// real CLI handlers, across two hosts. The paired server's items run on the real RPC dispatcher, bot items host and owner
 // token methods; this computer's bot to bot requests on the real orchestration database and
 // `fork.fleet.ownerAsks` (workers' questions and bot requests). Canned: the roster and `worktree.ps`.
 import '../../runtime/rpc/dispatch/testing/unused-default-rpc-methods.test-fixture'
@@ -22,6 +22,7 @@ import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db
 import type { BotRequestRecord } from '../../bots/bot-request-view'
 import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { FORK_FLEET_OWNER_ASKS_METHOD } from '../../../shared/fork/fleet-wire'
+import { FORK_CARD_ROUTE_CLAIMS_METHOD } from '../../../shared/fork/card-routing'
 import { createRootDispatch } from '../../runtime/orchestration/db/root-dispatch-test-fixture'
 import { forkRecordStartedByBot } from '../worker-archive/worker-started-by-bot'
 import type { HandlerContext } from '../../../cli/dispatch/dispatch'
@@ -39,7 +40,7 @@ vi.mock(import('../../runtime/rpc/methods/bots-chats'), async (importOriginal) =
 const server = vi.hoisted(() => ({ call: null as null | ((m: string, p: unknown) => unknown) }))
 vi.mock('../../../cli/runtime/client', () => ({
   RuntimeClient: class {
-    call(method: string, params: unknown) {
+    async call(method: string, params: unknown) {
       return server.call!(method, params)
     }
   }
@@ -49,6 +50,8 @@ const { FORK_FLEET_HANDLERS } = await import('../../../cli/fork/fleet-handlers')
 
 const CHAT = 'chat-home'
 const SERVER = { name: 'build-box', on: 'build-box' }
+/** The environment `--environment` names: the computer whose runtime the CLI reads, not this one. */
+const HOME = 'home-box'
 const LIVE_CHAT = testOrcaSessionId('00000000-0000-4000-8000-0000000011aa')
 const GONE_CHAT = testOrcaSessionId('00000000-0000-4000-8000-0000000000dd')
 
@@ -185,7 +188,48 @@ function workerAsk(
   return message.id
 }
 
-function run(handler: string, flags: Record<string, string | true>, local: RpcDispatcher) {
+/** Ends the task of the worker that asked `messageId`, as its worker_done does. */
+function finishTask(orchestration: OrchestrationDb, messageId: string): void {
+  orchestration.db
+    .prepare(
+      `UPDATE tasks SET status = 'completed' WHERE id IN (SELECT d.task_id FROM dispatch_contexts d
+       JOIN question_threads q ON q.dispatch_id = d.id WHERE q.message_id = ?)`
+    )
+    .run(messageId)
+}
+
+function backdate(orchestration: OrchestrationDb, messageId: string, days: number): void {
+  orchestration.db
+    .prepare(`UPDATE messages SET created_at = datetime('now', ?) WHERE id = ?`)
+    .run(`-${days} days`, messageId)
+}
+
+const ROSTER = [
+  {
+    id: 'concierge',
+    name: 'Concierge',
+    agent: 'claude',
+    paused: false,
+    specialty: 'Front door',
+    linked: []
+  },
+  {
+    id: 'ranger',
+    name: 'Ranger',
+    agent: 'claude',
+    paused: false,
+    specialty: 'Builds',
+    linked: [],
+    server: SERVER
+  }
+]
+
+function run(
+  handler: string,
+  flags: Record<string, string | true>,
+  local: RpcDispatcher,
+  extra: { roster?: unknown[]; claims?: unknown[] } = {}
+) {
   const printed: string[] = []
   vi.spyOn(console, 'log').mockImplementation((line: string) => {
     printed.push(line)
@@ -196,30 +240,13 @@ function run(handler: string, flags: Record<string, string | true>, local: RpcDi
     json: true,
     client: {
       userDataPath: dir,
+      environmentSelector: HOME,
       call: async (method: string, params?: unknown) => {
         switch (method) {
           case 'bots.roster':
-            return ok({
-              bots: [
-                {
-                  id: 'concierge',
-                  name: 'Concierge',
-                  agent: 'claude',
-                  paused: false,
-                  specialty: 'Front door',
-                  linked: []
-                },
-                {
-                  id: 'ranger',
-                  name: 'Ranger',
-                  agent: 'claude',
-                  paused: false,
-                  specialty: 'Builds',
-                  linked: [],
-                  server: SERVER
-                }
-              ]
-            })
+            return ok({ bots: extra.roster ?? ROSTER })
+          case FORK_CARD_ROUTE_CLAIMS_METHOD:
+            return ok({ bots: extra.claims ?? [] })
           case 'worktree.ps':
             return ok({
               worktrees: [
@@ -304,8 +331,12 @@ describe('orca fleet across this computer and a paired server', () => {
     workerAsk(local.db, 'Which theme?', { chat: LIVE_CHAT })
     workerAsk(local.db, 'Which bucket?', { bot: 'Concierge' })
     workerAsk(local.db, 'Which base?', { answered: true })
+    // The worker that asked already finished: the ask waits on no one.
+    finishTask(local.db, workerAsk(local.db, 'Which region?', {}))
+    // An ended Run's ask from before the 7 days: history, even with --include-ended.
+    backdate(local.db, workerAsk(local.db, 'Which mirror?', { chat: GONE_CHAT }), 10)
 
-    const waiting = await run('fleet waiting', {}, local.dispatcher)
+    const waiting = await run('fleet waiting', { days: '30' }, local.dispatcher)
     expect(
       waiting.items.map((item: { title: string; machine: string; hardGates: string[] }) => [
         item.title,
@@ -318,15 +349,38 @@ describe('orca fleet across this computer and a paired server', () => {
         ['Clean up the bucket', 'build-box', ['delete']]
       ])
     )
+    // An ended Run's ask (its coordinator chat gone) is counted under the computer read, not listed.
     expect(
-      waiting.questions.map((q: { id: string; why: string; machine: string }) => [q.id, q.why])
-    ).toEqual(
+      waiting.questions.map((q: { id: string; why: string; machine: string }) => [
+        q.id,
+        q.why,
+        q.machine
+      ])
+    ).toEqual([[personRun, 'person-run', HOME]])
+    expect(waiting.ended).toEqual([{ machine: HOME, on: null, count: 1 }])
+    expect(waiting.totals).toEqual({
+      items: 2,
+      questions: 1,
+      requests: 1,
+      ended: 1,
+      byHost: {
+        [HOME]: { items: 0, questions: 1, requests: 1, ended: 1 },
+        'build-box': { items: 2, questions: 0, requests: 0, ended: 0 }
+      }
+    })
+    const ended = await run(
+      'fleet waiting',
+      { days: '30', 'include-ended': true },
+      local.dispatcher
+    )
+    expect(ended.questions.map((q: { id: string; why: string }) => [q.id, q.why])).toEqual(
       expect.arrayContaining([
         [personRun, 'person-run'],
         [goneChat, 'coordinator-gone']
       ])
     )
-    expect(waiting.questions).toHaveLength(2)
+    expect(ended.questions).toHaveLength(2)
+    expect(ended.ended).toEqual([])
     expect(
       waiting.requests.map((r: { id: string; from: string; to: string }) => [r.id, r.to])
     ).toEqual([[forOwner, 'Ranger']])
@@ -394,5 +448,32 @@ describe('orca fleet across this computer and a paired server', () => {
     )
     expect(relayed?.data.text).toBe('Dark\n\n_Relayed from the owner by Concierge._')
     expect((await remote.items.store().get(plain.uid))?.status).toBe('working')
+  })
+  it("names the computer a repo's bot lives on, each bot with its own host's claims", async () => {
+    const local = localHost()
+    // A bot of the same name on each computer: the server's claims stay the server's.
+    server.call = (method) =>
+      method === FORK_CARD_ROUTE_CLAIMS_METHOD
+        ? ok({ bots: [{ name: 'Ranger', repos: ['engine'], pathRepos: [] }] })
+        : Promise.reject(new RuntimeClientError('method_not_found', method))
+    const roster = [{ ...ROSTER[1], id: 'ranger-home', server: undefined }, ROSTER[1]]
+    const claims = [{ name: 'Ranger', repos: ['site'], pathRepos: [] }]
+    const owners = (what: string) =>
+      run('fleet owners', { what }, local.dispatcher, { roster, claims })
+
+    const engine = await owners('engine')
+    expect(engine.match).toMatchObject({
+      bot: 'Ranger',
+      via: 'repo',
+      machine: 'build-box',
+      on: 'build-box'
+    })
+    expect(
+      engine.bots.map((bot: { machine: string; repos: string[] }) => [bot.machine, bot.repos])
+    ).toEqual([
+      [HOME, ['site']],
+      ['build-box', ['engine']]
+    ])
+    expect((await owners('site')).match).toMatchObject({ bot: 'Ranger', machine: HOME, on: null })
   })
 })

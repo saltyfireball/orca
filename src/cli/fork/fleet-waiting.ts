@@ -3,6 +3,8 @@
 // (`bots.items.list`); and from each host's `fork.fleet.ownerAsks`, workers' questions and escalations
 // nothing answered whose Run no bot, other computer or live agent chat coordinates, and questions one
 // bot sent another for the owner that no reply answered. A host without BAD-1503 lists only items.
+// A Run whose coordinator chat is gone has ended: its asks are counted per host, not listed, unless
+// asked for (`includeEnded`), and never once older than FLEET_ENDED_DAYS.
 import type { BotItem } from '../../shared/bots/bot-items'
 import type { ForkWorkerCoordinator } from '../../shared/fork/agent-worker-line'
 import {
@@ -58,10 +60,21 @@ export type FleetWaitingQuestion = HostPlace & {
 export type FleetWaitingRequest = FleetOwnerRequest &
   HostPlace & { kind: 'request'; hardGates: OwnerHardGate[] }
 
+/** A host's asks from ended Runs that the list leaves out. */
+export type FleetEndedCount = HostPlace & { count: number }
+
+type FleetCounts = { items: number; questions: number; requests: number; ended: number }
+
+export type FleetWaitingTotals = FleetCounts & { byHost: Record<string, FleetCounts> }
+
 export type FleetWaitingResult = {
   items: FleetWaitingItem[]
   questions: FleetWaitingQuestion[]
   requests: FleetWaitingRequest[]
+  /** Per host, the asks from ended Runs left out of `questions` (all listed with includeEnded). */
+  ended: FleetEndedCount[]
+  /** How many of each, in all and per host, so a reader can size the list without it. */
+  totals: FleetWaitingTotals
   /** A host or bot whose read failed, and why. */
   errors: string[]
   unreachable: string[]
@@ -69,6 +82,22 @@ export type FleetWaitingResult = {
 
 /** Live agent chats across the hosts read, by bare Orca session id. */
 export type FleetLiveChats = ReadonlySet<string>
+
+/** An ended Run's ask older than this is history, listed by nothing. */
+export const FLEET_ENDED_DAYS = 7
+
+export type FleetWaitingOptions = {
+  days?: number
+  /** List the asks from ended Runs too, in place of counting them. */
+  includeEnded?: boolean
+  now?: number
+}
+
+type HostAsks = {
+  questions: FleetWaitingQuestion[]
+  requests: FleetWaitingRequest[]
+  ended: number
+}
 
 const placeOf = (host: FleetHost): HostPlace => ({
   machine: host.machine,
@@ -141,8 +170,9 @@ function waitingQuestion(
 async function hostAsks(
   host: FleetHost,
   live: FleetLiveChats,
-  days: number
-): Promise<{ questions: FleetWaitingQuestion[]; requests: FleetWaitingRequest[] }> {
+  options: Required<FleetWaitingOptions>
+): Promise<HostAsks> {
+  const { days } = options
   const { runAsks, requests } = (
     await host.client
       .call<ForkFleetOwnerAsksResult>(
@@ -157,11 +187,23 @@ async function hostAsks(
         throw error
       })
   ).result
+  const endedSince = options.now - FLEET_ENDED_DAYS * 86_400_000
+  const questions: FleetWaitingQuestion[] = []
+  let ended = 0
+  for (const ask of runAsks) {
+    const why = ownerWaitReason(ask.coordinator, live)
+    if (!why || (why === 'coordinator-gone' && ask.at < endedSince)) {
+      continue
+    }
+    if (why === 'coordinator-gone' && !options.includeEnded) {
+      ended += 1
+      continue
+    }
+    questions.push(waitingQuestion(ask, host, why))
+  }
   return {
-    questions: runAsks.flatMap((ask) => {
-      const why = ownerWaitReason(ask.coordinator, live)
-      return why ? [waitingQuestion(ask, host, why)] : []
-    }),
+    questions,
+    ended,
     requests: requests.map((request) => ({
       ...request,
       kind: 'request',
@@ -188,28 +230,59 @@ async function botItems(bot: FleetRoster['bots'][number], host: FleetHost) {
   }
 }
 
+function totalsOf(
+  rows: readonly (HostPlace & { kind: 'item' | 'question' | 'request' })[],
+  ended: readonly FleetEndedCount[]
+): FleetWaitingTotals {
+  const zero = (): FleetCounts => ({ items: 0, questions: 0, requests: 0, ended: 0 })
+  const all = zero()
+  const byHost: Record<string, FleetCounts> = {}
+  const add = (machine: string, key: keyof FleetCounts, count: number) => {
+    all[key] += count
+    const host = (byHost[machine] ??= zero())
+    host[key] += count
+  }
+  const keys = { item: 'items', question: 'questions', request: 'requests' } as const
+  rows.forEach((row) => add(row.machine, keys[row.kind], 1))
+  ended.forEach((host) => add(host.machine, 'ended', host.count))
+  return { ...all, byHost }
+}
+
 export async function readFleetWaiting(
   roster: FleetRoster,
   live: FleetLiveChats,
-  days = FLEET_WINDOW_DAYS
+  options: FleetWaitingOptions = {}
 ): Promise<FleetWaitingResult> {
+  const read: Required<FleetWaitingOptions> = {
+    days: options.days ?? FLEET_WINDOW_DAYS,
+    includeEnded: options.includeEnded ?? false,
+    now: options.now ?? Date.now()
+  }
   const [items, perHost] = await Promise.all([
     Promise.all(roster.bots.map((bot) => botItems(bot, roster.hostOf(bot)))),
     Promise.all(
       roster.hosts.map(async (host) => ({
         host,
-        read: await fleetRead(() => hostAsks(host, live, days))
+        read: await fleetRead(() => hostAsks(host, live, read))
       }))
     )
   ])
-  return {
+  const listed = {
     items: items.flatMap((bot) => bot.rows),
     questions: perHost
       .flatMap(({ read }) => read.value?.questions ?? [])
       .toSorted((a, b) => b.at - a.at),
     requests: perHost
       .flatMap(({ read }) => read.value?.requests ?? [])
-      .toSorted((a, b) => b.at - a.at),
+      .toSorted((a, b) => b.at - a.at)
+  }
+  const ended = perHost.flatMap(({ host, read }) =>
+    read.value?.ended ? [{ ...placeOf(host), count: read.value.ended }] : []
+  )
+  return {
+    ...listed,
+    ended,
+    totals: totalsOf([...listed.items, ...listed.questions, ...listed.requests], ended),
     errors: [
       ...items.flatMap((bot) => (bot.error ? [bot.error] : [])),
       ...perHost.flatMap(({ host, read }) =>

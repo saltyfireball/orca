@@ -99,18 +99,21 @@ export async function cardClaims(
       servers.set(bot.server.on, bot.server)
     }
   }
-  const read = (target: Client) =>
-    target
-      .call<ForkCardRouteClaimsResult>(
-        FORK_CARD_ROUTE_CLAIMS_METHOD,
-        { paths },
-        { timeoutMs: TIMEOUT_MS }
-      )
-      .then((response) => response.result.bots)
-      .catch((): CardBotClaims[] => [])
   const results = await Promise.all([
-    read(client),
-    ...[...servers.values()].map((server) => read(serverClient(server)))
+    hostClaims(client, paths),
+    ...[...servers.values()].map((server) => hostClaims(serverClient(server), paths))
   ])
   return results.flat()
+}
+
+/** One host's claims for its own bots; none when it can't answer. */
+export function hostClaims(target: Client, paths: string[] = []): Promise<CardBotClaims[]> {
+  return target
+    .call<ForkCardRouteClaimsResult>(
+      FORK_CARD_ROUTE_CLAIMS_METHOD,
+      { paths },
+      { timeoutMs: TIMEOUT_MS }
+    )
+    .then((response) => response.result.bots)
+    .catch((): CardBotClaims[] => [])
 }

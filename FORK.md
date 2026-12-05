@@ -7931,11 +7931,16 @@ ones `SLRM-123 `).
   bot list` reads it); a server that does not answer is named and its bots are left out.
   - **`orca fleet owners [<what>]`.** Each bot with its machine, purpose (SOUL.md's first paragraph),
     the Linear projects or teams the owner's card map gives it (`forkCardRoutes`, the map `orca card
-    route` reads), the repos it claims on its own host (`fork.cardRoute.claims`, BAD-737), and the
+    route` reads), the repos it claims on its own host (`fork.cardRoute.claims`, BAD-737, read per
+    host, so a bot of the same name on another computer keeps its own), and the
     `orchestration send` target that mails it; then the map's defaults. `<what>` names the bot for one
     thing: a card key is routed by `runCardRoute` itself without a hand-off (so a `bot:` label, an
     earlier owner and the repo inference all count), a project, team, repo or bot name is looked up in
-    the map, anything else gets the default bot.
+    the map, anything else gets the default bot. The answer names the computer the bot lives on
+    (`match.machine`, and `match.on` for `--on`), a running bot before a paused one of the same name.
+    The computer read is named by `--environment` when one is given (`fleetLocalMachine`): a bridge on
+    a server that reads another computer's Orca with `--environment` named that computer's own bots
+    after the server it ran on.
   - **`orca fleet now [--bot <name>]`.** Per bot, from the host that runs it: its open items
     (`bots.items.list`, status, title and what each waits on: the Needs you ask or the Waiting note),
     its live workers (`bots.work.list`: task, machine, state, start, card key, PR, progress note), its
@@ -7956,6 +7961,14 @@ ones `SLRM-123 `).
     `bot_request_outcomes`). A worker's question to a live bot or agent coordinator is that agent's to
     answer and is left out; it shows as the bot's last ask in `now`. A host older than BAD-1503 lists
     its items only, and says so under errors.
+  - **Ended Runs.** A worker's ask whose task already finished (its Dispatch completed, failed or
+    circuit-broken, or its task completed or failed) waits on no one: the host leaves it out
+    (`openRunAsks`, up to `FLEET_RUN_ASKS_MAX`, 500, so ended asks do not crowd out a live one). A Run
+    whose coordinator chat is gone has ended: its asks are not listed but counted per host
+    (`ended`, printed as `<host>: N asks from ended Runs, --include-ended to list`); `--include-ended`
+    lists them, and an ended Run's ask older than 7 days (`FLEET_ENDED_DAYS`) is left out either way.
+    A live check found about a hundred such asks crowding out the few that waited on the owner.
+    Needs you items, a person's own Run's asks and bot requests are listed as before.
   - **`orca fleet answer`.** Answers one of those asks with the owner's words, marked as relayed:
     `--item <n> --bot <name>` posts the owner's comment by owner token on the bot's host
     (`fork.botItems.relayAnswer`, new: the BAD-737 answer with `relayedBy`), ending "Relayed from the
@@ -7978,8 +7991,10 @@ ones `SLRM-123 `).
   - **For orca-mcp.** Each command's `--json` is the tool's answer: `owners` gives `{bots: [{name,
     machine, on, paused, purpose, repos, routes, send}], routes, defaults, match?, unreachable}`;
     `now` gives `{bots: [{name, machine, purpose, items, workers, chats, last, errors?}],
-    unreachable}`; `waiting` gives `{items, questions, requests, errors, unreachable}`, each ask with
-    `machine`, `on` and `hardGates`; `answer` gives the item's number, status and owner or the reply
+    unreachable}`; `waiting` gives `{items, questions, requests, ended, totals, errors,
+    unreachable}`, each ask with `machine`, `on` and `hardGates`, `ended` as `[{machine, on, count}]`
+    and `totals` as `{items, questions, requests, ended, byHost: {<machine>: {items, questions,
+    requests, ended}}}`; `owners`' `match` carries `machine` and `on`; `answer` gives the item's number, status and owner or the reply
     id, with `hardGates` and `quoted`.
   - **Test.** `src/main/fork/fleet/fleet-wiring.test.ts`: the real `fleet waiting` and `fleet answer`
     handlers over this computer and a paired server; the server's items on the real RPC dispatcher,
@@ -7988,7 +8003,11 @@ ones `SLRM-123 `).
     delete one gated; the questions of a person's Run and of a gone coordinator chat, but not those of
     a live chat, a bot's worker or an answered one; and only the open request for the owner; refuses the
     gated answer, by relay and by plain owner token, without the quote; posts it quoted with it; and
-    posts a plain relayed answer.
+    posts a plain relayed answer. Read through `--environment`, it counts a gone coordinator chat's ask
+    under that computer and lists it only with `--include-ended`, leaves out an ask whose task
+    finished and an ended Run's ask older than 7 days, and totals each kind per host. A second test
+    reads `owners` with a bot of one name on each computer and finds each repo's bot on the computer
+    whose host claims it.
   - **Code.** `src/cli/fork/fleet-*.ts`, `src/shared/fork/owner-relay.ts`,
     `src/shared/fork/fleet-wire.ts`, `src/main/fork/fleet/`, `src/main/fork/owner-token/
     owner-item-ask-gates.ts`, `fork-owner-token.ts` (the shared answer and the gate) and

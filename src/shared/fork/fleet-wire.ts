@@ -11,6 +11,9 @@ export const FORK_FLEET_OWNER_ASKS_METHOD = 'fork.fleet.ownerAsks'
 export const FLEET_WINDOW_DAYS = 7
 export const FLEET_WINDOW_MAX_DAYS = 90
 export const FLEET_OWNER_REQUESTS_MAX = 100
+/** Workers' open asks a host lists. Larger than the requests' cap so the asks of ended Runs, which
+ *  `fleet waiting` only counts, do not crowd out a live one (BAD-1503 follow-up). */
+export const FLEET_RUN_ASKS_MAX = 500
 
 export const ForkFleetOwnerAsksParams = z.object({
   days: z.number().int().min(1).max(FLEET_WINDOW_MAX_DAYS).optional()
@@ -29,7 +32,8 @@ export type FleetOwnerRequest = {
   chat: string | null
 }
 
-/** A worker's question or escalation to a Run that nothing answered. */
+/** A worker's question or escalation to a Run that nothing answered, from a worker whose task has not
+ *  finished (its Dispatch and task are neither completed nor failed). */
 export type FleetRunAsk = {
   id: string
   type: string

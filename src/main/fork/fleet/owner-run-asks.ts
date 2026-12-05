@@ -1,9 +1,10 @@
 // Fleet view (BAD-1503, FORK.md): workers' asks to a Run on this host that nothing answered, each with
 // what this host knows of the Run's coordinator, so `orca fleet waiting` keeps the ones no live agent
 // coordinates. A question is open while its thread is pending; an escalation, while its Run never
-// replied in its thread.
+// replied in its thread. An ask whose worker's task already finished (its Dispatch or task completed or
+// failed) waits on no one, and is left out.
 import type { FleetRunAsk } from '../../../shared/fork/fleet-wire'
-import { FLEET_OWNER_REQUESTS_MAX } from '../../../shared/fork/fleet-wire'
+import { FLEET_RUN_ASKS_MAX } from '../../../shared/fork/fleet-wire'
 import type { ForkWorkerCoordinator } from '../../../shared/fork/agent-worker-line'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
@@ -19,16 +20,6 @@ export function fleetText(text: string): string {
 
 export function sqliteTime(value: string): number {
   return Date.parse(value.includes('T') ? value : `${value.replace(' ', 'T')}Z`)
-}
-
-function payloadDispatch(payload: string | null): string | null {
-  try {
-    const parsed: unknown = payload ? JSON.parse(payload) : null
-    const id = (parsed as { dispatchId?: unknown } | null)?.dispatchId
-    return typeof id === 'string' ? id : null
-  } catch {
-    return null
-  }
 }
 
 function coordinatorOf(
@@ -49,16 +40,25 @@ export function openRunAsks(db: OrchestrationDb, days: number): FleetRunAsk[] {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects messages columns plus the question's dispatch.
   const rows = db.db
     .prepare(
-      `SELECT m.*, q.dispatch_id AS ask_dispatch FROM messages m
-       LEFT JOIN question_threads q ON q.message_id = m.id
-       WHERE m.to_handle LIKE 'run:%' AND m.created_at >= datetime('now', ?)
-         AND ((m.type = 'question' AND q.status = 'pending')
-           OR (m.type = 'escalation' AND NOT EXISTS (
-             SELECT 1 FROM messages r
-             WHERE r.thread_id = m.id AND r.id <> m.id AND r.from_handle = m.to_handle)))
-       ORDER BY m.created_at DESC LIMIT ?`
+      `SELECT * FROM (
+         SELECT m.*, COALESCE(q.dispatch_id, CASE WHEN json_valid(m.payload)
+           THEN json_extract(m.payload, '$.dispatchId') END) AS ask_dispatch
+         FROM messages m
+         LEFT JOIN question_threads q ON q.message_id = m.id
+         WHERE m.to_handle LIKE 'run:%' AND m.created_at >= datetime('now', ?)
+           AND ((m.type = 'question' AND q.status = 'pending')
+             OR (m.type = 'escalation' AND NOT EXISTS (
+               SELECT 1 FROM messages r
+               WHERE r.thread_id = m.id AND r.id <> m.id AND r.from_handle = m.to_handle)))
+       ) a
+       WHERE NOT EXISTS (
+         SELECT 1 FROM dispatch_contexts d LEFT JOIN tasks t ON t.id = d.task_id
+         WHERE d.id = a.ask_dispatch
+           AND (d.status IN ('completed', 'failed', 'circuit_broken')
+             OR t.status IN ('completed', 'failed')))
+       ORDER BY a.created_at DESC LIMIT ?`
     )
-    .all(window, FLEET_OWNER_REQUESTS_MAX) as (MessageRow & { ask_dispatch: string | null })[]
+    .all(window, FLEET_RUN_ASKS_MAX) as (MessageRow & { ask_dispatch: unknown })[]
   return rows.map((row) => ({
     id: row.id,
     type: row.type,
@@ -67,6 +67,10 @@ export function openRunAsks(db: OrchestrationDb, days: number): FleetRunAsk[] {
     subject: row.subject,
     text: fleetText(row.body),
     at: sqliteTime(row.created_at),
-    coordinator: coordinatorOf(db, row, row.ask_dispatch ?? payloadDispatch(row.payload))
+    coordinator: coordinatorOf(
+      db,
+      row,
+      typeof row.ask_dispatch === 'string' ? row.ask_dispatch : null
+    )
   }))
 }
