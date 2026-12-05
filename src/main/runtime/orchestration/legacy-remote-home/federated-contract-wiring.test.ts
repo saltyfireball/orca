@@ -35,6 +35,7 @@ function home(capabilities: string[], settings?: Record<string, unknown>) {
   const calls: string[] = []
   const runtime = {
     getOrchestrationDb: () => db,
+    bots: { list: () => [] },
     resolveOrchestrationWorkerServer: async () => ({
       environmentId: 'env_1',
       name: 'build-server',
@@ -103,6 +104,7 @@ async function attachOnServer(sent: Record<string, unknown>) {
   const serverDb = new OrchestrationDb(':memory:')
   const runtime = {
     getOrchestrationDb: () => serverDb,
+    bots: { list: () => [] },
     getRuntimeId: () => 'runtime_server',
     validateOrchestrationAgentLauncher: () => undefined,
     showManagedTerminalWorkspace: async () => {

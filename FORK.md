@@ -11203,3 +11203,4 @@ Choices where both sides changed:
 - `collector.test.ts` now names SLRM-2099, so it is listed in `fork-test-extras.txt`. BAD-1473's
   release template cache (`release-orcad-template.ts`) deleted its trees, which hold the release's
   `app.asar`, with node:fs `rm`; it now uses the archive-safe `rm` (BAD-1392).
+- `federated-contract-wiring.test.ts` (a fork extra) gives its runtime fakes `bots.list` too.
