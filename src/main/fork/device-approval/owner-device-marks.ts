@@ -82,7 +82,7 @@ export function attachForkOwnerDeviceMarks(
 // Only a phone paired straight to this computer: a paired computer's person/agent split is a
 // capability its own client declares, so an agent there could leave it out and read as the owner,
 // and a relayed phone's traffic passes through such a computer.
-const markable = (row: DeviceEntry | null): row is DeviceEntry =>
+export const forkOwnerMarkable = (row: DeviceEntry | null): row is DeviceEntry =>
   row !== null && !row.ephemeral && row.scope === 'mobile' && row.parentDeviceId === undefined
 
 /** The live row of a marked device. A mark whose pairing is gone reads unmarked and is dropped
@@ -92,7 +92,7 @@ function markedRow(host: MarksHost, deviceId: string): DeviceEntry | null {
     return null
   }
   const row = host.registry()?.getDevice(deviceId) ?? null
-  if (markable(row)) {
+  if (forkOwnerMarkable(row)) {
     return row
   }
   host.marked.delete(deviceId)
@@ -147,7 +147,7 @@ export async function markForkOwnerDevice(
   }
   const host = activeHost
   const row = host?.registry()?.getDevice(deviceId) ?? null
-  if (!host || !markable(row)) {
+  if (!host || !forkOwnerMarkable(row)) {
     throw new Error(
       'Only a phone paired straight to this computer can be marked as yours (not a paired computer or a relayed phone).'
     )

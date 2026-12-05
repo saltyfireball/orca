@@ -11,7 +11,11 @@ import {
 import { EXCHANGE_PAIRING_TICKET_METHOD } from '../../../shared/remote-runtime/pairing/ticket-exchange-capability'
 import { REGISTER_DEVICE_KEY_METHOD } from '../../../shared/remote-runtime/pairing/device-key-capability'
 import { DeviceApprovalStore } from './device-approval-store'
-import { attachForkOwnerDeviceMarks, forgetForkOwnerDevice } from './owner-device-marks'
+import {
+  attachForkOwnerDeviceMarks,
+  forgetForkOwnerDevice,
+  forkOwnerMarkable
+} from './owner-device-marks'
 import { errorResponse } from '../../runtime/rpc/responses/rpc-response'
 import { FORK_DEVICE_APPROVAL_PENDING_CODE } from '../../../shared/fork/device-approval'
 
@@ -181,7 +185,8 @@ export function listForkPairedDevices(marked?: ReadonlySet<string>): ForkDeviceL
       pairedAt: row.pairedAt,
       lastSeenAt: row.lastSeenAt,
       ...(via ? { via } : {}),
-      ...(marked ? { ownerMarked: marked.has(row.deviceId) } : {})
+      // BAD-1502: only a row that can be marked carries it, so the window offers the button there alone.
+      ...(marked && forkOwnerMarkable(row) ? { ownerMarked: marked.has(row.deviceId) } : {})
     }
   })
   return { enabled: host.enabled(), devices }

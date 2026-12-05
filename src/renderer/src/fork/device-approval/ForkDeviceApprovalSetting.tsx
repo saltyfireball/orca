@@ -62,9 +62,12 @@ function DeviceRow({
     device.scope === 'mobile'
       ? t('fork.deviceApproval.phone', 'Phone')
       : t('fork.deviceApproval.desktop', 'Desktop')
+  // BAD-1502: an approved phone left unmarked says why its messages reach custom agents unattributed.
   const mine = device.ownerMarked
     ? ` - ${t('fork.deviceApproval.markedOwn', 'Yours: its messages reach custom agents as yours')}`
-    : ''
+    : device.ownerMarked === false && device.status === 'approved'
+      ? ` - ${t('fork.deviceApproval.unmarkedOwn', 'Not marked as yours: its messages reach custom agents as unattributed until you press Mark as mine')}`
+      : ''
   return (
     <SettingsRow
       label={device.name}

@@ -4974,7 +4974,16 @@ ones `SLRM-123 `).
   - **Who can mark.** `fork.devices.markOwn {deviceId, own}` (host-admin) refuses every caller but
     this computer's own window (caller `desktop`): a paired desktop or phone, an agent's CLI over a
     pairing, the local CLI (the owner token's holder and agents) are all refused. `fork.devices.list`
-    returns `ownerMarked` only to the window, so a server's list shows no button.
+    returns `ownerMarked` only to the window, so a server's list shows no button, and (BAD-1502)
+    only on a row that can be marked, so a paired computer's row shows none either.
+  - **Unmarked phones (BAD-1502).** A phone the owner paired and approved still reaches a custom
+    agent as `unknown` until he presses Mark as mine. Its row in the window's list says so ("Not
+    marked as yours: its messages reach custom agents as unattributed until you press Mark as
+    mine"). Nothing is marked by itself: a scanned or leaked pairing link would then speak as the
+    owner. `custom-acp-turn-author.test.ts` sends through the real client send handler with the
+    phone app's transport (client kind `mobile`) and proves a marked direct phone reads `owner`,
+    and that the same phone after its pairing is removed, an unmarked device and a send with no
+    caller read `unknown`.
   - **What can be marked.** Only a phone paired straight to this computer (scope `mobile`, no
     `parentDeviceId`). A paired computer cannot be marked: whether its caller is a person or an
     agent is a capability its own client declares, so an agent on it could leave that out and read
@@ -8132,6 +8141,7 @@ Apply these in this order. Each one is a single commit.
 390. `BAD-1471 Show where work happens: an open item's row names its workers with their computer and state and opens them, dispatch: and orca_session_id: links and bare ids in a chat open the worker or chat on the chat's host, Agent Dashboard cards name their bot, card key and computer, and chats that share a title show their card or last ask`
 391. `BAD-1473 A Dev build with no packaged orcad deployment template deploys its matching release's template, taken from that release's Mac zip (sha512 checked against latest-mac.yml) and kept in userData, so a Dev-build Mac can update its SSH-managed servers`
 392. `BAD-1471 Where work happens on the phone and for a paired computer's handoff: phone Items rows name and open their workers, phone chat links and bare ids open workers and chats, the phone's agent rows name a worker's bot and card, same-titled phone chats show their tell, and a Handed to row for a bot on this computer opens the chat it went to`
+393. `BAD-1502 The Device approval list says an approved phone left unmarked reaches custom agents unattributed until Mark as mine, and offers the mark only on rows that can take it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

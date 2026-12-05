@@ -21,7 +21,8 @@ export type ForkPairedDevice = {
   lastSeenAt: number
   /** The device this one was paired through (a phone through a desktop, a re-keyed install). */
   via?: string
-  /** Fork BAD-1150: the owner marked it as theirs; only in this computer's own window's list. */
+  /** Fork BAD-1150: the owner marked it as theirs; only in this computer's own window's list, and
+   *  (BAD-1502) only on a phone paired straight to this computer, the one kind that can be marked. */
   ownerMarked?: boolean
 }
 

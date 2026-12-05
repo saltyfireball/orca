@@ -47,6 +47,7 @@ import {
   waitForRow
 } from './custom-acp.test-fixture'
 import { OWNER_ACTS_FOR } from '../../../shared/bots/bot-acts-for'
+import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir, getVersion: () => '0.0.0' },
@@ -152,7 +153,11 @@ it("names each turn's author to a custom ACP agent from Orca's record, never its
   expect(await authorOf(sessionId, 'first words')).toEqual({ kind: 'unknown' })
 
   /** A person's send through the client send handler, from `caller`'s transport. */
-  const clientSend = async (text: string, caller: RpcCallerIdentity) => {
+  const clientSend = async (
+    text: string,
+    caller: RpcCallerIdentity | undefined,
+    clientKind?: 'mobile'
+  ) => {
     const body = {
       kind: 'message' as const,
       role: 'user' as const,
@@ -174,7 +179,14 @@ it("names each turn's author to a custom ACP agent from Orca's record, never its
         }
       },
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only the runtime and the caller.
-      { runtime, caller } as never
+      {
+        runtime,
+        caller,
+        // The phone app's transport, as its socket reports it.
+        ...(clientKind
+          ? { clientKind, clientCapabilities: [STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY] }
+          : {})
+      } as never
     )
     expect(sent.ok).toBe(true)
   }
@@ -202,6 +214,19 @@ it("names each turn's author to a custom ACP agent from Orca's record, never its
     agent: true
   })
   expect(await authorOf(sessionId, 'agent words')).toEqual({ kind: 'unknown' })
+  // BAD-1502: the phone app's own send (a mobile client over the phone's direct pairing row) reads
+  // the same; a send whose transport names no caller cannot be placed; a removed pairing's mark
+  // is gone with it.
+  await clientSend('phone app words', { kind: 'paired-device', deviceId: phone.deviceId }, 'mobile')
+  expect(await authorOf(sessionId, 'phone app words')).toEqual({
+    kind: 'owner',
+    device: 'Pocket phone'
+  })
+  await clientSend('unplaced words', undefined)
+  expect(await authorOf(sessionId, 'unplaced words')).toEqual({ kind: 'unknown' })
+  registry.removeDevice(phone.deviceId)
+  await clientSend('revoked words', { kind: 'paired-device', deviceId: phone.deviceId }, 'mobile')
+  expect(await authorOf(sessionId, 'revoked words')).toEqual({ kind: 'unknown' })
 
   // BAD-1152: a words-only owner send with an unread automation result: the result rides as its
   // own block, fenced, its name cleaned; `typed` names only the block the owner typed.

@@ -83,8 +83,8 @@ const authorOf = (typedBy: AgentJournalTypedBy) =>
 it('lets only the desktop window mark a device, and a marked device types as the owner', async () => {
   const h = setup()
   const typed = { by: 'device' as const, deviceId: h.phone.deviceId }
-  // Default: none marked.
-  expect(await h.marks()).toEqual({ 'Pocket phone': false, 'Spare laptop': false })
+  // Default: none marked. BAD-1502: a paired computer, which cannot be marked, carries no mark.
+  expect(await h.marks()).toEqual({ 'Pocket phone': false, 'Spare laptop': undefined })
   expect(authorOf(typed)).toEqual({ kind: 'unknown' })
 
   const paired = { kind: 'paired-device' as const, deviceId: h.laptop.deviceId }
@@ -105,7 +105,7 @@ it('lets only the desktop window mark a device, and a marked device types as the
   expect(authorOf(typed)).toEqual({ kind: 'unknown' })
 
   expect(await h.mark(h.phone.deviceId, true)).toMatchObject({ ok: true })
-  expect(await h.marks()).toEqual({ 'Pocket phone': true, 'Spare laptop': false })
+  expect(await h.marks()).toEqual({ 'Pocket phone': true, 'Spare laptop': undefined })
   expect(authorOf(typed)).toEqual({ kind: 'owner', device: 'Pocket phone' })
   // An agent's CLI over the marked device's pairing is never the owner.
   expect(authorOf({ by: 'agent', deviceId: h.phone.deviceId, own: true })).toEqual({
