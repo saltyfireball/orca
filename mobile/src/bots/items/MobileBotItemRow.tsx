@@ -24,6 +24,12 @@ import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
 import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
 import { MobileBotAvatar } from '../MobileBotAvatar'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
+import {
+  MobileForkItemWorkLine,
+  type MobileForkItemWork
+} from '../../fork/work-place/MobileForkItemWorkLine'
+
+export { forkGroupItemWork } from '../../fork/work-place/MobileForkItemWorkLine'
 
 export function MobileBotItemRow({
   item,
@@ -36,7 +42,8 @@ export function MobileBotItemRow({
   onPress,
   onLongPress,
   owner,
-  answers
+  answers,
+  work
 }: {
   item: BotItem
   stale: boolean
@@ -54,6 +61,8 @@ export function MobileBotItemRow({
   owner?: { name: string; avatar: MobileBotAvatarSource }
   /** Under a Needs you row: its question's answers, given what opens the item. */
   answers?: (open: () => void) => ReactNode
+  /** Fork (BAD-1471): where an open item's work runs, named under it and opened from it. */
+  work?: MobileForkItemWork
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -69,6 +78,9 @@ export function MobileBotItemRow({
       ? item.wait?.text
       : undefined
   const Check = checked ? CircleCheck : Circle
+  // Fork (BAD-1471): not while selecting, when a tap checks the row.
+  const workLine =
+    work && checked === null ? <MobileForkItemWorkLine item={item} work={work} /> : null
   return (
     <View ref={anchor} collapsable={false}>
       <ListRow
@@ -79,8 +91,13 @@ export function MobileBotItemRow({
         subtitle={owner ? undefined : question}
         subtitleLines={answers ? 3 : 1}
         detail={
-          owner ? (
-            <MobileBotItemOwnerLine owner={owner} line={question} lines={answers ? 3 : 1} />
+          owner || workLine ? (
+            <>
+              {owner ? (
+                <MobileBotItemOwnerLine owner={owner} line={question} lines={answers ? 3 : 1} />
+              ) : null}
+              {workLine}
+            </>
           ) : undefined
         }
         leading={
@@ -238,10 +255,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
   barMoveText: { fontSize: typography.bodySize, fontWeight: '600', color: colors.bgBase },
   barClear: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: feedback.pressedOpacity },
-  unseen: {
-    width: 6,
-    height: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.textPrimary
-  }
+  unseen: { width: 6, height: 6, borderRadius: radii.pill, backgroundColor: colors.textPrimary }
 }))

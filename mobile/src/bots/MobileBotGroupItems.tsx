@@ -31,7 +31,7 @@ import { MobileBotFaceStack } from './MobileBotFaceStack'
 import { openBotItemFile } from './items/bot-item-file-open'
 import { MobileBotItemPage } from './items/MobileBotItemPage'
 import { MobileBotGroupItemsAllClear } from './items/MobileBotItemsAllClear'
-import { MobileBotItemRow } from './items/MobileBotItemRow'
+import { forkGroupItemWork, MobileBotItemRow } from './items/MobileBotItemRow'
 import { MobileBotItemSheets, type BotItemSheet } from './items/MobileBotItemSheets'
 import { ItemGroup, ReadFailed } from './items/MobileBotItemsTab'
 import { MobileBotNeedsYouGroup } from './items/MobileBotNeedsYouGroup'
@@ -218,6 +218,7 @@ export function MobileBotGroupItems({
           }
           onLongPress={(anchor) => setSheet({ kind: 'row', item, anchor })}
           answers={answers}
+          work={forkGroupItemWork(hostName, open.worker, showing)}
         />
       )
     }

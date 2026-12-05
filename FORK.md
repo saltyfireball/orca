@@ -7673,16 +7673,61 @@ ones `SLRM-123 `).
     generated one) each show what tells them apart beside it: the card key their last ask or last
     reply names, else their last ask, else their last reply. The chat tree carries the last ask
     (`asked`, absent from older hosts, which then fall back to the last reply).
-  - **Limits.** The phone's Items rows and chat Markdown are unchanged. The paired-computer Handed to
-    row (`--on-client`) still has no link: its chat is on another computer this window may not
-    reach. Prose links depend on the bot writing them; bare ids are linked whatever wrote them.
+  - **Handed to a paired computer.** The "Handed to" (and "Asked") row of a send to a bot on a paired
+    computer (`send --on-client`) names that bot plain where the chat runs, since its chat is on the
+    other computer. That computer admits the mail into its bot's chat under the same message id, so
+    where that computer is one of this window's bot hosts (`clientAskCardTarget`'s `hostId`: this
+    computer, or a paired server this window reaches), the window reads that host's
+    `bots.request.outcome` for that id, which names the receiving chat once it is admitted, and the
+    bot's name opens that chat on that host (`ForkHandoffChatName`, `useForkClientHandoffChat`, read
+    again on each of that host's bots changes until it names one).
+  - **The phone.** The same four on the phone's views:
+    - Items rows: an open item's row in a bot's Items tab and a group's Items list names its first
+      worker (live first) with its computer and state, and `+N more` (`MobileForkItemWorkLine`); the
+      computer is the one the worker's host named, else the bot's own. A tap opens the worker as the
+      item's Links do (`openBotItemWorker`, or the group's worker opener). Not while selecting.
+    - Chat links: in a chat's Markdown, the same links and bare ids as on the desktop
+      (`linkForkWorkMentions`, shared by both) are links where the chat's screen opens message
+      senders (`MobileMarkdownWorkLinkContext`, provided by `MobileAgentMessageProvider`); a tap opens
+      the worker or chat as a message's sender opens (`forkWorkLinkSender`), on the chat's host,
+      which finds a worker on a paired server too. Elsewhere the ids stay words.
+    - In progress: the Agents list and Home's Active rows already list every agent across the
+      phone's computers with its state and age and open it. A worker started under a bot's chat now
+      carries that bot (`AgentListRow.bot`, from its parent row): its face leads the row's last line,
+      then the bot's name, the card key (`forkWorkCardKey`, the desktop dashboard's rule), its
+      workspace and, with more than one computer, the computer.
+    - Same-titled chats: in the host list's bot chats and in a bot's Chats tab, chats sharing a title
+      show their tell (`forkSidebarChatTells`): beside the title in the host list, leading the second
+      line in the Chats tab unless that line already says it.
+  - **Limits.** A paired computer's Handed to row links only in a window that reaches that computer as
+    a bot host, once it admitted the handoff; elsewhere the name stays plain. The phone's agent rows name a bot only for its
+    home's chats and the workers nested under them. Prose links depend on the bot writing them; bare ids
+    are linked whatever wrote them.
   - **Test.** `work-place-wiring.test.tsx`: the real `NativeChatMarkdown` turns linked and bare ids
     into links that open the worker and the chat; the real `BotItemRow` names an In progress item's
     worker with its computer and state, opens it, and redraws when only the worker's state changed;
     the real `AgentKanbanCard` names the bot, card key and computer of a workspace under the bot's
     home. `bot-chat-tree-asked.test.ts`: the real chat tree index gives each chat its last ask and
     two chats with one title read apart. `work-place.test.ts` covers the rules.
-  - **Code.** `src/shared/fork/work-place.ts`, `src/renderer/src/fork/work-place/`. Upstream hooks:
+    `handoff-chat-wiring.test.tsx`: the real `NativeChatClientAskRequestCard` for a handoff to this
+    computer opens the receiving chat once that host names it, read by the card's message id; for a
+    computer this window does not reach the name stays plain. `src/main/fork/work-place/
+    client-handoff-chat.test.ts`: the real `orchestration.peerMailDeliver` admits a handoff and the
+    real `bots.request.outcome` names its chat. Phone (`mobile/src/fork/work-place/
+    work-place-phone.fork.test.tsx`, run by the mobile vitest): the real `MobileMarkdown` under the
+    real `MobileAgentMessageProvider` opens linked and bare ids as senders and leaves them plain without
+    one; the real `MobileBotItemRow` names and opens an In progress item's worker and names none on a
+    closed one; `hostBotChatItems` and the real `MobileBotChatRow` show two same-titled chats' tells;
+    `hostAgents` and the real `MobileAgentListRows` name a worker's bot and card. The `ForkWorkPlace` fixture `handedTo` draws both Handed to rows.
+  - **Code.** `src/shared/fork/work-place.ts`, `src/shared/fork/work-place-markdown.ts`,
+    `src/renderer/src/fork/work-place/`, `mobile/src/fork/work-place/`. Upstream hooks:
+    `NativeChatClientAskRequestCard.tsx` (`ForkHandoffChatName` for the bot's name); phone:
+    `MobileBotItemRow.tsx` (the `work` prop), `MobileBotItemsTab.tsx` and `MobileBotGroupItems.tsx`
+    (pass it), `MobileMarkdown.tsx`, `mobile-markdown-inline.tsx` (`onOpenWork`),
+    `use-mobile-markdown-tree.ts` (`workLinks`), `markdown-work-links.ts`,
+    `MobileAgentMessageProvider.tsx` (the opener), `agent-list-rows.ts` (`bot`),
+    `MobileAgentListRows.tsx` (bot, card key), `host-bot-chat-items.ts`, `host-bot-row-facts.ts` and
+    `MobileBotChatRows.tsx` (`tell`), `MobileBotChatTree.tsx` (the tells); desktop:
     `BotItemRow.tsx` (the `workBot` prop, the `links` rule and the work line in place of the chat
     line), `BotItemsList.tsx` (`workBot`, `forkItemRowPlaced`), `NativeChatMarkdown.tsx` (the work
     link extension over the item links'), `bot-preamble.ts` (`FORK_WORK_LINK_RULE`),
@@ -8086,6 +8131,7 @@ Apply these in this order. Each one is a single commit.
 389. `BAD-1470 A custom ACP agent that advertises promptCapabilities.embeddedContext gets each file the message attaches from the chat attachment store as an embedded resource block with its bytes, since its service may run on another computer; a pasted file reference or image chip goes at the end of the word or URL the caret is inside, never inside it`
 390. `BAD-1471 Show where work happens: an open item's row names its workers with their computer and state and opens them, dispatch: and orca_session_id: links and bare ids in a chat open the worker or chat on the chat's host, Agent Dashboard cards name their bot, card key and computer, and chats that share a title show their card or last ask`
 391. `BAD-1473 A Dev build with no packaged orcad deployment template deploys its matching release's template, taken from that release's Mac zip (sha512 checked against latest-mac.yml) and kept in userData, so a Dev-build Mac can update its SSH-managed servers`
+392. `BAD-1471 Where work happens on the phone and for a paired computer's handoff: phone Items rows name and open their workers, phone chat links and bare ids open workers and chats, the phone's agent rows name a worker's bot and card, same-titled phone chats show their tell, and a Handed to row for a bot on this computer opens the chat it went to`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

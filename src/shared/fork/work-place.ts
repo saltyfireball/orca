@@ -8,7 +8,38 @@ import {
   type BotItemLinkView
 } from '../bots/bot-items'
 
+import type { BotChatTreeWorker } from '../bots/bot-chat-tree'
+
 type DispatchLink = Extract<BotItemLinkView, { kind: 'dispatch' }>
+
+/** A translator either platform passes: a key and its English. */
+export type ForkWorkSay = (key: string, fallback: string) => string
+
+/** A worker's state as an Items row's work line says it, lower case after its title and computer. */
+export function forkWorkerStateWord(state: BotChatTreeWorker['state'], say: ForkWorkSay): string {
+  switch (state) {
+    case 'running':
+      return say('fork.workPlace.state.working', 'working')
+    case 'needs-you':
+      return say('fork.workPlace.state.needsYou', 'needs you')
+    case 'asking-bot':
+      return say('fork.workPlace.state.asking', 'asking')
+    case 'unreachable':
+      return say('fork.workPlace.state.outOfContact', 'out of contact')
+    case 'done':
+      return say('fork.workPlace.state.finished', 'finished')
+    case 'failed':
+      return say('fork.workPlace.state.failed', 'failed')
+  }
+}
+
+/** The computer an Items row names for a worker: the one its host named, else the bot's own. */
+export function forkItemWorkComputer(
+  link: Pick<DispatchLink, 'host'>,
+  botComputer: string
+): string {
+  return link.host?.trim() || botComputer
+}
 
 /** The workers an Items row names in full (the first, live first); the rest are a count. */
 export const FORK_ITEM_WORK_PLACES_SHOWN = 1
@@ -122,6 +153,21 @@ const BRANCH_CARD_KEY = /^(?:[^/]+\/)*([A-Za-z][A-Za-z0-9]{1,9}-\d{1,6})(?:[-_/]
 export function forkBranchCardKey(branch: string | null | undefined): string | null {
   const match = branch ? BRANCH_CARD_KEY.exec(branch) : null
   return match ? match[1]!.toUpperCase() : null
+}
+
+/** The card a running agent is about: the key its branch (else its workspace's name) starts with, else
+ *  one its workspace, chat or task names. */
+export function forkWorkCardKey(place: {
+  branch?: string | null
+  workspaceName?: string | null
+  conversationName?: string | null
+  task?: string | null
+}): string | null {
+  return (
+    forkBranchCardKey(place.branch) ??
+    forkBranchCardKey(place.workspaceName) ??
+    forkCardKeyOf(place.workspaceName, place.conversationName, place.task)
+  )
 }
 
 export type ForkTitledChat = {

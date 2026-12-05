@@ -14,7 +14,11 @@ import {
   flattenAgentRowLineage,
   type AgentRowNode
 } from '../worktree/agent-lineage/agent-row-lineage'
-import type { HomeAgentEntry, HostWorktreeInfo } from '../worktree/catalog/home-worktree-info'
+import type {
+  HomeAgentBot,
+  HomeAgentEntry,
+  HostWorktreeInfo
+} from '../worktree/catalog/home-worktree-info'
 import { agentListTitle } from './agent-list-row-text'
 
 export type AgentStatusGroup = 'needs-you' | 'failed' | 'working' | 'done' | 'idle'
@@ -61,6 +65,8 @@ export type AgentListRow = Readonly<{
   depth: number
   /** Nested workers in tree order; empty when workers are hidden. */
   workers: readonly AgentListRow[]
+  /** Fork (BAD-1471): the bot whose work it is: its home's chat, or a worker one of them started. */
+  bot?: HomeAgentBot
 }>
 
 export type AgentListInput = Readonly<{
@@ -101,11 +107,16 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
     return entry.agent.activity?.listed !== false && !(change && 'cleared' in change)
   })
   const entryByPaneKey = new Map(entries.map((entry) => [entry.agent.paneKey, entry]))
-  const toRow = (node: AgentRowNode, depth: number): AgentListRow | null => {
+  const toRow = (
+    node: AgentRowNode,
+    depth: number,
+    parentBot?: HomeAgentBot
+  ): AgentListRow | null => {
     const entry = entryByPaneKey.get(node.row.paneKey)
     if (!entry) {
       return null
     }
+    const bot = entry.bot ?? parentBot
     const { agent } = entry
     const verdict = listedAgentVerdict(agent)
     const liveVerdict = live ? verdict : undefined
@@ -129,11 +140,16 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
         : undefined,
       clearable: liveVerdict?.clearable === true,
       depth,
-      workers: node.children.flatMap((child) => descendants(child, depth + 1))
+      workers: node.children.flatMap((child) => descendants(child, depth + 1, bot)),
+      ...(bot ? { bot } : {})
     }
   }
-  const descendants = (node: AgentRowNode, depth: number): AgentListRow[] => {
-    const row = toRow(node, depth)
+  const descendants = (
+    node: AgentRowNode,
+    depth: number,
+    parentBot: HomeAgentBot | undefined
+  ): AgentListRow[] => {
+    const row = toRow(node, depth, parentBot)
     return row ? [{ ...row, workers: [] }, ...row.workers] : []
   }
   // Lineage spans the desktop: a coordinator's workers often run in other workspaces. Desktop's
