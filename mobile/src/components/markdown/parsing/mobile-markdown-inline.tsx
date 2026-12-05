@@ -12,12 +12,16 @@ import type { MarkdownStyles, MarkdownTone } from '../mobile-markdown-styles'
 import { MarkdownText } from '../mobile-markdown-text'
 import { plainText } from './mobile-markdown-plain-text'
 import { MobileMarkdownMath } from '../math/MobileMarkdownMath'
+import { forkWorkLinkTarget } from '../../../../../src/shared/fork/work-place'
+import type { MobileMarkdownWorkOpen } from '../links/markdown-work-links'
 
 export type MarkdownInlineContext = {
   // File targets call this when viewer exists; omit to keep paths plain.
   onOpenFile?: (pathText: string) => void
   // Web links other than mail go here; the screen decides where they open.
   onOpenLink: (url: string) => void
+  /** Fork (BAD-1471): opens a worker or chat the text names; absent where nothing can. */
+  onOpenWork?: MobileMarkdownWorkOpen
   /** Host-confirmed paths are already links in the tree; draw no others. */
   filePathsLinkedInTree?: boolean
   tone: MarkdownTone
@@ -32,8 +36,14 @@ type SpanStyle = TextProps['style']
 // Send web/mail links to system handler; desktop-compatible file:/scheme-less targets go to onOpenFile.
 export function openMarkdownHref(
   href: string,
-  ctx: Pick<MarkdownInlineContext, 'onOpenFile' | 'onOpenLink'>
+  ctx: Pick<MarkdownInlineContext, 'onOpenFile' | 'onOpenLink' | 'onOpenWork'>
 ): void {
+  // Fork (BAD-1471): a worker or chat link never routes as a file or a web page.
+  const work = forkWorkLinkTarget(href)
+  if (work) {
+    ctx.onOpenWork?.(work)
+    return
+  }
   const route = routeMarkdownHref(href)
   if (route.kind === 'web') {
     // Mail links skip the screen's choices: the Orca browser can't open them.

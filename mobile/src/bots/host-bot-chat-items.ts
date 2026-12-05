@@ -13,6 +13,7 @@ import type { WorkspaceListItem } from '../worktree/workspace-list/workspace-lis
 import type { MobileBotChatLineFacts } from './host-bot-row-facts'
 import type { HostBotWorkerBranch } from './host-bot-worker-lines'
 import type { HostBotChatTree } from './bot-chat-tree-reads'
+import { forkSidebarChatTells } from '../../../src/shared/fork/work-place'
 
 /** A chat the list shows under its bot: one that needs a look now, or Home Chat holding workers,
  *  which fold under it as any chat's do. Home alone is the bot's own row. */
@@ -71,6 +72,12 @@ export function hostBotChatItems(args: {
   // Lines of the chats left out lead, so none reads as a listed chat's.
   const leftOut: WorkspaceListItem[] = []
   const liveIds = botLiveWorkspaceIds(tree.chats)
+  // Fork (BAD-1471): listed chats sharing one title each say what tells them apart.
+  const tells = forkSidebarChatTells(
+    view.chats
+      .filter((chatView) => listsUnderBot(chatView.chat, chatView.lines.length > 0))
+      .map((chatView) => chatView.chat)
+  )
   for (const chatView of view.chats) {
     const { chat } = chatView
     if (!listsUnderBot(chat, chatView.lines.length > 0)) {
@@ -93,7 +100,8 @@ export function hostBotChatItems(args: {
           chat,
           foldable: chatView.foldable,
           open: chatView.open,
-          trailing: chatView.trailing
+          trailing: chatView.trailing,
+          ...(tells.has(chat.chatId) ? { tell: tells.get(chat.chatId) } : {})
         },
         ...dim
       }

@@ -77,6 +77,8 @@ export type MobileBotChatRowFacts = {
   foldable: boolean
   open: boolean
   trailing: BotSidebarChatTrailing | null
+  /** Fork (BAD-1471): what tells it from a listed chat with the same title. */
+  tell?: string
 }
 
 /** A chat's worker paging: "Show N more workers" for its next step, and "Show fewer" after a step. */

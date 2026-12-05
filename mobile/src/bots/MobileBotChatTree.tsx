@@ -39,6 +39,7 @@ import { ChatBadgedIcon, useMobileBotChatLabel } from './MobileBotChatLeading'
 import { MobileBotRowAge } from './items/MobileBotItemRow'
 import { MobileBotChatSearchNotes } from './MobileBotChatSearchNotes'
 import { MobileBotChatMenu } from './MobileBotChatDelete'
+import { forkSidebarChatTells } from '../../../src/shared/fork/work-place'
 
 const useBotChatSearch = createBotChatSearchHook({ useCallback, useEffect, useMemo, useState })
 
@@ -88,6 +89,7 @@ function ChatGroup({
   bot,
   hostKey,
   chat,
+  tell,
   matches,
   loadMore,
   actions
@@ -95,6 +97,8 @@ function ChatGroup({
   bot: TreeBot
   hostKey: string
   chat: BotChatTreeChat
+  /** Fork (BAD-1471): what tells it from another chat with its title. */
+  tell: string | undefined
   matches: ReadonlySet<string> | null
   loadMore: (chatId: string) => void
   actions: BotChatTreeActions
@@ -121,7 +125,10 @@ function ChatGroup({
         'bots.chats.terminalRunDesktopOnly',
         'Terminal run · open it in Automations on the computer'
       )
-    : chatLine
+    : // Fork (BAD-1471): a shared title's tell leads, unless the line already says it.
+      tell && !chatLine.includes(tell)
+      ? [tell, chatLine].filter(Boolean).join(' · ')
+      : chatLine
   const showEarlier = () => {
     const next = nextFinishedStep(chat, shown.finished)
     if (next.read) {
@@ -279,12 +286,14 @@ export function MobileBotChatTree({
   const [steps, setSteps] = useState(0)
   const searchState = useBotChatSearch(search, chats, query)
   const view = botChatListView(chats, { steps, query, search: searchState })
+  const tells = useMemo(() => forkSidebarChatTells(chats), [chats])
   const group = ({ chat, matches }: BotChatSearchHit) => (
     <ChatGroup
       key={chat.chatId}
       bot={bot}
       hostKey={hostKey}
       chat={chat}
+      tell={tells.get(chat.chatId)}
       matches={matches}
       loadMore={loadMore}
       actions={actions}

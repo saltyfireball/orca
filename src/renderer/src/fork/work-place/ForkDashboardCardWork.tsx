@@ -16,7 +16,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { Bot } from '../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import { forkBranchCardKey, forkCardKeyOf } from '../../../../shared/fork/work-place'
+import { forkWorkCardKey } from '../../../../shared/fork/work-place'
 
 const NO_FOLDERS: readonly FolderWorkspace[] = []
 
@@ -45,10 +45,12 @@ export function ForkDashboardCardWork({ card }: { card: CardPlace }): React.JSX.
   const computer = useBotComputerLabel(
     (card.executionHostId ?? LOCAL_EXECUTION_HOST_ID) as ExecutionHostId
   )
-  const cardKey =
-    forkBranchCardKey(branch) ??
-    forkBranchCardKey(card.worktreeName) ??
-    forkCardKeyOf(card.worktreeName, card.conversationName, card.task)
+  const cardKey = forkWorkCardKey({
+    branch,
+    workspaceName: card.worktreeName,
+    conversationName: card.conversationName,
+    task: card.task
+  })
   const where = card.hostLabel ?? computer ?? t('fork.workPlace.thisComputer', 'this computer')
   return (
     <div

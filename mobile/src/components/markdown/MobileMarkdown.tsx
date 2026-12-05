@@ -13,6 +13,7 @@ import { MarkdownText } from './mobile-markdown-text'
 import { MobileMarkdownRemoteImage } from './blocks/MobileMarkdownRemoteImage'
 import { MarkdownTextContext, type MarkdownTextSetup } from './mobile-markdown-text-setup'
 import { MarkdownLinkHandlerContext } from './links/markdown-link-handler'
+import { MobileMarkdownWorkLinkContext } from './links/markdown-work-links'
 import { useMobileMarkdownTree } from './parsing/use-mobile-markdown-tree'
 import { MobileMarkdownSlackPeopleContext } from './parsing/mobile-markdown-mentions'
 import {
@@ -90,6 +91,7 @@ function MobileMarkdownContent({
   const onOpenLink = useContext(MarkdownLinkHandlerContext)
   const links = useContext(MobileMarkdownLinksContext)
   const slackPeople = useContext(MobileMarkdownSlackPeopleContext)
+  const onOpenWork = useContext(MobileMarkdownWorkLinkContext)
   const fileLinkExists = useNativeChatFileLinkExistsFrom(
     links?.fileLinks ?? null,
     onOpenFile !== undefined,
@@ -105,7 +107,8 @@ function MobileMarkdownContent({
       fileLinkExists,
       githubRepo: links?.githubRepo,
       slackMentions,
-      slackPeople
+      slackPeople,
+      workLinks: onOpenWork !== null
     }
   )
   if (!text) {
@@ -122,6 +125,7 @@ function MobileMarkdownContent({
     chatMath,
     onOpenFile,
     onOpenLink,
+    ...(onOpenWork ? { onOpenWork } : {}),
     filePathsLinkedInTree: fileLinkExists !== undefined,
     tone,
     styles,

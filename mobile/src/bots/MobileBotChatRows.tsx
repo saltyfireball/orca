@@ -98,7 +98,9 @@ function ChatRowComponent({
         disabled={isReadOnly}
         onPress={press}
         accessibilityRole="button"
-        accessibilityLabel={[label, summaryInFold ? null : text].filter(Boolean).join(', ')}
+        accessibilityLabel={[label, facts.tell, summaryInFold ? null : text]
+          .filter(Boolean)
+          .join(', ')}
       >
         {({ pressed }) => (
           <MotionView
@@ -117,6 +119,12 @@ function ChatRowComponent({
             >
               {title}
             </Text>
+            {facts.tell ? (
+              // Fork (BAD-1471): beside a title another listed chat shares.
+              <Text style={styles.tell} numberOfLines={1} testID="fork-chat-tell">
+                {facts.tell}
+              </Text>
+            ) : null}
             {text && !summaryInFold ? (
               <Text style={styles.trailing} numberOfLines={1}>
                 {text}
@@ -299,11 +307,7 @@ export const MobileBotWorkerLine = memo(WorkerLineComponent, areStructurallyEqua
 
 const stylesSheet = themedStyleSheet((colors) => ({
   // The bot row's grid: its padding, the avatar's column and its gap.
-  chatRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: 44
-  },
+  chatRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
   chatPress: { flex: 1, minWidth: 0 },
   chatMain: {
     flexDirection: 'row',
@@ -324,6 +328,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   slot: { width: 16, height: 16, alignItems: 'center', justifyContent: 'center' },
   // The bot row's title, read or not; unread is the weight alone.
   title: { ...type.rowTitle, flex: 1, minWidth: 0, fontWeight: '500', color: colors.textPrimary },
+  // Fork (BAD-1471): the shared title and its tell split the row, the tell giving way first.
+  tell: { ...type.rowSubtitle, flex: 1, flexShrink: 2, minWidth: 0, color: colors.textMuted },
   unread: { fontWeight: '600' },
   // Under a paused bot: greyer at full opacity.
   titleDimmed: { color: colors.textSecondary },

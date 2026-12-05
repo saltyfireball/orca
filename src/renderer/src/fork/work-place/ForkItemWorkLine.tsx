@@ -1,7 +1,7 @@
 // BAD-1471 (FORK.md "Where work happens"): an Items row's second line names where its work runs: each
 // worker with its computer and state, opening it on a click, as the item's Links section does.
 import { useMemo } from 'react'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { WorkerStateIcon, botChatTreeWorkerOpen } from '@/components/bots/BotChatTreeWorkerRow'
 import { useBotComputerLabel } from '@/components/bots/use-bot-host-label'
@@ -10,35 +10,22 @@ import type { Bot } from '../../../../shared/bot-types'
 import { formatBotItemNumber, type BotItem } from '../../../../shared/bots/bot-items'
 import type { BotChatTreeWorker } from '../../../../shared/bots/bot-chat-tree'
 import { botItemWorkerRow } from '../../../../shared/bots/bot-item-link-rows'
-import { FORK_ITEM_WORK_PLACES_SHOWN, forkItemWorkPlaces } from '../../../../shared/fork/work-place'
+import {
+  FORK_ITEM_WORK_PLACES_SHOWN,
+  forkItemWorkPlaces,
+  forkWorkerStateWord
+} from '../../../../shared/fork/work-place'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
 /** The class an Items row's second line takes, so a work line sits where a chat line would. */
 export const FORK_ITEM_SECOND_LINE = 'block truncate text-xs leading-4 text-muted-foreground'
-
-function stateWord(t: Translate, worker: BotChatTreeWorker): string {
-  switch (worker.state) {
-    case 'running':
-      return t('fork.workPlace.state.working', 'working')
-    case 'needs-you':
-      return t('fork.workPlace.state.needsYou', 'needs you')
-    case 'asking-bot':
-      return t('fork.workPlace.state.asking', 'asking')
-    case 'unreachable':
-      return t('fork.workPlace.state.outOfContact', 'out of contact')
-    case 'done':
-      return t('fork.workPlace.state.finished', 'finished')
-    case 'failed':
-      return t('fork.workPlace.state.failed', 'failed')
-  }
-}
 
 function WorkPlace({ bot, worker }: { bot: Bot; worker: BotChatTreeWorker }): React.JSX.Element {
   const t = useTranslate()
   // A worker with no host of its own runs on its bot's computer.
   const computer = useBotComputerLabel((worker.hostId ?? bot.hostId) as ExecutionHostId)
   const where = computer ?? t('fork.workPlace.thisComputer', 'this computer')
-  const state = stateWord(t, worker)
+  const state = forkWorkerStateWord(worker.state, t)
   const open = botChatTreeWorkerOpen(bot, worker)
   const words = t('fork.workPlace.worker', '{{title}} on {{where}}, {{state}}', {
     title: worker.title,
