@@ -76,6 +76,8 @@ export const FORK_SETTINGS_ROWS_TERMINAL = {
     '{"t":{"k":"enum","values":["auto","off","on"]},"d":"Auto tries WebGL with DOM fallback for risk/unsupported hosts; on always tries WebGL; off uses DOM."}',
   terminalHiddenDeliveryGate:
     '{"t":{"k":"boolean"},"d":"Kill switch for main\'s hidden-delivery gate (Phase 4): drops PTY bytes to hidden views after model ingestion; requires terminalMainSideEffectAuthority.","o":true}',
+  terminalHiddenOutputTailReplay:
+    '{"t":{"k":"boolean"},"d":"Kill switch for hidden-output tail replay on reveal; active only when terminalHiddenDeliveryGate is also on.","o":true}',
   terminalHiddenViewParking:
     '{"t":{"k":"boolean"},"d":"Kill switch for hidden terminal view parking: unmount long-hidden panes while a pane-less watcher keeps PTY side effects alive.","o":true}',
   terminalHiddenWorktreeRetentionBudget:

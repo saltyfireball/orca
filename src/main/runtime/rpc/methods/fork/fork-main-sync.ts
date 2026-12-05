@@ -13,12 +13,14 @@ export const FORK_MAIN_SYNC_METHODS = [
   defineMethod({
     name: FORK_MAIN_SYNC_STATUS_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkMainSyncStatusParams,
     handler: async () => forkMainSyncStatus()
   }),
   defineMethod({
     name: FORK_MAIN_SYNC_RUN_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkMainSyncRunParams,
     handler: async (params) => ({ results: await runForkMainSync(params.repo) })
   })

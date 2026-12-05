@@ -46,12 +46,14 @@ export const FORK_SLEEPERS_METHODS = [
   defineMethod({
     name: 'fork.sleepers.list',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkSleepersListParams,
     handler: async (_params, ctx) => listSleepers(ctx)
   }),
   defineMethod({
     name: 'fork.sleepers.sleep',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkSleepersSleepParams,
     handler: async (params, ctx): Promise<ForkSleepersSleepResult> => {
       await ensureStructuredHostInstalled(ctx)
@@ -69,6 +71,7 @@ export const FORK_SLEEPERS_METHODS = [
   defineMethod({
     name: 'fork.sleepers.pin',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkSleepersPinParams,
     handler: async (params, ctx): Promise<ForkSleepersPinResult> => {
       const store = ctx.runtime.requireStore()

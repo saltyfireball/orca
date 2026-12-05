@@ -13,6 +13,7 @@ export const FORK_CHAT_CONTINUE_METHODS = [
     name: FORK_CHAT_CONTINUE_METHOD,
     // It may move the chat to another account; every caller that may send to a chat holds this too.
     permission: 'accounts-admin',
+    share: 'not-shared',
     params: ForkChatContinueParams,
     handler: (params, ctx): Promise<ForkChatContinueResult> => forkChatContinue(params, ctx)
   })

@@ -1,9 +1,11 @@
+/* eslint-disable max-lines -- Why: BAD-1472: upstream v1.4.291 brought this file to the 300-line limit; the fork's owner steps (FORK.md, BAD-747) and window actor (BAD-1152) needs the extra lines. */
 // Bot items: what a bot is doing for its owner and what it needs from them. One list per host; each
 // item belongs to one bot and one of its chats. The host's store is the truth; this is the wire shape.
 import type { AutomationLabelTrigger } from '../automations/automation-wait-label'
 import type { BotItemDecision } from './bot-item-ask'
 import type { ForkBotItemServerWorker } from '../fork/bot-server-worker'
 import type { BotItemStepsView } from './bot-item-steps'
+import type { BotChatPerson } from './bot-chat-tree'
 
 /** Waiting: its work waits on something outside the bot and its owner; Needs you waits on the owner. */
 export const BOT_ITEM_STATUSES = [
@@ -41,6 +43,7 @@ export const BOT_ITEM_ERROR_CODES = [
   'items_read_only',
   'items_unavailable',
   'item_changed',
+  'item_has_open_work',
   // From hosts that recorded answers (v1.4.265); this host no longer refuses with it.
   'question_closed'
 ] as const
@@ -53,8 +56,12 @@ export const BOT_ITEM_WRITE_METHOD_NAMES = [
   'bots.items.comment',
   'bots.items.done',
   'bots.items.cancel',
-  'bots.items.link'
+  'bots.items.link',
+  'bots.items.reassign'
 ] as const
+
+/** Item reads see only what the calling chat or worker may reach, so the CLI names its caller too. */
+export const BOT_ITEM_READ_METHOD_NAMES = ['bots.items.list', 'bots.items.show'] as const
 
 /** Longer text is refused, so details go in a file the item links. */
 export const BOT_ITEM_LIMITS = {
@@ -127,6 +134,8 @@ export type BotItemLinkView =
       latest: string | null
       title: string | null
       state: BotItemWorkerState
+      /** The worker's agent, when the host knows it. */
+      agent?: string
       /** Its start failed before an agent ran, so there is no worker to open. Absent from older hosts. */
       neverStarted?: true
       host: string | null
@@ -175,8 +184,19 @@ export function botItemLinksOnePerChain(links: readonly BotItemLinkView[]): BotI
 
 export type BotItemActor =
   | { kind: 'bot'; botId: string; chatId: string }
-  | { kind: 'owner'; device?: string; window?: true }
+  /** The owner, or with `person` a teammate on a shared agent acting from their own panel as the owner
+   *  does. Events from before teammates name no one: the owner's. Fork (BAD-1152): `window` is this
+   *  computer's own window. */
+  | { kind: 'owner'; device?: string; window?: true; person?: BotChatPerson }
   | { kind: 'orca'; why: string }
+
+/** Who acts on an item: its owning bot or the human owner; never an ephemeral worker. */
+export type BotItemAssignee =
+  | { kind: 'bot'; botId: string; name: string | null }
+  | { kind: 'owner' }
+export function botItemAssignee(item: Pick<BotItem, 'owner' | 'assignee'>): BotItemAssignee {
+  return item.assignee ?? { kind: 'bot', botId: item.owner.botId, name: item.owner.name }
+}
 
 export const BOT_ITEM_EVENT_KINDS = [
   'made',
@@ -184,6 +204,7 @@ export const BOT_ITEM_EVENT_KINDS = [
   'status',
   'commented',
   'linked',
+  'reassigned',
   'snoozed',
   'unsnoozed',
   // Fork BAD-747: an agent's owner steps, and the owner's marks on them.
@@ -249,6 +270,8 @@ export type BotItem = {
   uid: string
   number: number
   owner: { botId: string; name: string | null }
+  /** Who is assigned to act on this item: the owning bot (default) or the human owner. Absent from older hosts. */
+  assignee?: BotItemAssignee
   title: string
   description: string | null
   doneMeans: string | null
@@ -256,6 +279,8 @@ export type BotItem = {
   /** `gone`: the host read its chats and this one's record is deleted, so its comments take no attachments. */
   chat: { id: string; kind: BotItemChatKind; title: string | null; gone?: true }
   madeBy: { botId: string; name: string | null; chatId: string } | null
+  /** The teammates it is for, on the owner's list; absent for the owner's own and from older hosts. */
+  people?: BotChatPerson[]
   /** Needs you: the agent's comment asking the owner. `gist`: its body's first line; `decisions`: its
    *  question lines (`--ask`) and their quick replies (`--option`). */
   question: { eventId: string; text: string; gist?: string; decisions?: BotItemDecision[] } | null
@@ -313,6 +338,18 @@ export function botItemPrRefOfUrl(url: string): string | null {
     url.trim()
   )
   return match ? `${match[1]}#${match[2]}` : null
+}
+
+/** `owner/repo#n` from that or from a link to the pull request or any page under it, such as its
+ *  /changes tab or one of its commits; null for anything else. */
+export function parseGitHubPrRefOrLink(raw: string): string | null {
+  const trimmed = raw.trim()
+  const match =
+    /^([\w.-]+)\/([\w.-]+)#([1-9]\d*)$/.exec(trimmed) ??
+    /^(?:https?:\/\/(?:www\.)?github\.com\/)?([\w.-]+)\/([\w.-]+)\/pull\/([1-9]\d*)(?:[/?#].*)?$/i.exec(
+      trimmed
+    )
+  return match ? `${match[1]}/${match[2]}#${match[3]}` : null
 }
 
 export const BOT_ITEM_STALE_DAY_CHOICES = [3, 5, 7, 14] as const

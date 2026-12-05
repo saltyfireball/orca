@@ -59,7 +59,7 @@ function rig() {
   } as unknown as ExternalConversationLinkStore
   const choose = (kind: 'bot' | 'bot-chat') =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the choice reads only kind and botId of the target.
-    botChatFor(store, bots, KEY, { kind, botId: BOT.id } as never)
+    botChatFor(store, bots, KEY, { kind, botId: BOT.id } as never, {})
   return { choose, ensureChat, startSession }
 }
 

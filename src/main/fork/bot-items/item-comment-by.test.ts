@@ -14,7 +14,7 @@ import type { BotItemOwnerActor } from '../../bots/bot-items-input'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { structuredMailMessage } from '../../runtime/orchestration/mailbox/structured-mail/structured-mail-source'
 import type { RpcContext } from '../../runtime/rpc/core'
-import { botItemOwnerActor } from '../../runtime/rpc/methods/bots-caller-gates'
+import { ownerActor } from '../../runtime/rpc/methods/bots-items-owner-person'
 import { forkCustomAcpTurnMeta } from '../custom-acp-agents/custom-acp-turn-author'
 import { forkItemMailCommentBy } from './item-comment-by'
 
@@ -37,7 +37,7 @@ const BOT = { kind: 'bot', botId: 'bot-lantern', chatId: 'chat-home' } as const
 /** The owner panel's actor for a caller, as `bots.items` owner writes take it. */
 function panelActor(context: Pick<RpcContext, 'caller' | 'pairedDeviceId'>): BotItemOwnerActor {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the actor reads only the caller, the paired device and whether bots are on.
-  return botItemOwnerActor({ ...context, runtime: { bots: { assertEnabled: () => {} } } } as never)
+  return ownerActor({ ...context, runtime: { bots: { assertEnabled: () => {} } } } as never)
 }
 
 let mails = 0

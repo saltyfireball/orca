@@ -33,6 +33,7 @@ import {
   until,
   waitForRow
 } from './custom-acp.test-fixture'
+import { OWNER_ACTS_FOR } from '../../../shared/bots/bot-acts-for'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir, getVersion: () => '0.0.0' },
@@ -84,6 +85,7 @@ async function botOnPebble(
   })
   writeFileSync(join(botHomeFolder(bot), 'SOUL.md'), SOUL)
   const sessionId = await startBotSession(runtime, bot, {
+    actsFor: { actsFor: [...OWNER_ACTS_FOR] },
     message: { text: 'hello pebble', clientMessageId: randomUUID() }
   })
   return { runtime, sessionId }

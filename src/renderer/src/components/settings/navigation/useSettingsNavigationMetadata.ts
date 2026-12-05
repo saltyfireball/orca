@@ -1,5 +1,6 @@
 /* eslint-disable max-lines -- Why: BAD-1448: upstream v1.4.290 brought this file to the 300-line limit; the fork's settings sections (FORK.md) needs the extra lines. */
 import { shallow } from 'zustand/shallow'
+import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useSupportedGroupHookSettings } from '../repository/hooks/use-supported-group-hook-settings'
 import type { ProjectGroupSettingsEntry } from '../repository/hooks/use-supported-group-hook-settings'
@@ -185,7 +186,7 @@ export function useSettingsNavigationMetadata(
   // The locale subscription must also invalidate the memo or labels retain the previous language.
   const languageRevision = useUiLanguageRevision()
   const projectGroups = useSupportedGroupHookSettings()
-  const repos = useAppStore((state) => state.repos)
+  const repos = useUserManagedRepos()
   const botsEnabled = useBotsEnabled()
   const bots = useBots(botsEnabled)
   const projectHostSetupProjection = useProjectHostSetupProjection()

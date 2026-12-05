@@ -13,7 +13,7 @@ import {
   ForkBotChatOlderParams,
   forkOlderBotChats
 } from '../../../../../shared/fork/bot-chat-list-filter'
-import { readSharedBotChatTree } from '../../../../bots/bot-chat-tree-host'
+import { readSharedBotChatTree } from '../../../../fork/bot-chat-close/bot-chat-tree-owner-read'
 import { cleanUpBotChatsOnPairedServers } from '../../../../fork/bot-chat-close/bot-chat-cleanup-remote'
 import { runForkBotChatCleanupLocal } from '../../../../fork/bot-chat-close/bot-chat-auto-close-service'
 import { boundedForkPairedCall } from '../../../../fork/paired-server-call/paired-server-call'
@@ -40,6 +40,7 @@ export const FORK_BOT_CHAT_CLEANUP_METHODS = [
   defineMethod({
     name: FORK_BOT_CHAT_CLEANUP_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkBotChatCleanupParams,
     handler: async (params, ctx): Promise<ForkBotChatCleanupResult> => {
       const dryRun = params.dryRun === true
@@ -54,6 +55,7 @@ export const FORK_BOT_CHAT_CLEANUP_METHODS = [
   defineMethod({
     name: FORK_BOT_CHAT_OLDER_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkBotChatOlderParams,
     handler: async (params, { runtime }) =>
       forkOlderBotChats(await readSharedBotChatTree(runtime, { botId: params.botId }), params)

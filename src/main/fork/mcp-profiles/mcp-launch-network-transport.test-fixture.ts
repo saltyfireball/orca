@@ -20,7 +20,13 @@ export const standInLaunches: string[] = []
 const AnyParams = z.record(z.string(), z.unknown())
 
 function standInLaunch(name: string): RpcAnyMethodDeclaration {
-  const spec = { name, permission: 'workspace' as const, params: AnyParams, handler: launch }
+  const spec = {
+    name,
+    permission: 'workspace' as const,
+    share: 'not-shared' as const,
+    params: AnyParams,
+    handler: launch
+  }
   return name.startsWith('orchestration.')
     ? defineOrchestrationMethod({
         ...spec,

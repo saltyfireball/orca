@@ -27,6 +27,7 @@ import { installClaudeTokenAccountService } from '../fork/claude-token-accounts/
 import { getClaudeProfileRouter } from './profiles/routing/claude-profile-installed-router'
 import type { NetworkProxySettings } from '../../shared/network/network-proxy'
 import type { ClaudeSelectionOutcome } from './selection/claude-account-selection-sync'
+import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 
 // Sign-in only reads the proxy, so selection and registration never see network fields.
 type ClaudeAccountServiceStore = Omit<ClaudeAccountStore, 'getSettings'> & {
@@ -34,7 +35,12 @@ type ClaudeAccountServiceStore = Omit<ClaudeAccountStore, 'getSettings'> & {
 }
 
 export class ClaudeAccountService {
-  private mutationQueue: Promise<unknown> = Promise.resolve()
+  private readonly mutationQueue = new Map<string, Promise<void>>()
+  readonly accountMutationIdle = () => !this.mutationQueue.has('accounts')
+
+  private serializeMutation<T>(operation: () => Promise<T>): Promise<T> {
+    return runKeyedSerializedOperation(this.mutationQueue, 'accounts', operation)
+  }
   private readonly renameListeners = new Set<() => void>()
   private readonly selectionListeners = new Set<(committed: () => boolean) => void>()
   /** Bumped whenever the saved selection settles: taken effect, or failed and restored. */
@@ -217,6 +223,18 @@ export class ClaudeAccountService {
     )
   }
 
+  selectHostAccountIfIdle(accountId: string, beforeCommit: (stillIdle: () => boolean) => void) {
+    if (!this.accountMutationIdle()) {
+      return Promise.resolve(undefined)
+    }
+    const check = () => beforeCommit(() => this.mutationQueue.get('accounts') === tail)
+    const selected = this.serializeMutation(() =>
+      this.trackSelection(() => this.selection.select(accountId, { runtime: 'host' }, check))
+    )
+    const tail = this.mutationQueue.get('accounts')
+    return selected
+  }
+
   /** Called once a select, or a remove of the selected account, reaches new launches, whichever
    *  client made it, and again when a select fails and the earlier selection is restored. The account
    *  may be the same again. `committed` is false while another select or remove runs (whose end then
@@ -318,11 +336,5 @@ export class ClaudeAccountService {
         '[claude-accounts] Cancelled a pending Claude login superseded by a new request.'
       )
     }
-  }
-
-  private serializeMutation<T>(operation: () => Promise<T>): Promise<T> {
-    const next = this.mutationQueue.then(operation, operation)
-    this.mutationQueue = next.catch(() => {})
-    return next
   }
 }

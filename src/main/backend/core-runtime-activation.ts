@@ -38,6 +38,7 @@ import {
 import { installOrcadConnectorHost } from '../orcad/orcad-orca-account'
 import {
   attachOrcadRuntimeServices,
+  installOrcadDaemonProviderRelayRoute,
   publishOrcadRuntimeGraph,
   registerOrcadRuntimeShutdownSteps,
   repairOrcadDuplicatePtyPanes,
@@ -127,6 +128,7 @@ export async function activateBackendRuntime(
   profileShutdown.store = profileStore
   installForkStablyCloudSource(() => profileStore.getSettings()) // Fork (BAD-896): before any cloud install below
   installForkLinearTokenCommandSource(() => profileStore.getSettings()) // Fork (BAD-1387)
+  installOrcadDaemonProviderRelayRoute(daemonStartup, profileStore)
   const { installOrcadUsageService } = await import('../orcad/host-runtime/orcad-usage-service')
   const usageClients = installOrcadUsageService(profileStore, runtimeUserDataPath, registerCleanup)
   registerCleanup(() => worktreeRemovalLifetime.close())

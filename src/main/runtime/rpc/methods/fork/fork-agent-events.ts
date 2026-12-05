@@ -19,6 +19,7 @@ export const FORK_AGENT_EVENT_METHODS = [
   defineMethod({
     name: FORK_AGENT_EVENTS_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkAgentEventsParams,
     handler: async (params, ctx): Promise<ForkAgentEventsResult> => {
       const feed = activeAgentEventFeed()

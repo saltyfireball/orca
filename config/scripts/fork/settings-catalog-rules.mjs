@@ -70,6 +70,10 @@ export function areaOf(key) {
 
 /** Descriptions for keys whose type carries no doc comment. A key with neither fails the build. */
 export const DESCRIPTIONS = {
+  automaticAccountSwitching:
+    'Per provider, switch to another saved account when one hits its usage limit.',
+  automaticAccountSwitchHistory:
+    'Kept by Orca: the automatic account switches made so far, per provider.',
   diffFileEncoding: 'Text encoding diffs read files in; utf8 by default.',
   diffGuessFileEncoding: "Guess each file's text encoding when showing its diff.",
   experimentalAccountSwitching: 'Experimental: switch between saved provider accounts.',

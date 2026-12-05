@@ -21,6 +21,7 @@ export const FORK_COMPLETION_CONTRACT_METHODS = [
   defineMethod({
     name: 'fork.completionContract.show',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkCompletionContractShowParams,
     handler: async (params, ctx): Promise<ForkCompletionContractShowResult> => {
       const call = boundedForkPairedCall((environmentId, method, callParams, timeoutMs) =>
@@ -38,6 +39,7 @@ export const FORK_COMPLETION_CONTRACT_METHODS = [
     // BAD-816: `worker-read` adds the Task's stored result, as data.
     name: 'fork.completionContract.result',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkCompletionContractResultParams,
     handler: (params, ctx) =>
       forkResultOfDispatch(ctx.runtime.getOrchestrationDb(), params.dispatch)
@@ -46,6 +48,7 @@ export const FORK_COMPLETION_CONTRACT_METHODS = [
     // The Run home's later-push watch asks the server a settled Task's worker ran on (BAD-676).
     name: 'fork.completionContract.laterPush',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkCompletionContractLaterPushParams,
     handler: (params, ctx): Promise<ForkLaterPushRead> =>
       forkLaterPushReadOnServer(ctx.runtime, ctx.runtime.getOrchestrationDb(), params.task)

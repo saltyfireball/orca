@@ -11,6 +11,7 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import {
   refused,
   type ConversationKey,
+  type ConversationOpener,
   type Delivery,
   type ReplyTarget
 } from './external-conversation-types'
@@ -19,8 +20,9 @@ import { forkPauseAllRefusesConnectorTurn } from '../fork/pause-all/pause-all-co
 export type ConversationBots = {
   /** Why the bot takes no conversation now; null when it does. */
   refusal(botId: string): 'bot_not_found' | 'bot_paused' | null
-  /** A new chat for a thread, or the bot's current Chat. */
-  open(target: ExternalConversationBot): Promise<LinkableChat>
+  /** A new chat for a thread, made for whom the delivery that opens it is from; or the bot's
+   *  current Chat. */
+  open(target: ExternalConversationBot, opener: ConversationOpener): Promise<LinkableChat>
   /** The pull requests a bot conversation's work opened. */
   workLinks(link: ExternalConversationLink): Promise<ConnectorWorkLink[]>
 }
@@ -33,7 +35,8 @@ export async function botChatFor(
   store: ExternalConversationLinkStore,
   bots: ConversationBots | undefined,
   key: ConversationKey,
-  bot: ExternalConversationBot
+  bot: ExternalConversationBot,
+  message: Pick<ConversationOpener, 'asker' | 'memorySource'>
 ): Promise<LinkableChat | Delivery> {
   if (!bots) {
     return refused('bot_not_found')
@@ -51,7 +54,7 @@ export async function botChatFor(
   if (bot.kind === 'bot' && linked && linked.link.bot?.kind !== 'bot-chat') {
     return linkedChat(linked.workspace.worktreeId, linked.link)
   }
-  return { ...(await bots.open(bot)), bot }
+  return { ...(await bots.open(bot, { key, ...message })), bot }
 }
 
 /**

@@ -16,6 +16,7 @@ export const FORK_AGENT_STOP_METHODS = [
   defineMethod({
     name: FORK_AGENT_STOP_METHOD,
     permission: STRUCTURED_AGENT_SESSION_CANCEL_METHOD.permission,
+    share: 'not-shared',
     params: ForkAgentStopParams,
     handler: async (params, ctx): Promise<ForkAgentStopResult> => {
       const resolved = await resolveAgentConversation(ctx.runtime, params.id)

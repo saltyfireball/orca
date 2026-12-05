@@ -87,7 +87,8 @@ export async function openQuickTaskChat(
     workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
     sessionId: chatId,
     agent: bot.agent,
-    activate: true
+    activate: true,
+    person: 'owner'
   })
   return true
 }

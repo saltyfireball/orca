@@ -89,6 +89,7 @@ async function main(): Promise<void> {
   await openAgentSessionRecordStoreOnce({
     stateDirectory: config.state,
     hostId: 'local',
+    teammateHomeBots: () => [],
     logger: deps.logger,
     legacySessionTabIds: [],
     onMaintenanceTick: () => {},

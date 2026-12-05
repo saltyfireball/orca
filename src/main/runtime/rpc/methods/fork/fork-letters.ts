@@ -64,6 +64,7 @@ export const FORK_LETTERS_RPC_METHODS = [
   defineMethod({
     name: NAMES.send,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkLettersSendParams,
     handler: async (params, ctx): Promise<ForkLettersSendResult> => {
       const letter = await sendForkLetter(await deps(ctx), params, callerOf(ctx, params.from))
@@ -74,18 +75,21 @@ export const FORK_LETTERS_RPC_METHODS = [
   defineMethod({
     name: NAMES.list,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkLettersListParams,
     handler: async (params, ctx) => listForkLetters(await deps(ctx), params.chat, params.limit)
   }),
   defineMethod({
     name: NAMES.chats,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkLettersChatsParams,
     handler: async (_params, ctx) => ({ chats: await (await deps(ctx)).chats() })
   }),
   defineMethod({
     name: NAMES.deliver,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkLettersDeliverParams,
     handler: async (params, ctx) => {
       const device = requirePaired(ctx)
@@ -95,6 +99,7 @@ export const FORK_LETTERS_RPC_METHODS = [
   defineMethod({
     name: NAMES.collect,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkLettersCollectParams,
     handler: async (_params, ctx) => {
       const device = requirePaired(ctx)
@@ -104,6 +109,7 @@ export const FORK_LETTERS_RPC_METHODS = [
   defineMethod({
     name: NAMES.boardAdd,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkBoardAddParams,
     handler: async (params, ctx) => ({
       ask: await addForkBoardAsk(await deps(ctx), params, callerOf(ctx, params.from))
@@ -112,12 +118,14 @@ export const FORK_LETTERS_RPC_METHODS = [
   defineMethod({
     name: NAMES.boardList,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkBoardListParams,
     handler: async (params, ctx) => listForkBoardAsks(await deps(ctx), params.all === true)
   }),
   defineMethod({
     name: NAMES.boardClose,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkBoardCloseParams,
     handler: async (params, ctx) => ({
       ask: await closeForkBoardAsk(await deps(ctx), params, callerOf(ctx, params.from))

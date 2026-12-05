@@ -48,6 +48,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
     },
     requires: ['accounts'],
     permission: 'workspace',
+    share: 'not-shared',
     params: FederationAttachStartParams,
     handler: async (params, context) => {
       const { runtime, orchestrationMutation } = context
@@ -156,12 +157,8 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
               : { creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context) }),
             setupSource,
             effects,
-            onSetup: (created) => {
-              setup = created
-            },
-            onStage: (stage) => {
-              failedStage = stage
-            }
+            onSetup: (created) => void (setup = created),
+            onStage: (stage) => void (failedStage = stage)
           })
         if (createsWorktree) {
           ;({ worktree, terminalHandle, terminalCreation } = await launchAgent())

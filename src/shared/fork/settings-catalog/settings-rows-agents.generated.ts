@@ -114,7 +114,7 @@ export const FORK_SETTINGS_ROWS_AGENTS = {
   minimaxUsageModels:
     '{"t":{"k":"string"},"d":"Comma-separated MiniMax model names to show in the status bar usage window."}',
   nestedWorkerMaxDepth:
-    '{"t":{"k":"number"},"d":"Maximum worker nesting; 1 forbids sub-workers. Renderer-only: omit from SettingsUpdate RPC so workers cannot raise their cap.","o":true}',
+    '{"t":{"k":"number"},"d":"Maximum worker nesting; 1 forbids sub-workers. Only the desktop app may write it (PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS), so workers cannot raise their cap.","o":true}',
   nestedWorkerMaxDepthDefaultedToFour:
     '{"t":{"k":"boolean"},"d":"One-shot guard: a stored 1 from the old default moves to 4 once; later choices stick.","o":true}',
   opencodeSessionCookie:

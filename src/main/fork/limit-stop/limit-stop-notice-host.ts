@@ -37,7 +37,7 @@ export function limitStopNoticePorts(
       if (!bot) {
         return null
       }
-      const home = await runtimeBotChats(runtime).ensure(bot.id)
+      const home = await runtimeBotChats(runtime).ensure(bot.id, 'owner')
       return botMailSession(runtime, bot, home)
     },
     rootOf: (id) =>

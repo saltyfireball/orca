@@ -1,4 +1,5 @@
 /* eslint-disable max-lines -- Why: BAD-914: upstream v1.4.281 sits near the 400-line limit; the fork's composer hooks (FORK.md) need the extra lines. */
+import { dismissVisibleSparsePresetEditor } from '@/components/sparse/sparse-preset-draft'
 import { hasComposerModalUnsavedDraft, type ComposerModalData } from './composer-modal-data'
 import { toast } from 'sonner'
 import {
@@ -68,7 +69,6 @@ export default function NewWorkspaceComposerModal(): React.JSX.Element | null {
   if (!visible) {
     return null
   }
-
   if (modalData?.directSetup) {
     return (
       <Suspense fallback={null}>
@@ -99,9 +99,9 @@ function ComposerModalBody({
     <Dialog open onOpenChange={(open) => !open && handleDismiss()}>
       <DialogContent
         ref={dialogRef}
-        className="flex max-h-[calc(100vh-2rem)] flex-col overflow-hidden sm:max-w-lg"
+        className="flex max-h-[min(85vh,720px)] flex-col overflow-hidden sm:max-w-lg"
         onEscapeKeyDown={(event) => {
-          if (dialogRef.current?.querySelector('[data-sparse-preset-editor]')) {
+          if (dismissVisibleSparsePresetEditor(dialogRef.current)) {
             event.preventDefault()
           }
         }}
@@ -378,8 +378,8 @@ function QuickTabBody({
       ) : null}
       <NewWorkspaceComposerCard
         contextualTourSource={modalData.contextualTourSource}
-        // Keep focus rings and the Advanced hover highlight inside the scroll padding.
-        containerClassName={forkBatchOn ? 'hidden' : 'px-2'}
+        // Keep focus rings inside the scroll padding while aligning content edges to the dialog's 24px inset.
+        containerClassName={forkBatchOn ? 'hidden' : undefined}
         contentClassName="-mx-2 flex-1 overflow-y-auto px-2 pb-1 scrollbar-sleek"
         composerRef={composerRef}
         onComposerNodeChange={onComposerNodeChange}

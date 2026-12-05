@@ -215,6 +215,8 @@ export async function startForkCustomAcpChat(
   const prompt = params.prompt?.trim()
   const created = await createStructuredAgentSessionForWorktree({
     runtime,
+    // A person's own start on this computer: the owner's tab.
+    person: 'owner',
     ensureHost: () => requireHost(runtime),
     caller: { callerKey },
     envelope: {

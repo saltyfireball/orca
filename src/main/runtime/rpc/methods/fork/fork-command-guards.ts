@@ -19,18 +19,21 @@ export const FORK_COMMAND_GUARDS_METHODS = [
   defineMethod({
     name: 'fork.commandGuards.list',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkCommandGuardsListParams,
     handler: async () => forkCommandGuardList()
   }),
   defineMethod({
     name: 'fork.commandGuards.status',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkCommandGuardsStatusParams,
     handler: async () => forkCommandGuardStatus(agentHookServer.getStatusSnapshot())
   }),
   defineMethod({
     name: 'fork.commandGuards.allow',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkCommandGuardsAllowParams,
     // BAD-1393: an agent's change, either way, waits for a person.
     handler: async (params, ctx) => {

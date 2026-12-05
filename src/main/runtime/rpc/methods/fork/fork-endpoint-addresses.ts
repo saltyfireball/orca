@@ -24,6 +24,7 @@ export const FORK_ENDPOINT_ADDRESSES_METHODS = [
   defineMethod({
     name: 'fork.endpoints.addresses',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkEndpointAddressesParams,
     handler: async () => readForkEndpointAddresses()
   })

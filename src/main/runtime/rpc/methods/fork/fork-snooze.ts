@@ -89,6 +89,7 @@ export const FORK_SNOOZE_METHODS = [
   defineMethod({
     name: 'fork.snooze.list',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkSnoozeListParams,
     handler: async (): Promise<ForkSnoozeListResult> => ({
       now: Date.now(),
@@ -98,6 +99,7 @@ export const FORK_SNOOZE_METHODS = [
   defineMethod({
     name: 'fork.snooze.set',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkSnoozeSetParams,
     handler: async (params, ctx): Promise<ForkSnoozeSetResult> => {
       const settings = readForkSnoozeSettings(ctx.runtime.requireStore().getSettings())
@@ -117,6 +119,7 @@ export const FORK_SNOOZE_METHODS = [
   defineMethod({
     name: 'fork.snooze.wake',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkSnoozeWakeParams,
     handler: async (params): Promise<ForkSnoozeWakeResult> => ({
       entry: await store().wake(params.id)

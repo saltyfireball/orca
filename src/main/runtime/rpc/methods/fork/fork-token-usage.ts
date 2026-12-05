@@ -63,6 +63,7 @@ export const FORK_TOKEN_USAGE_METHODS = [
   defineMethod({
     name: 'fork.tokenUsage.machine',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkTokenUsageMachineParams,
     handler: (params, ctx): Promise<ForkTokenUsageMachineReply> =>
       readForkTokenUsageMachine(deps(ctx), params)
@@ -70,6 +71,7 @@ export const FORK_TOKEN_USAGE_METHODS = [
   defineMethod({
     name: 'fork.tokenUsage.report',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkTokenUsageReportParams,
     handler: (params, ctx): Promise<ForkTokenUsageReport> =>
       readForkTokenUsageReport(deps(ctx), params)

@@ -18,6 +18,7 @@ export const FORK_BOT_PROFILE_METHODS = [
   defineMethod({
     name: FORK_BOT_PURPOSE_SET_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkBotPurposeSetParams,
     handler: async (params, context): Promise<ForkBotPurposeSetResult> => {
       context.runtime.bots.assertEnabled()
@@ -39,6 +40,7 @@ export const FORK_BOT_PROFILE_METHODS = [
     // Read before a pause: bots.update drops each of these (dropUnreadBotRequests).
     name: FORK_BOT_UNREAD_REQUESTS_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkBotUnreadRequestsParams,
     handler: (params, context): ForkBotUnreadRequestsResult => {
       const { bot } = namedOrCallerBot({ botId: params.botId }, context)

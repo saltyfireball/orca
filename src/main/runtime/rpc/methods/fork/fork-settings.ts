@@ -47,12 +47,14 @@ export const FORK_SETTINGS_METHODS = [
   defineMethod({
     name: 'fork.settings.get',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkSettingsGetParams,
     handler: async (_params, ctx) => readForkSettings(deps(ctx))
   }),
   defineMethod({
     name: 'fork.settings.update',
     permission: 'settings-write',
+    share: 'not-shared',
     params: ForkSettingsUpdateParams,
     handler: async (params, ctx) => updateForkSettings(deps(ctx, params), params)
   })

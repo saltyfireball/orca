@@ -18,6 +18,7 @@ export const FORK_WORKER_RETRY_METHODS = [
   defineMethod({
     name: 'fork.workerRetry.policy',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkWorkerRetryPolicyParams,
     handler: async (params, ctx): Promise<ForkWorkerRetryShowResult> => {
       const db = ctx.runtime.getOrchestrationDb()
@@ -49,6 +50,7 @@ export const FORK_WORKER_RETRY_METHODS = [
   defineMethod({
     name: 'fork.workerRetry.show',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkWorkerRetryShowParams,
     handler: async (params, ctx): Promise<ForkWorkerRetryShowResult> => {
       const db = ctx.runtime.getOrchestrationDb()

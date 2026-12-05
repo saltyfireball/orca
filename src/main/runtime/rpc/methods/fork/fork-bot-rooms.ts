@@ -71,6 +71,7 @@ export const forkBotRoomMethods = (tokens: () => OwnerTokenStore = ownerTokenSto
   defineMethod({
     name: FORK_BOT_ROOM_READ_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkBotRoomReadParams,
     handler: async (params, context): Promise<ForkBotRoomReadResult> => {
       const groups = admit(tokens, params, context, 'read')
@@ -81,6 +82,7 @@ export const forkBotRoomMethods = (tokens: () => OwnerTokenStore = ownerTokenSto
   defineMethod({
     name: FORK_BOT_ROOM_POST_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkBotRoomPostParams,
     handler: async (params, context): Promise<ForkBotRoomPostResult> => {
       const groups = admit(tokens, params, context, 'post')
@@ -128,6 +130,7 @@ export const forkBotRoomMethods = (tokens: () => OwnerTokenStore = ownerTokenSto
   defineMethod({
     name: FORK_BOT_ROOM_STOP_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkBotRoomStopParams,
     handler: async (params, context): Promise<ForkBotRoomStopResult> => {
       const groups = admit(tokens, params, context, 'stop')
@@ -166,6 +169,7 @@ export const forkBotRoomMethods = (tokens: () => OwnerTokenStore = ownerTokenSto
   defineMethod({
     name: FORK_BOT_ROOM_COLOR_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkBotRoomColorParams,
     handler: async (params, context): Promise<ForkBotRoomColorResult> => {
       // The owner's window and phone set it as they rename the group; a shell needs the owner token.

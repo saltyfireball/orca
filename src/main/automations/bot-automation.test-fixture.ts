@@ -68,7 +68,8 @@ export function fakeSessions() {
       clientMessageId: 'chat-message',
       fingerprint: 'chat-fingerprint'
     })),
-    release: vi.fn<BotAutomationSessions['release']>(async () => undefined)
+    release: vi.fn<BotAutomationSessions['release']>(async () => undefined),
+    homeOf: vi.fn<BotAutomationSessions['homeOf']>(() => 'owner')
   }
 }
 

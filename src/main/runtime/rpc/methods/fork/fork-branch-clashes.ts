@@ -42,6 +42,7 @@ export const FORK_BRANCH_CLASHES_METHODS = [
   defineMethod({
     name: 'fork.clashes.local',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkClashesLocalParams,
     handler: async (params, ctx): Promise<ForkClashHostReport> =>
       scanForkClashesHere(
@@ -53,6 +54,7 @@ export const FORK_BRANCH_CLASHES_METHODS = [
   defineMethod({
     name: 'fork.clashes.scan',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkClashesScanParams,
     handler: async (params, ctx): Promise<ForkClashResult> => {
       const deps = forkClashFleetDeps(ctx.runtime)

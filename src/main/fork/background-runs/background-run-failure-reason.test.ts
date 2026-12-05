@@ -96,7 +96,8 @@ async function signedOutHost() {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a look and a tidy-up only start conversations.
     chats: {} as never,
     chatTakingMail: unused,
-    sendToGroupRoom: unused
+    sendToGroupRoom: unused,
+    homeOf: () => 'owner'
   })
   const store = new BotLookAroundStore({ read: () => null, write: async () => {} }, () => {})
   const deps = {

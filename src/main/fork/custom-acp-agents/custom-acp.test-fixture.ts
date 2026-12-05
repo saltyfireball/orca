@@ -106,6 +106,7 @@ export async function openJournalSlot(): Promise<void> {
   await openTestAgentSessionRecordStoreSlot({
     stateDirectory: testState.dir,
     hostId: 'local',
+    teammateHomeBots: () => [],
     logger: { warn: () => {}, error: () => {} },
     legacySessionTabIds: []
   })

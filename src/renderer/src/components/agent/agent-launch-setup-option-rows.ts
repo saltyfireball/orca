@@ -1,3 +1,5 @@
+/* eslint-disable max-lines -- Why: BAD-1472: upstream v1.4.291 brought this file to the 300-line limit; the fork's typed model id and unread catalog note (FORK.md, BAD-964, BAD-1189) needs the extra lines. */
+import { nativeChatModelDuplicateNameDetails } from '../../../../shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import {
   agentPickerModelMenu,
   agentPickerUsesComposerModelMenu
@@ -278,7 +280,7 @@ export function agentLaunchSetupModelRows(
   legacyExpanded: boolean,
   modelInArguments: boolean
 ) {
-  type Row = { id: string; label: string; unlisted?: true }
+  type Row = { id: string; label: string; description?: string; unlisted?: true }
   // A hidden row is listed by a matching search, or while it is the current choice.
   const listed = models.filter((model) => !model.hidden || query || model.id === currentModel)
   // Membership ignores the selection, so picking a model never moves rows in the open list.
@@ -307,10 +309,20 @@ export function agentLaunchSetupModelRows(
     !modelInArguments && [...rows, ...shownLegacy].some((row) => row.id === currentModel)
       ? currentModel
       : undefined
+  // Why: identical names (one model from two OMP providers) would hide which provider a pick uses.
+  const details = nativeChatModelDuplicateNameDetails(
+    [...rows, ...shownLegacy].map((row) => ({
+      value: row.id,
+      label: row.label,
+      description: row.description
+    })),
+    (choice) => choice.label
+  )
   return {
     rows,
     legacyRows: shownLegacy,
     legacyCount: legacyRows.length,
-    start
+    start,
+    details
   }
 }

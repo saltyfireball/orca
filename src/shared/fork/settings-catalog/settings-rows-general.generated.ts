@@ -7,6 +7,10 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"boolean"},"d":"Capability gate for public artifact publishing; on for new profiles, enforced in main, not just the UI.","o":true}',
   artifactsEnabled:
     '{"t":{"k":"boolean"},"d":"Deprecated: Artifacts are always available. Use showArtifactsButton for sidebar visibility.","o":true}',
+  automaticAccountSwitchHistory:
+    '{"t":{"k":"object","fields":{"antigravity":{"k":"object","fields":{"through":{"k":"number"},"advances":{"k":"array","of":{"k":"object","fields":{"accountId":{"k":"string","nullable":true},"spentUntil":{"k":"number","nullable":true},"exhaustedAt":{"k":"number"}}}}},"optional":true},"claude":{"k":"object","fields":{"through":{"k":"number"},"advances":{"k":"array","of":{"k":"object","fields":{"accountId":{"k":"string","nullable":true},"spentUntil":{"k":"number","nullable":true},"exhaustedAt":{"k":"number"}}}}},"optional":true},"codex":{"k":"object","fields":{"through":{"k":"number"},"advances":{"k":"array","of":{"k":"object","fields":{"accountId":{"k":"string","nullable":true},"spentUntil":{"k":"number","nullable":true},"exhaustedAt":{"k":"number"}}}}},"optional":true}}},"d":"Kept by Orca: the automatic account switches made so far, per provider.","o":true}',
+  automaticAccountSwitching:
+    '{"t":{"k":"object","fields":{"acceptedAt":{"k":"number"}},"nullable":true},"d":"Per provider, switch to another saved account when one hits its usage limit.","o":true}',
   automaticUpdateMode:
     '{"t":{"k":"enum","values":["auto","notify","off"]},"d":"When Orca checks for and installs updates: off, notify, or auto.","o":true}',
   automaticUpdates:
@@ -16,7 +20,7 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
   botsEnabled:
     '{"t":{"k":"boolean"},"d":"Bots (Settings Bots), on unless turned off. Off hides every bot surface and skips bot runs; bot folders stay on disk.","o":true}',
   botsOnboardingCardHidden:
-    '{"t":{"k":"boolean"},"d":"The sidebar\'s first-bot card stays hidden once Skip or its menu\'s Hide from sidebar was picked.","o":true}',
+    '{"t":{"k":"boolean"},"d":"Skip or Hide from sidebar on the first-bot card: the sidebar\'s Bots section stays hidden until there is a bot, group or share to list.","o":true}',
   checkAgentCliUpdates:
     '{"t":{"k":"boolean"},"d":"Whether Orca checks for updates to installed agent CLIs; absent/true enables checks.","o":true}',
   deleteAgentTranscriptsWithWorkspace:
@@ -55,6 +59,8 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"enum","values":["done","legacy","pending"]},"d":"The original Mac search/clear rollout cohort.","o":true}',
   skipNewHomeChatConfirm:
     '{"t":{"k":"boolean"},"d":"New Home Chat starts without asking, once the owner ticked Don\'t ask again.","o":true}',
+  skipRemoveAccessConfirm:
+    '{"t":{"k":"boolean"},"d":"Remove access (Share dialog and People panel) removes without asking, once the owner ticked Don\'t ask again.","o":true}',
   tabSwitchKeybindingSeed:
     '{"t":{"k":"enum","values":["done","legacy","pending"]},"d":"Profile-owned defaults; legacy profiles keep their shortcuts without writing the shared file.","o":true}',
   voice:

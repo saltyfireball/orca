@@ -137,7 +137,7 @@ describe('mail to a bot chat from a sender with no terminal', () => {
     })
 
     it("goes to the reply-to bot's Home Chat without --reply-chat", async () => {
-      withChat.mockImplementation((botId, work) =>
+      withChat.mockImplementation((botId, _of, work) =>
         work(botId === 'ranger' ? RANGER_THREAD : DOCS_CHAT)
       )
       await ask({ replyTo: 'bot:Ranger' })

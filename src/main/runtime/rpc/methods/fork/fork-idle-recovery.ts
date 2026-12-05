@@ -21,24 +21,28 @@ export const FORK_IDLE_RECOVERY_RPC_METHODS = [
   defineMethod({
     name: NAMES.inbox,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkIdleRecoveryInboxParams,
     handler: async () => listIdleRecoveryInbox()
   }),
   defineMethod({
     name: NAMES.answer,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkIdleRecoveryAnswerParams,
     handler: async (params) => answerIdleRecoveryChat(params)
   }),
   defineMethod({
     name: NAMES.pause,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkIdleRecoveryPauseParams,
     handler: async (params) => setIdleRecoveryPaused(params)
   }),
   defineMethod({
     name: NAMES.status,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkIdleRecoveryStatusParams,
     handler: async () => readIdleRecoveryStatus()
   }),

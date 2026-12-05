@@ -31,7 +31,7 @@ import { prepareSessionRecipient } from './session-recipient'
 import { sendRecipientRefusal } from './legacy-attachment-recipient-refusal'
 import { sendPointToPointMessage } from './send-point-to-point'
 import { sendGroupMessage } from './send-group'
-import { sendFederatedControlMail } from '../../../../orchestration/legacy-remote-home/send-control-mail'
+import { sendWorkerControlMail, withUnavailableSendInterrupt } from './worker-turn-interrupt'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence'
 import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
@@ -58,6 +58,7 @@ export const ORCHESTRATION_SEND_METHODS = [
       targets: { to: 'party', threadId: 'message', run: 'run', payload: 'dispatch' }
     },
     permission: 'workspace',
+    share: 'not-shared',
     params: SendParams,
     replay: (params, { runtime, replayedMutationReceipt, orchestrationMutation }) =>
       replayAcceptedSend(runtime, params, replayedMutationReceipt, orchestrationMutation),
@@ -189,9 +190,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         return botRoute.receipt
       }
       to = botRoute.to
-      if (botRoute.body !== undefined) {
-        params = { ...params, body: botRoute.body }
-      }
+      params = botRoute.body === undefined ? params : { ...params, body: botRoute.body }
 
       const sendWarnings: SendRecipientWarning[] = []
       let messageRunId = routing.run?.id
@@ -275,12 +274,10 @@ export const ORCHESTRATION_SEND_METHODS = [
             if (typeof followUp.receipt.dispatchId === 'string') {
               passHeldWorkerMail(runtime, db, followUp.receipt.dispatchId)
             }
-            return followUp.receipt
+            return withUnavailableSendInterrupt(followUp.receipt, params.interrupt)
           }
-          if (followUp) {
-            addressedDispatchId = followUp.dispatchId
-            to = `dispatch:${addressedDispatchId}`
-          }
+          addressedDispatchId = followUp?.dispatchId ?? addressedDispatchId
+          to = `dispatch:${addressedDispatchId}`
           assertDispatchMailboxDeliverable(runtime, db, addressedDispatchId)
           const runBound = resolveRunBoundDispatchRecipient(
             runtime,
@@ -297,7 +294,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         if (federatedTarget) {
           sendWarnings.push(relayedDeliveryUnknownWarning(to))
         }
-        const federatedControl = sendFederatedControlMail({
+        const federatedControl = sendWorkerControlMail({
           params,
           runtime,
           db,
@@ -328,6 +325,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           revalidateLegacyCoordinator,
           recordMutationReceipt,
           markWorkerDoneMutationEffectFree: context.markWorkerDoneMutationEffectFree,
+          takenByWaiter,
           sentSessionRequest: federatedTarget ? null : sentSessionRequest,
           mutationReceiptKey: context.orchestrationMutation,
           withSendWarnings: (sent) =>

@@ -55,6 +55,7 @@ export const FORK_POOLED_LIMITS_METHODS = [
   defineMethod({
     name: 'fork.limits.machineUsage',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkMachineUsageParams,
     handler: (params, ctx): Promise<ForkMachineUsageResult> =>
       readForkMachineUsage(deps(ctx), params)
@@ -62,6 +63,7 @@ export const FORK_POOLED_LIMITS_METHODS = [
   defineMethod({
     name: 'fork.limits.usage',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkPooledLimitsParams,
     handler: (params, ctx): Promise<ForkPooledLimitsResult> =>
       readForkPooledLimits(deps(ctx), params)

@@ -7,7 +7,8 @@ import {
 } from '../../../../shared/fork/bot-owner-steps'
 import { BotItemError } from '../../../bots/bot-item-error'
 import { defineMethod } from '../core'
-import { ownerActor } from './bots-items-owner-actor'
+import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+import { assertItemsOfBot, ownerActor } from './bots-items-owner-person'
 import { resolveItem } from './bots-items-write-support'
 
 // Fork BAD-747: the owner's marks on an item's steps. Only the owner's panel, desktop or phone: the
@@ -15,12 +16,14 @@ import { resolveItem } from './bots-items-write-support'
 export const STEP = defineMethod({
   name: 'bots.items.owner.step',
   permission: 'workspace',
+  share: SHARE_BY_BOT,
   params: BotItemsOwnerStep,
   handler: async (params, context) => {
     const actor = ownerActor(context)
     const { botItems } = context.runtime
     const store = botItems.store()
     const item = await resolveItem(store, params.item)
+    assertItemsOfBot(params.botId, [item])
     const set = parseBotItemEventId(params.set)
     if (set === null) {
       throw new BotItemError('invalid_argument', 'set takes an event id such as e41.')

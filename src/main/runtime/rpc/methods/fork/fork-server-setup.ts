@@ -61,12 +61,14 @@ export const FORK_SERVER_SETUP_METHODS = [
   defineMethod({
     name: FORK_SERVER_SETUP_PLAN_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkServerSetupPlanParams,
     handler: async (params): Promise<ForkServerSetupPlan> => planForkServerSetup(params, hostDeps())
   }),
   defineMethod({
     name: FORK_SERVER_SETUP_READINESS_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkServerSetupReadinessParams,
     handler: async (params): Promise<ForkServerSetupReadinessResult> =>
       readForkServerSetupReadiness(params.path, hostDeps())
@@ -74,6 +76,7 @@ export const FORK_SERVER_SETUP_METHODS = [
   defineMethod({
     name: FORK_SERVER_SETUP_RUN_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkServerSetupRunParams,
     handler: async (params, ctx): Promise<ForkServerSetupRunResult> =>
       runForkServerSetupOnEnvironment(forkServerSetupRunDeps(ctx), params)

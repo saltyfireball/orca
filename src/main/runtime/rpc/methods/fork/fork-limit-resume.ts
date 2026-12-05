@@ -21,6 +21,7 @@ export const FORK_LIMIT_RESUME_METHODS = [
   defineMethod({
     name: 'fork.limits.list',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkLimitsListParams,
     handler: async (): Promise<ForkLimitsListResult> => ({
       now: Date.now(),
@@ -30,6 +31,7 @@ export const FORK_LIMIT_RESUME_METHODS = [
   defineMethod({
     name: 'fork.limits.resumeNow',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkLimitsResumeNowParams,
     // BAD-1439: an agent's resume-now is refused while Pause all is on, or into a paused bot's chat.
     handler: async (params, ctx): Promise<ForkLimitsActionResult> => {
@@ -40,6 +42,7 @@ export const FORK_LIMIT_RESUME_METHODS = [
   defineMethod({
     name: 'fork.limits.cancel',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkLimitsTargetParams,
     handler: (params): Promise<ForkLimitsActionResult> => forkLimitResumeCancel(params.id)
   }),

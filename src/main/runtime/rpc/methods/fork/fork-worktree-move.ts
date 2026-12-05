@@ -21,18 +21,21 @@ export const FORK_WORKTREE_MOVE_METHODS = [
   defineMethod({
     name: 'fork.worktreeMove.inspect',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkWorktreeMoveInspectParams,
     handler: async (params, ctx) => (await service(ctx)).inspect(params.worktree)
   }),
   defineMethod({
     name: 'fork.worktreeMove.export',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkWorktreeMoveExportParams,
     handler: async (params, ctx) => (await service(ctx)).export(params)
   }),
   defineMethod({
     name: 'fork.worktreeMove.import',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkWorktreeMoveImportParams,
     handler: async (params, ctx) => (await service(ctx)).import(params)
   })

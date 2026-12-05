@@ -34,6 +34,7 @@ export const forkOwnerTokenMethods = (tokens: () => OwnerTokenStore = ownerToken
   defineMethod({
     name: FORK_OWNER_TOKEN_STATUS_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkOwnerTokenEmptyParams,
     handler: async (_params, context) => {
       ownerOnly(context, REFUSAL)
@@ -43,6 +44,7 @@ export const forkOwnerTokenMethods = (tokens: () => OwnerTokenStore = ownerToken
   defineMethod({
     name: FORK_OWNER_TOKEN_MINT_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkOwnerTokenEmptyParams,
     handler: async (_params, context) => {
       ownerOnly(context, REFUSAL)
@@ -54,6 +56,7 @@ export const forkOwnerTokenMethods = (tokens: () => OwnerTokenStore = ownerToken
   defineMethod({
     name: FORK_OWNER_TOKEN_REVOKE_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkOwnerTokenEmptyParams,
     handler: async (_params, context) => {
       ownerOnly(context, REFUSAL)
@@ -65,6 +68,7 @@ export const forkOwnerTokenMethods = (tokens: () => OwnerTokenStore = ownerToken
   defineMethod({
     name: FORK_OWNER_ITEM_ANSWER_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkOwnerItemAnswerParams,
     handler: async (params, context): Promise<ForkOwnerItemAnswerResult> => {
       if (!tokens().verify(params.ownerToken)) {

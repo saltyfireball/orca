@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: BAD-1472: upstream v1.4.291 brought this file to the 300-line limit; the fork's auto-continue filter (FORK.md, BAD-560) needs the extra lines. */
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { listWorkerRestartOffers } from '../db/worker-dispatch/worker-restart-resume'
 import type { LegacyWorkerTerminalRecoveryPlan } from './release/orchestration-legacy-worker-terminal-recovery'
@@ -49,6 +50,7 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
   abstract prepareStructuredAgentSessionStartupRestoration(
     ...args: Parameters<StructuredSessionStartup['prepareStructuredAgentSessionStartupRestoration']>
   ): ReturnType<StructuredSessionStartup['prepareStructuredAgentSessionStartupRestoration']>
+  abstract projectVisibleStructuredAgentSessionTabs(sessionIds: Iterable<string>): void
   abstract readTerminalAgentPromptAftermath(
     ...args: Parameters<PromptCorrelation['readTerminalAgentPromptAftermath']>
   ): ReturnType<PromptCorrelation['readTerminalAgentPromptAftermath']>
@@ -58,14 +60,44 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
   protected continueAfterStartupRestoration(restoration: Promise<void>): Promise<void> {
     const launch = this.structuredAgentSessionLaunchContinuation
     return restoration.then(
-      () =>
-        launch.start(
-          structuredAgentSessionLaunchContinuationDeps(
-            getStructuredAgentSessionHost(),
-            () => this.store?.getSettings?.()?.nativeChatResumeWorkOnRestart === true,
-            () => forkAutoContinueForRuntime(this)
+      () => {
+        const deps = structuredAgentSessionLaunchContinuationDeps(
+          getStructuredAgentSessionHost(),
+          () => this.store?.getSettings?.()?.nativeChatResumeWorkOnRestart === true,
+          () => forkAutoContinueForRuntime(this)
+        )
+        launch.start(deps)
+        if (deps) {
+          const projectRecovered = <T>(
+            promise: Promise<T>,
+            extract: (value: T) => Iterable<string>,
+            label: string
+          ): void => {
+            void promise
+              .then((value) => {
+                const ids = [...extract(value)]
+                if (ids.length > 0) {
+                  this.projectVisibleStructuredAgentSessionTabs(ids)
+                }
+              })
+              .catch((error: unknown) => {
+                console.warn(`[agent-session] projecting ${label} restart chats failed`, error)
+              })
+          }
+          projectRecovered(launch.taken, (rows) => rows.map((row) => row.sessionId), 'reserved')
+          projectRecovered(
+            launch.continued,
+            (settled) =>
+              new Set([
+                ...settled.continued,
+                ...(settled.answer?.resumed.flatMap((row) =>
+                  row.outcome === 'resumed' ? [row.sessionId] : []
+                ) ?? [])
+              ]),
+            'continued'
           )
-        ),
+        }
+      },
       (error: unknown) => {
         launch.start(undefined, { retryable: true })
         throw error

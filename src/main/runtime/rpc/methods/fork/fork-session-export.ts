@@ -11,6 +11,7 @@ export const FORK_SESSION_EXPORT_METHODS = [
   defineMethod({
     name: 'fork.sessionExport.read',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkSessionExportReadParams,
     handler: async (params, ctx): Promise<SessionExportDocument> =>
       readSessionExport(ctx, params.id)

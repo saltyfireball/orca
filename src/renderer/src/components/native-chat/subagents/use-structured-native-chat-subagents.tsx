@@ -13,7 +13,6 @@ import { useNativeChatOpenSubagent } from './native-chat-open-subagent'
 import { NativeChatStructuredSubagentStop } from './NativeChatStructuredSubagentStop'
 import { NativeChatSubagentSheetPromptSlot } from './NativeChatSubagentSheetLayer'
 import { nativeChatWorkerApprovalParty } from '../worker-approvals/NativeChatWorkerApprovals'
-import { NativeChatPairedServerAskStack } from '../paired-server-asks/NativeChatPairedServerAskStack'
 
 /** A structured chat's agents strip and its subagent sheet, which share the strip's one Stop. */
 export function useStructuredNativeChatSubagents({
@@ -118,8 +117,6 @@ export function useStructuredNativeChatSubagents({
         <ForkMcpProfileStrip sessionId={sessionId} agent={agent} />
         {approvals}
       </>
-    ),
-    /** Agents in this paired server's chat asking agents on this computer: answered here. */
-    pairedAsks: <NativeChatPairedServerAskStack target={target} party={party} />
+    )
   }
 }

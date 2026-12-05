@@ -5,7 +5,8 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { HostAccessRequest } from '@/lib/bot-access-requests'
 import {
   botNeedsYouCount,
-  botNow,
+  botNowForReader,
+  botWaitingChats,
   type BotNeed,
   type BotNow
 } from '../../../../shared/bots/bot-now'
@@ -17,12 +18,17 @@ import { useForkBotWaitingChats } from '@/fork/bot-needs-you/use-fork-bot-waitin
 import { useBotConnectorEntries, type BotConnectorEntry } from './bot-connector-entries'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { usePairedServerAsks } from './use-paired-server-asks'
+import { useBotOthersWorkScope } from '@/lib/bot-own-work'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 
 export type BotNowView = BotNow<BotConnectorEntry, HostAccessRequest>
 export type BotNeedView = BotNeed<BotConnectorEntry, HostAccessRequest>
 
 /** What needs the owner and what is working, for the panel header, Activity tab and list, and panel toggle. */
 export function useBotNow(bot: Bot | null): BotNowView {
+  // Other people's chats, workers and runs stay listed, uncounted (`botNowForReader`).
+  const others = useBotOthersWorkScope(bot)
+  const agentHostId = bot?.hostId ?? LOCAL_EXECUTION_HOST_ID
   const activity = useBotActivity(bot)
   const chatState = useAppStore((s) =>
     bot?.chatSessionId
@@ -30,15 +36,7 @@ export function useBotNow(bot: Bot | null): BotNowView {
       : null
   )
   const { chats } = useBotChatTree(bot)
-  const waitingSideChats = useMemo(
-    () =>
-      chats.flatMap((chat) =>
-        chat.origin === 'side' && chat.live === 'needs-you' && !chat.closed
-          ? [{ sessionId: chat.chatId, title: chat.title }]
-          : []
-      ),
-    [chats]
-  )
+  const waitingChats = useMemo(() => botWaitingChats(chats), [chats])
   const entries = useBotConnectorEntries(bot)
   const connectors = useMemo(() => entries.filter((entry) => entry.needsOwner), [entries])
   const requests = useAccessRequests()
@@ -50,22 +48,30 @@ export function useBotNow(bot: Bot | null): BotNowView {
   )
   const pairedAsks = usePairedServerAsks(bot)
   // Fork (BAD-795): any other chat of the bot that asks, so the panel lists what the row counts.
-  const { sideChats, panes } = useForkBotWaitingChats(bot, { activity, chats, waitingSideChats })
+  const { sideChats, panes } = useForkBotWaitingChats(bot, {
+    activity,
+    chats,
+    waitingSideChats: waitingChats
+  })
   const listed = useMemo(
     () => (panes.length > 0 ? { ...activity, workers: [...activity.workers, ...panes] } : activity),
     [activity, panes]
   )
   return useMemo(
     () =>
-      botNow({
-        activity: listed,
-        chatState,
-        connectors,
-        accessRequests,
-        waitingSideChats: sideChats,
-        pairedAsks
-      }),
-    [listed, chatState, connectors, accessRequests, sideChats, pairedAsks]
+      botNowForReader(
+        {
+          activity: listed,
+          chatState,
+          connectors,
+          accessRequests,
+          waitingChats: sideChats,
+          pairedAsks
+        },
+        others,
+        agentHostId
+      ),
+    [listed, chatState, connectors, accessRequests, sideChats, pairedAsks, others, agentHostId]
   )
 }
 

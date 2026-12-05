@@ -11,6 +11,7 @@ export const FORK_AGENT_CLOSE_METHODS = [
   defineMethod({
     name: FORK_AGENT_CLOSE_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkAgentCloseParams,
     handler: (params, { runtime }) => closeAgentChat(runtime, params, runtime)
   })

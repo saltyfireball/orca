@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: BAD-1472: upstream v1.4.291 brought this file to the 300-line limit; the fork's bot owner fallback (FORK.md, BAD-1038) needs the extra lines. */
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { DEFAULT_WORKSPACE_STATUS_ID } from '../../../../shared/workspace/status/workspace-statuses'
@@ -24,9 +25,25 @@ import { workspaceKeyOfRow } from '../../../../shared/worktree/lineage/lineage-r
 import { nearestBotHome } from '../../../../shared/bots/bot-workspace-owner'
 import { runtimeVisibleFolderWorkspaces } from '../catalog/runtime-visible-catalog'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import { isLocalOnlyWorktreeMetaId } from '../../../../shared/worktree/metadata/local-only-worktree-meta-ids'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { runtimeWorktreePsRowKey } from './runtime-worktree-summary-paths'
+
+function hasOwnEntries(record: Readonly<Record<string, unknown>> | undefined): boolean {
+  if (!record) {
+    return false
+  }
+  for (const key in record) {
+    if (Object.hasOwn(record, key)) {
+      return true
+    }
+  }
+  return false
+}
 
 export function buildRuntimeWorktreePsSummaries(args: {
   store: RuntimeStore | null
@@ -43,7 +60,18 @@ export function buildRuntimeWorktreePsSummaries(args: {
   // A same-id twin on another host has its own metadata; an unhosted row keeps the id-keyed read.
   const readMeta = (worktree: ResolvedWorktree): WorktreeMeta | undefined => {
     const hostId = worktree.identity?.executionHostId ?? worktree.hostId
-    if (!hostId || !args.store?.getAllWorktreeMetaForHost) {
+    if (!hostId) {
+      return (
+        args.store?.getWorktreeMeta?.(worktree.id) ?? args.store?.getAllWorktreeMeta()[worktree.id]
+      )
+    }
+    if (args.store?.peekWorktreeMetaForHost) {
+      if (hostId !== LOCAL_EXECUTION_HOST_ID && isLocalOnlyWorktreeMetaId(worktree.id)) {
+        return undefined
+      }
+      return args.store.peekWorktreeMetaForHost(worktree.id, hostId)
+    }
+    if (!args.store?.getAllWorktreeMetaForHost) {
       return (
         args.store?.getWorktreeMeta?.(worktree.id) ?? args.store?.getAllWorktreeMeta()[worktree.id]
       )
@@ -56,6 +84,7 @@ export function buildRuntimeWorktreePsSummaries(args: {
     return hostMeta[worktree.id]
   }
   const ghCache = args.store?.getGitHubCache?.()
+  const prCache = ghCache && hasOwnEntries(ghCache.pr) ? ghCache.pr : null
   const crossStoreLineage = args.store?.getAllCrossStoreWorkspaceLineage?.() ?? {}
   const workspaceLineage = args.store?.getAllWorkspaceLineage?.()
   const resolvedWorktrees =
@@ -68,7 +97,7 @@ export function buildRuntimeWorktreePsSummaries(args: {
   )) {
     const meta = readMeta(worktree)
     // Why: read the cache entry the desktop's PR lanes read; an uncached link keeps its badge as state 'unknown'.
-    const cachedPR = ghCache ? readWorkspaceReviewPR(worktree, repo, ghCache.pr) : null
+    const cachedPR = prCache ? readWorkspaceReviewPR(worktree, repo, prCache) : null
     const linkedPR: RuntimeWorktreePsSummary['linkedPR'] = cachedPR
       ? {
           number: cachedPR.number,
@@ -225,9 +254,35 @@ function botOwnerLookup(
   worktrees: readonly Worktree[],
   recordedBots?: ReadonlyMap<string, string>
 ) {
-  const lineage = store?.getAllWorkspaceLineage?.() ?? {}
+  const bots = store?.getBots?.() ?? []
+  if (bots.length === 0 && !recordedBots?.size) {
+    return (): { bot?: string; botHome?: true } => ({})
+  }
   const botByHome = new Map(
-    (store?.getBots?.() ?? []).map((bot) => [folderWorkspaceKey(bot.folderWorkspaceId), bot.name])
+    bots.map((bot) => [folderWorkspaceKey(bot.folderWorkspaceId), bot.name])
+  )
+  const homeOf = botHomeLookup(store, worktrees)
+  return (key: WorkspaceKey, worktree: Worktree): { bot?: string; botHome?: true } => {
+    const home = homeOf(key, worktree)
+    const bot = home ? botByHome.get(home) : undefined
+    if (bot) {
+      return home === key ? { bot, botHome: true } : { bot }
+    }
+    // Fork (BAD-1038): the bot that started its worker, when no bot home is above it.
+    const recorded = recordedBots?.get(worktree.id)
+    return recorded ? { bot: recorded } : {}
+  }
+}
+
+/** The bot home a workspace is under, as its own key: itself for a home, else the nearest home up its
+ * lineage (worktree parents and folder records), as the sidebar nests it. */
+export function botHomeLookup(
+  store: RuntimeStore | null,
+  worktrees: readonly Worktree[]
+): (key: WorkspaceKey, worktree: Worktree) => WorkspaceKey | undefined {
+  const lineage = store?.getAllWorkspaceLineage?.() ?? {}
+  const homes = new Set(
+    (store?.getBots?.() ?? []).map((bot) => folderWorkspaceKey(bot.folderWorkspaceId))
   )
   const rows = new Map(
     [...worktrees, ...(store?.getFolderWorkspaces?.() ?? []).map(folderWorkspaceToWorktree)].map(
@@ -237,17 +292,14 @@ function botOwnerLookup(
   const parentOf = resolveWorkspaceLineageParents({}, rows, undefined, (row) =>
     pickFolderLineageRecord(lineage[workspaceKeyOfRow(row)], row)
   )
-  const isHome = (row: Worktree) => botByHome.has(workspaceKeyOfRow(row))
+  const isHome = (row: Worktree) => homes.has(workspaceKeyOfRow(row))
   const parent = (row: Worktree) => parentOf.get(getWorktreeHostIdentity(row))
-  return (key: WorkspaceKey, worktree: Worktree): { bot?: string; botHome?: true } => {
-    const home = botByHome.get(key)
-    if (home) {
-      return { bot: home, botHome: true }
+  return (key, worktree) => {
+    if (homes.has(key)) {
+      return key
     }
     const homeRow = nearestBotHome(worktree, parent, isHome)
-    const bot = homeRow ? botByHome.get(workspaceKeyOfRow(homeRow)) : undefined
-    const recorded = recordedBots?.get(worktree.id)
-    return bot ? { bot } : recorded ? { bot: recorded } : {}
+    return homeRow ? workspaceKeyOfRow(homeRow) : undefined
   }
 }
 

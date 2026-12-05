@@ -88,6 +88,8 @@ function livePorts(runtime: ChatHandoffRuntime, links: ChatHandoffLinks): ChatHa
         assertForkAgentLaunchAllowed()
         const created = await createStructuredAgentSessionForWorktree({
           runtime,
+          // A person's own start on this computer: the owner's tab.
+          person: 'owner',
           ensureHost: () => requireHost(runtime),
           caller: { callerKey: CALLER_KEY },
           envelope: {

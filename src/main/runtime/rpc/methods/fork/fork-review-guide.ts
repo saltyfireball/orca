@@ -63,6 +63,7 @@ export const FORK_REVIEW_GUIDE_METHODS = [
   defineMethod({
     name: 'fork.reviewGuide.get',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkReviewGuideGetParams,
     handler: async (params, ctx): Promise<ForkReviewGuideState> => {
       const { host, checkout } = await resolve(ctx, params)
@@ -72,6 +73,7 @@ export const FORK_REVIEW_GUIDE_METHODS = [
   defineMethod({
     name: 'fork.reviewGuide.write',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkReviewGuideWriteParams,
     handler: async (params, ctx): Promise<ForkReviewGuideState> => {
       const { host, checkout } = await resolve(ctx, params)
@@ -81,6 +83,7 @@ export const FORK_REVIEW_GUIDE_METHODS = [
   defineMethod({
     name: 'fork.reviewGuide.cancel',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkReviewGuideCancelParams,
     handler: async (params, ctx): Promise<ForkReviewGuideState> => {
       const { host, checkout } = await resolve(ctx, params)

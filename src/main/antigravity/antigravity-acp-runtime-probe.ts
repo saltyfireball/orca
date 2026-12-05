@@ -37,7 +37,11 @@ type InitializeOutcome = {
   failure: unknown
 }
 
-type ProbeHome = { stateDirectory: string; sourceHome?: string }
+type ProbeHome = {
+  stateDirectory: string
+  sourceHome?: string
+  includeUserGatewayConfig?: boolean
+}
 
 type InitializeCheck = (
   connection: AcpAgentConnection,
@@ -55,7 +59,12 @@ async function initializeFromDisposableFolder(
   let connection: AcpAgentConnection | undefined
   const outcome: InitializeOutcome = { initialized: null, failed: false, failure: null }
   try {
-    const args = [...launch.args, ...(await agyDiscoveryHomeArgs(folder.path, home.sourceHome))]
+    const args = [
+      ...launch.args,
+      ...(await agyDiscoveryHomeArgs(folder.path, home.sourceHome, {
+        includeUserGatewayConfig: home.includeUserGatewayConfig
+      }))
+    ]
     outcome.initialized = await runAgentModelCatalogSession(
       () => {
         connection = createAcpAgentConnection(

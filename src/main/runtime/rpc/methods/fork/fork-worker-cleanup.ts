@@ -82,6 +82,7 @@ export const FORK_WORKER_CLEANUP_METHODS = [
   defineMethod({
     name: FORK_WORKER_CLEANUP_RUN_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkWorkerCleanupRunParams,
     handler: async (params, ctx): Promise<ForkWorkerCleanupResult> => {
       // BAD-1303: the calling machine's bot homes name workspaces nested under them here. Only a
@@ -118,6 +119,7 @@ export const FORK_WORKER_CLEANUP_METHODS = [
   defineMethod({
     name: FORK_WORKER_CLEANUP_BOT_HOMES_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkPairedBotHomes,
     handler: (params, ctx) => {
       forkRecordPairedBotHomes(ctx.runtime.getOrchestrationDb(), params, forkBotHomesAnnouncer(ctx))
@@ -128,6 +130,7 @@ export const FORK_WORKER_CLEANUP_METHODS = [
   defineMethod({
     name: FORK_WORKER_CLEANUP_BOT_HOMES_CLAIMS_METHOD,
     permission: 'pairing-admin',
+    share: 'not-shared',
     params: ForkWorkerArchiveStatusParams,
     handler: (_params, ctx) => ({
       claims: forkReadBotHomesClaims(ctx.runtime.getOrchestrationDb())
@@ -138,6 +141,7 @@ export const FORK_WORKER_CLEANUP_METHODS = [
     // pairing-admin is never granted to a paired computer: only this host's owner resets a claim,
     // so a paired device cannot clear the claim of another and take the installation over.
     permission: 'pairing-admin',
+    share: 'not-shared',
     params: ForkBotHomesResetParams,
     handler: async (params, ctx) => {
       // BAD-1393: an agent's reset waits for a person.
@@ -153,6 +157,7 @@ export const FORK_WORKER_CLEANUP_METHODS = [
   defineMethod({
     name: 'fork.workerCleanup.status',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkWorkerArchiveStatusParams,
     handler: (_params, ctx) => {
       return {
@@ -166,6 +171,7 @@ export const FORK_WORKER_CLEANUP_METHODS = [
   defineMethod({
     name: 'fork.workerCleanup.focus',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkWorkerArchiveFocusParams,
     handler: (params) => {
       noteForkWorkspaceFocus(params.clientId, params.worktreeId)

@@ -38,6 +38,7 @@ export const FORK_WORKTREE_RECLAIM_METHODS = [
   defineMethod({
     name: 'fork.worktreeReclaim.run',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkWorktreeReclaimRunParams,
     handler: async (params, ctx) => {
       const store = ctx.runtime.requireStore()

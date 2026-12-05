@@ -12,6 +12,7 @@ export const FORK_CLAUDE_TOKEN_ACCOUNT_METHODS = [
   defineMethod({
     name: 'fork.claudeTokenAccount.add',
     permission: 'accounts-admin',
+    share: 'not-shared',
     params: ForkClaudeTokenAddParams,
     requires,
     handler: async (params, { clientKind }) => {
@@ -24,6 +25,7 @@ export const FORK_CLAUDE_TOKEN_ACCOUNT_METHODS = [
   defineMethod({
     name: 'fork.claudeTokenAccount.check',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     requires,
     handler: async () => claudeTokenAccountService().checkTokenAccounts()

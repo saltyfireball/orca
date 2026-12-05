@@ -33,12 +33,14 @@ export const FORK_LINEAR_TOKEN_COMMAND_METHODS = [
   defineMethod({
     name: FORK_LINEAR_TOKEN_COMMAND_STATUS_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     handler: async (_params, ctx) => readLinearTokenCommandStatus(settingsOf(ctx))
   }),
   defineMethod({
     name: FORK_LINEAR_TOKEN_COMMAND_SET_METHOD,
     permission: 'settings-write',
+    share: 'not-shared',
     params: ForkLinearTokenCommandSetParams,
     handler: async ({ command }, ctx) => {
       if (ctx.callerScope?.kind !== 'runtime-paired' || isAgentRpcCaller(ctx.caller)) {

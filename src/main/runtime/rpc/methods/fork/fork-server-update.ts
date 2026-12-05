@@ -53,6 +53,7 @@ export const FORK_SERVER_UPDATE_METHODS = [
   defineMethod({
     name: 'fork.serverUpdate.status',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkServerUpdateStatusParams,
     handler: async (_params, ctx): Promise<ForkServerUpdateStatus> =>
       liveForkServerUpdater().status(settings(ctx))
@@ -60,6 +61,7 @@ export const FORK_SERVER_UPDATE_METHODS = [
   defineMethod({
     name: 'fork.serverUpdate.apply',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ForkServerUpdateApplyParams,
     handler: async (params, ctx): Promise<ForkServerUpdateStartResult> =>
       liveForkServerUpdater().apply(settings(ctx), params)
@@ -67,6 +69,7 @@ export const FORK_SERVER_UPDATE_METHODS = [
   defineMethod({
     name: 'fork.serverUpdate.rollback',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ForkServerUpdateRollbackParams,
     handler: async (params, ctx): Promise<ForkServerUpdateStartResult> =>
       liveForkServerUpdater().rollback(settings(ctx), params)
@@ -76,6 +79,7 @@ export const FORK_SERVER_UPDATE_METHODS = [
     // BAD-1261: only turns the restart cuts hold it, and past the cap only those in a tool call.
     name: 'fork.serverUpdate.installWait',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ForkServerUpdateInstallWaitParams,
     handler: async (params, ctx): Promise<ForkServerInstallWaitResult> => {
       const conf = readForkServerUpdateConfig(settings(ctx))
@@ -96,6 +100,7 @@ export const FORK_SERVER_UPDATE_METHODS = [
     // BAD-1335: Restart Now or Stop Waiting for an install updater.install left waiting on busy agents.
     name: 'fork.updateInstallWait.resolve',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ForkUpdateInstallWaitResolveParams,
     handler: async (params): Promise<ForkUpdateInstallWaitResolveResult> => ({
       resolved: resolveForkRemoteInstallWait(params.choice)
@@ -104,6 +109,7 @@ export const FORK_SERVER_UPDATE_METHODS = [
   defineMethod({
     name: 'fork.servers.list',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkServersListParams,
     handler: async (_params, ctx): Promise<ForkServersListResult> =>
       listForkServers(forkServersDeps(ctx.runtime))
@@ -111,6 +117,7 @@ export const FORK_SERVER_UPDATE_METHODS = [
   defineMethod({
     name: 'fork.servers.update',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ForkServersUpdateParams,
     handler: async (params, ctx): Promise<ForkServersRunResult> => {
       const version = params.version ?? getAppEnvironment().getVersion()
@@ -138,6 +145,7 @@ export const FORK_SERVER_UPDATE_METHODS = [
   defineMethod({
     name: 'fork.servers.rollback',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ForkServersRollbackParams,
     handler: async (params, ctx): Promise<ForkServersRunResult> =>
       liveForkServersRuns(ctx.runtime).start(
@@ -153,6 +161,7 @@ export const FORK_SERVER_UPDATE_METHODS = [
   defineMethod({
     name: 'fork.servers.run',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkServersRunParams,
     handler: async (params, ctx): Promise<ForkServersRunResult> => {
       const run = liveForkServersRuns(ctx.runtime).get(params.runId)

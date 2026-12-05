@@ -34,12 +34,14 @@ export const FORK_CUSTOM_ACP_AGENT_METHODS = [
   defineMethod({
     name: 'fork.customAcpAgents.list',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkCustomAcpAgentsListParams,
     handler: async () => ({ agents: forkCustomAcpAgentRows() })
   }),
   defineMethod({
     name: 'fork.customAcpAgents.add',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkCustomAcpAgentAddParams,
     handler: (params, { runtime }) =>
       plainly(async () => ({ agent: await addForkCustomAcpAgent(runtime.requireStore(), params) }))
@@ -47,6 +49,7 @@ export const FORK_CUSTOM_ACP_AGENT_METHODS = [
   defineMethod({
     name: 'fork.customAcpAgents.remove',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkCustomAcpAgentRemoveParams,
     handler: (params, { runtime }) =>
       plainly(() => removeForkCustomAcpAgent(runtime.requireStore(), params.name))
@@ -55,6 +58,7 @@ export const FORK_CUSTOM_ACP_AGENT_METHODS = [
   defineMethod({
     name: 'fork.customAcpAgents.envSet',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkCustomAcpAgentEnvSetParams,
     handler: (params, { runtime }) =>
       plainly(() => setForkCustomAcpAgentEnv(runtime.requireStore(), params.name, params.env))
@@ -62,6 +66,7 @@ export const FORK_CUSTOM_ACP_AGENT_METHODS = [
   defineMethod({
     name: 'fork.customAcpAgents.envUnset',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkCustomAcpAgentEnvUnsetParams,
     handler: (params, { runtime }) =>
       plainly(() => unsetForkCustomAcpAgentEnv(runtime.requireStore(), params.name, params.names))
@@ -69,6 +74,7 @@ export const FORK_CUSTOM_ACP_AGENT_METHODS = [
   defineMethod({
     name: 'fork.customAcpAgents.startChat',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkCustomAcpAgentStartChatParams,
     handler: (params, { runtime }) =>
       plainly(() => startForkCustomAcpChat(runtime, params, CALLER_KEY))

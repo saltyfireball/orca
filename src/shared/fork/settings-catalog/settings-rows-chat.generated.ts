@@ -42,7 +42,7 @@ export const FORK_SETTINGS_ROWS_CHAT = {
   forkLettersWindowMinutes:
     '{"t":{"k":"number"},"d":"Letters: the rate window in minutes; unset is 10.","o":true}',
   nativeChatAppearance:
-    '{"t":{"k":"object","fields":{"fontFamily":{"k":"string","optional":true},"fontSize":{"k":"number","optional":true},"codeFontSize":{"k":"number","optional":true},"width":{"k":"enum","values":["comfortable","full","wide"],"optional":true},"contrast":{"k":"number","optional":true},"matchTerminalInterface":{"k":"boolean","optional":true}}},"d":"Fonts, sizes and colors of native chat.","o":true}',
+    '{"t":{"k":"object","fields":{"fontFamily":{"k":"string","optional":true},"fontSize":{"k":"number","optional":true},"codeFontSize":{"k":"number","optional":true},"lineHeight":{"k":"number","optional":true},"width":{"k":"enum","values":["comfortable","full","wide"],"optional":true},"contrast":{"k":"number","optional":true},"matchTerminalInterface":{"k":"boolean","optional":true}}},"d":"Fonts, sizes and colors of native chat.","o":true}',
   nativeChatAutoContinueAfterUsageLimit:
     '{"t":{"k":"boolean"},"d":"On by default: when a chat stops on a usage limit with a known reset time, send it NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE once the limit resets, unless that chat was told not to.","o":true}',
   nativeChatAutoContinueAfterUsageLimitDefaultedOn:

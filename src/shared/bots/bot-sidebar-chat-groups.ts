@@ -3,21 +3,39 @@ import { forkListsTablessBotChat, type ForkBotChatRecent } from '../fork/bot-cha
 
 export type BotSidebarChatGroup<T> = { chat: BotChatTreeChat; workspaces: T[] }
 
-/** The chats the sidebar lists: only those with an open tab; an older host doesn't say, so its open chats all list. */
+/** A shared agent's chats with `tab` as this computer has them: the host's tabs are its owner's, so
+ *  a chat has one here when a tab of it (or of its /clear successor) is open here. */
+export function withViewerChatTabs(
+  chats: readonly BotChatTreeChat[],
+  openSessionIds: ReadonlySet<string>
+): BotChatTreeChat[] {
+  return chats.map((chat) => ({
+    ...chat,
+    tab:
+      openSessionIds.has(chat.chatId) ||
+      (chat.liveSessionId !== undefined && openSessionIds.has(chat.liveSessionId))
+  }))
+}
+
+/** The chats the sidebar lists: Home always, on any agent, owned or shared, made yet or not; the rest
+ *  only with an open tab (an older host doesn't say, so its open chats all list). */
 export function botSidebarListedChats(
   chats: readonly BotChatTreeChat[],
   recent: ForkBotChatRecent | null = null
 ): BotChatTreeChat[] {
+  // Fork (BAD-658): a recent or going chat lists without a tab; one hidden from the sidebar never does.
   return chats.filter(
     (chat) =>
       !chat.closed &&
       recent?.hidden?.has(chat.chatId) !== true &&
-      (chat.tab !== false || (recent !== null && forkListsTablessBotChat(chat, recent)))
+      (chat.origin === 'home' ||
+        chat.tab !== false ||
+        (recent !== null && forkListsTablessBotChat(chat, recent)))
   )
 }
 
-/** The sidebar's chats (those with an open tab) in the panel's order, each with the bot workspaces its
- *  workers have, live ones first. One no chat has goes under Home Chat; one whose chat has no tab is left out. */
+/** The sidebar's chats (`botSidebarListedChats`) in the panel's order, each with the bot workspaces its
+ *  workers have, live ones first. One no chat has goes under Home Chat; one whose chat is not listed is left out. */
 export function groupBotWorkspacesByChat<T extends { id: string }>(
   chats: readonly BotChatTreeChat[],
   workspaces: readonly T[],

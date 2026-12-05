@@ -28,6 +28,7 @@ export function guardHostDeps(input: {
   return {
     stateDirectory: input.state,
     hostId: 'local',
+    teammateHomeBots: () => [],
     claimKeyId: 'key-1',
     logger: { warn: () => {}, error: () => {} },
     resolveWorkspacePath: async () => input.scratch,

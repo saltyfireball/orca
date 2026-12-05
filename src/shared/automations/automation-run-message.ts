@@ -51,6 +51,9 @@ export type AutomationRunMessage = {
   forkMaker?: AutomationMaker
   /** Fork (BAD-1139): a room turn sends the prompt after Orca's frame, here; absent, at the head. */
   forkInstructionsSpan?: AutomationRunInstructionsSpan
+  /** A teammate's automation: whom its run acts for (their account id); absent is the owner. Older
+   *  hosts drop it and read the run as the owner's. */
+  home?: string
 }
 
 const finite = lazyZodSchema(() => z.number().finite())
@@ -129,6 +132,7 @@ export const AutomationRunMessageSchema = lazyZodSchema(() =>
     toConversation: z.literal(true).optional(),
     event: EventSchema.optional(),
     instructionsLength: z.number().int().nonnegative(),
+    home: z.string().min(1).max(128).optional(),
     // A maker this build can't read is no maker (unknown), never a lost run.
     forkMaker: AutomationMakerSchema.optional().catch(undefined),
     forkInstructionsSpan: z

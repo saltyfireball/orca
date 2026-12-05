@@ -52,7 +52,7 @@ function needs(input: Partial<ForkBotWaitingChatsInput>, homeAsks = false) {
   return botNow({
     activity: { ...activity, workers: [...activity.workers, ...panes], automations: [] },
     chatState: homeAsks ? 'blocked' : null,
-    waitingSideChats: sideChats
+    waitingChats: sideChats
   }).needs.map((need) =>
     need.kind === 'side-chat' ? `${need.kind}:${need.sessionId}:${need.title}` : need.key
   )

@@ -25,7 +25,7 @@ type RetirementDeps = Parameters<typeof retireOutgrownStructuredAgentSessionChil
 
 export function retainedStructuredAgentSessionWork(
   source: {
-    deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'adapter' | 'hasOpenDispatch'>
+    deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'adapter'>
     sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   } & Pick<StructuredAgentSessionClientDelivery, 'readChildWork' | 'childWorkOpen'>,
   id: string,
@@ -39,10 +39,7 @@ export function retainedStructuredAgentSessionWork(
       }),
     childWork: () => source.readChildWork(id),
     childWorkOpen: () => source.childWorkOpen(id),
-    hasOpenDispatch: () => {
-      const record = deps.store.getConversation(id)
-      return record !== null && deps.hasOpenDispatch?.(record) === true
-    },
+    // Durable orchestration dispatch custody survives idle-child eviction, so only live child work blocks replacement.
     providerHoldsDispatch: () =>
       deps.adapter.holdsDispatch?.(id) === true ||
       [...(sessions.get(id)?.child?.heldSends?.() ?? [])].some(

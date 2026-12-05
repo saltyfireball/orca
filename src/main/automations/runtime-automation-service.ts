@@ -15,7 +15,7 @@ import {
   createRuntimeAutomationRunTerminalObserver
 } from './observation/runtime-terminal-run-observer'
 import { bindBotAutomations, botAutomationServiceOptions } from './bot-automation-service-wiring'
-import { runtimeBotRunsNotLaunched } from '../bots/bot-run-results'
+import { runtimeBotRunsNotLaunched } from '../bots/bot-could-not-finish'
 import { automationSystemSettled } from './dispatch/automation-wake-settle'
 import { withForkAutomationLaunchDefault } from '../fork/launch-defaults/launch-defaults-apply'
 import { forkMcpLaunched as mcp } from '../fork/mcp-profiles/mcp-automation-profiles'

@@ -92,6 +92,7 @@ async function runChat(readOnly: ReadOnlySessionMode | null, guards: boolean): P
   const host = await ensureStructuredAgentSessionHost({
     stateDirectory: join(scratch, 'state'),
     hostId: 'local',
+    teammateHomeBots: () => [],
     claimKeyId: 'key-1',
     logger: { warn: () => {}, error: () => {} },
     resolveWorkspacePath: async () => scratch,

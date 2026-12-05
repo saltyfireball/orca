@@ -11,6 +11,7 @@ export const FORK_WORKTREE_PORTS_METHODS = [
   defineMethod({
     name: 'fork.worktreePorts.get',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkWorktreePortsGetParams,
     handler: async (params, { runtime }): Promise<ForkWorktreePortsGetResult> => {
       const worktree = await runtime.showManagedWorktree(params.worktree)

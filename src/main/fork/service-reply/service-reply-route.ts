@@ -111,6 +111,6 @@ export async function serviceReplyAddress(
   }
   await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
   return sessionAddress(
-    await runtimeBotChats(runtime).withChat(replyTo.botId, (sessionId) => sessionId)
+    await runtimeBotChats(runtime).withChat(replyTo.botId, 'owner', (sessionId) => sessionId)
   )
 }

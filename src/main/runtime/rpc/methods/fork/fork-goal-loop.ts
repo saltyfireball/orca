@@ -16,6 +16,7 @@ export const FORK_GOAL_LOOP_METHODS = [
   defineMethod({
     name: 'fork.goal.set',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkGoalSetParams,
     handler: async (params, ctx): Promise<ForkGoalSetResult> => {
       const result = await goalLoopService(ctx.runtime).set(params)
@@ -26,6 +27,7 @@ export const FORK_GOAL_LOOP_METHODS = [
   defineMethod({
     name: 'fork.goal.clear',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkGoalTargetParams,
     handler: (params, ctx): Promise<ForkGoalClearResult> =>
       goalLoopService(ctx.runtime).clear(params.id)
@@ -33,6 +35,7 @@ export const FORK_GOAL_LOOP_METHODS = [
   defineMethod({
     name: 'fork.goal.list',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkGoalListParams,
     handler: (_params, ctx): Promise<ForkGoalListResult> => goalLoopService(ctx.runtime).list()
   })

@@ -86,6 +86,7 @@ export const FORK_BATCH_START_METHODS = [
     // Same gate as agent.launch (every task starts an agent there, never reusing a terminal).
     requires: () => agentLaunchFeatureRequirement({}),
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkBatchStartParams,
     handler: async (params, ctx): Promise<ForkBatchStartResult> =>
       runForkBatchStart(batchStartDeps(ctx), params)

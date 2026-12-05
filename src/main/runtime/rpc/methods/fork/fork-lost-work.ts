@@ -52,6 +52,7 @@ export const FORK_LOST_WORK_METHODS = [
   defineMethod({
     name: 'fork.lostWork.scan',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkLostWorkScanParams,
     handler: async (params, ctx) => {
       const store = forkLostWorkStore()

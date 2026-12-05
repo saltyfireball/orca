@@ -9,6 +9,7 @@ export const FORK_USAGE_REPORT_METHODS = [
   defineMethod({
     name: 'fork.usageLedger.report',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkUsageReportParams,
     handler: async (params) => forkUsageReport(params)
   })

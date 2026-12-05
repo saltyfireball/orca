@@ -10,7 +10,7 @@ import { clipActivityTitle } from '../bots/bot-activity-recorded-workers'
 import { chatPaneKey } from '../agent-session/view/structured-agent-session-projection'
 import { sleeperChatSessionId } from './sleepers-ps-sources'
 
-export type ForkBotWaitingSideChat = { sessionId: string; title: string }
+export type ForkBotWaitingSideChat = { sessionId: string; liveSessionId?: string; title: string }
 
 export type ForkBotWaitingChats = {
   /** `botNow`'s side chats: those the chat tree says wait, then the rest. */

@@ -122,7 +122,7 @@ export async function servicePeerMailCaller(
   let chat = replyTo.chat
   if (!chat) {
     await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
-    chat = await runtimeBotChats(runtime).withChat(replyTo.botId, (sessionId) => sessionId)
+    chat = await runtimeBotChats(runtime).withChat(replyTo.botId, 'owner', (sessionId) => sessionId)
   }
   return {
     caller: { address: sessionAddress(chat), paneKey: null },

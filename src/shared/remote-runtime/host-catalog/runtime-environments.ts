@@ -1,9 +1,12 @@
 import '../pairing/pairing'
+import { pairedTeammateViewAuth } from '../pairing/paired-teammate-views'
 import { PAIRING_OFFER_VERSION, type PairingOffer } from '../pairing/mobile-relay-pairing-offer'
 import {
   pairedRuntimeConnectionFromOffer,
   type PairedRuntimeConnection
 } from '../pairing/paired-runtime-connection'
+import { redactRuntimeRelayEndpoint } from '../pairing/runtime-relay-endpoint'
+import { sharedHostConnection } from '../pairing/shared-host-keys'
 import type { WslHostServerStop } from '../wsl-hosts/wsl-host-types'
 import { forkActiveEndpointRoute } from '../../fork/endpoint-failover-active'
 import {
@@ -67,7 +70,10 @@ export function redactRuntimeEnvironment(
   return {
     ...environment,
     endpoints: environment.endpoints.map(
-      ({ deviceToken: _deviceToken, publicKeyB64: _key, ...rest }) => rest
+      ({ deviceToken: _deviceToken, publicKeyB64: _key, ...rest }) => ({
+        ...rest,
+        endpoint: redactRuntimeRelayEndpoint(rest.endpoint)
+      })
     )
   }
 }
@@ -158,7 +164,7 @@ export function isListedRemoteServer(
 type PreferredEndpointSource = Pick<
   KnownRuntimeEnvironment,
   'name' | 'endpoints' | 'preferredEndpointId' | 'pairedDeviceId'
->
+> & { id?: string }
 
 export function preferredEndpoint(environment: PreferredEndpointSource) {
   const endpoint =
@@ -175,12 +181,19 @@ export function getPreferredPairedRuntimeConnection(
 ): PairedRuntimeConnection {
   // Fork (SLRM-2267): the route endpoint failover picked, else the saved endpoint.
   const endpoint = forkActiveEndpointRoute(preferredEndpoint(environment))
-  return pairedRuntimeConnectionFromOffer({
-    endpoint: endpoint.endpoint,
-    deviceToken: endpoint.deviceToken,
-    publicKeyB64: endpoint.publicKeyB64,
-    pairedDeviceId: environment.pairedDeviceId
-  })
+  const connection =
+    sharedHostConnection(endpoint, environment.pairedDeviceId) ??
+    pairedRuntimeConnectionFromOffer({
+      endpoint: endpoint.endpoint,
+      deviceToken: endpoint.deviceToken,
+      publicKeyB64: endpoint.publicKeyB64,
+      pairedDeviceId: environment.pairedDeviceId
+    })
+  // The owner's paired device viewing a teammate's workspace names it on its own connection there.
+  const teammateView = pairedTeammateViewAuth(environment.id)
+  return teammateView && connection.credential.kind === 'token'
+    ? { ...connection, credential: { ...connection.credential, teammateView } }
+    : connection
 }
 
 export function getPreferredPairingOffer(environment: PreferredEndpointSource): PairingOffer {

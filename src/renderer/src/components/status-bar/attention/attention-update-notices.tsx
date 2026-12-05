@@ -33,6 +33,10 @@ export function appUpdateNotice(
   if (status.state !== 'downloading' && status.state !== 'downloaded' && status.state !== 'error') {
     return null
   }
+  // A pending release means no update exists yet, the same as 'not-available'.
+  if (status.state === 'error' && status.messageCode === 'releaseNotReady') {
+    return null
+  }
   const name = t('statusBar.attention.orca', 'Orca')
   if (status.state === 'downloading' && isUpdatePreparing(status)) {
     // BAD-938: at 100% the updater is still unpacking and staging the install.

@@ -8178,8 +8178,8 @@ Upstream files only get short hooks, which keeps merges small:
   Keep `openFd` when a merge brings the stock lines back; the test file checks that no command
   contains `command exec`, and its flock timeout tests clean up with `onTestFinished`.
 - Phone page size fence (BAD-770). `verify-mobile-web-app-bundle.mjs` holds
-  `MOBILE_WEB_APP_BUNDLE_MAX_EAGER_BYTES` at 12 MiB + 496 KiB where upstream has 12 MiB + 368 KiB
-  (v1.4.282, BAD-1056; 12 MiB + 240 KiB over 12 MiB + 112 KiB at v1.4.281; 11 MiB + 128 KiB over 11 MiB at v1.4.278; 10.9375 MiB at v1.4.273): the fork's phone screens add about 50 KB over the tag (11,584,581 bytes measured at
+  `MOBILE_WEB_APP_BUNDLE_MAX_EAGER_BYTES` at 12 MiB + 656 KiB where upstream has 12 MiB + 528 KiB
+  (v1.4.291, BAD-1472; 12 MiB + 496 KiB over 12 MiB + 368 KiB at v1.4.282, BAD-1056; 12 MiB + 240 KiB over 12 MiB + 112 KiB at v1.4.281; 11 MiB + 128 KiB over 11 MiB at v1.4.278; 10.9375 MiB at v1.4.273): the fork's phone screens add about 50 KB over the tag (11,584,581 bytes measured at
   v1.4.278), and every code chunk counts as eager. Take the larger number when a merge brings
   upstream's budget back.
 - One call in `configureDevUserDataPath` (`src/main/startup/configure-process.ts`) for the
@@ -9388,7 +9388,7 @@ Upstream files only get short hooks, which keeps merges small:
   `fork-global-settings.ts`; `settings-rows-fork.generated.ts` is regenerated.
   BAD-822 adds one-line `noteForkGoalAgentsClosed` calls (`goal-close-notes.ts`, which imports
   nothing) in `pty-exit-lifecycle.ts` (an `operator_close` exit beside the coordinator Run
-  retirement), `structured-agent-session-close-method.ts` and `structured-agent-session-close.ts`
+  retirement), `structured-agent-session-close-method.ts` and `structured-session-captured-close.ts`
   (a `user-close`), `orca-chat-delete.ts` and `structured-session-worktree-teardown.ts`; the
   fork file `agent-chat-close.ts` notes the `orca agent close` of a chat.
 - Mobile page imports of zod (BAD-681): the mobile web bundle fails ("63 zod locale tables reached the
@@ -9490,8 +9490,8 @@ Upstream files only get short hooks, which keeps merges small:
   `StructuredAgentSessionResumeCandidate` and the renderer's `ResumeCandidate`, and
   `NativeChatResumeToastRow.tsx` shows it as the row's reason. `local-worker-start.ts` calls
   `assertForkPauseAllAllowsTerminalWorkerStart` after the mode is decided;
-  `worker-start-agent-placement.ts` calls `forkRefuseTerminalWorkerWhilePaused` in
-  `createTerminalAgent` and before a worktree with a startup agent is created. Code is in
+  `worker-surface-factory.ts` calls `forkRefuseTerminalWorkerWhilePaused` in
+  `createTerminalAgent`, and `worker-start-agent-placement.ts` before a worktree with a startup agent is created. Code is in
   `src/main/fork/pause-all/pause-all-restart-holds.ts` and `pause-all-terminal-worker-start.ts`.
 - Pause all over bots and connectors (BAD-818), small edits in stock files:
   `bot-look-around-runner.ts` and `bot-memory-tidy-up-runner.ts` ask
@@ -9617,10 +9617,10 @@ Upstream files only get short hooks, which keeps merges small:
   `command-guards-startup-order.test.ts` (the real start of both hosts) and
   `command-guards-adopted-chat.test.ts` (two app processes and one chat, macOS).
 - Read-only runs under the command guards (BAD-795), small edits in stock files:
-  `claude-structured-launch-resolution.ts` carries `basis.readOnly` on the launch (one type line, one
-  field, one type import) and hands `basis` instead of its record to `forkMcpClaudeExtraArgs`;
-  `claude-structured-inbound-control.ts` answers `canUseTool` of a read-only session with
-  `forkReadOnlyPromptRefusal` (`src/main/fork/read-only-prompts/`). Proof tests:
+  `claude-structured-launch-resolution.ts` hands `basis` instead of its record to
+  `forkMcpClaudeExtraArgs`. Since v1.4.291 upstream carries `readOnly` on the launch and refuses a
+  read-only session's `canUseTool` itself (`claudeReadOnlyAskRefusal`), so the fork's
+  `forkReadOnlyPromptRefusal` is gone (BAD-1472). Proof tests:
   `command-guards-read-only.test.ts` (the real host, launch, SDK and a stand-in CLI) and
   `command-guards-real-claude.test.ts`.
 
@@ -10998,3 +10998,59 @@ Choices where both sides changed:
 - Fork main gained BAD-1447 and BAD-1449 while this merge was made; upstream's new
   `giteaApiBaseUrl` (the server the Gitea token goes to) joins the settings that wait for a person,
   and `settings.update` keeps upstream's desktop-only artifact sharing check before the person check.
+
+## Merge notes: upstream v1.4.291 (BAD-1472)
+
+As for v1.4.287 and v1.4.290, git's merge base (`2bf62b25130`, an upstream main commit) is older
+than the previous tag's release branch: a plain merge gave 90 conflicts. The merge was made from
+`git merge-tree --merge-base=v1.4.290 main v1.4.291`: 82 conflicts, `package.json` merged clean.
+Upstream's big change in this tag is teammate sharing: an agent has one Home Chat per person it
+works with (`BotHomeOf`), and every RPC method declares its `share`.
+
+Choices where both sides changed:
+
+- RPC methods: every fork method declares `share: 'not-shared'` (a teammate's share connection
+  never reaches it); `bots.items.owner.step` (BAD-747) is `SHARE_BY_BOT` and checks the item's agent,
+  as upstream's other owner item writes do.
+- Home Chats: a Home's open/replace moved to `bot-home-lifecycle.ts`; the custom ACP agent check
+  (`forkCustomAcpRecordRunsBot`) moved there. Fork callers of `ensure` and `withChat` (agent events,
+  the limit stop notice, service replies) name the owner's Home. Fork chat starts (chat hand-off, a
+  custom ACP chat, the quick task tab) are the owner's tab (`person: 'owner'`).
+- Automation runs: a not-started card acts for the run's person (upstream's `actsFor`), not always the
+  owner; the room member send (BAD-1140) keeps its framed delivery beside upstream's `homeOf`.
+- Owner item actor: upstream's `ownerActor` (`bots-items-owner-person.ts`) replaced the fork's
+  `botItemOwnerActor` and `bots-items-owner-actor.ts`; the window flag (BAD-1152) is set there and
+  the owner actor row keeps both `person` and `window`. `ownerItemComment` (BAD-737) checks the
+  item's agent as upstream's handler does.
+- Item view rows moved to `bot-items-view-rows.ts`; the fork's steps (BAD-747) are added on top in
+  `viewRows`, the item write revisions count `ownerStep` as a one-item write, and the Activity list
+  (now drawn in slots) passes the steps to the ask's card.
+- Server-owned workers are read in one batch query; its join to tasks is a LEFT JOIN, so a server's
+  follow-up (BAD-1210) with no Task here still reads, titled from its send, and each Dispatch reads
+  as its newest follow-up.
+- Chat tree: `bots.chatTree` builds a view per reader; the fork's open-only filter (BAD-734) applies
+  to that view. The fork's close, cleanup and older-chats pages read the owner's view through
+  `readSharedBotChatTree` in `src/main/fork/bot-chat-close/bot-chat-tree-owner-read.ts`. The sidebar
+  lists Home always (upstream) plus the fork's recent tabless chats (BAD-658).
+- Needs you: upstream's `botWaitingChats` (side and run chats) feeds the fork's waiting chats hook
+  (BAD-795) and `botNowForReader`; a fork side chat keeps its `liveSessionId`.
+- Claude read-only runs: upstream now carries `readOnly` on the launch and refuses a read-only
+  session's `canUseTool` itself (`claudeReadOnlyAskRefusal`), so the fork's `forkReadOnlyPromptRefusal`
+  and its launch line are gone.
+- Code upstream moved out of a file the fork hooks: `closeCapturedStructuredSession` is in
+  `structured-session-captured-close.ts` (BAD-822's goal close note moved with it); the worker surface
+  factory is `worker-surface-factory.ts` (BAD-799's terminal refusal moved with `createTerminalAgent`);
+  the WebSocket dispatch's staged replies and pairing reader are in `runtime-rpc-device-dispatch.ts`.
+- Renderer: the bot row's ring and tint go through `BotSidebarRowPicture`'s new `className`/`style`;
+  the row's line takes upstream's `down` beside the fork's `onOpenPlace`; the fork's cleanup button
+  opens the Chats tab's fieldset; the settings pane renders the fork section inside upstream's
+  `PickedSettingsHostProvider`; the dashboard's status follows upstream's child count badge.
+- The memory collector passes the owner's and teammates' PTYs to the fork's snapshot (SLRM-2099).
+- The phone page fence is 12 MiB + 656 KiB (upstream's 528 plus the fork's 128).
+- `node-server-tests.yml`: upstream added its own transient retry; the template lane wait keeps the
+  fork's `retries: 6` (BAD-780).
+- `provider-relay-launch-inventory.ts` fell under its line limit, so its `max-lines` disable is gone.
+- Fork tests: automation session fakes give `homeOf` (one line in upstream's
+  `bot-automation.test-fixture.ts`), record store fixtures give `teammateHomeBots`, bot session starts
+  name whom they act for, and the settings catalog has descriptions for upstream's
+  `automaticAccountSwitching` and `automaticAccountSwitchHistory`.

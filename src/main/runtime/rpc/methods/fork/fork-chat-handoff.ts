@@ -32,6 +32,7 @@ export const FORK_CHAT_HANDOFF_METHODS = [
   defineMethod({
     name: 'fork.chatHandoff.start',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkChatHandoffStartParams,
     requires,
     handler: async (params, ctx): Promise<ChatHandoffResult> => (await service(ctx)).start(params)
@@ -39,6 +40,7 @@ export const FORK_CHAT_HANDOFF_METHODS = [
   defineMethod({
     name: 'fork.chatHandoff.history',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkChatHistoryParams,
     handler: async (params, ctx): Promise<ChatHistoryResult> => {
       await ensureStructuredHostInstalled(ctx)

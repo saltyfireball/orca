@@ -24,8 +24,10 @@ import { forkAutomationOwnerTokenParam } from '../fork/automation-owner-token'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
+import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
 import { resolveAutomationDestination, routeAutomationCreate } from './automation-destination'
 import {
   AUTOMATION_RUNS_PAGE_SIZE,
@@ -314,9 +316,9 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'automations runs': async ({ flags, client, json }) => {
-    const automationId = getOptionalStringFlag(flags, 'id')
-    const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
-    const cursor = getOptionalStringFlag(flags, 'cursor')
+    const automationId = getPresentStringFlag(flags, 'id')
+    const limit = getOptionalPositiveIntegerValueFlag(flags, 'limit')
+    const cursor = getPresentStringFlag(flags, 'cursor')
     if (limit === undefined && cursor === undefined) {
       printResult(
         await readAllAutomationRuns(automationRunsRpc(client), automationId),

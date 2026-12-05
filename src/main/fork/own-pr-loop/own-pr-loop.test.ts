@@ -198,7 +198,9 @@ describe('own pull requests through the connector run hook', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: read only for a bot on GitHub's hello and a webhook's call, neither of which these deliveries are.
       gitHubInstallations: {} as ConnectorCloudHost['gitHubInstallations'],
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
-      webhooks: {} as ConnectorCloudHost['webhooks']
+      webhooks: {} as ConnectorCloudHost['webhooks'],
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
+      google: {} as ConnectorCloudHost['google']
     })
     const machine = machineOf(cloud)
     const seam = fakeSeam().seam

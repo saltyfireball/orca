@@ -25,6 +25,7 @@ export const FORK_DEVICE_APPROVAL_METHODS = [
   defineMethod({
     name: 'fork.devices.list',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ForkDeviceListParams,
     handler: async (_params, context) =>
       listForkPairedDevices(
@@ -35,6 +36,7 @@ export const FORK_DEVICE_APPROVAL_METHODS = [
   defineMethod({
     name: 'fork.devices.markOwn',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ForkDeviceMarkOwnParams,
     handler: async (params, context) =>
       markForkOwnerDevice(context.caller, params.deviceId, params.own)
@@ -42,6 +44,7 @@ export const FORK_DEVICE_APPROVAL_METHODS = [
   defineMethod({
     name: 'fork.devices.approve',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ForkDeviceTargetParams,
     // BAD-1374: an agent's approval waits for a person in the app.
     handler: async (params, context) =>
@@ -55,6 +58,7 @@ export const FORK_DEVICE_APPROVAL_METHODS = [
   defineMethod({
     name: 'fork.devices.deny',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ForkDeviceTargetParams,
     // BAD-1393: an agent's deny or revoke waits for a person, as approve does.
     handler: async (params, context) => {
@@ -65,6 +69,7 @@ export const FORK_DEVICE_APPROVAL_METHODS = [
   defineMethod({
     name: 'fork.devices.revoke',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ForkDeviceTargetParams,
     handler: async (params, context) => {
       await forkRequireOwnerPerson(context, 'revoke-device', params, `Device: ${params.target}.`)

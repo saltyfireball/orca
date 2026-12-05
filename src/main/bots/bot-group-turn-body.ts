@@ -44,7 +44,7 @@ export function botGroupPostSource(
     }
   }
   if (original.fromReports) {
-    return { memorySource: cleanBotMemoryLabel(`Worker report in ${roomName}`) }
+    return { memorySource: cleanBotMemoryLabel(`Late report in ${roomName}`) }
   }
   // Fork (BAD-1092, BAD-1123): a member bot's post from outside the room, or the owner token's post.
   const posted = forkBotRoomPostMemoryLabel(original, roomName)

@@ -17,18 +17,21 @@ export const FORK_PR_BABYSIT_RPC_METHODS = [
   defineMethod({
     name: NAMES.list,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkPrBabysitListParams,
     handler: async () => listForkPrBabysit()
   }),
   defineMethod({
     name: NAMES.start,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkPrBabysitStartParams,
     handler: async (params) => startForkPrBabysit(params.pr)
   }),
   defineMethod({
     name: NAMES.stop,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkPrBabysitStopParams,
     handler: async (params) => stopForkPrBabysit(params.pr)
   })

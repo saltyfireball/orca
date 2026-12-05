@@ -12,6 +12,7 @@ export const FORK_SERVER_HEALTH_METHODS = [
   defineMethod({
     name: FORK_SERVER_HEALTH_LIST_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkServerHealthListParams,
     handler: async () => listForkServerHealth()
   })

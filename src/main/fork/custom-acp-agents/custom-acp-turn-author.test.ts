@@ -46,6 +46,7 @@ import {
   until,
   waitForRow
 } from './custom-acp.test-fixture'
+import { OWNER_ACTS_FOR } from '../../../shared/bots/bot-acts-for'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir, getVersion: () => '0.0.0' },
@@ -144,6 +145,7 @@ it("names each turn's author to a custom ACP agent from Orca's record, never its
     customAcpAgent: 'pebble'
   })
   const sessionId = await startBotSession(runtime, bot, {
+    actsFor: { actsFor: [...OWNER_ACTS_FOR] },
     message: { text: 'first words', clientMessageId: randomUUID() }
   })
   // Orca's start of a bot chat stamps no typist: it is not read as the owner's.

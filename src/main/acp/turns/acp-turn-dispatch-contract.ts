@@ -32,6 +32,8 @@ export type AcpStructuredTurnsDeps = {
   connection: Pick<AcpStructuredConnection, 'prompt' | 'cancel' | 'requestExtension'>
   steeringSessionId?: string
   withdrawRequests: () => void
+  /** Withdraw requests the agent abandoned when this prompt answered. */
+  withdrawPromptRequests: (clientMessageId: string) => void
   lane: AcpStructuredLane
   agentName: string
   dialect?: AcpDialect

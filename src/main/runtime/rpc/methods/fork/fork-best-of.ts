@@ -30,6 +30,7 @@ export const FORK_BEST_OF_METHODS = [
   defineMethod({
     name: 'fork.bestOf.record',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkBestOfRecordParams,
     handler: async (params, ctx): Promise<ForkBestOfRunResult> => {
       const current = settings(ctx)
@@ -42,12 +43,14 @@ export const FORK_BEST_OF_METHODS = [
   defineMethod({
     name: 'fork.bestOf.list',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkBestOfListParams,
     handler: async (): Promise<ForkBestOfListResult> => ({ runs: await store().list() })
   }),
   defineMethod({
     name: 'fork.bestOf.show',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkBestOfShowParams,
     handler: async (params, ctx): Promise<ForkBestOfShowResult> => {
       const run = await store().get(params.id)
@@ -65,6 +68,7 @@ export const FORK_BEST_OF_METHODS = [
   defineMethod({
     name: 'fork.bestOf.settle',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkBestOfSettleParams,
     handler: async (params): Promise<ForkBestOfRunResult> => ({
       run: await store().settle(params)
@@ -73,6 +77,7 @@ export const FORK_BEST_OF_METHODS = [
   defineMethod({
     name: 'fork.bestOf.forget',
     permission: 'workspace',
+    share: 'not-shared',
     params: ForkBestOfForgetParams,
     handler: async (params): Promise<ForkBestOfRunResult> => ({
       run: await store().forget(params.id)
