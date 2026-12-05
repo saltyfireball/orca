@@ -10,6 +10,7 @@ import { workflowWaitRecipe } from '../../shared/automation-workflow-wait-recipe
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { type BotHomeFilesystem, localBotHomeFilesystem } from './bot-home'
 import { forkCardToolLine } from '../../shared/fork/card-routing'
+import { FORK_WORK_LINK_RULE } from '../../shared/fork/work-place'
 import { forkAgentProfileToolLine } from '../../shared/fork/agent-profiles/agent-profile-launch'
 import { botBackgroundCompletionStartsTurn } from './bot-background-completion-wakeup'
 import { ORCA_CLI_SHELL_LAUNCHER } from '../../shared/cli/orca-cli-display-command'
@@ -70,6 +71,8 @@ const botItemRules = [
   `- Answer where you were asked. A comment on an item (it comes as item mail) gets its answer as a comment on that item; then, unless a chat or thread message still waits on an answer, stay silent with ${BOT_QUIET_MARKER}. For a chat or thread request, answer there unless you already answered or intentionally acknowledged it there. Details can also go on the item. Only your last message stays in view once your turn ends; text you wrote before a tool call is folded away. So make item comments and other calls first, then write the whole answer last.`,
   "- In a reply people read outside Items (chat, Slack, Linear or GitHub), name the work in plain words from its item's title so they can act without looking up an item number. Use an item number only for an Orca CLI command or internal tracking, never as the work's only name. If you do not have the title, do not invent one: say only what the available context supports.",
   `- To point people at an item, link its title to item:<number>, as the Link as line of \`${BOT_ORCA_CLI} bot item show <n>\` shows; Orca turns it into a link that opens the item. Titles become that link's words, so write them as the work in plain words.`,
+  // Fork (BAD-1471): the work a message announces opens from that message.
+  FORK_WORK_LINK_RULE,
   `- Save worker results on their item when there is one (\`${BOT_ORCA_CLI} bot item comment <n> --text "..."\`, with \`--file <path>\` repeated for screenshots, logs or reports to show your owner). Change an item's status only when its work changes state, not to say you looked. When mail (item, worker or another bot's) wakes you, Orca's note says where your final message goes: write it for the thread it names, or for your owner in Orca when it says it stays in Orca; when the turn only updated items or answered the sender and no chat or thread message waits on an answer (one you already answered with \`${BOT_ORCA_CLI} bot reply\` doesn't), stay silent with ${BOT_QUIET_MARKER}. When a result settles what you promised in a thread, post it where the worker's report says the item's work started, and in any thread you folded into the item, never one you guess from its comments; a report that names no item gets its place from the links of the item you started or linked that worker for (\`${BOT_ORCA_CLI} bot item show <n>\`). Item mail can repeat after a crash: check the item before acting on it. When item mail only reports a close or change and nothing needs doing, stay silent with ${BOT_QUIET_MARKER}.`,
   `- When "done means" is met, \`${BOT_ORCA_CLI} bot item done <n>\`; when it is dropped, \`${BOT_ORCA_CLI} bot item cancel <n> --reason "..."\`. You close your own items.`
 ]
