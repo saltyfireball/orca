@@ -1,13 +1,13 @@
 {
   "schema": 1,
-  "state": "error",
-  "reason": "main is on the newest upstream tag, but the sync job failed.",
+  "state": "in-sync",
+  "reason": null,
   "upstreamVersion": "1.4.291",
   "upstreamSha": "98bb6c116ee9f2844960515b787a1bfa1e281056",
   "forkBaseVersion": "1.4.291",
   "forkBaseSha": "98bb6c116ee9f2844960515b787a1bfa1e281056",
   "conflicts": [],
-  "since": "2026-12-05T16:48:40.095Z",
-  "runUrl": "https://github.com/saltyfireball/orca/actions/runs/47548844415",
-  "checkedAt": "2026-12-05T17:47:51.691Z"
+  "since": null,
+  "runUrl": "https://github.com/saltyfireball/orca/actions/runs/47550446344",
+  "checkedAt": "2026-12-05T18:06:52.558Z"
 }
