@@ -11154,3 +11154,6 @@ Choices where both sides changed:
   upstream's person name before the age, the row takes both `person` and `workBot`, chat trees
   carry `asked` beside upstream's `person` and `workPeople`, and the bot preamble keeps upstream's
   quoting and closing rule with the work link rule before it.
+- `collector.test.ts` now names SLRM-2099, so it is listed in `fork-test-extras.txt`. BAD-1473's
+  release template cache (`release-orcad-template.ts`) deleted its trees, which hold the release's
+  `app.asar`, with node:fs `rm`; it now uses the archive-safe `rm` (BAD-1392).

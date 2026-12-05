@@ -9,11 +9,13 @@
 // for a packaged template.
 import { createHash, randomUUID } from 'node:crypto'
 import { createWriteStream, existsSync } from 'node:fs'
-import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { ReadableStream as WebReadableStream } from 'node:stream/web'
+// BAD-1392: the extracted release can hold an .asar, so trees go through the archive-safe rm.
+import { rm } from '../../filesystem/asar-transparent-fs'
 import { parse } from 'yaml'
 import { FORK_RELEASES_URL } from '../../../shared/fork/fork-release-repo'
 import { ReleaseOrcadTemplateFetchError } from './release-template-error'
