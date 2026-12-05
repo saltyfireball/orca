@@ -7577,6 +7577,53 @@ ones `SLRM-123 `).
     dispatcher, `bots.update`, BotController and store, and the real Tidy-up runner: a bot turned
     off gets no run that night while the others do, and turned on again it does.
 
+- **Where work happens (BAD-1471).** Work started elsewhere was hard to follow: an In progress item
+  did not say which worker ran it or where, an agent's "the chat building it has started" had nothing
+  to click, the Agent Dashboard did not say whose work a card was, and a service's chats all shared
+  one generated title.
+  - **Items rows.** An open item's row in the Items list names its workers on a second line, in place
+    of the chat line a group's list draws (the chat's name leads the line there): the first worker,
+    live ones first then the newest, as `<state glyph> <task>, <computer>, <state>` (middle dots between), and `+N more`
+    for the rest. An In progress item names finished workers too; Needs you, Waiting and Planned
+    items name only live ones; closed items name none. A click opens the worker as the item's Links
+    section does (`botChatTreeWorkerOpen`: its chat, its terminal, its log, or a paired server's
+    worker through BAD-642's read). A worker's state changes without the item's version, so the
+    row compares the workers it names (`forkItemWorkPlacesEqual`), and the row window counts these
+    rows as two lines (`forkItemRowPlaced`).
+  - **Links in a chat.** In a chat's Markdown, `[words](dispatch:<id>)`, `[words](orca_session_id:<id>)`
+    and `[words](chat:<id>)` open that worker or chat, and so do `dispatch:ctx_...`, a bare `ctx_` hex
+    id and `orca_session_id:...` written in plain words or as one code span. They open on the chat's
+    own host (`openOrchestrationWorker`, `openOrchestrationDispatch`), which finds a worker or chat
+    on a paired server too. Words inside another link and code blocks stay as they are. The bot
+    rules gain one line (`FORK_WORK_LINK_RULE`): when a bot says work started or moved elsewhere, it
+    links the worker or chat where it says it. Orca's own rows already linked: a worker start's
+    Started row opens its worker, and Handed to opens the chat it went to.
+  - **Agent Dashboard.** Each card gains a line: the bot whose home the workspace is or sits under
+    (its face and name), the card key its branch starts with (else one its name, chat or task
+    names), and the computer it runs on. The dashboard already lists each agent across this window's
+    hosts with its state and age, and a click opens it; it stays the one place for "what is running
+    now".
+  - **Chats with one title.** In the sidebar's bot chats, chats that share a title (a service's
+    generated one) each show what tells them apart beside it: the card key their last ask or last
+    reply names, else their last ask, else their last reply. The chat tree carries the last ask
+    (`asked`, absent from older hosts, which then fall back to the last reply).
+  - **Limits.** The phone's Items rows and chat Markdown are unchanged. The paired-computer Handed to
+    row (`--on-client`) still has no link: its chat is on another computer this window may not
+    reach. Prose links depend on the bot writing them; bare ids are linked whatever wrote them.
+  - **Test.** `work-place-wiring.test.tsx`: the real `NativeChatMarkdown` turns linked and bare ids
+    into links that open the worker and the chat; the real `BotItemRow` names an In progress item's
+    worker with its computer and state, opens it, and redraws when only the worker's state changed;
+    the real `AgentKanbanCard` names the bot, card key and computer of a workspace under the bot's
+    home. `bot-chat-tree-asked.test.ts`: the real chat tree index gives each chat its last ask and
+    two chats with one title read apart. `work-place.test.ts` covers the rules.
+  - **Code.** `src/shared/fork/work-place.ts`, `src/renderer/src/fork/work-place/`. Upstream hooks:
+    `BotItemRow.tsx` (the `workBot` prop, the `links` rule and the work line in place of the chat
+    line), `BotItemsList.tsx` (`workBot`, `forkItemRowPlaced`), `NativeChatMarkdown.tsx` (the work
+    link extension over the item links'), `bot-preamble.ts` (`FORK_WORK_LINK_RULE`),
+    `AgentKanbanCard.tsx` (`ForkDashboardCardWork`), `BotSidebarChats.tsx` (the tells),
+    `bot-chat-tree.ts`, `bot-chat-tree-schema.ts`, `bot-chat-tree-base.ts` and
+    `bot-chat-tree-overlay.ts` (`asked`).
+
 ## Patch list
 
 Apply these in this order. Each one is a single commit.
@@ -7970,6 +8017,7 @@ Apply these in this order. Each one is a single commit.
 386. `BAD-1447 An agent's orca settings write of a key that holds an address, a command or a destination (forkFeedbackEndpointUrl, forkServerHeartbeatUrl, forkWebhooks, httpProxyUrl, nodeDistMirrorUrl, the mobile pairing addresses, agentCmdOverrides, agentDefaultArgs, agentDefaultEnv, the terminal shell keys, terminalQuickCommands, devPluginPaths, androidSdkPath, forkCardDefaultBot, forkCardNoProjectBot) waits for a person, as the NEEDS_PERSON caps and guards do; a catalog check keeps every such key listed`
 387. `BAD-1449 Upstream's settings.update, settings.mutateAgentLaunch and settings.updateTerminalQuickCommands ask for a person (refused with no window) when the orca CLI's transport would change a NEEDS_PERSON key (agentDefaultArgs, agentDefaultEnv, agentCmdOverrides, terminalQuickCommands), so the orca settings question cannot be skipped by calling the RPC directly`
 388. `BAD-1333 Fork sync's Fork tests step also runs when the run merged nothing and no Fork tests run has passed on main's commit (an upstream merge landed by hand after a conflict), read from a fork-tests-passed-<sha> artifact each passing run uploads, and on a dispatch with fork_tests=true; merge and release runs are unchanged`
+389. `BAD-1471 Show where work happens: an open item's row names its workers with their computer and state and opens them, dispatch: and orca_session_id: links and bare ids in a chat open the worker or chat on the chat's host, Agent Dashboard cards name their bot, card key and computer, and chats that share a title show their card or last ask`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

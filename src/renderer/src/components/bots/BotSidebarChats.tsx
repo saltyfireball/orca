@@ -32,6 +32,8 @@ import { BotChatPaging, BotChatRowEnd, useBotChatPress } from './BotChatRowContr
 import type { BotChatTree } from './use-bot-chat-tree'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
 import { openBotSession } from './bot-session-open'
+import { ForkSidebarChatTell } from '@/fork/work-place/ForkSidebarChatTell'
+import { forkSidebarChatTells } from '../../../../shared/fork/work-place'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { useBotsRevealRequest } from './bots-sidebar-reveal-context'
 import { BotSidebarOlderToggle } from './BotSidebarOlderChats'
@@ -87,6 +89,8 @@ export function BotSidebarChats({
     [forkMinutes, now, forkHidden]
   )
   const listed = useMemo(() => botSidebarListedChats(chats, forkRecent), [chats, forkRecent])
+  // Fork (BAD-1471): chats sharing one title each say what tells them apart.
+  const forkTells = useMemo(() => forkSidebarChatTells(listed), [listed])
   const foldKeys = useMemo(
     () => listed.map((chat) => botChatFoldKey(bot.hostId, bot.id, chat.chatId)),
     [listed, bot.hostId, bot.id]
@@ -219,6 +223,7 @@ export function BotSidebarChats({
       // Listed under "Hide older", a chat is its row alone: its workspace cards (and their reads) stay
       // unmounted until it is opened or lifts back up.
       view={folded ? olderRowView(chatView) : chatView}
+      tell={forkTells.get(chatView.chat.chatId) ?? null}
       folded={folded}
       onOlderFocus={setOlderFocused}
       notes={notes}
@@ -293,6 +298,7 @@ function trailingText(t: Translate, trailing: BotSidebarChatTrailing | null): st
 function BotSidebarChat({
   bot,
   view,
+  tell,
   folded,
   onOlderFocus,
   notes,
@@ -302,6 +308,8 @@ function BotSidebarChat({
 }: {
   bot: Bot
   view: BotSidebarChatView<Worktree>
+  /** Fork (BAD-1471): what tells it from a listed chat with the same title. */
+  tell: string | null
   /** Listed under "Hide older". */
   folded: boolean
   /** The row's chat id when focus enters a listed older row (or its menu), null when it leaves. */
@@ -345,7 +353,7 @@ function BotSidebarChat({
         <div
           role="button"
           data-bot-sidebar-chat={chat.chatId}
-          aria-label={[label, trailing].filter(Boolean).join(' · ')}
+          aria-label={[label, tell, trailing].filter(Boolean).join(' · ')}
           // The chat whose tab is in front reads as the current row, as the open workspace's does.
           aria-current={active ? 'true' : undefined}
           tabIndex={0}
@@ -365,12 +373,14 @@ function BotSidebarChat({
           <BotChatStatusSlot chat={chat} />
           <span
             className={cn(
-              'min-w-0 flex-1 truncate text-foreground',
+              'min-w-0 truncate text-foreground',
+              tell ? 'max-w-[40%] shrink-0' : 'flex-1',
               (chat.unread || active) && 'font-semibold'
             )}
           >
             {title}
           </span>
+          {tell ? <ForkSidebarChatTell tell={tell} /> : null}
           <ForkBotChatHideButton chat={chat} />
           <BotChatRowEnd
             text={trailing}

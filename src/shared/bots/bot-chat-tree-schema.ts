@@ -94,6 +94,8 @@ const chatSchema = lazyZodSchema(() =>
       })
     ),
     preview: salvagedOptional('preview', z.string()),
+    // Fork (BAD-1471).
+    asked: salvagedOptional('asked', z.string()),
     running: salvagingArray(workerSchema),
     runningTotal: z.number(),
     finished: salvagingArray(workerSchema),

@@ -98,6 +98,8 @@ export type BotChatBaseChat = Pick<
   BotChatTreeChat,
   'chatId' | 'origin' | 'originLabel' | 'lastActiveAt' | 'preview' | 'liveSessionId' | 'closed'
 > & {
+  /** Fork (BAD-1471): what was last asked in it, which tells chats with one title apart. */
+  asked?: string
   home: boolean
   /** Its own name, else its origin's, else the provider's default; a tab's title wins over it. */
   title: string
@@ -193,6 +195,7 @@ function botChatBaseChatOfRow(
     ...(origin && 'label' in origin && origin.label ? { originLabel: origin.label } : {}),
     lastActiveAt: row.lastActivityAt,
     ...(preview ? { preview } : {}),
+    ...(row.lastAsked ? { asked: botChatPreviewText(row.lastAsked) } : {}),
     paneKey: chatPaneKey(live?.sessionId ?? row.id),
     ...(live && live.sessionId !== row.id ? { liveSessionId: live.sessionId } : {}),
     closed,

@@ -40,6 +40,7 @@ export function overlayBotChats(
         closed: chat.closed,
         ...(chat.closed ? { closedAt: chat.lastActiveAt } : {}),
         ...(chat.preview ? { preview: chat.preview } : {}),
+        ...(chat.asked ? { asked: chat.asked } : {}),
         tab: live.tabbed.has(chat.chatId),
         ...(live.unseen.has(chat.chatId) ? { unseen: true } : {})
       }

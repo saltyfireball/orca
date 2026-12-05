@@ -67,6 +67,9 @@ export type BotChatTreeChat = {
   run?: { automationId: string; runId: string; worktreeId?: string; paneKey?: string }
   /** Line 2: the last thing said. */
   preview?: string
+  /** Fork (BAD-1471): what was last asked in it, which tells chats with one title apart. Absent from
+   *  older hosts. */
+  asked?: string
   /** Needs-you first, then newest; up to the page the host was asked for. */
   running: BotChatTreeWorker[]
   runningTotal: number
