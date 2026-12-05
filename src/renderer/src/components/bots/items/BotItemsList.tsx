@@ -42,6 +42,7 @@ import {
   type BotItemsViewport
 } from './bot-items-viewport'
 import { listOwner, type BotItemsListMembers, type ListOwner } from './bot-items-list-owner'
+import { forkItemRowPlaced } from '../../../../../shared/fork/work-place'
 
 export type { BotItemsListMembers }
 
@@ -297,6 +298,7 @@ function BotItemGroup({
       face={owner.faces ? owner.botOf(item) : null}
       place={owner.placeOf(item)}
       person={owner.personOf(item)}
+      workBot={owner.botOf(item)}
       // In a window, the window's slot is the list item and the Tab stop is chosen there.
       tabbable={tabbable}
       listItem={tabbable === undefined}
@@ -396,7 +398,7 @@ function BotItemGroup({
         <>
           <BotItemRowsWindow
             items={shownItems}
-            placed={owner.placed ?? null}
+            placed={forkItemRowPlaced(owner.placed)}
             viewport={viewport}
             label={botItemGroupName(id, t)}
             renderRow={row}

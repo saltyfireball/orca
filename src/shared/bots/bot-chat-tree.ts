@@ -84,6 +84,9 @@ export type BotChatTreeChat = {
   /** Everyone else with a worker under it, by each Run's starter, finished ones the rows leave out
    *  included. Absent from older hosts and when there is no one else. */
   workPeople?: BotChatWhose[]
+  /** Fork (BAD-1471): what was last asked in it, which tells chats with one title apart. Absent from
+   *  older hosts. */
+  asked?: string
   /** Needs-you first, then newest; up to the page the host was asked for. */
   running: BotChatTreeWorker[]
   runningTotal: number

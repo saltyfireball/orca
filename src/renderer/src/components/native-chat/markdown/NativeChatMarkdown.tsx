@@ -39,6 +39,7 @@ import {
 import { remarkNativeChatFileDestinations } from './native-chat-markdown-file-destinations'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
 import { createNativeChatItemLinkExtension } from './native-chat-markdown-item-links'
+import { createForkWorkLinkExtension } from '@/fork/work-place/native-chat-work-links'
 import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
 import {
   createNativeChatMentionExtension,
@@ -116,12 +117,15 @@ function withFileDestinations(
   const items = createNativeChatItemLinkExtension(
     mentions?.components.span ?? visualExtension?.components.span
   )
+  // Fork (BAD-1471): worker and chat links draw over every other span.
+  const work = createForkWorkLinkExtension(items.components.span)
   return {
     remarkPlugins: [
       ...(visualExtension?.remarkPlugins ?? []),
       remarkNativeChatFileDestinations,
       ...(mentions?.remarkPlugins ?? []),
-      ...items.remarkPlugins
+      ...items.remarkPlugins,
+      ...work.remarkPlugins
     ],
     extraFlowSyntaxMarkers: visualExtension?.remarkPlugins.length
       ? visualExtension.extraFlowSyntaxMarkers
@@ -132,10 +136,16 @@ function withFileDestinations(
       span: [
         ...(visualExtension?.sanitizeAttributes.span ?? []),
         ...(mentions?.sanitizeAttributes.span ?? []),
-        ...(items.sanitizeAttributes.span ?? [])
+        ...(items.sanitizeAttributes.span ?? []),
+        ...(work.sanitizeAttributes.span ?? [])
       ]
     },
-    components: { ...visualExtension?.components, ...mentions?.components, ...items.components }
+    components: {
+      ...visualExtension?.components,
+      ...mentions?.components,
+      ...items.components,
+      ...work.components
+    }
   }
 }
 

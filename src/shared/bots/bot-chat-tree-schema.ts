@@ -100,6 +100,8 @@ const chatSchema = lazyZodSchema(() =>
     preview: salvagedOptional('preview', z.string()),
     person: salvagedOptional('person', z.looseObject({ accountId: z.string(), name: z.string() })),
     workPeople: salvagedOptional('workPeople', z.array(whoseSchema())),
+    // Fork (BAD-1471).
+    asked: salvagedOptional('asked', z.string()),
     running: salvagingArray(workerSchema),
     runningTotal: z.number(),
     finished: salvagingArray(workerSchema),

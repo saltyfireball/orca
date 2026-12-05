@@ -1958,7 +1958,8 @@ ones `SLRM-123 `).
     --package --no-dmg` runs electron-builder for the `zip` target only; the update needs the zip, its
     blockmap and `latest-mac.yml`) and still runs the whole `build:desktop`, web client projection
     included: the packaged serve needs `out/renderer/.orca-web-client-files.json`, which it writes. The dev app ships no orcad
-    template, so it cannot install a server on an SSH host. Uploads the zip, its blockmap and
+    template (the Mac lane cannot build the Linux and Windows server slots); it deploys its
+    matching release's template instead (see "Release orcad template for a Dev build"). Uploads the zip, its blockmap and
     `latest-mac.yml` last, so the feed names only files that are already there.
   - **`server`.** `build:mobile-web`, `build:orcad-template --targets linux-<arch>-glibc`,
     `build:packages`, the pack script and its smoke on the host, then a checksum manifest for the
@@ -2031,6 +2032,36 @@ ones `SLRM-123 `).
     and reads the feed URL the updater was given: the newest ready dev build is pinned (the newest
     still uploading is skipped), a newer release wins over a dev build, a dev build not newer than
     the app is passed over, and `release`, set or unset, never reads the list.
+
+- **Release orcad template for a Dev build (BAD-1473).** A Dev build ships no orcad deployment
+  template, so `orca environment update` and Settings > Orca on an SSH host failed with "The
+  packaged orcad deployment template is missing" and a Dev-build Mac could not deploy or update
+  any SSH-managed server. Now, when the app's version is a Dev version (`X.Y.Z-dev.N`) and no
+  packaged template is found, the materializer takes the matching release's template instead.
+  - **Which release.** The release of the Dev version's own `X.Y.Z` (`vX.Y.Z`, what the Dev build
+    led up to) when its `latest-mac.yml` is published; else the latest release when it is older
+    than `X.Y.Z`. Anything else is an error naming the Dev version.
+  - **How.** It reads that release's `latest-mac.yml`, downloads the Mac zip it names (a bare asset
+    name in the same release folder), checks size and sha512 against the manifest, then streams the
+    zip twice (fflate): once for `Contents/Resources/orcad-template/`, once for the Resources files
+    its manifest points at (`packagedCommonPaths`, packaged ripgrep, packaged browser). The result is
+    kept in `userData/orcad-release-templates/v<X.Y.Z>/Resources/orcad-template` with a completion
+    marker; older releases there are removed. One fetch runs at a time per session. The materializer
+    then hashes every file against that manifest as it does for a packaged template, so the deployed
+    server is the release's orcad, byte for byte.
+  - **Failures.** A fetch, size, sha512 or missing-file failure throws
+    `ReleaseOrcadTemplateFetchError`, not `OrcadArtifactsUnavailableError`, so the session does not
+    remember "no template" and a later try fetches again. A release build with no template is
+    unchanged: the old error, nothing fetched.
+  - **Code.** `src/main/fork/orcad-release-template/`. Upstream hook:
+    `orcad-artifact-materializer.ts` (`hasOrcadTemplate` is true on a Dev build;
+    `resolveOrcadTemplateDir` is async and asks `devBuildReleaseOrcadTemplate` before it throws).
+  - **Test.** `release-orcad-template.test.ts`: `materializeOrcadArtifact` and
+    `bundledManagedOrcadVersion` on a Dev build with no packaged template and fetch answering a fake
+    release zip: the release's own template is deployed and kept (a later session downloads
+    nothing), the latest older release is taken when its own is not out, a zip whose sha512 does not
+    match or that lacks a referenced Resources file is refused and nothing is kept, and a release
+    build still reports the template missing and fetches nothing.
 
 - **Dev lane speed (BAD-992).** Covered inside "Dev build lane" above: persistent build worktree,
   install skipped on unchanged inputs, zip-only Mac build,
@@ -7612,6 +7643,53 @@ ones `SLRM-123 `).
     dispatcher, `bots.update`, BotController and store, and the real Tidy-up runner: a bot turned
     off gets no run that night while the others do, and turned on again it does.
 
+- **Where work happens (BAD-1471).** Work started elsewhere was hard to follow: an In progress item
+  did not say which worker ran it or where, an agent's "the chat building it has started" had nothing
+  to click, the Agent Dashboard did not say whose work a card was, and a service's chats all shared
+  one generated title.
+  - **Items rows.** An open item's row in the Items list names its workers on a second line, in place
+    of the chat line a group's list draws (the chat's name leads the line there): the first worker,
+    live ones first then the newest, as `<state glyph> <task>, <computer>, <state>` (middle dots between), and `+N more`
+    for the rest. An In progress item names finished workers too; Needs you, Waiting and Planned
+    items name only live ones; closed items name none. A click opens the worker as the item's Links
+    section does (`botChatTreeWorkerOpen`: its chat, its terminal, its log, or a paired server's
+    worker through BAD-642's read). A worker's state changes without the item's version, so the
+    row compares the workers it names (`forkItemWorkPlacesEqual`), and the row window counts these
+    rows as two lines (`forkItemRowPlaced`).
+  - **Links in a chat.** In a chat's Markdown, `[words](dispatch:<id>)`, `[words](orca_session_id:<id>)`
+    and `[words](chat:<id>)` open that worker or chat, and so do `dispatch:ctx_...`, a bare `ctx_` hex
+    id and `orca_session_id:...` written in plain words or as one code span. They open on the chat's
+    own host (`openOrchestrationWorker`, `openOrchestrationDispatch`), which finds a worker or chat
+    on a paired server too. Words inside another link and code blocks stay as they are. The bot
+    rules gain one line (`FORK_WORK_LINK_RULE`): when a bot says work started or moved elsewhere, it
+    links the worker or chat where it says it. Orca's own rows already linked: a worker start's
+    Started row opens its worker, and Handed to opens the chat it went to.
+  - **Agent Dashboard.** Each card gains a line: the bot whose home the workspace is or sits under
+    (its face and name), the card key its branch starts with (else one its name, chat or task
+    names), and the computer it runs on. The dashboard already lists each agent across this window's
+    hosts with its state and age, and a click opens it; it stays the one place for "what is running
+    now".
+  - **Chats with one title.** In the sidebar's bot chats, chats that share a title (a service's
+    generated one) each show what tells them apart beside it: the card key their last ask or last
+    reply names, else their last ask, else their last reply. The chat tree carries the last ask
+    (`asked`, absent from older hosts, which then fall back to the last reply).
+  - **Limits.** The phone's Items rows and chat Markdown are unchanged. The paired-computer Handed to
+    row (`--on-client`) still has no link: its chat is on another computer this window may not
+    reach. Prose links depend on the bot writing them; bare ids are linked whatever wrote them.
+  - **Test.** `work-place-wiring.test.tsx`: the real `NativeChatMarkdown` turns linked and bare ids
+    into links that open the worker and the chat; the real `BotItemRow` names an In progress item's
+    worker with its computer and state, opens it, and redraws when only the worker's state changed;
+    the real `AgentKanbanCard` names the bot, card key and computer of a workspace under the bot's
+    home. `bot-chat-tree-asked.test.ts`: the real chat tree index gives each chat its last ask and
+    two chats with one title read apart. `work-place.test.ts` covers the rules.
+  - **Code.** `src/shared/fork/work-place.ts`, `src/renderer/src/fork/work-place/`. Upstream hooks:
+    `BotItemRow.tsx` (the `workBot` prop, the `links` rule and the work line in place of the chat
+    line), `BotItemsList.tsx` (`workBot`, `forkItemRowPlaced`), `NativeChatMarkdown.tsx` (the work
+    link extension over the item links'), `bot-preamble.ts` (`FORK_WORK_LINK_RULE`),
+    `AgentKanbanCard.tsx` (`ForkDashboardCardWork`), `BotSidebarChats.tsx` (the tells),
+    `bot-chat-tree.ts`, `bot-chat-tree-schema.ts`, `bot-chat-tree-base.ts` and
+    `bot-chat-tree-overlay.ts` (`asked`).
+
 ## Patch list
 
 Apply these in this order. Each one is a single commit.
@@ -8006,6 +8084,8 @@ Apply these in this order. Each one is a single commit.
 387. `BAD-1449 Upstream's settings.update, settings.mutateAgentLaunch and settings.updateTerminalQuickCommands ask for a person (refused with no window) when the orca CLI's transport would change a NEEDS_PERSON key (agentDefaultArgs, agentDefaultEnv, agentCmdOverrides, terminalQuickCommands), so the orca settings question cannot be skipped by calling the RPC directly`
 388. `BAD-1333 Fork sync's Fork tests step also runs when the run merged nothing and no Fork tests run has passed on main's commit (an upstream merge landed by hand after a conflict), read from a fork-tests-passed-<sha> artifact each passing run uploads, and on a dispatch with fork_tests=true; merge and release runs are unchanged`
 389. `BAD-1470 A custom ACP agent that advertises promptCapabilities.embeddedContext gets each file the message attaches from the chat attachment store as an embedded resource block with its bytes, since its service may run on another computer; a pasted file reference or image chip goes at the end of the word or URL the caret is inside, never inside it`
+390. `BAD-1471 Show where work happens: an open item's row names its workers with their computer and state and opens them, dispatch: and orca_session_id: links and bare ids in a chat open the worker or chat on the chat's host, Agent Dashboard cards name their bot, card key and computer, and chats that share a title show their card or last ask`
+391. `BAD-1473 A Dev build with no packaged orcad deployment template deploys its matching release's template, taken from that release's Mac zip (sha512 checked against latest-mac.yml) and kept in userData, so a Dev-build Mac can update its SSH-managed servers`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -11070,3 +11150,7 @@ Choices where both sides changed:
   `BotItemEventCard.tsx`, `NativeChatPromptEditor.tsx`, `send-point-to-point.ts`,
   `acp-structured-session-adapter.ts` and the phone's `host-bot-entries.ts`): each carries a
   `max-lines` disable naming the fork card whose lines need the room.
+- BAD-1471 landed on main during this merge and was merged in: its item row open button carries
+  upstream's person name before the age, the row takes both `person` and `workBot`, chat trees
+  carry `asked` beside upstream's `person` and `workPeople`, and the bot preamble keeps upstream's
+  quoting and closing rule with the work link rule before it.

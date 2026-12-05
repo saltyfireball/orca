@@ -22,6 +22,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { DashboardHostBadge } from './DashboardHostBadge'
 import { AgentCardLastMessages, hasAgentCardLastMessages } from './AgentCardLastMessages'
+import { ForkDashboardCardWork } from '@/fork/work-place/ForkDashboardCardWork'
 
 function formatStartedAgo(startedAt: number, now: number, t: Translate = translate): string {
   const seconds = Math.max(0, Math.floor((now - startedAt) / 1000))
@@ -297,6 +298,9 @@ export const AgentKanbanCard = memo(
             ) : null}
           </>
         ) : null}
+
+        {/* Fork (BAD-1471): whose work it is, the card it is about, and the computer it runs on. */}
+        <ForkDashboardCardWork card={card} />
 
         <button
           type="button"
