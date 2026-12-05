@@ -15,12 +15,10 @@ import { BotMentionHostText } from '@/components/bots/BotMentionHostBadge'
 import { useNativeChatVisualOwner } from './media/visuals/native-chat-visual-owner'
 import { foldBotRequestMail } from './bot-request-folded-mail'
 import { clientAskCardTarget } from './client-ask-card-target'
+import { ForkHandoffChatName } from '@/fork/work-place/ForkHandoffChatName'
 import { NativeChatEventRow } from './messages/events/NativeChatEventRow'
 import { REQUEST_ICON } from './messages/events/NativeChatSentSessionRequest'
-import {
-  NATIVE_CHAT_INLINE_NAME,
-  NATIVE_CHAT_ROW_SHARE
-} from './messages/events/native-chat-inline-chip'
+import { NATIVE_CHAT_ROW_SHARE } from './messages/events/native-chat-inline-chip'
 import {
   botRequestCardRereads,
   type BotRequestCard,
@@ -138,9 +136,12 @@ export function NativeChatClientAskRequestCard({
       }
     >
       <span className="shrink-0">{heading}</span>
-      <span className={NATIVE_CHAT_INLINE_NAME} title={name}>
-        {name}
-      </span>
+      {/* Fork (BAD-1471): handed to a bot on a host of this window, the name opens the chat it went to. */}
+      <ForkHandoffChatName
+        name={name}
+        messageId={sent ? card.messageId : undefined}
+        hostId={hostId}
+      />
       <BotMentionHostText label={computer} />
       {card.subject ? (
         <span className={NATIVE_CHAT_ROW_SHARE} title={card.subject}>

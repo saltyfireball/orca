@@ -4,6 +4,7 @@ import { mobileForkAccessibleName } from '../session/fork/mobile-fork-marked-nam
 import { Fragment, memo, useCallback, useState } from 'react'
 import { Alert, Pressable, Text, View } from 'react-native'
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
+import { forkWorkCardKey } from '../../../src/shared/fork/work-place'
 import { AgentSpinner, type AgentSpinnerStatus } from './presentation/AgentSpinner'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { MobileBotAvatar } from '../bots/MobileBotAvatar'
@@ -181,7 +182,18 @@ const MobileAgentListRow = memo(function MobileAgentListRow(props: {
         ? t('agents.sections.needsYou', 'Needs you')
         : agentStateLabel(row.dotState, t)
   const spokenState = row.dotState === 'monitoring' ? agentStateLabel(row.dotState, t) : stateWord
+  // Fork (BAD-1471): whose work it is and the card it is about lead; a worker names the bot that
+  // started it, as a bot's own chat already does by its workspace's name.
+  const startedBy = row.bot && row.bot.id !== row.entry.bot?.id ? row.bot.name : null
+  const cardKey = forkWorkCardKey({
+    branch: row.entry.branch,
+    workspaceName: row.entry.workspaceName,
+    conversationName: agent.conversationName,
+    task: agent.taskTitle
+  })
   const place = [
+    startedBy,
+    cardKey,
     props.footer === 'agent' ? formatAgentTypeLabel(agent.agentType) : row.entry.workspaceName,
     props.nameDesktop ? desktop : null
   ]
@@ -324,8 +336,8 @@ const MobileAgentListRow = memo(function MobileAgentListRow(props: {
               </Text>
             ) : null}
             <View style={styles.footer}>
-              {row.entry.bot && props.footer === 'workspace' ? (
-                <MobileBotAvatar avatar={mobileBotAvatarSource(row.entry.bot)} size={13} />
+              {row.bot && props.footer === 'workspace' ? (
+                <MobileBotAvatar avatar={mobileBotAvatarSource(row.bot)} size={13} />
               ) : agent.agentType ? (
                 <MobileAgentIcon agentId={agent.agentType} size={13} />
               ) : null}

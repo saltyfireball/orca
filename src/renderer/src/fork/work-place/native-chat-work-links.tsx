@@ -16,89 +16,25 @@ import { parseExecutionHostId } from '../../../../shared/execution-host/executio
 import {
   forkWorkLinkAddress,
   forkWorkLinkTarget,
-  forkWorkMentions,
   type ForkWorkLinkTarget
 } from '../../../../shared/fork/work-place'
+import {
+  linkForkWorkMentions,
+  type ForkWorkMarkdownNode
+} from '../../../../shared/fork/work-place-markdown'
 
 // Hast property sanitize must let through to the span renderer.
 const WORK_PROPERTY = 'dataForkWork'
 
-type MarkdownNode = {
-  type: string
-  url?: string
-  value?: string
-  data?: { hName?: string; hProperties?: Record<string, string> }
-  children?: MarkdownNode[]
-}
-
-function marked(target: ForkWorkLinkTarget): MarkdownNode['data'] {
+function marked(target: ForkWorkLinkTarget): Record<string, unknown> {
   return { hName: 'span', hProperties: { [WORK_PROPERTY]: forkWorkLinkAddress(target) } }
 }
 
-/** A text's mentions as text nodes, those naming work drawn as work links. */
-function splitText(node: MarkdownNode): MarkdownNode[] {
-  const text = node.value ?? ''
-  const mentions = forkWorkMentions(text)
-  if (mentions.length === 0) {
-    return [node]
-  }
-  const parts: MarkdownNode[] = []
-  let at = 0
-  for (const mention of mentions) {
-    if (mention.start > at) {
-      parts.push({ type: 'text', value: text.slice(at, mention.start) })
-    }
-    parts.push({
-      type: 'text',
-      value: text.slice(mention.start, mention.end),
-      data: marked(mention.target)
-    })
-    at = mention.end
-  }
-  if (at < text.length) {
-    parts.push({ type: 'text', value: text.slice(at) })
-  }
-  return parts
-}
-
-/** One code span that is only a Dispatch or chat id. */
-function codeMention(node: MarkdownNode): ForkWorkLinkTarget | null {
-  const value = node.value?.trim() ?? ''
-  const [mention] = forkWorkMentions(value)
-  return mention && mention.start === 0 && mention.end === value.length ? mention.target : null
-}
-
-export function markWorkLinks(node: MarkdownNode): void {
-  const children = node.children
-  if (!children) {
-    return
-  }
-  const next: MarkdownNode[] = []
-  for (const child of children) {
-    if (child.type === 'link') {
-      const target = forkWorkLinkTarget(child.url)
-      if (target) {
-        child.data = marked(target)
-      }
-      // Words inside any link stay that link's.
-      next.push(child)
-      continue
-    }
-    if (child.type === 'text') {
-      next.push(...splitText(child))
-      continue
-    }
-    if (child.type === 'inlineCode') {
-      const target = codeMention(child)
-      next.push(target ? { type: 'link', url: '', children: [child], data: marked(target) } : child)
-      continue
-    }
-    if (child.type !== 'code' && child.type !== 'html') {
-      markWorkLinks(child)
-    }
-    next.push(child)
-  }
-  node.children = next
+/** Every link naming a worker or chat, the agent's own and the ones its words make, as a work span. */
+export function markWorkLinks(node: ForkWorkMarkdownNode): void {
+  linkForkWorkMentions(node, (link, target) => {
+    link.data = marked(target)
+  })
 }
 
 /** The chat's own host: the transcript's, else the open workspace's. */

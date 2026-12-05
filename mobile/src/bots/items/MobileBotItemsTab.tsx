@@ -204,6 +204,8 @@ export function MobileBotItemsTab({
     )
   } else {
     const disabled = failed || !online
+    // Fork (BAD-1471): each open item names where its work runs, on this bot's computer by default.
+    const work = { computer: hostName, onOpenWorker: askOpeners.worker }
     const row = (item: BotItem, id: BotItemGroupId, answers?: (open: () => void) => ReactNode) => (
       <MobileBotItemRow
         key={item.uid}
@@ -223,6 +225,7 @@ export function MobileBotItemsTab({
           selecting ? toggle(item) : setSheet({ kind: 'row', item, anchor })
         }
         answers={selecting ? undefined : answers}
+        work={work}
       />
     )
     // Paused and offline say so elsewhere, as on the desktop.
@@ -391,12 +394,7 @@ export function ItemGroup({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  unseen: {
-    width: 6,
-    height: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.textPrimary
-  },
+  unseen: { width: 6, height: 6, borderRadius: radii.pill, backgroundColor: colors.textPrimary },
   fresh: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   freshText: { fontSize: typography.metaSize, color: colors.textPrimary },
   dimmed: { opacity: feedback.disabledOpacity },

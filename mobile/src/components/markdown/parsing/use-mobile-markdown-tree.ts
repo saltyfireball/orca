@@ -21,6 +21,7 @@ import {
 } from './mobile-markdown-mentions'
 import type { SlackPeople } from '../../../../../src/shared/connectors/slack-message-markup'
 import { showSlackMentionTokens } from '../../../../../src/shared/connectors/slack-mention-tokens'
+import { linkForkWorkMentions } from '../../../../../src/shared/fork/work-place-markdown'
 
 const NO_DIRECTIVES: NativeChatVisualDirective[] = []
 const NO_CARDS: NativeChatDirectiveBotCard[] = []
@@ -32,6 +33,8 @@ export type MobileMarkdownTreeLinks = {
   githubRepo: GitHubRepoReference | null | undefined
   slackMentions?: boolean
   slackPeople?: SlackPeople | null
+  /** Fork (BAD-1471): the screen opens workers and chats, so the ids the text names are links. */
+  workLinks?: boolean
 }
 
 function mentionNode(value: string): { type: string; value: string } {
@@ -44,12 +47,14 @@ export function useMobileMarkdownTree(
   visuals: boolean,
   growing: boolean,
   chatMath: boolean,
-  { fileLinkExists, githubRepo, slackMentions = false, slackPeople = null }: MobileMarkdownTreeLinks
-): {
-  root: Root
-  directives: NativeChatVisualDirective[]
-  cards: NativeChatDirectiveBotCard[]
-} {
+  {
+    fileLinkExists,
+    githubRepo,
+    slackMentions = false,
+    slackPeople = null,
+    workLinks = false
+  }: MobileMarkdownTreeLinks
+): { root: Root; directives: NativeChatVisualDirective[]; cards: NativeChatDirectiveBotCard[] } {
   const visualLines = useMemo(
     () => (visuals ? protectMobileMarkdownVisualLines(text) : null),
     [text, visuals]
@@ -63,6 +68,9 @@ export function useMobileMarkdownTree(
       } else if (slackPeople) {
         showSlackMentionTokens(tree, slackPeople, mentionNode)
       }
+      if (workLinks) {
+        linkForkWorkMentions(tree)
+      }
       // Same order as desktop: file links first, so a path's `#` never becomes an issue link.
       if (fileLinkExists) {
         linkNativeChatFilePaths(tree, fileLinkExists)
@@ -71,7 +79,7 @@ export function useMobileMarkdownTree(
         linkGitHubReferences(tree, githubRepo)
       }
     },
-    [fileLinkExists, githubRepo, slackMentions, slackPeople]
+    [fileLinkExists, githubRepo, slackMentions, slackPeople, workLinks]
   )
   // Streaming text grows a little each frame; blocks it finished earlier are not parsed again.
   const cache = useRef<MobileMarkdownTreeCache | null>(null)

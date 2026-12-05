@@ -4,6 +4,8 @@ import { stubBots } from '../../component-fixtures/fixture-bots'
 import { BotItemRow } from '@/components/bots/items/BotItemRow'
 import { NativeChatMarkdown } from '@/components/native-chat/markdown/NativeChatMarkdown'
 import { AgentKanbanCard } from '@/components/dashboard/board/AgentKanbanCard'
+import { NativeChatClientAskRequestCard } from '@/components/native-chat/NativeChatClientAskRequestCard'
+import type { BotRequestCard } from '../../../../shared/bots/bot-request-card'
 import { chat, fixtureFor, HOUR, NOW } from '@/components/bots/bot-sidebar-entry-fixture'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
@@ -285,3 +287,50 @@ export const sidebarSameTitles = fixtureFor([
   ),
   chat('side-4', 'Fix the header copy', 'side', {}, { tab: true, lastActiveAt: NOW - 4 * HOUR })
 ])
+
+const HANDED: BotRequestCard = {
+  toBotId: 'Pilot',
+  toBotName: 'Pilot',
+  purpose: 'handoff',
+  subject: 'Build the export page',
+  messageId: 'msg_0a1b2c3d4e5f',
+  client: { installationId: 'install-this', computer: 'Laptop' }
+}
+
+// A handoff to a bot on this computer, admitted into its chat: the name opens that chat.
+export const handedTo = defineFixture({
+  width: 560,
+  setup: () =>
+    stubBots([BOT], undefined, {
+      results: {
+        'status.get': { hostDescriptor: { installationId: 'install-this' } },
+        'bots.request.outcome': {
+          outcome: null,
+          answer: null,
+          mailIds: [],
+          chatId: '66666666-6666-4666-8666-666666666666'
+        }
+      }
+    }),
+  render: () => (
+    <div className="flex flex-col gap-1 p-3">
+      <NativeChatClientAskRequestCard
+        card={HANDED}
+        client={HANDED.client!}
+        cardId="fixture-handed"
+        timestamp={NOW - 2 * MIN}
+      />
+      <NativeChatClientAskRequestCard
+        card={{
+          ...HANDED,
+          toBotId: 'Scout',
+          toBotName: 'Scout',
+          client: { installationId: 'install-other', computer: 'Build box' }
+        }}
+        client={{ installationId: 'install-other', computer: 'Build box' }}
+        cardId="fixture-handed-other"
+        timestamp={NOW - MIN}
+      />
+    </div>
+  )
+})
