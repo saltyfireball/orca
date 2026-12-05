@@ -14,7 +14,7 @@ const TEXT_MAX = 400
 
 export function fleetText(text: string): string {
   const flat = text.trim()
-  return flat.length > TEXT_MAX ? `${sliceAtCodeUnitLimit(flat, TEXT_MAX - 1)}…` : flat
+  return flat.length > TEXT_MAX ? `${sliceAtCodeUnitLimit(flat, TEXT_MAX - 1)}\u2026` : flat
 }
 
 export function sqliteTime(value: string): number {

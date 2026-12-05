@@ -18,10 +18,10 @@ export type OwnerHardGate = (typeof OWNER_HARD_GATES)[number]
 
 const GATE_WORDS: Record<OwnerHardGate, RegExp> = {
   secret:
-    /\b(secrets?|passwords?|passphrases?|api[ -]?keys?|tokens?|credentials?|private keys?|ssh keys?)\b/i,
+    /\b(secrets?|passwords?|passphrases?|api[ -]?keys?|(access|auth|api|bearer|refresh|session|oauth|owner|github|gh|npm|personal access) tokens?|credentials?|private keys?|ssh keys?)\b/i,
   'sign-in': /\b(sign(ed|ing)?[ -]?in|log(ged|ging)?[ -]?in|login|2fa|mfa|one[- ]time code|otp)\b/i,
   money:
-    /\b(pay|paid|payment|purchase|buy|spend|spending|subscribe|subscription|invoice|charge|billing|refund)\b|[$€£]\s?\d/i,
+    /\b(pay|paid|payment|purchase|buy|spend|spending|subscribe|subscription|invoice|charge|billing|refund)\b|[$\u20AC\u00A3]\s?\d/i,
   delete:
     /\b(delete|deleting|deletion|wipe|erase|destroy|purge|drop (the )?(table|database|db)|rm -rf|remove (it |them )?(for good|permanently))\b/i,
   'force-push': /\bforce[- ]?push|push (-f|--force)|--force-with-lease\b/i,
