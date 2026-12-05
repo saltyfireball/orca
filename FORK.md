@@ -7756,15 +7756,17 @@ ones `SLRM-123 `).
     `orca://bot/<id>?botItem=<n>` for an item.
   - **`orca fleet waiting [--days <n>]`.** Everything open on the owner, newest first, in the window
     (7 days, at most 90): every bot's Needs you items with their ask, question lines, quick replies
-    and the recommended one, and the `--question` event; worker questions and escalations to a Run
-    (`orchestration.inbox`) that nothing in their thread answered from that Run and whose Run no live
-    agent coordinates (`orchestration.runShow`'s coordinator names no bot and no other computer it is
-    coordinated from, which lists it there, and either no chat, a person's own Run, or a chat no
-    `worktree ps` row on any host still shows); and questions one bot
-    sent another for the owner (the request's asked-by names the owner, as a front door's sends do)
-    with no outcome yet, so no reply answered them (`fork.fleet.ownerRequests`, new, read from the
-    host's `bot_requests` and `bot_request_outcomes`). A worker's question to a live bot or agent
-    coordinator is that agent's to answer and is left out; it shows as the bot's last ask in `now`.
+    and the recommended one, and the `--question` event (`bots.items.list`); then, from each host's
+    `fork.fleet.ownerAsks` (new): workers' questions still pending in `question_threads` and
+    escalations their Run never replied to in the thread, each with what the host knows of the Run's
+    coordinator (`forkWorkerCoordinator`, BAD-1222: the bot that started the worker, the computer it
+    is coordinated from, the coordinator's chat), kept when no bot and no other computer coordinates
+    it and its chat is none (a person's own Run) or one no `worktree ps` row on any host still shows;
+    and questions one bot sent another for the owner (the request's asked-by names the owner, as a
+    front door's sends do) with no outcome yet, so no reply answered them (`bot_requests` and
+    `bot_request_outcomes`). A worker's question to a live bot or agent coordinator is that agent's to
+    answer and is left out; it shows as the bot's last ask in `now`. A host older than BAD-1503 lists
+    its items only, and says so under errors.
   - **`orca fleet answer`.** Answers one of those asks with the owner's words, marked as relayed:
     `--item <n> --bot <name>` posts the owner's comment by owner token on the bot's host
     (`fork.botItems.relayAnswer`, new: the BAD-737 answer with `relayedBy`), ending "Relayed from the
@@ -7780,9 +7782,9 @@ ones `SLRM-123 `).
     comment answers nothing and is not held. For a message the CLI reads it from the message on its
     host first and refuses one it cannot find. `fleet waiting` marks each gated ask.
   - **Limits.** A paired server's items take that server's owner token. A Run's coordinator chat on a
-    host that did not answer reads as gone. A server older than BAD-1503 lists no bot to bot requests
-    (named under errors) and refuses a relayed item answer. The gate is a word match: it errs toward
-    asking for the quote.
+    host that did not answer reads as gone. A host older than BAD-1503 lists no Run asks or bot to bot
+    requests (named under errors) and refuses a relayed item answer. The gate is a word match: it
+    errs toward asking for the quote.
   - **For orca-mcp.** Each command's `--json` is the tool's answer: `owners` gives `{bots: [{name,
     machine, on, paused, purpose, repos, routes, send}], routes, defaults, match?, unreachable}`;
     `now` gives `{bots: [{name, machine, purpose, items, workers, chats, last, errors?}],
@@ -7791,15 +7793,16 @@ ones `SLRM-123 `).
     id, with `hardGates` and `quoted`.
   - **Test.** `src/main/fork/fleet/fleet-wiring.test.ts`: the real `fleet waiting` and `fleet answer`
     handlers over this computer and a paired server; the server's items on the real RPC dispatcher,
-    bot items host and owner token methods, this computer's requests on the real orchestration
-    database and `fork.fleet.ownerRequests`. It lists both Needs you items with the delete one gated,
-    only the person Run's unanswered question, and only the open request for the owner; refuses the
+    bot items host and owner token methods, this computer's worker questions and bot requests on the
+    real orchestration database and `fork.fleet.ownerAsks`. It lists both Needs you items with the
+    delete one gated; the questions of a person's Run and of a gone coordinator chat, but not those of
+    a live chat, a bot's worker or an answered one; and only the open request for the owner; refuses the
     gated answer, by relay and by plain owner token, without the quote; posts it quoted with it; and
     posts a plain relayed answer.
   - **Code.** `src/cli/fork/fleet-*.ts`, `src/shared/fork/owner-relay.ts`,
     `src/shared/fork/fleet-wire.ts`, `src/main/fork/fleet/`, `src/main/fork/owner-token/
     owner-item-ask-gates.ts`, `fork-owner-token.ts` (the shared answer and the gate) and
-    `fork-quick-task.ts` (the requests method). No upstream hooks: the specs ride in
+    `fork-quick-task.ts` (the asks method). No upstream hooks: the specs ride in
     `FORK_CARD_ROUTE_COMMAND_SPECS` and the handlers in `FORK_HANDLER_GROUPS`.
 
 ## Patch list

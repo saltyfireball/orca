@@ -38,8 +38,9 @@ export type FleetOwnerMatch = {
   /** Null when nothing names one. */
   bot: string | null
   via: 'card' | 'route' | 'repo' | 'bot' | 'default' | null
-  /** For a card key: `card route`'s own answer. */
+  /** For a card key: `card route`'s own answer, or why the card could not be read. */
   card?: CardRouteOutcome
+  error?: string
 }
 
 export type FleetOwnersResult = {
@@ -125,8 +126,17 @@ export async function readFleetOwners(
     return result
   }
   if (isCardKey(query.trim())) {
-    const card = await calls.routeCard(query.trim().toUpperCase())
-    return { ...result, match: { query, bot: routeBot(card), via: 'card', card } }
+    const key = query.trim().toUpperCase()
+    const routed = await calls.routeCard(key).then(
+      (card): FleetOwnerMatch => ({ query, bot: routeBot(card), via: 'card', card }),
+      (error: unknown): FleetOwnerMatch => ({
+        query,
+        bot: null,
+        via: 'card',
+        error: error instanceof Error ? error.message : String(error)
+      })
+    )
+    return { ...result, match: routed }
   }
   return { ...result, match: matchOf(query, bots, defaults) }
 }
@@ -150,7 +160,9 @@ export function formatFleetOwners(result: FleetOwnersResult): string {
     ? [
         match.bot
           ? `${match.query}: ${match.bot}${match.via && match.via !== 'card' ? ` (by ${match.via})` : ''}`
-          : `${match.query}: no bot owns it.`
+          : match.error
+            ? `${match.query}: could not route the card: ${match.error}`
+            : `${match.query}: no bot owns it.`
       ]
     : []
   return [...head, ...(lines.length ? lines : ['No bots.']), ...tail].join('\n\n')
