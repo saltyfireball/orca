@@ -11054,3 +11054,19 @@ Choices where both sides changed:
   `bot-automation.test-fixture.ts`), record store fixtures give `teammateHomeBots`, bot session starts
   name whom they act for, and the settings catalog has descriptions for upstream's
   `automaticAccountSwitching` and `automaticAccountSwitchHistory`.
+- Fork tests (second pass): runtime fakes that reach upstream's worker start give `bots.list`
+  (`dispatchStarterOf` reads it), the connector fake gives `onBotsWritten`, the restart store fake
+  gives `isSessionExplicitlyClosed`, and the agent close fake gives upstream's chat tab people. The
+  Pause all table counts the terminal refusal in `worker-surface-factory.ts`. Room post labels read
+  upstream's "or another computer's reply". A look-around's permission prompt is refused with
+  upstream's own read-only ask wording. `stably-cloud-hosts.test.ts` lists `src/main` with a larger
+  buffer, since Bun's default no longer holds it.
+- Upstream's new `collector.test.ts` mocks the fork's process table (`process-source.ts`) and passes
+  the snapshot through `forkAugmentMemorySnapshot`, since the collector reads both in place of
+  upstream's process index.
+- Upstream v1.4.291 brought twelve files to their line limit with the fork's lines on top
+  (`bots-chats.ts`, `legacy-worker-runtime-recovery.ts`, `bot-items.ts`, `bot-items-reads.ts`,
+  `runtime-worktree-ps-summaries.ts`, `agent-launch-setup-option-rows.ts`, `orcad-artifacts.ts`,
+  `BotItemEventCard.tsx`, `NativeChatPromptEditor.tsx`, `send-point-to-point.ts`,
+  `acp-structured-session-adapter.ts` and the phone's `host-bot-entries.ts`): each carries a
+  `max-lines` disable naming the fork card whose lines need the room.

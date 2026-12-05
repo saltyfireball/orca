@@ -55,6 +55,7 @@ async function attachRequest(): Promise<Record<string, unknown>> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the home start reads only these.
   const runtime = {
     getOrchestrationDb: () => db,
+    bots: { list: () => [] },
     // Upstream's worker-start checks the agent is installed before any launch.
     detectProjectLaunchContext: async () => ({ agents: ['claude', 'codex'] }),
     resolveOrchestrationWorkerServer: async () => ({
@@ -119,6 +120,7 @@ async function attachOnServer(sent: Record<string, unknown>) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the attach handler reads only these before placement.
   const runtime = {
     getOrchestrationDb: () => serverDb,
+    bots: { list: () => [] },
     // Upstream's worker-start checks the agent is installed before any launch.
     detectProjectLaunchContext: async () => ({ agents: ['claude', 'codex'] }),
     getRuntimeId: () => 'runtime_server',

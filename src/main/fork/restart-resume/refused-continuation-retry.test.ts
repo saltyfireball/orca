@@ -89,7 +89,7 @@ async function startOf(options: { refuseFirstStart: boolean }) {
   const handle = definitionOf(chat(BUSY))
   const resume = createStructuredAgentSessionRestartResume(
     {
-      store: { getRecord: chat, getConversation: chat },
+      store: { getRecord: chat, getConversation: chat, isSessionExplicitlyClosed: () => false },
       adapter: {},
       agents: { definition: () => handle },
       recoveryCapsule: capsule,

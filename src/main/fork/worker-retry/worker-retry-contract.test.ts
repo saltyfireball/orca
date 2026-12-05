@@ -31,6 +31,7 @@ vi.mock(
 let activeDb: OrchestrationDb
 const runtime = {
   getOrchestrationDb: () => activeDb,
+  bots: { list: () => [] },
   // Upstream's worker-start checks the agent is installed before any launch.
   detectProjectLaunchContext: async () => ({ agents: ['claude', 'codex'] }),
   getNestedWorkerMaxDepth: () => 4,

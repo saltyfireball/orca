@@ -20,6 +20,13 @@ vi.mock('../bots/team-share/team-sharing-switch', () => ({ teamSharingOn: () => 
 vi.mock('./host-process-index', () => ({
   enumerateHostProcesses: () => Promise.resolve(hostProcessMock.index)
 }))
+// Fork (FORK.md, SLRM-2099): the collector reads the fork's process table and adds its snapshot fields.
+vi.mock('../fork/memory-truth/process-source', () => ({
+  forkEnumerateProcesses: () => Promise.resolve(hostProcessMock.index)
+}))
+vi.mock('../fork/memory-truth/augment', () => ({
+  forkAugmentMemorySnapshot: (snapshot: unknown) => Promise.resolve(snapshot)
+}))
 vi.mock('./host-memory', () => ({
   collectHostMemory: () =>
     Promise.resolve({

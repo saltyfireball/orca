@@ -178,6 +178,7 @@ describe('own pull requests through the connector run hook', () => {
     const runtime = {
       runAutomationForEvent: (...args: Parameters<AutomationService['runForEvent']>) =>
         service.runForEvent(...args),
+      onBotsWritten: () => () => {},
       getOrchestrationDb: () => orchestration,
       showManagedTerminalWorkspace: async (selector: string) => {
         const branch = branches.get(selector)

@@ -100,6 +100,7 @@ let pins: ClaudeSessionAccountPins
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the start reads only these runtime members.
 const runtime = {
   getOrchestrationDb: () => activeDb,
+  bots: { list: () => [] },
   // Upstream's worker-start checks the agent is installed before any launch.
   detectProjectLaunchContext: async () => ({ agents: ['claude', 'codex'] }),
   getNestedWorkerMaxDepth: () => 4,

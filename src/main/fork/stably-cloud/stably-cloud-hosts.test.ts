@@ -32,7 +32,12 @@ const GATED_ELSEWHERE: Record<string, string> = {
 const HOST = /https?:\/\/[a-z0-9.-]*(?:onorca\.dev|orca\.dev)\b/
 
 function filesNamingAnUpstreamHost(): string[] {
-  const listed = execFileSync('git', ['ls-files', 'src/main'], { cwd: ROOT, encoding: 'utf8' })
+  const listed = execFileSync('git', ['ls-files', 'src/main'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    // src/main lists past a megabyte; Bun's default buffer is smaller.
+    maxBuffer: 64 * 1024 * 1024
+  })
   return listed
     .split('\n')
     .filter(

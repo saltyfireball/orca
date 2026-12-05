@@ -112,7 +112,12 @@ describe('a goal on a chat closed with orca agent close (BAD-822)', () => {
   it('ends quietly as gone, with no inbox row and no notice', async () => {
     const h = goalHost()
     await h.service.set({ id: CHAT, untilCmd: 'pnpm test' })
-    const runtime = { openAgentSessionRecordStore: async () => rig.store }
+    const runtime = {
+      openAgentSessionRecordStore: async () => rig.store,
+      chatTabPersonOf: () => 'owner',
+      chatTabPeople: () => ['owner'],
+      closeChatTabs: async () => ({ hostList: true })
+    }
     const [method] = FORK_AGENT_CLOSE_METHODS
     const result = await method.handler({ id: `orca_session_id:${CHAT}` }, {
       runtime

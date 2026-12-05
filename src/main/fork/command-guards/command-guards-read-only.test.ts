@@ -9,11 +9,8 @@ import { join } from 'node:path'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { computeAgentSessionPayloadFingerprint } from '../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
-import {
-  LOOK_AROUND_REFUSAL,
-  REPLY_ONLY_REFUSAL,
-  type ReadOnlySessionMode
-} from '../../bots/bot-look-around-policy'
+import { claudeReadOnlyAskRefusal } from '../../claude/claude-structured-read-only-options'
+import { REPLY_ONLY_REFUSAL, type ReadOnlySessionMode } from '../../bots/bot-look-around-policy'
 import {
   hostTestAttachParams,
   hostTestMessage
@@ -151,11 +148,12 @@ describe('read-only sessions with the command guards on (BAD-795)', () => {
     expect(listCommandGuardAudit(1)[0]).toMatchObject({ rule: 'force-push' })
   })
 
+  // Upstream refuses a read-only session's ask itself, with its own wording (v1.4.291).
   it('refuses a permission prompt of a look-around at once', async () => {
     const run = await runChat('look-around', true)
     expect(run.prompt).toEqual({
       behavior: 'deny',
-      message: LOOK_AROUND_REFUSAL,
+      message: claudeReadOnlyAskRefusal('look-around'),
       toolUseID: 'prompt-1'
     })
   })

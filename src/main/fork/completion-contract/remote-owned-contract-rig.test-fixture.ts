@@ -109,6 +109,7 @@ export function rig(options: RigOptions = {}) {
   }
   const serverRuntime = {
     getOrchestrationDb: () => serverDb,
+    bots: { list: () => [] },
     getRuntimeId: () => 'runtime_server',
     getNestedWorkerMaxDepth: () => 4,
     getTerminalPaneKey: () => null,

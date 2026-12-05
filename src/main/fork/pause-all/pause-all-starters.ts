@@ -150,7 +150,11 @@ export const PAUSE_ALL_STARTERS: readonly PauseAllStarter[] = [
       },
       {
         file: 'src/main/runtime/rpc/methods/orchestration/worker/start/placement/worker-start-agent-placement.ts',
-        calls: 2
+        calls: 1
+      },
+      {
+        file: 'src/main/runtime/rpc/methods/orchestration/worker/start/placement/worker-surface-factory.ts',
+        calls: 1
       }
     ],
     orcad: {
