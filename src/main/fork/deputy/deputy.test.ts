@@ -427,6 +427,72 @@ describe("the owner's deputy", () => {
     )
   })
 
+  it("drops the agent, model, session and folder a deputy's client sends for a bot automation", async () => {
+    const h = await desk()
+    h.grant('Sam')
+    // What a deputy's tool sends with every create: an agent, and here a model, session and place.
+    const sent = {
+      agentId: 'claude',
+      model: 'some-model',
+      extraAgentArgs: '--verbose',
+      reuseSession: true,
+      workspace: 'elsewhere',
+      workspaceMode: 'new_per_run'
+    }
+    // A plain create from the window still refuses them, where the caller expected them used.
+    const plain = await h.call(
+      'automation.create',
+      { ...h.automationInput('Plain'), ...sent },
+      DESKTOP
+    )
+    expect(plain.ok ? '' : plain.error.message).toContain("runs with the bot's own agent")
+
+    const schedules = [
+      ['Daily', 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0'],
+      ['Weekly', 'FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=0'],
+      ['Hourly', 'FREQ=HOURLY;BYMINUTE=15'],
+      ['Cron', '30 8 * * 1-5']
+    ] as const
+    for (const [name, rrule] of schedules) {
+      const reply = await h.call(
+        'fork.deputy.act',
+        act('automation.create', { ...h.automationInput(name, h.deputy.id), ...sent, rrule }),
+        CLI,
+        DEPUTY_CHAT
+      )
+      expect(reply.ok ? '' : reply.error.message).toBe('')
+      const saved = named(h.mac.store, name)!
+      // Runs as the bot: its own agent and folder, no session reuse or extra arguments.
+      expect(saved.agentId).toBe(h.deputy.agent)
+      expect(saved.bot?.botId).toBe(h.deputy.id)
+      expect(saved.workspaceId).toBe(folderWorkspaceKey(h.deputy.folderWorkspaceId))
+      expect(saved.workspaceMode).toBe('existing')
+      expect(saved.reuseSession).toBeFalsy()
+      expect(saved.extraAgentArgs ?? '').toBe('')
+      expect(saved.rrule).toBe(rrule)
+      expect(automationJson(saved).createdBy).toEqual({
+        kind: 'agent',
+        bot: 'Wren',
+        botId: h.deputy.id,
+        deputy: { ownerName: 'Sam' }
+      })
+    }
+
+    // An edit with the same fields renames it and keeps the bot's agent and folder.
+    const daily = named(h.mac.store, 'Daily')!
+    const edit = await h.call(
+      'fork.deputy.act',
+      act('automation.update', { id: daily.id, updates: { name: 'Daily notes', ...sent } }),
+      CLI,
+      DEPUTY_CHAT
+    )
+    expect(edit.ok ? '' : edit.error.message).toBe('')
+    const edited = named(h.mac.store, 'Daily notes')!
+    expect(edited.agentId).toBe(h.deputy.agent)
+    expect(edited.workspaceId).toBe(folderWorkspaceKey(h.deputy.folderWorkspaceId))
+    expect(edited.reuseSession).toBeFalsy()
+  })
+
   it('creates a bot for the owner with no card, on this machine and on a paired server, recorded on the bot', async () => {
     const h = await desk()
     h.grant('Sam')

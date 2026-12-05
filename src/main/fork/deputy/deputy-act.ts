@@ -22,6 +22,7 @@ import {
   type RpcMethod
 } from '../../runtime/rpc/core'
 import { shortHostName } from '../card-routing/card-route-start'
+import { forkDeputyCreateParams, forkDeputyUpdateParams } from './deputy-bot-automation-params'
 import { forkDeputyCreateBot } from './deputy-bot-create'
 import { forkDeputyOfSession, forkDeputyRelayAllowed, runAsForkDeputy } from './deputy-grant'
 import { recordForkDeputyAct } from './deputy-log'
@@ -77,6 +78,21 @@ function targetOf(params: ForkDeputyActParams, result: unknown): ForkDeputyLogEn
   return Object.keys(target).length > 0 ? target : undefined
 }
 
+/** A bot automation runs with the bot's own agent, session and folder: what the caller sent for
+ *  them is dropped, not refused (a deputy's client always sends an agent). */
+function botAutomationParams(
+  params: ForkDeputyActParams,
+  context: RpcContext
+): Record<string, unknown> {
+  if (params.action === 'automation.create') {
+    return forkDeputyCreateParams(context.runtime, params.params)
+  }
+  if (params.action === 'automation.update') {
+    return forkDeputyUpdateParams(context.runtime, params.params)
+  }
+  return params.params
+}
+
 async function actHere(
   params: ForkDeputyActParams,
   context: RpcContext,
@@ -90,8 +106,9 @@ async function actHere(
     return { bot: await forkDeputyCreateBot(context.runtime, parsed.data, actor) }
   }
   const method = automationMethod(params.action)
+  const raw = botAutomationParams(params, context)
   const parsed = method.params
-    ? getCompiledSchema(method.params).safeParse(params.params)
+    ? getCompiledSchema(method.params).safeParse(raw)
     : { success: true as const, data: undefined }
   if (!parsed.success) {
     throw new InvalidArgumentError(formatZodError(parsed.error))

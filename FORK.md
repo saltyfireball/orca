@@ -338,6 +338,16 @@ ones `SLRM-123 `).
     workspaces it is made for), and it speaks first as any new bot does. Nothing else: there is no
     action that deletes a bot, its home or its chats, reads or sets a secret or sign-in, changes a
     setting, a guard or a cap, or sends anything to other people.
+  - **A bot automation's agent and place.** A bot automation runs with the bot's own agent, session
+    and folder, and a deputy's client sends an agent with every create. So for an `automation.create`
+    whose `bot` names a bot here, and an `automation.update` of a bot automation or one aimed at a
+    bot, the act drops `agentId`, `extraAgentArgs`, `launchSetupPatch` (the model and launch
+    choices), `reuseSession`, `runContext`, `sourceContext`, `repo`, `workspace` and `workspaceMode`
+    before the method's params are checked, and a create takes the agent the handler takes for that
+    bot and target (`botAutomationAgent`). Unknown keys such as `model` were already stripped. A
+    plain `orca automations create|edit` and the window still refuse them with "A bot automation
+    runs with the bot's own agent, session and folder.", since there the caller expected them used.
+    On a paired server the server drops them, where the bot is. Code: `deputy-bot-automation-params.ts`.
   - **Paired servers.** `environment` names a paired server. The deputy's own host checks the grant,
     then relays the act over its own pairing (`callOrchestrationWorkerServer`) with `relayed: { bot,
     botId, ownerName?, host }`. The server takes `relayed` only from a paired Orca's runtime: a
@@ -394,7 +404,10 @@ ones `SLRM-123 `).
     labels read "made for your owner as their deputy" in another bot's chat and "Your own
     automation" in its own; a bot is created here and on the server with `forkMadeByDeputy`; and
     under the grant `bots.delete`, the owner token, Pause all's release and an `orca settings`
-    write of the grant are refused, and `bots.delete` is not an action.
+    write of the grant are refused, and `bots.delete` is not an action. A create for the deputy's
+    own bot with an agent, model, extra arguments, session reuse and a folder set is saved on the
+    bot's agent and folder with the deputy mark, for daily, weekly and hourly RRULEs and cron, and
+    an edit with the same fields keeps them; the window's plain create still refuses them.
   - **Code.** `src/shared/fork/deputy.ts`, `deputy-methods.ts`, `deputy-made-bot.ts`,
     `src/main/fork/deputy/`, `src/main/runtime/rpc/methods/fork/fork-deputy.ts`,
     `src/cli/fork/deputy-*.ts`, `bot-set-deputy-handlers.ts`, `src/renderer/src/fork/deputy/`.
@@ -8383,6 +8396,7 @@ Apply these in this order. Each one is a single commit.
 394. `BAD-1505 The owner's deputy: one bot named in Settings (forkDeputyGrant, agent-limit) may, from its own chat, create, edit, run and remove any automation and create bots with no card, here and relayed to paired servers through its host (fork.deputy.act, orca deputy, orca bot create without --offer); each act is recorded as the deputy's for the owner on the automation, its runs and the new bot and in fork-deputy-log.jsonl; bots.delete is ownerOnly`
 395. `BAD-1503 orca fleet owners, now, waiting and answer: who owns what by the card map and claimed repos, what every bot is doing, everything waiting on the owner across paired servers, and an answer relayed for the owner that a hard gate (secrets, sign-ins, money, deletes, force pushes, sending to people) takes only as the owner's quoted words`
 396. `BAD-1499 An automation names who made it and on which computer, a bot's own automation wakes it as its own, and an ended wait stays readable for 7 days`
+397. `BAD-1505 A deputy's bot automation drops the agent, model, session and folder its client sends instead of refusing them, and runs with the bot's own agent, session and folder`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
