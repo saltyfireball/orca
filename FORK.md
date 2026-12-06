@@ -4390,6 +4390,31 @@ ones `SLRM-123 `).
     `src/shared/fork/sleepers-lifecycle.ts`, `src/main/fork/sleepers/sleepers-lifecycle.ts`,
     `src/renderer/src/fork/sleepers/ForkSleepersLifecycleActions.tsx` and
     `src/renderer/src/fork/sleepers/ForkSleepersSetting.tsx`.
+- **The memory launch hold delays a new chat, never strands it (BAD-1523).** With "Pause new
+  agents" and the launch queue both on, the hold used memory's warning line, which counts swap in
+  use. macOS keeps swap in use until a reboot, so once it passed `forkMemoryWarnSwapGb` the hold
+  never lifted, and pressure at warn held with no limit either. Every new chat (a bot request with
+  `--chat new`, a quick task, a bot automation run in a new chat) then got its first message and no
+  turn, while resumes (Home chats, runs in an existing chat) bypassed the hold and kept working.
+  - What holds now is the shared status's `launchHold` (`evaluateForkMemoryLaunchHold`), not
+    `over`: pressure at the warning setting (`pressure-warn`, `pressure-critical`) and swap that
+    grew by 1 GB within 5 minutes (`swap-growth`, from the samples `pressure-state.ts` keeps).
+    Swap in use alone never holds; the warning itself (`over`, the notification) is unchanged.
+    `launchesPaused` and `launchesHeld` follow `launchHold`.
+  - Each hold has a limit (`maxWaitMs` on the launch hold verdict): a launch queued 2 minutes on
+    warn pressure, or 10 minutes while swap grows, starts anyway once its pool has room; critical
+    pressure has none and holds until it eases. The gate (`agent-launch-gate.ts`) checks each
+    waiting launch's own wait on every pump (the 2 s poll included) and logs one line when one
+    starts past the hold.
+  - The sender is told. While new chat starts are held, a bot request that opens a new chat ends
+    its receipt's `next` with "This computer holds new chat starts now (memory is low), so <bot>'s
+    new chat waits in its agent launch queue for at most N minutes before its agent starts."
+    (`withForkNewChatWait`), a quick task's note says the same of the router's chat, and
+    `automation.runs` adds `forkLaunchQueued` (the queue entry) to a run whose chat waits now,
+    which `orca automations runs` prints as `chat start: queued, position N, memory is low (...)`.
+  - Test: `memory-hold-new-chat.test.ts` runs the real memory sample, launch hold, queue and the
+    native chat hook a new chat's start passes, with a reader shaped like a laptop whose swap is
+    full and flat at warn pressure.
 - **Fork main passes the push and pull request checks (SLRM-2138).** Every check that runs
   on a push to `main` or on a pull request passes on the fork (the list is under Contributing).
   What that changed:
@@ -8503,6 +8528,7 @@ Apply these in this order. Each one is a single commit.
 398. `BAD-1508 Restart a chat's agent in place (chat menu, orca agent restart, fork.agent.restart) only when it is idle, and a custom agent chat notices when its agent runs old code (its saved command or a program file changed since it started)`
 399. `BAD-1473 A Dev build takes its own release's orcad template as soon as that release is published, even in a session that began with an older release's template, and an older template that lacks a file this build requires fails naming the release it needs`
 400. `BAD-1505 A deputy's bot automation names its bot by id, name or short id as --bot does, a bot not here is refused as that and not as "Missing provider", and orca fleet owners answers from the repos a bot's purpose says it owns, with the repos it only links listed apart`
+401. `BAD-1523 The memory launch hold delays a new chat instead of stranding it: swap in use no longer holds, warn pressure holds a launch at most 2 minutes and growing swap at most 10, and a bot request, quick task or automation run says when its new chat waits`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -9825,6 +9851,11 @@ Upstream files only get short hooks, which keeps merges small:
   `ForkAgentRestartTabMenuItems` for a native chat, and `NativeChatWorkerAutoCloseBanner.tsx` renders
   `ForkAgentOldCodeBanner` after its own banner. A merge that drops the launch note fails
   `agent-restart.test.ts`.
+- Memory launch hold limits (BAD-1523), small edits in stock files: `AutomationRun`
+  (`automation-run.ts`) gains an optional `forkLaunchQueued`, which
+  `withAutomationRunCloseDecisions` (already on every `automation.runs` reply) fills;
+  `automation-format.ts` prints it in `formatAutomationRun` and `formatAutomationRuns`; and
+  `bot-request-send.ts` passes a new chat's receipt line through `withForkNewChatWait`.
 - Auto-close finished bot chats (BAD-734), small edits in stock files:
   - `bots-chat-tree.ts` serves `forkOpenBotChatTree` for a read with no `chatId`; `BotChatTreeRead`
     (`bot-chat-tree.ts`) gains an optional `closedTotal`.
@@ -11654,3 +11685,5 @@ Choices where both sides changed:
   `codex-structured-session-start.ts`): each carries a `max-lines` disable naming its fork card.
 - Upstream's new vague module name check refused the fork test
   `agent-row-tab-tint.misc-regression.test.ts`; it is now `agent-row-tab-tint.released-chat.test.ts`.
+- BAD-1523 landed on main during this merge and was merged in: its run notes line in
+  `automation-format.ts` takes upstream's `columnField` run title.

@@ -13,6 +13,7 @@ import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace
 import type { QuickTaskSubmitResult } from '../../../shared/fork/quick-task-contract'
 import { readForkQuickTaskConfig } from '../../../shared/fork/quick-task'
 import { shortHostName } from '../card-routing/card-route-start'
+import { withForkNewChatWait } from '../agent-queue/new-chat-wait'
 import {
   findQuickTaskRouter,
   QuickTaskError,
@@ -66,7 +67,8 @@ export function runtimeQuickTask(runtime: OrcaRuntimeService): {
           actsFor: { actsFor: [...OWNER_ACTS_FOR] }
         }),
       cli: BOT_ORCA_CLI,
-      machine: () => shortHostName()
+      machine: () => shortHostName(),
+      withNewChatWait: withForkNewChatWait
     })
     services.set(runtime, service)
   }

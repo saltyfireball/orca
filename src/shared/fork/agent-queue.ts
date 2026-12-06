@@ -115,3 +115,22 @@ export function forkAgentQueuedLine(
   const why = entry.heldReason ? `, ${entry.heldReason}` : ''
   return `queued, position ${entry.position}${why} (start now: orca agent queue start ${entry.id})`
 }
+
+/** BAD-1523: what holds a new chat's start right now in the host's launch queue. */
+export type ForkAgentQueueNewLaunchHold = {
+  reason: string
+  /** A queued start waits at most this long on the hold; unset waits until the hold lifts. */
+  maxWaitMs?: number
+}
+
+/** BAD-1523: the line a sender reads when the chat it opens will wait for its agent. */
+export function forkAgentQueueNewChatWaitLine(
+  hold: ForkAgentQueueNewLaunchHold,
+  chat: string
+): string {
+  const limit =
+    hold.maxWaitMs !== undefined
+      ? `for at most ${Math.max(1, Math.round(hold.maxWaitMs / 60_000))} minutes`
+      : 'until that eases'
+  return `This computer holds new chat starts now (${hold.reason}), so ${chat} waits in its agent launch queue ${limit} before its agent starts.`
+}

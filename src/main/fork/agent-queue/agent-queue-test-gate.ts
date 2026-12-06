@@ -1,6 +1,7 @@
 // SLRM-2098: a gate with fake settings, processes and clock for the queue's tests.
 import type { ForkAgentQueueConfig, ForkAgentQueueKind } from '../../../shared/fork/agent-queue'
-import { AgentLaunchGate, type GateHold } from './agent-launch-gate'
+import { AgentLaunchGate } from './agent-launch-gate'
+import type { LaunchHoldVerdict as GateHold } from './launch-hold'
 
 export type TestGate = {
   gate: AgentLaunchGate

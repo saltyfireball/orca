@@ -10,6 +10,7 @@ import type {
   ForkAgentQueueEntry,
   ForkAgentQueueKind
 } from '../../../shared/fork/agent-queue'
+import { noteStartedPastHold, pastLaunchHold, type LaunchHoldVerdict } from './launch-hold'
 
 export type GateVerdict = 'admitted' | 'cancelled'
 
@@ -33,13 +34,11 @@ export type GateDecision =
       settled: Promise<GateVerdict>
     }
 
-export type GateHold = { hold: boolean; reason?: string }
-
 export type AgentLaunchGateDeps = {
   readConfig: () => ForkAgentQueueConfig
   /** Every agent whose provider process runs now, by key, with its pool. */
   readLive: () => ReadonlyMap<string, ForkAgentQueueKind>
-  shouldHold: () => GateHold
+  shouldHold: () => LaunchHoldVerdict
   /** Pause all (BAD-685): while true, worker launches wait; a person's own do not. */
   paused?: () => boolean
   now: () => number
@@ -263,17 +262,18 @@ export class AgentLaunchGate {
       this.heldReason = reason
       changed = true
     }
-    if (!hold.hold) {
-      const live = this.live()
-      for (const ticket of this.ordered()) {
-        if (paused && ticket.kind === 'worker') {
-          continue
-        }
-        if (this.hasRoom(config, live, ticket.kind) || this.breaksDeadlock(config, live, ticket)) {
-          this.settle(ticket, 'admitted')
-          live.set(ticket.key, ticket.kind)
-          changed = true
-        }
+    // BAD-1523: a hold delays a launch by at most its limit, so none waits for good on it.
+    const live = this.live()
+    for (const ticket of this.ordered()) {
+      const waited = this.deps.now() - ticket.queuedAt
+      if ((paused && ticket.kind === 'worker') || !pastLaunchHold(hold, waited)) {
+        continue
+      }
+      if (this.hasRoom(config, live, ticket.kind) || this.breaksDeadlock(config, live, ticket)) {
+        noteStartedPastHold(ticket.key, hold, waited)
+        this.settle(ticket, 'admitted')
+        live.set(ticket.key, ticket.kind)
+        changed = true
       }
     }
     if (changed) {

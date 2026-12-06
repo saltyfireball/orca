@@ -34,6 +34,8 @@ export type QuickTaskServiceDeps<B extends QuickTaskBot = QuickTaskBot> = {
   cli: string
   /** BAD-694: this computer's name, so the caller knows where the chat runs. */
   machine?: () => string
+  /** BAD-1523: the note with what a new chat's start waits on now, if anything. */
+  withNewChatWait?: (note: string, chat: string) => string
 }
 
 export class QuickTaskError extends Error {}
@@ -101,10 +103,11 @@ export function quickTaskService<B extends QuickTaskBot>(deps: QuickTaskServiceD
         cli: deps.cli
       })
     )
+    const note = `${bot.name} is finding the bot that owns it${config.placementCommand ? ' and a machine to run it on' : ''}.`
     return {
       botName: bot.name,
       chatId,
-      note: `${bot.name} is finding the bot that owns it${config.placementCommand ? ' and a machine to run it on' : ''}.`,
+      note: deps.withNewChatWait?.(note, `${bot.name}'s chat`) ?? note,
       ...(deps.machine ? { machine: deps.machine() } : {})
     }
   }

@@ -2,6 +2,7 @@
 // here: the memory collector and the launch gates read it, and both also run outside Electron.
 import {
   buildForkMemoryStatus,
+  FORK_MEMORY_SWAP_GROWTH_WINDOW_MS,
   resolveForkMemorySettings,
   type ForkMemoryGlobalSettings,
   type ForkMemorySettings,
@@ -15,6 +16,8 @@ export const FORK_SYSTEM_SAMPLE_REUSE_MS = 2_000
 
 let readSettings: () => ForkMemoryGlobalSettings | null | undefined = () => null
 let latest: ForkSystemMemory | null = null
+/** BAD-1523: swap in use over the growth window, oldest first, so a hold reads growth, not the total. */
+let swapSamples: { at: number; used: number }[] = []
 let inflight: Promise<ForkSystemMemory> | null = null
 let reader: () => Promise<ForkSystemMemory> = () => readForkSystemMemory()
 const listeners = new Set<(status: ForkMemoryStatus) => void>()
@@ -32,6 +35,25 @@ export function setForkSystemMemoryReaderForTests(
   reader = next ?? (() => readForkSystemMemory())
   latest = null
   inflight = null
+  swapSamples = []
+}
+
+function noteSwapSample(sample: ForkSystemMemory): void {
+  swapSamples = swapSamples.filter(
+    (entry) => sample.sampledAt - entry.at <= FORK_MEMORY_SWAP_GROWTH_WINDOW_MS
+  )
+  if (sample.swapUsed !== null) {
+    swapSamples.push({ at: sample.sampledAt, used: sample.swapUsed })
+  }
+}
+
+/** How much swap in use grew within the window (from its lowest), or null with no swap reading. */
+export function forkSwapGrowth(): number | null {
+  const last = swapSamples.at(-1)
+  if (!last) {
+    return null
+  }
+  return Math.max(0, last.used - Math.min(...swapSamples.map((entry) => entry.used)))
 }
 
 export function forkMemorySettings(): ForkMemorySettings {
@@ -43,7 +65,7 @@ export function forkMemorySettings(): ForkMemorySettings {
 }
 
 export function forkMemoryStatus(): ForkMemoryStatus {
-  return buildForkMemoryStatus(latest, forkMemorySettings())
+  return buildForkMemoryStatus(latest, forkMemorySettings(), forkSwapGrowth())
 }
 
 /** Main-process check: is system memory past the warning threshold right now (last sample)? */
@@ -93,6 +115,7 @@ export async function sampleForkSystemMemory(now = Date.now()): Promise<ForkSyst
     inflight = reader()
       .then((sample) => {
         latest = sample
+        noteSwapSample(sample)
         emitForkMemoryStatus()
         return sample
       })
