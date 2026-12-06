@@ -67,7 +67,11 @@ export type ForkMemoryStatus = {
   /** True while system pressure or swap is past the warning threshold. */
   over: boolean
   reasons: ForkMemoryThresholdReason[]
-  /** Over the threshold with the pause-launches setting on and the launch queue off: new agent
+  /** BAD-1523: what holds new agent launches now (pressure, or swap growing), whatever the
+   *  pause setting; null when nothing does. Swap in use alone never holds: macOS keeps it until a
+   *  reboot, so it would hold for good. */
+  launchHold: ForkMemoryLaunchHold | null
+  /** A launch hold with the pause-launches setting on and the launch queue off: new agent
    *  launches are refused. */
   launchesPaused: boolean
   /** The same, but the launch queue is on: new chat launches wait in the queue instead. Never
@@ -75,6 +79,23 @@ export type ForkMemoryStatus = {
   launchesHeld: boolean
   settings: ForkMemorySettings
 }
+
+export type ForkMemoryLaunchHoldReason = 'pressure-warn' | 'pressure-critical' | 'swap-growth'
+
+export type ForkMemoryLaunchHold = {
+  reasons: ForkMemoryLaunchHoldReason[]
+  /** How long a queued launch waits on this hold before it starts anyway (when the queue has
+   *  room); null while pressure is critical, which holds until it eases. */
+  maxWaitMs: number | null
+}
+
+/** BAD-1523: a launch waits at most this long on warn pressure. */
+export const FORK_MEMORY_WARN_HOLD_MS = 2 * 60_000
+/** BAD-1523: and at most this long while swap grows. */
+export const FORK_MEMORY_SWAP_GROWTH_HOLD_MS = 10 * 60_000
+/** BAD-1523: swap grown by this much within the window holds launches. */
+export const FORK_MEMORY_SWAP_GROWTH_BYTES = 1024 ** 3
+export const FORK_MEMORY_SWAP_GROWTH_WINDOW_MS = 5 * 60_000
 
 export type ForkMemoryTruth = {
   metric: ForkProcessMemoryMetric
@@ -186,16 +207,55 @@ export function evaluateForkMemoryThreshold(
   return { over: reasons.length > 0, reasons }
 }
 
+/**
+ * BAD-1523: what holds new launches. Pressure at the warning setting holds (warn briefly, critical
+ * until it eases); swap holds only while it grows (`swapGrowth`, bytes over the growth window), as
+ * swap in use on macOS never shrinks before a reboot.
+ */
+export function evaluateForkMemoryLaunchHold(
+  system: ForkSystemMemory | null,
+  settings: ForkMemorySettings,
+  swapGrowth: number | null = null
+): ForkMemoryLaunchHold | null {
+  const reasons: ForkMemoryLaunchHoldReason[] = []
+  if (
+    system &&
+    settings.warnPressure !== 'off' &&
+    PRESSURE_RANK[system.pressure] >= PRESSURE_RANK[settings.warnPressure]
+  ) {
+    reasons.push(system.pressure === 'critical' ? 'pressure-critical' : 'pressure-warn')
+  }
+  if (
+    settings.warnSwapGb > 0 &&
+    swapGrowth !== null &&
+    swapGrowth >= FORK_MEMORY_SWAP_GROWTH_BYTES
+  ) {
+    reasons.push('swap-growth')
+  }
+  if (reasons.length === 0) {
+    return null
+  }
+  const maxWaitMs = reasons.includes('pressure-critical')
+    ? null
+    : reasons.includes('swap-growth')
+      ? FORK_MEMORY_SWAP_GROWTH_HOLD_MS
+      : FORK_MEMORY_WARN_HOLD_MS
+  return { reasons, maxWaitMs }
+}
+
 export function buildForkMemoryStatus(
   system: ForkSystemMemory | null,
-  settings: ForkMemorySettings
+  settings: ForkMemorySettings,
+  swapGrowth: number | null = null
 ): ForkMemoryStatus {
   const { over, reasons } = evaluateForkMemoryThreshold(system, settings)
-  const paused = over && settings.pauseLaunches
+  const launchHold = evaluateForkMemoryLaunchHold(system, settings, swapGrowth)
+  const paused = launchHold !== null && settings.pauseLaunches
   return {
     system,
     over,
     reasons,
+    launchHold,
     launchesPaused: paused && !settings.queueLaunches,
     launchesHeld: paused && settings.queueLaunches,
     settings

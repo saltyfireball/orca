@@ -11,11 +11,19 @@ import {
 } from '../agent-queue/launch-hold'
 import { forkMemoryStatus, onForkMemoryStatus } from './pressure-state'
 
-/** Hold new launches while memory is over, pause is on and the queue is on. */
+/** Hold new launches while memory holds them, pause is on and the queue is on. BAD-1523: each
+ *  launch waits at most the hold's limit (none while pressure is critical). */
 export function forkMemoryLaunchHold(): LaunchHoldVerdict {
-  return forkMemoryStatus().launchesHeld
-    ? { hold: true, reason: FORK_AGENT_QUEUE_MEMORY_HOLD_REASON }
-    : { hold: false }
+  const status = forkMemoryStatus()
+  if (!status.launchesHeld) {
+    return { hold: false }
+  }
+  const maxWaitMs = status.launchHold?.maxWaitMs ?? null
+  return {
+    hold: true,
+    reason: FORK_AGENT_QUEUE_MEMORY_HOLD_REASON,
+    ...(maxWaitMs !== null ? { maxWaitMs } : {})
+  }
 }
 
 /**
@@ -25,10 +33,12 @@ export function forkMemoryLaunchHold(): LaunchHoldVerdict {
  */
 export function installForkMemoryLaunchHold(): () => void {
   setLaunchHoldReader(forkMemoryLaunchHold)
-  let held = forkMemoryLaunchHold().hold
-  const stop = onForkMemoryStatus((status) => {
-    if (status.launchesHeld !== held) {
-      held = status.launchesHeld
+  let held = JSON.stringify(forkMemoryLaunchHold())
+  const stop = onForkMemoryStatus(() => {
+    // BAD-1523: a changed limit counts too, so launches past a shorter one start at once.
+    const now = JSON.stringify(forkMemoryLaunchHold())
+    if (now !== held) {
+      held = now
       notifyLaunchHoldChanged()
     }
   })

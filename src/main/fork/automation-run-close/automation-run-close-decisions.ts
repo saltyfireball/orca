@@ -4,6 +4,7 @@
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { ForkAutomationRunTabClose } from '../../../shared/fork/automation-run-auto-close'
 import type { AutomationRunAutoCloseRow } from './automation-run-auto-close'
+import { forkAgentQueueEntryOf } from '../agent-queue/new-chat-wait'
 
 let decisions = new Map<string, ForkAutomationRunTabClose>()
 
@@ -43,16 +44,21 @@ export function recordAutomationRunCloseDecisions(
   decisions = next
 }
 
-/** Hook (automation.runs): each listed run with the sweep's last decision on its chat tab. */
+/** Hook (automation.runs): each listed run with the sweep's last decision on its chat tab, and
+ *  (BAD-1523) its chat's start when that waits in the agent launch queue now. */
 export function withAutomationRunCloseDecisions<
   T extends { run?: AutomationRun | null; runs?: readonly AutomationRun[] }
 >(result: T): T {
-  if (decisions.size === 0) {
-    return result
-  }
   const decorate = (run: AutomationRun): AutomationRun => {
     const decision = decisions.get(run.id)
-    return decision ? { ...run, forkTabClose: decision } : run
+    const queued = run.chatSessionId ? forkAgentQueueEntryOf(run.chatSessionId) : null
+    return decision || queued
+      ? {
+          ...run,
+          ...(decision ? { forkTabClose: decision } : {}),
+          ...(queued ? { forkLaunchQueued: queued } : {})
+        }
+      : run
   }
   return {
     ...result,

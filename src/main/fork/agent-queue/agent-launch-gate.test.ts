@@ -199,4 +199,32 @@ describe('AgentLaunchGate', () => {
     ask(t, 'child', { kind: 'worker', parentKey: 'coord' })
     expect(order(t)).toEqual(['child'])
   })
+
+  it('starts a held launch once it waited the hold limit, and only into a free slot (BAD-1523)', () => {
+    const t = testGate({ maxLive: 2 })
+    t.hold = { hold: true, reason: 'memory is low', maxWaitMs: 60_000 }
+    const a = ask(t, 'a')
+    expect(a.state).toBe('queued')
+    t.clock.now += 59_000
+    t.gate.notify()
+    expect(order(t)).toEqual(['a'])
+    t.clock.now += 1_000
+    t.gate.notify()
+    expect(order(t)).toEqual([])
+    // A later launch waits its own limit, and past it still waits for a free slot ('a' starting
+    // and 'b' running fill both).
+    t.live.set('b', 'interactive')
+    const c = ask(t, 'c')
+    expect(c.state).toBe('queued')
+    t.clock.now += 60_000
+    t.gate.notify()
+    expect(order(t)).toEqual(['c'])
+    // With no limit the hold keeps it however long it waits, room or not.
+    t.hold = { hold: true, reason: 'memory is low' }
+    t.live.delete('b')
+    t.gate.release('a')
+    t.clock.now += 3_600_000
+    t.gate.notify()
+    expect(order(t)).toEqual(['c'])
+  })
 })

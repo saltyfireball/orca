@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto'
 import type { z } from 'zod'
 import { runtimeBotChats } from '../../../../../bots/bot-chat-session'
 import { failureHeldChat, type HeldChat } from '../../../../../bots/bot-held-chat-request'
+import { withForkNewChatWait } from '../../../../../fork/agent-queue/new-chat-wait'
 import { forkPauseAllSentNext } from '../../../../../fork/pause-all/pause-all-bot-mail'
 import { admitInNewChat, sessionAddress } from './bot-request-conversation'
 import { ownerChatCard } from './bot-request-owner-card'
@@ -255,7 +256,8 @@ async function admitBotRequestMail(
   }
   /** `reserved`: the request's place is already held, so only its mail is stored. */
   /** `held`: the chat a failed turn holds that this request queues in, named to the sender. */
-  const admit = (address: string, reserved = false, held?: HeldChat | null) => {
+  /** `newChat`: the request opens the chat, so its first start may wait in the launch queue. */
+  const admit = (address: string, reserved = false, held?: HeldChat | null, newChat = false) => {
     const recipient =
       address.startsWith('run:') && receiving.via === 'address'
         ? { ok: true as const, to: address, runId: address.slice('run:'.length) }
@@ -295,11 +297,12 @@ async function admitBotRequestMail(
     const { message } = admission
     runtimeBotGroups(runtime).noteMailed(groupScope?.operationId, target.id)
     card.write({ messageId: message.id })
+    const next = forkPauseAllSentNext(runtime, address, receiving.chat, record, held)
     const sent = recordReceiptForPostCommitNudge(
       args.recordMutationReceipt,
       {
         message: exposeMessage(message),
-        next: forkPauseAllSentNext(runtime, address, receiving.chat, record, held)
+        next: newChat ? withForkNewChatWait(next, `${target.name}'s new chat`) : next
       },
       () => runtime.notifyMessageArrived(message.to_handle, message.type)
     )
@@ -318,7 +321,7 @@ async function admitBotRequestMail(
       return Promise.resolve(blockedReceipt(reservation).receipt)
     }
     return admitInNewChat(runtime, target, record, args.from, params.subject, {
-      admit: (address) => admit(address, true),
+      admit: (address) => admit(address, true, undefined, true),
       release: () => db.releaseBotRequest(messageId)
     })
   }

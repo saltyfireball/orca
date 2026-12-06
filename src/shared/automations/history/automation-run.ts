@@ -1,5 +1,6 @@
 import type { SetupTrustMismatch } from '../../worktree/create-types'
 import type { ForkAutomationRunTabClose } from '../../fork/automation-run-auto-close'
+import type { ForkAgentQueueEntry } from '../../fork/agent-queue'
 import type { TaskSourceContext, WorkspaceRunContext } from '../../work-items/task-source-context'
 import type { AutomationRunEvent } from '../../automation-event-triggers'
 import type { AutomationTriggeredBy } from '../../bots/bot-acts-for'
@@ -172,6 +173,8 @@ export type AutomationRun = {
   setupSkippedContent?: SetupTrustMismatch
   /** Fork (BAD-848): the chat tab auto-close sweep's last decision on this run, when it judged it. */
   forkTabClose?: ForkAutomationRunTabClose
+  /** Fork (BAD-1523): its chat's start waits in the host's agent launch queue now, read when listed. */
+  forkLaunchQueued?: ForkAgentQueueEntry
 }
 
 export type AutomationRunSetupSkippedReason = 'setup-changed'
