@@ -71,11 +71,15 @@ function commonContents(filename: string, release: string): string {
  * The Resources files of a packaged release app: its template, with the mobile manifest, the
  * darwin ripgrep and the browser kept beside it in Resources as a packaged build does.
  */
-function packagedResources(release: string): Files {
+function packagedResources(release: string, omit: readonly string[] = []): Files {
   const files: Files = {}
   const commonSha256: Record<string, string> = {}
   const sharedManifest = `app.asar.unpacked/${ORCAD_MOBILE_WEB_MANIFEST}`
+  // `omit`: an older release, cut before upstream added these files, has none of them.
   for (const filename of orcadTemplateCommonFilenames(PAGE_ASSETS)) {
+    if (omit.includes(filename)) {
+      continue
+    }
     const text = commonContents(filename, release)
     commonSha256[filename] = sha256(text)
     files[filename === ORCAD_MOBILE_WEB_MANIFEST ? sharedManifest : `orcad-template/${filename}`] =
@@ -298,6 +302,85 @@ describe('a Dev build with no packaged orcad template', () => {
     await expect(materializeOrcadArtifact(TARGET)).rejects.toThrow(
       `The release zip lacks ${BROWSER}`
     )
+  })
+})
+
+describe('a Dev build whose own release comes out after it first looked', () => {
+  const DEV = '1.4.291001-dev.29029'
+  const OLDER = '1.4.290001'
+  const OWN = '1.4.291001'
+  // A worker entry upstream added after the older release was cut.
+  const NEWER_FILE = 'workspace-space-scan-worker-entry.js'
+
+  it('takes its own release once published, though the older template is held and kept', async () => {
+    installApp(DEV)
+    serveReleases([{ version: OLDER, zip: releaseZip(packagedResources(OLDER)) }], OLDER)
+    const first = await materializeOrcadArtifact(TARGET)
+    expect(readFileSync(join(first, 'orcad.js'), 'utf8')).toBe(`orcad-entry ${OLDER}`)
+
+    // Same session: the matching release is published.
+    const requested = serveReleases(
+      [
+        { version: OLDER, zip: releaseZip(packagedResources(OLDER)) },
+        { version: OWN, zip: releaseZip(packagedResources(OWN)) }
+      ],
+      OWN
+    )
+    const second = await materializeOrcadArtifact(TARGET)
+
+    expect(readFileSync(join(second, 'orcad.js'), 'utf8')).toBe(`orcad-entry ${OWN}`)
+    expect(requested).toEqual([
+      `${FORK_RELEASES_URL}/download/v${OWN}/latest-mac.yml`,
+      `${FORK_RELEASES_URL}/download/v${OWN}/Blackfish-${OWN}-arm64-mac.zip`
+    ])
+    expect(readdirSync(join(userData, RELEASE_ORCAD_TEMPLATE_CACHE_DIR))).toEqual([`v${OWN}`])
+
+    // Its own release is then held: no further look this session.
+    requested.length = 0
+    await materializeOrcadArtifact(TARGET)
+    expect(requested).toEqual([])
+  })
+
+  it('keeps the held older template while the releases cannot be reached', async () => {
+    installApp(DEV)
+    serveReleases([{ version: OLDER, zip: releaseZip(packagedResources(OLDER)) }], OLDER)
+    await materializeOrcadArtifact(TARGET)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('fetch failed')
+      })
+    )
+
+    const artifact = await materializeOrcadArtifact(TARGET)
+
+    expect(readFileSync(join(artifact, 'orcad.js'), 'utf8')).toBe(`orcad-entry ${OLDER}`)
+  })
+
+  it('names the release it needs when the older template lacks a file, then takes that release', async () => {
+    installApp(DEV)
+    const olderLacking = { version: OLDER, zip: releaseZip(packagedResources(OLDER, [NEWER_FILE])) }
+    serveReleases([olderLacking], OLDER)
+
+    const refused = materializeOrcadArtifact(TARGET)
+    await expect(refused).rejects.toBeInstanceOf(ReleaseOrcadTemplateFetchError)
+    await expect(refused).rejects.toThrow(
+      `Dev build ${DEV} needs the orcad template of release v${OWN}, which is not out yet. ` +
+        `The newest release, v${OLDER}, is older and its template lacks ${NEWER_FILE}.`
+    )
+    // The older template stays on disk, as on a Mac that looked before the release was out.
+    expect(readdirSync(join(userData, RELEASE_ORCAD_TEMPLATE_CACHE_DIR))).toEqual([`v${OLDER}`])
+
+    // A later session, after the release is published, takes it over the kept older one.
+    resetOrcadArtifactMaterializationsForTests()
+    resetReleaseOrcadTemplateForTests()
+    serveReleases([olderLacking, { version: OWN, zip: releaseZip(packagedResources(OWN)) }], OWN)
+    const artifact = await materializeOrcadArtifact(TARGET)
+
+    expect(readFileSync(join(artifact, 'orcad.js'), 'utf8')).toBe(`orcad-entry ${OWN}`)
+    expect(existsSync(join(artifact, NEWER_FILE))).toBe(true)
+    expect(readdirSync(join(userData, RELEASE_ORCAD_TEMPLATE_CACHE_DIR))).toEqual([`v${OWN}`])
   })
 })
 

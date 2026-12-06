@@ -2271,6 +2271,20 @@ ones `SLRM-123 `).
   - **Which release.** The release of the Dev version's own `X.Y.Z` (`vX.Y.Z`, what the Dev build
     led up to) when its `latest-mac.yml` is published; else the latest release when it is older
     than `X.Y.Z`. Anything else is an error naming the Dev version.
+  - **Its own release over an older one.** Its own release's template is held for the session. An
+    older release's is not: each deploy looks for its own release again, so a session that began
+    before that release was published (and an older template kept on disk from an earlier
+    session) takes it as soon as it is out, and the older one is removed. While that look fails
+    (offline, GitHub down) the older template the session already took still serves. Before,
+    the first pick was held for the whole session, so a Dev build that first looked before its
+    release was out kept deploying the older template.
+  - **An older template that lacks a file.** An older release's template is older code and can
+    lack a file this build requires (a worker entry upstream added after it was cut). Its manifest
+    is checked first (`release-template-coverage.ts`), and the deploy fails with
+    `ReleaseOrcadTemplateFetchError` naming the release it needs and the missing files ("Dev build
+    X.Y.Z-dev.N needs the orcad template of release vX.Y.Z, which is not out yet. The newest
+    release, vA.B.C, is older and its template lacks ..."), not the materializer's bare "manifest
+    omits". Missing files are not skipped: the older server would run without them.
   - **How.** It reads that release's `latest-mac.yml`, downloads the Mac zip it names (a bare asset
     name in the same release folder), checks size and sha512 against the manifest, then streams the
     zip twice (fflate): once for `Contents/Resources/orcad-template/`, once for the Resources files
@@ -2291,7 +2305,11 @@ ones `SLRM-123 `).
     release zip: the release's own template is deployed and kept (a later session downloads
     nothing), the latest older release is taken when its own is not out, a zip whose sha512 does not
     match or that lacks a referenced Resources file is refused and nothing is kept, and a release
-    build still reports the template missing and fetches nothing.
+    build still reports the template missing and fetches nothing. A session holding the older
+    template takes its own release once published (and keeps the older one while the releases
+    cannot be reached), and an older template lacking a worker entry fails naming the release,
+    then a later session takes that release over the kept older one; the first and last fail
+    without the change.
 
 - **Dev lane speed (BAD-992).** Covered inside "Dev build lane" above: persistent build worktree,
   install skipped on unchanged inputs, zip-only Mac build,
@@ -8469,6 +8487,7 @@ Apply these in this order. Each one is a single commit.
 396. `BAD-1499 An automation names who made it and on which computer, a bot's own automation wakes it as its own, and an ended wait stays readable for 7 days`
 397. `BAD-1505 A deputy's bot automation drops the agent, model, session and folder its client sends instead of refusing them, and runs with the bot's own agent, session and folder`
 398. `BAD-1508 Restart a chat's agent in place (chat menu, orca agent restart, fork.agent.restart) only when it is idle, and a custom agent chat notices when its agent runs old code (its saved command or a program file changed since it started)`
+399. `BAD-1473 A Dev build takes its own release's orcad template as soon as that release is published, even in a session that began with an older release's template, and an older template that lacks a file this build requires fails naming the release it needs`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

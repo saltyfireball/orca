@@ -20,6 +20,7 @@ import { parse } from 'yaml'
 import { FORK_RELEASES_URL } from '../../../shared/fork/fork-release-repo'
 import { ReleaseOrcadTemplateFetchError } from './release-template-error'
 import { RELEASE_TEMPLATE_DIR, extractReleaseTemplate } from './release-template-zip'
+import { templateFilesMissingForThisBuild } from './release-template-coverage'
 
 export { ReleaseOrcadTemplateFetchError }
 
@@ -199,11 +200,46 @@ function releaseTemplateDir(cacheRoot: string, version: string): string {
   return join(cacheRoot, `v${version}`, 'Resources', RELEASE_TEMPLATE_DIR)
 }
 
-async function fillReleaseTemplate(appVersion: string, cacheRoot: string): Promise<string> {
+type ReleaseTemplate = { version: string; templateDir: string }
+
+async function fillReleaseTemplate(
+  appVersion: string,
+  cacheRoot: string
+): Promise<ReleaseTemplate> {
   const zip = await pickReleaseMacZipForDevBuild(appVersion)
+  const template = await downloadReleaseTemplate(zip, cacheRoot)
+  if (zip.version !== devBuildReleaseVersion(appVersion)) {
+    await refuseTemplateOlderThanBuild(template, appVersion)
+  }
+  return template
+}
+
+/**
+ * An older release's template is older code. When it lacks a file this build requires, the
+ * deploy cannot work until this build's own release is out: say so, naming that release.
+ */
+async function refuseTemplateOlderThanBuild(
+  template: ReleaseTemplate,
+  appVersion: string
+): Promise<void> {
+  const missing = await templateFilesMissingForThisBuild(template.templateDir)
+  if (missing.length > 0) {
+    throw new ReleaseOrcadTemplateFetchError(
+      `Dev build ${appVersion} needs the orcad template of release v${devBuildReleaseVersion(appVersion)}, which is not out yet. ` +
+        `The newest release, v${template.version}, is older and its template lacks ${missing.join(', ')}. ` +
+        'Try again once that release is published.'
+    )
+  }
+}
+
+async function downloadReleaseTemplate(
+  zip: ReleaseMacZip,
+  cacheRoot: string
+): Promise<ReleaseTemplate> {
   const finalRoot = join(cacheRoot, `v${zip.version}`)
+  const template = { version: zip.version, templateDir: releaseTemplateDir(cacheRoot, zip.version) }
   if (existsSync(join(finalRoot, COMPLETE_MARKER))) {
-    return releaseTemplateDir(cacheRoot, zip.version)
+    return template
   }
   await mkdir(cacheRoot, { recursive: true })
   const stagingRoot = join(cacheRoot, `.staging-${process.pid}-${randomUUID()}`)
@@ -225,33 +261,44 @@ async function fillReleaseTemplate(appVersion: string, cacheRoot: string): Promi
       await rm(join(cacheRoot, entry), { recursive: true, force: true })
     }
   }
-  return releaseTemplateDir(cacheRoot, zip.version)
+  return template
 }
 
 let inFlight: { key: string; promise: Promise<string> } | null = null
-let resolved: { key: string; templateDir: string } | null = null
+let resolved: ({ key: string } & ReleaseTemplate) | null = null
 
 /**
- * The template directory of the release matching this Dev build, fetched once per session (and
- * kept on disk per release). Throws ReleaseOrcadTemplateFetchError when it cannot be had.
+ * The template directory of the release matching this Dev build (kept on disk per release).
+ * Its own release's template is held for the session. An older release's is not: each call looks
+ * again, so the matching release is taken as soon as it is published, even in a session that
+ * started before it was (the older one is used only while the look fails). Throws
+ * ReleaseOrcadTemplateFetchError when no usable template can be had.
  */
 export function ensureReleaseOrcadTemplate(args: {
   appVersion: string
   cacheRoot: string
 }): Promise<string> {
   const key = `${args.appVersion}\0${args.cacheRoot}`
-  if (resolved?.key === key && existsSync(resolved.templateDir)) {
-    return Promise.resolve(resolved.templateDir)
+  const held = resolved?.key === key && existsSync(resolved.templateDir) ? resolved : null
+  if (held && held.version === devBuildReleaseVersion(args.appVersion)) {
+    return Promise.resolve(held.templateDir)
   }
   if (inFlight?.key === key) {
     return inFlight.promise
   }
   const promise = fillReleaseTemplate(args.appVersion, args.cacheRoot).then(
-    (templateDir) => {
-      resolved = { key, templateDir }
-      return templateDir
+    (template) => {
+      resolved = { key, ...template }
+      return template.templateDir
     },
     (error: unknown) => {
+      // Offline or GitHub down: the older template this session already checked still serves.
+      if (held && error instanceof ReleaseOrcadTemplateFetchError) {
+        console.warn(
+          `[orcad-release-template] keeping the v${held.version} template: ${error.message}`
+        )
+        return held.templateDir
+      }
       throw error instanceof ReleaseOrcadTemplateFetchError
         ? error
         : new ReleaseOrcadTemplateFetchError(
