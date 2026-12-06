@@ -1812,6 +1812,58 @@ ones `SLRM-123 `).
     queued-message rig): a running turn with a follow-up queued behind it is stopped once, the
     follow-up stays held with the queue paused, and a second stop answers not running without a
     second cancel.
+- **Restart a chat's agent (BAD-1508).** An ACP chat's agent can run under the terminal daemon, which
+  outlives an app restart, so after an update or a change to a custom agent's program the chat kept
+  running the old process and its old code; only closing the chat (`orca agent close`) ended it.
+  - **Restart agent** in a native chat tab's right-click menu, and **`orca agent restart <id>
+    [--environment <name>] [--json]`**, both through the host's `fork.agent.restart`. It takes the
+    chat's own session ID (the menu) or an Orca session ID (the CLI, resolved as `agent close`
+    does), passes the chat gate (`requireStructuredSessionHost`: a bot that left a group room
+    cannot restart its session there), and restarts the agent process in place: the tab, the
+    conversation and its history stay.
+  - **Only when idle.** A chat that is working or whose agent is starting is refused (`working`)
+    before anything stops. The stop is the stock idle sweep's own (`sweepNow`, as Sleepers' sleep
+    now), so a pending question, queued or mid-delivery sends, open child work, an open dispatch or
+    a provider that does not confirm it is idle refuse it the same way, and the agent keeps
+    running. The CLI prints the refusal and exits 1.
+  - **The new agent.** The host's own operation start (`startStructuredAgentSessionAgentForOperation`,
+    the start Pause all's held launches use; `host-agent-start.ts` now holds it for both) launches
+    the agent as a reopen does: the saved custom agent as it is now, reopening the same conversation
+    (`session/load` or resume). The answer waits up to 45 s for it; a start that fails is reported
+    (`startFailed`) and the chat starts its agent again at its next message, as a stopped one does.
+    A chat with no agent running just gets one started (`wasRunning: false`).
+  - **Old code notice.** Each custom agent launch is noted (`agent-launch-notes.ts`, from the ACP
+    acquire): its pid, the process's own start time, the saved agent it ran and a hash of that
+    agent's command, arguments, folder and env values. A kept agent outlives the app, so the hash
+    is also saved, with pid and start time and never the values, in `fork-agent-launches.json`
+    (mode 0600, the last 200 chats) and read back at a reattach of the same process; an agent kept
+    from a build before this one has no hash and is judged by its files only. `fork.agent.programCheck`
+    answers whether the running agent runs old code: the saved agent's hash differs (its command
+    changed), or a program file is newer than the process start (with the 2 s start-time
+    tolerance). The program files come from the command (`agent-program-files.ts`): the program
+    itself, any script its first arguments name, a `-m` module found in its folder, `src/` or
+    PYTHONPATH, and each one's package folder (the nearest folder with a package manifest, up to
+    four levels; a script with none counts its own folder). In a folder only code files and
+    manifests count, so the agent's own data and logs never read as a change; `node_modules`,
+    `__pycache__`, `venv`, `site-packages` and dot folders are skipped, and a scan reads at most
+    4000 files, 8 levels deep. The home folder, its parent, the temp folder and the root are never
+    scanned whole. A scan is reused for a minute per process.
+  - The chat shows a one-line quiet notice above its messages ("This chat's agent runs old code:
+    ... changed since it started.") with Restart agent. It asks only for a custom agent chat that
+    is shown: when it is shown, when the window gains focus and once a minute while shown, never
+    more than once a minute, and never per keystroke.
+  - **Limits.** A module found only on the interpreter's own path (an installed package in
+    `site-packages`) is not watched, nor are files a program loads by a path its arguments do not
+    name. A host older than this build has neither method: the menu says it could not restart and
+    the notice never shows.
+  - Code is in `src/shared/fork/agent-restart.ts`, `src/main/fork/agent-restart/`,
+    `src/main/runtime/rpc/methods/fork/fork-agent-restart.ts`, `src/cli/fork/agent-restart-handlers.ts`
+    and `src/renderer/src/fork/agent-restart/`. `agent-restart.test.ts` runs the real handlers on a
+    real chat host with a real custom agent program: a chat in a turn is refused and its agent keeps
+    running; an idle one reads as current, then as old code when its program file is newer and
+    when its saved command changed; the restart ends the old process, starts a new one with the
+    saved command as it is now that reopens the same conversation (`session/load`, no second
+    `session/new`), the notice clears, the history stays and the chat answers its next message.
 - **Mail rows name their sender, never "an agent" with a "?" (BAD-1075).** An agent message row in
   a chat drew "an agent" and a "?" glyph whenever the sender saved on the mail had no name and no
   agent kind. Two kinds of mail were saved that way:
@@ -8416,6 +8468,7 @@ Apply these in this order. Each one is a single commit.
 395. `BAD-1503 orca fleet owners, now, waiting and answer: who owns what by the card map and claimed repos, what every bot is doing, everything waiting on the owner across paired servers, and an answer relayed for the owner that a hard gate (secrets, sign-ins, money, deletes, force pushes, sending to people) takes only as the owner's quoted words`
 396. `BAD-1499 An automation names who made it and on which computer, a bot's own automation wakes it as its own, and an ended wait stays readable for 7 days`
 397. `BAD-1505 A deputy's bot automation drops the agent, model, session and folder its client sends instead of refusing them, and runs with the bot's own agent, session and folder`
+398. `BAD-1508 Restart a chat's agent in place (chat menu, orca agent restart, fork.agent.restart) only when it is idle, and a custom agent chat notices when its agent runs old code (its saved command or a program file changed since it started)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -9729,6 +9782,15 @@ Upstream files only get short hooks, which keeps merges small:
   `fork-worker-cleanup` handler group; the RPC params catalog is regenerated. One stock edit:
   `clientCapabilitiesFor` (`src/cli/runtime/connection/websocket-transport.ts`) sends the
   `agent read` capabilities for `fork.agent.stop` too, so a paired host's cancel gate admits it.
+- Restart a chat's agent (BAD-1508): `FORK_WORKER_ARCHIVE_METHODS` also spreads
+  `FORK_AGENT_RESTART_METHODS`, `FORK_WORKER_CLEANUP_COMMAND_SPECS` lists `agent restart` in the
+  `fork-worker-cleanup` handler group (its chat keys are in `agent-chat-keys.ts`), and `CLI_CHAT_AUDIENCE_METHODS` (`websocket-transport.ts`)
+  sends the chat capabilities for `fork.agent.restart`; the RPC params catalog is regenerated.
+  Three small edits in stock files: `acp-structured-acquire.ts` calls `noteForkAgentLaunch` once the
+  agent's pid and start time are read, `SortableTabContextMenu.tsx` renders
+  `ForkAgentRestartTabMenuItems` for a native chat, and `NativeChatWorkerAutoCloseBanner.tsx` renders
+  `ForkAgentOldCodeBanner` after its own banner. A merge that drops the launch note fails
+  `agent-restart.test.ts`.
 - Auto-close finished bot chats (BAD-734), small edits in stock files:
   - `bots-chat-tree.ts` serves `forkOpenBotChatTree` for a read with no `chatId`; `BotChatTreeRead`
     (`bot-chat-tree.ts`) gains an optional `closedTotal`.

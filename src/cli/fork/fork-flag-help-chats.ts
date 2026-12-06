@@ -51,6 +51,9 @@ export const FORK_CHAT_FLAG_HELP: ForkFlagHelp = {
   'agent stop': {
     id: ['<id>', 'Orca session ID of the chat (orca_session_id:...)']
   },
+  'agent restart': {
+    id: ['<id>', 'Orca session ID of the chat (orca_session_id:...)']
+  },
   // BAD-1266: continue a chat stopped at its usage limit.
   'chat continue': {
     id: ['<id>', 'Orca session ID of the chat (orca_session_id:...); also accepted positionally'],

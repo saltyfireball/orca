@@ -35,6 +35,7 @@ import {
 } from '../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import { readRuntimeRpcStagedReply } from '../../../shared/remote-runtime/requests/runtime-rpc-staged-reply-read'
 import { FORK_AGENT_STOP_METHOD } from '../../../shared/fork/agent-chat-stop'
+import { FORK_AGENT_RESTART_METHOD } from '../../../shared/fork/agent-restart'
 import { FORK_CHAT_CONTINUE_METHOD } from '../../../shared/fork/limit-stop'
 
 // Paired CLI callers are not exempt from the host's agent.launch or chat rename gates like the local socket is.
@@ -78,6 +79,8 @@ export const CLI_CHAT_AUDIENCE_METHODS: Readonly<Record<string, readonly string[
   'agent.wait': CHAT_CLIENT_CAPABILITIES,
   // BAD-1094: `agent stop` runs a chat's own cancel.
   [FORK_AGENT_STOP_METHOD]: CHAT_CLIENT_CAPABILITIES,
+  // BAD-1508: `agent restart` passes the chat gate.
+  [FORK_AGENT_RESTART_METHOD]: CHAT_CLIENT_CAPABILITIES,
   // BAD-1266: `chat continue` sends through the chat's own send.
   [FORK_CHAT_CONTINUE_METHOD]: CHAT_CLIENT_CAPABILITIES,
   'agentSession.modelCatalog': MODEL_CATALOG_CLIENT_CAPABILITIES,

@@ -32,6 +32,7 @@ import {
 } from '../timeline/acp-session-event-routing'
 import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-adapter-deps'
 import type { AcpStructuredTurnsDeps } from '../turns/acp-turn-dispatch-contract'
+import { noteForkAgentLaunch } from '../../fork/agent-restart/agent-launch-notes'
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { AcpSharedServerPool } from '../shared-server/acp-shared-server-pool'
 
@@ -194,6 +195,16 @@ export async function acquireAcpStructuredSession(input: {
   }
   await identity.onSpawned(pid)
   const process = await identity.read(pid)
+  // Fork (BAD-1508): what a custom agent started with, so its chat can tell it runs old code.
+  void noteForkAgentLaunch({
+    ...launch,
+    sessionId,
+    agent: spec.agent,
+    accountHome: launch.accountHome ?? launch.launchedAccountHome,
+    pid,
+    processStartTimeMs: process.processStartTimeMs,
+    reattached: relayed?.reattached === true
+  }).catch(() => undefined)
   const child: childState.AcpStructuredChild = {
     events,
     sessionId,

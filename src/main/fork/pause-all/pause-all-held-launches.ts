@@ -10,7 +10,7 @@ import {
   onStructuredAgentSessionHostChanged
 } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionAttachContext } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach-context'
-import { startStructuredAgentSessionAgentForOperation } from '../../native-chat/agent-session-wire/startup/structured-agent-session-agent-start'
+import { forkHostAgentStart, setForkHostAgentStart } from '../agent-restart/host-agent-start'
 import {
   readForkPauseAllHeldNotes,
   resetForkPauseAllHeldNotesForTests,
@@ -23,19 +23,17 @@ export type ForkPauseAllHeldLaunchDeps = {
   workerState: (sessionId: string) => 'active' | 'gone' | 'unknown'
 }
 
-let startAgent: ((sessionId: string) => Promise<unknown>) | null = null
-
 /** The chat host's own agent start (the funnel the launch queue gates), set as each host is built. */
 export function forkPauseAllHeldLaunchHost(
   context: () => StructuredAgentSessionAttachContext
 ): void {
-  startAgent = (sessionId) => startStructuredAgentSessionAgentForOperation(context(), sessionId)
+  setForkHostAgentStart(context)
 }
 
 /** Starts each held chat's agent once through the launch queue: it waits again while paused, or
  *  starts and takes the brief its chat kept. */
 export function wakeForkPauseAllHeldLaunches(deps: ForkPauseAllHeldLaunchDeps): number {
-  const start = startAgent
+  const start = forkHostAgentStart()
   if (!getStructuredAgentSessionHost() || !start) {
     return 0
   }

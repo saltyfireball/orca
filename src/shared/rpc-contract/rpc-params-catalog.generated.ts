@@ -70,6 +70,7 @@ import {
   ForkAgentQueueStatusParams,
   ForkAgentQueueTicketParams
 } from '../fork/agent-queue'
+import { ForkAgentProgramCheckParams, ForkAgentRestartParams } from '../fork/agent-restart'
 import { ForkPlacementLoadParams, ForkPlacementPickParams } from '../fork/auto-placement-wire'
 import { ForkBatchStartParams } from '../fork/batch-start'
 import {
@@ -1953,6 +1954,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'folderWorkspace.update': FolderWorkspaceUpdate,
   'fork.agent.close': ForkAgentCloseParams,
   'fork.agent.events': ForkAgentEventsParams,
+  'fork.agent.programCheck': ForkAgentProgramCheckParams,
+  'fork.agent.restart': ForkAgentRestartParams,
   'fork.agent.stop': ForkAgentStopParams,
   'fork.agentProfiles.list': ForkAgentProfilesListParams,
   'fork.agentProfiles.resolve': ForkAgentProfileResolveParams,

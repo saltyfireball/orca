@@ -13,6 +13,7 @@ import { workerArchiveReasonText } from '../../shared/fork/worker-archive-text'
 import { FORK_BOT_CHAT_CLEANUP_HANDLERS } from './bot-chat-cleanup-handlers'
 import { FORK_AGENT_CLOSE_HANDLERS } from './agent-close-handlers'
 import { FORK_AGENT_STOP_HANDLERS } from './agent-stop-handlers'
+import { FORK_AGENT_RESTART_HANDLERS } from './agent-restart-handlers'
 import { workerCleanupServerFromHere } from './worker-cleanup-routing'
 import { resolveWorkerCleanupBot } from './worker-cleanup-bot'
 
@@ -94,6 +95,7 @@ export const FORK_WORKER_CLEANUP_HANDLERS: Record<string, CommandHandler> = {
   ...FORK_BOT_CHAT_CLEANUP_HANDLERS,
   ...FORK_AGENT_CLOSE_HANDLERS,
   ...FORK_AGENT_STOP_HANDLERS,
+  ...FORK_AGENT_RESTART_HANDLERS,
   'orchestration worker-cleanup': async (ctx) => {
     const named = getOptionalStringFlag(ctx.flags, 'bot')
     const server = workerCleanupServerFromHere(['orchestration', 'worker-cleanup'], ctx.flags)

@@ -1,5 +1,6 @@
 import type { HandlerGroup } from '../dispatch/handler-group-manifest'
 import { FORK_DEVICE_APPROVAL_KEYS } from './device-approval-keys'
+import { FORK_AGENT_CHAT_KEYS } from './agent-chat-keys'
 
 /**
  * The fork's CLI command groups, spread into `HANDLER_GROUPS` by one hook so the upstream
@@ -57,10 +58,11 @@ export const FORK_HANDLER_GROUPS: readonly HandlerGroup[] = [
     keys: ['lost-work'],
     load: async () => (await import('./lost-work-handlers.js')).FORK_LOST_WORK_HANDLERS
   },
-  // BAD-669: remove finished workers' own workspaces (FORK.md "Worker archive"); BAD-1094: agent stop.
+  // BAD-669: remove finished workers' own workspaces (FORK.md "Worker archive"); BAD-1094: agent
+  // stop; BAD-1508: agent restart.
   {
     name: 'fork-worker-cleanup',
-    keys: ['orchestration worker-cleanup', 'bot chats-cleanup', 'agent close', 'agent stop'],
+    keys: ['orchestration worker-cleanup', 'bot chats-cleanup', ...FORK_AGENT_CHAT_KEYS],
     load: async () => (await import('./worker-cleanup-handlers.js')).FORK_WORKER_CLEANUP_HANDLERS
   },
   // BAD-1126: this host's agent finishes, questions and errors (FORK.md "Agent event feed").

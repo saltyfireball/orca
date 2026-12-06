@@ -19,6 +19,7 @@ import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
 import { ForkMoveAccountTabMenuItems } from '@/fork/claude-account-move/ForkMoveAccountMenu'
 import { ForkChatHandoffTabMenuItems } from '@/fork/chat-handoff/ForkChatHandoffTabMenuItems'
 import { ForkSessionExportTabMenuItems } from '@/fork/session-export/ForkSessionExportTabMenuItems'
+import { ForkAgentRestartTabMenuItems } from '@/fork/agent-restart/ForkAgentRestartTabMenuItems'
 
 const TAB_COLORS = [
   {
@@ -208,6 +209,13 @@ export function SortableTabContextMenu({
       {/* SLRM-2391: hand the chat to the other agent (FORK.md "Chat handoff"). */}
       {nativeChat ? (
         <ForkChatHandoffTabMenuItems worktreeId={tab.worktreeId} chat={nativeChat} />
+      ) : null}
+      {/* BAD-1508: restart the chat's agent process in place (FORK.md). */}
+      {nativeChat ? (
+        <ForkAgentRestartTabMenuItems
+          worktreeId={tab.worktreeId}
+          sessionId={nativeChat.sessionId}
+        />
       ) : null}
       {/* BAD-688: copy the chat as redacted Markdown (FORK.md "Session export"). */}
       {nativeChat ? (

@@ -4,14 +4,16 @@ import { useTranslate } from '@/i18n/use-translate'
 import { PaneTopBanner } from '../../terminal-pane/appearance/pane-top-banner/PaneTopWarningBanner'
 import { workerAutoCloseBannerProps } from '../../terminal-pane/worker-lifetime/worker-auto-close-banner'
 import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
+import { ForkAgentOldCodeBanner } from '@/fork/agent-restart/ForkAgentOldCodeBanner'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 
 /** A temporary orchestration worker chat's banner, as a terminal worker shows it, above the messages. */
 export function NativeChatWorkerAutoCloseBanner({
-  pane: { sessionId, target: chatTarget, isVisible }
+  pane
 }: {
-  pane: Pick<NativeChatStructuredViewProps, 'sessionId' | 'target' | 'isVisible'>
+  pane: Pick<NativeChatStructuredViewProps, 'sessionId' | 'target' | 'agent' | 'isVisible'>
 }): React.JSX.Element | null {
+  const { sessionId, target: chatTarget, isVisible } = pane
   const t = useTranslate()
   const environmentId = chatTarget.kind === 'local' ? null : (chatTarget.environmentId ?? null)
   const target = useMemo(
@@ -31,7 +33,13 @@ export function NativeChatWorkerAutoCloseBanner({
   const banner = workerAutoCloseBannerProps(state, nowMs, keepOpen, t, environmentId)
   // In flow, so messages start below it. Not `font-sans`: chat maps that to its font, which can be monospace.
   // px-2 lines it up with the chat's pane header, which has no floating controls to clear.
-  return banner ? (
-    <PaneTopBanner {...banner} className="shrink-0 px-2 font-(family-name:--font-sans)" />
-  ) : null
+  return (
+    <>
+      {banner ? (
+        <PaneTopBanner {...banner} className="shrink-0 px-2 font-(family-name:--font-sans)" />
+      ) : null}
+      {/* Fork (BAD-1508): a custom agent that runs old code offers Restart agent here. */}
+      <ForkAgentOldCodeBanner pane={pane} />
+    </>
+  )
 }
