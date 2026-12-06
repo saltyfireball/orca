@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Automation } from '../../../shared/automations/automation-definition'
+import type { Bot } from '../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { automationJson } from '../../../cli/automations/automation-format'
 import { BOT_CREATE_HANDLERS } from '../../../cli/bots/bot-create'
@@ -149,9 +150,9 @@ function machine(store: Store) {
   }
 }
 
-async function desk() {
+async function desk(deputyFields: Partial<Bot> = {}) {
   const mac = machine(createStore())
-  const deputy = seedBot(mac.store, { id: 'bot-wren', name: 'Wren' })
+  const deputy = seedBot(mac.store, { id: 'bot-wren', name: 'Wren', ...deputyFields })
   const other = seedBot(mac.store, { id: 'bot-heron', name: 'Heron' })
   const homes = {
     [DEPUTY_CHAT]: folderWorkspaceKey(deputy.folderWorkspaceId),
@@ -492,6 +493,70 @@ describe("the owner's deputy", () => {
     expect(edited.workspaceId).toBe(folderWorkspaceKey(h.deputy.folderWorkspaceId))
     expect(edited.reuseSession).toBeFalsy()
   })
+
+  it.each(['custom-acp', 'claude'] as const)(
+    "creates a %s bot's automation it names by id, name or short id, with no agent, on the bot's own agent",
+    async (agent) => {
+      const id = '5e0f3a91-77c2-4d1b-9a0e-3c8b2f6d4e10'
+      const h = await desk({ id, agent })
+      h.grant('Sam')
+      // What a deputy's client sends for a weekly wake in its own chat: no agent, and the bot by
+      // its id, its name or the short id a listing shows.
+      const wake = (name: string, botId: string) =>
+        h.call(
+          'fork.deputy.act',
+          act('automation.create', {
+            name,
+            prompt: 'Sweep the notes.',
+            rrule: 'FREQ=WEEKLY;BYDAY=SU;BYHOUR=3;BYMINUTE=0',
+            dtstart: NOW - 3_600_000,
+            enabled: false,
+            bot: { botId, runsIn: 'chat', resultsTo: 'chat' }
+          }),
+          CLI,
+          DEPUTY_CHAT
+        )
+      for (const [name, botId] of [
+        ['By id', id],
+        ['By name', 'wren'],
+        ['By short id', id.slice(0, 8)]
+      ] as const) {
+        const reply = await wake(name, botId)
+        expect(reply.ok ? '' : reply.error.message).toBe('')
+        const saved = named(h.mac.store, name)!
+        expect(saved.agentId).toBe(agent)
+        expect(saved.bot).toMatchObject({ botId: id, runsIn: 'chat', resultsTo: 'chat' })
+        expect(saved.workspaceId).toBe(folderWorkspaceKey(h.deputy.folderWorkspaceId))
+        expect(saved.enabled).toBe(false)
+        expect(automationJson(saved).createdBy).toMatchObject({ bot: 'Wren', botId: id })
+      }
+
+      // A bot that is not here is refused as that, not as a missing agent, and logged so.
+      const nobody = await wake('Nobody', 'Nobody')
+      expect(nobody.ok ? '' : nobody.error.message).toContain('No bot "Nobody" here')
+      expect(named(h.mac.store, 'Nobody')).toBeUndefined()
+      expect((await readForkDeputyLog(5))[0]).toMatchObject({
+        action: 'automation.create',
+        ok: false,
+        error: expect.stringContaining('No bot "Nobody" here')
+      })
+
+      // An edit that re-aims it names the bot the same way.
+      const byId = named(h.mac.store, 'By id')!
+      const edit = await h.call(
+        'fork.deputy.act',
+        act('automation.update', {
+          id: byId.id,
+          updates: { bot: { botId: 'Wren', runsIn: 'new', resultsTo: 'chat' } }
+        }),
+        CLI,
+        DEPUTY_CHAT
+      )
+      expect(edit.ok ? '' : edit.error.message).toBe('')
+      expect(named(h.mac.store, 'By id')!.bot).toMatchObject({ botId: id, runsIn: 'new' })
+      expect(named(h.mac.store, 'By id')!.agentId).toBe(agent)
+    }
+  )
 
   it('creates a bot for the owner with no card, on this machine and on a paired server, recorded on the bot', async () => {
     const h = await desk()

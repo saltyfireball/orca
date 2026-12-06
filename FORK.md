@@ -347,7 +347,13 @@ ones `SLRM-123 `).
     bot and target (`botAutomationAgent`). Unknown keys such as `model` were already stripped. A
     plain `orca automations create|edit` and the window still refuse them with "A bot automation
     runs with the bot's own agent, session and folder.", since there the caller expected them used.
-    On a paired server the server drops them, where the bot is. Code: `deputy-bot-automation-params.ts`.
+    On a paired server the server drops them, where the bot is. The act names the bot in `bot.botId`
+    as `orca automations create --bot` does: its id, its name (any case, when one bot has it) or the
+    start of its id (8 or more characters, when one bot's id starts so), saved as the bot's id. A
+    `bot` that names no bot here, or does not read as a target, is refused as that (`No bot "X" here:
+    ...`); before, the act left the params as sent, so a deputy's create with no agent and its bot by
+    name or short id failed on the agent check as "Missing provider". Code:
+    `deputy-bot-automation-params.ts`.
   - **Paired servers.** `environment` names a paired server. The deputy's own host checks the grant,
     then relays the act over its own pairing (`callOrchestrationWorkerServer`) with `relayed: { bot,
     botId, ownerName?, host }`. The server takes `relayed` only from a paired Orca's runtime: a
@@ -8001,13 +8007,21 @@ ones `SLRM-123 `).
   bot list` reads it); a server that does not answer is named and its bots are left out.
   - **`orca fleet owners [<what>]`.** Each bot with its machine, purpose (SOUL.md's first paragraph),
     the Linear projects or teams the owner's card map gives it (`forkCardRoutes`, the map `orca card
-    route` reads), the repos it claims on its own host (`fork.cardRoute.claims`, BAD-737, read per
-    host, so a bot of the same name on another computer keeps its own), and the
+    route` reads), the repos it owns on its own host (`fork.cardRoute.claims`, BAD-737, read per
+    host, so a bot of the same name on another computer keeps its own), the repos it only links, and the
     `orchestration send` target that mails it; then the map's defaults. `<what>` names the bot for one
     thing: a card key is routed by `runCardRoute` itself without a hand-off (so a `bot:` label, an
     earlier owner and the repo inference all count), a project, team, repo or bot name is looked up in
     the map, anything else gets the default bot. The answer names the computer the bot lives on
     (`match.machine`, and `match.on` for `--on`), a running bot before a paused one of the same name.
+    **What a bot owns (BAD-1505).** A bot's claims (the projects it loads skills from and every repo
+    its SOUL.md names) are wider than what it owns: most bots load skills from, or name, the same few
+    shared repos, so "who owns" a shared repo answered whichever bot came first. The claims now also
+    carry `owns`, the repos named in the sentences of its purpose (SOUL.md's first paragraph) that say
+    it owns or maintains them ("Owns the site and docs repos."). `repos` is that list (an older host
+    with no `owns` gives all its claims, as before); the rest are `linked`, printed apart and never an
+    answer to "who owns". `orca card route` still reads every claim. Test: `fleet-wiring.test.ts` runs
+    the real claims method over SOUL.md files in bot homes.
     The computer read is named by `--environment` when one is given (`fleetLocalMachine`): a bridge on
     a server that reads another computer's Orca with `--environment` named that computer's own bots
     after the server it ran on.
@@ -8488,6 +8502,7 @@ Apply these in this order. Each one is a single commit.
 397. `BAD-1505 A deputy's bot automation drops the agent, model, session and folder its client sends instead of refusing them, and runs with the bot's own agent, session and folder`
 398. `BAD-1508 Restart a chat's agent in place (chat menu, orca agent restart, fork.agent.restart) only when it is idle, and a custom agent chat notices when its agent runs old code (its saved command or a program file changed since it started)`
 399. `BAD-1473 A Dev build takes its own release's orcad template as soon as that release is published, even in a session that began with an older release's template, and an older template that lacks a file this build requires fails naming the release it needs`
+400. `BAD-1505 A deputy's bot automation names its bot by id, name or short id as --bot does, a bot not here is refused as that and not as "Missing provider", and orca fleet owners answers from the repos a bot's purpose says it owns, with the repos it only links listed apart`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

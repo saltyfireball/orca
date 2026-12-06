@@ -39,8 +39,9 @@ export const ForkCardRouteClaimsParams = z.object({
   paths: z.array(z.string().trim().min(1).max(300)).max(CARD_CLAIM_PATHS_MAX).optional()
 })
 
-/** A bot's repos (by name) and those holding one of the card's paths. */
-export type CardBotClaims = { name: string; repos: string[]; pathRepos: string[] }
+/** A bot's repos (by name) and those holding one of the card's paths. `owns` (BAD-1505, absent from
+ *  an older host) is the part its purpose says it owns; the rest are repos it only links or names. */
+export type CardBotClaims = { name: string; repos: string[]; pathRepos: string[]; owns?: string[] }
 
 export type ForkCardRouteClaimsResult = { bots: CardBotClaims[] }
 

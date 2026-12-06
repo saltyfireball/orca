@@ -3,7 +3,7 @@
 // token methods; this computer's bot to bot requests on the real orchestration database and
 // `fork.fleet.ownerAsks` (workers' questions and bot requests). Canned: the roster and `worktree.ps`.
 import '../../runtime/rpc/dispatch/testing/unused-default-rpc-methods.test-fixture'
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -28,10 +28,18 @@ import { forkRecordStartedByBot } from '../worker-archive/worker-started-by-bot'
 import type { HandlerContext } from '../../../cli/dispatch/dispatch'
 import { RuntimeClientError } from '../../../cli/runtime/connection/types'
 
-const paths = vi.hoisted(() => ({ userData: '' }))
+const paths = vi.hoisted(() => ({ userData: '', botsRoot: '' }))
 vi.mock('../../orca-profiles/profile-storage-paths', () => ({
   getProfileUserDataPath: () => paths.userData
 }))
+// This computer's bot homes, where `fork.cardRoute.claims` reads each SOUL.md.
+vi.mock(import('../../bots/bot-home'), async (importOriginal) => {
+  const { join: joinPath } = await import('node:path')
+  return {
+    ...(await importOriginal()),
+    botHomeFolder: (bot: { folder: string }) => joinPath(paths.botsRoot, bot.folder)
+  }
+})
 vi.mock(import('../../runtime/rpc/methods/bots-chats'), async (importOriginal) => ({
   ...(await importOriginal()),
   botChatTakingMail: vi.fn(async () => null)
@@ -145,6 +153,35 @@ function request(
   return admitted.message.id
 }
 
+type ClaimBot = { name: string; soul: string; skillProjects?: string[] }
+
+/** This computer with the real `fork.cardRoute.claims`: its bots, their SOUL.md files and its repos. */
+function claimsHost(bots: ClaimBot[], repos: string[]) {
+  paths.botsRoot = mkdtempSync(join(tmpdir(), 'fleet-bots-'))
+  const records = bots.map((bot) => {
+    const folder = bot.name.toLowerCase()
+    mkdirSync(join(paths.botsRoot, folder))
+    writeFileSync(join(paths.botsRoot, folder, 'SOUL.md'), `# ${bot.name}\n\n${bot.soul}\n`)
+    return makeTestBot({
+      id: folder,
+      name: bot.name,
+      folder,
+      ...(bot.skillProjects ? { skillProjects: bot.skillProjects } : {})
+    })
+  })
+  const method = FORK_QUICK_TASK_METHODS.find((m) => m.name === FORK_CARD_ROUTE_CLAIMS_METHOD)!
+  return new RpcDispatcher({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the claims read only bots and repos.
+    runtime: {
+      getRuntimeId: () => 'local',
+      bots: { enabled: () => true, list: () => records },
+      listRepos: () =>
+        repos.map((name) => ({ id: `repo-${name}`, displayName: name, path: `/src/${name}` }))
+    } as unknown as OrcaRuntimeService,
+    methods: [method]
+  })
+}
+
 const ok = (result: unknown) => ({ id: '1', ok: true, result, _meta: { runtimeId: 't' } })
 
 async function through(dispatcher: RpcDispatcher, method: string, params: unknown) {
@@ -246,7 +283,7 @@ function run(
           case 'bots.roster':
             return ok({ bots: extra.roster ?? ROSTER })
           case FORK_CARD_ROUTE_CLAIMS_METHOD:
-            return ok({ bots: extra.claims ?? [] })
+            return extra.claims ? ok({ bots: extra.claims }) : through(local, method, params)
           case 'worktree.ps':
             return ok({
               worktrees: [
@@ -280,6 +317,10 @@ afterEach(() => {
   closeBotsDbStores()
   rmSync(paths.userData, { recursive: true, force: true })
   rmSync(dir, { recursive: true, force: true })
+  if (paths.botsRoot) {
+    rmSync(paths.botsRoot, { recursive: true, force: true })
+    paths.botsRoot = ''
+  }
 })
 
 describe('orca fleet across this computer and a paired server', () => {
@@ -475,5 +516,66 @@ describe('orca fleet across this computer and a paired server', () => {
       ['build-box', ['engine']]
     ])
     expect((await owners('site')).match).toMatchObject({ bot: 'Ranger', machine: HOME, on: null })
+  })
+  it('answers who owns a repo from what a bot owns, with the repos it only links shown apart', async () => {
+    server.call = (method) => Promise.reject(new RuntimeClientError('method_not_found', method))
+    const repos = ['notes-hub', 'notes-app', 'gallery', 'shipyard', 'shipyard-mcp', 'toolbox']
+    // Every bot loads skills from notes-hub and gallery; several name notes-hub or shipyard in passing.
+    const linked = ['repo-notes-hub', 'repo-gallery']
+    const local = claimsHost(
+      [
+        {
+          name: 'Router',
+          soul: 'Routes quick tasks to the bot that owns them.',
+          skillProjects: linked
+        },
+        {
+          name: 'Muse',
+          soul: 'Muse herself in Shipyard: each message is a turn of her own mind, as notes-hub runs her.',
+          skillProjects: linked
+        },
+        {
+          name: 'Tools',
+          soul: 'Owns the toolbox repo and the home lab.\n\nShips fixes to shipyard when asked.',
+          skillProjects: linked
+        },
+        {
+          name: 'Keeper',
+          soul: 'Owns the systems that support notes-hub: the notes-hub and notes-app repos.',
+          skillProjects: linked
+        },
+        {
+          name: 'Shipwright',
+          soul: 'Owns the shipyard and shipyard-mcp repos.',
+          skillProjects: linked
+        }
+      ],
+      repos
+    )
+    const roster = ['Router', 'Muse', 'Tools', 'Keeper', 'Shipwright'].map((name) => ({
+      ...ROSTER[0],
+      id: name.toLowerCase(),
+      name
+    }))
+    const owners = (what: string) => run('fleet owners', { what }, local, { roster })
+
+    const hub = await owners('notes-hub')
+    expect(hub.match).toMatchObject({ bot: 'Keeper', via: 'repo', machine: HOME })
+    expect((await owners('shipyard')).match).toMatchObject({ bot: 'Shipwright', via: 'repo' })
+    expect((await owners('gallery')).match).toMatchObject({ bot: null, via: null })
+    expect(
+      Object.fromEntries(
+        hub.bots.map((bot: { name: string; repos: string[]; linked: string[] }) => [
+          bot.name,
+          { repos: bot.repos, linked: bot.linked }
+        ])
+      )
+    ).toEqual({
+      Router: { repos: [], linked: ['gallery', 'notes-hub'] },
+      Muse: { repos: [], linked: ['gallery', 'notes-hub', 'shipyard'] },
+      Tools: { repos: ['toolbox'], linked: ['gallery', 'notes-hub', 'shipyard'] },
+      Keeper: { repos: ['notes-app', 'notes-hub'], linked: ['gallery'] },
+      Shipwright: { repos: ['shipyard', 'shipyard-mcp'], linked: ['gallery', 'notes-hub'] }
+    })
   })
 })

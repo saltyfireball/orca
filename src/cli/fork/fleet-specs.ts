@@ -15,7 +15,7 @@ export const FORK_FLEET_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'what'],
     positionalArgs: ['what'],
     notes: [
-      "Projects are the owner's card map (forkCardRoutes, the one `orca card route` reads); repos are the ones each bot claims on its own host (the projects it loads skills from and the repos its SOUL.md names).",
+      'Projects are the owner\'s card map (forkCardRoutes, the one `orca card route` reads); repos are the ones a bot\'s purpose says it owns ("Owns the site and docs repos."), on its own host; linked lists the repos it only loads skills from or its SOUL.md otherwise names, and never answers who owns a repo.',
       '<what> names the bot for one thing: a card key is routed as `orca card route <KEY>` routes it (nothing is handed off); a Linear project or team, a repo or a bot name is looked up in the map; anything else is the default bot.',
       HOSTS_NOTE
     ],

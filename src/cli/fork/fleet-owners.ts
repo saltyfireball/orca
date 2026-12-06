@@ -2,7 +2,9 @@
 // Blackfish, the one `orca card route` reads), each bot's claimed repos from the host that runs it, and
 // each bot's purpose. A card key is routed by `card route` itself, without a hand-off. A bot's repos are
 // the claims of the host it runs on only, so two bots of one name on two computers keep their own, and
-// the answer names the computer the bot lives on.
+// the answer names the computer the bot lives on. A bot owns what the owner's map routes to it and the
+// repos its purpose says it owns (BAD-1505); repos it only links skills from or its SOUL.md names are
+// listed apart as `linked` and never answer "who owns".
 import {
   isCardKey,
   readForkCardAskOwner,
@@ -28,7 +30,10 @@ export type FleetOwnerBot = {
   on: string | null
   paused: boolean
   purpose: string | null
+  /** The repos it owns: those its purpose says it owns (every claimed repo from an older host). */
   repos: string[]
+  /** Repos it only links skills from or its SOUL.md names otherwise; not an owner's answer. */
+  linked: string[]
   /** The Linear projects or teams the owner's map gives it. */
   routes: string[]
   /** What mails it: `--to bot:<name>`, after `--on <server>` for a server's bot. */
@@ -136,18 +141,17 @@ export async function readFleetOwners(
   const bots = roster.bots.map((bot: BotRosterEntry): FleetOwnerBot => {
     const lower = bot.name.toLowerCase()
     const host = roster.hostOf(bot)
+    const own = (claims.get(host) ?? []).filter((claim) => claim.name.toLowerCase() === lower)
+    const repos = new Set(own.flatMap((claim) => claim.owns ?? claim.repos))
     return {
       name: bot.name,
       machine: host.machine,
       on: bot.server?.on ?? null,
       paused: bot.paused,
       purpose: bot.specialty,
-      repos: [
-        ...new Set(
-          (claims.get(host) ?? [])
-            .filter((claim) => claim.name.toLowerCase() === lower)
-            .flatMap((c) => c.repos)
-        )
+      repos: [...repos].sort(),
+      linked: [
+        ...new Set(own.flatMap((claim) => claim.repos).filter((name) => !repos.has(name)))
       ].sort(),
       routes: routes.filter((route) => route.bot.toLowerCase() === lower).map((r) => r.from),
       send: botSendTarget(botAddressArgument(bot.name), bot.server)
@@ -177,6 +181,7 @@ export function formatFleetOwners(result: FleetOwnersResult): string {
       `${bot.name} (${bot.machine}${bot.paused ? ', paused' : ''})${bot.purpose ? `: ${bot.purpose}` : ''}`,
       ...(bot.routes.length ? [`  projects: ${bot.routes.join(', ')}`] : []),
       ...(bot.repos.length ? [`  repos: ${bot.repos.join(', ')}`] : []),
+      ...(bot.linked.length ? [`  linked: ${bot.linked.join(', ')}`] : []),
       `  send: orca orchestration send ${bot.send}`
     ].join('\n')
   )

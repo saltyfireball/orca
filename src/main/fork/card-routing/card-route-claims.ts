@@ -1,10 +1,13 @@
 // Card routing (BAD-737, FORK.md): `fork.cardRoute.claims`, each bot's repos on this host, so a card
 // nothing labels or maps goes to the bot whose repo it names. A bot claims the projects it loads
 // skills from and the repos its SOUL.md names; a card's file paths are looked for in those repos.
+// What it owns (BAD-1505, for `orca fleet owners`) is narrower: the repos its purpose names in a
+// sentence saying it owns them, not the projects it only links skills from or its SOUL.md mentions.
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type * as z from 'zod'
 import type { Bot } from '../../../shared/bot-types'
+import { soulDescription } from '../../../shared/bot-soul'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
@@ -39,6 +42,16 @@ function mentions(text: string, name: string): boolean {
   return new RegExp(`(?<![\\p{L}\\p{N}_-])${escaped}(?![\\p{L}\\p{N}_-])`, 'iu').test(text)
 }
 
+/** The purpose's sentences that say what the bot owns: "Owns the site and docs repos." */
+const OWNING = /\b(?:owns|maintains)\b/i
+
+function owningText(soul: string): string {
+  return (soulDescription(soul) ?? '')
+    .split(/(?<=[.!?])\s+/)
+    .filter((sentence) => OWNING.test(sentence))
+    .join(' ')
+}
+
 /** Relative and inside the repo: a card's text never makes this look outside it. */
 function safeRelative(path: string): string | null {
   const parts = path.split('/')
@@ -70,7 +83,17 @@ export async function cardRouteClaims(
       const pathRepos = owned
         .filter((repo) => paths.some((path) => deps.exists(join(repo.path, ...path.split('/')))))
         .map((repo) => repoNames(repo)[0] ?? repo.displayName)
-      return { name: bot.name, repos: names, pathRepos }
+      const owning = owningText(soul)
+      const owns = owning
+        ? [
+            ...new Set(
+              owned
+                .filter((repo) => repoNames(repo).some((name) => mentions(owning, name)))
+                .flatMap(repoNames)
+            )
+          ]
+        : []
+      return { name: bot.name, repos: names, pathRepos, owns }
     })
   )
   return { bots: claims }
