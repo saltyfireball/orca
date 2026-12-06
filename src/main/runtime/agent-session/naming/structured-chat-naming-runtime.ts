@@ -86,6 +86,7 @@ export function structuredChatNamingDeps(
           'aug',
           'kilo',
           'mimo-code',
+          'gemini',
           'droid',
           'qwen-code',
           'cline',
@@ -93,7 +94,8 @@ export function structuredChatNamingDeps(
           'codebuddy',
           // Fork (FORK.md "Custom ACP agents").
           'custom-acp',
-          'dsh'
+          'dsh',
+          'qoder-cn'
         ].includes(record.provider)
       ) {
         return null

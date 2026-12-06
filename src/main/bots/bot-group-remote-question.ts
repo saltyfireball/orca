@@ -9,6 +9,7 @@ import {
 import { replaceImageReferences } from '../../shared/native-chat/attachments/native-chat-image-reference'
 import { generateId } from '../runtime/orchestration/db/generated-id'
 import { maskStorePaths } from './bot-group-store-path-mask'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { botRoomPlaceLine, type BotRoomPlace } from '../fork/bot-rooms/bot-room-place-line'
 import { botRoomRunInstructions } from '../fork/bot-rooms/bot-room-run-instructions'
 import { botRoomPostInstruction } from '../fork/bot-rooms/bot-room-post-fence'
@@ -113,5 +114,5 @@ function maskLocalReferences(words: string): string {
 
 export function remoteQuestionSummary(message: Pick<BotGroupMessage, 'text'>): string {
   const line = maskLocalReferences(message.text).replace(/\s+/g, ' ').trim()
-  return (line || 'Images').slice(0, 60)
+  return sliceAtCodeUnitLimit(line || 'Images', 60)
 }

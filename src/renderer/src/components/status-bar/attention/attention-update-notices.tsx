@@ -9,7 +9,7 @@ import type { AgentCliUpdateHostRow } from '../../../../../shared/agent-launch/i
 import type { AttentionUpdateFact } from './attention-summary'
 import { isUpdatePreparing } from '../../../../../shared/fork/update-preparing'
 
-export type AttentionUpdateId = 'app' | 'servers' | 'skills'
+export type AttentionUpdateId = 'app' | 'servers' | 'wsl-runtime' | 'skills'
 
 /** One pending update as a popover row; the pill counts these and opens them with their own actions. */
 export type AttentionUpdateNotice = Readonly<{
@@ -209,6 +209,31 @@ export function serverUpdatesNotice(
     ),
     attention: false,
     count: 1
+  }
+}
+
+/** WSL hosts holding back a runtime update (usually behind live terminals); one row for all. */
+export function wslRuntimeUpdatesNotice(
+  pendingHostIds: readonly string[],
+  t: Translate
+): AttentionUpdateNotice | null {
+  if (pendingHostIds.length === 0) {
+    return null
+  }
+  return {
+    id: 'wsl-runtime',
+    name: t('statusBar.attention.wslHosts', 'WSL hosts'),
+    icon: <Clock3 className={`${ICON} text-muted-foreground`} />,
+    status: t('statusBar.attention.wslUpdatesDeferred', '{{count}} updates deferred', {
+      count: pendingHostIds.length,
+      defaultValue_one: '{{count}} update deferred'
+    }),
+    tooltip: t(
+      'statusBar.attention.wslUpdatesDeferredTooltip',
+      'Open WSL hosts to see why and update'
+    ),
+    attention: false,
+    count: pendingHostIds.length
   }
 }
 

@@ -53,8 +53,12 @@ export const FORK_SETTINGS_ROWS_CHAT = {
     '{"t":{"k":"boolean"},"d":"Lines saying how CI went on a pull request the chat opened or pushed to. Absent means on.","o":true}',
   nativeChatComposerDetails:
     '{"t":{"k":"boolean"},"d":"The computer, folder, branch and sign-in row under the composer; off for new profiles, on for older ones.","o":true}',
+  nativeChatComposerMarkdown:
+    '{"t":{"k":"boolean"},"d":"Markdown styled as it is typed in the chat composer; the text sent is unchanged. Absent means on.","o":true}',
   nativeChatComposerSpellcheck:
     '{"t":{"k":"boolean"},"d":"Spellcheck and autocorrect (system text replacement) in the chat composer; absent means on.","o":true}',
+  nativeChatIdleCompaction:
+    '{"t":{"k":"boolean"},"d":"On by default: compact a long idle Claude chat before its prompt cache expires.","o":true}',
   nativeChatIdleStopMinutes:
     '{"t":{"k":"number"},"d":"Minutes a chat sits idle before Orca stops its agent process; 0 never stops it.","o":true}',
   nativeChatInheritShellEnvironment:

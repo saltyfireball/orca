@@ -292,7 +292,6 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   { filename: 'usage-scan-worker-entry.js' },
   // Fork (BAD-1367): `orca usage tokens` reads this host's Claude logs in this worker thread.
   { filename: 'fork-token-usage-worker-entry.js' },
-  { filename: 'workspace-space-scan-worker-entry.js' },
   // Dictation loads the recognizer named by orca serve (#31174).
   { filename: 'stt-worker.js' },
   // Reads a Drive PDF's text off the event loop for `orca drive read`.

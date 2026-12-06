@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: BAD-1522: upstream v1.4.292 brought this file to the 300-line limit; the fork's device approval check (FORK.md "Device approval", SLRM-2271) needs the extra lines. */
 import type { WebSocket } from 'ws'
 import {
   botShareCallerScopeOf,
@@ -16,6 +17,10 @@ import { MOBILE_RPC_METHOD_ALLOWLIST } from './runtime-rpc-mobile-method-allowli
 import { MOBILE_RPC_METHOD_ROUTES } from './runtime-rpc-mobile-method-routing'
 import { isUntaggedTrackerCall, withDefaultScopeServer } from './runtime-rpc-mobile-tracker-methods'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  relayRuntimeClientCall,
+  runtimeClientRelayCapabilities
+} from './runtime-client-relay-dispatch'
 import { WorktreeRemove } from '../../../../shared/rpc-contract/workspaces/worktree-params'
 import { forkDeviceApprovalRefusal } from '../../../fork/device-approval/device-approval-service'
 import {
@@ -32,12 +37,13 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
     sendBinary: RpcBinarySender,
     socket: AuthenticatedMobileSocket | undefined
   ): RpcRequest | null {
-    // Fork (BAD-804): one reply helper, so this method stays under the max-lines limit.
-    const refuse = (code: string, message: string): void =>
-      reply(JSON.stringify(this.buildError(request.id, code, message)))
     const { executionHost } = request
     if (executionHost === undefined) {
       return request
+    }
+    const refuse = (code: string, message: string): null => {
+      reply(JSON.stringify(this.buildError(request.id, code, message)))
+      return null
     }
     const target = parseExecutionHostId(typeof executionHost === 'string' ? executionHost : null)
     if (target?.kind === 'local' || target?.kind === 'ssh') {
@@ -54,8 +60,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
         }
       } catch (error) {
         // Ambiguous ownership must answer the phone instead of leaving it waiting.
-        refuse('invalid_argument', error instanceof Error ? error.message : String(error))
-        return null
+        return refuse('invalid_argument', error instanceof Error ? error.message : String(error))
       }
     }
     // Phone workspace tags cannot choose routing; only this Mac's table does.
@@ -273,6 +278,20 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
         return
       }
       request = localRequest
+    } else if (
+      device.scope === 'runtime' &&
+      request.executionHost !== undefined &&
+      (await relayRuntimeClientCall(
+        {
+          relay: this.mobileDesktopRelay,
+          clients: this.relayedRuntimeClients,
+          methodPolicy: (method) => this.dispatcher.ensureMethodLoaded(method).catch(() => null),
+          buildError: (id, code, message) => this.buildError(id, code, message)
+        },
+        { request, raw, reply, sendBinary, device, callerScope, authenticatedSocket }
+      ))
+    ) {
+      return
     }
 
     // Why: bind the device to this socket so ws.on('close') knows which client disconnected.
@@ -291,7 +310,12 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
         scope: device.scope,
         principal,
         callerScope,
-        stager: admitted.stager
+        stager: admitted.stager,
+        connectionCapabilities: runtimeClientRelayCapabilities(
+          device,
+          authenticatedSocket,
+          this.mobileDesktopRelay
+        )
       },
       this.pairedDeviceContext(device, authenticatedSocket, ws)
     )

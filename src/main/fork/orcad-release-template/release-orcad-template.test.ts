@@ -309,8 +309,8 @@ describe('a Dev build whose own release comes out after it first looked', () => 
   const DEV = '1.4.291001-dev.29029'
   const OLDER = '1.4.290001'
   const OWN = '1.4.291001'
-  // A worker entry upstream added after the older release was cut.
-  const NEWER_FILE = 'workspace-space-scan-worker-entry.js'
+  // A worker entry the server bundle needs, missing from the older release's template.
+  const NEWER_FILE = 'fork-token-usage-worker-entry.js'
 
   it('takes its own release once published, though the older template is held and kept', async () => {
     installApp(DEV)

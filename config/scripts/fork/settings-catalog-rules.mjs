@@ -76,7 +76,6 @@ export const DESCRIPTIONS = {
     'Kept by Orca: the automatic account switches made so far, per provider.',
   diffFileEncoding: 'Text encoding diffs read files in; utf8 by default.',
   diffGuessFileEncoding: "Guess each file's text encoding when showing its diff.",
-  experimentalAccountSwitching: 'Experimental: switch between saved provider accounts.',
   experimentalSharedCodexServersUserSet:
     'Set when shared Codex servers were turned off by hand, so the default stays off.',
   providerAccountOrder: 'The order saved accounts are tried in, per provider.',
@@ -99,6 +98,14 @@ export const DESCRIPTIONS = {
   diffDefaultView: 'Whether diffs open inline or side by side.',
   diffShowWhitespace: 'Show whitespace-only changes in diffs.',
   diffWordWrap: 'Wrap long lines in diffs.',
+  wslDriveLegacyGitRepoIds:
+    'Projects on a WSL drive from before WSL hosts, which keep the older Git handling.',
+  automaticAccountSwitchHandledCuts:
+    'Usage limit stops already acted on by automatic account switching, per provider.',
+  automaticAccountSwitchFloors:
+    'When a person last picked the host account or turned switching off, per provider.',
+  accountCooldowns: 'Saved accounts resting after a usage limit, per provider, until a set time.',
+  experimentalRustTerminalHost: 'Experimental: run terminals in the Rust terminal host.',
   editorAutoSave: 'Save edited files without asking.',
   editorAutoSaveDelayMs: 'Milliseconds after the last edit before auto save writes the file.',
   editorFormatOnSave: 'Format a file when it is saved.',

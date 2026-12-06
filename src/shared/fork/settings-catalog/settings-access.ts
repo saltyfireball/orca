@@ -192,6 +192,7 @@ const MARKERS: SettingsKey[] = [
   'autoRenameBranchFromWorkDefaultedOn',
   'claudeAgentTeamsDefaultDisabledMigrated',
   'experimentalActivityDefaultedOffForAllUsers',
+  'experimentalWslHostsDefaultedOn',
   'floatingTerminalCwdMigratedToAppWorkspace',
   'floatingTerminalDefaultedForAllUsers',
   'localAccountRuntimeDefaultedToAutoForAllUsers',

@@ -199,6 +199,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     permissionMode,
     launch,
     customAcpAgent,
+    projectId,
     removeMember,
     removeMembers,
     addMembers,
@@ -211,6 +212,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     ...rest
   } = updates
   const next: Bot = { ...bot, ...rest }
+  if (projectId === null) {
+    delete next.projectId
+  } else if (projectId !== undefined) {
+    next.projectId = projectId
+  }
   if (
     bot.generatedOverMascot &&
     lookAtRevision !== undefined &&

@@ -87,7 +87,7 @@ export function BotRow({
   const isUnread = home.isUnread && !offline
   const upNextNew = useBotUpNextUnseen(bot)
   const forkDecor = useForkBotRowDecor(bot, { counts, offline, stopped: limit !== null })
-  const age = offline ? null : botRowLineAge(line, now)
+  const age = offline ? null : botRowLineAge(line, now, intlLocale)
   const shareLine = useBotShareLine(bot)
   const pendingOpen = useSharedBotPendingOpen()
   const opening = pendingOpen?.hostId === bot.hostId && pendingOpen.botId === bot.id

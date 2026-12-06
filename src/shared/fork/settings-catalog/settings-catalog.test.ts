@@ -135,6 +135,7 @@ describe('fork settings access', () => {
       'forkLimitSwitchToApiKeys',
       'antigravityChatAuth',
       'claudeOAuthUsageEnabled',
+      'geminiCliOAuthEnabled',
       'httpProxyBypassRules',
       'nativeChatInheritShellEnvironment',
       'nativeChatShellEnvironmentVariables',

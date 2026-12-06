@@ -12,7 +12,6 @@ import {
   isPlanApprovalSubject,
   isUrlApprovalSubject,
   readApprovalUrl,
-  URL_APPROVAL_DECLINE_OPTION_ID,
   URL_APPROVAL_OPEN_OPTION_ID
 } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
@@ -25,8 +24,12 @@ import {
 import { useNativeChatApprovalQuietDetail } from './use-native-chat-approval-quiet-detail'
 import { useApprovalCardFrameClasses } from './native-chat-approval-card-frame'
 import { useNativeChatDockRefit } from '../pane/dock/use-native-chat-dock-fit'
-import { NativeChatUrlTarget, openUrlRequestPage } from './NativeChatUrlRequest'
-import { NativeChatApprovalDetailsToggle } from './NativeChatApprovalDetailsToggle'
+import { NativeChatUrlTarget, openUrlRequestPage, urlOptionLabel } from './NativeChatUrlRequest'
+import {
+  NativeChatApprovalActions,
+  type NativeChatApprovalOptionLook
+} from './NativeChatApprovalActions'
+import type { NativeChatApprovalDeclineWords } from './use-native-chat-approval-decline-words'
 import { useForkApprovalCard, type ForkApprovalTriage } from '@/fork/approval-triage/card'
 
 export type NativeChatApprovalCardProps = {
@@ -60,6 +63,8 @@ export type NativeChatApprovalCardProps = {
   /** Shown as the title, with mention pills; `approval.title` stays its name for assistive tech. */
   titleContent?: React.ReactNode
   wrapOptions?: boolean
+  /** A reply line in the card's footer beside the choices; its words go with the decline. */
+  declineWords?: NativeChatApprovalDeclineWords
 }
 
 /** PTY options are literal replies; structured options are journal ids. The first option is primary unless the options are neutral. */
@@ -79,7 +84,8 @@ export function NativeChatApprovalCard({
   parsedFromTerminal = false,
   forkTriage,
   titleContent,
-  wrapOptions = false
+  wrapOptions = false,
+  declineWords
 }: NativeChatApprovalCardProps): React.JSX.Element {
   const t = useTranslate()
   const cardRef = useRef<HTMLDivElement>(null)
@@ -94,14 +100,8 @@ export function NativeChatApprovalCard({
     url === null
       ? approval.title
       : t('components.native-chat.urlRequest.title', 'Sign-in requested')
-  const optionLabel = (option: ChatApproval['options'][number]): string =>
-    url === null
-      ? option.label
-      : option.send === URL_APPROVAL_OPEN_OPTION_ID
-        ? t('components.native-chat.urlRequest.open', 'Open sign-in page')
-        : option.send === URL_APPROVAL_DECLINE_OPTION_ID
-          ? t('components.native-chat.urlRequest.decline', 'Decline')
-          : option.label
+  // With words typed in the reply field, the decline sends them and becomes the default answer.
+  const withWords = declineWords?.value.trim() ? declineWords : undefined
   const stacked = placement !== 'composer'
   const joined = placement === 'dock'
   const fork = useForkApprovalCard(approval, forkTriage)
@@ -137,6 +137,41 @@ export function NativeChatApprovalCard({
   ])
   const escape = onCancel ?? (isSubmitting ? undefined : onCollapse)
   const frame = useApprovalCardFrameClasses({ stacked, joined, quiet })
+
+  const renderOption = (
+    opt: ChatApproval['options'][number],
+    i: number,
+    look: NativeChatApprovalOptionLook
+  ): React.JSX.Element => {
+    const opensUrl = url !== null && opt.send === URL_APPROVAL_OPEN_OPTION_ID
+    const sendsWords = withWords !== undefined && opt.send === withWords.optionId
+    return (
+      <NativeChatApprovalOption
+        key={`${opt.label}-${i}`}
+        label={sendsWords ? withWords.sendLabel : urlOptionLabel(t, url, opt)}
+        primary={look.primary}
+        ghost={look.ghost}
+        enterHint={declineWords !== undefined && look.primary}
+        describedBy={hasContext ? contentId : undefined}
+        quiet={quiet}
+        disabled={fork.hold(
+          opt.send,
+          newerSubject || isSubmitting || (opensUrl && readApprovalUrl(url) === null)
+        )}
+        sending={isSubmitting && opt.send === submittingOption}
+        onClick={() => {
+          if (sendsWords) {
+            withWords.onSend()
+            return
+          }
+          if (opensUrl) {
+            openUrlRequestPage(url)
+          }
+          onChoose(opt.send)
+        }}
+      />
+    )
+  }
 
   return (
     <SecuritySurface>
@@ -363,58 +398,22 @@ export function NativeChatApprovalCard({
                   ) : null}
                 </div>
               ) : null}
-              <div
-                data-native-chat-approval-actions="true"
-                data-native-chat-dock-pinned={stacked ? undefined : ''}
-                className={cn(
-                  'flex shrink-0 flex-wrap',
-                  quiet ? 'gap-1.5 pl-5' : 'gap-2',
-                  wrapOptions && '[&>button]:h-auto [&>button]:min-h-6 [&>button]:py-1'
-                )}
-              >
-                {approval.options.map((opt, i) => {
-                  const opensUrl = url !== null && opt.send === URL_APPROVAL_OPEN_OPTION_ID
-                  return (
-                    <NativeChatApprovalOption
-                      key={`${opt.label}-${i}`}
-                      label={optionLabel(opt)}
-                      primary={i === 0 && !approval.neutralOptions}
-                      describedBy={hasContext ? contentId : undefined}
-                      urlRequest={url !== null}
-                      quiet={quiet}
-                      disabled={fork.hold(
-                        opt.send,
-                        newerSubject || isSubmitting || (opensUrl && readApprovalUrl(url) === null)
-                      )}
-                      sending={isSubmitting && opt.send === submittingOption}
-                      onClick={() => {
-                        if (opensUrl) {
-                          openUrlRequestPage(url)
-                        }
-                        onChoose(opt.send)
-                      }}
-                    />
-                  )
-                })}
-                {approval.options.length === 0 && onOpenTerminal ? (
-                  <button
-                    type="button"
-                    onClick={onOpenTerminal}
-                    className={cn(
-                      'rounded-md bg-primary text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                      quiet ? 'h-6 px-2.5 text-xs font-medium' : 'px-4 py-1.5 text-sm font-semibold'
-                    )}
-                  >
-                    {t('components.native-chat.question.openTerminal', 'Answer in terminal')}
-                  </button>
-                ) : null}
-                {showsQuietDetailToggle ? (
-                  <NativeChatApprovalDetailsToggle
-                    open={quietDetailOpen}
-                    onToggle={() => setQuietDetailOpen(!quietDetailOpen)}
-                  />
-                ) : null}
-              </div>
+              <NativeChatApprovalActions
+                approval={approval}
+                url={url}
+                declineWords={declineWords}
+                quiet={quiet}
+                joined={joined}
+                stacked={stacked}
+                wrapOptions={wrapOptions}
+                renderOption={renderOption}
+                onOpenTerminal={onOpenTerminal}
+                details={
+                  showsQuietDetailToggle
+                    ? { open: quietDetailOpen, setOpen: setQuietDetailOpen }
+                    : null
+                }
+              />
             </div>
           </div>
         </div>

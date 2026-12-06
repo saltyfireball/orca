@@ -81,6 +81,7 @@ function basis(sessionId: string, agent: string, accountHome: unknown): Structur
     instructions: async () => null,
     toolServers: async () => SessionMcpTools.none,
     linkedSkills: async () => NO_LINKED_SKILLS,
+    ownSkills: async () => [],
     linkedSkillsRefused: () => undefined,
     commandSettings: () => ({}),
     readOnly: null,

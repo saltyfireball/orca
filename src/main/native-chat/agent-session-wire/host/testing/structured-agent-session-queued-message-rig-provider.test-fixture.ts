@@ -142,7 +142,9 @@ export function createQueuedRigProvider(
           handle:
             identity.agent === 'claude'
               ? claudeProviderHandle(thread, null)
-              : codexProviderHandle(thread),
+              : identity.agent === 'codex'
+                ? codexProviderHandle(thread)
+                : { transport: 'acp', agent: identity.agent, nativeId: thread },
           origin: resumes ? ('resumed' as const) : ('created' as const),
           mintedAtFence: fence,
           observedAt: NOW
@@ -281,6 +283,8 @@ export function eventually(assertion: () => void | Promise<void>): Promise<void>
 
 export type RigSendOptions = {
   internal?: true
+  /** With internal: a host send of a person's words, as a bot room delivers one. */
+  personsMessage?: true
   from?: AgentMessageSource
   /** Where the client send handler recorded it was typed. */
   typedBy?: AgentJournalTypedBy

@@ -11,12 +11,7 @@ import { TabHoverCard } from '../strip/TabHoverCard'
 import type { SortableTabProps } from './sortable-tab-props'
 
 import { useAppStore } from '../../../store/index'
-import {
-  ACTIVE_TAB_INDICATOR_CLASSES,
-  getDropIndicatorClasses,
-  getTabRootStateClasses,
-  getTabStripBorderClasses
-} from '../strip/drop-indicator'
+import { getDropIndicatorClasses, getTabRootStateClasses } from '../strip/drop-indicator'
 import { preventMiddleButtonDefault } from '../strip/middle-button-default-guard'
 import { useSortableTabRename } from './use-sortable-tab-rename'
 import { useTabRenameReturnFocus } from './use-tab-rename-return-focus'
@@ -27,7 +22,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
 import { useTabStripPointerActivation } from '../strip/tab-strip-pointer-activation'
 import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
-import { TerminalTabLeadingIcon } from './TerminalTabLeadingIcon'
+import { TabLeadingIcon, type TabLeadingIconSpec } from '../strip/TabLeadingIcon'
 import {
   isTerminalTabActivityLive,
   terminalTabHasUnreadActivity
@@ -37,7 +32,6 @@ import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-a
 
 import { useNativeChatNamingFailure } from '../session-actions/use-native-chat-naming-failure'
 import { ForkMarkedName } from '../../native-chat/fork/ForkMarkedName'
-import { BOT_HOME_TAB_LABEL_CLASSES, BotHomeTabAccent } from '../../bots/home-chat/BotHomeTabAccent'
 import { ForkTabTitle } from '@/fork/claude-account-chip/ForkClaudeAccountChips'
 import { ForkTabHue } from '@/fork/agent-state-color/ForkAgentStateColor'
 
@@ -49,6 +43,7 @@ import {
 
 export default function SortableTab({
   tab,
+  signalTitle,
   agent: tabAgent,
   unifiedTabId,
   groupId,
@@ -70,7 +65,6 @@ export default function SortableTab({
   onToggleExpand,
   dragData,
   dropIndicator,
-  includeTopTabBorder = true,
   canToggleViewMode = false,
   isChatView = false,
   onToggleViewMode,
@@ -78,7 +72,6 @@ export default function SortableTab({
   nativeChat,
   namingFailure,
   closable = true,
-  sizing = 'terminal',
   canPin = true,
   isBotHome = false,
   canContinueInTerminal = true,
@@ -105,7 +98,7 @@ export default function SortableTab({
   )
   const { activityStatus, programProgress } = useTerminalTabActivity({
     id: statusTabId,
-    title: tab.title,
+    title: signalTitle ?? tab.title,
     launchAgent: tab.launchAgent
   })
 
@@ -115,12 +108,6 @@ export default function SortableTab({
   // Why: with a provider icon shown, strip the agent's own leading glyph so the tab doesn't show two icons for one agent.
   const displayTitle =
     tab.customTitle ?? (tabAgent ? stripLeadingAgentTitleDecoration(tab.title) : tab.title)
-
-  // Why: carry the resolved agent into the drag overlay so dragged tabs keep the same glyph without another store lookup.
-  const { attributes, listeners, setNodeRef } = useSortableTabDrag(tab.id, {
-    ...dragData,
-    agent: tabAgent
-  })
 
   // Why: no transform/transition/opacity so tabs stay anchored during drag, only the insertion bar moves (see TabBar.tsx).
   const {
@@ -158,6 +145,22 @@ export default function SortableTab({
   const showUnreadActivity =
     hasUnreadActivity && !isEditing && !isTerminalTabActivityLive(activityStatus)
 
+  const leadingIcon: TabLeadingIconSpec = {
+    kind: 'terminal',
+    agent: tabAgent,
+    activityStatus,
+    shell: shellForIcon,
+    showUnreadActivity,
+    progress: programProgress,
+    identity: identityIcon
+  }
+  // Why: carry the tab's resolved leading icon into the drag overlay so dragged tabs match their resting avatar and status.
+  const { attributes, listeners, setNodeRef } = useSortableTabDrag(tab.id, {
+    ...dragData,
+    agent: tabAgent,
+    leadingIcon
+  })
+
   useEffect(() => {
     const closeMenu = (): void => setMenuOpen(false)
     window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
@@ -185,7 +188,7 @@ export default function SortableTab({
     disabled: isEditing
   })
   const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
-  const slotProps = useTabStripSlotProps(tab.id, isActive, sizing)
+  const slotProps = useTabStripSlotProps(tab.id, isActive)
   const tabTitle = tab.customTitle ?? tab.title
   const titleNode = fork ? <ForkMarkedName name={displayTitle} narrowIcon /> : displayTitle
   const tabRoot = (
@@ -203,7 +206,7 @@ export default function SortableTab({
       aria-label={identityDetail ? `${tabTitle}, ${identityDetail}` : undefined}
       {...attributes}
       {...dragListeners}
-      className={`${fork ? '@container/tab ' : ''}w-full group relative flex items-center h-full px-1.5 text-xs cursor-pointer select-none outline-none focus:outline-none focus-visible:outline-none ${getTabStripBorderClasses(hasTabsToRight, { includeTopBorder: includeTopTabBorder })} ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive)}`}
+      className={`${fork ? '@container/tab ' : ''}w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive)}`}
       onDoubleClick={(e) => {
         if (isEditing) {
           return
@@ -234,22 +237,15 @@ export default function SortableTab({
         }
       }}
     >
-      {isActive && <span className={ACTIVE_TAB_INDICATOR_CLASSES} aria-hidden />}
-      {isBotHome && <BotHomeTabAccent />}
       {showUnreadActivity && (
         // Why: a real DOM child keeps both drop-indicator pseudo-elements free and pointer events reaching the tab.
-        <span aria-hidden className="pointer-events-none absolute inset-0 bg-amber-500/10" />
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-0 rounded-[calc(var(--radius-md)-1px)] bg-annotation-highlight/10"
+        />
       )}
       <ForkTabHue tab={tab} status={activityStatus} unread={showUnreadActivity} chat={nativeChat} />
-      <TerminalTabLeadingIcon
-        agent={tabAgent}
-        activityStatus={activityStatus}
-        shell={shellForIcon}
-        showUnreadActivity={showUnreadActivity}
-        isActive={isActive}
-        progress={programProgress}
-        identity={identityIcon}
-      />
+      <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
       {isEditing ? (
         <Input
           ref={setRenameInputElement}
@@ -278,7 +274,7 @@ export default function SortableTab({
       ) : (
         <ForkTabTitle
           title={titleNode}
-          labelClassName={isBotHome ? BOT_HOME_TAB_LABEL_CLASSES : ''}
+          labelClassName={isBotHome ? 'font-semibold' : ''}
           tab={tab}
           unified={unifiedTabId}
           chat={nativeChat}
@@ -350,15 +346,7 @@ export default function SortableTab({
                     : t('tabHoverCard.terminal', 'Terminal'))
               }
               icon={
-                <TerminalTabLeadingIcon
-                  agent={tabAgent}
-                  activityStatus={activityStatus}
-                  shell={shellForIcon}
-                  showUnreadActivity={false}
-                  isActive
-                  progress={programProgress}
-                  identity={identityIcon}
-                />
+                <TabLeadingIcon spec={{ ...leadingIcon, showUnreadActivity: false }} isActive />
               }
               alert={
                 naming

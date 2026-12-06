@@ -55,6 +55,7 @@ export type StructuredAgentSessionGoneRun = {
   record: AgentSessionConversationView
   journal: AgentSessionJournal
   logger: StructuredAgentSessionHostDeps['logger']
+  assertCurrent?: () => void
 }
 
 /** Acquisition retains prior death evidence because reservation clears it. */

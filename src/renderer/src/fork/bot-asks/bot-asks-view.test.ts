@@ -54,7 +54,8 @@ describe('forkBotAsksOf', () => {
     expect(asks[0]!.key).toBe('runtime:server|b|uid-7|e10')
   })
 
-  it('leaves out snoozed and stale asks, by the bot own stale days', () => {
+  // Upstream v1.4.292: a Needs you item never goes stale, so only the snoozed ask is left out.
+  it('leaves out snoozed asks and keeps old ones', () => {
     const asks = forkBotAsksOf(
       [
         {
@@ -72,7 +73,7 @@ describe('forkBotAsksOf', () => {
       ],
       NOW
     )
-    expect(asks.map((entry) => entry.item.number)).toEqual([4, 3])
+    expect(asks.map((entry) => entry.item.number)).toEqual([4, 2, 3])
   })
 
   it('gives a new key to a new question on the same item', () => {

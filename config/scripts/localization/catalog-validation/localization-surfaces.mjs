@@ -50,6 +50,7 @@ export const LOCALIZATION_SURFACES = {
         'accounts',
         'agent-session-usage-account-label.ts'
       ),
+      path.join('src', 'shared', 'text', 'prompt-hidden-characters.ts'),
       USAGE_STATUS_COPY_ROOT,
       QUEUE_BATCH_COPY
     ],
@@ -103,6 +104,7 @@ export const LOCALIZATION_SURFACES = {
         'accounts',
         'agent-session-usage-account-label.ts'
       ),
+      path.join('src', 'shared', 'text', 'prompt-hidden-characters.ts'),
       USAGE_STATUS_COPY_ROOT,
       QUEUE_BATCH_COPY
     ],

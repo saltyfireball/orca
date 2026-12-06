@@ -16,7 +16,7 @@ export const NativeChatComposer = forwardRef<NativeChatComposerHandle, NativeCha
     // Fork (SLRM-2103): the cache-cold cue sits above the pane and sends through its handle.
     const [paneRef, handle] = useForkComposerHandleRef(ref)
     return (
-      <NativeChatTextAttachmentScope enabled={Boolean(props.structuredTransport)}>
+      <NativeChatTextAttachmentScope enabled>
         {/* Fork (SLRM-2389): this chat's open asks on the board, above the message box. */}
         <ForkBoardTray sessionId={props.structuredTransport?.sessionId} />
         <ForkCacheColdCue composer={props} handle={handle} />

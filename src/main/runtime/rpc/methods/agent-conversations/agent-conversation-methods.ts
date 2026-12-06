@@ -40,7 +40,9 @@ export const AGENT_CONVERSATION_METHODS = [
     params: AgentListParams,
     handler: async (params, { runtime }): Promise<AgentListResult> => {
       const list = projectAgentConversationList(
-        await runtime.getWorktreePs(AGENT_LIST_WORKTREE_LIMIT, true, false, params.worktreeId),
+        await runtime.getWorktreePs(AGENT_LIST_WORKTREE_LIMIT, true, false, params.worktreeId, {
+          includeSidebarHidden: true
+        }),
         params
       )
       // Fork (BAD-1266): a chat stopped at its usage limit says so.

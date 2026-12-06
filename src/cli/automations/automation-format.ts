@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: BAD-1522: upstream v1.4.292 brought this file to the 300-line limit; the fork's model and effort line (BAD-704) and run tab close line (BAD-848) need the extra lines. */
 // Use authority-projected owners: stored target fields survive host removal and re-registration.
 
 import { formatForkAutomationRunTabClose } from '../../shared/fork/automation-run-auto-close'
@@ -24,6 +25,11 @@ import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-
 import { printResult } from '../output/command-result-output'
 import { forkAutomationShowLines } from '../fork/automation-show-fork-lines'
 import { formatLocalTime } from '../output/local-time'
+import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
+
+/** A column field on one line: a line break leaves the indent after it, which would shift the next column. */
+const columnField = (value: string): string =>
+  terminalSafeLine(value).replaceAll(/\s+/g, ' ').trim()
 
 export type AutomationListPayload = {
   automations: Automation[]
@@ -155,7 +161,7 @@ export function formatAutomationList(result: AutomationListPayload): string {
       const wontFire = result.wontFire?.[automation.id]
       const inChat = formatRunsInChat(automation)
       const choice = formatAutomationModelEffort(automationModelEffort(automation))
-      return `${automation.id}  ${automation.name}  ${automation.agentId}  ${status}\n${formatWhen(automation)}${choice ? `\nmodel: ${choice}` : ''}${inChat ? `\n${inChat}` : ''}${wontFire ? `\n${wontFire}` : ''}${host}`
+      return `${automation.id}  ${columnField(automation.name)}  ${automation.agentId}  ${status}\n${formatWhen(automation)}${choice ? `\nmodel: ${choice}` : ''}${inChat ? `\n${inChat}` : ''}${wontFire ? `\n${wontFire}` : ''}${host}`
     })
     .join('\n\n')
 }
@@ -333,7 +339,7 @@ export function formatAutomationRuns(result: { runs: AutomationRun[] }): string 
   return result.runs
     .map(
       (run) =>
-        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}\n${run.title}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}${run.forkTabClose ? `\n${formatForkAutomationRunTabClose(run.forkTabClose)}` : ''}`
+        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}\n${columnField(run.title)}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}${run.forkTabClose ? `\n${formatForkAutomationRunTabClose(run.forkTabClose)}` : ''}`
     )
     .join('\n\n')
 }

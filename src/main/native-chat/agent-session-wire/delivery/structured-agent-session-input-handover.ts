@@ -1,4 +1,8 @@
-import { createFreshInputAdmission } from './structured-agent-session-fresh-input-admission'
+/* eslint-disable max-lines -- Why: BAD-1522: upstream v1.4.292 brought this file to the 300-line limit; the fork's handover hook (BAD-1316) needs the extra lines. */
+import {
+  accountSwitchRefreshDue,
+  createFreshInputAdmission
+} from './structured-agent-session-fresh-input-admission'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -52,6 +56,8 @@ export async function beginStructuredAgentSessionInputHandover(
   const toolsRefresh = async () =>
     (await deps.launchToolsRefreshDue?.(sessionId, next.clientMessageId)) ?? 'not-due'
   const toolsDue = async () => (await toolsRefresh()) === 'due'
+  const accountDue = (signal?: AbortSignal) =>
+    accountSwitchRefreshDue(deps, sessionId, next.clientMessageId, signal)
   const validate = (signal?: AbortSignal) =>
     assertStructuredAgentSessionInputReady({
       deps,
@@ -89,6 +95,16 @@ export async function beginStructuredAgentSessionInputHandover(
       ...(deps.clearProviderHandoff
         ? { clearProviderHandoff: () => deps.clearProviderHandoff!(sessionId) }
         : {}),
+      ...(deps.captureTurnBaseline
+        ? {
+            captureTurnBaseline: (
+              clientMessageId: string,
+              signal?: AbortSignal,
+              skipSnapshot?: boolean
+            ) => deps.captureTurnBaseline!(sessionId, clientMessageId, signal, skipSnapshot)
+          }
+        : {}),
+      ...(deps.childOnOtherAccount ? { accountRefreshDue: accountDue } : {}),
 
       admitFreshInput: createFreshInputAdmission(
         deps,
@@ -119,7 +135,7 @@ export async function beginStructuredAgentSessionInputHandover(
           const mode = await waitForPromiseWithSignal(
             deps.serialize(sessionId, async () => {
               await validate(signal)
-              return reason === 'tools' || reason === 'replaced'
+              return reason === 'tools' || reason === 'replaced' || reason === 'account'
                 ? null
                 : deps.immediatePermission?.(sessionId)
             }),
@@ -170,7 +186,11 @@ export async function beginStructuredAgentSessionInputHandover(
                       latest !== binding.permissionMode)))
               // Past the hold a replay stays acked, so only 'due' (never 'pending') replaces a child.
               const acquire =
-                reason === 'tools' ? await toolsDue() : reason === 'replaced' || permissionAcquire
+                reason === 'tools'
+                  ? await toolsDue()
+                  : reason === 'account'
+                    ? await accountDue(signal)
+                    : reason === 'replaced' || permissionAcquire
               if (!acquire) {
                 return null
               }

@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: BAD-1522: upstream v1.4.292 brought this file to the 300-line limit; the fork's MCP profile hook (BAD-1228) needs the extra lines. */
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
 import { restateKeptCodexBackgroundWork } from '../threads/codex-kept-turn-ordinals'
 import type { KeptCodexSnapshot } from '../threads/codex-kept-snapshot'
@@ -188,7 +189,7 @@ export async function openCodexStructuredSession(
         }
       : undefined
   const kept: KeptCodexSnapshot =
-    (keptRunning || rebuilt) && translator
+    (keptRunning || rebuilt) && translator && !opened.ephemeral
       ? await waitForPromiseWithSignal(
           reopenKeptCodexState({
             connection,
@@ -222,6 +223,7 @@ export async function openCodexStructuredSession(
   const catalogAccess = codexAcquireCatalogAccess(deps, launch, sessionId)
   const session: CodexSession = {
     ...(launch.readOnly ? { readOnly: launch.readOnly } : {}),
+    ...(opened.ephemeral ? { ephemeral: true as const } : {}),
     events: input.events,
     account: start.account,
     codexHome: launch.codexHome,

@@ -8947,7 +8947,7 @@ Upstream files only get short hooks, which keeps merges small:
   `FORK_SLEEPERS_COMMAND_SPECS`, `handler-group-manifest.ts` adds the `fork-sleepers` group and
   `cli-command-names.ts` lists `sleepers`. `quick-actions.ts` spreads
   `getForkSleepersQuickActions()`, `AppRootSurfaces.tsx` mounts `ForkSleepersDialogHost` and
-  `SidebarToolbar.tsx` renders `ForkSleepersButton`. `forkSleepersPinned` is in
+  `SidebarToolbar.tsx` renders `ForkSleepersButton` (also while the app rail is on). `forkSleepersPinned` is in
   `src/shared/fork/fork-global-settings.ts`.
 
 - Memory truth (SLRM-2099):
@@ -11594,3 +11594,63 @@ Choices where both sides changed:
   release template cache (`release-orcad-template.ts`) deleted its trees, which hold the release's
   `app.asar`, with node:fs `rm`; it now uses the archive-safe `rm` (BAD-1392).
 - `federated-contract-wiring.test.ts` (a fork extra) gives its runtime fakes `bots.list` too.
+
+## Merge notes: upstream v1.4.292 (BAD-1522)
+
+As for v1.4.287 to v1.4.291, git's merge base (`35a7fde4844`, an upstream main commit) is older than
+v1.4.291's release branch, which reverted five changes on top of it: a plain merge gave 71
+conflicts. The merge was made from `git merge-tree --merge-base=v1.4.291 main v1.4.292`: 55
+conflicts, all in file content. v1.4.292 carries the same reverts (or re-lands), so the result
+follows the tag.
+
+Choices where both sides changed:
+
+- New upstream agents: Gemini is back as an ACP agent and `qoder-cn` is new; both sit beside the
+  fork's `custom-acp` in every agent table. The command guard hook table lists `gemini` again.
+- Code upstream moved or now does itself:
+  - The image viewer's "n / m" counter (BAD-643) is upstream's own (`position` on
+    `NativeChatMediaViewer`); the fork's `stepStatus` counter is gone and the fork viewer test reads
+    upstream's counter. The arrow keys now step in `NativeChatMediaViewer`'s own key handler, so the
+    fork's `stopPropagation` (keeps them from the composer) moved there.
+  - The Antigravity quota witness around an ACP prompt (`witnessAgyQuotaPrompt`) is gone upstream
+    (cooldown model for automatic account switching, #57452); the custom ACP prompt `_meta`
+    (BAD-1146) stays on the dispatch.
+  - The WebSocket dispatch has upstream's own `refuse` helper that returns null; the fork's helper
+    (BAD-804) is dropped.
+  - The approval card's buttons moved to `NativeChatApprovalActions`; the fork's approval triage
+    hold (SLRM-2397) is in the card's `renderOption`.
+  - Upstream removed `BotHomeTabAccent`; a Home tab's title in `ForkTabTitle` takes upstream's
+    `font-semibold`.
+  - Upstream's held mail pass for a started follow-up moved to `send-dispatch-target.ts`.
+  - Upstream's account mutation queue (`HostAccountMutationQueue`) runs the fork's Claude token
+    account adds.
+- Automatic account switching is always on upstream (`experimentalAccountSwitching` is gone); the
+  fork's limit resume still decides `isEnabled`.
+- The idle sweep takes upstream's `onlyAccountKey` and the fork's forced sweep (`sweepNow`) as
+  separate arguments.
+- The structured launch passes upstream's session env and the fork's worktree port block
+  (SLRM-2383) both into the sealed child's env.
+- The sidebar footer: upstream hides it while the app rail is on; the fork keeps the row for the
+  Sleepers and decision inbox buttons, with upstream's Settings, Help, Reveal and board buttons
+  shown only without the rail.
+- `.orca.yaml`'s `worktree` takes upstream's `include` beside the fork's `reclaim` (BAD-691).
+- The mobile agent list keys rows by server (upstream) and still carries the parent bot down to
+  its workers (fork).
+- Fork tests: launch basis fakes give `ownSkills`, the rate limit state has `gemini`, and the
+  settings catalog has descriptions for upstream's new settings (`accountCooldowns`,
+  `automaticAccountSwitchFloors`, `automaticAccountSwitchHandledCuts`,
+  `experimentalRustTerminalHost`, `wslDriveLegacyGitRepoIds`).
+  `experimentalWslHostsDefaultedOn` is a read-only marker and `geminiCliOAuthEnabled` (an on/off
+  flag) is on the reviewed not-a-secret list. Upstream's Needs you items never go stale, so the bot
+  asks view test keeps an old ask. Upstream's new `/releases/latest` test redirects within the
+  fork's release repo. The release template test's missing file is `fork-token-usage-worker-entry.js`,
+  since upstream dropped `workspace-space-scan-worker-entry.js` from the server bundle.
+  `SidebarToolbar.availability.test.tsx` turns Sleepers' button off and checks that with the rail on
+  the row has no buttons and hides itself.
+- Eight files went past their line limit with upstream v1.4.292's changes and the fork's lines on
+  top (`automation-format.ts`, `runtime-rpc-websocket-dispatch.ts`,
+  `structured-agent-session-input-handover.ts`, `bots.ts` (RPC methods),
+  `runtime-agent-terminal-startup.ts`, `bot-group-peer-requests.ts`, `main-chunk-groups.ts` and
+  `codex-structured-session-start.ts`): each carries a `max-lines` disable naming its fork card.
+- Upstream's new vague module name check refused the fork test
+  `agent-row-tab-tint.misc-regression.test.ts`; it is now `agent-row-tab-tint.released-chat.test.ts`.

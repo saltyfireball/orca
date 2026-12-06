@@ -37,6 +37,7 @@ describe('standing instructions on every start', () => {
       aug: true,
       kilo: true,
       'mimo-code': true,
+      gemini: true,
       droid: true,
       'qwen-code': true,
       cline: true,
@@ -44,7 +45,8 @@ describe('standing instructions on every start', () => {
       codebuddy: true,
       // Fork (FORK.md "Custom ACP agents"): sent on every session/new and session/load.
       'custom-acp': true,
-      dsh: true
+      dsh: true,
+      'qoder-cn': true
     })
   })
 
