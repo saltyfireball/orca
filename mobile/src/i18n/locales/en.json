@@ -9192,5 +9192,13 @@
       "removedOne": "1 hidden character removed ({{kinds}}). Hidden characters can carry instructions you can't see.",
       "removedMany": "{{count}} hidden characters removed ({{kinds}}). Hidden characters can carry instructions you can't see."
     }
+  },
+  "markdown": {
+    "remoteImage": {
+      "load": "Load image",
+      "openInBrowser": "Open in browser",
+      "copied": "Copied URL",
+      "copyUrl": "Copy image URL"
+    }
   }
 }

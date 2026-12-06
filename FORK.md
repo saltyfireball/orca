@@ -11687,3 +11687,13 @@ Choices where both sides changed:
   `agent-row-tab-tint.misc-regression.test.ts`; it is now `agent-row-tab-tint.released-chat.test.ts`.
 - BAD-1523 landed on main during this merge and was merged in: its run notes line in
   `automation-format.ts` takes upstream's `columnField` run title.
+
+## Merge notes: upstream v1.4.293 (BAD-1522)
+
+Merged on the same branch right after v1.4.292, from `git merge-tree --merge-base=v1.4.292`
+(git's own base, `6fab32f6ba2`, is again older than the previous tag's release branch): 3 conflicts.
+
+- The agent launch queue (SLRM-2098) passes upstream's new account fence through to `runStart`.
+- The worker start readiness settlement keeps the fork's queue note import beside upstream's new
+  imports; the terminal startup takes upstream's `isWindowsGitBashShell` in place of
+  `WINDOWS_GIT_BASH_SHELL` beside the fork's profile imports.

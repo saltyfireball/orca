@@ -5,6 +5,8 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"object","fields":{"antigravity":{"k":"record","of":{"k":"number"},"optional":true},"claude":{"k":"record","of":{"k":"number"},"optional":true},"codex":{"k":"record","of":{"k":"number"},"optional":true}}},"d":"Saved accounts resting after a usage limit, per provider, until a set time.","o":true}',
   aiVaultSearch:
     '{"t":{"k":"object","fields":{"enabled":{"k":"boolean"},"historyDays":{"k":"number","nullable":true}}},"d":"Transcript full-text search consent + retention. Absent means off; nothing indexes until the user opts in.","o":true}',
+  allowedUncHosts:
+    '{"t":{"k":"array","of":{"k":"string"}},"d":"Windows UNC share hosts the user explicitly chose \\"Always allow\\" for when opening links.","o":true}',
   appRailAutoHide:
     '{"t":{"k":"boolean"},"d":"App rail slides off-screen and peeks back on left-edge hover or keyboard focus, like the macOS Dock\'s auto-hide.","o":true}',
   artifactSharingEnabled:
