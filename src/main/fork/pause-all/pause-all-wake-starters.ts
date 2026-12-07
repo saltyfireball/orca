@@ -1,7 +1,8 @@
 // Pause all (BAD-1378, FORK.md "Pause all"): the starter rows for the wakes Orca gives an agent by
 // mail, and the report paths that only tell a coordinator, with the inert pull request waker moved here to keep
 // the main table under the file length limit; and an agent's `orca agent send` (BAD-1390), `orca chat
-// continue` and `orca limits resume-now` (BAD-1439). Part of `PAUSE_ALL_STARTERS`.
+// continue` and `orca limits resume-now` (BAD-1439), and upstream's idle compaction (BAD-1546). Part of
+// `PAUSE_ALL_STARTERS`.
 import type { PauseAllStarter } from './pause-all-starters'
 
 export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
@@ -80,6 +81,24 @@ export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
     orcad: {
       from: 'src/main/runtime/rpc/methods/fork/fork-idle-recovery.ts',
       call: 'forkInboxAnswer'
+    }
+  },
+  {
+    id: 'idle-compaction',
+    starter:
+      "Upstream's idle compaction: a compact sent to a long idle Claude chat before its prompt cache expires, starting its agent when none runs (BAD-1546)",
+    answer: 'skipped',
+    reason:
+      'Logged for the chat and not caught up; the next idle period after resume-all compacts as upstream does, and the turn after the pause starts cache-cold.',
+    gates: [
+      {
+        file: 'src/main/native-chat/agent-session-wire/recovery/structured-agent-session-idle-compaction.ts',
+        calls: 1
+      }
+    ],
+    orcad: {
+      from: 'src/main/native-chat/agent-session-wire/host/structured-agent-session-host.ts',
+      call: 'startIdleCompaction'
     }
   },
   {

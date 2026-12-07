@@ -13,6 +13,7 @@ export const PAUSE_ALL_GATE_FUNCTIONS = [
   'forkPauseAllHoldsBotMail',
   'forkPauseAllRefusesConnectorTurn',
   'forkPauseAllHoldsLimitHandoff',
+  'forkPauseAllHoldsIdleCompaction',
   'forkPauseAllHoldsWorkerWake'
 ] as const
 
