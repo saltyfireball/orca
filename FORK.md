@@ -5620,6 +5620,31 @@ ones `SLRM-123 `).
   - **Not covered yet:** Claude projects whose bucket name is hashed (folders over 200
     characters); a target that already has a stale local branch of that name checks that one
     out; chats of other agents.
+  - **The index and nested repositories (BAD-1550).** The patch was one diff of everything
+    uncommitted, so a partly staged commit arrived with nothing staged; and `git add -A` records a
+    submodule or a nested repository as one link, so edits inside one stayed on the source while
+    the move reported success.
+    - **Staged stays staged.** The export also sends the real index's own diff (`staged`, `git
+      diff --binary --cached HEAD`); once the patch applied, the target applies it with `git apply
+      --cached`, so staged files are staged there, unstaged edits unstaged and untracked files
+      untracked. If it does not apply, or the target is older and ignores it, the move says so in a
+      note; the changes are in the working tree either way.
+    - **Refused.** The inspect reply lists submodules (gitlinks in the index) and repositories nested
+      untracked in the tree, each with what it holds: uncommitted changes, commits on no remote, or
+      unreadable. Any with work refuses the move (`nested-work`) with the paths, for example
+      `modules/shared (uncommitted changes)`, before anything runs; with `uncommitted: leave`, only
+      their commits on no remote refuse. A clean nested repository does not refuse; the move notes
+      that the target does not get it.
+    - **What travelled.** The result carries `carried`: commits on no remote (which the push
+      carries) and the staged, unstaged and untracked files, each list cut at 200 with totals. `orca
+      worktree move` prints `Carried: N commit(s) on no remote, N staged, N unstaged, N untracked
+      file(s).` and the names; the desktop's toast shows the summary line. An older source sends
+      none and the line is left out.
+    - **Test.** `worktree-move-index-nested.test.ts`: two clones of one bare remote stand in for the
+      hosts, each running the real service over real git, moved by the real runner. A partly staged
+      file is staged with its staged content and unstaged on top, an unstaged edit and an untracked
+      file arrive as they were, and the carried lists match; a submodule with an edit and a nested
+      repository with a new file refuse with their paths; a plain workspace moves as before.
 
 - **Auto placement (SLRM-2266).** `orchestration worker-start --on auto` and
   `worktree create --host auto` start the work on the machine (this one or a paired server)
@@ -8928,6 +8953,7 @@ Apply these in this order. Each one is a single commit.
 418. `BAD-1478 A bot's worker rows in the bot panel, on desktop and phone, show the worker island's retry line (waiting, restarted, gave up, which retry it is), read in one query from the same retry table, and a changed retry tells the worker's bots to re-read`
 419. `BAD-1543 An automation's Run now asked by an agent (its CLI here or over a pairing, or the owner's deputy) is skipped past the automation's spend cap and under Pause all, naming who asked; a person's Run now goes`
 420. `BAD-1484 An agent's orca inbox pause --resume or orca inbox answer on a row a guard paused waits for a person's yes; an agent's inbox answer goes as the agent's message and is refused under Pause all; the guard-config rule refuses an agent's orca inbox pause --resume`
+421. `BAD-1550 A workspace move keeps what was staged, refuses a submodule or nested repository with uncommitted edits or commits on no remote and names it, and lists the commits, staged, unstaged and untracked files it carried`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -21,6 +21,7 @@ import {
 } from '../../../shared/fork/worktree-move/worktree-move-wire'
 import { readBusyChat } from '../restart-guard/busy-chats'
 import { worktreeMoveImport, type WorktreeMoveImportDeps } from './worktree-move-import'
+import { readWorktreeMoveCarry, readWorktreeMoveNestedRepos } from './worktree-move-carry'
 
 export type WorktreeMoveGitOptions = { cwd: string; env?: NodeJS.ProcessEnv }
 
@@ -178,7 +179,15 @@ export class WorktreeMoveService {
       home: this.deps.home(),
       comment: worktree.comment,
       wsl: this.deps.isWslPath(cwd),
-      chats
+      chats,
+      nestedRepos: await readWorktreeMoveNestedRepos(
+        {
+          exists: (path) => this.deps.fs.exists(path),
+          git: (args, dir) => this.optionalGitRaw(args, dir)
+        },
+        cwd,
+        untrackedAll
+      )
     }
   }
 
@@ -236,14 +245,18 @@ export class WorktreeMoveService {
       throw new Error(`A chat is mid-turn: ${busy.map((record) => this.name(record)).join(', ')}.`)
     }
     const patch = params.patch ? await this.buildPatch(cwd) : null
-    if (patch && patch.length > WORKTREE_MOVE_MAX_PATCH_BYTES) {
+    const { staged, carried } = await readWorktreeMoveCarry(this.deps, cwd, params.patch === true)
+    if (
+      (patch && patch.length > WORKTREE_MOVE_MAX_PATCH_BYTES) ||
+      (staged && staged.length > WORKTREE_MOVE_MAX_PATCH_BYTES)
+    ) {
       throw new Error('The uncommitted changes are too large to carry as a patch.')
     }
     const budget = params.maxTotalBytes ?? WORKTREE_MOVE_DEFAULT_MAX_TOTAL_MB * 1024 * 1024
-    if (patch && patch.length > budget) {
+    if (patch && patch.length + (staged?.length ?? 0) > budget) {
       throw new Error('The uncommitted changes pass the total size a move may carry.')
     }
-    let carried = patch?.length ?? 0
+    let carriedBytes = (patch?.length ?? 0) + (staged?.length ?? 0)
     const transcripts: WorktreeMoveTranscriptWire[] = []
     const skipped: { sessionId: string; reason: string }[] = []
     for (const record of records) {
@@ -257,7 +270,7 @@ export class WorktreeMoveService {
         continue
       }
       const size = await this.deps.fs.size(path)
-      if (size !== null && carried + size > budget) {
+      if (size !== null && carriedBytes + size > budget) {
         skipped.push({
           sessionId: record.sessionId,
           reason: 'it would pass the total size a move may carry'
@@ -265,7 +278,7 @@ export class WorktreeMoveService {
         continue
       }
       const content = await this.deps.fs.read(path)
-      if (carried + content.length > budget) {
+      if (carriedBytes + content.length > budget) {
         skipped.push({
           sessionId: record.sessionId,
           reason: 'it would pass the total size a move may carry'
@@ -279,7 +292,7 @@ export class WorktreeMoveService {
         })
         continue
       }
-      carried += content.length
+      carriedBytes += content.length
       transcripts.push({
         sessionId: record.sessionId,
         agent,
@@ -293,6 +306,8 @@ export class WorktreeMoveService {
       head: (await this.deps.git(['rev-parse', 'HEAD'], { cwd })).trim(),
       patch: patch && patch.length > 0 ? patch.toString('base64') : null,
       patchBytes: patch?.length ?? 0,
+      staged: staged && staged.length > 0 ? staged.toString('base64') : null,
+      carried,
       transcripts,
       skipped,
       stopped

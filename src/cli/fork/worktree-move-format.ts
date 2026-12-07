@@ -5,6 +5,7 @@ import {
   WORKTREE_MOVE_UNTRACKED_NOTICE,
   worktreeMoveUntrackedNames
 } from '../../shared/fork/worktree-move/worktree-move-notice'
+import { worktreeMoveCarriedSummary } from '../../shared/fork/worktree-move/worktree-move-carried'
 import type { WorktreeMoveInspectResult } from '../../shared/fork/worktree-move/worktree-move-wire'
 import type { WorktreeMoveRunResult } from '../../shared/fork/worktree-move/worktree-move-runner'
 
@@ -46,6 +47,17 @@ export function formatWorktreeMoveResult(result: WorktreeMoveRunResult): string 
     lines.push(`Pushed: ${result.pushed ? 'yes' : 'no'}`)
     if (result.patch.kind === 'applied') {
       lines.push('Uncommitted changes: applied on the target (still on the source too)')
+    }
+    if (result.carried) {
+      lines.push(worktreeMoveCarriedSummary(result.carried))
+      const kinds = ['staged', 'unstaged', 'untracked'] as const
+      for (const kind of kinds) {
+        lines.push(...result.carried[kind].map((name) => clean(`  ${kind}: ${name}`)))
+        const more = result.carried.counts[kind] - result.carried[kind].length
+        if (more > 0) {
+          lines.push(`  ...and ${more} more ${kind} file(s)`)
+        }
+      }
     }
     for (const chat of result.chats) {
       lines.push(

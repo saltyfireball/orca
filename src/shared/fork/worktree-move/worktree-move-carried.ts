@@ -1,0 +1,77 @@
+// BAD-1550 (FORK.md "Worktree move"): what a workspace move carried, from the source's own index,
+// as the CLI and the desktop report it.
+import { stripWorktreeMoveControlChars as clean } from './worktree-move-ref'
+import {
+  WORKTREE_MOVE_LISTED_FILES,
+  type WorktreeMoveCarried,
+  type WorktreeMoveExportResult,
+  type WorktreeMoveImportResult
+} from './worktree-move-wire'
+
+/** BAD-1550: staged, unstaged and untracked paths from `git status --porcelain=v1 -z`. */
+export function worktreeMoveStatusLists(status: string): Omit<WorktreeMoveCarried, 'commits'> {
+  const all = { staged: [] as string[], unstaged: [] as string[], untracked: [] as string[] }
+  const entries = status.split('\0')
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index]
+    if (entry.length < 4) {
+      continue
+    }
+    const [x, y, path] = [entry[0], entry[1], entry.slice(3)]
+    if (x === 'R' || x === 'C') {
+      // A rename's or copy's source path follows as its own entry.
+      index += 1
+    }
+    if (x === '?' && y === '?') {
+      all.untracked.push(path)
+      continue
+    }
+    if (x !== ' ' && x !== '!') {
+      all.staged.push(path)
+    }
+    if (y !== ' ' && y !== '!') {
+      all.unstaged.push(path)
+    }
+  }
+  const cap = (list: string[]) => list.slice(0, WORKTREE_MOVE_LISTED_FILES)
+  return {
+    staged: cap(all.staged),
+    unstaged: cap(all.unstaged),
+    untracked: cap(all.untracked),
+    counts: {
+      staged: all.staged.length,
+      unstaged: all.unstaged.length,
+      untracked: all.untracked.length
+    }
+  }
+}
+
+/** What arrived: staged only once restaged, files only once the patch applied. */
+export function worktreeMoveCarriedOutcome(
+  exported: WorktreeMoveExportResult,
+  imported: WorktreeMoveImportResult
+): WorktreeMoveCarried | null {
+  const carried = exported.carried
+  if (!carried) {
+    return null
+  }
+  const files = imported.patch.kind === 'applied'
+  const restaged = files && (imported.staged?.kind === 'applied' || !exported.staged)
+  const names = (list: string[]) => list.map(clean)
+  return {
+    commits: carried.commits,
+    staged: restaged ? names(carried.staged) : [],
+    unstaged: files ? names(carried.unstaged) : [],
+    untracked: files ? names(carried.untracked) : [],
+    counts: {
+      staged: restaged ? carried.counts.staged : 0,
+      unstaged: files ? carried.counts.unstaged : 0,
+      untracked: files ? carried.counts.untracked : 0
+    }
+  }
+}
+
+/** BAD-1550: one line of what a move carried, for the CLI and the desktop's result. */
+export function worktreeMoveCarriedSummary(carried: WorktreeMoveCarried): string {
+  return `Carried: ${carried.commits} commit(s) on no remote, ${carried.counts.staged} staged, ${carried.counts.unstaged} unstaged, ${carried.counts.untracked} untracked file(s).`
+}
