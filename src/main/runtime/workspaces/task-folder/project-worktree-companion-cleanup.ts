@@ -23,6 +23,10 @@ import {
   verifyGitMemberCheckoutDir,
   writeRealManifestFile
 } from './task-folder-symlink'
+import {
+  forkCompanionSnapshotStopReason,
+  forkSnapshotBeforeCompanionRemoval
+} from '../../../fork/worktree-snapshots/worktree-snapshot-service'
 
 type WorktreeMetaStore = {
   getWorktreeMetaForHost?: (
@@ -61,7 +65,14 @@ export async function cleanupStoredWorktreeCompanions(
   store: WorktreeMetaStore | null | undefined,
   worktreeId: string,
   anchorCheckoutPath: string,
-  options?: { force?: boolean; deleteBranch?: boolean; hostId?: ExecutionHostId; isRetry?: boolean }
+  options?: {
+    force?: boolean
+    deleteBranch?: boolean
+    hostId?: ExecutionHostId
+    isRetry?: boolean
+    /** BAD-1544: the window's delete; a failed companion snapshot then warns instead of stopping. */
+    forkPersonForce?: boolean
+  }
 ): Promise<void> {
   if (!store) {
     return
@@ -78,6 +89,7 @@ export async function cleanupStoredWorktreeCompanions(
     force: options?.force,
     deleteBranch: options?.deleteBranch,
     isRetry: options?.isRetry,
+    forkPersonForce: options?.forkPersonForce,
     onRemainingMembers: (remaining) => {
       store.setWorktreeMeta?.(hostWorktreeTarget({ id: worktreeId, hostId }), {
         taskFolderMembers: remaining
@@ -136,6 +148,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
   forceBranchDelete?: boolean
   deleteBranch?: boolean
   isRetry?: boolean
+  forkPersonForce?: boolean
   onRemainingMembers?: (remaining: TaskFolderMemberCheckout[]) => void
 }): Promise<void> {
   const rootIdentity = await assertRealTaskFolderRoot(args.taskFolderRoot)
@@ -153,6 +166,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
   )
   const remainingMembers: TaskFolderMemberCheckout[] = []
   const failedMembers: string[] = []
+  const snapshotStops: string[] = []
 
   for (const member of targetMembers) {
     if (normalizedAnchor !== null && path.resolve(member.checkoutPath) === normalizedAnchor) {
@@ -210,6 +224,11 @@ export async function cleanupCompanionMembersForWorktree(args: {
                 'HEAD'
               ]).catch(() => '')
             ).trim() || null
+          await forkSnapshotBeforeCompanionRemoval(member.sourcePath, member.checkoutPath, {
+            force: args.force === true,
+            personForce: args.forkPersonForce === true,
+            forceBranchDelete: args.forceBranchDelete
+          })
           const removeArgs = args.force
             ? ['worktree', 'remove', '--force', '--', member.checkoutPath]
             : ['worktree', 'remove', '--', member.checkoutPath]
@@ -234,9 +253,13 @@ export async function cleanupCompanionMembersForWorktree(args: {
           ]).catch(() => undefined)
         }
       }
-    } catch {
+    } catch (error) {
       remainingMembers.push(member)
       failedMembers.push(member.displayName)
+      const stopped = forkCompanionSnapshotStopReason(error)
+      if (stopped) {
+        snapshotStops.push(stopped)
+      }
     }
   }
 
@@ -266,7 +289,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
       }
     }
     throw new Error(
-      `Failed to remove companion checkouts: ${failedMembers.join(', ')}. Retry removal to clean up remaining members.`
+      `Failed to remove companion checkouts: ${failedMembers.join(', ')}. ${snapshotStops.map((stop) => `${stop} `).join('')}Retry removal to clean up remaining members.`
     )
   }
 

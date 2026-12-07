@@ -158,7 +158,8 @@ export async function executeWorktreeRemoval(
     await cleanupStoredWorktreeCompanions(store, args.worktreeId, canonicalWorktreePath, {
       force: args.force,
       deleteBranch,
-      hostId: removalHostId
+      hostId: removalHostId,
+      forkPersonForce: true
     })
     await removeDeletedCheckoutMetadataAndTransientState(
       { store, runtime },

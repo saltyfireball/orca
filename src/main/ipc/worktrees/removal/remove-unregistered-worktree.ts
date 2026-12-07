@@ -131,7 +131,8 @@ export async function removeUnregisteredWorktree(
       force: args.force,
       deleteBranch: removedMeta?.preserveBranchOnDelete !== true,
       hostId: removalHostId,
-      isRetry: true
+      isRetry: true,
+      forkPersonForce: true
     })
     await cleanupUnusedWorktreePushTargetRemote(
       repo.path,

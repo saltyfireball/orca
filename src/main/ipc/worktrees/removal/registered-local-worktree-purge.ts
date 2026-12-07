@@ -22,7 +22,8 @@ export async function purgeRemovedLocalWorktree(input: {
   await cleanupStoredWorktreeCompanions(context.store, args.worktreeId, canonicalWorktreePath, {
     force: args.force,
     deleteBranch,
-    hostId: removalHostId
+    hostId: removalHostId,
+    forkPersonForce: true
   })
   await input.cleanupPushTarget()
   context.runtime.clearOptimisticReconcileToken(args.worktreeId)

@@ -5830,6 +5830,28 @@ ones `SLRM-123 `).
     commits are on no branch is snapshotted too. Tests run the service over real git.
   - Code: `src/shared/fork/worktree-snapshots.ts`, `src/main/fork/worktree-snapshots/`,
     `src/cli/fork/worktree-snapshots-*.ts`. The tests run real git in a temp repo.
+  - **Companion checkouts (BAD-1544).** A multi-repo workspace (upstream's task folders) holds a
+    checkout of each of the project's repositories; the companions were removed with `git worktree
+    remove`, `--force` when the removal was forced, with no snapshot. Now each companion is
+    snapshotted the same way just before git removes it (`forkSnapshotBeforeCompanionRemoval`, in
+    `cleanupCompanionMembersForWorktree`), under `refs/orca/snapshots` in the companion's own
+    repository, so `orca worktree snapshots` lists it under that project and `orca worktree
+    restore` brings it back. A companion bound to a disk path that is no project is read with
+    `--repo <its path>`. A creation rollback (`forceBranchDelete`) takes none, as for the main
+    checkout.
+    - A snapshot that fails keeps that companion and the removal ends with an error that names it and
+      the reason; the companion stays in the workspace's members for a retry. That holds for a
+      forced removal too, unless a person forced it from the Orca window (the window's
+      `worktrees:remove` path passes `forkPersonForce`), which goes on and logs a warning as the main
+      checkout does. Worker cleanup and worker archive, `orca worktree rm --force` (an agent's or a
+      person's terminal) and a phone all come through the runtime's removal and stop. The main
+      checkout has gone by then (with its own snapshot); only the companion waits.
+    - A single-repository workspace has no companions and is removed as before.
+    - Test: `companion-snapshot.test.ts`, real git: a two-repository task folder with an
+      uncommitted file in the second checkout, removed by force through
+      `cleanupStoredWorktreeCompanions`, leaves a snapshot that the list finds and restore brings
+      back with the file; a failed snapshot (the repository's objects read-only) stops the removal
+      with the reason and keeps the checkout and its file, and the window's force goes on.
 
 - **Turn checkpoints (BAD-678).** Rewind in stock Orca is a conversation rollback for Claude and
   Codex chats; no agent got its file edits reverted, so one bad unattended turn meant hand git
@@ -8816,6 +8838,7 @@ Apply these in this order. Each one is a single commit.
 413. `BAD-1549 An agent's orca settings write of automaticAccountSwitching, orchestrationWorkerAutoReleaseEnabled or allowedUncHosts waits for a person, so orca settings refuses an agent what upstream's settings.update refuses it; a dispatcher check of every catalog key keeps the two in step`
 414. `BAD-1541 An agent's orca agent restart restarts only its own chat's agent, asks a person for another chat's, and under Pause all stops and starts nothing (starter row agent-restart)`
 415. `BAD-1477 Git Orca runs by itself starts no program a checkout's own config names: reads pass core.fsmonitor=false and automatic fetches take core.sshCommand from system, global or command scope only`
+416. `BAD-1544 Removing a multi-repo workspace snapshots each companion checkout in its own repository before git worktree remove; a failed snapshot keeps the companion and says why unless a person forced the delete from the window`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -9716,6 +9739,13 @@ Upstream files only get short hooks, which keeps merges small:
   - `fork-handler-groups.ts` adds the `fork-worktree-snapshots` group and `specs/index.ts` spreads
     `FORK_WORKTREE_SNAPSHOT_COMMAND_SPECS`.
   - `ForkGlobalSettings` gains `ForkWorktreeSnapshotSettings`; the settings catalog is regenerated.
+  - BAD-1544: `project-worktree-companion-cleanup.ts` (`cleanupCompanionMembersForWorktree`) awaits
+    `forkSnapshotBeforeCompanionRemoval` before each companion's `git worktree remove` and adds
+    `forkCompanionSnapshotStopReason` to its error; `cleanupStoredWorktreeCompanions` passes
+    `forkPersonForce` through. The window's removal files (`execute-worktree-removal.ts`,
+    `registered-local-worktree-purge.ts`, `remove-unregistered-worktree.ts`,
+    `remove-folder-workspace.ts`) pass `forkPersonForce: true`. A merge that drops the call fails
+    `companion-snapshot.test.ts`.
 
 - Turn checkpoints (BAD-678), from `src/shared/fork/turn-checkpoints.ts`,
   `src/main/fork/turn-checkpoints/` and `src/cli/fork/turn-checkpoints-*.ts`:

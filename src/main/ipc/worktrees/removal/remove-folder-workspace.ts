@@ -89,7 +89,8 @@ export async function removeFolderWorkspace(
         members: existingMeta.taskFolderMembers,
         anchorCheckoutPath: '',
         force: args.force,
-        deleteBranch: existingMeta.preserveBranchOnDelete !== true
+        deleteBranch: existingMeta.preserveBranchOnDelete !== true,
+        forkPersonForce: true
       })
     }
     await withWorktreeRemoveStageSpan('metadata_purge', 'folder', async () => {
