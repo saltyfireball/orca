@@ -8,8 +8,10 @@ import {
 } from '../../../shared/fork/idle-recovery-settings'
 import { sleeperChatSessionId, sleeperTitle } from '../../../shared/fork/sleepers-ps-sources'
 import { sendForkNotifyTargets } from '../idle-recovery/idle-recovery-notify'
+import { writeForkPauseAll } from '../pause-all/pause-all-state'
 import type { LimitResumeRuntime } from '../limit-resume/limit-resume-host'
 import type { AgentGuardChatRow } from './agent-guards-types'
+import type { GuardedStateNotice } from './guarded-state-file'
 
 export type AgentGuardRows = {
   chats: AgentGuardChatRow[]
@@ -82,5 +84,32 @@ export function notifyAgentGuardPaused(
         ...(entry.capUsd !== undefined ? { capUsd: entry.capUsd } : {}),
         at: entry.since
       })
+  })
+}
+
+/**
+ * BAD-1476: a guards file was changed outside Orca. Logged and sent to the same targets; with no
+ * copy left to read, Pause all is engaged. Never throws.
+ */
+export function noticeAgentGuardFileChanged(
+  notice: GuardedStateNotice,
+  settings: IdleRecoverySettingsSource
+): void {
+  const { text } = notice
+  console.warn(`[fork-agent-guards] ${text}`)
+  if (notice.unrecoverable) {
+    try {
+      writeForkPauseAll(true, { by: 'agent-guards', note: text })
+    } catch (error) {
+      console.warn('[fork-agent-guards] could not engage Pause all', error)
+    }
+  }
+  const targets = readIdleRecoverySettings(settings)
+  void sendForkNotifyTargets({
+    logTag: 'agent-guards',
+    desktop: targets.notifyDesktop ? { title: 'Agent guards file changed', body: text } : null,
+    webhookUrl: targets.notifyWebhookUrl,
+    command: targets.notifyCommand,
+    payload: () => JSON.stringify({ event: 'agent-guard-file-changed', text, at: Date.now() })
   })
 }

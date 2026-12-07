@@ -24,10 +24,10 @@ import {
 } from './automation-caps'
 import {
   applyAutomationCapChange,
-  readAutomationCapOverrides,
-  writeAutomationCapOverrides,
+  serializeAutomationCapOverrides,
   type AutomationCapOverrides
 } from './automation-caps-state'
+import type { GuardedStateFile } from './guarded-state-file'
 import type { AgentGuardEngine } from './agent-guards-engine'
 import type {
   AgentGuardAutomationSpend,
@@ -47,7 +47,7 @@ type Config = {
 
 let config: Config | null = null
 let overrides: AutomationCapOverrides = new Map()
-let overridesPath: string | null = null
+let overridesFile: GuardedStateFile<AutomationCapOverrides> | null = null
 let liveIds: ReadonlySet<string> = new Set()
 
 export function configureAgentGuardScopes(next: Config): void {
@@ -55,9 +55,16 @@ export function configureAgentGuardScopes(next: Config): void {
 }
 
 /** Loads the automations' own caps from the data folder; call once before they are read. */
-export async function loadAgentGuardScopeState(path: string): Promise<void> {
-  overridesPath = path
-  overrides = await readAutomationCapOverrides(path)
+export async function loadAgentGuardScopeState(
+  file: GuardedStateFile<AutomationCapOverrides>
+): Promise<void> {
+  overrides = await file.load(serializeAutomationCapOverrides)
+  overridesFile = file
+}
+
+/** BAD-1476: writes the caps file back when it no longer holds the caps in force. */
+export async function checkAgentGuardScopeState(): Promise<void> {
+  await overridesFile?.check()
 }
 
 /** The agents running now: only these can be paused as members of a Run. */
@@ -259,12 +266,12 @@ export async function setAgentGuardAutomationCap(
     weekUsd?: number | null
   }
 ): Promise<ForkGuardsAutomationCapResult> {
-  if (!overridesPath) {
+  if (!overridesFile) {
     throw new Error('Agent guards are not running on this host yet; try again in a moment.')
   }
   const automationId = matchAutomation(query)
   applyAutomationCapChange(overrides, automationId, change)
-  await writeAutomationCapOverrides(overridesPath, overrides)
+  await overridesFile.write(serializeAutomationCapOverrides(overrides))
   const caps = capsOf(automationId)
   return {
     id: automationId,

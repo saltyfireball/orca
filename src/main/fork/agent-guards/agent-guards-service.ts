@@ -37,23 +37,16 @@ import {
   agentGuardRunOf,
   agentGuardSpendOf,
   configureAgentGuardScopes,
-  loadAgentGuardScopeState,
   noteAgentGuardAutomationLaunch,
   setAgentGuardLiveIds
 } from './agent-guards-scopes'
-import { automationCapsPath } from './automation-caps-state'
 import { installAgentGuardRunLinks } from './agent-guards-run-links'
 import { matchAgentGuardEntry } from './agent-guards-match'
 import { AgentGuardTerminals } from './agent-guards-terminals'
 import { readAgentGuardHookCall } from './agent-guards-hook-call'
 import { setForkAgentGuardHeld } from './agent-guards-holds'
 import { notifyAgentGuardPaused, readAgentGuardRows } from './agent-guards-host'
-import {
-  agentGuardsPath,
-  pruneAgentGuardRecords,
-  readAgentGuardRecords,
-  writeAgentGuardRecords
-} from './agent-guards-state'
+import { openAgentGuardFiles, type AgentGuardFiles } from './agent-guards-files-live'
 
 export const FORK_AGENT_GUARDS_SWEEP_MS = 15_000
 export const FORK_AGENT_GUARDS_IDLE_SWEEP_MS = 2 * 60_000
@@ -76,6 +69,7 @@ let runtime: AgentGuardsServiceRuntime | null = null
 let engine: AgentGuardEngine | null = null
 let starting = false
 let lastSent = '[]'
+let files: AgentGuardFiles | null = null
 const terminals = new AgentGuardTerminals()
 const listeners = new Set<Listener>()
 const changeListeners = new Set<() => void>()
@@ -170,6 +164,8 @@ async function pass(): Promise<boolean> {
     publish()
     return false
   }
+  // BAD-1476: a guards file moved, deleted or changed since the last save is written back.
+  await files?.check()
   const rows = await readAgentGuardRows(live)
   terminals.titles = rows.terminals
   setAgentGuardLiveIds(rows.live)
@@ -202,25 +198,21 @@ export function startForkAgentGuards(next: AgentGuardsServiceRuntime): void {
 
 async function startEngine(): Promise<void> {
   const { getProfileUserDataPath } = await import('../../orca-profiles/profile-storage-paths')
-  const path = agentGuardsPath(getProfileUserDataPath())
-  const records = await readAgentGuardRecords(path)
-  pruneAgentGuardRecords(records, Date.now())
   configureAgentGuardScopes({
     settings: guardSettings,
     store: () => runtime?.requireStore() ?? null
   })
   installAgentGuardRunLinks(terminals, () => runtime?.getExistingOrchestrationDb?.() ?? null)
-  await loadAgentGuardScopeState(automationCapsPath(getProfileUserDataPath()))
-  let saving: Promise<void> = Promise.resolve()
+  const opened = await openAgentGuardFiles(
+    getProfileUserDataPath(),
+    () => settingsObject() as IdleRecoverySettingsSource
+  )
+  files = opened
+  const { records } = opened
   engine = new AgentGuardEngine({
     ports: liveAgentGuardActPorts(() => runtime),
     records,
-    save: () => {
-      saving = saving
-        .then(() => writeAgentGuardRecords(path, records))
-        .catch((error: unknown) => console.warn('[fork-agent-guards] could not save', error))
-      return saving
-    },
+    save: opened.save,
     now: Date.now,
     settings: guardSettings,
     spend: agentGuardSpendOf,

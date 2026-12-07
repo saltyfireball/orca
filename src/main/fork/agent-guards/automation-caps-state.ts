@@ -1,13 +1,17 @@
 // BAD-679 (FORK.md "Spend caps for every agent"): the caps set per automation (`orca guards
 // automation-cap`), in `fork-automation-caps.json` in the data folder (mode 0600). An automation
-// with none follows the settings' defaults. An unreadable file starts empty.
-import { randomUUID } from 'node:crypto'
-import { readFile, rename, rm, writeFile } from 'node:fs/promises'
+// with none follows the settings' defaults. BAD-1476: the file is kept with a latch
+// (`guarded-state-file.ts`), so a moved, deleted or damaged file restores the last saved caps.
 import { join } from 'node:path'
 import { AGENT_GUARD_MAX_CAP_USD } from '../../../shared/fork/agent-guards'
+import {
+  AUTOMATION_CAPS_FILE,
+  AUTOMATION_CAPS_LATCH_FILE
+} from '../../../shared/fork/agent-guards-files'
 import type { AutomationCapOverride } from './automation-caps'
+import { GuardedStateFile, type GuardedStateNotice } from './guarded-state-file'
 
-export const AUTOMATION_CAPS_FILE = 'fork-automation-caps.json'
+export { AUTOMATION_CAPS_FILE }
 const MAX_AUTOMATIONS = 2000
 const MAX_ID = 200
 const KEYS = ['runUsd', 'dayUsd', 'weekUsd'] as const
@@ -58,30 +62,22 @@ export function parseAutomationCapOverrides(text: string): AutomationCapOverride
   return overrides
 }
 
-export async function readAutomationCapOverrides(path: string): Promise<AutomationCapOverrides> {
-  try {
-    return parseAutomationCapOverrides(await readFile(path, 'utf8'))
-  } catch {
-    return new Map()
-  }
+export function serializeAutomationCapOverrides(overrides: AutomationCapOverrides): string {
+  return `${JSON.stringify({ version: 1, automations: Object.fromEntries(overrides) }, null, 2)}\n`
 }
 
-export async function writeAutomationCapOverrides(
-  path: string,
-  overrides: AutomationCapOverrides
-): Promise<void> {
-  const temp = `${path}.${process.pid}.${randomUUID()}.tmp`
-  try {
-    await writeFile(
-      temp,
-      `${JSON.stringify({ version: 1, automations: Object.fromEntries(overrides) }, null, 2)}\n`,
-      { mode: 0o600, flag: 'wx' }
-    )
-    await rename(temp, path)
-  } catch (error) {
-    await rm(temp, { force: true }).catch(() => undefined)
-    throw error
-  }
+/** The caps file in a data folder, with its latch beside it. */
+export function automationCapsFile(
+  stateDirectory: string,
+  notice: (notice: GuardedStateNotice) => void
+): GuardedStateFile<AutomationCapOverrides> {
+  return new GuardedStateFile({
+    path: automationCapsPath(stateDirectory),
+    latchPath: join(stateDirectory, AUTOMATION_CAPS_LATCH_FILE),
+    parse: parseAutomationCapOverrides,
+    empty: () => new Map(),
+    notice
+  })
 }
 
 /** Applies a change: a number sets that cap (0 is none), null follows the default again. */
