@@ -7275,6 +7275,17 @@ ones `SLRM-123 `).
     failed") is an error with that reason (`reviewer-gate-failure.ts`), never a finding or a pass,
     even with a VERDICT line: retried once, then escalated as BAD-820 describes. The reason names
     the fix.
+  - **Only exec's own lines (BAD-1486).** The phrases count only in the shape exec prints them: a
+    line that starts with exec's `WARNING:` and holds "configured to ask a human for approval" or
+    "rejects approval requests", or a Codex `ERROR codex...:` log line (with or without its
+    timestamp) that holds "approval request failed". They are read only for a Codex reviewer. The
+    same words in a diff or file the reviewer read, a failed command's output, or the reviewer's
+    own findings are not a declined approval, so a review of the gate's own files keeps its
+    verdict. The streams are not kept apart: the runner merges them (over SSH too), so the shape
+    is the test. Test: `reviewer-gate-failure.test.ts` (each phrase in a read diff, a failed
+    command and a finding; a Claude reviewer) and `reviewer-codex-approval.test.ts` (the real gate
+    over a checkout whose change holds the three phrases gives the findings verdict; a Claude
+    reviewer that writes exec's lines passes).
   - **Other `codex exec` callers** (read, unchanged): text generation (commit messages and other
     text tasks, `commit-message-agent-specs-primary.ts`, `exec --ephemeral -s read-only`, prompt on
     stdin) runs no tools and reads stdout; on 0.174.0 with a config that asks a person it prints the
@@ -8954,6 +8965,7 @@ Apply these in this order. Each one is a single commit.
 419. `BAD-1543 An automation's Run now asked by an agent (its CLI here or over a pairing, or the owner's deputy) is skipped past the automation's spend cap and under Pause all, naming who asked; a person's Run now goes`
 420. `BAD-1484 An agent's orca inbox pause --resume or orca inbox answer on a row a guard paused waits for a person's yes; an agent's inbox answer goes as the agent's message and is refused under Pause all; the guard-config rule refuses an agent's orca inbox pause --resume`
 421. `BAD-1550 A workspace move keeps what was staged, refuses a submodule or nested repository with uncommitted edits or commits on no remote and names it, and lists the commits, staged, unstaged and untracked files it carried`
+422. `BAD-1486 The reviewer gate reads codex exec's approval refusal only in the shape exec prints it (its WARNING line, its ERROR log line) and only for a Codex reviewer, so a diff, a failed command or a finding that holds the words keeps its verdict`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

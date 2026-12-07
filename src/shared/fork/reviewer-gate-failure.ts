@@ -1,5 +1,5 @@
 // Reviewer gate (BAD-820, FORK.md): when a finished reviewer run is not a review.
-import type { ReviewVerdict } from './reviewer-gate'
+import type { ReviewAgent, ReviewVerdict } from './reviewer-gate'
 
 /**
  * What the reviewing tool's own sandbox or launch prints when it could not run the review at all,
@@ -45,11 +45,13 @@ const BLOCKED_REVIEW_SIGNATURES = [
  * BAD-1446: what `codex exec` (0.174.0 on) prints when the host's or a saved thread's approval
  * settings call for a person: the warning before the run, and the refusal of each request it then
  * declines. The reviewer could not do what it asked to, so its verdict judged less than the head.
+ * BAD-1486: only in the shape exec prints them, a line that starts with its `WARNING:` or with its
+ * `ERROR codex...:` log line, and only for a Codex reviewer. The same words in a file, a diff, a
+ * failed command's output or the reviewer's findings are not a declined approval.
  */
 const APPROVAL_DECLINE_SIGNATURES = [
-  /configured to ask a human for approval/iu,
-  /rejects approval requests/iu,
-  /approval request failed/iu
+  /^WARNING: .*\b(?:configured to ask a human for approval|rejects approval requests)\b/u,
+  /^(?:\d{4}-\d{2}-\d{2}T[\d:.]+Z\s+)?ERROR\s+codex[\w:]*:.*\bapproval request failed\b/u
 ]
 
 /** Codex's transcript: the output of a command that succeeded, which is what the reviewer read. */
@@ -88,6 +90,8 @@ export function reviewerOwnLines(output: string): string[] {
  */
 export function reviewerFailureReason(input: {
   output: string
+  /** BAD-1486: the approval refusal is only `codex exec`'s; a Claude reviewer's output is not read for it. */
+  reviewer: ReviewAgent
   exitCode: number | null
   verdict: ReviewVerdict
 }): string | null {
@@ -104,9 +108,10 @@ export function reviewerFailureReason(input: {
     )
     return userNamespace ? `${reason}: ${USER_NAMESPACE_FIX}` : reason
   }
-  const declined = lines.find((line) =>
-    APPROVAL_DECLINE_SIGNATURES.some((pattern) => pattern.test(line))
-  )
+  const declined =
+    input.reviewer === 'codex'
+      ? lines.find((line) => APPROVAL_DECLINE_SIGNATURES.some((pattern) => pattern.test(line)))
+      : undefined
   if (declined) {
     return `the reviewer ran where approvals ask a person, so codex exec declined what needed one (${declined.trim().slice(0, 160)}); a Codex reviewer command needs -c approval_policy=never beside --sandbox read-only`
   }

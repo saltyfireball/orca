@@ -12,6 +12,7 @@ import {
   reviewCommandLine,
   reviewErrorLetter,
   reviewEscalationText,
+  type ReviewAgent,
   type ReviewRunRecord
 } from '../../../shared/fork/reviewer-gate'
 import { reviewerFailureReason } from '../../../shared/fork/reviewer-gate-failure'
@@ -173,6 +174,8 @@ export type ReviewInput = {
   workspace: ReviewWorkspace
   head: Head
   prompt: string
+  /** The reviewing tool, which decides what its own failure looks like (BAD-1486). */
+  reviewer: ReviewAgent
   template: string
   model: string
   maxRounds: number
@@ -199,6 +202,7 @@ async function attemptReview(deps: ReviewGateDeps, input: ReviewInput): Promise<
     const verdict = parseReviewVerdict(result.raw.output)
     const failure = reviewerFailureReason({
       output: result.raw.output,
+      reviewer: input.reviewer,
       exitCode: result.raw.exitCode,
       verdict
     })
