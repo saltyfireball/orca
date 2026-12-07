@@ -132,7 +132,7 @@ ones `SLRM-123 `).
     as with Pause all. A send resumed after a restart replays and is not refused.
   - **Pause all table.** Rows `agent-chat-continue` (gate in `chat-continue.ts`) and
     `agent-limits-resume-now` (a second gate in `limit-resume-service.ts`), both refused; the
-    `agent-send` row names the bot's pause. The table has 36 rows. `pause-all-starters.test.ts`
+    `agent-send` row names the bot's pause. The table had 36 rows then; BAD-1541 adds `agent-restart`. `pause-all-starters.test.ts`
     fails when either row is removed.
   - **Limits.** BAD-1390's: the fields are the caller's own report, an older CLI sends none and an
     older host drops them, so both read as the person's.
@@ -1924,6 +1924,25 @@ ones `SLRM-123 `).
     (`session/load` or resume). The answer waits up to 45 s for it; a start that fails is reported
     (`startFailed`) and the chat starts its agent again at its next message, as a stopped one does.
     A chat with no agent running just gets one started (`wasRunning: false`).
+  - **Whose chat (BAD-1541).** `fork.agent.restart` read no caller, so an agent's CLI could stop
+    and start another chat's agent, or start one in a chat that had none, while Pause all was on.
+    The CLI now sends BAD-1390's caller fields (`callerAgentMarker`, `callerTerminalHandle`,
+    `callerAgentSessionId`; the last two only to this host) and the host reads them after the chat
+    resolves and before anything stops (`agent-restart-caller.ts`, `forkAgentRestartAdmit`). An
+    agent restarts its own chat's agent (its Orca session is that chat) as before. Another chat's
+    waits for Allow in the desktop app (`forkRequirePairingPerson`, action `agent-restart`,
+    "restarting another chat's agent"), and a host with no window refuses (`Refused: restarting
+    another chat's agent needs a person, and AGENT asked ...`); over `--environment` an agent has
+    no own chat there, so every restart asks. While Pause all is on an agent's restart, its own
+    chat included, stops and starts nothing and answers `paused` with `Pause all is on, and AGENT
+    ran orca agent restart ... Nothing was stopped or started.` (the CLI exits 1, code
+    `chat_paused`); row `agent-restart` of the starter table (`pause-all-wake-starters.ts`). The
+    chat menu, a phone and a person's own terminal restart as before, paused or not. Limits:
+    BAD-1390's, the fields are the caller's own report. Test: `agent-restart.test.ts` (the real
+    handler, chat host and agent program): an agent is refused another chat's restart with no
+    window and nothing starts; under Pause all its own chat's restart starts nothing and a person's
+    goes; its own chat restarts; another chat's restarts after Allow. Upstream hooks: none (the
+    method and the CLI command are the fork's).
   - **Old code notice.** Each custom agent launch is noted (`agent-launch-notes.ts`, from the ACP
     acquire): its pid, the process's own start time, the saved agent it ran and a hash of that
     agent's command, arguments, folder and env values. A kept agent outlives the app, so the hash
@@ -8765,6 +8784,7 @@ Apply these in this order. Each one is a single commit.
 411. `BAD-1481 Copilot chats on copilot older than 1.0.121 show an outdated warning (Git branch and tag writes ran as read-only, a plan-mode request for changes counted as approval, saved MCP tool approvals counted for sampling), naming the paired server whose copilot is old, on desktop and phone`
 412. `BAD-1476 The agent guards' pauses and spend caps survive a moved, deleted or damaged fork-agent-guards.json or fork-automation-caps.json: a latch copy beside each restores them with a notice, no readable copy engages Pause all, and the guard-config command rule refuses an agent's move, delete or overwrite of all four files`
 413. `BAD-1549 An agent's orca settings write of automaticAccountSwitching, orchestrationWorkerAutoReleaseEnabled or allowedUncHosts waits for a person, so orca settings refuses an agent what upstream's settings.update refuses it; a dispatcher check of every catalog key keeps the two in step`
+414. `BAD-1541 An agent's orca agent restart restarts only its own chat's agent, asks a person for another chat's, and under Pause all stops and starts nothing (starter row agent-restart)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

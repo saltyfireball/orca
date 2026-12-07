@@ -44,6 +44,19 @@ export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
     }
   },
   {
+    id: 'agent-restart',
+    starter:
+      "`orca agent restart` run by an agent: a chat's agent process stopped and started again, or started in a chat with none (BAD-1541)",
+    answer: 'refused',
+    reason:
+      "The agent is told Pause all is on and nothing was stopped or started; the chat menu's Restart agent and a person's own `orca agent restart` go. Outside Pause all an agent restarts only its own chat's agent; another chat's waits for a person (BAD-1541).",
+    gates: [{ file: 'src/main/fork/agent-restart/agent-restart-caller.ts', calls: 1 }],
+    orcad: {
+      from: 'src/main/runtime/rpc/methods/fork/fork-agent-restart.ts',
+      call: 'forkAgentRestartAdmit'
+    }
+  },
+  {
     id: 'chat-worker-background-wake',
     starter:
       "A chat worker's wake after its background task ended: the wake and the 30 second fallback for agents whose own wake is best effort (BAD-1378)",

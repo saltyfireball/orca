@@ -16,6 +16,7 @@ import {
   checkForkChatAgentProgram,
   restartForkChatAgent
 } from '../../../../fork/agent-restart/agent-restart'
+import { forkAgentRestartAdmit } from '../../../../fork/agent-restart/agent-restart-caller'
 import {
   ensureStructuredHostInstalled,
   requireStructuredSessionHost
@@ -48,7 +49,9 @@ export const FORK_AGENT_RESTART_METHODS = [
         return chat.refused
       }
       const host = requireStructuredSessionHost(ctx, chat.sessionId)
-      return restartForkChatAgent(host, chat.sessionId)
+      // BAD-1541: an agent restarts its own chat; another's asks a person; Pause all holds it.
+      const refused = await forkAgentRestartAdmit(ctx, params, chat.sessionId)
+      return refused ?? restartForkChatAgent(host, chat.sessionId)
     }
   }),
   defineMethod({

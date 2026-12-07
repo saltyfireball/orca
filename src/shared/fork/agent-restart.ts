@@ -2,13 +2,15 @@
 // (fork.agent.restart), and the old-code notice's read (fork.agent.programCheck).
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { forkAgentSendCallerFields } from './agent-send-caller'
 
 export const FORK_AGENT_RESTART_METHOD = 'fork.agent.restart'
 export const FORK_AGENT_PROGRAM_CHECK_METHOD = 'fork.agent.programCheck'
 
-/** `id`: an Orca session ID (the CLI) or the chat's own session ID (the chat menu). */
+/** `id`: an Orca session ID (the CLI) or the chat's own session ID (the chat menu). BAD-1541: the
+ *  CLI's caller fields (BAD-1390's), so an agent restarts only its own chat; an older host drops them. */
 export const ForkAgentRestartParams = lazyZodSchema(() =>
-  z.object({ id: z.string().min(1).max(512) })
+  z.object({ id: z.string().min(1).max(512), ...forkAgentSendCallerFields() })
 )
 export type ForkAgentRestartParams = z.infer<typeof ForkAgentRestartParams>
 
@@ -29,7 +31,9 @@ export type ForkAgentRestartResult =
   | {
       restarted: false
       sessionId?: string
-      reason: 'not-a-chat' | 'working' | 'unavailable'
+      reason: 'not-a-chat' | 'working' | 'unavailable' | 'paused'
+      /** BAD-1541: with `paused`, the line naming Pause all and who asked. */
+      message?: string
     }
 
 /** Why a running custom agent runs other code than a launch now would. */
@@ -62,6 +66,11 @@ export function forkAgentRestartText(result: ForkAgentRestartResult): string {
       return 'The chat is working, starting or waiting on you, so its agent was left running. Stop the turn or answer it first, then restart.'
     case 'unavailable':
       return 'The chat host is not running on this host yet. Try again in a moment.'
+    case 'paused':
+      return (
+        result.message ??
+        "Pause all is on: an agent's restart starts no agent. Nothing was stopped or started."
+      )
   }
 }
 

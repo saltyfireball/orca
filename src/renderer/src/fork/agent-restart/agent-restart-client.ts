@@ -28,6 +28,12 @@ function refusalText(result: Extract<ForkAgentRestartResult, { restarted: false 
         'fork.agentRestart.unavailable',
         "The chat host isn't ready yet. Try again in a moment."
       )
+    case 'paused':
+      // BAD-1541: only an agent's restart is held; the window is the person's.
+      return (
+        result.message ??
+        translate('fork.agentRestart.paused', 'Pause all is on. Nothing restarted.')
+      )
   }
 }
 

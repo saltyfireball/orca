@@ -36,6 +36,8 @@ import {
 } from '../custom-acp-agents/custom-acp.test-fixture'
 import { forkAgentLaunchNote, resetForkAgentLaunchNotesForTests } from './agent-launch-notes'
 import { resetForkChatAgentProgramChecksForTests } from './agent-restart'
+import { setForkPairingPersonConfirm } from '../pairing-person/pairing-person-gate'
+import { resetForkPauseAllCacheForTests, writeForkPauseAll } from '../pause-all/pause-all-state'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir, getVersion: () => '0.0.0' },
@@ -69,6 +71,9 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
+  setForkPairingPersonConfirm(null)
+  writeForkPauseAll(false, { by: 'test' })
+  resetForkPauseAllCacheForTests()
   await stopStructuredAgentSessionRuntime()
   await closeTestStores()
   await resetForkAgentLaunchNotesForTests()
@@ -80,8 +85,14 @@ afterEach(async () => {
   }
 })
 
-/** One fork.agent.* handler, its params parsed as the RPC layer does, from an in-process caller. */
-async function call<T>(runtime: OrcaRuntimeService, name: string, raw: unknown): Promise<T> {
+/** One fork.agent.* handler, its params parsed as the RPC layer does, from an in-process caller
+ *  (or the local CLI, `caller`). */
+async function call<T>(
+  runtime: OrcaRuntimeService,
+  name: string,
+  raw: unknown,
+  caller?: { kind: 'local-cli' }
+): Promise<T> {
   const found = FORK_AGENT_RESTART_METHODS.find((entry) => entry.name === name)
   if (!found) {
     throw new Error(name)
@@ -89,7 +100,7 @@ async function call<T>(runtime: OrcaRuntimeService, name: string, raw: unknown):
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these handlers read only the runtime and the caller fields an in-process caller leaves unset.
   const handler = found.handler as (params: unknown, ctx: never) => Promise<unknown>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each call names the result of the method it calls.
-  return (await handler(found.params.parse(raw), { runtime } as never)) as T
+  return (await handler(found.params.parse(raw), { runtime, caller } as never)) as T
 }
 
 const programCheck = async (runtime: OrcaRuntimeService, sessionId: string) => {
@@ -194,5 +205,73 @@ describe('restarting a chat agent', () => {
       async () => (occurrences(await chatRows(sessionId), 'Pebble heard you.') >= 2 ? true : null),
       'the reply after the restart'
     )
+  }, 120_000)
+})
+
+// BAD-1541: an agent restarts its own chat's agent; another chat's asks a person; Pause all holds it.
+describe("an agent's restart", () => {
+  it("restarts only the agent's own chat, asks a person for another's, and starts nothing under Pause all", async () => {
+    const { runtime } = await customAcpRuntime(appRoot, work)
+    await savePebble(runtime, report, { args: [program] })
+    const { sessionId } = await callCustomAcp<{ sessionId: string }>(
+      runtime,
+      'fork.customAcpAgents.startChat',
+      { name: 'pebble', worktree: `id:r1::${work}`, prompt: 'hello pebble' }
+    )
+    await waitForRow(sessionId, 'Pebble heard you.')
+    const restart = (fields: Record<string, string>) =>
+      call<ForkAgentRestartResult>(
+        runtime,
+        FORK_AGENT_RESTART_METHOD,
+        { id: `orca_session_id:${sessionId}`, ...fields },
+        { kind: 'local-cli' }
+      )
+    const agentIn = (chat: string) => ({
+      callerAgentMarker: 'CLAUDECODE',
+      callerAgentSessionId: `orca_session_id:${chat}`
+    })
+    const starts = () => startPids().length
+    // A new agent that is up and idle again, so the next restart is not refused as working.
+    const settled = (after: number, what: string) =>
+      until(() => {
+        const pid = startPids().at(-1)
+        const summary = requireHost().readStatusSummary(sessionId)
+        return starts() > after &&
+          forkAgentLaunchNote(sessionId)?.pid === pid &&
+          summary?.status !== 'working' &&
+          summary?.hostExecutionPhase !== 'starting'
+          ? true
+          : null
+      }, what)
+    const before = starts()
+
+    // Another chat's agent: no window to ask in, so refused, and nothing stops or starts.
+    await expect(restart(agentIn('some-other-chat'))).rejects.toThrow(
+      /restarting another chat's agent needs a person, and an agent \(its shell has CLAUDECODE set\) asked/
+    )
+    expect(starts()).toBe(before)
+
+    // Pause all: the agent's own chat starts nothing and says so; a person's restart goes.
+    writeForkPauseAll(true, { by: 'test' })
+    const held = await restart(agentIn(sessionId))
+    expect(held).toMatchObject({ restarted: false, sessionId, reason: 'paused' })
+    expect(held.restarted ? '' : held.message).toMatch(
+      /^Pause all is on, and an agent \(its shell has CLAUDECODE set\) ran `orca agent restart`/
+    )
+    expect(starts()).toBe(before)
+    expect(await restart({})).toMatchObject({ restarted: true, sessionId })
+    await settled(before, "the person's restart")
+    writeForkPauseAll(false, { by: 'test' })
+
+    // Its own chat, idle: restarts as BAD-1508 built it.
+    const mid = starts()
+    expect(await restart(agentIn(sessionId))).toMatchObject({ restarted: true, sessionId })
+    await settled(mid, "the agent's own restart")
+
+    // Another chat's, after the person allows it in the app.
+    setForkPairingPersonConfirm(async () => true)
+    const last = starts()
+    expect(await restart(agentIn('some-other-chat'))).toMatchObject({ restarted: true, sessionId })
+    await settled(last, 'the allowed restart')
   }, 120_000)
 })

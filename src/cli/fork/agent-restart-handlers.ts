@@ -9,12 +9,15 @@ import {
   forkAgentRestartText,
   type ForkAgentRestartResult
 } from '../../shared/fork/agent-restart'
+import { forkAgentSendCallerParams } from '../../shared/fork/agent-send-caller'
 
 export const FORK_AGENT_RESTART_HANDLERS: Record<string, CommandHandler> = {
   'agent restart': async (ctx) => {
     const response = await ctx.client
       .call<ForkAgentRestartResult>(FORK_AGENT_RESTART_METHOD, {
-        id: getRequiredStringFlag(ctx.flags, 'id')
+        id: getRequiredStringFlag(ctx.flags, 'id'),
+        // BAD-1541: an agent restarts only its own chat without a person.
+        ...forkAgentSendCallerParams(process.env, ctx.client.isRemote)
       })
       .catch((error: unknown) => {
         if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
