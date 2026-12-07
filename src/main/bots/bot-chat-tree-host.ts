@@ -37,6 +37,7 @@ import type { Bot } from '../../shared/bot-types'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import { hasPairedServerCards } from '../runtime/orchestration/db/federation/paired-server-asks-store'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { forkBotChatTreeRetry } from '../fork/worker-retry/retry-crew'
 
 export type BotChatTreeHost = BotActivityHost & {
   /** The chat records, which live in the chat host that opens lazily. */
@@ -260,7 +261,8 @@ export async function readBotChatTreeParts(
         )
       }
     : built
-  return { tree, placed, workerChats, rootOf }
+  // Fork (BAD-1478): each worker's retry, as the worker island shows it.
+  return { tree: forkBotChatTreeRetry(tree, host.db()), placed, workerChats, rootOf }
 }
 
 /** A worker started in the bot's home runs in a chat there too; it lists once, as the worker row under

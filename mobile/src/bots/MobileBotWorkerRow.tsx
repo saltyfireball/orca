@@ -11,6 +11,7 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
 import { workerActivityBadgeLabel } from '../../../src/shared/orchestration/workers/worker-activity-badge'
 import { formatNativeChatDuration } from '../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
+import { forkWorkerRetryText } from '../../../src/shared/fork/worker-retry-line'
 
 export type TreeBot = { id: string; name: string }
 
@@ -95,7 +96,10 @@ export function MobileBotWorkerRow({
         : worker.note === 'automation-terminal'
           ? t('bots.chats.automationTerminal', 'Automation run · terminal')
           : null
-  const line2 = [note, worker.branch].filter(Boolean).join(' · ')
+  // Fork (BAD-1478): a worker Orca waits to restart, restarted or gave up on says so, in the
+  // desktop worker island's words (BAD-1394), in place of its note and branch.
+  const retry = worker.forkRetry ? forkWorkerRetryText(worker.forkRetry, t) : null
+  const line2 = retry ?? [note, worker.branch].filter(Boolean).join(' · ')
   const title = worker.title || t('bots.chats.untitledWorker', 'Worker')
   const resolvedSubtitle = subtitle ?? (line2 || undefined)
   const rawStateWord = stateLabel !== undefined ? stateLabel : workerState

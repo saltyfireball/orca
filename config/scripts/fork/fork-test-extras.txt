@@ -67,6 +67,7 @@ src/main/git/command-runner/repo-local-programs.test.ts
 
 # BAD-1482: the phone's fork tests outside MOBILE_FORK_TEST_FOLDERS. Fork sync's Mobile fork tests
 # step runs these with mobile's own vitest, from mobile/.
+mobile/src/bots/MobileBotWorkerRow.retry.test.tsx
 mobile/src/diagnostics/connection-diagnostics-submission.test.ts
 mobile/src/session/native-chat/input/tasks/MobileNativeChatWorkerDock.retry.test.tsx
 mobile/src/session/native-chat/transcript/notices/MobileNativeChatHostStatusRow.copilot.fork.test.tsx

@@ -1,6 +1,7 @@
 // A bot's chats with the workers each one started nested under it: the Activity panel's and sidebar's one list.
 import { isBotGroupMemberSession } from './bot-group'
 import type { ForkBotItemServerWorker } from '../fork/bot-server-worker'
+import type { ForkCrewRetryState } from '../fork/worker-retry-crew'
 
 /** What a chat row's icon shows: Home Chat, an outside thread's mark, an automation or a side chat. */
 export type BotChatOrigin = 'home' | 'slack' | 'linear' | 'github' | 'automation' | 'side'
@@ -42,6 +43,9 @@ export type BotChatTreeWorker = {
   whose?: BotChatWhose
   /** BAD-642 (fork): a bot item's worker a paired server runs as its own. */
   forkServer?: ForkBotItemServerWorker
+  /** BAD-1478 (fork): its automatic retry, as the worker island shows it (BAD-1394). Absent when it
+   *  never retried, and from older hosts. */
+  forkRetry?: ForkCrewRetryState
 }
 
 /** A teammate the bot is shared with, by Orca account, as their share names them (name, else email). */

@@ -16,6 +16,7 @@ import type {
 } from './bot-chat-tree'
 import type { BotChatSearchResult } from './bot-chat-search'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { ForkCrewRetry } from '../fork/worker-retry-crew'
 
 const WORKER_STATES = hostUnionArms<BotChatTreeWorker['state']>({
   running: true,
@@ -69,7 +70,9 @@ const workerSchema = lazyZodSchema(() =>
     hostId: salvagedOptional('hostId', z.string()),
     agent: salvagedOptional('agent', z.string()),
     summary: salvagedOptional('summary', z.string()),
-    whose: salvagedOptional('whose', whoseSchema())
+    whose: salvagedOptional('whose', whoseSchema()),
+    // Fork (BAD-1478).
+    forkRetry: salvagedOptional('forkRetry', ForkCrewRetry)
   })
 )
 

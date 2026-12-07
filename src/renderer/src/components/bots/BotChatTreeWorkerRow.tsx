@@ -17,6 +17,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { openBotAutomation } from './bot-automation-open'
 import { forkServerWorkerOpen } from '@/fork/bot-server-worker/fork-server-worker-open'
+import { ForkBotWorkerRetryLine } from '@/fork/worker-retry/bot-worker-retry-line'
 import { useBotHostLabel } from './use-bot-host-label'
 import { WorkerActivityRow } from './WorkerActivityRow'
 import { useBotUsageLimitStopIndex } from './use-bot-usage-limit-stops'
@@ -219,7 +220,10 @@ export function BotChatTreeWorkerRow({
       }
       meta={stop ? usageLimitStopMeta(t, stop) : <Meta bot={bot} worker={worker} host={host} />}
       detail={
-        showChat ? (
+        // Fork (BAD-1478): a worker's retry line, in the worker island's words, under the chat.
+        worker.forkRetry ? (
+          <ForkBotWorkerRetryLine retry={worker.forkRetry} before={showChat ? chat : null} />
+        ) : showChat ? (
           <span className="block truncate text-2xs text-muted-foreground">{line2}</span>
         ) : null
       }

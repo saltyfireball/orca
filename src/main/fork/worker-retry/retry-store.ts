@@ -11,12 +11,20 @@ export type RetryDbHandle = { db: Database.Database }
 /** The worker island above the chat composer (BAD-1394) and the crew read model show each retry
  *  on its worker's row: a changed retry marks those rows' dock sources changed, then wakes both. */
 function crewChanged(handle: RetryDbHandle, dispatchIds: (string | null | undefined)[]): void {
-  const { crewChanges: changes, workerDockSources: dock } = handle as Partial<
-    Pick<OrchestrationDb, 'crewChanges' | 'workerDockSources'>
+  const {
+    crewChanges: changes,
+    workerDockSources: dock,
+    workerStatusListener: bots
+  } = handle as Partial<
+    Pick<OrchestrationDb, 'crewChanges' | 'workerDockSources' | 'workerStatusListener'>
   >
   const ids = dispatchIds.filter((id): id is string => typeof id === 'string')
   for (const id of ids) {
     dock?.changedDispatch(id)
+    // BAD-1478: the bots whose chat trees list the worker re-read its retry line. A retry row is no
+    // Dispatch write, so the database's own notice never fires for it; `progress` tells only the
+    // worker's bots and keeps their settled worker records cached.
+    bots?.(id, 'progress')
   }
   if (changes && ids.length > 0) {
     changes.notify(scopedCrewChange(['assignments'], { dispatchIds: new Set(ids) }))

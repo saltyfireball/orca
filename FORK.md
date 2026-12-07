@@ -7629,6 +7629,19 @@ ones `SLRM-123 `).
     worker with no retry reads as before. The phone does not draw Gave up in red: the row's failed
     mark already is. Test: `MobileNativeChatWorkerDock.retry.test.tsx` (the rows through the
     snapshot schema, the real dock and worker row, with the sheet opened from the strip).
+  - **The bot panel (BAD-1478).** A bot's worker rows in its Chats tree, on desktop and on the
+    phone, carry the same retry (`forkRetry` on `BotChatTreeWorker`, read for every listed worker in
+    one query on the same rules as the island's) and show the same line in the island's words: on
+    desktop as the row's second line (red when Orca gave up, after the chat a search hit names), on
+    the phone as the row's subtitle in place of its note and branch. A worker that never retried, or
+    whose skip was never a retry, shows none; with worker retry off no retry is recorded, so none
+    shows. A change to a retry tells the worker's bots to re-read their tree (the database's
+    `progress` notice, which keeps settled worker records cached), since a retry row is no Dispatch
+    write. A worker a paired server runs as its own Dispatch (BAD-738's case) gets no line: its
+    retry, if any, is in that server's table, which this host does not read. Tests:
+    `bot-chat-tree-retry.test.ts` (a real database, the retry store and the real tree read, parsed
+    as a client parses it), `bot-worker-retry-line.test.tsx` (the parsed worker through the panel's
+    `BotChatTreeWorkerRow`) and `MobileBotWorkerRow.retry.test.tsx` (the phone's row).
   - **Not done.** Moving the retry to another host (placement) or to the other provider (chat
     handoff) is not part of this change: a retry stays in its own workspace.
   - Code is in `src/main/fork/worker-retry/` (`worker-retry-live.ts` the hooks and the timers,
@@ -8863,6 +8876,7 @@ Apply these in this order. Each one is a single commit.
 415. `BAD-1477 Git Orca runs by itself starts no program a checkout's own config names: reads pass core.fsmonitor=false and automatic fetches take core.sshCommand from system, global or command scope only`
 416. `BAD-1544 Removing a multi-repo workspace snapshots each companion checkout in its own repository before git worktree remove; a failed snapshot keeps the companion and says why unless a person forced the delete from the window`
 417. `BAD-1475 Agent Browser Use, the agent hooks switch, disabledTuiAgents and agentWorkspaceTrustEnabled wait for a person from an agent's orca settings write and orca agent hooks on|off (refused before the CLI writes the settings file when no app answers); the command guards refuse orca agent hooks off; settings.update from the orca CLI refuses the agent-limit keys; a merge check fails for an unclassified agent gate`
+418. `BAD-1478 A bot's worker rows in the bot panel, on desktop and phone, show the worker island's retry line (waiting, restarted, gave up, which retry it is), read in one query from the same retry table, and a changed retry tells the worker's bots to re-read`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -10300,7 +10314,12 @@ Upstream files only get short hooks, which keeps merges small:
   `forkWorkerDockRetry(db, dispatchId)` into each worker row it builds; `WorkerDockRow.tsx` calls
   `useForkWorkerDockRetry(row)` and shows its text as line 2 (red when Orca gave up), in the
   row's title and in its accessible name. The phone (BAD-1444): `MobileNativeChatWorkerDock.tsx` puts
-  `forkWorkerRetryText(row.forkRetry, t)` into the worker row's subtitle chain. The retries in `orca contract show` change fork files
+  `forkWorkerRetryText(row.forkRetry, t)` into the worker row's subtitle chain. The bot panel
+  (BAD-1478): `bot-chat-tree.ts` adds the optional `forkRetry` field to `BotChatTreeWorker` and
+  `bot-chat-tree-schema.ts` parses it; `bot-chat-tree-host.ts` returns its tree through
+  `forkBotChatTreeRetry(tree, host.db())` (one line: the file is at its 300-line limit); `BotChatTreeWorkerRow.tsx` shows
+  `ForkBotWorkerRetryLine` as line 2 when the worker has a retry; `MobileBotWorkerRow.tsx` puts
+  `forkWorkerRetryText` in place of its note and branch. The retries in `orca contract show` change fork files
   only.
 
 - Agent slice limits (BAD-684), one small edit in a stock file: `terminal-scopes-runtime.ts` calls
