@@ -7970,6 +7970,30 @@ ones `SLRM-123 `).
     and 1.5.24, for both Antigravity launch specs), `NativeChatHostStatusLine.fork.test.tsx` and
     the phone's `native-chat-notice-copy.fork.test.ts`.
 
+- **A copilot older than 1.0.121 is flagged in Copilot chats (BAD-1481).** Copilot CLI 1.0.121
+  (2026-12-04) fixed three approval paths: commands that create, change or delete Git branches or
+  tags were treated as read-only (so they ran without approval); in plan mode a request to make
+  changes was taken as approval to proceed; saved MCP tool approvals also counted as sampling
+  approvals.
+  - **What the user sees.** The Copilot dialect sets the `outdatedBelow` floor every ACP dialect
+    has (upstream sets none for Copilot) to 1.0.121, with its own `copilot-outdated` notice. A
+    Copilot chat that starts on copilot below 1.0.121 gets the outdated warning row saying the three
+    gaps and the update step (`copilot update`, then a new chat); 1.0.121 and newer show none. The
+    chat still runs. On a paired server the row says "On <server>: ..." (desktop and phone), and
+    offers no update button (the in-app update is agy's).
+  - **How the version is read.** copilot reports it at `initialize` (`agentInfo.version`, checked
+    live against 1.0.120 and 1.0.122), the same reading the Antigravity floor uses, from the copilot
+    that answered the chat; a paired server's copilot is checked where it runs.
+  - **Limits.** Orca cannot enforce copilot's own approval rules; it can only say the harness is
+    too old. A paired server running an older Orca keeps that Orca's (missing) floor. The gaps
+    themselves were not reproduced (read from the 1.0.121 release notes).
+  - Code is in `copilot-dialect.ts` (`outdatedBelow`), the `copilot-outdated` copy in
+    `agent-session-host-status-rows.ts`, `NativeChatHostStatusLine.tsx`, the phone's
+    `native-chat-notice-copy.ts` and `MobileNativeChatHostStatusRow.tsx`, and the locale catalogs
+    (`copilotOutdated`). Tests: `copilot-outdated-floor.fork.test.ts` (the real handshake against a
+    scripted copilot at 1.0.120 and 1.0.121), `NativeChatHostStatusLine.fork.test.tsx`, the phone's
+    `native-chat-notice-copy.fork.test.ts` and `MobileNativeChatHostStatusRow.copilot.fork.test.tsx`.
+
 - **A finished download says Preparing update, not Downloading 100% (BAD-938).** After the last
   `download-progress` event the updater unzips the archive and stages the install (on macOS,
   ShipIt) for minutes before it raises `update-downloaded`, and the status stayed
@@ -8629,6 +8653,7 @@ Apply these in this order. Each one is a single commit.
 405. `BAD-1529 The reviewer gate reads only the reviewing tool's own sandbox failure, not failure text the reviewer read or quoted, so a review of the sandbox tests keeps its findings; the prompt names the merge base with the ref Orca made the branch from; the head hashes untracked files' contents and keeps a large diff from pushing the commit out of the runner's tail`
 406. `BAD-1529 The review's merge base follows a branch a worker made with checkout -b back to the branch Orca made, then the project's base ref setting, a real upstream and the default remote's HEAD, so a fork's review no longer starts at upstream's main`
 407. `BAD-1482 Tests: Fork sync runs the phone's fork tests (mobile/src/fork, mobile/src/components/fork and the mobile/ lines of fork-test-extras.txt) in a Mobile fork tests step with mobile's own vitest, the fork tests check covers mobile/, and the commit is recorded as tested only after that step passes`
+408. `BAD-1481 Copilot chats on copilot older than 1.0.121 show an outdated warning (Git branch and tag writes ran as read-only, a plan-mode request for changes counted as approval, saved MCP tool approvals counted for sampling), naming the paired server whose copilot is old, on desktop and phone`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -10733,6 +10758,14 @@ Upstream files only get short hooks, which keeps merges small:
   `antigravityOutdatedOnHostText` with the chat's host). A merge that brings back a lower floor or
   upstream's copy fails `antigravity-outdated-floor.fork.test.ts`; a later upstream floor above
   1.5.24 wins (update the test and copy).
+- Copilot outdated floor (BAD-1481), small edits in stock files: `copilot-dialect.ts` (one
+  `outdatedBelow` line, 1.0.121), the `copilot-outdated` entry in
+  `agent-session-host-status-rows.ts`, a `case` in `NativeChatHostStatusLine.tsx`'s
+  `hostStatusText` and its host-name condition, the `copilot-outdated` entry in the phone's
+  `native-chat-notice-copy.ts`, the host-name condition in `MobileNativeChatHostStatusRow.tsx`, and
+  `copilotOutdated` in the desktop and mobile locale catalogs. A merge that drops the floor fails
+  `copilot-outdated-floor.fork.test.ts`; a later upstream floor above 1.0.121 wins (update the
+  test and copy).
 
 - Packaging import scan (BAD-1389), one edit in a stock file: `runtimeImportSpecifiers` in
   `config/scripts/runtime-verification/skills-cli/verify-skills-cli-runtime.cjs` walks with a work

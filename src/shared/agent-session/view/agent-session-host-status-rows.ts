@@ -14,7 +14,11 @@ export const AGENT_SESSION_HOST_STATUS_COPY = {
     "Continued outside this chat. Earlier replies above are no longer in this conversation's history.",
   /** An `agy` before 1.5.24: its non-strict modes skip protected paths, Ask rules and force_ask hooks. */
   'antigravity-outdated':
-    'Your Antigravity CLI is older than 1.5.24. Until you update, it can read and write protected files such as .env and .git without asking, and skip your Ask rules and force_ask hooks. Releases before 1.5.15 can also stop a background subagent when this chat goes idle. Run "agy update", then start a new chat.'
+    'Your Antigravity CLI is older than 1.5.24. Until you update, it can read and write protected files such as .env and .git without asking, and skip your Ask rules and force_ask hooks. Releases before 1.5.15 can also stop a background subagent when this chat goes idle. Run "agy update", then start a new chat.',
+  /** Fork (BAD-1481): a `copilot` before 1.0.121 took Git branch and tag commands as read-only, a
+   *  plan-mode request for changes as approval, and saved MCP tool approvals as sampling approvals. */
+  'copilot-outdated':
+    'Your GitHub Copilot CLI is older than 1.0.121. Until you update, it runs commands that create, change or delete Git branches and tags without asking, can take a request for changes in plan mode as approval to make them, and counts saved MCP tool approvals as approval for sampling. Run "copilot update", then start a new chat.'
 } as const
 
 export type AgentSessionHostStatusPresentation = keyof typeof AGENT_SESSION_HOST_STATUS_COPY

@@ -62,5 +62,9 @@ export const COPILOT_ACP_DIALECT: AcpDialect = {
   skillDescription: ({ description, input }) =>
     input?.hint === SKILL_INPUT_HINT ? description : null,
   // These switch Copilot to approving everything itself, behind the chat's permission mode.
-  withheldCommands: ['allow-all', 'permissions', 'autopilot']
+  withheldCommands: ['allow-all', 'permissions', 'autopilot'],
+  // Fork (BAD-1481): copilot reports its version at initialize (agentInfo.version). Before 1.0.121 it
+  // ran Git branch and tag writes as read-only, took a plan-mode request for changes as approval,
+  // and let saved MCP tool approvals stand for sampling approvals.
+  outdatedBelow: { version: '1.0.121', notice: 'copilot-outdated' }
 }

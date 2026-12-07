@@ -32,6 +32,8 @@ function hostStatusText(presentation: AgentSessionHostStatusPresentation, t: Tra
       )
     case 'antigravity-outdated':
       return t('components.native-chat.notices.antigravityOutdated', HOST_STATUS_COPY[presentation])
+    case 'copilot-outdated':
+      return t('components.native-chat.notices.copilotOutdated', HOST_STATUS_COPY[presentation])
   }
 }
 
@@ -83,7 +85,8 @@ function NativeChatWarningHostStatusCard({
   const remoteHostCanUpdate = useRuntimeHostStatusViewSelector(environmentId, selectHostCanUpdate)
   const host = setup?.host
   const hostPlace = useAppStore((state) =>
-    presentation === 'antigravity-outdated' && host?.kind === 'environment'
+    (presentation === 'antigravity-outdated' || presentation === 'copilot-outdated') &&
+    host?.kind === 'environment'
       ? structuredAgentSessionTargetPlace(state, host, t)
       : null
   )

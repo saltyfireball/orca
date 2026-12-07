@@ -80,7 +80,7 @@ function MobileNativeChatWarningHostStatusCard({
       fontScale={fontScale}
       muted={false}
       text={
-        presentation === 'antigravity-outdated'
+        presentation === 'antigravity-outdated' || presentation === 'copilot-outdated'
           ? antigravityOutdatedOnHostText(
               nativeChatHostStatusCopy(t)[presentation],
               names.hostName,

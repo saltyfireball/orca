@@ -56,3 +56,34 @@ describe('the outdated agy notice', () => {
     expect(renderNotice(undefined)).toBe(NOTICE)
   })
 })
+
+// BAD-1481: an old copilot on a paired server is that server's to update too.
+function CopilotNotice({ setup }: { setup: NativeChatHostSetup }): React.JSX.Element {
+  return (
+    <NativeChatHostSetupContext.Provider value={setup}>
+      <NativeChatHostStatusLine presentation="copilot-outdated" tone="warning" />
+    </NativeChatHostSetupContext.Provider>
+  )
+}
+
+describe('the outdated copilot notice', () => {
+  const COPILOT = AGENT_SESSION_HOST_STATUS_COPY['copilot-outdated']
+
+  function renderCopilot(host: RuntimeClientTarget | undefined): HTMLElement {
+    cleanup()
+    useAppStore.setState({ runtimeEnvironments: pairedServer })
+    render(<CopilotNotice setup={{ signIn: null, install: null, update: null, host }} />)
+    return screen.getByText(/Copilot CLI is older than 1\.0\.121/)
+  }
+
+  it('names the paired server whose copilot is old, and offers no agy update', () => {
+    expect(renderCopilot({ kind: 'environment', environmentId: 'env_build' }).textContent).toBe(
+      `On build box: ${COPILOT}`
+    )
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('stays as it is on this computer', () => {
+    expect(renderCopilot({ kind: 'local' }).textContent).toBe(COPILOT)
+  })
+})
