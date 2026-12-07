@@ -21,11 +21,14 @@ import {
   type ResolvedCommand
 } from './wsl-command-resolution'
 import type { GitExecOptions } from '../git-exec-options'
+import { withFsmonitorOffForReads } from '../../../../shared/fork/git-repo-local-programs'
 
 function spawnGitArgs(args: string[], options: GitExecOptions): string[] {
-  return options.timeout !== undefined || options.signal !== undefined
-    ? withFetchSkipAutoMaintenanceArgs(args)
-    : args
+  return withFsmonitorOffForReads(
+    options.timeout !== undefined || options.signal !== undefined
+      ? withFetchSkipAutoMaintenanceArgs(args)
+      : args
+  )
 }
 
 // Linux Git needs Windows-checkout settings; classify original args and inject only at spawn.

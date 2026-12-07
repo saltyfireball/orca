@@ -63,6 +63,7 @@ src/shared/bots/bot-connectors-view.test.ts
 src/renderer/src/components/native-chat/composer/editor/native-chat-attachment-insert-boundary.test.tsx
 src/main/memory/collector.test.ts
 src/renderer/src/components/sidebar/chrome/SidebarToolbar.availability.test.tsx
+src/main/git/command-runner/repo-local-programs.test.ts
 
 # BAD-1482: the phone's fork tests outside MOBILE_FORK_TEST_FOLDERS. Fork sync's Mobile fork tests
 # step runs these with mobile's own vitest, from mobile/.

@@ -20,13 +20,22 @@ const FEATURE_FAMILY: Record<ForkGitFeature, GitOperationCause['family']> = {
   'command-guard': 'cleanup'
 }
 
-const runGit: LostWorkGit = async (args, options) =>
-  (await gitExecFileAsync(args, { cwd: options.cwd, signal: options.signal, stdin: options.stdin }))
-    .stdout
+// Lost work's push and restore are a person's; the sweeps' fetches nobody asked for (BAD-1477).
+const runGit =
+  (unattendedNetwork: boolean): LostWorkGit =>
+  async (args, options) =>
+    (
+      await gitExecFileAsync(args, {
+        cwd: options.cwd,
+        signal: options.signal,
+        stdin: options.stdin,
+        ...(unattendedNetwork ? { unattendedNetwork: true as const } : {})
+      })
+    ).stdout
 
 export function appLostWorkGit(feature: ForkGitFeature): LostWorkGit {
   return gitRunnerWithCause(
     { family: FEATURE_FAMILY[feature], reason: feature, cache: 'uncached' },
-    runGit
+    runGit(feature !== 'lost-work')
   )
 }

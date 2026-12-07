@@ -26,6 +26,8 @@ export type GitExecOptions = {
   hostGit?: true
   preferWslDirectGit?: boolean
   useConfiguredSshCommandForNetwork?: boolean
+  /** A fetch nobody asked for: core.sshCommand from system, global or command scope only (BAD-1477). */
+  unattendedNetwork?: true
   terminationBarrier?: boolean | 'wait-for-posix-group'
   observeChildTermination?: (terminated: Promise<void>, writes: boolean) => void
   /** Resolves only when the full process tree is proven exited (never on Windows root-only fallback). */

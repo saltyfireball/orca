@@ -8366,6 +8366,36 @@ ones `SLRM-123 `).
     `fork-quick-task.ts` (the asks method). No upstream hooks: the specs ride in
     `FORK_CARD_ROUTE_COMMAND_SPECS` and the handlers in `FORK_HANDLER_GROUPS`.
 
+- **Git Orca runs by itself starts no program a checkout's own config names (BAD-1477).** A
+  checkout's `.git/config` can be written by the agent working in it, and Orca polls status in every
+  workspace. Git runs the program `core.fsmonitor` names on each status, and a fetch runs the one
+  `core.sshCommand` names, so a file an agent wrote became a program the host ran on the next poll,
+  outside the agent's permission mode, command guards and sandbox.
+  - **Reads.** Every git read of the worktree the host runs (status, diff, diff-index,
+    diff-files, ls-files, check-ignore, check-attr, blame, describe, grep: status polls, Branch
+    clashes, source control and check-ignore readers) passes `-c core.fsmonitor=false`, added where
+    the runner builds the spawned arguments. `git config` reads are left alone, since the override
+    would show in their `--list`. A configured
+    fsmonitor, the built-in daemon too, no longer speeds up these background reads; git scans the
+    worktree as it does with no fsmonitor. Commands that change the checkout (add, commit,
+    checkout) keep git's behaviour.
+  - **Automatic fetches.** A fetch nobody asked for (`unattendedNetwork` in the git options: the
+    runtime's cached remote fetch and base refresh, Keep main current, worker archive and cleanup,
+    Branch clashes, command guards) takes `core.sshCommand` and `ssh.variant` from system, global or
+    command scope only (`git config --show-scope`), and always names its SSH command in
+    `GIT_SSH_COMMAND`, so git never reads the repository's own. With none outside the repository it
+    is `ssh -o BatchMode=yes`. A fetch, pull or push a person starts (source control, lost work's
+    push) keeps git's behaviour and honours a repository-local `core.sshCommand`.
+  - **Limits.** Not covered: a repository's `credential.helper` (an https fetch), `core.gitProxy`
+    (git://) and `remote.<name>.uploadpack` on a local-path remote, which also name programs; hooks,
+    which only commands that change the checkout run. A remote host's relay runs its own git.
+  - **Test.** `src/main/git/command-runner/repo-local-programs.test.ts`, real git: a marker script
+    as `core.fsmonitor` runs on a plain `git status` and not on the status reader, the runner's
+    status, diff, ls-files and check-ignore, Branch clashes' runner or the synchronous runner; a
+    repository-local `core.sshCommand` marker is not run by an automatic fetch (the global one is)
+    and is run by a person's fetch.
+  - **Code.** `src/shared/fork/git-repo-local-programs.ts`. Upstream hooks below.
+
 ## Patch list
 
 Apply these in this order. Each one is a single commit.
@@ -8785,6 +8815,7 @@ Apply these in this order. Each one is a single commit.
 412. `BAD-1476 The agent guards' pauses and spend caps survive a moved, deleted or damaged fork-agent-guards.json or fork-automation-caps.json: a latch copy beside each restores them with a notice, no readable copy engages Pause all, and the guard-config command rule refuses an agent's move, delete or overwrite of all four files`
 413. `BAD-1549 An agent's orca settings write of automaticAccountSwitching, orchestrationWorkerAutoReleaseEnabled or allowedUncHosts waits for a person, so orca settings refuses an agent what upstream's settings.update refuses it; a dispatcher check of every catalog key keeps the two in step`
 414. `BAD-1541 An agent's orca agent restart restarts only its own chat's agent, asks a person for another chat's, and under Pause all stops and starts nothing (starter row agent-restart)`
+415. `BAD-1477 Git Orca runs by itself starts no program a checkout's own config names: reads pass core.fsmonitor=false and automatic fetches take core.sshCommand from system, global or command scope only`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -10904,6 +10935,16 @@ Upstream files only get short hooks, which keeps merges small:
   and overflowed the recursive walk. Upstream's `packaged-main-bare-imports.cjs` calls the same
   function. A merge that brings back `ts.forEachChild(node, visit)` there keeps the work stack;
   `verify-skills-cli-runtime.test.mjs` (in `fork-test-extras.txt`) fails on a recursive walk.
+
+- Repository-local programs (BAD-1477), small edits in stock files: `spawnGitArgs` in
+  `git-command-resolution.ts` and `gitExecFileSync` in `git-exec-file-sync.ts` wrap their arguments
+  in `withFsmonitorOffForReads`; `git-ssh-policy-env.ts` (`buildNetworkSshPolicyEnv`) probes with
+  `GIT_SSH_SCOPED_CONFIG_ARGS` and sets `GIT_SSH_COMMAND` for a wrapper when
+  `options.unattendedNetwork`; `git-exec-options.ts` adds that field;
+  `runtime-remote-fetch-controller.ts` and `runtime-remote-tracking-base-fetch.ts` set it. Fork
+  files `main-sync-live.ts` and `lost-work-app-git.ts` set it too. A merge that drops a hook fails
+  `repo-local-programs.test.ts`. Upstream's fsmonitor overrides in the cat-file pool and chat
+  checkpoints stay as they are.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

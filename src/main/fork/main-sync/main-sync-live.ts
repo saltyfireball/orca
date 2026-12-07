@@ -30,7 +30,8 @@ const git: MainSyncGit = gitRunnerWithCause(
       await gitExecFileAsync(args, {
         cwd: options.cwd,
         signal: options.signal,
-        admissionTier: 'background'
+        admissionTier: 'background',
+        unattendedNetwork: true
       })
     ).stdout
 )

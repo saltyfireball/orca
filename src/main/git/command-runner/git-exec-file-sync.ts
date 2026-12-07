@@ -3,6 +3,7 @@ import { execNativeFileSync } from '@orca/process-host/native-process-spawn'
 import { recordSubprocessSpawn } from '../../diagnostics/main-thread-churn-probe'
 import { untranslatedGitOutputEnv } from './git-environment/git-process-env'
 import { resolveCommand } from './host-routing/wsl-command-resolution'
+import { withFsmonitorOffForReads } from '../../../shared/fork/git-repo-local-programs'
 
 // Bound synchronous Git: a dead network drive can freeze the main thread.
 const GIT_EXEC_SYNC_TIMEOUT_MS = 15_000
@@ -24,7 +25,7 @@ export function gitExecFileSync(
     timeout?: number
   }
 ): string {
-  const resolved = resolveCommand('git', args, options.cwd)
+  const resolved = resolveCommand('git', withFsmonitorOffForReads(args), options.cwd)
   if (resolved.wsl) {
     // Host Git only: a WSL path would make this a synchronous wsl.exe that can boot the distro.
     throw new Error('Synchronous Git cannot run in a WSL folder. Use asynchronous Git for it.')

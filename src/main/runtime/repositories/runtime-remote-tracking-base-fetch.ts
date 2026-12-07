@@ -23,7 +23,13 @@ export function runRemoteTrackingBaseFetch(
           base.remote,
           `+refs/heads/${base.branch}:${base.ref}`
         ],
-        { cwd: repoPath, ...gitOptions, useConfiguredSshCommandForNetwork: true, timeout }
+        {
+          cwd: repoPath,
+          ...gitOptions,
+          useConfiguredSshCommandForNetwork: true,
+          unattendedNetwork: true,
+          timeout
+        }
       )
   )
 }

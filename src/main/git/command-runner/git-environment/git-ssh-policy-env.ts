@@ -11,6 +11,10 @@ import { resolveGitCommand } from '../host-routing/git-command-resolution'
 import { DEFAULT_GIT_MAX_BUFFER, type GitExecOptions } from '../git-exec-options'
 import { promptGuardGitEnv } from './git-process-env'
 import { acquireGitAdmission } from '../admission/git-subprocess-admission'
+import {
+  GIT_SSH_SCOPED_CONFIG_ARGS,
+  parseScopedGitSshConfig
+} from '../../../../shared/fork/git-repo-local-programs'
 
 const CORE_SSH_COMMAND_PROBE_TIMEOUT_MS = 2500
 // Windows process creation (cold WSL, AV hooks) can eat the deadline; a timeout must not drop core.sshCommand.
@@ -30,7 +34,12 @@ export async function buildNetworkSshPolicyEnv(
 
   // A login-shell banner must not become a configured SSH command.
   const subcommandIndex = findGitSubcommandIndex(args)
-  const probeArgs = [...args.slice(0, Math.max(0, subcommandIndex)), ...GIT_SSH_CONFIG_ARGS]
+  // An automatic fetch takes core.sshCommand from system, global or command scope only (BAD-1477).
+  const unattended = options.unattendedNetwork === true
+  const probeArgs = [
+    ...args.slice(0, Math.max(0, subcommandIndex)),
+    ...(unattended ? GIT_SSH_SCOPED_CONFIG_ARGS : GIT_SSH_CONFIG_ARGS)
+  ]
   const resolved = resolveGitCommand(probeArgs, options, true, true)
   const grant = await acquireGitAdmission({
     args: probeArgs,
@@ -63,7 +72,7 @@ export async function buildNetworkSshPolicyEnv(
       workerLossEndsLifetime: true
     })
     const payload = resolved.captured?.readStdout(String(stdout)) ?? String(stdout)
-    configured = parseGitSshConfig(payload)
+    configured = unattended ? parseScopedGitSshConfig(payload) : parseGitSshConfig(payload)
   } catch (error) {
     if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 1) {
       throw error
@@ -72,7 +81,12 @@ export async function buildNetworkSshPolicyEnv(
     void terminated.then(grant.release)
   }
 
-  const policy = buildGitSshPolicyEnv(promptEnv, configured.command, configured.variant)
+  const built = buildGitSshPolicyEnv(promptEnv, configured.command, configured.variant)
+  // Git would read a repository's own core.sshCommand when the env names none; name the chosen one.
+  const policy =
+    unattended && built.mode === 'configured-wrapper-passthrough'
+      ? { ...built, env: { ...built.env, GIT_SSH_COMMAND: configured.command } }
+      : built
   if (resolved.wsl && policy.env.GIT_SSH_COMMAND && policy.env !== promptEnv) {
     addWslEnvKeys(policy.env, ['GIT_SSH_COMMAND'])
   }

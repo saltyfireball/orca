@@ -126,6 +126,8 @@ export class RuntimeRemoteFetchController {
           gitExecFileAsync(['fetch', remote], {
             cwd: repoPath,
             ...gitOptions,
+            // A fetch nobody asked for (BAD-1477).
+            unattendedNetwork: true,
             timeout: REMOTE_FETCH_TIMEOUT_MS
           })
       )
