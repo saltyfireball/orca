@@ -6979,7 +6979,8 @@ ones `SLRM-123 `).
     or the reviewing tool's own sandbox failing (`bwrap:`, `RTM_NEWADDR`, `sandbox-exec:`, which
     count even when the model wrote a VERDICT line after them), or `codex exec` declining an
     approval (BAD-1446: its warning that the thread asks a human for approval, or `approval
-    request failed`; these count even with a VERDICT line too). The gate retries it once by itself
+    request failed`; these count even with a VERDICT line too), or a clean verdict from a reviewer
+    that says it could not read the work (BAD-1529). The gate retries it once by itself
     (2 runs of the head), then escalates at once: an `escalation` message to the Run's coordinator
     "reviewer could not run: <error>" and a Decision inbox row (source `contract`, dismissable;
     it leaves with the Task or a clean head), and the worker is told its done is held because the
@@ -7055,6 +7056,38 @@ ones `SLRM-123 `).
     two error runs and an escalation naming `approval_policy=never`.
   - Code is in `src/shared/fork/reviewer-gate.ts` (`DEFAULT_CODEX_REVIEW_COMMAND`) and
     `src/shared/fork/reviewer-gate-failure.ts`.
+
+- **A Codex reviewer that cannot start its sandbox is not a review (BAD-1529).** On Ubuntu 23.10
+  and later (24.04 included) AppArmor restricts unprivileged user namespaces
+  (`kernel.apparmor_restrict_unprivileged_userns=1`): a program without its own AppArmor profile
+  that allows `userns` still gets a user namespace, but with no capabilities in it. Codex's
+  read-only sandbox on Linux is bubblewrap (the system `bwrap` on PATH, else the copy bundled with
+  Codex, which has no profile), so it fails before any command runs (`bwrap: loopback: Failed
+  RTM_NEWADDR: Operation not permitted`, or `bwrap: setting up uid map: Permission denied`). The
+  model then reads nothing and can still write `VERDICT: CLEAN`.
+  - **No command line avoids it.** Checked live on codex-cli 0.169.1: the read-only sandbox needs
+    the user namespace whatever its network setting, and the legacy Landlock mode
+    (`features.use_legacy_landlock`) refuses filesystem-restricted runs ("requires bubblewrap").
+    The only line that runs is one without the sandbox, which is not read-only, so the default is
+    unchanged.
+  - **The host fix.** On each such host, install bubblewrap from the OS packages and give
+    `/usr/bin/bwrap` an AppArmor profile that allows `userns` (the same shape as the profiles the
+    OS ships for other sandboxing tools: `profile bwrap /usr/bin/bwrap flags=(unconfined) { userns, }`),
+    then load it with `apparmor_parser -r`. Codex prefers a `bwrap` on PATH to its bundled copy.
+    Turning the sysctl off also works but lifts the restriction for every program.
+  - **The gate.** Both bubblewrap lines are sandbox failures (BAD-820) and the reason now names
+    the host fix. Codex's Linux sandbox helper panicking (`panicked at linux-sandbox`, `requires
+    bubblewrap`) is one too. A clean verdict next to the reviewer saying it could not read the work
+    (first person "could not read / access / run git", "every command failed", "blocked by the
+    sandbox") is an error, not a pass; a findings verdict is kept. The prompt asks a blocked
+    reviewer to say so and write no VERDICT line.
+  - **Test.** `reviewer-gate-failure.test.ts` (the rules, ordinary clean reviews and the echoed
+    prompt not caught) and `reviewer-codex-sandbox.test.ts`: the real gate, settings reader and
+    local check runner over a real git checkout with a stand-in `codex` on PATH. The bubblewrap
+    failure and a model that only says it was blocked are two error runs and an escalation; a
+    working sandbox reviews and passes.
+  - Code is in `src/shared/fork/reviewer-gate-failure.ts` and the prompt in
+    `src/shared/fork/reviewer-gate.ts`.
 
 - **The contract follows the work: paired servers, retries, follow-ups and folders (BAD-763).**
   The completion contract (BAD-676) and the reviewer gate (BAD-683) used to hold only where the
@@ -8530,6 +8563,7 @@ Apply these in this order. Each one is a single commit.
 400. `BAD-1505 A deputy's bot automation names its bot by id, name or short id as --bot does, a bot not here is refused as that and not as "Missing provider", and orca fleet owners answers from the repos a bot's purpose says it owns, with the repos it only links listed apart`
 401. `BAD-1523 The memory launch hold delays a new chat instead of stranding it: swap in use no longer holds, warn pressure holds a launch at most 2 minutes and growing swap at most 10, and a bot request, quick task or automation run says when its new chat waits`
 402. `BAD-1527 Fork sync publishes a release by pushing its tag with the write deploy key and creating the release on that tag, since GITHUB_TOKEN may not make a tag whose workflow files differ from main's`
+403. `BAD-1529 A Codex reviewer whose read-only sandbox cannot start (bubblewrap refused a user namespace by AppArmor) or that says it could not read the work is a reviewer error, never a pass, and the reason names the host fix`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
