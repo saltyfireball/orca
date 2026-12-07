@@ -7089,6 +7089,29 @@ ones `SLRM-123 `).
   - Code is in `src/shared/fork/reviewer-gate-failure.ts` and the prompt in
     `src/shared/fork/reviewer-gate.ts`.
 
+- **A review Orca closed during is run again (BAD-1530).** A worker whose done is held with
+  `review_pending` waits for the review result as a message. A quit or restart while the reviewer
+  ran used to end the run as an error ("Orca closed before the review finished.") and tell nobody,
+  so the worker waited for good.
+  - **At start.** Where the orchestration database opens, Orca reads every Task whose last review
+    run is finished but whose worker was never told (`worker_told` empty). About 10 seconds later,
+    for each worker still waiting (its Dispatch, or a paired computer's attachment, still open), a
+    run the close ended is reviewed again on the same head through the ordinary gate, and that
+    review tells the worker its result. A finished result whose letter was still on its way is
+    sent as it is, without a new review.
+  - **Bounded.** The close counts as one error run of the head. Once the head has used its error
+    runs (two), the gate does not start another: the coordinator gets the reviewer-could-not-run
+    escalation and the worker is told to wait for the coordinator. Any other answer of the gate
+    (a clean review of a newer head, the gate turned off) reaches the worker as a message too.
+  - **A closing database.** The review that was cut off no longer throws when its database closed
+    under it; the next start picks it up.
+  - **Test.** `reviewer-restart-resume.test.ts`, through the BAD-798 rig with the server's
+    database in a file: the real gate starts a real reviewer command, the file is opened anew and
+    the start hook runs on it. The rerun's clean result reaches the worker's mailbox and its next
+    done settles; a second close during the rerun ends in the escalation and the wait letter; a
+    result never told is sent again without a new review; a stopped worker is left alone.
+  - Code is in `src/main/fork/reviewer-gate/reviewer-resume.ts`.
+
 - **The contract follows the work: paired servers, retries, follow-ups and folders (BAD-763).**
   The completion contract (BAD-676) and the reviewer gate (BAD-683) used to hold only where the
   Task was made. Now they travel with it.
@@ -8564,6 +8587,7 @@ Apply these in this order. Each one is a single commit.
 401. `BAD-1523 The memory launch hold delays a new chat instead of stranding it: swap in use no longer holds, warn pressure holds a launch at most 2 minutes and growing swap at most 10, and a bot request, quick task or automation run says when its new chat waits`
 402. `BAD-1527 Fork sync publishes a release by pushing its tag with the write deploy key and creating the release on that tag, since GITHUB_TOKEN may not make a tag whose workflow files differ from main's`
 403. `BAD-1529 A Codex reviewer whose read-only sandbox cannot start (bubblewrap refused a user namespace by AppArmor) or that says it could not read the work is a reviewer error, never a pass, and the reason names the host fix`
+404. `BAD-1530 A review Orca closed during is run again on the same head when Orca starts (bounded by the head's error runs, then escalated with the worker told to wait), and a finished result the worker was never told is sent then`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -10040,6 +10064,8 @@ Upstream files only get short hooks, which keeps merges small:
   `task-handlers.ts`, `worker-launch-handler.ts` and `specs/index.ts` are untouched.
   `fork.completionContract.show` gains a `review` field. The nine settings are intersected in
   `fork-global-settings.ts`; `settings-rows-fork-more.generated.ts` is regenerated.
+  BAD-1530 adds one line to `runtime-orchestration-database-access.ts`, `installForkReviewResume`
+  where the database opens.
 - Pause all (BAD-685), small edits in stock files: `automation-dispatch-request.ts` asks
   `forkPauseAllRefusal` after the spend cap check and refuses a scheduled or event run as
   `skipped_unavailable`; `idle-recovery-sweep.ts`, `idle-recovery-wake.ts`, `pr-babysit-core.ts`,

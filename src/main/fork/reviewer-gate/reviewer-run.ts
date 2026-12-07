@@ -85,7 +85,7 @@ async function deliverWithRetry(
  * take the text (an idle terminal worker on a host that cannot prove its prompt is empty) still
  * gets it in its orchestration mailbox, so a result is never dropped in silence.
  */
-async function tellWorker(
+export async function tellWorker(
   deps: ReviewGateDeps,
   request: ReviewGateRequest,
   text: string
@@ -104,7 +104,7 @@ async function tellWorker(
   }
 }
 
-function letterFor(run: ReviewRunRecord, maxRounds: number): string {
+export function letterFor(run: ReviewRunRecord, maxRounds: number): string {
   if (run.status === 'clean') {
     return cleanLetter(run)
   }
@@ -193,6 +193,15 @@ async function attemptReview(deps: ReviewGateDeps, input: ReviewInput): Promise<
  * escalates to the coordinator and the worker is told to wait (BAD-820). Never throws.
  */
 export async function runReview(deps: ReviewGateDeps, input: ReviewInput): Promise<void> {
+  try {
+    await runReviewToEnd(deps, input)
+  } catch (error) {
+    // BAD-1530: the database closed under it (Orca quitting). The next start reruns the review.
+    console.warn('[reviewer-gate] a review ended without a result', error)
+  }
+}
+
+async function runReviewToEnd(deps: ReviewGateDeps, input: ReviewInput): Promise<void> {
   const { request } = input
   let record = await attemptReview(deps, input)
   for (

@@ -29,6 +29,7 @@ import { ORCHESTRATION_WORKER_START_METHODS } from '../../runtime/rpc/methods/or
 import { routeRemoteOwnedCall } from '../../runtime/orchestration/federation/remote-owned/remote-owned-route'
 import { homeLinkConversation } from './remote-owned-relay.test-fixture'
 import { createLocalWorkerStartDispatch } from '../../runtime/rpc/methods/orchestration/worker/start/local-worker-start-dispatch'
+import { serverDatabase, type ServerDbOptions } from './remote-owned-server-db.test-fixture'
 
 const dirs: string[] = []
 /** Removes the rig's folders; each test file that builds a rig calls it from afterEach. */
@@ -70,7 +71,7 @@ export type RigOptions = {
   peerRun?: boolean
 }
 
-export function rig(options: RigOptions = {}) {
+export function rig(options: RigOptions & ServerDbOptions = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'remote-owned-contract-'))
   dirs.push(folder)
   if (options.git) {
@@ -96,7 +97,7 @@ export function rig(options: RigOptions = {}) {
     coordinatorHandle: COORDINATOR,
     coordinatorPaneKey: COORDINATOR_PANE as never
   })
-  const serverDb = new OrchestrationDb(':memory:')
+  const serverHold = serverDatabase(options.serverDbFile === true, (dir) => dirs.push(dir))
   const capabilities = options.serverCapabilities ?? [
     ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
     ORCHESTRATION_FORK_CONTRACT_CARRY_RUNTIME_CAPABILITY
@@ -108,7 +109,7 @@ export function rig(options: RigOptions = {}) {
     forkReviewerCodexCommand: 'echo VERDICT: CLEAN'
   }
   const serverRuntime = {
-    getOrchestrationDb: () => serverDb,
+    getOrchestrationDb: () => serverHold.serverDb,
     bots: { list: () => [] },
     getRuntimeId: () => 'runtime_server',
     getNestedWorkerMaxDepth: () => 4,
@@ -133,8 +134,8 @@ export function rig(options: RigOptions = {}) {
     const params = WorkerStartParams.parse({ ...raw, from: 'run:peer' })
     serverStarts.push(params)
     const peerRun = options.peerRun
-      ? serverDb.getRun(
-          serverDb.admitPeerRun({
+      ? serverHold.serverDb.getRun(
+          serverHold.serverDb.admitPeerRun({
             peerFingerprint: 'home-peer',
             peerRun: {
               runId: run.id,
@@ -143,12 +144,12 @@ export function rig(options: RigOptions = {}) {
             }
           }).run_id
         )!
-      : serverDb.createRun({
+      : serverHold.serverDb.createRun({
           objective: 'peer',
           coordinatorHandle: 'term_peer',
           coordinatorPaneKey: 'tab-p::33333333-3333-4333-8333-333333333333' as never
         })
-    return dispatchOn(serverRuntime, serverDb, params, peerRun)
+    return dispatchOn(serverRuntime, serverHold.serverDb, params, peerRun)
   }
 
   /** A start's ordinary dispatch creation on one host, bound to the folder workspace. */
@@ -287,7 +288,7 @@ export function rig(options: RigOptions = {}) {
   const workerDone = (dispatchId: string, extra: Record<string, unknown> = {}) =>
     forkGateWorkerDone(
       serverRuntime,
-      serverDb,
+      serverHold.serverDb,
       {
         type: 'worker_done',
         subject: 'done',
@@ -319,7 +320,7 @@ export function rig(options: RigOptions = {}) {
       dispatchId
     )
 
-  return {
+  return Object.assign(serverHold, {
     folder,
     run,
     startHere,
@@ -329,14 +330,13 @@ export function rig(options: RigOptions = {}) {
     call,
     homeSettings: options.homeSettings,
     homeDb,
-    serverDb,
     serverRuntime,
     serverStarts,
     taskCreate,
     startOnHome,
     showAtHome,
     workerDone
-  }
+  })
 }
 
 export function writeMarker(folder: string): void {

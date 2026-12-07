@@ -14,6 +14,7 @@ import { existsSync } from 'node:fs'
 import { installForkContractInboxSource } from '../../../fork/completion-contract/contract-inbox'
 import { installForkLaterPushWatch } from '../../../fork/completion-contract/later-push-live'
 import { installForkWorkerRetry } from '../../../fork/worker-retry/worker-retry-live'
+import { installForkReviewResume } from '../../../fork/reviewer-gate/reviewer-resume'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { structuredMailboxCustody } from '../mailbox/routing/structured-session-mail-target'
 import { closeOrphanedTerminalApprovals } from '../workers/approvals/terminal-approval-orphans'
@@ -71,6 +72,8 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       installForkLaterPushWatch(this as unknown as OrcaRuntimeService, db)
       // Fork (BAD-681): restarts a worker that exited, was lost or hit a provider error.
       installForkWorkerRetry(this as unknown as OrcaRuntimeService, db)
+      // Fork (BAD-1530): a review the app closed during is run again, or its worker is told.
+      void installForkReviewResume(this as unknown as OrcaRuntimeService, db)
       this.orchestrationDbMaintenance = new OrchestrationDbMaintenance(
         db,
         (dispatchId) => isReleasedChatReadable(db, dispatchId),

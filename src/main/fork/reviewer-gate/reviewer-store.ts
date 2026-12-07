@@ -15,6 +15,9 @@ export type ReviewDbHandle = { db: Database.Database }
 
 const ready = new WeakSet<Database.Database>()
 
+/** BAD-1530: the output of a run the app closed during; the next start reruns or reports it. */
+export const REVIEW_CLOSED_OUTPUT = 'Orca closed before the review finished.'
+
 function ensureTables(handle: ReviewDbHandle): Database.Database {
   const { db } = handle
   if (!ready.has(db)) {
@@ -45,9 +48,9 @@ function ensureTables(handle: ReviewDbHandle): Database.Database {
       CREATE INDEX IF NOT EXISTS fork_review_runs_task ON fork_review_runs (task_id, id);
     `)
     // A review the app was closed during never finishes; a new head or a retry reviews it again.
-    db.exec(
-      "UPDATE fork_review_runs SET status = 'error', finished_at = datetime('now'), output = 'Orca closed before the review finished.' WHERE status = 'running'"
-    )
+    db.prepare(
+      "UPDATE fork_review_runs SET status = 'error', finished_at = datetime('now'), output = ? WHERE status = 'running'"
+    ).run(REVIEW_CLOSED_OUTPUT)
     // BAD-763: a row the all-Tasks setting made, as opposed to a review the Task asked for.
     const columns = db.prepare('PRAGMA table_info(fork_review_gates)').all() as { name: string }[]
     if (!columns.some((column) => column.name === 'implicit')) {
@@ -263,4 +266,37 @@ export function finishReviewRun(
        finished_at = datetime('now') WHERE id = ?`
   ).run(result.status, result.findingsCount, result.output, runId)
   return runOf(db.prepare('SELECT * FROM fork_review_runs WHERE id = ?').get(runId) as RunRow)
+}
+
+/**
+ * BAD-1530: the last run of each Task whose worker was never told its result: a review the app
+ * closed during, or one that finished while its letter was still on the way. Read once as the
+ * database opens, before anything in this life can start a review. A database that never held a
+ * review is not given the tables.
+ */
+export function listUntoldReviews(handle: ReviewDbHandle): ReviewRunRecord[] {
+  const known = handle.db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'fork_review_runs'")
+    .get()
+  if (!known) {
+    return []
+  }
+  return (
+    ensureTables(handle)
+      .prepare(
+        `SELECT r.* FROM fork_review_runs r JOIN fork_review_gates g ON g.task_id = r.task_id
+          WHERE g.worker_told IS NULL AND r.status != 'running'
+            AND r.id = (SELECT MAX(id) FROM fork_review_runs WHERE task_id = r.task_id)
+          ORDER BY r.id`
+      )
+      .all() as RunRow[]
+  ).map(runOf)
+}
+
+/** The newest run of the Task, of any head. */
+export function latestRunOfTask(handle: ReviewDbHandle, taskId: string): ReviewRunRecord | null {
+  const row = ensureTables(handle)
+    .prepare('SELECT * FROM fork_review_runs WHERE task_id = ? ORDER BY id DESC LIMIT 1')
+    .get(taskId) as RunRow | undefined
+  return row ? runOf(row) : null
 }

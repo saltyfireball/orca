@@ -112,7 +112,7 @@ function mailToWorker(
   return true
 }
 
-function liveReviewDeps(
+export function liveReviewDeps(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   workspaceOf: GateDeps['workspace'],
