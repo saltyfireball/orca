@@ -4,6 +4,7 @@
 // reports again: a clean head settles, findings bounce. A Task that asks for no review is not
 // touched. Ports are injected so the state machine runs under test with a stub reviewer.
 import type { ForkCreationBase } from '../../../shared/fork/review-creation-base'
+import { reviewBaseProblem } from '../../../shared/fork/reviewer-gate-base'
 import {
   decideReview,
   effectiveReviewGate,
@@ -176,11 +177,19 @@ export function runReviewGate(
       case 'start': {
         const reviewer = reviewerAgentFor(deps.workerAgent(request.dispatchId), gate.agent)
         const model = settings.model
-        const { base, problem } = await readReviewBase(workspace, head.sha).catch(() => ({
-          base: null,
-          problem: null
-        }))
+        const read = await readReviewBase(workspace).catch(() => null)
+        const base = read?.base ?? null
         const changedFiles = await readChangedFileCount(workspace, base).catch(() => null)
+        const problem =
+          read?.problem ??
+          (base
+            ? reviewBaseProblem({
+                base,
+                headSha: head.sha,
+                recorded: read?.recorded === true,
+                changedFiles
+              })
+            : null)
         const startRun = (): number =>
           startReviewRun(deps.db, {
             taskId: request.taskId,

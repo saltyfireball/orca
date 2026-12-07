@@ -32,11 +32,23 @@ export function reviewBaseCandidates(clues: ReviewBaseClues): string[] {
   return [...new Set(candidates.filter((ref): ref is string => ref !== null))]
 }
 
-/** BAD-1547: why a base cannot bound the review, or null. Equal to the head, the scope is empty. */
-export function reviewBaseProblem(base: ReviewBase, headSha: string): string | null {
-  return base.sha === headSha
-    ? `the review base (${base.ref}) resolves to the head commit ${headSha.slice(0, 12)} itself, so the review would cover no commits; Orca does not review an empty scope`
-    : null
+/**
+ * BAD-1547: why a base cannot bound the review, or null. A base that is the head leaves no commits
+ * to review. From Orca's own record that only means the work is not committed yet, and the
+ * uncommitted changes are still the scope unless there are none; from a ref in the checkout (which
+ * the worker can move onto its head) it is always refused.
+ */
+export function reviewBaseProblem(input: {
+  base: ReviewBase
+  headSha: string
+  recorded: boolean
+  changedFiles: number | null
+}): string | null {
+  const { base, headSha } = input
+  if (base.sha !== headSha || (input.recorded && (input.changedFiles ?? 0) > 0)) {
+    return null
+  }
+  return `the review base (${base.ref}) resolves to the head commit ${headSha.slice(0, 12)} itself${input.recorded ? ' and nothing has changed since' : ''}, so the review would cover nothing; Orca does not review an empty scope`
 }
 
 /** The prompt's scope. Without a base the reviewer guesses one. */

@@ -19,11 +19,24 @@ describe('reviewBaseCandidates (BAD-1529, BAD-1547)', () => {
 })
 
 describe('reviewBaseProblem (BAD-1547)', () => {
-  it('refuses a base that is the head itself, and takes any other', () => {
-    expect(reviewBaseProblem({ ref: 'fork/main', sha: SHA }, SHA)).toContain(
-      'would cover no commits'
+  const base = { ref: 'fork/main', sha: SHA }
+
+  it('refuses a ref from the checkout that is the head itself, even with uncommitted changes', () => {
+    expect(reviewBaseProblem({ base, headSha: SHA, recorded: false, changedFiles: 3 })).toContain(
+      'would cover nothing'
     )
-    expect(reviewBaseProblem({ ref: 'fork/main', sha: 'b'.repeat(40) }, SHA)).toBeNull()
+  })
+
+  it("takes Orca's own record at the head while there are uncommitted changes, not without", () => {
+    expect(reviewBaseProblem({ base, headSha: SHA, recorded: true, changedFiles: 2 })).toBeNull()
+    expect(reviewBaseProblem({ base, headSha: SHA, recorded: true, changedFiles: 0 })).toContain(
+      'nothing has changed since'
+    )
+  })
+
+  it('takes any base that is not the head', () => {
+    const head = 'b'.repeat(40)
+    expect(reviewBaseProblem({ base, headSha: head, recorded: false, changedFiles: 0 })).toBeNull()
   })
 })
 

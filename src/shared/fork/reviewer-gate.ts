@@ -213,7 +213,10 @@ export function reviewCommandLine(input: {
   // exec: the timeout kills the reviewing tool itself, not a shell that started it. BAD-1548: its
   // stderr joins stdout first, so the capture keeps the order the tool wrote in (Codex's answer
   // after its transcript); on Windows cmd joins them with a trailing 2>&1.
-  return input.platform === 'win32' ? `${bare} 2>&1` : `exec 2>&1; exec ${bare}`
+  // BAD-1547: the reviewer's own git reads ignore replace objects too, as the gate's do.
+  return input.platform === 'win32'
+    ? `set GIT_NO_REPLACE_OBJECTS=1&& ${bare} 2>&1`
+    : `export GIT_NO_REPLACE_OBJECTS=1; exec 2>&1; exec ${bare}`
 }
 
 /** Findings (the output before the verdict line), as the tail of the output with control characters removed. */

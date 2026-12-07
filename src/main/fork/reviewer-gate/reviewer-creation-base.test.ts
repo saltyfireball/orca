@@ -51,7 +51,8 @@ function memoryStore(repo: Repo) {
     getRepo: (id: string) => (id === repo.id ? repo : undefined),
     getRepos: () => [repo],
     getProjects: () => [],
-    getWorktreeMeta: (id: string) => metas.get(id),
+    getWorktreeMetaForHost: (id: string, hostId: string) =>
+      hostId === 'local' ? metas.get(id) : undefined,
     setWorktreeMeta: (target: { id: string }, meta: Partial<WorktreeMeta>) => {
       const next = { ...metas.get(target.id), ...meta } as WorktreeMeta
       metas.set(target.id, next)
@@ -126,17 +127,13 @@ describe.skipIf(process.platform === 'win32')(
       git(path, 'checkout', '-q', '-b', 'own-name')
       git(path, 'config', 'branch.own-name.base', 'HEAD')
       git(path, 'config', 'branch.team/task.base', 'HEAD')
-      const head = git(path, 'rev-parse', 'HEAD')
-      const read = await readReviewBase(
-        {
-          target: resolved!.target,
-          git: true,
-          runner: localCheckRunner,
-          creationBase: resolved!.creationBase
-        },
-        head
-      )
-      expect(read).toEqual({ base: { ref: 'fork/main', sha: base }, problem: null })
+      const read = await readReviewBase({
+        target: resolved!.target,
+        git: true,
+        runner: localCheckRunner,
+        creationBase: resolved!.creationBase
+      })
+      expect(read).toEqual({ base: { ref: 'fork/main', sha: base }, recorded: true, problem: null })
     })
 
     it('records nothing for a checkout of a branch that already existed', async () => {

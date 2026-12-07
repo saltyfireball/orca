@@ -19,7 +19,6 @@ import { reviewerFailureReason } from '../../../shared/fork/reviewer-gate-failur
 import {
   refName,
   reviewBaseCandidates,
-  reviewBaseProblem,
   type ReviewBase
 } from '../../../shared/fork/reviewer-gate-base'
 import { tailLines } from '../../../shared/fork/completion-contract'
@@ -35,11 +34,14 @@ import type { ReviewGateDeps, ReviewGateRequest, ReviewWorkspace } from './revie
 // BAD-1529 (round 2): the commit, then hashes of the status, the diff and every untracked file's
 // contents, so the output stays a few lines (the runner keeps only its tail) and an edit to an
 // untracked file is a new head.
+// BAD-1547: every git read of the gate ignores replace objects (`git replace` in the checkout can
+// make one commit read as another's tree).
+const GIT = 'git --no-replace-objects'
 const HEAD_COMMAND = [
-  'git rev-parse HEAD',
-  'git status --porcelain=v1 -uall 2>&1 | git hash-object --stdin',
-  'git diff HEAD 2>&1 | git hash-object --stdin',
-  'git ls-files --others --exclude-standard 2>&1 | git hash-object --stdin-paths 2>&1 | git hash-object --stdin'
+  `${GIT} rev-parse HEAD`,
+  `${GIT} status --porcelain=v1 -uall 2>&1 | git hash-object --stdin`,
+  `${GIT} diff HEAD 2>&1 | git hash-object --stdin`,
+  `${GIT} ls-files --others --exclude-standard 2>&1 | git hash-object --stdin-paths 2>&1 | git hash-object --stdin`
 ].join(' && ')
 const DELIVERY_ATTEMPT_DELAYS_MS = [3000, 6000, 12_000, 24_000, 48_000, 60_000, 60_000, 60_000]
 
@@ -77,34 +79,33 @@ async function gitRead(workspace: ReviewWorkspace, command: string): Promise<str
   return run.exitCode === 0 ? run.output.trim() : ''
 }
 
-/** BAD-1547: the review's base, or why there is none Orca will review against. */
-export type ReviewBaseRead = { base: ReviewBase | null; problem: string | null }
+/** BAD-1547: the review's base, whether it is Orca's own record, or why Orca will not use it. */
+export type ReviewBaseRead = { base: ReviewBase | null; recorded: boolean; problem: string | null }
 
 /**
  * BAD-1529, BAD-1547: the commit the review starts from, the merge base of the head with the
  * commit Orca recorded when it created the branch (in its own workspace record, so a worker that
  * made its own branch with `git checkout -b` is still reviewed from it), else with the project's
  * base ref setting, else with the default remote's HEAD. Nothing in the checkout's config or reflog
- * is read: the agent under review can write them. A base that is the head itself is a problem.
+ * is read: the agent under review can write them. A record that does not resolve is a problem, not
+ * a reason to fall back to refs the worker can move.
  */
-export async function readReviewBase(
-  workspace: ReviewWorkspace,
-  headSha: string
-): Promise<ReviewBaseRead> {
-  const baseAt = async (ref: string, target: string): Promise<ReviewBaseRead | null> => {
-    const sha = await gitRead(workspace, `git merge-base HEAD ${target}`)
-    if (!/^[0-9a-f]{40,64}$/u.test(sha)) {
-      return null
-    }
-    const base = { ref, sha }
-    return { base, problem: reviewBaseProblem(base, headSha) }
+export async function readReviewBase(workspace: ReviewWorkspace): Promise<ReviewBaseRead> {
+  const mergeBase = async (target: string): Promise<string | null> => {
+    const sha = await gitRead(workspace, `${GIT} merge-base HEAD ${target}`)
+    return /^[0-9a-f]{40,64}$/u.test(sha) ? sha : null
   }
   const recorded = workspace.creationBase
-  const fromRecord = recorded
-    ? await baseAt(refName(recorded.ref) ?? 'recorded-base', recorded.sha)
-    : null
-  if (fromRecord) {
-    return fromRecord
+  if (recorded) {
+    const ref = refName(recorded.ref) ?? 'recorded-base'
+    const sha = await mergeBase(recorded.sha)
+    return sha
+      ? { base: { ref, sha }, recorded: true, problem: null }
+      : {
+          base: null,
+          recorded: true,
+          problem: `the base commit Orca recorded for this workspace (${recorded.sha.slice(0, 12)} from ${ref}) is not in the checkout's history, so the review has no base to read from`
+        }
   }
   // One at a time: an SSH workspace gets one channel, not several.
   const remoteHead = await gitRead(
@@ -112,12 +113,12 @@ export async function readReviewBase(
     'git symbolic-ref -q --short refs/remotes/origin/HEAD'
   )
   for (const ref of reviewBaseCandidates({ repoBaseRef: workspace.repoBaseRef, remoteHead })) {
-    const found = await baseAt(ref, ref)
-    if (found) {
-      return found
+    const sha = await mergeBase(ref)
+    if (sha) {
+      return { base: { ref, sha }, recorded: false, problem: null }
     }
   }
-  return { base: null, problem: null }
+  return { base: null, recorded: false, problem: null }
 }
 
 /**
@@ -135,7 +136,7 @@ export async function readChangedFileCount(
   // Counted in the checkout: the runner keeps only the tail of a long listing.
   const run = await workspace.runner(
     workspace.target,
-    `git diff --name-only ${base.sha} | wc -l`,
+    `${GIT} diff --name-only ${base.sha} | wc -l`,
     60_000
   )
   const count = run.output.trim()

@@ -269,9 +269,41 @@ describe.skipIf(process.platform === 'win32')('the reviewer gate head and base (
     await g.reviewed(1)
     expect(g.runs().map((run) => run.status)).toEqual(['error', 'error'])
     expect(g.runs()[1]).toMatchObject({ baseSha: head, changedFiles: 0 })
-    expect(g.runs()[1]?.output).toContain('would cover no commits')
+    expect(g.runs()[1]?.output).toContain('would cover nothing')
     expect(g.escalations).toHaveLength(1)
-    expect(g.escalations[0]).toContain('would cover no commits')
+    expect(g.escalations[0]).toContain('would cover nothing')
     expect(existsSync(join(bin, 'prompt'))).toBe(false)
+  })
+
+  it("reviews uncommitted work from Orca's record when the head is still the base", async () => {
+    const { cwd } = forkCheckout()
+    const head = gitIn(cwd)('rev-parse', 'HEAD')
+    writeFileSync(join(cwd, 'calc.py'), 'def add(a, b):\n    return a + b + 0\n')
+    const g = gate(cwd, { creationBase: { ref: 'fork/main', sha: head } })
+    expect((await g.report()).kind).toBe('hold')
+    await g.reviewed(1)
+    expect(g.runs()).toMatchObject([{ status: 'clean', baseSha: head, changedFiles: 1 }])
+  })
+
+  it('is an error when the recorded base is not in the checkout, without falling back', async () => {
+    const { cwd } = forkCheckout()
+    const g = gate(cwd, {
+      repoBaseRef: 'fork/main',
+      creationBase: { ref: 'fork/main', sha: 'e'.repeat(40) }
+    })
+    expect((await g.report()).kind).toBe('hold')
+    await g.reviewed(1)
+    expect(g.runs().map((run) => run.status)).toEqual(['error', 'error'])
+    expect(g.runs()[1]?.output).toContain("is not in the checkout's history")
+    expect(g.escalations).toHaveLength(1)
+  })
+
+  it('reads the recorded base as it is, not as a git replace in the checkout makes it', async () => {
+    const { cwd, forkMain } = forkCheckout()
+    gitIn(cwd)('replace', forkMain, 'HEAD')
+    const g = gate(cwd, { creationBase: { ref: 'fork/main', sha: forkMain } })
+    expect((await g.report()).kind).toBe('hold')
+    await g.reviewed(1)
+    expect(g.runs()).toMatchObject([{ status: 'clean', baseSha: forkMain, changedFiles: 1 }])
   })
 })

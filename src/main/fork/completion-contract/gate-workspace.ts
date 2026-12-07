@@ -22,7 +22,10 @@ export type GateWorkspaceRuntime = {
   }>
   store: () => ProjectRuntimeResolutionStore & {
     getRepo(repoId: string): Repo | undefined
-    getWorktreeMeta?(worktreeId: string): Pick<WorktreeMeta, 'forkCreationBase'> | undefined
+    getWorktreeMetaForHost?(
+      worktreeId: string,
+      executionHostId: ExecutionHostId
+    ): Pick<WorktreeMeta, 'forkCreationBase'> | undefined
   }
 }
 
@@ -81,7 +84,8 @@ export async function resolveGateWorkspace(
   const { wslDistro } = getLocalProjectWorktreeGitOptions(runtime.store(), repo)
   const resolved = gateWorkspaceOf(worktree, repo, { connectionId, wslDistro })
   const creationBase = readForkCreationBase(
-    runtime.store().getWorktreeMeta?.(worktreeId)?.forkCreationBase
+    // The workspace's own host: the same id can name checkouts on two hosts.
+    runtime.store().getWorktreeMetaForHost?.(worktreeId, executionHostId)?.forkCreationBase
   )
   return resolved && resolved.git && creationBase ? { ...resolved, creationBase } : resolved
 }
