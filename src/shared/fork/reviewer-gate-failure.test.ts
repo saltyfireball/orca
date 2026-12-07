@@ -126,6 +126,15 @@ describe("codex exec's approval refusal (BAD-1486)", () => {
     ).toBeNull()
   })
 
+  it("does not take exec's lines from a command's output or after the first command", () => {
+    const log = `exec\n/bin/bash -lc 'cat saved.log' in /w\n exited 1 in 2ms:\n${warning}\n${declined}\n\ncodex\n`
+    expect(reason(`${log}saved.log:1 is stale.\nVERDICT: FINDINGS 1`, findings)).toBeNull()
+    const prose = `exec\n/bin/bash -lc 'git diff' in /w\n succeeded in 2ms:\n+x\n\ncodex\n${warning}\n`
+    expect(
+      reason(`${prose}That line is quoted from a.ts and is fine.\nVERDICT: CLEAN`, clean)
+    ).toBeNull()
+  })
+
   it("does not read a Claude reviewer's output for codex exec's lines", () => {
     expect(reason(`${warning}\n${declined}\nVERDICT: CLEAN`, clean, 'claude')).toBeNull()
   })
