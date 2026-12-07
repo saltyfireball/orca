@@ -13,9 +13,11 @@ import {
   type WorktreeMoveTargetRepo
 } from './worktree-move-plan'
 import { stripWorktreeMoveControlChars as clean } from './worktree-move-ref'
+import { worktreeMoveCarriedOutcome } from './worktree-move-carried'
 import type { ResolvedWorktreeMoveSettings } from './worktree-move-settings'
 import {
   worktreeMovedComment,
+  type WorktreeMoveCarried,
   type WorktreeMoveExportResult,
   type WorktreeMoveImportResult,
   type WorktreeMoveInspectResult
@@ -68,6 +70,8 @@ export type WorktreeMoveRunResult =
       target: { worktreeId: string; path: string; branch: string | null }
       pushed: boolean
       patch: WorktreeMoveImportResult['patch']
+      /** BAD-1550: what travelled; null from an older source. Staged lists are empty if not restaged. */
+      carried: WorktreeMoveCarried | null
       chats: WorktreeMoveChatOutcome[]
       marked: boolean
       warnings: string[]
@@ -188,6 +192,7 @@ export async function runWorktreeMove(args: WorktreeMoveRunArgs): Promise<Worktr
       (await args.call('target', 'fork.worktreeMove.import', {
         worktree: targetSelector,
         ...(exported.patch ? { patch: exported.patch } : {}),
+        ...(exported.patch && exported.staged ? { staged: exported.staged } : {}),
         sourcePath: source.path,
         sourceHome: source.home,
         rewriteHome: args.settings.rewriteHome,
@@ -211,6 +216,14 @@ export async function runWorktreeMove(args: WorktreeMoveRunArgs): Promise<Worktr
     marked = true
   }
   const warnings = [...plan.warnings]
+  const staged = imported.staged
+  if (exported.staged && imported.patch.kind === 'applied' && staged?.kind !== 'applied') {
+    warnings.push(
+      staged?.kind === 'failed'
+        ? `What was staged on the source is unstaged on the target (${clean(staged.error)}).`
+        : 'The target is older and does not restage: what was staged on the source is unstaged there.'
+    )
+  }
   if (imported.patch.kind === 'failed') {
     warnings.push(
       `The uncommitted changes did not apply on the target (${clean(imported.patch.error)}); the patch is saved at ${clean(imported.patch.savedTo)} and the changes are still on the source.`
@@ -230,6 +243,7 @@ export async function runWorktreeMove(args: WorktreeMoveRunArgs): Promise<Worktr
             savedTo: clean(imported.patch.savedTo)
           }
         : imported.patch,
+    carried: worktreeMoveCarriedOutcome(exported, imported),
     chats,
     marked,
     warnings

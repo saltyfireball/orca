@@ -1,0 +1,242 @@
+// BAD-1550: a workspace move keeps what was staged, refuses a submodule or nested repository with
+// work it would leave behind, and says what it carried. Two clones of one bare remote stand in for
+// the two hosts; each side runs the real move service over real git, and the real runner moves.
+import { execFileSync } from 'node:child_process'
+import { copyFile, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { gitExecFileAsync, gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
+import type { RuntimeWorktreeRecord } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
+import {
+  runWorktreeMove,
+  type WorktreeMoveRunResult
+} from '../../../shared/fork/worktree-move/worktree-move-runner'
+import { WORKTREE_MOVE_DEFAULTS } from '../../../shared/fork/worktree-move/worktree-move-settings'
+import { WorktreeMoveService, type WorktreeMoveFs } from './worktree-move-service'
+
+const posix = process.platform !== 'win32'
+let root: string
+let remote: string
+let source: string
+let targetClone: string
+let target: string
+
+function git(cwd: string, args: string[]): string {
+  return execFileSync(
+    'git',
+    ['-c', 'protocol.file.allow=always', '-c', 'core.excludesFile=/dev/null', ...args],
+    {
+      cwd,
+      encoding: 'utf8',
+      env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }
+    }
+  )
+}
+
+function identity(cwd: string): void {
+  git(cwd, ['config', 'user.email', 'test@example.com'])
+  git(cwd, ['config', 'user.name', 'Test'])
+}
+
+const fs: WorktreeMoveFs = {
+  size: async (path) => (await stat(path).catch(() => null))?.size ?? null,
+  read: (path) => readFile(path),
+  write: async (path, data) => {
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(path, data)
+  },
+  exists: async (path) => (await stat(path).catch(() => null)) !== null,
+  rename: (from, to) => rename(from, to),
+  copy: (from, to) => copyFile(from, to),
+  tempDir: () => mkdtemp(join(tmpdir(), 'orca-move-test-')),
+  remove: (path) => rm(path, { recursive: true, force: true })
+}
+
+function record(id: string, path: string): RuntimeWorktreeRecord {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the service reads only these fields.
+  return {
+    id,
+    displayName: 'feature',
+    repoId: 'repo-app',
+    projectId: null,
+    comment: '',
+    git: { path, branch: 'refs/heads/feature' }
+  } as unknown as RuntimeWorktreeRecord
+}
+
+function service(id: string, path: () => string): WorktreeMoveService {
+  return new WorktreeMoveService({
+    fs,
+    home: () => root,
+    claudeHome: () => join(root, 'claude'),
+    codexHome: () => join(root, 'codex'),
+    now: () => new Date(0),
+    showWorktree: async () => record(id, path()),
+    git: async (args, options) => (await gitExecFileAsync(args, options)).stdout,
+    gitBuffer: async (args, options) => (await gitExecFileAsyncBuffer(args, options)).stdout,
+    records: () => [],
+    summary: () => undefined,
+    stopTurn: async () => true,
+    findTranscript: async () => null,
+    isWslPath: () => false,
+    sleep: async () => undefined
+  })
+}
+
+async function move(): Promise<WorktreeMoveRunResult> {
+  const sourceService = service('repo-app::source', () => source)
+  const targetService = service('repo-app::target', () => target)
+  return runWorktreeMove({
+    worktree: 'id:repo-app::source',
+    sourceHostId: 'local',
+    targetHostId: 'runtime:target-host',
+    targetLabel: 'target-host',
+    settings: { ...WORKTREE_MOVE_DEFAULTS, chats: false },
+    stopTurns: false,
+    randomUuid: () => '00000000-0000-4000-8000-000000000000',
+    call: async (side, method, params) => {
+      const selector = String(params.worktree ?? '')
+      if (side === 'source' && method === 'fork.worktreeMove.inspect') {
+        return sourceService.inspect(selector)
+      }
+      if (side === 'source' && method === 'fork.worktreeMove.export') {
+        return sourceService.export({ ...params, worktree: selector })
+      }
+      if (side === 'source' && method === 'git.push') {
+        git(source, ['push', '-q', '-u', 'origin', 'feature'])
+        return {}
+      }
+      if (side === 'source' && method === 'worktree.set') {
+        return {}
+      }
+      if (side === 'target' && method === 'projectHostSetup.list') {
+        return { setups: [{ repoId: 'repo-app', hostId: 'local', setupState: 'ready' }] }
+      }
+      if (side === 'target' && method === 'worktree.create') {
+        git(targetClone, ['fetch', '-q', 'origin'])
+        git(targetClone, ['worktree', 'add', '-q', '-b', 'feature', target, 'origin/feature'])
+        return { worktree: { id: 'repo-app::target', git: { path: target, branch: 'feature' } } }
+      }
+      if (side === 'target' && method === 'fork.worktreeMove.import') {
+        return targetService.import({
+          ...(params as Parameters<WorktreeMoveService['import']>[0]),
+          worktree: selector
+        })
+      }
+      throw new Error(`unexpected ${side} ${method}`)
+    }
+  })
+}
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'orca-move-index-'))
+  remote = join(root, 'remote.git')
+  source = join(root, 'source')
+  targetClone = join(root, 'target-clone')
+  target = join(root, 'target-feature')
+  git(root, ['init', '-q', '--bare', '-b', 'main', remote])
+  git(root, ['clone', '-q', remote, source])
+  identity(source)
+  await writeFile(join(source, 'a.txt'), 'a1\n')
+  await writeFile(join(source, 'b.txt'), 'b1\n')
+  git(source, ['add', '.'])
+  git(source, ['commit', '-q', '-m', 'init'])
+  git(source, ['push', '-q', 'origin', 'HEAD:main'])
+  git(source, ['switch', '-q', '-c', 'feature'])
+  await writeFile(join(source, 'b.txt'), 'b2\n')
+  git(source, ['commit', '-q', '-am', 'feature work'])
+  git(root, ['clone', '-q', remote, targetClone])
+  identity(targetClone)
+})
+
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true })
+})
+
+describe.skipIf(!posix)('moving a workspace', () => {
+  it('keeps staged staged and unstaged unstaged, and lists what it carried', async () => {
+    await writeFile(join(source, 'a.txt'), 'a2 staged\n')
+    git(source, ['add', 'a.txt'])
+    await writeFile(join(source, 'a.txt'), 'a3 unstaged on top\n')
+    await writeFile(join(source, 'b.txt'), 'b3 unstaged\n')
+    await writeFile(join(source, 'c.txt'), 'c new and staged\n')
+    git(source, ['add', 'c.txt'])
+    await writeFile(join(source, 'd.txt'), 'd untracked\n')
+
+    const result = await move()
+
+    expect(result.kind).toBe('moved')
+    if (result.kind !== 'moved') {
+      return
+    }
+    expect(git(target, ['diff', '--cached', '--name-only']).split('\n').filter(Boolean)).toEqual([
+      'a.txt',
+      'c.txt'
+    ])
+    expect(git(target, ['diff', '--name-only']).split('\n').filter(Boolean)).toEqual([
+      'a.txt',
+      'b.txt'
+    ])
+    expect(git(target, ['show', ':a.txt'])).toBe('a2 staged\n')
+    expect(await readFile(join(target, 'a.txt'), 'utf8')).toBe('a3 unstaged on top\n')
+    expect(git(target, ['ls-files', '--others', '--exclude-standard'])).toBe('d.txt\n')
+    expect(result.carried).toEqual({
+      commits: 1,
+      staged: ['a.txt', 'c.txt'],
+      unstaged: ['a.txt', 'b.txt'],
+      untracked: ['d.txt'],
+      counts: { staged: 2, unstaged: 2, untracked: 1 }
+    })
+    expect(result.warnings).toEqual([])
+  })
+
+  it('refuses when a submodule has uncommitted edits, naming it', async () => {
+    const library = join(root, 'library')
+    git(root, ['init', '-q', '-b', 'main', library])
+    identity(library)
+    await writeFile(join(library, 'lib.txt'), 'lib1\n')
+    git(library, ['add', '.'])
+    git(library, ['commit', '-q', '-m', 'lib'])
+    git(source, ['submodule', 'add', '-q', library, 'modules/shared'])
+    git(source, ['commit', '-q', '-m', 'add submodule'])
+    git(source, ['push', '-q', 'origin', 'feature'])
+    await writeFile(join(source, 'modules', 'shared', 'lib.txt'), 'edited inside the submodule\n')
+
+    const result = await move()
+
+    expect(result.kind).toBe('refuse')
+    expect(result.kind === 'refuse' && result.plan.code).toBe('nested-work')
+    expect(result.kind === 'refuse' && result.plan.message).toContain(
+      'modules/shared (uncommitted changes)'
+    )
+  })
+
+  it('refuses when a repository nested in the workspace has edits, naming it', async () => {
+    const nested = join(source, 'tools', 'helper')
+    await mkdir(nested, { recursive: true })
+    git(nested, ['init', '-q', '-b', 'main'])
+    identity(nested)
+    await writeFile(join(nested, 'helper.txt'), 'draft\n')
+
+    const result = await move()
+
+    expect(result.kind).toBe('refuse')
+    expect(result.kind === 'refuse' && result.plan.message).toContain(
+      'tools/helper (uncommitted changes)'
+    )
+  })
+
+  it('moves a plain workspace as before', async () => {
+    const result = await move()
+
+    expect(result.kind).toBe('moved')
+    if (result.kind !== 'moved') {
+      return
+    }
+    expect(result.patch).toEqual({ kind: 'none' })
+    expect(git(target, ['rev-parse', 'HEAD'])).toBe(git(source, ['rev-parse', 'HEAD']))
+    expect(git(target, ['status', '--porcelain'])).toBe('')
+    expect(result.carried?.commits).toBe(1)
+  })
+})

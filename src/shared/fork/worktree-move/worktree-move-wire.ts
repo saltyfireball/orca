@@ -52,6 +52,8 @@ export const WorktreeMoveTranscript = z.object({
 export const ForkWorktreeMoveImportParams = z.object({
   worktree: Selector,
   patch: Base64.optional(),
+  /** BAD-1550: what the source had staged, applied to the target's index after the patch. */
+  staged: Base64.optional(),
   sourcePath: z.string().min(1).max(4096),
   sourceHome: z.string().min(1).max(4096),
   rewriteHome: z.boolean().optional(),
@@ -71,6 +73,28 @@ export type WorktreeMoveChat = {
   /** Size of its transcript on the source; null when none was found there. */
   transcriptBytes: number | null
 }
+
+/** BAD-1550: a submodule or a repository nested in the workspace, which a patch cannot carry. */
+export type WorktreeMoveNestedRepo = {
+  path: string
+  kind: 'submodule' | 'nested'
+  /** What would stay behind in it: 'uncommitted changes', 'commits on no remote', 'unreadable'. */
+  work: string[]
+}
+
+/** BAD-1550: what a move carried, as the source's own index saw it (each list capped). */
+export type WorktreeMoveCarried = {
+  /** Commits on no remote, which the push carries. */
+  commits: number
+  staged: string[]
+  unstaged: string[]
+  untracked: string[]
+  /** Totals, for lists cut at WORKTREE_MOVE_LISTED_FILES. */
+  counts: { staged: number; unstaged: number; untracked: number }
+}
+
+/** File names a move's carried lists name; the rest are counted. */
+export const WORKTREE_MOVE_LISTED_FILES = 200
 
 export type WorktreeMoveInspectResult = {
   worktreeId: string
@@ -94,12 +118,17 @@ export type WorktreeMoveInspectResult = {
   /** The workspace runs inside WSL, which a move does not carry. */
   wsl: boolean
   chats: WorktreeMoveChat[]
+  /** BAD-1550: submodules and nested repositories (an older source sends none). */
+  nestedRepos?: WorktreeMoveNestedRepo[]
 }
 
 export type WorktreeMoveExportResult = {
   head: string
   patch: string | null
   patchBytes: number
+  /** BAD-1550: the staged changes alone (git diff --cached HEAD of the real index). */
+  staged?: string | null
+  carried?: WorktreeMoveCarried
   transcripts: WorktreeMoveTranscriptWire[]
   skipped: { sessionId: string; reason: string }[]
   stopped: string[]
@@ -107,6 +136,8 @@ export type WorktreeMoveExportResult = {
 
 export type WorktreeMoveImportResult = {
   patch: { kind: 'none' } | { kind: 'applied' } | { kind: 'failed'; error: string; savedTo: string }
+  /** BAD-1550: the staged changes put back in the index (an older target leaves this out). */
+  staged?: { kind: 'none' } | { kind: 'applied' } | { kind: 'failed'; error: string }
   transcripts: {
     sessionId: string
     providerSessionId: string

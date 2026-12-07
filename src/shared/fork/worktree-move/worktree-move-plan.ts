@@ -31,6 +31,7 @@ export type WorktreeMoveRefusalCode =
   | 'no-remote'
   | 'unsafe-ref'
   | 'uncommitted'
+  | 'nested-work'
   | 'busy'
 
 export type WorktreeMovePlan =
@@ -56,7 +57,7 @@ export type WorktreeMovePlanInput = {
   targetHostId: string
   facts: Pick<
     WorktreeMoveInspectResult,
-    'branch' | 'remote' | 'dirty' | 'chats' | 'wsl' | 'comment'
+    'branch' | 'remote' | 'dirty' | 'chats' | 'wsl' | 'comment' | 'nestedRepos'
   >
   settings: ResolvedWorktreeMoveSettings
   /** The user agreed to stop running turns (the CLI's --stop-turns, the dialog's confirm). */
@@ -122,6 +123,19 @@ export function planWorktreeMove(input: WorktreeMovePlanInput): WorktreeMovePlan
       'The workspace has uncommitted changes. Commit or stash them first.'
     )
   }
+  // BAD-1550: a patch carries a submodule or nested repository as one link, never its files.
+  const leftBehind = (facts.nestedRepos ?? []).flatMap((repo) => {
+    const work = repo.work.filter(
+      (item) => settings.uncommitted !== 'leave' || item !== 'uncommitted changes'
+    )
+    return work.length > 0 ? [`${repo.path} (${work.join(', ')})`] : []
+  })
+  if (leftBehind.length > 0) {
+    return refuse(
+      'nested-work',
+      `A submodule or nested repository has work a move would leave behind: ${leftBehind.join('; ')}. Commit and push it in that repository first.`
+    )
+  }
   const carried = settings.chats ? facts.chats : []
   const busy = carried.filter((chat) => chat.busy)
   if (busy.length > 0 && !input.stopTurns) {
@@ -160,6 +174,12 @@ export function planWorktreeMove(input: WorktreeMovePlanInput): WorktreeMovePlan
   }
   if (leftUncommitted) {
     warnings.push('Uncommitted changes stay on the source only.')
+  }
+  const nestedUntracked = (facts.nestedRepos ?? []).filter((repo) => repo.kind === 'nested')
+  if (nestedUntracked.length > 0) {
+    warnings.push(
+      `Nested repositories are not carried (the target does not get them): ${nestedUntracked.map((repo) => repo.path).join(', ')}.`
+    )
   }
   const steps: WorktreeMoveStep[] = [
     ...(busy.length > 0 ? (['stop-turns'] as const) : []),

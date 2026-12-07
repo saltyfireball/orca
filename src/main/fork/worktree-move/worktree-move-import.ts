@@ -30,6 +30,8 @@ export type WorktreeMoveImportDeps = {
 export type WorktreeMoveImportParams = {
   worktree: string
   patch?: string
+  /** BAD-1550: the source's staged changes, applied to this index once the patch applied. */
+  staged?: string
   sourcePath: string
   sourceHome: string
   rewriteHome?: boolean
@@ -110,6 +112,26 @@ async function applyPatch(
   }
 }
 
+/** BAD-1550: what was staged goes back in the index; the working tree already has it. */
+async function applyStaged(
+  deps: WorktreeMoveImportDeps,
+  staged: string,
+  cwd: string,
+  git: RunGit
+): Promise<NonNullable<WorktreeMoveImportResult['staged']>> {
+  const dir = await deps.fs.tempDir()
+  const file = join(dir, 'staged.patch')
+  await deps.fs.write(file, Buffer.from(staged, 'base64'))
+  try {
+    await git(['apply', '--cached', '--binary', '--whitespace=nowarn', file], cwd)
+    return { kind: 'applied' }
+  } catch (error) {
+    return { kind: 'failed', error: error instanceof Error ? error.message : String(error) }
+  } finally {
+    await deps.fs.remove(dir)
+  }
+}
+
 export async function worktreeMoveImport(
   deps: WorktreeMoveImportDeps,
   params: WorktreeMoveImportParams,
@@ -122,6 +144,7 @@ export async function worktreeMoveImport(
   )
   const total =
     base64Bytes(params.patch ?? '') +
+    base64Bytes(params.staged ?? '') +
     (params.transcripts ?? []).reduce((sum, item) => sum + base64Bytes(item.content), 0)
   if (total > budget) {
     // Nothing has been written yet: the whole import is refused rather than part of it.
@@ -132,6 +155,11 @@ export async function worktreeMoveImport(
   const patch = params.patch
     ? await applyPatch(deps, params.patch, targetPath, git)
     : { kind: 'none' as const }
+  const staged: NonNullable<WorktreeMoveImportResult['staged']> = !params.staged
+    ? { kind: 'none' }
+    : patch.kind === 'applied'
+      ? await applyStaged(deps, params.staged, targetPath, git)
+      : { kind: 'failed', error: 'the uncommitted changes did not apply' }
   const rewrite = createTranscriptPathRewriter(
     worktreeMoveRewrites({
       sourcePath: params.sourcePath,
@@ -183,5 +211,5 @@ export async function worktreeMoveImport(
     }
     incoming[index] = { ...transcript, content: '' }
   }
-  return { patch, transcripts }
+  return { patch, staged, transcripts }
 }
