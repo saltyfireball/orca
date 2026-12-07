@@ -44,6 +44,19 @@ export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
     }
   },
   {
+    id: 'agent-manual-run',
+    starter:
+      "An automation's Run now asked by an agent: `orca automations run` from an agent's CLI here or over a pairing, or the owner's deputy here or relayed (BAD-1543)",
+    answer: 'skipped',
+    reason:
+      "Recorded as a skipped run in run history, naming Pause all (or the automation's spend cap) and who asked; a person's Run now (the Orca window, a paired window, the phone) starts as before.",
+    gates: [{ file: 'src/main/fork/automation-run-caller/manual-run-caller.ts', calls: 1 }],
+    orcad: {
+      from: 'src/main/automations/dispatch/automation-dispatch-request.ts',
+      call: 'forkAgentManualRunRefusal'
+    }
+  },
+  {
     id: 'agent-restart',
     starter:
       "`orca agent restart` run by an agent: a chat's agent process stopped and started again, or started in a chat with none (BAD-1541)",
