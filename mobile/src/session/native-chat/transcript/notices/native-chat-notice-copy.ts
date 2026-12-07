@@ -52,6 +52,10 @@ export function nativeChatHostStatusCopy(t: Translate) {
     'antigravity-outdated': t(
       'chat.hostStatus.antigravityOutdated',
       'Your Antigravity CLI is older than 1.5.24. Until you update, it can read and write protected files such as .env and .git without asking, and skip your Ask rules and force_ask hooks. Releases before 1.5.15 can also stop a background subagent when this chat goes idle. Run "agy update", then start a new chat.'
+    ),
+    'copilot-outdated': t(
+      'chat.hostStatus.copilotOutdated',
+      'Your GitHub Copilot CLI is older than 1.0.121. Until you update, it runs commands that create, change or delete Git branches and tags without asking, can take a request for changes in plan mode as approval to make them, and counts saved MCP tool approvals as approval for sampling. Run "copilot update", then start a new chat.'
     )
   }
 }

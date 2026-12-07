@@ -19,6 +19,7 @@ src/main/bots/bot-preamble.fork.test.ts
 src/main/bots/bot-request-chat-title.fork.test.ts
 src/main/bots/paired-bot-rosters.fork.test.ts
 src/main/claude/model-catalog/claude-account-model-list.test.ts
+src/main/copilot/copilot-outdated-floor.fork.test.ts
 src/main/claude/model-catalog/server-account-model-list.test.ts
 src/main/claude/structured/journal/claude-hook-no-verdict.test.ts
 src/main/host/electron-manual-redirect-fetch.fork.test.ts
@@ -67,4 +68,5 @@ src/renderer/src/components/sidebar/chrome/SidebarToolbar.availability.test.tsx
 # step runs these with mobile's own vitest, from mobile/.
 mobile/src/diagnostics/connection-diagnostics-submission.test.ts
 mobile/src/session/native-chat/input/tasks/MobileNativeChatWorkerDock.retry.test.tsx
+mobile/src/session/native-chat/transcript/notices/MobileNativeChatHostStatusRow.copilot.fork.test.tsx
 mobile/src/session/native-chat/transcript/notices/native-chat-notice-copy.fork.test.ts

@@ -18,3 +18,12 @@ describe('the outdated agy notice on the phone', () => {
     expect(antigravityOutdatedOnHostText(notice, null, translate)).toBe(notice)
   })
 })
+
+// BAD-1481: the same for copilot older than 1.0.121.
+describe('the outdated copilot notice on the phone', () => {
+  it("says the desktop's words: older than 1.0.121, the three approval gaps and the update step", () => {
+    expect(nativeChatHostStatusCopy(translate)['copilot-outdated']).toBe(
+      AGENT_SESSION_HOST_STATUS_COPY['copilot-outdated']
+    )
+  })
+})

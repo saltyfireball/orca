@@ -430,6 +430,7 @@
       "continuedOutsideRewound": "Continuado fuera de este chat. Las respuestas anteriores ya no están en el historial de esta conversación.",
       "antigravityOutdated": "Tu Antigravity CLI es anterior a la versión 1.5.24. Hasta que la actualices, puede leer y escribir archivos protegidos como .env y .git sin preguntar, y omitir tus reglas Ask y tus hooks force_ask. Las versiones anteriores a la 1.5.15 también pueden detener un subagente en segundo plano cuando este chat queda inactivo. Ejecuta \"agy update\" y luego inicia un chat nuevo.",
       "antigravityOutdatedOnHost": "En {{host}}: {{notice}}",
+      "copilotOutdated": "Tu CLI de GitHub Copilot es anterior a la 1.0.121. Hasta que la actualices, ejecuta sin preguntar comandos que crean, cambian o eliminan ramas y etiquetas de Git, puede tomar una petición de cambios en el modo de planificación como aprobación para hacerlos y cuenta las aprobaciones guardadas de herramientas MCP como aprobación para sampling. Ejecuta \"copilot update\" y luego inicia un chat nuevo.",
       "antigravityUpdated": "Antigravity CLI actualizada. Inicia un chat nuevo para usar la nueva versión.",
       "historyItemTooLarge": "Esta parte del chat era demasiado grande para mostrarla.",
       "historyRepaired": "No se pudo cargar parte del historial de este chat."
