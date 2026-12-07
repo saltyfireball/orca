@@ -35,6 +35,8 @@ export type GateWorkspace = {
   git: boolean
   prPort: PrChecksPort
   runner: CheckRunner
+  /** The project's base ref setting (Repo.worktreeBaseRef), when it has one. */
+  repoBaseRef?: string | null
 }
 
 export type GateDeps = {

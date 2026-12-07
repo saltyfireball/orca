@@ -36,6 +36,8 @@ export type ReviewWorkspace = {
   /** A folder (non-git) project has no commit to review. */
   git: boolean
   runner: CheckRunner
+  /** The project's base ref setting, a fallback for the review's merge base (BAD-1529). */
+  repoBaseRef?: string | null
 }
 
 export type ReviewGateDeps = {

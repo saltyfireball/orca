@@ -80,7 +80,58 @@ function forkCheckout(): { cwd: string; forkMain: string } {
   return { cwd, forkMain }
 }
 
-function gate(cwd: string) {
+/**
+ * A fork's clone with two real remotes: origin (upstream) is behind fork, whose main has a commit
+ * of its own. Optionally a branch Orca made from fork/main (base record, no upstream), then a
+ * branch the worker made from it with `git checkout -b`, which has no record of its own.
+ */
+function twoRemoteClone(options: { orcaBranch: boolean }): {
+  cwd: string
+  forkBase: string
+  originBase: string
+} {
+  const root = folder('review-remotes-')
+  const seed = join(root, 'seed')
+  const git = gitIn(root)
+  git('init', '-q', '--bare', '-b', 'main', 'origin.git')
+  git('init', '-q', '--bare', '-b', 'main', 'fork.git')
+  git('init', '-q', '-b', 'main', 'seed')
+  const inSeed = gitIn(seed)
+  inSeed('config', 'user.name', 'Test')
+  inSeed('config', 'user.email', 'test@example.test')
+  inSeed('config', 'commit.gpgsign', 'false')
+  writeFileSync(join(seed, 'calc.py'), 'def add(a, b):\n    return a + b\n')
+  inSeed('add', '.')
+  inSeed('commit', '-q', '-m', 'upstream')
+  const originBase = inSeed('rev-parse', 'HEAD')
+  inSeed('push', '-q', join(root, 'origin.git'), 'main')
+  writeFileSync(join(seed, 'fork.py'), 'FORK = True\n')
+  inSeed('add', '.')
+  inSeed('commit', '-q', '-m', 'fork')
+  const forkBase = inSeed('rev-parse', 'HEAD')
+  inSeed('push', '-q', join(root, 'fork.git'), 'main')
+  git('clone', '-q', join(root, 'origin.git'), 'work')
+  const cwd = join(root, 'work')
+  const work = gitIn(cwd)
+  work('config', 'user.name', 'Test')
+  work('config', 'user.email', 'test@example.test')
+  work('config', 'commit.gpgsign', 'false')
+  work('remote', 'add', 'fork', join(root, 'fork.git'))
+  work('fetch', '-q', 'fork')
+  if (options.orcaBranch) {
+    work('switch', '-q', '--no-track', '-c', 'team/made-by-orca', 'fork/main')
+    work('config', 'branch.team/made-by-orca.base', 'refs/remotes/fork/main')
+    work('switch', '-q', '-c', 'probe-own-name')
+  } else {
+    work('switch', '-q', '--no-track', '-c', 'probe-own-name', 'fork/main')
+  }
+  writeFileSync(join(cwd, 'probe.md'), 'one new file\n')
+  work('add', '.')
+  work('commit', '-q', '-m', 'probe')
+  return { cwd, forkBase, originBase }
+}
+
+function gate(cwd: string, repoBaseRef: string | null = null) {
   const db = new Database(':memory:')
   handles.push(db)
   const delivered: string[] = []
@@ -91,7 +142,8 @@ function gate(cwd: string) {
     workspace: async () => ({
       target: { cwd, connectionId: null },
       git: true,
-      runner: localCheckRunner
+      runner: localCheckRunner,
+      repoBaseRef
     }),
     workerAgent: () => 'claude',
     deliver: async (_dispatchId, text) => {
@@ -151,5 +203,37 @@ describe.skipIf(process.platform === 'win32')('the reviewer gate head and base (
     expect((await g.report()).kind).toBe('hold')
     await g.reviewed(2)
     expect(g.runs().map((run) => run.status)).toEqual(['clean', 'clean'])
+  })
+
+  it('reviews from the fork merge base when the worker renamed its branch by checkout, with origin upstream', async () => {
+    const { cwd, forkBase, originBase } = twoRemoteClone({ orcaBranch: true })
+    expect(gitIn(cwd)('rev-parse', '--abbrev-ref', 'origin/HEAD')).toBe('origin/main')
+    const g = gate(cwd)
+    expect((await g.report()).kind).toBe('hold')
+    await g.reviewed(1)
+    const prompt = readFileSync(join(bin, 'prompt'), 'utf8')
+    expect(prompt).toContain(`every change since commit ${forkBase} (its merge base with fork/main`)
+    expect(prompt).not.toContain(originBase)
+  })
+
+  it('reviews from the project base ref setting when the branch has no record and no upstream', async () => {
+    const { cwd, forkBase, originBase } = twoRemoteClone({ orcaBranch: false })
+    const g = gate(cwd, 'fork/main')
+    expect((await g.report()).kind).toBe('hold')
+    await g.reviewed(1)
+    const prompt = readFileSync(join(bin, 'prompt'), 'utf8')
+    expect(prompt).toContain(`every change since commit ${forkBase} (its merge base with fork/main`)
+    expect(prompt).not.toContain(originBase)
+  })
+
+  it('falls back to the default remote HEAD only when nothing names a base', async () => {
+    const { cwd, originBase } = twoRemoteClone({ orcaBranch: false })
+    const g = gate(cwd)
+    expect((await g.report()).kind).toBe('hold')
+    await g.reviewed(1)
+    const prompt = readFileSync(join(bin, 'prompt'), 'utf8')
+    expect(prompt).toContain(
+      `every change since commit ${originBase} (its merge base with origin/main`
+    )
   })
 })

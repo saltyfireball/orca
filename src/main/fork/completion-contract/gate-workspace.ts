@@ -23,12 +23,14 @@ export type ResolvedGateWorkspace = {
   branch: string | null
   /** False for a folder project. */
   git: boolean
+  /** The project's base ref setting (Repo.worktreeBaseRef), when it has one (BAD-1529). */
+  repoBaseRef?: string
 }
 
 /** The directory, host and branch a done check runs against; null when the workspace is unknown. */
 export function gateWorkspaceOf(
   worktree: { path: string; git?: { branch?: string } | null },
-  repo: Pick<Repo, 'kind' | 'path'> | undefined,
+  repo: Pick<Repo, 'kind' | 'path' | 'worktreeBaseRef'> | undefined,
   host: { connectionId: string | null; wslDistro?: string | undefined }
 ): ResolvedGateWorkspace | null {
   if (!repo) {
@@ -48,7 +50,8 @@ export function gateWorkspaceOf(
   return {
     target,
     branch: folder ? null : (worktree.git?.branch ?? '').replace(/^refs\/heads\//u, '') || null,
-    git: !folder
+    git: !folder,
+    ...(!folder && repo.worktreeBaseRef?.trim() ? { repoBaseRef: repo.worktreeBaseRef.trim() } : {})
   }
 }
 

@@ -124,7 +124,12 @@ export function liveReviewDeps(
     workspace: async (worktreeId) => {
       const workspace = await workspaceOf(worktreeId)
       return workspace
-        ? { target: workspace.target, git: workspace.git, runner: workspace.runner }
+        ? {
+            target: workspace.target,
+            git: workspace.git,
+            runner: workspace.runner,
+            repoBaseRef: workspace.repoBaseRef ?? null
+          }
         : null
     },
     workerAgent: () => subject.agent,

@@ -6967,9 +6967,12 @@ ones `SLRM-123 `).
     Orca also reads the
     checkout before and after: a review that changed it is not trusted (an error run). The
     reviewer ends with `VERDICT: CLEAN` or `VERDICT: FINDINGS <n>`. The prompt names the review's
-    base: the merge base of the head with the ref Orca created the branch from
-    (`branch.<name>.base`), else (no such record) the reviewer tries origin/main, origin/master,
-    main (BAD-1529). The head is the commit plus hashes of the status, the diff and each untracked
+    base: the merge base of the head with the first of these that resolves: the ref Orca created
+    the branch from (`branch.<name>.base`), or that of the branch a worker made it from with
+    `git checkout -b` (followed back through the HEAD reflog); the project's base ref setting;
+    the branch's upstream when it is not the branch's own push target; the default remote's HEAD
+    (`origin/HEAD`). In a fork whose origin is upstream only the last is upstream's main. With
+    none, the reviewer tries origin/main, origin/master, main (BAD-1529). The head is the commit plus hashes of the status, the diff and each untracked
     file's contents, so editing an untracked file is a new head and a large diff cannot push the
     commit out of the runner's 512 KiB tail (BAD-1529).
   - **Result.** It is sent to the worker's own chat (or terminal) as a message: findings fenced as
@@ -7115,7 +7118,10 @@ ones `SLRM-123 `).
     - **Test.** `reviewer-codex-sandbox.test.ts` (a reviewer that read the failure text keeps its
       findings or passes; Codex's warning is an error) and `reviewer-head.test.ts` (the real gate
       over a real fork-shaped checkout: the prompt names fork/main's merge base, a diff past the
-      runner's cap is reviewed, an edited untracked file is reviewed again).
+      runner's cap is reviewed, an edited untracked file is reviewed again; a clone with origin
+      behind fork reviews from fork/main's merge base after a `checkout -b` and from the project
+      setting, and from origin/HEAD only when nothing names a base), and
+      `reviewer-gate-base.test.ts` (the candidate order).
   - Code is in `src/shared/fork/reviewer-gate-failure.ts` and the prompt in
     `src/shared/fork/reviewer-gate.ts` (its scope in `reviewer-gate-base.ts`); the head and base in
     `src/main/fork/reviewer-gate/reviewer-run.ts`.
@@ -8620,6 +8626,7 @@ Apply these in this order. Each one is a single commit.
 403. `BAD-1529 A Codex reviewer whose read-only sandbox cannot start (bubblewrap refused a user namespace by AppArmor) or that says it could not read the work is a reviewer error, never a pass, and the reason names the host fix`
 404. `BAD-1530 A review Orca closed during is run again on the same head when Orca starts (bounded by the head's error runs, then escalated with the worker told to wait), and a finished result the worker was never told is sent then`
 405. `BAD-1529 The reviewer gate reads only the reviewing tool's own sandbox failure, not failure text the reviewer read or quoted, so a review of the sandbox tests keeps its findings; the prompt names the merge base with the ref Orca made the branch from; the head hashes untracked files' contents and keeps a large diff from pushing the commit out of the runner's tail`
+406. `BAD-1529 The review's merge base follows a branch a worker made with checkout -b back to the branch Orca made, then the project's base ref setting, a real upstream and the default remote's HEAD, so a fork's review no longer starts at upstream's main`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
