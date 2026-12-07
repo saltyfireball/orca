@@ -7275,15 +7275,18 @@ ones `SLRM-123 `).
     failed") is an error with that reason (`reviewer-gate-failure.ts`), never a finding or a pass,
     even with a VERDICT line: retried once, then escalated as BAD-820 describes. The reason names
     the fix.
-  - **Only exec's own lines (BAD-1486).** The phrases count only in the shape exec prints them: a
-    line that starts with exec's `WARNING:` and holds "configured to ask a human for approval" or
-    "rejects approval requests", or a Codex `ERROR codex...:` log line (with or without its
-    timestamp) that holds "approval request failed". They are read only for a Codex reviewer. The
-    same words in a diff or file the reviewer read, a failed command's output, or the reviewer's
-    own findings are not a declined approval, so a review of the gate's own files keeps its
-    verdict. The streams are not kept apart: the runner merges them (over SSH too), so the shape
-    is the test. Test: `reviewer-gate-failure.test.ts` (each phrase in a read diff, a failed
-    command and a finding; a Claude reviewer) and `reviewer-codex-approval.test.ts` (the real gate
+  - **Only exec's own lines (BAD-1486).** The phrases count only in the shape exec prints them and
+    only for a Codex reviewer: a line that starts with exec's `WARNING:` and holds "configured to
+    ask a human for approval" or "rejects approval requests", before the first command of the
+    transcript (exec warns before the run); or a Codex `ERROR codex...:` log line (with or without
+    its timestamp) that holds "approval request failed", outside any command's output. The same
+    words in a diff or file the reviewer read, any command's output (a saved log it printed), or
+    the reviewer's own findings are not a declined approval, so a review of the gate's own files
+    keeps its verdict. The streams are not kept apart: the runner merges them (over SSH too), so
+    the shape and the place are the test. A live Codex review of this change (which holds all
+    three phrases) ended with its findings verdict. Test: `reviewer-gate-failure.test.ts` (each phrase in a read diff, a failed
+    command and a finding; a saved log a failed command printed; the warning in the reviewer's
+    prose after a command; a Claude reviewer) and `reviewer-codex-approval.test.ts` (the real gate
     over a checkout whose change holds the three phrases gives the findings verdict; a Claude
     reviewer that writes exec's lines passes).
   - **Other `codex exec` callers** (read, unchanged): text generation (commit messages and other
