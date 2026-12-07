@@ -475,13 +475,21 @@ ones `SLRM-123 `).
     owner's are refused naming the maker and change nothing; the maker bot edits, disables and runs
     its own and is refused the owner's; the window edits either; the granted deputy edits and
     removes both, recorded as the deputy's. `automation-maker.test.ts` allows its agents' edits of
-    others' automations (it checks whose name an edit records).
+    others' automations (it checks whose name an edit records). Its last case runs the real
+    `orca automations run` and `remove` handlers with the real CLI request evidence
+    (`OrchestrationRequestEvidence`): an agent chat of no bot runs and removes its own, another
+    bot's chat and a params-only chat claim (an older CLI) are refused. A live check once failed
+    because the CLI sent no session for `automation.delete` and `automation.runNow`, so an agent's
+    own chat read as an unproven agent and was refused its own; `session-evidence-methods.test.ts`
+    now requires every `SESSION_CALLER_METHODS` entry to carry the CLI's session.
   - **Code.** `src/main/fork/automation-maker/automation-change-caller.ts`
     (`forkRequireAutomationChangeRight`), the action in `src/shared/fork/pairing-person.ts`.
     Upstream hooks: `automations.ts` (the update, delete and runNow handlers),
     `automation-selector-params.ts` (`AutomationId` takes `callerSessionId`),
     `orchestration-session-caller.ts` (`automation.delete` and `automation.runNow` join
-    `SESSION_CALLER_METHODS`), `src/cli/automations/automations.ts` (remove and run send the chat).
+    `SESSION_CALLER_METHODS`, exported for the guard test),
+    `orchestration-compatibility-envelope.ts` (the same two join the CLI's
+    `SESSION_EVIDENCE_METHODS`), `src/cli/automations/automations.ts` (remove and run send the chat).
 - **The owner's deputy (BAD-1505).** The owner can name one bot, in Settings, that manages every
   automation and creates bots for them, on this computer and on its paired servers, with no Create
   bot card. Before this an agent's chat could only offer a bot (`orca bot create --offer`), its
@@ -9226,6 +9234,7 @@ Apply these in this order. Each one is a single commit.
 428. `BAD-1545 A hard-gated orca fleet answer or orca bot item answer takes the id of the owner's own message in the relaying bot's chat, read by the answering host (owner-typed, newer than the ask, holding the words); the gate reads the answer too and the missed wordings; orchestration.reply gates a relayed reply in the host`
 429. `BAD-1547 The review's base is the merge base with the commit Orca recorded when it created the workspace's branch (forkCreationBase in its workspace record), then the project's base ref and the default remote's HEAD, never the checkout's config, reflog or upstream; a base equal to the head is a reviewer error, and each run keeps its base and changed-file count`
 430. `BAD-1554 orca chat history --json gives each entry its row id and, on a person's message, who typed it (owner, person, agent, relayed, unknown), so a relaying bot can name the owner's message to --owner-message; the answering host still checks the row`
+431. `BAD-1542 The CLI sends its chat's session with automation.delete and automation.runNow, so an agent's own chat removes and runs the automations it made; a test holds the CLI's session evidence list to every method the host verifies a session for`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

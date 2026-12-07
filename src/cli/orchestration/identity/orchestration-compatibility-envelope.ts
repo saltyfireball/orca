@@ -41,6 +41,10 @@ const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
   'agent.launchReplay',
   'automation.create',
   'automation.update',
+  // Fork (BAD-1542): the host verifies the chat that removes or runs an automation, so an agent's
+  // own chat reaches the automations it made (the host's SESSION_CALLER_METHODS lists these too).
+  'automation.delete',
+  'automation.runNow',
   // Fork (BAD-1131): webhook edits stamp their caller as the automation's maker.
   'webhooks.pause',
   'webhooks.delete',
