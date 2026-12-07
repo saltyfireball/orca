@@ -1,13 +1,30 @@
 {
   "schema": 1,
-  "state": "in-sync",
-  "reason": null,
-  "upstreamVersion": "1.4.295",
-  "upstreamSha": "4eaacae04356849f4e104fa013bbd31551631ed6",
+  "state": "conflict",
+  "reason": "Merging v1.4.296 into main stopped on conflicts.",
+  "upstreamVersion": "1.4.296",
+  "upstreamSha": "04199b8e70d892a770493eef5b8f66d05bfaa590",
   "forkBaseVersion": "1.4.295",
   "forkBaseSha": "4eaacae04356849f4e104fa013bbd31551631ed6",
-  "conflicts": [],
-  "since": null,
-  "runUrl": "https://github.com/saltyfireball/orca/actions/runs/47878220095",
-  "checkedAt": "2026-12-07T17:38:58.764Z"
+  "conflicts": [
+    "mobile/src/components/markdown/parsing/mobile-markdown-inline.tsx",
+    "package.json",
+    "src/main/acp/launch/acp-structured-launch-resolution.ts",
+    "src/main/acp/session/acp-structured-session-adapter.ts",
+    "src/main/antigravity/antigravity-acp-launch-spec.ts",
+    "src/main/bots/bot-structured-session-wiring.ts",
+    "src/main/claude/structured/launch/claude-structured-launch-resolution.ts",
+    "src/main/mcp-servers/session-host-mcp-delivery.ts",
+    "src/main/native-chat/agent-session-wire/delivery/structured-agent-session-handover-dispatch.ts",
+    "src/main/native-chat/agent-session-wire/host/structured-agent-session-conversation-open.ts",
+    "src/main/native-chat/agent-session-wire/providers/structured-agent-session-adapter.ts",
+    "src/main/runtime/agent-session/launch/structured-agent-launch-composition.ts",
+    "src/main/runtime/rpc/methods/structured-sessions/conversation/structured-agent-session-prompt-response.ts",
+    "src/renderer/src/components/sidebar/chrome/sidebar-header-actions.tsx",
+    "src/renderer/src/components/sidebar/worktree-list/listing/use-visible-worktrees.ts",
+    "src/renderer/src/i18n/en-runtime-required.json"
+  ],
+  "since": "2026-12-07T23:12:26.695Z",
+  "runUrl": "https://github.com/saltyfireball/orca/actions/runs/47939387536",
+  "checkedAt": "2026-12-07T23:12:26.695Z"
 }
