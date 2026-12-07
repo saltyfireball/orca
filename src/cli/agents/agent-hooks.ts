@@ -14,6 +14,7 @@ import {
 import { DEFAULT_LOCAL_ORCA_PROFILE_ID } from '../../shared/orca-profiles/orca-profiles'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { ProfileStateOfflineLocation } from '../../main/persistence/profile-state/offline-access/profile-state-offline-settings'
+import { forkRefuseOfflineAgentHooks, forkSetAgentHooksInRuntime } from '../fork/agent-hooks-person'
 
 type AgentHookCommandResult = {
   enabled: boolean
@@ -128,7 +129,9 @@ async function updateRunningRuntime(client: RuntimeClient, enabled: boolean): Pr
     }
     return false
   }
-  await client.call('settings.update', { agentStatusHooksEnabled: enabled }, { timeoutMs: 10_000 })
+  // Fork (BAD-1475): the switch goes through fork.settings.update with the caller's report, so an
+  // agent's switch waits for a person as `orca settings set` does.
+  await forkSetAgentHooksInRuntime(client, enabled)
   return true
 }
 
@@ -181,6 +184,10 @@ async function setAgentHooksEnabled(
   const { applyAgentStatusHooksEnabled, getManagedAgentHookStatuses } =
     await import('../../main/agent-hooks/installation/managed-agent-hook-controls.js')
   const updatedRuntime = await updateRunningRuntime(client, enabled)
+  if (!updatedRuntime) {
+    // Fork (BAD-1475): with no app to ask a person, an agent's shell does not write the file.
+    forkRefuseOfflineAgentHooks(process.env)
+  }
   const offlineUpdate = updatedRuntime ? null : await updateEnabledOnDisk(enabled)
   const settingsPath = offlineUpdate?.settingsPath ?? (await getSettingsPath())
   const statuses = updatedRuntime

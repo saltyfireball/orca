@@ -197,7 +197,15 @@ const NEEDS_PERSON: SettingsKey[] = [
   // together. And upstream v1.4.293's UNC hosts a person chose to always allow.
   'automaticAccountSwitching',
   'orchestrationWorkerAutoReleaseEnabled',
-  'allowedUncHosts'
+  'allowedUncHosts',
+  // BAD-1475: the switches with which a person takes the browser (upstream v1.4.290's Agent Browser
+  // Use) or the managed agent hooks away from agents. The command guards of new terminals answer
+  // from the hook server, so hooks off, or one agent's hooks off, removes them for that agent.
+  'agentBrowserUseEnabled',
+  'agentStatusHooksEnabled',
+  'disabledTuiAgents',
+  // BAD-1475: whether every new repo is pre-trusted for agents (the merge check of agent gates).
+  'agentWorkspaceTrustEnabled'
 ]
 const NEEDS_PERSON_SET: ReadonlySet<string> = new Set(NEEDS_PERSON)
 
@@ -267,6 +275,11 @@ export function forkSettingNeedsPerson(key: string): boolean {
   return NEEDS_PERSON_SET.has(key)
 }
 export const FORK_SETTINGS_READ_ONLY_KEYS: readonly string[] = [...READ_ONLY.keys()]
+
+/** BAD-1475: `key` is a cap or gate on agents that `orca settings` writes for no one. */
+export function forkSettingIsAgentLimit(key: string): boolean {
+  return READ_ONLY.get(key) === 'agent-limit'
+}
 
 /** Why `orca settings` refuses to write `key`, or null when it may. */
 export function forkSettingReadOnlyReason(key: string): string | null {

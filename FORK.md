@@ -24,6 +24,12 @@ ones `SLRM-123 `).
 - **Landing a change.** Work on a branch from `origin/main`, fast-forward `main` to it:
   `git push origin <sha>:refs/heads/main`. If `main` moved, cherry-pick onto a new branch from
   the new `main`. Never rebase or force-push `main` or a pushed branch.
+- **New upstream settings that gate agents (BAD-1475).** A merge classifies every setting upstream
+  adds that gives agents a tool, a guard or an account (Agent Browser Use, the agent hooks, account
+  switching, worker release, sharing, approvals) in `settings-access.ts`: `NEEDS_PERSON`, a
+  read-only list, or the reviewed list of `settings-access.test.ts` with its reason. That test fails
+  for an unclassified key named like one, and `settings-update-refusals.test.ts` fails for a key
+  upstream's own `settings.update` refuses to agents that the fork leaves writable.
 - **A conflicted merge.** The workflow aborts the merge, pushes nothing, and prints
   `FORK-SYNC-CONFLICT <tag>` as the first line of the merge step and of the run summary,
   which lists the conflicting files. When `main` has no fork release yet, the run releases
@@ -300,6 +306,23 @@ ones `SLRM-123 `).
     every catalog key, from a person's paired window and from the orca CLI here and over a pairing:
     a key it refuses to the CLI that the fork's lists leave writable fails the test, so a merge that
     adds a refusal upstream cannot leave the second door open.
+  - **Agent Browser Use and the agent hooks (BAD-1475).** With `agentBrowserUseEnabled` off the
+    host refuses every `browser.*` call from an agent, and with `agentStatusHooksEnabled` off (or an
+    agent in `disabledTuiAgents`) new terminals get no hook server, which the command guards answer
+    from. An agent's shell could switch either back with `orca settings set` or `orca agent hooks
+    off`. The three keys, and `agentWorkspaceTrustEnabled` (every new repo pre-trusted for agents),
+    now wait for a person. `orca agent hooks on|off` writes the switch through
+    `fork.settings.update` with the caller's report (`src/cli/fork/agent-hooks-person.ts`), so an
+    agent's switch waits for Allow and a person's goes at once; when no app answers, an agent's
+    shell (an agent marker, or `ORCA_TERMINAL_HANDLE`) is refused before the CLI writes the
+    settings file itself. The guard-config command rule refuses `orca agent hooks off` and an
+    `orca settings` write of `agentStatusHooksEnabled` or `disabledTuiAgents`. Upstream's
+    `settings.update` and `settings.mutateAgentLaunch` from the orca CLI also refuse every
+    `agent-limit` key (`forkSettingIsAgentLimit`), whether or not upstream refuses it itself.
+    Upstream hook: `agent-hooks.ts` (the running app's write and the offline refusal). Tests:
+    `agent-hooks-person.test.ts` (the real CLI handler, the runtime socket, and a folder with no app),
+    `owner-settings-person.test.ts` (set, reset, apply, `--environment`, and `browser.*` staying
+    refused until a person allows), `settings-rpc-person.test.ts`, `command-guards.test.ts`.
   - **What an agent may still write alone.** Every key in neither `NEEDS_PERSON` nor a read-only
     list (`orca settings list` marks the read-only ones). Of the families above, that is the
     tuning of a gate that stays on: `forkReviewerGateAllTasks`, `forkReviewerGateMaxConcurrent`,
@@ -8816,6 +8839,7 @@ Apply these in this order. Each one is a single commit.
 413. `BAD-1549 An agent's orca settings write of automaticAccountSwitching, orchestrationWorkerAutoReleaseEnabled or allowedUncHosts waits for a person, so orca settings refuses an agent what upstream's settings.update refuses it; a dispatcher check of every catalog key keeps the two in step`
 414. `BAD-1541 An agent's orca agent restart restarts only its own chat's agent, asks a person for another chat's, and under Pause all stops and starts nothing (starter row agent-restart)`
 415. `BAD-1477 Git Orca runs by itself starts no program a checkout's own config names: reads pass core.fsmonitor=false and automatic fetches take core.sshCommand from system, global or command scope only`
+416. `BAD-1475 Agent Browser Use, the agent hooks switch, disabledTuiAgents and agentWorkspaceTrustEnabled wait for a person from an agent's orca settings write and orca agent hooks on|off (refused before the CLI writes the settings file when no app answers); the command guards refuse orca agent hooks off; settings.update from the orca CLI refuses the agent-limit keys; a merge check fails for an unclassified agent gate`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

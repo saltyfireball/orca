@@ -183,7 +183,15 @@ describe('remove-worktree and guard-config', () => {
     ['orca bot set --bot Beacon --resume', 'guard-config'],
     ['orca bot set --bot Beacon --pause --yes', 'guard-config'],
     ['orca bot set --bot Beacon --resume --help', 'allow'],
-    ['orca bot set --bot Beacon --model haiku', 'allow']
+    ['orca bot set --bot Beacon --model haiku', 'allow'],
+    // BAD-1475: hooks off removes the command guards of new terminals.
+    ['orca agent hooks off', 'guard-config'],
+    ['orca agent hooks off --json', 'guard-config'],
+    ['orca agent hooks off --help', 'allow'],
+    ['orca agent hooks on', 'allow'],
+    ['orca agent hooks status', 'allow'],
+    ['orca settings set agentStatusHooksEnabled false', 'guard-config'],
+    ['orca settings set disabledTuiAgents \'["codex"]\'', 'guard-config']
   ])('%s -> %s', (command, expected) => {
     expect(rule(command)).toBe(expected)
   })

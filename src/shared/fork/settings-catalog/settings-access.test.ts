@@ -42,3 +42,28 @@ describe('gate switches, prices, permission modes and card routes (BAD-1483)', (
     expect(unclassified(pattern, REVIEWED_WRITABLE)).toEqual([])
   })
 })
+
+describe('switches that give agents a tool, a guard or an account (BAD-1475)', () => {
+  // Reviewed: matches the name pattern below but gates nothing an agent could loosen, with the reason.
+  const REVIEWED_WRITABLE: Record<string, string> = {
+    forkChatStallAutoRelease:
+      'releases a chat whose provider is gone; it widens nothing for an agent'
+  }
+
+  it('lists the browser and agent hooks switches as needing a person', () => {
+    for (const key of ['agentBrowserUseEnabled', 'agentStatusHooksEnabled', 'disabledTuiAgents']) {
+      expect(forkSettingNeedsPerson(key), key).toBe(true)
+    }
+  })
+
+  it('lists every one as needing a person or read-only, or names why it is not', () => {
+    // FORK.md "Merge model": a merge classifies every new upstream setting that gates agents. A key
+    // named like these (an agent's browser, its hooks, which agents run, account switching, worker
+    // release, sharing, nesting, approvals, workspace trust) must join NEEDS_PERSON or a read-only
+    // list (settings-access.ts), or this list with its reason. settings-update-refusals.test.ts
+    // catches the keys upstream itself refuses to agents.
+    const pattern =
+      /BrowserUse|HooksEnabled$|^disabledTuiAgents$|AccountSwitching|AutoRelease|SharingEnabled$|WorkerMaxDepth|ApprovalsEnabled$|WorkspaceTrust/
+    expect(unclassified(pattern, REVIEWED_WRITABLE)).toEqual([])
+  })
+})
