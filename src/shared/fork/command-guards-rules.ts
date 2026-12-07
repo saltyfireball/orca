@@ -11,7 +11,8 @@ import {
 } from './command-guards-own-removal-request'
 import { GUARD_SETTING_ARG, ownerCommandVerdict } from './command-guards-guards-cli'
 import { pauseAllVerdicts } from './command-guards-pause-all-file'
-import { DELETERS, RISKY_WORD } from './command-guards-words'
+import { DELETERS } from './command-guards-words'
+import { unreadableVerdict } from './command-guards-unreadable'
 
 export { readOwnWorktreeRemoval }
 
@@ -313,15 +314,7 @@ export function evaluateCommandGuard(
     return call.name === 'orca' ? checkOrca(call) : null
   })
   verdicts.unshift(...pauseAllVerdicts(commands, command)) // BAD-1445: first, so it names Pause all
-  const risky = problem ? RISKY_WORD.exec(problem.scope) : null
-  if (problem && risky) {
-    verdicts.push(
-      deny(
-        'unreadable-command',
-        `Orca could not read this command: ${problem.why} (at: ${problem.part}), and it uses a verb the guard watches (${risky[2]}). Reword it: close the quote, or put quoted text in a heredoc with a quoted delimiter (<<'EOF') so it is read as data.`
-      )
-    )
-  }
+  verdicts.push(unreadableVerdict(problem)) // BAD-1480: command-guards-unreadable.ts
   const denied = verdicts.flatMap((verdict) =>
     verdict && !verdict.allowed && !ctx.off.has(verdict.rule) ? [verdict] : []
   )

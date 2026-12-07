@@ -6316,6 +6316,27 @@ ones `SLRM-123 `).
     reader's problem (`<wrapper> takes an option the guard does not know`) instead of a guess.
     Tests: `command-guards-wrappers.test.ts`, and three forms through a chat's hook in
     `command-guards-native-chat.test.ts`.
+    **env, flock, prlimit and an unread command (BAD-1480).** `env`, `flock`and`prlimit`read
+    their own option lists in`WRAPPER_OPTIONS`too: GNU env's`-a`/`--argv0 NAME`, `-C`, `-u`,
+    `-S`, `-P`and the signal options and BSD env's`-L`/`-U`; flock's `-w`, `-E`, `-c`and the
+    lock flags; prlimit's`-p`, `-o` and each resource option with an optional glued limit
+    (`-n1024`, `--nofile=1024`). So `env --argv0 x rm -rf /opt/data`and`env -a x git push
+    --force`meet the delete and push rules (before,`x`was taken as the command), and an option
+    outside a list makes the command unread instead of a guess. When the reader gives up on a
+    command it found (an option it does not know, a`tmux`or`screen -X`command it does not
+    read, more than 12 wrappers, nesting past 5, more than 200 commands;`gaveUp`on the
+    problem),`unreadable-command`refuses it whatever the text holds, so thirteen`nohup`in
+    front of`'r'm -rf /opt/data`is refused. A syntax slip (a quote left open,`<<` with no
+    word) is refused as before when a watched verb shows, now also once the shell's quotes and
+    backslashes are taken out, or when a command word is built from a variable or a substitution
+    (`$X`, `"$CMD"`, `$(...)`); ordinary heredocs and BAD-785's commands stay allowed. Twelve
+    wrappers and then a plain command still read (the limit now counts the wrappers, not the
+    words after them), and `screen -X quit|kill|detach|hardcopy|select|title|info`reads as
+    running nothing. Not changed: a`tmux` command outside the read and inert lists (`set-option`,
+    `bind-key`, `source-file`) is now refused rather than allowed when it names no watched verb.
+    Code: `command-guards-unreadable.ts`(the refusal),`gaveUp`in`command-guards-shell.ts`.
+    Tests: `command-guards-wrappers.test.ts` (rows for each case; each refusal row was allowed
+    before).
   - **Overrides.** `forkCommandGuardDisabledRules` (comma list, every project) and
     `orca command-guards allow|disallow <rule> [--project NAME|PATH|ID]` (per project, kept in
     `forkCommandGuardProjectRules` by project id). All are `orca settings` keys too.
@@ -9086,6 +9107,7 @@ Apply these in this order. Each one is a single commit.
 424. `BAD-1546 Upstream's idle compaction sends no compact and starts no agent while Pause all is engaged; the skip is logged for the chat and the next idle period after resume-all compacts (starter row idle-compaction)`
 425. `BAD-1486 The reviewer gate reads codex exec's approval refusal only in the shape exec prints it (its WARNING line, its ERROR log line) and only for a Codex reviewer, so a diff, a failed command or a finding that holds the words keeps its verdict`
 426. `BAD-1548 The reviewer gate takes the verdict only from the reviewer's own final message, and a clean verdict needs the reviewer's proof of reading (the head commit and the changed-file count, matching Orca's), else it is a reviewer error; the could-not-read phrases also catch wasn't able to, I'm unable to, no access and could not verify`
+427. `BAD-1480 Command guards read env, flock and prlimit by their option tables (env --argv0 and -a no longer hide the command), and refuse a command the reader gave up on whatever its verb looks like`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

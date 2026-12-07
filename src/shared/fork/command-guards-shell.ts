@@ -37,6 +37,9 @@ export type ShellProblem = {
   part: string
   /** The text the problem sits in, without heredoc bodies that are data: where a risky word counts. */
   scope: string
+  /** BAD-1480: the reader gave up on a command it found (a wrapper it cannot read, nesting, too
+   *  many commands), so any verb may be hidden there; false for a syntax slip (a quote left open). */
+  gaveUp: boolean
 }
 
 export type ShellRead = {
@@ -84,9 +87,9 @@ type ReadState = {
   tooMany: boolean
 }
 
-function fail(state: ReadState, why: string, part: string, scope: string): void {
+function fail(state: ReadState, why: string, part: string, scope: string, gaveUp = true): void {
   state.readable = false
-  state.problem ??= { why, part: brief(part), scope }
+  state.problem ??= { why, part: brief(part), scope, gaveUp }
 }
 
 /** Whether the pipeline this segment feeds ends in something that may run its input as commands. */
@@ -195,7 +198,8 @@ function read(
         state.problem = {
           why: `it holds more than ${MAX_COMMANDS} commands`,
           part: brief(raw.join(' ')),
-          scope: state.root
+          scope: state.root,
+          gaveUp: true
         }
       }
       return
@@ -226,7 +230,7 @@ function read(
   })
   const scope = blank(input, dataRanges)
   for (const { why, part } of trouble) {
-    fail(state, why, part, scope)
+    fail(state, why, part, scope, false)
   }
   // Substitutions inside double quotes are not split above; read them as commands of their own.
   for (const match of input.matchAll(SUBSTITUTION)) {

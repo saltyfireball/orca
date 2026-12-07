@@ -65,11 +65,41 @@ export const WRAPPER_OPTIONS: Record<string, WrapperOptions> = {
   stdbuf: { values: 'eio', long: GNU, longValues: 'error input output' },
   caffeinate: { flags: 'dimsu', values: 'tw' },
   unbuffer: { flags: 'p' },
-  busybox: { long: 'list list-full install help' }
+  busybox: { long: 'list list-full install help' },
+  // BAD-1480: GNU coreutils 9.x env and BSD env; -S/--split-string is read as a command line.
+  env: {
+    flags: '0iv',
+    values: 'aCPSuLU',
+    long:
+      'null ignore-environment debug block-signal default-signal ignore-signal ' +
+      `list-signal-handling ${GNU}`,
+    longValues: 'argv0 chdir unset split-string'
+  },
+  // util-linux flock; -c/--command is read as a command line.
+  flock: {
+    flags: 'sxeunoFhV',
+    values: 'wEc',
+    long: 'shared exclusive unlock nonblock nb close no-fork verbose help version',
+    longValues: 'wait timeout conflict-exit-code command'
+  },
+  // util-linux prlimit: each resource option takes an optional glued limit (-n1024, --nofile=1024).
+  prlimit: {
+    flags: 'hV',
+    values: 'op',
+    optional: 'acdefilmnqrstuvxy',
+    long:
+      'noheadings raw verbose as core cpu data fsize locks memlock msgqueue nice nofile nproc ' +
+      `rss rtprio rttime sigpending stack ${GNU}`,
+    longValues: 'pid output'
+  }
 }
 
-/** The long option `word` names (`--kill` is `--kill-after`), and whether it takes a value. */
-function longOption(word: string, spec: WrapperOptions): { value: boolean } | null {
+/** The long option `word` names (`--kill` is `--kill-after`), and whether it takes a value; `name`
+ *  is its full name when it takes one. */
+function longOption(
+  word: string,
+  spec: WrapperOptions
+): { value: boolean; name: string | null } | null {
   const name = word.slice(2, word.includes('=') ? word.indexOf('=') : undefined)
   const alone = (spec.long ?? '').split(' ').filter(Boolean)
   const valued = (spec.longValues ?? '').split(' ').filter(Boolean)
@@ -77,26 +107,37 @@ function longOption(word: string, spec: WrapperOptions): { value: boolean } | nu
     const match = (option: string): boolean => (exact ? option === name : option.startsWith(name))
     const found = [...alone.filter(match), ...valued.filter(match)]
     if (name !== '' && (found.length === 1 || (exact && found.length > 0))) {
-      return { value: valued.includes(found[0]) && !word.includes('=') }
+      const takes = valued.includes(found[0])
+      return { value: takes && !word.includes('='), name: takes ? found[0] : null }
     }
   }
   return null
 }
 
+type Unknown = { scripts: string[]; unread: string }
+
 /** The words after a wrapper's options, or why they could not be read. */
-export function afterOptions(
+export function afterOptions(words: string[], spec: WrapperOptions): string[] | Unknown {
+  const read = readWrapperOptions(words, spec)
+  return 'rest' in read ? read.rest : read
+}
+
+/** A wrapper's options read by its table: the words after them and each option's value (by its
+ *  letter, or `--name` for a long one), or why they could not be read. */
+export function readWrapperOptions(
   words: string[],
   spec: WrapperOptions
-): string[] | { scripts: string[]; unread: string } {
-  const unknown = (word: string): { scripts: string[]; unread: string } => ({
+): { rest: string[]; values: [string, string][] } | Unknown {
+  const unknown = (word: string): Unknown => ({
     scripts: [],
     unread: `${baseName(words[0])} takes an option the guard does not know (${word.slice(0, 40)})`
   })
+  const values: [string, string][] = []
   let i = 1
   while (i < words.length && words[i].startsWith('-') && words[i] !== '-') {
     const word = words[i]
     if (word === '--') {
-      return words.slice(i + 1)
+      return { rest: words.slice(i + 1), values }
     }
     if (spec.numeric && /^-\d+$/.test(word)) {
       i += 1
@@ -107,6 +148,10 @@ export function afterOptions(
       if (!long) {
         return unknown(word)
       }
+      if (long.name !== null) {
+        const glued = word.indexOf('=')
+        values.push([`--${long.name}`, glued !== -1 ? word.slice(glued + 1) : (words[i + 1] ?? '')])
+      }
       i += long.value ? 2 : 1
       continue
     }
@@ -114,7 +159,9 @@ export function afterOptions(
     for (let j = 1; j < word.length; j += 1) {
       const letter = word[j]
       if (spec.values?.includes(letter)) {
-        step = j + 1 < word.length ? 1 : 2
+        const glued = j + 1 < word.length
+        values.push([letter, glued ? word.slice(j + 1) : (words[i + 1] ?? '')])
+        step = glued ? 1 : 2
         break
       }
       if (spec.optional?.includes(letter)) {
@@ -126,5 +173,5 @@ export function afterOptions(
     }
     i += step
   }
-  return words.slice(i)
+  return { rest: words.slice(i), values }
 }

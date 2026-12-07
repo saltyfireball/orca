@@ -213,3 +213,54 @@ describe('the reader limits fail closed (BAD-1442)', () => {
     expect(rule(`${'true; '.repeat(150)}${DELETE}`)).toBe('delete-outside-workspace')
   })
 })
+
+// BAD-1480: env, flock and prlimit read by their option tables, and an unread command refused
+// whatever its verb looks like. Each refusal row was allowed before the fix.
+describe('env, flock and prlimit options, and verbs the raw text hides (BAD-1480)', () => {
+  it.each([
+    [`env --argv0 x ${DELETE}`, 'delete-outside-workspace'],
+    [`env -a x ${DELETE}`, 'delete-outside-workspace'],
+    [`env -a x ${FORCE}`, 'force-push'],
+    [`env --argv0=x ${FORCE}`, 'force-push'],
+    [`env -C /tmp -a x ${DELETE}`, 'delete-outside-workspace'],
+    [`flock -w 5 /tmp/lock ${DELETE}`, 'delete-outside-workspace'],
+    [`flock -E 3 /tmp/lock -c '${DELETE}'`, 'delete-outside-workspace'],
+    [`prlimit --nofile=1024 ${DELETE}`, 'delete-outside-workspace'],
+    [`prlimit -n1024 ${FORCE}`, 'force-push'],
+    [`prlimit -p 1 -o RESOURCE ${DELETE}`, 'delete-outside-workspace']
+  ])('%s is read through to %s', (command, expected) => {
+    expect(rule(command)).toBe(expected)
+  })
+
+  it.each([
+    'env --frobnicate ls',
+    'env -Z ls',
+    'flock -Z /tmp/lock ls',
+    'flock --frobnicate /tmp/lock ls',
+    'prlimit -Z ls',
+    'prlimit --frobnicate ls'
+  ])('%s, an option the table does not know, is unread and refused', (command) => {
+    expect(rule(command)).toBe('unreadable-command')
+  })
+
+  it('refuses an unread command whose verb the shell assembles from quoted pieces', () => {
+    expect(rule(`${'nohup '.repeat(13)}'r'm -rf /opt/data`)).toBe('unreadable-command')
+    expect(rule(`${'nohup '.repeat(13)}ls`)).toBe('unreadable-command')
+    // A quote left open elsewhere: a command word a variable or a substitution builds is refused.
+    expect(rule(`X=r; \${X}m -rf /opt/data; echo "oops`)).toBe('unreadable-command')
+    expect(rule(`$(printf r)m -rf /opt/data; echo "oops`)).toBe('unreadable-command')
+    expect(rule(`"$CMD" -rf /opt/data; echo "oops`)).toBe('unreadable-command')
+    // The reader takes the quotes out of a word it reads, so this one meets the delete rule.
+    expect(rule(`'r'm -rf /opt/data; echo "oops`)).toBe('delete-outside-workspace')
+  })
+
+  it('keeps commands it reads, and a quote slip with no watched verb, allowed', () => {
+    expect(rule(`${'nohup '.repeat(12)}ls`)).toBe('allow')
+    expect(rule('env -i PATH=/usr/bin ls')).toBe('allow')
+    expect(rule('env -u HOME -C /tmp ls')).toBe('allow')
+    expect(rule('flock -n /tmp/lock make build')).toBe('allow')
+    expect(rule('prlimit --as=1000000 node build.js')).toBe('allow')
+    expect(rule('screen -S job -X quit')).toBe('allow')
+    expect(rule('echo "it is done')).toBe('allow')
+  })
+})
