@@ -30,7 +30,7 @@ export const FORK_BOT_ITEM_ANSWER_COMMAND_SPECS: CommandSpec[] = [
       "It is the owner's own comment, as in the item's thread in Orca: on a Needs you item it answers the bot's question, moves the item to In progress and wakes the bot. --question e12 answers that question only (refused if the bot has asked another since); --plain comments without answering. The comment ends with a line saying it came by owner token.",
       '--bot <name> refuses an item of any other bot. --request-id makes a retry return the comment already made.',
       // Fork BAD-1503.
-      "An ask or answer that is a hard gate (secrets, sign-ins, money, deletes, force pushes, sending to other people) is refused unless --owner-message <id> names the owner's own message in a bot's chat on that host (the chat this command runs in, or --owner-chat), typed in the app or on a phone they marked, newer than the ask, with the --text words in it (BAD-1545). --owner-quote alone passes nothing."
+      "An ask or answer that is a hard gate (secrets, sign-ins, money, deletes, force pushes, sending to other people) is refused unless --owner-message <id> names the owner's own message (its `id` in orca chat history --json, where the owner's own messages read by: owner) in a bot's chat on that host (the chat this command runs in, or --owner-chat), typed in the app or on a phone they marked, newer than the ask, with the --text words in it (BAD-1545). --owner-quote alone passes nothing."
     ],
     examples: [
       'orca bot item answer 12 --text "Merge now" --bot Writer --owner-token-file ~/.config/orca-mcp/owner-token --json'

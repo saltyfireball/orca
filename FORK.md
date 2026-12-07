@@ -5140,7 +5140,8 @@ ones `SLRM-123 `).
   - **Older history.** The new agent reads what was left out with `orca chat history <id>
     [--before <n>] [--limit <n>]` (Orca exposes no MCP server to agents; its agent surface is the
     CLI), over `fork.chatHandoff.history`. Entries are numbered by journal sequence, newest page
-    first, and a message the page reader shortened is read whole from the journal.
+    first, and a message the page reader shortened is read whole from the journal. With `--json`
+    each entry also carries its row `id` and a person's message who typed it (`by`, BAD-1554).
   - **Handing back.** With `forkChatHandoffReuse` (on), handing a chat to the agent the work came
     from continues that earlier chat: it gets only the entries since it last saw this chat,
     queued behind its turn if it is busy. When its context has no room for that (its window, or
@@ -8708,6 +8709,15 @@ ones `SLRM-123 `).
       needs the message the line names, read as above (`forkRelayedReplyGate`,
       `relayed-reply-gate.ts`), so a caller that sends the reply itself no longer skips the gate.
       A reply without the line is the coordinator's own, as upstream.
+    - **Finding the id (BAD-1554).** `orca chat history --json` gives each entry its row `id`
+      and, on a person's message, `by`: `owner` (the host's window or a phone the owner marked,
+      `ownerTypist`), `person` (another device), `agent` (an agent's orca CLI), `relayed` (another
+      agent's mail, `from`) or `unknown` (no typist kept). The bot passes an `owner` entry's id to
+      `--owner-message`. It is a read-only label from `fork.chatHandoff.history`
+      (`chat-handoff-history.ts`): the answering host still reads the row itself, so naming an
+      agent's or a relayed message's id is refused as before. Hosts older than BAD-1554 leave both
+      fields out. Test: the last case of `owner-quote.test.ts` takes every id from `orca chat
+      history --json` through the real CLI handler and RPC method.
     - **Limits.** The owner's message is read on the host that answers, so a gated ask of a bot
       on a paired server, relayed from a bot on this computer, is refused: the owner answers it in
       the app or on the phone. An outside tool with the owner token (no bot chat) cannot answer a
@@ -9214,6 +9224,7 @@ Apply these in this order. Each one is a single commit.
 427. `BAD-1480 Command guards read env, flock and prlimit by their option tables (env --argv0 and -a no longer hide the command), and refuse a command the reader gave up on whatever its verb looks like`
 428. `BAD-1545 A hard-gated orca fleet answer or orca bot item answer takes the id of the owner's own message in the relaying bot's chat, read by the answering host (owner-typed, newer than the ask, holding the words); the gate reads the answer too and the missed wordings; orchestration.reply gates a relayed reply in the host`
 429. `BAD-1547 The review's base is the merge base with the commit Orca recorded when it created the workspace's branch (forkCreationBase in its workspace record), then the project's base ref and the default remote's HEAD, never the checkout's config, reflog or upstream; a base equal to the head is a reviewer error, and each run keeps its base and changed-file count`
+430. `BAD-1554 orca chat history --json gives each entry its row id and, on a person's message, who typed it (owner, person, agent, relayed, unknown), so a relaying bot can name the owner's message to --owner-message; the answering host still checks the row`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

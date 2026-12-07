@@ -36,7 +36,8 @@ export const FORK_CHAT_HANDOFF_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       ID_NOTE,
       'Prints up to --limit entries (default 20, at most 50) numbered below --before, oldest of them first; without --before, the newest. Pass the number the output ends with to --before to read further back.',
-      "Entries are the chat's requests and answers in full and one line per tool call or file edit. Reading never starts the chat's agent."
+      "Entries are the chat's requests and answers in full and one line per tool call or file edit. Reading never starts the chat's agent.",
+      "--json gives each entry its row `id`, and a person's message `by`: owner (typed in the app's window or on a phone the owner marked), person (another device), agent (an agent's orca CLI), relayed (another agent's mail) or unknown. An owner message's id is what --owner-message takes on orca fleet answer and orca bot item answer; the answering host still checks the message itself."
     ],
     examples: [
       'orca chat history 3f2a9c1e-... --before 812',

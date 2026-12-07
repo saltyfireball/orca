@@ -105,7 +105,7 @@ export function readRelayedAnswer(
 
 /** Why a relayed or token answer to a hard-gate ask was refused; nothing was posted. */
 export function hardGateRefusal(gates: readonly OwnerHardGate[]): string {
-  return `That ask or its answer is a hard gate (${gates.join(', ')}): only the owner's own words answer it. Pass the id of the owner's message in your own chat with --owner-message (the words must be in it, and it must be newer than the ask), or leave it for the owner to answer in the app or on the phone. Nothing was posted.`
+  return `That ask or its answer is a hard gate (${gates.join(', ')}): only the owner's own words answer it. Pass the id of the owner's message in your own chat with --owner-message (orca chat history --json gives each message's id, and by: owner on the owner's; the words must be in it, and it must be newer than the ask), or leave it for the owner to answer in the app or on the phone. Nothing was posted.`
 }
 
 export const ForkOwnerRelayAnswerParams = z

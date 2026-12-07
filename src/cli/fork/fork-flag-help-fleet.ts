@@ -8,7 +8,7 @@ const OWNER_QUOTE: ForkFlagHelpLine = [
 ]
 const OWNER_MESSAGE: ForkFlagHelpLine = [
   '<id>',
-  "The owner's message the text is quoted from, in your own chat: a hard gate needs it"
+  "The owner's message the text is quoted from, in your own chat (its id in orca chat history --json): a hard gate needs it"
 ]
 const OWNER_CHAT: ForkFlagHelpLine = [
   '<id>',

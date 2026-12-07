@@ -82,12 +82,21 @@ export type ChatHandoffResult =
   | ChatHandoffStarted
   | { status: 'refused'; reason: ChatHandoffRefusal; message: string }
 
+/** BAD-1554: who typed a person's message, as the host recorded its send. `owner` is the host's
+ *  window or a phone the owner marked; `person` another device; `agent` an agent's orca CLI;
+ *  `relayed` another agent's mail; `unknown` no typist kept (a host-made turn, an old row). */
+export type ChatHistoryTypist = 'owner' | 'person' | 'agent' | 'relayed' | 'unknown'
+
 export type ChatHistoryEntry = {
   seq: number
   role: ChatHandoffEntryRole
   text: string
   /** The text was longer than one history read returns and was cut. */
   cut?: true
+  /** BAD-1554: the row id, which `--owner-message` takes. Absent from hosts older than it. */
+  id?: string
+  /** BAD-1554: on a person's message (`user` and `handoff` rows) only. */
+  by?: ChatHistoryTypist
 }
 
 export type ChatHistoryResult = {

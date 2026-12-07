@@ -2,12 +2,18 @@
 // older history of the chat it came from with. Pages go newest first by entry number; a message the
 // page reader shortened is read whole from the journal, up to a cap.
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import type {
+  AgentJournalMessageItem,
+  AgentJournalRenderItem
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HISTORY_MAX_LIMIT } from '../../../shared/agent-session/agent-session-wire'
 import {
   CHAT_HISTORY_DEFAULT_LIMIT,
   CHAT_HISTORY_MAX_LIMIT,
-  type ChatHistoryEntry
+  type ChatHistoryEntry,
+  type ChatHistoryTypist
 } from '../../../shared/fork/chat-handoff-wire'
+import { ownerTypist } from '../custom-acp-agents/custom-acp-turn-author'
 import { chatHandoffEntryOf, type ChatHistoryHost } from './chat-handoff-entries'
 
 /** The longest text one entry returns; past it the entry says it was cut. */
@@ -35,6 +41,30 @@ function capped(entry: ChatHistoryEntry): ChatHistoryEntry {
   return entry.text.length > CHAT_HISTORY_MAX_ENTRY_CHARS
     ? { ...entry, text: entry.text.slice(0, CHAT_HISTORY_MAX_ENTRY_CHARS), cut: true }
     : entry
+}
+
+/** BAD-1554: the row id and, on a person's message, who typed it, so a bot can name the owner's
+ *  message to `--owner-message`. Only a label: the answering host re-reads the row to judge it. */
+function rowFacts(item: AgentJournalRenderItem): Pick<ChatHistoryEntry, 'id' | 'by'> {
+  const body = item.body
+  if (body.kind !== 'message' || body.role !== 'user') {
+    return { id: item.itemId }
+  }
+  return { id: item.itemId, by: typistOf(body) }
+}
+
+function typistOf(body: AgentJournalMessageItem): ChatHistoryTypist {
+  if (body.from) {
+    return 'relayed'
+  }
+  const typedBy = body.typedBy
+  if (!typedBy) {
+    return 'unknown'
+  }
+  if (typedBy.by === 'agent') {
+    return 'agent'
+  }
+  return ownerTypist(typedBy) ? 'owner' : 'person'
 }
 
 /** Up to `limit` entries numbered below `before` (the newest when absent), newest last. */
@@ -71,9 +101,10 @@ export async function readChatHistoryPage(
       if (!entry) {
         continue
       }
-      entries.unshift(
-        capped(item.shortened ? await wholeEntry(host, sessionId, item.itemId, entry) : entry)
+      const read = capped(
+        item.shortened ? await wholeEntry(host, sessionId, item.itemId, entry) : entry
       )
+      entries.unshift({ ...read, ...rowFacts(item) })
     }
     if (entries.length >= limit || !page.hasOlder || page.items.length === 0) {
       break
