@@ -18,6 +18,7 @@ import {
   BotSlackAppSchema
 } from '../bot-types'
 import { SettableBotAvatar } from './bot-avatar-params'
+import { pairingCallerReportParams } from '../fork/pairing-caller-report-params'
 import { BotAvatarColorSchema } from '../bots/bot-avatar-color'
 import { BotStoredOutfitSchema } from '../bots/bot-avatar-outfit'
 import { HANDED_WORKSPACES_MAX, HandedWorkspaceSchema } from '../bots/bot-made-for-workspaces'
@@ -138,6 +139,8 @@ const BotMemberKeySchema = lazyZodSchema(() =>
 export const BotUpdate = lazyZodSchema(() =>
   z.object({
     botId: requiredString('Missing bot id'),
+    // Fork (BAD-1479): who asked a pause or resume; an older host strips them.
+    ...pairingCallerReportParams(),
     updates: z
       .object({
         name: BotNameSchema.optional(),

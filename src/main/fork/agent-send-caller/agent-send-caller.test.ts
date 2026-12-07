@@ -203,7 +203,9 @@ it("refuses an agent's send into a paused bot's own chat, naming the pause; a pe
   expect(refused).toMatchObject({ ok: false, error: { code: 'agent_unavailable' } })
   const message = refused.ok ? '' : refused.error.message
   expect(message).toContain('Bot Harbor is paused')
-  expect(message).toContain('orca bot set --bot "Harbor" --resume')
+  // BAD-1479: a step the person takes, not a command the agent could run.
+  expect(message).toContain('Resume bot on its row in Orca')
+  expect(message).not.toContain('orca bot set')
   expect(hostSend).not.toHaveBeenCalled()
 
   // The person paused the bot; their own send is their act, as with Pause all.

@@ -9,8 +9,11 @@ import { relinkBotSkills } from '../../../bots/bot-skill-projects'
 import { linkBotOwnSkills } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-context'
+import { forkBotPausePerson } from '../../../fork/pairing-person/bot-pause-person'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
+  // Fork (BAD-1479): before anything is saved, dropped or released.
+  await forkBotPausePerson(params, context)
   if (params.updates.slackMirror !== undefined) {
     ownerOnly(context, 'Only the owner can change what posts to Slack')
   }

@@ -119,9 +119,9 @@ ones `SLRM-123 `).
   - **A paused bot's own chat.** `pausedBotOfOwnChat` (`bot-paused-mail.ts`, the read that holds a
     paused bot's mail) is read for an agent's `orca agent send` once the target chat is resolved,
     before anything is written, and for an agent's `chat continue` and `resume-now`: refused with
-    code `agent_unavailable` and `Bot NAME is paused, and AGENT ran ... into its own chat ... Ask the
-    user to resume the bot (orca bot set --bot "NAME" --resume) or to send it themselves. Nothing
-    was sent.` Workers in the bot's home are not its own chats and are not refused. A person's send
+    code `agent_unavailable` and `Bot NAME is paused, and AGENT ran ... into its own chat ... Only the
+    user resumes it: ask them to choose Resume bot on its row in Orca, or to send it themselves.
+    Nothing was sent.` (BAD-1479; before, it named `orca bot set --resume`). Workers in the bot's home are not its own chats and are not refused. A person's send
     into a paused bot's own chat goes, as today: the person paused it and the send is their own act,
     as with Pause all. A send resumed after a restart replays and is not refused.
   - **Pause all table.** Rows `agent-chat-continue` (gate in `chat-continue.ts`) and
@@ -146,6 +146,38 @@ ones `SLRM-123 `).
     resolved chat), `bot-paused-mail.ts` (`pausedBotOfOwnChat` split out of
     `pausedBotChatHoldsMail`), `structured-agent-session-send-admission.ts` (`fromAgent` is false
     for a usage-limit continuation). The RPC params catalog is regenerated.
+- **A bot's pause and resume need a person (BAD-1479).** BAD-1439 refused an agent's send into a
+  paused bot's own chat and told it to have the bot resumed with `orca bot set --resume`, which the
+  same agent could run: `bots.update` read no caller for `paused`. A resume releases the bot's
+  held mail; a pause drops its unread requests (each sender is told it was not read).
+  - **What an agent's shell gets.** `orca bot set --bot B --resume` and `--pause` send the caller
+    report (`pairingCallerReport`) with `bots.update`, and the host calls `forkRequireOwnerPerson`
+    (actions `bot-resume`, `bot-pause`) before anything is saved, dropped or released: an agent's
+    shell or a terminal hosting an agent waits for Allow in the desktop app, and a host with no
+    window refuses (`Refused: resuming a paused bot needs a person, and AGENT asked ...`). Until the
+    yes the bot stays as it was, its mail held and its requests unread.
+  - **A bot's own pause.** It asks too: the requests a pause drops are other people's, so pausing
+    is the owner's call even for the bot itself.
+  - **The person.** The Orca window (Pause bot and Resume bot on a bot's row), a phone, a paired
+    window and a person's own terminal, also over `--environment`, pause and resume at once.
+  - **The refusal at a paused bot.** BAD-1439's line now names a person's step: `Only the user
+    resumes it: ask them to choose Resume bot on its row in Orca, or to send it themselves.`
+  - **Command guard.** Rule `guard-config` refuses `orca bot set --pause|--resume` (help passes;
+    the bot's other settings stay open), so a hook-capable agent is told before the call.
+  - **Limits.** BAD-1393's: the marker and the terminal handle are the caller's own report, so an
+    agent that clears its environment, or speaks the RPC by hand, reads as a person; an older CLI
+    sends none and an older host strips them.
+  - **Test.** `bot-pause-person.test.ts`: the real `orca bot set` handler over the runtime socket,
+    the RPC admission and the real `bots.update` (bot store and the two mail effects in memory): an
+    agent's resume is refused with no window and after Don't Allow, the bot staying paused and its
+    mail held, and goes after Allow; a person's terminal resumes at once; an agent's pause drops
+    nothing until refused, a person's drops; the window and a phone pause and resume with no
+    question. `command-guards.test.ts` has the guard rows.
+  - **Code.** `src/main/fork/pairing-person/bot-pause-person.ts`, the actions in
+    `src/shared/fork/pairing-person.ts`, `command-guards-guards-cli.ts` (`botPauseVerdict`),
+    `bot-set-handlers.ts` (sends the report), `forkAgentPausedBotLine` in `agent-send-caller.ts`.
+    Upstream hooks: `bots-update.ts` (`updateBot` calls `forkBotPausePerson` first),
+    `bots-lifecycle-params.ts` (`BotUpdate` spreads `pairingCallerReportParams()`).
 - **Pairing and device approval need a person (BAD-1374).** `orca pair` (an access link, with
   `--grant-desktop-control`, or `--mobile`) reaches `pairing.createOffer`, and `orca devices
   approve` reaches `fork.devices.approve`. Both act on the host owner's runtime token, which every
@@ -8629,6 +8661,7 @@ Apply these in this order. Each one is a single commit.
 405. `BAD-1529 The reviewer gate reads only the reviewing tool's own sandbox failure, not failure text the reviewer read or quoted, so a review of the sandbox tests keeps its findings; the prompt names the merge base with the ref Orca made the branch from; the head hashes untracked files' contents and keeps a large diff from pushing the commit out of the runner's tail`
 406. `BAD-1529 The review's merge base follows a branch a worker made with checkout -b back to the branch Orca made, then the project's base ref setting, a real upstream and the default remote's HEAD, so a fork's review no longer starts at upstream's main`
 407. `BAD-1482 Tests: Fork sync runs the phone's fork tests (mobile/src/fork, mobile/src/components/fork and the mobile/ lines of fork-test-extras.txt) in a Mobile fork tests step with mobile's own vitest, the fork tests check covers mobile/, and the commit is recorded as tested only after that step passes`
+408. `BAD-1479 An agent's orca bot set --pause or --resume waits for a person's yes in the app before a pause drops unread requests or a resume releases held mail, the guard-config rule stops it, and the paused bot refusal names the person's Resume bot`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
