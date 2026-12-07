@@ -10,11 +10,13 @@ import {
   ForkIdleRecoveryStatusParams
 } from '../../../../../shared/fork/idle-recovery-wire'
 import {
-  answerIdleRecoveryChat,
   listIdleRecoveryInbox,
-  readIdleRecoveryStatus,
-  setIdleRecoveryPaused
+  readIdleRecoveryStatus
 } from '../../../../fork/idle-recovery/idle-recovery-service'
+import {
+  forkInboxAnswer,
+  forkInboxSetPaused
+} from '../../../../fork/idle-recovery/idle-recovery-answer-caller'
 import { FORK_PR_BABYSIT_RPC_METHODS } from './fork-pr-babysit'
 
 export const FORK_IDLE_RECOVERY_RPC_METHODS = [
@@ -30,14 +32,15 @@ export const FORK_IDLE_RECOVERY_RPC_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: ForkIdleRecoveryAnswerParams,
-    handler: async (params) => answerIdleRecoveryChat(params)
+    // BAD-1484: an agent's answer is the agent's; on a guard's row it waits for a person.
+    handler: async (params, ctx) => forkInboxAnswer(params, ctx)
   }),
   defineMethod({
     name: NAMES.pause,
     permission: 'workspace',
     share: 'not-shared',
     params: ForkIdleRecoveryPauseParams,
-    handler: async (params) => setIdleRecoveryPaused(params)
+    handler: async (params, ctx) => forkInboxSetPaused(params, ctx)
   }),
   defineMethod({
     name: NAMES.status,

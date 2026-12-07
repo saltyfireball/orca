@@ -92,6 +92,35 @@ ones `SLRM-123 `).
     hooks: `agent-conversation-send.ts` (one `forkAgentSendCaller` call builds the body, and
     `...fork.turn` replaces `personsMessage: true`), `agent-conversation-params.ts` (the fields),
     `src/cli/agents/agent-send-wait.ts` (sends them).
+- **An agent's `orca inbox answer` and `orca inbox pause --resume` need a person on a guard's row
+  (BAD-1484).** The Decision inbox lifts a loop or spend-cap pause when a guard's row is answered or
+  resumed, and `fork.idleRecovery.answer` and `.pause` took no caller, so an agent (the paused one,
+  or any other on the host) could lift a pause BAD-1443 kept from `orca guards resume`, and its
+  answer went in as the person's message, under Pause all too.
+  - **Who is an agent.** BAD-1390's test and fields: the CLI sends `callerAgentMarker`,
+    `callerTerminalHandle` and `callerAgentSessionId` with `orca inbox answer` and `orca inbox
+    pause`.
+  - **Resume.** An agent's `orca inbox pause <id> --resume` of a row a guard paused waits for a
+    person's yes in the app (`guard-resume`, BAD-1393's question), and is refused on a host with no
+    window; the pause and the spend set aside stay. Another row's Resume (idle recovery's own pause)
+    goes as before.
+  - **Answer.** An agent's answer is refused while Pause all is on (BAD-1390's line, nothing sent;
+    row `agent-inbox-answer` of the starter table). On a guard's row it waits for the same yes. An
+    answer that goes is the agent's: in a chat it carries the agent as `from` and opens with `[Sent
+    by another agent (...) with orca inbox answer. Your user did not write this message.]`; in a
+    terminal that line goes before the text. On a guard's row the person's yes lifts the pause
+    first, since the guard stops an agent's turn in a paused chat.
+  - **The person.** The Decision inbox, a phone and a person's plain terminal answer and resume at
+    once, as the person, as before; `orca inbox list` stays open to agents.
+  - **Command guard.** The `guard-config` rule refuses an agent's `orca inbox pause ... --resume`
+    (help aside), as it refuses `orca guards resume`.
+  - **Limits.** As for BAD-1390: the marker, terminal and session are the caller's own report.
+  - **Test.** `inbox-person.test.ts`: the real CLI handlers over the runtime socket, the
+    fork.idleRecovery methods, the inbox service and its answer send, the real Pause all switch;
+    the guard service and the chat port in memory. Code:
+    `src/main/fork/idle-recovery/idle-recovery-answer-caller.ts`; the fork's own
+    `fork-idle-recovery.ts`, `agent-guards-inbox.ts`, `idle-recovery-wake.ts` and
+    `idle-recovery-ports.ts` carry the caller and the agent's message.
 - **An agent's `orca chat continue` is not the person's, and a paused bot's own chat refuses an
   agent (BAD-1439).** Two neighbours of BAD-1390. `orca chat continue` (`fork.chat.continue`,
   BAD-1266) sent a limit-stopped chat's Continue through the client send, the person's, for every
@@ -5983,7 +6012,7 @@ ones `SLRM-123 `).
     (ids or a 4+ character prefix; `--environment` for a paired server), over `fork.guards.list`,
     `.resume` and `.cap` (workspace permission; an agent's resume and cap wait for a person,
     BAD-1443, "Owner-only actions need a person"). `orca inbox pause <id> --resume` on a guard's row
-    resumes it too.
+    resumes it too, and an agent's waits for a person there as well (BAD-1484).
   - **State.** `fork-agent-guards.json` in the data folder (mode 0600): pauses, per-chat caps and
     the spend a resume set aside; a record with nothing left is dropped, any after 30 days.
   - **The state files hold (BAD-1476).** Before, `fork-agent-guards.json` and
@@ -8753,6 +8782,7 @@ Apply these in this order. Each one is a single commit.
 410. `BAD-1485 An agent's orca pair revoke waits for a person's yes in the app before upstream's pairing.revokeDevice removes a device, and a test fails on a pairing method that is neither checked nor reviewed`
 411. `BAD-1481 Copilot chats on copilot older than 1.0.121 show an outdated warning (Git branch and tag writes ran as read-only, a plan-mode request for changes counted as approval, saved MCP tool approvals counted for sampling), naming the paired server whose copilot is old, on desktop and phone`
 412. `BAD-1476 The agent guards' pauses and spend caps survive a moved, deleted or damaged fork-agent-guards.json or fork-automation-caps.json: a latch copy beside each restores them with a notice, no readable copy engages Pause all, and the guard-config command rule refuses an agent's move, delete or overwrite of all four files`
+413. `BAD-1484 An agent's orca inbox pause --resume or orca inbox answer on a row a guard paused waits for a person's yes; an agent's inbox answer goes as the agent's message and is refused under Pause all; the guard-config rule refuses an agent's orca inbox pause --resume`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

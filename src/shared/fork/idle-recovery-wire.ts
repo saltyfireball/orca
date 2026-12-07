@@ -6,6 +6,7 @@ import type { IdleRecoveryChatKind, IdleRecoveryVerdictKind } from './idle-recov
 import type { IdleRecoveryMode } from './idle-recovery-settings'
 import type { ForkPrBabysitListResult } from './pr-babysit-wire'
 import type { ForkBotAsksReportRequest, ForkBotAsksReportResult } from './inbox-bot-asks'
+import { forkAgentSendCallerFields } from './agent-send-caller'
 
 export const FORK_IDLE_RECOVERY_METHODS = {
   /** Chats waiting on the user or stalled, oldest first. */
@@ -43,12 +44,15 @@ export const ForkIdleRecoveryStatusParams = z.object({})
 export const ForkIdleRecoveryAnswerParams = z.object({
   chatId: ChatId,
   text: z.string().min(1).max(FORK_IDLE_RECOVERY_MAX_ANSWER_CHARS),
-  source: Source
+  source: Source,
+  // BAD-1484: who runs `orca inbox answer`, as for `orca agent send` (BAD-1390).
+  ...forkAgentSendCallerFields()
 })
 export const ForkIdleRecoveryPauseParams = z.object({
   chatId: ChatId,
   paused: z.boolean(),
-  source: Source
+  source: Source,
+  ...forkAgentSendCallerFields()
 })
 
 export type ForkIdleRecoveryAnswerRequest = z.infer<typeof ForkIdleRecoveryAnswerParams>

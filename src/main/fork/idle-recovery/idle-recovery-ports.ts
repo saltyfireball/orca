@@ -3,6 +3,7 @@
 // a runtime. Every send goes through `sendAgentTurn`, the app's normal send.
 import { randomUUID } from 'node:crypto'
 import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
+import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { AgentSessionPreDispatchError } from '../../native-chat/agent-session-wire/operations/structured-agent-session-operation-settlement'
@@ -45,7 +46,9 @@ export type IdleRecoveryChatPort = {
     sessionId: string,
     text: string,
     fence: number,
-    stillIdle?: () => boolean
+    stillIdle?: () => boolean,
+    /** BAD-1484: the message to send instead of the person's plain text. */
+    body?: AgentJournalMessageItem
   ) => Promise<IdleRecoverySendOutcome>
 }
 
@@ -100,7 +103,7 @@ export function idleRecoveryChatPort(
         inTurn: chatStatusInTurn(summary?.status) || summary?.hostExecutionPhase === 'starting'
       }
     },
-    send: async (sessionId, text, fence, stillIdle) => {
+    send: async (sessionId, text, fence, stillIdle, body) => {
       const host = getHost()
       if (!host) {
         return 'refused'
@@ -113,7 +116,7 @@ export function idleRecoveryChatPort(
           callerKey: CALLER_KEY,
           budgetMs: CHAT_SEND_BUDGET_MS,
           turn: {
-            body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
+            body: body ?? { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
             operationId: `${String(Date.now()).padStart(13, '0')}-${randomUUID().replaceAll('-', '')}`,
             expectedRuntimeFence: fence,
             // Never steers a running turn: a chat that got busy holds the message as a card.

@@ -183,7 +183,12 @@ describe('remove-worktree and guard-config', () => {
     ['orca bot set --bot Beacon --resume', 'guard-config'],
     ['orca bot set --bot Beacon --pause --yes', 'guard-config'],
     ['orca bot set --bot Beacon --resume --help', 'allow'],
-    ['orca bot set --bot Beacon --model haiku', 'allow']
+    ['orca bot set --bot Beacon --model haiku', 'allow'],
+    // BAD-1484: the inbox's Resume can lift a guard pause; its list, answer and pause are not refused.
+    ['orca inbox pause abcd1234 --resume', 'guard-config'],
+    ['orca inbox pause --resume --help', 'allow'],
+    ['orca inbox pause abcd1234', 'allow'],
+    ['orca inbox list', 'allow']
   ])('%s -> %s', (command, expected) => {
     expect(rule(command)).toBe(expected)
   })
