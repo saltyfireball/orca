@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   DEFAULT_CODEX_REVIEW_COMMAND,
   readReviewerGateSettings,
+  type ReviewAgent,
   type ForkReviewerGateSettings
 } from '../../../shared/fork/reviewer-gate'
 import { reviewerFailureReason } from '../../../shared/fork/reviewer-gate-failure'
@@ -37,7 +38,18 @@ done
 case "$policy" in
   never|'"never"')
     echo 'approval: never' >&2
-    git diff HEAD >/dev/null && echo 'Read the diff.' && echo 'VERDICT: CLEAN'
+    # BAD-1486: the transcript shape exec prints for a command that succeeded, then the answer.
+    # One stream, so the order the gate reads is the order written.
+    printf "exec\\n/bin/bash -lc 'git diff HEAD' in %s\\n succeeded in 4ms:\\n" "$PWD"
+    git diff HEAD || exit 1
+    printf '\\ncodex\\n'
+    echo 'Read the diff.'
+    if git diff HEAD | grep -q 'approval request failed'; then
+      echo 'calc.py:2 the comment says approval request failed, but nothing can fail there.'
+      echo 'VERDICT: FINDINGS 1'
+    else
+      echo 'VERDICT: CLEAN'
+    fi
     ;;
   *)
     echo '${WARNING}' >&2
@@ -47,6 +59,21 @@ case "$policy" in
     echo 'VERDICT: CLEAN'
     ;;
 esac
+`
+
+// BAD-1486: a Claude reviewer whose answer starts lines with the words of exec's own warning.
+const CLAUDE_STUB = `#!/bin/sh
+git diff HEAD >/dev/null || exit 1
+echo '${WARNING}'
+echo '${DECLINED.replace(/'/gu, `'\\''`)}'
+echo 'Those lines are quoted from calc.py and are fine.'
+echo 'VERDICT: CLEAN'
+`
+
+// BAD-1486: a change whose own text holds each of exec's approval phrases.
+const PHRASES_CHANGE = `def add(a, b):
+    # configured to ask a human for approval; rejects approval requests; approval request failed
+    return a + b
 `
 
 const folders: string[] = []
@@ -64,6 +91,8 @@ beforeEach(() => {
   const bin = folder('codex-approval-bin-')
   writeFileSync(join(bin, 'codex'), STUB)
   chmodSync(join(bin, 'codex'), 0o755)
+  writeFileSync(join(bin, 'claude'), CLAUDE_STUB)
+  chmodSync(join(bin, 'claude'), 0o755)
   process.env.PATH = `${bin}${delimiter}${savedPath ?? ''}`
 })
 
@@ -90,10 +119,16 @@ function checkout(): string {
   return dir
 }
 
-function gate(settings: ForkReviewerGateSettings) {
+function gate(
+  settings: ForkReviewerGateSettings,
+  options: { agent?: ReviewAgent; change?: string } = {}
+) {
   const db = new Database(':memory:')
   handles.push(db)
   const cwd = checkout()
+  if (options.change) {
+    writeFileSync(join(cwd, 'calc.py'), options.change)
+  }
   const delivered: string[] = []
   const escalations: string[] = []
   const deps: ReviewGateDeps = {
@@ -120,7 +155,11 @@ function gate(settings: ForkReviewerGateSettings) {
     worktreeId: 'wt_1',
     outcome: 'succeeded' as const
   }
-  saveReviewGate({ db }, 'task_1', { focus: 'correctness', agent: 'codex', maxRounds: null })
+  saveReviewGate({ db }, 'task_1', {
+    focus: 'correctness',
+    agent: options.agent ?? 'codex',
+    maxRounds: null
+  })
   const reviewed = async () => {
     await runReviewGate(deps, request)
     await expect.poll(() => delivered.length, { timeout: 15_000 }).toBe(1)
@@ -163,10 +202,31 @@ describe.skipIf(process.platform === 'win32')(
   }
 )
 
+describe.skipIf(process.platform === 'win32')(
+  "exec's approval phrases as text, not as exec's own lines (BAD-1486)",
+  () => {
+    it('gives the verdict of a Codex review whose diff and findings hold the phrases', async () => {
+      const g = gate({}, { change: PHRASES_CHANGE })
+      const { runs } = await g.reviewed()
+      expect(runs.map((run) => [run.status, run.findingsCount])).toEqual([['findings', 1]])
+      expect(runs[0]?.output).toContain('approval request failed, but nothing can fail')
+      expect(g.escalations).toEqual([])
+    })
+
+    it("does not read a Claude reviewer's output for exec's refusal", async () => {
+      const g = gate({}, { agent: 'claude' })
+      const { runs } = await g.reviewed()
+      expect(runs.map((run) => run.status)).toEqual(['clean'])
+      expect(g.escalations).toEqual([])
+    })
+  }
+)
+
 describe('a declined approval without the warning (BAD-1446)', () => {
   it('is not a review even when the reviewer wrote a clean verdict', () => {
     const reason = reviewerFailureReason({
       output: `${DECLINED}\nVERDICT: CLEAN`,
+      reviewer: 'codex',
       exitCode: 0,
       verdict: { kind: 'clean' }
     })

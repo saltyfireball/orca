@@ -193,6 +193,7 @@ export function runReviewGate(
           workspace,
           head,
           prompt: reviewPrompt({ headSha: head.sha, focus: gate.focus, base }),
+          reviewer,
           template: settings.commands[reviewer],
           model,
           maxRounds,
