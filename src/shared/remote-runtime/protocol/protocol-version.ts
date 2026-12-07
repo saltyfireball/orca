@@ -25,7 +25,10 @@ import {
 } from '../pairing/device-key-capability'
 import { PAIRING_TICKET_EXCHANGE_RUNTIME_CAPABILITIES } from '../pairing/ticket-exchange-capability'
 import { PAIRING_OFFER_CREATOR_RUNTIME_CAPABILITY } from '../pairing/pairing-offer-creator-capability'
-import { FORK_PAIRING_PERSON_RUNTIME_CAPABILITY } from '../../fork/pairing-person'
+import {
+  FORK_PAIRING_PERSON_RUNTIME_CAPABILITY,
+  FORK_PAIRING_REVOKE_PERSON_RUNTIME_CAPABILITY
+} from '../../fork/pairing-person'
 import { FILES_RUNTIME_CAPABILITIES } from '../../file-access/files-runtime-capabilities'
 import { HOST_RUNTIME_CAPABILITIES } from './host-runtime-capabilities'
 import { MOBILE_RUNTIME_CAPABILITIES } from './mobile-runtime-capabilities'
@@ -87,6 +90,7 @@ export const RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     ...PAIRING_TICKET_EXCHANGE_RUNTIME_CAPABILITIES,
     PAIRING_OFFER_CREATOR_RUNTIME_CAPABILITY,
     FORK_PAIRING_PERSON_RUNTIME_CAPABILITY,
+    FORK_PAIRING_REVOKE_PERSON_RUNTIME_CAPABILITY,
     ...MOBILE_RUNTIME_CAPABILITIES,
     ...ORCAD_RUNTIME_CAPABILITIES,
     ...ORCHESTRATION_RUNTIME_CAPABILITIES,

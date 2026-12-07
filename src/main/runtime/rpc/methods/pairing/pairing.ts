@@ -1,6 +1,9 @@
 import { SHARE_SELF } from '../../../../../shared/bots/bot-share-rpc-methods'
 import { defineMethod } from '../../core'
-import { forkPairingOfferPerson } from '../../../../fork/pairing-person/pairing-person-rpc'
+import {
+  forkPairingOfferPerson,
+  forkRequireOwnerPerson
+} from '../../../../fork/pairing-person/pairing-person-rpc'
 import {
   DECLARE_ORCA_ACCOUNT_METHOD,
   DeclareOrcaAccountParamsSchema
@@ -88,11 +91,13 @@ export const PAIRING_METHODS = [
     permission: 'pairing-admin',
     share: 'not-shared',
     params: PairingRevokeDeviceParamsSchema,
-    handler: ({ deviceId }, ctx) => {
+    handler: async (params, ctx) => {
       if (!ctx.pairingAdmin) {
         throw new Error('pairing_context_unavailable')
       }
-      return ctx.pairingAdmin.revokeDevice(deviceId)
+      // Fork (BAD-1485): an agent's revoke waits for a person's yes, as fork.devices.revoke does.
+      await forkRequireOwnerPerson(ctx, 'revoke-device', params, `Device: ${params.deviceId}.`)
+      return ctx.pairingAdmin.revokeDevice(params.deviceId)
     }
   }),
   defineMethod({

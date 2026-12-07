@@ -39,6 +39,12 @@ ones `SLRM-123 `).
   5. Fast-forward `main` to the branch: `git push origin fork-sync-<tag>:refs/heads/main`. No
      force push. The dev lane builds it for the owner's Mac; a release is a dispatch with
      `release=true` once that dev build is confirmed.
+- **Upstream's pairing methods (BAD-1485).** After each merge, a new upstream `pairing.*` method
+  is checked against the fork's device rules: one that pairs, approves or removes a device calls
+  `forkRequireOwnerPerson` (or `forkPairingOfferPerson`) before it acts. The last check in
+  `owner-actions-person.test.ts` fails on a `pairing.*` method it does not list: add it to `ASKS`
+  (the test then calls it as an agent and expects the person's question) or to `REVIEWED` with
+  why it changes no device.
 
 ## What the fork changes
 
@@ -339,6 +345,20 @@ ones `SLRM-123 `).
     `fork-worker-cleanup.ts`, `fork-settings.ts`) and the CLI handlers. Upstream hook:
     `structured-agent-session-prompt-response.ts` (`agentSession.respondToApproval` calls
     `forkRefuseAgentApprovalAnswer`).
+  - **Upstream's `orca pair revoke` (BAD-1485).** Upstream v1.4.288 added `orca pair revoke ID`
+    (`pairing.revokeDevice`, permission `pairing-admin`, which the owner's token on the local
+    socket holds), which removed a paired phone or desktop with no person in front, the fork's
+    `fork.devices.revoke` aside. It now takes the caller report (sent when the host advertises
+    `fork.pairing.revoke-person.v1`, since its params are strict) and calls
+    `forkRequireOwnerPerson` (`revoke-device`) in the method, before the registry is touched: an
+    agent's shell waits for Allow, a host with no window refuses, and the device stays paired
+    until then. Being in the method, it holds for agents the command guards do not cover (Codex,
+    Antigravity, ACP). A person's terminal revokes at once; `orca pair devices` lists for every
+    caller. Test: `owner-actions-person.test.ts` (the real `orca pair revoke` handler over the
+    runtime socket and a real device registry; a check over every `pairing.*` method, see Merge
+    model). Upstream hooks: `pairing.ts` (the `pairing.revokeDevice` handler),
+    `pairing-device-admin-contract.ts` (the report fields), `src/cli/server/pair.ts` (sends them),
+    `protocol-version.ts` (the capability).
   - **Guards CLI and the checkers' commands (BAD-1443).** `orca guards resume`, `orca guards cap`
     (also `--run`) and `orca guards automation-cap` (`fork.guards.resume`, `.cap` and
     `.automationCap`) did the job of the cap and loop guard settings above with no person in front,
@@ -8685,6 +8705,7 @@ Apply these in this order. Each one is a single commit.
 407. `BAD-1482 Tests: Fork sync runs the phone's fork tests (mobile/src/fork, mobile/src/components/fork and the mobile/ lines of fork-test-extras.txt) in a Mobile fork tests step with mobile's own vitest, the fork tests check covers mobile/, and the commit is recorded as tested only after that step passes`
 408. `BAD-1479 An agent's orca bot set --pause or --resume waits for a person's yes in the app before a pause drops unread requests or a resume releases held mail, the guard-config rule stops it, and the paused bot refusal names the person's Resume bot`
 409. `BAD-1483 An agent's orca settings write (set, reset, apply, --environment) of forkReviewerGate, forkCompletionContract, forkGoalLoop, forkUsagePrices, agentPermissionDefault, agentPermissionOverrides, nativeChatPermissionMode or forkCardRoutes waits for a person, as do settings.update and settings.mutateAgentLaunch from the orca CLI; a catalog check keeps every gate switch, price, permission mode and card route listed, whatever its name`
+410. `BAD-1485 An agent's orca pair revoke waits for a person's yes in the app before upstream's pairing.revokeDevice removes a device, and a test fails on a pairing method that is neither checked nor reviewed`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

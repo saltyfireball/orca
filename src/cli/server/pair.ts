@@ -7,7 +7,10 @@ import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/ru
 import { PAIRING_OFFER_CREATOR_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/pairing/pairing-offer-creator-capability'
 import {
   FORK_PAIRING_PERSON_RUNTIME_CAPABILITY,
-  pairingAgentMarker
+  FORK_PAIRING_REVOKE_PERSON_RUNTIME_CAPABILITY,
+  pairingAgentMarker,
+  pairingCallerReport,
+  type PairingCallerReport
 } from '../../shared/fork/pairing-person'
 import {
   PAIRING_CREATE_OFFER_METHOD,
@@ -41,6 +44,17 @@ async function callerTerminal(
       ? { callerAgentMarker: marker }
       : {})
   }
+}
+
+/** Fork (BAD-1485): this shell's caller report, so an agent's revoke waits for a person; a host
+ *  that predates it refuses unknown fields, so it gets none. */
+async function revokeCallerReport(client: RuntimeClient): Promise<PairingCallerReport> {
+  const report = pairingCallerReport(process.env)
+  if (Object.keys(report).length === 0) {
+    return {}
+  }
+  const capabilities = (await client.call<RuntimeStatus>('status.get')).result.capabilities ?? []
+  return capabilities.includes(FORK_PAIRING_REVOKE_PERSON_RUNTIME_CAPABILITY) ? report : {}
 }
 
 export function formatPairingOffer(offer: PairingCreateOfferResult): string {
@@ -135,7 +149,8 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
     }
     requirePairingOwner(client)
     const response = await client.call<PairingRevokeDeviceResult>(PAIRING_REVOKE_DEVICE_METHOD, {
-      deviceId
+      deviceId,
+      ...(await revokeCallerReport(client))
     })
     if (response.result.status === 'not_found') {
       throw new RuntimeClientError(

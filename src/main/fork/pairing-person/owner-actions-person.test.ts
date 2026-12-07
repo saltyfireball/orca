@@ -31,6 +31,10 @@ import {
 } from '../../../shared/fork/settings-catalog/settings-access'
 import { forkCaptureSettingsSet } from '../settings-cli/settings-cli-apply'
 import { setForkPairingPersonConfirm, type PairingPersonAsk } from './pairing-person-gate'
+import { PAIRING_METHODS } from '../../runtime/rpc/methods/pairing/pairing'
+import { PAIR_HANDLERS } from '../../../cli/server/pair'
+import { readRuntimeMetadata } from '../../runtime/rpc/server/runtime-metadata'
+import { sendRequest } from '../../runtime/rpc/server/runtime-rpc-test-harness'
 
 const pause = vi.hoisted(() => {
   const holder: { state: ForkPauseAllState | null } = { state: null }
@@ -102,7 +106,8 @@ beforeEach(async () => {
       ...FORK_COMMAND_GUARDS_METHODS,
       ...FORK_DEVICE_APPROVAL_METHODS,
       ...FORK_WORKER_CLEANUP_METHODS,
-      ...FORK_SETTINGS_METHODS
+      ...FORK_SETTINGS_METHODS,
+      ...PAIRING_METHODS
     ],
     userDataPath,
     enableWebSocket: true,
@@ -412,5 +417,98 @@ describe('settings that hold an address, a command or a destination (BAD-1447)',
       .filter((key) => !forkSettingNeedsPerson(key) && forkSettingReadOnlyReason(key) === null)
       .filter((key) => !REVIEWED_WRITABLE[key])
     expect(unlisted).toEqual([])
+  })
+})
+
+describe("upstream's orca pair revoke needs a person when an agent asks (BAD-1485)", () => {
+  const pairDevice = (name: string): string => {
+    const made = server.createPairingOffer({ address: '127.0.0.1', scope: 'runtime', name })
+    if (!made.available) {
+      throw new Error('WebSocket pairing unavailable')
+    }
+    // Seen, so the next offer is a new device rather than this unscanned one again.
+    server.getDeviceRegistry()?.updateLastSeen(made.deviceId)
+    return made.deviceId
+  }
+  const paired = (deviceId: string) => server.getDeviceRegistry()?.getDevice(deviceId) !== null
+  const revoke = (deviceId: string) => PAIR_HANDLERS['pair revoke'](cli([['device-id', deviceId]]))
+
+  it('refuses an agent with no window to ask in, and the device stays paired', async () => {
+    const phone = pairDevice('Phone')
+    vi.stubEnv('CODEX_THREAD_ID', 'thread-1')
+    await expect(revoke(phone)).rejects.toThrow(
+      /removing a paired device needs a person, and an agent \(its shell has CODEX_THREAD_ID set\) asked\. This host has no Orca window/
+    )
+    expect(paired(phone)).toBe(true)
+  })
+
+  it("revokes after the person allows it, and at once from a person's own terminal", async () => {
+    const phone = pairDevice('Phone')
+    const desk = pairDevice('Desk')
+    vi.stubEnv('CLAUDECODE', '1')
+    const asks: PairingPersonAsk[] = []
+    setForkPairingPersonConfirm(async (ask) => {
+      asks.push(ask)
+      return true
+    })
+    await revoke(phone)
+    expect(asks).toEqual([
+      {
+        action: 'revoke-device',
+        askedBy: 'an agent (its shell has CLAUDECODE set)',
+        detail: `Device: ${phone}.`
+      }
+    ])
+    expect(paired(phone)).toBe(false)
+
+    vi.stubEnv('CLAUDECODE', '')
+    await revoke(desk)
+    expect(asks).toHaveLength(1)
+    expect(paired(desk)).toBe(false)
+  })
+
+  it('lists devices for an agent with no question', async () => {
+    const phone = pairDevice('Phone')
+    vi.stubEnv('CODEX_THREAD_ID', 'thread-1')
+    const confirm = vi.fn(async () => false)
+    setForkPairingPersonConfirm(confirm)
+    await PAIR_HANDLERS['pair devices'](cli())
+    expect(confirm).not.toHaveBeenCalled()
+    expect(paired(phone)).toBe(true)
+  })
+
+  // Merge step: a new upstream pairing.* method joins ASKS (and is checked here) or REVIEWED with why.
+  const ASKS: Record<string, unknown> = {
+    'pairing.createOffer': { scope: 'runtime', address: '127.0.0.1' },
+    'pairing.revokeDevice': { deviceId: 'any-device' }
+  }
+  const REVIEWED: Record<string, string> = {
+    'pairing.listDevices': 'reads the device list',
+    'pairing.getEndpoints': 'reads the addresses a pairing link would carry',
+    'pairing.getDirectEndpoints': 'reads the direct addresses of this host',
+    'pairing.provisionRelay': 'readies the relay for a phone link that createOffer then asks for',
+    'pairing.registerDeviceKey': "a paired device's own key, on its own pairing (device-self)",
+    'pairing.exchangeTicket': "a paired device's own ticket, on its own pairing (device-self)",
+    'pairing.delegatedMobileDevice.sync':
+      "a paired desktop's own phones, within its caller scope; the owner's CLI has no such context",
+    'pairing.delegatedMobileDevice.createOffer':
+      'a relayed phone asks for its own server link; grants nothing new'
+  }
+
+  it('every pairing.* method that changes devices asks an agent for a person', async () => {
+    const names = PAIRING_METHODS.map((method) => method.name).filter((name) =>
+      name.startsWith('pairing.')
+    )
+    expect(names.filter((name) => !(name in ASKS) && !(name in REVIEWED))).toEqual([])
+    const { transports, authToken } = readRuntimeMetadata(userDataPath)!
+    for (const [method, params] of Object.entries(ASKS)) {
+      const response = await sendRequest(transports[0]!.endpoint, {
+        id: method,
+        authToken,
+        method,
+        params: { ...(params as object), callerAgentMarker: 'CODEX_THREAD_ID' }
+      })
+      expect(JSON.stringify(response), method).toMatch(/needs a person/)
+    }
   })
 })

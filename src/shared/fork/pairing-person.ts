@@ -5,6 +5,9 @@
 
 /** A status capability: the host reads `callerAgentMarker` on pairing.createOffer. */
 export const FORK_PAIRING_PERSON_RUNTIME_CAPABILITY = 'fork.pairing.person.v1' as const
+/** BAD-1485: the host takes the caller report on pairing.revokeDevice, whose params are strict. */
+export const FORK_PAIRING_REVOKE_PERSON_RUNTIME_CAPABILITY =
+  'fork.pairing.revoke-person.v1' as const
 
 /** Variables an agent's own shell carries and a person's plain terminal pane does not: Orca strips
  *  them from the panes it starts (stripInheritedAgentSessionEnv) and sets its own only for agents. */
