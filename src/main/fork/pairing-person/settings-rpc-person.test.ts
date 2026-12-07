@@ -185,3 +185,46 @@ describe('upstream settings RPCs by caller (BAD-1449)', () => {
     expect(confirm).not.toHaveBeenCalled()
   })
 })
+
+describe('upstream settings RPCs and the permission mode (BAD-1483)', () => {
+  const PERMISSION_WRITES: [string, unknown][] = [
+    ['settings.update', { nativeChatPermissionMode: 'accept-edits' }],
+    ['settings.mutateAgentLaunch', { type: 'permission', choice: 'accept-edits' }],
+    ['settings.mutateAgentLaunch', { type: 'permission', choice: 'ask', agent: 'codex' }]
+  ]
+  const permission = () => {
+    const settings = store.getSettings()
+    return {
+      chat: settings.nativeChatPermissionMode,
+      all: settings.agentPermissionDefault,
+      own: settings.agentPermissionOverrides
+    }
+  }
+
+  it("refuses the orca CLI's write of a permission mode on a host with no window", async () => {
+    const before = permission()
+    for (const [method, params] of PERMISSION_WRITES) {
+      await expect(cliCall(method, params), method).rejects.toThrow(
+        /needs a person, and the orca CLI on this host, calling the settings RPC directly asked/
+      )
+    }
+    expect(permission()).toEqual(before)
+  })
+
+  it('lets the Orca window set it at once', async () => {
+    const response = await new RpcDispatcher({
+      runtime,
+      methods: CLIENT_UI_METHODS
+    }).dispatch(
+      {
+        id: '1',
+        authToken: 'owner',
+        method: 'settings.update',
+        params: { nativeChatPermissionMode: 'accept-edits' }
+      },
+      { caller: { kind: 'desktop' } }
+    )
+    expect(response.ok).toBe(true)
+    expect(store.getSettings().nativeChatPermissionMode).toBe('accept-edits')
+  })
+})

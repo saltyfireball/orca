@@ -264,13 +264,35 @@ ones `SLRM-123 `).
     asked`. `settings.mutateAgentLaunch` is read the way the host applies it, so a mutation that
     changes no listed key (a default agent, availability, a typed permission or the WSL permission
     seed) goes at once; a permission mode on a host that keeps it in launch arguments changes
-    `agentDefaultArgs` and asks. The Orca window, a phone and a paired window write at once, and a
+    `agentDefaultArgs` and asks, and since BAD-1483 a typed permission or the WSL permission seed
+    changes `agentPermissionDefault` or `agentPermissionOverrides` and asks too. The Orca window, a phone and a paired window write at once, and a
     write of only unlisted keys never asks. Test: `settings-rpc-person.test.ts` (the runtime socket
     with the owner's token, the real methods, runtime and a profile store in a temporary folder,
     and the dispatcher for a paired computer's CLI and a paired window). Code:
     `src/main/fork/pairing-person/settings-rpc-person.ts` and `transportAgent` in
     `pairing-person-gate.ts`; upstream hook: `client-ui.ts` (one `forkSettingsRpcPerson` call in
     each of the three handlers).
+  - **Gates, prices, permission modes and card routes (BAD-1483).** An agent's shell could switch
+    off the checks of its own work, zero the rates its spend cap counts with, raise every agent's
+    permission or redirect the owner's cards with one `orca settings set`. These wait for a person
+    too: `forkReviewerGate`, `forkCompletionContract` and `forkGoalLoop` (off turns every review,
+    contract or goal into a plain done), `forkUsagePrices` (the rates the spend guard prices with;
+    rates of 0 keep any spend under any cap), `agentPermissionDefault`, `agentPermissionOverrides`
+    and `nativeChatPermissionMode` (the permission of every agent in terminals and new chats), and
+    `forkCardRoutes` (the project to bot map; its two fallbacks were listed by BAD-1447). Upstream's
+    `settings.update` and `settings.mutateAgentLaunch` follow through the same list (BAD-1449). A
+    catalog check (`settings-access.test.ts`) fails when a key of any name that is a gate switch,
+    a price, a permission mode or a card route is in no access list.
+  - **What an agent may still write alone.** Every key in neither `NEEDS_PERSON` nor a read-only
+    list (`orca settings list` marks the read-only ones). Of the families above, that is the
+    tuning of a gate that stays on: `forkReviewerGateAllTasks`, `forkReviewerGateMaxConcurrent`,
+    `forkReviewerGateMaxRounds`, `forkReviewerGateModel`, `forkReviewerGateOutputLines`,
+    `forkReviewerGateTimeoutSeconds`, `forkCompletionContractLaterPushHours`,
+    `forkCompletionContractMaxRounds`, `forkCompletionContractOutputLines`,
+    `forkCompletionContractTimeoutSeconds`, `forkGoalLoopIdleSeconds`, `forkGoalLoopMaxRounds`,
+    `forkGoalLoopOutputLines`, `forkGoalLoopPostToChat`, `forkGoalLoopStallLimit`,
+    `forkGoalLoopTimeoutSeconds`, `forkCardAskOwner`, and the look, editor, terminal and chat
+    preferences that limit nothing.
   - **What an agent's shell gets.** The same as for pairing: the CLI sends its agent marker and
     terminal handle, and a call with either waits up to 2 minutes for Allow in the desktop app
     ("An agent asks to change your controls"), or is refused at once under `orca serve` and orcad,
@@ -8662,6 +8684,7 @@ Apply these in this order. Each one is a single commit.
 406. `BAD-1529 The review's merge base follows a branch a worker made with checkout -b back to the branch Orca made, then the project's base ref setting, a real upstream and the default remote's HEAD, so a fork's review no longer starts at upstream's main`
 407. `BAD-1482 Tests: Fork sync runs the phone's fork tests (mobile/src/fork, mobile/src/components/fork and the mobile/ lines of fork-test-extras.txt) in a Mobile fork tests step with mobile's own vitest, the fork tests check covers mobile/, and the commit is recorded as tested only after that step passes`
 408. `BAD-1479 An agent's orca bot set --pause or --resume waits for a person's yes in the app before a pause drops unread requests or a resume releases held mail, the guard-config rule stops it, and the paused bot refusal names the person's Resume bot`
+409. `BAD-1483 An agent's orca settings write (set, reset, apply, --environment) of forkReviewerGate, forkCompletionContract, forkGoalLoop, forkUsagePrices, agentPermissionDefault, agentPermissionOverrides, nativeChatPermissionMode or forkCardRoutes waits for a person, as do settings.update and settings.mutateAgentLaunch from the orca CLI; a catalog check keeps every gate switch, price, permission mode and card route listed, whatever its name`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

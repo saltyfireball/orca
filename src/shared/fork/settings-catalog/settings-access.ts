@@ -179,7 +179,18 @@ const NEEDS_PERSON: SettingsKey[] = [
   'androidSdkPath',
   // BAD-1447: the bots that take routed cards; an agent must not redirect the owner's cards.
   'forkCardDefaultBot',
-  'forkCardNoProjectBot'
+  'forkCardNoProjectBot',
+  // BAD-1483: the map from a project to the bot that takes its cards, the gates that check an
+  // agent's own work, the rates its spend cap prices with (rates of 0 keep any spend under any
+  // cap), and every agent's permission mode: an agent must not loosen these for itself.
+  'forkCardRoutes',
+  'forkReviewerGate',
+  'forkCompletionContract',
+  'forkGoalLoop',
+  'forkUsagePrices',
+  'agentPermissionDefault',
+  'agentPermissionOverrides',
+  'nativeChatPermissionMode'
 ]
 const NEEDS_PERSON_SET: ReadonlySet<string> = new Set(NEEDS_PERSON)
 

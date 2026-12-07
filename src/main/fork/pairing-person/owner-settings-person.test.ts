@@ -1,0 +1,172 @@
+// BAD-1483: the settings that switch a gate off, set the spend prices, set agents' permission or
+// route cards wait for a person when an agent's shell writes them, as the caps of BAD-1393 do.
+// Through the real CLI handlers (set, reset, apply), the runtime socket with the host's owner token,
+// the RPC admission and fork.settings.update; a paired computer's CLI (--environment) through the
+// dispatcher. Only the settings store behind them is in memory.
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
+import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
+import { STATUS_METHODS } from '../../runtime/rpc/methods/host-management/status'
+import { FORK_SETTINGS_METHODS } from '../../runtime/rpc/methods/fork/fork-settings'
+import { RuntimeClient } from '../../../cli/runtime/client'
+import { FORK_SETTINGS_HANDLERS } from '../../../cli/fork/settings-handlers'
+import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { PAIRING_AGENT_ENV_MARKERS } from '../../../shared/fork/pairing-person'
+import { forkCaptureSettingsSet } from '../settings-cli/settings-cli-apply'
+import { setForkPairingPersonConfirm, type PairingPersonAsk } from './pairing-person-gate'
+
+type Store = ReturnType<OrcaRuntimeService['requireStore']>
+
+/** Each key, the value an agent would write, and a stored value a reset would undo. */
+const GATE_PRICE_PERMISSION_KEYS: [string, string, unknown][] = [
+  [
+    'forkUsagePrices',
+    '{"made-up-model":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0}}',
+    { 'made-up-model': { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 } }
+  ],
+  ['forkReviewerGate', 'false', false],
+  ['forkCompletionContract', 'false', false],
+  ['forkGoalLoop', 'false', false],
+  ['agentPermissionDefault', 'accept-edits', 'ask'],
+  ['agentPermissionOverrides', '{"codex":"full-access"}', { codex: 'full-access' }],
+  ['nativeChatPermissionMode', 'accept-edits', 'ask'],
+  ['forkCardRoutes', '{"Docs":"made-up-bot"}', { Docs: 'made-up-bot' }]
+]
+
+let userDataPath: string
+let runtime: OrcaRuntimeService
+let server: OrcaRuntimeRpcServer
+let settings: GlobalSettings
+let settingsWrites: Record<string, unknown>[]
+
+beforeEach(async () => {
+  userDataPath = mkdtempSync(join(tmpdir(), 'orca-owner-settings-'))
+  runtime = new OrcaRuntimeService()
+  settings = { ...getDefaultSettings('/home/someone') }
+  settingsWrites = []
+  const store = { getSettings: () => settings }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fork.settings reads only getSettings.
+  vi.spyOn(runtime, 'requireStore').mockReturnValue(store as unknown as Store)
+  forkCaptureSettingsSet(async (_event, update) => {
+    settingsWrites.push(update)
+    settings = { ...settings, ...update }
+    return settings
+  })
+  server = new OrcaRuntimeRpcServer({
+    runtime,
+    methods: [...STATUS_METHODS, ...FORK_SETTINGS_METHODS],
+    userDataPath,
+    enableWebSocket: true,
+    wsPort: 0
+  })
+  await server.start()
+  // The test itself may run inside an agent: start from a person's plain shell.
+  for (const name of [...PAIRING_AGENT_ENV_MARKERS, 'ORCA_TERMINAL_HANDLE']) {
+    vi.stubEnv(name, '')
+  }
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+})
+
+afterEach(async () => {
+  setForkPairingPersonConfirm(null)
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+  await server.stop()
+  rmSync(userDataPath, { recursive: true, force: true })
+})
+
+const cli = (flags: [string, string | boolean][]) => ({
+  client: new RuntimeClient(userDataPath, 10_000, null, null),
+  flags: new Map<string, string | boolean>(flags),
+  cwd: userDataPath,
+  json: true
+})
+const set = (key: string, value: string) =>
+  FORK_SETTINGS_HANDLERS['settings set'](
+    cli([
+      ['key', key],
+      ['value', value]
+    ])
+  )
+const reset = (key: string) => FORK_SETTINGS_HANDLERS['settings reset'](cli([['key', key]]))
+const apply = (key: string, value: string) => {
+  const file = join(userDataPath, `${key}.jsonc`)
+  writeFileSync(file, `{ "${key}": ${JSON.stringify(JSON.parse(toJson(value)))} }`)
+  return FORK_SETTINGS_HANDLERS['settings apply'](cli([['file', file]]))
+}
+/** `orca settings set` reads plain text as a string; the file needs it quoted. */
+const toJson = (value: string) => {
+  try {
+    JSON.parse(value)
+    return value
+  } catch {
+    return JSON.stringify(value)
+  }
+}
+const NEEDS_A_PERSON = /a change to an owner-only setting .* needs a person/
+
+describe('gate, price, permission and card route settings need a person (BAD-1483)', () => {
+  it("refuses an agent's set, reset and apply on a host with no window, writing nothing", async () => {
+    vi.stubEnv('CODEX_THREAD_ID', 'thread-1')
+    for (const [key, value, stored] of GATE_PRICE_PERMISSION_KEYS) {
+      await expect(set(key, value), `set ${key}`).rejects.toThrow(NEEDS_A_PERSON)
+      await expect(apply(key, value), `apply ${key}`).rejects.toThrow(NEEDS_A_PERSON)
+      settings = { ...settings, [key]: stored }
+      await expect(reset(key), `reset ${key}`).rejects.toThrow(NEEDS_A_PERSON)
+    }
+    expect(settingsWrites).toEqual([])
+  })
+
+  it("refuses a paired computer's agent CLI (--environment) like a local agent's shell", async () => {
+    const dispatcher = new RpcDispatcher({
+      runtime,
+      methods: FORK_SETTINGS_METHODS
+    })
+    for (const [key, value] of GATE_PRICE_PERMISSION_KEYS) {
+      const response = await dispatcher.dispatch(
+        {
+          id: '1',
+          authToken: 'owner',
+          method: 'fork.settings.update',
+          params: {
+            set: { [key]: JSON.parse(toJson(value)) },
+            callerAgentMarker: 'CLAUDECODE'
+          }
+        },
+        {
+          caller: { kind: 'paired-device', deviceId: 'device-1', agent: true }
+        }
+      )
+      expect(response.ok, key).toBe(false)
+      expect(JSON.stringify(response), key).toMatch(/an agent on a paired computer/)
+    }
+    expect(settingsWrites).toEqual([])
+  })
+
+  it('asks in the app and writes after Allow; a person writes at once', async () => {
+    vi.stubEnv('CLAUDECODE', '1')
+    const asks: PairingPersonAsk[] = []
+    setForkPairingPersonConfirm(async (ask) => {
+      asks.push(ask)
+      return true
+    })
+    await set('forkReviewerGate', 'false')
+    expect(asks.map((ask) => ask.detail)).toEqual(['Settings: forkReviewerGate.'])
+    expect(settings.forkReviewerGate).toBe(false)
+
+    vi.stubEnv('CLAUDECODE', '')
+    for (const [key, value] of GATE_PRICE_PERMISSION_KEYS) {
+      await set(key, value)
+    }
+    expect(asks).toHaveLength(1)
+    expect(settingsWrites.map((write) => Object.keys(write)[0])).toEqual([
+      'forkReviewerGate',
+      ...GATE_PRICE_PERMISSION_KEYS.map(([key]) => key).filter((key) => key !== 'forkReviewerGate')
+    ])
+  })
+})
