@@ -6,8 +6,10 @@ import { reviewerFailureReason } from './reviewer-gate-failure'
 
 const clean = { kind: 'clean' } as const
 
-function reason(output: string, verdict: Parameters<typeof reviewerFailureReason>[0]['verdict']) {
-  return reviewerFailureReason({ output, exitCode: 0, verdict })
+type Verdict = Parameters<typeof reviewerFailureReason>[0]['verdict']
+
+function reason(output: string, verdict: Verdict, reviewer: 'claude' | 'codex' = 'codex') {
+  return reviewerFailureReason({ output, reviewer, exitCode: 0, verdict })
 }
 
 describe('reviewerFailureReason (BAD-1529)', () => {
@@ -89,5 +91,42 @@ describe('reviewerFailureReason (BAD-1529)', () => {
     const prompt = reviewPrompt({ headSha: 'abcdef1', focus: 'correctness' })
     expect(prompt).toContain('If you could not read the changes')
     expect(reason(`user\n${prompt}\nRead the diff.\nVERDICT: CLEAN`, clean)).toBeNull()
+  })
+})
+
+describe("codex exec's approval refusal (BAD-1486)", () => {
+  const warning =
+    'WARNING: This thread is configured to ask a human for approval. `codex exec` runs non-interactively and immediately rejects approval requests it receives.'
+  const declined =
+    '2026-01-02T03:04:05.678901Z ERROR codex_core::tools::router: error=exec_command failed: CreateProcess { message: "Rejected(\\"approval request failed\\")" }'
+  const phrases = [
+    'configured to ask a human for approval',
+    'rejects approval requests',
+    'approval request failed'
+  ]
+  const findings = { kind: 'findings', count: 1 } as const
+
+  it.each([warning, declined])(
+    'is an error for a Codex reviewer, even with a verdict: %s',
+    (line) => {
+      expect(reason(`${line}\nRead the diff.\nVERDICT: CLEAN`, clean)).toContain(
+        'codex exec declined'
+      )
+    }
+  )
+
+  it.each(phrases)('keeps the verdict of a review whose diff and findings hold: %s', (phrase) => {
+    const read = `exec\n/bin/bash -lc 'git diff' in /w\n succeeded in 2ms:\n+// ${phrase}\n+const A = /${phrase}/u\n\ncodex\n`
+    const failed = `exec\n/bin/bash -lc 'git diff --exit-code' in /w\n exited 1 in 2ms:\n+  /${phrase}/iu,\n\ncodex\n`
+    const quoted = `src/a.ts:3 the pattern for "${phrase}" is not anchored.\nVERDICT: FINDINGS 1`
+    expect(reason(`${read}${quoted}`, findings)).toBeNull()
+    expect(reason(`${failed}${quoted}`, findings)).toBeNull()
+    expect(
+      reason(`${read}Nothing must change; the ${phrase} text is a test.\nVERDICT: CLEAN`, clean)
+    ).toBeNull()
+  })
+
+  it("does not read a Claude reviewer's output for codex exec's lines", () => {
+    expect(reason(`${warning}\n${declined}\nVERDICT: CLEAN`, clean, 'claude')).toBeNull()
   })
 })
