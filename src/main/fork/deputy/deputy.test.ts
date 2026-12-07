@@ -16,6 +16,8 @@ import { automationJson } from '../../../cli/automations/automation-format'
 import { BOT_CREATE_HANDLERS } from '../../../cli/bots/bot-create'
 import { FORK_DEPUTY_HANDLERS } from '../../../cli/fork/deputy-handlers'
 import type { RuntimeClient } from '../../../cli/runtime/client'
+import { AUTOMATION_HANDLERS } from '../../../cli/automations/automations'
+import { OrchestrationRequestEvidence } from '../../../cli/orchestration/identity/orchestration-compatibility-envelope'
 import { RuntimeClientError } from '../../../cli/runtime/connection/types'
 import {
   closeTestStores,
@@ -201,6 +203,45 @@ async function desk(deputyFields: Partial<Bot> = {}) {
       sessionHost.current = null
     }
   }
+  /** The real `orca` CLI's request evidence from an agent environment naming `chat`: each call
+   *  carries only what OrchestrationRequestEvidence puts on it, as the CLI's runtime client does. */
+  const cliClient = (chat: string): RuntimeClient => {
+    const evidence = new OrchestrationRequestEvidence({ ORCA_AGENT_SESSION_ID: chat })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers use only call() and isRemote.
+    return {
+      isRemote: false,
+      call: async (method: string, params: Record<string, unknown> = {}) => {
+        const envelope = evidence.envelopeFor(method, {
+          remote: false,
+          mutation: false,
+          requestId: undefined
+        })
+        sessionHost.current = fakeSessionHost(homes)
+        try {
+          const reply = await mac.dispatcher.dispatch(
+            {
+              id: `cli-${method}-${Math.random()}`,
+              authToken: 'tok',
+              method,
+              params,
+              ...(envelope.orchestrationCompatibilityEvidence
+                ? {
+                    orchestrationCompatibilityEvidence: envelope.orchestrationCompatibilityEvidence
+                  }
+                : {})
+            },
+            CLI
+          )
+          if (!reply.ok) {
+            throw new RuntimeClientError(reply.error.code, reply.error.message)
+          }
+          return reply
+        } finally {
+          sessionHost.current = null
+        }
+      }
+    } as unknown as RuntimeClient
+  }
   /** The `orca` CLI handlers' client: each call goes through the dispatcher from chat `session`. */
   const client = (session: string): RuntimeClient =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers use only call().
@@ -232,7 +273,7 @@ async function desk(deputyFields: Partial<Bot> = {}) {
     rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
     dtstart: NOW - 3_600_000
   })
-  return { mac, server, serverBot, deputy, other, call, client, grant, automationInput }
+  return { mac, server, serverBot, deputy, other, call, client, cliClient, grant, automationInput }
 }
 
 const named = (store: Store, name: string): Automation | undefined =>
@@ -721,5 +762,62 @@ describe('an agent changes only its own automations (BAD-1542)', () => {
     const removed = await fromWren('automation.delete', { id: porch.id })
     expect(removed.ok ? '' : removed.error.message).toBe('')
     expect(named(h.mac.store, 'Porch light')).toBeUndefined()
+  })
+
+  it("lets an agent chat of no bot remove and run its own through the real CLI, and refuses another chat's and an unproven claim", async () => {
+    const h = await desk()
+    // The real `orca automations` handlers, run in an agent's environment (callerChat reads it).
+    const cli = async (chat: string, command: string, id: string) => {
+      vi.stubEnv('ORCA_AGENT_SESSION_ID', chat)
+      try {
+        await AUTOMATION_HANDLERS[command]!({
+          client: h.cliClient(chat),
+          flags: new Map<string, string | boolean>([['id', id]]),
+          cwd: testState.dir,
+          json: true
+        } as never)
+        return ''
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error)
+      } finally {
+        vi.unstubAllEnvs()
+      }
+    }
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+    // A worker chat, no bot's own, makes two through the CLI's own evidence.
+    for (const name of ['Sprinkler', 'Gate']) {
+      const reply = await h.cliClient(WORKER_CHAT).call('automation.create', {
+        ...h.automationInput(name),
+        callerSessionId: WORKER_CHAT
+      })
+      expect(reply.ok).toBe(true)
+    }
+    const sprinkler = named(h.mac.store, 'Sprinkler')!
+    const gate = named(h.mac.store, 'Gate')!
+    expect(sprinkler.forkMaker).toMatchObject({ kind: 'agent', session: WORKER_CHAT })
+
+    // Another bot's chat: refused, naming the chat that made it; nothing ran or went.
+    for (const command of ['automations run', 'automations remove']) {
+      const refused = await cli(OTHER_BOT_CHAT, command, sprinkler.id)
+      expect(refused, command).toContain('needs a person, and an agent of bot Heron asked')
+      expect(refused, command).toContain(`was made by`)
+    }
+    // An older CLI that claims the chat in its params but sends no evidence: an unproven agent.
+    const claimed = await h.call(
+      'automation.delete',
+      { id: sprinkler.id, callerSessionId: WORKER_CHAT },
+      CLI
+    )
+    expect(claimed.ok ? '' : claimed.error.message).toContain('needs a person')
+    expect(h.mac.store.listAutomationRuns(sprinkler.id)).toEqual([])
+    expect(named(h.mac.store, 'Sprinkler')).toBeDefined()
+
+    // Its own chat: runs one and removes both.
+    expect(await cli(WORKER_CHAT, 'automations run', sprinkler.id)).toBe('')
+    expect(h.mac.store.listAutomationRuns(sprinkler.id)).toHaveLength(1)
+    expect(await cli(WORKER_CHAT, 'automations remove', sprinkler.id)).toBe('')
+    expect(await cli(WORKER_CHAT, 'automations remove', gate.id)).toBe('')
+    expect(named(h.mac.store, 'Sprinkler')).toBeUndefined()
+    expect(named(h.mac.store, 'Gate')).toBeUndefined()
   })
 })

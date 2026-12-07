@@ -66,7 +66,8 @@ const NEEDS_RUNNING_AGENT: ReadonlySet<string> = new Set([
 ])
 
 /** Non-orchestration methods whose authority depends on the calling session, so it is verified for them too. */
-const SESSION_CALLER_METHODS: ReadonlySet<string> = new Set([
+// Fork (BAD-1542): exported so a test holds the CLI's SESSION_EVIDENCE_METHODS to this list.
+export const SESSION_CALLER_METHODS: ReadonlySet<string> = new Set([
   'automation.create',
   'automation.update',
   // Fork (BAD-1542): an agent removes or runs only the automations its own bot or chat made.
