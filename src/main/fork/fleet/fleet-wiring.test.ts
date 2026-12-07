@@ -324,7 +324,7 @@ afterEach(() => {
 })
 
 describe('orca fleet across this computer and a paired server', () => {
-  it("lists what waits on the owner, and answers a server bot's hard gate only with the owner's quoted words", async () => {
+  it("lists what waits on the owner, and refuses a server bot's hard gate without the owner's own message there", async () => {
     const remote = serverHost()
     const local = localHost()
     server.call = (method, params) => {
@@ -456,19 +456,13 @@ describe('orca fleet across this computer and a paired server', () => {
       })
     ).rejects.toThrow(/hard gate/)
 
-    expect(await answer({ 'owner-quote': true })).toMatchObject({
-      kind: 'item',
-      machine: 'build-box',
-      quoted: true,
-      hardGates: ['delete'],
-      item: { status: 'working', owner: 'Ranger' }
-    })
-    const comment = (await remote.items.events(gated.uid, 0, 50)).findLast(
-      (event) => event.kind === 'commented' && event.actor.kind === 'owner'
-    )
-    expect(comment?.data.text).toBe(
-      "> Yes, delete them\n\n_Relayed from the owner by Concierge: the owner's own words, quoted._"
-    )
+    // BAD-1545: the flag alone passes nothing, and the owner's message must be in a chat on the
+    // server that answers; this relay's chat is on another computer, so the owner answers it there.
+    await expect(answer({ 'owner-quote': true })).rejects.toThrow(/--owner-message/)
+    await expect(
+      answer({ 'owner-message': 'row-1', 'owner-chat': LIVE_CHAT, 'owner-quote': true })
+    ).rejects.toThrow(/on this computer/)
+    expect((await remote.items.store().get(gated.uid))?.status).toBe('needs_you')
 
     const plainNumber = String(
       waiting.items.find((item: { title: string }) => item.title === 'Pick a theme').number

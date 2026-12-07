@@ -4,7 +4,15 @@ import { FORK_CHAT_FLAG_HELP } from './fork-flag-help-chats'
 
 const OWNER_QUOTE: ForkFlagHelpLine = [
   '',
-  "The text is the owner's own words, unchanged: the only answer a hard gate takes"
+  "The text is the owner's own words, unchanged; a hard gate also needs --owner-message"
+]
+const OWNER_MESSAGE: ForkFlagHelpLine = [
+  '<id>',
+  "The owner's message the text is quoted from, in your own chat: a hard gate needs it"
+]
+const OWNER_CHAT: ForkFlagHelpLine = [
+  '<id>',
+  "The chat the owner's message is in (orca_session_id); default the chat this runs in"
 ]
 const OWNER_TOKEN_FILE: ForkFlagHelpLine = [
   '<path>',
@@ -35,8 +43,15 @@ export const FORK_FLEET_FLAG_HELP: ForkFlagHelp = {
     'text-file': ['<path|->', 'Read the text from a file or stdin'],
     'relayed-by': ['<bot>', 'The bot relaying the answer; the comment names it'],
     'owner-quote': OWNER_QUOTE,
+    'owner-message': OWNER_MESSAGE,
+    'owner-chat': OWNER_CHAT,
     'owner-token-file': OWNER_TOKEN_FILE,
     'request-id': ['<id>', 'A retry with the same id returns the comment already made']
   },
-  'bot item answer': { ...FORK_CHAT_FLAG_HELP['bot item answer'], 'owner-quote': OWNER_QUOTE }
+  'bot item answer': {
+    ...FORK_CHAT_FLAG_HELP['bot item answer'],
+    'owner-quote': OWNER_QUOTE,
+    'owner-message': OWNER_MESSAGE,
+    'owner-chat': OWNER_CHAT
+  }
 }

@@ -4,6 +4,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import { ownerMessageRef } from './fleet-answer'
 import { readTextOrFileFlag } from '../arguments/command-body-input'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -61,6 +62,7 @@ export const FORK_BOT_ITEM_ANSWER_HANDLERS: Record<string, CommandHandler> = {
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const question = getOptionalStringFlag(flags, 'question')
     const requestId = getOptionalStringFlag(flags, 'request-id')
+    const ownerMessage = ownerMessageRef(flags)
     const response = await client.call<ForkOwnerItemAnswerResult>(FORK_OWNER_ITEM_ANSWER_METHOD, {
       ownerToken: await readOwnerToken(flags, cwd),
       item: getRequiredStringFlag(flags, 'id'),
@@ -69,6 +71,7 @@ export const FORK_BOT_ITEM_ANSWER_HANDLERS: Record<string, CommandHandler> = {
       ...(question ? { questionId: question } : {}),
       ...(flags.has('plain') ? { plain: true } : {}),
       ...(flags.has('owner-quote') ? { ownerQuote: true } : {}),
+      ...(ownerMessage ? { ownerMessage } : {}),
       ...(requestId ? { requestId } : {})
     })
     const result = response.result

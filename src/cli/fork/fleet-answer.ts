@@ -8,18 +8,42 @@ import {
   ownerHardGates,
   relayedAnswerText,
   type ForkOwnerRelayAnswerResult,
-  type OwnerHardGate
+  type OwnerHardGate,
+  type OwnerQuoteRef
 } from '../../shared/fork/owner-relay'
+import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { getOptionalStringFlag } from '../arguments/flags'
 import type { OrchestrationMessageSummary } from '../../shared/orchestration/mailbox/orchestration-check-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { FLEET_CALL_TIMEOUT_MS, type FleetHost, type FleetRoster } from './fleet-hosts'
 
 const INBOX_LIMIT = 500
 
+/** BAD-1545: `--owner-message <id>` names the owner's message in the calling bot's own chat
+ *  (`--owner-chat`, else the chat the CLI runs in); the host reads the words there. */
+export function ownerMessageRef(
+  flags: Map<string, string | boolean>,
+  env: Readonly<Record<string, string | undefined>> = process.env
+): OwnerQuoteRef | undefined {
+  const id = getOptionalStringFlag(flags, 'owner-message')
+  if (!id) {
+    return undefined
+  }
+  const session = getOptionalStringFlag(flags, 'owner-chat') ?? readInjectedAgentSessionId(env)
+  if (!session) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      "--owner-message needs the chat the owner's message is in: run the command in the bot's own chat, or pass --owner-chat <orca_session_id>."
+    )
+  }
+  return { session, id }
+}
+
 export type FleetAnswerRequest = {
   text: string
   relayedBy: string
   ownerQuote: boolean
+  ownerMessage?: OwnerQuoteRef
   requestId?: string
 } & (
   | { kind: 'item'; item: string; bot: string; questionId?: string; ownerToken: string }
@@ -79,6 +103,7 @@ async function answerItem(
         relayedBy: request.relayedBy,
         botId: bot.id,
         ...(request.ownerQuote ? { ownerQuote: true } : {}),
+        ...(request.ownerMessage ? { ownerMessage: request.ownerMessage } : {}),
         ...(request.questionId ? { questionId: request.questionId } : {}),
         ...(request.requestId ? { requestId: request.requestId } : {})
       },
@@ -115,14 +140,17 @@ async function answerMessage(
       `No message ${request.id} in the last ${INBOX_LIMIT} on ${host.machine}, so its ask could not be checked. Nothing was sent.`
     )
   }
-  const hardGates = ownerHardGates([asked.subject, asked.body])
-  if (hardGates.length > 0 && !request.ownerQuote) {
+  // The host gates the reply too (BAD-1545); this refuses early, before anything is sent.
+  const hardGates = ownerHardGates([asked.subject, asked.body, request.text])
+  if (hardGates.length > 0 && !request.ownerMessage) {
     throw new RuntimeClientError('invalid_argument', hardGateRefusal(hardGates))
   }
+  const quoted = request.ownerQuote || hardGates.length > 0
   const body = relayedAnswerText({
     text: request.text,
     relayedBy: request.relayedBy,
-    quoted: request.ownerQuote
+    quoted,
+    ...(request.ownerMessage && hardGates.length > 0 ? { quote: request.ownerMessage } : {})
   })
   const reply = await host.client.call<{ message: { id: string } }>(
     'orchestration.reply',
@@ -135,7 +163,7 @@ async function answerMessage(
     id: request.id,
     replyId: reply.result.message.id,
     hardGates,
-    quoted: request.ownerQuote
+    quoted
   }
 }
 

@@ -19,11 +19,20 @@ import {
   FORK_OWNER_RELAY_ANSWER_METHOD,
   ForkOwnerRelayAnswerParams,
   hardGateRefusal,
+  OWNER_HARD_GATES,
+  ownerHardGates,
+  ownerQuoteRefText,
   relayedAnswerText,
   type ForkOwnerRelayAnswerResult,
-  type OwnerHardGate
+  type OwnerHardGate,
+  type OwnerQuoteRef
 } from '../../../../../shared/fork/owner-relay'
-import { itemAskHardGates } from '../../../../fork/owner-token/owner-item-ask-gates'
+import { itemAskedAt, itemAskHardGates } from '../../../../fork/owner-token/owner-item-ask-gates'
+import {
+  OwnerQuoteError,
+  readOwnerQuote,
+  type OwnerQuote
+} from '../../../../fork/owner-token/owner-quote-check'
 import { ownerOnly } from '../bots-caller-gates'
 import { ownerItemComment } from '../bots-items-owner-comment'
 import { resolveItem } from '../bots-items-write-support'
@@ -82,7 +91,8 @@ export const forkOwnerTokenMethods = (tokens: () => OwnerTokenStore = ownerToken
     handler: async (params, context): Promise<ForkOwnerItemAnswerResult> => {
       const { result } = await answerByOwnerToken(tokens(), params, context, {
         plain: params.plain,
-        comment: (text) => `${text.trimEnd()}\n\n${FORK_OWNER_TOKEN_MARK}`
+        comment: (text, quote) =>
+          `${text.trimEnd()}\n\n${FORK_OWNER_TOKEN_MARK}${quote ? `\n_The owner's own words, ${ownerQuoteRefText(quote)}._` : ''}`
       })
       return result
     }
@@ -94,15 +104,18 @@ export const forkOwnerTokenMethods = (tokens: () => OwnerTokenStore = ownerToken
     share: 'not-shared',
     params: ForkOwnerRelayAnswerParams,
     handler: async (params, context): Promise<ForkOwnerRelayAnswerResult> => {
-      const { result, hardGates } = await answerByOwnerToken(tokens(), params, context, {
-        comment: (text) =>
+      const quoted = (quote: OwnerQuote | null) => quote !== null || params.ownerQuote === true
+      const { result, hardGates, quote } = await answerByOwnerToken(tokens(), params, context, {
+        relayedBy: params.relayedBy,
+        comment: (text, owner) =>
           relayedAnswerText({
             text,
             relayedBy: params.relayedBy,
-            quoted: params.ownerQuote === true
+            quoted: quoted(owner),
+            ...(owner ? { quote: owner } : {})
           })
       })
-      return { ...result, hardGates, quoted: params.ownerQuote === true }
+      return { ...result, hardGates, quoted: quoted(quote), ...(quote ? { quote } : {}) }
     }
   })
 ]
@@ -117,6 +130,38 @@ type TokenAnswer = {
   questionId?: string
   requestId?: string
   ownerQuote?: true
+  ownerMessage?: OwnerQuoteRef
+}
+
+/** BAD-1545: a hard gate needs the owner's message, read here; the flag alone passes nothing. */
+async function ownerQuoteFor(
+  params: TokenAnswer,
+  context: RpcContext,
+  gates: readonly OwnerHardGate[],
+  ask: { askedAt: () => Promise<number>; relayedBy?: string; number: number }
+): Promise<OwnerQuote | null> {
+  if (gates.length === 0) {
+    return null
+  }
+  if (!params.ownerMessage) {
+    console.warn(`[owner-token] refused an answer to item ${ask.number}: a hard gate`)
+    throw new BotItemError('invalid_argument', hardGateRefusal(gates))
+  }
+  try {
+    return await readOwnerQuote({
+      bots: context.runtime.bots,
+      ref: params.ownerMessage,
+      ...(ask.relayedBy !== undefined ? { relayedBy: ask.relayedBy } : {}),
+      askedAt: await ask.askedAt(),
+      text: params.text
+    })
+  } catch (error) {
+    if (error instanceof OwnerQuoteError) {
+      console.warn(`[owner-token] refused a quote for item ${ask.number}: ${error.message}`)
+      throw new BotItemError('invalid_argument', error.message)
+    }
+    throw error
+  }
 }
 
 /** The owner's comment by owner token. An answer to a hard-gate ask (BAD-1503) must carry the owner's
@@ -125,8 +170,16 @@ async function answerByOwnerToken(
   store: OwnerTokenStore,
   params: TokenAnswer,
   context: RpcContext,
-  how: { plain?: true; comment: (text: string) => string }
-): Promise<{ result: ForkOwnerItemAnswerResult; hardGates: OwnerHardGate[] }> {
+  how: {
+    plain?: true
+    relayedBy?: string
+    comment: (text: string, quote: OwnerQuote | null) => string
+  }
+): Promise<{
+  result: ForkOwnerItemAnswerResult
+  hardGates: OwnerHardGate[]
+  quote: OwnerQuote | null
+}> {
   if (!store.verify(params.ownerToken)) {
     console.warn('[owner-token] refused an item answer: the token did not match')
     throw new InvalidArgumentError(BAD_TOKEN)
@@ -141,15 +194,21 @@ async function answerByOwnerToken(
       `Item ${item.number} belongs to another bot. Nothing was posted.`
     )
   }
-  const hardGates = how.plain ? [] : await itemAskHardGates(items, item, params.questionId)
-  if (hardGates.length > 0 && params.ownerQuote !== true) {
-    console.warn(`[owner-token] refused an answer to item ${item.number}: a hard gate`)
-    throw new BotItemError('invalid_argument', hardGateRefusal(hardGates))
-  }
+  // BAD-1545: the gate reads the ask and the answer.
+  const asked = how.plain ? [] : await itemAskHardGates(items, item, params.questionId)
+  const answered = how.plain ? [] : ownerHardGates([params.text])
+  const hardGates = OWNER_HARD_GATES.filter(
+    (gate) => asked.includes(gate) || answered.includes(gate)
+  )
+  const quote = await ownerQuoteFor(params, context, hardGates, {
+    askedAt: () => itemAskedAt(items, item, params.questionId),
+    number: item.number,
+    ...(how.relayedBy !== undefined ? { relayedBy: how.relayedBy } : {})
+  })
   const { eventId } = await ownerItemComment(
     {
       item: item.uid,
-      text: how.comment(params.text),
+      text: how.comment(params.text, quote),
       ...(params.questionId !== undefined ? { questionId: params.questionId } : {}),
       ...(how.plain ? { plain: true as const } : {}),
       ...(params.requestId !== undefined ? { requestId: params.requestId } : {})
@@ -164,6 +223,7 @@ async function answerByOwnerToken(
   )
   return {
     result: { eventId, item: { number: after.number, status: after.status, owner } },
-    hardGates
+    hardGates,
+    quote
   }
 }

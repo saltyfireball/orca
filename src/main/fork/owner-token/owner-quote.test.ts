@@ -1,0 +1,291 @@
+// BAD-1545: a hard-gate answer relayed for the owner takes only a message the owner typed, read by
+// the host. `fork.botItems.relayAnswer` and `.ownerAnswer` through the real RPC dispatcher, bot
+// items host and owner token, and the relaying bot's own chat on a real chat host and journal; the
+// `orchestration.reply` gate (`forkRelayedReplyGate`) over the same chat.
+import '../../runtime/rpc/dispatch/testing/unused-default-rpc-methods.test-fixture'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+
+const paths = vi.hoisted(() => ({ userData: '' }))
+vi.mock('../../orca-profiles/profile-storage-paths', () => ({
+  getProfileUserDataPath: () => paths.userData
+}))
+
+import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { makeTestBot } from '../../bots/bot.test-fixture'
+import { BotItemsHost, type BotItemsHostDeps } from '../../bots/bot-items-runtime'
+import { BotsDbWorkerClient } from '../../bots/db-worker/bots-db-worker-client'
+import { closeBotsDbStores } from '../../bots/db-worker/bots-db-worker-entry'
+import { inProcessBotsDbWorker } from '../../bots/db-worker/bots-db-worker.test-fixture'
+import { BOT_ITEMS_METHODS } from '../../runtime/rpc/methods/bots-items'
+import { forkOwnerTokenMethods } from '../../runtime/rpc/methods/fork/fork-owner-token'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  createQueuedMessageTestRig,
+  type QueuedMessageTestRig
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import {
+  HOST_TEST_LOCATION,
+  HOST_TEST_NOW
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { toSqliteUtcTimestamp } from '../../runtime/orchestration/db/utc-timestamp'
+import { readChatJournalTail } from '../chat-journal-tail'
+import { OwnerTokenStore } from './owner-token-store'
+import { forkRelayedReplyGate } from './relayed-reply-gate'
+import { relayedAnswerText } from '../../../shared/fork/owner-relay'
+
+const CHAT = testOrcaSessionId('00000000-0000-4000-8000-00000000a5a5')
+const CONCIERGE_HOME = 'concierge-home'
+const bots = [
+  makeTestBot({ id: 'ranger', name: 'Ranger', folderWorkspaceId: 'ranger-home' }),
+  makeTestBot({ id: 'concierge', name: 'Concierge', folderWorkspaceId: CONCIERGE_HOME })
+]
+
+let rig: QueuedMessageTestRig | undefined
+let items: BotItemsHost | undefined
+
+beforeEach(() => {
+  paths.userData = mkdtempSync(join(tmpdir(), 'owner-quote-'))
+  // One clock for the chat host and the items store, so "newer than the ask" is read on one line.
+  vi.useFakeTimers({ toFake: ['Date'], now: HOST_TEST_NOW })
+})
+
+afterEach(async () => {
+  vi.useRealTimers()
+  setStructuredAgentSessionHost(null)
+  await rig?.dispose()
+  rig = undefined
+  items?.dispose()
+  items = undefined
+  closeBotsDbStores()
+  rmSync(paths.userData, { recursive: true, force: true })
+})
+
+const tick = () => vi.setSystemTime(Date.now() + 1000)
+
+async function start() {
+  rig = await createQueuedMessageTestRig({
+    sessionId: CHAT,
+    now: () => Date.now(),
+    location: { ...HOST_TEST_LOCATION, workspaceId: folderWorkspaceKey(CONCIERGE_HOME) }
+  })
+  setStructuredAgentSessionHost(rig.host)
+  const deps = {
+    workRuntime: {
+      getOrchestrationDb: () => ({
+        db: { prepare: () => ({ get: () => undefined }) },
+        getMessageById: () => undefined,
+        getDispatchContextById: () => undefined
+      })
+    },
+    db: new BotsDbWorkerClient(inProcessBotsDbWorker().factory),
+    bots: () => bots,
+    githubCache: () => ({ pr: {}, issue: {} }),
+    chatTitle: () => null,
+    chatExists: () => true,
+    chatRoot: (id: string) => id,
+    threadChats: () => [],
+    automationRunChats: () => [],
+    notify: () => {},
+    sendMail: async () => true
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host reads only these fields.
+  items = new BotItemsHost(deps as unknown as BotItemsHostDeps)
+  const tokens = new OwnerTokenStore(paths.userData)
+  const dispatcher = new RpcDispatcher({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these methods read only bots and botItems.
+    runtime: {
+      getRuntimeId: () => 'local',
+      bots: { assertEnabled: () => {}, enabled: () => true, list: () => bots },
+      botItems: items,
+      ensureStructuredAgentSessionHost: async () => {}
+    } as unknown as OrcaRuntimeService,
+    methods: [...BOT_ITEMS_METHODS, ...forkOwnerTokenMethods(() => tokens)]
+  })
+  return { dispatcher, token: tokens.mint().token, items }
+}
+
+/** A message in Concierge's chat; returns its row id. */
+async function chatMessage(
+  text: string,
+  how: Parameters<QueuedMessageTestRig['send']>[2]
+): Promise<string> {
+  const current = rig!
+  await current.send(text, undefined, how).result
+  let id = ''
+  await vi.waitFor(async () => {
+    const tail = await readChatJournalTail(current.host, CHAT)
+    const row = tail.items.findLast(
+      (item) =>
+        item.body.kind === 'message' &&
+        item.body.role === 'user' &&
+        item.body.blocks.some((block) => block.type === 'text' && block.text === text)
+    )
+    expect(row).toBeDefined()
+    id = row!.itemId
+  })
+  // End the turn it started, so the next message runs as its own turn, not a queued card.
+  await current.stop()
+  tick()
+  return id
+}
+
+/** The item's number, as `orca fleet waiting` prints it. */
+async function numberOf(host: BotItemsHost, uid: string): Promise<string> {
+  return String((await host.store().get(uid))!.number)
+}
+
+async function call(dispatcher: RpcDispatcher, method: string, params: unknown) {
+  const response = await dispatcher.dispatch({ id: '1', authToken: 'tok', method, params })
+  if (!response.ok) {
+    throw new Error(response.error.message)
+  }
+  return response.result as Record<string, unknown>
+}
+
+it("posts a hard-gate answer only with a message the owner typed in the relaying bot's chat", async () => {
+  const { dispatcher, token, items: host } = await start()
+  const early = await chatMessage('Yes, delete them', { typedBy: { by: 'host' } })
+  const actor = { kind: 'bot' as const, botId: 'ranger', chatId: 'ranger-chat' }
+  const item = await host.store().add(
+    {
+      ownerBotId: 'ranger',
+      chatId: 'ranger-chat',
+      source: { kind: 'home' as const, title: 'Home Chat' },
+      title: 'Clean up the bucket',
+      status: 'working',
+      links: []
+    },
+    actor
+  )
+  await host
+    .store()
+    .set(item.uid, { status: 'needs_you', comment: 'Delete the old backups?' }, actor)
+  tick()
+  const number = await numberOf(host, item.uid)
+  const owner = await chatMessage('Yes, delete them all', { typedBy: { by: 'host' } })
+  const agent = await chatMessage('Yes, delete them too', {
+    from: { kind: 'agent', senders: [], orchestration: null }
+  })
+  const untyped = await chatMessage('Yes, delete them now', {})
+  const relay = (extra: Record<string, unknown>, text = 'Yes, delete them') =>
+    call(dispatcher, 'fork.botItems.relayAnswer', {
+      ownerToken: token,
+      item: number,
+      text,
+      relayedBy: 'Concierge',
+      botId: 'ranger',
+      ...extra
+    })
+
+  // The flag alone passes nothing.
+  await expect(relay({})).rejects.toThrow(/hard gate \(delete\).*--owner-message/)
+  await expect(relay({ ownerQuote: true })).rejects.toThrow(/hard gate \(delete\)/)
+  // Not the owner's words: another agent's message, one with no typist, the bot's own chat
+  // claimed by another bot, an owner message older than the ask, words not in the message.
+  await expect(relay({ ownerMessage: { session: CHAT, id: agent } })).rejects.toThrow(
+    /not typed by the owner/
+  )
+  await expect(relay({ ownerMessage: { session: CHAT, id: untyped } })).rejects.toThrow(
+    /not typed by the owner/
+  )
+  await expect(relay({ ownerMessage: { session: CHAT, id: early } })).rejects.toThrow(
+    /older than the ask/
+  )
+  await expect(
+    relay({ ownerMessage: { session: CHAT, id: owner } }, 'Yes, wipe the whole bucket')
+  ).rejects.toThrow(/not in the owner's message/)
+  await expect(
+    relay({ ownerMessage: { session: CHAT, id: owner }, relayedBy: 'Ranger' })
+  ).rejects.toThrow(/not the relaying bot's/)
+  await expect(
+    relay({
+      ownerMessage: {
+        session: testOrcaSessionId('00000000-0000-4000-8000-0000000000ff'),
+        id: owner
+      }
+    })
+  ).rejects.toThrow(/No chat .* on this computer/)
+  expect((await host.store().get(item.uid))?.status).toBe('needs_you')
+
+  const answered = await relay({ ownerMessage: { session: CHAT, id: owner } })
+  expect(answered).toMatchObject({
+    hardGates: ['delete'],
+    quoted: true,
+    quote: { session: CHAT, id: owner, words: 'Yes, delete them all' },
+    item: { status: 'working' }
+  })
+  const comment = (await host.events(item.uid, 0, 50)).findLast(
+    (event) => event.kind === 'commented' && event.actor.kind === 'owner'
+  )
+  expect(comment?.data.text).toBe(
+    `> Yes, delete them\n\n_Relayed from the owner by Concierge: the owner's own words, quoted from message ${owner} in chat ${CHAT}._`
+  )
+})
+
+it('gates the answer text too, and holds the owner token answer to the same rule', async () => {
+  const { dispatcher, token, items: host } = await start()
+  const actor = { kind: 'bot' as const, botId: 'ranger', chatId: 'ranger-chat' }
+  const item = await host.store().add(
+    {
+      ownerBotId: 'ranger',
+      chatId: 'ranger-chat',
+      source: { kind: 'home' as const, title: 'Home Chat' },
+      title: 'Pick a theme',
+      status: 'working',
+      links: []
+    },
+    actor
+  )
+  await host.store().set(item.uid, { status: 'needs_you', comment: 'Light or dark?' }, actor)
+  const number = await numberOf(host, item.uid)
+  await expect(
+    call(dispatcher, 'fork.botItems.ownerAnswer', {
+      ownerToken: token,
+      item: number,
+      text: 'Dark, and delete the old theme files',
+      ownerQuote: true
+    })
+  ).rejects.toThrow(/hard gate \(delete\)/)
+  expect(
+    await call(dispatcher, 'fork.botItems.relayAnswer', {
+      ownerToken: token,
+      item: number,
+      text: 'Dark',
+      relayedBy: 'Concierge'
+    })
+  ).toMatchObject({ hardGates: [], quoted: false })
+})
+
+it('gates a relayed reply to a hard-gate message in the host, naming the owner message', async () => {
+  await start()
+  const askedAt = Date.now() - 2000
+  const owner = await chatMessage('Yes, force push it', { typedBy: { by: 'host' } })
+  const original = {
+    subject: 'Question',
+    body: 'Force push the rebased branch?',
+    created_at: toSqliteUtcTimestamp(askedAt)
+  }
+  const reply = (quote?: { session: string; id: string }) =>
+    relayedAnswerText({
+      text: 'Yes, force push it',
+      relayedBy: 'Concierge',
+      quoted: true,
+      ...(quote ? { quote } : {})
+    })
+  await expect(forkRelayedReplyGate({ list: () => bots }, reply(), original)).rejects.toThrow(
+    /hard gate \(force-push\)/
+  )
+  await expect(
+    forkRelayedReplyGate({ list: () => bots }, reply({ session: CHAT, id: owner }), original)
+  ).resolves.toBeUndefined()
+  // A reply that does not say it relays the owner is the coordinator's own, as upstream.
+  await expect(
+    forkRelayedReplyGate({ list: () => bots }, 'Yes, force push it', original)
+  ).resolves.toBeUndefined()
+})

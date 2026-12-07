@@ -43,6 +43,7 @@ import {
   refuseLegacyAttachedRecipient
 } from './legacy-attachment-recipient-refusal'
 import { supersededReplyWarning } from './superseded-reply-warning'
+import { forkRelayedReplyGate } from '../../../../../fork/owner-token/relayed-reply-gate'
 
 export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   name: 'orchestration.reply',
@@ -71,6 +72,8 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   ) => {
     const db = runtime.getOrchestrationDb()
     const { original } = access
+    // Fork BAD-1545: a reply that relays the owner's words passes the owner's hard gates here.
+    await forkRelayedReplyGate(runtime.bots, params.body, original)
     if (access.kind === 'helper') {
       const { question, answerer } = access
       const answered = db.answerQuestion({

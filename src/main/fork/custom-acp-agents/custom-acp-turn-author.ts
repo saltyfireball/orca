@@ -76,7 +76,7 @@ const markedDevice = (deviceId: string): string | null => {
 
 /** The owner, from a send's `typedBy`: the desktop window, or (BAD-1150) a device the owner marked
  *  as theirs, read now. Null for anything else, an agent's CLI over a marked pairing included. */
-function ownerTypist(typedBy: AgentJournalTypedBy | undefined): { device?: string } | null {
+export function ownerTypist(typedBy: AgentJournalTypedBy | undefined): { device?: string } | null {
   if (typedBy?.by === 'host') {
     return {}
   }

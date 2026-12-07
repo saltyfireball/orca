@@ -21,7 +21,12 @@ import { fleetServerClient, readFleetRoster, type FleetClient } from './fleet-ho
 import { formatFleetOwners, readFleetOwners, type FleetOwnersResult } from './fleet-owners'
 import { readFleetNow } from './fleet-now'
 import { readFleetWaiting } from './fleet-waiting'
-import { formatFleetAnswer, runFleetAnswer, type FleetAnswerRequest } from './fleet-answer'
+import {
+  formatFleetAnswer,
+  ownerMessageRef,
+  runFleetAnswer,
+  type FleetAnswerRequest
+} from './fleet-answer'
 import { formatFleetNow, formatFleetWaiting } from './fleet-format'
 
 const bare = (id: string): string => id.replace(/^orca_session_id:/, '')
@@ -57,7 +62,7 @@ function formatOwners(result: FleetOwnersResult): string {
 
 function answerRequest(
   ctx: HandlerContext,
-  base: { text: string; relayedBy: string; ownerQuote: boolean; requestId?: string }
+  base: Pick<FleetAnswerRequest, 'text' | 'relayedBy' | 'ownerQuote' | 'ownerMessage' | 'requestId'>
 ): Promise<FleetAnswerRequest> | FleetAnswerRequest {
   const item = getOptionalStringFlag(ctx.flags, 'item')
   const message = getOptionalStringFlag(ctx.flags, 'message')
@@ -128,10 +133,12 @@ export const FORK_FLEET_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', "Missing --text: the owner's words.")
     }
     const requestId = getOptionalStringFlag(ctx.flags, 'request-id')
+    const ownerMessage = ownerMessageRef(ctx.flags)
     const request = await answerRequest(ctx, {
       text,
       relayedBy: getRequiredStringFlag(ctx.flags, 'relayed-by'),
       ownerQuote: ctx.flags.has('owner-quote'),
+      ...(ownerMessage ? { ownerMessage } : {}),
       ...(requestId ? { requestId } : {})
     })
     const roster = await readFleetRoster(ctx.client, fleetServerClient(ctx))

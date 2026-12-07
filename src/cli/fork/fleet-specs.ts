@@ -63,7 +63,7 @@ export const FORK_FLEET_COMMAND_SPECS: CommandSpec[] = [
     summary:
       "Answer an ask `orca fleet waiting` lists with the owner's words, marked as relayed by a bot",
     usage:
-      "orca fleet answer (--item <n> --bot <name> [--question <eN>] | --message <id> [--on <server>]) --text <owner's words> --relayed-by <bot> [--owner-quote] [--owner-token-file <path>] [--request-id <id>] [--json]",
+      "orca fleet answer (--item <n> --bot <name> [--question <eN>] | --message <id> [--on <server>]) --text <owner's words> --relayed-by <bot> [--owner-message <id> [--owner-chat <id>]] [--owner-quote] [--owner-token-file <path>] [--request-id <id>] [--json]",
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'item',
@@ -75,14 +75,16 @@ export const FORK_FLEET_COMMAND_SPECS: CommandSpec[] = [
       'text-file',
       'relayed-by',
       'owner-quote',
+      'owner-message',
+      'owner-chat',
       'owner-token-file',
       'request-id'
     ],
     booleanFlags: ['owner-quote'],
     notes: [
       "An item is answered as the owner's comment, by owner token (--owner-token-file or ORCA_OWNER_TOKEN, as `orca bot item answer`), on the host that runs its bot; it ends with \"Relayed from the owner by <bot>\". A message gets a reply on its host with the same line; only its Run's coordinator may answer a worker's question, and Orca prints the refusal for anyone else.",
-      "A hard gate (secrets, sign-ins, money, deletes, force pushes, sending to other people) is refused unless --owner-quote says the text is the owner's own words, unchanged; it is then posted as a quote. Never pass your own words with --owner-quote.",
-      "An item's gate is read from the item itself on its host, a message's from the message."
+      "A hard gate (secrets, sign-ins, money, deletes, force pushes, sending to other people) takes only the owner's own words: --owner-message <id> names the owner's message in your own chat (the row id; the chat is the one this command runs in, or --owner-chat), which the host reads: it must be one the owner typed in the app or on a phone they marked, newer than the ask, with the --text words in it. It is then posted as a quote that names the message. --owner-quote alone passes nothing. Without such a message, leave it for the owner to answer in the app or on the phone.",
+      "The gate reads the ask (an item from the item itself on its host, a message from the message) and the answer's words. The quote is read on the host that answers, so the owner's message must be in a chat on that computer."
     ],
     examples: [
       "orca fleet answer --item 12 --bot Writer --text 'Ship it Friday' --relayed-by Concierge --owner-token-file ~/.config/orca-mcp/owner-token",

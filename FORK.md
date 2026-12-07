@@ -8527,6 +8527,43 @@ ones `SLRM-123 `).
     gate now holds `orca bot item answer` (`fork.botItems.ownerAnswer` takes `ownerQuote`); a plain
     comment answers nothing and is not held. For a message the CLI reads it from the message on its
     host first and refuses one it cannot find. `fleet waiting` marks each gated ask.
+  - **The owner's own message (BAD-1545).** `--owner-quote` was a flag the caller set and
+    `--relayed-by` free text, so a relaying agent passed a hard gate on its own say-so; the gate read
+    the ask but not the answer, missed common wordings, and for `--message` ran only in the CLI.
+    Now:
+    - A hard gate takes `--owner-message <id>`: the row id of the owner's message in the relaying
+      bot's own chat (the chat the command runs in, `ORCA_AGENT_SESSION_ID`, or `--owner-chat`).
+      The answering host reads it (`readOwnerQuote`, `owner-quote-check.ts`): a person's message
+      with no agent sender, typed by the owner (`typedBy` the desktop window or a phone the owner
+      marked, BAD-1150's `ownerTypist`), in a bot's home chat whose bot is the one named by
+      `--relayed-by`, newer than the ask (the question event's time, or the message's), with the
+      `--text` words in it. Anything else is refused and nothing is posted: another bot's mail,
+      an automation turn, the bot's own text, an unmarked device, an older message, other words,
+      or a chat that is not on the answering computer. `--owner-quote` alone passes nothing.
+    - The posted answer is the quote, ending "the owner's own words, quoted from message ID in
+      chat SESSION", and `relayAnswer` returns `quote` (the words and the message). `orca bot item
+      answer` (`fork.botItems.ownerAnswer`) takes `--owner-message` the same way, its comment
+      naming the message.
+    - The gate reads the ask and the answer's words, so an answer that itself deletes, pays or
+      sends is gated too. The word lists now take deleted, removing a branch, repo, file, tag,
+      release or the like, `git reset --hard`, `git clean`, revoke, truncate, email or reply to
+      someone, publish and announce, and upgrading or downgrading a plan, tier or seats; each
+      wording is a row in `owner-relay.test.ts`.
+    - `orchestration.reply` reads every reply that says it relays the owner (the "Relayed from
+      the owner by" line, `readRelayedAnswer`): over the asked message and the answer, a hard gate
+      needs the message the line names, read as above (`forkRelayedReplyGate`,
+      `relayed-reply-gate.ts`), so a caller that sends the reply itself no longer skips the gate.
+      A reply without the line is the coordinator's own, as upstream.
+    - **Limits.** The owner's message is read on the host that answers, so a gated ask of a bot
+      on a paired server, relayed from a bot on this computer, is refused: the owner answers it in
+      the app or on the phone. An outside tool with the owner token (no bot chat) cannot answer a
+      gated ask either. The chat's newest page of rows is searched. The word lists err toward the
+      gate.
+    - **Test.** `owner-quote.test.ts`: the real RPC dispatcher, bot items host and owner token
+      methods, and the relaying bot's chat on a real chat host and journal (owner-typed, agent and
+      untyped messages, an older one, other words, another bot's name, a chat elsewhere), the
+      answer text gate and the reply gate; `owner-relay.test.ts`; `fleet-wiring.test.ts` (the
+      server's gated item refused with `--owner-quote` and with a message on another computer).
   - **Limits.** A paired server's items take that server's owner token. A Run's coordinator chat on a
     host that did not answer reads as gone. A host older than BAD-1503 lists no Run asks or bot to bot
     requests (named under errors) and refuses a relayed item answer. The gate is a word match: it
@@ -9017,6 +9054,7 @@ Apply these in this order. Each one is a single commit.
 422. `BAD-1486 The reviewer gate reads codex exec's approval refusal only in the shape exec prints it (its WARNING line, its ERROR log line) and only for a Codex reviewer, so a diff, a failed command or a finding that holds the words keeps its verdict`
 423. `BAD-1542 An agent edits, removes or runs only the automations its own bot or chat made; the owner's and other bots' wait for a person's yes in the app, naming the maker, and the deputy acts on every one`
 424. `BAD-1546 Upstream's idle compaction sends no compact and starts no agent while Pause all is engaged; the skip is logged for the chat and the next idle period after resume-all compacts (starter row idle-compaction)`
+425. `BAD-1545 A hard-gated orca fleet answer or orca bot item answer takes the id of the owner's own message in the relaying bot's chat, read by the answering host (owner-typed, newer than the ask, holding the words); the gate reads the answer too and the missed wordings; orchestration.reply gates a relayed reply in the host`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -10552,6 +10590,9 @@ Upstream files only get short hooks, which keeps merges small:
   call sites, `pause-all-background-runs.ts`,
   `pause-all-room-hold-store.ts`, `pause-all-room-release.ts`, `pause-all-bot-mail.ts`,
   `pause-all-connector-turns.ts`, `pause-all-limit-handoff.ts`, `pause-all-held-counts.ts`).
+- Owner's own message for a relayed reply (BAD-1545), one hook in a stock file:
+  `reply-method.ts` (`orchestration.reply`) calls `forkRelayedReplyGate`
+  (`src/main/fork/owner-token/relayed-reply-gate.ts`) once it has the replied-to message.
 - Pause all over idle compaction (BAD-1546), one hook in a stock file:
   `structured-agent-session-idle-compaction.ts` asks `forkPauseAllHoldsIdleCompaction`
   (`src/main/fork/pause-all/pause-all-idle-compaction.ts`) in `fire`, after its own last idle

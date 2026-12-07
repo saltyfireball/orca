@@ -6,6 +6,18 @@ import { ownerHardGates, type OwnerHardGate } from '../../../shared/fork/owner-r
 import type { BotItemsRemote } from '../../bots/bot-items-ops'
 import type { BotItemRecord } from '../../bots/bot-items-schema'
 
+/** BAD-1545: when the ask was made: its question event's time, else the item's last change. */
+export async function itemAskedAt(
+  store: Pick<BotItemsRemote, 'events'>,
+  item: BotItemRecord,
+  questionId?: string
+): Promise<number> {
+  const eventId = questionId !== undefined ? parseBotItemEventId(questionId) : item.questionEvent
+  const [event] =
+    eventId !== null && eventId > 0 ? await store.events(item.uid, eventId - 1, 1) : []
+  return event?.id === eventId ? event.createdAt : item.updatedAt
+}
+
 /** The gates of the ask an answer would answer: `questionId`'s event, else the item's open question. */
 export async function itemAskHardGates(
   store: Pick<BotItemsRemote, 'events'>,
