@@ -18,6 +18,7 @@ import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { PAIRING_AGENT_ENV_MARKERS } from '../../../shared/fork/pairing-person'
 import { forkCaptureSettingsSet } from '../settings-cli/settings-cli-apply'
+import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../shared/settings/host-owned-settings'
 import { setForkPairingPersonConfirm, type PairingPersonAsk } from './pairing-person-gate'
 
 type Store = ReturnType<OrcaRuntimeService['requireStore']>
@@ -110,43 +111,45 @@ const toJson = (value: string) => {
 }
 const NEEDS_A_PERSON = /a change to an owner-only setting .* needs a person/
 
-describe('gate, price, permission and card route settings need a person (BAD-1483)', () => {
-  it("refuses an agent's set, reset and apply on a host with no window, writing nothing", async () => {
-    vi.stubEnv('CODEX_THREAD_ID', 'thread-1')
-    for (const [key, value, stored] of GATE_PRICE_PERMISSION_KEYS) {
-      await expect(set(key, value), `set ${key}`).rejects.toThrow(NEEDS_A_PERSON)
-      await expect(apply(key, value), `apply ${key}`).rejects.toThrow(NEEDS_A_PERSON)
-      settings = { ...settings, [key]: stored }
-      await expect(reset(key), `reset ${key}`).rejects.toThrow(NEEDS_A_PERSON)
-    }
-    expect(settingsWrites).toEqual([])
-  })
+type KeyTable = [string, string, unknown][]
 
-  it("refuses a paired computer's agent CLI (--environment) like a local agent's shell", async () => {
-    const dispatcher = new RpcDispatcher({
-      runtime,
-      methods: FORK_SETTINGS_METHODS
-    })
-    for (const [key, value] of GATE_PRICE_PERMISSION_KEYS) {
-      const response = await dispatcher.dispatch(
-        {
-          id: '1',
-          authToken: 'owner',
-          method: 'fork.settings.update',
-          params: {
-            set: { [key]: JSON.parse(toJson(value)) },
-            callerAgentMarker: 'CLAUDECODE'
-          }
-        },
-        {
-          caller: { kind: 'paired-device', deviceId: 'device-1', agent: true }
-        }
-      )
-      expect(response.ok, key).toBe(false)
-      expect(JSON.stringify(response), key).toMatch(/an agent on a paired computer/)
-    }
-    expect(settingsWrites).toEqual([])
-  })
+/** An agent's set, apply and reset of each key on a host with no window: refused, nothing written. */
+async function expectAgentShellRefused(table: KeyTable): Promise<void> {
+  vi.stubEnv('CODEX_THREAD_ID', 'thread-1')
+  for (const [key, value, stored] of table) {
+    await expect(set(key, value), `set ${key}`).rejects.toThrow(NEEDS_A_PERSON)
+    await expect(apply(key, value), `apply ${key}`).rejects.toThrow(NEEDS_A_PERSON)
+    settings = { ...settings, [key]: stored }
+    await expect(reset(key), `reset ${key}`).rejects.toThrow(NEEDS_A_PERSON)
+  }
+  expect(settingsWrites).toEqual([])
+}
+
+/** The same write from a paired computer's agent CLI (--environment). */
+async function expectPairedAgentRefused(table: KeyTable): Promise<void> {
+  const dispatcher = new RpcDispatcher({ runtime, methods: FORK_SETTINGS_METHODS })
+  for (const [key, value] of table) {
+    const response = await dispatcher.dispatch(
+      {
+        id: '1',
+        authToken: 'owner',
+        method: 'fork.settings.update',
+        params: { set: { [key]: JSON.parse(toJson(value)) }, callerAgentMarker: 'CLAUDECODE' }
+      },
+      { caller: { kind: 'paired-device', deviceId: 'device-1', agent: true } }
+    )
+    expect(response.ok, key).toBe(false)
+    expect(JSON.stringify(response), key).toMatch(/an agent on a paired computer/)
+  }
+  expect(settingsWrites).toEqual([])
+}
+
+describe('gate, price, permission and card route settings need a person (BAD-1483)', () => {
+  it("refuses an agent's set, reset and apply on a host with no window, writing nothing", () =>
+    expectAgentShellRefused(GATE_PRICE_PERMISSION_KEYS))
+
+  it("refuses a paired computer's agent CLI (--environment) like a local agent's shell", () =>
+    expectPairedAgentRefused(GATE_PRICE_PERMISSION_KEYS))
 
   it('asks in the app and writes after Allow; a person writes at once', async () => {
     vi.stubEnv('CLAUDECODE', '1')
@@ -168,5 +171,40 @@ describe('gate, price, permission and card route settings need a person (BAD-148
       'forkReviewerGate',
       ...GATE_PRICE_PERMISSION_KEYS.map(([key]) => key).filter((key) => key !== 'forkReviewerGate')
     ])
+  })
+})
+
+// BAD-1549: what upstream's settings.update refuses to an agent caller, orca settings does not
+// write for one either (the dispatcher check in settings-update-refusals.test.ts keeps it so).
+const UPSTREAM_AGENT_REFUSED_KEYS: KeyTable = [
+  ['automaticAccountSwitching', 'true', true],
+  ['orchestrationWorkerAutoReleaseEnabled', 'false', false],
+  ['allowedUncHosts', '["made-up-host"]', ['made-up-host']]
+]
+
+describe('settings upstream keeps from agents need a person in orca settings too (BAD-1549)', () => {
+  it("refuses an agent's set, reset and apply on a host with no window, writing nothing", () =>
+    expectAgentShellRefused(UPSTREAM_AGENT_REFUSED_KEYS))
+
+  it("refuses a paired computer's agent CLI (--environment) like a local agent's shell", () =>
+    expectPairedAgentRefused(UPSTREAM_AGENT_REFUSED_KEYS))
+
+  it("refuses an agent's write of every key upstream takes only from a paired desktop app", async () => {
+    vi.stubEnv('CODEX_THREAD_ID', 'thread-1')
+    for (const key of PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS) {
+      const current = settings[key]
+      const value = typeof current === 'number' ? String(current + 1) : String(current !== true)
+      await expect(set(key, value), key).rejects.toThrow(/needs a person|Settings screen/)
+    }
+    expect(settingsWrites).toEqual([])
+  })
+
+  it("writes them from a person's own terminal as before", async () => {
+    for (const [key, value] of UPSTREAM_AGENT_REFUSED_KEYS) {
+      await set(key, value)
+    }
+    expect(settings.automaticAccountSwitching).toBe(true)
+    expect(settings.orchestrationWorkerAutoReleaseEnabled).toBe(false)
+    expect(settings.allowedUncHosts).toEqual(['made-up-host'])
   })
 })

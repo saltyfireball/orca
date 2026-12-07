@@ -190,7 +190,14 @@ const NEEDS_PERSON: SettingsKey[] = [
   'forkUsagePrices',
   'agentPermissionDefault',
   'agentPermissionOverrides',
-  'nativeChatPermissionMode'
+  'nativeChatPermissionMode',
+  // BAD-1549: keys upstream's settings.update refuses to an agent caller (the rest of its
+  // desktop-only keys are agent limits above): which saved account every chat moves onto, and
+  // whether finished workers are released. settings-update-refusals.test.ts keeps the two lists
+  // together. And upstream v1.4.293's UNC hosts a person chose to always allow.
+  'automaticAccountSwitching',
+  'orchestrationWorkerAutoReleaseEnabled',
+  'allowedUncHosts'
 ]
 const NEEDS_PERSON_SET: ReadonlySet<string> = new Set(NEEDS_PERSON)
 

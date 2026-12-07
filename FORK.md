@@ -289,6 +289,17 @@ ones `SLRM-123 `).
     `settings.update` and `settings.mutateAgentLaunch` follow through the same list (BAD-1449). A
     catalog check (`settings-access.test.ts`) fails when a key of any name that is a gate switch,
     a price, a permission mode or a card route is in no access list.
+  - **What upstream keeps from agents (BAD-1549).** Upstream's `settings.update` takes its
+    desktop-only keys (`PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS`) only from a person at a paired
+    desktop app and refuses `automaticAccountSwitching` to an agent, but `orca settings` writes
+    through `fork.settings.update`, which read only the fork's lists, so an agent's shell could
+    move every chat onto another saved account. `automaticAccountSwitching` and
+    `orchestrationWorkerAutoReleaseEnabled` now wait for a person (the other desktop-only keys are
+    agent limits), and so does `allowedUncHosts` (the Windows share hosts a person chose to always
+    allow). `settings-update-refusals.test.ts` calls upstream's real `settings.update` handler for
+    every catalog key, from a person's paired window and from the orca CLI here and over a pairing:
+    a key it refuses to the CLI that the fork's lists leave writable fails the test, so a merge that
+    adds a refusal upstream cannot leave the second door open.
   - **What an agent may still write alone.** Every key in neither `NEEDS_PERSON` nor a read-only
     list (`orca settings list` marks the read-only ones). Of the families above, that is the
     tuning of a gate that stays on: `forkReviewerGateAllTasks`, `forkReviewerGateMaxConcurrent`,
@@ -8753,6 +8764,7 @@ Apply these in this order. Each one is a single commit.
 410. `BAD-1485 An agent's orca pair revoke waits for a person's yes in the app before upstream's pairing.revokeDevice removes a device, and a test fails on a pairing method that is neither checked nor reviewed`
 411. `BAD-1481 Copilot chats on copilot older than 1.0.121 show an outdated warning (Git branch and tag writes ran as read-only, a plan-mode request for changes counted as approval, saved MCP tool approvals counted for sampling), naming the paired server whose copilot is old, on desktop and phone`
 412. `BAD-1476 The agent guards' pauses and spend caps survive a moved, deleted or damaged fork-agent-guards.json or fork-automation-caps.json: a latch copy beside each restores them with a notice, no readable copy engages Pause all, and the guard-config command rule refuses an agent's move, delete or overwrite of all four files`
+413. `BAD-1549 An agent's orca settings write of automaticAccountSwitching, orchestrationWorkerAutoReleaseEnabled or allowedUncHosts waits for a person, so orca settings refuses an agent what upstream's settings.update refuses it; a dispatcher check of every catalog key keeps the two in step`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
