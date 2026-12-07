@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { createStructuredAgentSessionOperationId } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { agentSessionAccountHomesEqual } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { forkPauseAllHoldsIdleCompaction } from '../../../fork/pause-all/pause-all-idle-compaction'
 
 const ONE_HOUR_MS = 60 * 60_000
 // A timer that wakes late (after sleep) must still leave time to resume a stopped agent.
@@ -156,6 +157,10 @@ export function startStructuredAgentSessionIdleCompaction(
       try {
         // Ask again after the reads: the chat, the setting or the host may have moved meanwhile.
         if (!wanted() || !(await stillIdle(sessionId, turnId)) || !wanted()) {
+          return
+        }
+        // Fork (BAD-1546): Pause all starts no agent and sends no compact.
+        if (forkPauseAllHoldsIdleCompaction((line) => warn(line, sessionId, undefined))) {
           return
         }
         // Before sending: the compaction may start running before the send returns.

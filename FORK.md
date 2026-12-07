@@ -7944,6 +7944,15 @@ ones `SLRM-123 `).
     scheduled and is looked at again every 30 seconds; worker launches wait in the agent launch
     queue even when the queue is off ("paused by pause-all" shows as the held reason); a card
     routed to a bot (`fork.cardRoute.start`) is refused.
+  - **Upstream's idle compaction (BAD-1546).** Upstream v1.4.292 compacts a Claude chat on the
+    one-hour prompt cache that holds 200,000 or more context tokens once it has been idle for 90%
+    of the cache's life (about 54 minutes), on by default (`nativeChatIdleCompaction`), and starts
+    the chat's agent to do it when none runs. While Pause all is engaged the timer's last check
+    skips it: no compact is sent, no agent is started, and the chat's log gets one line
+    (`idle compaction skipped under Pause all: ...`). It is not caught up: the next idle period
+    after resume-all compacts as upstream does, so the first turn after the pause may start
+    cache-cold, which the cache-cold cue shows. Row `idle-compaction` of the starter table. Test:
+    `pause-all-idle-compaction.test.ts` (the real timer and switch, a host and chat in memory).
   - **An agent's Run now (BAD-1543).** A manual run skipped both Pause all and the automation's
     daily and weekly caps, on the reading that Run now is a person's; but `automation.runNow` took
     no caller, so `orca automations run` from an agent's shell (here or over a pairing) and the
@@ -9007,6 +9016,7 @@ Apply these in this order. Each one is a single commit.
 421. `BAD-1550 A workspace move keeps what was staged, refuses a submodule or nested repository with uncommitted edits or commits on no remote and names it, and lists the commits, staged, unstaged and untracked files it carried`
 422. `BAD-1486 The reviewer gate reads codex exec's approval refusal only in the shape exec prints it (its WARNING line, its ERROR log line) and only for a Codex reviewer, so a diff, a failed command or a finding that holds the words keeps its verdict`
 423. `BAD-1542 An agent edits, removes or runs only the automations its own bot or chat made; the owner's and other bots' wait for a person's yes in the app, naming the maker, and the deputy acts on every one`
+424. `BAD-1546 Upstream's idle compaction sends no compact and starts no agent while Pause all is engaged; the skip is logged for the chat and the next idle period after resume-all compacts (starter row idle-compaction)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -10542,6 +10552,10 @@ Upstream files only get short hooks, which keeps merges small:
   call sites, `pause-all-background-runs.ts`,
   `pause-all-room-hold-store.ts`, `pause-all-room-release.ts`, `pause-all-bot-mail.ts`,
   `pause-all-connector-turns.ts`, `pause-all-limit-handoff.ts`, `pause-all-held-counts.ts`).
+- Pause all over idle compaction (BAD-1546), one hook in a stock file:
+  `structured-agent-session-idle-compaction.ts` asks `forkPauseAllHoldsIdleCompaction`
+  (`src/main/fork/pause-all/pause-all-idle-compaction.ts`) in `fire`, after its own last idle
+  check and before the compact is sent.
 - Pause all on a server (BAD-818), one hook per stock file: orcad's `core-runtime-activation.ts`
   passes `runtime` as the third argument of `installForkHeadlessHost`, which installs the launch
   queue (`forkAgentQueueRuntimeTerminals`, `src/main/fork/agent-queue/agent-queue-runtime.ts`);
