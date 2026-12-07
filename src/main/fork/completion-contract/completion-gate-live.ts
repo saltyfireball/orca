@@ -160,6 +160,7 @@ function liveGateDeps(runtime: OrcaRuntimeService, db: OrchestrationDb): GateDep
         branch: resolved.branch,
         git: resolved.git,
         repoBaseRef: resolved.repoBaseRef ?? null,
+        creationBase: resolved.creationBase ?? null,
         runner,
         prPort: await livePrPort(target, runner)
       }

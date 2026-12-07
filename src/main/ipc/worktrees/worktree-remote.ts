@@ -1,4 +1,5 @@
 import { readableWslDistroHoldText } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+import { forkCreationBaseMeta } from '../../../shared/fork/review-creation-base'
 import { canCheckoutExistingLocalBranch } from '../../runtime/workspaces/creation/runtime-worktree-create-git'
 /* eslint-disable max-lines */
 
@@ -1784,6 +1785,11 @@ async function performLocalWorktreeCreate(
     ...(args.automationProvenance ? { automationProvenance: args.automationProvenance } : {}),
     ...(args.cliProvenance ? { cliProvenance: args.cliProvenance } : {}),
     baseRef: metadataBaseRef,
+    ...forkCreationBaseMeta({
+      head: created.head,
+      ref: metadataBaseRef,
+      existingBranch: checkoutExistingBranch || args.branchIntent === 'open-existing-v2'
+    }),
     ...(checkoutExistingBranch || args.branchIntent === 'open-existing-v2'
       ? { preserveBranchOnDelete: true }
       : {}),

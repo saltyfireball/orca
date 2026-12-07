@@ -16,6 +16,7 @@ import type { DiffComment, MobileDiffReviewState } from '../file-review/diff-com
 import type { SmartTier } from '../sidebar-list/sorting/sort-stamps'
 import type { ExternalConversationLink } from '../connectors/external-conversation-link'
 import type { TaskFolderMemberCheckout } from '../project/task-folder/task-folder-types'
+import type { ForkCreationBase } from '../fork/review-creation-base'
 
 export type ArchivedCheckout = {
   branch: string
@@ -120,4 +121,6 @@ export type WorktreeMeta = {
   cliProvenance?: CliWorkspaceProvenance
   /** System-owned connector threads whose agents run here; never published on `Worktree`. */
   externalConversations?: ExternalConversationLink[]
+  /** Fork (BAD-1547): the base ref and commit Orca created the branch from; the review's base. */
+  forkCreationBase?: ForkCreationBase
 }

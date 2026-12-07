@@ -60,6 +60,17 @@ function ensureTables(handle: ReviewDbHandle): Database.Database {
     if (!columns.some((column) => column.name === 'worker_told')) {
       db.exec('ALTER TABLE fork_review_gates ADD COLUMN worker_told TEXT')
     }
+    // BAD-1547: what each review was asked to read: its base and the changed-file count.
+    const runColumns = db.prepare('PRAGMA table_info(fork_review_runs)').all() as { name: string }[]
+    for (const [name, type] of [
+      ['base_ref', 'TEXT'],
+      ['base_sha', 'TEXT'],
+      ['changed_files', 'INTEGER']
+    ] as const) {
+      if (!runColumns.some((column) => column.name === name)) {
+        db.exec(`ALTER TABLE fork_review_runs ADD COLUMN ${name} ${type}`)
+      }
+    }
     ready.add(db)
   }
   return db
@@ -87,6 +98,9 @@ type RunRow = {
   output: string
   started_at: string
   finished_at: string | null
+  base_ref: string | null
+  base_sha: string | null
+  changed_files: number | null
 }
 
 function runOf(row: RunRow): ReviewRunRecord {
@@ -102,7 +116,10 @@ function runOf(row: RunRow): ReviewRunRecord {
     findingsCount: row.findings_count,
     output: row.output,
     startedAt: row.started_at,
-    finishedAt: row.finished_at
+    finishedAt: row.finished_at,
+    baseRef: row.base_ref ?? null,
+    baseSha: row.base_sha ?? null,
+    changedFiles: row.changed_files ?? null
   }
 }
 
@@ -244,14 +261,28 @@ export function startReviewRun(
     headSha: string
     reviewer: ReviewAgent
     model: string
+    /** BAD-1547: the base the review was asked to read from, and how many files it covers. */
+    base?: { ref: string; sha: string } | null
+    changedFiles?: number | null
   }
 ): number {
   const result = ensureTables(handle)
     .prepare(
-      `INSERT INTO fork_review_runs (task_id, round, head_key, head_sha, reviewer, model, status)
-       VALUES (?, ?, ?, ?, ?, ?, 'running')`
+      `INSERT INTO fork_review_runs (task_id, round, head_key, head_sha, reviewer, model, status,
+         base_ref, base_sha, changed_files)
+       VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?, ?)`
     )
-    .run(input.taskId, input.round, input.headKey, input.headSha, input.reviewer, input.model)
+    .run(
+      input.taskId,
+      input.round,
+      input.headKey,
+      input.headSha,
+      input.reviewer,
+      input.model,
+      input.base?.ref ?? null,
+      input.base?.sha ?? null,
+      input.changedFiles ?? null
+    )
   return Number(result.lastInsertRowid)
 }
 

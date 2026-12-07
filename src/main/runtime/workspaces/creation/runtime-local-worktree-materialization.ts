@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises'
+import { forkCreationBaseMeta } from '../../../../shared/fork/review-creation-base'
 import type { LocalGitExecOptions } from '../../../git/refs/resolution/repo-default-base-ref'
 import { randomUUID } from 'node:crypto'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -125,6 +126,11 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
         orcaCreationWorkspaceLayout: getWorktreeCreationLayout(repo, settings),
         ...displayNameMeta,
         baseRef: metadataBaseRef,
+        ...forkCreationBaseMeta({
+          head: created.head,
+          ref: metadataBaseRef,
+          existingBranch: checkoutExistingBranch || request.branchIntent === 'open-existing-v2'
+        }),
         ...(checkoutExistingBranch || request.branchIntent === 'open-existing-v2'
           ? { preserveBranchOnDelete: true }
           : {}),

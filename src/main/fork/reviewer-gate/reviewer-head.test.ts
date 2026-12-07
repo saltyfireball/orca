@@ -3,7 +3,7 @@
 // checkout, with a stand-in `codex` on PATH that records its prompt and passes.
 import Database from '../../sqlite/sync-database'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -58,7 +58,8 @@ function gitIn(dir: string) {
 
 /**
  * A fork's checkout: upstream's commit (origin/main), the fork's own commit on top (fork/main),
- * and the worker's branch made from fork/main the way Orca makes one (branch.<name>.base).
+ * and the worker's branch made from fork/main the way Orca makes one (branch.<name>.base in the
+ * checkout; Orca's own record of the base is the workspace's creationBase, BAD-1547).
  */
 function forkCheckout(): { cwd: string; forkMain: string } {
   const cwd = folder('review-head-work-')
@@ -134,7 +135,10 @@ function twoRemoteClone(options: { orcaBranch: boolean }): {
   return { cwd, forkBase, originBase }
 }
 
-function gate(cwd: string, repoBaseRef: string | null = null) {
+function gate(
+  cwd: string,
+  options: { repoBaseRef?: string; creationBase?: { ref: string; sha: string } } = {}
+) {
   const db = new Database(':memory:')
   handles.push(db)
   const delivered: string[] = []
@@ -146,7 +150,8 @@ function gate(cwd: string, repoBaseRef: string | null = null) {
       target: { cwd, connectionId: null },
       git: true,
       runner: localCheckRunner,
-      repoBaseRef
+      repoBaseRef: options.repoBaseRef ?? null,
+      creationBase: options.creationBase ?? null
     }),
     workerAgent: () => 'claude',
     deliver: async (_dispatchId, text) => {
@@ -177,12 +182,14 @@ function gate(cwd: string, repoBaseRef: string | null = null) {
 describe.skipIf(process.platform === 'win32')('the reviewer gate head and base (BAD-1529)', () => {
   it('asks for the work since the merge base with the branch the work was made from', async () => {
     const { cwd, forkMain } = forkCheckout()
-    const g = gate(cwd)
+    const g = gate(cwd, { creationBase: { ref: 'fork/main', sha: forkMain } })
     expect((await g.report()).kind).toBe('hold')
     await g.reviewed(1)
     const prompt = readFileSync(join(bin, 'prompt'), 'utf8')
     expect(prompt).toContain(`every change since commit ${forkMain} (its merge base with fork/main`)
     expect(prompt).not.toContain('try origin/main')
+    // BAD-1547: the run keeps what it was asked to read.
+    expect(g.runs()[0]).toMatchObject({ baseRef: 'fork/main', baseSha: forkMain, changedFiles: 1 })
   })
 
   it('reviews a head whose uncommitted diff is larger than the runner keeps', async () => {
@@ -211,7 +218,7 @@ describe.skipIf(process.platform === 'win32')('the reviewer gate head and base (
   it('reviews from the fork merge base when the worker renamed its branch by checkout, with origin upstream', async () => {
     const { cwd, forkBase, originBase } = twoRemoteClone({ orcaBranch: true })
     expect(gitIn(cwd)('rev-parse', '--abbrev-ref', 'origin/HEAD')).toBe('origin/main')
-    const g = gate(cwd)
+    const g = gate(cwd, { creationBase: { ref: 'fork/main', sha: forkBase } })
     expect((await g.report()).kind).toBe('hold')
     await g.reviewed(1)
     const prompt = readFileSync(join(bin, 'prompt'), 'utf8')
@@ -221,7 +228,7 @@ describe.skipIf(process.platform === 'win32')('the reviewer gate head and base (
 
   it('reviews from the project base ref setting when the branch has no record and no upstream', async () => {
     const { cwd, forkBase, originBase } = twoRemoteClone({ orcaBranch: false })
-    const g = gate(cwd, 'fork/main')
+    const g = gate(cwd, { repoBaseRef: 'fork/main' })
     expect((await g.report()).kind).toBe('hold')
     await g.reviewed(1)
     const prompt = readFileSync(join(bin, 'prompt'), 'utf8')
@@ -238,5 +245,33 @@ describe.skipIf(process.platform === 'win32')('the reviewer gate head and base (
     expect(prompt).toContain(
       `every change since commit ${originBase} (its merge base with origin/main`
     )
+  })
+
+  // BAD-1547: the agent under review can write the checkout's config, not Orca's record.
+  it("ignores a base record the worker set to HEAD in the checkout's config", async () => {
+    const { cwd, forkMain } = forkCheckout()
+    gitIn(cwd)('config', 'branch.work.base', 'HEAD')
+    const g = gate(cwd, { creationBase: { ref: 'fork/main', sha: forkMain } })
+    expect((await g.report()).kind).toBe('hold')
+    await g.reviewed(1)
+    const prompt = readFileSync(join(bin, 'prompt'), 'utf8')
+    expect(prompt).toContain(`every change since commit ${forkMain} (its merge base with fork/main`)
+    expect(g.runs().map((run) => run.status)).toEqual(['clean'])
+  })
+
+  it('ends a review whose base is the head as an error and tells the coordinator', async () => {
+    const { cwd } = forkCheckout()
+    const head = gitIn(cwd)('rev-parse', 'HEAD')
+    // The project's base ref moved onto the head (a worker can move a remote-tracking ref).
+    gitIn(cwd)('update-ref', 'refs/remotes/fork/main', 'HEAD')
+    const g = gate(cwd, { repoBaseRef: 'fork/main' })
+    expect((await g.report()).kind).toBe('hold')
+    await g.reviewed(1)
+    expect(g.runs().map((run) => run.status)).toEqual(['error', 'error'])
+    expect(g.runs()[1]).toMatchObject({ baseSha: head, changedFiles: 0 })
+    expect(g.runs()[1]?.output).toContain('would cover no commits')
+    expect(g.escalations).toHaveLength(1)
+    expect(g.escalations[0]).toContain('would cover no commits')
+    expect(existsSync(join(bin, 'prompt'))).toBe(false)
   })
 })

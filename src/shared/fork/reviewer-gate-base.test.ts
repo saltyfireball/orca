@@ -1,79 +1,54 @@
 import { describe, expect, it } from 'vitest'
-import { reviewBaseCandidates } from './reviewer-gate-base'
+import { reviewBaseCandidates, reviewBaseProblem } from './reviewer-gate-base'
+import { forkCreationBaseMeta, readForkCreationBase } from './review-creation-base'
 
-const records = [
-  'branch.team/made-by-orca.base refs/remotes/fork/main',
-  'branch.other.base refs/remotes/origin/main'
-].join('\n')
-const reflog = [
-  'commit: probe',
-  'checkout: moving from team/made-by-orca to probe-own-name',
-  'checkout: moving from other to team/made-by-orca'
-].join('\n')
+const SHA = 'a'.repeat(40)
 
-describe('reviewBaseCandidates (BAD-1529)', () => {
-  it("takes the branch's own base record first", () => {
+describe('reviewBaseCandidates (BAD-1529, BAD-1547)', () => {
+  it('uses the project setting, then the default remote HEAD', () => {
     expect(
-      reviewBaseCandidates({
-        branch: 'other',
-        records,
-        reflog,
-        repoBaseRef: 'fork/main',
-        remoteHead: 'origin/main'
-      })
-    ).toEqual(['origin/main', 'fork/main'])
+      reviewBaseCandidates({ repoBaseRef: 'refs/remotes/fork/main', remoteHead: 'origin/main' })
+    ).toEqual(['fork/main', 'origin/main'])
+    expect(reviewBaseCandidates({ remoteHead: 'origin/main' })).toEqual(['origin/main'])
   })
 
-  it('follows a checkout -b back to the branch Orca made, before any setting', () => {
-    expect(
-      reviewBaseCandidates({
-        branch: 'probe-own-name',
-        records,
-        reflog,
-        repoBaseRef: 'upstream/dev',
-        remoteHead: 'origin/main'
-      })
-    ).toEqual(['fork/main', 'upstream/dev', 'origin/main'])
+  it('drops refs that are not safe branch names, and HEAD itself', () => {
+    expect(reviewBaseCandidates({ repoBaseRef: '-x', remoteHead: 'a..b' })).toEqual([])
+    expect(reviewBaseCandidates({ repoBaseRef: 'HEAD', remoteHead: 'main; rm -rf x' })).toEqual([])
+  })
+})
+
+describe('reviewBaseProblem (BAD-1547)', () => {
+  it('refuses a base that is the head itself, and takes any other', () => {
+    expect(reviewBaseProblem({ ref: 'fork/main', sha: SHA }, SHA)).toContain(
+      'would cover no commits'
+    )
+    expect(reviewBaseProblem({ ref: 'fork/main', sha: 'b'.repeat(40) }, SHA)).toBeNull()
+  })
+})
+
+describe('the creation base Orca records (BAD-1547)', () => {
+  it('records the base and the commit of a branch Orca created', () => {
+    expect(forkCreationBaseMeta({ head: SHA, ref: 'fork/main', existingBranch: false })).toEqual({
+      forkCreationBase: { ref: 'fork/main', sha: SHA }
+    })
   })
 
-  it('uses the project setting, then a real upstream, then the default remote HEAD', () => {
-    expect(
-      reviewBaseCandidates({
-        branch: 'loose',
-        records,
-        reflog,
-        repoBaseRef: 'refs/remotes/fork/main',
-        upstream: 'fork/release',
-        remoteHead: 'origin/main'
-      })
-    ).toEqual(['fork/main', 'fork/release', 'origin/main'])
-    expect(
-      reviewBaseCandidates({ branch: 'loose', records: '', reflog: '', remoteHead: 'origin/main' })
-    ).toEqual(['origin/main'])
+  it('records nothing for a branch that already existed, or without a full commit id', () => {
+    expect(forkCreationBaseMeta({ head: SHA, ref: 'fork/main', existingBranch: true })).toEqual({})
+    expect(forkCreationBaseMeta({ head: 'abc', ref: 'fork/main', existingBranch: false })).toEqual(
+      {}
+    )
+    expect(forkCreationBaseMeta({ head: SHA, ref: undefined, existingBranch: false })).toEqual({})
   })
 
-  it("skips an upstream that is the branch's own push target", () => {
-    expect(
-      reviewBaseCandidates({
-        branch: 'team/feature',
-        records: '',
-        reflog: '',
-        upstream: 'fork/team/feature',
-        remoteHead: 'origin/main'
-      })
-    ).toEqual(['origin/main'])
-  })
-
-  it('drops refs that are not safe branch names, and loops in the reflog end', () => {
-    expect(
-      reviewBaseCandidates({
-        branch: 'a',
-        records: 'branch.b.base main; rm -rf x',
-        reflog: 'checkout: moving from b to a\ncheckout: moving from a to b',
-        repoBaseRef: '-x',
-        upstream: 'a..b'
-      })
-    ).toEqual([])
-    expect(reviewBaseCandidates({ branch: null, records, reflog })).toEqual([])
+  it('reads back only a well-formed record', () => {
+    expect(readForkCreationBase({ ref: 'fork/main', sha: SHA })).toEqual({
+      ref: 'fork/main',
+      sha: SHA
+    })
+    expect(readForkCreationBase({ ref: 'fork/main', sha: 'HEAD' })).toBeNull()
+    expect(readForkCreationBase({ ref: 'fork/main', sha: `${SHA}; rm -rf x` })).toBeNull()
+    expect(readForkCreationBase(null)).toBeNull()
   })
 })

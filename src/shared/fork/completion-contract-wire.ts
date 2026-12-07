@@ -39,6 +39,10 @@ export type ForkCompletionContractShowResult = {
       output: string
       startedAt: string
       finishedAt: string | null
+      /** BAD-1547: the base the review read from and Orca's changed-file count; absent from older hosts. */
+      baseRef?: string | null
+      baseSha?: string | null
+      changedFiles?: number | null
     }[]
   } | null
   /** BAD-681: each automatic retry of this Task's workers, with its reason and state. */

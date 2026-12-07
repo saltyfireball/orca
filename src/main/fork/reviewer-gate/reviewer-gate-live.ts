@@ -128,7 +128,8 @@ export function liveReviewDeps(
             target: workspace.target,
             git: workspace.git,
             runner: workspace.runner,
-            repoBaseRef: workspace.repoBaseRef ?? null
+            repoBaseRef: workspace.repoBaseRef ?? null,
+            creationBase: workspace.creationBase ?? null
           }
         : null
     },

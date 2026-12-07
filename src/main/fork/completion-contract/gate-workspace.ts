@@ -9,13 +9,21 @@ import { getLocalProjectWorktreeGitOptions } from '../../workspaces/execution-ho
 import type { CheckTarget } from './check-runner'
 import { projectGroupIdFromRepoId } from '../../../shared/folder-workspaces/folder-workspace-worktree'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import {
+  readForkCreationBase,
+  type ForkCreationBase
+} from '../../../shared/fork/review-creation-base'
 
 export type GateWorkspaceRuntime = {
   resolveRuntimeFileTarget(selector: string): Promise<{
     worktree: { repoId: string; path: string; git: { branch: string } }
     executionHostId: ExecutionHostId
   }>
-  store: () => ProjectRuntimeResolutionStore & { getRepo(repoId: string): Repo | undefined }
+  store: () => ProjectRuntimeResolutionStore & {
+    getRepo(repoId: string): Repo | undefined
+    getWorktreeMeta?(worktreeId: string): Pick<WorktreeMeta, 'forkCreationBase'> | undefined
+  }
 }
 
 export type ResolvedGateWorkspace = {
@@ -25,6 +33,8 @@ export type ResolvedGateWorkspace = {
   git: boolean
   /** The project's base ref setting (Repo.worktreeBaseRef), when it has one (BAD-1529). */
   repoBaseRef?: string
+  /** BAD-1547: the base Orca recorded when it created the branch, from its own workspace record. */
+  creationBase?: ForkCreationBase | null
 }
 
 /** The directory, host and branch a done check runs against; null when the workspace is unknown. */
@@ -69,7 +79,11 @@ export async function resolveGateWorkspace(
       : folderGroupWorkspace(worktree.path, connectionId)
   }
   const { wslDistro } = getLocalProjectWorktreeGitOptions(runtime.store(), repo)
-  return gateWorkspaceOf(worktree, repo, { connectionId, wslDistro })
+  const resolved = gateWorkspaceOf(worktree, repo, { connectionId, wslDistro })
+  const creationBase = readForkCreationBase(
+    runtime.store().getWorktreeMeta?.(worktreeId)?.forkCreationBase
+  )
+  return resolved && resolved.git && creationBase ? { ...resolved, creationBase } : resolved
 }
 
 /** A project group's folder workspace: its own folder, in WSL when the folder is a WSL path. */

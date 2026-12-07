@@ -16,7 +16,12 @@ import {
   type ReviewRunRecord
 } from '../../../shared/fork/reviewer-gate'
 import { reviewerFailureReason } from '../../../shared/fork/reviewer-gate-failure'
-import { reviewBaseCandidates, type ReviewBase } from '../../../shared/fork/reviewer-gate-base'
+import {
+  refName,
+  reviewBaseCandidates,
+  reviewBaseProblem,
+  type ReviewBase
+} from '../../../shared/fork/reviewer-gate-base'
 import { tailLines } from '../../../shared/fork/completion-contract'
 import { notifyForkInboxSourceChanged } from '../idle-recovery/idle-recovery-sources'
 import {
@@ -36,10 +41,6 @@ const HEAD_COMMAND = [
   'git diff HEAD 2>&1 | git hash-object --stdin',
   'git ls-files --others --exclude-standard 2>&1 | git hash-object --stdin-paths 2>&1 | git hash-object --stdin'
 ].join(' && ')
-// Orca's record of what each branch was created from (branch.<name>.base), and the checkouts
-// that made this tree's branch, for a worker that ran `git checkout -b` on its own.
-const BASE_CONFIG_COMMAND = 'git config --get-regexp "^branch\\..*\\.base$"'
-const REFLOG_COMMAND = 'git reflog -n 200 --format=%gs HEAD'
 const DELIVERY_ATTEMPT_DELAYS_MS = [3000, 6000, 12_000, 24_000, 48_000, 60_000, 60_000, 60_000]
 
 /** A counting gate for the reviews running at once on this host. */
@@ -76,37 +77,47 @@ async function gitRead(workspace: ReviewWorkspace, command: string): Promise<str
   return run.exitCode === 0 ? run.output.trim() : ''
 }
 
+/** BAD-1547: the review's base, or why there is none Orca will review against. */
+export type ReviewBaseRead = { base: ReviewBase | null; problem: string | null }
+
 /**
- * BAD-1529: the commit the review starts from, the merge base of the head with the ref the work
- * was made from (reviewBaseCandidates gives the order). Without it the reviewer guessed
- * origin/main, which in a fork is upstream, and reviewed every fork commit. Null when no
- * candidate ref resolves.
+ * BAD-1529, BAD-1547: the commit the review starts from, the merge base of the head with the
+ * commit Orca recorded when it created the branch (in its own workspace record, so a worker that
+ * made its own branch with `git checkout -b` is still reviewed from it), else with the project's
+ * base ref setting, else with the default remote's HEAD. Nothing in the checkout's config or reflog
+ * is read: the agent under review can write them. A base that is the head itself is a problem.
  */
-export async function readReviewBase(workspace: ReviewWorkspace): Promise<ReviewBase | null> {
-  // One at a time: an SSH workspace gets one channel, not five.
-  const branch = await gitRead(workspace, 'git symbolic-ref -q --short HEAD')
-  const records = await gitRead(workspace, BASE_CONFIG_COMMAND)
-  const reflog = await gitRead(workspace, REFLOG_COMMAND)
-  const upstream = await gitRead(workspace, 'git rev-parse --abbrev-ref "@{upstream}"')
+export async function readReviewBase(
+  workspace: ReviewWorkspace,
+  headSha: string
+): Promise<ReviewBaseRead> {
+  const baseAt = async (ref: string, target: string): Promise<ReviewBaseRead | null> => {
+    const sha = await gitRead(workspace, `git merge-base HEAD ${target}`)
+    if (!/^[0-9a-f]{40,64}$/u.test(sha)) {
+      return null
+    }
+    const base = { ref, sha }
+    return { base, problem: reviewBaseProblem(base, headSha) }
+  }
+  const recorded = workspace.creationBase
+  const fromRecord = recorded
+    ? await baseAt(refName(recorded.ref) ?? 'recorded-base', recorded.sha)
+    : null
+  if (fromRecord) {
+    return fromRecord
+  }
+  // One at a time: an SSH workspace gets one channel, not several.
   const remoteHead = await gitRead(
     workspace,
     'git symbolic-ref -q --short refs/remotes/origin/HEAD'
   )
-  const candidates = reviewBaseCandidates({
-    branch: branch || null,
-    records,
-    reflog,
-    repoBaseRef: workspace.repoBaseRef,
-    upstream,
-    remoteHead
-  })
-  for (const ref of candidates) {
-    const sha = await gitRead(workspace, `git merge-base HEAD ${ref}`)
-    if (/^[0-9a-f]{40,64}$/u.test(sha)) {
-      return { ref, sha }
+  for (const ref of reviewBaseCandidates({ repoBaseRef: workspace.repoBaseRef, remoteHead })) {
+    const found = await baseAt(ref, ref)
+    if (found) {
+      return found
     }
   }
-  return null
+  return { base: null, problem: null }
 }
 
 /**
@@ -200,6 +211,8 @@ export type ReviewInput = {
   reviewer: ReviewAgent
   /** BAD-1548: Orca's count of the files the review covers; null when it has no base. */
   changedFiles: number | null
+  /** BAD-1547: why the review's base cannot bound it (it is the head); the run is then an error. */
+  baseProblem: string | null
   template: string
   model: string
   maxRounds: number
@@ -211,6 +224,13 @@ export type ReviewInput = {
 async function attemptReview(deps: ReviewGateDeps, input: ReviewInput): Promise<ReviewRunRecord> {
   const settings = deps.settings()
   const { workspace, head } = input
+  if (input.baseProblem) {
+    return finishReviewRun(deps.db, input.runId, {
+      status: 'error',
+      findingsCount: 0,
+      output: input.baseProblem
+    })
+  }
   try {
     const result = await withReviewSlot(settings.maxConcurrent, async () => {
       const command = reviewCommandLine({

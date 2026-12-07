@@ -241,6 +241,11 @@ export type ReviewRunRecord = {
   output: string
   startedAt: string
   finishedAt: string | null
+  /** BAD-1547: the base commit (and the ref it came from) the review read from; null without one. */
+  baseRef: string | null
+  baseSha: string | null
+  /** BAD-1547: Orca's count of the files the review covers; null without a base. */
+  changedFiles: number | null
 }
 
 export type ReviewGateState = {

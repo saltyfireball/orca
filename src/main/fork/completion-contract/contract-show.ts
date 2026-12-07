@@ -38,7 +38,10 @@ export function showContractOf(
             findingsCount: run.findingsCount,
             output: run.output,
             startedAt: run.startedAt,
-            finishedAt: run.finishedAt
+            finishedAt: run.finishedAt,
+            baseRef: run.baseRef,
+            baseSha: run.baseSha,
+            changedFiles: run.changedFiles
           }))
         }
       : null,

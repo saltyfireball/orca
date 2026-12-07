@@ -75,6 +75,20 @@ function formatForkRetries(result: ForkCompletionContractShowResult): string[] {
   return lines
 }
 
+/** BAD-1547: what the review was asked to read, as stored on the run. */
+function reviewScopeLabel(run: {
+  baseRef?: string | null
+  baseSha?: string | null
+  changedFiles?: number | null
+}): string {
+  if (!run.baseSha) {
+    return ', no recorded base'
+  }
+  const files =
+    run.changedFiles === null || run.changedFiles === undefined ? 'unknown' : run.changedFiles
+  return ` from ${run.baseSha.slice(0, 12)} (${run.baseRef ?? 'base'}), ${files} changed file(s)`
+}
+
 function formatForkReview(result: ForkCompletionContractShowResult): string[] {
   const { review } = result
   if (!review) {
@@ -85,7 +99,7 @@ function formatForkReview(result: ForkCompletionContractShowResult): string[] {
   ]
   for (const run of review.runs) {
     lines.push(
-      `${run.startedAt} round ${run.round} ${run.reviewer} (${run.model}) at ${run.headSha.slice(0, 12)}: ${run.status}${run.status === 'findings' ? ` (${run.findingsCount})` : ''}`
+      `${run.startedAt} round ${run.round} ${run.reviewer} (${run.model}) at ${run.headSha.slice(0, 12)}${reviewScopeLabel(run)}: ${run.status}${run.status === 'findings' ? ` (${run.findingsCount})` : ''}`
     )
     if (run.output) {
       lines.push(...run.output.split('\n').map((line) => `    ${line}`))

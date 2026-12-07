@@ -2,6 +2,7 @@
 // A Task with no contract is not touched. With one, the checks run in the worker's workspace; a
 // pass lets the done through with the evidence attached, a failure turns it back to the worker
 // (the Task stays open) until the rounds are used up, then it goes to the coordinator instead.
+import type { ForkCreationBase } from '../../../shared/fork/review-creation-base'
 import {
   RESULT_CHECK,
   bounceText,
@@ -37,6 +38,8 @@ export type GateWorkspace = {
   runner: CheckRunner
   /** The project's base ref setting (Repo.worktreeBaseRef), when it has one. */
   repoBaseRef?: string | null
+  /** BAD-1547: the base Orca recorded when it created the branch (the review's base). */
+  creationBase?: ForkCreationBase | null
 }
 
 export type GateDeps = {

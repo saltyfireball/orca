@@ -7251,11 +7251,9 @@ ones `SLRM-123 `).
     checkout before and after: a review that changed it is not trusted (an error run). The
     reviewer ends with `VERDICT: CLEAN` or `VERDICT: FINDINGS <n>` in its own final message, a clean
     one after its `REVIEWED:` proof line (BAD-1548, below). The prompt names the review's
-    base: the merge base of the head with the first of these that resolves: the ref Orca created
-    the branch from (`branch.<name>.base`), or that of the branch a worker made it from with
-    `git checkout -b` (followed back through the HEAD reflog); the project's base ref setting;
-    the branch's upstream when it is not the branch's own push target; the default remote's HEAD
-    (`origin/HEAD`). In a fork whose origin is upstream only the last is upstream's main. With
+    base: the merge base of the head with the commit Orca recorded when it created the branch,
+    else the project's base ref setting, else the default remote's HEAD (BAD-1547, below; BAD-1529
+    read the checkout's config, reflog and upstream). With
     none, the reviewer tries origin/main, origin/master, main (BAD-1529). The head is the commit plus hashes of the status, the diff and each untracked
     file's contents, so editing an untracked file is a new head and a large diff cannot push the
     commit out of the runner's 512 KiB tail (BAD-1529).
@@ -7489,6 +7487,52 @@ ones `SLRM-123 `).
     `parseReviewVerdict`, `parseReviewProof`), `src/shared/fork/reviewer-gate.ts` (the prompt),
     `src/shared/fork/reviewer-gate-failure.ts` (the proof check, the phrases) and
     `src/main/fork/reviewer-gate/reviewer-run.ts` (the count).
+
+- **The review's base is the one Orca recorded when it created the branch (BAD-1547).** Since
+  BAD-1529 the reviewer was told the merge base of the work, taken first from `branch.<name>.base`
+  in git config and the HEAD reflog of the worker's checkout, then its upstream: all writable by the
+  worker under review. One `git config branch.NAME.base HEAD` made the merge base the head itself,
+  the review's scope empty, and the review clean. The base was not kept on the run.
+  - **The record.** When Orca creates a workspace on a new branch (the window's create, and the
+    runtime's for the CLI, `worker-start` and automations), it keeps the base it named and the
+    commit the new checkout's HEAD is (`forkCreationBase` in the workspace's WorktreeMeta, in Orca's
+    own store). A checkout of a branch that already existed gets none. The RPC that edits
+    workspace metadata (`worktree.set`) has no field for it, so an agent cannot write it.
+  - **The base.** The review's base is the merge base of the head with that recorded commit; with no
+    record, with the project's base ref setting; then with the default remote's HEAD. The checkout's
+    branch config, its HEAD reflog and its upstream are no longer read. A worker that made its own
+    branch with `git checkout -b` in the same workspace is still reviewed from the recorded commit
+    (the BAD-1529 case), since the record belongs to the workspace, not the branch.
+  - **An empty scope.** A base that is the head itself (for example the project's base ref moved
+    onto the head) is a reviewer error, never a review: the reviewer is not started, the gate
+    retries once, then the coordinator gets the reviewer-could-not-run escalation naming the
+    reason. Work must be committed to be reviewed from such a base. A merge base is always an
+    ancestor of the head, so "not an ancestor" cannot occur.
+  - **Evidence.** Each review run keeps its base ref and commit and Orca's changed-file count
+    (`fork_review_runs` columns `base_ref`, `base_sha`, `changed_files`, added on first use), and
+    `orca contract show` prints them beside the run (`from <sha> (<ref>), N changed file(s)`, or
+    `no recorded base`). Older hosts omit them.
+  - **Limits.** A workspace created before this build, or on a branch that already existed, has no
+    record and falls back to the project setting and the default remote's HEAD, which resolve in the
+    checkout: a worker can still move those refs (a move onto the head is refused; a move to an
+    older commit of the work narrows the scope). The record is the new checkout's HEAD as Orca
+    listed it right after creation.
+  - **Test.** `reviewer-creation-base.test.ts`: the runtime's real metadata step for a new worktree
+    and the gate's real workspace lookup over a real checkout; the record is kept and read back, and
+    after the worker commits, runs `checkout -b` and points both branches' base config at HEAD, the
+    review's base is still the recorded commit; a checkout of an existing branch has no record.
+    `reviewer-head.test.ts`: the real gate over real checkouts; a base config set to HEAD does not
+    change the base, a base equal to the head is two error runs and an escalation without starting
+    the reviewer, and the run keeps its base and file count. `reviewer-gate-base.test.ts` holds the
+    pure parts.
+  - Code is in `src/shared/fork/review-creation-base.ts` (the record),
+    `src/shared/fork/reviewer-gate-base.ts` (the fallbacks, the empty-scope rule),
+    `src/main/fork/reviewer-gate/reviewer-run.ts` (`readReviewBase`), `reviewer-store.ts` (the
+    columns), `src/main/fork/completion-contract/gate-workspace.ts` (reading the record) and
+    `src/cli/fork/completion-contract-handlers.ts` (the show line). Upstream hooks: `meta-types.ts`
+    (the `forkCreationBase` field), `runtime-local-worktree-materialization.ts` and
+    `worktree-remote.ts` (one `forkCreationBaseMeta` spread each where the new workspace's metadata
+    is written).
 
 - **A review Orca closed during is run again (BAD-1530).** A worker whose done is held with
   `review_pending` waits for the review result as a message. A quit or restart while the reviewer
@@ -9147,6 +9191,7 @@ Apply these in this order. Each one is a single commit.
 426. `BAD-1548 The reviewer gate takes the verdict only from the reviewer's own final message, and a clean verdict needs the reviewer's proof of reading (the head commit and the changed-file count, matching Orca's), else it is a reviewer error; the could-not-read phrases also catch wasn't able to, I'm unable to, no access and could not verify`
 427. `BAD-1480 Command guards read env, flock and prlimit by their option tables (env --argv0 and -a no longer hide the command), and refuse a command the reader gave up on whatever its verb looks like`
 428. `BAD-1545 A hard-gated orca fleet answer or orca bot item answer takes the id of the owner's own message in the relaying bot's chat, read by the answering host (owner-typed, newer than the ask, holding the words); the gate reads the answer too and the missed wordings; orchestration.reply gates a relayed reply in the host`
+429. `BAD-1547 The review's base is the merge base with the commit Orca recorded when it created the workspace's branch (forkCreationBase in its workspace record), then the project's base ref and the default remote's HEAD, never the checkout's config, reflog or upstream; a base equal to the head is a reviewer error, and each run keeps its base and changed-file count`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

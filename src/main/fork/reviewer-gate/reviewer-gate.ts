@@ -3,6 +3,7 @@
 // result is told to the worker as a message (findings, or clean, or a failure), and the worker
 // reports again: a clean head settles, findings bounce. A Task that asks for no review is not
 // touched. Ports are injected so the state machine runs under test with a stub reviewer.
+import type { ForkCreationBase } from '../../../shared/fork/review-creation-base'
 import {
   decideReview,
   effectiveReviewGate,
@@ -38,6 +39,8 @@ export type ReviewWorkspace = {
   runner: CheckRunner
   /** The project's base ref setting, a fallback for the review's merge base (BAD-1529). */
   repoBaseRef?: string | null
+  /** BAD-1547: the base Orca recorded when it created the branch, the review's first choice. */
+  creationBase?: ForkCreationBase | null
 }
 
 export type ReviewGateDeps = {
@@ -173,6 +176,11 @@ export function runReviewGate(
       case 'start': {
         const reviewer = reviewerAgentFor(deps.workerAgent(request.dispatchId), gate.agent)
         const model = settings.model
+        const { base, problem } = await readReviewBase(workspace, head.sha).catch(() => ({
+          base: null,
+          problem: null
+        }))
+        const changedFiles = await readChangedFileCount(workspace, base).catch(() => null)
         const startRun = (): number =>
           startReviewRun(deps.db, {
             taskId: request.taskId,
@@ -180,10 +188,10 @@ export function runReviewGate(
             headKey: head.key,
             headSha: head.sha,
             reviewer,
-            model: model || 'default'
+            model: model || 'default',
+            base,
+            changedFiles
           })
-        const base = await readReviewBase(workspace).catch(() => null)
-        const changedFiles = await readChangedFileCount(workspace, base).catch(() => null)
         const runId = startRun()
         setRepeatReports(deps.db, request.taskId, 0)
         setReviewEscalated(deps.db, request.taskId, false)
@@ -196,6 +204,7 @@ export function runReviewGate(
           prompt: reviewPrompt({ headSha: head.sha, focus: gate.focus, base }),
           reviewer,
           changedFiles,
+          baseProblem: problem,
           template: settings.commands[reviewer],
           model,
           maxRounds,
