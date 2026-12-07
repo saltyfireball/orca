@@ -5986,6 +5986,24 @@ ones `SLRM-123 `).
     resumes it too.
   - **State.** `fork-agent-guards.json` in the data folder (mode 0600): pauses, per-chat caps and
     the spend a resume set aside; a record with nothing left is dropped, any after 30 days.
+  - **The state files hold (BAD-1476).** Before, `fork-agent-guards.json` and
+    `fork-automation-caps.json` were read once at start and a missing or unreadable file read as
+    empty, so a process that removed or damaged one before a restart lifted every guard pause and
+    reset every cap and set-aside spend. Now each is written with a latch beside it
+    (`fork-guard-latch.json`, `fork-caps-latch.json`; the same text, written first), and both are
+    checked at start and on every guard sweep while a guard is on or a pause holds
+    (`guarded-state-file.ts`). A file that is missing, unreadable or different from its latch is
+    restored from the latch (a pause the changed file holds is kept too), written back, logged and
+    sent to the Decision inbox's notify targets (event `agent-guard-file-changed`). A latch that is
+    gone or damaged while the file reads is rewritten from the file, with the notice when damaged.
+    When neither copy can be read Pause all is engaged (by `agent-guards`, with the notice as its
+    note) and the damaged file is kept as `NAME.damaged-<time>`. Both files missing is a first
+    start: empty, no notice; a file with no latch (an older build) is taken as it is. The
+    `guard-config` command rule refuses an agent's move, delete or overwrite of all four files, as
+    for Pause all's. Not a sandbox: removing both copies while the app is down still starts empty.
+    Test: `guarded-state-file.test.ts` (real files: removed, unreadable, emptied, latch emptied,
+    both gone, an older build, removed while running, the automation caps file) and
+    `command-guards-pause-all-file.test.ts`.
   - Code is in `src/shared/fork/agent-guards*.ts`, `src/main/fork/agent-guards/`,
     `src/cli/fork/guards-*` and `src/renderer/src/fork/agent-guards/`.
 - **Tests ignore the developer's git config and Orca session (BAD-740).** A suite run on a
@@ -6032,6 +6050,9 @@ ones `SLRM-123 `).
     `fork-stop-latch.json`: rm, rmdir, unlink, shred, rimraf, mv, cp, ln, install, rsync,
     truncate, tee, dd, chmod, chown, chflags, find with -delete or -exec, and a `>` redirect, by
     file name or a glob that starts with four characters of it, with a line that names Pause all;
+    since BAD-1476 the same for the agent guards' files `fork-agent-guards.json`,
+    `fork-automation-caps.json` and their latches `fork-guard-latch.json` and
+    `fork-caps-latch.json`, with a line that names the agent guards;
     `command-guards-pause-all-file.ts`) and
     `unreadable-command` (unbalanced quotes or nesting too deep, with a verb the guard watches).
     Wrappers are looked through: `sudo`, `env`, `command`, `nohup`, `xargs`, `bash -c`, `eval`,
@@ -8731,6 +8752,7 @@ Apply these in this order. Each one is a single commit.
 409. `BAD-1483 An agent's orca settings write (set, reset, apply, --environment) of forkReviewerGate, forkCompletionContract, forkGoalLoop, forkUsagePrices, agentPermissionDefault, agentPermissionOverrides, nativeChatPermissionMode or forkCardRoutes waits for a person, as do settings.update and settings.mutateAgentLaunch from the orca CLI; a catalog check keeps every gate switch, price, permission mode and card route listed, whatever its name`
 410. `BAD-1485 An agent's orca pair revoke waits for a person's yes in the app before upstream's pairing.revokeDevice removes a device, and a test fails on a pairing method that is neither checked nor reviewed`
 411. `BAD-1481 Copilot chats on copilot older than 1.0.121 show an outdated warning (Git branch and tag writes ran as read-only, a plan-mode request for changes counted as approval, saved MCP tool approvals counted for sampling), naming the paired server whose copilot is old, on desktop and phone`
+412. `BAD-1476 The agent guards' pauses and spend caps survive a moved, deleted or damaged fork-agent-guards.json or fork-automation-caps.json: a latch copy beside each restores them with a notice, no readable copy engages Pause all, and the guard-config command rule refuses an agent's move, delete or overwrite of all four files`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
