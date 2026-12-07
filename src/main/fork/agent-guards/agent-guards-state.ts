@@ -1,9 +1,8 @@
 // Agent guards (FORK.md, SLRM-2385): what is kept per guarded agent across restarts, in
 // `fork-agent-guards.json` in the data folder (mode 0600): a pause and why, a chat's own spend cap
 // and the spend a resume set aside. The loop watch itself is not kept: a restart starts a new
-// episode. An unreadable file starts empty; a malformed entry is dropped.
-import { randomUUID } from 'node:crypto'
-import { readFile, rename, rm, writeFile } from 'node:fs/promises'
+// episode. A malformed entry is dropped. BAD-1476: the file is kept with a latch
+// (`guarded-state-file.ts`), so a moved, deleted or damaged file restores the last saved records.
 import { join } from 'node:path'
 import {
   agentGuardLabel,
@@ -12,8 +11,10 @@ import {
   type AgentGuardCapScope,
   type AgentGuardReason
 } from '../../../shared/fork/agent-guards'
+import { AGENT_GUARDS_FILE, AGENT_GUARDS_LATCH_FILE } from '../../../shared/fork/agent-guards-files'
+import { GuardedStateFile, type GuardedStateNotice } from './guarded-state-file'
 
-export const AGENT_GUARDS_FILE = 'fork-agent-guards.json'
+export { AGENT_GUARDS_FILE }
 const MAX_AGENTS = 2000
 const MAX_ID = 600
 
@@ -159,14 +160,6 @@ export function parseAgentGuardRecords(text: string): AgentGuardRecords {
   return records
 }
 
-export async function readAgentGuardRecords(path: string): Promise<AgentGuardRecords> {
-  try {
-    return parseAgentGuardRecords(await readFile(path, 'utf8'))
-  } catch {
-    return new Map()
-  }
-}
-
 /** Drops records with nothing left to keep, or quiet for longer than the TTL. */
 export function pruneAgentGuardRecords(records: AgentGuardRecords, now: number): boolean {
   let changed = false
@@ -186,20 +179,35 @@ export function pruneAgentGuardRecords(records: AgentGuardRecords, now: number):
   return changed
 }
 
-export async function writeAgentGuardRecords(
-  path: string,
-  records: AgentGuardRecords
-): Promise<void> {
-  const temp = `${path}.${process.pid}.${randomUUID()}.tmp`
-  try {
-    await writeFile(
-      temp,
-      `${JSON.stringify({ version: 1, agents: Object.fromEntries(records) }, null, 2)}\n`,
-      { mode: 0o600, flag: 'wx' }
-    )
-    await rename(temp, path)
-  } catch (error) {
-    await rm(temp, { force: true }).catch(() => undefined)
-    throw error
+export function serializeAgentGuardRecords(records: AgentGuardRecords): string {
+  return `${JSON.stringify({ version: 1, agents: Object.fromEntries(records) }, null, 2)}\n`
+}
+
+/** The latch's records, plus any pause the changed file still holds: a pause is never lost. */
+export function mergeAgentGuardRecords(
+  latch: AgentGuardRecords,
+  changed: AgentGuardRecords
+): AgentGuardRecords {
+  const merged: AgentGuardRecords = new Map(latch)
+  for (const [id, record] of changed) {
+    if (record.paused && !merged.get(id)?.paused) {
+      merged.set(id, { ...merged.get(id), ...record })
+    }
   }
+  return merged
+}
+
+/** The records file in a data folder, with its latch beside it. */
+export function agentGuardsFile(
+  stateDirectory: string,
+  notice: (notice: GuardedStateNotice) => void
+): GuardedStateFile<AgentGuardRecords> {
+  return new GuardedStateFile({
+    path: agentGuardsPath(stateDirectory),
+    latchPath: join(stateDirectory, AGENT_GUARDS_LATCH_FILE),
+    parse: parseAgentGuardRecords,
+    empty: () => new Map(),
+    merge: mergeAgentGuardRecords,
+    notice
+  })
 }
