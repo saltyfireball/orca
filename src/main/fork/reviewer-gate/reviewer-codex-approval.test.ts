@@ -45,7 +45,7 @@ case "$policy" in
     # One stream, so the order the gate reads is the order written.
     printf "exec\\n/bin/bash -lc 'git diff HEAD' in %s\\n succeeded in 4ms:\\n" "$PWD"
     git diff HEAD || exit 1
-    printf '\\ncodex\\n'
+    printf '\\ncodex\\ntokens used\\n100\\n'
     echo 'Read the diff.'
     if git diff HEAD | grep -q 'approval request failed'; then
       echo 'calc.py:2 the comment says approval request failed, but nothing can fail there.'

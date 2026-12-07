@@ -36,7 +36,7 @@ case "$mode" in
     ;;
   warned)
     echo "warning: Codex's Linux sandbox uses bubblewrap and needs access to create user namespaces." >&2
-    echo 'codex'
+    printf 'codex\\ntokens used\\n100\\n'
     echo 'Could not read calc.py: the sandbox failed with \`bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted\`.'
     proof "$last"
     echo 'VERDICT: CLEAN'
@@ -50,7 +50,7 @@ case "$mode" in
     echo 'bwrap: setting up uid map: Permission denied'
     echo "  'I could not read the checkout: every git command returned a sandbox error.'"
     echo ''
-    echo 'codex'
+    printf 'codex\\ntokens used\\n100\\n'
     echo 'calc.py:2 - add ignores overflow; clamp the result.'
     proof "$last"
     echo "VERDICT: $(cat "$(dirname "$0")/verdict")"

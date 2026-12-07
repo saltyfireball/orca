@@ -42,26 +42,28 @@ export function reviewerOwnLines(output: string): string[] {
   return linesOutsideCommands(output, false)
 }
 
+/** Codex's last lines on stderr: `tokens used` and the count, after which exec prints the answer. */
+const TOKENS_USED = 'tokens used'
+const TOKEN_COUNT = /^\s*[\d,]+\s*$/u
+
 /**
- * BAD-1548: the reviewer's final message. In a Codex transcript it is the last message the model
- * wrote (after the last `codex` header, up to the next header or command output); never a command's
- * output, which the worker under review can fill. Without a transcript (Claude's print mode) it is
- * the output outside any command's output.
+ * BAD-1548: the reviewer's final message. `codex exec` ends its transcript with `tokens used` and
+ * the count, then prints the final message again on stdout, so the message is what follows the
+ * last such pair: a pair or a `codex` header planted in a file the reviewer printed comes earlier.
+ * A Codex transcript without the pair (it gave no answer) has none. Without a transcript (Claude's
+ * print mode) it is the output outside any command's output.
  */
 export function reviewerFinalMessage(output: string): string[] {
   const lines = outputLines(output)
-  const start = lines.lastIndexOf(MESSAGE_HEADER)
-  if (start === -1) {
-    return linesOutsideCommands(output, true)
-  }
-  const message: string[] = []
-  for (const line of lines.slice(start + 1)) {
-    if (SECTION_HEADER.test(line) || READ_OUTPUT_START.test(line) || RUN_OUTPUT_START.test(line)) {
-      break
+  for (let index = lines.length - 2; index >= 0; index -= 1) {
+    if (lines[index] === TOKENS_USED && TOKEN_COUNT.test(lines[index + 1] ?? '')) {
+      return lines.slice(index + 2)
     }
-    message.push(line)
   }
-  return message
+  if (lines.some((line) => line === MESSAGE_HEADER || line === 'exec')) {
+    return []
+  }
+  return linesOutsideCommands(output, true)
 }
 
 export type ReviewVerdict =

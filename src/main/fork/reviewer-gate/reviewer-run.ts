@@ -121,11 +121,14 @@ export async function readChangedFileCount(
   if (!base) {
     return null
   }
-  const run = await workspace.runner(workspace.target, `git diff --name-only ${base.sha}`, 60_000)
-  if (run.exitCode !== 0) {
-    return null
-  }
-  return run.output.split('\n').filter((line) => line.trim() !== '').length
+  // Counted in the checkout: the runner keeps only the tail of a long listing.
+  const run = await workspace.runner(
+    workspace.target,
+    `git diff --name-only ${base.sha} | wc -l`,
+    60_000
+  )
+  const count = run.output.trim()
+  return run.exitCode === 0 && /^\d+$/u.test(count) ? Number.parseInt(count, 10) : null
 }
 
 async function deliverWithRetry(

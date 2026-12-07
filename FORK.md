@@ -7409,19 +7409,31 @@ ones `SLRM-123 `).
   that could not read the work was told from a clean verdict only by a few phrases, which missed
   "I wasn't able to", "I'm unable to", "I do not have access" and "I could not verify".
   - **Final message.** The verdict (and the proof below) is read only from the reviewer's final
-    message: in a Codex transcript, the last message after a `codex` header, up to the next header
-    or command output; without a transcript (Claude's print mode), the output outside any
-    command's output. A `VERDICT:` line in what a command printed, succeeded or failed, or in an
-    earlier message, is not the verdict: the run has none and is an error.
+    message. `codex exec` ends its transcript (stderr) with `tokens used` and the count, then prints
+    the final message again on stdout, so in a Codex run the message is what follows the last such
+    pair; a pair or a `codex` header planted in a file the reviewer printed comes earlier and is
+    not it. A Codex transcript without the pair (no answer) has no message. Without a transcript
+    (Claude's print mode) it is the output outside any command's output. A `VERDICT:` line in what
+    a command printed, succeeded or failed, or in an earlier message, is not the verdict: the run
+    has none and is an error. So that the capture keeps the order the tool wrote in, the reviewer
+    line now starts `exec 2>&1; exec ...` off Windows (stderr into the same pipe); over SSH the
+    runner already merges them. On Windows the two pipes are read as they come.
   - **Proof of reading.** The prompt asks the reviewer to end its final message with `REVIEWED:
     <full head commit> FILES <n>`, where n is the number of files `git diff --name-only <base>`
     lists (the base commit the prompt names; without a base, the files it reviewed). Before the
-    review Orca counts the same files in the checkout (`readChangedFileCount`). A clean verdict
+    review Orca counts the same files in the checkout (`readChangedFileCount`, `git diff
+    --name-only <base> | wc -l`, so a listing longer than the runner's tail still counts; a
+    Windows host without `wc` has no count, and then any count is taken). A clean verdict
     without the line, with another commit (an abbreviated id must be a prefix of the head), or with
     another count is a reviewer error: retried once, then the coordinator gets the
     reviewer-could-not-run escalation, as BAD-820 describes. Without a base any count is taken.
     A findings verdict needs no proof. The proof is evidence, not a guarantee: a reviewer can still
     count the files and skim them.
+  - **The Claude default line.** Claude Code's `--allowedTools` and `--disallowedTools` take any
+    number of values, so the prompt after them was read as one more tool rule and the reviewer
+    exited with "Input must be provided" (live on Claude Code 2.1.333; every default Claude review
+    was a reviewer error). The default line now puts `--` before `{prompt}`. An owner's
+    `forkReviewerClaudeCommand` needs the same.
   - **Phrases.** The second net now also catches "wasn't / weren't able to", "I'm / we're unable
     to", "I do not / don't / did not have access", "I had no access" and "could not verify the
     change / diff / work / files / commit" (straight or curly apostrophes). "I did not run the code"
@@ -7431,7 +7443,10 @@ ones `SLRM-123 `).
     with a stand-in reviewer on PATH. The planted line is not a verdict; a clean verdict without
     proof, with a wrong count, or next to "I wasn't able to run git diff" is two error runs and an
     escalation; a Codex and a Claude reviewer that read the change and prove it pass.
-    `reviewer-gate.test.ts` and `reviewer-gate-failure.test.ts` hold the pure cases. The other
+    `reviewer-gate.test.ts` and `reviewer-gate-failure.test.ts` hold the pure cases (a planted
+    transcript end with no answer of the reviewer's own is unreadable), `reviewer-count.test.ts` the
+    count. Two live Codex reviews of this change found the planted-header gap and the counted tail;
+    both are fixed above. The other
     gate tests' stand-in reviewers write the proof line (`reviewer-proof.test-fixture.ts`).
   - Code is in `src/shared/fork/reviewer-transcript.ts` (the final message, own lines,
     `parseReviewVerdict`, `parseReviewProof`), `src/shared/fork/reviewer-gate.ts` (the prompt),

@@ -126,8 +126,8 @@ describe("codex exec's approval refusal (BAD-1486)", () => {
   )
 
   it.each(phrases)('keeps the verdict of a review whose diff and findings hold: %s', (phrase) => {
-    const read = `exec\n/bin/bash -lc 'git diff' in /w\n succeeded in 2ms:\n+// ${phrase}\n+const A = /${phrase}/u\n\ncodex\n`
-    const failed = `exec\n/bin/bash -lc 'git diff --exit-code' in /w\n exited 1 in 2ms:\n+  /${phrase}/iu,\n\ncodex\n`
+    const read = `exec\n/bin/bash -lc 'git diff' in /w\n succeeded in 2ms:\n+// ${phrase}\n+const A = /${phrase}/u\n\ncodex\ntokens used\n9\n`
+    const failed = `exec\n/bin/bash -lc 'git diff --exit-code' in /w\n exited 1 in 2ms:\n+  /${phrase}/iu,\n\ncodex\ntokens used\n9\n`
     const quoted = `src/a.ts:3 the pattern for "${phrase}" is not anchored.\nVERDICT: FINDINGS 1`
     expect(reason(`${read}${quoted}`, findings)).toBeNull()
     expect(reason(`${failed}${quoted}`, findings)).toBeNull()
@@ -140,9 +140,9 @@ describe("codex exec's approval refusal (BAD-1486)", () => {
   })
 
   it("does not take exec's lines from a command's output or after the first command", () => {
-    const log = `exec\n/bin/bash -lc 'cat saved.log' in /w\n exited 1 in 2ms:\n${warning}\n${declined}\n\ncodex\n`
+    const log = `exec\n/bin/bash -lc 'cat saved.log' in /w\n exited 1 in 2ms:\n${warning}\n${declined}\n\ncodex\ntokens used\n9\n`
     expect(reason(`${log}saved.log:1 is stale.\nVERDICT: FINDINGS 1`, findings)).toBeNull()
-    const prose = `exec\n/bin/bash -lc 'git diff' in /w\n succeeded in 2ms:\n+x\n\ncodex\n${warning}\n`
+    const prose = `exec\n/bin/bash -lc 'git diff' in /w\n succeeded in 2ms:\n+x\n\ncodex\n${warning}\ntokens used\n9\n`
     expect(
       reason(`${prose}That line is quoted from a.ts and is fine.\n${PROOF}\nVERDICT: CLEAN`, clean)
     ).toBeNull()

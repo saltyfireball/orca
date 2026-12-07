@@ -67,9 +67,11 @@ export const REVIEWER_GATE_MAX_ERRORS_PER_HEAD = 2
  * declined. The line pins never itself, so the review is the same on every host. Never is safe here
  * only beside `--sandbox read-only`: keep the two together. Unquoted, so the same word reaches Codex
  * through a POSIX shell and on Windows (a value that is not TOML is taken as a plain string).
+ * BAD-1548: Claude's tool lists take any number of values, so the prompt after them was read as one
+ * more tool rule ("Input must be provided", checked live on 2.1.333); `--` ends the options.
  */
 export const DEFAULT_CLAUDE_REVIEW_COMMAND =
-  "claude -p {model} --permission-mode plan --allowedTools 'Read Grep Glob Bash(git diff:*) Bash(git log:*) Bash(git show:*) Bash(git status:*)' --disallowedTools 'Edit Write NotebookEdit' {prompt}"
+  "claude -p {model} --permission-mode plan --allowedTools 'Read Grep Glob Bash(git diff:*) Bash(git log:*) Bash(git show:*) Bash(git status:*)' --disallowedTools 'Edit Write NotebookEdit' -- {prompt}"
 export const DEFAULT_CODEX_REVIEW_COMMAND =
   'codex exec {model} -c approval_policy=never --sandbox read-only --skip-git-repo-check {prompt}'
 
@@ -208,8 +210,10 @@ export function reviewCommandLine(input: {
   const model = input.model ? `--model ${input.model}` : ''
   const filled = input.template.replace(/\{prompt\}/gu, () => prompt).replace(/\{model\}/gu, model)
   const bare = filled.replace(/\s+/gu, ' ').trim()
-  // exec: the timeout kills the reviewing tool itself, not a shell that started it.
-  return input.platform === 'win32' ? bare : `exec ${bare}`
+  // exec: the timeout kills the reviewing tool itself, not a shell that started it. BAD-1548: its
+  // stderr joins stdout first, so the capture keeps the order the tool wrote in (Codex's answer
+  // after its transcript).
+  return input.platform === 'win32' ? bare : `exec 2>&1; exec ${bare}`
 }
 
 /** Findings (the output before the verdict line), as the tail of the output with control characters removed. */
