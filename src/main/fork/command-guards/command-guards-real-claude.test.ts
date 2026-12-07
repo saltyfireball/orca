@@ -60,7 +60,7 @@ async function readOnly(mode: 'look-around' | 'reply-only'): Promise<RealOptions
     { instructions: async () => null, readOnly: mode },
     [],
     SessionMcpTools.none,
-    { mcpConfig: false }
+    { refused: { envToDelete: [], mcpConfig: false }, mcpServersDelivery: 'argv' }
   )
 }
 

@@ -210,7 +210,12 @@ describe('an ACP chat with an MCP profile', () => {
   })
 
   it("names the same agents at the call as the launch parts narrow (each ACP agent's ownMcpServers)", () => {
-    const acpNarrowed = ACP_LAUNCH_SPECS.filter((spec) => spec.ownMcpServers).map((s) => s.agent)
+    // Upstream v1.4.296 gave antigravity an ownMcpServers that reads only its HTTP/SSE servers; agy
+    // still loads its stdio servers itself, so a profile cannot narrow it.
+    const partial = ['antigravity']
+    const acpNarrowed = ACP_LAUNCH_SPECS.filter(
+      (spec) => spec.ownMcpServers && !partial.includes(spec.agent)
+    ).map((s) => s.agent)
     expect(FORK_MCP_PROFILE_CHAT_AGENTS).toEqual(['claude', 'codex', ...acpNarrowed])
   })
 })

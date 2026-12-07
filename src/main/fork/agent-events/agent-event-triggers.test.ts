@@ -308,11 +308,13 @@ describe('agent.* automation triggers', () => {
     observe('chat-1', state('t0', 'success'))
     observe('chat-1', state('t1', 'running'))
     observe('chat-1', state('t1', 'running', ['p1']))
-    observe('chat-1', state('t1', 'failure'))
-    await vi.waitFor(() => {
-      expect(store.listAutomationRuns(asked.id)).toHaveLength(1)
-      expect(store.listAutomationRuns(failed.id)).toHaveLength(1)
+    // Upstream v1.4.296 (#59588) holds a prompt's edge for PROMPT_ATTENTION_HOLD_MS and drops one
+    // answered sooner, so the question stays up past the hold before the turn fails.
+    await vi.waitFor(() => expect(store.listAutomationRuns(asked.id)).toHaveLength(1), {
+      timeout: 5_000
     })
+    observe('chat-1', state('t1', 'failure'))
+    await vi.waitFor(() => expect(store.listAutomationRuns(failed.id)).toHaveLength(1))
     const prompt = automationRunPrompt('Answer it', store.listAutomationRuns(asked.id)[0]?.event)
     const [outside, fenced] = prompt.split('\n<<<\n')
     expect(outside).not.toContain('Ship it to staging or prod?')

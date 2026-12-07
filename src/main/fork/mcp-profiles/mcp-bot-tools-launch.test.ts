@@ -96,7 +96,8 @@ async function launch(
     { own: [STDIO, RELAYED] }
   )
   const bot = await claudeBotSessionOptions({ instructions: async () => null }, [], tools, {
-    mcpConfig
+    refused: { envToDelete: [], mcpConfig },
+    mcpServersDelivery: 'argv'
   })
   const connection = await openClaudeStreamJsonConnection({
     pathToClaudeCodeExecutable: claude,

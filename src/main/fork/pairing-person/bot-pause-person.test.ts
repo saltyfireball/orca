@@ -63,8 +63,9 @@ beforeEach(async () => {
     listUnreadBotRequests: () => []
   } as never)
   vi.spyOn(runtime.bots, 'update').mockImplementation(async (botId, edit) => {
-    // Only `paused` is under test.
-    const paused = typeof edit === 'function' ? undefined : edit.paused
+    // Only `paused` is under test. Upstream v1.4.296's bots.update passes an updater function.
+    const current = bots.find((bot) => bot.id === botId)!
+    const paused = (typeof edit === 'function' ? edit(current) : edit).paused
     bots = bots.map((bot) => (bot.id === botId && paused !== undefined ? { ...bot, paused } : bot))
     return bots.find((bot) => bot.id === botId)!
   })

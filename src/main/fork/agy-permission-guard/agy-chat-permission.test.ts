@@ -154,9 +154,11 @@ describe('agy chat argv follows the saved permission mode', () => {
   it.each(SAVED_MODES)('saved %s launches %s', async (saved, mode, agyModes, flagged) => {
     const chat = await startAgyChat(saved)
     expect(chat.permissionMode).toBe(mode)
-    // Upstream v1.4.295 gives every agy chat its own `--app-data-dir`; the mode flags are the rest.
+    // Upstream gives every agy chat its own `--app-data-dir` (v1.4.295) and `--gemini-dir`
+    // (v1.4.296); the mode flags are the rest.
+    const dirFlags = ['--app-data-dir', '--gemini-dir']
     const modeArgs = chat.args.filter(
-      (arg, index, all) => arg !== '--app-data-dir' && all[index - 1] !== '--app-data-dir'
+      (arg, index, all) => !dirFlags.includes(arg) && !dirFlags.includes(all[index - 1])
     )
     expect(modeArgs).toEqual(flagged ? ['acp', SKIP_FLAG] : ['acp'])
     expect(chat.modes).toEqual(agyModes)
