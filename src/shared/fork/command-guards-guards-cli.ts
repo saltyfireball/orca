@@ -76,7 +76,26 @@ export function agentHooksOffVerdict(
   }
 }
 
-/** The owner's `orca` commands an agent may not run: these guards verbs, a bot's pause, hooks off, then pairing (BAD-1374). */
+/** BAD-1484: `orca inbox pause --resume` lifts a guard pause when the row is a guard's. */
+export function inboxResumeVerdict(
+  args: readonly string[],
+  words: readonly string[]
+): CommandGuardVerdict | null {
+  if (words[0] !== 'inbox' || words[1] !== 'pause' || !args.includes('--resume')) {
+    return null
+  }
+  if (args.includes('--help') || args.includes('-h')) {
+    return null
+  }
+  return {
+    allowed: false,
+    rule: 'guard-config',
+    reason:
+      'orca inbox pause --resume can lift a guard pause, which only the user may do. Ask the user to choose Resume on its row in the Decision inbox, or to run it in their own terminal.'
+  }
+}
+
+/** The owner's `orca` commands an agent may not run: these guards verbs, a bot's pause, hooks off, a guard row's inbox resume (BAD-1484), then pairing (BAD-1374). */
 export function ownerCommandVerdict(
   args: readonly string[],
   words: readonly string[]
@@ -85,6 +104,7 @@ export function ownerCommandVerdict(
     guardsCliVerdict(args, words) ??
     botPauseVerdict(args, words) ??
     agentHooksOffVerdict(args, words) ??
+    inboxResumeVerdict(args, words) ??
     pairDeviceVerdict(args, words)
   )
 }

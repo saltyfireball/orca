@@ -1,5 +1,6 @@
 // Idle recovery (FORK.md): `orca inbox` against a fake client; no app is contacted.
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PAIRING_AGENT_ENV_MARKERS } from '../../shared/fork/pairing-person'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type {
@@ -69,7 +70,21 @@ async function run(
   return printed.join('\n')
 }
 
-afterEach(() => vi.restoreAllMocks())
+// The test may run inside an agent: the handlers then send its marker (BAD-1484). Start from a
+// person's plain shell.
+beforeEach(() => {
+  for (const name of [
+    ...PAIRING_AGENT_ENV_MARKERS,
+    'ORCA_TERMINAL_HANDLE',
+    'ORCA_AGENT_SESSION_ID'
+  ]) {
+    vi.stubEnv(name, '')
+  }
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+})
 
 describe('pickInboxItem', () => {
   const items = [item({ chatId: 'abc-1' }), item({ chatId: 'abd-2', title: 'Other' })]

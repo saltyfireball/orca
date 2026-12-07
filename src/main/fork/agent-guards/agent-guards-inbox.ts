@@ -11,7 +11,10 @@ import type {
   ForkIdleRecoveryPauseResult
 } from '../../../shared/fork/idle-recovery-wire'
 import { agentGuardReasonText } from '../../../shared/fork/agent-guards'
-import { sendIdleRecoveryAnswer } from '../idle-recovery/idle-recovery-wake'
+import {
+  sendIdleRecoveryAnswer,
+  type IdleRecoveryAgentAnswer
+} from '../idle-recovery/idle-recovery-wake'
 import {
   forkAgentGuardEntries,
   forkAgentGuardIsPaused,
@@ -44,14 +47,24 @@ export function forkAgentGuardInboxItems(): ForkIdleRecoveryInboxItem[] {
  *  the send was taken. A send that was refused leaves the agent paused and returns why, so the
  *  inbox shows it and the answer is never lost. The hold does not block it: the text goes in as
  *  a person's message, which the engine never stops. */
-async function answerPaused(chatId: string, text: string): Promise<ForkIdleRecoveryAnswerOutcome> {
+async function answerPaused(
+  chatId: string,
+  text: string,
+  asAgent?: IdleRecoveryAgentAnswer
+): Promise<ForkIdleRecoveryAnswerOutcome> {
   const entry = forkAgentGuardEntries().find((item) => item.id === chatId)
   if (!entry) {
     return 'not-found'
   }
+  if (asAgent) {
+    // BAD-1484: another agent's answer, which a person allowed: the engine stops an agent's turn
+    // in a paused chat, so the pause is lifted first.
+    await forkAgentGuardResumeIfPaused(chatId)
+  }
   const result = await sendIdleRecoveryAnswer(chatId, text, {
     kind: entry.kind,
-    agent: entry.agent
+    agent: entry.agent,
+    ...(asAgent ? { asAgent } : {})
   })
   if (result === 'sent') {
     await forkAgentGuardResumeIfPaused(chatId)
@@ -71,7 +84,10 @@ export function withForkAgentGuardRows(
 
 type InboxService = {
   listInbox: () => Promise<ForkIdleRecoveryInboxResult>
-  answer: (request: ForkIdleRecoveryAnswerRequest) => Promise<ForkIdleRecoveryAnswerResult>
+  answer: (
+    request: ForkIdleRecoveryAnswerRequest,
+    asAgent?: IdleRecoveryAgentAnswer
+  ) => Promise<ForkIdleRecoveryAnswerResult>
   setPaused: (request: ForkIdleRecoveryPauseRequest) => Promise<ForkIdleRecoveryPauseResult>
   onChanged: (listener: () => void) => () => void
 }
@@ -90,10 +106,13 @@ export function withForkAgentGuardInbox<S extends InboxService>(
       const result = await service.listInbox()
       return { ...result, items: withForkAgentGuardRows(forkAgentGuardInboxItems(), result.items) }
     },
-    async answer(request) {
+    async answer(request, asAgent) {
       return guarded(request)
-        ? { chatId: request.chatId, result: await answerPaused(request.chatId, request.text) }
-        : service.answer(request)
+        ? {
+            chatId: request.chatId,
+            result: await answerPaused(request.chatId, request.text, asAgent)
+          }
+        : service.answer(request, asAgent)
     },
     async setPaused(request) {
       if (request.paused || !guarded(request)) {

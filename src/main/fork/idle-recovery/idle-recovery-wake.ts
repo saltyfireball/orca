@@ -13,6 +13,7 @@ import {
   type IdleRecoveryChatKind
 } from '../../../shared/fork/idle-recovery'
 import type { ForkIdleRecoveryAnswerOutcome } from '../../../shared/fork/idle-recovery-wire'
+import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { isForkPauseAllEngaged } from '../pause-all/pause-all-state'
 import {
   idleRecoveryPorts,
@@ -62,8 +63,24 @@ export async function sendIdleRecoveryWake(
   return taken(await ports.terminal.send(bound, candidate.agent, text, clear))
 }
 
+/** BAD-1484: another agent's answer: its message, with its sender and first line. */
+export type IdleRecoveryAgentAnswer = { body: (text: string) => AgentJournalMessageItem }
+
 /** What the inbox knows of the chat; without it the kind is read from the host. */
-export type IdleRecoveryAnswerTarget = { kind: IdleRecoveryChatKind; agent: string }
+export type IdleRecoveryAnswerTarget = {
+  kind: IdleRecoveryChatKind
+  agent: string
+  asAgent?: IdleRecoveryAgentAnswer
+}
+
+/** A terminal takes only text: the agent's first line goes before the answer. */
+function terminalText(text: string, asAgent: IdleRecoveryAgentAnswer | undefined): string {
+  if (!asAgent) {
+    return text
+  }
+  const block = asAgent.body(text).blocks[0]
+  return block?.type === 'text' ? block.text.replace('\n\n', ' ') : text
+}
 
 export async function sendIdleRecoveryAnswer(
   chatId: string,
@@ -74,7 +91,10 @@ export async function sendIdleRecoveryAnswer(
   const facts = target?.kind === 'terminal' ? null : ports.chat.read(chatId)
   if (facts) {
     // As a person's message is: a chat that got busy holds it as a card.
-    return taken(await ports.chat.send(chatId, text, facts.fence)) ? 'sent' : 'unavailable'
+    const body = target?.asAgent?.body(text)
+    return taken(await ports.chat.send(chatId, text, facts.fence, undefined, body))
+      ? 'sent'
+      : 'unavailable'
   }
   if (target?.kind === 'chat') {
     return 'not-found'
@@ -94,7 +114,7 @@ export async function sendIdleRecoveryAnswer(
   const outcome = await ports.terminal.send(
     bound,
     target.agent,
-    text,
+    terminalText(text, target.asAgent),
     async () => (await ports.terminal.refusal(chatId, bound.handle)) === null
   )
   return taken(outcome) ? 'sent' : 'unavailable'

@@ -34,7 +34,7 @@ import {
   type IdleRecoveryStoredState
 } from './idle-recovery-state'
 import { runIdleRecoverySweep } from './idle-recovery-sweep'
-import { sendIdleRecoveryAnswer } from './idle-recovery-wake'
+import { sendIdleRecoveryAnswer, type IdleRecoveryAgentAnswer } from './idle-recovery-wake'
 import {
   answerFromInboxSource,
   inboxSourceItems,
@@ -229,7 +229,10 @@ export function createIdleRecoveryService(overrides: Partial<IdleRecoveryService
       }
     },
 
-    async answer(request: ForkIdleRecoveryAnswerRequest): Promise<ForkIdleRecoveryAnswerResult> {
+    async answer(
+      request: ForkIdleRecoveryAnswerRequest,
+      asAgent?: IdleRecoveryAgentAnswer
+    ): Promise<ForkIdleRecoveryAnswerResult> {
       const { chatId } = request
       if (request.source) {
         return { chatId, result: await answerFromInboxSource(request.source, chatId, request.text) }
@@ -245,10 +248,9 @@ export function createIdleRecoveryService(overrides: Partial<IdleRecoveryService
       if (!row.listed || row.verdict === 'finished') {
         return { chatId, result: 'not-waiting' }
       }
-      const result = await deps.sendAnswer(chatId, request.text, {
-        kind: row.kind,
-        agent: row.agent
-      })
+      // BAD-1484: another agent's answer goes as its message, not the person's.
+      const target = { kind: row.kind, agent: row.agent, asAgent }
+      const result = await deps.sendAnswer(chatId, request.text, target)
       if (result === 'sent') {
         // The user's own turn: off the inbox, and the chat has its wakes back.
         row.verdict = 'finished'
@@ -339,9 +341,9 @@ export function listIdleRecoveryInbox(): Promise<ForkIdleRecoveryInboxResult> {
 }
 
 export function answerIdleRecoveryChat(
-  request: ForkIdleRecoveryAnswerRequest
+  ...args: Parameters<typeof service.answer>
 ): Promise<ForkIdleRecoveryAnswerResult> {
-  return service.answer(request)
+  return service.answer(...args)
 }
 
 export function setIdleRecoveryPaused(

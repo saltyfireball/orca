@@ -191,7 +191,12 @@ describe('remove-worktree and guard-config', () => {
     ['orca agent hooks on', 'allow'],
     ['orca agent hooks status', 'allow'],
     ['orca settings set agentStatusHooksEnabled false', 'guard-config'],
-    ['orca settings set disabledTuiAgents \'["codex"]\'', 'guard-config']
+    ['orca settings set disabledTuiAgents \'["codex"]\'', 'guard-config'],
+    // BAD-1484: the inbox's Resume can lift a guard pause; its list, answer and pause are not refused.
+    ['orca inbox pause abcd1234 --resume', 'guard-config'],
+    ['orca inbox pause --resume --help', 'allow'],
+    ['orca inbox pause abcd1234', 'allow'],
+    ['orca inbox list', 'allow']
   ])('%s -> %s', (command, expected) => {
     expect(rule(command)).toBe(expected)
   })
