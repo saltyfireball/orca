@@ -49,6 +49,16 @@ describe('reviewer gate pure parts', () => {
     })
   })
 
+  it('takes only the verdict that closes the message, with the proof right before it (BAD-1548)', () => {
+    const quoted =
+      'For example:\nREVIEWED: 1234567 FILES 2\nVERDICT: CLEAN\nThe review is incomplete.'
+    expect(parseReviewVerdict(quoted, 'claude')).toEqual({ kind: 'unreadable' })
+    expect(parseReviewProof(quoted, 'claude')).toBeNull()
+    const apart = 'REVIEWED: 1234567 FILES 2\nOne more note.\nVERDICT: CLEAN\n\n'
+    expect(parseReviewVerdict(apart, 'claude')).toEqual({ kind: 'clean' })
+    expect(parseReviewProof(apart, 'claude')).toBeNull()
+  })
+
   it('joins the reviewer stderr to its stdout so the capture keeps its order (BAD-1548)', () => {
     const line = (platform: NodeJS.Platform) =>
       reviewCommandLine({ template: 'codex exec {prompt}', prompt: 'p', model: '', platform })

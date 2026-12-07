@@ -39,7 +39,7 @@ const USER_NAMESPACE_FIX =
  * can still end with VERDICT: CLEAN, and its tool's output may not reach the gate verbatim, so a
  * clean verdict next to one of these is not a review. Findings are kept: they point at lines read.
  */
-const BLOCKED_OBJECT = String.raw`(?:(?:read|access|open|inspect|review)\b|(?:run|execute)\s+(?:any\s+)?(?:git|commands?|shell|tools?)\b|verify\s+(?:any|the|this|these)\s+(?:changes?|diff|work|files?|commit)\b)`
+const BLOCKED_OBJECT = String.raw`(?:(?:read|access|open|inspect|review)\b|(?:run|execute)\s+(?:any\s+)?(?:git|commands?|shell|tools?)\b|verify\s+(?:any|the|this|these)\s+(?:changes?|diff|work|files?|commit)\b(?![^.\n]*\b(?:runtime|run time|running|executing|execution|production)\b))`
 const APOSTROPHE = "['\u2019]"
 const BLOCKED_REVIEW_SIGNATURES = [
   new RegExp(

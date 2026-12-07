@@ -208,7 +208,8 @@ describe('a clean verdict needs proof that the reviewer read the work (BAD-1548)
     for (const line of [
       'I did not run the code, as asked.',
       'I do not have access to production, so the timeout values are not confirmed there.',
-      'I could not verify it at runtime, since I was asked not to run it.'
+      'I could not verify it at runtime, since I was asked not to run it.',
+      'Read every changed file. I could not verify the changes at runtime, as asked.'
     ]) {
       expect(reason(`${line}\n${PROOF}\nVERDICT: CLEAN`, clean)).toBeNull()
     }

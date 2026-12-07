@@ -81,37 +81,35 @@ export type ReviewVerdict =
 export const VERDICT_LINE = /^\s*VERDICT:\s*(CLEAN|FINDINGS)\b(?:\s+(\d{1,4}))?\s*$/u
 const PROOF_LINE = /^\s*REVIEWED:\s*([0-9a-f]{7,64})\s+FILES\s+(\d{1,6})\s*$/u
 
+/** The last two non-blank lines of the final message: the proof line (if any) and the verdict line. */
+function closingLines(output: string, reviewer: ReviewerKind): [string, string] {
+  const lines = reviewerFinalMessage(output, reviewer).filter((line) => line.trim() !== '')
+  return [lines.at(-2) ?? '', lines.at(-1) ?? '']
+}
+
 /**
- * The last VERDICT line of the reviewer's own final message (BAD-1548): a VERDICT line in what a
- * command printed (a file or a diff the worker wrote) is not the reviewer's. A prompt echoed by the
- * tool is one long line, so it never matches.
+ * The VERDICT line that closes the reviewer's own final message (BAD-1548). A VERDICT line in what
+ * a command printed (a file or a diff the worker wrote), or one the reviewer quoted before more
+ * text, is not its verdict. A prompt echoed by the tool is one long line, so it never matches.
  */
 export function parseReviewVerdict(output: string, reviewer: ReviewerKind): ReviewVerdict {
-  const lines = reviewerFinalMessage(output, reviewer)
-  for (let index = lines.length - 1; index >= 0; index -= 1) {
-    const match = VERDICT_LINE.exec(lines[index] ?? '')
-    if (match) {
-      if (match[1] === 'CLEAN') {
-        return { kind: 'clean' }
-      }
-      const count = match[2] ? Number.parseInt(match[2], 10) : 1
-      return { kind: 'findings', count: Math.max(1, count) }
-    }
+  const match = VERDICT_LINE.exec(closingLines(output, reviewer)[1])
+  if (!match) {
+    return { kind: 'unreadable' }
   }
-  return { kind: 'unreadable' }
+  if (match[1] === 'CLEAN') {
+    return { kind: 'clean' }
+  }
+  const count = match[2] ? Number.parseInt(match[2], 10) : 1
+  return { kind: 'findings', count: Math.max(1, count) }
 }
 
 /** What the reviewer says it read: the commit and the changed-file count (BAD-1548). */
 export type ReviewProof = { sha: string; files: number }
 
-/** The last REVIEWED line of the reviewer's own final message, or null. */
+/** The REVIEWED line right before the closing VERDICT line, or null. */
 export function parseReviewProof(output: string, reviewer: ReviewerKind): ReviewProof | null {
-  const lines = reviewerFinalMessage(output, reviewer)
-  for (let index = lines.length - 1; index >= 0; index -= 1) {
-    const match = PROOF_LINE.exec(lines[index] ?? '')
-    if (match?.[1] && match[2]) {
-      return { sha: match[1], files: Number.parseInt(match[2], 10) }
-    }
-  }
-  return null
+  const [proof, verdict] = closingLines(output, reviewer)
+  const match = VERDICT_LINE.test(verdict) ? PROOF_LINE.exec(proof) : null
+  return match?.[1] && match[2] ? { sha: match[1], files: Number.parseInt(match[2], 10) } : null
 }

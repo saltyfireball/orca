@@ -7421,6 +7421,9 @@ ones `SLRM-123 `).
     has none and is an error. So that the capture keeps the order the tool wrote in, the reviewer
     line now starts `exec 2>&1; exec ...` off Windows and ends with `2>&1` on Windows (one pipe
     either way); over SSH the runner already merges them.
+  - **Closing lines.** The verdict is the last non-blank line of that message and the proof the
+    line right before it, as the prompt asks; a VERDICT or REVIEWED line the reviewer quoted before
+    more text is neither.
   - **Proof of reading.** The prompt asks the reviewer to end its final message with `REVIEWED:
     <full head commit> FILES <n>`, where n is the number of files `git diff --name-only <base>`
     lists (the base commit the prompt names; without a base, the files it reviewed). Before the
@@ -7440,9 +7443,9 @@ ones `SLRM-123 `).
   - **Phrases.** The second net now also catches "wasn't / weren't able to", "I'm / we're unable
     to", "I do not / don't / did not have access" or "I had no access" to the repository, checkout,
     files, diff, code, git or tools (no access to production is a limit of the review, not a blocked
-    read) and "could not verify the
-    change / diff / work / files / commit" (straight or curly apostrophes). "I did not run the code"
-    and "could not verify it at runtime" are still a review.
+    read) and "could not verify the change / diff / work / files / commit" (not when the same
+    sentence says runtime, running or production), with straight or curly apostrophes. "I did not
+    run the code" and "could not verify the changes at runtime" are still a review.
   - **Test.** `reviewer-proof.test.ts`: the real gate, settings reader and local check runner over a
     real checkout whose branch adds two files, one of them holding a planted VERDICT and proof line,
     with a stand-in reviewer on PATH. The planted line is not a verdict; a clean verdict without
@@ -7452,8 +7455,15 @@ ones `SLRM-123 `).
     transcript end with no answer of the reviewer's own is unreadable), `reviewer-count.test.ts` the
     count. Live Codex reviews of this change found the planted-header gap, the counted tail, a
     run that stops before its closing pair and Claude prose with a bare `codex` line; all are fixed
-    above. A live Codex review of a small clean change passed with a matching `REVIEWED:` line. The other
-    gate tests' stand-in reviewers write the proof line (`reviewer-proof.test-fixture.ts`).
+    above, as are a quoted VERDICT before more text and "could not verify the changes at runtime"
+    (a fourth round). A live Codex review of a small clean change passed with a matching
+    `REVIEWED:` line. The other gate tests' stand-in reviewers write the proof line
+    (`reviewer-proof.test-fixture.ts`).
+  - **Limits.** Codex's text transcript does not mark where a command's output ends, so a file the
+    reviewer printed that holds a bare `codex` line followed by exec's approval log line still
+    reads as a declined approval (an error, never a pass); only exec's JSON output would tell them
+    apart. No live Claude review ran on the build host (no Claude login there); the Claude line was
+    checked by hand to parse with `--`, and through stand-in reviewers.
   - Code is in `src/shared/fork/reviewer-transcript.ts` (the final message, own lines,
     `parseReviewVerdict`, `parseReviewProof`), `src/shared/fork/reviewer-gate.ts` (the prompt),
     `src/shared/fork/reviewer-gate-failure.ts` (the proof check, the phrases) and
