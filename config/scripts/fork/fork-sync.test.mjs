@@ -353,6 +353,17 @@ describe('fork-sync.sh', () => {
       expect(result.out.due).toBe('true')
     })
 
+    // BAD-1482: due is read by commit, not by path, so a push that touches only the phone's fork
+    // tests makes the run that now includes them due.
+    it('is due on a commit that touches only a mobile fork test', () => {
+      setUp()
+      const job = join(root, 'job')
+      const tested = git(job, 'rev-parse', 'HEAD')
+      mkdirSync(join(job, 'mobile/src/fork'), { recursive: true })
+      commit(job, 'mobile/src/fork/phone.fork.test.ts', "it('phone', () => {})\n", 'phone only')
+      expect(sync('tests-due', withTested([tested])).out.due).toBe('true')
+    })
+
     it('is due when the run asks for the fork tests, whatever passed before', () => {
       setUp()
       const job = join(root, 'job')

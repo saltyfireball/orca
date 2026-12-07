@@ -33,7 +33,8 @@ ones `SLRM-123 `).
   2. `git switch -c fork-sync-<tag> origin/main`, then `git merge <tag>`.
   3. Resolve each file: keep upstream's change plus the fork's intent (fork-only files keep
      the fork's content). `git commit`, SSH-signed like any fork commit.
-  4. Run the checks the sync job runs (`pnpm typecheck`, the fork tests, mobile typecheck).
+  4. Run the checks the sync job runs (`pnpm typecheck`, the fork tests, mobile typecheck, the
+     mobile fork tests).
      Fix a failing fork test in its own commit on the same branch.
   5. Fast-forward `main` to the branch: `git push origin fork-sync-<tag>:refs/heads/main`. No
      force push. The dev lane builds it for the owner's Mac; a release is a dispatch with
@@ -8627,6 +8628,7 @@ Apply these in this order. Each one is a single commit.
 404. `BAD-1530 A review Orca closed during is run again on the same head when Orca starts (bounded by the head's error runs, then escalated with the worker told to wait), and a finished result the worker was never told is sent then`
 405. `BAD-1529 The reviewer gate reads only the reviewing tool's own sandbox failure, not failure text the reviewer read or quoted, so a review of the sandbox tests keeps its findings; the prompt names the merge base with the ref Orca made the branch from; the head hashes untracked files' contents and keeps a large diff from pushing the commit out of the runner's tail`
 406. `BAD-1529 The review's merge base follows a branch a worker made with checkout -b back to the branch Orca made, then the project's base ref setting, a real upstream and the default remote's HEAD, so a fork's review no longer starts at upstream's main`
+407. `BAD-1482 Tests: Fork sync runs the phone's fork tests (mobile/src/fork, mobile/src/components/fork and the mobile/ lines of fork-test-extras.txt) in a Mobile fork tests step with mobile's own vitest, the fork tests check covers mobile/, and the commit is recorded as tested only after that step passes`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -10977,7 +10979,7 @@ publish a release: without it a manual run is a merge-only sync like the schedul
 `release` set, `force_build` rebuilds and releases anyway, and `skip_upstream` (default false)
 skips the upstream merge for one run and releases `main` as it is, to ship a fix on purpose; a
 skip_upstream run ends green and publishes no sync status, since it never looked at upstream.
-`fork_tests` (default false) checks `main` (typecheck, fork tests, mobile typecheck) even when a
+`fork_tests` (default false) checks `main` (typecheck, fork tests, mobile typecheck, mobile fork tests) even when a
 Fork tests run already passed on it; it builds and pushes nothing (BAD-1333).
 Release command: `gh workflow run fork-sync.yml -R saltyfireball/orca -f release=true`. It only
 runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-party action is pinned to a full commit SHA.
@@ -10999,7 +11001,7 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
      run builds nothing and its summary says no release was requested):
      - If a published fork release already has a tag on `main`'s commit, nothing is built, as
        before.
-     - Otherwise `main` is checked (typecheck, fork tests, mobile typecheck) and built as it
+     - Otherwise `main` is checked (typecheck, fork tests, mobile typecheck, mobile fork tests) and built as it
        stands, on its current base tag and version scheme (the next `M.m.(p*1000+N)`), by the
        same jobs and gates as any release. `main` is not changed or pushed.
      - The last job, **conflict**, then fails the run, so a conflict is always red. The
@@ -11020,11 +11022,21 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
        `config/scripts/fork/fork-test-extras.txt` (fork-owned files, then upstream files that carry
        a fork case and run whole). The check fails the step while a fork test is in neither, or an
        extra is gone or already in a folder, so a fork test added anywhere fails the sync until it
-       is listed, and no workflow edit is needed. Mobile tests (`mobile/`) are not in it.
+       is listed, and no workflow edit is needed.
      - mobile install and typecheck
+     - the mobile fork tests (BAD-1482): the phone's fork tests, by the same three marks, run in
+       the **Mobile fork tests** step with mobile's own vitest from `mobile/` (`pnpm test` over
+       `fork-tests.mjs list-mobile`): the folders `MOBILE_FORK_TEST_FOLDERS` (`mobile/src/fork`,
+       `mobile/src/components/fork`) plus the `mobile/` lines of `fork-test-extras.txt`, among them
+       the notice copy test (BAD-1440) and the worker sheet's retry line test (BAD-1444). The
+       check in the Fork tests step reads `mobile/`'s test files (mobile vitest's `include`) too,
+       so a phone fork test in neither fails it. A commit counts as tested (the
+       `fork-tests-passed-<sha>` artifact) only after this step passes, so a failing phone test
+       leaves the fork tests due. Locally: `cd mobile && pnpm test $(node
+       ../config/scripts/fork/fork-tests.mjs list-mobile)`.
    - **If nothing was merged and nothing is released** (no newer tag, a conflict, or
      `skip_upstream`), `fork-sync.sh tests-due` checks `main` the same way (typecheck, fork tests,
-     mobile typecheck) when no Fork tests run has passed on its commit, or when the run was
+     mobile typecheck, mobile fork tests) when no Fork tests run has passed on its commit, or when the run was
      dispatched with `fork_tests=true` (BAD-1333). Every upstream tag conflicts in practice, so the
      merge lands by hand and the next run has nothing to merge: without this the fork tests never
      ran on it. A Fork tests step that passes uploads an artifact named

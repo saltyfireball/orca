@@ -28,7 +28,7 @@ on:
         default: false
         type: boolean
       fork_tests:
-        description: Check main (typecheck, fork tests, mobile typecheck) even when no Fork tests run is due on it. Builds nothing
+        description: Check main (typecheck, fork tests, mobile typecheck, mobile fork tests) even when no Fork tests run is due on it. Builds nothing
         required: false
         default: false
         type: boolean
@@ -216,11 +216,32 @@ jobs:
       # BAD-1333: the fork's folders plus config/scripts/fork/fork-test-extras.txt. The check fails
       # while a test naming a fork card (or in a fork folder, or *.fork.test.*) is in neither.
       - name: Fork tests
-        id: fork-tests
         if: steps.merge.outputs.changed == 'true' || (inputs.release && steps.plan.outputs.released == 'false') || steps.due.outputs.due == 'true'
         run: |
           node config/scripts/fork/fork-tests.mjs check
           filters=$(node config/scripts/fork/fork-tests.mjs list)
+          # shellcheck disable=SC2086 # one vitest filter per word; no path holds a space
+          pnpm test $filters --maxWorkers=2
+
+      # Mirrors release-mac-build.yml: the install-mobile-dependencies action.
+      - name: Install mobile dependencies
+        if: steps.merge.outputs.changed == 'true' || (inputs.release && steps.plan.outputs.released == 'false') || steps.due.outputs.due == 'true'
+        uses: ./.github/actions/install-mobile-dependencies
+
+      - name: Mobile typecheck
+        if: steps.merge.outputs.changed == 'true' || (inputs.release && steps.plan.outputs.released == 'false') || steps.due.outputs.due == 'true'
+        working-directory: mobile
+        run: pnpm typecheck
+
+      # BAD-1482: the phone's fork tests, with mobile's own vitest (mobile/vitest.config.ts): its fork
+      # folders plus the mobile/ lines of fork-test-extras.txt. The check in Fork tests covers mobile/.
+      # The commit counts as tested only once this passes too.
+      - name: Mobile fork tests
+        id: fork-tests
+        if: steps.merge.outputs.changed == 'true' || (inputs.release && steps.plan.outputs.released == 'false') || steps.due.outputs.due == 'true'
+        working-directory: mobile
+        run: |
+          filters=$(node ../config/scripts/fork/fork-tests.mjs list-mobile)
           # shellcheck disable=SC2086 # one vitest filter per word; no path holds a space
           pnpm test $filters --maxWorkers=2
           mkdir -p "$RUNNER_TEMP/fork-tests-passed"
@@ -237,16 +258,6 @@ jobs:
           path: ${{ runner.temp }}/fork-tests-passed/sha
           if-no-files-found: error
           retention-days: 90
-
-      # Mirrors release-mac-build.yml: the install-mobile-dependencies action.
-      - name: Install mobile dependencies
-        if: steps.merge.outputs.changed == 'true' || (inputs.release && steps.plan.outputs.released == 'false') || steps.due.outputs.due == 'true'
-        uses: ./.github/actions/install-mobile-dependencies
-
-      - name: Mobile typecheck
-        if: steps.merge.outputs.changed == 'true' || (inputs.release && steps.plan.outputs.released == 'false') || steps.due.outputs.due == 'true'
-        working-directory: mobile
-        run: pnpm typecheck
 
       # Disable what is registered now, so the push cannot start an upstream workflow already known.
       - name: Disable upstream workflows before the push

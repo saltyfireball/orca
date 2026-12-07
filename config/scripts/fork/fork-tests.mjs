@@ -3,10 +3,14 @@
 // folder named `fork`, or is named `*.fork.test.*`. The step runs FORK_TEST_FOLDERS plus the files
 // in fork-test-extras.txt; `check` fails while a fork test is in neither, so an upstream merge cannot
 // break a fork behaviour that the sync never tests.
+// BAD-1482: the phone's tests (mobile/, its own vitest) are fork tests by the same marks. The Mobile
+// fork tests step runs MOBILE_FORK_TEST_FOLDERS plus the extras under mobile/, from mobile/.
 //
-//   node config/scripts/fork/fork-tests.mjs check   exits 1 naming each fork test the step misses
-//   node config/scripts/fork/fork-tests.mjs list    prints the step's vitest filters, one per line
-import { existsSync, readFileSync } from 'node:fs'
+//   node config/scripts/fork/fork-tests.mjs check         exits 1 naming each fork test no step runs
+//   node config/scripts/fork/fork-tests.mjs list          the Fork tests step's vitest filters
+//   node config/scripts/fork/fork-tests.mjs list-mobile   the Mobile fork tests step's filters,
+//                                                         relative to mobile/
+import { existsSync, globSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { discoverUnitFiles } from '../ci/unit-selection/dependency-graph/ci-unit-files.mjs'
@@ -24,6 +28,26 @@ export const FORK_TEST_FOLDERS = [
   'src/renderer/src/components/native-chat/fork/',
   'config/scripts/fork/'
 ]
+
+/** The phone's project: its own package, vitest config and runner. */
+export const MOBILE_DIR = 'mobile/'
+
+/** Mobile folders the fork owns whole; mobile's vitest runs every test under each. */
+export const MOBILE_FORK_TEST_FOLDERS = ['mobile/src/fork/', 'mobile/src/components/fork/']
+
+/** mobile/vitest.config.ts's test.include, relative to mobile/. */
+export const MOBILE_UNIT_INCLUDE = ['src/**/*.test.ts', 'src/**/*.test.tsx', 'scripts/**/*.test.ts']
+
+/** The test files mobile's vitest collects, as repo-relative paths. */
+export function discoverMobileUnitFiles(root = REPO_ROOT) {
+  const mobileRoot = path.join(root, MOBILE_DIR)
+  if (!existsSync(mobileRoot)) {
+    return []
+  }
+  return globSync(MOBILE_UNIT_INCLUDE, { cwd: mobileRoot, exclude: ['**/node_modules/**'] })
+    .map((file) => `${MOBILE_DIR}${file.replaceAll('\\', '/')}`)
+    .sort()
+}
 
 const CARD_KEY = /\b(?:BAD|SLRM)-\d+\b/
 const FORK_FOLDER = /(?:^|\/)fork\//
@@ -77,14 +101,24 @@ function readExtras(root) {
   return parseExtras(readFileSync(path.join(root, EXTRAS_FILE), 'utf8'))
 }
 
+const isMobile = (file) => file.startsWith(MOBILE_DIR)
+
+/** The Fork tests step's filters (the root vitest): everything but mobile/. */
 export function forkTestFilters(root = REPO_ROOT) {
-  return [...FORK_TEST_FOLDERS, ...readExtras(root)]
+  return [...FORK_TEST_FOLDERS, ...readExtras(root).filter((file) => !isMobile(file))]
+}
+
+/** The Mobile fork tests step's filters, relative to mobile/ where mobile's vitest runs. */
+export function mobileForkTestFilters(root = REPO_ROOT) {
+  return [...MOBILE_FORK_TEST_FOLDERS, ...readExtras(root).filter(isMobile)].map((file) =>
+    file.slice(MOBILE_DIR.length)
+  )
 }
 
 export function checkRepo(root = REPO_ROOT) {
   return checkForkTests({
-    testFiles: discoverUnitFiles(root),
-    folders: FORK_TEST_FOLDERS,
+    testFiles: [...discoverUnitFiles(root), ...discoverMobileUnitFiles(root)],
+    folders: [...FORK_TEST_FOLDERS, ...MOBILE_FORK_TEST_FOLDERS],
     extras: readExtras(root),
     read: (file) => readFileSync(path.join(root, file), 'utf8'),
     exists: (file) => existsSync(path.join(root, file))
@@ -96,15 +130,19 @@ function main(command) {
     process.stdout.write(`${forkTestFilters().join('\n')}\n`)
     return 0
   }
+  if (command === 'list-mobile') {
+    process.stdout.write(`${mobileForkTestFilters().join('\n')}\n`)
+    return 0
+  }
   if (command !== 'check') {
-    process.stderr.write('usage: fork-tests.mjs check|list\n')
+    process.stderr.write('usage: fork-tests.mjs check|list|list-mobile\n')
     return 2
   }
   const { missing, gone, redundant } = checkRepo()
   const problems = [
     ...missing.map(
       ({ file, marker }) =>
-        `${file}: a fork test (${marker}) the Fork tests step does not run; add it to ${EXTRAS_FILE}`
+        `${file}: a fork test (${marker}) no Fork tests step runs; add it to ${EXTRAS_FILE}`
     ),
     ...gone.map(
       (file) => `${file}: listed in ${EXTRAS_FILE} but not there; remove or fix the path`
@@ -117,7 +155,7 @@ function main(command) {
     process.stderr.write(`${problems.join('\n')}\n`)
     return 1
   }
-  process.stdout.write(`fork tests: every fork test is in the Fork tests step\n`)
+  process.stdout.write(`fork tests: every fork test is in a Fork tests step\n`)
   return 0
 }
 

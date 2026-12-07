@@ -1,5 +1,6 @@
-# BAD-1333: fork tests outside the folders fork-sync's Fork tests step runs whole
-# (FORK_TEST_FOLDERS in fork-tests.mjs). The step runs each file listed here, and
+# BAD-1333: fork tests outside the folders fork-sync's Fork tests steps run whole
+# (FORK_TEST_FOLDERS and MOBILE_FORK_TEST_FOLDERS in fork-tests.mjs). The steps run each file listed
+# here (a mobile/ path in the Mobile fork tests step, BAD-1482), and
 # `node config/scripts/fork/fork-tests.mjs check` fails while a fork test (a file naming a BAD or
 # SLRM card, in a `fork` folder, or named *.fork.test.*) is neither in a folder nor here, and while a
 # line here names a file that is gone. One repo-relative path per line; `#` starts a comment.
@@ -61,3 +62,9 @@ src/shared/bots/bot-connectors-view.test.ts
 src/renderer/src/components/native-chat/composer/editor/native-chat-attachment-insert-boundary.test.tsx
 src/main/memory/collector.test.ts
 src/renderer/src/components/sidebar/chrome/SidebarToolbar.availability.test.tsx
+
+# BAD-1482: the phone's fork tests outside MOBILE_FORK_TEST_FOLDERS. Fork sync's Mobile fork tests
+# step runs these with mobile's own vitest, from mobile/.
+mobile/src/diagnostics/connection-diagnostics-submission.test.ts
+mobile/src/session/native-chat/input/tasks/MobileNativeChatWorkerDock.retry.test.tsx
+mobile/src/session/native-chat/transcript/notices/native-chat-notice-copy.fork.test.ts

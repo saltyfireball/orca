@@ -3,6 +3,8 @@
 // so it broke on an upstream merge and the sync stayed green; 51 more tests naming a fork card sat
 // outside the step. The step now runs the fork folders plus fork-test-extras.txt, and its check
 // fails while a fork test is in neither.
+// BAD-1482: the phone's fork tests (mobile/, its own vitest) ran in no job; the Mobile fork tests
+// step runs them, the check covers mobile/, and the commit counts as tested only after both steps.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -10,10 +12,14 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   EXTRAS_FILE,
   FORK_TEST_FOLDERS,
+  MOBILE_FORK_TEST_FOLDERS,
+  MOBILE_UNIT_INCLUDE,
   checkForkTests,
   checkRepo,
+  discoverMobileUnitFiles,
   forkTestFilters,
   forkTestMarker,
+  mobileForkTestFilters,
   parseExtras
 } from './fork-tests.mjs'
 
@@ -26,15 +32,26 @@ const GUARDS = [
   'src/shared/remote-runtime/host-updates/remote-server-install-waiting.test.ts'
 ]
 
-function forkTestsStep() {
-  const workflow = readFileSync(path.join(root, '.github/workflows/fork-sync.yml'), 'utf8')
-  const start = workflow.indexOf('- name: Fork tests')
+/** The phone's fork tests that ran in no job before BAD-1482 (BAD-1440's copy, BAD-1444's retry line). */
+const MOBILE_GUARDS = [
+  'mobile/src/session/native-chat/transcript/notices/native-chat-notice-copy.fork.test.ts',
+  'mobile/src/session/native-chat/input/tasks/MobileNativeChatWorkerDock.retry.test.tsx',
+  'mobile/src/fork/work-place/work-place-phone.fork.test.tsx'
+]
+
+const readWorkflow = () => readFileSync(path.join(root, '.github/workflows/fork-sync.yml'), 'utf8')
+
+function step(name) {
+  const workflow = readWorkflow()
+  const start = workflow.indexOf(`- name: ${name}\n`)
   if (start === -1) {
-    throw new Error('fork-sync.yml has no Fork tests step')
+    throw new Error(`fork-sync.yml has no ${name} step`)
   }
   const next = workflow.indexOf('- name:', start + 1)
   return workflow.slice(start, next === -1 ? undefined : next)
 }
+
+const forkTestsStep = () => step('Fork tests')
 
 describe('fork-sync Fork tests step', () => {
   it('runs the check, then pnpm test over the generated filters', () => {
@@ -54,10 +71,48 @@ describe('fork-sync Fork tests step', () => {
     expect(workflow).toMatch(/\n {6}fork_tests:\n(?: {8}.*\n)*? {8}type: boolean\n/)
     expect(workflow).toContain("FORCE: ${{ inputs.fork_tests && 'true' || 'false' }}")
     expect(workflow).toContain('run: bash config/scripts/fork/fork-sync.sh tests-due')
-    const step = forkTestsStep()
-    expect(step).toContain("|| steps.due.outputs.due == 'true'")
-    expect(step).toContain('echo "sha=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"')
+    expect(forkTestsStep()).toContain("|| steps.due.outputs.due == 'true'")
+    const mobile = step('Mobile fork tests')
+    expect(mobile).toContain("|| steps.due.outputs.due == 'true'")
+    expect(mobile).toContain('id: fork-tests\n')
+    expect(mobile).toContain('echo "sha=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"')
     expect(workflow).toContain('name: fork-tests-passed-${{ steps.fork-tests.outputs.sha }}')
+  })
+
+  // A commit is recorded as tested only after every fork test ran: root first, then the phone's, then
+  // the artifact. Recorded between them, a failing phone test would leave the commit marked passed.
+  it('runs the phone fork tests with mobile vitest after the root ones, and records the commit last', () => {
+    const workflow = readWorkflow()
+    const mobile = step('Mobile fork tests')
+    expect(mobile).toContain('working-directory: mobile\n')
+    const list = mobile.indexOf('filters=$(node ../config/scripts/fork/fork-tests.mjs list-mobile)')
+    const run = mobile.indexOf('pnpm test $filters')
+    const record = mobile.indexOf('echo "sha=')
+    expect(list).toBeGreaterThan(0)
+    expect(run).toBeGreaterThan(list)
+    expect(record).toBeGreaterThan(run)
+    const order = [
+      '- name: Fork tests\n',
+      '- name: Install mobile dependencies\n',
+      '- name: Mobile fork tests\n',
+      '- name: Record the commit the fork tests passed on\n'
+    ].map((name) => workflow.indexOf(name))
+    expect(order.every((at) => at > 0)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+    expect(workflow.match(/id: fork-tests\n/g)).toHaveLength(1)
+  })
+
+  it('collects the files mobile vitest collects', () => {
+    const config = readFileSync(path.join(root, 'mobile/vitest.config.ts'), 'utf8')
+    const include = config.match(/include: (\[[^\]]*\])/)?.[1]
+    expect(include && JSON.parse(include.replaceAll("'", '"'))).toEqual(MOBILE_UNIT_INCLUDE)
+  })
+
+  it.each(MOBILE_GUARDS)('runs %s in the mobile step, not the root one', (file) => {
+    const relative = file.slice('mobile/'.length)
+    expect(discoverMobileUnitFiles(root)).toContain(file)
+    expect(mobileForkTestFilters(root).some((filter) => relative.startsWith(filter))).toBe(true)
+    expect(forkTestFilters(root).some((filter) => file.startsWith(filter))).toBe(false)
   })
 
   it.each(GUARDS)('runs %s', (file) => {
@@ -152,6 +207,38 @@ describe('checkRepo on a fixture checkout', () => {
     writeFileSync(path.join(dir, EXTRAS_FILE), 'src/main/elsewhere/outside.test.ts\n')
     expect(checkRepo(dir)).toEqual({ missing: [], gone: [], redundant: [] })
   })
+
+  it('reads the phone tests too, and sends a listed one to the mobile step', () => {
+    const dir = fixture({
+      [EXTRAS_FILE]: '# none yet\n',
+      'mobile/src/fork/inside.test.ts': '// a phone fork folder\n',
+      'mobile/src/chat/notice.fork.test.ts': "it('copy', () => {})\n",
+      'mobile/src/chat/retry.test.tsx': '// Fork (BAD-4): retry line\n',
+      'mobile/src/chat/upstream.test.ts': "it('upstream', () => {})\n",
+      'mobile/node_modules/dep/src/x.fork.test.ts': ''
+    })
+    expect(checkRepo(dir).missing).toEqual([
+      { file: 'mobile/src/chat/notice.fork.test.ts', marker: 'fork test name' },
+      { file: 'mobile/src/chat/retry.test.tsx', marker: 'BAD-4' }
+    ])
+    writeFileSync(
+      path.join(dir, EXTRAS_FILE),
+      'mobile/src/chat/notice.fork.test.ts\nmobile/src/chat/retry.test.tsx\nmobile/src/fork/inside.test.ts\n'
+    )
+    expect(checkRepo(dir)).toEqual({
+      missing: [],
+      gone: [],
+      redundant: ['mobile/src/fork/inside.test.ts']
+    })
+    expect(mobileForkTestFilters(dir)).toEqual([
+      'src/fork/',
+      'src/components/fork/',
+      'src/chat/notice.fork.test.ts',
+      'src/chat/retry.test.tsx',
+      'src/fork/inside.test.ts'
+    ])
+    expect(forkTestFilters(dir)).toEqual(FORK_TEST_FOLDERS)
+  })
 })
 
 describe('the extras list', () => {
@@ -164,5 +251,6 @@ describe('the extras list', () => {
 
   it('keeps folder filters ending in a slash, so a sibling folder is not swept in', () => {
     expect(FORK_TEST_FOLDERS.every((folder) => folder.endsWith('/'))).toBe(true)
+    expect(MOBILE_FORK_TEST_FOLDERS.every((folder) => folder.endsWith('/'))).toBe(true)
   })
 })
