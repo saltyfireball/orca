@@ -223,7 +223,7 @@ async function attemptReview(deps: ReviewGateDeps, input: ReviewInput): Promise<
       const after = await readHead(workspace)
       return { raw, changed: !after || after.key !== head.key }
     })
-    const verdict = parseReviewVerdict(result.raw.output)
+    const verdict = parseReviewVerdict(result.raw.output, input.reviewer)
     const failure = reviewerFailureReason({
       output: result.raw.output,
       reviewer: input.reviewer,

@@ -10,6 +10,9 @@ const SECTION_HEADER = /^(?:codex|exec|thinking|user|tokens used|hook: .*|tool .
 /** Codex's transcript: the header of a message the model wrote. */
 const MESSAGE_HEADER = 'codex'
 
+/** The reviewing tool (ReviewAgent in reviewer-gate.ts, kept here to avoid an import cycle). */
+export type ReviewerKind = 'claude' | 'codex'
+
 function outputLines(output: string): string[] {
   return output.replace(/\r\n?/gu, '\n').split('\n')
 }
@@ -50,11 +53,15 @@ const TOKEN_COUNT = /^\s*[\d,]+\s*$/u
  * BAD-1548: the reviewer's final message. `codex exec` ends its transcript with `tokens used` and
  * the count, then prints the final message again on stdout, so the message is what follows the
  * last such pair: a pair or a `codex` header planted in a file the reviewer printed comes earlier.
- * A Codex transcript without the pair (it gave no answer) has none. Without a transcript (Claude's
- * print mode) it is the output outside any command's output.
+ * A Codex transcript without the pair (it gave no answer) has none; Codex output that is no
+ * transcript at all is read outside any command's output. Claude in print mode prints only its
+ * final message, so all of it is (a `codex` or `exec` line in its prose is not a header).
  */
-export function reviewerFinalMessage(output: string): string[] {
+export function reviewerFinalMessage(output: string, reviewer: ReviewerKind): string[] {
   const lines = outputLines(output)
+  if (reviewer === 'claude') {
+    return lines
+  }
   for (let index = lines.length - 2; index >= 0; index -= 1) {
     if (lines[index] === TOKENS_USED && TOKEN_COUNT.test(lines[index + 1] ?? '')) {
       return lines.slice(index + 2)
@@ -79,8 +86,8 @@ const PROOF_LINE = /^\s*REVIEWED:\s*([0-9a-f]{7,64})\s+FILES\s+(\d{1,6})\s*$/u
  * command printed (a file or a diff the worker wrote) is not the reviewer's. A prompt echoed by the
  * tool is one long line, so it never matches.
  */
-export function parseReviewVerdict(output: string): ReviewVerdict {
-  const lines = reviewerFinalMessage(output)
+export function parseReviewVerdict(output: string, reviewer: ReviewerKind): ReviewVerdict {
+  const lines = reviewerFinalMessage(output, reviewer)
   for (let index = lines.length - 1; index >= 0; index -= 1) {
     const match = VERDICT_LINE.exec(lines[index] ?? '')
     if (match) {
@@ -98,8 +105,8 @@ export function parseReviewVerdict(output: string): ReviewVerdict {
 export type ReviewProof = { sha: string; files: number }
 
 /** The last REVIEWED line of the reviewer's own final message, or null. */
-export function parseReviewProof(output: string): ReviewProof | null {
-  const lines = reviewerFinalMessage(output)
+export function parseReviewProof(output: string, reviewer: ReviewerKind): ReviewProof | null {
+  const lines = reviewerFinalMessage(output, reviewer)
   for (let index = lines.length - 1; index >= 0; index -= 1) {
     const match = PROOF_LINE.exec(lines[index] ?? '')
     if (match?.[1] && match[2]) {

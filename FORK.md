@@ -7412,8 +7412,11 @@ ones `SLRM-123 `).
     message. `codex exec` ends its transcript (stderr) with `tokens used` and the count, then prints
     the final message again on stdout, so in a Codex run the message is what follows the last such
     pair; a pair or a `codex` header planted in a file the reviewer printed comes earlier and is
-    not it. A Codex transcript without the pair (no answer) has no message. Without a transcript
-    (Claude's print mode) it is the output outside any command's output. A `VERDICT:` line in what
+    not it. A Codex transcript without the pair (no answer) has no message; Codex output that is no
+    transcript at all is read outside any command's output. A Claude reviewer in print mode prints
+    only its final message, so all of its output is (a bare `codex` or `exec` line in its prose is
+    not a header). A clean verdict also needs exit 0: a Codex run that stopped before its own
+    closing pair could otherwise leave a planted pair last. A `VERDICT:` line in what
     a command printed, succeeded or failed, or in an earlier message, is not the verdict: the run
     has none and is an error. So that the capture keeps the order the tool wrote in, the reviewer
     line now starts `exec 2>&1; exec ...` off Windows (stderr into the same pipe); over SSH the
@@ -7445,8 +7448,9 @@ ones `SLRM-123 `).
     escalation; a Codex and a Claude reviewer that read the change and prove it pass.
     `reviewer-gate.test.ts` and `reviewer-gate-failure.test.ts` hold the pure cases (a planted
     transcript end with no answer of the reviewer's own is unreadable), `reviewer-count.test.ts` the
-    count. Two live Codex reviews of this change found the planted-header gap and the counted tail;
-    both are fixed above. The other
+    count. Live Codex reviews of this change found the planted-header gap, the counted tail, a
+    run that stops before its closing pair and Claude prose with a bare `codex` line; all are fixed
+    above. A live Codex review of a small clean change passed with a matching `REVIEWED:` line. The other
     gate tests' stand-in reviewers write the proof line (`reviewer-proof.test-fixture.ts`).
   - Code is in `src/shared/fork/reviewer-transcript.ts` (the final message, own lines,
     `parseReviewVerdict`, `parseReviewProof`), `src/shared/fork/reviewer-gate.ts` (the prompt),

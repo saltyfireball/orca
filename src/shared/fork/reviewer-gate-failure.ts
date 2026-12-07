@@ -130,7 +130,15 @@ export function reviewerFailureReason(input: {
   if (blocked) {
     return `the reviewer said it could not read the work, so its clean verdict judged nothing (${blocked.trim().slice(0, 160)})`
   }
-  return input.verdict.kind === 'clean' ? cleanProofFailure(input.output, input.expected) : null
+  if (input.verdict.kind !== 'clean') {
+    return null
+  }
+  // BAD-1548: a reviewer that did not finish (a Codex run that stopped before its own closing
+  // lines) cannot pass, even with a clean verdict and proof in its output.
+  if (input.exitCode !== 0) {
+    return `the reviewer exited ${input.exitCode ?? 'without a code'} after a clean verdict, so it did not finish the review`
+  }
+  return cleanProofFailure(input.output, input.reviewer, input.expected)
 }
 
 /**
@@ -140,9 +148,10 @@ export function reviewerFailureReason(input: {
  */
 function cleanProofFailure(
   output: string,
+  reviewer: ReviewAgent,
   expected: { headSha: string; files: number | null }
 ): string | null {
-  const proof = parseReviewProof(output)
+  const proof = parseReviewProof(output, reviewer)
   if (!proof) {
     return 'the reviewer wrote VERDICT: CLEAN without the REVIEWED line (the commit it reviewed and the number of changed files), so nothing shows it read the work'
   }

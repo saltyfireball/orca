@@ -176,6 +176,19 @@ describe('a clean verdict needs proof that the reviewer read the work (BAD-1548)
     )
   })
 
+  it('does not pass a clean verdict from a reviewer that did not exit 0', () => {
+    for (const exitCode of [1, null]) {
+      const why = reviewerFailureReason({
+        output: `${PROOF}\nVERDICT: CLEAN`,
+        reviewer: 'codex',
+        exitCode,
+        verdict: clean,
+        expected: { headSha: HEAD, files: 2 }
+      })
+      expect(why).toContain('so it did not finish the review')
+    }
+  })
+
   it('takes an abbreviated head, any count without a base, and findings without proof', () => {
     expect(reason(`REVIEWED: ${HEAD.slice(0, 9)} FILES 2\nVERDICT: CLEAN`, clean)).toBeNull()
     const noBase = reviewerFailureReason({
