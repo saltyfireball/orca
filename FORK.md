@@ -7419,8 +7419,8 @@ ones `SLRM-123 `).
     closing pair could otherwise leave a planted pair last. A `VERDICT:` line in what
     a command printed, succeeded or failed, or in an earlier message, is not the verdict: the run
     has none and is an error. So that the capture keeps the order the tool wrote in, the reviewer
-    line now starts `exec 2>&1; exec ...` off Windows (stderr into the same pipe); over SSH the
-    runner already merges them. On Windows the two pipes are read as they come.
+    line now starts `exec 2>&1; exec ...` off Windows and ends with `2>&1` on Windows (one pipe
+    either way); over SSH the runner already merges them.
   - **Proof of reading.** The prompt asks the reviewer to end its final message with `REVIEWED:
     <full head commit> FILES <n>`, where n is the number of files `git diff --name-only <base>`
     lists (the base commit the prompt names; without a base, the files it reviewed). Before the
@@ -7438,7 +7438,9 @@ ones `SLRM-123 `).
     was a reviewer error). The default line now puts `--` before `{prompt}`. An owner's
     `forkReviewerClaudeCommand` needs the same.
   - **Phrases.** The second net now also catches "wasn't / weren't able to", "I'm / we're unable
-    to", "I do not / don't / did not have access", "I had no access" and "could not verify the
+    to", "I do not / don't / did not have access" or "I had no access" to the repository, checkout,
+    files, diff, code, git or tools (no access to production is a limit of the review, not a blocked
+    read) and "could not verify the
     change / diff / work / files / commit" (straight or curly apostrophes). "I did not run the code"
     and "could not verify it at runtime" are still a review.
   - **Test.** `reviewer-proof.test.ts`: the real gate, settings reader and local check runner over a

@@ -51,9 +51,10 @@ const BLOCKED_REVIEW_SIGNATURES = [
     String.raw`\b(?:I${APOSTROPHE}m|I am|we${APOSTROPHE}re|we are)\s+(?:unable to|not able to)\s+${BLOCKED_OBJECT}`,
     'iu'
   ),
-  // BAD-1548: "I do not have access", "I had no access".
+  // BAD-1548: "I do not have access to the repository", "I had no access to git". Access to
+  // something else (production, the network) is a limit of the review, not a blocked read.
   new RegExp(
-    String.raw`\b(?:I|we)\s+(?:(?:do not|don${APOSTROPHE}?t|did not|didn${APOSTROPHE}?t)\s+have|(?:have|had)\s+no)\s+access\b`,
+    String.raw`\b(?:I|we)\s+(?:(?:do not|don${APOSTROPHE}?t|did not|didn${APOSTROPHE}?t)\s+have|(?:have|had)\s+no)\s+access\s+to\s+(?:the\s+|this\s+|any\s+|its\s+)?(?:repo(?:sitory)?|checkout|working tree|files?|diff|changes?|code|work|commit|git|commands?|shell|tools?)\b`,
     'iu'
   ),
   /^\s*(?:could not|couldn't|cannot|can't|unable to)\s+(?:read|access|open|inspect|run|execute)\b/iu,

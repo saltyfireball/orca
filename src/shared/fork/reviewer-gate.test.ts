@@ -49,6 +49,13 @@ describe('reviewer gate pure parts', () => {
     })
   })
 
+  it('joins the reviewer stderr to its stdout so the capture keeps its order (BAD-1548)', () => {
+    const line = (platform: NodeJS.Platform) =>
+      reviewCommandLine({ template: 'codex exec {prompt}', prompt: 'p', model: '', platform })
+    expect(line('linux')).toBe("exec 2>&1; exec codex exec 'p'")
+    expect(line('win32')).toBe('codex exec "p" 2>&1')
+  })
+
   it('ends the Claude options before the prompt, which the tool lists would take (BAD-1548)', () => {
     const line = reviewCommandLine({
       template: readReviewerGateSettings({}).commands.claude,
