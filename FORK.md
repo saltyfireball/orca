@@ -331,7 +331,7 @@ ones `SLRM-123 `).
     move every chat onto another saved account. `automaticAccountSwitching` and
     `orchestrationWorkerAutoReleaseEnabled` now wait for a person (the other desktop-only keys are
     agent limits), and so does `allowedUncHosts` (the Windows share hosts a person chose to always
-    allow). `settings-update-refusals.test.ts` calls upstream's real `settings.update` handler for
+    allow), and upstream v1.4.295's `pausedAccounts` (BAD-1560). `settings-update-refusals.test.ts` calls upstream's real `settings.update` handler for
     every catalog key, from a person's paired window and from the orca CLI here and over a pairing:
     a key it refuses to the CLI that the fork's lists leave writable fails the test, so a merge that
     adds a refusal upstream cannot leave the second door open.
@@ -12498,3 +12498,11 @@ Choices where both sides changed:
 - Settings catalog: upstream's `pausedAccounts` has a description.
 - `journal-storage-schema.ts` went past its line limit with upstream's lines and the fork's
   `forkRoomTurn` and `forkItemCommentBy` fields: it carries a `max-lines` disable naming them.
+- Fork tests: `pausedAccounts` waits for a person in `orca settings`, as upstream's `settings.update`
+  refuses it to an agent. The Claude launch auth test's fake journal gives the cursors upstream's
+  outgrown-child stop check reads, and expects that check as the stop's guard. The agy permission
+  test gives the launch a data folder and ignores upstream's per-chat `--app-data-dir` when it reads
+  the mode flags. Upstream's new updater cancel tests resolve the preflight only when it started:
+  the fork's dev build pin (BAD-905) awaits first, so a cancelled check may never reach it.
+- Upstream's new real-git test of a relative worktree backlink needs git 2.48 or newer
+  (`worktree.useRelativePaths`) and fails on an older git.

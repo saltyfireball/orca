@@ -341,6 +341,8 @@ describe.skipIf(process.platform === 'win32')('Claude launches and the shell pro
         child: runningChild,
         operationalRevision: 0,
         journal: {
+          cursor: () => ({ epoch: 'e', sequence: 0 }),
+          physicalCursor: () => ({ epoch: 'e', sequence: 0 }),
           reads: {
             outgrownChild: async () => ({ signedOut: false, nextMessage: null })
           }
@@ -359,7 +361,7 @@ describe.skipIf(process.platform === 'win32')('Claude launches and the shell pro
         logger: stub({ warn: () => {} })
       }
     )
-    expect(stopAgent).toHaveBeenCalledWith(sessionId, undefined)
+    expect(stopAgent).toHaveBeenCalledWith(sessionId, expect.any(Function))
 
     // `account move system` names it, and moves it rather than calling it unchanged.
     const record = agentSessionRecordFixture({ sessionId, provider: 'claude' })

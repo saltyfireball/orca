@@ -198,6 +198,9 @@ const NEEDS_PERSON: SettingsKey[] = [
   'automaticAccountSwitching',
   'orchestrationWorkerAutoReleaseEnabled',
   'allowedUncHosts',
+  // BAD-1560: upstream v1.4.295's paused accounts, which settings.update also refuses to an agent:
+  // an agent must not take a saved account out of switching, or put one back.
+  'pausedAccounts',
   // BAD-1475: the switches with which a person takes the browser (upstream v1.4.290's Agent Browser
   // Use) or the managed agent hooks away from agents. The command guards of new terminals answer
   // from the hook server, so hooks off, or one agent's hooks off, removes them for that agent.

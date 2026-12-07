@@ -55,6 +55,8 @@ async function startAgyChat(saved: AgentChatPermissionChoice | undefined) {
     resolveEnvironment: async () => ({ PATH: '/usr/bin', HOME: home }),
     resolveCommand: () => '/opt/agy/bin/agy',
     homePath: home,
+    // Upstream v1.4.295's per-session agy store writes under the data folder.
+    dataDirectory: home,
     inheritedEnv: {},
     probeVersion: async () => ({ version: '1.5.16' }),
     savedSession: { hasProviderTurn: async () => false }
@@ -152,7 +154,11 @@ describe('agy chat argv follows the saved permission mode', () => {
   it.each(SAVED_MODES)('saved %s launches %s', async (saved, mode, agyModes, flagged) => {
     const chat = await startAgyChat(saved)
     expect(chat.permissionMode).toBe(mode)
-    expect(chat.args).toEqual(flagged ? ['acp', SKIP_FLAG] : ['acp'])
+    // Upstream v1.4.295 gives every agy chat its own `--app-data-dir`; the mode flags are the rest.
+    const modeArgs = chat.args.filter(
+      (arg, index, all) => arg !== '--app-data-dir' && all[index - 1] !== '--app-data-dir'
+    )
+    expect(modeArgs).toEqual(flagged ? ['acp', SKIP_FLAG] : ['acp'])
     expect(chat.modes).toEqual(agyModes)
   })
 })
