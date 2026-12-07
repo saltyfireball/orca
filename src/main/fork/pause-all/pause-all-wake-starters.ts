@@ -70,6 +70,19 @@ export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
     }
   },
   {
+    id: 'agent-inbox-answer',
+    starter:
+      '`orca inbox answer` run by an agent: an answer to a Decision inbox row, sent into that chat or terminal (BAD-1484)',
+    answer: 'refused',
+    reason:
+      "The agent is told Pause all is on and nothing was sent; a person's answer (the Decision inbox, a phone, a plain terminal) goes, as before.",
+    gates: [{ file: 'src/main/fork/idle-recovery/idle-recovery-answer-caller.ts', calls: 1 }],
+    orcad: {
+      from: 'src/main/runtime/rpc/methods/fork/fork-idle-recovery.ts',
+      call: 'forkInboxAnswer'
+    }
+  },
+  {
     id: 'chat-worker-background-wake',
     starter:
       "A chat worker's wake after its background task ended: the wake and the 30 second fallback for agents whose own wake is best effort (BAD-1378)",

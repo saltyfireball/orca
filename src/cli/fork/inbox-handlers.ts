@@ -5,6 +5,7 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { forkAgentSendCallerParams } from '../../shared/fork/agent-send-caller'
 import {
   FORK_IDLE_RECOVERY_METHODS as METHODS,
   type ForkIdleRecoveryAnswerResult,
@@ -92,7 +93,12 @@ export const FORK_INBOX_HANDLERS: Record<string, CommandHandler> = {
     const text = requireFlag(ctx, 'text', 'Give the answer: orca inbox answer <id> <text>.')
     const target = await resolveChatId(ctx, id)
     const reply = await ctx.client
-      .call<ForkIdleRecoveryAnswerResult>(METHODS.answer, { ...target, text })
+      .call<ForkIdleRecoveryAnswerResult>(METHODS.answer, {
+        ...target,
+        text,
+        // BAD-1484: the host asks a person when an agent answers a row a guard paused.
+        ...forkAgentSendCallerParams(process.env, ctx.client.isRemote)
+      })
       .catch(incompatible)
     printResult(reply, ctx.json, formatInboxAnswer)
   },
@@ -101,7 +107,11 @@ export const FORK_INBOX_HANDLERS: Record<string, CommandHandler> = {
     const paused = ctx.flags.get('resume') !== true
     const target = await resolveChatId(ctx, id)
     const reply = await ctx.client
-      .call<ForkIdleRecoveryPauseResult>(METHODS.pause, { ...target, paused })
+      .call<ForkIdleRecoveryPauseResult>(METHODS.pause, {
+        ...target,
+        paused,
+        ...forkAgentSendCallerParams(process.env, ctx.client.isRemote)
+      })
       .catch(incompatible)
     printResult(reply, ctx.json, formatInboxPause)
   }
