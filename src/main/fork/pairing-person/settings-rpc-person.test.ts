@@ -16,6 +16,7 @@ import { RuntimeClient } from '../../../cli/runtime/client'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import type { Store } from '../../persistence/loading-store/store'
 import { setForkPairingPersonConfirm, type PairingPersonAsk } from './pairing-person-gate'
+import { forkSettingsRpcPerson } from './settings-rpc-person'
 
 // Keep settings.update off the real ~/.claude directory.
 vi.mock('../../claude/agent-view/agent-view-service', () => ({
@@ -131,13 +132,9 @@ describe('upstream settings RPCs ask for a person before the orca CLI writes an 
     const confirm = vi.fn(async () => false)
     setForkPairingPersonConfirm(confirm)
     await cliCall('settings.update', { compactWorktreeCards: true })
-    await cliCall('settings.mutateAgentLaunch', {
-      type: 'availability',
-      agent: 'codex',
-      enabled: false
-    })
+    await cliCall('settings.mutateAgentLaunch', { type: 'default', agent: 'codex' })
     expect(store.getSettings().compactWorktreeCards).toBe(true)
-    expect(store.getSettings().disabledTuiAgents).toContain('codex')
+    expect(store.getSettings().defaultTuiAgent).toBe('codex')
     expect(confirm).not.toHaveBeenCalled()
   })
 })
@@ -226,5 +223,40 @@ describe('upstream settings RPCs and the permission mode (BAD-1483)', () => {
     )
     expect(response.ok).toBe(true)
     expect(store.getSettings().nativeChatPermissionMode).toBe('accept-edits')
+  })
+})
+
+describe('upstream settings RPCs and the agent hooks switches (BAD-1475)', () => {
+  it("refuses the orca CLI's hooks switch and one agent's availability on a host with no window", async () => {
+    const before = store.getSettings()
+    for (const [method, params] of [
+      ['settings.update', { agentStatusHooksEnabled: false }],
+      ['settings.mutateAgentLaunch', { type: 'availability', agent: 'codex', enabled: false }]
+    ] as const) {
+      await expect(cliCall(method, params), method).rejects.toThrow(
+        /needs a person, and the orca CLI on this host, calling the settings RPC directly asked/
+      )
+    }
+    expect(store.getSettings().agentStatusHooksEnabled).toBe(before.agentStatusHooksEnabled)
+    expect(store.getSettings().disabledTuiAgents).toEqual(before.disabledTuiAgents)
+  })
+
+  it('refuses the agent limits orca settings refuses to an agent caller, and lets a person through', async () => {
+    const ctx = (caller: Parameters<typeof forkSettingsRpcPerson>[0]['caller']) => ({
+      caller,
+      runtime
+    })
+    for (const caller of [
+      { kind: 'local-cli' } as const,
+      { kind: 'paired-device', deviceId: 'device-1', agent: true } as const
+    ]) {
+      await expect(
+        forkSettingsRpcPerson(ctx(caller), ['forkApprovalRisk', 'compactWorktreeCards']),
+        caller.kind
+      ).rejects.toThrow(/forkApprovalRisk limit what agents may do/)
+    }
+    await expect(
+      forkSettingsRpcPerson(ctx({ kind: 'desktop' }), ['forkApprovalRisk'])
+    ).resolves.toBeUndefined()
   })
 })

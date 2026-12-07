@@ -6,6 +6,12 @@ import { pairDeviceVerdict } from './command-guards-pair-device'
 
 const OWNER_VERBS = new Set(['resume', 'cap', 'automation-cap'])
 
+/** The settings an agent's `orca settings set|reset|import` may not name: the command guards, the
+ *  computer-use own-window switch, and (BAD-1475) the agent hooks switches, which remove the hook
+ *  server the command guards of new terminals answer from. */
+export const GUARD_SETTING_ARG =
+  /^forkCommandGuard|^forkComputerUse|^agentStatusHooksEnabled|^disabledTuiAgents/i
+
 const onlyHelp = (args: readonly string[]): boolean =>
   args.length > 0 && args.every((arg) => arg === '--help' || arg === '-h')
 
@@ -49,12 +55,36 @@ export function botPauseVerdict(
   }
 }
 
-/** The owner's `orca` commands an agent may not run: these guards verbs, a bot's pause, then pairing (BAD-1374). */
+/** BAD-1475: `orca agent hooks off` removes the hook server new terminals get their command guards from. */
+export function agentHooksOffVerdict(
+  args: readonly string[],
+  words: readonly string[]
+): CommandGuardVerdict | null {
+  if (
+    words[0] !== 'agent' ||
+    words[1] !== 'hooks' ||
+    words[2] !== 'off' ||
+    onlyHelp(args.slice(args.indexOf('off') + 1))
+  ) {
+    return null
+  }
+  return {
+    allowed: false,
+    rule: 'guard-config',
+    reason:
+      'orca agent hooks off switches off the agent hooks, and with them the command guards of new terminals, which only the user may do. Ask the user to run it in their own terminal.'
+  }
+}
+
+/** The owner's `orca` commands an agent may not run: these guards verbs, a bot's pause, hooks off, then pairing (BAD-1374). */
 export function ownerCommandVerdict(
   args: readonly string[],
   words: readonly string[]
 ): CommandGuardVerdict | null {
   return (
-    guardsCliVerdict(args, words) ?? botPauseVerdict(args, words) ?? pairDeviceVerdict(args, words)
+    guardsCliVerdict(args, words) ??
+    botPauseVerdict(args, words) ??
+    agentHooksOffVerdict(args, words) ??
+    pairDeviceVerdict(args, words)
   )
 }

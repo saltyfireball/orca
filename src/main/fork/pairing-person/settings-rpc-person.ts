@@ -2,9 +2,12 @@
 // (agentDefaultArgs, agentDefaultEnv, agentCmdOverrides, terminalQuickCommands). The orca CLI never
 // sends them there (its writes go through fork.settings.update), so the orca CLI's transport
 // writing one is an agent speaking the RPC by hand: it waits for a person, as `orca settings` does.
-import type { RpcContext } from '../../runtime/rpc/core'
+import { InvalidArgumentError, type RpcContext } from '../../runtime/rpc/core'
 import { isAgentRpcCaller } from '../../runtime/rpc/callers/rpc-caller-identity'
-import { forkSettingNeedsPerson } from '../../../shared/fork/settings-catalog/settings-access'
+import {
+  forkSettingIsAgentLimit,
+  forkSettingNeedsPerson
+} from '../../../shared/fork/settings-catalog/settings-access'
 import {
   agentLaunchSettingsMutationUpdates,
   type AgentLaunchSettingsMutation
@@ -21,7 +24,16 @@ export async function forkSettingsRpcPerson(
   if (!isAgentRpcCaller(ctx.caller)) {
     return
   }
-  const listed = [...new Set(keys)].filter(forkSettingNeedsPerson)
+  const unique = [...new Set(keys)]
+  // BAD-1475: a cap or gate on agents that `orca settings` refuses to everyone is refused to the
+  // orca CLI here too, whether or not upstream refuses it on its own.
+  const limits = unique.filter(forkSettingIsAgentLimit)
+  if (limits.length > 0) {
+    throw new InvalidArgumentError(
+      `Refused: ${limits.join(', ')} limit what agents may do, and the orca CLI may not change them. Change them in the Settings screen.`
+    )
+  }
+  const listed = unique.filter(forkSettingNeedsPerson)
   if (listed.length === 0) {
     return
   }

@@ -19,6 +19,10 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import { PAIRING_AGENT_ENV_MARKERS } from '../../../shared/fork/pairing-person'
 import { forkCaptureSettingsSet } from '../settings-cli/settings-cli-apply'
 import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../shared/settings/host-owned-settings'
+import {
+  assertTeamAllowsBrowserRpc,
+  setAgentBrowserUseEnabledResolver
+} from '../../browser/browser-team-policy'
 import { setForkPairingPersonConfirm, type PairingPersonAsk } from './pairing-person-gate'
 
 type Store = ReturnType<OrcaRuntimeService['requireStore']>
@@ -206,5 +210,44 @@ describe('settings upstream keeps from agents need a person in orca settings too
     expect(settings.automaticAccountSwitching).toBe(true)
     expect(settings.orchestrationWorkerAutoReleaseEnabled).toBe(false)
     expect(settings.allowedUncHosts).toEqual(['made-up-host'])
+  })
+})
+
+// BAD-1475: the switches with which a person takes the browser or the managed agent hooks (and with
+// them the command guards of new terminals) away from agents.
+const HOOK_AND_BROWSER_KEYS: KeyTable = [
+  ['agentBrowserUseEnabled', 'false', false],
+  ['agentStatusHooksEnabled', 'false', false],
+  ['disabledTuiAgents', '["codex"]', ['codex']]
+]
+
+describe('Agent Browser Use and the agent hooks switches need a person (BAD-1475)', () => {
+  it("refuses an agent's set, reset and apply on a host with no window, writing nothing", () =>
+    expectAgentShellRefused(HOOK_AND_BROWSER_KEYS))
+
+  it("refuses a paired computer's agent CLI (--environment) like a local agent's shell", () =>
+    expectPairedAgentRefused(HOOK_AND_BROWSER_KEYS))
+
+  it('keeps browser calls refused to agents until a person allows Agent Browser Use back on', async () => {
+    setAgentBrowserUseEnabledResolver(() => settings.agentBrowserUseEnabled !== false)
+    try {
+      settings = { ...settings, agentBrowserUseEnabled: false }
+      const agentBrowserCall = () =>
+        assertTeamAllowsBrowserRpc('browser.goto', { kind: 'local-cli' })
+      vi.stubEnv('CLAUDECODE', '1')
+      await expect(set('agentBrowserUseEnabled', 'true')).rejects.toThrow(NEEDS_A_PERSON)
+      expect(agentBrowserCall).toThrow(/Agent Browser Use is turned off/)
+
+      const asks: PairingPersonAsk[] = []
+      setForkPairingPersonConfirm(async (ask) => {
+        asks.push(ask)
+        return true
+      })
+      await set('agentBrowserUseEnabled', 'true')
+      expect(asks.map((ask) => ask.detail)).toEqual(['Settings: agentBrowserUseEnabled.'])
+      expect(agentBrowserCall).not.toThrow()
+    } finally {
+      setAgentBrowserUseEnabledResolver(null)
+    }
   })
 })
