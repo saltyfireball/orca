@@ -2,6 +2,7 @@
 // (an MCP server) answer or comment on a bot's item as the owner, and (BAD-1092) read, post into and
 // stop group rooms, and nothing else. None exists until minted; the host keeps only its hash.
 import * as z from 'zod'
+import { OwnerQuoteRefParams } from './owner-relay'
 
 export const FORK_OWNER_TOKEN_STATUS_METHOD = 'fork.ownerToken.status'
 export const FORK_OWNER_TOKEN_MINT_METHOD = 'fork.ownerToken.mint'
@@ -32,8 +33,10 @@ export const ForkOwnerItemAnswerParams = z
     plain: z.literal(true).optional(),
     /** The caller's id for this answer: a repeat returns the comment already made. */
     requestId: z.string().min(1).max(128).optional(),
-    /** Fork BAD-1503: the text is the owner's own words, unchanged; a hard-gate ask needs it. */
-    ownerQuote: z.literal(true).optional()
+    /** Fork BAD-1503: the text is the owner's own words, unchanged. */
+    ownerQuote: z.literal(true).optional(),
+    /** Fork BAD-1545: the owner's message the words are quoted from; a hard gate needs it. */
+    ownerMessage: OwnerQuoteRefParams.optional()
   })
   .refine((value) => value.text.trim().length > 0, 'Missing text')
 
