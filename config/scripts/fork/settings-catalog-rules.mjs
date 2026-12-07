@@ -107,7 +107,6 @@ export const DESCRIPTIONS = {
   accountCooldowns: 'Saved accounts resting after a usage limit, per provider, until a set time.',
   pausedAccounts:
     'Saved accounts left out of automatic account switching, per provider, until resumed.',
-  experimentalRustTerminalHost: 'Experimental: run terminals in the Rust terminal host.',
   editorAutoSave: 'Save edited files without asking.',
   editorAutoSaveDelayMs: 'Milliseconds after the last edit before auto save writes the file.',
   editorFormatOnSave: 'Format a file when it is saved.',

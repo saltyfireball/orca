@@ -1,9 +1,9 @@
 /* eslint-disable max-lines -- Why: BAD-1448: upstream v1.4.290 brought this file to the 300-line limit; the fork's settings sections (FORK.md) needs the extra lines. */
 import { shallow } from 'zustand/shallow'
+import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useSupportedGroupHookSettings } from '../repository/hooks/use-supported-group-hook-settings'
-import type { ProjectGroupSettingsEntry } from '../repository/hooks/use-supported-group-hook-settings'
 import { useMemo } from 'react'
 import {
   getRuntimeEnvironmentsSearchEntry,
@@ -27,9 +27,7 @@ import {
   useChatSettingsOwnPermissions,
   useStructuredAgentSessionHostQueuesMessages
 } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import type { ProjectGroupingModel } from '../../../../../shared/sidebar-list/sections/project-section-grouping'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
-import type { Bot } from '../../../../../shared/bot-types'
 import {
   buildCapabilitySettingsSections,
   buildSetupSettingsSections
@@ -87,32 +85,10 @@ export function buildSettingsNavigationMetadata(
     bots = [],
     projectGroups,
     projectGrouping
-  }: {
-    isMac: boolean
-    isWindows: boolean
-    isLocalWindowsHost?: boolean
-    isWindowsTerminalHost?: boolean
-    isWebClient: boolean
-    botsEnabled?: boolean
-    hostQueuesMessages?: boolean
-    typedChatPermissions?: boolean
-    managedBrowserCreationEnabled?: boolean
-    mobileEmulatorCreationEnabled?: boolean
-    showWorkspaceCardLayout?: boolean
-    worktreeCardStyleInSettings?: boolean
-    floatingWorkspaceInSettings?: boolean
-    floatingWorkspaceShortcutsActive?: boolean
-    workspaceBoardAvailable?: boolean
-    isDev?: boolean
-    showAgentDashboardExperiment?: boolean
-    isLinearConnected?: boolean
-    accountSelfDeleteAvailable?: boolean
-    mcpServersAvailable?: boolean
-    projectGroups?: readonly ProjectGroupSettingsEntry[]
-    repos: readonly Repo[]
-    bots?: readonly Bot[]
-    projectGrouping?: ProjectGroupingModel
-  },
+  }: Partial<Omit<SettingsNavigationBuildOptions, 'optInOnlyExperiments'>> &
+    Pick<SettingsNavigationBuildOptions, 'isMac' | 'isWindows' | 'isWebClient' | 'repos'> & {
+      showAgentDashboardExperiment?: boolean
+    },
   t?: Translate
 ): SettingsNavSection[] {
   const terminalPaneSearchEntries = getTerminalPaneSearchEntries(
@@ -201,6 +177,7 @@ export function useSettingsNavigationMetadata(
   const showWorkspaceCardLayout = !useAppStore(selectDrawsNewWorktreeCards)
   const worktreeCardStyleInSettings = isWorktreeCardStyleInSettings(settings)
   const floatingWorkspaceInSettings = isFloatingWorkspaceInSettings(settings)
+  const groupingSettings = getProjectGroupingSettings(settings)
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
   const workspaceBoardAvailable = isWorkspaceBoardAvailable(settings)
   const typedChatPermissions = useChatSettingsOwnPermissions()
@@ -257,7 +234,8 @@ export function useSettingsNavigationMetadata(
               projectGroups,
               projectGrouping: {
                 projects: projectHostSetupProjection.projects,
-                projectHostSetups: projectHostSetupProjection.setups
+                projectHostSetups: projectHostSetupProjection.setups,
+                groupingSettings
               }
             },
             t
@@ -288,6 +266,7 @@ export function useSettingsNavigationMetadata(
       bots,
       projectGroups,
       projectHostSetupProjection,
+      groupingSettings,
       languageRevision,
       t,
       enabled

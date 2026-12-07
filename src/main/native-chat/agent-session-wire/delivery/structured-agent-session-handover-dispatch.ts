@@ -4,11 +4,13 @@ import { isWorkspaceRestoreWaitTimeoutError } from '../../checkpoints/rewind-che
 import { isAgentSessionOptionRejectedError } from '../options/structured-agent-session-option-error'
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'
 import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-adapter'
+import type { AgentSessionPrependedContext } from '../providers/structured-agent-session-dispatch-input'
 import type {
   AgentJournalMessageItem,
   AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { structuredAgentSessionRideAlong } from '../structured-agent-session-ride-along'
+import { messageWords } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import {
@@ -21,6 +23,7 @@ export async function dispatchSafely(
   ctx: AgentSessionHandoverContext,
   clientMessageId: string,
   body: AgentJournalMessageItem,
+  own: AgentJournalMessageItem,
   requestedAt: number,
   submission: Pick<AgentJournalSubmission, 'origin' | 'source'> & {
     options?: AgentSessionExecutionOptions | undefined
@@ -33,6 +36,7 @@ export async function dispatchSafely(
 ): Promise<AgentSessionDispatchOutcome> {
   const { admitFreshInput } = ctx
   const { options: executionOptions, origin, source, forkCustomAcpTurn } = submission
+  const prependedContext = prependedContextOf(own, body)
   try {
     const outcome = await ctx.adapter.dispatch({
       sessionId: ctx.sessionId,
@@ -41,6 +45,7 @@ export async function dispatchSafely(
       // Fork (BAD-1146): who asked for the send, for a custom ACP agent's turn author.
       submittedAs: { ...(origin ? { origin } : {}), ...(source ? { source } : {}) },
       ...(forkCustomAcpTurn ? { forkCustomAcpTurn } : {}),
+      ...(prependedContext ? { prependedContext } : {}),
       ...(executionOptions ? { executionOptions } : {}),
       ...(signal ? { signal } : {}),
       ...(admitFreshInput
@@ -76,6 +81,26 @@ export async function dispatchSafely(
     }
     return { state: 'unknown', reason: error instanceof Error ? error.message : String(error) }
   }
+}
+
+/** Where Orca's context ends in `sent`: every prepend keeps the person's own blocks after it, or
+ *  merges a words-only message into one text block ending with its words. */
+function prependedContextOf(
+  own: AgentJournalMessageItem,
+  sent: AgentJournalMessageItem
+): AgentSessionPrependedContext | undefined {
+  if (sent === own) {
+    return undefined
+  }
+  const blocks = sent.blocks.length - own.blocks.length
+  if (blocks > 0 && own.blocks.every((block, index) => sent.blocks[blocks + index] === block)) {
+    return { blocks }
+  }
+  const [merged] = sent.blocks
+  const words = messageWords(own)
+  return sent.blocks.length === 1 && merged?.type === 'text' && merged.text.endsWith(words)
+    ? { textChars: merged.text.length - words.length }
+    : undefined
 }
 
 /** Non-delivery proof applies only to queued handoffs; direct sends still owe stopped-history handling. */

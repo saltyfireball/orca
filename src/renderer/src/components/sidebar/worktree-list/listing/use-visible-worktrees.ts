@@ -1,6 +1,6 @@
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { shallow } from 'zustand/shallow'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -12,7 +12,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import './visible-worktrees'
-import { computeVisibleWorktrees } from './compute-visible-worktrees'
+import { createIncrementalVisibleWorktreesTracker } from './incremental-visible-worktrees'
 import {
   EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
   getPairedDeviceIdsByEnvironment
@@ -30,8 +30,7 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import { useBotListedWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
 import {
   readHiddenVmCheckouts,
-  subscribeHiddenVmCheckouts,
-  withoutHiddenVmWorktrees
+  subscribeHiddenVmCheckouts
 } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import {
   forkWithoutSnoozedWorktrees,
@@ -133,84 +132,102 @@ export function useVisibleSidebarWorktrees(args: {
     worktreeIdsWithStructuredChat
   })
 
+  const hiddenProjects = useMemo(
+    () => indexHiddenProjects(repos, defaultHostId),
+    [repos, defaultHostId]
+  )
+  const preserveLineageParentOrder = sortBy === 'manual'
   const hiddenVmCheckouts = useSyncExternalStore(subscribeHiddenVmCheckouts, readHiddenVmCheckouts)
   // SLRM-2269: fork hook, snoozed workspaces leave the list (FORK.md "Snooze").
   const forkSnoozed = useForkSnoozedWorktreeKeys()
   // SLRM-2397: fork hook, the sidebar's tag filter (FORK.md "Workspace tags").
   const forkTags = useForkWorkspaceTagSettings()
-  const recomputedVisibleWorktrees = useMemo(() => {
-    const visible = computeVisibleWorktrees(worktreesByRepo, sortedIds, {
-      filterRepoIds,
-      showSleepingWorkspaces,
-      tabsByWorktree,
-      ptyIdsByTabId,
-      browserTabsByWorktree,
-      worktreeIdsWithStructuredChat,
+  const [visibleTracker] = useState(createIncrementalVisibleWorktreesTracker)
+  const visibleState = useMemo(
+    () =>
+      visibleTracker.advance(
+        worktreesByRepo,
+        sortedIds,
+        {
+          filterRepoIds,
+          showSleepingWorkspaces,
+          tabsByWorktree,
+          ptyIdsByTabId,
+          browserTabsByWorktree,
+          worktreeIdsWithStructuredChat,
+          worktreeIdsWithLiveAgent,
+          sleepingSweepExemptWorktreeIds,
+          botListedWorktreeIdentities,
+          hideDefaultBranchWorkspace,
+          hideAutomationGeneratedWorkspaces,
+          hideCliCreatedWorkspaces,
+          hideDetachedHeadWorkspaces,
+          hideWorkspacesFromOtherDevices,
+          pairedDeviceIdsByEnvironment,
+          alwaysShowDefaultBranchWorkspace,
+          repoMap,
+          hiddenProjects,
+          workspaceHostScope,
+          visibleWorkspaceHostIds,
+          defaultHostId,
+          worktreeLineageById,
+          lineageParentIdentities,
+          preserveLineageParentOrder,
+          // Both sorts rank by host identity (use-sort-order.ts).
+          sortedByHostIdentity: true,
+          forcedVisibleWorktreeIds: args.agentSendTargetWorktreeId
+            ? [args.agentSendTargetWorktreeId]
+            : undefined
+        },
+        hiddenVmCheckouts
+      ),
+    [
+      visibleTracker,
+      hiddenVmCheckouts,
+      args.agentSendTargetWorktreeId,
       worktreeIdsWithLiveAgent,
       sleepingSweepExemptWorktreeIds,
       botListedWorktreeIdentities,
+      filterRepoIds,
+      showSleepingWorkspaces,
       hideDefaultBranchWorkspace,
       hideAutomationGeneratedWorkspaces,
       hideCliCreatedWorkspaces,
       hideDetachedHeadWorkspaces,
       hideWorkspacesFromOtherDevices,
-      pairedDeviceIdsByEnvironment,
       alwaysShowDefaultBranchWorkspace,
-      repoMap,
-      hiddenProjects: indexHiddenProjects(repos, defaultHostId),
       workspaceHostScope,
       visibleWorkspaceHostIds,
       defaultHostId,
+      repoMap,
+      hiddenProjects,
+      tabsByWorktree,
+      ptyIdsByTabId,
+      browserTabsByWorktree,
+      sortedIds,
+      preserveLineageParentOrder,
       worktreeLineageById,
       lineageParentIdentities,
-      preserveLineageParentOrder: sortBy === 'manual',
-      // Both sorts rank by host identity (use-sort-order.ts).
-      sortedByHostIdentity: true,
-      forcedVisibleWorktreeIds: args.agentSendTargetWorktreeId
-        ? [args.agentSendTargetWorktreeId]
-        : undefined
-    })
-    return filterByTag(
-      forkWithoutSnoozedWorktrees(
-        withoutHiddenVmWorktrees(visible, hiddenVmCheckouts),
-        forkSnoozed
-      ),
-      forkTags
-    )
-  }, [
-    forkSnoozed,
-    forkTags,
-    hiddenVmCheckouts,
-    args.agentSendTargetWorktreeId,
-    worktreeIdsWithLiveAgent,
-    sleepingSweepExemptWorktreeIds,
-    botListedWorktreeIdentities,
-    filterRepoIds,
-    showSleepingWorkspaces,
-    hideDefaultBranchWorkspace,
-    hideAutomationGeneratedWorkspaces,
-    hideCliCreatedWorkspaces,
-    hideDetachedHeadWorkspaces,
-    hideWorkspacesFromOtherDevices,
-    alwaysShowDefaultBranchWorkspace,
-    workspaceHostScope,
-    visibleWorkspaceHostIds,
-    defaultHostId,
-    repoMap,
-    repos,
-    tabsByWorktree,
-    ptyIdsByTabId,
-    browserTabsByWorktree,
-    sortedIds,
-    sortBy,
-    worktreeLineageById,
-    lineageParentIdentities,
-    worktreesByRepo,
-    pairedDeviceIdsByEnvironment,
-    worktreeIdsWithStructuredChat
-  ])
+      worktreesByRepo,
+      pairedDeviceIdsByEnvironment,
+      worktreeIdsWithStructuredChat
+    ]
+  )
+  // Why effect: React can replay or discard render, so commit incremental state only after commit.
+  useEffect(() => {
+    visibleTracker.commit(visibleState)
+  }, [visibleTracker, visibleState])
   // Reuse equal visibility results across epochs to avoid churning the entire row-model chain.
-  const visibleWorktrees = useReusedArrayIdentity(recomputedVisibleWorktrees)
+  // Fork (SLRM-2269, SLRM-2397): snoozed and tag-filtered workspaces leave the tracker's list.
+  const forkVisible = useMemo(
+    () =>
+      filterByTag(
+        forkWithoutSnoozedWorktrees(visibleState.visibleWorktrees, forkSnoozed),
+        forkTags
+      ),
+    [visibleState.visibleWorktrees, forkSnoozed, forkTags]
+  )
+  const visibleWorktrees = useReusedArrayIdentity(forkVisible)
 
   return { visibleWorktrees, pairedDeviceIdsByEnvironment, botListedWorktreeIdentities }
 }

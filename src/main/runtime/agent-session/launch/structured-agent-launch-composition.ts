@@ -22,6 +22,7 @@ import { admittedRecord } from './structured-agent-launch-record-admission'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import type { StructuredAgentAdapterContext } from '../installation/structured-agent-runtime-registration-types'
 import {
+  mergeSessionEnvironment,
   sealStructuredSessionChildAsync,
   STRUCTURED_CHILD_ENV_TO_DELETE
 } from '../environment/structured-session-child-env'
@@ -269,15 +270,14 @@ export function composeStructuredLaunch<L>(
     // upstream's admission check still runs again after the await below.
     const record = admittedRecord(definition, sources.store, identity.sessionId)
     const sessionEnv = sources.resolveSessionEnv ? await sources.resolveSessionEnv(record) : null
+    // Enforce scrubbed keys and Windows case precedence when project env merges after part().
+    const merged = mergeSessionEnvironment(sessionEnv, env, inheritedEnvToDelete)
     const child = await sealStructuredSessionChildAsync({
       sessionId: identity.sessionId,
       spawnToken,
       // Fork (SLRM-2383): the workspace's port block (FORK.md).
-      env: withForkWorktreePortEnv(
-        sessionEnv && Object.keys(sessionEnv).length > 0 ? { ...sessionEnv, ...env } : env,
-        record.location.workspaceId
-      ),
-      inheritedEnvToDelete,
+      env: withForkWorktreePortEnv(merged.env, record.location.workspaceId),
+      inheritedEnvToDelete: merged.inheritedEnvToDelete,
       ...(cliRuntimeCommand ? { cliRuntimeCommand } : {})
     })
     admittedRecord(definition, sources.store, identity.sessionId)

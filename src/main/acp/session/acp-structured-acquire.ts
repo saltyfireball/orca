@@ -30,6 +30,7 @@ import {
   reportAcpReadySessionUpdate,
   routeAcpSessionEvent
 } from '../timeline/acp-session-event-routing'
+import { AcpSessionTitleTracker } from '../timeline/acp-session-title'
 import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-adapter-deps'
 import type { AcpStructuredTurnsDeps } from '../turns/acp-turn-dispatch-contract'
 import { noteForkAgentLaunch } from '../../fork/agent-restart/agent-launch-notes'
@@ -85,6 +86,7 @@ export async function acquireAcpStructuredSession(input: {
   // Use a slot so closure writes do not conflict with control-flow narrowing.
   const slot = new AcpSessionLaneSlot()
   const options = new AcpStructuredOptions(spec.dialect)
+  const titleTracker = new AcpSessionTitleTracker()
   const prompts = new AcpStructuredPrompts(
     () => slot.lane,
     () => childState.isAcpReadySession(session) && session.turns?.acceptsRequests === true
@@ -131,6 +133,19 @@ export async function acquireAcpStructuredSession(input: {
             acpNotificationEnvelopeSchema.safeParse(event.notification).data?._meta?.isReplay ===
             true
           slot.observeChildUpdate(event.notification.update, isReplay)
+          const providerSessionId = slot.lane.translator.providerSessionId
+          if (!session?.ended && event.notification.sessionId === providerSessionId) {
+            titleTracker.observeUpdate({
+              sessionId,
+              providerSessionId,
+              update: event.notification.update,
+              live: childState.isAcpReadySession(session) && !slot.reattaching && !isReplay,
+              resumed: session?.resumed === true,
+              requestedRename: session?.turns?.requestedRename(options.readCommands()) ?? null,
+              providerTitle: deps.providerTitle,
+              onTitleChanged: deps.onTitleChanged
+            })
+          }
         }
         if (
           event.kind === 'known' &&

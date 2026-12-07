@@ -135,7 +135,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   ): Promise<DispatchOutcome> {
     // Fork (BAD-1146, BAD-1152): a custom agent's turn author, and its typed blocks apart.
     const { body, meta } = forkCustomAcpDispatch(session.spec.agent, input)
-    const prompt = await acpDispatchPrompt(body, session)
+    const prompt = await acpDispatchPrompt(body, session, input.prependedContext)
     if (!Array.isArray(prompt)) {
       return { state: 'rejected', ...prompt }
     }

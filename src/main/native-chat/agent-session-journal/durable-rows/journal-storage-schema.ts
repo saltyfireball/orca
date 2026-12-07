@@ -147,6 +147,7 @@ const block = lazyZodSchema(() =>
         .optional(),
       failure: storedFailureFact.optional(),
       liveRetryShown: z.literal(true).optional(),
+      ciResultAt: z.number().optional(),
       orcaStop: z.object({ cause: z.string(), turnItemId: text }).optional(),
       usageLimitTurnItemId: text,
       ...storedBotStatusNotes,

@@ -216,7 +216,8 @@ export function claudeStructuredLaunchPart(
       probeLaunch
     )
     const launchArgs = await deps.resolveLaunchArgs()
-    const { thinkingDisplayArgs, visuals, promptSuggestions, refused } = await launchFlags
+    const flags = await launchFlags
+    const { thinkingDisplayArgs, visuals, promptSuggestions, refused } = flags
     noteClaudeMcpConfigRefused(refused.mcpConfig)
     // Refused, Orca's servers go nowhere this launch, so no list edit is this chat's.
     noteSessionIgnoresHostMcp(basis.record.sessionId, refused.mcpConfig)
@@ -318,7 +319,7 @@ export function claudeStructuredLaunchPart(
           ...discovery,
           ...forkPauseAllClaudeHooks(
             record.sessionId,
-            await claudeBotSessionOptions(basis, linked.projects, delivered, refused)
+            await claudeBotSessionOptions(basis, linked.projects, delivered, flags)
           ),
           ...(promptSuggestions ? { promptSuggestions } : {}),
           extraArgs: {

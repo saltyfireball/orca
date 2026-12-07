@@ -61,6 +61,10 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"array","of":{"k":"string"}},"d":"Notices turned off with Don\'t show again; Settings > Notifications turns each back on. Ids this build doesn\'t know are kept, so a newer build\'s opt-outs survive a downgrade.","o":true}',
   prAutoRefresh:
     '{"t":{"k":"enum","values":["default","minimal","off","reduced"]},"d":"Timed PR/review/checks refresh cadence on this host; absent means \'default\'.","o":true}',
+  projectGroupingMode:
+    '{"t":{"k":"enum","values":["repository","separate"]},"d":"Unset keeps the same-host clone split.","o":true}',
+  projectGroupingOverrides:
+    '{"t":{"k":"record","of":{"k":"enum","values":["repository","separate"]}},"d":"Keyed by getProjectCheckoutKey.","o":true}',
   providerAccountOrder:
     '{"t":{"k":"object","fields":{"claude":{"k":"array","of":{"k":"string"},"optional":true},"codex":{"k":"array","of":{"k":"string"},"optional":true}}},"d":"The order saved accounts are tried in, per provider.","o":true}',
   runtimePairingInterface:

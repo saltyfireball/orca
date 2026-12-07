@@ -10017,7 +10017,8 @@ Upstream files only get short hooks, which keeps merges small:
     `forkMcpCodexLaunchProfile(...)` before delivering them (BAD-1377: its `tools`) and spreads its
     `launch` last in the launch; `codex-structured-session-state.ts` types it (`forkMcpProfile`, one line);
     `codex-structured-session-start.ts` takes `forkMcpCodexProfileOff(connection, launch)` as
-    `mcpOff` when the run is not read-only; `acp-structured-launch-resolution.ts` passes the agent's
+    `mcpOff` when the run is not read-only; `acp-structured-launch-mcp.ts` (`loadAcpLaunchMcpInputs`,
+    split out of `acp-structured-launch-resolution.ts` by upstream v1.4.296) passes the agent's
     own servers through `forkMcpAcpOwnServers` (all from `mcp-codex-acp-launch.ts`) and (BAD-1377)
     hands its `narrowHost` to `deliverHostMcpServersBesideConfig` as `narrow`, an optional field
     `session-host-mcp-delivery.ts` applies to the session's servers before anything else.
@@ -10136,8 +10137,8 @@ Upstream files only get short hooks, which keeps merges small:
     `fork-snooze` group and `cli-command-names.ts` lists `snooze`.
   - `src/main/index.ts` calls `installForkSnoozeApp` through `installForkProjectApps` (SLRM-2394); `preload/index.ts` and `api-types.ts` add
     `forkSnooze` (`src/preload/fork/snooze-bridge.ts`).
-  - `use-visible-worktrees.ts` reads `useForkSnoozedWorktreeKeys()` and passes its list through
-    `forkWithoutSnoozedWorktrees`; `WorktreeCardAgents.tsx` passes its root keys through
+  - `use-visible-worktrees.ts` reads `useForkSnoozedWorktreeKeys()` and passes the incremental
+    tracker's list (upstream v1.4.296) through `forkWithoutSnoozedWorktrees`; `WorktreeCardAgents.tsx` passes its root keys through
     `useForkWithoutSnoozedPanes` and wraps each root row in `ForkSnoozeAgentRowMenu`.
   - `sidebar/index.tsx` renders `ForkSidebarSections` (`ForkSnoozedSection`, then `ForkArchivedSection`)
     under the list;
@@ -11259,8 +11260,8 @@ Upstream files only get short hooks, which keeps merges small:
     `run` before v1.4.290) merges it into the prompt's `_meta` after the
     dialect's prompt identity; `acp-pending-steers.ts` (`inject`) sends it as the steering call's
     `_meta`; `acp-structured-session-adapter.ts` (`dispatchTo`) sets it from
-    `forkCustomAcpTurnMeta`. The adapter's `dispatch` input (`structured-agent-session-adapter.ts`)
-    gains `submittedAs` (the submission's `origin` and `source`), which
+    `forkCustomAcpTurnMeta`. The adapter's `dispatch` input (`structured-agent-session-dispatch-input.ts`
+    since upstream v1.4.296) gains `submittedAs` (the submission's `origin` and `source`), which
     `dispatchSafely` (`structured-agent-session-handover-dispatch.ts`, now given the submission) passes.
     `agent-journal-bot-message-fields.ts` adds `forkRoomTurn`, `journal-storage-schema.ts` declares
     it, `agentSessionMessagePayload` (`structured-agent-session-send-mutation.ts`) drops it from the
@@ -11277,7 +11278,7 @@ Upstream files only get short hooks, which keeps merges small:
     apart, through `forkCustomAcpTurnOf`); `structured-agent-session-handover.ts` passes
     `forkCustomAcpTurn: rideAlong.forkTurn(carried?.messages)` with the submission to
     `dispatchSafely` (`structured-agent-session-handover-dispatch.ts`), which hands it to the adapter's `dispatch` input
-    (`structured-agent-session-adapter.ts` declares it); `acp-structured-session-adapter.ts`
+    (`structured-agent-session-dispatch-input.ts` declares it); `acp-structured-session-adapter.ts`
     (`dispatchTo`) takes the body and `_meta` from `forkCustomAcpDispatch`.
     `bot-automation-result-note.ts` (`automationResultsPreamble`) cleans names and fences results
     through the fork's `forkAutomationResultLine` and no longer clips the whole (one fenced result

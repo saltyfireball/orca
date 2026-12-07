@@ -21,6 +21,7 @@ import {
   claudeDispatchMessageContent,
   claudeDispatchRejection
 } from './claude-structured-dispatch-content'
+import { withClaudeMcpSkill } from '../mcp-skills/claude-mcp-skill-session'
 import { dispatchWriteOutcomeUnknownReason } from '../../../native-chat/agent-session-journal/projection/journal-dispatch-doubt-reasons'
 import { DISPATCH_REJECTED_QUEUE_FULL } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import {
@@ -48,11 +49,7 @@ import {
   StructuredAgentSessionInputNotAdmitted,
   type StructuredAgentSessionAdmitFreshInput
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
-import {
-  agentLetterLedgerRow,
-  appendAgentLetterLedgerRow,
-  claudeContentText
-} from '../claude-agent-letter-ledger'
+import { recordAgentLetter } from '../claude-agent-letter-ledger'
 
 const MAX_ACTIVE_DISPATCH_WAITERS = 64
 
@@ -126,25 +123,6 @@ export function retireClaudeDispatchWaiters(session: ClaudeSession): void {
   }
 }
 
-/** A message another agent sent (`from`) that Claude took goes in the letter ledger (SLRM-1473). */
-function recordAgentLetter(
-  session: ClaudeSession,
-  body: AgentJournalMessageItem,
-  content: readonly unknown[],
-  uuid: string
-): void {
-  if (body.from?.kind !== 'agent') {
-    return
-  }
-  const text = claudeContentText(content)
-  if (!text) {
-    return
-  }
-  void appendAgentLetterLedgerRow(
-    agentLetterLedgerRow({ session: session.providerSessionId, uuid, text })
-  )
-}
-
 function claudeWriteFailureRejection(error: unknown): AgentJournalDispatchRejection {
   console.warn('[claude-dispatch] message could not be handed to Claude:', error)
   return claudeDispatchRejection(agentSessionFailureFact('writeFailed'))
@@ -167,6 +145,17 @@ export async function dispatchClaudeTurn(
   try {
     content = await claudeDispatchMessageContent(input.body)
   } catch (error) {
+    return { state: 'rejected', ...claudeDispatchContentRejection(error) }
+  }
+  let clientComposed = false
+  try {
+    const expanded = await withClaudeMcpSkill(session, content, input.signal)
+    content = expanded.content
+    clientComposed = expanded.clientComposed
+  } catch (error) {
+    if (isAbortSignalReason(input.signal, error)) {
+      throw error
+    }
     return { state: 'rejected', ...claudeDispatchContentRejection(error) }
   }
   if (session.dispatchWaiters.length >= MAX_ACTIVE_DISPATCH_WAITERS) {
@@ -204,7 +193,8 @@ export async function dispatchClaudeTurn(
     uuid: sentUuid,
     message: { role: 'user', content },
     parent_tool_use_id: null,
-    session_id: session.providerSessionId
+    session_id: session.providerSessionId,
+    ...(clientComposed ? { client_composed: true } : {})
   }
   const pending = { replay: beforeDispatch ? undefined : arm() }
   const authorize = beforeDispatch

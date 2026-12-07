@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { appendFile, chmod, mkdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
+import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
 /** Overrides the ledger path; tests point it at a temp file. */
 export const AGENT_LETTER_LEDGER_ENV = 'ORCA_AGENT_LETTER_LEDGER'
@@ -92,4 +93,23 @@ export async function appendAgentLetterLedgerRow(
   } catch (error) {
     console.warn('[agent-letter-ledger] could not record a letter:', error)
   }
+}
+
+/** A message another agent sent (`from`) that Claude took goes in the letter ledger (SLRM-1473). */
+export function recordAgentLetter(
+  session: { providerSessionId: string },
+  body: Pick<AgentJournalMessageItem, 'from'>,
+  content: readonly unknown[],
+  uuid: string
+): void {
+  if (body.from?.kind !== 'agent') {
+    return
+  }
+  const text = claudeContentText(content)
+  if (!text) {
+    return
+  }
+  void appendAgentLetterLedgerRow(
+    agentLetterLedgerRow({ session: session.providerSessionId, uuid, text })
+  )
 }

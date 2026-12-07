@@ -25,6 +25,7 @@ import {
   type AgentSessionAttachParams
 } from '../acquisition/structured-agent-session-attach'
 import { deliverPendingPullRequestEvents } from '../../../github/pr-watch/pr-event-delivery'
+import { writeOwedProviderSwitchDivider } from '../operations/structured-agent-session-provider-handoff'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import '../termination/structured-agent-session-dead-generation-settlement'
 import { settleStaleStructuredAgentSessionState } from '../termination/structured-agent-session-stale-state-settlement'
@@ -44,7 +45,8 @@ export type StructuredAgentSessionConversationOpenDeps = {
   store: Pick<
     AgentSessionRecordStore,
     'getConversation' | 'replacedRuntime' | 'usageLimitContinueCancelReceipt'
-  >
+  > &
+    Partial<Pick<AgentSessionRecordStore, 'getRecord'>>
   journalDatabase: JournalSqlDatabase
   logger: StructuredAgentSessionHostDeps['logger']
   agents?: Pick<StructuredAgentRegistry, 'registration'>
@@ -182,6 +184,19 @@ export async function openStructuredAgentSessionConversationJournal(
       sessionId,
       error
     })
+  }
+  // A switch that committed before its divider row landed gets the row now.
+  const switched = keptWriter ? null : store?.getRecord?.(sessionId)
+  if (switched?.providerSwitchDivider) {
+    try {
+      await writeOwedProviderSwitchDivider(journal, switched)
+    } catch (error) {
+      deps.logger.warn('writing an owed switch divider on open failed', {
+        scope: 'open-switch-divider',
+        sessionId,
+        error
+      })
+    }
   }
   const session = { journal, params, child: null }
   if (forkKept) {
