@@ -35,17 +35,18 @@ export function reviewBaseCandidates(clues: ReviewBaseClues): string[] {
 /**
  * BAD-1547: why a base cannot bound the review, or null. A base that is the head leaves no commits
  * to review. From Orca's own record that only means the work is not committed yet, and the
- * uncommitted changes are still the scope unless there are none; from a ref in the checkout (which
- * the worker can move onto its head) it is always refused.
+ * uncommitted changes (tracked or untracked) are still the scope unless there are none; from a ref
+ * in the checkout (which the worker can move onto its head) it is always refused.
  */
 export function reviewBaseProblem(input: {
   base: ReviewBase
   headSha: string
   recorded: boolean
-  changedFiles: number | null
+  /** True when the checkout has no uncommitted change at all, untracked files included. */
+  clean: boolean
 }): string | null {
   const { base, headSha } = input
-  if (base.sha !== headSha || (input.recorded && (input.changedFiles ?? 0) > 0)) {
+  if (base.sha !== headSha || (input.recorded && !input.clean)) {
     return null
   }
   return `the review base (${base.ref}) resolves to the head commit ${headSha.slice(0, 12)} itself${input.recorded ? ' and nothing has changed since' : ''}, so the review would cover nothing; Orca does not review an empty scope`

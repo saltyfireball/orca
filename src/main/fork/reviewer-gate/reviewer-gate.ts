@@ -187,7 +187,7 @@ export function runReviewGate(
                 base,
                 headSha: head.sha,
                 recorded: read?.recorded === true,
-                changedFiles
+                clean: head.clean !== false
               })
             : null)
         const startRun = (): number =>

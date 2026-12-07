@@ -306,4 +306,26 @@ describe.skipIf(process.platform === 'win32')('the reviewer gate head and base (
     await g.reviewed(1)
     expect(g.runs()).toMatchObject([{ status: 'clean', baseSha: forkMain, changedFiles: 1 }])
   })
+
+  it('reads the recorded base as it is, not as a grafts file in the checkout makes it', async () => {
+    const { cwd, forkMain } = forkCheckout()
+    const head = gitIn(cwd)('rev-parse', 'HEAD')
+    // Graft the recorded commit onto the head and make the head parentless, then leave an edit.
+    writeFileSync(join(cwd, '.git', 'info', 'grafts'), `${forkMain} ${head}\n${head}\n`)
+    writeFileSync(join(cwd, 'calc.py'), 'def add(a, b):\n    return a + b + 1\n')
+    const g = gate(cwd, { creationBase: { ref: 'fork/main', sha: forkMain } })
+    expect((await g.report()).kind).toBe('hold')
+    await g.reviewed(1)
+    expect(g.runs()).toMatchObject([{ status: 'clean', baseSha: forkMain, changedFiles: 1 }])
+  })
+
+  it("reviews untracked-only work from Orca's record when the head is still the base", async () => {
+    const { cwd } = forkCheckout()
+    const head = gitIn(cwd)('rev-parse', 'HEAD')
+    writeFileSync(join(cwd, 'notes.py'), 'LIMIT = 1\n')
+    const g = gate(cwd, { creationBase: { ref: 'fork/main', sha: head } })
+    expect((await g.report()).kind).toBe('hold')
+    await g.reviewed(1)
+    expect(g.runs()).toMatchObject([{ status: 'clean', baseSha: head }])
+  })
 })

@@ -62,8 +62,12 @@ describe('reviewer gate pure parts', () => {
   it('joins the reviewer stderr to its stdout so the capture keeps its order (BAD-1548)', () => {
     const line = (platform: NodeJS.Platform) =>
       reviewCommandLine({ template: 'codex exec {prompt}', prompt: 'p', model: '', platform })
-    expect(line('linux')).toBe("export GIT_NO_REPLACE_OBJECTS=1; exec 2>&1; exec codex exec 'p'")
-    expect(line('win32')).toBe('set GIT_NO_REPLACE_OBJECTS=1&& codex exec "p" 2>&1')
+    expect(line('linux')).toBe(
+      "export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/no-grafts; exec 2>&1; exec codex exec 'p'"
+    )
+    expect(line('win32')).toBe(
+      'set GIT_NO_REPLACE_OBJECTS=1&& set GIT_GRAFT_FILE=NUL&& codex exec "p" 2>&1'
+    )
   })
 
   it('ends the Claude options before the prompt, which the tool lists would take (BAD-1548)', () => {
@@ -112,7 +116,9 @@ describe('reviewer gate pure parts', () => {
       platform: 'linux'
     })
     expect(
-      line.startsWith("export GIT_NO_REPLACE_OBJECTS=1; exec 2>&1; exec codex exec --model m1 '")
+      line.startsWith(
+        "export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/no-grafts; exec 2>&1; exec codex exec --model m1 '"
+      )
     ).toBe(true)
     expect(() => reviewPrompt({ headSha: 'x; rm', focus: 'perf' })).toThrow()
     const base = { ref: 'fork/main', sha: 'abcdef1' }

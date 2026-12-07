@@ -19,7 +19,9 @@ describe('readChangedFileCount (BAD-1548)', () => {
   it('counts in the checkout and reads only the number', async () => {
     const w = workspace('   17\n')
     expect(await readChangedFileCount(w.workspace, base)).toBe(17)
-    expect(w.commands).toEqual(['git --no-replace-objects diff --name-only abcdef1234567 | wc -l'])
+    expect(w.commands).toEqual([
+      'GIT_GRAFT_FILE=/dev/null/no-grafts git --no-replace-objects diff --name-only abcdef1234567 | wc -l'
+    ])
   })
 
   it('has no count without a base or when the read fails', async () => {

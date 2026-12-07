@@ -34,10 +34,10 @@ function fixture(options?: { maxRounds?: number; delivered?: string[]; mutate?: 
     extra: ''
   }
   const runner: CheckRunner = async (_target, command) => {
-    if (command.startsWith('git --no-replace-objects rev-parse HEAD')) {
+    if (command.includes('git --no-replace-objects rev-parse HEAD')) {
       return { exitCode: 0, output: `${sha(state.head)}\n${state.extra}`, timedOut: false }
     }
-    if (command.startsWith('git ')) {
+    if (command.startsWith('git ') || command.startsWith('GIT_GRAFT_FILE')) {
       return { exitCode: 1, output: '', timedOut: false }
     }
     state.reviewerCommands.push(command)
@@ -113,10 +113,10 @@ describe('runReviewGate', () => {
     const f = fixture()
     let release: () => void = () => undefined
     const slow: CheckRunner = async (_target, command) => {
-      if (command.startsWith('git --no-replace-objects rev-parse HEAD')) {
+      if (command.includes('git --no-replace-objects rev-parse HEAD')) {
         return { exitCode: 0, output: `${sha(1)}\n`, timedOut: false }
       }
-      if (command.startsWith('git ')) {
+      if (command.startsWith('git ') || command.startsWith('GIT_GRAFT_FILE')) {
         return { exitCode: 1, output: '', timedOut: false }
       }
       await new Promise<void>((resolve) => {

@@ -13,6 +13,7 @@ import { materializeRuntimeLocalWorktree } from '../../runtime/workspaces/creati
 import { resolveGateWorkspace } from '../completion-contract/gate-workspace'
 import { localCheckRunner } from '../completion-contract/check-runner'
 import { readReviewBase } from './reviewer-run'
+import { stripOrcaProvenanceMetaUpdates } from '../../workspaces/removal/worktree-removal-safety'
 
 const folders: string[] = []
 afterEach(() => {
@@ -143,3 +144,13 @@ describe.skipIf(process.platform === 'win32')(
     })
   }
 )
+
+describe('the record is not writable through metadata updates (BAD-1547)', () => {
+  it('drops forkCreationBase from what the window or the CLI asks to update', () => {
+    const update = {
+      comment: 'notes',
+      forkCreationBase: { ref: 'fork/main', sha: 'a'.repeat(40) }
+    } as Partial<WorktreeMeta>
+    expect(stripOrcaProvenanceMetaUpdates(update)).toEqual({ comment: 'notes' })
+  })
+})

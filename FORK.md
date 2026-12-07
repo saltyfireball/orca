@@ -7496,8 +7496,9 @@ ones `SLRM-123 `).
   - **The record.** When Orca creates a workspace on a new branch (the window's create, and the
     runtime's for the CLI, `worker-start` and automations), it keeps the base it named and the
     commit the new checkout's HEAD is (`forkCreationBase` in the workspace's WorktreeMeta, in Orca's
-    own store). A checkout of a branch that already existed gets none. The RPC that edits
-    workspace metadata (`worktree.set`) has no field for it, so an agent cannot write it.
+    own store). A checkout of a branch that already existed gets none. The metadata update the
+    window and the CLI send (`worktree.set`, `worktrees:updateMeta`) drops the field with Orca's
+    other provenance keys, so an agent cannot write it.
   - **The base.** The review's base is the merge base of the head with that recorded commit; with no
     record, with the project's base ref setting; then with the default remote's HEAD. The checkout's
     branch config, its HEAD reflog and its upstream are no longer read. A worker that made its own
@@ -7507,14 +7508,17 @@ ones `SLRM-123 `).
     the project's base ref moved onto the head) is a reviewer error, never a review: the reviewer
     is not started, the gate retries once, then the coordinator gets the reviewer-could-not-run
     escalation naming the reason. From Orca's own record, a head still at the base only means the
-    work is not committed yet: the uncommitted changes are reviewed, and only a record with nothing
-    changed since is refused. A recorded commit that is not in the checkout's history is an error
+    work is not committed yet: the uncommitted changes (untracked files included) are reviewed,
+    and only a record with a clean checkout is refused. A recorded commit that is not in the checkout's history is an error
     too, not a fall back to refs the worker can move. A merge base is always an ancestor of the
     head, so "not an ancestor" cannot occur.
-  - **Replace objects.** `git replace <base> HEAD` in the checkout would make the recorded commit
-    read as the head's tree. Every git read of the gate runs `git --no-replace-objects`, and the
-    reviewer line sets `GIT_NO_REPLACE_OBJECTS=1` for the reviewer (where its tool passes its
-    environment on to the commands it runs).
+  - **Replace objects and grafts.** `git replace <base> HEAD`, or a line in the checkout's
+    `info/grafts`, would make the recorded commit read as the head's tree or parents. Every git read
+    of the gate runs `git --no-replace-objects` with `GIT_GRAFT_FILE` pointed at a path that cannot
+    exist (an existing file, even an empty one, makes git print a deprecation hint into the output),
+    and the reviewer line sets `GIT_NO_REPLACE_OBJECTS=1` and the same `GIT_GRAFT_FILE` for the
+    reviewer (where its tool passes its environment on to the commands it runs). Windows cmd cannot
+    prefix a variable to one command, so the gate's own reads there still follow grafts.
   - **Host.** The record is read for the workspace's own host (`getWorktreeMetaForHost`): the same
     workspace id can name checkouts on two hosts.
   - **Evidence.** Each review run keeps its base ref and commit and Orca's changed-file count
@@ -7533,12 +7537,14 @@ ones `SLRM-123 `).
     `reviewer-head.test.ts`: the real gate over real checkouts; a base config set to HEAD does not
     change the base, a base equal to the head is two error runs and an escalation without starting
     the reviewer, the run keeps its base and file count, uncommitted work at the recorded base is
-    reviewed, a recorded commit not in the history is an error, and a `git replace` of the recorded
-    commit does not change the base or the count. Live: a real Codex review of a checkout whose
+    reviewed, untracked-only work at the recorded base is reviewed, a recorded commit not in the
+    history is an error, and neither a `git replace` nor a grafts line for the recorded commit
+    changes the base or the count; the metadata update drops `forkCreationBase`. Live: a real Codex review of a checkout whose
     `branch.<name>.base` was HEAD read from the recorded base (2 files, clean, proof matching), and
     one whose only base candidate was the head was refused as an empty scope. A live Codex review of
     this change found the replace objects, the uncommitted work, the host and the unresolved
-    record; all are fixed above. `reviewer-gate-base.test.ts` holds the
+    record, and a second round the grafts file, the writable record and untracked-only work; all
+    are fixed above. `reviewer-gate-base.test.ts` holds the
     pure parts.
   - Code is in `src/shared/fork/review-creation-base.ts` (the record),
     `src/shared/fork/reviewer-gate-base.ts` (the fallbacks, the empty-scope rule),
@@ -7547,7 +7553,8 @@ ones `SLRM-123 `).
     `src/cli/fork/completion-contract-handlers.ts` (the show line). Upstream hooks: `meta-types.ts`
     (the `forkCreationBase` field), `runtime-local-worktree-materialization.ts` and
     `worktree-remote.ts` (one `forkCreationBaseMeta` spread each where the new workspace's metadata
-    is written).
+    is written), `worktree-removal-safety.ts` (`forkCreationBase` in the provenance keys an update
+    drops).
 
 - **A review Orca closed during is run again (BAD-1530).** A worker whose done is held with
   `review_pending` waits for the review result as a message. A quit or restart while the reviewer

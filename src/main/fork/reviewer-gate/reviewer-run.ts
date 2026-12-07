@@ -34,15 +34,27 @@ import type { ReviewGateDeps, ReviewGateRequest, ReviewWorkspace } from './revie
 // BAD-1529 (round 2): the commit, then hashes of the status, the diff and every untracked file's
 // contents, so the output stays a few lines (the runner keeps only its tail) and an edit to an
 // untracked file is a new head.
-// BAD-1547: every git read of the gate ignores replace objects (`git replace` in the checkout can
-// make one commit read as another's tree).
-const GIT = 'git --no-replace-objects'
-const HEAD_COMMAND = [
-  `${GIT} rev-parse HEAD`,
-  `${GIT} status --porcelain=v1 -uall 2>&1 | git hash-object --stdin`,
-  `${GIT} diff HEAD 2>&1 | git hash-object --stdin`,
-  `${GIT} ls-files --others --exclude-standard 2>&1 | git hash-object --stdin-paths 2>&1 | git hash-object --stdin`
-].join(' && ')
+// BAD-1547: every git read of the gate ignores replace objects and grafts (`git replace` or a
+// grafts file in the checkout can make one commit read as another's tree or parents). A POSIX shell
+// points GIT_GRAFT_FILE at a path that cannot exist (an existing file, even an empty one, makes git
+// print a deprecation hint into the output); Windows cmd cannot prefix a variable, so it reads grafts.
+const GRAFTLESS_GIT = 'GIT_GRAFT_FILE=/dev/null/no-grafts git --no-replace-objects'
+function gitFor(workspace: ReviewWorkspace): string {
+  const cmd =
+    process.platform === 'win32' && !workspace.target.connectionId && !workspace.target.wslDistro
+  return cmd ? 'git --no-replace-objects' : GRAFTLESS_GIT
+}
+
+function headCommand(git: string): string {
+  return [
+    `${git} rev-parse HEAD`,
+    `${git} status --porcelain=v1 -uall 2>&1 | git hash-object --stdin`,
+    `${git} diff HEAD 2>&1 | git hash-object --stdin`,
+    `${git} ls-files --others --exclude-standard 2>&1 | git hash-object --stdin-paths 2>&1 | git hash-object --stdin`
+  ].join(' && ')
+}
+/** `git hash-object` of nothing: the status line of a checkout with no change, tracked or not. */
+const EMPTY_BLOB = 'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391'
 const DELIVERY_ATTEMPT_DELAYS_MS = [3000, 6000, 12_000, 24_000, 48_000, 60_000, 60_000, 60_000]
 
 /** A counting gate for the reviews running at once on this host. */
@@ -62,15 +74,18 @@ async function withReviewSlot<T>(limit: number, run: () => Promise<T>): Promise<
   }
 }
 
-export type Head = { sha: string; key: string }
+/** The commit, a key for it plus every uncommitted change, and whether there is no such change. */
+export type Head = { sha: string; key: string; clean?: boolean }
 
 export async function readHead(workspace: ReviewWorkspace): Promise<Head | null> {
-  const raw = await workspace.runner(workspace.target, HEAD_COMMAND, 60_000)
-  const sha = raw.output.split('\n')[0]?.trim() ?? ''
+  const raw = await workspace.runner(workspace.target, headCommand(gitFor(workspace)), 60_000)
+  const lines = raw.output.split('\n')
+  const sha = lines[0]?.trim() ?? ''
   if (raw.exitCode !== 0 || !/^[0-9a-f]{40,64}$/u.test(sha)) {
     return null
   }
-  return { sha, key: createHash('sha1').update(raw.output).digest('hex') }
+  const clean = lines[1]?.trim() === EMPTY_BLOB
+  return { sha, key: createHash('sha1').update(raw.output).digest('hex'), clean }
 }
 
 /** One git read in the checkout; empty when it fails (no record, no upstream, detached HEAD). */
@@ -92,7 +107,7 @@ export type ReviewBaseRead = { base: ReviewBase | null; recorded: boolean; probl
  */
 export async function readReviewBase(workspace: ReviewWorkspace): Promise<ReviewBaseRead> {
   const mergeBase = async (target: string): Promise<string | null> => {
-    const sha = await gitRead(workspace, `${GIT} merge-base HEAD ${target}`)
+    const sha = await gitRead(workspace, `${gitFor(workspace)} merge-base HEAD ${target}`)
     return /^[0-9a-f]{40,64}$/u.test(sha) ? sha : null
   }
   const recorded = workspace.creationBase
@@ -136,7 +151,7 @@ export async function readChangedFileCount(
   // Counted in the checkout: the runner keeps only the tail of a long listing.
   const run = await workspace.runner(
     workspace.target,
-    `${GIT} diff --name-only ${base.sha} | wc -l`,
+    `${gitFor(workspace)} diff --name-only ${base.sha} | wc -l`,
     60_000
   )
   const count = run.output.trim()
