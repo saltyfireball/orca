@@ -150,19 +150,23 @@ async function buildDeps(
       const repo = parsed ? repos.find((entry) => entry.id === parsed.repoId) : undefined
       const hostId = repo ? getRepoExecutionHostId(repo) : undefined
       // The same path as `orca worktree rm`: terminals stopped, checkout removed, branch kept.
+      const removalHostId = hostId === LOCAL_EXECUTION_HOST_ID ? undefined : hostId
       await queueWorkspaceDelete(
         runtime,
         selector,
-        hostId === LOCAL_EXECUTION_HOST_ID ? undefined : hostId,
+        removalHostId,
         { deleteBranch: false, force },
-        (removal) =>
+        () => runtime.resolveWorktreeRemovalTarget(selector, removalHostId),
+        (target, removal) =>
           nested.length > 0
             ? removeWithLandedNested(runtime, selector, nested, {
                 ...removal,
+                resolvedTarget: target,
                 waitForBackgroundRemoval: true
               })
             : runtime.removeManagedWorktree(selector, {
                 ...removal,
+                resolvedTarget: target,
                 waitForBackgroundRemoval: true
               })
       )

@@ -37,7 +37,7 @@ export async function reopenAutoClosedBotChat(
   }
 }
 
-/** Hook (session-recipient.ts, bots-chats.ts): reopens the chat `recipient` names when Orca closed it. */
+/** Hook (session-recipient.ts, bots-chat-reach.ts): reopens the chat `recipient` names when Orca closed it. */
 export async function forkReopenAutoClosedChat(recipient: string): Promise<boolean> {
   const host = getStructuredAgentSessionHost()
   if (!host) {

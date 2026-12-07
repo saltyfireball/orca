@@ -26,6 +26,7 @@ import {
   type BotItemsCleanupHoldsQuery,
   type BotItemsCleanupHoldsResult
 } from './bot-items-cleanup-holds-read'
+import { readOpenChatBotItems } from './bot-items-open-chat-read'
 
 export type BotItemListQuery = {
   botId: string
@@ -191,6 +192,15 @@ export class BotItemsReads extends BotItemsTables {
       )
       .map(itemRecordOf)
     return { items, counts }
+  }
+
+  /** Open items belonging to `botId` in `chatIds`, ordered newest first, with exact open total. */
+  openInChats(
+    botId: string,
+    chatIds: readonly string[],
+    limit: number
+  ): { items: BotItemRecord[]; total: number } {
+    return readOpenChatBotItems(this.db, this.canMutateSchema, botId, chatIds, limit)
   }
 
   /** What decides each of these items' Activity marks (status, snooze, last activity, newest event by anyone but

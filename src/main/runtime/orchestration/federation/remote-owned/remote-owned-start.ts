@@ -40,7 +40,7 @@ import {
 import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
 import { callRemoteOwnedServer } from './remote-owned-calls'
-import { resolveCrossMachineChildParent } from '../cross-machine-child-parent'
+import { resolveRemoteOwnedWorktreeLinkage } from '../cross-machine-child-parent'
 import { resolveDispatchCallerWorktreeId } from '../../../rpc/methods/orchestration/orchestration-caller-workspace'
 import { remoteForwardKey } from './remote-forward-caller'
 import { forkStartedByBotCarry } from '../../../../fork/worker-archive/worker-started-by-bot-carry'
@@ -179,11 +179,13 @@ export async function startRemoteOwnedWorker(
   const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
   )
-  // This caller's workspace is here, so a server's new-child nests under it across machines.
-  const crossStoreParent =
-    params.worktree === 'new-child'
-      ? await resolveCrossMachineChildParent(runtime, params.from, ctx.orchestrationCaller)
-      : undefined
+  // Carries cross-store parent (`new-child`) and durable `botOwner` (`new-child` / `new-top-level`).
+  const remoteLinkage = await resolveRemoteOwnedWorktreeLinkage(
+    runtime,
+    params.worktree,
+    params.from,
+    ctx.orchestrationCaller
+  )
   const lineage = {
     ...(await forwardedChatLineage(runtime, db, params, ctx.orchestrationCaller, server)),
     // Fork (BAD-741): a --profile start's mode, account and preamble; refuses an older server.
@@ -246,7 +248,7 @@ export async function startRemoteOwnedWorker(
       resolveDispatchCallerWorktreeId(runtime, params.from, ctx.orchestrationCaller)
     )),
     adoptTaskId: task.id,
-    ...(crossStoreParent ? { crossStoreParent } : {}),
+    ...remoteLinkage,
     ...lineage
   }
   let retryWarning = launch.warning

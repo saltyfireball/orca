@@ -4,7 +4,10 @@ import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-par
 import { OptionalWorkerLaunchPreference } from './orchestration-worker-start-params'
 import { ForkDoneContractShape } from '../../fork/completion-contract'
 import { ForkReviewGateShape } from '../../fork/reviewer-gate'
-import { CrossStoreParentRefSchema } from '../workspaces/cross-store-parent-params'
+import {
+  CrossStoreParentRefSchema,
+  WorkspaceBotOwnerSchema
+} from '../workspaces/cross-store-parent-params'
 
 export const FederationAttachStartParams = lazyZodSchema(() =>
   z.object({
@@ -36,6 +39,8 @@ export const FederationAttachStartParams = lazyZodSchema(() =>
     crossStoreParent: CrossStoreParentRefSchema.optional(),
     /** Orchestration picked the parent; omitted by older coordinators, whose children record `cli`. */
     crossStoreParentInferredFrom: z.literal('orchestration-context').optional(),
+    /** The bot owning the worker's workspace on the coordinator's store; older hosts strip it. */
+    botOwner: WorkspaceBotOwnerSchema.optional(),
     /** Fork (BAD-763): the Task's done checks and review request, carried so this host gates the
      * worker's done; sent only to servers advertising orchestration.fork-contract-carry.v1. */
     ...ForkDoneContractShape,

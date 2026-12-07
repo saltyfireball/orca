@@ -40,7 +40,7 @@ import { isBackgroundWakeSender } from '../../../shared/orchestration/mailbox/ba
 import {
   buildSendCallOptions,
   formatSendAgentReceipt,
-  resolveSendInterruptFlag,
+  resolveSendDeliveryOptions,
   type OrchestrationSendResult
 } from './send-interrupt-options'
 
@@ -121,10 +121,12 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
         "--reply-to and --reply-chat route a service's answer, with --as-service; an agent's answer already comes back to its own chat. Nothing was sent."
       )
     }
-    const { interrupt, runtimeId: interruptRuntimeId } = await resolveSendInterruptFlag(
-      flags,
-      client
-    )
+    const {
+      interrupt,
+      delivery,
+      runtimeId: deliveryRuntimeId
+    } = await resolveSendDeliveryOptions(flags, client)
+
     // Preserve the env handle across remints for older runtimes' lifecycle ownership checks.
     // A background job's wake keeps its sender name; the host still binds the session it runs as.
     const declared = getOptionalStringFlag(flags, 'from')
@@ -159,6 +161,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
           : process.env.ORCA_PANE_KEY || undefined,
       waitForLifecycleSettlement: type === 'worker_done' ? true : undefined,
       ...(interrupt ? { interrupt: true } : {}),
+      ...(delivery ? { delivery } : {}),
       devMode: isDevCliInvocation(),
       // Fork (BAD-816): --result / --result-file on a worker_done.
       ...readForkResultFlag(flags, cwd, type)
@@ -173,7 +176,8 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     const sendOptions = buildSendCallOptions(
       dispatchCapability,
       interrupt,
-      interruptRuntimeId,
+      delivery,
+      deliveryRuntimeId,
       sendParams
     )
     const response = await callOrchestrationMutation<OrchestrationSendResult>(

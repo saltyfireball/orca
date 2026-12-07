@@ -1,4 +1,5 @@
 import { removeWorktree } from '../../../git/worktrees/removal/worktree-removal'
+import { invalidateSparseCheckoutState } from '../../../git/worktrees/sparse-checkout/worktree-sparse-checkout-cache'
 import { tryRemoveEmptyHostDirectory } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { cleanupStoredWorktreeCompanions } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
@@ -36,6 +37,7 @@ import {
   stopPtysForDestructiveWorktreeRemoval
 } from './worktree-removal-ownership'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
+import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 
 export async function removeUnregisteredWorktree(
   context: WorktreeIpcContext,
@@ -96,6 +98,7 @@ export async function removeUnregisteredWorktree(
     } finally {
       await removalGate.finish(removalCompleted)
     }
+    invalidateSparseCheckoutState(repo.path, worktreePath)
     await cleanupUnusedWorktreePushTargetRemote(
       repo.path,
       args.worktreeId,
@@ -119,7 +122,9 @@ export async function removeUnregisteredWorktree(
       })
     )
     notifyWorktreesChanged(mainWindow, repoId)
-    return {}
+    return (await hasEffectiveArchiveScriptAsync(repo))
+      ? { archiveHookSkipped: { reason: 'not-attempted' } }
+      : {}
   }
   if (await isAlreadyRemovedWorktreePath(worktreePath, localWorktreeGitOptions)) {
     if (!args.force && !removedMeta) {
@@ -134,6 +139,7 @@ export async function removeUnregisteredWorktree(
       isRetry: true,
       forkPersonForce: true
     })
+    invalidateSparseCheckoutState(repo.path, worktreePath)
     await cleanupUnusedWorktreePushTargetRemote(
       repo.path,
       args.worktreeId,
@@ -157,7 +163,9 @@ export async function removeUnregisteredWorktree(
       })
     )
     notifyWorktreesChanged(mainWindow, repoId)
-    return {}
+    return (await hasEffectiveArchiveScriptAsync(repo))
+      ? { archiveHookSkipped: { reason: 'checkout-missing' } }
+      : {}
   }
   if (
     removedMeta &&
@@ -181,6 +189,7 @@ export async function removeUnregisteredWorktree(
     } finally {
       await removalGate.finish(removalCompleted)
     }
+    invalidateSparseCheckoutState(repo.path, worktreePath)
     await cleanupUnusedWorktreePushTargetRemote(
       repo.path,
       args.worktreeId,
@@ -204,7 +213,9 @@ export async function removeUnregisteredWorktree(
       })
     )
     notifyWorktreesChanged(mainWindow, repoId)
-    return {}
+    return (await hasEffectiveArchiveScriptAsync(repo))
+      ? { archiveHookSkipped: { reason: 'checkout-missing' } }
+      : {}
   }
   throw new Error(`Refusing to delete unregistered worktree path: ${worktreePath}`)
 }

@@ -1658,7 +1658,8 @@ ones `SLRM-123 `).
   - Code is in `src/main/fork/service-reply/` (`service-reply-route.ts` checks the send and routes
     the answer, `service-reply-to.ts` the record field and views).
   - Upstream hooks: `send-params.ts` adds `replyTo` and `replyChat`; `send-methods.ts` checks them
-    and passes `fromService` to the bot route; `bot-request-send.ts` saves it on the request record;
+    and passes `fromService` to the bot route; `bot-request-send.ts` saves it on the request record (the field is on
+    `SendBotRequestArgs` in `bot-request-send-args.ts`);
     `bot-request-view.ts` adds `fromService` to `BotRequestRecord` and the request view's answer
     route; `bot-request-outcome.ts` (`botAnswerOf`) gives the reply-to bot its answer view;
     `reply-method.ts` routes the reply by `serviceReplyAddress`; `message-send-handler.ts` reads
@@ -10562,8 +10563,9 @@ Upstream files only get short hooks, which keeps merges small:
 - Auto-close finished bot chats (BAD-734), small edits in stock files:
   - `bots-chat-tree.ts` serves `forkOpenBotChatTree` for a read with no `chatId`; `BotChatTreeRead`
     (`bot-chat-tree.ts`) gains an optional `closedTotal`.
-  - `session-recipient.ts` (`prepareSessionRecipient`) and `bots-chats.ts` (`botChatTakingMail`)
-    each call `forkReopenAutoClosedChat` first.
+  - `session-recipient.ts` (`prepareSessionRecipient`) and `bots-chat-reach.ts` (`botChatMailReach`,
+    which upstream's `botChatTakingMail` and Home Chat fallback read) each call
+    `forkReopenAutoClosedChat` first.
   - `installForkWorkerArchive` also calls `installForkBotChatAutoClose`, so no new line in
     `orchestration-database-binding.ts`; `FORK_WORKER_ARCHIVE_METHODS` also spreads
     `FORK_BOT_CHAT_CLEANUP_METHODS` (`fork.botChat.cleanup`, `fork.botChat.older`), so
@@ -10595,7 +10597,7 @@ Upstream files only get short hooks, which keeps merges small:
   `local-worker-start-dispatch.ts` call `forkStoreDoneContract` after they create the Task;
   `orchestration-params.ts` (`TaskCreateParams`) and `orchestration-worker-start-params.ts` spread
   `ForkDoneContractShape`; `runtime-orchestration-database-access.ts` calls
-  `installForkContractInboxSource` where the database opens; `idle-recovery-wire.ts`,
+  `installForkContractInboxSource` where the database's services start (`getOrchestrationDb`); `idle-recovery-wire.ts`,
   `idle-recovery-sources.ts`, `inbox-format.ts`, `inbox-handlers.ts` and `ForkDecisionInboxRow.tsx`
   learn a `contract` row source. `src/cli/specs/index.ts` wraps the spec list in
   `withForkDoneContractFlags` and adds `FORK_COMPLETION_CONTRACT_COMMAND_SPECS`;
@@ -10606,7 +10608,7 @@ Upstream files only get short hooks, which keeps merges small:
   `rpc-params-catalog.generated.ts` is regenerated. The four settings are intersected in
   `fork-global-settings.ts`; `settings-rows-fork.generated.ts` is regenerated. The later push
   adds one line to `runtime-orchestration-database-access.ts`, `installForkLaterPushWatch` where
-  the database opens; `fork.completionContract.laterPush` rides the same method list and its
+  the database's services start; `fork.completionContract.laterPush` rides the same method list and its
   setting the same settings type, and both generated catalogs are regenerated.
 
 - Spend caps for every agent (BAD-679), small edits in stock files:
@@ -10639,7 +10641,7 @@ Upstream files only get short hooks, which keeps merges small:
 - Worker retry policy (BAD-681), small edits in stock files: `worker-turn-stop-report.ts` calls
   `forkWorkerRetryOnStop` in `mailWorkerReport` and mails a scheduled retry as a notice instead of
   an escalation; `runtime-orchestration-database-access.ts` calls `installForkWorkerRetry` where
-  the database opens. `src/cli/specs/index.ts` adds `FORK_WORKER_RETRY_COMMAND_SPECS`;
+  the database's services start. `src/cli/specs/index.ts` adds `FORK_WORKER_RETRY_COMMAND_SPECS`;
   `fork-handler-groups.ts` adds the `fork-worker-retry` group and `cli-command-names.ts` lists
   `retry`. `fork.workerRetry.policy` and `.show` are spread into `FORK_BRANCH_CLASHES_METHODS`,
   so `rpc-method-registry.ts` is untouched. The four settings are intersected in
@@ -10714,7 +10716,7 @@ Upstream files only get short hooks, which keeps merges small:
   `fork.completionContract.show` gains a `review` field. The nine settings are intersected in
   `fork-global-settings.ts`; `settings-rows-fork-more.generated.ts` is regenerated.
   BAD-1530 adds one line to `runtime-orchestration-database-access.ts`, `installForkReviewResume`
-  where the database opens.
+  where the database's services start.
 - Pause all (BAD-685), small edits in stock files: `automation-dispatch-request.ts` asks
   `forkPauseAllRefusal` after the spend cap check and refuses a scheduled or event run as
   `skipped_unavailable`; `idle-recovery-sweep.ts`, `idle-recovery-wake.ts`, `pr-babysit-core.ts`,
@@ -12449,3 +12451,50 @@ Merged on the same branch right after v1.4.292, from `git merge-tree --merge-bas
 - The worker start readiness settlement keeps the fork's queue note import beside upstream's new
   imports; the terminal startup takes upstream's `isWindowsGitBashShell` in place of
   `WINDOWS_GIT_BASH_SHELL` beside the fork's profile imports.
+
+## Merge notes: upstream v1.4.295 (BAD-1560)
+
+v1.4.294 is on v1.4.293's release branch and not an ancestor of v1.4.295, so it is not merged.
+The plain `git merge v1.4.295` gave 19 conflicts, all in files the fork changes; a merge with
+v1.4.293 as the base (`git merge-recursive v1.4.293 -- HEAD v1.4.295`) gave the same tree for
+every other file, so the plain merge was kept.
+
+Choices where both sides changed:
+
+- Orchestration database: upstream split opening the handle (`openOrchestrationDbHandle`, used
+  alone by receipt-only reads) from starting its services (`getOrchestrationDb`). The fork's
+  done-check inbox, later-push watch, worker retry and review resume installs (BAD-676, BAD-681,
+  BAD-1530) run once the services start, not for a receipt-only handle; the file carries a
+  `max-lines` disable naming them.
+- Bot chat reach: upstream moved `botChatTakingMail` into `bots-chat-reach.ts` over a new
+  `botChatMailReach`, which its Home Chat fallback also reads. The fork's auto-closed chat reopen
+  (BAD-734) is now the first line of `botChatMailReach`, so both paths reopen the chat first.
+- Bot request args: upstream moved `SendBotRequestArgs` into `bot-request-send-args.ts`; the fork's
+  `fromService` (BAD-1093) is a field there. `admitInNewChat` takes upstream's teammate and the
+  fork's `newChat` admit.
+- Send: upstream's `finishPointToPointReceipt` (`send-delivery-admission.ts`) now does the worker
+  report follow-through and delivery hold warning; `send-methods.ts` keeps only the fork's service
+  mail route (BAD-1222), given `sent.receipt`. The CLI's `resolveSendDeliveryOptions` replaces
+  `resolveSendInterruptFlag` after the fork's `--as-service` checks.
+- Workspace delete: `queueWorkspaceDelete` takes a target resolver and hands the run the resolved
+  target. `orca worktree rm` passes the fork's leftover force (BAD-1165) as the requested flags;
+  the worker archive's removal (`worker-archive-service.ts`) resolves its target the same way.
+- Bot owner: upstream records a workspace's `botOwner` and carries it to a paired server's start
+  (`resolveRemoteOwnedWorktreeLinkage`). The fork's `forkStartedByBot` (BAD-1038) stays: upstream's
+  owner resolves only to a bot on the same computer, and the server's process listing still falls
+  back to the fork's recorded bot. `forkCreationBase` (BAD-1547) sits beside upstream's `botOwner`
+  in the Orca-owned meta keys.
+- Media viewer keys: upstream moved the viewer's keys into `native-chat-media-viewport-keys.ts`;
+  the fork's arrow `stopPropagation` (BAD-643) moved with them.
+- Item open requests: upstream's `ownerBotId` rides beside the fork's null uid that closes the
+  item (BAD-759).
+- Others kept both sides: the ACP launch's MCP profile servers (BAD-1228) read upstream's
+  `skillRoots.childEnvironmentView`; the outgrown-child check keeps the fork's `stray-auth` reason
+  and repeat guard (BAD-1316) inside upstream's unchanged-since stop; the orcad artifact list
+  ships upstream's `workspace-space-scan-worker-entry.js` again beside the fork's token usage worker;
+  the Antigravity outdated notice keeps the fork's 1.5.24 text beside upstream's new
+  `antigravityNativeAccountChanged`; chat delete keeps the fork's goal note beside upstream's Home
+  Chat handover.
+- Settings catalog: upstream's `pausedAccounts` has a description.
+- `journal-storage-schema.ts` went past its line limit with upstream's lines and the fork's
+  `forkRoomTurn` and `forkItemCommentBy` fields: it carries a `max-lines` disable naming them.

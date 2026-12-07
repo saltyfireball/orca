@@ -142,10 +142,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     if (!(await launchedUnderOtherAccount(child, deps.launchAccountHome, deps.launchAccountKey))) {
       return
     }
-    const { journal } = session
-    const cursor = journal.cursor()
-    const physical = journal.physicalCursor()
-    const revision = session.operationalRevision
+    const unchanged = unchangedSince(session, child)
     const work = await accountSwitch.currentWorkOnce()
     // Uncertain or owed (a lead's wake-up for a finished background task included): keep it.
     // Child work and held sends change without a journal row, so the stop asks again at the end.
@@ -159,14 +156,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     await stopOutgrown(
       sessionId,
       deps,
-      () =>
-        session.child === child &&
-        !child.close &&
-        sameJournalCursor(cursor, journal.cursor()) &&
-        sameJournalCursor(physical, journal.physicalCursor()) &&
-        revision === session.operationalRevision &&
-        !owes(work) &&
-        accountSwitch.committed()
+      () => unchanged() && !owes(work) && accountSwitch.committed()
     )
     return
   }
@@ -198,11 +188,15 @@ export async function retireOutgrownStructuredAgentSessionChild(
                 : child.phase !== 'starting' && !child.close && deps.launchedOnStrayAuth?.()
                   ? 'stray-auth'
                   : null
-  if (
-    reason === null ||
-    structuredAgentSessionChildHasOpenWork(deps.work, await deps.work.currentWork()) ||
+  if (reason === null) {
+    return
+  }
+  const unchanged = unchangedSince(session, child)
+  const work = await deps.work.currentWork()
+  const owes = () =>
+    structuredAgentSessionChildHasOpenWork(deps.work, work) ||
     owesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork())
-  ) {
+  if (owes()) {
     return
   }
   if (replacedForSameReasonJustNow(session, reason, Date.now())) {
@@ -215,7 +209,25 @@ export async function retireOutgrownStructuredAgentSessionChild(
   }
   // Says why, so an agent replaced instead of changed live can be traced.
   deps.logger.warn('replacing an outgrown agent', { scope: 'outgrown-child', sessionId, reason })
-  await stopOutgrown(sessionId, deps)
+  // A wake-up or provider write after the work read is new work the stop must not cut.
+  await stopOutgrown(sessionId, deps, () => unchanged() && !owes())
+}
+
+/** True while nothing was written and the generation and child stayed as they were at the call. */
+function unchangedSince(
+  session: OutgrownChildReading,
+  child: NonNullable<OutgrownChildReading['child']>
+): () => boolean {
+  const { journal } = session
+  const cursor = journal.cursor()
+  const physical = journal.physicalCursor()
+  const revision = session.operationalRevision
+  return () =>
+    session.child === child &&
+    !child.close &&
+    sameJournalCursor(cursor, journal.cursor()) &&
+    sameJournalCursor(physical, journal.physicalCursor()) &&
+    revision === session.operationalRevision
 }
 
 /** Fork (BAD-1316): a replacement agent that is outgrown for the very reason the one before it was

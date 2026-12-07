@@ -22,6 +22,7 @@ import {
   withCopiedClaudeLink
 } from './claude-sign-in-link-menu'
 import { AccountRenameButton, renameTargetFor } from '../account-rename-button'
+import { AccountPauseButton } from '../account-pause-button'
 import { AccountCard, AccountCardTag } from '../account-card'
 import { ForkClaudeTokenAccountStatus } from '@/fork/claude-token-accounts/ForkClaudeTokenAccountStatus'
 import { AccountRowActionButton } from '../provider-account-list'
@@ -58,6 +59,8 @@ export function renderClaudeAccountRow(
   const isReauthing = claudeAction === `reauth:${account.id}`
   const isBusy = claudeAction !== 'idle' || accountRuntimeUnavailable
   const accountRuntimeView = getProviderAccountRuntime(account)
+  const pauseControl = accountRuntimeView.runtime === 'host' ? model.pausedAccounts : undefined
+  const isPaused = pauseControl?.isPaused('claude', account.id) === true
   const accountLabel = getManagedAccountPrimaryLabel(account)
   const plan = getObservedAccountPlan(claudeAccountUsage, account.id, accountRuntimeView)
   // A named row keeps its sign-in email visible, most of all when it needs signing in.
@@ -106,6 +109,7 @@ export function renderClaudeAccountRow(
         </AccountCardTag>
       }
       active={isActive}
+      paused={isPaused}
       detail={
         account.tokenAuth || subtitle ? (
           <>
@@ -134,6 +138,14 @@ export function renderClaudeAccountRow(
       selectDisabled={isBusy || account.needsSignIn}
       actions={
         <>
+          {pauseControl ? (
+            <AccountPauseButton
+              paused={isPaused}
+              disabled={claudeAction === `remove:${account.id}`}
+              onToggle={() => pauseControl.toggle('claude', account.id)}
+              t={t}
+            />
+          ) : null}
           <AccountRenameButton
             t={t}
             disabled={claudeAction === `remove:${account.id}`}

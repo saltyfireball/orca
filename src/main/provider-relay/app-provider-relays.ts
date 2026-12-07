@@ -130,7 +130,10 @@ async function reattachListed(launch: ProviderRelayLaunch): Promise<RelayedProvi
   const { channel, info } = relay
   let [endedSince, newerRefused] = [false, false]
   const connected = (await connectedRelayClient(channel.client)) !== null
-  if (keptProviderRelayAttachable(info, relay.reportsOutputEnded) && connected) {
+  if (
+    keptProviderRelayAttachable(info, relay.reportsOutputEnded, relay.daemonInstance) &&
+    connected
+  ) {
     const child = relayedChild(channel, info.relayId, info.pid, launch, launch.passWhileHeld)
     const attach = await child.start(info.ackedSeq).catch(() => null)
     // An agent that ended can't answer the chat's open, unless its integration opens ended ones.
@@ -253,6 +256,12 @@ async function launchRelayed(
         relay.beforeSpawn ? spawnedBy?.launchNonce : undefined
       )
       if (!('relayId' in spawned)) {
+        // Its daemon holds an agent of this chat that this app never placed (a spawn whose reply
+        // was lost, or another app's). Nothing starts beside it, here or in the daemon, and it is
+        // not ended from here: a listing can't prove that no app is about to take it.
+        if ('refused' in spawned && spawned.refused === 'chat-running') {
+          throw new KeptProviderRelayUnreachableError(chatKey, 'unrouted')
+        }
         const why = 'refused' in spawned ? spawned.refused : spawned.spawnError.code
         return traceProviderRelayLaunchFallback('relay spawn refused', why)
       }

@@ -55,6 +55,8 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"object","fields":{"order":{"k":"array","of":{"k":"string"}},"hidden":{"k":"array","of":{"k":"string"}}}},"d":"Order and hidden items of the + menu in the tab bar; unset keeps the default.","o":true}',
   nonMacSearchKeybindingSeed:
     '{"t":{"k":"enum","values":["done","legacy","pending"]},"d":"The later Windows/Linux rollout must not reuse the Mac cohort.","o":true}',
+  pausedAccounts:
+    '{"t":{"k":"object","fields":{"antigravity":{"k":"array","of":{"k":"string"},"optional":true},"claude":{"k":"array","of":{"k":"string"},"optional":true},"codex":{"k":"array","of":{"k":"string"},"optional":true}}},"d":"Saved accounts left out of automatic account switching, per provider, until resumed.","o":true}',
   perfNoticesOff:
     '{"t":{"k":"array","of":{"k":"string"}},"d":"Notices turned off with Don\'t show again; Settings > Notifications turns each back on. Ids this build doesn\'t know are kept, so a newer build\'s opt-outs survive a downgrade.","o":true}',
   prAutoRefresh:
@@ -65,6 +67,8 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"object","fields":{"name":{"k":"string"},"address":{"k":"string"}},"nullable":true},"d":"Share this computer: interface picked for \\"Another device\\", kept while it is briefly disconnected.","o":true}',
   searchKeybindingSeed:
     '{"t":{"k":"enum","values":["done","legacy","pending"]},"d":"The original Mac search/clear rollout cohort.","o":true}',
+  skipClaudeRateLimitResetConfirm:
+    '{"t":{"k":"boolean"},"d":"A Claude rate-limit reset spends a saved reset grant on the live account; applies only when one kind fits."}',
   skipNewHomeChatConfirm:
     '{"t":{"k":"boolean"},"d":"New Home Chat starts without asking, once the owner ticked Don\'t ask again.","o":true}',
   skipRemoveAccessConfirm:
