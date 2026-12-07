@@ -45,14 +45,14 @@ const BLOCKED_REVIEW_SIGNATURES = [
  * BAD-1446: what `codex exec` (0.174.0 on) prints when the host's or a saved thread's approval
  * settings call for a person: the warning before the run, and the refusal of each request it then
  * declines. The reviewer could not do what it asked to, so its verdict judged less than the head.
- * BAD-1486: only in the shape exec prints them, a line that starts with its `WARNING:` or with its
- * `ERROR codex...:` log line, and only for a Codex reviewer. The same words in a file, a diff, a
- * failed command's output or the reviewer's findings are not a declined approval.
+ * BAD-1486: only in the shape exec prints them and only for a Codex reviewer: its `WARNING:` line
+ * before the first command, and its `ERROR codex...:` log line outside any command's output. The
+ * same words in a file, a diff, any command's output or the reviewer's findings are not a refusal.
  */
-const APPROVAL_DECLINE_SIGNATURES = [
-  /^WARNING: .*\b(?:configured to ask a human for approval|rejects approval requests)\b/u,
+const APPROVAL_WARNING =
+  /^WARNING: .*\b(?:configured to ask a human for approval|rejects approval requests)\b/u
+const APPROVAL_DECLINED =
   /^(?:\d{4}-\d{2}-\d{2}T[\d:.]+Z\s+)?ERROR\s+codex[\w:]*:.*\bapproval request failed\b/u
-]
 
 /** Codex's transcript: the output of a command that succeeded, which is what the reviewer read. */
 const READ_OUTPUT_START = /^\s*succeeded in [^:\n]*:\s*$/u
@@ -60,17 +60,12 @@ const READ_OUTPUT_START = /^\s*succeeded in [^:\n]*:\s*$/u
 const RUN_OUTPUT_START = /^\s*(?:exited -?\d+|failed|declined|timed out)\b[^:\n]*:\s*$/u
 const SECTION_HEADER = /^(?:codex|exec|thinking|user|tokens used|hook: .*|tool .*|mcp: .*)$/u
 
-/**
- * BAD-1529 (round 2): the reviewer run's lines without what a command that succeeded printed. That
- * is text the reviewer read (a file, a diff, a search), so the failure text in a test it read is
- * not its own sandbox failing, nor its own words. A command that failed keeps its output: a sandbox
- * that cannot start fails every command.
- */
-export function reviewerOwnLines(output: string): string[] {
+/** The lines outside the output of the commands the reviewer ran; `failed` also skips failed ones. */
+function linesOutside(output: string, failed: boolean): string[] {
   const own: string[] = []
   let reading = false
   for (const line of output.replace(/\r\n?/gu, '\n').split('\n')) {
-    if (READ_OUTPUT_START.test(line)) {
+    if (READ_OUTPUT_START.test(line) || (failed && RUN_OUTPUT_START.test(line))) {
       reading = true
       continue
     }
@@ -81,6 +76,27 @@ export function reviewerOwnLines(output: string): string[] {
     own.push(line)
   }
   return own
+}
+
+/**
+ * BAD-1529 (round 2): the reviewer run's lines without what a command that succeeded printed. That
+ * is text the reviewer read (a file, a diff, a search), so the failure text in a test it read is
+ * not its own sandbox failing, nor its own words. A command that failed keeps its output: a sandbox
+ * that cannot start fails every command.
+ */
+export function reviewerOwnLines(output: string): string[] {
+  return linesOutside(output, false)
+}
+
+/** BAD-1486: exec's own approval warning or refusal in a Codex run, or undefined. */
+function approvalDeclineLine(output: string): string | undefined {
+  const lines = linesOutside(output, true)
+  const firstCommand = lines.indexOf('exec')
+  const preamble = firstCommand === -1 ? lines : lines.slice(0, firstCommand)
+  return (
+    preamble.find((line) => APPROVAL_WARNING.test(line)) ??
+    lines.find((line) => APPROVAL_DECLINED.test(line))
+  )
 }
 
 /**
@@ -108,10 +124,7 @@ export function reviewerFailureReason(input: {
     )
     return userNamespace ? `${reason}: ${USER_NAMESPACE_FIX}` : reason
   }
-  const declined =
-    input.reviewer === 'codex'
-      ? lines.find((line) => APPROVAL_DECLINE_SIGNATURES.some((pattern) => pattern.test(line)))
-      : undefined
+  const declined = input.reviewer === 'codex' ? approvalDeclineLine(input.output) : undefined
   if (declined) {
     return `the reviewer ran where approvals ask a person, so codex exec declined what needed one (${declined.trim().slice(0, 160)}); a Codex reviewer command needs -c approval_policy=never beside --sandbox read-only`
   }
