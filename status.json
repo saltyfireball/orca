@@ -1,18 +1,13 @@
 {
   "schema": 1,
-  "state": "conflict",
-  "reason": "Merging v1.4.293 into main stopped on conflicts.",
+  "state": "in-sync",
+  "reason": null,
   "upstreamVersion": "1.4.293",
   "upstreamSha": "6cdee05942b072f25d650a1135a96c46f7d40579",
-  "forkBaseVersion": "1.4.292",
-  "forkBaseSha": "b79050f0c0f944753ce491127937d607900b5fd1",
-  "conflicts": [
-    "package.json",
-    "src/main/native-chat/agent-session-wire/startup/structured-agent-session-agent-start.ts",
-    "src/main/runtime/rpc/methods/orchestration/worker/start/readiness/worker-start-readiness-settlement.ts",
-    "src/main/runtime/terminal/launch/runtime-agent-terminal-startup.ts"
-  ],
-  "since": "2026-12-06T18:09:53.737Z",
-  "runUrl": "https://github.com/saltyfireball/orca/actions/runs/47715873909",
-  "checkedAt": "2026-12-06T23:49:28.900Z"
+  "forkBaseVersion": "1.4.293",
+  "forkBaseSha": "6cdee05942b072f25d650a1135a96c46f7d40579",
+  "conflicts": [],
+  "since": null,
+  "runUrl": "https://github.com/saltyfireball/orca/actions/runs/47719097582",
+  "checkedAt": "2026-12-07T00:17:29.219Z"
 }
