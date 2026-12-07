@@ -7566,6 +7566,27 @@ ones `SLRM-123 `).
     is written), `worktree-removal-safety.ts` (`forkCreationBase` in the provenance keys an update
     drops).
 
+- **A plain dispatch's review finds the terminal's checkout (BAD-1562).** A Task created with
+  `--review` and sent with a plain `orchestration dispatch --to <terminal>` (not `worker-start`) has
+  no `worker_dispatches` row, which is where the gate read the worker's workspace. Its first done
+  escalated at once with "Orca could not read the worker checkout or its head commit", and no review
+  ran.
+  - **The checkout.** With no workspace from a worker start, the gate subject reads it from the
+    terminal the Dispatch went to: the workspace of its pane (`getTerminalWorktreeIdForPaneKey`,
+    the pane's leaf or PTY record), then of its terminal handle. The runtime registers each
+    terminal with its workspace, so this is the checkout the worker runs in. The done checks of a
+    plain dispatch use the same workspace. A terminal that is gone by the done still has none and
+    escalates as before.
+  - **Why not refuse instead.** The dispatch's own terminal names its workspace reliably, and the
+    refusal would have dropped a review the Task asked for on every plain dispatch.
+  - **Test.** `reviewer-plain-dispatch.test.ts`: the real runtime, the real `orchestration.taskCreate`
+    (with `forkReview`) and `orchestration.dispatch` to a registered terminal, then the real done
+    gate; the workspace looked up is the terminal's, the done is held with `review_pending` and a
+    review run starts on the checkout's head. With the fix reverted, the gate looks up nothing and
+    escalates.
+  - Code is in `src/main/fork/completion-contract/gate-subject.ts` (`subjectOfDispatch` takes the
+    runtime's terminal reads); `completion-gate-live.ts` and `reviewer-resume.ts` pass the runtime.
+
 - **A review Orca closed during is run again (BAD-1530).** A worker whose done is held with
   `review_pending` waits for the review result as a message. A quit or restart while the reviewer
   ran used to end the run as an error ("Orca closed before the review finished.") and tell nobody,
@@ -9235,6 +9256,7 @@ Apply these in this order. Each one is a single commit.
 429. `BAD-1547 The review's base is the merge base with the commit Orca recorded when it created the workspace's branch (forkCreationBase in its workspace record), then the project's base ref and the default remote's HEAD, never the checkout's config, reflog or upstream; a base equal to the head is a reviewer error, and each run keeps its base and changed-file count`
 430. `BAD-1554 orca chat history --json gives each entry its row id and, on a person's message, who typed it (owner, person, agent, relayed, unknown), so a relaying bot can name the owner's message to --owner-message; the answering host still checks the row`
 431. `BAD-1542 The CLI sends its chat's session with automation.delete and automation.runNow, so an agent's own chat removes and runs the automations it made; a test holds the CLI's session evidence list to every method the host verifies a session for`
+432. `BAD-1562 The reviewer gate (and the done checks) of a Task sent with a plain orchestration dispatch to a terminal read the worker's checkout from that terminal's workspace when no worker start recorded one, so a --review Task gets a real review instead of an immediate could-not-read escalation`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

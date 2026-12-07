@@ -33,10 +33,14 @@ export const REVIEW_RESUME_DELAY_MS = 10_000
 let installed: { timer: ReturnType<typeof setTimeout>; done: () => void } | null = null
 
 /** The worker still waiting on this Task here, or null when none is (it settled or was stopped). */
-function waitingSubject(db: OrchestrationDb, taskId: string): GateSubject | null {
+function waitingSubject(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  taskId: string
+): GateSubject | null {
   const dispatch = getActiveDispatchForTask(db, taskId)
   if (dispatch) {
-    return subjectOfDispatch(db, dispatch.id)
+    return subjectOfDispatch(db, dispatch.id, runtime)
   }
   const attachment = db.db
     .prepare(
@@ -81,7 +85,7 @@ async function resumeOne(
   if (latest?.id !== untold.id || readReviewWorkerTold(db, untold.taskId) !== null) {
     return
   }
-  const subject = waitingSubject(db, untold.taskId)
+  const subject = waitingSubject(runtime, db, untold.taskId)
   if (!subject) {
     return
   }

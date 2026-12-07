@@ -309,7 +309,7 @@ export function forkGateWorkerDone<P extends SendShape>(
   params: P,
   dispatchId: string | undefined
 ): Promise<{ kind: 'carry-on'; params: P } | { kind: 'answer'; receipt: unknown }> {
-  return gateSubject(runtime, db, params, subjectOfDispatch(db, dispatchId))
+  return gateSubject(runtime, db, params, subjectOfDispatch(db, dispatchId, runtime))
 }
 
 /**

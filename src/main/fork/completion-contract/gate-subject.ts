@@ -25,10 +25,34 @@ function agentOfStartOptions(raw: string | undefined | null): string | null {
   }
 }
 
+/**
+ * BAD-1562: the workspace of the terminal a Dispatch went to. A plain `orchestration dispatch` to a
+ * terminal records no worker start, so the terminal is the only place its checkout is known.
+ */
+export type TerminalWorktreeReader = {
+  getTerminalWorktreeIdForPaneKey(paneKey: string): string | null
+  getTerminalWorktreeIdForHandle(handle: string): string | null
+}
+
+function terminalWorktreeOf(
+  terminals: TerminalWorktreeReader | undefined,
+  paneKey: string | null,
+  handle: string | null
+): string | null {
+  if (!terminals) {
+    return null
+  }
+  return (
+    (paneKey ? terminals.getTerminalWorktreeIdForPaneKey(paneKey) : null) ??
+    (handle ? terminals.getTerminalWorktreeIdForHandle(handle) : null)
+  )
+}
+
 /** The open Dispatch of a worker on this host; null once it settled. */
 export function subjectOfDispatch(
   db: OrchestrationDb,
-  dispatchId: string | undefined
+  dispatchId: string | undefined,
+  terminals?: TerminalWorktreeReader
 ): GateSubject | null {
   if (!dispatchId) {
     return null
@@ -41,7 +65,13 @@ export function subjectOfDispatch(
   return {
     dispatchId,
     taskId: dispatch.task_id,
-    worktreeId: worker?.worktree_id ?? null,
+    worktreeId:
+      worker?.worktree_id ??
+      terminalWorktreeOf(
+        terminals,
+        dispatch.assignee_pane_key ?? null,
+        dispatch.assignee_handle ?? null
+      ),
     sessionId: dispatch.assignee_orca_session_id ?? null,
     paneKey: dispatch.assignee_pane_key ?? null,
     agent: agentOfStartOptions(worker?.start_options)
