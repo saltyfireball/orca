@@ -38,7 +38,8 @@ export const PAUSE_ALL_STARTERS: readonly PauseAllStarter[] = [
     starter:
       'Scheduled and event automations: schedules, connector and Google triggers, webhooks, pull request events, run-ended chains, own pull request loops, automations in bot rooms',
     answer: 'skipped',
-    reason: "Recorded as a skipped run with the reason in run history; Run now is a person's.",
+    reason:
+      "Recorded as a skipped run with the reason in run history; a person's Run now goes, an agent's is skipped (row agent-manual-run, BAD-1543).",
     gates: [{ file: 'src/main/automations/dispatch/automation-dispatch-request.ts', calls: 1 }],
     orcad: {
       from: 'src/main/orcad/host-runtime/orcad-automations.ts',

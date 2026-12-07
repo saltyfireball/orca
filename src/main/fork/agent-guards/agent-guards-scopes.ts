@@ -203,8 +203,13 @@ export function forkAutomationCapRefusal(
   automationId: string,
   trigger: 'scheduled' | 'manual' | 'event'
 ): string | null {
+  return trigger === 'manual' ? null : forkAutomationCapRefusalAny(automationId)
+}
+
+/** BAD-1543: the same, for any run (an agent's Run now included). */
+export function forkAutomationCapRefusalAny(automationId: string): string | null {
   const caps = capsOf(automationId)
-  if (!caps || trigger === 'manual' || (caps.dayUsd <= 0 && caps.weekUsd <= 0)) {
+  if (!caps || (caps.dayUsd <= 0 && caps.weekUsd <= 0)) {
     return null
   }
   try {

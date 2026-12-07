@@ -1,0 +1,68 @@
+// BAD-1543 (FORK.md "Pause all", "Spend caps for every agent"): a manual run is exempt from Pause all
+// and the automation's spend caps only when a person asked for it: the Orca window, a paired window
+// or the owner's phone (`isPersonCaller`). `automation.runNow` from an agent's CLI, on this host or
+// over a pairing, or from the owner's deputy (here or relayed) runs under `runAsForkManualRunAsker`,
+// and the dispatch refuses it as it refuses a scheduled run, naming who asked.
+import { AsyncLocalStorage } from 'node:async_hooks'
+import type { RpcContext } from '../../runtime/rpc/core'
+import { isPersonCaller } from '../../runtime/rpc/methods/orchestration/access/worker-approval-access'
+import { sessionCallerOf } from '../../runtime/orchestration/addressing/orchestration-caller-identity'
+import { botOfSession } from '../../bots/bot-session-tabs'
+import { forkDeputyMakerInScope, forkDeputyOfSession } from '../deputy/deputy-grant'
+import { forkAutomationCapRefusalAny } from '../agent-guards/agent-guards-scopes'
+import { forkPauseAllRefusal } from '../pause-all/pause-all-state'
+
+const asker = new AsyncLocalStorage<string>()
+
+type AskerContext = Pick<
+  RpcContext,
+  'caller' | 'orchestrationCaller' | 'clientKind' | 'clientCapabilities' | 'runtime'
+>
+
+/** Who asked for this Run now, in words; null for a person. */
+export function forkManualRunAsker(context: AskerContext): string | null {
+  const deputy =
+    forkDeputyMakerInScope(undefined) ?? (isPersonCaller(context) ? null : deputyHere(context))
+  if (deputy && deputy.kind === 'agent') {
+    return `the owner's deputy, bot ${deputy.bot ?? 'unnamed'}`
+  }
+  if (isPersonCaller(context)) {
+    return null
+  }
+  const session = sessionCallerOf(context.orchestrationCaller)?.sessionId
+  if (session) {
+    const bot = botOfSession(context.runtime.bots, session)
+    return bot ? `an agent of bot ${bot.name}` : 'an agent'
+  }
+  if (context.caller?.kind === 'paired-device') {
+    return context.caller.agent === true
+      ? 'an agent (the orca CLI on a paired computer)'
+      : 'a paired computer, not its window'
+  }
+  return 'an agent (the orca CLI on this host, not the Orca window or a phone)'
+}
+
+function deputyHere(context: AskerContext) {
+  const actor = forkDeputyOfSession(context)
+  return actor ? { kind: 'agent' as const, bot: actor.bot } : null
+}
+
+/** Runs `run` (the Run now) as `who`'s; null runs it as the person's. */
+export function runAsForkManualRunAsker<T>(who: string | null, run: () => T): T {
+  return who === null ? asker.exit(run) : asker.run(who, run)
+}
+
+/** Dispatch hook: why a manual run an agent asked for must not start (its automation's cap, then
+ *  Pause all), or null for a person's run. */
+export function forkAgentManualRunRefusal(automationId: string): string | null {
+  const who = asker.getStore()
+  if (!who) {
+    return null
+  }
+  const held = forkAutomationCapRefusalAny(automationId) ?? forkPauseAllRefusal()
+  return held ? `${held} ${capitalized(who)} asked for this run with Run now.` : null
+}
+
+function capitalized(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}

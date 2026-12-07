@@ -26,6 +26,10 @@ import { forkAutomationMakerOfCaller } from '../../../../fork/automation-maker/a
 import { runAsForkAutomationMaker } from '../../../../fork/automation-maker/automation-maker-scope'
 import { ownerTokenStore } from '../fork/fork-owner-token'
 import {
+  forkManualRunAsker,
+  runAsForkManualRunAsker
+} from '../../../../fork/automation-run-caller/manual-run-caller'
+import {
   forkEndedWaitRunsRead,
   forkEndedWaitShow
 } from '../../../../fork/ended-waits/ended-wait-reads'
@@ -208,9 +212,12 @@ export const AUTOMATION_METHODS = [
     share: 'not-shared',
     params: AutomationId,
     handler: async (params, context) => {
-      const run = await context.runtime.runAutomationNow(
-        params.id,
-        mutationOwner(params.id, params.expectedOwner, context)
+      // Fork (BAD-1543): an agent's Run now is held by Pause all and the caps; a person's is not.
+      const run = await runAsForkManualRunAsker(forkManualRunAsker(context), () =>
+        context.runtime.runAutomationNow(
+          params.id,
+          mutationOwner(params.id, params.expectedOwner, context)
+        )
       )
       // Fork (BAD-1097): only a person's window or phone, never an agent's CLI, resets the agent event streak.
       if (isPersonCaller(context)) {

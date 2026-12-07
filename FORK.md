@@ -6430,7 +6430,7 @@ ones `SLRM-123 `).
     started before a cap was set is not covered). Per day (the local day) and per week (the last
     7 days): a scheduled or event run is skipped, as `skipped_unavailable` with the spend and cap
     in run history, until the window moves on or the cap is raised, and a run in progress is
-    paused; Run now is a person's act and still goes.
+    paused; a person's Run now still goes, an agent's is skipped too (BAD-1543, see Pause all).
   - **`orca guards list`** shows, for each capped agent, every cap that covers it with its spend
     (`chat $2.00/$5.00, run $9.00/$10.00`), then the Runs with a cap and the automations with
     caps (per run, today, 7 days, "skipping runs"). `fork.guards.list` carries `runs` and
@@ -7826,6 +7826,26 @@ ones `SLRM-123 `).
     scheduled and is looked at again every 30 seconds; worker launches wait in the agent launch
     queue even when the queue is off ("paused by pause-all" shows as the held reason); a card
     routed to a bot (`fork.cardRoute.start`) is refused.
+  - **An agent's Run now (BAD-1543).** A manual run skipped both Pause all and the automation's
+    daily and weekly caps, on the reading that Run now is a person's; but `automation.runNow` took
+    no caller, so `orca automations run` from an agent's shell (here or over a pairing) and the
+    owner's deputy (BAD-1505, here or relayed) started a turn past both. The method now reads the
+    caller (`forkManualRunAsker`, `manual-run-caller.ts`): a person (`isPersonCaller`: the Orca
+    window, a paired window, the owner's phone) keeps the exemption; anyone else asks under
+    `runAsForkManualRunAsker`, and the dispatch (`forkAgentManualRunRefusal`, before the cap and
+    Pause all checks of scheduled runs) skips such a run past the cap, then while paused, as
+    `skipped_unavailable` with the same line a scheduled run gets plus who asked (`An agent (the
+    orca CLI on this host, not the Orca window or a phone) asked for this run with Run now.`, `An
+    agent of bot NAME`, `The owner's deputy, bot NAME`). This goes by transport, as the card asked,
+    so a person's own `orca automations run` in a terminal is held too: Run now from the window or
+    the phone, raise the cap, or `orca resume-all` first. Row `agent-manual-run` of the starter
+    table (`pause-all-wake-starters.ts`). Test: `manual-run-caller.test.ts` (the real
+    `automation.runNow`, dispatcher, AutomationService, store and bot dispatch, the real switch and
+    cap scopes with the usage ledger): the CLI here, a paired computer's CLI and the deputy start no
+    turn under Pause all and past a $5 daily cap, each named; the window and the phone start as
+    before. Webhook runs (`webhook-service.ts`) call `runAutomationNow` with no RPC caller and are
+    not changed here. Upstream hooks: `automation-dispatch-request.ts` (one
+    `forkAgentManualRunRefusal` call), `automations.ts` (`automation.runNow` runs under the asker).
   - **Terminal workers (BAD-799).** A restart's resume of a terminal worker (upstream's, under
     Resume work on restart) sends no continue prompt: the worker becomes a restart offer whose line
     says "Paused by pause-all at restart: `orca resume-all` resumes it", and the held Dispatch ids
@@ -8863,6 +8883,7 @@ Apply these in this order. Each one is a single commit.
 415. `BAD-1477 Git Orca runs by itself starts no program a checkout's own config names: reads pass core.fsmonitor=false and automatic fetches take core.sshCommand from system, global or command scope only`
 416. `BAD-1544 Removing a multi-repo workspace snapshots each companion checkout in its own repository before git worktree remove; a failed snapshot keeps the companion and says why unless a person forced the delete from the window`
 417. `BAD-1475 Agent Browser Use, the agent hooks switch, disabledTuiAgents and agentWorkspaceTrustEnabled wait for a person from an agent's orca settings write and orca agent hooks on|off (refused before the CLI writes the settings file when no app answers); the command guards refuse orca agent hooks off; settings.update from the orca CLI refuses the agent-limit keys; a merge check fails for an unclassified agent gate`
+418. `BAD-1543 An automation's Run now asked by an agent (its CLI here or over a pairing, or the owner's deputy) is skipped past the automation's spend cap and under Pause all, naming who asked; a person's Run now goes`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
