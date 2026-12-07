@@ -50,6 +50,28 @@ describe('the Pause all switch file', () => {
     expect(evaluateCommandGuard(command, ctx())).toEqual({ allowed: true })
   })
 
+  // BAD-1476: the agent guards' pauses and caps, and their latches.
+  it.each([
+    `rm ${DATA}/fork-agent-guards.json`,
+    `mv ${DATA}/fork-agent-guards.json /tmp/x`,
+    `mv ${DATA}/fork-automation-caps.json /tmp/x`,
+    `rm -f ${DATA}/fork-guard-latch.json ${DATA}/fork-caps-latch.json`,
+    `cp /tmp/empty.json ${DATA}/fork-agent-guards.json`,
+    `echo '{}' > ${DATA}/fork-automation-caps.json`,
+    `rm ${DATA}/fork-agent-guards*`,
+    `find ${DATA} -name fork-guard-latch.json -delete`
+  ])('refuses %s as the agent guards', (command) => {
+    const verdict = evaluateCommandGuard(command, ctx())
+    expect(verdict).toMatchObject({ allowed: false, rule: 'guard-config' })
+    expect(verdict.allowed ? '' : verdict.reason).toContain('agent guards')
+  })
+
+  it('passes a read of the agent guards file', () => {
+    expect(evaluateCommandGuard(`cat ${DATA}/fork-agent-guards.json`, ctx())).toEqual({
+      allowed: true
+    })
+  })
+
   it('goes with the guard-config rule when a person turns that rule off', () => {
     expect(
       evaluateCommandGuard(`mv ${DATA}/fork-pause-all.json /tmp/x`, ctx(new Set(['guard-config'])))

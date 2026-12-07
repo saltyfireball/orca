@@ -17,7 +17,7 @@ import { FORK_GUARDS_HANDLERS } from '../../../cli/fork/guards-handlers'
 import { installForkUsageLedgerService } from '../usage-ledger/usage-ledger-service'
 import { forkUsageLedgerObserveClaudeEvent } from '../usage-ledger/usage-ledger-service'
 import { assistantFrame } from '../usage-ledger/usage-ledger-fixtures'
-import { automationCapsPath } from './automation-caps-state'
+import { automationCapsFile } from './automation-caps-state'
 import { PAIRING_AGENT_ENV_MARKERS } from '../../../shared/fork/pairing-person'
 import {
   agentGuardAutomationLimits,
@@ -118,7 +118,7 @@ async function bootstrap(): Promise<{ store: Store; automationId: string }> {
     settings: () => readAgentGuardSettings(store.getSettings()),
     store: () => store
   })
-  await loadAgentGuardScopeState(automationCapsPath(testState.dir))
+  await loadAgentGuardScopeState(automationCapsFile(testState.dir, () => undefined))
   return { store, automationId: automation.id }
 }
 
