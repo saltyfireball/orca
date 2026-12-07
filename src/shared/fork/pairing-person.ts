@@ -62,6 +62,9 @@ export type OwnerControlAction =
   | 'guard-resume'
   | 'guard-cap'
   | 'automation-cap'
+  // BAD-1479: `orca bot set --resume` releases a paused bot's held mail; `--pause` drops its unread requests.
+  | 'bot-resume'
+  | 'bot-pause'
 
 export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
@@ -79,7 +82,9 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'reset-bot-homes': "clearing a paired computer's bot-homes claim",
   'guard-resume': 'lifting a guard pause',
   'guard-cap': "a change to a chat's or a Run's spend cap",
-  'automation-cap': "a change to an automation's spend caps"
+  'automation-cap': "a change to an automation's spend caps",
+  'bot-resume': 'resuming a paused bot',
+  'bot-pause': 'pausing a bot, which drops its unread requests'
 }
 
 export function isPairingAccessAction(action: PairingPersonAction): boolean {

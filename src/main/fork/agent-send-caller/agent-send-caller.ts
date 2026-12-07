@@ -73,7 +73,7 @@ export function forkAgentPausedBotLine(
 ): string | null {
   const bot = pausedBotOfOwnChat(runtime, sessionId)
   return bot
-    ? `Bot ${bot.name} is paused, and ${agent} ran \`${command}\` into its own chat: a paused bot's chats start no turn from an agent, as its mail waits. Ask the user to resume the bot (\`orca bot set --bot ${JSON.stringify(bot.name)} --resume\`) or to send it themselves. Nothing was sent.`
+    ? `Bot ${bot.name} is paused, and ${agent} ran \`${command}\` into its own chat: a paused bot's chats start no turn from an agent, as its mail waits. Only the user resumes it: ask them to choose Resume bot on its row in Orca, or to send it themselves. Nothing was sent.`
     : null
 }
 

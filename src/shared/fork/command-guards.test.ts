@@ -178,7 +178,12 @@ describe('remove-worktree and guard-config', () => {
     ['orca guards automation-cap auto-1 --day 100', 'guard-config'],
     ['orca guards resume --help', 'allow'],
     ['orca guards list', 'allow'],
-    ['orca guards status', 'allow']
+    ['orca guards status', 'allow'],
+    // BAD-1479: a bot's pause and resume are the owner's; its other settings are not.
+    ['orca bot set --bot Beacon --resume', 'guard-config'],
+    ['orca bot set --bot Beacon --pause --yes', 'guard-config'],
+    ['orca bot set --bot Beacon --resume --help', 'allow'],
+    ['orca bot set --bot Beacon --model haiku', 'allow']
   ])('%s -> %s', (command, expected) => {
     expect(rule(command)).toBe(expected)
   })

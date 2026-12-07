@@ -31,10 +31,30 @@ export function guardsCliVerdict(
   }
 }
 
-/** The owner's `orca` commands an agent may not run: these guards verbs, then pairing (BAD-1374). */
+/** BAD-1479: `orca bot set --pause|--resume` drops a bot's unread requests or releases its held mail. */
+export function botPauseVerdict(
+  args: readonly string[],
+  words: readonly string[]
+): CommandGuardVerdict | null {
+  const flag = args.find((arg) => arg === '--pause' || arg === '--resume')
+  if (words[0] !== 'bot' || words[1] !== 'set' || flag === undefined || args.includes('--help')) {
+    return null
+  }
+  const what =
+    flag === '--resume' ? 'resumes a paused bot' : 'pauses a bot and drops its unread requests'
+  return {
+    allowed: false,
+    rule: 'guard-config',
+    reason: `orca bot set ${flag} ${what}, which only the user may do. Ask the user to choose ${flag === '--resume' ? 'Resume bot' : 'Pause bot'} on its row in Orca.`
+  }
+}
+
+/** The owner's `orca` commands an agent may not run: these guards verbs, a bot's pause, then pairing (BAD-1374). */
 export function ownerCommandVerdict(
   args: readonly string[],
   words: readonly string[]
 ): CommandGuardVerdict | null {
-  return guardsCliVerdict(args, words) ?? pairDeviceVerdict(args, words)
+  return (
+    guardsCliVerdict(args, words) ?? botPauseVerdict(args, words) ?? pairDeviceVerdict(args, words)
+  )
 }
