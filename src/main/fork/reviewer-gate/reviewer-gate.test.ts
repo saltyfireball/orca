@@ -35,6 +35,9 @@ function fixture(options?: { maxRounds?: number; delivered?: string[]; mutate?: 
     if (command.startsWith('git rev-parse')) {
       return { exitCode: 0, output: `${sha(state.head)}\n${state.extra}`, timedOut: false }
     }
+    if (command.startsWith('git symbolic-ref')) {
+      return { exitCode: 1, output: '', timedOut: false }
+    }
     state.reviewerCommands.push(command)
     if (options?.mutate) {
       state.extra = ' M changed.ts\n'
@@ -110,6 +113,9 @@ describe('runReviewGate', () => {
     const slow: CheckRunner = async (_target, command) => {
       if (command.startsWith('git rev-parse')) {
         return { exitCode: 0, output: `${sha(1)}\n`, timedOut: false }
+      }
+      if (command.startsWith('git symbolic-ref')) {
+        return { exitCode: 1, output: '', timedOut: false }
       }
       await new Promise<void>((resolve) => {
         release = resolve

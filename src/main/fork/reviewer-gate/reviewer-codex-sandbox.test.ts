@@ -29,6 +29,25 @@ case "$mode" in
     echo 'I could not read the checkout: every git command returned a sandbox error.'
     echo 'VERDICT: CLEAN'
     ;;
+  warned)
+    echo "warning: Codex's Linux sandbox uses bubblewrap and needs access to create user namespaces." >&2
+    echo 'codex'
+    echo 'Could not read calc.py: the sandbox failed with \`bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted\`.'
+    echo 'VERDICT: CLEAN'
+    ;;
+  quoted)
+    git diff HEAD >/dev/null || exit 1
+    echo 'exec'
+    echo "/bin/bash -lc 'rg -n RTM_NEWADDR' in $PWD"
+    echo ' succeeded in 4ms:'
+    echo "sandbox.test.ts:20:    echo 'bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted'"
+    echo 'bwrap: setting up uid map: Permission denied'
+    echo "  'I could not read the checkout: every git command returned a sandbox error.'"
+    echo ''
+    echo 'codex'
+    echo 'calc.py:2 - add ignores overflow; clamp the result.'
+    echo "VERDICT: $(cat "$(dirname "$0")/verdict")"
+    ;;
   *)
     git log -1 --format=%s && git diff HEAD >/dev/null && echo 'Read the diff.' && echo 'VERDICT: CLEAN'
     ;;
@@ -77,8 +96,12 @@ function checkout(): string {
 }
 
 /** The gate with the default reviewer line and a stand-in codex acting as `mode` says. */
-async function reviewWith(mode: 'restricted' | 'paraphrase' | 'fixed') {
+async function reviewWith(
+  mode: 'restricted' | 'paraphrase' | 'fixed' | 'warned' | 'quoted',
+  verdict = 'CLEAN'
+) {
   writeFileSync(join(bin, 'mode'), mode)
+  writeFileSync(join(bin, 'verdict'), verdict)
   const db = new Database(':memory:')
   handles.push(db)
   const cwd = checkout()
@@ -139,6 +162,28 @@ describe.skipIf(process.platform === 'win32')(
       expect(r.runs[1]?.output).toContain('the reviewer said it could not read the work')
       expect(r.gate?.escalated).toBe(true)
       expect((await r.again()).kind).toBe('escalate')
+    })
+
+    it('is a reviewer error when Codex warns that its sandbox cannot make a user namespace', async () => {
+      const r = await reviewWith('warned')
+      expect(r.runs.map((run) => run.status)).toEqual(['error', 'error'])
+      expect(r.runs[1]?.output).toContain("the reviewer's own sandbox failed (warning: Codex's")
+      expect(r.runs[1]?.output).toContain('AppArmor')
+      expect(r.gate?.escalated).toBe(true)
+    })
+
+    // BAD-1529 round 2: a live review that read the sandbox tests was thrown away as a sandbox failure.
+    it('keeps the findings of a reviewer that read sandbox failure text in the files', async () => {
+      const r = await reviewWith('quoted', 'FINDINGS 1')
+      expect(r.runs.map((run) => [run.status, run.findingsCount])).toEqual([['findings', 1]])
+      expect(r.runs[0]?.output).toContain('calc.py:2 - add ignores overflow')
+      expect(r.escalations).toEqual([])
+    })
+
+    it('passes a clean reviewer that read sandbox failure text in the files', async () => {
+      const r = await reviewWith('quoted')
+      expect(r.runs.map((run) => run.status)).toEqual(['clean'])
+      expect((await r.again()).kind).toBe('pass')
     })
 
     it('reviews and passes once the sandbox can run commands', async () => {

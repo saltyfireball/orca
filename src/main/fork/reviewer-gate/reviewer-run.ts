@@ -15,6 +15,7 @@ import {
   type ReviewRunRecord
 } from '../../../shared/fork/reviewer-gate'
 import { reviewerFailureReason } from '../../../shared/fork/reviewer-gate-failure'
+import { BASE_REF_PATTERN, type ReviewBase } from '../../../shared/fork/reviewer-gate-base'
 import { tailLines } from '../../../shared/fork/completion-contract'
 import { notifyForkInboxSourceChanged } from '../idle-recovery/idle-recovery-sources'
 import {
@@ -25,8 +26,18 @@ import {
 } from './reviewer-store'
 import type { ReviewGateDeps, ReviewGateRequest, ReviewWorkspace } from './reviewer-gate'
 
-const HEAD_COMMAND =
-  'git rev-parse HEAD && git status --porcelain=v1 -uall 2>&1 && git diff HEAD 2>&1'
+// BAD-1529 (round 2): the commit, then hashes of the status, the diff and every untracked file's
+// contents, so the output stays a few lines (the runner keeps only its tail) and an edit to an
+// untracked file is a new head.
+const HEAD_COMMAND = [
+  'git rev-parse HEAD',
+  'git status --porcelain=v1 -uall 2>&1 | git hash-object --stdin',
+  'git diff HEAD 2>&1 | git hash-object --stdin',
+  'git ls-files --others --exclude-standard 2>&1 | git hash-object --stdin-paths 2>&1 | git hash-object --stdin'
+].join(' && ')
+// The branch, then Orca's record of what each branch was created from (branch.<name>.base).
+const BASE_CONFIG_COMMAND =
+  'git symbolic-ref -q --short HEAD && git config --get-regexp "^branch\\..*\\.base$"'
 const DELIVERY_ATTEMPT_DELAYS_MS = [3000, 6000, 12_000, 24_000, 48_000, 60_000, 60_000, 60_000]
 
 /** A counting gate for the reviews running at once on this host. */
@@ -55,6 +66,31 @@ export async function readHead(workspace: ReviewWorkspace): Promise<Head | null>
     return null
   }
   return { sha, key: createHash('sha1').update(raw.output).digest('hex') }
+}
+
+/**
+ * BAD-1529 (round 2): the commit the review starts from, the merge base of the head with the ref
+ * Orca created the branch from. Without it the reviewer guessed origin/main, which in a fork is
+ * upstream, and reviewed every fork commit. Null when the branch has no such record.
+ */
+export async function readReviewBase(workspace: ReviewWorkspace): Promise<ReviewBase | null> {
+  const config = await workspace.runner(workspace.target, BASE_CONFIG_COMMAND, 60_000)
+  if (config.exitCode !== 0) {
+    return null
+  }
+  const [branch, ...entries] = config.output.replace(/\r\n?/gu, '\n').split('\n')
+  const key = `branch.${branch?.trim() ?? ''}.base `
+  const ref = entries
+    .find((entry) => entry.startsWith(key))
+    ?.slice(key.length)
+    .trim()
+    .replace(/^refs\/(?:remotes|heads)\//u, '')
+  if (!ref || !BASE_REF_PATTERN.test(ref)) {
+    return null
+  }
+  const base = await workspace.runner(workspace.target, `git merge-base HEAD ${ref}`, 60_000)
+  const sha = base.output.trim()
+  return base.exitCode === 0 && /^[0-9a-f]{40,64}$/u.test(sha) ? { ref, sha } : null
 }
 
 async function deliverWithRetry(

@@ -6966,7 +6966,12 @@ ones `SLRM-123 `).
     plan` with read and `git diff/log/show/status` tools only, `--disallowedTools Edit Write`.
     Orca also reads the
     checkout before and after: a review that changed it is not trusted (an error run). The
-    reviewer ends with `VERDICT: CLEAN` or `VERDICT: FINDINGS <n>`.
+    reviewer ends with `VERDICT: CLEAN` or `VERDICT: FINDINGS <n>`. The prompt names the review's
+    base: the merge base of the head with the ref Orca created the branch from
+    (`branch.<name>.base`), else (no such record) the reviewer tries origin/main, origin/master,
+    main (BAD-1529). The head is the commit plus hashes of the status, the diff and each untracked
+    file's contents, so editing an untracked file is a new head and a large diff cannot push the
+    commit out of the runner's 512 KiB tail (BAD-1529).
   - **Result.** It is sent to the worker's own chat (or terminal) as a message: findings fenced as
     data from another agent, or "clean, report done again". A clean head settles the Task on the
     worker's next report with `Reviewed by <reviewer> (<model>)` added to the done message; a
@@ -6976,8 +6981,9 @@ ones `SLRM-123 `).
     worker is told the rounds are used up) the next report is delivered to the coordinator as an
     `escalation` and the Task stays open. A review that is not a review (BAD-820) is an error, never
     a finding, and spends no round: a timeout, no VERDICT line, empty output, the checkout changed,
-    or the reviewing tool's own sandbox failing (`bwrap:`, `RTM_NEWADDR`, `sandbox-exec:`, which
-    count even when the model wrote a VERDICT line after them), or `codex exec` declining an
+    or the reviewing tool's own sandbox failing (a line that starts with `bwrap:` or
+    `sandbox-exec:`, Codex's own sandbox warning, which count even when the model wrote a VERDICT
+    line after them; never text the reviewer read, BAD-1529), or `codex exec` declining an
     approval (BAD-1446: its warning that the thread asks a human for approval, or `approval
     request failed`; these count even with a VERDICT line too), or a clean verdict from a reviewer
     that says it could not read the work (BAD-1529). The gate retries it once by itself
@@ -7086,8 +7092,33 @@ ones `SLRM-123 `).
     local check runner over a real git checkout with a stand-in `codex` on PATH. The bubblewrap
     failure and a model that only says it was blocked are two error runs and an escalation; a
     working sandbox reviews and passes.
+  - **Only the tool's own failure counts (round 2).** A live review on a fixed host read this
+    card's own tests, which hold the bubblewrap text, and the gate threw away its four real findings
+    as a sandbox failure, because the signatures were matched anywhere in the output. Now:
+    - What a command that succeeded printed (Codex's transcript block after ` succeeded in ...:`,
+      up to the next `codex`, `exec`, `thinking` or similar header) is what the reviewer read, and
+      no rule reads it. A command that failed keeps its output: a sandbox that cannot start fails
+      every command.
+    - A sandbox signature counts only as a line of its own: it starts with `bwrap:` or
+      `sandbox-exec:`, is a `thread '...' panicked at linux-sandbox` line, Codex's own
+      `warning: Codex's Linux sandbox ...` (what 0.169.1 prints, checked live, when its bubblewrap
+      probe fails; the failed command's output is not printed at all), or a Codex `WARN`/`ERROR`
+      log line about the sandbox. The same words quoted in a file, a search result or the model's
+      prose are not a failure, so a findings verdict keeps its findings.
+    - The model's own words still count against a clean verdict, and a subjectless "Could not
+      read ..." or "the sandbox failed" counts too (what the model wrote in the live failure).
+    - **The review base.** The probe's branch had no `branch.<name>.base` record, so the prompt
+      sent the reviewer to origin/main, which in the fork is upstream: it reviewed every fork
+      commit since that merge base (the badge code among them). The gate now reads the record and
+      names the merge base commit; the ref must be a plain branch name (letters, digits, `._/-`)
+      before it reaches a shell or the prompt.
+    - **Test.** `reviewer-codex-sandbox.test.ts` (a reviewer that read the failure text keeps its
+      findings or passes; Codex's warning is an error) and `reviewer-head.test.ts` (the real gate
+      over a real fork-shaped checkout: the prompt names fork/main's merge base, a diff past the
+      runner's cap is reviewed, an edited untracked file is reviewed again).
   - Code is in `src/shared/fork/reviewer-gate-failure.ts` and the prompt in
-    `src/shared/fork/reviewer-gate.ts`.
+    `src/shared/fork/reviewer-gate.ts` (its scope in `reviewer-gate-base.ts`); the head and base in
+    `src/main/fork/reviewer-gate/reviewer-run.ts`.
 
 - **A review Orca closed during is run again (BAD-1530).** A worker whose done is held with
   `review_pending` waits for the review result as a message. A quit or restart while the reviewer
@@ -8588,6 +8619,7 @@ Apply these in this order. Each one is a single commit.
 402. `BAD-1527 Fork sync publishes a release by pushing its tag with the write deploy key and creating the release on that tag, since GITHUB_TOKEN may not make a tag whose workflow files differ from main's`
 403. `BAD-1529 A Codex reviewer whose read-only sandbox cannot start (bubblewrap refused a user namespace by AppArmor) or that says it could not read the work is a reviewer error, never a pass, and the reason names the host fix`
 404. `BAD-1530 A review Orca closed during is run again on the same head when Orca starts (bounded by the head's error runs, then escalated with the worker told to wait), and a finished result the worker was never told is sent then`
+405. `BAD-1529 The reviewer gate reads only the reviewing tool's own sandbox failure, not failure text the reviewer read or quoted, so a review of the sandbox tests keeps its findings; the prompt names the merge base with the ref Orca made the branch from; the head hashes untracked files' contents and keeps a large diff from pushing the commit out of the runner's tail`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

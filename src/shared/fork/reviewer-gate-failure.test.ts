@@ -75,6 +75,16 @@ describe('reviewerFailureReason (BAD-1529)', () => {
     expect(reason(`${line}\nVERDICT: CLEAN`, clean)).toBeNull()
   })
 
+  it('reads what a command that failed printed, but not what one that succeeded printed', () => {
+    const failure = 'bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted'
+    const ran = (status: string) =>
+      `exec\n/bin/bash -lc 'cat a.ts' in /w\n ${status} in 2ms:\n${failure}\n\ncodex\nsrc/a.ts:3 - off by one.\nVERDICT: FINDINGS 1`
+    const findings = { kind: 'findings', count: 1 } as const
+    expect(reason(ran('exited 1'), findings)).toContain('AppArmor')
+    expect(reason(ran('succeeded'), findings)).toBeNull()
+    expect(reason(`src/a.test.ts:9: '${failure}'\nVERDICT: FINDINGS 1`, findings)).toBeNull()
+  })
+
   it('does not read the prompt the tool echoes as a reviewer that was blocked', () => {
     const prompt = reviewPrompt({ headSha: 'abcdef1', focus: 'correctness' })
     expect(prompt).toContain('If you could not read the changes')

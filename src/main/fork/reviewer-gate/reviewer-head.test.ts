@@ -1,0 +1,155 @@
+// BAD-1529 (round 2): what the reviewer gate counts as the head, and what it asks to be reviewed.
+// Through the real gate, the real settings reader, the real local check runner and a real git
+// checkout, with a stand-in `codex` on PATH that records its prompt and passes.
+import Database from '../../sqlite/sync-database'
+import { execFileSync } from 'node:child_process'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { delimiter, join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { readReviewerGateSettings } from '../../../shared/fork/reviewer-gate'
+import { localCheckRunner } from '../completion-contract/check-runner'
+import { runReviewGate, type ReviewGateDeps } from './reviewer-gate'
+import { listReviewRuns, saveReviewGate } from './reviewer-store'
+
+const STUB = `#!/bin/sh
+for last in "$@"; do :; done
+printf '%s' "$last" > "$(dirname "$0")/prompt"
+echo 'Read the diff.'
+echo 'VERDICT: CLEAN'
+`
+
+const folders: string[] = []
+const handles: Database.Database[] = []
+let savedPath: string | undefined
+let bin = ''
+
+function folder(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix))
+  folders.push(dir)
+  return dir
+}
+
+beforeEach(() => {
+  savedPath = process.env.PATH
+  bin = folder('review-head-bin-')
+  writeFileSync(join(bin, 'codex'), STUB)
+  chmodSync(join(bin, 'codex'), 0o755)
+  process.env.PATH = `${bin}${delimiter}${savedPath ?? ''}`
+})
+
+afterEach(() => {
+  process.env.PATH = savedPath
+  for (const handle of handles.splice(0)) {
+    handle.close()
+  }
+  for (const dir of folders.splice(0)) {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+function gitIn(dir: string) {
+  return (...args: string[]) =>
+    execFileSync('git', args, { cwd: dir, stdio: 'pipe' }).toString().trim()
+}
+
+/**
+ * A fork's checkout: upstream's commit (origin/main), the fork's own commit on top (fork/main),
+ * and the worker's branch made from fork/main the way Orca makes one (branch.<name>.base).
+ */
+function forkCheckout(): { cwd: string; forkMain: string } {
+  const cwd = folder('review-head-work-')
+  const git = gitIn(cwd)
+  git('init', '-q', '-b', 'main')
+  git('config', 'user.name', 'Test')
+  git('config', 'user.email', 'test@example.test')
+  git('config', 'commit.gpgsign', 'false')
+  writeFileSync(join(cwd, 'calc.py'), 'def add(a, b):\n    return a + b\n')
+  git('add', '.')
+  git('commit', '-q', '-m', 'upstream')
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  writeFileSync(join(cwd, 'fork.py'), 'FORK = True\n')
+  git('add', '.')
+  git('commit', '-q', '-m', 'fork')
+  const forkMain = git('rev-parse', 'HEAD')
+  git('update-ref', 'refs/remotes/fork/main', 'HEAD')
+  git('switch', '-q', '-c', 'work')
+  git('config', 'branch.work.base', 'refs/remotes/fork/main')
+  writeFileSync(join(cwd, 'calc.py'), 'def add(a, b):\n    return b + a\n')
+  git('commit', '-q', '-am', 'work')
+  return { cwd, forkMain }
+}
+
+function gate(cwd: string) {
+  const db = new Database(':memory:')
+  handles.push(db)
+  const delivered: string[] = []
+  const escalations: string[] = []
+  const deps: ReviewGateDeps = {
+    db: { db },
+    settings: () => readReviewerGateSettings({}),
+    workspace: async () => ({
+      target: { cwd, connectionId: null },
+      git: true,
+      runner: localCheckRunner
+    }),
+    workerAgent: () => 'claude',
+    deliver: async (_dispatchId, text) => {
+      delivered.push(text)
+      return true
+    },
+    escalate: async ({ text }) => {
+      escalations.push(text)
+    },
+    sleep: async () => undefined
+  }
+  const request = {
+    taskId: 'task_1',
+    dispatchId: 'ctx_1',
+    worktreeId: 'wt_1',
+    outcome: 'succeeded' as const
+  }
+  saveReviewGate({ db }, 'task_1', { focus: 'correctness', agent: 'codex', maxRounds: null })
+  return {
+    report: () => runReviewGate(deps, request),
+    reviewed: (count: number) =>
+      expect.poll(() => delivered.length, { timeout: 15_000 }).toBe(count),
+    runs: () => listReviewRuns({ db }, 'task_1'),
+    escalations
+  }
+}
+
+describe.skipIf(process.platform === 'win32')('the reviewer gate head and base (BAD-1529)', () => {
+  it('asks for the work since the merge base with the branch the work was made from', async () => {
+    const { cwd, forkMain } = forkCheckout()
+    const g = gate(cwd)
+    expect((await g.report()).kind).toBe('hold')
+    await g.reviewed(1)
+    const prompt = readFileSync(join(bin, 'prompt'), 'utf8')
+    expect(prompt).toContain(`every change since commit ${forkMain} (its merge base with fork/main`)
+    expect(prompt).not.toContain('try origin/main')
+  })
+
+  it('reviews a head whose uncommitted diff is larger than the runner keeps', async () => {
+    const { cwd } = forkCheckout()
+    writeFileSync(join(cwd, 'calc.py'), `${'# filler line for a large diff\n'.repeat(24_000)}`)
+    const g = gate(cwd)
+    expect((await g.report()).kind).toBe('hold')
+    await g.reviewed(1)
+    expect(g.runs().map((run) => run.status)).toEqual(['clean'])
+    expect(g.escalations).toEqual([])
+  })
+
+  it('reviews again after an untracked file changes, and passes the same head', async () => {
+    const { cwd } = forkCheckout()
+    writeFileSync(join(cwd, 'notes.py'), 'LIMIT = 1\n')
+    const g = gate(cwd)
+    expect((await g.report()).kind).toBe('hold')
+    await g.reviewed(1)
+    expect((await g.report()).kind).toBe('pass')
+    writeFileSync(join(cwd, 'notes.py'), 'LIMIT = 2\n')
+    expect((await g.report()).kind).toBe('hold')
+    await g.reviewed(2)
+    expect(g.runs().map((run) => run.status)).toEqual(['clean', 'clean'])
+  })
+})

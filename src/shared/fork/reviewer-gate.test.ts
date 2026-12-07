@@ -38,6 +38,13 @@ describe('reviewer gate pure parts', () => {
     })
     expect(line.startsWith("exec codex exec --model m1 '")).toBe(true)
     expect(() => reviewPrompt({ headSha: 'x; rm', focus: 'perf' })).toThrow()
+    const base = { ref: 'fork/main', sha: 'abcdef1' }
+    expect(reviewPrompt({ headSha: 'abcdef1', focus: 'perf', base })).toContain('fork/main')
+    for (const ref of ["main'; rm -rf x '", '-main', 'a..b', 'a b']) {
+      expect(() =>
+        reviewPrompt({ headSha: 'abcdef1', focus: 'perf', base: { ...base, ref } })
+      ).toThrow()
+    }
   })
 
   it('asks for a review only when told to, and keeps defaults', () => {
