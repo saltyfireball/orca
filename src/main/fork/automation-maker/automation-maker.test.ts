@@ -46,6 +46,7 @@ import type { RpcDispatchStreamingOptions } from '../../runtime/rpc/dispatch/dis
 import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/cli-agent-caller-capability'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { waitEndEffects } from '../../bots/bot-waits'
+import { setForkPairingPersonConfirm } from '../pairing-person/pairing-person-gate'
 import { ENDED_WAIT_KEEP_MS, resetForkEndedWaitsForTests } from '../ended-waits/ended-wait-archive'
 
 vi.mock('electron', () => ({
@@ -121,8 +122,13 @@ beforeEach(() => {
   // The app's data folder, where an ended wait is kept (BAD-1499).
   installFakeAppEnvironment({ getPath: () => testState.dir })
   resetForkEndedWaitsForTests()
+  // BAD-1542: an agent's edit of another maker's automation waits for a person; these tests are
+  // about whose name the edit records, so the person allows it (automation-change-caller.test.ts
+  // covers the question itself).
+  setForkPairingPersonConfirm(async () => true)
 })
 afterEach(async () => {
+  setForkPairingPersonConfirm(null)
   vi.useRealTimers()
   sessionHost.current = null
   await closeTestStores()

@@ -69,6 +69,9 @@ const NEEDS_RUNNING_AGENT: ReadonlySet<string> = new Set([
 const SESSION_CALLER_METHODS: ReadonlySet<string> = new Set([
   'automation.create',
   'automation.update',
+  // Fork (BAD-1542): an agent removes or runs only the automations its own bot or chat made.
+  'automation.delete',
+  'automation.runNow',
   // Fork (BAD-1131): webhook edits stamp their caller as the automation's maker.
   'webhooks.pause',
   'webhooks.delete',

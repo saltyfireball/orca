@@ -205,7 +205,9 @@ export const AutomationList = lazyZodSchema(() =>
 export const AutomationId = lazyZodSchema(() =>
   z.object({
     id: requiredString('Missing automation id'),
-    expectedOwner: ExpectedOwner
+    expectedOwner: ExpectedOwner,
+    // Fork (BAD-1542): the agent chat the CLI runs in, as on update; an older host drops it.
+    callerSessionId: z.string().min(1).max(512).optional()
   })
 )
 

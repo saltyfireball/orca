@@ -630,3 +630,96 @@ describe("the owner's deputy", () => {
     expect(h.mac.store.getBots().some((bot) => bot.id === h.other.id)).toBe(true)
   })
 })
+
+// BAD-1542: an agent edits, removes or runs only the automations its own bot made; the owner's and
+// other bots' wait for a person (refused here, with no window), and the deputy acts on every one.
+describe('an agent changes only its own automations (BAD-1542)', () => {
+  const refusedNaming = (reply: { ok: boolean; error?: { message: string } }, maker: string) => {
+    expect(reply.ok).toBe(false)
+    expect(reply.ok ? '' : reply.error!.message).toContain(
+      `needs a person, and an agent of bot Wren asked`
+    )
+    expect(reply.ok ? '' : reply.error!.message).toContain(`was made by ${maker}`)
+  }
+
+  it("lets the maker bot change its own, asks for a person on another's, and lets the deputy act", async () => {
+    const h = await desk()
+    // Heron's chat makes one; the owner's window makes another.
+    const made = await h.call(
+      'automation.create',
+      { ...h.automationInput('Feeder'), callerSessionId: OTHER_BOT_CHAT },
+      CLI,
+      OTHER_BOT_CHAT
+    )
+    expect(made.ok ? '' : made.error.message).toBe('')
+    expect((await h.call('automation.create', h.automationInput('Porch light'), DESKTOP)).ok).toBe(
+      true
+    )
+    const feeder = named(h.mac.store, 'Feeder')!
+    const porch = named(h.mac.store, 'Porch light')!
+
+    // Wren, another bot, with no grant: every change is refused naming the maker; nothing changes.
+    const fromWren = (method: string, params: Record<string, unknown>) =>
+      h.call(method, { ...params, callerSessionId: DEPUTY_CHAT }, CLI, DEPUTY_CHAT)
+    refusedNaming(
+      await fromWren('automation.update', { id: feeder.id, updates: { prompt: 'Feed twice.' } }),
+      'bot Heron'
+    )
+    refusedNaming(
+      await fromWren('automation.update', { id: feeder.id, updates: { enabled: false } }),
+      'bot Heron'
+    )
+    refusedNaming(await fromWren('automation.runNow', { id: feeder.id }), 'bot Heron')
+    refusedNaming(await fromWren('automation.delete', { id: feeder.id }), 'bot Heron')
+    refusedNaming(
+      await fromWren('automation.update', { id: porch.id, updates: { prompt: 'Off.' } }),
+      'the owner'
+    )
+    expect(named(h.mac.store, 'Feeder')).toMatchObject({
+      prompt: 'Water the plants.',
+      enabled: true
+    })
+    expect(h.mac.store.listAutomationRuns(feeder.id)).toEqual([])
+
+    // Heron, the maker: edits, disables and runs its own as before; the owner's is not its own.
+    const fromHeron = (method: string, params: Record<string, unknown>) =>
+      h.call(method, { ...params, callerSessionId: OTHER_BOT_CHAT }, CLI, OTHER_BOT_CHAT)
+    for (const [method, params] of [
+      ['automation.update', { id: feeder.id, updates: { prompt: 'Feed the birds.' } }],
+      ['automation.update', { id: feeder.id, updates: { enabled: false } }],
+      ['automation.runNow', { id: feeder.id }]
+    ] as const) {
+      const reply = await fromHeron(method, params)
+      expect(reply.ok ? '' : reply.error.message, method).toBe('')
+    }
+    expect(named(h.mac.store, 'Feeder')).toMatchObject({
+      prompt: 'Feed the birds.',
+      enabled: false
+    })
+    const heronOnPorch = await fromHeron('automation.delete', { id: porch.id })
+    expect(heronOnPorch.ok ? '' : heronOnPorch.error.message).toContain('was made by the owner')
+
+    // The owner's window changes either, as before.
+    const fromWindow = await h.call(
+      'automation.update',
+      { id: feeder.id, updates: { enabled: true } },
+      DESKTOP
+    )
+    expect(fromWindow.ok).toBe(true)
+
+    // Granted, Wren is the deputy: it edits and removes Heron's and the owner's, recorded as its.
+    h.grant('Sam')
+    const edited = await fromWren('automation.update', {
+      id: feeder.id,
+      updates: { prompt: 'Feed at noon.' }
+    })
+    expect(edited.ok ? '' : edited.error.message).toBe('')
+    expect(named(h.mac.store, 'Feeder')!.forkMaker).toMatchObject({
+      bot: 'Wren',
+      deputy: { ownerName: 'Sam' }
+    })
+    const removed = await fromWren('automation.delete', { id: porch.id })
+    expect(removed.ok ? '' : removed.error.message).toBe('')
+    expect(named(h.mac.store, 'Porch light')).toBeUndefined()
+  })
+})

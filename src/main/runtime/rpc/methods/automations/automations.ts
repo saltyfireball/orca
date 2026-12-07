@@ -26,6 +26,10 @@ import { forkAutomationMakerOfCaller } from '../../../../fork/automation-maker/a
 import { runAsForkAutomationMaker } from '../../../../fork/automation-maker/automation-maker-scope'
 import { ownerTokenStore } from '../fork/fork-owner-token'
 import {
+  forkRequireAutomationChangeRight,
+  type AutomationChangeAction
+} from '../../../../fork/automation-maker/automation-change-caller'
+import {
   forkManualRunAsker,
   runAsForkManualRunAsker
 } from '../../../../fork/automation-run-caller/manual-run-caller'
@@ -74,6 +78,21 @@ function firedWaits(
     // Unreadable run history must not fail the list; its waits read as before.
     return []
   }
+}
+
+/** Fork (BAD-1542): the caller as an edit would record it, checked against the automation's maker. */
+async function forkAutomationChangeGate(
+  context: RpcContext,
+  params: { id: string; callerSessionId?: string },
+  action: AutomationChangeAction
+): Promise<void> {
+  const caller = forkAutomationMakerOfCaller(
+    context,
+    params.callerSessionId,
+    undefined,
+    ownerTokenStore
+  )
+  await forkRequireAutomationChangeRight(context, caller, params.id, action)
 }
 
 /** A look-around run only reads, so it can't make or change automations. */
@@ -183,6 +202,8 @@ export const AUTOMATION_METHODS = [
         params.ownerToken,
         ownerTokenStore
       )
+      // Fork (BAD-1542): an agent edits, enables or disables only its own bot's or chat's.
+      await forkRequireAutomationChangeRight(context, maker, params.id, 'edit')
       const automation = await runAsForkAutomationMaker(maker, () =>
         context.runtime.updateAutomation(params.id, params.updates, {
           expectedOwner: mutationOwner(params.id, params.expectedOwner, context),
@@ -199,12 +220,15 @@ export const AUTOMATION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AutomationId,
-    handler: (params, context) =>
-      deleteAutomationRecordingCancelledWait(
+    handler: async (params, context) => {
+      // Fork (BAD-1542): an agent removes only an automation its own bot or chat made.
+      await forkAutomationChangeGate(context, params, 'remove')
+      return deleteAutomationRecordingCancelledWait(
         context.runtime,
         params.id,
         mutationOwner(params.id, params.expectedOwner, context)
       )
+    }
   }),
   defineMethod({
     name: 'automation.runNow',
@@ -212,6 +236,8 @@ export const AUTOMATION_METHODS = [
     share: 'not-shared',
     params: AutomationId,
     handler: async (params, context) => {
+      // Fork (BAD-1542): an agent runs only an automation its own bot or chat made.
+      await forkAutomationChangeGate(context, params, 'run')
       // Fork (BAD-1543): an agent's Run now is held by Pause all and the caps; a person's is not.
       const run = await runAsForkManualRunAsker(forkManualRunAsker(context), () =>
         context.runtime.runAutomationNow(

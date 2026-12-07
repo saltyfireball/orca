@@ -70,6 +70,8 @@ export type OwnerControlAction =
   | 'bot-pause'
   // BAD-1541: `orca agent restart` of a chat that is not the calling agent's own.
   | 'agent-restart'
+  // BAD-1542: an agent's edit, removal or Run now of an automation its own bot or chat did not make.
+  | 'automation-change'
 
 export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
@@ -90,7 +92,8 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'automation-cap': "a change to an automation's spend caps",
   'bot-resume': 'resuming a paused bot',
   'bot-pause': 'pausing a bot, which drops its unread requests',
-  'agent-restart': "restarting another chat's agent"
+  'agent-restart': "restarting another chat's agent",
+  'automation-change': "changing or running an automation the agent's own bot or chat did not make"
 }
 
 export function isPairingAccessAction(action: PairingPersonAction): boolean {

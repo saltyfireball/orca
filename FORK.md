@@ -445,6 +445,43 @@ ones `SLRM-123 `).
     the three methods in `fork-agent-guards.ts`, `guards-handlers.ts` (the report),
     `agent-guards-wire.ts` (the params), `command-guards-guards-cli.ts` (the rule).
 
+- **An agent changes only its own automations (BAD-1542).** `automation.update`, `.delete` and
+  `.runNow` took an id and no caller check, so any agent that could run `orca automations` could
+  edit (prompt, schedule, enable or disable), remove or run the owner's or another bot's
+  automation by id, which then ran with that automation's own standing. BAD-1505's deputy grant was
+  not what stood between them.
+  - **The rule.** The caller is read as BAD-1129 reads a maker (`forkAutomationMakerOfCaller`: the
+    transport, and the session the dispatcher verified, which now covers `automation.delete` and
+    `automation.runNow` too; the CLI sends its chat with `orca automations remove` and `run`). An
+    agent's call goes at once when the automation's maker (BAD-1499's record) is its own bot, or,
+    for an agent of no bot, its own chat; the owner's deputy goes on every automation, here or
+    relayed, and its edits are recorded as `BOT for OWNER`. Anything else waits for Allow in the
+    desktop app (`forkRequirePairingPerson`, action `automation-change`, the detail naming the
+    automation and its maker), and a host with no window refuses: `Refused: changing or running
+    an automation the agent's own bot or chat did not make needs a person, and an agent of bot
+    NAME asked ... Automation "NAME" was made by the owner; an agent changes or runs only the
+    automations its own bot or chat made.` A person's calls (the window, a paired window, the
+    phone, a plain shell, the owner token) are unchanged.
+  - **Who changed it.** An edit of how it behaves (enable and disable included) records its editor
+    as the maker, as BAD-1129 does, so the automation names the bot, the deputy or the owner who
+    last changed it; an allowed change by an agent is also logged (`[automations] a person allowed
+    an agent to change an automation`, with who asked and the maker).
+  - **Limits.** BAD-1132's: an agent whose session the host cannot verify and that names no chat
+    reads as a plain shell. A person at a paired computer's CLI over `--environment` whose shell
+    names an agent chat reads as that agent.
+  - **Test.** `deputy.test.ts` ("an agent changes only its own automations"): the real dispatcher
+    with verified session evidence, the real automation methods, store, runtime and run service;
+    another bot's edit, disable, Run now and removal of a bot's automation and its edit of the
+    owner's are refused naming the maker and change nothing; the maker bot edits, disables and runs
+    its own and is refused the owner's; the window edits either; the granted deputy edits and
+    removes both, recorded as the deputy's. `automation-maker.test.ts` allows its agents' edits of
+    others' automations (it checks whose name an edit records).
+  - **Code.** `src/main/fork/automation-maker/automation-change-caller.ts`
+    (`forkRequireAutomationChangeRight`), the action in `src/shared/fork/pairing-person.ts`.
+    Upstream hooks: `automations.ts` (the update, delete and runNow handlers),
+    `automation-selector-params.ts` (`AutomationId` takes `callerSessionId`),
+    `orchestration-session-caller.ts` (`automation.delete` and `automation.runNow` join
+    `SESSION_CALLER_METHODS`), `src/cli/automations/automations.ts` (remove and run send the chat).
 - **The owner's deputy (BAD-1505).** The owner can name one bot, in Settings, that manages every
   automation and creates bots for them, on this computer and on its paired servers, with no Create
   bot card. Before this an agent's chat could only offer a bot (`orca bot create --offer`), its
@@ -8969,6 +9006,7 @@ Apply these in this order. Each one is a single commit.
 420. `BAD-1484 An agent's orca inbox pause --resume or orca inbox answer on a row a guard paused waits for a person's yes; an agent's inbox answer goes as the agent's message and is refused under Pause all; the guard-config rule refuses an agent's orca inbox pause --resume`
 421. `BAD-1550 A workspace move keeps what was staged, refuses a submodule or nested repository with uncommitted edits or commits on no remote and names it, and lists the commits, staged, unstaged and untracked files it carried`
 422. `BAD-1486 The reviewer gate reads codex exec's approval refusal only in the shape exec prints it (its WARNING line, its ERROR log line) and only for a Codex reviewer, so a diff, a failed command or a finding that holds the words keeps its verdict`
+423. `BAD-1542 An agent edits, removes or runs only the automations its own bot or chat made; the owner's and other bots' wait for a person's yes in the app, naming the maker, and the deputy acts on every one`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
