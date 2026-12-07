@@ -8529,6 +8529,7 @@ Apply these in this order. Each one is a single commit.
 399. `BAD-1473 A Dev build takes its own release's orcad template as soon as that release is published, even in a session that began with an older release's template, and an older template that lacks a file this build requires fails naming the release it needs`
 400. `BAD-1505 A deputy's bot automation names its bot by id, name or short id as --bot does, a bot not here is refused as that and not as "Missing provider", and orca fleet owners answers from the repos a bot's purpose says it owns, with the repos it only links listed apart`
 401. `BAD-1523 The memory launch hold delays a new chat instead of stranding it: swap in use no longer holds, warn pressure holds a launch at most 2 minutes and growing swap at most 10, and a bot request, quick task or automation run says when its new chat waits`
+402. `BAD-1527 Fork sync publishes a release by pushing its tag with the write deploy key and creating the release on that tag, since GITHUB_TOKEN may not make a tag whose workflow files differ from main's`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -10989,6 +10990,12 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
    - Waits until every job of orcad-template has passed, upstream's own template assembly
      included (`fork-run-gate.mjs qualified`). Nothing is published before that.
    - Publishes the arm64 dmg, the arm64 zip and `latest-mac.yml` as release `v<fork version>`.
+     It pushes the tag `v<fork version>` at the built commit over SSH with the deploy key first,
+     then creates the release on that tag (`--verify-tag`); a rerun whose tag already points at
+     the commit reuses it (BAD-1527). `GITHUB_TOKEN` cannot hold the workflows permission, so
+     GitHub refuses it (HTTP 403, "Resource not accessible by integration") a new tag whose
+     `.github/workflows` differ from `main`'s, which is the case whenever `main` took an upstream
+     merge while the release built.
 5. **orca-server-linux** calls upstream's `orca-server-artifact.yml` (unchanged) once
    orcad-template-fork has uploaded, with that template: it packs and smoke-tests
    `orca-server-linux-x64.tar.gz` (ubuntu-24.04) and `orca-server-linux-arm64.tar.gz`
@@ -11136,6 +11143,7 @@ those often. So the sync job checks out and pushes over SSH with a write deploy 
 1. Add a deploy key with write access to `saltyfireball/orca`.
 2. Store its private key as the Actions secret `FORK_SYNC_DEPLOY_KEY`.
 
+build-mac pushes each release tag with the same key, for the same reason (BAD-1527).
 `GITHUB_TOKEN` is still used for the release and workflow API calls and the status branch push.
 Its permissions are `contents: write` and `actions: write`.
 

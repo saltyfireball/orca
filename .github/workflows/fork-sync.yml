@@ -638,9 +638,14 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: node config/scripts/fork/fork-run-gate.mjs qualified
 
+      # BAD-1527: the tag is pushed over SSH with the write deploy key, and the release is made on it.
+      # `gh release create --target` would make the tag with GITHUB_TOKEN, which can never hold the
+      # workflows permission, so GitHub refuses it (HTTP 403) whenever main has moved on to other
+      # .github/workflows files than the released commit's, as an upstream merge during the build does.
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+          FORK_SYNC_DEPLOY_KEY: ${{ secrets.FORK_SYNC_DEPLOY_KEY }}
           FORK_VERSION: ${{ needs.sync.outputs.version }}
           UPSTREAM_TAG: ${{ needs.sync.outputs.upstream_tag }}
           SHA: ${{ needs.sync.outputs.sha }}
@@ -665,9 +670,28 @@ jobs:
           while read -r url; do
             [ -f "release-assets/$url" ] || { echo "::error::latest-mac.yml names missing asset $url"; exit 1; }
           done < <(sed -n 's/^ *- url: //p' release-assets/latest-mac.yml)
+          if [ -z "$FORK_SYNC_DEPLOY_KEY" ]; then
+            echo "::error::Actions secret FORK_SYNC_DEPLOY_KEY is empty; it pushes the release tag (FORK.md)."
+            exit 1
+          fi
+          keydir="$(mktemp -d)"
+          trap 'rm -rf "$keydir"' EXIT
+          chmod 700 "$keydir"
+          (umask 077; printf '%s\n' "$FORK_SYNC_DEPLOY_KEY" | tr -d '\r' >"$keydir/key")
+          # GitHub's SSH host keys, read over the authenticated API rather than trusted on first use.
+          gh api meta --jq '.ssh_keys[] | "github.com " + .' >"$keydir/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $keydir/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$keydir/known_hosts -o StrictHostKeyChecking=yes"
+          remote="git@github.com:${GITHUB_REPOSITORY}.git"
+          existing="$(git ls-remote "$remote" "refs/tags/$tag" | cut -f1)"
+          if [ -z "$existing" ]; then
+            git push "$remote" "$SHA:refs/tags/$tag"
+          elif [ "$existing" != "$SHA" ]; then
+            echo "::error::Tag $tag already points at $existing, not $SHA"
+            exit 1
+          fi
           gh release create "$tag" "${assets[@]}" \
             -R "$GITHUB_REPOSITORY" \
-            --target "$SHA" \
+            --verify-tag \
             --title "Blackfish $FORK_VERSION" \
             --notes "Self-signed macOS build of upstream $UPSTREAM_TAG plus the fork patches in FORK.md."
 
