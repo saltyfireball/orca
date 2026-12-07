@@ -14,25 +14,31 @@ import { readReviewerGateSettings } from '../../../shared/fork/reviewer-gate'
 import { localCheckRunner } from '../completion-contract/check-runner'
 import { runReviewGate, type ReviewGateDeps } from './reviewer-gate'
 import { listReviewRuns, readReviewGate, saveReviewGate } from './reviewer-store'
+import { REVIEW_PROOF_SH } from './reviewer-proof.test-fixture'
 
 // What codex exec prints on such a host (live run, 2026-12-07), shortened to the lines the gate
 // reads. The model quotes the shell tool's output, then gives a verdict anyway.
 const STUB = `#!/bin/sh
+${REVIEW_PROOF_SH}
+for last in "$@"; do :; done
 mode=$(cat "$(dirname "$0")/mode")
 echo 'sandbox: read-only' >&2
 case "$mode" in
   restricted)
     echo 'bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted'
+    proof "$last"
     echo 'VERDICT: CLEAN'
     ;;
   paraphrase)
     echo 'I could not read the checkout: every git command returned a sandbox error.'
+    proof "$last"
     echo 'VERDICT: CLEAN'
     ;;
   warned)
     echo "warning: Codex's Linux sandbox uses bubblewrap and needs access to create user namespaces." >&2
     echo 'codex'
     echo 'Could not read calc.py: the sandbox failed with \`bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted\`.'
+    proof "$last"
     echo 'VERDICT: CLEAN'
     ;;
   quoted)
@@ -46,10 +52,11 @@ case "$mode" in
     echo ''
     echo 'codex'
     echo 'calc.py:2 - add ignores overflow; clamp the result.'
+    proof "$last"
     echo "VERDICT: $(cat "$(dirname "$0")/verdict")"
     ;;
   *)
-    git log -1 --format=%s && git diff HEAD >/dev/null && echo 'Read the diff.' && echo 'VERDICT: CLEAN'
+    git log -1 --format=%s && git diff HEAD >/dev/null && echo 'Read the diff.' && proof "$last" && echo 'VERDICT: CLEAN'
     ;;
 esac
 `

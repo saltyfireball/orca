@@ -11,11 +11,14 @@ import { readReviewerGateSettings } from '../../../shared/fork/reviewer-gate'
 import { localCheckRunner } from '../completion-contract/check-runner'
 import { runReviewGate, type ReviewGateDeps } from './reviewer-gate'
 import { listReviewRuns, saveReviewGate } from './reviewer-store'
+import { REVIEW_PROOF_SH } from './reviewer-proof.test-fixture'
 
 const STUB = `#!/bin/sh
+${REVIEW_PROOF_SH}
 for last in "$@"; do :; done
 printf '%s' "$last" > "$(dirname "$0")/prompt"
 echo 'Read the diff.'
+proof "$last"
 echo 'VERDICT: CLEAN'
 `
 

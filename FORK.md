@@ -7228,7 +7228,8 @@ ones `SLRM-123 `).
     plan` with read and `git diff/log/show/status` tools only, `--disallowedTools Edit Write`.
     Orca also reads the
     checkout before and after: a review that changed it is not trusted (an error run). The
-    reviewer ends with `VERDICT: CLEAN` or `VERDICT: FINDINGS <n>`. The prompt names the review's
+    reviewer ends with `VERDICT: CLEAN` or `VERDICT: FINDINGS <n>` in its own final message, a clean
+    one after its `REVIEWED:` proof line (BAD-1548, below). The prompt names the review's
     base: the merge base of the head with the first of these that resolves: the ref Orca created
     the branch from (`branch.<name>.base`), or that of the branch a worker made it from with
     `git checkout -b` (followed back through the HEAD reflog); the project's base ref setting;
@@ -7401,6 +7402,41 @@ ones `SLRM-123 `).
   - Code is in `src/shared/fork/reviewer-gate-failure.ts` and the prompt in
     `src/shared/fork/reviewer-gate.ts` (its scope in `reviewer-gate-base.ts`); the head and base in
     `src/main/fork/reviewer-gate/reviewer-run.ts`.
+
+- **The verdict is the reviewer's own, and a clean one proves it read the work (BAD-1548).** The
+  gate took the last `VERDICT:` line anywhere in the run's output, so a Codex reviewer that printed
+  a file or diff holding one (the worker can write it) and wrote none of its own passed. A reviewer
+  that could not read the work was told from a clean verdict only by a few phrases, which missed
+  "I wasn't able to", "I'm unable to", "I do not have access" and "I could not verify".
+  - **Final message.** The verdict (and the proof below) is read only from the reviewer's final
+    message: in a Codex transcript, the last message after a `codex` header, up to the next header
+    or command output; without a transcript (Claude's print mode), the output outside any
+    command's output. A `VERDICT:` line in what a command printed, succeeded or failed, or in an
+    earlier message, is not the verdict: the run has none and is an error.
+  - **Proof of reading.** The prompt asks the reviewer to end its final message with `REVIEWED:
+    <full head commit> FILES <n>`, where n is the number of files `git diff --name-only <base>`
+    lists (the base commit the prompt names; without a base, the files it reviewed). Before the
+    review Orca counts the same files in the checkout (`readChangedFileCount`). A clean verdict
+    without the line, with another commit (an abbreviated id must be a prefix of the head), or with
+    another count is a reviewer error: retried once, then the coordinator gets the
+    reviewer-could-not-run escalation, as BAD-820 describes. Without a base any count is taken.
+    A findings verdict needs no proof. The proof is evidence, not a guarantee: a reviewer can still
+    count the files and skim them.
+  - **Phrases.** The second net now also catches "wasn't / weren't able to", "I'm / we're unable
+    to", "I do not / don't / did not have access", "I had no access" and "could not verify the
+    change / diff / work / files / commit" (straight or curly apostrophes). "I did not run the code"
+    and "could not verify it at runtime" are still a review.
+  - **Test.** `reviewer-proof.test.ts`: the real gate, settings reader and local check runner over a
+    real checkout whose branch adds two files, one of them holding a planted VERDICT and proof line,
+    with a stand-in reviewer on PATH. The planted line is not a verdict; a clean verdict without
+    proof, with a wrong count, or next to "I wasn't able to run git diff" is two error runs and an
+    escalation; a Codex and a Claude reviewer that read the change and prove it pass.
+    `reviewer-gate.test.ts` and `reviewer-gate-failure.test.ts` hold the pure cases. The other
+    gate tests' stand-in reviewers write the proof line (`reviewer-proof.test-fixture.ts`).
+  - Code is in `src/shared/fork/reviewer-transcript.ts` (the final message, own lines,
+    `parseReviewVerdict`, `parseReviewProof`), `src/shared/fork/reviewer-gate.ts` (the prompt),
+    `src/shared/fork/reviewer-gate-failure.ts` (the proof check, the phrases) and
+    `src/main/fork/reviewer-gate/reviewer-run.ts` (the count).
 
 - **A review Orca closed during is run again (BAD-1530).** A worker whose done is held with
   `review_pending` waits for the review result as a message. A quit or restart while the reviewer
@@ -9017,6 +9053,8 @@ Apply these in this order. Each one is a single commit.
 422. `BAD-1486 The reviewer gate reads codex exec's approval refusal only in the shape exec prints it (its WARNING line, its ERROR log line) and only for a Codex reviewer, so a diff, a failed command or a finding that holds the words keeps its verdict`
 423. `BAD-1542 An agent edits, removes or runs only the automations its own bot or chat made; the owner's and other bots' wait for a person's yes in the app, naming the maker, and the deputy acts on every one`
 424. `BAD-1546 Upstream's idle compaction sends no compact and starts no agent while Pause all is engaged; the skip is logged for the chat and the next idle period after resume-all compacts (starter row idle-compaction)`
+425. `BAD-1486 The reviewer gate reads codex exec's approval refusal only in the shape exec prints it (its WARNING line, its ERROR log line) and only for a Codex reviewer, so a diff, a failed command or a finding that holds the words keeps its verdict`
+426. `BAD-1548 The reviewer gate takes the verdict only from the reviewer's own final message, and a clean verdict needs the reviewer's proof of reading (the head commit and the changed-file count, matching Orca's), else it is a reviewer error; the could-not-read phrases also catch wasn't able to, I'm unable to, no access and could not verify`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -19,6 +19,7 @@ import {
   removeRigFolders,
   rig
 } from '../completion-contract/remote-owned-contract-rig.test-fixture'
+import { CLEAN_REVIEWER_COMMAND } from './reviewer-proof.test-fixture'
 
 const pidDirs: string[] = []
 afterEach(() => {
@@ -28,7 +29,7 @@ afterEach(() => {
   }
 })
 
-const CLEAN = 'echo VERDICT: CLEAN'
+const CLEAN = CLEAN_REVIEWER_COMMAND
 
 type Rig = ReturnType<typeof rig>
 

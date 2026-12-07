@@ -15,7 +15,7 @@ import {
   reviewerAgentFor,
   type ReviewerGateSettings
 } from '../../../shared/fork/reviewer-gate'
-import { readHead, readReviewBase, runReview } from './reviewer-run'
+import { readChangedFileCount, readHead, readReviewBase, runReview } from './reviewer-run'
 import { reviewSkipped } from './reviewer-skip'
 import type { CheckRunner, CheckTarget } from '../completion-contract/check-runner'
 import {
@@ -183,6 +183,7 @@ export function runReviewGate(
             model: model || 'default'
           })
         const base = await readReviewBase(workspace).catch(() => null)
+        const changedFiles = await readChangedFileCount(workspace, base).catch(() => null)
         const runId = startRun()
         setRepeatReports(deps.db, request.taskId, 0)
         setReviewEscalated(deps.db, request.taskId, false)
@@ -194,6 +195,7 @@ export function runReviewGate(
           head,
           prompt: reviewPrompt({ headSha: head.sha, focus: gate.focus, base }),
           reviewer,
+          changedFiles,
           template: settings.commands[reviewer],
           model,
           maxRounds,

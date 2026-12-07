@@ -1,5 +1,11 @@
 // Reviewer gate (BAD-820, FORK.md): when a finished reviewer run is not a review.
-import type { ReviewAgent, ReviewVerdict } from './reviewer-gate'
+import type { ReviewAgent } from './reviewer-gate'
+import {
+  linesOutsideCommands,
+  parseReviewProof,
+  reviewerOwnLines,
+  type ReviewVerdict
+} from './reviewer-transcript'
 
 /**
  * What the reviewing tool's own sandbox or launch prints when it could not run the review at all,
@@ -33,8 +39,23 @@ const USER_NAMESPACE_FIX =
  * can still end with VERDICT: CLEAN, and its tool's output may not reach the gate verbatim, so a
  * clean verdict next to one of these is not a review. Findings are kept: they point at lines read.
  */
+const BLOCKED_OBJECT = String.raw`(?:(?:read|access|open|inspect|review)\b|(?:run|execute)\s+(?:any\s+)?(?:git|commands?|shell|tools?)\b|verify\s+(?:any|the|this|these)\s+(?:changes?|diff|work|files?|commit)\b)`
+const APOSTROPHE = "['\u2019]"
 const BLOCKED_REVIEW_SIGNATURES = [
-  /\b(?:I|we)\s+(?:could not|couldn't|cannot|can't|was unable to|were unable to|am unable to|are unable to|was not able to|were not able to)\s+(?:(?:read|access|open|inspect|review)\b|(?:run|execute)\s+(?:any\s+)?(?:git|commands?|shell|tools?)\b)/iu,
+  new RegExp(
+    String.raw`\b(?:I|we)\s+(?:could not|couldn${APOSTROPHE}?t|cannot|can${APOSTROPHE}?t|was unable to|were unable to|am unable to|are unable to|was not able to|were not able to|wasn${APOSTROPHE}?t able to|weren${APOSTROPHE}?t able to)\s+${BLOCKED_OBJECT}`,
+    'iu'
+  ),
+  // BAD-1548: "I'm unable to", "we are not able to".
+  new RegExp(
+    String.raw`\b(?:I${APOSTROPHE}m|I am|we${APOSTROPHE}re|we are)\s+(?:unable to|not able to)\s+${BLOCKED_OBJECT}`,
+    'iu'
+  ),
+  // BAD-1548: "I do not have access", "I had no access".
+  new RegExp(
+    String.raw`\b(?:I|we)\s+(?:(?:do not|don${APOSTROPHE}?t|did not|didn${APOSTROPHE}?t)\s+have|(?:have|had)\s+no)\s+access\b`,
+    'iu'
+  ),
   /^\s*(?:could not|couldn't|cannot|can't|unable to)\s+(?:read|access|open|inspect|run|execute)\b/iu,
   /\b(?:every|all|each)\s+(?:of\s+(?:my|the)\s+)?(?:shell\s+|git\s+|read\s+)?(?:commands?|tool calls?)\s+(?:I ran\s+)?(?:failed|was blocked|were blocked|was denied|were denied)\b/iu,
   /\bblocked by (?:the |its |my )?sandbox\b/iu,
@@ -54,43 +75,9 @@ const APPROVAL_WARNING =
 const APPROVAL_DECLINED =
   /^(?:\d{4}-\d{2}-\d{2}T[\d:.]+Z\s+)?ERROR\s+codex[\w:]*:.*\bapproval request failed\b/u
 
-/** Codex's transcript: the output of a command that succeeded, which is what the reviewer read. */
-const READ_OUTPUT_START = /^\s*succeeded in [^:\n]*:\s*$/u
-/** Codex's transcript: any other command's output, which is the tool's own result. */
-const RUN_OUTPUT_START = /^\s*(?:exited -?\d+|failed|declined|timed out)\b[^:\n]*:\s*$/u
-const SECTION_HEADER = /^(?:codex|exec|thinking|user|tokens used|hook: .*|tool .*|mcp: .*)$/u
-
-/** The lines outside the output of the commands the reviewer ran; `failed` also skips failed ones. */
-function linesOutside(output: string, failed: boolean): string[] {
-  const own: string[] = []
-  let reading = false
-  for (const line of output.replace(/\r\n?/gu, '\n').split('\n')) {
-    if (READ_OUTPUT_START.test(line) || (failed && RUN_OUTPUT_START.test(line))) {
-      reading = true
-      continue
-    }
-    if (reading && !SECTION_HEADER.test(line) && !RUN_OUTPUT_START.test(line)) {
-      continue
-    }
-    reading = false
-    own.push(line)
-  }
-  return own
-}
-
-/**
- * BAD-1529 (round 2): the reviewer run's lines without what a command that succeeded printed. That
- * is text the reviewer read (a file, a diff, a search), so the failure text in a test it read is
- * not its own sandbox failing, nor its own words. A command that failed keeps its output: a sandbox
- * that cannot start fails every command.
- */
-export function reviewerOwnLines(output: string): string[] {
-  return linesOutside(output, false)
-}
-
 /** BAD-1486: exec's own approval warning or refusal in a Codex run, or undefined. */
 function approvalDeclineLine(output: string): string | undefined {
-  const lines = linesOutside(output, true)
+  const lines = linesOutsideCommands(output, true)
   const firstCommand = lines.indexOf('exec')
   const preamble = firstCommand === -1 ? lines : lines.slice(0, firstCommand)
   return (
@@ -110,6 +97,8 @@ export function reviewerFailureReason(input: {
   reviewer: ReviewAgent
   exitCode: number | null
   verdict: ReviewVerdict
+  /** BAD-1548: what Orca knows the reviewer was given; files is null when Orca has no review base. */
+  expected: { headSha: string; files: number | null }
 }): string | null {
   const lines = reviewerOwnLines(input.output)
   const signature = lines.find((line) =>
@@ -140,6 +129,28 @@ export function reviewerFailureReason(input: {
       : undefined
   if (blocked) {
     return `the reviewer said it could not read the work, so its clean verdict judged nothing (${blocked.trim().slice(0, 160)})`
+  }
+  return input.verdict.kind === 'clean' ? cleanProofFailure(input.output, input.expected) : null
+}
+
+/**
+ * BAD-1548: a clean verdict needs the reviewer's proof that it read this change, in its own final
+ * message: the head commit and the changed-file count, matching Orca's own. A worker cannot put
+ * them there from its diff, and a reviewer that read nothing cannot count the files.
+ */
+function cleanProofFailure(
+  output: string,
+  expected: { headSha: string; files: number | null }
+): string | null {
+  const proof = parseReviewProof(output)
+  if (!proof) {
+    return 'the reviewer wrote VERDICT: CLEAN without the REVIEWED line (the commit it reviewed and the number of changed files), so nothing shows it read the work'
+  }
+  if (!expected.headSha.startsWith(proof.sha)) {
+    return `the reviewer's clean verdict names commit ${proof.sha.slice(0, 12)}, not the head ${expected.headSha.slice(0, 12)} it was asked to review`
+  }
+  if (expected.files !== null && proof.files !== expected.files) {
+    return `the reviewer's clean verdict counts ${proof.files} changed file(s), but the change has ${expected.files}, so it did not read all of it`
   }
   return null
 }

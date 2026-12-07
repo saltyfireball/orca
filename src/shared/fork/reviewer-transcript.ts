@@ -1,0 +1,108 @@
+// Reviewer gate (BAD-1529, BAD-1548, FORK.md): reading a reviewer run's output. A Codex reviewer
+// prints a transcript (its messages, each command and what the command printed); a Claude reviewer
+// in print mode prints only its final message.
+
+/** Codex's transcript: the output of a command that succeeded, which is what the reviewer read. */
+const READ_OUTPUT_START = /^\s*succeeded in [^:\n]*:\s*$/u
+/** Codex's transcript: any other command's output, which is the tool's own result. */
+const RUN_OUTPUT_START = /^\s*(?:exited -?\d+|failed|declined|timed out)\b[^:\n]*:\s*$/u
+const SECTION_HEADER = /^(?:codex|exec|thinking|user|tokens used|hook: .*|tool .*|mcp: .*)$/u
+/** Codex's transcript: the header of a message the model wrote. */
+const MESSAGE_HEADER = 'codex'
+
+function outputLines(output: string): string[] {
+  return output.replace(/\r\n?/gu, '\n').split('\n')
+}
+
+/** The lines outside the output of the commands the reviewer ran; `failed` also skips failed ones. */
+export function linesOutsideCommands(output: string, failed: boolean): string[] {
+  const own: string[] = []
+  let reading = false
+  for (const line of outputLines(output)) {
+    if (READ_OUTPUT_START.test(line) || (failed && RUN_OUTPUT_START.test(line))) {
+      reading = true
+      continue
+    }
+    if (reading && !SECTION_HEADER.test(line) && !RUN_OUTPUT_START.test(line)) {
+      continue
+    }
+    reading = false
+    own.push(line)
+  }
+  return own
+}
+
+/**
+ * BAD-1529 (round 2): the reviewer run's lines without what a command that succeeded printed. That
+ * is text the reviewer read (a file, a diff, a search), so the failure text in a test it read is
+ * not its own sandbox failing, nor its own words. A command that failed keeps its output: a sandbox
+ * that cannot start fails every command.
+ */
+export function reviewerOwnLines(output: string): string[] {
+  return linesOutsideCommands(output, false)
+}
+
+/**
+ * BAD-1548: the reviewer's final message. In a Codex transcript it is the last message the model
+ * wrote (after the last `codex` header, up to the next header or command output); never a command's
+ * output, which the worker under review can fill. Without a transcript (Claude's print mode) it is
+ * the output outside any command's output.
+ */
+export function reviewerFinalMessage(output: string): string[] {
+  const lines = outputLines(output)
+  const start = lines.lastIndexOf(MESSAGE_HEADER)
+  if (start === -1) {
+    return linesOutsideCommands(output, true)
+  }
+  const message: string[] = []
+  for (const line of lines.slice(start + 1)) {
+    if (SECTION_HEADER.test(line) || READ_OUTPUT_START.test(line) || RUN_OUTPUT_START.test(line)) {
+      break
+    }
+    message.push(line)
+  }
+  return message
+}
+
+export type ReviewVerdict =
+  | { kind: 'clean' }
+  | { kind: 'findings'; count: number }
+  | { kind: 'unreadable' }
+
+export const VERDICT_LINE = /^\s*VERDICT:\s*(CLEAN|FINDINGS)\b(?:\s+(\d{1,4}))?\s*$/u
+const PROOF_LINE = /^\s*REVIEWED:\s*([0-9a-f]{7,64})\s+FILES\s+(\d{1,6})\s*$/u
+
+/**
+ * The last VERDICT line of the reviewer's own final message (BAD-1548): a VERDICT line in what a
+ * command printed (a file or a diff the worker wrote) is not the reviewer's. A prompt echoed by the
+ * tool is one long line, so it never matches.
+ */
+export function parseReviewVerdict(output: string): ReviewVerdict {
+  const lines = reviewerFinalMessage(output)
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const match = VERDICT_LINE.exec(lines[index] ?? '')
+    if (match) {
+      if (match[1] === 'CLEAN') {
+        return { kind: 'clean' }
+      }
+      const count = match[2] ? Number.parseInt(match[2], 10) : 1
+      return { kind: 'findings', count: Math.max(1, count) }
+    }
+  }
+  return { kind: 'unreadable' }
+}
+
+/** What the reviewer says it read: the commit and the changed-file count (BAD-1548). */
+export type ReviewProof = { sha: string; files: number }
+
+/** The last REVIEWED line of the reviewer's own final message, or null. */
+export function parseReviewProof(output: string): ReviewProof | null {
+  const lines = reviewerFinalMessage(output)
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const match = PROOF_LINE.exec(lines[index] ?? '')
+    if (match?.[1] && match[2]) {
+      return { sha: match[1], files: Number.parseInt(match[2], 10) }
+    }
+  }
+  return null
+}

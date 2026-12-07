@@ -18,6 +18,7 @@ import { reviewerFailureReason } from '../../../shared/fork/reviewer-gate-failur
 import { localCheckRunner } from '../completion-contract/check-runner'
 import { runReviewGate, type ReviewGateDeps } from './reviewer-gate'
 import { listReviewRuns, readReviewGate, saveReviewGate } from './reviewer-store'
+import { REVIEW_PROOF_SH } from './reviewer-proof.test-fixture'
 
 // What codex exec 0.174.0 prints with approval_policy = "on-request" and a human reviewer in the
 // host config (live run, 2026-12-04), shortened to the lines the gate reads.
@@ -27,6 +28,8 @@ const DECLINED =
   'ERROR codex_core::tools::router: error=exec_command failed: CreateProcess { message: "Rejected(\\"approval request failed\\")" }'
 
 const STUB = `#!/bin/sh
+${REVIEW_PROOF_SH}
+for last in "$@"; do :; done
 policy=
 prev=
 for arg in "$@"; do
@@ -48,6 +51,7 @@ case "$policy" in
       echo 'calc.py:2 the comment says approval request failed, but nothing can fail there.'
       echo 'VERDICT: FINDINGS 1'
     else
+      proof "$last"
       echo 'VERDICT: CLEAN'
     fi
     ;;
@@ -56,6 +60,7 @@ case "$policy" in
     echo 'approval: on-request' >&2
     echo '${DECLINED.replace(/'/gu, `'\\''`)}' >&2
     echo 'The test run was declined.'
+    proof "$last"
     echo 'VERDICT: CLEAN'
     ;;
 esac
@@ -63,10 +68,13 @@ esac
 
 // BAD-1486: a Claude reviewer whose answer starts lines with the words of exec's own warning.
 const CLAUDE_STUB = `#!/bin/sh
+${REVIEW_PROOF_SH}
+for last in "$@"; do :; done
 git diff HEAD >/dev/null || exit 1
 echo '${WARNING}'
 echo '${DECLINED.replace(/'/gu, `'\\''`)}'
 echo 'Those lines are quoted from calc.py and are fine.'
+proof "$last"
 echo 'VERDICT: CLEAN'
 `
 
@@ -228,7 +236,8 @@ describe('a declined approval without the warning (BAD-1446)', () => {
       output: `${DECLINED}\nVERDICT: CLEAN`,
       reviewer: 'codex',
       exitCode: 0,
-      verdict: { kind: 'clean' }
+      verdict: { kind: 'clean' },
+      expected: { headSha: 'abcdef1', files: null }
     })
     expect(reason).toContain('approval request failed')
   })

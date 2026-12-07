@@ -30,6 +30,7 @@ import { routeRemoteOwnedCall } from '../../runtime/orchestration/federation/rem
 import { homeLinkConversation } from './remote-owned-relay.test-fixture'
 import { createLocalWorkerStartDispatch } from '../../runtime/rpc/methods/orchestration/worker/start/local-worker-start-dispatch'
 import { serverDatabase, type ServerDbOptions } from './remote-owned-server-db.test-fixture'
+import { CLEAN_REVIEWER_SETTINGS } from '../reviewer-gate/reviewer-proof.test-fixture'
 
 const dirs: string[] = []
 /** Removes the rig's folders; each test file that builds a rig calls it from afterEach. */
@@ -104,10 +105,7 @@ export function rig(options: RigOptions & ServerDbOptions = {}) {
   ]
   // A folder:<id> workspace names its project group in repoId, which getRepo never finds.
   const repoId = options.git ? 'repo_1' : folderWorkspaceRepoId('group_1')
-  const serverSettings = {
-    forkReviewerClaudeCommand: 'echo VERDICT: CLEAN',
-    forkReviewerCodexCommand: 'echo VERDICT: CLEAN'
-  }
+  const serverSettings = { ...CLEAN_REVIEWER_SETTINGS }
   const serverRuntime = {
     getOrchestrationDb: () => serverHold.serverDb,
     bots: { list: () => [] },

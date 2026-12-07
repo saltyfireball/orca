@@ -105,3 +105,10 @@ export function reviewScopeText(base: ReviewBase | null | undefined): string {
   }
   return `every change since commit ${base.sha} (its merge base with ${base.ref}, the branch it was created from), as git diff ${base.sha} shows, plus any uncommitted changes. Changes before that commit are not part of this work.`
 }
+
+/** The prompt's words for the changed-file count the reviewer reports as proof (BAD-1548). */
+export function reviewProofText(base: ReviewBase | null | undefined): string {
+  return base && SHA_PATTERN.test(base.sha)
+    ? `the number of files git diff --name-only ${base.sha} lists`
+    : 'the number of changed files you reviewed'
+}

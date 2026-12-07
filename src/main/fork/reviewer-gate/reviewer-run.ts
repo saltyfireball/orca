@@ -109,6 +109,25 @@ export async function readReviewBase(workspace: ReviewWorkspace): Promise<Review
   return null
 }
 
+/**
+ * BAD-1548: how many files the review covers, as `git diff --name-only <base>` lists them in the
+ * checkout; the reviewer reports the same count as proof it read the change. Null without a base
+ * or when the read fails.
+ */
+export async function readChangedFileCount(
+  workspace: ReviewWorkspace,
+  base: ReviewBase | null
+): Promise<number | null> {
+  if (!base) {
+    return null
+  }
+  const run = await workspace.runner(workspace.target, `git diff --name-only ${base.sha}`, 60_000)
+  if (run.exitCode !== 0) {
+    return null
+  }
+  return run.output.split('\n').filter((line) => line.trim() !== '').length
+}
+
 async function deliverWithRetry(
   deps: ReviewGateDeps,
   dispatchId: string,
@@ -176,6 +195,8 @@ export type ReviewInput = {
   prompt: string
   /** The reviewing tool, which decides what its own failure looks like (BAD-1486). */
   reviewer: ReviewAgent
+  /** BAD-1548: Orca's count of the files the review covers; null when it has no base. */
+  changedFiles: number | null
   template: string
   model: string
   maxRounds: number
@@ -204,7 +225,8 @@ async function attemptReview(deps: ReviewGateDeps, input: ReviewInput): Promise<
       output: result.raw.output,
       reviewer: input.reviewer,
       exitCode: result.raw.exitCode,
-      verdict
+      verdict,
+      expected: { headSha: head.sha, files: input.changedFiles }
     })
     if (result.changed) {
       return finishReviewRun(deps.db, input.runId, {

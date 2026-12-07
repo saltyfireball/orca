@@ -18,6 +18,8 @@ afterEach(() => {
 })
 
 const sha = (n: number): string => String(n).repeat(40)
+/** BAD-1548: a clean final message with the proof line for head n (no base here, so any count). */
+const clean = (n: number, text = ''): string => `${text}REVIEWED: ${sha(n)} FILES 1\nVERDICT: CLEAN`
 
 /** A checkout whose head the test moves, and a reviewer that prints what the test queued. */
 function fixture(options?: { maxRounds?: number; delivered?: string[]; mutate?: boolean }) {
@@ -93,7 +95,7 @@ describe('runReviewGate', () => {
 
   it('starts exactly one reviewer per head and holds the report', async () => {
     const f = fixture()
-    f.state.replies.push('Looks fine.\nVERDICT: CLEAN')
+    f.state.replies.push(clean(1, 'Looks fine.\n'))
     const first = await runReviewGate(f.deps, f.request)
     expect(first.kind).toBe('hold')
     await f.settled()
@@ -120,7 +122,7 @@ describe('runReviewGate', () => {
       await new Promise<void>((resolve) => {
         release = resolve
       })
-      return { exitCode: 0, output: 'VERDICT: CLEAN', timedOut: false }
+      return { exitCode: 0, output: clean(1), timedOut: false }
     }
     const deps = {
       ...f.deps,
@@ -140,7 +142,7 @@ describe('runReviewGate', () => {
 
   it('tells findings to the worker and keeps the Task open until a new head is clean', async () => {
     const f = fixture()
-    f.state.replies.push('1. bug in a.ts line 3\nVERDICT: FINDINGS 1', 'VERDICT: CLEAN')
+    f.state.replies.push('1. bug in a.ts line 3\nVERDICT: FINDINGS 1', clean(2))
     await runReviewGate(f.deps, f.request)
     await f.settled()
     expect(f.delivered[0]).toContain('bug in a.ts line 3')
@@ -195,7 +197,7 @@ describe('runReviewGate', () => {
 
     it('treats a sandbox failure, even with a verdict line after it, as an error that spends no round', async () => {
       const f = fixture()
-      f.state.replies.push(sandboxFailure, 'VERDICT: CLEAN')
+      f.state.replies.push(sandboxFailure, clean(1))
       f.state.exitCodes.push(1, 0)
       await runReviewGate(f.deps, f.request)
       await f.settled()
@@ -300,7 +302,7 @@ describe('runReviewGate', () => {
 
   it('does not trust a review that changed the checkout', async () => {
     const f = fixture({ mutate: true })
-    f.state.replies.push('VERDICT: CLEAN')
+    f.state.replies.push(clean(1))
     await runReviewGate(f.deps, f.request)
     await f.settled()
     expect(listReviewRuns({ db: f.db }, 'task_1')[0]).toMatchObject({ status: 'error' })

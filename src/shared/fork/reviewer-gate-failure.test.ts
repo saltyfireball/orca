@@ -8,8 +8,18 @@ const clean = { kind: 'clean' } as const
 
 type Verdict = Parameters<typeof reviewerFailureReason>[0]['verdict']
 
+const HEAD = 'abcdef1234567890abcdef1234567890abcdef12'
+/** BAD-1548: the proof line a clean reviewer ends its final message with. */
+const PROOF = `REVIEWED: ${HEAD} FILES 2`
+
 function reason(output: string, verdict: Verdict, reviewer: 'claude' | 'codex' = 'codex') {
-  return reviewerFailureReason({ output, reviewer, exitCode: 0, verdict })
+  return reviewerFailureReason({
+    output,
+    reviewer,
+    exitCode: 0,
+    verdict,
+    expected: { headSha: HEAD, files: 2 }
+  })
 }
 
 describe('reviewerFailureReason (BAD-1529)', () => {
@@ -74,7 +84,7 @@ describe('reviewerFailureReason (BAD-1529)', () => {
     'I did not run the code, as asked. Nothing must change.',
     'The new loader handles a file it could not read by returning null.'
   ])('passes an ordinary clean review: %s', (line) => {
-    expect(reason(`${line}\nVERDICT: CLEAN`, clean)).toBeNull()
+    expect(reason(`${line}\n${PROOF}\nVERDICT: CLEAN`, clean)).toBeNull()
   })
 
   it('reads what a command that failed printed, but not what one that succeeded printed', () => {
@@ -90,7 +100,7 @@ describe('reviewerFailureReason (BAD-1529)', () => {
   it('does not read the prompt the tool echoes as a reviewer that was blocked', () => {
     const prompt = reviewPrompt({ headSha: 'abcdef1', focus: 'correctness' })
     expect(prompt).toContain('If you could not read the changes')
-    expect(reason(`user\n${prompt}\nRead the diff.\nVERDICT: CLEAN`, clean)).toBeNull()
+    expect(reason(`user\n${prompt}\nRead the diff.\n${PROOF}\nVERDICT: CLEAN`, clean)).toBeNull()
   })
 })
 
@@ -122,7 +132,10 @@ describe("codex exec's approval refusal (BAD-1486)", () => {
     expect(reason(`${read}${quoted}`, findings)).toBeNull()
     expect(reason(`${failed}${quoted}`, findings)).toBeNull()
     expect(
-      reason(`${read}Nothing must change; the ${phrase} text is a test.\nVERDICT: CLEAN`, clean)
+      reason(
+        `${read}Nothing must change; the ${phrase} text is a test.\n${PROOF}\nVERDICT: CLEAN`,
+        clean
+      )
     ).toBeNull()
   })
 
@@ -131,11 +144,59 @@ describe("codex exec's approval refusal (BAD-1486)", () => {
     expect(reason(`${log}saved.log:1 is stale.\nVERDICT: FINDINGS 1`, findings)).toBeNull()
     const prose = `exec\n/bin/bash -lc 'git diff' in /w\n succeeded in 2ms:\n+x\n\ncodex\n${warning}\n`
     expect(
-      reason(`${prose}That line is quoted from a.ts and is fine.\nVERDICT: CLEAN`, clean)
+      reason(`${prose}That line is quoted from a.ts and is fine.\n${PROOF}\nVERDICT: CLEAN`, clean)
     ).toBeNull()
   })
 
   it("does not read a Claude reviewer's output for codex exec's lines", () => {
-    expect(reason(`${warning}\n${declined}\nVERDICT: CLEAN`, clean, 'claude')).toBeNull()
+    expect(reason(`${warning}\n${declined}\n${PROOF}\nVERDICT: CLEAN`, clean, 'claude')).toBeNull()
+  })
+})
+
+describe('a clean verdict needs proof that the reviewer read the work (BAD-1548)', () => {
+  it.each([
+    "I wasn't able to run git diff.",
+    "I'm unable to read the files.",
+    'I do not have access to the repository.',
+    'I could not verify the change.',
+    'We\u2019re unable to open the checkout.'
+  ])('does not pass a clean verdict next to: %s', (line) => {
+    expect(reason(`${line}\n${PROOF}\nVERDICT: CLEAN`, clean)).toContain(
+      'the reviewer said it could not read the work'
+    )
+  })
+
+  it('is an error without the proof line, or with a head or a count that is not the change', () => {
+    expect(reason('Read the diff.\nVERDICT: CLEAN', clean)).toContain('without the REVIEWED line')
+    expect(reason('REVIEWED: 1234567 FILES 2\nVERDICT: CLEAN', clean)).toContain(
+      'names commit 1234567, not the head'
+    )
+    expect(reason(`REVIEWED: ${HEAD} FILES 3\nVERDICT: CLEAN`, clean)).toContain(
+      'counts 3 changed file(s), but the change has 2'
+    )
+  })
+
+  it('takes an abbreviated head, any count without a base, and findings without proof', () => {
+    expect(reason(`REVIEWED: ${HEAD.slice(0, 9)} FILES 2\nVERDICT: CLEAN`, clean)).toBeNull()
+    const noBase = reviewerFailureReason({
+      output: `REVIEWED: ${HEAD} FILES 7\nVERDICT: CLEAN`,
+      reviewer: 'claude',
+      exitCode: 0,
+      verdict: clean,
+      expected: { headSha: HEAD, files: null }
+    })
+    expect(noBase).toBeNull()
+    expect(
+      reason('a.ts:3 is wrong.\nVERDICT: FINDINGS 1', { kind: 'findings', count: 1 })
+    ).toBeNull()
+  })
+
+  it('keeps the clean reviews that only describe what they did not do', () => {
+    for (const line of [
+      'I did not run the code, as asked.',
+      'I could not verify it at runtime, since I was asked not to run it.'
+    ]) {
+      expect(reason(`${line}\n${PROOF}\nVERDICT: CLEAN`, clean)).toBeNull()
+    }
   })
 })
