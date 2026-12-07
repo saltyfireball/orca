@@ -8650,7 +8650,8 @@ ones `SLRM-123 `).
     - **Test.** `owner-quote.test.ts`: the real RPC dispatcher, bot items host and owner token
       methods, and the relaying bot's chat on a real chat host and journal (owner-typed, agent and
       untyped messages, an older one, other words, another bot's name, a chat elsewhere), the
-      answer text gate and the reply gate; `owner-relay.test.ts`; `fleet-wiring.test.ts` (the
+      answer text gate and the reply gate, and `orca fleet answer` itself: the owner's own message
+      goes, the owner's words pasted by an agent or typed by an agent's CLI are refused; `owner-relay.test.ts`; `fleet-wiring.test.ts` (the
       server's gated item refused with `--owner-quote` and with a message on another computer).
   - **Limits.** A paired server's items take that server's owner token. A Run's coordinator chat on a
     host that did not answer reads as gone. A host older than BAD-1503 lists no Run asks or bot to bot

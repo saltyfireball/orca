@@ -3,7 +3,7 @@
 // items host and owner token, and the relaying bot's own chat on a real chat host and journal; the
 // `orchestration.reply` gate (`forkRelayedReplyGate`) over the same chat.
 import '../../runtime/rpc/dispatch/testing/unused-default-rpc-methods.test-fixture'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -38,6 +38,8 @@ import { readChatJournalTail } from '../chat-journal-tail'
 import { OwnerTokenStore } from './owner-token-store'
 import { forkRelayedReplyGate } from './relayed-reply-gate'
 import { relayedAnswerText } from '../../../shared/fork/owner-relay'
+import { FORK_FLEET_HANDLERS } from '../../../cli/fork/fleet-handlers'
+import type { HandlerContext } from '../../../cli/dispatch/dispatch'
 
 const CHAT = testOrcaSessionId('00000000-0000-4000-8000-00000000a5a5')
 const CONCIERGE_HOME = 'concierge-home'
@@ -288,4 +290,85 @@ it('gates a relayed reply to a hard-gate message in the host, naming the owner m
   await expect(
     forkRelayedReplyGate({ list: () => bots }, 'Yes, force push it', original)
   ).resolves.toBeUndefined()
+})
+
+it('takes an answer the owner really wrote through orca fleet answer, and refuses words an agent pasted', async () => {
+  const { dispatcher, token, items: host } = await start()
+  const actor = { kind: 'bot' as const, botId: 'ranger', chatId: 'ranger-chat' }
+  const item = await host.store().add(
+    {
+      ownerBotId: 'ranger',
+      chatId: 'ranger-chat',
+      source: { kind: 'home' as const, title: 'Home Chat' },
+      title: 'Clean up the bucket',
+      status: 'working',
+      links: []
+    },
+    actor
+  )
+  await host
+    .store()
+    .set(item.uid, { status: 'needs_you', comment: 'Delete the old backups?' }, actor)
+  tick()
+  const number = await numberOf(host, item.uid)
+  const words = 'Yes, delete the old backups'
+  // The owner's words pasted in by another agent, or typed by an agent's CLI: not the owner's.
+  const pasted = await chatMessage(`The owner said: "${words}"`, {
+    from: { kind: 'agent', senders: [], orchestration: null }
+  })
+  const agentTyped = await chatMessage(`${words}, per the owner`, { typedBy: { by: 'agent' } })
+  const owner = await chatMessage(`${words}. Keep this month's.`, { typedBy: { by: 'host' } })
+  const tokenFile = join(paths.userData, 'owner-token')
+  writeFileSync(tokenFile, token)
+  chmodSync(tokenFile, 0o600)
+  const fleetAnswer = async (ownerMessage: string): Promise<Record<string, unknown>> => {
+    const printed: string[] = []
+    vi.spyOn(console, 'log').mockImplementation((line: string) => {
+      printed.push(line)
+    })
+    const roster = [
+      { id: 'concierge', name: 'Concierge', agent: 'claude', paused: false, linked: [] },
+      { id: 'ranger', name: 'Ranger', agent: 'claude', paused: false, linked: [] }
+    ]
+    const ctx = {
+      flags: new Map<string, string | boolean>([
+        ['item', number],
+        ['bot', 'Ranger'],
+        ['text', words],
+        ['relayed-by', 'Concierge'],
+        ['owner-token-file', tokenFile],
+        ['owner-message', ownerMessage],
+        ['owner-chat', CHAT],
+        ['owner-quote', true]
+      ]),
+      cwd: paths.userData,
+      json: true,
+      client: {
+        userDataPath: paths.userData,
+        call: async (method: string, params?: unknown) => {
+          if (method === 'bots.roster') {
+            return { id: '1', ok: true, result: { bots: roster }, _meta: { runtimeId: 't' } }
+          }
+          const response = await dispatcher.dispatch({ id: '1', authToken: 'tok', method, params })
+          if (!response.ok) {
+            throw new Error(response.error.message)
+          }
+          return response
+        }
+      }
+    } as unknown as HandlerContext
+    await FORK_FLEET_HANDLERS['fleet answer']!(ctx)
+    return JSON.parse(printed.at(-1)!).result
+  }
+
+  await expect(fleetAnswer(pasted)).rejects.toThrow(/not typed by the owner/)
+  await expect(fleetAnswer(agentTyped)).rejects.toThrow(/not typed by the owner/)
+  expect((await host.store().get(item.uid))?.status).toBe('needs_you')
+  expect(await fleetAnswer(owner)).toMatchObject({
+    kind: 'item',
+    hardGates: ['delete'],
+    quoted: true,
+    quote: { session: CHAT, id: owner, words: `${words}. Keep this month's.` },
+    item: { status: 'working', owner: 'Ranger' }
+  })
 })
