@@ -51,6 +51,10 @@ type Case = {
    *  worker that does not repeat the claim. */
   caller?: 'terminal' | 'missing-record' | 'peer' | 'peer-lineage' | 'peer-retry' | 'peer-follow-up'
   switchAfterStart?: boolean
+  /** Fork (BAD-1568): the decision a paired requester sent with its lineage start. */
+  carried?: AgentChatPermissionChoice
+  /** This host's Settings for the worker's agent. */
+  hostDefault?: AgentChatPermissionChoice
   followUp?: boolean
   /** The coordinator conversation's acts-for record. */
   actsFor?: BotRequestAsker[]
@@ -373,6 +377,31 @@ it.each<Case>([
     caller: 'peer-lineage'
   },
   {
+    name: "a paired Orca's chat-lineage start whose requester decided Full access",
+    worker: 'codex',
+    global: 'full-access',
+    carried: 'full-access',
+    expected: 'full-access',
+    caller: 'peer-lineage'
+  },
+  {
+    name: "a paired Orca's chat-lineage start whose requester decided Ask (a teammate's turn)",
+    worker: 'codex',
+    global: 'full-access',
+    carried: 'ask',
+    expected: 'ask',
+    caller: 'peer-lineage'
+  },
+  {
+    name: "a requester's Full access under this host's Ask setting for the agent",
+    worker: 'codex',
+    global: 'full-access',
+    carried: 'full-access',
+    hostDefault: 'ask',
+    expected: 'ask',
+    caller: 'peer-lineage'
+  },
+  {
     name: "a paired Orca's retry of a chat-lineage worker without the lineage claim",
     worker: 'codex',
     global: 'full-access',
@@ -464,6 +493,7 @@ it.each<Case>([
   vi.spyOn(runtime, 'requireStore').mockReturnValue({
     getSettings: () => ({
       nativeChatPermissionMode: scenario.global,
+      ...(scenario.hostDefault ? { agentPermissionDefault: scenario.hostDefault } : {}),
       nativeChatProviders: { [agent]: true }
     })
   } as never)
@@ -526,7 +556,15 @@ it.each<Case>([
   }
   const from = peer?.address ?? (scenario.caller === 'terminal' ? 'term_coord' : ADDRESS)
   // Only the first start of a paired lineage carries its claim; a retry or follow-up does not.
-  const claimed = peer && scenario.caller !== 'peer' ? { chatLineage: true as const } : {}
+  const claimed =
+    peer && scenario.caller !== 'peer'
+      ? {
+          chatLineage: true as const,
+          ...(scenario.carried
+            ? { forkCoordinatorPermission: { agent: 'claude', mode: scenario.carried } }
+            : {})
+        }
+      : {}
   // A paired Orca has no workspace here to call current; it names one.
   const placed = peer ? { worktree: `id:${WORKSPACE}` } : {}
   try {

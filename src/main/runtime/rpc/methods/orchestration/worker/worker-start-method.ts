@@ -135,7 +135,12 @@ export async function startWorker(
     existingTask,
     orchestrationMutation,
     mode,
-    parentPermission: receivingSidePermission(orchestrationCaller, chatLineage, parentPermission),
+    parentPermission: receivingSidePermission(orchestrationCaller, chatLineage, parentPermission, {
+      // Fork (BAD-1568): the paired requester's own decision, held to this host's Settings.
+      carried: params.forkCoordinatorPermission,
+      agent: params.agent,
+      settings: () => runtime.requireStore().getSettings()
+    }),
     chatLineage,
     helperCreator,
     followUp

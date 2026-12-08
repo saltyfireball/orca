@@ -8790,6 +8790,27 @@ ones `SLRM-123 `).
     `fork-quick-task.ts` (the asks method). No upstream hooks: the specs ride in
     `FORK_CARD_ROUTE_COMMAND_SPECS` and the handlers in `FORK_HANDLER_GROUPS`.
 
+- **A paired start keeps its coordinator's permission (BAD-1568).** Upstream v1.4.298 (#59420)
+  starts every chat-lineage worker a paired Orca places on another host in Ask, since no requester
+  proof crosses the pairing. Bots and coordinators start nearly all their workers on paired servers,
+  so each worker stopped at a permission prompt on its first command, whatever Settings said.
+  - **What crosses.** The requesting Orca already decides its coordinator chat's permission
+    (`snapshotCoordinatorChatPermission`: the chat's own mode, the owner's turn for another agent,
+    Ask for a teammate's or mixed turn, Ask while a mode switch is pending). A lineage start to a
+    server that owns its workers now sends that decision as `forkCoordinatorPermission`, only to a
+    server with the `orchestration.fork-paired-start-permission.v1` capability.
+  - **What the server does.** For an authenticated paired caller in a chat lineage it honours the
+    decision instead of a flat Ask, but never wider than its own Settings: an agent whose Settings
+    permission (override, else default) is Ask stays Ask. A start with no decision (an older
+    requester, a terminal coordinator, a retry or follow-up that repeats no claim) stays Ask, as
+    upstream has it. Any other start is unchanged.
+  - **Test.** `worker-chat-permission.test.ts` (paired starts through `startWorker`: Full access
+    carried starts in Full access, Ask carried starts in Ask, a requester's Full access under the
+    host's Ask stays Ask, none carried stays Ask) and `paired-start-permission.test.ts` (the
+    requester sends its real snapshot only to a server that reads it).
+  - **Code.** `src/main/fork/paired-start-permission/`, `src/shared/fork/paired-start-permission.ts`.
+    Upstream hooks below.
+
 - **Git Orca runs by itself starts no program a checkout's own config names (BAD-1477).** A
   checkout's `.git/config` can be written by the agent working in it, and Orca polls status in every
   workspace. Git runs the program `core.fsmonitor` names on each status, and a fetch runs the one
@@ -9257,6 +9278,7 @@ Apply these in this order. Each one is a single commit.
 430. `BAD-1554 orca chat history --json gives each entry its row id and, on a person's message, who typed it (owner, person, agent, relayed, unknown), so a relaying bot can name the owner's message to --owner-message; the answering host still checks the row`
 431. `BAD-1542 The CLI sends its chat's session with automation.delete and automation.runNow, so an agent's own chat removes and runs the automations it made; a test holds the CLI's session evidence list to every method the host verifies a session for`
 432. `BAD-1562 The reviewer gate (and the done checks) of a Task sent with a plain orchestration dispatch to a terminal read the worker's checkout from that terminal's workspace when no worker start recorded one, so a --review Task gets a real review instead of an immediate could-not-read escalation`
+433. `BAD-1568 A chat-lineage worker a paired Orca places on another host keeps the permission its coordinator decided (sent with the start, held to the host's own Settings) instead of upstream's flat Ask, so bot workers on servers run in full access again`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -11398,6 +11420,14 @@ Upstream files only get short hooks, which keeps merges small:
   function. A merge that brings back `ts.forEachChild(node, visit)` there keeps the work stack;
   `verify-skills-cli-runtime.test.mjs` (in `fork-test-extras.txt`) fails on a recursive walk.
 
+- Paired start permission (BAD-1568), small edits in stock files: `receivingSidePermission` in
+  `worker-chat-permission.ts` takes an optional fourth argument and returns
+  `forkHonouredPairedPermission` instead of Ask for a paired lineage start;
+  `worker-start-method.ts` passes the start's `forkCoordinatorPermission`, agent and a lazy
+  settings read; `remote-owned-start.ts` spreads `forkPairedStartPermissionCarry` into the lineage
+  and strips a caller-supplied field in `serverStartOptions`; `WorkerStartParams` spreads
+  `ForkPairedStartPermissionShape`; `orchestration-runtime-capabilities.ts` adds the capability. A
+  merge that drops a hook fails `worker-chat-permission.test.ts`.
 - Repository-local programs (BAD-1477), small edits in stock files: `spawnGitArgs` in
   `git-command-resolution.ts` and `gitExecFileSync` in `git-exec-file-sync.ts` wrap their arguments
   in `withFsmonitorOffForReads`; `git-ssh-policy-env.ts` (`buildNetworkSshPolicyEnv`) probes with

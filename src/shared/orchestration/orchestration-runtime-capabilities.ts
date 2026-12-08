@@ -102,6 +102,9 @@ export const ORCHESTRATION_FORK_AGENT_PROFILE_LAUNCH_RUNTIME_CAPABILITY =
 /** Fork (BAD-741): its starts apply the MCP profile a home names (`--mcp-profile`, a profile's). */
 export const ORCHESTRATION_FORK_MCP_PROFILE_LAUNCH_RUNTIME_CAPABILITY =
   'orchestration.fork-mcp-profile-launch.v1' as const
+/** Fork (BAD-1568): its starts take the permission a paired Orca's coordinator decided for a chat-lineage start. */
+export const ORCHESTRATION_FORK_PAIRED_START_PERMISSION_RUNTIME_CAPABILITY =
+  'orchestration.fork-paired-start-permission.v1' as const
 /** Interrupt mail works for any Dispatch and the receipt reports its stop outcome. */
 export const ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY =
   'orchestration.send-interrupt.v2' as const
@@ -141,5 +144,6 @@ export const ORCHESTRATION_RUNTIME_CAPABILITIES = [
   ORCHESTRATION_FORK_CONTRACT_CARRY_RUNTIME_CAPABILITY,
   ORCHESTRATION_FORK_RESULT_SCHEMA_RUNTIME_CAPABILITY,
   ORCHESTRATION_FORK_AGENT_PROFILE_LAUNCH_RUNTIME_CAPABILITY,
-  ORCHESTRATION_FORK_MCP_PROFILE_LAUNCH_RUNTIME_CAPABILITY
+  ORCHESTRATION_FORK_MCP_PROFILE_LAUNCH_RUNTIME_CAPABILITY,
+  ORCHESTRATION_FORK_PAIRED_START_PERMISSION_RUNTIME_CAPABILITY
 ] as const

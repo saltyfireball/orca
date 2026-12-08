@@ -44,6 +44,7 @@ import { resolveRemoteOwnedWorktreeLinkage } from '../cross-machine-child-parent
 import { resolveDispatchCallerWorktreeId } from '../../../rpc/methods/orchestration/orchestration-caller-workspace'
 import { remoteForwardKey } from './remote-forward-caller'
 import { forkStartedByBotCarry } from '../../../../fork/worker-archive/worker-started-by-bot-carry'
+import { forkPairedStartPermissionCarry } from '../../../../fork/paired-start-permission/paired-start-permission'
 import { forkAgentProfileRemoteOwnedCarry } from '../../../../fork/agent-profiles/agent-profile-remote-carry'
 import {
   forkRemoteOwnedContractPreflight,
@@ -122,6 +123,7 @@ export function serverStartOptions(params: WorkerStartInput) {
     deps: _deps,
     parent: _parent,
     chatLineage: _chatLineage,
+    forkCoordinatorPermission: _forkCoordinatorPermission,
     inheritedLaunchPreferences: _inheritedLaunchPreferences,
     inheritedWorktree: _inheritedWorktree,
     ...options
@@ -186,8 +188,23 @@ export async function startRemoteOwnedWorker(
     params.from,
     ctx.orchestrationCaller
   )
+  const chatLineage = await forwardedChatLineage(
+    runtime,
+    db,
+    params,
+    ctx.orchestrationCaller,
+    server
+  )
   const lineage = {
-    ...(await forwardedChatLineage(runtime, db, params, ctx.orchestrationCaller, server)),
+    ...chatLineage,
+    // Fork (BAD-1568): the coordinator's permission decision for a lineage start, for the server to honour.
+    ...(await forkPairedStartPermissionCarry(
+      runtime,
+      server,
+      ctx.orchestrationCaller,
+      params,
+      chatLineage.chatLineage === true
+    )),
     // Fork (BAD-741): a --profile start's mode, account and preamble; refuses an older server.
     ...(await forkAgentProfileRemoteOwnedCarry(runtime, server))
   }

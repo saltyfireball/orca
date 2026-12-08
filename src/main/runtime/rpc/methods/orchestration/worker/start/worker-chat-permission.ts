@@ -11,6 +11,7 @@ import {
 import type { OrcaSessionId } from '../../../../../../../shared/agent-session/identity/orca-session-address'
 import { turnActsForOwner } from '../../../../../../bots/bot-request-asker'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import { forkHonouredPairedPermission } from '../../../../../../fork/paired-start-permission/paired-start-honour'
 import { readAcceptedBotTurn } from '../../messaging/bot-accepted-turn'
 
 export type CoordinatorChatPermission = {
@@ -75,9 +76,14 @@ export async function snapshotCoordinatorChatPermission(
 export function receivingSidePermission(
   caller: OrchestrationEntryCaller | undefined,
   chatLineage: boolean,
-  snapshot: CoordinatorChatPermission | undefined
+  snapshot: CoordinatorChatPermission | undefined,
+  paired?: Parameters<typeof forkHonouredPairedPermission>[1]
 ): CoordinatorChatPermission | undefined {
-  return caller?.kind === 'peer' && chatLineage ? ASK : snapshot
+  if (caller?.kind !== 'peer' || !chatLineage) {
+    return snapshot
+  }
+  // Fork (BAD-1568): the requester's own decision, held to this host's Settings; none sent is Ask.
+  return paired ? forkHonouredPairedPermission(ASK, paired) : ASK
 }
 
 /** The running turn's exact accepted input (its opener and the steers its provider took, never a
