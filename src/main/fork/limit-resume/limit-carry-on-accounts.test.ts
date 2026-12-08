@@ -84,3 +84,16 @@ describe('limit switch candidates from the accounts snapshot', () => {
     expect(b?.usage).toBe('unknown')
   })
 })
+
+describe('accounts the owner paused (BAD-1585)', () => {
+  it('marks a paused account and a System default holding its login, and picks neither', () => {
+    const onB = {
+      ...snapshot,
+      claude: { ...snapshot.claude, systemDefaultEmail: 'B@example.test' }
+    } as unknown as PooledLimitsSnapshot
+    const candidates = limitSwitchCandidates(onB, NOW, { pausedAccounts: { claude: ['b'] } })
+    expect(candidates.filter((c) => c.paused).map((c) => c.accountId)).toEqual(['b', null])
+    const settings = readLimitSwitchSettings(null)
+    expect(pickLimitSwitchTarget({ hit: 'tok', candidates, settings, now: NOW })).toBeNull()
+  })
+})

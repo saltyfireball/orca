@@ -60,7 +60,7 @@ export function startForkLimitCarryOn(runtime: LimitCarryOnRuntime): void {
   }
   const candidates = async () => {
     const snapshot = await runtime.getAccountsSnapshot()
-    const read = limitSwitchCandidates(snapshot, Date.now())
+    const read = limitSwitchCandidates(snapshot, Date.now(), settings() as never)
     read.forEach((candidate) => labels.set(candidate.accountId, candidate.label))
     return read
   }

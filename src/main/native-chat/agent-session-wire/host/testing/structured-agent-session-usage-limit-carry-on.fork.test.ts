@@ -1,9 +1,13 @@
 // Fork tests (BAD-1059, limit carry-on): the real stock sweep hands each chat's cut to the carry-on
 // service, which moves a limited chat to an account with room (never a token or key account by
 // default), tells the coordinator, and wakes a chat that mail waits behind. A limit that names no
-// reset is continued after the backoff, and a send to a limited chat is delivered.
+// reset is continued after the backoff, and a send to a limited chat is delivered. BAD-1585: an
+// account the owner paused is never a target, read from the real accounts snapshot and settings.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setForkLimitCutObserver } from '../../../../fork/limit-resume/limit-resume-native'
+import { limitSwitchCandidates } from '../../../../fork/limit-resume/limit-carry-on-accounts'
+import type { PooledLimitsSnapshot } from '../../../../fork/pooled-limits/pooled-limits-machine'
+import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { LimitCarryOn, type LimitCarryOnPorts } from '../../../../fork/limit-resume/limit-carry-on'
 import {
   readLimitSwitchSettings,
@@ -119,7 +123,62 @@ const limited: Cut = {
   chain: 0
 }
 
+function usage(usedPercent: number): ProviderRateLimits {
+  return {
+    provider: 'claude',
+    session: { usedPercent, windowMinutes: 300, resetsAt: RESET, resetDescription: null },
+    weekly: null,
+    updatedAt: HOST_TEST_NOW - 60_000,
+    error: null,
+    status: 'ok'
+  } as ProviderRateLimits
+}
+
+const signIn = (id: string) => ({
+  id,
+  email: `${id}@example.test`,
+  displayName: `Claude ${id.toUpperCase()}`,
+  authMethod: 'subscription-oauth',
+  createdAt: 0,
+  updatedAt: 0,
+  lastAuthenticatedAt: 0
+})
+
+// A runs the chat and is at its limit; B has room and the owner paused it; C is at its limit too.
+const pausedSnapshot = {
+  claude: { accounts: [signIn('a'), signIn('b'), signIn('c')], activeAccountId: 'a' },
+  codex: { accounts: [], activeAccountId: null },
+  rateLimits: {
+    claude: usage(100),
+    inactiveClaudeAccounts: [
+      { accountId: 'b', rateLimits: usage(10) },
+      { accountId: 'c', rateLimits: usage(100) }
+    ]
+  }
+} as unknown as PooledLimitsSnapshot
+
 describe('a turn that ends on a usage limit', () => {
+  it('never moves to an account the owner paused, and says the others are paused', async () => {
+    const paused = { pausedAccounts: { claude: ['b'] } }
+    const { moves, told } = carryOn({
+      hitAccount: () => 'a',
+      accountLabel: (id) => `Claude ${String(id).toUpperCase()}`,
+      candidates: async () => limitSwitchCandidates(pausedSnapshot, HOST_TEST_NOW, paused)
+    })
+    await tick(limited)
+    expect(moves).toEqual([])
+    expect(told).toHaveLength(1)
+    expect(told[0]).toContain('paused (Claude B)')
+    expect(told[0]).toContain('waits for its own reset')
+
+    const open = carryOn({
+      hitAccount: () => 'a',
+      candidates: async () => limitSwitchCandidates(pausedSnapshot, HOST_TEST_NOW, {})
+    })
+    await tick({ ...limited, turnItemId: 'turn-2' })
+    expect(open.moves).toEqual(['b'])
+  })
+
   it('moves to the other browser account with room and tells the coordinator, once', async () => {
     const { moves, told } = carryOn()
     await tick(limited)

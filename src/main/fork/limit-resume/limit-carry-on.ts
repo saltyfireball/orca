@@ -11,6 +11,7 @@
 import { LIMIT_RESUME_BACKOFF_CAP_MS } from '../../../shared/fork/limit-resume'
 import type { LimitStopNoticeCut } from '../limit-stop/limit-stop-notice'
 import {
+  pausedLimitSwitchTargets,
   pickLimitSwitchTarget,
   type LimitSwitchCandidate,
   type LimitSwitchSettings
@@ -155,7 +156,7 @@ export class LimitCarryOn {
       return false
     }
     const now = this.ports.now()
-    const target = pickLimitSwitchTarget({
+    const input = {
       hit,
       settings,
       now,
@@ -163,15 +164,28 @@ export class LimitCarryOn {
         ...candidate,
         limitedUntil: this.limitedUntil.get(candidate.accountId)
       }))
-    })
-    if (!target || !(await this.ports.move(sessionId, target.accountId))) {
+    }
+    const target = pickLimitSwitchTarget(input)
+    const from = this.ports.accountLabel(hit)
+    const resets = cut.resetsAt !== undefined ? ` (resets about ${clock(cut.resetsAt)})` : ''
+    if (!target) {
+      const paused = pausedLimitSwitchTargets(input)
+      if (paused.length > 0) {
+        this.ports.tell(
+          sessionId,
+          `${this.ports.chatName(sessionId)} hit its usage limit on ${from}${resets}. ` +
+            `The other accounts with room are paused (${paused.map((c) => c.label).join(', ')}), ` +
+            `so Orca does not move it and it waits for its own reset.`
+        )
+      }
       return false
     }
-    const from = this.ports.accountLabel(hit)
+    if (!(await this.ports.move(sessionId, target.accountId))) {
+      return false
+    }
     this.ports.tell(
       sessionId,
-      `${this.ports.chatName(sessionId)} hit its usage limit on ${from}` +
-        `${cut.resetsAt !== undefined ? ` (resets about ${clock(cut.resetsAt)})` : ''}. ` +
+      `${this.ports.chatName(sessionId)} hit its usage limit on ${from}${resets}. ` +
         `Orca moved it to ${target.label}, which has room, and continues it now. Nothing is needed from you.`
     )
     return true

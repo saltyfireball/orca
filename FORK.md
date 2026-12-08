@@ -5132,9 +5132,19 @@ ones `SLRM-123 `).
   - **See it live.** `orca limits list` shows a parked chat and its resume time; `orca account which
     --session <id>` shows its account after a move; the coordinator's `orca orchestration check`
     shows the mail.
+  - **Paused accounts are skipped (BAD-1585).** An account the owner paused in Settings > Accounts
+    (upstream's `pausedAccounts`, person-only since BAD-1560, read with upstream's
+    `readPausedAccountIds`) is never a move target, and neither is System default when it holds a
+    paused account's login. When the only accounts with room are paused, the chat waits for its own
+    reset and the coordinator's mail says the others are paused and names them. The limit-stop
+    notice's alternatives (BAD-1266) leave paused accounts out too. The settings read are the host's
+    own, so on a paired server the server's own pause list counts. The fork's other account code
+    picks nothing by itself: pooled limits (SLRM-2392) only reports usage, and the Claude account
+    move (SLRM-1503) goes only to the account its caller names (an agent's `orca chat continue
+    --account` is refused, BAD-1439).
   - Code is in `src/shared/fork/limit-carry-on.ts`, `src/main/fork/limit-resume/limit-carry-on*.ts`.
-    Tests: `structured-agent-session-usage-limit-carry-on.fork.test.ts` (the real stock sweep),
-    `limit-carry-on-accounts.test.ts`.
+    Tests: `structured-agent-session-usage-limit-carry-on.fork.test.ts` (the real stock sweep, and a
+    paused account with room beside one at its limit), `limit-carry-on-accounts.test.ts`.
 
 - **Automation limit hold: a run at a usage limit waits for the reset, and a signed-out account
   stops burning slots (BAD-1332).** An automation knew nothing of usage limits or sign-in: each slot
@@ -9437,6 +9447,7 @@ Apply these in this order. Each one is a single commit.
 440. `BAD-1576 The reviewer gate reads the blocked-review phrases (blocked by the sandbox, I could not read) only in the reviewer's own messages, never in a command line or a failed command's output, so a clean review that ran git diff --exit-code over the gate's own tests ends clean`
 441. `BAD-1588 A --review Task sent by plain orchestration dispatch is reviewed by the other agent than the one running in its terminal (pinned on the Task), a named reviewer still wins, and orca contract show says when the worker's agent was unknown`
 442. `BAD-1579 orca-devices.json and the other pairing files are guarded files: a guarded chat's command that moves, deletes, overwrites or edits one is refused; a row that appears in the device file from outside the app waits for a person's approval whatever forkDeviceApproval says, and a row removed from outside raises a notice naming the device`
+443. `BAD-1585 The limit carry-on never moves a chat to an account the owner paused (pausedAccounts), nor to System default holding a paused account's login; when only paused accounts have room the chat waits for its reset and the coordinator is told the others are paused; the limit-stop notice leaves paused accounts out`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -40,6 +40,8 @@ export type LimitSwitchCandidate = {
   usage: 'room' | 'spent' | 'unknown'
   /** The account hit a limit of its own that has not lifted yet. */
   limitedUntil?: number
+  /** BAD-1585: the owner paused it for automatic switching (upstream's `pausedAccounts`). */
+  paused?: boolean
 }
 
 function allowed(candidate: LimitSwitchCandidate, settings: LimitSwitchSettings): boolean {
@@ -57,15 +59,15 @@ function allowed(candidate: LimitSwitchCandidate, settings: LimitSwitchSettings)
   }
 }
 
-/** The account to move a limited chat to, or null. Never the account it hit, never one out of room
- *  or still limited from its own stop, and by default only a browser sign-in whose usage shows room.
- *  Browser accounts come before token accounts before keys; the first listed wins a tie. */
-export function pickLimitSwitchTarget(input: {
+type LimitSwitchInput = {
   hit: string | null | undefined
   candidates: readonly LimitSwitchCandidate[]
   settings: LimitSwitchSettings
   now: number
-}): LimitSwitchCandidate | null {
+}
+
+/** Every account a limited chat could move to were none paused, best first. */
+function switchableAccounts(input: LimitSwitchInput): LimitSwitchCandidate[] {
   const rank = { browser: 0, token: 1, 'api-key': 2 } as const
   const usable = input.candidates.filter(
     (candidate) =>
@@ -73,5 +75,21 @@ export function pickLimitSwitchTarget(input: {
       !(candidate.limitedUntil !== undefined && candidate.limitedUntil > input.now) &&
       allowed(candidate, input.settings)
   )
-  return [...usable].sort((a, b) => rank[a.kind] - rank[b.kind])[0] ?? null
+  return [...usable].sort((a, b) => rank[a.kind] - rank[b.kind])
+}
+
+/** The account to move a limited chat to, or null. Never the account it hit, never one out of room,
+ *  still limited from its own stop or paused by the owner, and by default only a browser sign-in
+ *  whose usage shows room. Browser accounts come before token accounts before keys; the first listed
+ *  wins a tie. */
+export function pickLimitSwitchTarget(input: LimitSwitchInput): LimitSwitchCandidate | null {
+  return switchableAccounts(input).find((candidate) => candidate.paused !== true) ?? null
+}
+
+/** BAD-1585: the paused accounts that would have taken the chat, when no other account can. */
+export function pausedLimitSwitchTargets(input: LimitSwitchInput): LimitSwitchCandidate[] {
+  const usable = switchableAccounts(input)
+  return usable.some((candidate) => candidate.paused !== true)
+    ? []
+    : usable.filter((candidate) => candidate.paused === true)
 }

@@ -36,7 +36,7 @@ export type LimitStopNoticePorts = {
 }
 
 /** Subscription accounts other than the one the limit hit that may have room: never an API key
- *  (it bills per use), never one whose usage shows it spent. */
+ *  (it bills per use), never one whose usage shows it spent, never one the owner paused. */
 export function limitStopAlternatives(
   candidates: readonly LimitSwitchCandidate[],
   hit: string | null | undefined
@@ -46,6 +46,7 @@ export function limitStopAlternatives(
       (candidate) =>
         candidate.kind !== 'api-key' &&
         candidate.usage !== 'spent' &&
+        candidate.paused !== true &&
         (hit === undefined || candidate.accountId !== hit)
     )
     .map(({ accountId, label, usage }) => ({

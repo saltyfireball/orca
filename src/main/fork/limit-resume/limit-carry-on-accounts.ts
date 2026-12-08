@@ -8,6 +8,7 @@ import {
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { LimitSwitchCandidate } from '../../../shared/fork/limit-carry-on'
 import type { PooledLimitsSnapshot } from '../pooled-limits/pooled-limits-machine'
+import { readPausedAccountIds, type PausedAccounts } from '../../../shared/settings/paused-accounts'
 
 /** A reading older than this no longer says whether an account has room. */
 export const LIMIT_SWITCH_READING_MAX_AGE_MS = 30 * 60_000
@@ -27,15 +28,24 @@ function usageOf(
     : 'unknown'
 }
 
-/** Every saved Claude account of this host, then System default, with what its usage shows. */
+/** Every saved Claude account of this host, then System default, with what its usage shows and
+ *  whether the owner paused it (BAD-1585: the same list upstream's automatic switching reads). */
 export function limitSwitchCandidates(
   snapshot: PooledLimitsSnapshot,
-  now: number
+  now: number,
+  settings: { pausedAccounts?: PausedAccounts } | null = null
 ): LimitSwitchCandidate[] {
   const limits = snapshot.rateLimits
   const active = limits?.claude
   const activeId = snapshot.claude.activeAccountId
   const inactive = limits?.inactiveClaudeAccounts ?? []
+  const paused = readPausedAccountIds(settings ?? {}, 'claude')
+  const pausedEmails = new Set(
+    snapshot.claude.accounts
+      .filter((account) => paused.has(account.id))
+      .map((account) => account.email.trim().toLowerCase())
+  )
+  const systemEmail = snapshot.claude.systemDefaultEmail?.trim().toLowerCase()
   const out: LimitSwitchCandidate[] = snapshot.claude.accounts
     // An account that needs a sign-in cannot launch a chat.
     .filter((account) => account.needsSignIn !== true)
@@ -53,7 +63,8 @@ export function limitSwitchCandidates(
         accountId: account.id,
         label: account.displayName || account.email,
         kind,
-        usage: usageOf(reading, now)
+        usage: usageOf(reading, now),
+        ...(paused.has(account.id) ? { paused: true } : {})
       }
     })
   const systemReading =
@@ -65,7 +76,12 @@ export function limitSwitchCandidates(
     accountId: null,
     label: snapshot.claude.systemDefaultEmail ?? 'System default',
     kind: 'browser',
-    usage: usageOf(systemReading, now)
+    usage: usageOf(systemReading, now),
+    // System default holding a paused account's login spends that account.
+    ...(paused.has(HOST_SYSTEM_DEFAULT_USAGE_IDS.claude) ||
+    (systemEmail !== undefined && pausedEmails.has(systemEmail))
+      ? { paused: true }
+      : {})
   })
   return out
 }
