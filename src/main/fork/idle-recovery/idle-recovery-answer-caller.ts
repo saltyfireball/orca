@@ -5,6 +5,7 @@
 // agent's answer is refused while Pause all is engaged, and an agent's answer that goes is marked as
 // the agent's (BAD-1390's sender and first line), never the person's. The Orca window, a phone and
 // a person's plain terminal answer and resume as before; listing stays open.
+// BAD-1584: an agent's Resume of a chat a person paused in the inbox waits for a person too.
 import type {
   ForkIdleRecoveryAnswerRequest,
   ForkIdleRecoveryAnswerResult,
@@ -21,7 +22,11 @@ import {
 } from '../agent-send-caller/agent-send-caller'
 import { forkRequireOwnerPerson } from '../pairing-person/pairing-person-rpc'
 import { forkPauseAllRefusal } from '../pause-all/pause-all-state'
-import { answerIdleRecoveryChat, setIdleRecoveryPaused } from './idle-recovery-service'
+import {
+  answerIdleRecoveryChat,
+  idleRecoveryChatIsPaused,
+  setIdleRecoveryPaused
+} from './idle-recovery-service'
 
 type CallerContext = Pick<
   RpcContext,
@@ -34,18 +39,25 @@ const COMMAND = 'orca inbox answer'
 const guardPaused = (request: { chatId: string; source?: string }): boolean =>
   !request.source && forkAgentGuardIsPaused(request.chatId)
 
-/** `fork.idleRecovery.pause`: a Resume of a guard's row waits for a person when an agent asks. */
+/** `fork.idleRecovery.pause`: an agent's Resume of a paused row waits for a person, whoever paused it. */
 export async function forkInboxSetPaused(
   params: ForkIdleRecoveryPauseRequest & ForkAgentSendCallerParams,
   ctx: CallerContext
 ): Promise<ForkIdleRecoveryPauseResult> {
-  if (!params.paused && guardPaused(params)) {
-    await forkRequireOwnerPerson(
-      ctx,
-      'guard-resume',
-      params,
-      `Agent ${params.chatId} (orca inbox pause --resume).`
-    )
+  if (!params.paused && !params.source) {
+    const action = guardPaused(params)
+      ? 'guard-resume'
+      : idleRecoveryChatIsPaused(params.chatId)
+        ? 'inbox-resume'
+        : null
+    if (action) {
+      await forkRequireOwnerPerson(
+        ctx,
+        action,
+        params,
+        `Agent ${params.chatId} (orca inbox pause --resume).`
+      )
+    }
   }
   return setIdleRecoveryPaused(params)
 }

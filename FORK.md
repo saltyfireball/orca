@@ -108,8 +108,15 @@ ones `SLRM-123 `).
     pause`.
   - **Resume.** An agent's `orca inbox pause <id> --resume` of a row a guard paused waits for a
     person's yes in the app (`guard-resume`, BAD-1393's question), and is refused on a host with no
-    window; the pause and the spend set aside stay. Another row's Resume (idle recovery's own pause)
-    goes as before.
+    window; the pause and the spend set aside stay.
+  - **A person's pause (BAD-1584).** A pause a person set in the Decision inbox keeps the chat out
+    of the idle sweep, and an agent's Resume put it back, which the sweep then nudged or continued.
+    An agent's `orca inbox pause <id> --resume` of any chat on the inbox's paused list
+    (`forkIdleSweepPaused`, whoever set it) now waits for the same kind of yes (`inbox-resume`,
+    "resuming a chat a person paused in the Decision inbox"), refused with no window or from a
+    paired computer's agent. An agent's pause still goes at once; a resume of a chat that is not
+    paused, and a source row's (it only dismisses), ask nothing. A person's shell, the window and a
+    phone resume as before. Test: `inbox-person.test.ts` through the real CLI, socket and service.
   - **Answer.** An agent's answer is refused while Pause all is on (BAD-1390's line, nothing sent;
     row `agent-inbox-answer` of the starter table). On a guard's row it waits for the same yes. An
     answer that goes is the agent's: in a chat it carries the agent as `from` and opens with `[Sent
@@ -9327,6 +9334,7 @@ Apply these in this order. Each one is a single commit.
 435. `BAD-1583 A hard-gated owner's answer matches the owner's message by whole words in order, and a short answer needs a short message or one naming the ask; orca bot item answer --plain on a hard-gated item stores the comment, keeps the item waiting and says the ask is still open`
 436. `BAD-1577 Spending a usage reset waits for a person: accounts.useClaudeResetGrant and accounts.consumeCodexResetCredit called by the orca CLI (this host or a paired computer's agent) ask in the app and are refused with no window, and an agent's orca settings write of skipClaudeRateLimitResetConfirm asks too`
 437. `BAD-1587 The host reads the owner's message for a hard-gated answer by its row id at any age instead of searching the newest page, and orca agent read --json gives each chat message its row id`
+438. `BAD-1584 An agent's orca inbox pause --resume of a chat a person paused in the Decision inbox waits for a person (inbox-resume), refused with no window; an agent's pause goes at once`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

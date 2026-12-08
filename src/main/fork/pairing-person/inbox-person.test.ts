@@ -4,7 +4,7 @@
 // the real CLI handlers, the runtime socket with the host's owner token, the RPC admission, the
 // fork.idleRecovery methods, the Decision inbox service and its answer send, and the real Pause all
 // switch in a temporary data folder; only the guard service and the chat port are in memory.
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -76,6 +76,9 @@ import { FORK_INBOX_HANDLERS } from '../../../cli/fork/inbox-handlers'
 import { PAIRING_AGENT_ENV_MARKERS } from '../../../shared/fork/pairing-person'
 import { resetForkPauseAllCacheForTests, writeForkPauseAll } from '../pause-all/pause-all-state'
 import { setForkPairingPersonConfirm, type PairingPersonAsk } from './pairing-person-gate'
+import { startForkIdleRecovery } from '../idle-recovery/idle-recovery-service'
+import { idleRecoveryStatePath } from '../idle-recovery/idle-recovery-state'
+import { IDLE_RECOVERY_STATE_VERSION } from '../../../shared/fork/idle-recovery'
 
 const ROW = 'chat-loop-1'
 let runtime: OrcaRuntimeService
@@ -242,5 +245,109 @@ describe('fork.idleRecovery from the window and a phone (BAD-1484)', () => {
     expect(response.ok).toBe(false)
     expect(JSON.stringify(response)).toMatch(/an agent on a paired computer/)
     stillPaused()
+  })
+})
+
+// BAD-1584: a pause a person set in the Decision inbox keeps a chat out of the idle sweep, so an
+// agent's resume of it waits for a person too, whoever set the pause; an agent's pause goes at once.
+describe('orca inbox pause on a chat a person paused (BAD-1584)', () => {
+  const PERSON_ROW = 'chat-person-1'
+  let settings: Record<string, unknown>
+
+  beforeEach(() => {
+    guard.paused = new Set()
+    // A stalled chat the inbox lists; the service reads this file once per process.
+    const row = {
+      fingerprint: 'f1',
+      verdict: 'stalled',
+      question: '',
+      since: 1000,
+      wakes: 0,
+      wakeAt: null,
+      listed: true,
+      kind: 'chat',
+      agent: 'claude',
+      title: 'Docs writer'
+    }
+    writeFileSync(
+      idleRecoveryStatePath(),
+      JSON.stringify({ version: IDLE_RECOVERY_STATE_VERSION, chats: { [PERSON_ROW]: row } })
+    )
+    settings = { forkIdleSweepMode: 'inbox', forkIdleSweepPaused: [PERSON_ROW] }
+    startForkIdleRecovery(() => settings, {
+      store: () => ({
+        getSettings: () => settings,
+        updateSettings: (updates) => {
+          settings = { ...settings, ...updates }
+        }
+      })
+    })
+  })
+
+  const pause = (resume: boolean) =>
+    FORK_INBOX_HANDLERS['inbox pause'](
+      cli([['id', PERSON_ROW], ...(resume ? [['resume', true] as [string, boolean]] : [])])
+    )
+  const pausedIds = () => settings.forkIdleSweepPaused as string[]
+
+  it("refuses an agent's resume with no window, and asks when one can", async () => {
+    vi.stubEnv('CLAUDECODE', '1')
+    await expect(pause(true)).rejects.toThrow(
+      /resuming a chat a person paused in the Decision inbox needs a person/
+    )
+    expect(pausedIds()).toEqual([PERSON_ROW])
+    const asks: PairingPersonAsk[] = []
+    setForkPairingPersonConfirm(async (ask) => {
+      asks.push(ask)
+      return asks.length > 1
+    })
+    await expect(pause(true)).rejects.toThrow(/needs a person/)
+    expect(pausedIds()).toEqual([PERSON_ROW])
+    await pause(true)
+    expect(pausedIds()).toEqual([])
+    expect(asks.map((ask) => ask.action)).toEqual(['inbox-resume', 'inbox-resume'])
+    expect(asks.map((ask) => ask.detail)).toEqual([
+      expect.stringContaining(PERSON_ROW),
+      expect.stringContaining(PERSON_ROW)
+    ])
+  })
+
+  it("pauses at once for an agent, and a person's own terminal resumes at once", async () => {
+    settings.forkIdleSweepPaused = []
+    const confirm = vi.fn(async () => false)
+    setForkPairingPersonConfirm(confirm)
+    vi.stubEnv('CLAUDECODE', '1')
+    await pause(false)
+    expect(pausedIds()).toEqual([PERSON_ROW])
+    vi.stubEnv('CLAUDECODE', '')
+    await pause(true)
+    expect(pausedIds()).toEqual([])
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('resumes at once from the window and a phone', async () => {
+    const confirm = vi.fn(async () => false)
+    setForkPairingPersonConfirm(confirm)
+    const dispatcher = new RpcDispatcher({ runtime, methods: FORK_IDLE_RECOVERY_RPC_METHODS })
+    const resumeFrom = (options: Parameters<RpcDispatcher['dispatch']>[1]) =>
+      dispatcher.dispatch(
+        {
+          id: '1',
+          authToken: 'owner',
+          method: 'fork.idleRecovery.pause',
+          params: { chatId: PERSON_ROW, paused: false }
+        },
+        options
+      )
+    expect((await resumeFrom({ caller: { kind: 'desktop' } })).ok).toBe(true)
+    expect(pausedIds()).toEqual([])
+    settings.forkIdleSweepPaused = [PERSON_ROW]
+    const phone = await resumeFrom({
+      caller: { kind: 'paired-device', deviceId: 'phone-1' },
+      clientKind: 'mobile'
+    })
+    expect(phone.ok).toBe(true)
+    expect(pausedIds()).toEqual([])
+    expect(confirm).not.toHaveBeenCalled()
   })
 })
