@@ -1,27 +1,13 @@
 {
   "schema": 1,
-  "state": "conflict",
-  "reason": "Merging v1.4.297 into main stopped on conflicts.",
-  "upstreamVersion": "1.4.297",
-  "upstreamSha": "c9476f7dd519b800a5a540c2346490fb779b2f6a",
-  "forkBaseVersion": "1.4.296",
-  "forkBaseSha": "04199b8e70d892a770493eef5b8f66d05bfaa590",
-  "conflicts": [
-    "mobile/src/host-screen/identity/updates/host-orca-update-operations.ts",
-    "package.json",
-    "src/cli/specs/automations.ts",
-    "src/main/automations/automation-event-prompt.ts",
-    "src/main/automations/bot-automation-launch.ts",
-    "src/main/bots/bot-group-delivery.ts",
-    "src/main/codex/structured/session-lifecycle/codex-structured-session-start.ts",
-    "src/main/git/worktrees/creation/worktree-add.ts",
-    "src/main/runtime/agent-session/installation/runtime-structured-agent-host.ts",
-    "src/main/runtime/terminal/launch/runtime-agent-terminal-startup.ts",
-    "src/renderer/src/components/native-chat/messages/rows/NativeChatUserMessageRow.tsx",
-    "src/renderer/src/lib/agent-session/accounts/agent-account-restart-startup.ts",
-    "src/shared/automation-event-triggers.ts"
-  ],
+  "state": "behind",
+  "reason": "The merge worked, but the checks or the push failed, so main did not move.",
+  "upstreamVersion": "1.4.298",
+  "upstreamSha": "9b7ca5a77472a1227fe0b4faa3f2321c00014405",
+  "forkBaseVersion": "1.4.297",
+  "forkBaseSha": "c9476f7dd519b800a5a540c2346490fb779b2f6a",
+  "conflicts": [],
   "since": "2026-12-08T06:23:47.826Z",
-  "runUrl": "https://github.com/saltyfireball/orca/actions/runs/47997789637",
-  "checkedAt": "2026-12-08T06:23:47.826Z"
+  "runUrl": "https://github.com/saltyfireball/orca/actions/runs/48003075038",
+  "checkedAt": "2026-12-08T06:43:22.659Z"
 }
