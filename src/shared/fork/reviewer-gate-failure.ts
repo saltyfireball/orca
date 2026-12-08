@@ -3,6 +3,7 @@ import type { ReviewAgent } from './reviewer-gate'
 import {
   linesOutsideCommands,
   parseReviewProof,
+  reviewerMessageLines,
   reviewerOwnLines,
   type ReviewVerdict
 } from './reviewer-transcript'
@@ -124,9 +125,12 @@ export function reviewerFailureReason(input: {
   if (input.verdict.kind === 'unreadable') {
     return `the reviewer ended (exit ${input.exitCode ?? 'none'}) without a VERDICT line`
   }
+  // BAD-1576: only the reviewer's own messages; a diff that `git diff --exit-code` printed is not.
   const blocked =
     input.verdict.kind === 'clean'
-      ? lines.find((line) => BLOCKED_REVIEW_SIGNATURES.some((pattern) => pattern.test(line)))
+      ? reviewerMessageLines(input.output, input.reviewer).find((line) =>
+          BLOCKED_REVIEW_SIGNATURES.some((pattern) => pattern.test(line))
+        )
       : undefined
   if (blocked) {
     return `the reviewer said it could not read the work, so its clean verdict judged nothing (${blocked.trim().slice(0, 160)})`

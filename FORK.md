@@ -7339,7 +7339,10 @@ ones `SLRM-123 `).
     line after them; never text the reviewer read, BAD-1529), or `codex exec` declining an
     approval (BAD-1446: its warning that the thread asks a human for approval, or `approval
     request failed`; these count even with a VERDICT line too), or a clean verdict from a reviewer
-    that says it could not read the work (BAD-1529). The gate retries it once by itself
+    that says it could not read the work (BAD-1529; only in its own messages, BAD-1576: a Codex
+    reviewer's `codex` and `thinking` sections and final message, never a command line or a
+    command's output, failed or not, so a `git diff --exit-code` of the gate's own tests is not
+    the reviewer saying it was blocked; the sandbox lines above still read failed commands). The gate retries it once by itself
     (2 runs of the head), then escalates at once: an `escalation` message to the Run's coordinator
     "reviewer could not run: <error>" and a Decision inbox row (source `contract`, dismissable;
     it leaves with the Task or a clean head), and the worker is told its done is held because the
@@ -9363,6 +9366,7 @@ Apply these in this order. Each one is a single commit.
 436. `BAD-1577 Spending a usage reset waits for a person: accounts.useClaudeResetGrant and accounts.consumeCodexResetCredit called by the orca CLI (this host or a paired computer's agent) ask in the app and are refused with no window, and an agent's orca settings write of skipClaudeRateLimitResetConfirm asks too`
 437. `BAD-1587 The host reads the owner's message for a hard-gated answer by its row id at any age instead of searching the newest page, and orca agent read --json gives each chat message its row id`
 438. `BAD-1582 Every settings key is classified: bots, agent teams, babysitter auto-merge and repos, account order and limit moves, the agent queue, automation chain and bot room caps (both directions), the commands, profiles, environment and isolation agents are given, consents, export redaction and deletion switches wait for a person; orca profiles sends its caller report; settings-access.test.ts fails for a catalog key in no list or two, replacing the name patterns`
+439. `BAD-1576 The reviewer gate reads the blocked-review phrases (blocked by the sandbox, I could not read) only in the reviewer's own messages, never in a command line or a failed command's output, so a clean review that ran git diff --exit-code over the gate's own tests ends clean`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
