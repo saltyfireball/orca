@@ -2596,6 +2596,18 @@ ones `SLRM-123 `).
     and reads the feed URL the updater was given: the newest ready dev build is pinned (the newest
     still uploading is skipped), a newer release wins over a dev build, a dev build not newer than
     the app is passed over, and `release`, set or unset, never reads the list.
+  - **Dev check cadence (BAD-1602).** Stock Orca checks for an update once a day (and on wake or
+    focus only after a day), so a Mac on `dev` saw a new dev build up to 24 hours after it was
+    published: an app checked at launch and next at the same time a day later, nothing between. On
+    `dev` (macOS) the next automatic check is now at most 10 minutes off
+    (`FORK_DEV_UPDATE_CHECK_INTERVAL_MS`, `src/main/fork/dev-update/dev-update-cadence.ts`): the
+    scheduler clamps every delay it arms, the daily timer, the time left at launch and the failure
+    backoff, so a check that fails also retries within 10 minutes. Each check is one GitHub API
+    list plus up to three manifest reads. `release` keeps the daily check. A switch to `dev` takes
+    the new cadence from the next armed timer (at the latest the pending daily one) or the next
+    launch. Test: `dev-update-feed.test.ts` sets the updater up through `setupAutoUpdater` just
+    after a check, with fake timers: on `dev` a dev build is pinned after 10 minutes and not at 9;
+    on `release` nothing is pinned for a day. It fails without the scheduler hook.
 
 - **Release orcad template for a Dev build (BAD-1473).** A Dev build ships no orcad deployment
   template, so `orca environment update` and Settings > Orca on an SSH host failed with "The
@@ -9633,6 +9645,7 @@ Apply these in this order. Each one is a single commit.
 451. `BAD-1581 Fork sync runs the minified main build (main-chunk-budget-guard.ts) before it records a commit as tested, so a worker chunk over its byte budget fails the sync, not the release build; shared fork code never imports the chat projection, pinned by fork-main-chunk-budget.test.mjs`
 452. `BAD-1578 Command guards read through taskset, chrt, numactl, setpriv, strace (and its -o pipe), ltrace, systemd-run, watch, script, GNU parallel and macOS arch, and Homebrew's gtimeout, genv, gnice, gstdbuf, gnohup, gxargs and gtime; a runner option outside its table makes the command unread and refused`
 453. `BAD-1601 A release run whose job GitHub never gave a hosted runner (macOS arm64 capacity: cancelled after about 15 minutes with no runner and no steps) dispatches one retry run with the same inputs, so the release no longer waits for a manual rerun; pinned by fork-unacquired-retry.test.mjs`
+454. `BAD-1602 On the dev update channel a Mac checks for updates at least every 10 minutes (stock checks once a day), so a published dev build reaches it within minutes; the release channel keeps the daily check`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -11593,6 +11606,8 @@ Upstream files only get short hooks, which keeps merges small:
   intersects `ForkUpdateChannelSettings`; `ForkSettingsPane.tsx` lists the card and
   `third-party-notices-search-entry.ts` adds its search entry to the About section. The settings
   catalog is regenerated. No RPC params change.
+  BAD-1602: `updater-scheduling.ts` (`scheduleAutomaticUpdateCheck`) passes its delay through
+  `forkDevUpdateCheckDelayMs` before arming the timer.
 
 - Upstream cloud switch (BAD-896), small edits in stock files, each a call to
   `src/main/fork/stably-cloud/stably-cloud-source.ts`: `profile-cloud-auth-config.ts` returns

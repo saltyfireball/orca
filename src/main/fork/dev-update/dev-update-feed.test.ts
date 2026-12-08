@@ -152,3 +152,36 @@ it.runIf(process.platform === 'darwin')(
     expect(fetched.some((url) => url.startsWith('https://api.github.com/'))).toBe(false)
   }
 )
+
+it.runIf(process.platform === 'darwin')(
+  'the dev channel checks again within ten minutes of the last check, the release channel a day later',
+  async () => {
+    manifests = { [DEV_NEW]: manifestFor('1.4.280010-dev.7001') }
+    stableTag = 'v1.4.280009'
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      for (const channel of ['dev', 'release'] as const) {
+        feedUrls.length = 0
+        const pinned = () => feedUrls.filter((url) => url.includes('/releases/download/'))
+        installForkDevUpdateSource(() => ({ forkUpdateChannel: channel }))
+        const updater = new UpdaterSetup()
+        updater.setupAutoUpdater(null, { getLastUpdateCheckAt: () => Date.now() })
+        await vi.advanceTimersByTimeAsync(9 * 60 * 1000)
+        expect(pinned()).toEqual([])
+        await vi.advanceTimersByTimeAsync(channel === 'dev' ? 60 * 1000 : 23 * 60 * 60 * 1000)
+        if (channel === 'dev') {
+          await vi.waitFor(() =>
+            expect(pinned()).toContain(
+              `https://github.com/saltyfireball/orca/releases/download/${DEV_NEW}`
+            )
+          )
+        } else {
+          expect(pinned()).toEqual([])
+        }
+        vi.clearAllTimers()
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+)

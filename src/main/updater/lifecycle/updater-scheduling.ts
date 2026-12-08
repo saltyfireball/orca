@@ -10,6 +10,7 @@ import {
 } from './updater-state'
 import { UpdaterCheckFailure } from './updater-check-failure'
 import { getDelayedUpdateWakeDelayMs } from '../releases/updater-release-delay'
+import { forkDevUpdateCheckDelayMs } from '../../fork/dev-update/dev-update-cadence'
 
 export abstract class UpdaterScheduling extends UpdaterCheckFailure {
   protected getAutomaticRetryInterval(): number {
@@ -33,6 +34,7 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
     if (this.teamPolicyCheckPending) {
       effectiveDelayMs = Math.min(effectiveDelayMs, TEAM_POLICY_CHECK_RETRY_MS)
     }
+    effectiveDelayMs = forkDevUpdateCheckDelayMs(effectiveDelayMs)
     if (this.autoUpdateCheckTimer) {
       clearTimeout(this.autoUpdateCheckTimer)
     }
