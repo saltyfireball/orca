@@ -74,6 +74,8 @@ export type OwnerControlAction =
   | 'automation-change'
   // BAD-1577: spending a Claude usage reset or a Codex reset credit.
   | 'spend-usage-reset'
+  // BAD-1584: `orca inbox pause --resume` of a chat a person paused in the Decision inbox.
+  | 'inbox-resume'
 
 export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
@@ -96,7 +98,8 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'bot-pause': 'pausing a bot, which drops its unread requests',
   'agent-restart': "restarting another chat's agent",
   'automation-change': "changing or running an automation the agent's own bot or chat did not make",
-  'spend-usage-reset': "spending one of an account's usage resets, which does not come back"
+  'spend-usage-reset': "spending one of an account's usage resets, which does not come back",
+  'inbox-resume': 'resuming a chat a person paused in the Decision inbox'
 }
 
 export function isPairingAccessAction(action: PairingPersonAction): boolean {

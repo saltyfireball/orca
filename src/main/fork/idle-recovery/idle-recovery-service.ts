@@ -264,6 +264,8 @@ export function createIdleRecoveryService(overrides: Partial<IdleRecoveryService
       return { chatId, result }
     },
 
+    isPaused: (chatId: string): boolean => settingsNow().paused.includes(chatId),
+
     async setPaused(request: ForkIdleRecoveryPauseRequest): Promise<ForkIdleRecoveryPauseResult> {
       const { chatId } = request
       if (request.source) {
@@ -275,9 +277,7 @@ export function createIdleRecoveryService(overrides: Partial<IdleRecoveryService
         try {
           store.updateSettings(
             withIdleRecoveryPaused(store.getSettings(), chatId, request.paused),
-            {
-              notifyListeners: true
-            }
+            { notifyListeners: true }
           )
           saved = true
         } catch (error) {
@@ -345,6 +345,9 @@ export function answerIdleRecoveryChat(
 ): Promise<ForkIdleRecoveryAnswerResult> {
   return service.answer(...args)
 }
+
+/** BAD-1584: true while the chat is on the inbox's paused list, whoever paused it. */
+export const idleRecoveryChatIsPaused = (chatId: string): boolean => service.isPaused(chatId)
 
 export function setIdleRecoveryPaused(
   request: ForkIdleRecoveryPauseRequest
