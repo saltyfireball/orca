@@ -546,3 +546,65 @@ it('stores a plain owner-token comment on a hard-gated item and leaves the ask o
   })
   expect(plain.heldAsk).toBeUndefined()
 })
+
+// BAD-1587: the owner's message is read by its id, however many rows followed it.
+it('finds the owner message by id beyond the newest page, and orca agent read gives each message its id', async () => {
+  const { dispatcher, token, items: host } = await start()
+  const actor = { kind: 'bot' as const, botId: 'ranger', chatId: 'ranger-chat' }
+  const item = await host.store().add(
+    {
+      ownerBotId: 'ranger',
+      chatId: 'ranger-chat',
+      source: { kind: 'home' as const, title: 'Home Chat' },
+      title: 'Clean up the bucket',
+      status: 'working',
+      links: []
+    },
+    actor
+  )
+  await host
+    .store()
+    .set(item.uid, { status: 'needs_you', comment: 'Delete the old backups?' }, actor)
+  tick()
+  const number = await numberOf(host, item.uid)
+  const words = 'Yes, delete the old backups'
+  const agentTyped = await chatMessage(words, { typedBy: { by: 'agent' } })
+  const relayed = await chatMessage(words, {
+    from: { kind: 'agent', senders: [], orchestration: null }
+  })
+  const owner = await chatMessage(words, { typedBy: { by: 'host' } })
+  const read = await rig!.host.reads.agentReadPage(CHAT, 20)
+  expect(read.entries.filter((e) => e.kind === 'message' && e.role === 'user')).toEqual(
+    expect.arrayContaining([expect.objectContaining({ text: words, id: owner })])
+  )
+  // Push all three past the newest page of rows.
+  const inTail = async () =>
+    (await readChatJournalTail(rig!.host, CHAT)).items.some((row) => row.itemId === owner)
+  for (let n = 0; (await inTail()) && n < 400; n++) {
+    await rig!.send(`progress note ${n}`, undefined, {
+      from: { kind: 'agent', senders: [], orchestration: null }
+    }).result
+    await rig!.stop()
+  }
+  expect(await inTail()).toBe(false)
+  const relay = (id: string) =>
+    call(dispatcher, 'fork.botItems.relayAnswer', {
+      ownerToken: token,
+      item: number,
+      text: words,
+      relayedBy: 'Concierge',
+      botId: 'ranger',
+      ownerMessage: { session: CHAT, id }
+    })
+  await expect(relay(agentTyped)).rejects.toThrow(/not typed by the owner/)
+  await expect(relay(relayed)).rejects.toThrow(/not typed by the owner/)
+  await expect(relay('orca:1800000000000-99999999999999999999999999999999')).rejects.toThrow(
+    /No message .* in that chat\./
+  )
+  expect((await host.store().get(item.uid))?.status).toBe('needs_you')
+  expect(await relay(owner)).toMatchObject({
+    hardGates: ['delete'],
+    quoted: true,
+    quote: { id: owner, words }
+  })
+}, 120_000)

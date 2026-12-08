@@ -8784,10 +8784,18 @@ ones `SLRM-123 `).
       owner to answer.", a Needs you item stays Needs you (`ownerComment`'s `keepWaiting`), and the
       result carries `heldAsk: {hardGates, note}`, which the CLI prints. Test: the last three cases
       of `owner-quote.test.ts`.
+    - **Any age (BAD-1587).** The host searched only the chat's newest page of rows (200), so in a
+      busy bot chat the owner's message was refused once that many rows followed it. Now
+      `readOwnerQuote` reads the one row by its id (`historyItem`, the journal's item read), so a
+      made-up id costs one read and is refused as "No message ID in that chat"; every check after
+      it holds (a message, role user, no `from`, typed by the owner). `orca agent read --json` also
+      gives each chat message its row `id` (`forkAgentReadRowId`, `agent-read-row-id.ts`), so the
+      id does not depend on `orca chat history`. Test: the last case of `owner-quote.test.ts` (an
+      owner, an agent-typed and a relayed message pushed past the newest page by 100 turns).
     - **Limits.** The owner's message is read on the host that answers, so a gated ask of a bot
       on a paired server, relayed from a bot on this computer, is refused: the owner answers it in
       the app or on the phone. An outside tool with the owner token (no bot chat) cannot answer a
-      gated ask either. The chat's newest page of rows is searched. The word lists err toward the
+      gated ask either. The owner's message is read by its row id at any age (BAD-1587). The word lists err toward the
       gate.
     - **Test.** `owner-quote.test.ts`: the real RPC dispatcher, bot items host and owner token
       methods, and the relaying bot's chat on a real chat host and journal (owner-typed, agent and
@@ -9318,6 +9326,7 @@ Apply these in this order. Each one is a single commit.
 434. `BAD-1590 The reviewer gate's scope waits for a person: an agent's orca settings write of forkReviewerGateAllTasks, forkReviewerGateMaxRounds or forkCompletionContractLaterPushHours asks in the app (refused with no window, and from a paired computer's agent), and the settings access test fails for a forkReviewerGate, forkGoal or forkCompletion key in no list`
 435. `BAD-1583 A hard-gated owner's answer matches the owner's message by whole words in order, and a short answer needs a short message or one naming the ask; orca bot item answer --plain on a hard-gated item stores the comment, keeps the item waiting and says the ask is still open`
 436. `BAD-1577 Spending a usage reset waits for a person: accounts.useClaudeResetGrant and accounts.consumeCodexResetCredit called by the orca CLI (this host or a paired computer's agent) ask in the app and are refused with no window, and an agent's orca settings write of skipClaudeRateLimitResetConfirm asks too`
+437. `BAD-1587 The host reads the owner's message for a hard-gated answer by its row id at any age instead of searching the newest page, and orca agent read --json gives each chat message its row id`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -10863,6 +10872,10 @@ Upstream files only get short hooks, which keeps merges small:
   (`ownerComment`) takes a last `keepWaiting` argument that leaves a Needs you item waiting, and
   `bots-items-owner-comment.ts` (`ownerItemComment`, `postOwnerComment`) passes it from a fourth
   `options` argument; only `fork-owner-token.ts` sets it.
+- Row ids in `orca agent read --json` (BAD-1587), one hook in a stock file:
+  `agent-read-journal-page.ts` (`entryOf`) passes each entry through `forkAgentReadRowId`
+  (`src/main/fork/owner-token/agent-read-row-id.ts`); `agent-conversation-contracts.ts` adds the
+  optional `id` to a message entry.
 - Pause all over idle compaction (BAD-1546), one hook in a stock file:
   `structured-agent-session-idle-compaction.ts` asks `forkPauseAllHoldsIdleCompaction`
   (`src/main/fork/pause-all/pause-all-idle-compaction.ts`) in `fire`, after its own last idle

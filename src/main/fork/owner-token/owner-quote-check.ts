@@ -10,7 +10,6 @@ import { relayBotName, type OwnerQuoteRef } from '../../../shared/fork/owner-rel
 import type { BotController } from '../../bots/bot-controller'
 import { botOfSession } from '../../bots/bot-session-tabs'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { readChatJournalTail } from '../chat-journal-tail'
 import { ownerTypist } from '../custom-acp-agents/custom-acp-turn-author'
 
 export type OwnerQuote = OwnerQuoteRef & { words: string }
@@ -128,12 +127,12 @@ export async function readOwnerQuote(input: {
       `Chat ${ref.session.slice(0, 120)} is ${relayBotName(bot.name)}'s, not the relaying bot's. ${ANSWER_ELSEWHERE}`
     )
   }
-  const { items } = await readChatJournalTail(host, ref.session)
-  const row = items.find((item) => item.itemId === ref.id)
+  // BAD-1587: one read by row id, however many rows followed it.
+  const row = await host.historyItem(ref.session, ref.id).catch(() => null)
   const body = row?.body
   if (!row || body?.kind !== 'message') {
     throw new OwnerQuoteError(
-      `No message ${ref.id.slice(0, 120)} among the newest rows of that chat. ${ANSWER_ELSEWHERE}`
+      `No message ${ref.id.slice(0, 120)} in that chat. ${ANSWER_ELSEWHERE}`
     )
   }
   if (body.role !== 'user' || body.from || !ownerTypist(body.typedBy)) {

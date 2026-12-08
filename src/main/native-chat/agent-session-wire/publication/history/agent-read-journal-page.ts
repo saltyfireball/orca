@@ -10,6 +10,7 @@ import type { AgentStatusState } from '../../../../../shared/agent-status/contra
 import { readAgentJournalTurnOutcome } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { SqlAgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
 import { readAgentSessionHistoryFrame } from './agent-session-history-page'
+import { forkAgentReadRowId } from '../../../../fork/owner-token/agent-read-row-id'
 import {
   HISTORY_PAGE_CONTENT_BUDGET_BYTES,
   oversizedHistoryItem
@@ -126,7 +127,10 @@ function entryOf(
   if (!entry) {
     return null
   }
-  const shown: AgentReadEntry = item.shortened ? { ...entry, shortened: true } : entry
+  const shown: AgentReadEntry = forkAgentReadRowId(
+    item.shortened ? { ...entry, shortened: true } : entry,
+    item
+  )
   if (entryBytes(shown) <= HISTORY_PAGE_CONTENT_BUDGET_BYTES) {
     return shown
   }

@@ -52,7 +52,8 @@ export type AgentReadEntry = AgentReadEntryBody & { shortened?: true }
 
 type AgentReadEntryBody =
   /** `tools`: the tool calls a transcript message made, folded into its one entry. */
-  | { kind: 'message'; role: string; text: string; tools?: AgentReadTool[] }
+  /** Fork BAD-1587: `id` is a chat message's journal row id, which `--owner-message` takes. */
+  | { kind: 'message'; role: string; text: string; tools?: AgentReadTool[]; id?: string }
   | ({ kind: 'tool' } & AgentReadTool)
   | { kind: 'approval' | 'question'; text: string; pending: boolean }
   | { kind: 'error'; text: string }
