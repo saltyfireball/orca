@@ -110,13 +110,17 @@ export function readLimitResumeSettings(settings: LimitResumeSettingsSource): Li
   }
 }
 
-/** The stock native-chat continue is on when its own toggle is, or when this feature is. */
+/** The stock native-chat continue is on when its own toggle is, when automatic account switching
+ *  is (upstream v1.4.297 made a switch continue the chat), or when this feature is (BAD-1580). */
 export function limitResumeNativeContinueOn(settings: unknown): boolean {
   const source = (typeof settings === 'object' && settings !== null ? settings : {}) as {
     nativeChatAutoContinueAfterUsageLimit?: unknown
+    automaticAccountSwitching?: unknown
   } & NonNullable<LimitResumeSettingsSource>
   return (
-    source.nativeChatAutoContinueAfterUsageLimit === true || readLimitResumeSettings(source).enabled
+    source.nativeChatAutoContinueAfterUsageLimit === true ||
+    source.automaticAccountSwitching === true ||
+    readLimitResumeSettings(source).enabled
   )
 }
 

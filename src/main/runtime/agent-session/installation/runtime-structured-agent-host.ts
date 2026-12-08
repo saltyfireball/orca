@@ -267,8 +267,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     )
     return {
       ...stockSwitch,
-      // Fork (SLRM-2309): forkLimitResume turns the stock continue on as well as its own toggle.
-      isEnabled: () => stockSwitch.isEnabled() || forkUsageLimitAutoContinueOn(settings()),
+      // Fork (SLRM-2309, BAD-1580): the stock toggle, account switching or forkLimitResume.
+      isEnabled: () => forkUsageLimitAutoContinueOn(settings()),
       isAccountSwitchingEnabled: () => true,
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
       isWorkspaceAsleep: (workspaceId, hostId) =>

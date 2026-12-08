@@ -5070,7 +5070,9 @@ ones `SLRM-123 `).
     `usage_limit_reached`, Codex's `usageLimitExceeded`), parks the chat with its reset and sends
     "Continue where you left off." at the reset, behind Settings > Chat's toggle, which is off by
     default. The fork turns that on whenever `forkLimitResume` is on (the stock toggle still turns
-    it on by itself), caps its chain at `forkLimitResumeMaxTries` (stock counts at most 5), and
+    it on by itself, and so does automatic account switching: since upstream v1.4.297 a switch
+    continues the chat on the new account, and the fork keeps that, BAD-1580; the continue is off
+    only with all three off), caps its chain at `forkLimitResumeMaxTries` (stock counts at most 5), and
     holds a chat whose message box has text (`forkLimitResumeHoldWhileTyping`), from the same
     window report boundary compaction reads. With no reset known, stock waits for the account's
     usage to show room. As in stock, an open chat is continued: one with a tab, or a tabless one
@@ -9609,6 +9611,7 @@ Apply these in this order. Each one is a single commit.
 447. `BAD-1593 A workspace move refuses while a merge, rebase, am, cherry-pick, revert or bisect is in progress, or files are unmerged, naming the operation and the step that ends it, in orca worktree move and the Move dialog alike`
 448. `BAD-1591 Upstream's finished side chat closer follows the fork's auto-close rule: with forkBotChatAutoClose off it closes nothing; on, it waits the grace (asking again after it), keeps a chat the owner typed into within the idle window, and a chat it closes leaves the Home Chat row and is reopened by mail`
 449. `BAD-1575 Antigravity chats on agy older than 1.5.26 show the outdated warning (floor moved from 1.5.24): an older agy acp saved the MCP headers and tokens Orca hands it into conversations and forks; FORK.md says to rotate tokens an older agy already wrote`
+450. `BAD-1580 FORK.md has merge notes for upstream v1.4.296 to v1.4.299, and the usage-limit continue is on with the stock toggle, automatic account switching or forkLimitResume, decided in the fork's hook that the host reads alone`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -10187,7 +10190,9 @@ Upstream files only get short hooks, which keeps merges small:
     `startForkRuntimeSettleServices(...)` (`src/main/fork/runtime-settle-hooks.ts`) in place of
     `startForkUnattendedResume(...)`; it starts limit resume and the other settle services.
   - `runtime-structured-agent-host.ts`: the stock usage-limit continue's `isEnabled` reads
-    `forkUsageLimitAutoContinueOn(settings)`.
+    `forkUsageLimitAutoContinueOn(settings)` alone, which is on with the stock toggle, automatic
+    account switching or `forkLimitResume` (BAD-1580; `limit-resume.test.ts` pins it, and fails
+    if upstream's own rule, `continuesAfterUsageLimit`, would continue where the fork's does not).
   - `structured-agent-session-usage-limit-continue.ts` and
     `structured-agent-session-usage-limit-disposition.ts` (`usageLimitCutContinuable`,
     `usageLimitCutDisposition`): the chain cap reads `forkUsageLimitChainLimit()` (three places).
@@ -12923,3 +12928,82 @@ Choices where both sides changed:
   the fork's dev build pin (BAD-905) awaits first, so a cancelled check may never reach it.
 - Upstream's new real-git test of a relative worktree backlink needs git 2.48 or newer
   (`worktree.useRelativePaths`) and fails on an older git.
+
+## Merge notes: upstream v1.4.296 (BAD-1560)
+
+Merged by the sync job's hand resolution (`737c8863449`); the conflicts and how each was settled are
+in its commit message. What upstream brought that touches the fork, and what the fork did:
+
+- Kept, moved: the ACP launch resolution was split upstream, and the fork's MCP profile hook
+  (BAD-1228, BAD-1377) moved with it into `acp-structured-launch-mcp.ts`. Claude's Pause all hooks
+  wrap upstream's new launch flags argument; the chat handover dispatch type carries the fork's
+  `submittedAs` and `forkCustomAcpTurn` beside upstream's `prependedContext`; the fork's
+  `recordAgentLetter` moved into `claude-agent-letter-ledger.ts` to keep its file under the line
+  limit, and `worktree-removal.ts` carries a `max-lines` note.
+- New and not narrowed: Antigravity's launch now forwards the agent's own HTTP and SSE MCP servers
+  (#59648, `readAntigravityOwnHttpMcpServers`). The fork's MCP profiles narrow only Claude, Codex
+  and omp, so an Antigravity chat under a profile gets those servers unchanged. That is BAD-809.
+- Dropped: the sidebar header's local reveal class; both uses take upstream's
+  `SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS` (a CSS class, no behaviour).
+- Settings: the catalog was regenerated (`experimentalRustTerminalHost` gone, upstream's project
+  grouping in). Fork tests follow upstream (`fdaa0898d5a`, `ceb0476f3f1`).
+
+## Merge notes: upstream v1.4.297 (BAD-1560)
+
+Merged as `07c688a2075`, whose message lists no resolutions. Sixteen files were settled by hand:
+
+- Changed, then decided (BAD-1580): upstream unified the usage-limit continue with automatic
+  account switching (#59685): its rule (`continuesAfterUsageLimit`) is on with
+  `nativeChatAutoContinueAfterUsageLimit` or `automaticAccountSwitching`, and a switch at a cut
+  continues the chat on the new account. The merge read the stock rule OR the fork's switch, so
+  `forkLimitResume` off no longer turned the continue off by itself. Decided: the fork keeps
+  upstream's meaning. The usage-limit continue is on when any of the stock toggle (on by
+  default), automatic account switching (off by default) or `forkLimitResume` (on by default) is
+  on, and off only with all three off. `limitResumeNativeContinueOn` holds that rule and the host
+  reads it alone; `src/shared/fork/limit-resume.test.ts` (in the fork test list) pins it. The
+  fork's holds still stop a send whichever switch turned it on: an agent guard hold, Pause all and
+  a draft (`forkUsageLimitHeld`).
+- Kept: Codex's read-only MCP check is upstream's `withCodexReadOnlyMcpOff` with its request
+  deadline; a chat that is not read-only takes the fork's MCP profile off list
+  (`forkMcpCodexProfileOff`, BAD-1228) as its thread config instead. A wait's deadline block
+  (`automationDeadlineBlock`) also covers upstream's 30-day expiry wake. The fork's thread-source
+  check in `automation-event-triggers.ts` takes upstream's `refuse`. The automations help text
+  keeps the fork's room target and 7-day read-back beside upstream's wait wording. The fork's
+  imports sit beside upstream's in `bot-group-delivery.ts` (owner post marks),
+  `worktree-add.ts` (APFS clone checkout), `agent-account-restart-startup.ts` (Claude pane
+  account) and `codex-structured-session-start.ts`.
+- Line limits: `worktree-add.ts`, `chat-worker-error-escalation.ts` and
+  `project-worktree-companion-cleanup.ts` carry `max-lines` notes naming SLRM-2270, BAD-1226 and
+  BAD-1544.
+- Fork tests follow upstream (`9b09937d611`, `a62d7b4ee26`): row status imports `ReviewIcon` from
+  its new home, the continue tests' store mock has `clearUsageLimitContinueCancel`, the 30-day
+  wait test marks its wait owner-made, and the server attempt report test gives the local retry a
+  real Dispatch.
+
+## Merge notes: upstream v1.4.298
+
+Merged as `605e262adaf`; only `package.json`'s version conflicted (the tag's version taken).
+Upstream reverted Group by Host (#60258; `ui.get` no longer answers `acceptsGroupByHost`, beside
+the fork's person-only settings writes in `client-ui.ts`, which are unchanged), polished the agent
+picker and fixed the mobile session screen. No fork code changed.
+
+## Merge notes: upstream v1.4.299 (BAD-1569)
+
+Merged as `18bb9007a60`. Conflicts kept both sides: the fork's chat-survive broker entry
+(BAD-1389) moved into upstream's new `config/build-plugins/main-chunk-entry-groups.ts`; the fork's
+account pin sits beside upstream's follow-desktop launch parameters; the fork's token account row
+hooks sit on upstream's new row menu; the fork's item steps sit beside upstream's waiting
+check-backs; and upstream's 7-day wait expiry sits beside the fork's deadline block. The settings
+catalog was regenerated.
+
+- Changed, then fixed (BAD-1591): upstream added its own closer for finished side chats (#60008,
+  `bot-finished-chat-close.ts`), which read none of the fork's auto-close rule (BAD-734). It now
+  asks the fork first: with `forkBotChatAutoClose` off it closes nothing; on, it waits the grace,
+  keeps a chat the owner typed into within the idle window, and a chat it closes leaves the Home
+  Chat row and is reopened by mail.
+- Chunk budget: the merge pushed a worker chunk over its byte budget; `e87c54f1994` keeps the chat
+  projection out of the CLI and worker chunks (sleepers read the chat tab prefix from
+  `chat-pane-address`).
+- Kept: upstream's Discord connector turns and the wait-expiry wake run through the fork's Pause
+  all gates (connector turns and automation dispatch); the paired-start permission (BAD-1568)
+  is unchanged by the merge.

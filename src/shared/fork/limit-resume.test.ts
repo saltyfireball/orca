@@ -7,6 +7,7 @@ import {
   normalizeLimitResumeEntries,
   readLimitResumeSettings
 } from './limit-resume'
+import { continuesAfterUsageLimit } from '../native-chat/settings/native-chat-usage-limit-auto-continue'
 
 describe('readLimitResumeSettings', () => {
   it('is on with sane defaults when unset', () => {
@@ -48,6 +49,26 @@ describe('native continue and drafts', () => {
         nativeChatAutoContinueAfterUsageLimit: true
       })
     ).toBe(true)
+  })
+
+  // BAD-1580: since v1.4.297 automatic account switching continues the chat; the fork keeps that.
+  it('is on with automatic account switching even when the feature and stock toggle are off', () => {
+    const off = { forkLimitResume: false, nativeChatAutoContinueAfterUsageLimit: false }
+    expect(limitResumeNativeContinueOn(off)).toBe(false)
+    expect(limitResumeNativeContinueOn({ ...off, automaticAccountSwitching: true })).toBe(true)
+  })
+
+  it('is never off where the stock rule alone would continue', () => {
+    for (const a of [undefined, false, true]) {
+      for (const b of [undefined, false, true]) {
+        const s = {
+          forkLimitResume: false,
+          nativeChatAutoContinueAfterUsageLimit: a,
+          automaticAccountSwitching: b
+        }
+        expect(limitResumeNativeContinueOn(s)).toBe(continuesAfterUsageLimit(s))
+      }
+    }
   })
 
   it('watches drafts only while on and holding for them', () => {
