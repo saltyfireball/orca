@@ -5831,6 +5831,20 @@ ones `SLRM-123 `).
       file is staged with its staged content and unstaged on top, an unstaged edit and an untracked
       file arrive as they were, and the carried lists match; a submodule with an edit and a nested
       repository with a new file refuse with their paths; a plain workspace moves as before.
+  - **An operation in progress (BAD-1593).** A merge, rebase, `git am`, cherry-pick, revert or
+    bisect lives in the source's git directory and index, which a move does not carry, so its files
+    with conflict markers would arrive as plain edits and the target's git would not know. The
+    inspect reply carries `inProgress` (`readWorktreeMoveInProgress` in `worktree-move-carry.ts`):
+    the operation, read from `rebase-merge`, `rebase-apply` (`applying` means am), `MERGE_HEAD`,
+    `CHERRY_PICK_HEAD`, `REVERT_HEAD` or `BISECT_LOG` in `git rev-parse --absolute-git-dir`, and
+    the unmerged paths from `git ls-files --unmerged` (five named, with a count). `planWorktreeMove`
+    refuses it (`in-progress`) before anything runs, ahead of the detached-HEAD check since a rebase
+    detaches HEAD, with one text for `orca worktree move` and the Move dialog, for example `A merge
+    is in progress in the workspace with unmerged files (b.txt). ... Finish it first: resolve the
+    conflicts and git commit, or git merge --abort.` Unmerged files with no operation recorded (a
+    conflicted stash pop) refuse too. An older source sends no `inProgress` and moves as before.
+    Test: `worktree-move-index-nested.test.ts` stops a real merge, rebase, cherry-pick and revert
+    on a conflict and checks each refuses by name and that nothing reached the remote.
 
 - **Auto placement (SLRM-2266).** `orchestration worker-start --on auto` and
   `worktree create --host auto` start the work on the machine (this one or a paired server)
@@ -9550,6 +9564,7 @@ Apply these in this order. Each one is a single commit.
 444. `BAD-1589 Every workspace has a recorded review base: an existing-branch checkout records its merge base with the project's base ref at creation, a moved workspace keeps the source's record, an older one is filled from the project's primary checkout at its first review, and a review with no base is a reviewer error the coordinator is told about`
 445. `BAD-1592 A webhook delivery under Pause all or past its automation's cap starts nothing and is recorded skipped with the hook's name (starter row webhook-delivery); an agent's orca webhooks add, rotate and remove, upstream's webhooks.pause and webhooks.delete and automation.cancelRun on an automation it did not make wait for a person; an edit a person allowed keeps the maker and records the editor (forkEditedBy), whose words the runs carry`
 446. `BAD-1586 The pre-removal snapshot and a move's carried patch pass core.fsmonitor=false on their index writes, and an automatic fetch runs no credential helper, core.gitProxy, ext:: transport or uploadpack the checkout's own config names (a repository uploadpack refuses it)`
+447. `BAD-1593 A workspace move refuses while a merge, rebase, am, cherry-pick, revert or bisect is in progress, or files are unmerged, naming the operation and the step that ends it, in orca worktree move and the Move dialog alike`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

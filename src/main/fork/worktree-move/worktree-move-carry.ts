@@ -3,6 +3,11 @@
 // a move's patch carries as one link each, never their files, and what each holds.
 import { join } from 'node:path'
 import { worktreeMoveStatusLists } from '../../../shared/fork/worktree-move/worktree-move-carried'
+import {
+  WORKTREE_MOVE_LISTED_UNMERGED,
+  type WorktreeMoveInProgress,
+  type WorktreeMoveOperation
+} from '../../../shared/fork/worktree-move/worktree-move-in-progress'
 import type {
   WorktreeMoveCarried,
   WorktreeMoveNestedRepo
@@ -77,5 +82,60 @@ export async function readWorktreeMoveCarry(
   return {
     staged,
     carried: { commits: Number(commits?.trim() || 0), ...worktreeMoveStatusLists(status ?? '') }
+  }
+}
+
+// rebase-apply holds a rebase or, with `applying`, a git am; sequencer alone is a multi-commit pick.
+const OPERATION_MARKERS: [string, WorktreeMoveOperation][] = [
+  ['rebase-merge', 'rebase'],
+  ['rebase-apply/applying', 'am'],
+  ['rebase-apply', 'rebase'],
+  ['MERGE_HEAD', 'merge'],
+  ['CHERRY_PICK_HEAD', 'cherry-pick'],
+  ['REVERT_HEAD', 'revert'],
+  ['BISECT_LOG', 'bisect']
+]
+
+/** BAD-1593: the operation in progress in the checkout's own git directory, and unmerged paths. */
+export async function readWorktreeMoveInProgress(
+  deps: NestedDeps,
+  cwd: string
+): Promise<WorktreeMoveInProgress | null> {
+  const gitDir = (await deps.git(['rev-parse', '--absolute-git-dir'], cwd))?.trim()
+  let operation: WorktreeMoveOperation | null = null
+  for (const [marker, name] of gitDir ? OPERATION_MARKERS : []) {
+    if (await deps.exists(join(gitDir as string, marker))) {
+      operation = name
+      break
+    }
+  }
+  const stage = (await deps.git(['ls-files', '--unmerged', '-z'], cwd)) ?? ''
+  const unmerged = [
+    ...new Set(
+      stage
+        .split('\0')
+        .filter(Boolean)
+        .map((entry) => entry.slice(entry.indexOf('\t') + 1))
+    )
+  ]
+  if (!operation && unmerged.length === 0) {
+    return null
+  }
+  return {
+    operation,
+    unmerged: unmerged.slice(0, WORKTREE_MOVE_LISTED_UNMERGED),
+    unmergedCount: unmerged.length
+  }
+}
+
+/** What the inspect reply says about the tree beyond its status: nested repositories and operations. */
+export async function readWorktreeMoveTreeFacts(
+  deps: NestedDeps,
+  cwd: string,
+  untrackedAll: readonly string[]
+): Promise<{ nestedRepos: WorktreeMoveNestedRepo[]; inProgress: WorktreeMoveInProgress | null }> {
+  return {
+    nestedRepos: await readWorktreeMoveNestedRepos(deps, cwd, untrackedAll),
+    inProgress: await readWorktreeMoveInProgress(deps, cwd)
   }
 }

@@ -240,3 +240,59 @@ describe.skipIf(!posix)('moving a workspace', () => {
     expect(result.carried?.commits).toBe(1)
   })
 })
+
+// BAD-1593: an operation in progress would arrive as plain edits, so the move refuses before it carries.
+describe.skipIf(!posix)('moving a workspace mid-operation', () => {
+  async function conflictOnMain(): Promise<void> {
+    git(source, ['switch', '-q', 'main'])
+    await writeFile(join(source, 'b.txt'), 'b on main\n')
+    git(source, ['commit', '-q', '-am', 'main work'])
+    git(source, ['switch', '-q', 'feature'])
+  }
+
+  function failing(args: string[]): void {
+    try {
+      git(source, args)
+    } catch {
+      return
+    }
+    throw new Error(`expected git ${args.join(' ')} to stop on a conflict`)
+  }
+
+  it('refuses a merge with unmerged files before anything is carried, naming the merge', async () => {
+    await conflictOnMain()
+    failing(['merge', '-q', 'main'])
+    const remoteFeature = git(root, ['ls-remote', remote, 'refs/heads/feature']).trim()
+
+    const result = await move()
+
+    expect(result.kind).toBe('refuse')
+    expect(result.kind === 'refuse' && result.plan.code).toBe('in-progress')
+    expect(result.kind === 'refuse' && result.plan.message).toContain('A merge is in progress')
+    expect(result.kind === 'refuse' && result.plan.message).toContain('b.txt')
+    expect(result.kind === 'refuse' && result.plan.message).toContain('git merge --abort')
+    expect(git(root, ['ls-remote', remote, 'refs/heads/feature']).trim()).toBe(remoteFeature)
+    expect(git(source, ['rev-parse', '--verify', '--quiet', 'MERGE_HEAD']).trim()).not.toBe('')
+  })
+
+  it('refuses a rebase, a cherry-pick and a revert in progress the same way', async () => {
+    await conflictOnMain()
+    failing(['rebase', '-q', 'main'])
+    let result = await move()
+    expect(result.kind === 'refuse' && result.plan.message).toContain('A rebase is in progress')
+    git(source, ['rebase', '--abort'])
+
+    failing(['cherry-pick', 'main'])
+    result = await move()
+    expect(result.kind === 'refuse' && result.plan.message).toContain(
+      'A cherry-pick is in progress'
+    )
+    git(source, ['cherry-pick', '--abort'])
+
+    await writeFile(join(source, 'b.txt'), 'b3 on feature\n')
+    git(source, ['commit', '-q', '-am', 'more feature work'])
+    failing(['revert', '--no-edit', 'HEAD~1'])
+    result = await move()
+    expect(result.kind === 'refuse' && result.plan.message).toContain('A revert is in progress')
+  })
+})

@@ -22,7 +22,7 @@ import {
 import { readBusyChat } from '../restart-guard/busy-chats'
 import { worktreeMoveImport, type WorktreeMoveImportDeps } from './worktree-move-import'
 import * as moveBase from './worktree-move-base'
-import { readWorktreeMoveCarry, readWorktreeMoveNestedRepos } from './worktree-move-carry'
+import { readWorktreeMoveCarry, readWorktreeMoveTreeFacts } from './worktree-move-carry'
 
 export type WorktreeMoveGitOptions = { cwd: string; env?: NodeJS.ProcessEnv }
 
@@ -183,14 +183,14 @@ export class WorktreeMoveService {
       comment: worktree.comment,
       wsl: this.deps.isWslPath(cwd),
       chats,
-      nestedRepos: await readWorktreeMoveNestedRepos(
+      ...(await readWorktreeMoveTreeFacts(
         {
           exists: (path) => this.deps.fs.exists(path),
           git: (args, dir) => this.optionalGitRaw(args, dir)
         },
         cwd,
         untrackedAll
-      )
+      ))
     }
   }
 

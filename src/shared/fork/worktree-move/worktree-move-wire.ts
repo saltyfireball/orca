@@ -1,5 +1,6 @@
 // SLRM-2265: what the source and target hosts of a workspace move send each other. Each host
 // answers for its own workspace and chats; the CLI or desktop that runs the move only relays.
+import type { WorktreeMoveInProgress } from './worktree-move-in-progress'
 import { z } from 'zod'
 
 /** Agents whose transcripts a move carries; each host adopts them by provider session id. */
@@ -127,6 +128,8 @@ export type WorktreeMoveInspectResult = {
   chats: WorktreeMoveChat[]
   /** BAD-1550: submodules and nested repositories (an older source sends none). */
   nestedRepos?: WorktreeMoveNestedRepo[]
+  /** BAD-1593: an operation in progress or unmerged files; null when none (an older source sends none). */
+  inProgress?: WorktreeMoveInProgress | null
 }
 
 export type WorktreeMoveExportResult = {

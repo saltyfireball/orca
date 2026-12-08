@@ -4,6 +4,7 @@ import { parseExecutionHostId } from '../../execution-host/execution-host'
 import type { ProjectHostSetup } from '../../project/project-types'
 import type { ResolvedWorktreeMoveSettings } from './worktree-move-settings'
 import { isSafeWorktreeMoveRef } from './worktree-move-ref'
+import { worktreeMoveInProgressMessage } from './worktree-move-in-progress'
 import {
   isWorktreeMovedComment,
   WORKTREE_MOVE_MAX_TRANSCRIPT_BYTES,
@@ -32,6 +33,7 @@ export type WorktreeMoveRefusalCode =
   | 'unsafe-ref'
   | 'uncommitted'
   | 'nested-work'
+  | 'in-progress'
   | 'busy'
 
 export type WorktreeMovePlan =
@@ -57,7 +59,7 @@ export type WorktreeMovePlanInput = {
   targetHostId: string
   facts: Pick<
     WorktreeMoveInspectResult,
-    'branch' | 'remote' | 'dirty' | 'chats' | 'wsl' | 'comment' | 'nestedRepos'
+    'branch' | 'remote' | 'dirty' | 'chats' | 'wsl' | 'comment' | 'nestedRepos' | 'inProgress'
   >
   settings: ResolvedWorktreeMoveSettings
   /** The user agreed to stop running turns (the CLI's --stop-turns, the dialog's confirm). */
@@ -104,6 +106,10 @@ export function planWorktreeMove(input: WorktreeMovePlanInput): WorktreeMovePlan
   }
   if (facts.wsl) {
     return refuse('wsl', 'Workspaces inside WSL cannot be moved yet.')
+  }
+  // BAD-1593: before detached, since a rebase in progress also detaches HEAD.
+  if (facts.inProgress) {
+    return refuse('in-progress', worktreeMoveInProgressMessage(facts.inProgress))
   }
   if (!facts.branch) {
     return refuse('detached', 'The workspace is on a detached HEAD. Check out a branch first.')
