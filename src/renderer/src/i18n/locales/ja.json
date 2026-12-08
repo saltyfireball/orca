@@ -21015,7 +21015,7 @@
         "modelFallback": "Claude がモデルを切り替えました: {{from}} → {{to}}。",
         "forkedFrom": "分岐元",
         "forkedFromUnknown": "別のチャットから分岐",
-        "antigravityOutdated": "Antigravity CLI が 1.5.24 より古いため、更新するまでは .env や .git などの保護されたファイルを確認なしで読み書きし、Ask ルールや force_ask フックを無視する可能性があります。1.5.15 より前のバージョンでは、このチャットがアイドル状態になるとバックグラウンドのサブ Agentが停止されることもあります。\"agy update\" を実行してから、新規チャットを開始してください。",
+        "antigravityOutdated": "Antigravity CLI が 1.5.26 より古いため、更新するまでは Orca が渡す MCP サーバーのヘッダーとトークンを、保存された会話とフォークに書き込みます。1.5.24 より前のバージョンでは、.env や .git などの保護されたファイルを確認なしで読み書きし、Ask ルールや force_ask フックを無視する可能性もあります。1.5.15 より前のバージョンでは、このチャットがアイドル状態になるとバックグラウンドのサブ Agentが停止されることもあります。\"agy update\" を実行してから、新規チャットを開始してください。",
         "antigravityOutdatedOnHost": "{{host}} 上: {{notice}}",
         "copilotOutdated": "GitHub Copilot CLI が 1.0.121 より古いバージョンです。更新するまで、Git のブランチやタグを作成・変更・削除するコマンドを確認なしで実行し、プランモードでの変更の依頼を実行の承認とみなすことがあり、保存済みの MCP ツールの承認をサンプリングの承認として扱います。\"copilot update\" を実行してから、新しいチャットを開始してください。",
         "antigravityUpdated": "Antigravity CLI を更新しました。新しいバージョンを使うには新規チャットを開始してください。",

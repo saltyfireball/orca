@@ -1,6 +1,6 @@
-// BAD-1440: agy before 1.5.24 let its default and accept-edits modes (the modes Orca runs it in)
-// read and write protected paths (.env, .git, .vscode, ~/.gemini) and skip Ask rules and force_ask
-// hooks. Every Antigravity chat on an older agy says so when it starts.
+// BAD-1575: agy before 1.5.26 saved the MCP headers and tokens Orca hands it into conversations
+// and forks. BAD-1440: before 1.5.24 its default and accept-edits modes read and wrote protected
+// paths and skipped Ask rules and force_ask hooks. Every chat on an older agy says so at start.
 import { tmpdir } from 'node:os'
 import { describe, expect, it } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
@@ -77,9 +77,9 @@ const SPECS: [string, AcpLaunchSpec][] = [
 ]
 
 describe('Antigravity outdated floor', () => {
-  it('is 1.5.24, the agy release that stopped the protected-path bypass', () => {
+  it('is 1.5.26, the agy release that stopped saving MCP headers and tokens', () => {
     expect(ANTIGRAVITY_ACP_DIALECT.outdatedBelow).toEqual({
-      version: '1.5.24',
+      version: '1.5.26',
       notice: 'antigravity-outdated'
     })
     for (const [, spec] of SPECS) {
@@ -89,14 +89,17 @@ describe('Antigravity outdated floor', () => {
 
   it('says what an older agy can touch without asking, and how to fix it', () => {
     const notice = AGENT_SESSION_HOST_STATUS_COPY['antigravity-outdated']
-    expect(notice).toContain('older than 1.5.24')
+    expect(notice).toContain('older than 1.5.26')
+    expect(notice).toContain('saves the MCP server headers and tokens Orca sends it')
+    expect(notice).toContain('saved conversations and forks')
+    expect(notice).toContain('before 1.5.24')
     expect(notice).toContain('protected files such as .env and .git without asking')
     expect(notice).toContain('Ask rules and force_ask hooks')
     expect(notice).toContain('Run "agy update"')
   })
 
-  it.each(SPECS)('warns on agy 1.5.23 and older (%s)', async (_name, spec) => {
-    for (const version of ['1.5.23', '1.5.18', '1.5.15']) {
+  it.each(SPECS)('warns on agy 1.5.25 and older (%s)', async (_name, spec) => {
+    for (const version of ['1.5.25', '1.5.24', '1.5.23', '1.5.15']) {
       const rows = await startRows(spec, version)
       expect(rows).toEqual([
         {
@@ -115,8 +118,8 @@ describe('Antigravity outdated floor', () => {
     }
   })
 
-  it.each(SPECS)('says nothing on agy 1.5.24 and newer (%s)', async (_name, spec) => {
-    for (const version of ['1.5.24', '1.5.30', '1.6.0']) {
+  it.each(SPECS)('says nothing on agy 1.5.26 and newer (%s)', async (_name, spec) => {
+    for (const version of ['1.5.26', '1.5.30', '1.6.0']) {
       expect(await startRows(spec, version)).toEqual([])
     }
   })

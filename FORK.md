@@ -8719,6 +8719,34 @@ ones `SLRM-123 `).
     and 1.5.24, for both Antigravity launch specs), `NativeChatHostStatusLine.fork.test.tsx` and
     the phone's `native-chat-notice-copy.fork.test.ts`.
 
+- **An agy older than 1.5.26 is flagged for saving the MCP headers and tokens Orca hands it
+  (BAD-1575).** agy 1.5.26 (2026-12-08) fixed `agy acp` persisting client-provided MCP server
+  environment variables, HTTP headers and tokens into saved conversations and forks. Orca is such
+  a client: every Antigravity chat hands agy its MCP servers with their headers (an Authorization
+  bearer among them, `antigravity-acp-mcp-servers.ts`), plus the HTTP and SSE servers of agy's own
+  config (`readAntigravityOwnHttpMcpServers`).
+  - **What the user sees.** The Antigravity floor (BAD-1440, below) moved from 1.5.24 to 1.5.26.
+    The outdated warning now leads with the saved headers and tokens, then keeps the 1.5.24 and
+    1.5.15 gaps and the update step (`agy update`, then a new chat). The chat still runs. The
+    paired-server wording ("On <server>: ...") and the phone row are unchanged.
+  - **Tokens already written.** An agy before 1.5.26 has already put those headers and tokens in
+    its conversation store (on that host, under agy's own data folder), and a fork of such a
+    conversation copied them. Updating agy does not remove them: rotate every token an MCP server
+    in an Antigravity chat sent through an older agy, and delete the old conversations if they
+    should not keep the values.
+  - **Also in 1.5.26.** Client MCP servers load tools lazily through `call_mcp_tool` by default,
+    so a large server no longer pushes tools past agy's budget; HTTP MCP servers now work in
+    `agy acp`'s default single-process mode.
+  - **Limits.** The persistence was not reproduced (read from the 1.5.26 release notes); the
+    installed agy's `initialize` was checked to report its version (`agentInfo.version`) the way
+    the floor reads it.
+  - Code is the same as BAD-1440's: `antigravity-dialect.ts` (`outdatedBelow`), the
+    `antigravity-outdated` copy in `agent-session-host-status-rows.ts` and the phone's
+    `native-chat-notice-copy.ts`, and `antigravityOutdated` in the desktop and mobile locale
+    catalogs. Tests: `antigravity-outdated-floor.fork.test.ts` (scripted agy at 1.5.25, 1.5.24,
+    1.5.23 and 1.5.15 warn; 1.5.26 and newer do not), `NativeChatHostStatusLine.fork.test.tsx` and
+    the phone's `native-chat-notice-copy.fork.test.ts`.
+
 - **A copilot older than 1.0.121 is flagged in Copilot chats (BAD-1481).** Copilot CLI 1.0.121
   (2026-12-04) fixed three approval paths: commands that create, change or delete Git branches or
   tags were treated as read-only (so they ran without approval); in plan mode a request to make
@@ -9580,6 +9608,7 @@ Apply these in this order. Each one is a single commit.
 446. `BAD-1586 The pre-removal snapshot and a move's carried patch pass core.fsmonitor=false on their index writes, and an automatic fetch runs no credential helper, core.gitProxy, ext:: transport or uploadpack the checkout's own config names (a repository uploadpack refuses it)`
 447. `BAD-1593 A workspace move refuses while a merge, rebase, am, cherry-pick, revert or bisect is in progress, or files are unmerged, naming the operation and the step that ends it, in orca worktree move and the Move dialog alike`
 448. `BAD-1591 Upstream's finished side chat closer follows the fork's auto-close rule: with forkBotChatAutoClose off it closes nothing; on, it waits the grace (asking again after it), keeps a chat the owner typed into within the idle window, and a chat it closes leaves the Home Chat row and is reopened by mail`
+449. `BAD-1575 Antigravity chats on agy older than 1.5.26 show the outdated warning (floor moved from 1.5.24): an older agy acp saved the MCP headers and tokens Orca hands it into conversations and forks; FORK.md says to rotate tokens an older agy already wrote`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -11708,15 +11737,15 @@ Upstream files only get short hooks, which keeps merges small:
   `AutomationDetail.tsx` spreads `automationDeputyProperties`. The RPC params catalog and the fork
   settings catalog are regenerated. A merge that drops the `bots.delete` gate or the session
   evidence fails `deputy.test.ts`.
-- Antigravity outdated floor (BAD-1440), small edits in stock files: `antigravity-dialect.ts`
-  (`outdatedBelow.version` is 1.5.24, not upstream's 1.5.15), the `antigravity-outdated` English
+- Antigravity outdated floor (BAD-1440, BAD-1575), small edits in stock files: `antigravity-dialect.ts`
+  (`outdatedBelow.version` is 1.5.26, not upstream's 1.5.15), the `antigravity-outdated` English
   copy in `agent-session-host-status-rows.ts`, `native-chat-notice-copy.ts` (mobile) and the
   desktop and mobile locale catalogs (`antigravityOutdated`, plus the new
   `antigravityOutdatedOnHost`), `NativeChatHostStatusLine.tsx` and
   `MobileNativeChatHostStatusRow.tsx` (the warning card wraps the copy in
   `antigravityOutdatedOnHostText` with the chat's host). A merge that brings back a lower floor or
   upstream's copy fails `antigravity-outdated-floor.fork.test.ts`; a later upstream floor above
-  1.5.24 wins (update the test and copy).
+  1.5.26 wins (update the test and copy).
 - Copilot outdated floor (BAD-1481), small edits in stock files: `copilot-dialect.ts` (one
   `outdatedBelow` line, 1.0.121), the `copilot-outdated` entry in
   `agent-session-host-status-rows.ts`, a `case` in `NativeChatHostStatusLine.tsx`'s

@@ -31,7 +31,7 @@ function renderNotice(host: RuntimeClientTarget | undefined): string {
   cleanup()
   useAppStore.setState({ runtimeEnvironments: pairedServer })
   render(<OutdatedNotice setup={{ signIn: null, install: null, update: null, host }} />)
-  return screen.getByText(/Antigravity CLI is older than 1\.5\.24/).textContent ?? ''
+  return screen.getByText(/Antigravity CLI is older than 1\.5\.26/).textContent ?? ''
 }
 
 afterEach(() => {

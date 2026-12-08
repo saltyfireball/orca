@@ -22437,7 +22437,7 @@
         "historyItemTooLarge": "Esta parte do chat era grande demais para ser exibida.",
         "continuedOutside": "Continuou fora deste chat.",
         "continuedOutsideRewound": "Continuou fora deste chat. As respostas anteriores acima não fazem mais parte do histórico desta conversa.",
-        "antigravityOutdated": "Sua Antigravity CLI é anterior à versão 1.5.24. Até você atualizar, ela pode ler e gravar arquivos protegidos como .env e .git sem perguntar e ignorar suas regras Ask e seus hooks force_ask. Versões anteriores à 1.5.15 também podem interromper um subagente em segundo plano quando este chat fica ocioso. Execute \"agy update\" e inicie um novo chat.",
+        "antigravityOutdated": "Sua Antigravity CLI é anterior à versão 1.5.26. Até você atualizar, ela grava os cabeçalhos e tokens de servidores MCP que o Orca envia nas conversas salvas e nos forks. Versões anteriores à 1.5.24 também podem ler e gravar arquivos protegidos como .env e .git sem perguntar e ignorar suas regras Ask e seus hooks force_ask; as anteriores à 1.5.15 podem interromper um subagente em segundo plano quando este chat fica ocioso. Execute \"agy update\" e inicie um novo chat.",
         "antigravityOutdatedOnHost": "Em {{host}}: {{notice}}",
         "copilotOutdated": "Sua CLI do GitHub Copilot é anterior à 1.0.121. Até você atualizar, ela executa sem perguntar comandos que criam, alteram ou excluem branches e tags do Git, pode tomar um pedido de alterações no modo de plano como aprovação para fazê-las e conta aprovações salvas de ferramentas MCP como aprovação para sampling. Execute \"copilot update\" e depois inicie um novo chat.",
         "antigravityUpdated": "Antigravity CLI atualizada. Inicie um novo chat para usar a nova versão.",

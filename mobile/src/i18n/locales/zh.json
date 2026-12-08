@@ -419,7 +419,7 @@
     "hostStatus": {
       "continuedOutside": "已在此聊天之外继续",
       "continuedOutsideRewound": "已在此聊天之外继续。上方较早的回复已不在此对话的历史记录中",
-      "antigravityOutdated": "您的 Antigravity CLI 版本低于 1.5.24。在更新之前，它可能会不经询问就读写 .env 和 .git 等受保护的文件，并跳过您的 Ask 规则和 force_ask 钩子。1.5.15 之前的版本还可能在此对话进入空闲状态时停止后台子代理。请运行 \"agy update\"，然后开始新的对话。",
+      "antigravityOutdated": "您的 Antigravity CLI 版本低于 1.5.26。在更新之前，它会把 Orca 传给它的 MCP 服务器请求头和令牌写入已保存的对话及其分支。1.5.24 之前的版本还可能不经询问就读写 .env 和 .git 等受保护的文件，并跳过您的 Ask 规则和 force_ask 钩子；1.5.15 之前的版本可能在此对话进入空闲状态时停止后台子代理。请运行 \"agy update\"，然后开始新的对话。",
       "antigravityOutdatedOnHost": "在 {{host}} 上：{{notice}}",
       "copilotOutdated": "你的 GitHub Copilot CLI 版本低于 1.0.121。更新之前，它会不经询问就运行创建、修改或删除 Git 分支和标签的命令，可能把计划模式下的修改请求当作执行批准，并把已保存的 MCP 工具批准算作采样批准。请运行 \"copilot update\"，然后开始新的聊天。",
       "antigravityUpdated": "Antigravity CLI 已更新。开始新对话即可使用新版本。",

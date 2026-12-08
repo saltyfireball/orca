@@ -7,7 +7,7 @@ import { antigravityOutdatedOnHostText, nativeChatHostStatusCopy } from './nativ
 describe('the outdated agy notice on the phone', () => {
   const notice = nativeChatHostStatusCopy(translate)['antigravity-outdated']
 
-  it("says the desktop's words: older than 1.5.24 can touch protected files without asking", () => {
+  it("says the desktop's words: older than 1.5.26 saves MCP headers and tokens", () => {
     expect(notice).toBe(AGENT_SESSION_HOST_STATUS_COPY['antigravity-outdated'])
   })
 
