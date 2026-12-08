@@ -65,7 +65,9 @@ export class BotItemsOwner extends BotItemsOwnerWrites {
     plain = false,
     skills: readonly BotItemCommentSkill[] = [],
     /** The answered ask's lines, by index, this answer skips: they close unanswered. */
-    skipped: readonly number[] = []
+    skipped: readonly number[] = [],
+    /** Fork BAD-1583: a Needs you item stays waiting (a plain comment on a hard-gated ask). */
+    keepWaiting = false
   ): BotItemWriteOutcome {
     assertBotItemText('text', commentText)
     if (!commentText.trim() && images.length === 0) {
@@ -138,7 +140,7 @@ export class BotItemsOwner extends BotItemsOwnerWrites {
       this.endSnooze(uid, actor, now)
       // A reply hands the item back to the bot. A plain one leaves an open ask waiting; with none open
       // (a Needs you comment in prose, or an ask already answered) there is no answer to wait on.
-      if (item.status === 'needs_you' && !(waitingAsk !== null && plain)) {
+      if (item.status === 'needs_you' && !(waitingAsk !== null && plain) && !keepWaiting) {
         this.writeStatus(uid, 'working', null, actor, now)
         const moved = { from: item.status, to: 'working', ...(answers ? { cause: 'answer' } : {}) }
         this.appendEvent(uid, 'status', actor, moved, true, now)

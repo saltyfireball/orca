@@ -48,4 +48,6 @@ export type ForkOwnerTokenMintResult = { token: string; createdAt: number }
 export type ForkOwnerItemAnswerResult = {
   eventId: string | null
   item: { number: number; status: string; owner: string | null }
+  /** BAD-1583: a plain comment on a hard-gated item: stored, and the ask is still open. */
+  heldAsk?: { hardGates: string[]; note: string }
 }

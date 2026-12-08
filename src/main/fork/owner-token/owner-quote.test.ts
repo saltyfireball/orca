@@ -37,8 +37,10 @@ import { toSqliteUtcTimestamp } from '../../runtime/orchestration/db/utc-timesta
 import { readChatJournalTail } from '../chat-journal-tail'
 import { OwnerTokenStore } from './owner-token-store'
 import { forkRelayedReplyGate } from './relayed-reply-gate'
+import { ownerWordsRefusal } from './owner-quote-check'
 import { relayedAnswerText } from '../../../shared/fork/owner-relay'
 import { FORK_FLEET_HANDLERS } from '../../../cli/fork/fleet-handlers'
+import { FORK_BOT_ITEM_ANSWER_HANDLERS } from '../../../cli/fork/bot-item-answer'
 import { FORK_CHAT_HANDOFF_HANDLERS } from '../../../cli/fork/chat-handoff-handlers'
 import { FORK_CHAT_HANDOFF_METHODS } from '../../runtime/rpc/methods/fork/fork-chat-handoff'
 import type { ChatHistoryResult } from '../../../shared/fork/chat-handoff-wire'
@@ -276,6 +278,7 @@ it('gates a relayed reply to a hard-gate message in the host, naming the owner m
   const askedAt = Date.now() - 2000
   const owner = await chatMessage('Yes, force push it', { typedBy: { by: 'host' } })
   const original = {
+    id: 'msg_cleanup',
     subject: 'Question',
     body: 'Force push the rebased branch?',
     created_at: toSqliteUtcTimestamp(askedAt)
@@ -400,4 +403,146 @@ it('takes an answer the owner really wrote through orca fleet answer, by the id 
     quote: { session: CHAT, id: owner, words: `${words}. Keep this month's.` },
     item: { status: 'working', owner: 'Ranger' }
   })
+})
+
+// BAD-1583: the answer's words on word boundaries, and a short answer only from a short message or
+// one naming the ask.
+it('matches the owner message by whole words, and a short answer only from a short message or one naming the ask', () => {
+  expect(ownerWordsRefusal('I checked it yesterday', 'yes')).toBe('missing')
+  expect(ownerWordsRefusal('My eyes are tired', 'yes')).toBe('missing')
+  expect(ownerWordsRefusal('Read the book, it is good', 'ok')).toBe('missing')
+  expect(ownerWordsRefusal('Read the book, it is good', 'go')).toBe('missing')
+  expect(ownerWordsRefusal('Yes!', 'yes')).toBeNull()
+  expect(ownerWordsRefusal('Yes, delete them all', 'Yes, delete them')).toBeNull()
+  expect(ownerWordsRefusal('Delete them yes', 'yes delete')).toBe('missing')
+  const long =
+    'Yes I saw the report this morning, but the dashboard numbers still look off to me and need a second look'
+  expect(ownerWordsRefusal(long, 'yes')).toBe('long')
+  expect(ownerWordsRefusal(`${long} on #12`, 'yes', { item: 12 })).toBeNull()
+  expect(ownerWordsRefusal(`${long} on item 12`, 'yes', { item: 12 })).toBeNull()
+  expect(ownerWordsRefusal(`${long} on #123`, 'yes', { item: 12 })).toBe('long')
+  expect(ownerWordsRefusal(`${long} on 12 files`, 'yes', { item: 12 })).toBe('long')
+  expect(ownerWordsRefusal(`${long} (msg_cleanup)`, 'yes', { ids: ['msg_cleanup'] })).toBeNull()
+  // A full sentence copied unchanged passes however long the message is.
+  expect(
+    ownerWordsRefusal(`${long}. Delete the old backups from last spring.`, 'Delete the old backups')
+  ).toBeNull()
+})
+
+it('refuses a yes lifted from yesterday, and a short yes from a long message that names nothing, through relayAnswer', async () => {
+  const { dispatcher, token, items: host } = await start()
+  const actor = { kind: 'bot' as const, botId: 'ranger', chatId: 'ranger-chat' }
+  const item = await host.store().add(
+    {
+      ownerBotId: 'ranger',
+      chatId: 'ranger-chat',
+      source: { kind: 'home' as const, title: 'Home Chat' },
+      title: 'Clean up the bucket',
+      status: 'working',
+      links: []
+    },
+    actor
+  )
+  await host
+    .store()
+    .set(item.uid, { status: 'needs_you', comment: 'Delete the old backups?' }, actor)
+  tick()
+  const number = await numberOf(host, item.uid)
+  const yesterday = await chatMessage('I looked at the logs yesterday and they seemed fine', {
+    typedBy: { by: 'host' }
+  })
+  const long = await chatMessage(
+    'Yes the new color scheme looks right to me, ship that one to the staging site later today',
+    { typedBy: { by: 'host' } }
+  )
+  const named = await chatMessage(
+    `Yes for #${number}, the backups are safe to remove since the new snapshots are working fine now`,
+    { typedBy: { by: 'host' } }
+  )
+  const relay = (id: string) =>
+    call(dispatcher, 'fork.botItems.relayAnswer', {
+      ownerToken: token,
+      item: number,
+      text: 'yes',
+      relayedBy: 'Concierge',
+      botId: 'ranger',
+      ownerMessage: { session: CHAT, id }
+    })
+  await expect(relay(yesterday)).rejects.toThrow(/not in the owner's message .* as whole words/)
+  await expect(relay(long)).rejects.toThrow(/longer than 12 words and does not name item #/)
+  expect((await host.store().get(item.uid))?.status).toBe('needs_you')
+  expect(await relay(named)).toMatchObject({ hardGates: ['delete'], quoted: true })
+})
+
+it('stores a plain owner-token comment on a hard-gated item and leaves the ask open', async () => {
+  const { dispatcher, token, items: host } = await start()
+  const actor = { kind: 'bot' as const, botId: 'ranger', chatId: 'ranger-chat' }
+  const item = await host.store().add(
+    {
+      ownerBotId: 'ranger',
+      chatId: 'ranger-chat',
+      source: { kind: 'home' as const, title: 'Home Chat' },
+      title: 'Clean up the bucket',
+      status: 'working',
+      links: []
+    },
+    actor
+  )
+  await host
+    .store()
+    .set(item.uid, { status: 'needs_you', comment: 'Delete the old backups?' }, actor)
+  const number = await numberOf(host, item.uid)
+  const printed: string[] = []
+  vi.spyOn(console, 'log').mockImplementation((line: string) => {
+    printed.push(line)
+  })
+  const tokenFile = join(paths.userData, 'owner-token')
+  writeFileSync(tokenFile, token)
+  chmodSync(tokenFile, 0o600)
+  await FORK_BOT_ITEM_ANSWER_HANDLERS['bot item answer']!({
+    flags: new Map<string, string | boolean>([
+      ['id', number],
+      ['text', 'yes go ahead'],
+      ['plain', true],
+      ['owner-token-file', tokenFile]
+    ]),
+    cwd: paths.userData,
+    json: false,
+    client: {
+      call: async (method: string, params?: unknown) => {
+        const response = await dispatcher.dispatch({ id: '1', authToken: 'tok', method, params })
+        if (!response.ok) {
+          throw new Error(response.error.message)
+        }
+        return response
+      }
+    }
+  } as unknown as HandlerContext)
+  expect(printed.at(-1)).toMatch(/needs you now\. A plain comment: .*\(delete\) is still open/)
+  expect((await host.store().get(item.uid))?.status).toBe('needs_you')
+  const comment = (await host.events(item.uid, 0, 50)).findLast(
+    (event) => event.kind === 'commented' && event.actor.kind === 'owner'
+  )
+  expect(comment?.data.plain).toBe(true)
+  expect(comment?.data.text).toMatch(/^yes go ahead\n[\s\S]*still open for the owner to answer\._$/)
+  // An ungated item takes a plain comment as before.
+  const other = await host.store().add(
+    {
+      ownerBotId: 'ranger',
+      chatId: 'ranger-chat',
+      source: { kind: 'home' as const, title: 'Home Chat' },
+      title: 'Pick a theme',
+      status: 'working',
+      links: []
+    },
+    actor
+  )
+  await host.store().set(other.uid, { status: 'needs_you', comment: 'Light or dark?' }, actor)
+  const plain = await call(dispatcher, 'fork.botItems.ownerAnswer', {
+    ownerToken: token,
+    item: await numberOf(host, other.uid),
+    text: 'Still thinking',
+    plain: true
+  })
+  expect(plain.heldAsk).toBeUndefined()
 })

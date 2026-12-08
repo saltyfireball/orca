@@ -21,13 +21,15 @@ import { resolveItem } from './bots-items-write-support'
 export async function ownerItemComment(
   params: z.output<typeof BotItemsOwnerComment>,
   context: RpcContext,
-  actor: BotItemOwnerActor
+  actor: BotItemOwnerActor,
+  /** Fork BAD-1583: a Needs you item stays waiting. */
+  options: { keepWaiting?: true } = {}
 ): Promise<{ eventId: string | null }> {
   const { botItems } = context.runtime
   const store = botItems.store()
   const item = await resolveItem(store, params.item)
   assertItemsOfBot(params.botId, [item])
-  const eventId = await postOwnerComment(store, item, params, context, actor)
+  const eventId = await postOwnerComment(store, item, params, context, actor, options)
   botItems.changed([item])
   // The comment is stored and its mail owed: the reply never waits on the chat taking it.
   void botItems
@@ -49,7 +51,8 @@ async function postOwnerComment(
   item: BotItemRecord,
   params: z.output<typeof BotItemsOwnerComment>,
   { runtime, caller }: RpcContext,
-  actor: BotItemOwnerActor
+  actor: BotItemOwnerActor,
+  options: { keepWaiting?: true }
 ): Promise<number | null> {
   const hasAttachments =
     params.images?.length || params.text.includes(AGENT_SESSION_ATTACHMENTS_DIR_NAME)
@@ -98,7 +101,8 @@ async function postOwnerComment(
     params.questionId === undefined ? undefined : (parseBotItemEventId(params.questionId) ?? -1),
     params.plain === true,
     params.skills,
-    params.skipped
+    params.skipped,
+    options.keepWaiting === true
   )
   if (attached.claimed && outcome.eventId !== null) {
     rememberAdmittedCommentClaim(store, outcome.eventId, attached.claimed)

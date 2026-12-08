@@ -82,7 +82,9 @@ export const FORK_BOT_ITEM_ANSWER_HANDLERS: Record<string, CommandHandler> = {
       },
       json,
       (value) =>
-        `Answered item ${value.item.number}${value.item.owner ? ` (${value.item.owner})` : ''} as your owner; it is ${value.item.status.replace('_', ' ')} now.`
+        value.heldAsk
+          ? `Commented on item ${value.item.number}${value.item.owner ? ` (${value.item.owner})` : ''} as your owner; it is ${value.item.status.replace('_', ' ')} now. ${value.heldAsk.note}`
+          : `Answered item ${value.item.number}${value.item.owner ? ` (${value.item.owner})` : ''} as your owner; it is ${value.item.status.replace('_', ' ')} now.`
     )
   }
 }

@@ -8718,7 +8718,7 @@ ones `SLRM-123 `).
     ending "the owner's own words, quoted". For an item the host reads the gate from the item's own
     title, description and question event (`itemAskHardGates`), never from the caller, and the same
     gate now holds `orca bot item answer` (`fork.botItems.ownerAnswer` takes `ownerQuote`); a plain
-    comment answers nothing and is not held. For a message the CLI reads it from the message on its
+    comment answers nothing and leaves a gated ask open (BAD-1583, below). For a message the CLI reads it from the message on its
     host first and refuses one it cannot find. `fleet waiting` marks each gated ask.
   - **The owner's own message (BAD-1545).** `--owner-quote` was a flag the caller set and
     `--relayed-by` free text, so a relaying agent passed a hard gate on its own say-so; the gate read
@@ -8756,6 +8756,19 @@ ones `SLRM-123 `).
       agent's or a relayed message's id is refused as before. Hosts older than BAD-1554 leave both
       fields out. Test: the last case of `owner-quote.test.ts` takes every id from `orca chat
       history --json` through the real CLI handler and RPC method.
+    - **Whole words, and plain (BAD-1583).** The answer's words were matched as a substring, so a
+      `yes` passed inside "yesterday" or "eyes", and `--plain` skipped the gate. Now
+      (`ownerWordsRefusal`, `owner-quote-check.ts`): the answer's words must appear in the owner's
+      message in order on word boundaries (case and punctuation ignored); an answer of 3 words or
+      fewer also needs the owner's message to be 12 words or fewer, or to name the ask (`#12` or
+      `item 12`, the question id, or for a relayed reply the asked message's id), so a stray yes in
+      a long message about something else settles nothing. A full sentence copied unchanged passes
+      as before. `orca bot item answer --plain` (`fork.botItems.ownerAnswer` with `plain`) still
+      reads the ask and the comment's words: on a hard gate the comment is stored as plain, ends
+      "A plain comment: it answers nothing, and the hard-gated ask (...) is still open for the
+      owner to answer.", a Needs you item stays Needs you (`ownerComment`'s `keepWaiting`), and the
+      result carries `heldAsk: {hardGates, note}`, which the CLI prints. Test: the last three cases
+      of `owner-quote.test.ts`.
     - **Limits.** The owner's message is read on the host that answers, so a gated ask of a bot
       on a paired server, relayed from a bot on this computer, is refused: the owner answers it in
       the app or on the phone. An outside tool with the owner token (no bot chat) cannot answer a
@@ -9288,6 +9301,7 @@ Apply these in this order. Each one is a single commit.
 432. `BAD-1562 The reviewer gate (and the done checks) of a Task sent with a plain orchestration dispatch to a terminal read the worker's checkout from that terminal's workspace when no worker start recorded one, so a --review Task gets a real review instead of an immediate could-not-read escalation`
 433. `BAD-1568 A chat-lineage worker a paired Orca places on another host keeps the permission its coordinator decided (sent with the start, held to the host's own Settings) instead of upstream's flat Ask, so bot workers on servers run in full access again`
 434. `BAD-1590 The reviewer gate's scope waits for a person: an agent's orca settings write of forkReviewerGateAllTasks, forkReviewerGateMaxRounds or forkCompletionContractLaterPushHours asks in the app (refused with no window, and from a paired computer's agent), and the settings access test fails for a forkReviewerGate, forkGoal or forkCompletion key in no list`
+435. `BAD-1583 A hard-gated owner's answer matches the owner's message by whole words in order, and a short answer needs a short message or one naming the ask; orca bot item answer --plain on a hard-gated item stores the comment, keeps the item waiting and says the ask is still open`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -10829,6 +10843,10 @@ Upstream files only get short hooks, which keeps merges small:
 - Owner's own message for a relayed reply (BAD-1545), one hook in a stock file:
   `reply-method.ts` (`orchestration.reply`) calls `forkRelayedReplyGate`
   (`src/main/fork/owner-token/relayed-reply-gate.ts`) once it has the replied-to message.
+- Plain owner-token comment on a hard gate (BAD-1583), two stock files: `bot-items-owner.ts`
+  (`ownerComment`) takes a last `keepWaiting` argument that leaves a Needs you item waiting, and
+  `bots-items-owner-comment.ts` (`ownerItemComment`, `postOwnerComment`) passes it from a fourth
+  `options` argument; only `fork-owner-token.ts` sets it.
 - Pause all over idle compaction (BAD-1546), one hook in a stock file:
   `structured-agent-session-idle-compaction.ts` asks `forkPauseAllHoldsIdleCompaction`
   (`src/main/fork/pause-all/pause-all-idle-compaction.ts`) in `fire`, after its own last idle

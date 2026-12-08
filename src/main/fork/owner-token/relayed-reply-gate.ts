@@ -18,7 +18,7 @@ import { OwnerQuoteError, readOwnerQuote } from './owner-quote-check'
 export async function forkRelayedReplyGate(
   bots: Pick<BotController, 'list'>,
   body: string,
-  original: Pick<MessageRow, 'subject' | 'body' | 'created_at'>
+  original: Pick<MessageRow, 'id' | 'subject' | 'body' | 'created_at'>
 ): Promise<void> {
   const relayed = readRelayedAnswer(body)
   if (!relayed) {
@@ -37,7 +37,8 @@ export async function forkRelayedReplyGate(
       ref: relayed.quote,
       relayedBy: relayed.by,
       askedAt: sqliteTime(original.created_at),
-      text: relayed.words
+      text: relayed.words,
+      names: { ids: [original.id] }
     })
   } catch (error) {
     throw error instanceof OwnerQuoteError

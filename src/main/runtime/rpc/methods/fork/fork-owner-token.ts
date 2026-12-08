@@ -36,6 +36,7 @@ import {
 import { ownerOnly } from '../bots-caller-gates'
 import { ownerItemComment } from '../bots-items-owner-comment'
 import { resolveItem } from '../bots-items-write-support'
+import { botItemEventId } from '../../../../../shared/bots/bot-items'
 
 const REFUSAL = 'Only your owner mints or revokes the owner token, in Settings > Blackfish.'
 const BAD_TOKEN = 'The owner token is missing, wrong or revoked. Nothing was posted.'
@@ -91,8 +92,8 @@ export const forkOwnerTokenMethods = (tokens: () => OwnerTokenStore = ownerToken
     handler: async (params, context): Promise<ForkOwnerItemAnswerResult> => {
       const { result } = await answerByOwnerToken(tokens(), params, context, {
         plain: params.plain,
-        comment: (text, quote) =>
-          `${text.trimEnd()}\n\n${FORK_OWNER_TOKEN_MARK}${quote ? `\n_The owner's own words, ${ownerQuoteRefText(quote)}._` : ''}`
+        comment: (text, quote, held) =>
+          `${text.trimEnd()}\n\n${FORK_OWNER_TOKEN_MARK}${quote ? `\n_The owner's own words, ${ownerQuoteRefText(quote)}._` : ''}${held ? `\n_${heldPlainLine(held)}_` : ''}`
       })
       return result
     }
@@ -133,12 +134,22 @@ type TokenAnswer = {
   ownerMessage?: OwnerQuoteRef
 }
 
+/** BAD-1583: what a plain comment on a hard-gated item says about the ask it leaves open. */
+function heldPlainLine(gates: readonly OwnerHardGate[]): string {
+  return `A plain comment: it answers nothing, and the hard-gated ask (${gates.join(', ')}) is still open for the owner to answer.`
+}
+
 /** BAD-1545: a hard gate needs the owner's message, read here; the flag alone passes nothing. */
 async function ownerQuoteFor(
   params: TokenAnswer,
   context: RpcContext,
   gates: readonly OwnerHardGate[],
-  ask: { askedAt: () => Promise<number>; relayedBy?: string; number: number }
+  ask: {
+    askedAt: () => Promise<number>
+    relayedBy?: string
+    number: number
+    questionId: string | null
+  }
 ): Promise<OwnerQuote | null> {
   if (gates.length === 0) {
     return null
@@ -153,7 +164,8 @@ async function ownerQuoteFor(
       ref: params.ownerMessage,
       ...(ask.relayedBy !== undefined ? { relayedBy: ask.relayedBy } : {}),
       askedAt: await ask.askedAt(),
-      text: params.text
+      text: params.text,
+      names: { item: ask.number, ids: ask.questionId ? [ask.questionId] : [] }
     })
   } catch (error) {
     if (error instanceof OwnerQuoteError) {
@@ -165,7 +177,8 @@ async function ownerQuoteFor(
 }
 
 /** The owner's comment by owner token. An answer to a hard-gate ask (BAD-1503) must carry the owner's
- *  own words (`ownerQuote`); a plain comment answers nothing, so it is never held back. */
+ *  own words (`ownerQuote`). A plain comment answers nothing: on a hard-gated item (BAD-1583) it is
+ *  stored, marked as plain, the item keeps waiting, and the result says the ask is still open. */
 async function answerByOwnerToken(
   store: OwnerTokenStore,
   params: TokenAnswer,
@@ -173,7 +186,7 @@ async function answerByOwnerToken(
   how: {
     plain?: true
     relayedBy?: string
-    comment: (text: string, quote: OwnerQuote | null) => string
+    comment: (text: string, quote: OwnerQuote | null, held: OwnerHardGate[] | null) => string
   }
 ): Promise<{
   result: ForkOwnerItemAnswerResult
@@ -194,27 +207,34 @@ async function answerByOwnerToken(
       `Item ${item.number} belongs to another bot. Nothing was posted.`
     )
   }
-  // BAD-1545: the gate reads the ask and the answer.
-  const asked = how.plain ? [] : await itemAskHardGates(items, item, params.questionId)
-  const answered = how.plain ? [] : ownerHardGates([params.text])
+  // BAD-1545: the gate reads the ask and the answer; BAD-1583: a plain comment too.
+  const asked = await itemAskHardGates(items, item, params.questionId)
+  const answered = ownerHardGates([params.text])
   const hardGates = OWNER_HARD_GATES.filter(
     (gate) => asked.includes(gate) || answered.includes(gate)
   )
-  const quote = await ownerQuoteFor(params, context, hardGates, {
-    askedAt: () => itemAskedAt(items, item, params.questionId),
-    number: item.number,
-    ...(how.relayedBy !== undefined ? { relayedBy: how.relayedBy } : {})
-  })
+  const held = how.plain && hardGates.length > 0 ? hardGates : null
+  const quote = held
+    ? null
+    : await ownerQuoteFor(params, context, hardGates, {
+        askedAt: () => itemAskedAt(items, item, params.questionId),
+        number: item.number,
+        questionId:
+          params.questionId ??
+          (item.questionEvent !== null ? botItemEventId(item.questionEvent) : null),
+        ...(how.relayedBy !== undefined ? { relayedBy: how.relayedBy } : {})
+      })
   const { eventId } = await ownerItemComment(
     {
       item: item.uid,
-      text: how.comment(params.text, quote),
+      text: how.comment(params.text, quote, held),
       ...(params.questionId !== undefined ? { questionId: params.questionId } : {}),
       ...(how.plain ? { plain: true as const } : {}),
       ...(params.requestId !== undefined ? { requestId: params.requestId } : {})
     },
     context,
-    { kind: 'owner', device: FORK_OWNER_TOKEN_DEVICE }
+    { kind: 'owner', device: FORK_OWNER_TOKEN_DEVICE },
+    held ? { keepWaiting: true } : {}
   )
   const after = await resolveItem(items, item.uid)
   const owner = runtime.bots.list().find((bot) => bot.id === after.ownerBotId)?.name ?? null
@@ -222,7 +242,11 @@ async function answerByOwnerToken(
     `[owner-token] item ${after.number} (${owner ?? after.ownerBotId}) answered via owner token, event ${eventId ?? 'none'}`
   )
   return {
-    result: { eventId, item: { number: after.number, status: after.status, owner } },
+    result: {
+      eventId,
+      item: { number: after.number, status: after.status, owner },
+      ...(held ? { heldAsk: { hardGates: held, note: heldPlainLine(held) } } : {})
+    },
     hardGates,
     quote
   }
