@@ -214,7 +214,9 @@ const NEEDS_PERSON: SettingsKey[] = [
   // settled Task's later pushes (0 turns it off, so a red head after done goes unseen).
   'forkReviewerGateAllTasks',
   'forkReviewerGateMaxRounds',
-  'forkCompletionContractLaterPushHours'
+  'forkCompletionContractLaterPushHours',
+  // BAD-1577: skips the app's confirmation before a Claude usage reset is spent.
+  'skipClaudeRateLimitResetConfirm'
 ]
 const NEEDS_PERSON_SET: ReadonlySet<string> = new Set(NEEDS_PERSON)
 

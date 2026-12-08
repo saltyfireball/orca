@@ -382,6 +382,21 @@ ones `SLRM-123 `).
     `forkStablyCloudEnabled` or `forkDeviceApproval` on a server is `orca settings set ...
     --environment NAME`. A person at a paired computer still does that; an agent there is refused
     (a server has no window to ask in).
+  - **Usage resets (BAD-1577).** Upstream's `accounts.useClaudeResetGrant` (v1.4.295) and the older
+    `accounts.consumeCodexResetCredit` spend one of an account's usage resets, which does not come
+    back. No orca command calls either (the app's button spends over IPC, a paired window and a
+    phone over their pairing), so the transport decides, as for the settings RPCs: when the orca CLI
+    calls (`isAgentRpcCaller`: the runtime socket, or a device's pairing with the CLI's agent claim)
+    the spend waits for Allow in the desktop app (`spend-usage-reset`, "Claude usage reset." or
+    "Codex reset credit.") and is refused on a host with no window. A relayed call from an agent on
+    a paired computer is held on the host that owns the account. The Orca window, a paired window
+    and a phone spend at once. `skipClaudeRateLimitResetConfirm` (which skips the app's own
+    confirmation before a Claude reset) waits for a person in `orca settings` too. Decided: no bot
+    spends a reset by itself, the deputy included. None of the deputy's acts spends one, and a
+    bot's own orca CLI call is held like any agent's. Code:
+    `src/main/fork/pairing-person/reset-spend-person.ts` (`FORK_RESET_SPEND_METHODS` names the
+    methods); upstream hook: `accounts.ts` (`ACCOUNT_METHODS` passes through `forkHoldResetSpends`).
+    Tests: `reset-spend-person.test.ts`, `owner-settings-person.test.ts`.
   - **Approval cards.** `agentSession.respondToApproval` refuses the orca CLI as a caller, on this
     host or over a device's pairing (`isAgentRpcCaller`), before it reaches the chat. No orca
     command answers a card, so only an agent speaking the RPC by hand was refused; the Orca window,
@@ -9302,6 +9317,7 @@ Apply these in this order. Each one is a single commit.
 433. `BAD-1568 A chat-lineage worker a paired Orca places on another host keeps the permission its coordinator decided (sent with the start, held to the host's own Settings) instead of upstream's flat Ask, so bot workers on servers run in full access again`
 434. `BAD-1590 The reviewer gate's scope waits for a person: an agent's orca settings write of forkReviewerGateAllTasks, forkReviewerGateMaxRounds or forkCompletionContractLaterPushHours asks in the app (refused with no window, and from a paired computer's agent), and the settings access test fails for a forkReviewerGate, forkGoal or forkCompletion key in no list`
 435. `BAD-1583 A hard-gated owner's answer matches the owner's message by whole words in order, and a short answer needs a short message or one naming the ask; orca bot item answer --plain on a hard-gated item stores the comment, keeps the item waiting and says the ask is still open`
+436. `BAD-1577 Spending a usage reset waits for a person: accounts.useClaudeResetGrant and accounts.consumeCodexResetCredit called by the orca CLI (this host or a paired computer's agent) ask in the app and are refused with no window, and an agent's orca settings write of skipClaudeRateLimitResetConfirm asks too`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -11440,6 +11456,13 @@ Upstream files only get short hooks, which keeps merges small:
   `copilotOutdated` in the desktop and mobile locale catalogs. A merge that drops the floor fails
   `copilot-outdated-floor.fork.test.ts`; a later upstream floor above 1.0.121 wins (update the
   test and copy).
+
+- Usage reset spend (BAD-1577), one call in a stock file: `accounts.ts` passes
+  `ACCOUNT_METHOD_DEFINITIONS` through `forkHoldResetSpends`, which makes the handlers named in
+  `FORK_RESET_SPEND_METHODS` (`accounts.useClaudeResetGrant`, `accounts.consumeCodexResetCredit`)
+  ask `forkResetSpendPerson` before they spend. A merge that drops the call or renames either method
+  fails `reset-spend-person.test.ts`. The test does not see a new upstream method that spends a
+  reset: a merge checks new `accounts.*` methods for one and adds it to the map.
 
 - Packaging import scan (BAD-1389), one edit in a stock file: `runtimeImportSpecifiers` in
   `config/scripts/runtime-verification/skills-cli/verify-skills-cli-runtime.cjs` walks with a work

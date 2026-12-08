@@ -72,6 +72,8 @@ export type OwnerControlAction =
   | 'agent-restart'
   // BAD-1542: an agent's edit, removal or Run now of an automation its own bot or chat did not make.
   | 'automation-change'
+  // BAD-1577: spending a Claude usage reset or a Codex reset credit.
+  | 'spend-usage-reset'
 
 export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
@@ -93,7 +95,8 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'bot-resume': 'resuming a paused bot',
   'bot-pause': 'pausing a bot, which drops its unread requests',
   'agent-restart': "restarting another chat's agent",
-  'automation-change': "changing or running an automation the agent's own bot or chat did not make"
+  'automation-change': "changing or running an automation the agent's own bot or chat did not make",
+  'spend-usage-reset': "spending one of an account's usage resets, which does not come back"
 }
 
 export function isPairingAccessAction(action: PairingPersonAction): boolean {
