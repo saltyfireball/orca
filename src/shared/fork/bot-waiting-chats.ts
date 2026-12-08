@@ -7,7 +7,7 @@ import type { BotActivity, BotWorkerRow } from '../bots/bot-activity-model'
 import type { BotChatTreeChat } from '../bots/bot-chat-tree'
 import { handedAgentRows } from '../bots/bot-activity-handed-agents'
 import { clipActivityTitle } from '../bots/bot-activity-recorded-workers'
-import { chatPaneKey } from '../agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../agent-session/view/chat-pane-address'
 import { sleeperChatSessionId } from './sleepers-ps-sources'
 
 export type ForkBotWaitingSideChat = { sessionId: string; liveSessionId?: string; title: string }

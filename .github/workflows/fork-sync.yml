@@ -248,10 +248,22 @@ jobs:
           git rev-parse HEAD >"$RUNNER_TEMP/fork-tests-passed/sha"
           echo "sha=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"
 
+      # BAD-1581: the worker chunk byte budgets (main-chunk-budget-guard.ts) are checked only by a
+      # minified production main build, so a merge that grows a worker chunk would pass the steps
+      # above and fail only in the release build. The main target alone is enough for the guard.
+      - name: Main build (chunk budgets)
+        id: main-build
+        if: steps.fork-tests.outputs.sha != ''
+        env:
+          ORCA_ELECTRON_VITE_TARGET: main
+        run: |
+          pnpm run build:packages
+          node config/scripts/desktop-build/execution/run-electron-vite-build.mjs --config config/electron-vite-target.config.cts --ignoreConfigWarning
+
       # Marks this commit as tested, so a later run with nothing to merge skips the fork tests on it
       # (fork-sync.sh tests-due reads the artifact by name).
       - name: Record the commit the fork tests passed on
-        if: steps.fork-tests.outputs.sha != ''
+        if: steps.main-build.outcome == 'success' && steps.fork-tests.outputs.sha != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fork-tests-passed-${{ steps.fork-tests.outputs.sha }}

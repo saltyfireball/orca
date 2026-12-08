@@ -9612,6 +9612,7 @@ Apply these in this order. Each one is a single commit.
 448. `BAD-1591 Upstream's finished side chat closer follows the fork's auto-close rule: with forkBotChatAutoClose off it closes nothing; on, it waits the grace (asking again after it), keeps a chat the owner typed into within the idle window, and a chat it closes leaves the Home Chat row and is reopened by mail`
 449. `BAD-1575 Antigravity chats on agy older than 1.5.26 show the outdated warning (floor moved from 1.5.24): an older agy acp saved the MCP headers and tokens Orca hands it into conversations and forks; FORK.md says to rotate tokens an older agy already wrote`
 450. `BAD-1580 FORK.md has merge notes for upstream v1.4.296 to v1.4.299, and the usage-limit continue is on with the stock toggle, automatic account switching or forkLimitResume, decided in the fork's hook that the host reads alone`
+451. `BAD-1581 Fork sync runs the minified main build (main-chunk-budget-guard.ts) before it records a commit as tested, so a worker chunk over its byte budget fails the sync, not the release build; shared fork code never imports the chat projection, pinned by fork-main-chunk-budget.test.mjs`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -12091,9 +12092,22 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
        `fork-tests-passed-<sha>` artifact) only after this step passes, so a failing phone test
        leaves the fork tests due. Locally: `cd mobile && pnpm test $(node
        ../config/scripts/fork/fork-tests.mjs list-mobile)`.
+     - the main chunk budgets (BAD-1581): the **Main build (chunk budgets)** step runs the
+       minified production build of the main target alone (`ORCA_ELECTRON_VITE_TARGET=main`
+       through `run-electron-vite-build.mjs`), whose `main-chunk-budget-guard.ts` fails on a worker
+       chunk over its byte budget (unminified builds skip the byte budgets). A commit counts as
+       tested only after this step passes too, so a merge that grows a worker chunk fails the sync
+       instead of the release build. It adds about 10 seconds on an Apple silicon Mac (7 s for the
+       build, the workspace packages already built by typecheck); a runner's time shows on the
+       step. The release jobs are unchanged. `config/scripts/fork/fork-main-chunk-budget.test.mjs`
+       pins the step's place and refuses an import of the chat projection
+       (`structured-agent-session-projection`, or the stock `structured-agent-session-tab-id` that
+       imports it) from non-test files under `src/shared/fork`, which the CLI and workers read:
+       that import put a worker over its budget in the v1.4.299 merge (BAD-1569). Locally:
+       `ORCA_ELECTRON_VITE_TARGET=main node config/scripts/desktop-build/execution/run-electron-vite-build.mjs --config config/electron-vite-target.config.cts --ignoreConfigWarning`.
    - **If nothing was merged and nothing is released** (no newer tag, a conflict, or
      `skip_upstream`), `fork-sync.sh tests-due` checks `main` the same way (typecheck, fork tests,
-     mobile typecheck, mobile fork tests) when no Fork tests run has passed on its commit, or when the run was
+     mobile typecheck, mobile fork tests, main chunk budgets) when no Fork tests run has passed on its commit, or when the run was
      dispatched with `fork_tests=true` (BAD-1333). Every upstream tag conflicts in practice, so the
      merge lands by hand and the next run has nothing to merge: without this the fork tests never
      ran on it. A Fork tests step that passes uploads an artifact named
