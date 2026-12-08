@@ -72,26 +72,35 @@ const join = new BotItemLinkJoin({} as BotWorkRuntime, () => ({
 const link = (kind: BotItemLinkKind, ref: string) => ({ itemUid: 'i1', kind, ref, addedEvent: 1 })
 
 it("keeps a server attempt's report empty when a local retry of its Task reported", async () => {
-  // Upstream reads Task results in one SQL batch, so the Task lives in a real database.
+  // Upstream reads each Dispatch's result in one SQL batch (v1.4.297: by Dispatch, through its
+  // Task), so the Task and the local retry's Dispatch live in a real database.
   const db = new OrchestrationDb(':memory:')
   const task = db.createTask({ runId: 'run_legacy_local', spec: 'Fix share dialog' })
+  const { dispatch } = db.createStartingWorkerDispatch({
+    creator: { kind: 'system' },
+    maxDepth: 10,
+    taskId: task.id,
+    startOptions: { agent: 'codex' }
+  })
   db.db
     .prepare('UPDATE tasks SET result = ? WHERE id = ?')
     .run('{"subject":"Local result"}', task.id)
   const runtime = { getOrchestrationDb: () => db }
-  const taskId = worker.taskId
+  const { taskId, dispatchId } = worker
   worker.taskId = task.id
+  worker.dispatchId = dispatch.id
   try {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readWorkers is mocked; the states read only the database
     const withTasks = new BotItemLinkJoin(runtime as unknown as BotWorkRuntime, () => ({
       pr: {},
       issue: {}
     }))
-    const reads = await withTasks.readLinkedWorkers(['ctx_1', 'ctx_srv'])
-    expect(reads.get('ctx_1')?.report).toEqual({ subject: 'Local result', body: null })
+    const reads = await withTasks.readLinkedWorkers([dispatch.id, 'ctx_srv'])
+    expect(reads.get(dispatch.id)?.report).toEqual({ subject: 'Local result', body: null })
     expect(reads.get('ctx_srv')?.report).toBeNull()
   } finally {
     worker.taskId = taskId
+    worker.dispatchId = dispatchId
     db.close()
   }
 })
