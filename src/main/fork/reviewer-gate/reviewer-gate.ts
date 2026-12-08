@@ -175,7 +175,8 @@ export function runReviewGate(
           })
         }
       case 'start': {
-        const reviewer = reviewerAgentFor(deps.workerAgent(request.dispatchId), gate.agent)
+        const workerAgent = deps.workerAgent(request.dispatchId)
+        const reviewer = reviewerAgentFor(workerAgent, gate.agent)
         const model = settings.model
         const read = await readReviewBase(workspace).catch(() => null)
         const base = read?.base ?? null
@@ -199,7 +200,8 @@ export function runReviewGate(
             reviewer,
             model: model || 'default',
             base,
-            changedFiles
+            changedFiles,
+            workerAgent
           })
         const runId = startRun()
         setRepeatReports(deps.db, request.taskId, 0)

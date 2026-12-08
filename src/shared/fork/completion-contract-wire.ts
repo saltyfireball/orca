@@ -43,6 +43,8 @@ export type ForkCompletionContractShowResult = {
       baseRef?: string | null
       baseSha?: string | null
       changedFiles?: number | null
+      /** BAD-1588: the worker's agent the reviewer was picked against; '' when unknown. */
+      workerAgent?: string | null
     }[]
   } | null
   /** BAD-681: each automatic retry of this Task's workers, with its reason and state. */

@@ -89,6 +89,14 @@ function reviewScopeLabel(run: {
   return ` from ${run.baseSha.slice(0, 12)} (${run.baseRef ?? 'base'}), ${files} changed file(s)`
 }
 
+/** BAD-1588: whose work the reviewer was picked against; an unknown agent is reviewed by Codex. */
+function reviewWorkerLabel(workerAgent: string | null | undefined): string {
+  if (workerAgent === '') {
+    return ", the worker's agent was unknown (name a reviewer with --review-agent)"
+  }
+  return workerAgent ? `, worker ${workerAgent}` : ''
+}
+
 function formatForkReview(result: ForkCompletionContractShowResult): string[] {
   const { review } = result
   if (!review) {
@@ -99,7 +107,7 @@ function formatForkReview(result: ForkCompletionContractShowResult): string[] {
   ]
   for (const run of review.runs) {
     lines.push(
-      `${run.startedAt} round ${run.round} ${run.reviewer} (${run.model}) at ${run.headSha.slice(0, 12)}${reviewScopeLabel(run)}: ${run.status}${run.status === 'findings' ? ` (${run.findingsCount})` : ''}`
+      `${run.startedAt} round ${run.round} ${run.reviewer} (${run.model}) at ${run.headSha.slice(0, 12)}${reviewScopeLabel(run)}${reviewWorkerLabel(run.workerAgent)}: ${run.status}${run.status === 'findings' ? ` (${run.findingsCount})` : ''}`
     )
     if (run.output) {
       lines.push(...run.output.split('\n').map((line) => `    ${line}`))

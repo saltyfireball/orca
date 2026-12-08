@@ -65,7 +65,9 @@ function ensureTables(handle: ReviewDbHandle): Database.Database {
     for (const [name, type] of [
       ['base_ref', 'TEXT'],
       ['base_sha', 'TEXT'],
-      ['changed_files', 'INTEGER']
+      ['changed_files', 'INTEGER'],
+      // BAD-1588: the worker's agent ('' when unknown), so contract show can say why Codex reviews.
+      ['worker_agent', 'TEXT']
     ] as const) {
       if (!runColumns.some((column) => column.name === name)) {
         db.exec(`ALTER TABLE fork_review_runs ADD COLUMN ${name} ${type}`)
@@ -101,6 +103,7 @@ type RunRow = {
   base_ref: string | null
   base_sha: string | null
   changed_files: number | null
+  worker_agent: string | null
 }
 
 function runOf(row: RunRow): ReviewRunRecord {
@@ -119,7 +122,8 @@ function runOf(row: RunRow): ReviewRunRecord {
     finishedAt: row.finished_at,
     baseRef: row.base_ref ?? null,
     baseSha: row.base_sha ?? null,
-    changedFiles: row.changed_files ?? null
+    changedFiles: row.changed_files ?? null,
+    workerAgent: row.worker_agent ?? null
   }
 }
 
@@ -264,13 +268,15 @@ export function startReviewRun(
     /** BAD-1547: the base the review was asked to read from, and how many files it covers. */
     base?: { ref: string; sha: string } | null
     changedFiles?: number | null
+    /** BAD-1588: the worker's agent, null when this host could not tell. */
+    workerAgent?: string | null
   }
 ): number {
   const result = ensureTables(handle)
     .prepare(
       `INSERT INTO fork_review_runs (task_id, round, head_key, head_sha, reviewer, model, status,
-         base_ref, base_sha, changed_files)
-       VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?, ?)`
+         base_ref, base_sha, changed_files, worker_agent)
+       VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?)`
     )
     .run(
       input.taskId,
@@ -281,7 +287,8 @@ export function startReviewRun(
       input.model,
       input.base?.ref ?? null,
       input.base?.sha ?? null,
-      input.changedFiles ?? null
+      input.changedFiles ?? null,
+      input.workerAgent ?? ''
     )
   return Number(result.lastInsertRowid)
 }

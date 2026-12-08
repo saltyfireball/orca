@@ -249,6 +249,8 @@ export type ReviewRunRecord = {
   baseSha: string | null
   /** BAD-1547: Orca's count of the files the review covers; null without a base. */
   changedFiles: number | null
+  /** BAD-1588: the worker's agent the reviewer was picked against; '' when unknown, absent on older rows. */
+  workerAgent?: string | null
 }
 
 export type ReviewGateState = {

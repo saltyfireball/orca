@@ -20,6 +20,7 @@ import { eraseRpcMethods, isStreamingMethod, type RpcContext } from '../../runti
 import { COORDINATOR_PANE_KEY } from '../../runtime/rpc/methods/orchestration/rpc-test-harness'
 import { forkGateWorkerDone } from '../completion-contract/completion-gate-live'
 import { CLEAN_REVIEWER_SETTINGS } from './reviewer-proof.test-fixture'
+import { showContractOf } from '../completion-contract/contract-show'
 import { listReviewRuns } from './reviewer-store'
 
 const WORKER_HANDLE = 'term_worker'
@@ -70,105 +71,149 @@ function call(name: string, params: Record<string, unknown>, ctx: RpcContext): P
   return Promise.resolve(method.handler(method.params ? method.params.parse(params) : params, ctx))
 }
 
+type Plain = {
+  /** The agent Orca launched in the worker's terminal; none for a plain shell. */
+  terminalAgent?: 'claude' | 'codex'
+  /** The reviewer the Task names (--review-agent). */
+  reviewAgent?: 'claude' | 'codex'
+}
+
+/** A --review Task sent by a plain dispatch to a worker terminal, then the worker's done. */
+async function plainDispatchDone(options: Plain = {}) {
+  const folder = checkout()
+  const worktreeId = `repo_1::${folder}`
+  const db = new OrchestrationDb(':memory:')
+  dbs.push(db)
+  const runtime = new OrcaRuntimeService(null)
+  runtime.setOrchestrationDb(db)
+  const ctx = { runtime } satisfies RpcContext
+  const runId = db.createRun({
+    objective: 'review a plain dispatch',
+    coordinatorHandle: 'term_coord',
+    coordinatorPaneKey: COORDINATOR_PANE_KEY
+  }).id
+  vi.spyOn(runtime, 'getTerminalProcessIncarnation').mockImplementation((handle) =>
+    handle.startsWith('term_') ? `runtime_test:${handle}:1` : null
+  )
+  runtime.setPtyController({
+    write: vi.fn(),
+    kill: vi.fn(),
+    getForegroundProcess: async () => options.terminalAgent ?? 'zsh'
+  })
+  runtime.registerPty(WORKER_PTY_ID, worktreeId, null, {
+    tabId: WORKER_TAB_ID,
+    leafId: WORKER_LEAF_ID,
+    terminalHandle: WORKER_HANDLE,
+    ...(options.terminalAgent ? { freshSpawn: true, launchedAgent: options.terminalAgent } : {})
+  })
+  vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
+    handle === 'term_coord'
+      ? COORDINATOR_PANE_KEY
+      : handle === WORKER_HANDLE
+        ? WORKER_PANE_KEY
+        : null
+  )
+  vi.spyOn(runtime, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
+    runtime.getTerminalPaneKey(handle)
+  )
+  vi.spyOn(runtime, 'sendTerminalAgentPrompt').mockImplementation(async (handle, prompt) => ({
+    handle,
+    accepted: true,
+    bytesWritten: prompt.length
+  }))
+
+  const { task } = (await call(
+    'orchestration.taskCreate',
+    {
+      spec: 'change the readme',
+      run: runId,
+      callerTerminalHandle: 'term_coord',
+      forkReview: true,
+      ...(options.reviewAgent ? { forkReviewAgent: options.reviewAgent } : {})
+    },
+    ctx
+  )) as { task: { id: string } }
+  const sent = (await call(
+    'orchestration.dispatch',
+    // --inject needs a detected agent; a plain shell gets the Task as mail.
+    {
+      task: task.id,
+      to: WORKER_HANDLE,
+      from: 'term_coord',
+      inject: Boolean(options.terminalAgent)
+    },
+    ctx
+  )) as { dispatch: { id: string } }
+  const dispatchId = sent.dispatch.id
+  expect(db.getWorkerDispatch(dispatchId)).toBeFalsy()
+
+  const settings = { ...CLEAN_REVIEWER_SETTINGS }
+  vi.spyOn(runtime, 'requireStore').mockReturnValue({
+    getSettings: () => settings,
+    getRepo: (id: string) => (id === 'repo_1' ? { id, kind: 'git', path: folder } : undefined),
+    getRepos: () => [],
+    getProjectGroups: () => []
+  } as never)
+  const looked: string[] = []
+  vi.spyOn(runtime, 'resolveRuntimeFileTarget').mockImplementation(async (selector) => {
+    looked.push(selector)
+    return {
+      worktree: { repoId: 'repo_1', path: folder, git: { branch: 'main' } },
+      executionHostId: 'local'
+    } as never
+  })
+
+  const gated = await forkGateWorkerDone(
+    runtime,
+    db,
+    {
+      type: 'worker_done',
+      subject: 'done',
+      body: 'finished',
+      payload: JSON.stringify({ taskId: task.id, outcome: 'succeeded' })
+    },
+    dispatchId
+  )
+  await expect
+    .poll(() => listReviewRuns({ db: db.db }, task.id)[0]?.status, { timeout: 15_000 })
+    .not.toBe('running')
+  return { db, folder, worktreeId, looked, gated, taskId: task.id }
+}
+
 describe.skipIf(process.platform === 'win32')('a --review Task sent by plain dispatch', () => {
   it("reviews the checkout of the terminal it went to, with no worker start's row", async () => {
-    const folder = checkout()
-    const worktreeId = `repo_1::${folder}`
-    const db = new OrchestrationDb(':memory:')
-    dbs.push(db)
-    const runtime = new OrcaRuntimeService(null)
-    runtime.setOrchestrationDb(db)
-    const ctx = { runtime } satisfies RpcContext
-    const runId = db.createRun({
-      objective: 'review a plain dispatch',
-      coordinatorHandle: 'term_coord',
-      coordinatorPaneKey: COORDINATOR_PANE_KEY
-    }).id
-    vi.spyOn(runtime, 'getTerminalProcessIncarnation').mockImplementation((handle) =>
-      handle.startsWith('term_') ? `runtime_test:${handle}:1` : null
-    )
-    runtime.setPtyController({
-      write: vi.fn(),
-      kill: vi.fn(),
-      getForegroundProcess: async () => 'claude'
+    const { db, folder, worktreeId, looked, gated, taskId } = await plainDispatchDone({
+      terminalAgent: 'claude'
     })
-    runtime.registerPty(WORKER_PTY_ID, worktreeId, null, {
-      tabId: WORKER_TAB_ID,
-      leafId: WORKER_LEAF_ID,
-      terminalHandle: WORKER_HANDLE
-    })
-    vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
-      handle === 'term_coord'
-        ? COORDINATOR_PANE_KEY
-        : handle === WORKER_HANDLE
-          ? WORKER_PANE_KEY
-          : null
-    )
-    vi.spyOn(runtime, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
-      runtime.getTerminalPaneKey(handle)
-    )
-    vi.spyOn(runtime, 'sendTerminalAgentPrompt').mockImplementation(async (handle, prompt) => ({
-      handle,
-      accepted: true,
-      bytesWritten: prompt.length
-    }))
-
-    const { task } = (await call(
-      'orchestration.taskCreate',
-      {
-        spec: 'change the readme',
-        run: runId,
-        callerTerminalHandle: 'term_coord',
-        forkReview: true
-      },
-      ctx
-    )) as { task: { id: string } }
-    const sent = (await call(
-      'orchestration.dispatch',
-      { task: task.id, to: WORKER_HANDLE, from: 'term_coord', inject: true },
-      ctx
-    )) as { dispatch: { id: string } }
-    const dispatchId = sent.dispatch.id
-    expect(db.getWorkerDispatch(dispatchId)).toBeFalsy()
-
-    const settings = { ...CLEAN_REVIEWER_SETTINGS }
-    vi.spyOn(runtime, 'requireStore').mockReturnValue({
-      getSettings: () => settings,
-      getRepo: (id: string) => (id === 'repo_1' ? { id, kind: 'git', path: folder } : undefined),
-      getRepos: () => [],
-      getProjectGroups: () => []
-    } as never)
-    const looked: string[] = []
-    vi.spyOn(runtime, 'resolveRuntimeFileTarget').mockImplementation(async (selector) => {
-      looked.push(selector)
-      return {
-        worktree: { repoId: 'repo_1', path: folder, git: { branch: 'main' } },
-        executionHostId: 'local'
-      } as never
-    })
-
-    const gated = await forkGateWorkerDone(
-      runtime,
-      db,
-      {
-        type: 'worker_done',
-        subject: 'done',
-        body: 'finished',
-        payload: JSON.stringify({ taskId: task.id, outcome: 'succeeded' })
-      },
-      dispatchId
-    )
-
     expect(looked).toEqual([`id:${worktreeId}`])
     expect(gated).toMatchObject({
       kind: 'answer',
       receipt: { lifecycle: { action: 'rejected', code: 'review_pending' } }
     })
     const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: folder }).toString().trim()
-    const runs = listReviewRuns({ db: db.db }, task.id)
-    expect(runs.map((run) => run.headSha)).toEqual([head])
-    await expect
-      .poll(() => listReviewRuns({ db: db.db }, task.id)[0]?.status, { timeout: 15_000 })
-      .not.toBe('running')
+    expect(listReviewRuns({ db: db.db }, taskId).map((run) => run.headSha)).toEqual([head])
+  })
+
+  // BAD-1588: the other provider than the agent in the worker's terminal reviews, and the pin holds.
+  it.each([
+    ['codex', 'claude'],
+    ['claude', 'codex']
+  ] as const)('a terminal running %s is reviewed by %s', async (terminalAgent, reviewer) => {
+    const { db, taskId } = await plainDispatchDone({ terminalAgent })
+    const runs = listReviewRuns({ db: db.db }, taskId)
+    expect(runs.map((run) => [run.reviewer, run.workerAgent])).toEqual([[reviewer, terminalAgent]])
+    expect(showContractOf(db, taskId).review?.agent).toBe(reviewer)
+  })
+
+  it('keeps the reviewer the Task names', async () => {
+    const { db, taskId } = await plainDispatchDone({ terminalAgent: 'codex', reviewAgent: 'codex' })
+    expect(listReviewRuns({ db: db.db }, taskId).map((run) => run.reviewer)).toEqual(['codex'])
+  })
+
+  it("reviews on Codex and records that the worker's agent was unknown", async () => {
+    const { db, taskId } = await plainDispatchDone()
+    const shown = showContractOf(db, taskId).review
+    expect(shown?.agent).toBeNull()
+    expect(shown?.runs.map((run) => [run.reviewer, run.workerAgent])).toEqual([['codex', '']])
   })
 })

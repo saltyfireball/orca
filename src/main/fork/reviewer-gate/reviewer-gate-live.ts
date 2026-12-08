@@ -193,6 +193,11 @@ export async function forkReviewWorkerDone<P extends SendShape>(
   if (!readReviewGate(db, subject.taskId) && !forkReviewerGateSettings(runtime).allTasks) {
     return { kind: 'carry-on', params }
   }
+  // BAD-1588: a plain dispatch's agent comes from its terminal; pin the other provider (BAD-798's
+  // path) while it is known, so a later round does not fall back to Codex.
+  if (subject.agentFromTerminal) {
+    forkPinAttachedReviewer(db, subject.taskId, subject.agent)
+  }
   const outcome = await runReviewGate(liveReviewDeps(runtime, db, workspaceOf, subject), {
     taskId: subject.taskId,
     dispatchId: subject.dispatchId,

@@ -41,7 +41,8 @@ export function showContractOf(
             finishedAt: run.finishedAt,
             baseRef: run.baseRef,
             baseSha: run.baseSha,
-            changedFiles: run.changedFiles
+            changedFiles: run.changedFiles,
+            workerAgent: run.workerAgent ?? null
           }))
         }
       : null,

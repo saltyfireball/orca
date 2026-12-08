@@ -13,6 +13,8 @@ export type GateSubject = {
   paneKey: string | null
   /** The agent kind the worker runs, when this host knows it. */
   agent: string | null
+  /** BAD-1588: the agent was read from the terminal, as a plain dispatch has no worker start. */
+  agentFromTerminal?: true
 }
 
 function agentOfStartOptions(raw: string | undefined | null): string | null {
@@ -32,6 +34,26 @@ function agentOfStartOptions(raw: string | undefined | null): string | null {
 export type TerminalWorktreeReader = {
   getTerminalWorktreeIdForPaneKey(paneKey: string): string | null
   getTerminalWorktreeIdForHandle(handle: string): string | null
+  /** BAD-1588: the agent running in a terminal, the one its status and hooks read. */
+  getLivePtyIdForPaneKey?(paneKey: string): string | null
+  getTerminalPtyIdForHandle?(handle: string): string | null
+  getPaneTerminalAgent?(ptyId: string | null | undefined): string | null
+}
+
+function terminalAgentOf(
+  terminals: TerminalWorktreeReader | undefined,
+  paneKey: string | null,
+  handle: string | null
+): string | null {
+  try {
+    const ptyId =
+      (paneKey ? terminals?.getLivePtyIdForPaneKey?.(paneKey) : null) ??
+      (handle ? terminals?.getTerminalPtyIdForHandle?.(handle) : null)
+    return ptyId ? (terminals?.getPaneTerminalAgent?.(ptyId) ?? null) : null
+  } catch {
+    // A reloading terminal graph is unknown: the review keeps the default reviewer.
+    return null
+  }
 }
 
 function terminalWorktreeOf(
@@ -62,19 +84,18 @@ export function subjectOfDispatch(
     return null
   }
   const worker = db.getWorkerDispatch(dispatchId)
+  const paneKey = dispatch.assignee_pane_key ?? null
+  const handle = dispatch.assignee_handle ?? null
+  const started = agentOfStartOptions(worker?.start_options)
+  const fromTerminal = started ? null : terminalAgentOf(terminals, paneKey, handle)
   return {
     dispatchId,
     taskId: dispatch.task_id,
-    worktreeId:
-      worker?.worktree_id ??
-      terminalWorktreeOf(
-        terminals,
-        dispatch.assignee_pane_key ?? null,
-        dispatch.assignee_handle ?? null
-      ),
+    worktreeId: worker?.worktree_id ?? terminalWorktreeOf(terminals, paneKey, handle),
     sessionId: dispatch.assignee_orca_session_id ?? null,
-    paneKey: dispatch.assignee_pane_key ?? null,
-    agent: agentOfStartOptions(worker?.start_options)
+    paneKey,
+    agent: started ?? fromTerminal,
+    ...(fromTerminal ? { agentFromTerminal: true as const } : {})
   }
 }
 

@@ -7655,6 +7655,27 @@ ones `SLRM-123 `).
   - Code is in `src/main/fork/completion-contract/gate-subject.ts` (`subjectOfDispatch` takes the
     runtime's terminal reads); `completion-gate-live.ts` and `reviewer-resume.ts` pass the runtime.
 
+- **A plain dispatch's review goes to the other agent than the terminal's (BAD-1588).** The worker's
+  agent came only from the worker start row, so a plain dispatch had none and a Task sent to a
+  terminal running Codex was reviewed by Codex: the agent that did the work judged it.
+  - **The agent.** With no worker start, the gate subject reads the agent running in the Dispatch's
+    terminal, the one its status and hooks use (`getPaneTerminalAgent`: Orca's own launch, else the
+    foreground process, else the launch command), by its live pane, then its handle. While it is
+    known the review is pinned to the other provider through BAD-798's `forkPinAttachedReviewer`,
+    so a later round keeps it even when the terminal's agent is gone. A reviewer the Task names
+    (`--review-agent`) still wins; the BAD-798 pin for attached workers is unchanged.
+  - **Unknown.** With no agent known the review runs on Codex as before. Each review run records the
+    worker's agent it was picked against (`fork_review_runs.worker_agent`, `''` when unknown), and
+    `orca contract show` says "the worker's agent was unknown (name a reviewer with
+    --review-agent)" on such a run, else `worker <agent>`.
+  - **Test.** `reviewer-plain-dispatch.test.ts`: through the real `orchestration.dispatch` and done
+    gate, a terminal running Codex is reviewed by Claude and one running Claude by Codex (pinned on
+    the Task), a named reviewer wins, and a plain shell's Task (sent as mail) is reviewed by Codex
+    with the worker's agent recorded as unknown. With the fix reverted the Codex terminal is
+    reviewed by Codex.
+  - Code is in `gate-subject.ts` (`terminalAgentOf`), `reviewer-gate-live.ts` (the pin),
+    `reviewer-store.ts` (the column) and `completion-contract-handlers.ts` (the line).
+
 - **A review Orca closed during is run again (BAD-1530).** A worker whose done is held with
   `review_pending` waits for the review result as a message. A quit or restart while the reviewer
   ran used to end the run as an error ("Orca closed before the review finished.") and tell nobody,
@@ -9375,6 +9396,7 @@ Apply these in this order. Each one is a single commit.
 438. `BAD-1582 Every settings key is classified: bots, agent teams, babysitter auto-merge and repos, account order and limit moves, the agent queue, automation chain and bot room caps (both directions), the commands, profiles, environment and isolation agents are given, consents, export redaction and deletion switches wait for a person; orca profiles sends its caller report; settings-access.test.ts fails for a catalog key in no list or two, replacing the name patterns`
 439. `BAD-1584 An agent's orca inbox pause --resume of a chat a person paused in the Decision inbox waits for a person (inbox-resume), refused with no window; an agent's pause goes at once`
 440. `BAD-1576 The reviewer gate reads the blocked-review phrases (blocked by the sandbox, I could not read) only in the reviewer's own messages, never in a command line or a failed command's output, so a clean review that ran git diff --exit-code over the gate's own tests ends clean`
+441. `BAD-1588 A --review Task sent by plain orchestration dispatch is reviewed by the other agent than the one running in its terminal (pinned on the Task), a named reviewer still wins, and orca contract show says when the worker's agent was unknown`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
