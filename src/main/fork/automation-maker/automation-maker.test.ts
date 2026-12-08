@@ -9,7 +9,11 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createComposioIngress } from '../../runtime/rpc/methods/bots-composio-ingress'
 import { WEBHOOK_METHODS } from '../../runtime/rpc/methods/webhooks'
-import { forkAutomationCreateMaker, runAsForkAutomationMaker } from './automation-maker-scope'
+import {
+  automationVoiceOf,
+  forkAutomationCreateMaker,
+  runAsForkAutomationMaker
+} from './automation-maker-scope'
 import { EVENT_ONLY_SCHEDULE } from '../../../shared/automation-event-triggers'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import {
@@ -223,7 +227,8 @@ async function host() {
     const sent = sessions.startConversation.mock.calls[0]![1]
     return { text: sent.text, automationRun: sent.run!.automationRun! }
   }
-  /** `automation.update` over the dispatcher; the maker it leaves on the record. */
+  /** `automation.update` over the dispatcher; whose words it leaves on the record (BAD-1592: an
+   *  agent's edit a person allowed is recorded beside the maker it keeps). */
   const update = async (
     id: string,
     updates: Record<string, unknown>,
@@ -245,7 +250,7 @@ async function host() {
     if (!reply.ok) {
       throw new Error(`${JSON.stringify(updates)}: ${reply.error.message}`)
     }
-    return stored(store, id).forkMaker
+    return automationVoiceOf(stored(store, id))
   }
   return { store, bot, runtime, dispatcher, service, sessions, results, create, update, run }
 }
@@ -561,7 +566,11 @@ describe('automation makers', () => {
       })
       expect(await h.update(made.id, edit, CLI, HERON_CHAT), JSON.stringify(edit)).toEqual(heron)
     }
+    // BAD-1592: the person allowed each edit, so the owner stays its maker and Heron is its editor.
+    expect(stored(h.store, made.id).forkMaker).toEqual({ kind: 'owner', machine: MACHINE })
+    expect(stored(h.store, made.id).forkEditedBy).toEqual(heron)
     await h.update(made.id, { prompt: 'Back to the owner.' }, DESKTOP)
+    expect(stored(h.store, made.id).forkEditedBy).toBeUndefined()
     expect(await h.update(made.id, { name: 'Renamed job' }, CLI, HERON_CHAT)).toEqual({
       kind: 'owner',
       machine: MACHINE
@@ -616,7 +625,9 @@ describe('automation makers', () => {
     expect(reply.ok, JSON.stringify(reply)).toBe(true)
     const after = stored(h.store, made.id)
     expect(after.on?.map((trigger) => trigger.source)).toEqual(['gmail'])
-    expect(after.forkMaker).toEqual({
+    // BAD-1592: a person allowed it, so the owner stays the maker and the agent is the editor.
+    expect(after.forkMaker).toEqual({ kind: 'owner', machine: MACHINE })
+    expect(after.forkEditedBy).toEqual({
       kind: 'agent',
       bot: 'Pelican',
       botId: h.bot.id,

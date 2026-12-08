@@ -26,6 +26,7 @@ import { forkAutomationMakerOfCaller } from '../../../../fork/automation-maker/a
 import { runAsForkAutomationMaker } from '../../../../fork/automation-maker/automation-maker-scope'
 import { ownerTokenStore } from '../fork/fork-owner-token'
 import {
+  forkAutomationChangeAs,
   forkRequireAutomationChangeRight,
   type AutomationChangeAction
 } from '../../../../fork/automation-maker/automation-change-caller'
@@ -203,8 +204,8 @@ export const AUTOMATION_METHODS = [
         ownerTokenStore
       )
       // Fork (BAD-1542): an agent edits, enables or disables only its own bot's or chat's.
-      await forkRequireAutomationChangeRight(context, maker, params.id, 'edit')
-      const automation = await runAsForkAutomationMaker(maker, () =>
+      // BAD-1592: an edit a person allowed keeps the maker and records the editor.
+      const automation = await forkAutomationChangeAs(context, maker, params.id, 'edit', () =>
         context.runtime.updateAutomation(params.id, params.updates, {
           expectedOwner: mutationOwner(params.id, params.expectedOwner, context),
           destination: params.destination,
@@ -257,13 +258,17 @@ export const AUTOMATION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AutomationRunCancel,
-    handler: async (params, context) => ({
-      run: await context.runtime.cancelAutomationRun(
-        params.automationId,
-        params.runId,
-        mutationOwner(params.automationId, params.expectedOwner, context)
-      )
-    })
+    handler: async (params, context) => {
+      // Fork (BAD-1592): an agent cancels a run only of an automation its own bot or chat made.
+      await forkAutomationChangeGate(context, { id: params.automationId }, 'cancel')
+      return {
+        run: await context.runtime.cancelAutomationRun(
+          params.automationId,
+          params.runId,
+          mutationOwner(params.automationId, params.expectedOwner, context)
+        )
+      }
+    }
   }),
   defineMethod({
     name: 'automation.runs',

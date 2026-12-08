@@ -19,6 +19,7 @@ import {
   formatWebhookPayloadBlock,
   queueWebhookPayload
 } from './webhook-payload'
+import { runAsForkWebhookDelivery } from './webhook-run-hold'
 
 const SETTINGS_POLL_MS = 5_000
 
@@ -88,7 +89,10 @@ async function startRun(
   queueWebhookPayload(hook.automationId, block, Date.now())
   try {
     const owner = host.runtime.automationOwnerPrecondition(hook.automationId) ?? undefined
-    const run = await host.runtime.runAutomationNow(hook.automationId, owner)
+    // BAD-1592: a delivery is no person's Run now; Pause all and the caps skip it.
+    const run = await runAsForkWebhookDelivery(hook.name, () =>
+      host.runtime.runAutomationNow(hook.automationId, owner)
+    )
     return run.id
   } catch (error) {
     dropWebhookPayload(hook.automationId, block)
@@ -224,6 +228,15 @@ export function addForkWebhook(params: ForkWebhookAddParams): ForkWebhookSecretR
     when: params.when ?? []
   })
   return secretResult(host, hook)
+}
+
+/** BAD-1592: the automation a hook (id or name) starts, for the maker rule; null when none matches. */
+export function forkWebhookAutomationId(target: string): string | null {
+  try {
+    return requireHost().store.find(target).automationId
+  } catch {
+    return null
+  }
 }
 
 export function rotateForkWebhook(target: string): ForkWebhookSecretResult {

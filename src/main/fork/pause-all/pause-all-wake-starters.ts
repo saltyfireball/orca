@@ -58,6 +58,19 @@ export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
     }
   },
   {
+    id: 'webhook-delivery',
+    starter:
+      "A delivery to the fork's webhook listener (`orca webhooks add`), which starts its automation as a manual run (BAD-1592)",
+    answer: 'skipped',
+    reason:
+      "Recorded as a skipped run in run history, naming Pause all (or the automation's spend cap) and the hook; not caught up after resume-all.",
+    gates: [{ file: 'src/main/fork/webhooks/webhook-run-hold.ts', calls: 1 }],
+    orcad: {
+      from: 'src/main/automations/dispatch/automation-dispatch-request.ts',
+      call: 'forkWebhookRunRefusal'
+    }
+  },
+  {
     id: 'agent-restart',
     starter:
       "`orca agent restart` run by an agent: a chat's agent process stopped and started again, or started in a chat with none (BAD-1541)",

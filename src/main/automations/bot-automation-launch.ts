@@ -5,7 +5,8 @@ import type {
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import { onceDueAt } from '../../shared/automation-once'
 import { automationRunMemoryLabel } from '../bots/bot-turn-source'
-import { automationMakerOf, automationRunText } from '../../shared/fork/automation-maker'
+import { automationRunText } from '../../shared/fork/automation-maker'
+import { automationVoiceOf } from '../fork/automation-maker/automation-maker-scope'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { automationRunOperationId } from './launch/automation-run-operation'
 import { LINEAR_ISSUE_KEY_PATTERN } from '../../shared/connector-bot-linear-contract'
@@ -166,7 +167,7 @@ export function createBotAutomationDispatcher(
   return async ({ automation, run, target, gate }) => {
     const turns = await results.watch()
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null
-    const maker = automationMakerOf(automation)
+    const maker = automationVoiceOf(automation) // Fork BAD-1592: an allowed editor's words.
     const onceDue = onceDueAt(automation)
     const { runsIn } = target
     const chosenChat = automation.bot?.chat?.sessionId

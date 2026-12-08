@@ -45,6 +45,11 @@ const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
   // own chat reaches the automations it made (the host's SESSION_CALLER_METHODS lists these too).
   'automation.delete',
   'automation.runNow',
+  // Fork (BAD-1592): the maker rule's other doors.
+  'automation.cancelRun',
+  'fork.webhooks.add',
+  'fork.webhooks.rotate',
+  'fork.webhooks.remove',
   // Fork (BAD-1131): webhook edits stamp their caller as the automation's maker.
   'webhooks.pause',
   'webhooks.delete',

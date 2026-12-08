@@ -3,6 +3,9 @@
 // automation the agent's own bot or chat made (BAD-1499's maker record), or from the owner's deputy
 // (BAD-1505). Anyone else's waits for a person's yes in the app, and a host with no window refuses,
 // naming the maker. A person (the window, a paired window, the phone, a plain shell) is unchanged.
+// BAD-1592: the same rule covers the webhook doors (`orca webhooks add`, rotate and remove, upstream's
+// `webhooks.pause` and `webhooks.delete`) and `automation.cancelRun`; an edit a person allowed keeps
+// the maker and records the editor (`runAsForkAutomationEditor`).
 // The caller is read as BAD-1129's maker is: the transport and the session the dispatcher verified.
 import type { Automation } from '../../../shared/automations/automation-definition'
 import {
@@ -15,14 +18,31 @@ import {
   forkRequirePairingPerson,
   PairingNeedsPersonError
 } from '../pairing-person/pairing-person-gate'
+import { runAsForkAutomationEditor, runAsForkAutomationMaker } from './automation-maker-scope'
 
-export type AutomationChangeAction = 'edit' | 'remove' | 'run'
+export type AutomationChangeAction =
+  | 'edit'
+  | 'remove'
+  | 'run'
+  | 'cancel'
+  | 'webhook-add'
+  | 'webhook-rotate'
+  | 'webhook-remove'
+  | 'webhook-pause'
 
 const VERB: Record<AutomationChangeAction, string> = {
   edit: 'Edit',
   remove: 'Remove',
-  run: 'Run now of'
+  run: 'Run now of',
+  cancel: 'Cancel a run of',
+  'webhook-add': 'Add a webhook that starts',
+  'webhook-rotate': 'Rotate the secret of a webhook that starts',
+  'webhook-remove': 'Remove the webhook of',
+  'webhook-pause': 'Pause or resume the webhook of'
 }
+
+/** How the change went through: a person allowed it for an agent, or it needed no one. */
+export type AutomationChangeRight = 'person-allowed' | 'free'
 
 type AgentMaker = Extract<AutomationMaker, { kind: 'agent' }>
 
@@ -65,8 +85,9 @@ export function automationMakerWords(made: AutomationMaker): string {
   }
 }
 
-/** Returns for a person, the deputy and the agent's own automation; waits for a person otherwise
- *  and throws the refusal, naming the maker. `caller` is the maker this call would record. */
+/** Returns 'free' for a person, the deputy and the agent's own automation; waits for a person
+ *  otherwise ('person-allowed') and throws the refusal, naming the maker. `caller` is the maker
+ *  this call would record. */
 export async function forkRequireAutomationChangeRight(
   context: Pick<
     RpcContext,
@@ -75,20 +96,20 @@ export async function forkRequireAutomationChangeRight(
   caller: AutomationMaker,
   automationId: string,
   action: AutomationChangeAction
-): Promise<void> {
+): Promise<AutomationChangeRight> {
   if (caller.kind !== 'agent' || caller.deputy) {
-    return
+    return 'free'
   }
   let automation: Automation
   try {
     automation = context.runtime.showAutomation(automationId)
   } catch {
     // No such automation: the method itself says so.
-    return
+    return 'free'
   }
   const made = automationMakerOf(automation)
   if (ownAutomation(caller, made)) {
-    return
+    return 'free'
   }
   const maker = automationMakerWords(made)
   try {
@@ -112,4 +133,20 @@ export async function forkRequireAutomationChangeRight(
     by: callerWords(caller),
     madeBy: maker
   })
+  return 'person-allowed'
+}
+
+/** The change right, then `run` (the write) stamped with `caller`: as its maker (BAD-1131), or, when
+ *  a person allowed it for an agent, as the editor beside the maker it keeps (BAD-1592). */
+export async function forkAutomationChangeAs<T>(
+  context: Parameters<typeof forkRequireAutomationChangeRight>[0],
+  caller: AutomationMaker,
+  automationId: string,
+  action: AutomationChangeAction,
+  run: () => T
+): Promise<Awaited<T>> {
+  const right = await forkRequireAutomationChangeRight(context, caller, automationId, action)
+  return await (right === 'person-allowed'
+    ? runAsForkAutomationEditor(caller, run)
+    : runAsForkAutomationMaker(caller, run))
 }

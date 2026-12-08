@@ -37,6 +37,7 @@ import { AutomationDispatchCancelledError } from './automation-dispatch-cancelle
 import { forkPauseAllRefusal } from '../../fork/pause-all/pause-all-state'
 import { forkAutomationCapRefusal } from '../../fork/agent-guards/agent-guards-scopes'
 import { forkAgentManualRunRefusal } from '../../fork/automation-run-caller/manual-run-caller'
+import { forkWebhookRunRefusal } from '../../fork/webhooks/webhook-run-hold'
 import {
   forkAutomationAccountRecorded,
   forkAutomationAccountRefusal
@@ -164,7 +165,11 @@ export async function requestAutomationDispatch(
   // Fork (BAD-679, FORK.md "Spend caps for every agent"): past its daily or weekly spend cap an
   // automation skips scheduled and event runs, and says why in run history.
   // Fork (BAD-1543): an agent's Run now is held by the cap and Pause all as a scheduled run is.
-  const agentRun = run.trigger === 'manual' ? forkAgentManualRunRefusal(automation.id) : null
+  // Fork (BAD-1592): a webhook delivery's run is held by them too.
+  const agentRun =
+    run.trigger === 'manual'
+      ? (forkWebhookRunRefusal(automation.id) ?? forkAgentManualRunRefusal(automation.id))
+      : null
   if (agentRun) {
     return refuse({ error: agentRun })
   }

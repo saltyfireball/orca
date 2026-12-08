@@ -107,6 +107,8 @@ export type Automation = {
   forkMcpProfile?: string
   /** Fork (BAD-1129): who made it, or last changed how it behaves; host-set. Absent: legacy. */
   forkMaker?: AutomationMaker
+  /** Fork (BAD-1592): the agent whose edit a person allowed after the maker's; host-set. */
+  forkEditedBy?: AutomationMaker
 }
 
 export type AutomationCreateInput = {

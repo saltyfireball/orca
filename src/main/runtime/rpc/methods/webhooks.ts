@@ -18,7 +18,10 @@ import { dropWebhookRule } from '../../../webhooks/webhook-hooks'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, type RpcContext } from '../core'
 import { forkAutomationMakerOfCaller } from '../../../fork/automation-maker/automation-maker-caller'
-import { runAsForkAutomationMaker } from '../../../fork/automation-maker/automation-maker-scope'
+import {
+  forkAutomationChangeAs,
+  type AutomationChangeAction
+} from '../../../fork/automation-maker/automation-change-caller'
 import { ownerTokenStore } from './fork/fork-owner-token'
 
 function webhooks(runtime: OrcaRuntimeService): WebhookHostService {
@@ -29,10 +32,16 @@ function webhooks(runtime: OrcaRuntimeService): WebhookHostService {
   return service
 }
 
-/** Fork (BAD-1131): a pause or a dropped rule is an automation edit, stamped with its caller like one. */
-function asCaller<T>(context: RpcContext, run: () => T): T {
+/** Fork (BAD-1131): a pause or a dropped rule is an automation edit, stamped with its caller like
+ *  one. BAD-1592: an agent's on another maker's automation waits for a person (BAD-1542's rule). */
+function asCaller<T>(
+  context: RpcContext,
+  automationId: string,
+  action: AutomationChangeAction,
+  run: () => T
+): Promise<Awaited<T>> {
   const maker = forkAutomationMakerOfCaller(context, undefined, undefined, ownerTokenStore)
-  return runAsForkAutomationMaker(maker, run)
+  return forkAutomationChangeAs(context, maker, automationId, action, run)
 }
 
 // No CLI command or agent tool calls reveal, rotate or secret: keys stay out of transcripts. Owner
@@ -90,7 +99,9 @@ export const WEBHOOK_METHODS = [
     handler: async ({ hookId, paused }, context) => {
       const { runtime } = context
       const automation = webhooks(runtime).automationOf(hookId)
-      await asCaller(context, () => runtime.updateAutomation(automation.id, { enabled: !paused }))
+      await asCaller(context, automation.id, 'webhook-pause', () =>
+        runtime.updateAutomation(automation.id, { enabled: !paused })
+      )
       return { paused, pending: await webhooks(runtime).lifecyclePending(hookId) }
     }
   }),
@@ -102,10 +113,13 @@ export const WEBHOOK_METHODS = [
     handler: async ({ hookId }, context) => {
       const { runtime } = context
       // The cloud deletes the hook once nothing here lists its rule.
-      await dropWebhookRule<Promise<unknown>>(webhooks(runtime).automationOf(hookId), {
-        setTriggers: (id, on) => asCaller(context, () => runtime.updateAutomation(id, { on })),
-        remove: (id) => deleteAutomationRecordingCancelledWait(runtime, id, undefined)
-      })
+      const automation = webhooks(runtime).automationOf(hookId)
+      await asCaller(context, automation.id, 'webhook-remove', () =>
+        dropWebhookRule<Promise<unknown>>(automation, {
+          setTriggers: async (id, on) => runtime.updateAutomation(id, { on }),
+          remove: (id) => deleteAutomationRecordingCancelledWait(runtime, id, undefined)
+        })
+      )
       return { removed: true, pending: await webhooks(runtime).lifecyclePending(hookId) }
     }
   }),

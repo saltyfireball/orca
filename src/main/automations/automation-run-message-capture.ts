@@ -16,7 +16,7 @@ import type {
   AutomationRunMessageEvent
 } from '../../shared/automations/automation-run-message'
 import type { AutomationEventAsker } from './automation-event-prompt'
-import { automationMakerOf } from '../../shared/fork/automation-maker'
+import { automationVoiceOf } from '../fork/automation-maker/automation-maker-scope'
 import type { AutomationRunInstructionsSpan } from '../../shared/fork/bot-room-frame-lookalikes'
 
 function runEvent(
@@ -56,7 +56,8 @@ function runEvent(
 /** The run as its text was built from its parts: the saved prompt at the head, or at `span` (fork
  *  BAD-1146: a non-owner run in a bot's own chat). */
 export function captureAutomationRunMessage(
-  automation: BotAutomationFactsSource & Pick<Automation, 'prompt' | 'forkMaker' | 'createdBy'>,
+  automation: BotAutomationFactsSource &
+    Pick<Automation, 'prompt' | 'forkMaker' | 'forkEditedBy' | 'createdBy'>,
   run: Pick<AutomationRun, 'id' | 'trigger' | 'scheduledFor' | 'event'>,
   asker: AutomationEventAsker | null,
   span?: AutomationRunInstructionsSpan
@@ -72,8 +73,8 @@ export function captureAutomationRunMessage(
     ...(automation.bot?.chat?.toConversation ? { toConversation: true as const } : {}),
     ...(run.event ? { event: runEvent(run.event, run, asker) } : {}),
     instructionsLength: automation.prompt.length,
-    // Fork (BAD-1129): the maker as it ran, so every turn that serves the run names it.
-    forkMaker: automationMakerOf(automation),
+    // Fork (BAD-1129, BAD-1592): the maker as it ran (an allowed editor's words are theirs).
+    forkMaker: automationVoiceOf(automation),
     ...(span ? { forkInstructionsSpan: span } : {})
   }
 }

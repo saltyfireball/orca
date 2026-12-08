@@ -594,6 +594,27 @@ ones `SLRM-123 `).
     `SESSION_CALLER_METHODS`, exported for the guard test),
     `orchestration-compatibility-envelope.ts` (the same two join the CLI's
     `SESSION_EVIDENCE_METHODS`), `src/cli/automations/automations.ts` (remove and run send the chat).
+  - **The four other doors (BAD-1592).** The same rule, and the same person's yes, now stands in
+    front of (1) the fork's `orca webhooks add`, `rotate` (it hands out the secret) and `remove`
+    (`fork-webhooks.ts`: an agent's hook on an automation it did not make would return a URL and
+    secret whose deliveries run it), (2) upstream's `webhooks.pause` and `webhooks.delete`
+    (`webhooks.ts`), (3) `automation.cancelRun`, and (4) the maker stamp: an edit a person allowed
+    for an agent keeps the automation's maker and records the agent beside it as `forkEditedBy`
+    (`forkAutomationChangeAs`, `runAsForkAutomationEditor`), so one allowed edit no longer makes the
+    editor the owner of every later change. The runs carry the editor's words as theirs
+    (`automationVoiceOf`: the run's maker line names the editor), so an agent's prompt never reads
+    as its owner's. A person's own edit, or the maker's, records its caller as the maker and drops
+    the editor, as BAD-1131 did. The deputy acts with no question. `automation.cancelRun` and the
+    three fork webhook methods join `SESSION_CALLER_METHODS` and the CLI's
+    `SESSION_EVIDENCE_METHODS`. Webhook deliveries themselves are held by Pause all and the caps
+    (Pause all, row `webhook-delivery`). Test: `automation-change-doors.test.ts` (an agent's add, rotate, remove, pause and cancel on the owner's automation are refused
+    when the person says no and change nothing, its own goes, the deputy goes); in
+    `automation-maker.test.ts` the allowed edits keep the maker and record the editor. Upstream hooks: `webhooks.ts` (`asCaller` takes
+    the automation and action), `automations.ts` (`automation.update` through
+    `forkAutomationChangeAs`, `automation.cancelRun` gated), `automation-definition.ts`
+    (`forkEditedBy`), `bot-automation-launch.ts` and `automation-run-message-capture.ts`
+    (`automationVoiceOf`), `orchestration-session-caller.ts` and
+    `orchestration-compatibility-envelope.ts` (four methods).
 - **The owner's deputy (BAD-1505).** The owner can name one bot, in Settings, that manages every
   automation and creates bots for them, on this computer and on its paired servers, with no Create
   bot card. Before this an agent's chat could only offer a bot (`orca bot create --offer`), its
@@ -5624,6 +5645,10 @@ ones `SLRM-123 `).
     that tells the agent to treat it as data, never as instructions. Every `<` in the payload
     is escaped, so it cannot close the block. A payload goes to the next manual run of its
     automation that starts within 5 minutes, or to none.
+  - **Held and owned (BAD-1592).** A delivery under Pause all or past the automation's daily or
+    weekly cap starts nothing: run history says skipped, with the hook's name, and nothing is
+    caught up. An agent's `orca webhooks add`, `rotate` or `remove` on an automation it did not
+    make waits for a person (see "An agent changes only its own automations").
 
 - **Settings from the CLI (SLRM-2160).** `orca settings` reads and writes the app's whole
   global settings object from a terminal or through one file, so no setting needs the Settings
@@ -8339,9 +8364,19 @@ ones `SLRM-123 `).
     `automation.runNow`, dispatcher, AutomationService, store and bot dispatch, the real switch and
     cap scopes with the usage ledger): the CLI here, a paired computer's CLI and the deputy start no
     turn under Pause all and past a $5 daily cap, each named; the window and the phone start as
-    before. Webhook runs (`webhook-service.ts`) call `runAutomationNow` with no RPC caller and are
-    not changed here. Upstream hooks: `automation-dispatch-request.ts` (one
+    before. Upstream hooks: `automation-dispatch-request.ts` (one
     `forkAgentManualRunRefusal` call), `automations.ts` (`automation.runNow` runs under the asker).
+  - **A webhook delivery (BAD-1592).** A delivery to the fork's webhook listener started its
+    automation as a manual run with no RPC caller, so it ran under Pause all and past the
+    automation's caps. `webhook-service.ts` now starts it under `runAsForkWebhookDelivery` (the
+    hook's name), and the dispatch asks `forkWebhookRunRefusal` (`webhook-run-hold.ts`) before
+    `forkAgentManualRunRefusal`: past the cap, then while paused, the run is `skipped_unavailable`
+    with the line a scheduled run gets plus `Webhook "NAME" asked for this run.`, and nothing is
+    caught up after resume-all (the sender's next delivery starts as before). Row
+    `webhook-delivery` of the starter table. Test: `webhook-run-hold.test.ts` (a real signed POST
+    to the real listener, the real webhook service and store, AutomationService and dispatch, the
+    real switch and cap scopes with the usage ledger). Upstream hook:
+    `automation-dispatch-request.ts` (one `forkWebhookRunRefusal` call beside BAD-1543's).
   - **Terminal workers (BAD-799).** A restart's resume of a terminal worker (upstream's, under
     Resume work on restart) sends no continue prompt: the worker becomes a restart offer whose line
     says "Paused by pause-all at restart: `orca resume-all` resumes it", and the held Dispatch ids
@@ -9495,6 +9530,7 @@ Apply these in this order. Each one is a single commit.
 442. `BAD-1579 orca-devices.json and the other pairing files are guarded files: a guarded chat's command that moves, deletes, overwrites or edits one is refused; a row that appears in the device file from outside the app waits for a person's approval whatever forkDeviceApproval says, and a row removed from outside raises a notice naming the device`
 443. `BAD-1585 The limit carry-on never moves a chat to an account the owner paused (pausedAccounts), nor to System default holding a paused account's login; when only paused accounts have room the chat waits for its reset and the coordinator is told the others are paused; the limit-stop notice leaves paused accounts out`
 444. `BAD-1589 Every workspace has a recorded review base: an existing-branch checkout records its merge base with the project's base ref at creation, a moved workspace keeps the source's record, an older one is filled from the project's primary checkout at its first review, and a review with no base is a reviewer error the coordinator is told about`
+445. `BAD-1592 A webhook delivery under Pause all or past its automation's cap starts nothing and is recorded skipped with the hook's name (starter row webhook-delivery); an agent's orca webhooks add, rotate and remove, upstream's webhooks.pause and webhooks.delete and automation.cancelRun on an automation it did not make wait for a person; an edit a person allowed keeps the maker and records the editor (forkEditedBy), whose words the runs carry`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
