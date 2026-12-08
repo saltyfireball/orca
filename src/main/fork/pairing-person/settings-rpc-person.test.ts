@@ -260,3 +260,13 @@ describe('upstream settings RPCs and the agent hooks switches (BAD-1475)', () =>
     ).resolves.toBeUndefined()
   })
 })
+
+describe('upstream settings.update and the account order (BAD-1582)', () => {
+  it('holds the orca CLI writing the order accounts are switched in, which upstream lets through', async () => {
+    const before = store.getSettings().providerAccountOrder
+    await expect(
+      cliCall('settings.update', { providerAccountOrder: { claude: ['made-up-account'] } })
+    ).rejects.toThrow(/needs a person, and the orca CLI on this host/)
+    expect(store.getSettings().providerAccountOrder).toEqual(before)
+  })
+})

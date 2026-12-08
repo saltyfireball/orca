@@ -24,12 +24,12 @@ ones `SLRM-123 `).
 - **Landing a change.** Work on a branch from `origin/main`, fast-forward `main` to it:
   `git push origin <sha>:refs/heads/main`. If `main` moved, cherry-pick onto a new branch from
   the new `main`. Never rebase or force-push `main` or a pushed branch.
-- **New upstream settings that gate agents (BAD-1475).** A merge classifies every setting upstream
-  adds that gives agents a tool, a guard or an account (Agent Browser Use, the agent hooks, account
-  switching, worker release, sharing, approvals) in `settings-access.ts`: `NEEDS_PERSON`, a
-  read-only list, or the reviewed list of `settings-access.test.ts` with its reason. That test fails
-  for an unclassified key named like one, and `settings-update-refusals.test.ts` fails for a key
-  upstream's own `settings.update` refuses to agents that the fork leaves writable.
+- **New upstream settings (BAD-1475, BAD-1582).** A merge classifies every setting upstream adds:
+  `NEEDS_PERSON` or a read-only list in `settings-access.ts` when it gives agents a tool, a guard,
+  an account, a spend or a command, otherwise a group of `settings-reviewed-writable.ts` with its
+  reason. `settings-access.test.ts` fails for any catalog key in no list (or in two), and
+  `settings-update-refusals.test.ts` fails for a key upstream's own `settings.update` refuses to
+  agents that the fork leaves writable.
 - **A conflicted merge.** The workflow aborts the merge, pushes nothing, and prints
   `FORK-SYNC-CONFLICT <tag>` as the first line of the merge step and of the run summary,
   which lists the conflicting files. When `main` has no fork release yet, the run releases
@@ -321,18 +321,52 @@ ones `SLRM-123 `).
     rates of 0 keep any spend under any cap), `agentPermissionDefault`, `agentPermissionOverrides`
     and `nativeChatPermissionMode` (the permission of every agent in terminals and new chats), and
     `forkCardRoutes` (the project to bot map; its two fallbacks were listed by BAD-1447). Upstream's
-    `settings.update` and `settings.mutateAgentLaunch` follow through the same list (BAD-1449). A
-    catalog check (`settings-access.test.ts`) fails when a key of any name that is a gate switch,
-    a price, a permission mode or a card route is in no access list.
+    `settings.update` and `settings.mutateAgentLaunch` follow through the same list (BAD-1449).
   - **The reviewer gate's scope (BAD-1590).** With the gate itself held, an agent could still
     narrow it: `forkReviewerGateAllTasks` off leaves every Task started without `--review`
     unreviewed, `forkReviewerGateMaxRounds` sets how many rounds of findings go back before the
     coordinator takes over, and `forkCompletionContractLaterPushHours` 0 stops the watch on a
     settled Task's later pushes. The three wait for a person the same way (an agent's shell, and an
-    agent on a paired computer through `--environment`, which is refused there). The catalog check
-    also fails for any `forkReviewerGate*`, `forkGoal*` or `forkCompletion*` key in no list; the
-    rest of those families are listed there as reviewed tuning, each with its reason. Tests:
+    agent on a paired computer through `--environment`, which is refused there). The rest of those
+    families are reviewed tuning (see "Every setting is classified"). Tests:
     `settings-access.test.ts`, `owner-settings-person.test.ts`.
+  - **Bots, spend, merges, the caps and what agents are given (BAD-1582).** One `orca settings set`
+    from an agent's shell could turn Bots back on after a person switched them off, start Claude
+    agent teams, let the babysitter merge (or watch every repo), reorder the accounts chats are
+    switched onto or move a limited chat onto another account, provider or a per-use bill. These
+    wait for a person: `botsEnabled`, `claudeAgentTeamsMode`, `forkPrBabysitAutoMerge`,
+    `forkPrBabysitRepos`, `providerAccountOrder` (upstream's `settings.update` refuses switching and
+    paused accounts to an agent but not the order; it now asks too), `forkLimitSwitchAccount`,
+    `forkLimitSwitchToApiKeys`, `forkLimitSwitchToTokenAccounts`, `forkChatHandoffOnLimit` and
+    `skipCodexRateLimitResetConfirm`. The caps `forkAgentQueueMaxLive`, `forkAgentQueueMaxWorkers`,
+    `forkAutomationChainMaxDepth` and `forkBotRoomHopLimit`, with the switches beside them
+    (`forkAgentQueueEnabled`, `forkAgentQueueSeparateLimits`, `forkAgentQueueResumeBypass`,
+    `forkAutomationChaining`), ask in both directions: 0 is no limit for the hop limit, and
+    upstream's `settings.update` sees only which keys change, not which way. What agents are given
+    asks too: the commands the app runs (`openInApplications`, `commitMessageAi`,
+    `sourceControlAi`), agent profiles (a permission mode, an account, a preamble) and MCP profiles
+    (`forkAgentProfiles`, `forkMcpProfiles`, `forkMcpProjectProfiles`, `forkMcpDefaultInteractive`,
+    `forkMcpDefaultWorker`, `forkMcpDefaultBackground`), the login-shell environment of chats
+    (`nativeChatInheritShellEnvironment`, `nativeChatShellEnvironmentVariables`), Codex hook
+    isolation (`codexTerminalServerIsolation`), plugin frame isolation and the plugin system
+    (`experimentalPluginIsolatedFrames`, `pluginSystemEnabled`). So do the owner's consents
+    (`telemetry`, `aiVaultSearch`, `geminiCliOAuthEnabled`), export redaction
+    (`forkSessionExportRedact`), paired desktops updating this host (`forkServerUpdateAccept`), and
+    what is deleted with or without a check and the safety copies before it
+    (`alwaysForceDeleteWorktrees`, `alwaysForceDeletePreservedBranches`, `workspaceCleanupPolicy`,
+    `deleteAgentTranscriptsWithWorkspace`, `deleteChatHistoryWithWorkspace`,
+    `deleteOrcaChatsWithWorkspace`, `forkWorktreeReclaim`, `forkWorktreeReclaimPaths`,
+    `forkWorktreeSnapshots`, `forkTurnCheckpoints`). `orca profiles set|remove|import|confirm` now
+    sends the caller's report with its write, so an agent's profile save asks like `orca settings`.
+    Tests: `owner-settings-person.test.ts` (set, reset, apply, `--environment`, Bots kept off until
+    Allow, `orca profiles set`), `settings-rpc-person.test.ts` (the account order through
+    `settings.update`).
+  - **Every setting is classified (BAD-1582).** Every key of the settings catalog is in exactly one
+    of `NEEDS_PERSON`, a read-only list (`settings-access.ts`) or a group of
+    `settings-reviewed-writable.ts`, each group with the reason it widens nothing an agent may do or
+    spend. `settings-access.test.ts` fails for a key in none of them or in two, so a new key from a
+    fork card or an upstream merge is classified before it ships. The name patterns of BAD-1475,
+    BAD-1483 and BAD-1590 are gone.
   - **What upstream keeps from agents (BAD-1549).** Upstream's `settings.update` takes its
     desktop-only keys (`PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS`) only from a person at a paired
     desktop app and refuses `automaticAccountSwitching` to an agent, but `orca settings` writes
@@ -361,15 +395,16 @@ ones `SLRM-123 `).
     `agent-hooks-person.test.ts` (the real CLI handler, the runtime socket, and a folder with no app),
     `owner-settings-person.test.ts` (set, reset, apply, `--environment`, and `browser.*` staying
     refused until a person allows), `settings-rpc-person.test.ts`, `command-guards.test.ts`.
-  - **What an agent may still write alone.** Every key in neither `NEEDS_PERSON` nor a read-only
-    list (`orca settings list` marks the read-only ones). Of the families above, that is the
-    tuning of a gate that stays on: `forkReviewerGateMaxConcurrent`, `forkReviewerGateModel`,
+  - **What an agent may still write alone.** Exactly the keys of
+    `src/shared/fork/settings-catalog/settings-reviewed-writable.ts` (it joins its `-fork`, `-look`
+    and `-app` parts), by group with its reason
+    (`orca settings list` marks the read-only ones). Of the families above, that is the tuning of
+    a gate that stays on (`forkReviewerGateMaxConcurrent`, `forkReviewerGateModel`,
     `forkReviewerGateOutputLines`, `forkReviewerGateTimeoutSeconds`,
     `forkCompletionContractMaxRounds`, `forkCompletionContractOutputLines`,
-    `forkCompletionContractTimeoutSeconds`, `forkGoalLoopIdleSeconds`, `forkGoalLoopMaxRounds`,
-    `forkGoalLoopOutputLines`, `forkGoalLoopPostToChat`, `forkGoalLoopStallLimit`,
-    `forkGoalLoopTimeoutSeconds`, `forkCardAskOwner`, and the look, editor, terminal and chat
-    preferences that limit nothing.
+    `forkCompletionContractTimeoutSeconds` and the `forkGoalLoop*` tuning), the babysitter's and
+    nudges' wording and rounds, `forkCardAskOwner`, notices, placement, server upkeep, what happens
+    to finished workers and chats, and the look, editor, terminal, browser and chat preferences.
   - **What an agent's shell gets.** The same as for pairing: the CLI sends its agent marker and
     terminal handle, and a call with either waits up to 2 minutes for Allow in the desktop app
     ("An agent asks to change your controls"), or is refused at once under `orca serve` and orcad,
@@ -9327,6 +9362,7 @@ Apply these in this order. Each one is a single commit.
 435. `BAD-1583 A hard-gated owner's answer matches the owner's message by whole words in order, and a short answer needs a short message or one naming the ask; orca bot item answer --plain on a hard-gated item stores the comment, keeps the item waiting and says the ask is still open`
 436. `BAD-1577 Spending a usage reset waits for a person: accounts.useClaudeResetGrant and accounts.consumeCodexResetCredit called by the orca CLI (this host or a paired computer's agent) ask in the app and are refused with no window, and an agent's orca settings write of skipClaudeRateLimitResetConfirm asks too`
 437. `BAD-1587 The host reads the owner's message for a hard-gated answer by its row id at any age instead of searching the newest page, and orca agent read --json gives each chat message its row id`
+438. `BAD-1582 Every settings key is classified: bots, agent teams, babysitter auto-merge and repos, account order and limit moves, the agent queue, automation chain and bot room caps (both directions), the commands, profiles, environment and isolation agents are given, consents, export redaction and deletion switches wait for a person; orca profiles sends its caller report; settings-access.test.ts fails for a catalog key in no list or two, replacing the name patterns`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

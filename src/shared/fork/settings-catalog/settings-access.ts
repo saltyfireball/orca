@@ -216,7 +216,67 @@ const NEEDS_PERSON: SettingsKey[] = [
   'forkReviewerGateMaxRounds',
   'forkCompletionContractLaterPushHours',
   // BAD-1577: skips the app's confirmation before a Claude usage reset is spent.
-  'skipClaudeRateLimitResetConfirm'
+  'skipClaudeRateLimitResetConfirm',
+  // BAD-1582: switches that widen what agents may run, spend or merge. Bots on (an agent turns back
+  // on what a person switched off), Claude agent teams, the babysitter's auto-merge and the repos it
+  // watches, the order accounts are switched in and a limited chat's moves onto another account,
+  // provider or a per-use bill, and the Codex reset confirmation.
+  'botsEnabled',
+  'claudeAgentTeamsMode',
+  'forkPrBabysitAutoMerge',
+  'forkPrBabysitRepos',
+  'providerAccountOrder',
+  'forkLimitSwitchAccount',
+  'forkLimitSwitchToApiKeys',
+  'forkLimitSwitchToTokenAccounts',
+  'forkChatHandoffOnLimit',
+  'skipCodexRateLimitResetConfirm',
+  // BAD-1582: caps on how many agents run and how far automations and bot rooms chain. Both
+  // directions ask: 0 is no limit for the hop limit, and upstream's settings.update sees only keys.
+  'forkAgentQueueEnabled',
+  'forkAgentQueueMaxLive',
+  'forkAgentQueueMaxWorkers',
+  'forkAgentQueueSeparateLimits',
+  'forkAgentQueueResumeBypass',
+  'forkAutomationChaining',
+  'forkAutomationChainMaxDepth',
+  'forkBotRoomHopLimit',
+  // BAD-1582: what agents are given: launcher and commit-message commands the app runs, agent
+  // profiles (permission, account, preamble), MCP profiles, the login-shell environment of chats,
+  // Codex hook isolation, plugin frame isolation and the plugin system itself.
+  'openInApplications',
+  'commitMessageAi',
+  'sourceControlAi',
+  'forkAgentProfiles',
+  'forkMcpProfiles',
+  'forkMcpProjectProfiles',
+  'forkMcpDefaultInteractive',
+  'forkMcpDefaultWorker',
+  'forkMcpDefaultBackground',
+  'nativeChatInheritShellEnvironment',
+  'nativeChatShellEnvironmentVariables',
+  'codexTerminalServerIsolation',
+  'experimentalPluginIsolatedFrames',
+  'pluginSystemEnabled',
+  // BAD-1582: the owner's consent (telemetry, transcript search, reading Gemini's login) and export
+  // redaction, and whether paired desktops may update this host.
+  'telemetry',
+  'aiVaultSearch',
+  'geminiCliOAuthEnabled',
+  'forkSessionExportRedact',
+  'forkServerUpdateAccept',
+  // BAD-1582: what is deleted with a workspace, without a check, or by cleanup and reclaim, and the
+  // safety copies taken before work is removed.
+  'alwaysForceDeleteWorktrees',
+  'alwaysForceDeletePreservedBranches',
+  'workspaceCleanupPolicy',
+  'deleteAgentTranscriptsWithWorkspace',
+  'deleteChatHistoryWithWorkspace',
+  'deleteOrcaChatsWithWorkspace',
+  'forkWorktreeReclaim',
+  'forkWorktreeReclaimPaths',
+  'forkWorktreeSnapshots',
+  'forkTurnCheckpoints'
 ]
 const NEEDS_PERSON_SET: ReadonlySet<string> = new Set(NEEDS_PERSON)
 

@@ -14,6 +14,7 @@ import type {
   ForkSettingsUpdateResult
 } from '../../shared/fork/settings-wire'
 import { normalizeForkAgentProfiles } from '../../shared/fork/agent-profiles/agent-profiles-normalize'
+import { pairingCallerReport } from '../../shared/fork/pairing-person'
 import {
   FORK_AGENT_PROFILE_PERMISSION_MODES,
   isForkAgentProfileName,
@@ -68,7 +69,9 @@ async function saved(ctx: HandlerContext): Promise<ForkAgentProfile[]> {
 
 async function save(ctx: HandlerContext, profiles: ForkAgentProfile[]): Promise<void> {
   const response = await ctx.client.call<ForkSettingsUpdateResult>('fork.settings.update', {
-    set: { forkAgentProfiles: profiles }
+    set: { forkAgentProfiles: profiles },
+    // BAD-1582: profiles carry a permission mode and an account, so an agent's save waits for a person.
+    ...pairingCallerReport(process.env)
   })
   const rejected = response.result.rejected[0]
   if (rejected) {

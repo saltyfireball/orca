@@ -1,102 +1,80 @@
-// FORK.md "Owner-only actions need a person": every setting of a kind an agent must not loosen for
-// itself is in an access list, whatever its name starts with, so a new key from a fork card or an
-// upstream merge fails here until it is classified.
+// FORK.md "Owner-only actions need a person" (BAD-1582): every key of the settings catalog is in
+// NEEDS_PERSON, a read-only list, or the reviewed-writable list with its reason, and in only one, so
+// a new key from a fork card or an upstream merge fails here until someone classifies it.
 import { describe, expect, it } from 'vitest'
 import { forkSettingEntries } from './settings-catalog'
-import { forkSettingNeedsPerson, forkSettingReadOnlyReason } from './settings-access'
+import {
+  FORK_SETTINGS_NEEDS_PERSON_KEYS,
+  FORK_SETTINGS_READ_ONLY_KEYS,
+  forkSettingNeedsPerson,
+  forkSettingReadOnlyReason
+} from './settings-access'
+import { FORK_SETTINGS_REVIEWED_WRITABLE } from './settings-reviewed-writable'
 
-const unclassified = (pattern: RegExp, reviewed: Record<string, string>) =>
-  forkSettingEntries()
-    .map((entry) => entry.key)
-    .filter((key) => pattern.test(key))
-    .filter((key) => !forkSettingNeedsPerson(key) && forkSettingReadOnlyReason(key) === null)
-    .filter((key) => !reviewed[key])
+const reviewed = FORK_SETTINGS_REVIEWED_WRITABLE.flatMap((group) => group.keys as string[])
 
-describe('gate switches, prices, permission modes and card routes (BAD-1483)', () => {
-  // Reviewed: matches the name pattern below but loosens nothing for an agent, with the reason.
-  const REVIEWED_WRITABLE: Record<string, string> = {
-    terminalHiddenDeliveryGate: 'a terminal rendering kill switch, not a check on agents'
-  }
-
-  it('lists the gate, price, permission and route keys as needing a person', () => {
-    for (const key of [
-      'forkUsagePrices',
-      'forkReviewerGate',
-      'forkCompletionContract',
-      'forkGoalLoop',
-      'agentPermissionDefault',
-      'agentPermissionOverrides',
-      'nativeChatPermissionMode',
-      'forkCardRoutes'
-    ]) {
-      expect(forkSettingNeedsPerson(key), key).toBe(true)
-      expect(forkSettingReadOnlyReason(key), key).toBeNull()
-    }
+describe('every settings key is classified (BAD-1582)', () => {
+  it('puts every catalog key in a person, read-only or reviewed-writable list', () => {
+    const classified = new Set([
+      ...FORK_SETTINGS_NEEDS_PERSON_KEYS,
+      ...FORK_SETTINGS_READ_ONLY_KEYS,
+      ...reviewed
+    ])
+    const missing = forkSettingEntries()
+      .map((entry) => entry.key)
+      .filter((key) => !classified.has(key))
+    expect(
+      missing,
+      'classify these in settings-access.ts or settings-reviewed-writable.ts'
+    ).toEqual([])
   })
 
-  it('lists every one as needing a person or read-only, or names why it is not', () => {
-    // A new gate switch (the reviewer gate, the completion contract, the goal loop), a price, a
-    // permission mode or a card route must join NEEDS_PERSON or a read-only list
-    // (settings-access.ts), or this list with its reason. Any name, not only fork's.
-    const pattern = /Gate$|Contract$|GoalLoop$|Prices?$|Permission|Routes?$/
-    expect(unclassified(pattern, REVIEWED_WRITABLE)).toEqual([])
+  it('puts each key in exactly one list', () => {
+    const all = [...FORK_SETTINGS_NEEDS_PERSON_KEYS, ...FORK_SETTINGS_READ_ONLY_KEYS, ...reviewed]
+    expect(all.filter((key, index) => all.indexOf(key) !== index)).toEqual([])
+  })
+
+  it('gives every reviewed group a reason', () => {
+    for (const group of FORK_SETTINGS_REVIEWED_WRITABLE) {
+      expect(group.reason.length, group.keys.join(', ')).toBeGreaterThan(20)
+      expect(group.keys.length).toBeGreaterThan(0)
+    }
   })
 })
 
-describe('every setting of the reviewer gate, completion contract and goal loop (BAD-1590)', () => {
-  // Reviewed: tuning of a gate that stays on, with the reason it loosens nothing for an agent.
-  const REVIEWED_WRITABLE: Record<string, string> = {
-    forkReviewerGateMaxConcurrent: 'how many reviews run at once; a Task waits, it is not skipped',
-    forkReviewerGateModel: 'which model reviews; the gate still reviews',
-    forkReviewerGateOutputLines: 'how much of the review the worker is shown',
-    forkReviewerGateTimeoutSeconds: 'a timeout is an error, never a pass, and spends no round',
-    forkCompletionContractMaxRounds: 'past the limit the report goes to the coordinator, not done',
-    forkCompletionContractOutputLines: 'how much of a failed check the worker is shown',
-    forkCompletionContractTimeoutSeconds: 'a check that times out fails, it does not pass',
-    forkGoalLoopIdleSeconds: 'how long the loop waits before it judges an idle chat',
-    forkGoalLoopMaxRounds: 'past the limit the loop stops unmet; it never ends a goal as met',
-    forkGoalLoopOutputLines: 'how much of the judge output the chat is shown',
-    forkGoalLoopPostToChat: 'whether the verdict is posted to the chat',
-    forkGoalLoopStallLimit: 'a stall stops the loop unmet; it never ends a goal as met',
-    forkGoalLoopTimeoutSeconds: 'a check or judge past it is not met; it never ends a goal'
-  }
-
-  it('lists the review scope, its round limit and the later-push watch as needing a person', () => {
-    for (const key of [
-      'forkReviewerGateAllTasks',
-      'forkReviewerGateMaxRounds',
-      'forkCompletionContractLaterPushHours'
-    ]) {
-      expect(forkSettingNeedsPerson(key), key).toBe(true)
-    }
-  })
-
-  it('classifies every key of the three gates, whatever it ends with', () => {
-    expect(unclassified(/^fork(ReviewerGate|Goal|Completion)/, REVIEWED_WRITABLE)).toEqual([])
-  })
-})
-
-describe('switches that give agents a tool, a guard or an account (BAD-1475)', () => {
-  // Reviewed: matches the name pattern below but gates nothing an agent could loosen, with the reason.
-  const REVIEWED_WRITABLE: Record<string, string> = {
-    forkChatStallAutoRelease:
-      'releases a chat whose provider is gone; it widens nothing for an agent'
-  }
-
-  it('lists the browser and agent hooks switches as needing a person', () => {
-    for (const key of ['agentBrowserUseEnabled', 'agentStatusHooksEnabled', 'disabledTuiAgents']) {
-      expect(forkSettingNeedsPerson(key), key).toBe(true)
-    }
-  })
-
-  it('lists every one as needing a person or read-only, or names why it is not', () => {
-    // FORK.md "Merge model": a merge classifies every new upstream setting that gates agents. A key
-    // named like these (an agent's browser, its hooks, which agents run, account switching, worker
-    // release, sharing, nesting, approvals, workspace trust) must join NEEDS_PERSON or a read-only
-    // list (settings-access.ts), or this list with its reason. settings-update-refusals.test.ts
-    // catches the keys upstream itself refuses to agents.
-    const pattern =
-      /BrowserUse|HooksEnabled$|^disabledTuiAgents$|AccountSwitching|AutoRelease|SharingEnabled$|WorkerMaxDepth|ApprovalsEnabled$|WorkspaceTrust/
-    expect(unclassified(pattern, REVIEWED_WRITABLE)).toEqual([])
+describe('keys that widen what agents may run, spend or merge need a person', () => {
+  it.each([
+    // BAD-1483: gate switches, prices, permission modes and card routes.
+    'forkUsagePrices',
+    'forkReviewerGate',
+    'forkCompletionContract',
+    'forkGoalLoop',
+    'agentPermissionDefault',
+    'agentPermissionOverrides',
+    'nativeChatPermissionMode',
+    'forkCardRoutes',
+    // BAD-1475: the browser and agent hooks switches.
+    'agentBrowserUseEnabled',
+    'agentStatusHooksEnabled',
+    'disabledTuiAgents',
+    // BAD-1590: the reviewer gate's scope.
+    'forkReviewerGateAllTasks',
+    'forkReviewerGateMaxRounds',
+    'forkCompletionContractLaterPushHours',
+    // BAD-1577 and BAD-1582: reset confirmations, bots, teams, auto-merge, billing and account order.
+    'skipClaudeRateLimitResetConfirm',
+    'skipCodexRateLimitResetConfirm',
+    'botsEnabled',
+    'claudeAgentTeamsMode',
+    'forkPrBabysitAutoMerge',
+    'forkLimitSwitchToApiKeys',
+    'providerAccountOrder',
+    // BAD-1582: the caps.
+    'forkAgentQueueMaxLive',
+    'forkAutomationChainMaxDepth',
+    'forkBotRoomHopLimit'
+  ])('%s', (key) => {
+    expect(forkSettingNeedsPerson(key)).toBe(true)
+    expect(forkSettingReadOnlyReason(key)).toBeNull()
   })
 })

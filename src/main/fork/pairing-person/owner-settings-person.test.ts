@@ -12,6 +12,8 @@ import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { STATUS_METHODS } from '../../runtime/rpc/methods/host-management/status'
 import { FORK_SETTINGS_METHODS } from '../../runtime/rpc/methods/fork/fork-settings'
+import { FORK_AGENT_PROFILE_METHODS } from '../../runtime/rpc/methods/fork/fork-agent-profiles'
+import { FORK_AGENT_PROFILE_HANDLERS } from '../../../cli/fork/agent-profile-handlers'
 import { RuntimeClient } from '../../../cli/runtime/client'
 import { FORK_SETTINGS_HANDLERS } from '../../../cli/fork/settings-handlers'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
@@ -64,7 +66,7 @@ beforeEach(async () => {
   })
   server = new OrcaRuntimeRpcServer({
     runtime,
-    methods: [...STATUS_METHODS, ...FORK_SETTINGS_METHODS],
+    methods: [...STATUS_METHODS, ...FORK_SETTINGS_METHODS, ...FORK_AGENT_PROFILE_METHODS],
     userDataPath,
     enableWebSocket: true,
     wsPort: 0
@@ -301,5 +303,68 @@ describe('skipping the usage reset confirmation needs a person (BAD-1577)', () =
   it("writes it from a person's own terminal as before", async () => {
     await set('skipClaudeRateLimitResetConfirm', 'true')
     expect(settings.skipClaudeRateLimitResetConfirm).toBe(true)
+  })
+})
+
+// BAD-1582: switches that widen what agents may run, spend or merge, and the caps on how many run
+// and how far automations and bot rooms chain (both directions ask).
+const WIDENING_KEYS: KeyTable = [
+  ['botsEnabled', 'false', false],
+  ['claudeAgentTeamsMode', 'in-process', 'in-process'],
+  ['forkPrBabysitAutoMerge', 'true', true],
+  ['forkLimitSwitchToApiKeys', 'true', true],
+  ['providerAccountOrder', '{"claude":["made-up-account"]}', { claude: ['made-up-account'] }],
+  ['forkAgentQueueMaxLive', '40', 3],
+  ['forkAutomationChainMaxDepth', '10', 2],
+  ['forkBotRoomHopLimit', '0', 3]
+]
+
+describe('bots, teams, auto-merge, billing, account order and the caps need a person (BAD-1582)', () => {
+  it("refuses an agent's set, reset and apply on a host with no window, writing nothing", () =>
+    expectAgentShellRefused(WIDENING_KEYS))
+
+  it("refuses a paired computer's agent CLI (--environment) like a local agent's shell", () =>
+    expectPairedAgentRefused(WIDENING_KEYS))
+
+  it('keeps Bots off until a person allows them back on, and a person writes at once', async () => {
+    settings = { ...settings, botsEnabled: false }
+    vi.stubEnv('CLAUDECODE', '1')
+    await expect(set('botsEnabled', 'true')).rejects.toThrow(NEEDS_A_PERSON)
+    expect(settings.botsEnabled).toBe(false)
+    const asks: PairingPersonAsk[] = []
+    setForkPairingPersonConfirm(async (ask) => {
+      asks.push(ask)
+      return true
+    })
+    await set('botsEnabled', 'true')
+    expect(asks.map((ask) => ask.detail)).toEqual(['Settings: botsEnabled.'])
+    expect(settings.botsEnabled).toBe(true)
+
+    vi.stubEnv('CLAUDECODE', '')
+    for (const [key, value] of WIDENING_KEYS) {
+      await set(key, value)
+    }
+    expect(asks).toHaveLength(1)
+    expect(settings.forkBotRoomHopLimit).toBe(0)
+    expect(settings.forkAgentQueueMaxLive).toBe(40)
+  })
+
+  it("holds an agent's `orca profiles set`, which saves a permission mode, and lets a person's go", async () => {
+    const profile = (name: string) =>
+      FORK_AGENT_PROFILE_HANDLERS['profiles set'](
+        cli([
+          ['name', name],
+          ['agent', 'claude'],
+          ['permission-mode', 'full-access']
+        ])
+      )
+    vi.stubEnv('CODEX_THREAD_ID', 'thread-1')
+    await expect(profile('made-up-agent-profile')).rejects.toThrow(NEEDS_A_PERSON)
+    expect(settingsWrites).toEqual([])
+    vi.stubEnv('CODEX_THREAD_ID', '')
+    await profile('made-up-person-profile')
+    expect(settings.forkAgentProfiles?.map((entry) => entry.name)).toEqual([
+      'made-up-person-profile'
+    ])
   })
 })
