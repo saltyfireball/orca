@@ -12,9 +12,9 @@ export const AGENT_SESSION_HOST_STATUS_COPY = {
   /** The same, when replies above were dropped from the agent's history elsewhere. */
   'continued-outside-rewound':
     "Continued outside this chat. Earlier replies above are no longer in this conversation's history.",
-  /** An `agy` before 1.5.24: its non-strict modes skip protected paths, Ask rules and force_ask hooks. */
+  /** An `agy` before 1.5.26 saves the MCP headers and tokens Orca sends; before 1.5.24 it skips protected paths. */
   'antigravity-outdated':
-    'Your Antigravity CLI is older than 1.5.24. Until you update, it can read and write protected files such as .env and .git without asking, and skip your Ask rules and force_ask hooks. Releases before 1.5.15 can also stop a background subagent when this chat goes idle. Run "agy update", then start a new chat.',
+    'Your Antigravity CLI is older than 1.5.26. Until you update, it saves the MCP server headers and tokens Orca sends it into its saved conversations and forks. Releases before 1.5.24 can also read and write protected files such as .env and .git without asking, and skip your Ask rules and force_ask hooks; releases before 1.5.15 can stop a background subagent when this chat goes idle. Run "agy update", then start a new chat.',
   /** Fork (BAD-1481): a `copilot` before 1.0.121 took Git branch and tag commands as read-only, a
    *  plan-mode request for changes as approval, and saved MCP tool approvals as sampling approvals. */
   'copilot-outdated':

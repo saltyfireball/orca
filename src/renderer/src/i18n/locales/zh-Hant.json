@@ -21360,7 +21360,7 @@
         "modelFallback": "Claude 已切換模型：{{from}} → {{to}}。",
         "forkedFrom": "分支來源",
         "forkedFromUnknown": "分支來源：另一個聊天",
-        "antigravityOutdated": "您的 Antigravity CLI 版本低於 1.5.24。在更新之前，它可能會不經詢問就讀寫 .env 和 .git 等受保護的檔案，並略過您的 Ask 規則和 force_ask 掛鉤。1.5.15 之前的版本還可能在此對話進入閒置狀態時停止背景子代理。請執行 \"agy update\"，然後開始新的對話。",
+        "antigravityOutdated": "您的 Antigravity CLI 版本低於 1.5.26。在更新之前，它會把 Orca 傳給它的 MCP 伺服器標頭和權杖寫入已儲存的對話及其分支。1.5.24 之前的版本還可能不經詢問就讀寫 .env 和 .git 等受保護的檔案，並略過您的 Ask 規則和 force_ask 掛鉤；1.5.15 之前的版本可能在此對話進入閒置狀態時停止背景子代理。請執行 \"agy update\"，然後開始新的對話。",
         "antigravityOutdatedOnHost": "在 {{host}} 上：{{notice}}",
         "copilotOutdated": "你的 GitHub Copilot CLI 版本低於 1.0.121。更新之前，它會不經詢問就執行建立、修改或刪除 Git 分支和標籤的命令，可能把計畫模式下的修改請求當成執行核准，並把已儲存的 MCP 工具核准算作取樣核准。請執行 \"copilot update\"，然後開始新的聊天。",
         "antigravityUpdated": "Antigravity CLI 已更新。開始新對話即可使用新版本。",

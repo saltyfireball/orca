@@ -421,7 +421,7 @@
     "hostStatus": {
       "continuedOutside": "Bu sohbetin dışında devam edildi.",
       "continuedOutsideRewound": "Bu sohbetin dışında devam edildi. Yukarıdaki önceki yanıtlar artık bu sohbetin geçmişinde yer almıyor.",
-      "antigravityOutdated": "Antigravity CLI sürümünüz 1.5.24'ten eski. Güncelleyene kadar .env ve .git gibi korunan dosyaları sormadan okuyup yazabilir, Ask kurallarınızı ve force_ask kancalarınızı atlayabilir. 1.5.15'ten önceki sürümler ayrıca bu sohbet boşta kaldığında arka plandaki bir alt aracıyı durdurabilir. \"agy update\" komutunu çalıştırın, ardından yeni bir sohbet başlatın.",
+      "antigravityOutdated": "Antigravity CLI sürümünüz 1.5.26'dan eski. Güncelleyene kadar Orca'nın ona verdiği MCP sunucu başlıklarını ve tokenlarını kayıtlı sohbetlerine ve çatallarına yazar. 1.5.24'ten önceki sürümler ayrıca .env ve .git gibi korunan dosyaları sormadan okuyup yazabilir, Ask kurallarınızı ve force_ask kancalarınızı atlayabilir; 1.5.15'ten önceki sürümler bu sohbet boşta kaldığında arka plandaki bir alt aracıyı durdurabilir. \"agy update\" komutunu çalıştırın, ardından yeni bir sohbet başlatın.",
       "antigravityOutdatedOnHost": "{{host}} üzerinde: {{notice}}",
       "copilotOutdated": "GitHub Copilot CLI sürümünüz 1.0.121'den eski. Güncelleyene kadar Git dallarını ve etiketlerini oluşturan, değiştiren veya silen komutları sormadan çalıştırır, plan modunda bir değişiklik isteğini bunları yapma onayı sayabilir ve kayıtlı MCP aracı onaylarını örnekleme onayı olarak sayar. \"copilot update\" komutunu çalıştırın, ardından yeni bir sohbet başlatın.",
       "antigravityUpdated": "Antigravity CLI güncellendi. Yeni sürümü kullanmak için yeni bir sohbet başlatın.",

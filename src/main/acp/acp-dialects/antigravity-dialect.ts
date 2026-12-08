@@ -209,10 +209,10 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   usageEndsModelStep: true,
   // agy 1.5.10+ keeps session/prompt open while backgrounded run_command calls keep running (#54642).
   inTurnBackgroundExecute: true,
-  // Fork (BAD-1440): before 1.5.24, agy's default and accept-edits modes (every mode Orca runs it
-  // in) skipped its protected paths (.env, .git, .vscode, ~/.gemini), Ask rules and force_ask
-  // hooks on file reads and writes. Before 1.5.15 the turn also ended while subagents ran (#52194).
-  outdatedBelow: { version: '1.5.24', notice: 'antigravity-outdated' },
+  // Fork (BAD-1575): before 1.5.26 agy acp saved the MCP headers and tokens Orca hands it into
+  // conversations and forks. BAD-1440: before 1.5.24 its default and accept-edits modes skipped
+  // protected paths, Ask rules and force_ask hooks. Before 1.5.15 the turn ended while subagents ran.
+  outdatedBelow: { version: '1.5.26', notice: 'antigravity-outdated' },
   normalizeToolUpdate,
   promptErrorDetail,
   sessionLost: (error, sessionId) => {

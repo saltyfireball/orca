@@ -51,7 +51,7 @@ export function nativeChatHostStatusCopy(t: Translate) {
     ),
     'antigravity-outdated': t(
       'chat.hostStatus.antigravityOutdated',
-      'Your Antigravity CLI is older than 1.5.24. Until you update, it can read and write protected files such as .env and .git without asking, and skip your Ask rules and force_ask hooks. Releases before 1.5.15 can also stop a background subagent when this chat goes idle. Run "agy update", then start a new chat.'
+      'Your Antigravity CLI is older than 1.5.26. Until you update, it saves the MCP server headers and tokens Orca sends it into its saved conversations and forks. Releases before 1.5.24 can also read and write protected files such as .env and .git without asking, and skip your Ask rules and force_ask hooks; releases before 1.5.15 can stop a background subagent when this chat goes idle. Run "agy update", then start a new chat.'
     ),
     'copilot-outdated': t(
       'chat.hostStatus.copilotOutdated',
