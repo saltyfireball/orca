@@ -44,6 +44,7 @@ function sweepOver(
         listBackgroundSessionIds: () => open.background,
         isSessionInBackground: (id) => open.background.includes(id),
         cancelUsageLimitContinue: async (id) => hostTestRestingOptionsRecord(id),
+        clearUsageLimitContinueCancel: async (id) => hostTestRestingOptionsRecord(id),
         getRecord: (id) => hostTestRestingOptionsRecord(id)
       }
     },

@@ -42,6 +42,7 @@ function sweepOver(cut: Cut | null, sent: string[], now = HOST_TEST_NOW) {
         listBackgroundSessionIds: () => ['worker'],
         isSessionInBackground: () => true,
         cancelUsageLimitContinue: async (id) => hostTestRestingOptionsRecord(id),
+        clearUsageLimitContinueCancel: async (id) => hostTestRestingOptionsRecord(id),
         getRecord: (id) => hostTestRestingOptionsRecord(id)
       }
     },

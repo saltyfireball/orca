@@ -10,10 +10,8 @@ import { STATE_INDICATOR_TOOLTIP_DELAY_MS } from '@/components/agent/status/Stat
 import { cn } from '@/lib/class-names'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
-import {
-  ReviewIcon,
-  getReviewLabel
-} from '@/components/sidebar/workspace-card/review/worktree-review-presentation'
+import { getReviewLabel } from '@/components/sidebar/workspace-card/review/worktree-review-presentation'
+import { ReviewIcon } from '@/components/github/review-status-icon'
 import { checksLabel } from '@/components/sidebar/workspace-card/review/workspace-review-check-label'
 import { reviewStateLabel } from '@/components/sidebar/workspace-card/metadata/WorktreeCardMetadataStatusBadges'
 import type { WorktreeCardPrDisplay } from '@/components/sidebar/workspace-card/review/worktree-card-pr-display'
