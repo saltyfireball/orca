@@ -22,6 +22,7 @@ import { defineMethod, type RpcContext } from '../core'
 import { addItem } from './bots-items-add'
 import { admitBotItemFiles } from './bots-items-bot-files'
 import { BotItemError } from '../../../bots/bot-item-error'
+import { closeFinishedBotChat } from '../../../bots/bot-finished-chat-close'
 import { assertBotItemSetInput, assertBotItemVersion } from '../../../bots/bot-items-edits'
 import { assertBotItemAttach, assertBotItemOwnerWrite } from '../../../bots/bot-items-tables'
 import {
@@ -128,6 +129,11 @@ const SET = defineMethod({
     )
     const outcome = await store.set(item.uid, defined, writer.actor)
     const result = await writeResult(context, outcome, writer)
+    if (closing && !outcome.unchanged) {
+      void closeFinishedBotChat(context.runtime, item.ownerBotId, item.chatId, 'task').catch(
+        (error: unknown) => console.warn('[bots] could not close finished task chat', error)
+      )
+    }
     // A tip back to the bot when its ask may be hard to read; the ask is already posted as written.
     const asking = status === 'needs_you' && result.eventId !== null
     const advice = asking ? botItemAskAdvice({ comment, ask }) : null
@@ -205,7 +211,13 @@ async function closeBotItem(
     Date.now(),
     options
   )
-  return writeResult(context, outcome, writer)
+  const result = await writeResult(context, outcome, writer)
+  if (!outcome.unchanged) {
+    void closeFinishedBotChat(context.runtime, item.ownerBotId, item.chatId, 'task').catch(
+      (error: unknown) => console.warn('[bots] could not close finished task chat', error)
+    )
+  }
+  return result
 }
 
 const DONE = defineMethod({

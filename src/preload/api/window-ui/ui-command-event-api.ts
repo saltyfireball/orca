@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: BAD-1569: upstream v1.4.299 brought this file to the 300-line limit; the fork's lines (FORK.md) need the extra lines. */
 import type { ActivityMarkPatch } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
 import type { SleepingMailUiApi } from './ui-sleeping-mail-api'
 import type {
@@ -270,6 +271,8 @@ export type UiCommandEventApi = {
       paneKey?: string
       /** A notification click authorizes revealing the tab. */
       userInitiated?: boolean
+      /** The host selects a chat in its own worktree without showing that worktree. */
+      inPlace?: boolean
     }) => void
   ) => () => void
   onCloseSessionTab: (callback: (data: { tabId: string; worktreeId: string }) => void) => () => void

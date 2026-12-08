@@ -21,6 +21,8 @@ import { BotGroupNewThreadMenuItems } from '../../bots/BotGroupNewThreadMenuItem
 import { ForkAgentProfileMenuItems } from '@/fork/agent-profiles/ForkAgentProfileMenuItems'
 import { ForkCustomAcpAgentMenuItems } from '@/fork/custom-acp-agents/ForkCustomAcpAgentMenuItems'
 import { advanceAgentSessionsTourPastNewTab } from '@/components/contextual-tours/agent-sessions-tour-new-tab'
+import { floatingTerminalCreateActions } from '@/components/floating-terminal/workspace/use-floating-terminal-create-actions'
+import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 
 export type TabBarNewTabMenuContentProps = {
   props: TabBarProps
@@ -259,6 +261,8 @@ export function TabBarNewTabMenuContent({
   sharedBot,
   botGroup
 }: TabBarNewTabMenuContentProps): React.JSX.Element {
+  // The floating panel's menu leads with Markdown, opens local documents and has no agent picker.
+  const floatingPanel = isFloatingWorkspaceId(props.worktreeId)
   return (
     <NewTabMenuContent
       align="start"
@@ -296,14 +300,18 @@ export function TabBarNewTabMenuContent({
         defaultWindowsShell={runtime.defaultWindowsShell}
         defaultWindowsPowerShellImplementation={runtime.defaultWindowsPowerShellImplementation}
         windowsTerminalCapabilities={runtime.windowsTerminalCapabilities}
-        newTabMenuSurface={props.newTabMenuSurface}
+        newTabMenuSurface={floatingPanel ? 'floating-panel' : 'tab-bar'}
         onNewTerminalTab={props.onNewTerminalTab}
         onNewTerminalWithShell={props.onNewTerminalWithShell}
         onNewBrowserTab={props.onNewBrowserTab}
         onNewSimulatorTab={props.onNewSimulatorTab}
         onNewFileTab={props.onNewFileTab}
-        onOpenFileTab={props.onOpenFileTab}
-        onOpenEntry={props.onOpenEntry}
+        onOpenFileTab={
+          floatingPanel
+            ? () => floatingTerminalCreateActions.openFloatingMarkdownTab(runtime.resolvedGroupId)
+            : props.onOpenFileTab
+        }
+        onOpenEntry={floatingPanel ? undefined : props.onOpenEntry}
         bot={bot}
         sharedBot={sharedBot}
         botGroup={botGroup}

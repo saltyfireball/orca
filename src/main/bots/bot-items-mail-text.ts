@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: BAD-1569: upstream v1.4.299 brought this file to the 300-line limit; the fork's lines (FORK.md) need the extra lines. */
 // What item mail tells the bot (Orca's voice, workflow only). The owner's and other chats' words are
 // fenced, so a comment can't pose as Orca's instructions; each mail names its event for `show --after`.
 import { fenceQuotedText, inlineUntrusted } from '../../shared/quoted-text-fence'
@@ -18,6 +19,7 @@ import {
 } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { statusOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
+import { BOT_ITEM_WAITING_CHECK_BACK_WHY } from './bot-item-waiting-check-back'
 
 const STATUS_WORDS: Record<BotItemStatus, string> = {
   planned: 'Planned',
@@ -86,6 +88,13 @@ export function botItemChangeMail(
   // The mail carries every comment's images in order, so each comment's [Image #N] counts past the last's.
   let imagesBefore = 0
   const body = lines.map(({ event, item, what }) => {
+    if (isWaitingCheckBack(event)) {
+      const note = str(event.data.note)
+      const waited = note
+        ? `Item ${item.number} has waited 3 days on '${inlineUntrusted(note, 400)}' with nothing set to wake you.`
+        : `Item ${item.number} has waited 3 days with nothing set to wake you.`
+      return `- ${waited} Check it, then set a wait, move it, or close it. (event ${botItemEventId(event.id)})`
+    }
     const said =
       event.kind === 'commented'
         ? commentWords(event, imagesBefore)
@@ -250,7 +259,11 @@ export function botItemMailWithoutExpiredImages(
 function changeWords(event: BotItemEventRecord): string | null {
   switch (event.kind) {
     case 'commented':
-      return isAnswer(event) ? `answered your question ${str(event.data.answers)}` : 'commented'
+      return isWaitingCheckBack(event)
+        ? 'checked back'
+        : isAnswer(event)
+          ? `answered your question ${str(event.data.answers)}`
+          : 'commented'
     case 'status': {
       const note = str(event.data.note)
       const words = statusWords(statusOf(event.data.from), statusOf(event.data.to))
@@ -310,6 +323,15 @@ export function botItemRequestMail(item: {
 /** The owner's comment naming the question it replies to: written while the bot asked. */
 function isAnswer(event: BotItemEventRecord): boolean {
   return event.kind === 'commented' && typeof event.data.answers === 'string'
+}
+
+/** Orca's 3-day check-back on a note-only Waiting item. */
+function isWaitingCheckBack(event: BotItemEventRecord): boolean {
+  return (
+    event.kind === 'commented' &&
+    event.actor.kind === 'orca' &&
+    event.actor.why === BOT_ITEM_WAITING_CHECK_BACK_WHY
+  )
 }
 
 function str(value: unknown): string | null {

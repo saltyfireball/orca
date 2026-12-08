@@ -34,6 +34,10 @@ import {
   StructuredAgentSessionStatusOwnership,
   type StructuredAgentSessionStatusPublisher
 } from './structured-agent-session-status-ownership'
+import {
+  StructuredAgentSessionStatusPublishQueue,
+  type StatusProjectionObserver
+} from './structured-agent-session-status-publish-queue'
 
 export class StructuredAgentSessionStatusFeed {
   private readonly ownership = new StructuredAgentSessionStatusOwnership(() => this.deps)
@@ -42,10 +46,19 @@ export class StructuredAgentSessionStatusFeed {
   // Live chats and shown tabs (all closed chats on stores that can't list tabs); names come from records.
   private readonly published = new Map<string, StatusPublication>()
   private readonly acceptedSends = new Map<string, string>()
+  private readonly publishQueue: StructuredAgentSessionStatusPublishQueue
   readonly journalProjection
 
   constructor(private readonly deps: StructuredAgentSessionStatusFeedDeps) {
     this.journalProjection = createStructuredAgentSessionStatusReader(deps, this.publish.bind(this))
+    this.publishQueue = new StructuredAgentSessionStatusPublishQueue({
+      getSession: (sessionId) => this.deps.sessions.get(sessionId),
+      readProjection: (sessionId, journal, observed, invalidated) =>
+        this.journalProjection(sessionId, journal, observed, invalidated),
+      publishProjection: (sessionId, session, projection, options) =>
+        this.publishProjection(sessionId, session, projection, options),
+      logFailure: this.logFailure
+    })
   }
 
   private logFailure = (scope: string, message: string, sessionId: string, error: unknown): void =>
@@ -70,6 +83,7 @@ export class StructuredAgentSessionStatusFeed {
 
   /** Revoke live ownership and remove sink children; with no tab left, its row goes too. */
   close(sessionId: string): void {
+    this.publishQueue.cancel(sessionId)
     this.revokeLive(sessionId)
     this.forget(sessionId)
     this.published.delete(sessionId)
@@ -99,7 +113,10 @@ export class StructuredAgentSessionStatusFeed {
       return
     }
     const { children: _children, backgroundTasks: _backgroundTasks, ...rest } = previous
-    const retained = { ...rest, ...this.childWorkFields(sessionId, previous.agent) }
+    const retained = {
+      ...rest,
+      ...this.childWorkFields(sessionId, previous.agent)
+    }
     this.published.set(sessionId, {
       summary: retained,
       firstInputSubmissionKey: publication?.firstInputSubmissionKey ?? null
@@ -160,41 +177,9 @@ export class StructuredAgentSessionStatusFeed {
     sessionId: string,
     journal?: AgentSessionJournal | SqlAgentSessionJournal,
     options?: { replay?: boolean },
-    observed?: (projection: StructuredAgentSessionJournalProjection) => void
+    observed?: StatusProjectionObserver
   ): void | Promise<void> {
-    const session = this.deps.sessions.get(sessionId)
-    if (!session) {
-      return
-    }
-    const source = journal ?? session.journal
-    const reading = this.journalProjection(
-      sessionId,
-      source,
-      (value) => {
-        const current = this.deps.sessions.get(sessionId)
-        if (current?.journal === source) {
-          this.publishProjection(sessionId, current, value, options)
-          try {
-            observed?.(value)
-          } catch (error) {
-            this.logFailure(
-              'status-projection-observer',
-              'observing chat status failed',
-              sessionId,
-              error
-            )
-          }
-        }
-      },
-      () => this.publish(sessionId, undefined, options, observed)
-    )
-    if (reading instanceof Promise) {
-      return reading.then(
-        () => {},
-        (error: unknown) =>
-          this.logFailure('status-read', 'reading chat status failed', sessionId, error)
-      )
-    }
+    return this.publishQueue.publish(sessionId, journal, options, observed)
   }
 
   private publishProjection(
@@ -283,7 +268,7 @@ export class StructuredAgentSessionStatusFeed {
     sessionId: string,
     evidence: AgentChildWorkEvidence[],
     producer?: StructuredAgentSessionChildWorkProducer,
-    observed?: (projection: StructuredAgentSessionJournalProjection) => void
+    observed?: StatusProjectionObserver
   ): void {
     this.ownership.publishChildWorkAfterWrites(
       this.deps,

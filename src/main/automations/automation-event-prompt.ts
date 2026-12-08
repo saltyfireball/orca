@@ -150,7 +150,7 @@ export function automationRunEventBlock(
   ].join('\n')
 }
 
-/** What a wait's run adds after its prompt at its deadline or 30-day expiry: no event came, and the
+/** What a wait's run adds after its prompt at its deadline or 7-day expiry: no event came, and the
  *  bot is told so in Orca's words. */
 export function automationDeadlineBlock(
   by: number,
@@ -158,7 +158,7 @@ export function automationDeadlineBlock(
   expired = false
 ): string {
   const line = expired
-    ? `[Orca: nothing you were waiting for came within 30 days (expired ${new Date(by).toISOString()}). This is the wait's only run — wait again, move the item, or close it.]`
+    ? `[Orca: nothing you were waiting for came within 7 days (expired ${new Date(by).toISOString()}). This is the wait's only run — wait again, move the item, or close it.]`
     : waitedForEvent
       ? `[Orca: the deadline ${new Date(by).toISOString()} came before the event you were waiting for. This is the wait's only run.]`
       : `[Orca: it is ${new Date(by).toISOString()}, the time you were asked to act at. This is the only run.]`

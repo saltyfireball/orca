@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: BAD-1569: upstream v1.4.299 brought this file to the 300-line limit; the fork's lines (FORK.md) need the extra lines. */
 import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
 import type { AgentSessionRecordStoreLocation } from '../records/agent-session-record-store-slot'
 import {
@@ -26,6 +27,8 @@ import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout } from '../../sess
 import type { OrcaRuntimeWithGetStructuredAgentSessionCreateSupport } from '../../session-tabs/chat/structured-session-create-support'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { liveProviderAccountHomes } from '../../../native-chat/agent-session-wire/host/structured-agent-session-account-switch'
 import { OrcaRuntimeWithStartTuiIdleVisibleReadProbe } from '../../terminal/wait/terminal-wait-visible-probe'
 import {
   hostShellEnvironment,
@@ -186,6 +189,9 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
               store.updateSettings?.(patch)
             },
             rateLimits: this.accounts.usageRateLimits(),
+            liveAccountHomes: () =>
+              liveProviderAccountHomes(getStructuredAgentSessionHost(), provider),
+            markSignedOut: (id, signedOutAt) => selection.markAccountSignedOut(id, signedOutAt),
             now: Date.now,
             launchEnv: () => ({
               ...process.env,

@@ -9212,7 +9212,7 @@ Apply these in this order. Each one is a single commit.
 364. `BAD-1387 Linear on a host without Orca Cloud: forkLinearTokenCommand runs a command for a Linear API key when the host has no saved Linear key or login, kept in memory only; orca linear, card routing, bot Linear tools and orca bot connectors use it as the key's user; a refused key runs the command again; Linear wakes stay cloud-only; the server Connect Linear dialog names the setting`
 365. `BAD-1112 A bot with no connectors saves agent.* and automation.* rules: unheardEventTriggers skips host rules (isHostTrigger), the automation.create and automation.update params schema takes an automation and an agent arm, and a refusal names a source with no connector name instead of an empty one`
 366. `BAD-1389 The packaging check that lists a chunk's require() and import() calls (runtimeImportSpecifiers in verify-skills-cli-runtime.cjs) walks the syntax tree with a work stack instead of recursion: since upstream v1.4.287 the minified main-startup chunk holds a comma chain about 7,200 deep, which overflowed the stack and failed every Mac build in electron-builder; it reports the same imports in the same order`
-367. `BAD-1389 The chat-survive broker entry is one of the unpacked worker entries in main-chunk-groups.ts, so since upstream v1.4.287's coarse packed main chunks its shared code goes to unpacked node-* chunks instead of packed-workers-startup inside app.asar (which failed the Mac packaging check), and the main chunk budget guard checks its closure`
+367. `BAD-1389 The chat-survive broker entry is one of the unpacked worker entries in main-chunk-entry-groups.ts, so since upstream v1.4.287's coarse packed main chunks its shared code goes to unpacked node-* chunks instead of packed-workers-startup inside app.asar (which failed the Mac packaging check), and the main chunk budget guard checks its closure`
 368. `BAD-1392 Fork recursive deletes of project trees (Worktree reclaim, APFS clone checkout and folder clone, server update staging) go through asar-transparent-fs, so a tree holding a *.asar file is deleted whole inside Electron; fork-recursive-deletes.test.ts fails on a recursive node:fs rm under src/main/fork outside a reasoned allowlist`
 369. `BAD-1390 An agent's orca agent send is not the person's: the CLI sends its agent marker, terminal and session, and an agent's message carries its sender (from) and a first line saying another agent wrote it, goes without personsMessage so the agent guards keep a loop or spend-cap pause, and is refused while Pause all is on (starter row agent-send); a person's send is unchanged`
 370. `BAD-1394 Worker retry line on the worker island: a worker's row above the chat composer says which retry it is, why its worker ended and whether Orca waits (and until when), restarted it or gave up, since upstream v1.4.287 deleted the Crew panel it sat in; the dead ForkCrewRetryDetail and its fixture are deleted`
@@ -9517,7 +9517,7 @@ Upstream files only get short hooks, which keeps merges small:
 - The chat-survive broker entry (SLRM-1394): one entry in `main-build-entry-points.ts`, and in
   `plain-node-entry-guard.ts` it shares the `daemon-entry` line (a two-name `map`, so the file
   stays under max-lines). The builder overlay adds it to `asarUnpack`, and
-  `main-chunk-groups.ts` lists it last in `UNPACKED_MAIN_WORKER_ENTRY_NAMES` (BAD-1389), so the
+  `main-chunk-entry-groups.ts` lists it last in `UNPACKED_MAIN_WORKER_ENTRY_NAMES` (BAD-1389), so the
   modules it shares go to unpacked `node-*` chunks and the main chunk budget guard checks its
   closure. Without it, upstream v1.4.287's coarse packed chunks (#53714) put its shared code in
   `packed-workers-startup` inside app.asar and the Mac packaging check failed.
@@ -9663,7 +9663,8 @@ Upstream files only get short hooks, which keeps merges small:
   forever. The fake now reads and drops the hello; the code under test was right.
 - Account move (SLRM-1503), from `src/main/fork/claude-account-move/` and
   `src/renderer/src/fork/claude-account-move/`:
-  - `prepareClaudeLaunchAccount` (`claude-launch-account.ts`) takes an optional `sessionId` and
+  - `prepareClaudeLaunchAccount` (`claude-launch-account.ts`) takes an optional `sessionId` (before
+    upstream's `followDesktopSelection`) and
     returns `forkPinnedClaudeLaunch` first when the chat has a pin;
     `claude-structured-launch-resolution.ts` passes the record's `sessionId`.
   - `structured-session-account-home.ts` returns `forkPinnedClaudeAccountHome` first, so the
@@ -12494,10 +12495,10 @@ Choices where both sides changed:
   since upstream dropped `workspace-space-scan-worker-entry.js` from the server bundle.
   `SidebarToolbar.availability.test.tsx` turns Sleepers' button off and checks that with the rail on
   the row has no buttons and hides itself.
-- Eight files went past their line limit with upstream v1.4.292's changes and the fork's lines on
+- Seven files went past their line limit with upstream v1.4.292's changes and the fork's lines on
   top (`automation-format.ts`, `runtime-rpc-websocket-dispatch.ts`,
   `structured-agent-session-input-handover.ts`, `bots.ts` (RPC methods),
-  `runtime-agent-terminal-startup.ts`, `bot-group-peer-requests.ts`, `main-chunk-groups.ts` and
+  `runtime-agent-terminal-startup.ts`, `bot-group-peer-requests.ts` and
   `codex-structured-session-start.ts`): each carries a `max-lines` disable naming its fork card.
 - Upstream's new vague module name check refused the fork test
   `agent-row-tab-tint.misc-regression.test.ts`; it is now `agent-row-tab-tint.released-chat.test.ts`.

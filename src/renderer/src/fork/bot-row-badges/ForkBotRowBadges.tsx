@@ -107,7 +107,7 @@ export function ForkBotRowPills({ decor }: { decor: ForkBotRowDecor }): React.JS
           data-fork-bot-working={counts.working}
           className="flex h-4 items-center gap-0.5 rounded-full bg-agent-working/15 px-1 text-[10px] leading-none font-semibold text-foreground tabular-nums"
         >
-          <AgentWorkingSpinner className="size-2" />
+          <AgentWorkingSpinner size={8} className="size-2" />
           {counts.working}
         </span>
       ) : null}
