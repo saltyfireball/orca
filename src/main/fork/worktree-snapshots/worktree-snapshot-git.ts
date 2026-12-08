@@ -15,6 +15,7 @@ import {
   resolveLostWorkBase,
   tryGit
 } from '../lost-work/lost-work-git'
+import { withFsmonitorOff } from '../../../shared/fork/git-repo-local-programs'
 
 export type SnapshotGitOptions = { cwd: string; env?: Record<string, string>; stdin?: string }
 /** Runs git and resolves its stdout; rejects on a non-zero exit. */
@@ -108,10 +109,10 @@ export async function createWorktreeSnapshot(
   const env = { GIT_INDEX_FILE: indexPath, ...AUTHOR_ENV }
   try {
     if (head) {
-      await git(['read-tree', 'HEAD'], { cwd: worktreePath, env })
+      await git(withFsmonitorOff(['read-tree', 'HEAD']), { cwd: worktreePath, env })
     }
-    await git(['add', '-A', '--', '.'], { cwd: worktreePath, env })
-    const tree = (await git(['write-tree'], { cwd: worktreePath, env })).trim()
+    await git(withFsmonitorOff(['add', '-A', '--', '.']), { cwd: worktreePath, env })
+    const tree = (await git(withFsmonitorOff(['write-tree']), { cwd: worktreePath, env })).trim()
     const workspace = snapshotWorkspaceName(worktreePath)
     const meta: SnapshotMeta = { path: worktreePath, branch, head, createdAt: now, files }
     const message = `orca snapshot: ${workspace}\n\n${JSON.stringify(meta)}\n`

@@ -9036,14 +9036,31 @@ ones `SLRM-123 `).
     `GIT_SSH_COMMAND`, so git never reads the repository's own. With none outside the repository it
     is `ssh -o BatchMode=yes`. A fetch, pull or push a person starts (source control, lost work's
     push) keeps git's behaviour and honours a repository-local `core.sshCommand`.
-  - **Limits.** Not covered: a repository's `credential.helper` (an https fetch), `core.gitProxy`
-    (git://) and `remote.<name>.uploadpack` on a local-path remote, which also name programs; hooks,
-    which only commands that change the checkout run. A remote host's relay runs its own git.
+  - **Index writes and the other fetch programs (BAD-1586).** The snapshot before a removal
+    (`read-tree`, `add -A`, `write-tree` on its temporary index) and a move's carried patch (`add
+    -A`) pass `-c core.fsmonitor=false` through `withFsmonitorOff`; `write-tree` runs fsmonitor too.
+    The automatic fetch's scoped probe also reads `credential.*helper`, `core.gitProxy` and
+    `remote.*.uploadpack`, and the fetch gets command-scope config through `GIT_CONFIG_COUNT` (git
+    2.31 or newer): `protocol.ext.allow=never` always, and, when the checkout names a credential
+    helper, an empty `credential.helper` that resets the list followed by the system and global
+    helpers again (URL-scoped ones keep their key). A repository `core.gitProxy` sets
+    `GIT_PROXY_COMMAND` to empty, so that fetch uses no proxy at all. Git keeps the first
+    `uploadpack` it reads and the repository's comes after the global one, so no override wins: a
+    repository `remote.<name>.uploadpack` refuses the automatic fetch with an error naming the key.
+    A fetch, pull or push a person starts keeps all of these. A broken `GIT_CONFIG_COUNT` in Orca's
+    own environment refuses the automatic fetch instead of guessing.
+  - **Limits.** Not covered: hooks (a fetch runs `reference-transaction`); a `credential.helper`
+    passed in a caller's own `GIT_CONFIG_COUNT` entries is reset with the repository's (`-c` ones
+    are kept). A remote host's relay runs its own git.
   - **Test.** `src/main/git/command-runner/repo-local-programs.test.ts`, real git: a marker script
     as `core.fsmonitor` runs on a plain `git status` and not on the status reader, the runner's
     status, diff, ls-files and check-ignore, Branch clashes' runner or the synchronous runner; a
     repository-local `core.sshCommand` marker is not run by an automatic fetch (the global one is)
-    and is run by a person's fetch.
+    and is run by a person's fetch. BAD-1586 adds: the removal snapshot does not run an fsmonitor
+    marker (a plain `add` on a temporary index does); a repository credential helper, plain and
+    URL-scoped, is not run by an automatic http fetch while the global one is; a repository
+    `core.gitProxy` and an `ext::` remote the checkout allows are not run; a repository uploadpack
+    refuses the automatic fetch; a person's fetch runs each of them.
   - **Code.** `src/shared/fork/git-repo-local-programs.ts`. Upstream hooks below.
 
 ## Patch list
@@ -9495,6 +9512,7 @@ Apply these in this order. Each one is a single commit.
 442. `BAD-1579 orca-devices.json and the other pairing files are guarded files: a guarded chat's command that moves, deletes, overwrites or edits one is refused; a row that appears in the device file from outside the app waits for a person's approval whatever forkDeviceApproval says, and a row removed from outside raises a notice naming the device`
 443. `BAD-1585 The limit carry-on never moves a chat to an account the owner paused (pausedAccounts), nor to System default holding a paused account's login; when only paused accounts have room the chat waits for its reset and the coordinator is told the others are paused; the limit-stop notice leaves paused accounts out`
 444. `BAD-1589 Every workspace has a recorded review base: an existing-branch checkout records its merge base with the project's base ref at creation, a moved workspace keeps the source's record, an older one is filled from the project's primary checkout at its first review, and a review with no base is a reviewer error the coordinator is told about`
+445. `BAD-1586 The pre-removal snapshot and a move's carried patch pass core.fsmonitor=false on their index writes, and an automatic fetch runs no credential helper, core.gitProxy, ext:: transport or uploadpack the checkout's own config names (a repository uploadpack refuses it)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -11673,7 +11691,8 @@ Upstream files only get short hooks, which keeps merges small:
   `runtime-remote-fetch-controller.ts` and `runtime-remote-tracking-base-fetch.ts` set it. Fork
   files `main-sync-live.ts` and `lost-work-app-git.ts` set it too. A merge that drops a hook fails
   `repo-local-programs.test.ts`. Upstream's fsmonitor overrides in the cat-file pool and chat
-  checkpoints stay as they are.
+  checkpoints stay as they are. BAD-1586 adds no new hook: the extra config and the uploadpack
+  refusal live in `buildNetworkSshPolicyEnv` (`withUnattendedFetchConfig`).
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads
