@@ -198,7 +198,13 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
       {!bot && !terminalOnly ? <ForkCustomAcpAgentMenuItems worktreeId={worktreeId} /> : null}
       {/* While a query is typed, the bot's chats are search results above instead. */}
       {bot && botOffers && !terminalOnly && showStaticCreateMenuItems ? (
-        <BotNewChatMenuItems bot={bot} offers={botOffers} workspaceId={worktreeId} />
+        <BotNewChatMenuItems
+          bot={bot}
+          offers={botOffers}
+          workspaceId={worktreeId}
+          model={agentMenu}
+          runLaunch={launchAgentRow}
+        />
       ) : null}
       {botGroup && !terminalOnly ? (
         <>

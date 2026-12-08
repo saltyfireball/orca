@@ -27040,8 +27040,6 @@
     "installAgent": "{{agent}} をインストール",
     "chatTag": "（チャット）",
     "agents": "Agent",
-    "noChat": "{{agent}} のチャットはありません",
-    "noTerminal": "{{agent}} のターミナルはありません",
     "openAsChat": "チャットとして開く",
     "openAsTerminal": "ターミナルとして開く"
   },
