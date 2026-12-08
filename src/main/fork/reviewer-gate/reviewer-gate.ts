@@ -42,6 +42,10 @@ export type ReviewWorkspace = {
   repoBaseRef?: string | null
   /** BAD-1547: the base Orca recorded when it created the branch, the review's first choice. */
   creationBase?: ForkCreationBase | null
+  /** BAD-1589: the project's primary checkout (or bare repository), where a missing base is read. */
+  primary?: CheckTarget | null
+  /** BAD-1589: keeps a base read for a workspace with no record as its record. */
+  recordBase?: (base: ForkCreationBase) => void
 }
 
 export type ReviewGateDeps = {
@@ -178,7 +182,14 @@ export function runReviewGate(
         const workerAgent = deps.workerAgent(request.dispatchId)
         const reviewer = reviewerAgentFor(workerAgent, gate.agent)
         const model = settings.model
-        const read = await readReviewBase(workspace).catch(() => null)
+        const read = await readReviewBase(workspace, head.sha).catch(
+          (error: unknown) =>
+            ({
+              base: null,
+              recorded: false,
+              problem: `Orca could not read the review base (${error instanceof Error ? error.message : String(error)})`
+            }) as const
+        )
         const base = read?.base ?? null
         const changedFiles = await readChangedFileCount(workspace, base).catch(() => null)
         const problem =

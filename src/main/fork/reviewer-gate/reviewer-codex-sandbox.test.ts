@@ -14,7 +14,7 @@ import { readReviewerGateSettings } from '../../../shared/fork/reviewer-gate'
 import { localCheckRunner } from '../completion-contract/check-runner'
 import { runReviewGate, type ReviewGateDeps } from './reviewer-gate'
 import { listReviewRuns, readReviewGate, saveReviewGate } from './reviewer-store'
-import { REVIEW_PROOF_SH } from './reviewer-proof.test-fixture'
+import { REVIEW_PROOF_SH, commitPastRecordedBase } from './reviewer-proof.test-fixture'
 
 // What codex exec prints on such a host (live run, 2026-12-07), shortened to the lines the gate
 // reads. The model quotes the shell tool's output, then gives a verdict anyway.
@@ -112,6 +112,7 @@ async function reviewWith(
   const db = new Database(':memory:')
   handles.push(db)
   const cwd = checkout()
+  const creationBase = commitPastRecordedBase(cwd)
   const delivered: string[] = []
   const escalations: string[] = []
   const deps: ReviewGateDeps = {
@@ -120,7 +121,8 @@ async function reviewWith(
     workspace: async () => ({
       target: { cwd, connectionId: null },
       git: true,
-      runner: localCheckRunner
+      runner: localCheckRunner,
+      creationBase
     }),
     workerAgent: () => 'claude',
     deliver: async (_dispatchId, text) => {

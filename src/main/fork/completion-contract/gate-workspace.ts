@@ -14,6 +14,7 @@ import {
   readForkCreationBase,
   type ForkCreationBase
 } from '../../../shared/fork/review-creation-base'
+import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 
 export type GateWorkspaceRuntime = {
   resolveRuntimeFileTarget(selector: string): Promise<{
@@ -26,6 +27,11 @@ export type GateWorkspaceRuntime = {
       worktreeId: string,
       executionHostId: ExecutionHostId
     ): Pick<WorktreeMeta, 'forkCreationBase'> | undefined
+    /** BAD-1589: keeps the base a first review read for a workspace with no record. */
+    setWorktreeMeta?(
+      target: ReturnType<typeof hostWorktreeTarget>,
+      meta: Pick<WorktreeMeta, 'forkCreationBase'>
+    ): unknown
   }
 }
 
@@ -38,6 +44,10 @@ export type ResolvedGateWorkspace = {
   repoBaseRef?: string
   /** BAD-1547: the base Orca recorded when it created the branch, from its own workspace record. */
   creationBase?: ForkCreationBase | null
+  /** BAD-1589: the project's primary checkout (or bare repository) on the workspace's host. */
+  primary?: CheckTarget | null
+  /** BAD-1589: keeps a base read for a workspace with no record as its record. */
+  recordBase?: (base: ForkCreationBase) => void
 }
 
 /** The directory, host and branch a done check runs against; null when the workspace is unknown. */
@@ -87,7 +97,22 @@ export async function resolveGateWorkspace(
     // The workspace's own host: the same id can name checkouts on two hosts.
     runtime.store().getWorktreeMetaForHost?.(worktreeId, executionHostId)?.forkCreationBase
   )
-  return resolved && resolved.git && creationBase ? { ...resolved, creationBase } : resolved
+  if (!resolved || !resolved.git) {
+    return resolved
+  }
+  if (creationBase) {
+    return { ...resolved, creationBase }
+  }
+  const store = runtime.store()
+  return {
+    ...resolved,
+    primary: { cwd: repo.path, connectionId, ...(wslDistro ? { wslDistro } : {}) },
+    recordBase: (base) => {
+      store.setWorktreeMeta?.(hostWorktreeTarget({ id: worktreeId, hostId: executionHostId }), {
+        forkCreationBase: base
+      })
+    }
+  }
 }
 
 /** A project group's folder workspace: its own folder, in WSL when the folder is a WSL path. */

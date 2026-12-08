@@ -59,7 +59,14 @@ export const ForkWorktreeMoveImportParams = z.object({
   rewriteHome: z.boolean().optional(),
   transcripts: z.array(WorktreeMoveTranscript).max(WORKTREE_MOVE_MAX_TRANSCRIPTS).optional(),
   /** Total decoded bytes of the patch and transcripts to accept; the default is 256 MB. */
-  maxTotalBytes: z.number().int().positive().max(WORKTREE_MOVE_HARD_MAX_TOTAL_BYTES).optional()
+  maxTotalBytes: z.number().int().positive().max(WORKTREE_MOVE_HARD_MAX_TOTAL_BYTES).optional(),
+  /** BAD-1589: the source's review base, kept by a target the move just created. */
+  creationBase: z
+    .object({
+      ref: z.string().trim().min(1).max(200),
+      sha: z.string().regex(/^[0-9a-f]{40,64}$/u)
+    })
+    .optional()
 })
 
 export type WorktreeMoveTranscriptWire = z.infer<typeof WorktreeMoveTranscript>
@@ -129,6 +136,8 @@ export type WorktreeMoveExportResult = {
   /** BAD-1550: the staged changes alone (git diff --cached HEAD of the real index). */
   staged?: string | null
   carried?: WorktreeMoveCarried
+  /** BAD-1589: the source's review base record; absent when it has none or from an older source. */
+  creationBase?: { ref: string; sha: string } | null
   transcripts: WorktreeMoveTranscriptWire[]
   skipped: { sessionId: string; reason: string }[]
   stopped: string[]
@@ -138,6 +147,8 @@ export type WorktreeMoveImportResult = {
   patch: { kind: 'none' } | { kind: 'applied' } | { kind: 'failed'; error: string; savedTo: string }
   /** BAD-1550: the staged changes put back in the index (an older target leaves this out). */
   staged?: { kind: 'none' } | { kind: 'applied' } | { kind: 'failed'; error: string }
+  /** BAD-1589: whether the target kept the source's review base (an older target leaves this out). */
+  creationBase?: 'kept' | 'not-kept'
   transcripts: {
     sessionId: string
     providerSessionId: string

@@ -18,7 +18,7 @@ import { reviewerFailureReason } from '../../../shared/fork/reviewer-gate-failur
 import { localCheckRunner } from '../completion-contract/check-runner'
 import { runReviewGate, type ReviewGateDeps } from './reviewer-gate'
 import { listReviewRuns, readReviewGate, saveReviewGate } from './reviewer-store'
-import { REVIEW_PROOF_SH } from './reviewer-proof.test-fixture'
+import { REVIEW_PROOF_SH, commitPastRecordedBase } from './reviewer-proof.test-fixture'
 
 // What codex exec 0.174.0 prints with approval_policy = "on-request" and a human reviewer in the
 // host config (live run, 2026-12-04), shortened to the lines the gate reads.
@@ -134,6 +134,7 @@ function gate(
   const db = new Database(':memory:')
   handles.push(db)
   const cwd = checkout()
+  const creationBase = commitPastRecordedBase(cwd)
   if (options.change) {
     writeFileSync(join(cwd, 'calc.py'), options.change)
   }
@@ -145,7 +146,8 @@ function gate(
     workspace: async () => ({
       target: { cwd, connectionId: null },
       git: true,
-      runner: localCheckRunner
+      runner: localCheckRunner,
+      creationBase
     }),
     workerAgent: () => 'claude',
     deliver: async (_dispatchId, text) => {

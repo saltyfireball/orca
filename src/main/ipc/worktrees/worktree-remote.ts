@@ -1,5 +1,5 @@
 import { readableWslDistroHoldText } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
-import { forkCreationBaseMeta } from '../../../shared/fork/review-creation-base'
+import { forkCreationBaseAtCreate } from '../../fork/reviewer-gate/creation-base-at-create'
 import { canCheckoutExistingLocalBranch } from '../../runtime/workspaces/creation/runtime-worktree-create-git'
 /* eslint-disable max-lines */
 
@@ -1787,6 +1787,14 @@ async function performLocalWorktreeCreate(
   const now = Date.now()
   // Review head SHA/ref seeds creation; Source Control comparison uses the review target branch.
   const metadataBaseRef = args.compareBaseRef ?? remoteTrackingBase?.ref ?? baseBranch
+  // Fork (BAD-1547, BAD-1589): the review base, also for a checkout of an existing branch.
+  const forkCreationBase = await forkCreationBaseAtCreate({
+    head: created.head,
+    ref: metadataBaseRef,
+    existingBranch: checkoutExistingBranch || args.branchIntent === 'open-existing-v2',
+    repo,
+    gitOptions: localWorktreeGitOptions
+  })
   const metaUpdates: Partial<WorktreeMeta> = {
     // Path IDs can be reused after external deletion; rotate instance identity to reject stale lineage.
     instanceId: randomUUID(),
@@ -1812,11 +1820,7 @@ async function performLocalWorktreeCreate(
     ...(args.automationProvenance ? { automationProvenance: args.automationProvenance } : {}),
     ...(args.cliProvenance ? { cliProvenance: args.cliProvenance } : {}),
     baseRef: metadataBaseRef,
-    ...forkCreationBaseMeta({
-      head: created.head,
-      ref: metadataBaseRef,
-      existingBranch: checkoutExistingBranch || args.branchIntent === 'open-existing-v2'
-    }),
+    ...forkCreationBase,
     ...(checkoutExistingBranch || args.branchIntent === 'open-existing-v2'
       ? { preserveBranchOnDelete: true }
       : {}),

@@ -75,3 +75,25 @@ export function worktreeMoveCarriedOutcome(
 export function worktreeMoveCarriedSummary(carried: WorktreeMoveCarried): string {
   return `Carried: ${carried.commits} commit(s) on no remote, ${carried.counts.staged} staged, ${carried.counts.unstaged} unstaged, ${carried.counts.untracked} untracked file(s).`
 }
+
+/** BAD-1589: the source's review base for the target's import; nothing when it has none. */
+export function carriedBaseParam(exported: WorktreeMoveExportResult): {
+  creationBase?: { ref: string; sha: string }
+} {
+  return exported.creationBase ? { creationBase: exported.creationBase } : {}
+}
+
+/** BAD-1589: a warning when the target did not keep the source's review base. */
+export function carriedBaseWarnings(
+  exported: WorktreeMoveExportResult,
+  imported: WorktreeMoveImportResult
+): string[] {
+  if (!exported.creationBase || imported.creationBase === 'kept') {
+    return []
+  }
+  return [
+    imported.creationBase === 'not-kept'
+      ? "The target did not keep the source's review base; the target read its own."
+      : "The target is older and does not keep the source's review base; the target read its own."
+  ]
+}

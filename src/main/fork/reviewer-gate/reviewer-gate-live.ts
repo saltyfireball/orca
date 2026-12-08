@@ -129,7 +129,9 @@ export function liveReviewDeps(
             git: workspace.git,
             runner: workspace.runner,
             repoBaseRef: workspace.repoBaseRef ?? null,
-            creationBase: workspace.creationBase ?? null
+            creationBase: workspace.creationBase ?? null,
+            primary: workspace.primary ?? null,
+            ...(workspace.recordBase ? { recordBase: workspace.recordBase } : {})
           }
         : null
     },

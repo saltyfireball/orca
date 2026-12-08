@@ -13,7 +13,7 @@ import {
   type WorktreeMoveTargetRepo
 } from './worktree-move-plan'
 import { stripWorktreeMoveControlChars as clean } from './worktree-move-ref'
-import { worktreeMoveCarriedOutcome } from './worktree-move-carried'
+import * as moveCarried from './worktree-move-carried'
 import type { ResolvedWorktreeMoveSettings } from './worktree-move-settings'
 import {
   worktreeMovedComment,
@@ -197,7 +197,9 @@ export async function runWorktreeMove(args: WorktreeMoveRunArgs): Promise<Worktr
         sourceHome: source.home,
         rewriteHome: args.settings.rewriteHome,
         maxTotalBytes: args.settings.maxTotalMb * 1024 * 1024,
-        transcripts: exported.transcripts
+        transcripts: exported.transcripts,
+        // BAD-1589: the source's review base, so the moved workspace is reviewed from the same commit.
+        ...moveCarried.carriedBaseParam(exported)
       })) as WorktreeMoveImportResult
   )
   const chats = await reopenChats(args, plan, exported, imported, targetSelector, step)
@@ -215,7 +217,7 @@ export async function runWorktreeMove(args: WorktreeMoveRunArgs): Promise<Worktr
     )
     marked = true
   }
-  const warnings = [...plan.warnings]
+  const warnings = [...plan.warnings, ...moveCarried.carriedBaseWarnings(exported, imported)]
   const staged = imported.staged
   if (exported.staged && imported.patch.kind === 'applied' && staged?.kind !== 'applied') {
     warnings.push(
@@ -243,7 +245,7 @@ export async function runWorktreeMove(args: WorktreeMoveRunArgs): Promise<Worktr
             savedTo: clean(imported.patch.savedTo)
           }
         : imported.patch,
-    carried: worktreeMoveCarriedOutcome(exported, imported),
+    carried: moveCarried.worktreeMoveCarriedOutcome(exported, imported),
     chats,
     marked,
     warnings

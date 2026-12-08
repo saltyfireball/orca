@@ -16,11 +16,8 @@ import {
   type ReviewRunRecord
 } from '../../../shared/fork/reviewer-gate'
 import { reviewerFailureReason } from '../../../shared/fork/reviewer-gate-failure'
-import {
-  refName,
-  reviewBaseCandidates,
-  type ReviewBase
-} from '../../../shared/fork/reviewer-gate-base'
+import { refName, type ReviewBase } from '../../../shared/fork/reviewer-gate-base'
+import { resolveProjectCreationBase } from '../../../shared/fork/review-creation-base'
 import { tailLines } from '../../../shared/fork/completion-contract'
 import { notifyForkInboxSourceChanged } from '../idle-recovery/idle-recovery-sources'
 import {
@@ -97,15 +94,25 @@ async function gitRead(workspace: ReviewWorkspace, command: string): Promise<str
 /** BAD-1547: the review's base, whether it is Orca's own record, or why Orca will not use it. */
 export type ReviewBaseRead = { base: ReviewBase | null; recorded: boolean; problem: string | null }
 
+/** BAD-1589: why a workspace with no record and no resolvable project base has no review. */
+export const NO_REVIEW_BASE_PROBLEM =
+  "Orca has no recorded review base for this workspace, and neither the project's base ref setting nor the default remote's HEAD resolves in the project's own checkout, so the review has nothing to compare the work with; set the project's base ref and report again"
+
 /**
  * BAD-1529, BAD-1547: the commit the review starts from, the merge base of the head with the
  * commit Orca recorded when it created the branch (in its own workspace record, so a worker that
- * made its own branch with `git checkout -b` is still reviewed from it), else with the project's
- * base ref setting, else with the default remote's HEAD. Nothing in the checkout's config or reflog
- * is read: the agent under review can write them. A record that does not resolve is a problem, not
- * a reason to fall back to refs the worker can move.
+ * made its own branch with `git checkout -b` is still reviewed from it). Nothing in the checkout's
+ * config or reflog is read: the agent under review can write them. A record that does not resolve
+ * is a problem, not a reason to fall back to refs the worker can move.
+ * BAD-1589: with no record (a workspace older than the record), the base is the merge base of the
+ * head with the project's base ref, else the default remote's HEAD, read in the project's primary
+ * checkout, never the worker's, and kept as the workspace's record so later reviews use it. With
+ * none of those the review has no base, which is a problem: the reviewer never picks one.
  */
-export async function readReviewBase(workspace: ReviewWorkspace): Promise<ReviewBaseRead> {
+export async function readReviewBase(
+  workspace: ReviewWorkspace,
+  headSha?: string
+): Promise<ReviewBaseRead> {
   const mergeBase = async (target: string): Promise<string | null> => {
     const sha = await gitRead(workspace, `${gitFor(workspace)} merge-base HEAD ${target}`)
     return /^[0-9a-f]{40,64}$/u.test(sha) ? sha : null
@@ -122,18 +129,25 @@ export async function readReviewBase(workspace: ReviewWorkspace): Promise<Review
           problem: `the base commit Orca recorded for this workspace (${recorded.sha.slice(0, 12)} from ${ref}) is not in the checkout's history, so the review has no base to read from`
         }
   }
-  // One at a time: an SSH workspace gets one channel, not several.
-  const remoteHead = await gitRead(
-    workspace,
-    'git symbolic-ref -q --short refs/remotes/origin/HEAD'
-  )
-  for (const ref of reviewBaseCandidates({ repoBaseRef: workspace.repoBaseRef, remoteHead })) {
-    const sha = await mergeBase(ref)
-    if (sha) {
-      return { base: { ref, sha }, recorded: false, problem: null }
-    }
+  const primary = workspace.primary
+  if (!primary || !headSha) {
+    return { base: null, recorded: false, problem: NO_REVIEW_BASE_PROBLEM }
   }
-  return { base: null, recorded: false, problem: null }
+  const git = gitFor(workspace)
+  // One at a time: an SSH workspace gets one channel, not several. Each word is a commit id, a
+  // checked ref name or a fixed argument, so the line needs no quoting.
+  const filled = await resolveProjectCreationBase(
+    (args) => gitRead({ ...workspace, target: primary }, `${git} ${args.join(' ')}`),
+    { head: headSha, repoBaseRef: workspace.repoBaseRef }
+  )
+  if (!filled) {
+    return { base: null, recorded: false, problem: NO_REVIEW_BASE_PROBLEM }
+  }
+  // A base that is the head itself (a ref moved onto the work) is refused below and never kept.
+  if (filled.sha !== headSha) {
+    workspace.recordBase?.(filled)
+  }
+  return { base: filled, recorded: false, problem: null }
 }
 
 /**

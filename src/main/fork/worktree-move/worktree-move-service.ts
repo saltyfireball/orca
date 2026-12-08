@@ -21,6 +21,7 @@ import {
 } from '../../../shared/fork/worktree-move/worktree-move-wire'
 import { readBusyChat } from '../restart-guard/busy-chats'
 import { worktreeMoveImport, type WorktreeMoveImportDeps } from './worktree-move-import'
+import * as moveBase from './worktree-move-base'
 import { readWorktreeMoveCarry, readWorktreeMoveNestedRepos } from './worktree-move-carry'
 
 export type WorktreeMoveGitOptions = { cwd: string; env?: NodeJS.ProcessEnv }
@@ -50,6 +51,8 @@ export type WorktreeMoveDeps = WorktreeMoveImportDeps & {
   ): Promise<string | null>
   isWslPath(path: string): boolean
   sleep(ms: number): Promise<void>
+  /** BAD-1589: reads and keeps the review base record a move hands over. */
+  moveBase?: moveBase.WorktreeMoveBaseDeps
 }
 
 /** Untracked file names a dry run lists; the rest are counted. */
@@ -308,6 +311,7 @@ export class WorktreeMoveService {
       patchBytes: patch?.length ?? 0,
       staged: staged && staged.length > 0 ? staged.toString('base64') : null,
       carried,
+      creationBase: await moveBase.exportedCreationBase(this.deps.moveBase, worktree.id),
       transcripts,
       skipped,
       stopped
@@ -316,8 +320,9 @@ export class WorktreeMoveService {
 
   async import(params: Parameters<typeof worktreeMoveImport>[1]) {
     const worktree = await this.deps.showWorktree(params.worktree)
-    return worktreeMoveImport(this.deps, params, worktree.git.path, (args, cwd) =>
+    const result = await worktreeMoveImport(this.deps, params, worktree.git.path, (args, cwd) =>
       this.deps.git(args, { cwd })
     )
+    return moveBase.withCarriedBase(result, worktree.id, params.creationBase, this.deps.moveBase)
   }
 }

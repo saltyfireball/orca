@@ -7376,9 +7376,10 @@ ones `SLRM-123 `).
     reviewer ends with `VERDICT: CLEAN` or `VERDICT: FINDINGS <n>` in its own final message, a clean
     one after its `REVIEWED:` proof line (BAD-1548, below). The prompt names the review's
     base: the merge base of the head with the commit Orca recorded when it created the branch,
-    else the project's base ref setting, else the default remote's HEAD (BAD-1547, below; BAD-1529
-    read the checkout's config, reflog and upstream). With
-    none, the reviewer tries origin/main, origin/master, main (BAD-1529). The head is the commit plus hashes of the status, the diff and each untracked
+    else the project's base ref setting, else the default remote's HEAD read in the project's own
+    checkout and then kept as the record (BAD-1547, BAD-1589, below; BAD-1529 read the checkout's
+    config, reflog and upstream). With none the review is an error (BAD-1589); the reviewer is never
+    asked to pick a base. The head is the commit plus hashes of the status, the diff and each untracked
     file's contents, so editing an untracked file is a new head and a large diff cannot push the
     commit out of the runner's 512 KiB tail (BAD-1529).
   - **Result.** It is sent to the worker's own chat (or terminal) as a message: findings fenced as
@@ -7623,7 +7624,7 @@ ones `SLRM-123 `).
   - **The record.** When Orca creates a workspace on a new branch (the window's create, and the
     runtime's for the CLI, `worker-start` and automations), it keeps the base it named and the
     commit the new checkout's HEAD is (`forkCreationBase` in the workspace's WorktreeMeta, in Orca's
-    own store). A checkout of a branch that already existed gets none. The metadata update the
+    own store). A checkout of a branch that already existed gets one too since BAD-1589 (below). The metadata update the
     window and the CLI send (`worktree.set`, `worktrees:updateMeta`) drops the field with Orca's
     other provenance keys, so an agent cannot write it.
   - **The base.** The review's base is the merge base of the head with that recorded commit; with no
@@ -7652,9 +7653,9 @@ ones `SLRM-123 `).
     (`fork_review_runs` columns `base_ref`, `base_sha`, `changed_files`, added on first use), and
     `orca contract show` prints them beside the run (`from <sha> (<ref>), N changed file(s)`, or
     `no recorded base`). Older hosts omit them.
-  - **Limits.** A workspace created before this build, or on a branch that already existed, has no
-    record and falls back to the project setting and the default remote's HEAD, which resolve in the
-    checkout: a worker can still move those refs (a move onto the head is refused; a move to an
+  - **Limits.** (Before BAD-1589, below.) A workspace created before this build, or on a branch that already existed, had no
+    record and fell back to the project setting and the default remote's HEAD, which resolve in the
+    checkout: a worker could still move those refs (a move onto the head is refused; a move to an
     older commit of the work narrows the scope). The record is the new checkout's HEAD as Orca
     listed it right after creation.
   - **Test.** `reviewer-creation-base.test.ts`: the runtime's real metadata step for a new worktree
@@ -7679,9 +7680,54 @@ ones `SLRM-123 `).
     columns), `src/main/fork/completion-contract/gate-workspace.ts` (reading the record) and
     `src/cli/fork/completion-contract-handlers.ts` (the show line). Upstream hooks: `meta-types.ts`
     (the `forkCreationBase` field), `runtime-local-worktree-materialization.ts` and
-    `worktree-remote.ts` (one `forkCreationBaseMeta` spread each where the new workspace's metadata
-    is written), `worktree-removal-safety.ts` (`forkCreationBase` in the provenance keys an update
-    drops).
+    `worktree-remote.ts` (one `forkCreationBaseAtCreate` call and spread each where the new
+    workspace's metadata is written, BAD-1589), `worktree-removal-safety.ts` (`forkCreationBase` in
+    the provenance keys an update drops).
+
+- **Every workspace has a recorded review base, and a review with no base is an error (BAD-1589).**
+  BAD-1547's record was made only for a new branch. A checkout of a branch that already existed, a
+  workspace a move created on another host (its create opens the pushed branch with
+  `open-existing-v2`) and one older than the record had none, so the base came from refs in the
+  worker's own checkout, and with none resolving the reviewer was told to pick a merge base itself,
+  Orca's file count was null and the proof check skipped it. A worker that deleted origin/HEAD and
+  moved origin/main had nothing compared.
+  - **Existing branch.** When Orca opens a workspace on a branch that already exists (the window's
+    create and the runtime's), `forkCreationBaseAtCreate` records the merge base of the branch's
+    head with the project's base ref setting, else the default remote's HEAD, read with git in the
+    project's primary checkout (or bare repository) before any agent runs in the new one. When none
+    resolves then, the first review fills it (below). `orca contract show` names it on each run.
+  - **Moved workspace.** `fork.worktreeMove.export` hands over the source's record
+    (`creationBase`), the runner passes it to the target's `fork.worktreeMove.import`, and the
+    target keeps it over the base its create read. Only a workspace Orca created on that host in
+    the last 10 minutes (`orcaCreatedAt`) takes one, so an agent calling the import on its own older
+    workspace cannot choose what it is compared with (making a new workspace from any base was
+    already open to it). An older target, or one that did not keep it, leaves a warning in the move's
+    result.
+  - **Older workspace.** With no record, the review reads the base in the project's primary
+    checkout (merge base of the head commit with the project's base ref, else the default remote's
+    HEAD), never in the worker's, and keeps it as the workspace's record, so later reviews compare
+    with the same commit whatever the worker does to those refs. A base that is the head itself is
+    refused as an empty scope and not kept. A linked worktree shares its refs with the primary
+    checkout, so a worker that moves them before its first review of an older workspace still moves
+    this read; every workspace created from this build on has its record from creation.
+  - **No base.** With no record and nothing resolving, or a base read that fails, the run is a
+    reviewer error ("Orca has no recorded review base for this workspace ..."): the reviewer is not
+    started, the gate retries once, and the coordinator gets the reviewer-could-not-run escalation.
+    The prompt built without a base no longer names refs to try.
+  - **Test.** `reviewer-review-base.test.ts`: the gate's real workspace lookup, base read and gate
+    over real checkouts. An older workspace's first review reads origin/main's merge base in the
+    project and keeps it, and after the worker deletes origin/HEAD and moves origin/main onto its
+    head the next read is the same recorded base; with no record and no ref the gate runs two error
+    runs, never starts the reviewer and escalates with the no-base reason; a move through the real
+    runner, import params and handover leaves the target with the source's record; a workspace not
+    just created refuses a carried base. `reviewer-creation-base.test.ts`: the runtime's real
+    metadata step opening an existing branch records its merge base with the project's base ref.
+    The older reviewer tests now give their checkouts a record or a project base ref.
+  - Code is in `src/shared/fork/review-creation-base.ts` (`resolveProjectCreationBase`),
+    `src/main/fork/reviewer-gate/creation-base-at-create.ts`, `reviewer-run.ts` (`readReviewBase`),
+    `src/main/fork/completion-contract/gate-workspace.ts` (the primary checkout and the record
+    writer), `src/main/fork/worktree-move/worktree-move-base.ts` (the handover) and
+    `src/shared/fork/worktree-move/worktree-move-carried.ts` (the runner's param and warning).
 
 - **A plain dispatch's review finds the terminal's checkout (BAD-1562).** A Task created with
   `--review` and sent with a plain `orchestration dispatch --to <terminal>` (not `worker-start`) has
@@ -9448,6 +9494,7 @@ Apply these in this order. Each one is a single commit.
 441. `BAD-1588 A --review Task sent by plain orchestration dispatch is reviewed by the other agent than the one running in its terminal (pinned on the Task), a named reviewer still wins, and orca contract show says when the worker's agent was unknown`
 442. `BAD-1579 orca-devices.json and the other pairing files are guarded files: a guarded chat's command that moves, deletes, overwrites or edits one is refused; a row that appears in the device file from outside the app waits for a person's approval whatever forkDeviceApproval says, and a row removed from outside raises a notice naming the device`
 443. `BAD-1585 The limit carry-on never moves a chat to an account the owner paused (pausedAccounts), nor to System default holding a paused account's login; when only paused accounts have room the chat waits for its reset and the coordinator is told the others are paused; the limit-stop notice leaves paused accounts out`
+444. `BAD-1589 Every workspace has a recorded review base: an existing-branch checkout records its merge base with the project's base ref at creation, a moved workspace keeps the source's record, an older one is filled from the project's primary checkout at its first review, and a review with no base is a reviewer error the coordinator is told about`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

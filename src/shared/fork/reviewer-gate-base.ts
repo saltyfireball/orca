@@ -52,10 +52,13 @@ export function reviewBaseProblem(input: {
   return `the review base (${base.ref}) resolves to the head commit ${headSha.slice(0, 12)} itself${input.recorded ? ' and nothing has changed since' : ''}, so the review would cover nothing; Orca does not review an empty scope`
 }
 
-/** The prompt's scope. Without a base the reviewer guesses one. */
+/**
+ * The prompt's scope. BAD-1589: a review with no base never runs (it is an error), so the reviewer
+ * is never asked to pick one; a prompt built without a base says only that there is none.
+ */
 export function reviewScopeText(base: ReviewBase | null | undefined): string {
   if (!base) {
-    return 'every change on this branch compared with its merge base with the default branch (try origin/main, then origin/master, then main), plus any uncommitted changes.'
+    return 'nothing: Orca gave no base for this review. Do not choose one; say that the review has no base and end with VERDICT: FINDINGS 1.'
   }
   if (!SHA_PATTERN.test(base.sha) || !BASE_REF_PATTERN.test(base.ref)) {
     throw new Error('The review base is not a commit id and branch name.')

@@ -161,6 +161,8 @@ function liveGateDeps(runtime: OrcaRuntimeService, db: OrchestrationDb): GateDep
         git: resolved.git,
         repoBaseRef: resolved.repoBaseRef ?? null,
         creationBase: resolved.creationBase ?? null,
+        primary: resolved.primary ?? null,
+        ...(resolved.recordBase ? { recordBase: resolved.recordBase } : {}),
         runner,
         prPort: await livePrPort(target, runner)
       }

@@ -76,21 +76,18 @@ export function rig(options: RigOptions & ServerDbOptions = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'remote-owned-contract-'))
   dirs.push(folder)
   if (options.git) {
-    const git = (...args: string[]) => execFileSync('git', args, { cwd: folder, stdio: 'ignore' })
-    git('init', '-q')
+    const id = ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false']
+    const git = (...args: string[]) =>
+      execFileSync('git', [...id, ...args], { cwd: folder, stdio: 'ignore' })
+    git('init', '-q', '-b', 'main')
     writeFileSync(join(folder, 'readme.txt'), 'work')
     git('add', '.')
-    git(
-      '-c',
-      'user.name=t',
-      '-c',
-      'user.email=t@example.com',
-      '-c',
-      'commit.gpgsign=false',
-      'commit',
-      '-qm',
-      'one'
-    )
+    git('commit', '-qm', 'one')
+    // BAD-1589: work past the project's base ref, which the review base is read from.
+    git('checkout', '-q', '-b', 'work')
+    writeFileSync(join(folder, 'notes.txt'), 'more')
+    git('add', '.')
+    git('commit', '-qm', 'two')
   }
   const homeDb = new OrchestrationDb(':memory:')
   const run = homeDb.createRun({
@@ -115,7 +112,9 @@ export function rig(options: RigOptions & ServerDbOptions = {}) {
     requireStore: () => ({
       getSettings: () => serverSettings,
       getRepo: (id: string) =>
-        options.git && id === 'repo_1' ? { id, kind: 'git', path: folder } : undefined,
+        options.git && id === 'repo_1'
+          ? { id, kind: 'git', path: folder, worktreeBaseRef: 'main' }
+          : undefined,
       getRepos: () => [],
       getProjectGroups: () => []
     }),

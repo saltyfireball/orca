@@ -60,6 +60,20 @@ function checkout(): string {
     '-qm',
     'one'
   )
+  // BAD-1589: work past the project's base ref, which the review base is read from.
+  git('checkout', '-q', '-b', 'work')
+  writeFileSync(join(dir, 'readme.txt'), 'changed\n')
+  git(
+    '-c',
+    'user.name=t',
+    '-c',
+    'user.email=t@example.com',
+    '-c',
+    'commit.gpgsign=false',
+    'commit',
+    '-qam',
+    'two'
+  )
   return dir
 }
 
@@ -150,7 +164,8 @@ async function plainDispatchDone(options: Plain = {}) {
   const settings = { ...CLEAN_REVIEWER_SETTINGS }
   vi.spyOn(runtime, 'requireStore').mockReturnValue({
     getSettings: () => settings,
-    getRepo: (id: string) => (id === 'repo_1' ? { id, kind: 'git', path: folder } : undefined),
+    getRepo: (id: string) =>
+      id === 'repo_1' ? { id, kind: 'git', path: folder, worktreeBaseRef: 'main' } : undefined,
     getRepos: () => [],
     getProjectGroups: () => []
   } as never)

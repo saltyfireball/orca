@@ -12,6 +12,7 @@ import { isWslPath } from '../../wsl/filesystem/unc-path-access'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { forkStopChatTurn } from '../chat-host-turn-stop'
 import { WorktreeMoveService, type WorktreeMoveFs } from './worktree-move-service'
+import { worktreeMoveBaseDeps } from './worktree-move-base'
 
 const CALLER_KEY = 'trusted-local:fork-worktree-move'
 /** Patches and transcripts can be large; git's default output cap is 10 MB. */
@@ -56,6 +57,7 @@ export function worktreeMoveService(runtime: OrcaRuntimeService): WorktreeMoveSe
     findTranscript: (agent, providerSessionId, cwd) =>
       resolveSessionFilePath(agent, providerSessionId, agent === 'claude' ? { cwd } : {}),
     isWslPath,
-    sleep: (ms) => new Promise((done) => setTimeout(done, ms))
+    sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+    moveBase: worktreeMoveBaseDeps(runtime)
   })
 }

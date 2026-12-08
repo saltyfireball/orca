@@ -151,7 +151,9 @@ function gate(
       git: true,
       runner: localCheckRunner,
       repoBaseRef: options.repoBaseRef ?? null,
-      creationBase: options.creationBase ?? null
+      creationBase: options.creationBase ?? null,
+      // BAD-1589: with no record the base is read in the project's own checkout, this one here.
+      primary: { cwd, connectionId: null }
     }),
     workerAgent: () => 'claude',
     deliver: async (_dispatchId, text) => {
@@ -193,9 +195,9 @@ describe.skipIf(process.platform === 'win32')('the reviewer gate head and base (
   })
 
   it('reviews a head whose uncommitted diff is larger than the runner keeps', async () => {
-    const { cwd } = forkCheckout()
+    const { cwd, forkMain } = forkCheckout()
     writeFileSync(join(cwd, 'calc.py'), `${'# filler line for a large diff\n'.repeat(24_000)}`)
-    const g = gate(cwd)
+    const g = gate(cwd, { creationBase: { ref: 'fork/main', sha: forkMain } })
     expect((await g.report()).kind).toBe('hold')
     await g.reviewed(1)
     expect(g.runs().map((run) => run.status)).toEqual(['clean'])
@@ -203,9 +205,9 @@ describe.skipIf(process.platform === 'win32')('the reviewer gate head and base (
   })
 
   it('reviews again after an untracked file changes, and passes the same head', async () => {
-    const { cwd } = forkCheckout()
+    const { cwd, forkMain } = forkCheckout()
     writeFileSync(join(cwd, 'notes.py'), 'LIMIT = 1\n')
-    const g = gate(cwd)
+    const g = gate(cwd, { creationBase: { ref: 'fork/main', sha: forkMain } })
     expect((await g.report()).kind).toBe('hold')
     await g.reviewed(1)
     expect((await g.report()).kind).toBe('pass')

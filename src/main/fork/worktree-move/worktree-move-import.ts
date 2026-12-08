@@ -38,6 +38,8 @@ export type WorktreeMoveImportParams = {
   transcripts?: WorktreeMoveTranscriptWire[]
   /** Total decoded bytes of the patch and transcripts this host accepts; unset is 256 MB. */
   maxTotalBytes?: number
+  /** BAD-1589: the source's review base, kept by the service on a target the move just created. */
+  creationBase?: { ref: string; sha: string }
 }
 
 type RunGit = (args: string[], cwd: string) => Promise<string>

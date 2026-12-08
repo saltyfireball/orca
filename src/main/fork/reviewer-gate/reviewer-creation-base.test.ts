@@ -69,7 +69,14 @@ async function create(existingBranch: boolean) {
     path: repoPath,
     displayName: 'Repo',
     badgeColor: '',
-    addedAt: 0
+    addedAt: 0,
+    // BAD-1589: an existing branch's base is its merge base with the project's base ref.
+    ...(existingBranch ? { worktreeBaseRef: 'fork/main' } : {})
+  }
+  if (existingBranch) {
+    // The branch already has work of its own when Orca opens it.
+    writeFileSync(join(path, 'calc.py'), 'def add(a, b):\n    return a + b + 0\n')
+    git(path, '-c', 'commit.gpgsign=false', 'commit', '-q', '-am', 'earlier work')
   }
   const store = memoryStore(repo)
   const timing = {
@@ -78,7 +85,7 @@ async function create(existingBranch: boolean) {
   }
   const created = {
     path,
-    head: base,
+    head: git(path, 'rev-parse', 'HEAD'),
     branch: 'refs/heads/team/task',
     isBare: false,
     isMainWorktree: false
@@ -137,10 +144,10 @@ describe.skipIf(process.platform === 'win32')(
       expect(read).toEqual({ base: { ref: 'fork/main', sha: base }, recorded: true, problem: null })
     })
 
-    it('records nothing for a checkout of a branch that already existed', async () => {
-      const { store, worktreeId, resolved } = await create(true)
-      expect(store.metas.get(worktreeId)?.forkCreationBase).toBeUndefined()
-      expect(resolved?.creationBase).toBeUndefined()
+    it("records a checkout of an existing branch at its merge base with the project's base ref (BAD-1589)", async () => {
+      const { base, store, worktreeId, resolved } = await create(true)
+      expect(store.metas.get(worktreeId)?.forkCreationBase).toEqual({ ref: 'fork/main', sha: base })
+      expect(resolved?.creationBase).toEqual({ ref: 'fork/main', sha: base })
     })
   }
 )

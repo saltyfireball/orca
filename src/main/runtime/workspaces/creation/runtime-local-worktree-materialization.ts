@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises'
-import { forkCreationBaseMeta } from '../../../../shared/fork/review-creation-base'
+import { forkCreationBaseAtCreate } from '../../../fork/reviewer-gate/creation-base-at-create'
 import type { LocalGitExecOptions } from '../../../git/refs/resolution/repo-default-base-ref'
 import { randomUUID } from 'node:crypto'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -100,6 +100,14 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
   }
   const now = Date.now()
   const metadataBaseRef = request.compareBaseRef ?? remoteTrackingBase?.ref ?? baseBranch
+  // Fork (BAD-1547, BAD-1589): the review base, also for a checkout of an existing branch.
+  const forkCreationBase = await forkCreationBaseAtCreate({
+    head: created.head,
+    ref: metadataBaseRef,
+    existingBranch: checkoutExistingBranch || request.branchIntent === 'open-existing-v2',
+    repo,
+    gitOptions: localWorktreeGitOptions
+  })
   const displayNameMeta = resolveWorktreeCreateDisplayNameMeta(
     requestedDisplayName,
     branchName,
@@ -126,11 +134,7 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
         orcaCreationWorkspaceLayout: getWorktreeCreationLayout(repo, settings),
         ...displayNameMeta,
         baseRef: metadataBaseRef,
-        ...forkCreationBaseMeta({
-          head: created.head,
-          ref: metadataBaseRef,
-          existingBranch: checkoutExistingBranch || request.branchIntent === 'open-existing-v2'
-        }),
+        ...forkCreationBase,
         ...(checkoutExistingBranch || request.branchIntent === 'open-existing-v2'
           ? { preserveBranchOnDelete: true }
           : {}),

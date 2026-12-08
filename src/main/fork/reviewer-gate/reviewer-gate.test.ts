@@ -18,6 +18,8 @@ afterEach(() => {
 })
 
 const sha = (n: number): string => String(n).repeat(40)
+/** BAD-1589: every review has a base; these workspaces carry Orca's record of it. */
+const BASE = { ref: 'main', sha: '0'.repeat(40) }
 /** BAD-1548: a clean final message with the proof line for head n (no base here, so any count). */
 const clean = (n: number, text = ''): string => `${text}REVIEWED: ${sha(n)} FILES 1\nVERDICT: CLEAN`
 
@@ -36,6 +38,9 @@ function fixture(options?: { maxRounds?: number; delivered?: string[]; mutate?: 
   const runner: CheckRunner = async (_target, command) => {
     if (command.includes('git --no-replace-objects rev-parse HEAD')) {
       return { exitCode: 0, output: `${sha(state.head)}\n${state.extra}`, timedOut: false }
+    }
+    if (command.includes(' merge-base HEAD ')) {
+      return { exitCode: 0, output: BASE.sha, timedOut: false }
     }
     if (command.startsWith('git ') || command.startsWith('GIT_GRAFT_FILE')) {
       return { exitCode: 1, output: '', timedOut: false }
@@ -58,7 +63,12 @@ function fixture(options?: { maxRounds?: number; delivered?: string[]; mutate?: 
         forkReviewerGateMaxRounds: options?.maxRounds,
         forkReviewerGateAllTasks: false
       }),
-    workspace: async () => ({ target: { cwd: '/w', connectionId: null }, git: true, runner }),
+    workspace: async () => ({
+      target: { cwd: '/w', connectionId: null },
+      git: true,
+      runner,
+      creationBase: BASE
+    }),
     workerAgent: () => 'claude',
     deliver: async (_dispatchId, text) => {
       delivered.push(text)
@@ -116,6 +126,9 @@ describe('runReviewGate', () => {
       if (command.includes('git --no-replace-objects rev-parse HEAD')) {
         return { exitCode: 0, output: `${sha(1)}\n`, timedOut: false }
       }
+      if (command.includes(' merge-base HEAD ')) {
+        return { exitCode: 0, output: BASE.sha, timedOut: false }
+      }
       if (command.startsWith('git ') || command.startsWith('GIT_GRAFT_FILE')) {
         return { exitCode: 1, output: '', timedOut: false }
       }
@@ -129,7 +142,8 @@ describe('runReviewGate', () => {
       workspace: async () => ({
         target: { cwd: '/w', connectionId: null },
         git: true,
-        runner: slow
+        runner: slow,
+        creationBase: BASE
       })
     }
     await runReviewGate(deps, f.request)

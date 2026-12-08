@@ -119,7 +119,9 @@ async function reviewWith(mode: string, agent: ReviewAgent = 'codex') {
       target: { cwd, connectionId: null },
       git: true,
       runner: localCheckRunner,
-      repoBaseRef: 'main'
+      repoBaseRef: 'main',
+      // BAD-1589: no record, so the base is read in the project's own checkout (this one).
+      primary: { cwd, connectionId: null }
     }),
     workerAgent: () => 'claude',
     deliver: async (_dispatchId, text) => {

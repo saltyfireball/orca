@@ -40,6 +40,9 @@ export type GateWorkspace = {
   repoBaseRef?: string | null
   /** BAD-1547: the base Orca recorded when it created the branch (the review's base). */
   creationBase?: ForkCreationBase | null
+  /** BAD-1589: where a workspace with no record has its base read, and how it is kept. */
+  primary?: CheckTarget | null
+  recordBase?: (base: ForkCreationBase) => void
 }
 
 export type GateDeps = {
