@@ -9632,6 +9632,7 @@ Apply these in this order. Each one is a single commit.
 450. `BAD-1580 FORK.md has merge notes for upstream v1.4.296 to v1.4.299, and the usage-limit continue is on with the stock toggle, automatic account switching or forkLimitResume, decided in the fork's hook that the host reads alone`
 451. `BAD-1581 Fork sync runs the minified main build (main-chunk-budget-guard.ts) before it records a commit as tested, so a worker chunk over its byte budget fails the sync, not the release build; shared fork code never imports the chat projection, pinned by fork-main-chunk-budget.test.mjs`
 452. `BAD-1578 Command guards read through taskset, chrt, numactl, setpriv, strace (and its -o pipe), ltrace, systemd-run, watch, script, GNU parallel and macOS arch, and Homebrew's gtimeout, genv, gnice, gstdbuf, gnohup, gxargs and gtime; a runner option outside its table makes the command unread and refused`
+453. `BAD-1601 A release run whose job GitHub never gave a hosted runner (macOS arm64 capacity: cancelled after about 15 minutes with no runner and no steps) dispatches one retry run with the same inputs, so the release no longer waits for a manual rerun; pinned by fork-unacquired-retry.test.mjs`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -12206,6 +12207,17 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
    tarballs missing.
 6. **status** (ubuntu-latest) runs after every other job on every run, whatever failed or was
    cancelled, and publishes the sync status (see Sync status).
+7. **retry-unacquired** (ubuntu-latest, BAD-1601) runs after status when a release run has a failed
+   job. The `persistence (macos-15)` lane of orcad-template (and build-mac, also macos-15) can sit
+   queued while GitHub has no macOS arm64 runner, and GitHub cancels it after about 15 minutes with
+   `The job was not acquired by Runner of type hosted even after multiple attempts`: no runner, no
+   steps, so it is no slow step and no timeout of ours (the lane's `timeout-minutes` is 30) could help.
+   Runs 48057606067 and 48129185847 (2026-12-08) ended that way. The job
+   (`config/scripts/fork/fork-unacquired-retry.mjs`) lists this attempt's jobs and, when one was
+   cancelled with no runner and no steps, dispatches `fork-sync.yml` once with the same `release`,
+   `force_build` and `skip_upstream` and `unacquired_retry=true`. A run with that input dispatches
+   nothing, so there is at most one retry. The red first run stays red; the retry queues behind it
+   (the `fork-sync` concurrency group) and releases `main` when it has no release yet.
 
 ### Base detection
 

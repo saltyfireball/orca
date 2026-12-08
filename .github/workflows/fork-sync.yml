@@ -32,6 +32,11 @@ on:
         required: false
         default: false
         type: boolean
+      unacquired_retry:
+        description: Set by the run that dispatches the retry of a job GitHub gave no runner. Leave it off
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -836,6 +841,31 @@ jobs:
           VERSION: ${{ needs.sync.outputs.version }}
           SHA: ${{ needs.sync.outputs.sha }}
         run: bash config/scripts/fork/fork-sync.sh release-line | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # BAD-1601: GitHub cancels a job it cannot find a hosted runner for (macOS arm64 capacity) after
+  # about 15 minutes, with no runner and no steps, and that fails the release. One retry run, with
+  # the same inputs, replaces the manual rerun. A run that is itself the retry dispatches no more.
+  retry-unacquired:
+    needs: [sync, orcad-template, orcad-template-fork, build-mac, status]
+    if: >-
+      ${{ !cancelled() && github.repository != 'stablyai/orca' && inputs.release &&
+      !inputs.unacquired_retry && contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+      - name: Dispatch one retry when a job got no runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE_BUILD: ${{ inputs.force_build && 'true' || 'false' }}
+          SKIP_UPSTREAM: ${{ inputs.skip_upstream && 'true' || 'false' }}
+          UNACQUIRED_RETRY: ${{ inputs.unacquired_retry && 'true' || 'false' }}
+        run: node config/scripts/fork/fork-unacquired-retry.mjs
 
   # The run of a conflict ends red, whatever was released from main meanwhile: the merge is still
   # to do by hand, and the red run is what an automation and the owner see.
