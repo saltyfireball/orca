@@ -45,6 +45,34 @@ export function reviewerOwnLines(output: string): string[] {
   return linesOutsideCommands(output, false)
 }
 
+/** Codex's transcript: the sections that hold what the model itself wrote. */
+const MODEL_SECTIONS = new Set([MESSAGE_HEADER, 'thinking'])
+
+/**
+ * BAD-1576: the reviewer's own words, never a command's output (failed or not) or a command line.
+ * Claude in print mode prints only its message. A Codex transcript gives its `codex` and `thinking`
+ * sections and the final message; Codex output that is no transcript is read outside any command.
+ */
+export function reviewerMessageLines(output: string, reviewer: ReviewerKind): string[] {
+  const lines = outputLines(output)
+  if (reviewer === 'claude') {
+    return lines
+  }
+  if (!lines.some((line) => line === MESSAGE_HEADER || line === 'exec')) {
+    return linesOutsideCommands(output, true)
+  }
+  const own: string[] = []
+  let section = ''
+  for (const line of linesOutsideCommands(output, true)) {
+    if (SECTION_HEADER.test(line)) {
+      section = line
+    } else if (MODEL_SECTIONS.has(section)) {
+      own.push(line)
+    }
+  }
+  return [...own, ...reviewerFinalMessage(output, reviewer)]
+}
+
 /** Codex's last lines on stderr: `tokens used` and the count, after which exec prints the answer. */
 const TOKENS_USED = 'tokens used'
 const TOKEN_COUNT = /^\s*[\d,]+\s*$/u

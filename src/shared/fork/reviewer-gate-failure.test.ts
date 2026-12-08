@@ -215,3 +215,34 @@ describe('a clean verdict needs proof that the reviewer read the work (BAD-1548)
     }
   })
 })
+
+describe("the blocked-review phrases are read in the reviewer's own messages only (BAD-1576)", () => {
+  const diff = [
+    'diff --git a/src/shared/fork/reviewer-gate-failure.test.ts b/src/shared/fork/reviewer-gate-failure.test.ts',
+    "+    'Reading the diff was blocked by the sandbox.',",
+    "+    'The sandbox denied each read.',",
+    "+    'I could not read the checkout: every command returned an error.',"
+  ].join('\n')
+  const review = (message: string) =>
+    `exec\n/bin/bash -lc "rg -n 'blocked by the sandbox' src" in /w\n exited 1 in 3ms:\n\nexec\n/bin/bash -lc 'git diff --exit-code main -- src/shared/fork/reviewer-gate-failure.test.ts' in /w\n exited 1 in 4ms:\n${diff}\n\n${message}tokens used\n9\nRead both changed files.\n${PROOF}\nVERDICT: CLEAN`
+
+  it("passes a clean review of the gate's own test file read with git diff --exit-code", () => {
+    expect(reason(review('codex\nThe new cases only add phrases.\n'), clean)).toBeNull()
+  })
+
+  it('is still an error when the reviewer itself says it could not read the work', () => {
+    for (const message of [
+      'codex\nI could not read the checkout.\n',
+      'thinking\nThe sandbox denied each read.\n'
+    ]) {
+      expect(reason(review(message), clean)).toContain(
+        'the reviewer said it could not read the work'
+      )
+    }
+  })
+
+  it('is still an error when the sandbox cannot start', () => {
+    const run = `exec\n/bin/bash -lc 'git diff --exit-code' in /w\n exited 1 in 2ms:\nbwrap: loopback: Failed RTM_NEWADDR: Operation not permitted\n\ncodex\ntokens used\n9\n${PROOF}\nVERDICT: CLEAN`
+    expect(reason(run, clean)).toContain("the reviewer's own sandbox failed (bwrap: loopback")
+  })
+})
