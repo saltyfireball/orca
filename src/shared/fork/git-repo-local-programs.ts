@@ -17,6 +17,14 @@ const WORKTREE_READ_SUBCOMMANDS = new Set([
   'status'
 ])
 
+/**
+ * Index writes Orca runs by itself (the removal snapshot here; a move's carried patch inlines the
+ * same flag) never start core.fsmonitor; a person's add, commit or stash keeps git's (BAD-1586).
+ */
+export function withFsmonitorOff(args: string[]): string[] {
+  return [...FSMONITOR_OFF_ARGS, ...args]
+}
+
 /** Worktree reads never start the program core.fsmonitor names. */
 export function withFsmonitorOffForReads(args: string[]): string[] {
   const subcommand = args[findGitSubcommandIndex(args)]
@@ -25,37 +33,85 @@ export function withFsmonitorOffForReads(args: string[]): string[] {
     : args
 }
 
-/** The SSH probe with each value's scope, so an automatic fetch can leave repository scope out. */
+/**
+ * The automatic fetch's probe with each value's scope: the SSH command, and the other keys that name
+ * a program git starts on a fetch (credential helpers, core.gitProxy, a remote's uploadpack).
+ */
 export const GIT_SSH_SCOPED_CONFIG_ARGS = [
   'config',
   '--show-scope',
   '--null',
   '--get-regexp',
-  '^(core\\.sshcommand|ssh\\.variant)$'
+  '^(core\\.sshcommand|ssh\\.variant|credential\\..*helper|core\\.gitproxy|remote\\..*\\.uploadpack)$'
 ]
 
 const REPOSITORY_SCOPES = new Set(['local', 'worktree'])
 
-/** The last system, global or command value of each key; local and worktree values are skipped. */
-export function parseScopedGitSshConfig(stdout: string): { command: string; variant?: string } {
+export type ScopedUnattendedFetchConfig = {
+  command: string
+  variant?: string
+  /** Command-scope config for the fetch's environment, in order; empty when the checkout sets none. */
+  config: [key: string, value: string][]
+  /** The checkout names a core.gitProxy, so the fetch runs with no proxy command at all. */
+  clearGitProxy: boolean
+  /** Repository-scope remote.NAME.uploadpack keys; git keeps the first value, so none can be overridden. */
+  repositoryUploadPacks: string[]
+}
+
+/**
+ * Reads the scoped probe. The last system, global or command value of the SSH keys wins; a
+ * repository credential helper resets the helper list and replays only the others; repository
+ * uploadpack keys are listed so the fetch can refuse.
+ */
+export function parseScopedGitSshConfig(stdout: string): ScopedUnattendedFetchConfig {
   let command = ''
   let variant: string | undefined
+  const helpers: [string, string][] = []
+  let repositoryHelper = false
+  let clearGitProxy = false
+  const repositoryUploadPacks = new Set<string>()
   const fields = stdout.split('\0')
   for (let index = 0; index + 1 < fields.length; index += 2) {
-    const scope = fields[index]
+    const repository = REPOSITORY_SCOPES.has(fields[index])
     const entry = fields[index + 1]
-    if (REPOSITORY_SCOPES.has(scope)) {
+    const separator = entry.indexOf('\n')
+    const key = separator === -1 ? entry : entry.slice(0, separator)
+    const value = separator === -1 ? '' : entry.slice(separator + 1)
+    const lower = key.toLowerCase()
+    if (lower.startsWith('remote.') && lower.endsWith('.uploadpack')) {
+      if (repository) {
+        repositoryUploadPacks.add(key)
+      }
       continue
     }
-    const separator = entry.indexOf('\n')
-    const key = entry.slice(0, separator)
-    const value = entry.slice(separator + 1)
-    if (key === 'core.sshcommand') {
+    if (lower.startsWith('credential.') && lower.endsWith('.helper')) {
+      if (repository) {
+        repositoryHelper = true
+      } else if (fields[index] !== 'command') {
+        helpers.push([key, value])
+      }
+      continue
+    }
+    if (lower === 'core.gitproxy') {
+      clearGitProxy ||= repository
+      continue
+    }
+    if (repository) {
+      continue
+    }
+    if (lower === 'core.sshcommand') {
       command = value
     }
-    if (key === 'ssh.variant') {
+    if (lower === 'ssh.variant') {
       variant = value
     }
   }
-  return { command, variant }
+  const config: [string, string][] = repositoryHelper ? [['credential.helper', ''], ...helpers] : []
+  return {
+    command,
+    variant,
+    config,
+    clearGitProxy,
+    repositoryUploadPacks: [...repositoryUploadPacks]
+  }
 }

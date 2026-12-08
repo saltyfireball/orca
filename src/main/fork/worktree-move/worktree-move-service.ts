@@ -223,7 +223,7 @@ export class WorktreeMoveService {
         await this.deps.fs.copy(indexPath, scratch)
       }
       const env = { ...process.env, GIT_INDEX_FILE: scratch }
-      await this.deps.git(['add', '-A'], { cwd, env })
+      await this.deps.git(['-c', 'core.fsmonitor=false', 'add', '-A'], { cwd, env })
       return await this.deps.gitBuffer(['diff', '--binary', '--cached', 'HEAD'], { cwd, env })
     } finally {
       await this.deps.fs.remove(dir)
