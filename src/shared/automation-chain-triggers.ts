@@ -46,10 +46,11 @@ export type NoCloud = 'webhook' | typeof CHAIN_EVENT_SOURCE | 'agent'
 /** Gmail, Calendar and automation events have no thread to answer in. */
 export function assertThreadSources<Rule extends { source: string }>(
   triggers: readonly Rule[],
-  isGoogle: (trigger: Rule) => boolean
+  isGoogle: (trigger: Rule) => boolean,
+  refuse: (why: string) => Error = (why) => new Error(why)
 ): void {
   if (triggers.some((trigger) => isGoogle(trigger) || isChainTrigger(trigger))) {
-    throw new Error(
+    throw refuse(
       'A Gmail, Calendar, automation or agent event has no thread; send its results somewhere else.'
     )
   }

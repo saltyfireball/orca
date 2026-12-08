@@ -31,7 +31,11 @@ import {
   hostShellEnvironment,
   hostShellEnvironmentRevision
 } from '../environment/structured-agent-shell-environment'
-import { usageLimitAccountSources, withSavedAccounts } from './usage-limit-account-usage'
+import {
+  usageLimitAccountSources,
+  usageLimitAutoContinueSwitchDeps,
+  withSavedAccounts
+} from './usage-limit-account-usage'
 import { forkUsageLimitAutoContinueOn } from '../../../fork/limit-resume/limit-resume-native'
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import { antigravityChatSignIn } from '../../../antigravity/antigravity-chat-account'
@@ -250,9 +254,15 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
           antigravityAdapter
         ].map((adapter) => [adapter.provider, adapter])
       )
+    const stockSwitch = usageLimitAutoContinueSwitchDeps(
+      () => this.requireStore().getSettings(),
+      () => this.accounts.usageRateLimits(),
+      (patch) => this.requireStore().updateSettings?.(patch)
+    )
     return {
+      ...stockSwitch,
       // Fork (SLRM-2309): forkLimitResume turns the stock continue on as well as its own toggle.
-      isEnabled: () => forkUsageLimitAutoContinueOn(settings()),
+      isEnabled: () => stockSwitch.isEnabled() || forkUsageLimitAutoContinueOn(settings()),
       isAccountSwitchingEnabled: () => true,
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
       isWorkspaceAsleep: (workspaceId, hostId) =>

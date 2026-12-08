@@ -150,11 +150,17 @@ export function automationRunEventBlock(
   ].join('\n')
 }
 
-/** What a wait's run adds after its prompt at its deadline: no event came, and the bot is told so
- *  in Orca's words. */
-export function automationDeadlineBlock(by: number, waitedForEvent: boolean): string {
-  const line = waitedForEvent
-    ? `[Orca: the deadline ${new Date(by).toISOString()} came before the event you were waiting for. This is the wait's only run.]`
-    : `[Orca: it is ${new Date(by).toISOString()}, the time you were asked to act at. This is the only run.]`
+/** What a wait's run adds after its prompt at its deadline or 30-day expiry: no event came, and the
+ *  bot is told so in Orca's words. */
+export function automationDeadlineBlock(
+  by: number,
+  waitedForEvent: boolean,
+  expired = false
+): string {
+  const line = expired
+    ? `[Orca: nothing you were waiting for came within 30 days (expired ${new Date(by).toISOString()}). This is the wait's only run — wait again, move the item, or close it.]`
+    : waitedForEvent
+      ? `[Orca: the deadline ${new Date(by).toISOString()} came before the event you were waiting for. This is the wait's only run.]`
+      : `[Orca: it is ${new Date(by).toISOString()}, the time you were asked to act at. This is the only run.]`
   return `\n\n${line}`
 }

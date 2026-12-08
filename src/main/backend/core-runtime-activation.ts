@@ -1,6 +1,5 @@
 /* eslint-disable max-lines -- Why: BAD-1448: upstream v1.4.290 brought this file to the 300-line limit; the fork's headless host and settle services (FORK.md) needs the extra lines. */
 import type { BackendCoreHost } from './core-runtime'
-import { dropUnhostedClientBrowserTabs } from '../runtime/browser/client-pages/client-hosted-browser-tab-records'
 import type { OrcadHandle } from '../orcad/serve-startup/orcad-start-contract'
 import type { BackendCoreProfileShutdown } from './core-profile-shutdown'
 import { prepareBackendDaemon } from './core-daemon-startup'
@@ -16,6 +15,7 @@ import {
   stopOrcadStructuredAgentSessions
 } from '../orcad/host-lifecycle/orcad-lifecycle'
 import type { BackendServiceCleanup } from './service-composition'
+import { closeRemoteServerUpdater } from '../runtime/hosts/management/remote-server-updater'
 import { bindOrcadStopTerminalAdmission } from '../orcad/host-lifecycle/managed-stop/orcad-stop-terminal-admission'
 import { beginOrcadIdleExit } from '../orcad/host-lifecycle/idle-exit/orcad-managed-idle-exit-host'
 import {
@@ -65,7 +65,8 @@ export async function activateBackendRuntime(
     timed,
     registerCleanup
   )
-  const { OrcaRuntimeService } = await import('../runtime/orca-runtime')
+  const { attachSharedRuntimeHostPorts, bindSharedRuntimeAgentHooks, createSharedOrcaRuntime } =
+    await import('./shared-runtime-construction')
   const { createOrcadRuntimeRpcServer } = await import('../orcad/host-runtime/orcad-runtime-rpc')
   const { registerHeadlessPtyRuntime } = await import('../ipc/pty/register-headless-runtime')
   const { getLocalPtyProvider } = await import('../ipc/pty/provider/registry')
@@ -83,7 +84,6 @@ export async function activateBackendRuntime(
   const { collectOrcadHealth } = await import('../orcad/diagnostics/orcad-health')
   const { agentHookServer } = await import('../agent-hooks/server/agent-hook-server')
   await import('../agent-hooks/installation/managed-agent-hook-controls')
-  const { agentHookRuntimeDeps } = await import('../agent-hooks/runtime/agent-hook-runtime-deps')
   const { installHookStatusSessionTabsRepublish } =
     await import('../agent-hooks/runtime/hook-status-session-tabs-republish')
   const { startOrcadAgentHookServer, startOrcadManagedAgentHooks, stopOrcadAgentListeners } =
@@ -108,6 +108,8 @@ export async function activateBackendRuntime(
   registerCleanup(profileShutdown.finalize)
   registerCleanup(stopOrcadStructuredAgentSessions)
   registerCleanup(() => disposeWatcherProcessAndWait())
+  // An update's download, staging and collection must not outlive the host that started them.
+  registerCleanup(closeRemoteServerUpdater)
   const { startOrcadDesktopPushService } = await import('../orcad/host-runtime/orcad-desktop-push')
 
   const runtimeUserDataPath = getAppEnvironment().getPath('userData')
@@ -191,28 +193,29 @@ export async function activateBackendRuntime(
   const { createOrcadPairedEnvironmentOptions } =
     await import('../orcad/host-runtime/orcad-paired-environment-options')
   const pairedEnvironments = createOrcadPairedEnvironmentOptions()
-  const runtime = new OrcaRuntimeService(profileStore, stats, {
-    legacyStructuredSessionTabIds: chatJournal.open.legacySessionTabIds,
+  const { runtime } = createSharedOrcaRuntime({
+    store: profileStore,
+    stats,
     // Persistent signatures let restarted runtimes adopt PTYs owned before restart.
     agentSessionClaimSigner: loadAgentSessionClaimSigner(runtimeUserDataPath, runtimeUserDataPath),
-    getAdditionalAiVaultCodexHomePaths: () => [
-      ...codexAccountHomes.listSessionHomes(),
-      ...(accountLaunch?.listCodexSessionHomes() ?? [])
-    ],
-    // WSL must retain desktop-pushed CODEX_HOME instead of host-selected resolvers.
-    ...accountLaunch?.runtimeDeps,
-    ...agentHookRuntimeDeps(agentHookServer, observedPaneIdentities, () =>
-      profileStore.getSettings()
-    ),
-    // Resolve lazily because daemon swaps replace the provider after construction.
-    getLocalProvider: () => getLocalPtyProvider(),
-    ...pairedEnvironments.runtimeOptions,
-    // Read current daemon ownership; failed/degraded launch cannot claim fresh PTY persistence.
-    canRecoverPersistentLocalPtys: () => daemonOwnsFreshPersistentPtys(),
-    // Node hosts cannot promote into desktop windows; override the constructor’s openable default.
-    getDesktopWindowStatus: () => 'blocked',
-    // No renderer reveals from this model; it keeps the daemon's live window, which deeper snapshot reads ask first.
-    headlessTerminalScrollbackRows: resolveDaemonSessionScrollbackRows(),
+    agentHookServer,
+    observedPaneIdentities,
+    legacyStructuredSessionTabIds: chatJournal.open.legacySessionTabIds,
+    accounts: {
+      getAdditionalAiVaultCodexHomePaths: () => [
+        ...codexAccountHomes.listSessionHomes(),
+        ...(accountLaunch?.listCodexSessionHomes() ?? [])
+      ],
+      // WSL must retain desktop-pushed CODEX_HOME instead of host-selected resolvers.
+      ...accountLaunch?.runtimeDeps
+    },
+    pairedEnvironments: pairedEnvironments.runtimeOptions,
+    ptyHost: {
+      // Read current daemon ownership; failed/degraded launch cannot claim fresh PTY persistence.
+      canRecoverPersistentLocalPtys: () => daemonOwnsFreshPersistentPtys(),
+      // No renderer reveals from this model; it keeps the daemon's live window, which deeper snapshot reads ask first.
+      headlessTerminalScrollbackRows: resolveDaemonSessionScrollbackRows()
+    },
     // Unchanged settings would reconstruct a healthy search index; deduplicate before apply.
     applySessionSearchSettings: (before, after) => {
       const next = changedAiVaultSearchSettings(before, after)
@@ -222,8 +225,7 @@ export async function activateBackendRuntime(
     }
   })
   bindOrcadStopTerminalAdmission(runtime.terminalUpdateAdmission)
-  profileShutdown.paneGrids = runtime
-  profileShutdown.paintLedger = runtime
+  profileShutdown.paneGrids = profileShutdown.paintLedger = runtime
   runtime.beginStructuredAgentSessionStartupOpen(chatJournal.maintenanceAfter, chatJournal.open)
   const relay = await attachOrcadRuntimeServices({
     runtime,
@@ -265,8 +267,7 @@ export async function activateBackendRuntime(
   )
 
   // Recover browser/orchestration authority before clients attach to the runtime graph.
-  runtime.rehydrateClientHostedBrowserPages()
-  dropUnhostedClientBrowserTabs(runtime)
+  attachSharedRuntimeHostPorts(runtime, {})
 
   await restoreOrcadTerminalAuthority(runtime, timed, featureReadiness)
   runtime.agentTransitions.seedRestoredRows()
@@ -281,8 +282,7 @@ export async function activateBackendRuntime(
 
   // Recovery establishes terminal/dispatch identities before fencing observations.
   observedStatusCapture.attach(runtime)
-  agentHookServer.setCliWriterExecutionMatcher(observedPaneIdentities, runtime)
-  agentHookServer.setClaudePermissionHolds(runtime.terminalWorkerApprovals)
+  bindSharedRuntimeAgentHooks(runtime, agentHookServer, observedPaneIdentities)
   await publishOrcadRuntimeGraph(runtime)
 
   const connector = await installOrcadConnectorHost(runtime, profileStore, registerCleanup)

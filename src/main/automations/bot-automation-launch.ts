@@ -3,6 +3,7 @@ import type {
   AutomationBotResultsTo
 } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
+import { onceDueAt } from '../../shared/automation-once'
 import { automationRunMemoryLabel } from '../bots/bot-turn-source'
 import { automationMakerOf, automationRunText } from '../../shared/fork/automation-maker'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
@@ -166,6 +167,7 @@ export function createBotAutomationDispatcher(
     const turns = await results.watch()
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null
     const maker = automationMakerOf(automation)
+    const onceDue = onceDueAt(automation)
     const { runsIn } = target
     const chosenChat = automation.bot?.chat?.sessionId
     // A teammate's automation acts for them in every mode; the event stays content.
@@ -266,8 +268,12 @@ export function createBotAutomationDispatcher(
     )
     const framed = automationRunText(
       automation.prompt,
-      automation.once?.by !== undefined && run.trigger === 'scheduled'
-        ? automationDeadlineBlock(automation.once.by, Boolean(automation.on?.length))
+      onceDue !== null && run.trigger === 'scheduled'
+        ? automationDeadlineBlock(
+            onceDue,
+            Boolean(automation.on?.length),
+            automation.once?.by === undefined
+          )
         : automationRunEventBlock(run.event, asker),
       {
         name: automation.name,

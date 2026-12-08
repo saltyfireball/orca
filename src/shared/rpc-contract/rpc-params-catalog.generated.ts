@@ -18,6 +18,7 @@ import {
   BotGroupReorder,
   BotGroupSend,
   BotGroupStop,
+  BotGroupTurnRows,
   BotGroupUpdate
 } from '../bots/bot-group'
 import { BotOfferAnswerParams } from '../bots/bot-offer-answers'
@@ -1139,6 +1140,11 @@ import {
   GitTargetedRemote
 } from './source-control/git-params'
 import {
+  GitTaskFolderCommitMember,
+  GitTaskFolderMember,
+  GitTaskFolderMemberDiff
+} from './source-control/git-task-folder-params'
+import {
   AddIssueComment,
   AddMRComment,
   AddMRInlineComment,
@@ -1514,6 +1520,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.restartResumable': RestartResumableParams,
   'agentSession.restartResumableDismiss': RestartResumableParams,
   'agentSession.restartResume': RestartResumeParams,
+  'agentSession.resumeUsageLimitContinue': CancelUsageLimitContinueParams,
   'agentSession.reveal': RevealParams,
   'agentSession.rewind': RewindParams,
   'agentSession.rewindCheckpoint': RewindCheckpointParams,
@@ -1633,6 +1640,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.groups.reorder': BotGroupReorder,
   'bots.groups.send': BotGroupSend,
   'bots.groups.stop': BotGroupStop,
+  'bots.groups.turnRows': BotGroupTurnRows,
   'bots.groups.update': BotGroupUpdate,
   'bots.import.done': BotImportDoneCard,
   'bots.import.plan': BotImportPlanCard,
@@ -2174,6 +2182,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.submoduleStatus': GitSubmoduleStatus,
   'git.switchBranch': GitSwitchBranch,
   'git.syncLocalBaseBranch': GitLocalBaseBranchSync,
+  'git.taskFolderCommitMember': GitTaskFolderCommitMember,
+  'git.taskFolderMemberDiff': GitTaskFolderMemberDiff,
+  'git.taskFolderPushMember': GitTaskFolderMember,
+  'git.taskFolderStatus': WorktreeSelectorOfGitCoreParams,
   'git.undoLocalBaseBranchSync': GitLocalBaseBranchSyncOperation,
   'git.unstage': GitFilePath,
   'git.upstreamStatus': GitTargetedRemote,

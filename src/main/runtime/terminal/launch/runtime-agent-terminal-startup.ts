@@ -33,7 +33,7 @@ import {
 import {
   agentLaunchPlatformForScope,
   agentLaunchProjectRuntime,
-  resolveAgentLaunchRuntime
+  resolveTerminalAgentLaunchRuntime
 } from './agent-launch-scope-runtime'
 import { resolveQoderTerminalCommand } from './qoder-terminal-command-resolution'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
@@ -42,8 +42,6 @@ import { assertTuiAgentLaunchEnabled } from '../../../agent-launch/disabled-agen
 import { resolveWslHostAgentLaunchInputs } from './wsl-host-agent-terminal-launch'
 import { forkAgentProfileTerminalLaunch } from '../../../fork/agent-profiles/agent-profile-launch-apply'
 import { forkMcpTerminalLaunch } from '../../../fork/mcp-profiles/mcp-terminal-launch'
-import { isWindowsGitBashShell } from '../../../../shared/shell/launch/windows-terminal-shell'
-import { warmGitBashAvailabilityCache } from '../../../pty/shell-startup/git-bash'
 
 /** No launch command could be built for a requested `startupAgent`. */
 export class AgentLaunchUnbuildableError extends Error {}
@@ -122,19 +120,13 @@ export async function resolveAgentTerminalCreateOptions(
   if (!launchAgent || !store) {
     return opts
   }
-  const configuredShell = opts.shellOverride ?? store.getSettings().terminalWindowsShell
-  if (
-    process.platform === 'win32' &&
-    !workspace.connectionId &&
-    isWindowsGitBashShell(configuredShell)
-  ) {
-    await warmGitBashAvailabilityCache()
-  }
-  const runtime =
-    opts.launchRuntime ??
-    (plannedAgent
-      ? resolveAgentLaunchRuntime(store, workspace, opts.shellOverride, plannedAgent)
-      : undefined)
+  const runtime = await resolveTerminalAgentLaunchRuntime(
+    store,
+    workspace,
+    launchAgent,
+    opts,
+    Boolean(plannedAgent)
+  )
   const launch =
     plannedAgent && runtime
       ? await buildRuntimeAgentTerminalStartupOptions(

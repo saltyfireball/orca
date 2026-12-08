@@ -75,7 +75,8 @@ const SupportSchema = z
       support.reason === 'manual-service-update-required' ||
       support.reason === 'unpackaged-build' ||
       support.reason === 'pinned-update-unsupported' ||
-      support.reason === 'updates-disabled-by-policy'
+      support.reason === 'updates-disabled-by-policy' ||
+      support.reason === 'disabled-by-host-policy'
         ? support.reason
         : 'updater-unavailable'
   }))
@@ -98,7 +99,8 @@ const SnapshotSchema = z
     // absent (an older host, or malformed) is never read as one.
     installWaiting: InstallWaitSchema.nullable().optional().catch(undefined),
     installing: z.boolean().optional().catch(undefined),
-    pinnedVersion: z.string().optional().catch(undefined)
+    pinnedVersion: z.string().optional().catch(undefined),
+    pinnedVersionSupported: z.literal(true).optional().catch(undefined)
   })
   .transform((snapshot): RemoteServerUpdaterSnapshot => snapshot)
 

@@ -26,7 +26,7 @@ import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-i
 import { openCodexThread } from '../threads/codex-structured-thread-open'
 import { codexOpenCatchUps } from '../threads/codex-structured-thread-catch-up'
 import { withCodexSkillRootsThreadConfig } from '../launch/codex-structured-skill-roots'
-import { codexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
+import { withCodexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
 import { forkMcpCodexProfileOff } from '../../../fork/mcp-profiles/mcp-codex-acp-launch'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import {
@@ -101,20 +101,22 @@ export async function openCodexStructuredSession(
   )
   current()
   // A read-only thread opens only with every MCP server its config has turned off.
-  const mcpOff = launch.readOnly
-    ? await waitForPromiseWithSignal(codexReadOnlyMcpOff(connection, launch.cwd), openInput.signal)
-    : // Fork (FORK.md "MCP profiles", BAD-1228): the servers a chat's MCP profile drops, off too.
-      await waitForPromiseWithSignal(forkMcpCodexProfileOff(connection, launch), openInput.signal)
+  // Fork (FORK.md "MCP profiles", BAD-1228): the servers a chat's MCP profile drops, off too.
+  const profileOff = launch.readOnly
+    ? null
+    : await waitForPromiseWithSignal(forkMcpCodexProfileOff(connection, launch), openInput.signal)
+  const opening = profileOff
+    ? { ...launch, threadConfig: { ...launch.threadConfig, ...profileOff } }
+    : await waitForPromiseWithSignal(
+        withCodexReadOnlyMcpOff(connection, launch, deps.requestTimeoutMs),
+        openInput.signal
+      )
   current()
   const threadLaunch = await waitForPromiseWithSignal(
-    withCodexSkillRootsThreadConfig(
-      connection,
-      mcpOff ? { ...launch, threadConfig: { ...launch.threadConfig, ...mcpOff } } : launch,
-      {
-        sessionId,
-        ...(deps.logger ? { logger: deps.logger } : {})
-      }
-    ),
+    withCodexSkillRootsThreadConfig(connection, opening, {
+      sessionId,
+      ...(deps.logger ? { logger: deps.logger } : {})
+    }),
     openInput.signal
   )
   current()
