@@ -1,7 +1,7 @@
 // Sleepers (FORK.md): turn a runtime's agent rows (`worktree.ps`) into sleeper sources. Native
 // chats are named by session id, terminal agents by pane key. Subagent rows are skipped: they
 // live inside their lead's process and sleep with it.
-import { structuredAgentSessionIdFromTabId } from '../agent-session/view/structured-agent-session-tab-id'
+import { structuredAgentSessionTabId } from '../agent-session/view/chat-pane-address'
 import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
 import type {
   RuntimeWorktreeAgentRow,
@@ -9,12 +9,16 @@ import type {
 } from '../worktree/catalog/runtime-worktree-contracts'
 import type { SleeperSource } from './sleepers'
 
+// Why: the stock tab-id helper imports the whole chat projection, which the CLI and workers must not load.
+const CHAT_TAB_PREFIX = structuredAgentSessionTabId('')
+
 /** What this process's chat host says of a chat whose provider runs. */
 export type SleeperChatHostFact = { model: string | null }
 
 export function sleeperChatSessionId(paneKey: string): string | null {
   const colon = paneKey.indexOf(':')
-  return structuredAgentSessionIdFromTabId(colon === -1 ? paneKey : paneKey.slice(0, colon))
+  const tabId = colon === -1 ? paneKey : paneKey.slice(0, colon)
+  return tabId.startsWith(CHAT_TAB_PREFIX) ? tabId.slice(CHAT_TAB_PREFIX.length) : null
 }
 
 export function sleeperTitle(
