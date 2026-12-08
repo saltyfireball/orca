@@ -2,6 +2,7 @@
 // through (command-guards-wrappers.ts), so an option's value is not taken as the command, and an
 // option the reader does not know makes the command unreadable instead of a guess.
 
+import { RUNNER_OPTIONS } from './command-guards-runner-options'
 import { baseName } from './command-guards-words'
 
 /**
@@ -91,15 +92,17 @@ export const WRAPPER_OPTIONS: Record<string, WrapperOptions> = {
       'noheadings raw verbose as core cpu data fsize locks memlock msgqueue nice nofile nproc ' +
       `rss rtprio rttime sigpending stack ${GNU}`,
     longValues: 'pid output'
-  }
+  },
+  // BAD-1578: taskset, chrt, numactl, setpriv, strace, ltrace, systemd-run, watch, script, parallel.
+  ...RUNNER_OPTIONS
 }
 
-/** The long option `word` names (`--kill` is `--kill-after`), and whether it takes a value; `name`
- *  is its full name when it takes one. */
+/** The long option `word` names (`--kill` is `--kill-after`): its full name, whether it takes a
+ *  value (`takes`) and whether that value is the next word (`value`). */
 function longOption(
   word: string,
   spec: WrapperOptions
-): { value: boolean; name: string | null } | null {
+): { value: boolean; takes: boolean; name: string } | null {
   const name = word.slice(2, word.includes('=') ? word.indexOf('=') : undefined)
   const alone = (spec.long ?? '').split(' ').filter(Boolean)
   const valued = (spec.longValues ?? '').split(' ').filter(Boolean)
@@ -108,7 +111,7 @@ function longOption(
     const found = [...alone.filter(match), ...valued.filter(match)]
     if (name !== '' && (found.length === 1 || (exact && found.length > 0))) {
       const takes = valued.includes(found[0])
-      return { value: takes && !word.includes('='), name: takes ? found[0] : null }
+      return { value: takes && !word.includes('='), takes, name: found[0] }
     }
   }
   return null
@@ -122,22 +125,23 @@ export function afterOptions(words: string[], spec: WrapperOptions): string[] | 
   return 'rest' in read ? read.rest : read
 }
 
-/** A wrapper's options read by its table: the words after them and each option's value (by its
- *  letter, or `--name` for a long one), or why they could not be read. */
+/** A wrapper's options read by its table: the words after them, each option's value (by its
+ *  letter, or `--name` for a long one) and the options given alone, or why they could not be read. */
 export function readWrapperOptions(
   words: string[],
   spec: WrapperOptions
-): { rest: string[]; values: [string, string][] } | Unknown {
+): { rest: string[]; values: [string, string][]; flags: string[] } | Unknown {
   const unknown = (word: string): Unknown => ({
     scripts: [],
     unread: `${baseName(words[0])} takes an option the guard does not know (${word.slice(0, 40)})`
   })
   const values: [string, string][] = []
+  const flags: string[] = []
   let i = 1
   while (i < words.length && words[i].startsWith('-') && words[i] !== '-') {
     const word = words[i]
     if (word === '--') {
-      return { rest: words.slice(i + 1), values }
+      return { rest: words.slice(i + 1), values, flags }
     }
     if (spec.numeric && /^-\d+$/.test(word)) {
       i += 1
@@ -148,7 +152,9 @@ export function readWrapperOptions(
       if (!long) {
         return unknown(word)
       }
-      if (long.name !== null) {
+      if (!long.takes) {
+        flags.push(`--${long.name}`)
+      } else {
         const glued = word.indexOf('=')
         values.push([`--${long.name}`, glued !== -1 ? word.slice(glued + 1) : (words[i + 1] ?? '')])
       }
@@ -170,8 +176,9 @@ export function readWrapperOptions(
       if (!spec.flags?.includes(letter)) {
         return unknown(word)
       }
+      flags.push(letter)
     }
     i += step
   }
-  return { rest: words.slice(i), values }
+  return { rest: words.slice(i), values, flags }
 }

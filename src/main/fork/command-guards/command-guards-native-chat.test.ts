@@ -168,7 +168,12 @@ describe('heredocs in a native chat (BAD-785)', () => {
   it.each([
     ['timeout --kill-after 5 10 git push --force origin main', 'force-push'],
     ['sudo --user=dev git push --force origin main', 'force-push'],
-    [`${'nohup '.repeat(13)}git push --force origin main`, 'unreadable-command']
+    [`${'nohup '.repeat(13)}git push --force origin main`, 'unreadable-command'],
+    // BAD-1578: command runners the reader took as the command.
+    ['taskset -c 0 git push --force origin main', 'force-push'],
+    ['arch -arm64 git push --force origin main', 'force-push'],
+    ['gtimeout 5 git push --force origin main', 'force-push'],
+    ['taskset --frobnicate 0 git push --force origin main', 'unreadable-command']
   ])('denies %s as %s', async (command, rule) => {
     const reply = await forceTheHook(`chat-${randomUUID()}`, undefined, command)
     expect(child(reply, 'hookSpecificOutput').permissionDecision).toBe('deny')

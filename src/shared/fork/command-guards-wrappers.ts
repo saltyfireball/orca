@@ -5,6 +5,8 @@
 // (`unread`), so the unreadable-command rule answers instead of an allow.
 
 import { scanOptions, type OptionScan } from './command-guards-options'
+import { GNU_PREFIXED } from './command-guards-runner-options'
+import { RUNNERS } from './command-guards-runners'
 import { WRAPPER_OPTIONS, afterOptions, readWrapperOptions } from './command-guards-wrapper-options'
 import { NEXT_WORD_SHELLS, POSIX_SHELLS, baseName } from './command-guards-words'
 
@@ -253,8 +255,14 @@ export function unwrap(input: string[]): Unwrapped {
     if (words.length === 0) {
       return null
     }
-    const name = baseName(words[0])
-    if (!WRAPPERS.has(name) && !Object.hasOwn(WRAPPER_OPTIONS, name)) {
+    const base = baseName(words[0])
+    // BAD-1578: Homebrew's gtimeout, genv and the rest are the GNU tools under another name.
+    const name = Object.hasOwn(GNU_PREFIXED, base) ? GNU_PREFIXED[base] : base
+    if (
+      !WRAPPERS.has(name) &&
+      !Object.hasOwn(WRAPPER_OPTIONS, name) &&
+      !Object.hasOwn(RUNNERS, name)
+    ) {
       return { words, stdinArgs, scripts: [], unread: null }
     }
     if (count === MAX_WRAPPERS) {
@@ -275,6 +283,10 @@ export function unwrap(input: string[]): Unwrapped {
       next = screen(words)
     } else if (name === 'tmux') {
       next = tmux(words)
+    } else if (Object.hasOwn(RUNNERS, name)) {
+      const read = RUNNERS[name](words)
+      stdinArgs ||= 'stdinArgs' in read && read.stdinArgs
+      next = 'words' in read ? { words: read.words } : read
     } else {
       stdinArgs ||= name === 'xargs'
       next = afterOptions(words, WRAPPER_OPTIONS[name])

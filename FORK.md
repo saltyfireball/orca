@@ -6474,9 +6474,9 @@ ones `SLRM-123 `).
     find sets the reader's problem, so `unreadable-command`answers when the text holds a watched
     verb: any other`screen -X`command,`tmux send-keys -H` (hex keys) and any tmux command
     outside the read list and a list of inert ones (`attach`, `ls`, `kill-session`, `display`,
-    ...), such as `set-hook`, `bind-key`, `source-file`and`set-option`. Still not read:
-    `taskset`, `chrt`, `numactl`, `systemd-run`, `script -c`, `watch`and`parallel`(they make a
-    heredoc fed to them shell text but their command arguments are not read), a tmux or screen
+    ...), such as `set-hook`, `bind-key`, `source-file`and`set-option`. Still not read
+    (`taskset`, `chrt`, `numactl`, `systemd-run`, `script -c`, `watch`and`parallel` are read
+    since BAD-1578, below): a tmux or screen
     session driven from another command (a config file, a key binding pressed later), keys sent
     by a hex code to text with no watched verb, and`env -S`escapes beyond`\_`.
     **Limits and wrapper options fail closed (BAD-1442).** A command behind more than 12 wrappers
@@ -6514,8 +6514,26 @@ ones `SLRM-123 `).
     running nothing. Not changed: a`tmux` command outside the read and inert lists (`set-option`,
     `bind-key`, `source-file`) is now refused rather than allowed when it names no watched verb.
     Code: `command-guards-unreadable.ts`(the refusal),`gaveUp`in`command-guards-shell.ts`.
-    Tests: `command-guards-wrappers.test.ts` (rows for each case; each refusal row was allowed
+    Tests: `command-guards-wrappers.test.ts`(rows for each case; each refusal row was allowed
     before).
+    **Command runners (BAD-1578).** The reader took a runner it had no table for as the command,
+    so`taskset -c 0 rm -rf PATH`, `arch -arm64 rm -rf PATH`(macOS) and`gtimeout 5 rm -rf PATH`never met the delete rule. Now it reads through`taskset`(its mask),`chrt`(a priority of
+    digits before a command),`numactl`, `setpriv`, `strace` (`-o '|cmd'`and`-o '!cmd'`pipe into
+    a shell command, read as one),`ltrace`, `systemd-run`, `watch`(the words joined as shell
+    text, or as words with`-x`/`--exec`), `script`(util-linux's`-c TEXT`, also after the file,
+    and the words after `--`; BSD and macOS's words after the file), GNU `parallel`(the command
+    with its`:::`arguments appended, read as shell text when a word holds spaces or shell
+    characters; with no`:::`the arguments come from standard input as with`xargs`; with no
+    command each argument is a command line, and with neither the command is unread) and macOS
+    `arch` (`-ARCH`, `-arch NAME`, `-32`, `-64`, `-c`, `-d NAME`, `-e NAME=VALUE`). Each table is
+    the tool's own getopt string (`RUNNER_OPTIONS`in`command-guards-runner-options.ts`;
+    parallel's holds its common options only), and an option outside it makes the command unread,
+    which `unreadable-command`refuses (BAD-1480). Homebrew's`gtimeout`, `genv`, `gnice`,
+    `gstdbuf`, `gnohup`, `gxargs`and`gtime` are read as the GNU tools they are. Ordinary uses
+    (`taskset -c 0 make`, `strace -f ls`, `watch -n 5 git status`, `parallel gzip ::: a b`) pass.
+    Code: `command-guards-runners.ts`(the runners read by their own code), the tables, and`unwrap`in`command-guards-wrappers.ts`. Tests: the runner rows in
+    `command-guards-wrappers.test.ts`(each refusal row was allowed before) and four forms through
+    a chat's hook in`command-guards-native-chat.test.ts`.
   - **Overrides.** `forkCommandGuardDisabledRules` (comma list, every project) and
     `orca command-guards allow|disallow <rule> [--project NAME|PATH|ID]` (per project, kept in
     `forkCommandGuardProjectRules` by project id). All are `orca settings` keys too.
@@ -9613,6 +9631,7 @@ Apply these in this order. Each one is a single commit.
 449. `BAD-1575 Antigravity chats on agy older than 1.5.26 show the outdated warning (floor moved from 1.5.24): an older agy acp saved the MCP headers and tokens Orca hands it into conversations and forks; FORK.md says to rotate tokens an older agy already wrote`
 450. `BAD-1580 FORK.md has merge notes for upstream v1.4.296 to v1.4.299, and the usage-limit continue is on with the stock toggle, automatic account switching or forkLimitResume, decided in the fork's hook that the host reads alone`
 451. `BAD-1581 Fork sync runs the minified main build (main-chunk-budget-guard.ts) before it records a commit as tested, so a worker chunk over its byte budget fails the sync, not the release build; shared fork code never imports the chat projection, pinned by fork-main-chunk-budget.test.mjs`
+452. `BAD-1578 Command guards read through taskset, chrt, numactl, setpriv, strace (and its -o pipe), ltrace, systemd-run, watch, script, GNU parallel and macOS arch, and Homebrew's gtimeout, genv, gnice, gstdbuf, gnohup, gxargs and gtime; a runner option outside its table makes the command unread and refused`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

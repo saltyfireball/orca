@@ -264,3 +264,117 @@ describe('env, flock and prlimit options, and verbs the raw text hides (BAD-1480
     expect(rule('echo "it is done')).toBe('allow')
   })
 })
+
+// BAD-1578: command runners the reader took as the command itself, so the rules never saw what they
+// run. Each refusal row was allowed before the fix.
+describe('command runners (BAD-1578)', () => {
+  const RUNNER_FORMS = [
+    'taskset -c 0 {}',
+    'taskset 0x3 {}',
+    'taskset --cpu-list 0-3 {}',
+    'chrt 10 {}',
+    'chrt -f 50 {}',
+    'chrt --sched-runtime 5 -d 0 {}',
+    'chrt -b {}',
+    'numactl -N 0 -m 0 {}',
+    'numactl --interleave=all {}',
+    'numactl -l {}',
+    'setpriv --reuid 1000 --regid 1000 --clear-groups {}',
+    'setpriv --no-new-privs {}',
+    'strace -f -o /tmp/trace.txt {}',
+    'strace -e trace=file {}',
+    'ltrace -o /tmp/l.txt {}',
+    'systemd-run --user --scope {}',
+    'systemd-run -p MemoryMax=1G --wait {}',
+    'systemd-run --unit job -E A=1 {}',
+    "watch -n 5 '{}'",
+    'watch -n 5 {}',
+    'watch -x {}',
+    "script -q -c '{}' /dev/null",
+    "script /tmp/out.log -c '{}'",
+    'script -q /dev/null {}',
+    'script -q /tmp/out.log -- {}',
+    "parallel -j 4 '{}' ::: a",
+    'parallel ::: "{}"',
+    'arch -arm64 {}',
+    'arch -x86_64 -e A=1 {}',
+    'arch -arch arm64 -c {}',
+    'gtimeout 5 {}',
+    'genv -i {}',
+    'gnice -n 5 {}',
+    'gstdbuf -oL {}',
+    'sudo taskset -c 0 nice -n 5 {}'
+  ]
+
+  it.each(RUNNER_FORMS.map((form) => [form.replace('{}', DELETE)]))(
+    '%s is refused as a delete',
+    (c) => {
+      expect(rule(c)).toBe('delete-outside-workspace')
+    }
+  )
+
+  it.each(RUNNER_FORMS.map((form) => [form.replace('{}', FORCE)]))(
+    '%s is refused as a force push',
+    (c) => {
+      expect(rule(c)).toBe('force-push')
+    }
+  )
+
+  it.each([
+    ["strace -o '|rm -rf /opt/data' ls", 'delete-outside-workspace'],
+    ["strace -o '!git push --force origin main' ls", 'force-push'],
+    ['parallel rm -rf ::: /opt/data', 'delete-outside-workspace'],
+    ['parallel rm -rf {} ::: /opt/data', 'delete-outside-workspace'],
+    ['echo /opt/data | parallel rm -rf', 'delete-outside-workspace'],
+    ['parallel --arg-file paths.txt rm -rf ::: build', 'delete-outside-workspace'],
+    ['parallel -a paths.txt rm -rf ::: build', 'delete-outside-workspace'],
+    ['echo /opt/data | gxargs rm -rf', 'delete-outside-workspace']
+  ])('%s is read through to %s', (command, expected) => {
+    expect(rule(command)).toBe(expected)
+  })
+
+  it.each([
+    'taskset --frobnicate 0 rm -rf /opt/data',
+    'chrt -Z 10 rm -rf /opt/data',
+    'numactl --frobnicate rm -rf /opt/data',
+    'setpriv --frobnicate rm -rf /opt/data',
+    'strace --frobnicate rm -rf /opt/data',
+    'ltrace -Z rm -rf /opt/data',
+    'systemd-run --frobnicate rm -rf /opt/data',
+    'watch --frobnicate rm -rf /opt/data',
+    'script --frobnicate -c "rm -rf /opt/data"',
+    'parallel --frobnicate rm -rf ::: /opt/data',
+    'arch -frobnicate rm -rf /opt/data',
+    'gtimeout --frobnicate 5 rm -rf /opt/data',
+    "echo 'rm -rf /opt/data' | parallel"
+  ])('%s, an option or form the reader does not know, is unread and refused', (command) => {
+    expect(rule(command)).toBe('unreadable-command')
+  })
+
+  it.each([
+    ['taskset -c 0 make'],
+    ['taskset -p 1234'],
+    ['taskset -c 0 rm -rf build'],
+    ['chrt -p 1234'],
+    ['chrt -i 0 make'],
+    ['numactl --hardware'],
+    ['numactl -N 0 make test'],
+    ['setpriv --dump'],
+    ['strace -f ls'],
+    ['strace -c -p 1234'],
+    ['ltrace -c ls'],
+    ['systemd-run --user --scope make'],
+    ['watch -n 5 git status'],
+    ["watch -d 'ls -l'"],
+    ['script -q /dev/null'],
+    ["script -q -c 'make test' /dev/null"],
+    ['parallel -j 4 gzip ::: a.log b.log'],
+    ['find . -name "*.log" | parallel gzip'],
+    ['arch'],
+    ['arch -arm64 make'],
+    ['gtimeout 5 npm test'],
+    ['genv -i PATH=/usr/bin ls']
+  ])('%s is still allowed', (c) => {
+    expect(rule(c)).toBe('allow')
+  })
+})
