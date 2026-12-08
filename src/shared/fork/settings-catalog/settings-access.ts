@@ -208,7 +208,13 @@ const NEEDS_PERSON: SettingsKey[] = [
   'agentStatusHooksEnabled',
   'disabledTuiAgents',
   // BAD-1475: whether every new repo is pre-trusted for agents (the merge check of agent gates).
-  'agentWorkspaceTrustEnabled'
+  'agentWorkspaceTrustEnabled',
+  // BAD-1590: which Tasks the reviewer gate reviews (off leaves every plain Task unreviewed) and how
+  // many rounds of findings it sends back before the coordinator takes over; and the watch on a
+  // settled Task's later pushes (0 turns it off, so a red head after done goes unseen).
+  'forkReviewerGateAllTasks',
+  'forkReviewerGateMaxRounds',
+  'forkCompletionContractLaterPushHours'
 ]
 const NEEDS_PERSON_SET: ReadonlySet<string> = new Set(NEEDS_PERSON)
 

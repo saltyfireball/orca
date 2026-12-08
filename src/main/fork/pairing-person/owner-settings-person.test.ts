@@ -251,3 +251,39 @@ describe('Agent Browser Use and the agent hooks switches need a person (BAD-1475
     }
   })
 })
+
+// BAD-1590: which Tasks the reviewer gate reviews, how many rounds it sends back, and the watch on
+// a settled Task's later pushes; the gate itself stays on, so these narrowed it without a person.
+const REVIEW_SCOPE_KEYS: KeyTable = [
+  ['forkReviewerGateAllTasks', 'false', true],
+  ['forkReviewerGateMaxRounds', '9', 5],
+  ['forkCompletionContractLaterPushHours', '0', 12]
+]
+
+describe('the reviewer gate scope and the later-push watch need a person (BAD-1590)', () => {
+  it("refuses an agent's set, reset and apply on a host with no window, writing nothing", () =>
+    expectAgentShellRefused(REVIEW_SCOPE_KEYS))
+
+  it("refuses a paired computer's agent CLI (--environment) like a local agent's shell", () =>
+    expectPairedAgentRefused(REVIEW_SCOPE_KEYS))
+
+  it('asks in the app and writes after Allow; a person writes at once', async () => {
+    settings = { ...settings, forkReviewerGateAllTasks: true }
+    vi.stubEnv('CLAUDECODE', '1')
+    const asks: PairingPersonAsk[] = []
+    setForkPairingPersonConfirm(async (ask) => {
+      asks.push(ask)
+      return true
+    })
+    await set('forkReviewerGateAllTasks', 'false')
+    expect(asks.map((ask) => ask.detail)).toEqual(['Settings: forkReviewerGateAllTasks.'])
+    expect(settings.forkReviewerGateAllTasks).toBe(false)
+
+    vi.stubEnv('CLAUDECODE', '')
+    await set('forkReviewerGateMaxRounds', '9')
+    await set('forkCompletionContractLaterPushHours', '0')
+    expect(asks).toHaveLength(1)
+    expect(settings.forkReviewerGateMaxRounds).toBe(9)
+    expect(settings.forkCompletionContractLaterPushHours).toBe(0)
+  })
+})

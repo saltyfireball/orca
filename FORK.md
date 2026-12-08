@@ -324,6 +324,15 @@ ones `SLRM-123 `).
     `settings.update` and `settings.mutateAgentLaunch` follow through the same list (BAD-1449). A
     catalog check (`settings-access.test.ts`) fails when a key of any name that is a gate switch,
     a price, a permission mode or a card route is in no access list.
+  - **The reviewer gate's scope (BAD-1590).** With the gate itself held, an agent could still
+    narrow it: `forkReviewerGateAllTasks` off leaves every Task started without `--review`
+    unreviewed, `forkReviewerGateMaxRounds` sets how many rounds of findings go back before the
+    coordinator takes over, and `forkCompletionContractLaterPushHours` 0 stops the watch on a
+    settled Task's later pushes. The three wait for a person the same way (an agent's shell, and an
+    agent on a paired computer through `--environment`, which is refused there). The catalog check
+    also fails for any `forkReviewerGate*`, `forkGoal*` or `forkCompletion*` key in no list; the
+    rest of those families are listed there as reviewed tuning, each with its reason. Tests:
+    `settings-access.test.ts`, `owner-settings-person.test.ts`.
   - **What upstream keeps from agents (BAD-1549).** Upstream's `settings.update` takes its
     desktop-only keys (`PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS`) only from a person at a paired
     desktop app and refuses `automaticAccountSwitching` to an agent, but `orca settings` writes
@@ -354,9 +363,8 @@ ones `SLRM-123 `).
     refused until a person allows), `settings-rpc-person.test.ts`, `command-guards.test.ts`.
   - **What an agent may still write alone.** Every key in neither `NEEDS_PERSON` nor a read-only
     list (`orca settings list` marks the read-only ones). Of the families above, that is the
-    tuning of a gate that stays on: `forkReviewerGateAllTasks`, `forkReviewerGateMaxConcurrent`,
-    `forkReviewerGateMaxRounds`, `forkReviewerGateModel`, `forkReviewerGateOutputLines`,
-    `forkReviewerGateTimeoutSeconds`, `forkCompletionContractLaterPushHours`,
+    tuning of a gate that stays on: `forkReviewerGateMaxConcurrent`, `forkReviewerGateModel`,
+    `forkReviewerGateOutputLines`, `forkReviewerGateTimeoutSeconds`,
     `forkCompletionContractMaxRounds`, `forkCompletionContractOutputLines`,
     `forkCompletionContractTimeoutSeconds`, `forkGoalLoopIdleSeconds`, `forkGoalLoopMaxRounds`,
     `forkGoalLoopOutputLines`, `forkGoalLoopPostToChat`, `forkGoalLoopStallLimit`,
@@ -9279,6 +9287,7 @@ Apply these in this order. Each one is a single commit.
 431. `BAD-1542 The CLI sends its chat's session with automation.delete and automation.runNow, so an agent's own chat removes and runs the automations it made; a test holds the CLI's session evidence list to every method the host verifies a session for`
 432. `BAD-1562 The reviewer gate (and the done checks) of a Task sent with a plain orchestration dispatch to a terminal read the worker's checkout from that terminal's workspace when no worker start recorded one, so a --review Task gets a real review instead of an immediate could-not-read escalation`
 433. `BAD-1568 A chat-lineage worker a paired Orca places on another host keeps the permission its coordinator decided (sent with the start, held to the host's own Settings) instead of upstream's flat Ask, so bot workers on servers run in full access again`
+434. `BAD-1590 The reviewer gate's scope waits for a person: an agent's orca settings write of forkReviewerGateAllTasks, forkReviewerGateMaxRounds or forkCompletionContractLaterPushHours asks in the app (refused with no window, and from a paired computer's agent), and the settings access test fails for a forkReviewerGate, forkGoal or forkCompletion key in no list`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
