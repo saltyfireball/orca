@@ -16,6 +16,12 @@ import {
   forgetForkOwnerDevice,
   forkOwnerMarkable
 } from './owner-device-marks'
+import {
+  forkApproveDeviceRows,
+  forkDeviceRowHeld,
+  setForkDeviceFileNotice
+} from './device-rows-record'
+import { notifyForkDeviceFileEdit } from '../pairing-person/pairing-person-gate'
 import { errorResponse } from '../../runtime/rpc/responses/rpc-response'
 import { FORK_DEVICE_APPROVAL_PENDING_CODE } from '../../../shared/fork/device-approval'
 
@@ -65,6 +71,7 @@ export function attachForkDeviceApproval(
   }
   hosts.set(server, host)
   activeHost = host
+  setForkDeviceFileNotice(notifyForkDeviceFileEdit) // BAD-1579
   // Fork BAD-1150: the owner's own devices, beside approval (FORK.md "Owner's own devices").
   attachForkOwnerDeviceMarks(server, options.userDataPath)
 }
@@ -99,8 +106,21 @@ function prepare(host: ApprovalHost): DeviceRegistry | null {
   return registry
 }
 
-function waitingMessage(code: string): string {
-  return `This device is waiting for approval. Its approval code is ${code}. On the server run "orca devices approve ${code}", or approve it in Settings > Blackfish > Device approval on a device that is already approved.`
+/** BAD-1579: the row in the chain written into orca-devices.json from outside the app, if any. */
+function heldRow(registry: DeviceRegistry, chain: readonly DeviceEntry[]): DeviceEntry | undefined {
+  return chain.find((row) => forkDeviceRowHeld(registry, row.deviceId))
+}
+
+/** A held row's waiting code, made the first time anyone looks, so the list and deny can name it. */
+function heldPending(host: ApprovalHost, held: DeviceEntry) {
+  return host.store.pendingFor(held.deviceId) ?? host.store.recordAttempt(held.deviceId, Date.now())
+}
+
+function waitingMessage(code: string, outside = false): string {
+  const why = outside
+    ? 'This device was added to the device file from outside the app, so it waits for approval.'
+    : 'This device is waiting for approval.'
+  return `${why} Its approval code is ${code}. On the server run "orca devices approve ${code}", or approve it in Settings > Blackfish > Device approval on a device that is already approved.`
 }
 
 /** Null lets the request through; a string is the refusal a waiting device is shown. */
@@ -115,6 +135,12 @@ export function forkDeviceApprovalWait(
     return null
   }
   const chain = lineage(registry, device)
+  // BAD-1579: held whatever the setting and whatever it claims to descend from.
+  const held = heldRow(registry, chain)
+  if (held) {
+    const pending = host.store.recordAttempt(held.deviceId, Date.now())
+    return WAITING_DEVICE_METHODS.has(method) ? null : waitingMessage(pending.code, true)
+  }
   if (chain.some((row) => host.store.isTrusted(row.deviceId))) {
     return null
   }
@@ -156,15 +182,20 @@ function statusOf(
   host: ApprovalHost,
   registry: DeviceRegistry,
   row: DeviceEntry
-): ForkDeviceApprovalStatus {
+): { status: ForkDeviceApprovalStatus; code?: string } {
   const chain = lineage(registry, row)
+  const held = heldRow(registry, chain)
+  if (held) {
+    return { status: 'waiting', code: heldPending(host, held).code }
+  }
   if (chain.some((entry) => host.store.isTrusted(entry.deviceId))) {
-    return 'approved'
+    return { status: 'approved' }
   }
-  if (host.store.pendingFor((chain.at(-1) ?? row).deviceId)) {
-    return 'waiting'
+  const pending = host.store.pendingFor((chain.at(-1) ?? row).deviceId)
+  if (pending) {
+    return { status: 'waiting', code: pending.code }
   }
-  return row.lastSeenAt === 0 ? 'unused-link' : 'not-approved'
+  return { status: row.lastSeenAt === 0 ? 'unused-link' : 'not-approved' }
 }
 
 /** `marked`: the owner's own devices, given only when this computer's own window asks (BAD-1150). */
@@ -173,8 +204,7 @@ export function listForkPairedDevices(marked?: ReadonlySet<string>): ForkDeviceL
   host.store.prunePending((id) => registry.getDevice(id) !== null)
   const rows = registry.listDevices().filter((row) => !row.ephemeral)
   const devices = rows.map((row) => {
-    const status = statusOf(host, registry, row)
-    const code = status === 'waiting' ? host.store.pendingFor(row.deviceId)?.code : undefined
+    const { status, code } = statusOf(host, registry, row)
     const via = row.forkedFrom ?? row.parentDeviceId
     return {
       deviceId: row.deviceId,
@@ -221,6 +251,12 @@ export function approveForkDevice(target: string): ForkDeviceActionResult {
   const { host, registry } = requireHost()
   const row = resolveTarget(host, registry, target)
   const chain = lineage(registry, row)
+  // BAD-1579: a held row (and its chain) becomes the app's own; its waiting code goes.
+  const held = heldRow(registry, chain)
+  if (held) {
+    forkApproveDeviceRows(registry, chain)
+    host.store.trust(held.deviceId)
+  }
   host.store.trust((chain.at(-1) ?? row).deviceId)
   return actionResult(row)
 }
@@ -241,8 +277,10 @@ async function removeRow(host: ApprovalHost, row: DeviceEntry): Promise<void> {
 export async function denyForkDevice(target: string): Promise<ForkDeviceActionResult> {
   const { host, registry } = requireHost()
   const row = resolveTarget(host, registry, target)
-  const root = lineage(registry, row).at(-1) ?? row
-  if (!host.store.pendingFor(root.deviceId)) {
+  const chain = lineage(registry, row)
+  // BAD-1579: a held row is removed itself, never the approved device it claims to descend from.
+  const root = heldRow(registry, chain) ?? chain.at(-1) ?? row
+  if (!host.store.pendingFor(root.deviceId) && !forkDeviceRowHeld(registry, root.deviceId)) {
     throw new Error(`${row.name} is not waiting for approval. Use "orca devices revoke" instead.`)
   }
   await removeRow(host, root)

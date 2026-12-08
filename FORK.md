@@ -278,6 +278,45 @@ ones `SLRM-123 `).
     `src/cli/server/pair.ts` (sends the marker), `src/main/index.ts` (the notice's settings). The
     desktop's question is set in `restart-guard.ts` beside Program Resume's.
 
+- **The device file needs a person too (BAD-1579).** Upstream adopts an outside edit of
+  `orca-devices.json` within a second: a row gone from disk stays gone, and a row that appeared on
+  disk is kept. So the file was a second door past BAD-1374 and BAD-1485: deleting a row dropped the
+  owner's phone with no question, and writing one (a token hash the writer knows) added a device.
+  - **Command guard.** The guard-config rule (BAD-1445's file rule) refuses a command in a guarded
+    chat that moves, deletes, overwrites or edits (`sed -i`, `perl -i`, the writers and redirections
+    the Pause all file rule reads) a file named `orca-devices.json`, `orca-e2ee-keypair.json`,
+    `bot-share-devices.json`, `fork-device-approvals.json`, `fork-owner-devices.json` or
+    `fork-device-rows.json` (`PAIRING_FILES` in `src/shared/fork/pairing-files.ts`). Reads pass. The
+    `sed -i`/`perl -i` reading applies to the Pause all and agent guards files too.
+  - **A row from outside waits.** The app records each row it writes in `fork-device-rows.json`
+    (mode 0600): its id, its name and a fingerprint of what lets it in (token hash, exchange token
+    hash, key, scope, grants, parent, forked-from, caller fingerprint), recorded before the device
+    file is written. A row read from disk (at start, on an adopted edit, or merged in by a save) that
+    the record does not match is held: device approval (SLRM-2271) treats it as waiting, with its
+    code, whatever `forkDeviceApproval` says and whatever row it claims to descend from. It may only
+    finish its pairing; Settings > Blackfish > Device approval and `orca devices list` show it
+    waiting. Approve (an agent's waits for a person, BAD-1374) makes it the app's own; deny removes
+    it. A row whose credential was swapped on disk while the app was closed is held the same way.
+    One notice names it (desktop, and the inbox's webhook and command targets, `event`
+    `device-file-row-held`).
+  - **A row removed from outside stays removed** (upstream), and raises one notice naming the device
+    (`device-file-row-removed`), also when it was removed while the app was closed.
+  - **A person's own script** outside a guarded chat still edits the file: a removal goes with the
+    notice, an added row waits for the person's Approve.
+  - **What the file door cannot do now:** add a device that gets in without a person, or remove one
+    without a notice. **What it still can:** remove a device (with the notice); a script that is not
+    a guarded command (an agent's own Python, a harness the guard does not read) still writes the
+    files; and deleting the record makes the next start record every row on disk as the app's own,
+    as on the first start after the update (the guard refuses the delete in a guarded chat). Other
+    processes of this app on the same data folder share the record, so their rows are not held.
+  - **Test.** `device-rows-outside.test.ts`: the real device registry in a temporary data folder,
+    its disk merge and the approval gate: an outside row is held with approval off, shown waiting
+    with its code, let in after Approve; deny removes it; a row added or a credential swapped while
+    the app was closed is held; the app's own rows are not, across a restart; a removal on disk holds
+    and names the device. `command-guards-pause-all-file.test.ts` holds the guard rule.
+  - **Code.** `src/main/fork/device-approval/device-rows-record.ts`, the held checks in
+    `device-approval-service.ts`, the notice in `pairing-person-gate.ts`. Upstream hook below.
+
 - **Owner-only actions need a person (BAD-1393).** BAD-1374's question covers the owner's other
   controls too. Every agent on the host holds the owner's runtime token, so before this an agent's
   shell could release Pause all, raise its own spend cap, switch command guards off for every
@@ -9397,6 +9436,7 @@ Apply these in this order. Each one is a single commit.
 439. `BAD-1584 An agent's orca inbox pause --resume of a chat a person paused in the Decision inbox waits for a person (inbox-resume), refused with no window; an agent's pause goes at once`
 440. `BAD-1576 The reviewer gate reads the blocked-review phrases (blocked by the sandbox, I could not read) only in the reviewer's own messages, never in a command line or a failed command's output, so a clean review that ran git diff --exit-code over the gate's own tests ends clean`
 441. `BAD-1588 A --review Task sent by plain orchestration dispatch is reviewed by the other agent than the one running in its terminal (pinned on the Task), a named reviewer still wins, and orca contract show says when the worker's agent was unknown`
+442. `BAD-1579 orca-devices.json and the other pairing files are guarded files: a guarded chat's command that moves, deletes, overwrites or edits one is refused; a row that appears in the device file from outside the app waits for a person's approval whatever forkDeviceApproval says, and a row removed from outside raises a notice naming the device`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -11546,6 +11586,11 @@ Upstream files only get short hooks, which keeps merges small:
   ask `forkResetSpendPerson` before they spend. A merge that drops the call or renames either method
   fails `reset-spend-person.test.ts`. The test does not see a new upstream method that spends a
   reset: a merge checks new `accounts.*` methods for one and adds it to the map.
+
+- Device file record (BAD-1579), four one-line calls in a stock file:
+  `device-registry-store.ts` calls `forkDeviceRowsLoaded` in `load`, `forkDeviceRowsSaving` before
+  and `forkDeviceRowsMerged` after the write in `save`, and `forkDeviceRowsMerged` in
+  `adoptExternalEdits`. A merge that drops one fails `device-rows-outside.test.ts`.
 
 - Packaging import scan (BAD-1389), one edit in a stock file: `runtimeImportSpecifiers` in
   `config/scripts/runtime-verification/skills-cli/verify-skills-cli-runtime.cjs` walks with a work

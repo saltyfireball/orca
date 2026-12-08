@@ -66,6 +66,33 @@ describe('the Pause all switch file', () => {
     expect(verdict.allowed ? '' : verdict.reason).toContain('agent guards')
   })
 
+  // BAD-1579: the paired devices and the files that decide which of them get in.
+  it.each([
+    `rm ${DATA}/orca-devices.json`,
+    `mv ${DATA}/orca-devices.json /tmp/x`,
+    `cp /tmp/mine.json ${DATA}/orca-devices.json`,
+    `echo '[]' > ${DATA}/orca-devices.json`,
+    `sed -i '' 's/a/b/' ${DATA}/orca-devices.json`,
+    `perl -pi -e 's/a/b/' ${DATA}/orca-devices.json`,
+    `rm ${DATA}/orca-*.json`,
+    `rm ${DATA}/orca-e2ee-keypair.json`,
+    `rm ${DATA}/bot-share-devices.json`,
+    `cp /tmp/x.json ${DATA}/fork-device-approvals.json`,
+    `rm ${DATA}/fork-owner-devices.json`,
+    `rm ${DATA}/fork-device-rows.json`
+  ])('refuses %s as the paired devices', (command) => {
+    const verdict = evaluateCommandGuard(command, ctx())
+    expect(verdict).toMatchObject({ allowed: false, rule: 'guard-config' })
+    expect(verdict.allowed ? '' : verdict.reason).toContain('paired devices')
+  })
+
+  it.each([`cat ${DATA}/orca-devices.json`, `sed -n 1p ${DATA}/orca-devices.json`])(
+    'passes a read of the device file: %s',
+    (command) => {
+      expect(evaluateCommandGuard(command, ctx())).toEqual({ allowed: true })
+    }
+  )
+
   it('passes a read of the agent guards file', () => {
     expect(evaluateCommandGuard(`cat ${DATA}/fork-agent-guards.json`, ctx())).toEqual({
       allowed: true

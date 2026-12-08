@@ -4,6 +4,7 @@
 // file name (the guard does not know the app's data folder), so a command on any file of that name
 // is refused. Not covered: a move of the whole data folder, and a script that touches the files.
 // BAD-1476: the agent guards' files (pauses, spend caps and their latches) are refused the same way.
+// BAD-1579: so are the paired devices' files, and `sed -i` or `perl -i` edits of any of them.
 import {
   AGENT_GUARDS_FILE,
   AGENT_GUARDS_LATCH_FILE,
@@ -14,6 +15,7 @@ import type { CommandGuardVerdict } from './command-guards-rules'
 import type { SimpleCommand } from './command-guards-shell'
 import { DELETERS } from './command-guards-words'
 import { PAUSE_ALL_LATCH_FILE_NAME, PAUSE_ALL_STATE_FILE_NAME } from './pause-all-files'
+import { PAIRING_FILES } from './pairing-files'
 
 const PAUSE_ALL_FILES = [PAUSE_ALL_STATE_FILE_NAME, PAUSE_ALL_LATCH_FILE_NAME]
 const GUARD_FILES = [
@@ -52,6 +54,25 @@ const GUARD_REFUSAL: CommandGuardVerdict = {
   reason: `This command would move, delete or overwrite the agent guards' pauses and spend caps (${GUARD_FILES.join(', ')}). Only the user resumes a paused agent or changes a cap, with \`orca guards\`.`
 }
 
+const PAIRING_REFUSAL: CommandGuardVerdict = {
+  allowed: false,
+  rule: 'guard-config',
+  reason: `This command would move, delete or overwrite the paired devices or their approvals (${PAIRING_FILES.join(', ')}). Only the user pairs, approves or removes a device, with \`orca devices\` or in the app.`
+}
+
+/** The refusal for the first file group a command names, or null. */
+function fileGroupVerdict(
+  names: (files: readonly string[]) => boolean
+): CommandGuardVerdict | null {
+  if (names(PAUSE_ALL_FILES)) {
+    return REFUSAL
+  }
+  if (names(GUARD_FILES)) {
+    return GUARD_REFUSAL
+  }
+  return names(PAIRING_FILES) ? PAIRING_REFUSAL : null
+}
+
 function globToRegExp(glob: string): RegExp {
   let source = ''
   for (const char of glob) {
@@ -87,15 +108,19 @@ function namesFile(word: string, files: readonly string[]): boolean {
 const findWrites = (args: readonly string[]): boolean =>
   args.some((arg) => /^-(delete|exec|execdir|ok|okdir)$/.test(arg))
 
-/** The refusal for one command that writes a switch or guards file, or null. */
+/** `sed -i` and `perl -i` (also `-pi`, `-i.bak`, `--in-place`) edit the files they name. */
+const editsInPlace = (call: SimpleCommand): boolean =>
+  (call.name === 'sed' || call.name === 'perl') &&
+  call.args.some((arg) => /^-[A-Za-z]*i/.test(arg) || arg.startsWith('--in-place'))
+
+const writes = (call: SimpleCommand): boolean =>
+  editsInPlace(call) || (WRITERS.has(call.name) && (call.name !== 'find' || findWrites(call.args)))
+
+/** The refusal for one command that writes a switch, guards or pairing file, or null. */
 export function pauseAllFileVerdict(call: SimpleCommand): CommandGuardVerdict | null {
-  if (!WRITERS.has(call.name) || (call.name === 'find' && !findWrites(call.args))) {
-    return null
-  }
-  if (call.args.some((arg) => namesFile(arg, PAUSE_ALL_FILES))) {
-    return REFUSAL
-  }
-  return call.args.some((arg) => namesFile(arg, GUARD_FILES)) ? GUARD_REFUSAL : null
+  return writes(call)
+    ? fileGroupVerdict((files) => call.args.some((arg) => namesFile(arg, files)))
+    : null
 }
 
 /** The shell reader drops redirections, so `> fork-pause-all.json` is looked for in the text. */
@@ -106,10 +131,7 @@ function redirectsTo(command: string, files: readonly string[]): boolean {
 }
 
 function pauseAllRedirectVerdict(command: string): CommandGuardVerdict | null {
-  if (redirectsTo(command, PAUSE_ALL_FILES)) {
-    return REFUSAL
-  }
-  return redirectsTo(command, GUARD_FILES) ? GUARD_REFUSAL : null
+  return fileGroupVerdict((files) => redirectsTo(command, files))
 }
 
 /** Every refusal for the switch files in one command line: each command, then its redirections. */

@@ -6,6 +6,11 @@ import { DeviceRegistryWriter } from './device-registry-disk-merge'
 import { isPairedMobileDevice, type DeviceEntry, type TokenDeviceEntry } from './device-entry'
 import { hasPlaintextTokens, matchesDeviceToken } from './device-token-hash'
 import { usesLegacyE2EE } from './device-sighting'
+import {
+  forkDeviceRowsLoaded,
+  forkDeviceRowsMerged,
+  forkDeviceRowsSaving
+} from '../../../../fork/device-approval/device-rows-record'
 
 const STALE_WRITE_TEMP_AGE_MS = 24 * 60 * 60 * 1000
 
@@ -118,6 +123,8 @@ export class DeviceRegistryStore {
     if (!this.registryUnreadable) {
       const adopted = this.writer.adoptExternalEdits(this.devices, options)
       if (adopted) {
+        // Fork BAD-1579: a row from outside waits for a person; a removal raises a notice.
+        forkDeviceRowsMerged(this, this.devices, this.devices, adopted)
         this.devices = adopted
         this.pruneSessionTokens(adopted)
         this.publishPairedDevicesChange(adopted)
@@ -132,6 +139,13 @@ export class DeviceRegistryStore {
     this.registryLostRows = read.lostRows
     this.corruptFilePending = read.corruptFilePending
     this.devices = withoutEphemeralRows(read.devices)
+    // Fork BAD-1579 (FORK.md "The device file needs a person too"): rows the app did not write wait.
+    forkDeviceRowsLoaded(
+      this,
+      this.registryPath,
+      this.devices,
+      !read.unreadable && !read.corruptFilePending
+    )
     for (const device of this.devices) {
       if (
         device.token !== undefined &&
@@ -176,6 +190,7 @@ export class DeviceRegistryStore {
     before: readonly DeviceEntry[] = this.devices
   ): DeviceEntry[] {
     this.assertReadable()
+    forkDeviceRowsSaving(this, devices) // Fork BAD-1579: recorded before the file is.
     const written = this.writer.write(before, devices, {
       ...options,
       backupCorrupt: this.corruptFilePending,
@@ -183,6 +198,7 @@ export class DeviceRegistryStore {
         this.corruptFilePending = false
       }
     })
+    forkDeviceRowsMerged(this, before, devices, written) // Fork BAD-1579
     this.pruneSessionTokens(written)
     // Every save includes current timestamps, making a pending refresh redundant.
     this.cancelPendingLastSeenFlush()

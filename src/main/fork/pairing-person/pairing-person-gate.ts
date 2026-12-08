@@ -182,3 +182,31 @@ export function notifyForkPairingGranted(
       })
   })
 }
+
+/** BAD-1579: orca-devices.json changed outside the app: a row appeared (held) or one was removed. */
+export function notifyForkDeviceFileEdit(
+  kind: 'appeared' | 'removed',
+  names: readonly string[]
+): void {
+  const listed = names.join(', ').slice(0, 200)
+  const body =
+    kind === 'appeared'
+      ? `Added to the device file from outside the app: ${listed}. It waits for your approval in Settings > Blackfish > Device approval.`
+      : `Removed from the device file outside the app: ${listed}. The removal stands; pair it again to bring it back.`
+  const targets = readIdleRecoverySettings(settingsSlot?.())
+  void sendForkNotifyTargets({
+    logTag: 'pairing-person',
+    desktop: {
+      title: kind === 'appeared' ? 'A device waits for approval' : 'A paired device was removed',
+      body
+    },
+    webhookUrl: targets.notifyWebhookUrl,
+    command: targets.notifyCommand,
+    payload: () =>
+      JSON.stringify({
+        event: kind === 'appeared' ? 'device-file-row-held' : 'device-file-row-removed',
+        devices: names,
+        at: new Date().toISOString()
+      })
+  })
+}
