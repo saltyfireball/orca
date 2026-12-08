@@ -20,6 +20,10 @@ import {
 import { sessionTabPlaceCheck } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import { isBotBackgroundRun } from './bot-background-run-records'
 import { sideChatOwesNoRunsOrAutomations } from './bot-side-chat-handover'
+import {
+  forkFinishedChatClosed,
+  forkHoldsFinishedChatClose
+} from '../fork/bot-chat-close/upstream-finished-chat-close'
 
 export type FinishedBotChatCloseReason = 'task'
 
@@ -146,6 +150,14 @@ export async function closeFinishedBotChat(
       return false
     }
   }
+  // Fork (BAD-1591): the fork's auto-close switch, grace and owner-typed rule hold it.
+  if (
+    forkHoldsFinishedChatClose(runtime, sessionId, record, () =>
+      closeFinishedBotChat(runtime, botId, chatId, why)
+    )
+  ) {
+    return false
+  }
   const recheck = (): boolean => {
     const live = resolveLineageRunningSession(store, sessionId)
     return (
@@ -162,6 +174,9 @@ export async function closeFinishedBotChat(
     runtime,
     admitClose: (work) => work.state === 'idle' && recheck()
   })
+  if (outcome.stopped) {
+    await forkFinishedChatClosed(bot, rootId, record) // Fork (BAD-1591): Home Chat row, reopen record.
+  }
   return outcome.stopped
 }
 

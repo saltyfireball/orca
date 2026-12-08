@@ -34,6 +34,10 @@ import { closeFinishedBotChat, closeFinishedBotChatsOnStart } from './bot-finish
 import { BotItemWriteRevisions } from './bot-item-write-revisions'
 import { BotItemsStore } from './bot-items-store'
 import type { BotItemsRemote } from './bot-items-ops'
+import {
+  resetForkFinishedChatCloseForTests,
+  setForkFinishedChatCloseClockForTests
+} from '../fork/bot-chat-close/upstream-finished-chat-close'
 
 const HOME = testOrcaSessionId('9a1c4c55-1f7e-4c55-9d43-1b1a8c3c2100')
 const TASK_CHAT = testOrcaSessionId('9a1c4c55-1f7e-4c55-9d43-1b1a8c3c2101')
@@ -157,6 +161,7 @@ describe('closeFinishedBotChat', () => {
   let tmpDir: string | undefined
 
   afterEach(async () => {
+    resetForkFinishedChatCloseForTests()
     setStructuredAgentSessionHost(null)
     await rig?.dispose()
     db?.close()
@@ -167,6 +172,8 @@ describe('closeFinishedBotChat', () => {
 
   async function setup(sessionId: OrcaSessionId = TASK_CHAT) {
     tmpDir = mkdtempSync(join(tmpdir(), 'orca-finished-chat-'))
+    // Fork (BAD-1591): long past the fork's grace and idle window, which these cases are not about.
+    setForkFinishedChatCloseClockForTests(() => Date.parse('2100-01-01T00:00:00Z'))
     const d = (db = new OrchestrationDb(join(tmpDir, 'orchestration.db')))
     const store = (itemsStore = BotItemsStore.open(join(tmpDir, 'bot-items.sqlite')))
     const r = (rig = await createQueuedMessageTestRig({ sessionId, location: botLoc() }))

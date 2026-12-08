@@ -3939,6 +3939,20 @@ ones `SLRM-123 `).
   - Code is in `src/shared/fork/bot-chat-auto-close.ts` (the rule and settings),
     `src/shared/fork/bot-chat-list-filter.ts`, `src/shared/fork/bot-chat-cleanup.ts`,
     `src/main/fork/bot-chat-close/` and `src/renderer/src/fork/bot-chat-closed/`.
+  - **Upstream's side chat closer follows this rule (BAD-1591).** Upstream v1.4.299 added its own
+    closer for a finished bot side chat (every item it tracked done), run at each turn end, item
+    close and host start (`bot-finished-chat-close.ts`). It ignored the switch, the grace, the
+    owner-typed rule, the Home Chat row and the reopen record, so with `forkBotChatAutoClose` off a
+    finished side chat still closed at turn end. Upstream's closer is kept (it reads items, which
+    this pass does not) and now asks `forkHoldsFinishedChatClose` (`upstream-finished-chat-close.ts`)
+    just before it closes: with the switch off it closes nothing; on, a chat the owner typed into
+    within the idle window stays open, and one whose last activity is inside the grace stays open
+    and is asked again once the grace is over. A chat it closed leaves the Home Chat row and joins
+    `fork-bot-chats-auto-closed.json`, so mail for it reopens it as for this pass's closes. Test:
+    `upstream-finished-chat-close.test.ts` (upstream's real closer, chat host rig, items store and
+    db, the real record and reopen hook: the switch off keeps it open; on, it waits the grace, then
+    closes with the row, and mail reopens it; the owner-typed rule). Upstream's own
+    `bot-finished-chat-close.test.ts` sets the rule's clock long past the grace.
 - **Auto-close finished automation run chats (BAD-848).** An automation that runs with a fresh
   session opens a new chat tab every run, and nothing closed it: bot chat auto-close (BAD-734) and
   worker cleanup cover neither, so the tabs of runs from days ago piled up in the workspace. A
@@ -9565,6 +9579,7 @@ Apply these in this order. Each one is a single commit.
 445. `BAD-1592 A webhook delivery under Pause all or past its automation's cap starts nothing and is recorded skipped with the hook's name (starter row webhook-delivery); an agent's orca webhooks add, rotate and remove, upstream's webhooks.pause and webhooks.delete and automation.cancelRun on an automation it did not make wait for a person; an edit a person allowed keeps the maker and records the editor (forkEditedBy), whose words the runs carry`
 446. `BAD-1586 The pre-removal snapshot and a move's carried patch pass core.fsmonitor=false on their index writes, and an automatic fetch runs no credential helper, core.gitProxy, ext:: transport or uploadpack the checkout's own config names (a repository uploadpack refuses it)`
 447. `BAD-1593 A workspace move refuses while a merge, rebase, am, cherry-pick, revert or bisect is in progress, or files are unmerged, naming the operation and the step that ends it, in orca worktree move and the Move dialog alike`
+448. `BAD-1591 Upstream's finished side chat closer follows the fork's auto-close rule: with forkBotChatAutoClose off it closes nothing; on, it waits the grace (asking again after it), keeps a chat the owner typed into within the idle window, and a chat it closes leaves the Home Chat row and is reopened by mail`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -10902,6 +10917,9 @@ Upstream files only get short hooks, which keeps merges small:
   `automation-format.ts` prints it in `formatAutomationRun` and `formatAutomationRuns`; and
   `bot-request-send.ts` passes a new chat's receipt line through `withForkNewChatWait`.
 - Auto-close finished bot chats (BAD-734), small edits in stock files:
+  - BAD-1591: `bot-finished-chat-close.ts` asks `forkHoldsFinishedChatClose` before
+    `closeStructuredAgentSessionChild` and calls `forkFinishedChatClosed` after a close;
+    `bot-finished-chat-close.test.ts` sets `setForkFinishedChatCloseClockForTests` in its setup.
   - `bots-chat-tree.ts` serves `forkOpenBotChatTree` for a read with no `chatId`; `BotChatTreeRead`
     (`bot-chat-tree.ts`) gains an optional `closedTotal`.
   - `session-recipient.ts` (`prepareSessionRecipient`) and `bots-chat-reach.ts` (`botChatMailReach`,
