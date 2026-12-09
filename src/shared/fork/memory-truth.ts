@@ -99,7 +99,8 @@ export const FORK_MEMORY_SWAP_GROWTH_WINDOW_MS = 5 * 60_000
 
 export type ForkMemoryTruth = {
   metric: ForkProcessMemoryMetric
-  /** App plus every session tree plus unattributed terminals: what Orca really holds. */
+  /** App plus every session tree plus unattributed terminals, plus upstream's teammates section
+   *  total (BAD-1656; teammates' sessions are not in `workspaces`): what Orca really holds. */
   grandTotal: number
   app: ForkAppMemory
   workspaces: ForkWorkspaceMemory[]

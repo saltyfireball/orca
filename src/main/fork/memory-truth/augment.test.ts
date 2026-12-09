@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { buildProcessIndex, type ProcRow } from '../../memory/process-index'
 import type { MemorySnapshotStore } from '../../memory/memory-snapshot-buckets'
 import type { MemorySnapshot } from '../../../shared/diagnostics/process-stats-types'
+import { setTeammateResourceReader } from '../../memory/teammate-resource-usage'
+import { withTeamSharingOn } from '../../bots/team-share/team-sharing-switch.test-fixture'
 import { forkAugmentMemorySnapshot, resetForkMemoryAugmentForTests } from './augment'
 import { chatRootsFromRecords, chatWorkspaceKey, type ForkChatRecordView } from './chat-roots'
 import type { ForkProcRow } from './process-table'
@@ -94,6 +96,8 @@ const deps = {
     )
 }
 
+const NO_PTYS = { owner: [], teammates: [] }
+
 afterEach(() => resetForkMemoryAugmentForTests())
 
 describe('forkAugmentMemorySnapshot', () => {
@@ -102,7 +106,13 @@ describe('forkAugmentMemorySnapshot', () => {
     const ptys = [
       { ptyId: 'p1', worktreeId: 'repo-1::/w/feature', sessionId: 's1', paneKey: null, pid: 300 }
     ]
-    const snapshot = await forkAugmentMemorySnapshot(upstreamSnapshot(), index, ptys, store, deps)
+    const snapshot = await forkAugmentMemorySnapshot(
+      upstreamSnapshot(),
+      index,
+      { owner: ptys, teammates: [] },
+      store,
+      deps
+    )
     const truth = snapshot.forkTruth!
     expect(truth.app).toEqual({
       total: 450 * MB,
@@ -125,10 +135,60 @@ describe('forkAugmentMemorySnapshot', () => {
     expect(snapshot.app.memory).toBe(450 * MB)
   })
 
+  describe('with a teammate on this computer (BAD-1656)', () => {
+    withTeamSharingOn()
+    afterEach(() =>
+      setTeammateResourceReader({ chatTeammate: () => null, terminalLabel: () => null })
+    )
+
+    it('leaves their terminal and chat to the teammates section and counts that in the total', async () => {
+      setTeammateResourceReader({
+        chatTeammate: (sessionId) =>
+          sessionId === 'c1' ? { botId: 'bot-1', accountId: 'usr_mate' } : null,
+        terminalLabel: () => null
+      })
+      const index = buildProcessIndex(TABLE as ProcRow[], null, 'footprint')
+      const upstream = { ...upstreamSnapshot(), worktrees: [] }
+      upstream.teammates = [
+        {
+          teammateId: 'usr_mate',
+          name: 'Mate',
+          cpu: 3,
+          memory: 700 * MB,
+          sessions: [],
+          history: []
+        }
+      ]
+      const teammates = [
+        {
+          ptyId: 'p2',
+          worktreeId: 'person:f1:bot-1:usr_mate',
+          sessionId: 's2',
+          paneKey: null,
+          pid: 300
+        }
+      ]
+      const snapshot = await forkAugmentMemorySnapshot(
+        upstream,
+        index,
+        { owner: [], teammates },
+        store,
+        deps
+      )
+      const truth = snapshot.forkTruth!
+      expect(truth.workspaces).toEqual([])
+      expect(truth.unattributed).toEqual([])
+      expect(JSON.stringify(truth)).not.toContain('person:')
+      // The app (450) and the teammates section (700); the chat's and terminal's own trees stay out.
+      expect(truth.grandTotal).toBe(1150 * MB)
+      expect(snapshot.totalMemory).toBe(truth.grandTotal)
+    })
+  })
+
   it('uses PSS on Linux for every pid it accounts for', async () => {
     const index = buildProcessIndex(TABLE as ProcRow[], null, 'rss')
     const asked: number[] = []
-    const snapshot = await forkAugmentMemorySnapshot(upstreamSnapshot(), index, [], store, {
+    const snapshot = await forkAugmentMemorySnapshot(upstreamSnapshot(), index, NO_PTYS, store, {
       ...deps,
       linuxPss: true,
       readPss: async (pids) => {

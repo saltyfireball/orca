@@ -69,6 +69,16 @@ export function setTeammateResourceReader(next: TeammateResourceReader): void {
   reader = next
 }
 
+/** The teammate whose chat this is, when team sharing is on; null for the owner's. */
+function chatTeammateOf(agentSessionId: string, worktreeId: string): Teammate | null {
+  return teamSharingOn() ? reader.chatTeammate(agentSessionId, worktreeId) : null
+}
+
+/** Whether a chat in `worktreeId` is a teammate's own, as the Resource Manager groups it. */
+export function isTeammateChat(agentSessionId: string, worktreeId: string): boolean {
+  return chatTeammateOf(agentSessionId, worktreeId) !== null
+}
+
 const historyKey = (accountId: string): string => `\u0000teammate:${accountId}`
 
 type Group = Usage & {
@@ -126,10 +136,7 @@ export class TeammateUsage {
     chat: { worktreeId: string; agent: string; name: string | null },
     usage: Usage
   ): boolean {
-    if (!teamSharingOn()) {
-      return false
-    }
-    const teammate = reader.chatTeammate(agentSessionId, chat.worktreeId)
+    const teammate = chatTeammateOf(agentSessionId, chat.worktreeId)
     if (!teammate) {
       return false
     }

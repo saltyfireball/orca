@@ -4503,7 +4503,11 @@ ones `SLRM-123 `).
   pauses new agent launches while over, with a message where the launch was refused.
   `orca diagnostics` prints the same numbers, and `--json` includes them as `forkTruth`.
   Settings are in Advanced: warn at pressure level (default warning), warn at swap GB (default
-  8, 0 is off), pause new agents (default off) and poll seconds (default 15). Code is in
+  8, 0 is off), pause new agents (default off) and poll seconds (default 15). A teammate's
+  terminals and chats in a shared agent's Home (BAD-1656) stay out of the workspaces: their trees
+  are still claimed, so no process of theirs counts as the owner's or the app's, and they show in
+  upstream's teammates section under the teammate's name. The grand total adds that section's
+  total, so it agrees with upstream's (a teammate's chat counts). Code is in
   `src/main/fork/memory-truth/`, `src/renderer/src/fork/memory-truth/`,
   `src/shared/fork/memory-truth.ts` and `src/cli/fork/memory-truth-format.ts`.
 - **Agent launch queue (SLRM-2098).** A limit on how many agents run at once, with a queue for
@@ -10189,6 +10193,7 @@ Apply these in this order. Each one is a single commit.
 478. `BAD-1645 Fork tables of the orchestration database live in memory: loaded at the start, written through one ordered queue to the bots DB worker's fork store, settled at quit (row colors, coordinator chat, service mail route, started-by-bot, paired bot homes, remote follow-ups, Task launches, Pause all room holds, bot room hop holds, worker retry rows)`
 479. `BAD-1647 Remaining fork stores without synchronous fs: owner token, quote claims, relay grants, command guards, agent events and ended waits read and write through ordered async queues and keep their guarantees; two files left with reasons`
 480. `BAD-1652 Fork sync fs helpers off the main thread: a fork secure writer with fs/promises for the secret stores, webhooks, device approvals and bot share rows answering once on disk, chat survive adoption checked async behind a held child, async agent slice, usage ledger and routes saves, memory-backed app identity and command path; one-shot and per-action calls baselined with reasons`
+481. `BAD-1656 Memory truth: a teammate's terminals and chats stay out of the owner's workspaces (claimed, then left to upstream's teammates section), and the grand total adds that section's total, so a teammate's chat counts as upstream counts it; teammate-resource-usage.test mocks the fork's process source`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -10655,7 +10660,8 @@ Upstream files only get short hooks, which keeps merges small:
   - `src/main/memory/collector.ts` reads the process table through
     `forkEnumerateProcesses()` (`src/main/fork/memory-truth/process-source.ts`, which reads
     `readForkUnixProcessTable()` and adds the process group; Windows keeps upstream's sweep) and returns
-    `forkAugmentMemorySnapshot(...)`, which adds `forkTruth` and makes the stock rows and totals
+    `forkAugmentMemorySnapshot(snapshot, processIndex, registered, store)` (`registered` is
+    `partitionRegisteredPtys()`'s owner and teammates lists; BAD-1656), which adds `forkTruth` and makes the stock rows and totals
     count whole trees. Upstream's in-app browser pages (`browserProcesses`, v1.4.286) stay their own
     bucket and are left out of the app's "other". The collector stays electron-free: chat roots and settings are injected
     by `installForkMemoryWatch`, called in `src/main/index.ts` after `installForkRestartGuard()`
@@ -13806,6 +13812,9 @@ Upstream tests merged after the fork's features failed on fork main. The fork's 
   which is what an unlisted method already got. The one exception is `bots.items.owner.step`
   (BAD-747), which shares by bot like its siblings `mark` and `comment` and takes their classes:
   `scoped`, `hostWindow.none` and `sharedAgentOnly`.
+- Memory truth (`teammate-resource-usage.test.ts`): the test mocks the fork's
+  `forkEnumerateProcesses`, which the collector reads, and teammates' sessions stay out of the fork's
+  workspaces with the grand total counting upstream's teammates section (BAD-1656, see Truthful memory).
 - Home tab person (teammate rule 4):
   - `fork.customAcpAgents.startChat` names `callerTabPerson(callerScope)`, as upstream's create does.
   - The quick task box opens its chat through upstream's `showBotSessionTab`, which uses the chat's
