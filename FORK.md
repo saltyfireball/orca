@@ -5174,6 +5174,22 @@ ones `SLRM-123 `).
     `prepareLocalCommitMessageAgentEnv`), server setup (environment doctor deps), all once per
     action a person takes, as upstream's own callers (baselined) do; server update
     (`isSameUserDataPath`) at update time only.
+- **Built modules load before a release (BAD-1659).** The zod-prefer-lazy pass (BAD-1638) left
+  `import { lazyZodSchema }` at the bottom of `src/shared/fork/reviewer-gate.ts`, below the shape
+  that calls it. ES modules hoist imports, so it typechecked and bundled, but the CLI's tsc
+  CommonJS output keeps imports in source order: every `orca` command, `--help` included, threw
+  `Cannot access 'lazy_zod_schema_1' before initialization`, and the release failed in
+  build:desktop. The import is back in the top block. Two checks keep the class out:
+  - `config/scripts/fork/late-import-check.mjs` (run by its test in the fork test set, about 5 s):
+    no import in `src/cli`, `src/shared`, `src/main`, `src/preload` or `src/packages` sits below a
+    top-level statement that reads its binding at load. Function bodies, instance fields, types,
+    `export ... from` and the `vitest` import (vitest hoists `vi.mock`) do not count.
+  - `config/scripts/fork/verify-built-modules-load.mjs` (after the prerequisite steps of
+    `build-mac-fork.mjs`, about 1 s): requires every module build:cli emitted under `out/cli`,
+    `out/main` and `out/shared` once in a child node, and runs `out/cli/index.js --help`. A module
+    that throws on load (a late import or an import cycle) fails the build. Test fixtures and
+    worker entries are left out (`LOAD_EXEMPT`, with reasons). The electron-vite bundles for main
+    and preload are not loaded: they need Electron, and the bundler orders hoisted imports itself.
 - **Fork strings outside the fork folders (BAD-1639).** Fork copy in a fork file beside upstream's
   (the bot item steps, mobile `src/fork`) or in a fork hook in an upstream file uses a key under
   `fork.`, which no catalog has, so its inline English renders. Upstream's localization verifiers
@@ -10189,6 +10205,7 @@ Apply these in this order. Each one is a single commit.
 478. `BAD-1645 Fork tables of the orchestration database live in memory: loaded at the start, written through one ordered queue to the bots DB worker's fork store, settled at quit (row colors, coordinator chat, service mail route, started-by-bot, paired bot homes, remote follow-ups, Task launches, Pause all room holds, bot room hop holds, worker retry rows)`
 479. `BAD-1647 Remaining fork stores without synchronous fs: owner token, quote claims, relay grants, command guards, agent events and ended waits read and write through ordered async queues and keep their guarantees; two files left with reasons`
 480. `BAD-1652 Fork sync fs helpers off the main thread: a fork secure writer with fs/promises for the secret stores, webhooks, device approvals and bot share rows answering once on disk, chat survive adoption checked async behind a held child, async agent slice, usage ledger and routes saves, memory-backed app identity and command path; one-shot and per-action calls baselined with reasons`
+481. `BAD-1659 The built CLI starts again: reviewer-gate's lazyZodSchema import back above its use, a source check for imports below a load-time use, and a build check that loads every emitted CLI module and runs --help`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

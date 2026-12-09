@@ -2,6 +2,7 @@
 // worker's work before the worker's done settles it. Pure parts shared by the CLI, the host and
 // the tests: params, settings, the prompt, the verdict parser, the settle/bounce/escalate rule.
 import { z } from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { reviewProofText, reviewScopeText, type ReviewScope } from './reviewer-gate-base'
 import { VERDICT_LINE } from './reviewer-transcript'
 import { decideContract, fenceUntrusted, tailLines } from './completion-contract'
@@ -197,7 +198,6 @@ export {
   type ReviewProof,
   type ReviewVerdict
 } from './reviewer-transcript'
-import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 /** The shell word for the prompt: the prompt has no quote, so a pair of quotes holds it. */
 export function reviewCommandLine(input: {

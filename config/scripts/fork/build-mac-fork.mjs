@@ -8,6 +8,7 @@ import { getLocalBuildIdentity } from '../desktop-distribution/macos/build-mac-l
 
 const UPSTREAM_PACKAGE_STEP = 'node config/scripts/desktop-distribution/macos/build-mac-local.mjs'
 const FORK_BUILDER_CONFIG = 'config/scripts/fork/electron-builder.fork.config.cjs'
+const BUILT_MODULES_CHECK = 'config/scripts/fork/verify-built-modules-load.mjs'
 const PNPM = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
 // Keep in sync with appId in electron-builder.fork.config.cjs and src/main/fork/fork-app-identity.ts.
 export const FORK_APP_BUNDLE_ID = 'com.saltyfireball.orca'
@@ -134,6 +135,8 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename
     for (const script of buildMacPrerequisiteScripts(packageJson.scripts['build:mac'])) {
       execFileSync(PNPM, forkPrerequisiteStepArgs(script), { env: stepEnv, stdio: 'inherit' })
     }
+    // BAD-1659: a module that throws on load (a late import or a cycle) stops the build here.
+    execFileSync(process.execPath, [BUILT_MODULES_CHECK], { stdio: 'inherit' })
   }
   if (phases.package) {
     // Why never: under CI electron-builder publishes on its own, but the workflow uploads the assets.
