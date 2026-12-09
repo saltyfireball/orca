@@ -6,7 +6,6 @@
 // it signs in as nothing until a person approves it in Device approval, and one notice names it.
 // The store alone writes its file (whole, from memory), so the record mirrors the rows it saves.
 // Keep electron out of this file: orcad loads the store.
-import type { BotShareDeviceStore } from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import { createHash } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import type {
