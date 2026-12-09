@@ -36,3 +36,15 @@ export function withPauseAllSkippedRun<S extends BackgroundRuns>(
     )
   }
 }
+
+/** Records one skipped run, with `reason`, for each bot due now; `change` writes a bot's state. */
+export function recordPauseAllSkips<S extends BackgroundRuns>(
+  due: readonly { id: string }[],
+  change: (botId: string, next: (state: S) => S) => void,
+  begin: (state: S, sessionId: string, now: number) => S,
+  run: { now: number; what: 'look' | 'tidy-up'; reason: string }
+): void {
+  for (const bot of due) {
+    change(bot.id, (state) => withPauseAllSkippedRun(state, begin, run))
+  }
+}

@@ -1,0 +1,80 @@
+// Fork hooks for automations.ts, the `orca automations` handlers. That upstream file sits at
+// max-lines, so its fork lines are one call each (BAD-1640), and the bot automation helpers and
+// `callerChat` it imports come through here:
+// - the owner token (BAD-1092 rooms, FORK.md "Owner token") rides on a create and an edit;
+// - `--runs-in room:<roomId>` names the bot's member session there on an edit (BAD-1092);
+// - the project launch flags (model, effort, MCP profile) are checked on each host that writes.
+import type { Automation } from '../../shared/automations/automation-definition'
+import type { HandlerContext } from '../dispatch/dispatch'
+import type { RuntimeClient } from '../runtime/client'
+import { getOptionalStringFlag } from '../arguments/flags'
+import { createBotAutomation, editedBotTarget } from '../automations/automation-bot-create'
+import { assertAutomationFieldsSupported } from '../automations/automation-host-support'
+import { callerChat } from '../automations/automation-caller-chat'
+import type { forkProjectLaunch } from '../automations/automation-project-launch-flags'
+import { forkAutomationOwnerTokenParam } from './automation-owner-token'
+import { forkRoomRunsInChat } from './bot-room-lookup'
+
+export {
+  editNeedsBot,
+  getBotAgentSetupEdit,
+  getBotTargetEditFlags,
+  getBotTargetFlags
+} from '../automations/automation-bot-create'
+export { forkProjectLaunch } from '../automations/automation-project-launch-flags'
+export { callerChat, forkAutomationOwnerTokenParam }
+
+type Flags = HandlerContext['flags']
+type BotCreate = Parameters<typeof createBotAutomation>
+type Edit = Parameters<typeof editedBotTarget>
+
+/** Upstream's bot automation create, with the owner token when `--owner-token` is given. */
+export async function forkCreateBotAutomation(
+  cwd: string,
+  ...[client, flags, bot, schedule, on, once]: BotCreate
+): ReturnType<typeof createBotAutomation> {
+  const owner = await forkAutomationOwnerTokenParam(flags, cwd)
+  return createBotAutomation(client, flags, bot, schedule, on, once, owner)
+}
+
+/** Upstream's field check on a host that writes the create, then the launch flags' check. */
+export async function forkAssertCreateSupported(
+  writer: RuntimeClient,
+  create: Parameters<typeof assertAutomationFieldsSupported>[1],
+  launch: ReturnType<typeof forkProjectLaunch>
+): Promise<void> {
+  await assertAutomationFieldsSupported(writer, create)
+  await launch.assertSupported(writer)
+}
+
+/** The create's caller chat (upstream: a local write only), then the owner token. */
+export async function forkCreateCaller(
+  local: boolean,
+  flags: Flags,
+  cwd: string
+): Promise<{ callerSessionId?: string; ownerToken?: string }> {
+  return { ...(local ? callerChat() : {}), ...(await forkAutomationOwnerTokenParam(flags, cwd)) }
+}
+
+/** Upstream's edited bot target, with a `room:` runs-in's member session, and no agent setup
+ *  edit for a project automation. */
+export async function forkEditedBotTarget(
+  client: HandlerContext['client'],
+  flags: Flags,
+  current: Pick<Automation, 'bot'>,
+  edits: Edit[1],
+  agentEdit: Edit[2],
+  liveBot: Edit[3]
+): Promise<ReturnType<typeof editedBotTarget>> {
+  const roomChat = current.bot
+    ? await forkRoomRunsInChat(client, getOptionalStringFlag(flags, 'runs-in'), {
+        id: current.bot.botId
+      })
+    : {}
+  return editedBotTarget(
+    current,
+    { ...edits, ...roomChat },
+    current.bot ? agentEdit : undefined,
+    liveBot
+  )
+}

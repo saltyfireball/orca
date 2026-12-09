@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1386: upstream v1.4.287 brought this file to the 300-line limit; the fork's service sender and worker result flags (FORK.md, BAD-742, BAD-816) need the extra lines. */
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { printOrchestrationResult } from '../agent-view'
@@ -24,7 +23,7 @@ import {
 } from '../../../shared/rpc-contract/orchestration/orchestration-params'
 import { requireWorkerDoneSettlement } from '../workers/orchestration-worker-settlement'
 import { getOptionalStructuredMessagePayload } from './message-payload'
-import { readForkResultFlag } from '../../fork/result-schema-flag'
+import * as fork from '../../fork/message-send-hooks'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'
 import { refuseAgentServerRoute, requirePeerMailCarrier } from '../identity/agent-server-route'
@@ -32,7 +31,6 @@ import {
   resolveOrchestrationTerminalHandle,
   throwNoActiveSenderTerminal
 } from '../identity/terminal-identity'
-import { assertServiceSend } from '../identity/service-sender'
 import { resolveCallerFilePath } from '../../arguments/caller-file-path'
 import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
@@ -99,28 +97,9 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       throwNoActiveSenderTerminal()
     }
 
-    // Fork (BAD-742): a service with no terminal sends with no sender, as the owner.
-    const asService = flags.has('as-service')
-    if (asService) {
-      assertServiceSend(flags, to, type)
-    }
-    // Fork (BAD-1075): the name the card shows for the service.
-    const serviceName = getOptionalStringFlag(flags, 'service-name')
-    if (serviceName !== undefined && !asService) {
-      throw new RuntimeClientError(
-        'invalid_argument',
-        '--service-name names a service sending with --as-service; an agent is named by its own chat. Nothing was sent.'
-      )
-    }
-    // Fork (BAD-1093): the bot chat a service's answer goes to.
-    const replyTo = getOptionalStringFlag(flags, 'reply-to')
-    const replyChat = getOptionalStringFlag(flags, 'reply-chat')
-    if ((replyTo !== undefined || replyChat !== undefined) && !asService) {
-      throw new RuntimeClientError(
-        'invalid_argument',
-        "--reply-to and --reply-chat route a service's answer, with --as-service; an agent's answer already comes back to its own chat. Nothing was sent."
-      )
-    }
+    // Fork (BAD-742, BAD-1075, BAD-1093): a service with no terminal sends with no sender, as
+    // the owner, under the name the card shows, with the bot chat its answer goes to.
+    const service = fork.forkServiceSend(flags, to, type)
     const {
       interrupt,
       delivery,
@@ -130,7 +109,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     // Preserve the env handle across remints for older runtimes' lifecycle ownership checks.
     // A background job's wake keeps its sender name; the host still binds the session it runs as.
     const declared = getOptionalStringFlag(flags, 'from')
-    const from = asService
+    const from = service.asService
       ? undefined
       : isBackgroundWakeSender(declared)
         ? declared
@@ -146,9 +125,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       on: getOptionalStringFlag(flags, 'on'),
       onClient: getOptionalStringFlag(flags, 'on-client'),
       subject: getRequiredStringFlag(flags, 'subject'),
-      ...(serviceName !== undefined ? { serviceName } : {}),
-      ...(replyTo !== undefined ? { replyTo } : {}),
-      ...(replyChat !== undefined ? { replyChat } : {}),
+      ...service.params,
       body,
       type,
       priority: getOptionalStringFlag(flags, 'priority'),
@@ -164,7 +141,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       ...(delivery ? { delivery } : {}),
       devMode: isDevCliInvocation(),
       // Fork (BAD-816): --result / --result-file on a worker_done.
-      ...readForkResultFlag(flags, cwd, type)
+      ...fork.readForkResultFlag(flags, cwd, type)
     }
     if (interrupt) {
       const error = sendInterruptArgumentError(sendParams)

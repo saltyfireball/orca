@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1342: upstream v1.4.286 brought this file to the 300-line limit; the fork's room runs-in and owner token hooks (FORK.md, BAD-1092) need the extra lines. */
 import {
   EVENT_ONLY_SCHEDULE,
   isConnectorTrigger,
@@ -38,11 +37,9 @@ import { getEnabledFlag, getPromptFlag } from './automation-handler-flags'
 import { getPrecheckFlag } from './automation-precheck-flag'
 import { getTimezoneFlags } from './automation-timezone-flag'
 import { legacyPlaceOf } from '../../shared/connector-place-names'
-import { callerChat } from './automation-caller-chat'
 import { automationItemFlag, linkAutomationToItem } from './automation-item-link'
 import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
-import type { AutomationOnce } from '../../shared/automation-once'
-import { BOT_ROOM_RUNS_IN_PREFIX, forkRoomRunsInChat } from '../fork/bot-room-lookup'
+import * as fork from '../fork/automation-bot-create-hooks'
 
 // A bot brings its own folder and session, so these flags have nothing to set.
 const NOT_WITH_BOT_FLAGS = [
@@ -160,18 +157,12 @@ function parseRunsIn(raw: string | undefined, fallback: AutomationBotRunsIn): Ru
   if (raw === undefined || raw === 'new' || raw === 'chat') {
     return { runsIn: raw ?? fallback }
   }
-  // Fork (BAD-1092): its member session there is looked up once the bot is known.
-  if (raw.startsWith(BOT_ROOM_RUNS_IN_PREFIX)) {
-    return { runsIn: 'chat' }
-  }
   const id = raw.startsWith(BOT_CHAT_ID_PREFIX) ? raw.slice(BOT_CHAT_ID_PREFIX.length).trim() : ''
   if (id) {
     return { runsIn: 'chat', chat: { sessionId: id } }
   }
-  throw new RuntimeClientError(
-    'invalid_argument',
-    '--runs-in must be new, chat, chat:<id> or room:<roomId>[:<threadId>]'
-  )
+  // Fork (BAD-1092): room:<roomId>[:<threadId>], or the refusal naming rooms too.
+  return fork.forkRoomRunsIn(raw)
 }
 
 function parseResultsTo(raw: string | undefined): AutomationBotResultsTo | undefined {
@@ -215,7 +206,7 @@ export async function getBotTargetFlags(
   client: HandlerContext['client'],
   on: readonly AutomationEventTrigger[] | undefined,
   schedule: { dtstart: number },
-  once?: AutomationOnce
+  once?: fork.AutomationOnce
 ): Promise<{ bot: Bot; target: AutomationBotTarget } | null> {
   const selector = getOptionalStringFlag(flags, 'bot')
   const agentEdit = getBotAgentSetupEdit(flags)
@@ -260,7 +251,7 @@ export async function getBotTargetFlags(
   }
   const resultsTo =
     asked ?? (once ? 'chat' : defaultResultsTo(runsIn, on, schedule, bot.threadReplies))
-  const room = await forkRoomRunsInChat(client, getOptionalStringFlag(flags, 'runs-in'), bot)
+  const room = await fork.forkRoomRunsInChat(client, getOptionalStringFlag(flags, 'runs-in'), bot)
   return {
     bot,
     target: withAgentSetup({ botId: bot.id, ...runsInChoice, ...room, resultsTo }, agentEdit, bot)
@@ -316,8 +307,8 @@ export async function createBotAutomation(
   { bot, target }: { bot: Bot; target: AutomationBotTarget },
   schedule: { rrule: string; dtstart: number },
   on: AutomationEventTrigger[] | undefined,
-  once?: AutomationOnce,
-  fork: { ownerToken?: string } = {}
+  once?: fork.AutomationOnce,
+  owner: { ownerToken?: string } = {}
 ) {
   // Checked here too, since an older host saves the rule and it never fires.
   const refusal = botEventTriggerRefusal(bot, on ?? [])
@@ -339,8 +330,8 @@ export async function createBotAutomation(
     ...schedule,
     ...(on?.length ? { on } : {}),
     ...(once ? { once } : {}),
-    ...callerChat(),
-    ...fork,
+    ...fork.callerChat(),
+    ...owner,
     ...(runsInDefault ? { runsInDefault: true } : {})
   })
   if (item !== undefined) {

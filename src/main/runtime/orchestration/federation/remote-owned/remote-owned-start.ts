@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file near the 300-line limit, and the fork's contract and profile hooks (FORK.md) add lines to the one remote-owned start. */
 import { coordinatorKeepOpenByDefault } from '../../../rpc/methods/orchestration/worker/start/worker-keep-open-default'
 import { botOfSession } from '../../../../bots/bot-session-tabs'
 import { createHash, randomUUID } from 'node:crypto'
@@ -16,11 +15,6 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../../rpc/core'
 import { prepareWorkerStart } from '../../../rpc/methods/orchestration/worker/worker-start-method'
 import type { WorkerStartInput } from '../../../rpc/methods/orchestration/worker/start/worker-start-input'
-import {
-  callRemoteStartWithRetryLaunchFallback,
-  prepareRemoteOwnedRetryLaunch,
-  withRemoteStartWarning
-} from '../../../rpc/methods/orchestration/worker/start/worker-retry-launch-defaults'
 import { resolveFederatedWorkerStartBudgets } from '../../../rpc/methods/orchestration/worker/start/launch/worker-start-budgets'
 import { OrchestrationError } from '../../orchestration-error'
 import { nameRefusingComputer } from '../../../rpc/methods/orchestration/worker/start/launch/worker-agent-host-preflight'
@@ -37,19 +31,11 @@ import {
   markRemotePlacementNeverSent,
   refuseTaskOfClosedPairing
 } from '../../db/remote-owned/remote-placement-hold'
-import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
 import { callRemoteOwnedServer } from './remote-owned-calls'
 import { resolveRemoteOwnedWorktreeLinkage } from '../cross-machine-child-parent'
-import { resolveDispatchCallerWorktreeId } from '../../../rpc/methods/orchestration/orchestration-caller-workspace'
 import { remoteForwardKey } from './remote-forward-caller'
-import { forkStartedByBotCarry } from '../../../../fork/worker-archive/worker-started-by-bot-carry'
-import { forkPairedStartPermissionCarry } from '../../../../fork/paired-start-permission/paired-start-permission'
-import { forkAgentProfileRemoteOwnedCarry } from '../../../../fork/agent-profiles/agent-profile-remote-carry'
-import {
-  forkRemoteOwnedContractPreflight,
-  forkRemoteOwnedContractWire
-} from '../../../../fork/completion-contract/contract-carry-start'
+import * as fork from '../../../../fork/remote-owned-start-hooks'
 import { resolveDispatchCreator } from '../../../rpc/methods/orchestration/runs/dispatch-creator'
 import {
   answeredWorktreeId,
@@ -170,15 +156,8 @@ export async function startRemoteOwnedWorker(
     await prepareWorkerStart(startParams, ctx)
   const server = await runtime.resolveOrchestrationWorkerServer(params.on!)
   // Fork (BAD-798): a server that cannot gate the Task's checks or review is refused here.
-  await forkRemoteOwnedContractPreflight(
-    runtime,
-    db,
-    params,
-    existingTask?.id,
-    server.name,
-    (capability) => serverSupports(runtime, server, capability)
-  )
-  const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
+  await fork.forkContractPreflight(runtime, db, params, existingTask?.id, server, serverSupports)
+  const launch = await fork.prepareRemoteOwnedRetryLaunch(params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
   )
   // Carries cross-store parent (`new-child`) and durable `botOwner` (`new-child` / `new-top-level`).
@@ -188,26 +167,9 @@ export async function startRemoteOwnedWorker(
     params.from,
     ctx.orchestrationCaller
   )
-  const chatLineage = await forwardedChatLineage(
-    runtime,
-    db,
-    params,
-    ctx.orchestrationCaller,
-    server
-  )
-  const lineage = {
-    ...chatLineage,
-    // Fork (BAD-1568): the coordinator's permission decision for a lineage start, for the server to honour.
-    ...(await forkPairedStartPermissionCarry(
-      runtime,
-      server,
-      ctx.orchestrationCaller,
-      params,
-      chatLineage.chatLineage === true
-    )),
-    // Fork (BAD-741): a --profile start's mode, account and preamble; refuses an older server.
-    ...(await forkAgentProfileRemoteOwnedCarry(runtime, server))
-  }
+  const lineage = await forwardedChatLineage(runtime, db, params, ctx.orchestrationCaller, server)
+  // Fork (BAD-1568, BAD-741): the coordinator's permission decision and a --profile start's settings.
+  await fork.forkLineageCarries(lineage, runtime, server, ctx.orchestrationCaller, params)
   const { run } = bindRun()
   // An older CLI sends no request ID; the start still runs, but a retry cannot find it.
   const forward = remoteForwardKey(runtime, ctx, params.from, callerRequestId ?? randomUUID())!
@@ -215,7 +177,7 @@ export async function startRemoteOwnedWorker(
   const budgets = resolveFederatedWorkerStartBudgets(params.timeoutMs)
   // Before any link is written: a Task an earlier pairing with this server placed is not reused there.
   refuseTaskOfClosedPairing(db, taskId, server)
-  const link = openRemoteRunLink(db, run.id, server, (handle, type) =>
+  const link = fork.openRemoteRunLink(db, run.id, server, (handle, type) =>
     runtime.notifyMessageArrived(handle, type)
   )
   const { task, nothingSent, sendAttempt } = reserveRemotePlacement(db, {
@@ -238,7 +200,7 @@ export async function startRemoteOwnedWorker(
         }
   })
   // Fork (BAD-763, BAD-798, FORK.md "Completion contract"): the Task's checks and review, stored here for `orca contract show`, go to the server, which runs them.
-  const contractWire = forkRemoteOwnedContractWire(runtime, db, task.id, params)
+  const contractWire = fork.forkRemoteOwnedContractWire(runtime, db, task.id, params)
   // Its queue has a reader from the start, so mail sent before the answer still comes home.
   runtime.ensureOrchestrationFederationRelay(run.id)
   const { retryOf: _retryOf, ...options } = serverStartOptions(launch.params)
@@ -260,10 +222,7 @@ export async function startRemoteOwnedWorker(
     ...(params.retryOf && !attemptHere
       ? { retryOf: params.retryOf, task: task.id }
       : { spec: task.spec, ...(task.task_title ? { taskTitle: task.task_title } : {}) }),
-    ...contractWire,
-    ...(await forkStartedByBotCarry(runtime, coordinator, () =>
-      resolveDispatchCallerWorktreeId(runtime, params.from, ctx.orchestrationCaller)
-    )),
+    ...(await fork.forkStartCarry(contractWire, runtime, coordinator, params, ctx)),
     adoptTaskId: task.id,
     ...remoteLinkage,
     ...lineage
@@ -271,7 +230,7 @@ export async function startRemoteOwnedWorker(
   let retryWarning = launch.warning
   let receipt: unknown
   try {
-    const called = await callRemoteStartWithRetryLaunchFallback({
+    const called = await fork.callRemoteStartWithRetryLaunchFallback({
       inherited: params.inheritedLaunchPreferences,
       retryWorktree: params,
       model: options.model,
@@ -330,7 +289,7 @@ export async function startRemoteOwnedWorker(
       task: task.spec
     })
   }
-  const answer = withRemoteStartWarning(
+  const answer = fork.withRemoteStartWarning(
     inServerTerms(receipt, { server: server.name, forward }),
     retryWarning
   )

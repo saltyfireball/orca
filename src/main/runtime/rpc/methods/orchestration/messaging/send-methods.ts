@@ -1,19 +1,7 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork's completion-contract gate (FORK.md, BAD-676) adds one import and the done check beside the reply it settles. */
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { isGroupAddress } from '../../../../orchestration/addressing/groups/group-addressing'
-import {
-  dispatchReportMailbox,
-  isDispatchReportType
-} from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
 import { SendParams } from './send-params'
-import {
-  NO_SENDER_ADDRESS,
-  serviceSenderLabel,
-  serviceSenderSnapshot
-} from './service-sender-snapshot'
-import { serviceReplyToOfSend } from '../../../../../fork/service-reply/service-reply-route'
-import { forkRecordServiceMailRoute } from '../../../../../fork/service-reply/service-worker-mail'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { assertSendParamsDeliverable, assertSendRecipient } from './send-params-checks'
 import { resolveMessageRun } from '../routing'
@@ -25,7 +13,7 @@ import {
 import { replayAcceptedSend } from './send-replay'
 import { sendRemoteMessage } from '../../../../orchestration/legacy-remote/send-remote'
 import { withPeerMailSend } from './peer-mail-send'
-import { routeBotMail } from './bot-chat-address'
+import * as fork from '../../../../../fork/service-reply/send-methods-hooks'
 import { prepareSessionRecipient } from './session-recipient'
 import { sendRecipientRefusal } from './legacy-attachment-recipient-refusal'
 import { sendPointToPointMessage } from './send-point-to-point'
@@ -44,7 +32,6 @@ import { assertFollowUpForItem, splitForItem } from './worker-follow-up'
 import { finishedWorkerSend, refuseFinishedRemoteWorker } from './finished-worker-mail'
 import { admitPointToPointDelivery, finishPointToPointReceipt } from './send-delivery-admission'
 import { relayedDeliveryUnknownWarning } from './send-delivery-hold'
-import { forkGateWorkerDone } from '../../../../../fork/completion-contract/completion-gate-live'
 import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
 import { sentSessionRequestRouting } from './sent-session-request-journal'
 
@@ -73,23 +60,9 @@ export const ORCHESTRATION_SEND_METHODS = [
         orchestrationCompatibilityEvidence
       } = context
       const db = runtime.getOrchestrationDb()
-      const from = params.from ?? NO_SENDER_ADDRESS
-      // Fork (BAD-1075): a sender with no terminal or chat is saved under the name its card shows.
-      const asService = from === NO_SENDER_ADDRESS && !orchestrationCaller
-      const serviceSources = {
-        bots: () => runtime.bots.list(),
-        machineName: () => runtime.readMachineName(),
-        pairedDeviceName: (id: string) => runtime.readPairedDeviceName(id)
-      }
-      const serviceInput = {
-        serviceName: params.serviceName,
-        pairedDeviceId: context.pairedDeviceId
-      }
-      const noSenderSnapshot = asService
-        ? serviceSenderSnapshot(serviceSources, serviceInput)
-        : undefined
-      // Fork (BAD-1093): where a service's answer goes, refused before anything is stored.
-      const serviceReplyTo = await serviceReplyToOfSend(runtime, params, Boolean(noSenderSnapshot))
+      const from = params.from ?? 'unknown'
+      // Fork (BAD-1075, BAD-1093): a sender with no terminal or chat is saved as the service it is.
+      const service = await fork.forkServiceSend(context, params, from)
       const reporter = resolveWorkerReporterIdentity(runtime, db, {
         from,
         authority: orchestrationCompatibilityCallerAuthority,
@@ -145,13 +118,11 @@ export const ORCHESTRATION_SEND_METHODS = [
       assertSendParamsDeliverable(params)
 
       // Fork (BAD-676): a Task with done checks runs them before its worker's done settles it.
-      const contractGate = await forkGateWorkerDone(runtime, db, params, routing.dispatchId)
-      if (contractGate.kind === 'answer') {
-        context.markWorkerDoneMutationEffectFree?.()
-        recordMutationReceipt?.(contractGate.receipt)
-        return contractGate.receipt
+      const gate = await fork.forkDoneGate(context, db, params, routing.dispatchId)
+      if ('receipt' in gate) {
+        return gate.receipt
       }
-      params = contractGate.params
+      params = gate.params
 
       let to = params.to
       if (
@@ -160,33 +131,17 @@ export const ORCHESTRATION_SEND_METHODS = [
           ((params.type === 'worker_done' || params.type === 'heartbeat') && routing.dispatchId))
       ) {
         const reporting =
-          routing.dispatchId && isDispatchReportType(params.type)
+          routing.dispatchId && fork.isDispatchReportType(params.type)
             ? db.getDispatchContextById(routing.dispatchId)
             : undefined
-        to = reporting ? dispatchReportMailbox(db, reporting) : `run:${routing.run.id}`
+        to = reporting ? fork.dispatchReportMailbox(db, reporting) : `run:${routing.run.id}`
       }
       assertSendRecipient(to, routing)
 
       // `--to dispatch:<id> --item <n>`: new work for that item, which only a follow-up can take.
       const { forItem, params: forParams } = splitForItem(to, params)
       params = forParams
-      const botRoute = await routeBotMail(context, {
-        params,
-        from,
-        to,
-        sender,
-        routing,
-        ...(noSenderSnapshot
-          ? {
-              senderSnapshot: noSenderSnapshot,
-              // Fork (BAD-1265): the receiving bot reads the service's name, not "your owner's agent".
-              fromService: {
-                sender: serviceSenderLabel(serviceSources, serviceInput),
-                ...(serviceReplyTo ? { replyTo: serviceReplyTo } : {})
-              }
-            }
-          : {})
-      })
+      const botRoute = await fork.botMail(service, context, { params, from, to, sender, routing })
       if ('receipt' in botRoute) {
         return botRoute.receipt
       }
@@ -325,7 +280,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           dispatchId: routing.dispatchId,
           messageRunId,
           senderPaneKey,
-          answerSenderSnapshot: noSenderSnapshot,
+          answerSenderSnapshot: service.snapshot,
           legacyCoordinatorRunId: context.legacyCoordinatorRunId,
           resolveProcessIncarnation: processIncarnation,
           revalidateLegacyCoordinator,
@@ -337,10 +292,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           withSendWarnings: (s) => finished?.receipt(withSendReceipt(s)) ?? withSendReceipt(s)
         })
         // Fork (BAD-1222): a service's mail to a worker keeps where its answer goes.
-        await forkRecordServiceMailRoute(
-          sent.receipt,
-          noSenderSnapshot ? serviceReplyTo : undefined
-        )
+        await fork.forkRecordServiceMail(sent.receipt, service)
         return finishPointToPointReceipt(runtime, to, sent, takenByWaiter, fed, params.type)
       }
       return sendGroupMessage({

@@ -17,6 +17,7 @@ import { BotItemError } from './bot-item-error'
 import { BotItemsWrites } from './bot-items-writes'
 import type { BotItemOwnerActor } from './bot-items-input'
 import { eventRecordOf } from './bot-items-rows'
+import { forkOpenSteps } from '../fork/bot-items/item-open-steps'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 
 /** The owner marks one step of the item's current set: ticks it, unticks it, or says it did not work. */
@@ -61,7 +62,7 @@ export class BotItemsOwnerWrites extends BotItemsWrites {
       if (!isOpenBotItemStatus(item.status)) {
         throw new BotItemError('item_closed', `Item ${item.number} is closed.`)
       }
-      const current = this.openSteps([item])[uid]
+      const current = forkOpenSteps(this.db, [item])[uid]
       if (!current || current.set.id !== input.set) {
         throw new BotItemError(
           'item_changed',

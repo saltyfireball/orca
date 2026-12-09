@@ -1,12 +1,6 @@
-/* eslint-disable max-lines -- Why: BAD-1522: upstream v1.4.292 brought this file to the 300-line limit; the fork's model and effort line (BAD-704) and run notes line (BAD-848, BAD-1523) need the extra lines. */
 // Use authority-projected owners: stored target fields survive host removal and re-registration.
 
-import { forkAutomationRunNotes } from '../../shared/fork/automation-run-auto-close'
-import { automationWithCreatedBy } from '../../shared/fork/automation-maker'
-import {
-  automationModelEffort,
-  formatAutomationModelEffort
-} from '../../shared/automations/launch/automation-model-effort-summary'
+import * as fork from '../fork/automation-format-hooks'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import type { AutomationListItem } from '../../shared/automations/ownership/automation-list-scope'
@@ -23,7 +17,6 @@ import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { printResult } from '../output/command-result-output'
-import { forkAutomationShowLines } from '../fork/automation-show-fork-lines'
 import { formatLocalTime } from '../output/local-time'
 import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
 import { formatAutomationResultsTo } from './automation-results-to'
@@ -50,7 +43,7 @@ export type AutomationShowPayload = {
 
 /** An event-only automation stores a placeholder schedule so older Orcas never run it; JSON shows none. */
 export function automationJson(stored: Automation) {
-  const automation = automationWithCreatedBy(stored)
+  const automation = fork.automationWithCreatedBy(stored)
   return hasAutomationSchedule(stored)
     ? automation
     : { ...automation, rrule: null, dtstart: null, nextRunAt: null }
@@ -163,18 +156,9 @@ export function formatAutomationList(result: AutomationListPayload): string {
       const host = item ? `\nhost: ${formatListItemSelector(item)}` : ''
       const wontFire = result.wontFire?.[automation.id]
       const inChat = formatRunsInChat(automation)
-      const choice = formatAutomationModelEffort(automationModelEffort(automation))
-      return `${automation.id}  ${columnField(automation.name)}  ${automation.agentId}  ${status}\n${formatWhen(automation)}${choice ? `\nmodel: ${choice}` : ''}${inChat ? `\n${inChat}` : ''}${wontFire ? `\n${wontFire}` : ''}${host}`
+      return `${automation.id}  ${columnField(automation.name)}  ${automation.agentId}  ${status}\n${formatWhen(automation)}${fork.forkModelLine(automation)}${inChat ? `\n${inChat}` : ''}${wontFire ? `\n${wontFire}` : ''}${host}`
     })
     .join('\n\n')
-}
-
-function modelEffortLines(automation: Automation): string[] {
-  if (automation.bot) {
-    return []
-  }
-  const { model, effort } = automationModelEffort(automation)
-  return [...(model ? [`model: ${model}`] : []), ...(effort ? [`effort: ${effort}`] : [])]
 }
 
 export function formatAutomationShow(result: AutomationShowPayload): string {
@@ -195,9 +179,9 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
     `name: ${automation.name}`,
     `provider: ${automation.agentId}`,
     ...(automation.bot ? [formatBotAgent(automation.bot)] : []),
-    ...modelEffortLines(automation),
-    // Fork (BAD-800, BAD-1499): the MCP profile its runs keep, and when an ended wait ended.
-    ...forkAutomationShowLines(result),
+    // Fork (BAD-704, BAD-800, BAD-1499): model and effort, the MCP profile its runs keep, and
+    // when an ended wait ended.
+    ...fork.forkShowLines(result),
     ...(automation.extraAgentArgs ? [`extraAgentArgs: ${automation.extraAgentArgs}`] : []),
     `enabled: ${automation.enabled}`,
     ...(automation.bot
@@ -311,7 +295,7 @@ export function formatAutomationRun(
     ...(result.run.terminalPtyId ? [`terminalPtyId: ${result.run.terminalPtyId}`] : []),
     ...(result.run.precheckResult ? [`precheck: ${formatAutomationRunPrecheck(result.run)}`] : []),
     ...(result.run.error ? [`error: ${result.run.error}`] : []),
-    ...forkAutomationRunNotes(result.run),
+    ...fork.forkAutomationRunNotes(result.run),
     formatAutomationRunFollowUp(result.run.automationId, target)
   ].join('\n')
 }
@@ -345,7 +329,7 @@ export function formatAutomationRuns(result: { runs: AutomationRun[] }): string 
   return result.runs
     .map(
       (run) =>
-        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}\n${columnField(run.title)}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}${['', ...forkAutomationRunNotes(run)].join('\n')}`
+        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}\n${columnField(run.title)}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}${['', ...fork.forkAutomationRunNotes(run)].join('\n')}`
     )
     .join('\n\n')
 }

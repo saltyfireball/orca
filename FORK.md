@@ -11517,8 +11517,12 @@ Upstream files only get short hooks, which keeps merges small:
   - `AutomationDetail.tsx` spreads `automationModelEffortProperties` into its properties and
     `AutomationListLocalRow.tsx` adds `automationModelEffortSummary` to the agent tooltip.
   - CLI: `automations.ts` reads `getProjectLaunchChoicesPatch` into `launchSetupPatch` on create
-    and edit; `automation-bot-create.ts` now refuses only `--agent` without `--bot`;
-    `automation-format.ts` prints the model and effort; `specs/automations.ts` lists the flags; the
+    and edit (since BAD-1640 its fork lines, this check, the owner token and the `room:` edit,
+    go through `src/cli/fork/automations-hooks.ts`, one call each); `automation-bot-create.ts`
+    now refuses only `--agent` without `--bot`;
+    `automation-format.ts` prints the model and effort (since BAD-1640 through
+    `src/cli/fork/automation-format-hooks.ts`, one call each, with the file's other fork lines);
+    `specs/automations.ts` lists the flags; the
     orca-cli skill guide and `bundled-skill-guides.ts` carry one line on them.
 
 - Completion contract (BAD-676), small edits in stock files: `send-methods.ts` calls
@@ -11627,7 +11631,12 @@ Upstream files only get short hooks, which keeps merges small:
   `forkRemoteOwnedContractPreflight` right after the server resolves (BAD-798: refuses a server
   without the capability) and `forkRemoteOwnedContractWire` once its placement is reserved, which
   stores the start's contract at home and returns the Task's stored one, spread into the start it
-  sends. `federation.ts` also calls `forkPinAttachedReviewer` with the agent the attach starts
+  sends. Since BAD-1640 every fork hook in `remote-owned-start.ts` (this preflight and wire, the
+  started-by-bot, paired permission and agent profile carries) comes through the namespace import
+  `src/main/fork/remote-owned-start-hooks.ts`, with the file's retry-launch and run-link imports:
+  `forkContractPreflight`, `forkLineageCarries` (adds the two lineage carries to the lineage
+  object, in their old order) and `forkStartCarry` (the contract wire, then the started-by-bot
+  carry). `federation.ts` also calls `forkPinAttachedReviewer` with the agent the attach starts
   (both through `forkKeepAttachedContract` in `federation-attach-hooks.ts` since BAD-1640).
   BAD-820: both `remote-owned-start.ts` calls also pass `runtime` (the home's reviewer settings),
   and `federated-worker-start.ts` calls `forkFederatedStartCarry(args, ...)`, which passes it to
@@ -11685,7 +11694,9 @@ Upstream files only get short hooks, which keeps merges small:
 - Pause all over bots and connectors (BAD-818), small edits in stock files:
   `bot-look-around-runner.ts` and `bot-memory-tidy-up-runner.ts` ask
   `forkPauseAllSkipsScheduledRun` in `tick` (recording the skip) and in the scheduled run's
-  `mayStart`; `bot-background-run-history.ts` gains the optional `paused` mark, which
+  `mayStart`, each through one call into its hooks module since BAD-1640
+  (`src/main/fork/background-runs/look-around-hooks.ts` and `tidy-up-hooks.ts`, the gate files
+  the starters table names; the skip itself is `recordPauseAllSkips`); `bot-background-run-history.ts` gains the optional `paused` mark, which
   `lastRunStartedAt`, `failureStreak` and `usageLimitAlreadyNoted` (`bot-look-around-failures.ts`)
   pass over, `bot-look-around-store.ts` keeps and `upNextState` reads; `bot-group-mention-handoffs.ts`
   asks `forkPauseAllHoldsRoomHandOff` before the hop limit; `bot-group-runtime.ts` installs the
@@ -11815,7 +11826,9 @@ Upstream files only get short hooks, which keeps merges small:
   to the terminal argv and the chat's Claude MCP arguments, and the dialog's own move.
 
 - Services mail a bot (BAD-742), two small edits in stock files, `message-send-handler.ts`
-  calls `assertServiceSend` when `--as-service` is given and then sends with no `from`, and
+  calls `assertServiceSend` when `--as-service` is given and then sends with no `from` (since
+  BAD-1640 one call, `forkServiceSend` in `src/cli/fork/message-send-hooks.ts`, reads this flag,
+  `--service-name`, `--reply-to` and `--reply-chat`, and the result flag comes through it), and
   `withForkMcpProfileFlag` also calls `withForkServiceSendFlag` (`src/cli/fork/service-send-specs.ts`),
   which adds the boolean `--as-service` flag, usage and note to the `orchestration send` spec, so
   `src/cli/specs/orchestration.ts` is untouched. The host is untouched.
@@ -11977,7 +11990,10 @@ Upstream files only get short hooks, which keeps merges small:
   `bots-items-params.ts`, `bot-items-ops.ts`, `bot-items-edits.ts`, `bot-items-owner.ts`,
   `bot-items-reads.ts`, `bot-item-views.ts`, `bot-items-mail-text.ts`, `bots-items-add.ts`,
   `bots-items-write-methods.ts` and `bots-items-owner-methods.ts` carry the steps (the owner method
-  is in `runtime-rpc-mobile-bot-methods.ts`'s phone list); `BotItemView.tsx`,
+  is in `runtime-rpc-mobile-bot-methods.ts`'s phone list; since BAD-1640 `bot-items-reads.ts` adds
+  them to the view rows through one call, `forkWithItemSteps` in
+  `src/main/fork/bot-items/item-open-steps.ts`, whose `forkOpenSteps` the owner's step marks read);
+  `BotItemView.tsx`,
   `BotItemEventCard.tsx` (the `steps`, `step` and `steps_done` events; `BotItemActivityList.tsx` before
   v1.4.290) and `BotItemMarkdown.tsx` render them; `bot-items.ts` and
   `specs/bot-items.ts` in the CLI add `--steps-file`; `MobileBotItemPage.tsx` and
@@ -12034,7 +12050,8 @@ Upstream files only get short hooks, which keeps merges small:
   line, drawn by `BotGroupPeerRequestLine.tsx` and `MobileBotGroupPeerRequestLine.tsx` (key
   `bots.groups.peerPosted` in both English catalogs); `automation-bot-create.ts` (`parseRunsIn`,
   `getBotTargetFlags`) and `automations.ts` (edit) take `room:` through the fork's
-  `bot-room-lookup.ts`, and `specs/automations.ts` documents it. The methods ride in
+  `bot-room-lookup.ts` (`automation-bot-create.ts` through `src/cli/fork/automation-bot-create-hooks.ts`
+  since BAD-1640: `forkRoomRunsIn` takes the place of upstream's refusal), and `specs/automations.ts` documents it. The methods ride in
   `fork-quick-task.ts`'s list beside the owner token's, the specs in `card-route-specs.ts`, the
   handlers in `fork-handler-groups.ts` (flag help in `fork-flag-help-chats.ts`; the hand-off a
   bot's post makes is a Pause all `room-handoffs` site in `pause-all-start-sites.ts`);
@@ -12123,9 +12140,10 @@ Upstream files only get short hooks, which keeps merges small:
   `acp-structured-launch-resolution.ts` are at max-lines). A sync that
   brings back upstream's `zed` identity must keep Orca's.
 - A failed look or tidy-up says why (BAD-838), one hook per stock file: `bot-look-around-runner.ts`
-  passes `bot.agent` to `failureOf`, which wraps `LOOK_FAILURES.unfinished` in
-  `forkBackgroundRunFailure`; `bot-memory-tidy-up-runner.ts` passes `bot.agent` to `reply`, which
-  wraps `TIDY_UP_FAILURES.unfinished` the same way.
+  sets `failure` through `forkLookFailure(ended, bot.agent, failureOf)` (`look-around-hooks.ts`,
+  BAD-1640), which wraps upstream's `LOOK_FAILURES.unfinished` in `forkBackgroundRunFailure`;
+  `bot-memory-tidy-up-runner.ts` passes `bot.agent` to `reply`, which wraps
+  `TIDY_UP_FAILURES.unfinished` the same way.
 - Feedback stays local (BAD-895), small edits in stock files: `feedback-request.ts` drops the
   `FEEDBACK_API_URL` constant; `feedback.ts` reads the address through `feedbackUrl()` (the fork's
   `currentForkFeedbackEndpoint`) at each post and returns the off failure first thing in
@@ -13085,9 +13103,12 @@ Choices where both sides changed:
 - Gemini was removed upstream: its hook source, setting (`geminiCliOAuthEnabled`) and agent are gone from the
   fork catalogs and tests.
 
-Line limits: `send-methods.ts` carries a `max-lines` disable naming the fork hooks that need it;
-`federation.ts`, `local-worker-start.ts`, `federated-worker-start.ts` and
-`task-page-github-landing-refresh-run.tsx` are back under the limit (BAD-1640).
+Line limits: `send-methods.ts`, `federation.ts`, `local-worker-start.ts`, `federated-worker-start.ts`
+and `task-page-github-landing-refresh-run.tsx` are back under the limit (BAD-1640). In
+`send-methods.ts` every fork hook (the service sender and its reply-to, the done gate, the bot
+route's service fields and the service mail route) comes through the namespace import
+`src/main/fork/service-reply/send-methods-hooks.ts`, with the file's bot route and report mailbox
+imports.
 
 ## Merge notes: upstream v1.4.280 (BAD-845)
 

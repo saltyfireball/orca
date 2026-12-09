@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1448: upstream v1.4.290 brought this file to the 300-line limit; the fork's pause-all skip of the night's run, BAD-818 (FORK.md) needs the extra lines. */
 // Starts each bot's nightly Tidy-up, after Look around's runner: a tool-free conversation in the
 // bot's home whose reply is a draft, which Orca checks and writes through the memory record, so the
 // run is one History row whose Undo puts MEMORY.md back. Files in memory/ are written first.
@@ -29,18 +28,11 @@ import {
   tidyUpState
 } from './bot-memory-tidy-up'
 import { memoryFitsOps } from './bot-memory-ops-pilot'
-import { prepareTidyUpFormat } from './bot-memory-tidy-up-format'
-import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
 import { salvageCandidateTest } from './bot-memory-salvage'
-import {
-  forkPauseAllSkipsScheduledRun,
-  withPauseAllSkippedRun
-} from '../fork/pause-all/pause-all-background-runs'
+import * as fork from '../fork/background-runs/tidy-up-hooks'
 import { BotTidyUpSlots, TidyUpReads } from './bot-tidy-up-slots'
-import { readTidyUpHome } from './bot-memory-tidy-up-home-reads'
 import { abandonedTidyUps } from './bot-memory-tidy-up-abandoned'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
-import { UnsettledBotSessions } from './bot-unsettled-sessions'
 import {
   type Applying,
   type Ended,
@@ -60,13 +52,13 @@ export class BotTidyUpRunner {
   /** Taken after a run reads its chats, before its time limit starts. */
   readonly slots = new BotTidyUpSlots((botId) => this.deps.changed?.(botId))
   private readonly history: TidyUpHistoryReads
-  private readonly unsettled: UnsettledBotSessions
+  private readonly unsettled: fork.UnsettledBotSessions
   private ticking = false
   private checkedAbandoned = false
 
-  constructor(private readonly deps: BotTidyUpRunnerDeps) {
+  constructor(private readonly deps: fork.BotTidyUpRunnerDeps) {
     this.history = new TidyUpHistoryReads(deps.memory.history)
-    this.unsettled = deps.unsettled ?? new UnsettledBotSessions()
+    this.unsettled = deps.unsettled ?? new fork.UnsettledBotSessions()
   }
 
   /** `next` returns null to leave the state as it is. */
@@ -124,13 +116,7 @@ export class BotTidyUpRunner {
       const settled = bots.some((bot) => botTidyUp(bot).on) && this.deps.power.settled()
       const due = () => bots.filter((bot) => this.scheduledMayStart(bot, now))
       // Fork (BAD-818): while paused the night's run is skipped with the reason, never caught up.
-      const paused = forkPauseAllSkipsScheduledRun()
-      if (paused !== null) {
-        for (const bot of due()) {
-          this.change(bot.id, (state) =>
-            withPauseAllSkippedRun(state, beginTidyUp, { now, what: 'tidy-up', reason: paused })
-          )
-        }
+      if (fork.forkSkippedTidyUps(due, now, (id, next) => this.change(id, next))) {
         return
       }
       // Read only when a run is due: on a Mac it asks the system whether this is a full wake.
@@ -183,10 +169,10 @@ export class BotTidyUpRunner {
         return !waiting.now
       },
       // At its opening message and delivery, the bot as it is now still owes the run.
+      // Fork (BAD-818): no run starts while pause all is on.
       mayStart: () =>
-        forkPauseAllSkipsScheduledRun() === null &&
-        this.deps
-          .bots()
+        fork
+          .forkUnpausedBots(() => this.deps.bots())
           .some(
             (now) => now.id === bot.id && this.scheduledMayStart(now, this.deps.now(), sessionId)
           )
@@ -239,7 +225,7 @@ export class BotTidyUpRunner {
       // the run, and only its end frees the slot, so no cut-off run can start late beside others.
       reads = new TidyUpReads(this.deps.power, TIDY_UP_RUN_LIMIT_MS)
       // Memory is read with the slot held, so a long wait never works from an old copy.
-      const { memory, files, pilot, names } = await readTidyUpHome(reads, this.deps, folder)
+      const { memory, files, pilot, names } = await fork.readTidyUpHome(reads, this.deps, folder)
       // A Tidy now that waited reads again, so chats spoken while it waited are in it.
       if (waiting.now && this.deps.now() > readAt) {
         readAt = this.deps.now()
@@ -272,7 +258,7 @@ export class BotTidyUpRunner {
       const activeReads = reads
       const stripChats = this.deps.stripExpiredAttachments
       // Strip expired upload paths only from the budgeted chats section so MEMORY.md stays verbatim.
-      const format = await prepareTidyUpFormat({
+      const format = await fork.prepareTidyUpFormat({
         memory,
         files,
         chats,

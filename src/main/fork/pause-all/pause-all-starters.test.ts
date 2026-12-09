@@ -309,11 +309,11 @@ describe('Pause all starters', () => {
   })
 
   it('counts one gate fewer when a real gate is taken out', () => {
-    const file = 'src/main/bots/bot-look-around-runner.ts'
+    const file = 'src/main/fork/background-runs/look-around-hooks.ts'
     const text = files.find((entry) => entry.file === file)!.text
     const before = gateCalls(callees(text))
     expect(before).toBe(2)
-    const removed = text.replace('forkPauseAllSkipsScheduledRun() !== null', 'false')
+    const removed = text.replace('forkPauseAllSkipsScheduledRun() === null ? bot', 'true ? bot')
     expect(removed).not.toBe(text)
     expect(gateCalls(callees(removed))).toBe(before - 1)
     // Kept only in a comment, a string or an import, it no longer counts.

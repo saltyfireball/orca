@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-914: upstream v1.4.281 sits near the 300-line limit; the fork's read-only look-around hooks (FORK.md) need the extra lines. */
 // Starts each bot's looks: on its Look around hours, and on Look now (Settings, or a bot's onboarding).
 // A look is a new conversation in the bot's home whose session the store records before it starts,
 // which is how its launch, its tool calls and Orca's own commands know it may only read.
@@ -9,7 +8,6 @@ import type { Bot } from '../../shared/bot-types'
 import { botLookAround, lookAroundSupported } from '../../shared/bots/bot-look-around'
 import type { BotTurnEnd } from './bot-run-turn-watch'
 import type { LookUsageLimit } from './bot-background-run-history'
-import type { BotLookAroundRunnerDeps } from './bot-look-around-runner-deps'
 import {
   beginRun,
   endRun,
@@ -24,8 +22,6 @@ import {
   supersededLimitedLooks,
   usageLimitAlreadyNoted
 } from './bot-look-around-failures'
-import { lookAroundPrompt } from './bot-look-around-prompt'
-import { lookAroundDueAt } from './bot-look-around-schedule'
 import {
   BACKGROUND_RUN_STOP_GRACE_MS,
   awaitRunEnd,
@@ -36,12 +32,7 @@ import {
   turnFailed,
   watchBackgroundRun
 } from './bot-background-run'
-import {
-  forkPauseAllSkipsScheduledRun,
-  withPauseAllSkippedRun
-} from '../fork/pause-all/pause-all-background-runs'
-import { forkBackgroundRunFailure } from '../fork/background-runs/background-run-failure-reason'
-import { UnsettledBotSessions } from './bot-unsettled-sessions'
+import * as fork from '../fork/background-runs/look-around-hooks'
 
 /** A look still going after this long awake is stopped on its host and recorded as stopped. */
 export const LOOK_RUN_LIMIT_MS = 10 * 60 * 1000
@@ -61,26 +52,24 @@ export const LOOK_FAILURES = botFailureEnglishTable(LOOK_FAILURE_CODES)
 export type LookNowRefusal = 'not_found' | 'unsupported' | 'off' | 'paused' | 'running'
 export type LookNowOutcome = { started: true } | { refused: LookNowRefusal }
 
-function failureOf(ended: BotTurnEnd | 'timed_out', agent: string): string | undefined {
+function failureOf(ended: BotTurnEnd | 'timed_out'): string | undefined {
   if (ended === 'timed_out') {
     return LOOK_FAILURES.timedOut
   }
-  return 'outcome' in ended && ended.outcome === 'success'
-    ? undefined
-    : forkBackgroundRunFailure(LOOK_FAILURES.unfinished, ended, agent)
+  return 'outcome' in ended && ended.outcome === 'success' ? undefined : LOOK_FAILURES.unfinished
 }
 
 export class BotLookAroundRunner {
   /** Bots with a look running in this process. */
   private readonly running = new Set<string>()
-  private readonly unsettled: UnsettledBotSessions
+  private readonly unsettled: fork.UnsettledBotSessions
   private ticking = false
   private checkedAbandoned = false
   /** Looks this process started; only a recorded run outside it was cut off by a restart. */
   private readonly ownSessions = new Map<string, { botId: string; clientMessageId: string }>()
 
-  constructor(private readonly deps: BotLookAroundRunnerDeps) {
-    this.unsettled = deps.unsettled ?? new UnsettledBotSessions()
+  constructor(private readonly deps: fork.BotLookAroundRunnerDeps) {
+    this.unsettled = deps.unsettled ?? new fork.UnsettledBotSessions()
   }
 
   private isRunning(botId: string): boolean {
@@ -134,7 +123,7 @@ export class BotLookAroundRunner {
           }
           continue
         }
-        const slot = lookAroundDueAt(
+        const slot = fork.lookAroundDueAt(
           setting,
           state,
           now,
@@ -155,13 +144,7 @@ export class BotLookAroundRunner {
         }
       }
       // Fork (BAD-818): while paused each due slot is skipped with the reason, never caught up.
-      const paused = due.length > 0 ? forkPauseAllSkipsScheduledRun() : null
-      if (paused !== null) {
-        for (const { bot } of due) {
-          this.change(bot.id, (state) =>
-            withPauseAllSkippedRun(state, beginRun, { now, what: 'look', reason: paused })
-          )
-        }
+      if (fork.forkSkippedLooks(due, now, (id, next) => this.change(id, next))) {
         return
       }
       // Never in a dark wake, where the host sleeps again within seconds and the look is cut off.
@@ -221,19 +204,14 @@ export class BotLookAroundRunner {
   /** The bot as it is now still has this slot due: on, not paused, able to look, and owed the
    *  slot, judged without the look being admitted. */
   private mayStart(botId: string, sessionId: string, slot: number): boolean {
-    const bot = this.deps.bots().find((entry) => entry.id === botId)
-    if (
-      !bot ||
-      !botLookAround(bot).on ||
-      bot.paused ||
-      !lookAroundSupported(bot.agent) ||
-      forkPauseAllSkipsScheduledRun() !== null
-    ) {
+    // Fork (BAD-818): no look starts while pause all is on.
+    const bot = fork.forkUnlessPaused(this.deps.bots().find((entry) => entry.id === botId))
+    if (!bot || !botLookAround(bot).on || bot.paused || !lookAroundSupported(bot.agent)) {
       return false
     }
     const state = withoutBackgroundRun(this.deps.store.get(botId), sessionId)
     return (
-      lookAroundDueAt(
+      fork.lookAroundDueAt(
         botLookAround(bot),
         state,
         this.deps.now(),
@@ -273,7 +251,7 @@ export class BotLookAroundRunner {
 
   private async runRegistered(bot: Bot, sessionId: string, slot?: number): Promise<boolean> {
     const startedAt = this.deps.now()
-    const text = lookAroundPrompt({
+    const text = fork.lookAroundPrompt({
       focus: botLookAround(bot).focus,
       history: lookHistory(this.deps.store.get(bot.id), startedAt)
     })
@@ -317,7 +295,7 @@ export class BotLookAroundRunner {
       )
       gate.attach(start)
       const ended = await awaitRunEnd(watch, this.deps, sessionId, start)
-      failure = failureOf(ended, bot.agent)
+      failure = fork.forkLookFailure(ended, bot.agent, failureOf)
       notifies = turnFailed(ended)
       if (notifies) {
         usageLimited = (await this.deps.usageLimitOf(sessionId).catch(() => null)) ?? undefined

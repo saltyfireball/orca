@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork's project launch flags (FORK.md, automation model and effort) add three lines. */
 import type {
   Automation,
   AutomationCreateInput,
@@ -20,7 +19,7 @@ import {
   type AutomationShowPayload
 } from './automation-format'
 import { printResult } from '../output/command-result-output'
-import { forkAutomationOwnerTokenParam } from '../fork/automation-owner-token'
+import * as fork from '../fork/automations-hooks'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
@@ -51,20 +50,11 @@ import {
   getWorkspaceModeFlag
 } from './automation-handler-flags'
 import { getExtraAgentArgsFlag } from './automation-extra-agent-args-flag'
-import { forkProjectLaunch } from './automation-project-launch-flags'
 import { getPrecheckFlag, readPrecheckFlags, resolvePrecheck } from './automation-precheck-flag'
 import { assertAutomationFieldsSupported } from './automation-host-support'
 import { assertAutomationSetupMode, getAutomationSetupFlag } from './automation-setup-flag'
 import { getTimezoneFlags } from './automation-timezone-flag'
 import { AUTOMATION_RUN_CANCEL_HANDLERS } from './automation-run-cancel-cli'
-import {
-  createBotAutomation,
-  editedBotTarget,
-  editNeedsBot,
-  getBotAgentSetupEdit,
-  getBotTargetEditFlags,
-  getBotTargetFlags
-} from './automation-bot-create'
 import { findBot } from '../bots/bot'
 import { writeStdoutLine } from '../output/stdout-line'
 import { printSavedAutomation } from '../webhooks/webhooks'
@@ -74,9 +64,7 @@ import {
   getEventTriggersFlag,
   withWontFire
 } from './automation-event-triggers-cli'
-import { callerChat } from './automation-caller-chat'
 import { getOnceFlags } from './automation-once-flag'
-import { forkRoomRunsInChat } from '../fork/bot-room-lookup'
 import { watchPrCreateFlags } from './automation-watch-pr'
 
 type AutomationCreateParams = Omit<AutomationCreateInput, 'projectId' | 'timezone'> & {
@@ -137,18 +125,16 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     const on = getEventTriggersFlag(flags)
     const once = getOnceFlags(flags)
     const schedule = getCreateScheduleFlag(flags, on, once)
-    const bot = await getBotTargetFlags(flags, client, on, schedule, once)
+    const bot = await fork.getBotTargetFlags(flags, client, on, schedule, once)
     if (!bot && flags.has('item')) {
       throw new RuntimeClientError('invalid_argument', "--item goes with --bot: a bot's own item")
     }
     if (bot) {
-      const saved = await createBotAutomation(client, flags, bot, schedule, on, once, {
-        ...(await forkAutomationOwnerTokenParam(flags, cwd))
-      })
+      const saved = await fork.forkCreateBotAutomation(cwd, client, flags, bot, schedule, on, once)
       printSavedAutomation(saved, json, on)
       return
     }
-    const launch = forkProjectLaunch(flags)
+    const launch = fork.forkProjectLaunch(flags)
     const target = await resolveDefaultTarget(flags, cwd, client)
     const sourceContext = getSourceContextFlag(flags)
     const workspaceMode =
@@ -175,18 +161,15 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       missedRunGraceMinutes: getOptionalPositiveIntegerFlag(flags, 'missed-run-grace-minutes'),
       ...schedule
     } satisfies AutomationCreateParams
-    await assertAutomationFieldsSupported(client, create)
-    await launch.assertSupported(client)
+    await fork.forkAssertCreateSupported(client, create, launch)
     const { writer, params } = await routeAutomationCreate(client, target, create)
     if (writer !== client) {
-      await assertAutomationFieldsSupported(writer, create)
-      await launch.assertSupported(writer)
+      await fork.forkAssertCreateSupported(writer, create, launch)
     }
     // The caller's chat lives on this client's host, so only a local write names it.
     const result = await writer.call<{ automation: Automation }>('automation.create', {
       ...params,
-      ...(writer === client ? callerChat() : {}),
-      ...(await forkAutomationOwnerTokenParam(flags, cwd))
+      ...(await fork.forkCreateCaller(writer === client, flags, cwd))
     })
     await launch.assertCreated(writer, result.result.automation)
     printAutomationResult(result, json, formatAutomationShow)
@@ -208,11 +191,11 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     const schedule = getScheduleFlag(flags, { allowEventOnly: true })
     const on = getEventTriggersFlag(flags)
     const once = getOnceFlags(flags)
-    const botEdits = getBotTargetEditFlags(flags)
-    const agentEdit = getBotAgentSetupEdit(flags)
+    const botEdits = fork.getBotTargetEditFlags(flags)
+    const agentEdit = fork.getBotAgentSetupEdit(flags)
     const sourceContext = getSourceContextFlag(flags)
     const id = getRequiredStringFlag(flags, 'id')
-    const launch = forkProjectLaunch(flags)
+    const launch = fork.forkProjectLaunch(flags)
     // Built before the owner read so a contradictory flag still fails without a runtime call.
     const precheckFlags = readPrecheckFlags(flags)
     const updates = {
@@ -248,26 +231,16 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     )
     // The host takes the whole target, so the saved bot and the unchanged field go with the edit.
     const liveBot =
-      current.bot && editNeedsBot(current, agentEdit)
+      current.bot && fork.editNeedsBot(current, agentEdit)
         ? await findBot(client, current.bot.botId)
         : undefined
     // Fork (BAD-1092): --runs-in room:<roomId> names the bot's member session there.
-    const roomChat = current.bot
-      ? await forkRoomRunsInChat(client, getOptionalStringFlag(flags, 'runs-in'), {
-          id: current.bot.botId
-        })
-      : {}
-    const bot = editedBotTarget(
-      current,
-      { ...botEdits, ...roomChat },
-      current.bot ? agentEdit : undefined,
-      liveBot
-    )
+    const bot = await fork.forkEditedBotTarget(client, flags, current, botEdits, agentEdit, liveBot)
     // Owner fencing covers the source host; moves must fence the destination too.
     const destination = await resolveAutomationDestination(client, target)
     const result = await client.call<{ automation: Automation }>('automation.update', {
       id,
-      ...(await forkAutomationOwnerTokenParam(flags, cwd)),
+      ...(await fork.forkAutomationOwnerTokenParam(flags, cwd)),
       ...(expectedOwner ? { expectedOwner } : {}),
       ...(destination ? { destination } : {}),
       // A setup choice that relies on the current mode must not land after a switch to existing.
@@ -278,7 +251,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
         ...(bot ? { bot } : {}),
         ...launchParams
       },
-      ...callerChat()
+      ...fork.callerChat()
     })
     printSavedAutomation(result, json, on, current)
     const pinned = result.result.automation.bot?.agentSetup
@@ -296,7 +269,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       id,
       ...(expectedOwner ? { expectedOwner } : {}),
       // Fork (BAD-1542): an agent's own chat, so the host knows its own automations.
-      ...callerChat()
+      ...fork.callerChat()
     })
     printResult(result, json, formatAutomationRemoved)
   },
@@ -307,7 +280,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       id,
       ...(expectedOwner ? { expectedOwner } : {}),
       // Fork (BAD-1542): an agent's own chat, so the host knows its own automations.
-      ...callerChat()
+      ...fork.callerChat()
     })
     const environment = getOptionalStringFlag(flags, 'environment') ?? process.env.ORCA_ENVIRONMENT
     const preserveConnectionSettings = Boolean(

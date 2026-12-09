@@ -1,13 +1,6 @@
-/* eslint-disable max-lines -- Why: BAD-1472: upstream v1.4.291 brought this file to the 300-line limit; the fork's owner steps (FORK.md, BAD-747) needs the extra lines. */
 // Item reads beyond one row: a bot's list with exact counts, links by what they point at, and the rows
 // item views need in one round trip.
-import {
-  type BotItemActor,
-  botItemEventId,
-  type BotItemLinkKind,
-  type BotItemStatus
-} from '../../shared/bots/bot-items'
-import { botItemStepsOfRows, type BotItemStepsView } from '../../shared/bots/bot-item-steps'
+import type { BotItemActor, BotItemLinkKind, BotItemStatus } from '../../shared/bots/bot-items'
 import {
   eventRecordOf,
   itemRecordOf,
@@ -28,6 +21,7 @@ import {
 } from './bot-items-cleanup-holds-read'
 import { readNextWaitingCheckBackAt } from './bot-item-waiting-check-back-sql'
 import { readOpenChatBotItems } from './bot-items-open-chat-read'
+import * as fork from '../fork/bot-items/item-open-steps'
 
 export type BotItemListQuery = {
   botId: string
@@ -329,56 +323,11 @@ export class BotItemsReads extends BotItemsTables {
     withWaitingAsks = false,
     /** Whose unseen marks `othersLast` holds: the owner's (kept on each row), or a teammate's. */
     viewer = BOT_ITEM_OWNER_VIEWER
-  ): BotItemViewRows & {
-    /** Fork BAD-747: each open item's steps, folded from its newest `steps` event and the marks after it. */
-    steps: Record<string, BotItemStepsView>
-  } {
-    const rows = readBotItemViewRows(
+  ): BotItemViewRows & fork.ForkItemSteps {
+    return fork.forkWithItemSteps(
       this.db,
-      uids,
-      (item) => this.waitingAsk(item),
-      withWaitingAsks,
-      viewer
+      readBotItemViewRows(this.db, uids, (item) => this.waitingAsk(item), withWaitingAsks, viewer)
     )
-    const steps: Record<string, BotItemStepsView> = {}
-    for (const [uid, found] of Object.entries(this.openSteps(rows.items))) {
-      const view = botItemStepsOfRows(found, botItemEventId)
-      if (view) {
-        steps[uid] = view
-      }
-    }
-    return { ...rows, steps }
-  }
-
-  /** The newest steps event of each open item, with the marks written since: only open items show steps. */
-  protected openSteps(
-    items: readonly BotItemRecord[]
-  ): Record<string, { set: BotItemEventRecord; marks: BotItemEventRecord[] }> {
-    const open = JSON.stringify(
-      items.filter((item) => item.status !== 'done' && item.status !== 'canceled').map((i) => i.uid)
-    )
-    const out: Record<string, { set: BotItemEventRecord; marks: BotItemEventRecord[] }> = {}
-    for (const row of this.db
-      .prepare(
-        `SELECT * FROM item_events WHERE id IN (
-           SELECT MAX(id) FROM item_events
-            WHERE kind = 'steps' AND item_uid IN (SELECT value FROM json_each(?)) GROUP BY item_uid)`
-      )
-      .all(open)) {
-      const set = eventRecordOf(row)
-      out[set.itemUid] = { set, marks: [] }
-    }
-    const withSteps = JSON.stringify(Object.keys(out))
-    for (const row of this.db
-      .prepare(
-        `SELECT * FROM item_events WHERE kind = 'step' AND item_uid IN (SELECT value FROM json_each(?))
-          ORDER BY id`
-      )
-      .all(withSteps)) {
-      const mark = eventRecordOf(row)
-      out[mark.itemUid]?.marks.push(mark)
-    }
-    return out
   }
 
   showRows(

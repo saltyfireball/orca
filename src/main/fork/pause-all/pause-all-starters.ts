@@ -188,7 +188,7 @@ export const PAUSE_ALL_STARTERS: readonly PauseAllStarter[] = [
     answer: 'skipped',
     reason:
       "The due slot is recorded in the look history with the reason and used up; the next look is the next slot, not a catch-up at resume. Look now is a person's.",
-    gates: [{ file: 'src/main/bots/bot-look-around-runner.ts', calls: 2 }],
+    gates: [{ file: 'src/main/fork/background-runs/look-around-hooks.ts', calls: 2 }],
     orcad: { from: 'src/main/bots/bot-look-around-runtime.ts', call: 'runtimeLookAroundRunner' }
   },
   {
@@ -197,7 +197,7 @@ export const PAUSE_ALL_STARTERS: readonly PauseAllStarter[] = [
     answer: 'skipped',
     reason:
       "The night is recorded in the tidy-up history with the reason and used up; the next night runs. Tidy now is a person's.",
-    gates: [{ file: 'src/main/bots/bot-memory-tidy-up-runner.ts', calls: 2 }],
+    gates: [{ file: 'src/main/fork/background-runs/tidy-up-hooks.ts', calls: 2 }],
     orcad: { from: 'src/main/bots/bot-look-around-runtime.ts', call: 'runtimeTidyUpRunner' }
   },
   {
