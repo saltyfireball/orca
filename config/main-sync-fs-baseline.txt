@@ -217,6 +217,7 @@
 1 src/main/foreign-sqlite-readers/foreign-sqlite-reader-spawn.ts
 1 src/main/fork/agent-events/agent-event-feed.ts # one read when the automation service starts the feed; memory is the truth after it, and appends and rewrites go through one ordered async queue (BAD-1647)
 1 src/main/fork/agent-events/agent-event-ledger.ts # one read when the automation service starts the ledger (a corrupt file fails closed from it); every write goes through one ordered async queue (BAD-1647)
+3 src/main/fork/agent-slice/agent-slice-limits.ts # one-shot daemon startup: /proc and the slice's cgroup files read once after terminal scopes resolve, beside its baselined systemctl call (BAD-1647)
 1 src/main/fork/chat-survive/chat-survive-launch-hash.ts
 1 src/main/fork/chat-survive/chat-survive-launch-ready.ts
 8 src/main/fork/chat-survive/chat-survive-sweep.ts

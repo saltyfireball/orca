@@ -3,7 +3,7 @@
 // skills from and the repos its SOUL.md names; a card's file paths are looked for in those repos.
 // What it owns (BAD-1505, for `orca fleet owners`) is narrower: the repos its purpose names in a
 // sentence saying it owns them, not the projects it only links skills from or its SOUL.md mentions.
-import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import type * as z from 'zod'
 import type { Bot } from '../../../shared/bot-types'
@@ -27,7 +27,7 @@ export type CardClaimsDeps = {
   bots: () => readonly Pick<Bot, 'name' | 'paused' | 'skillProjects' | 'folder'>[]
   repos: () => readonly ClaimRepo[]
   soul: (bot: Pick<Bot, 'folder'>) => Promise<string | null>
-  exists: (path: string) => boolean
+  exists: (path: string) => Promise<boolean>
 }
 
 const MIN_NAME = 3
@@ -80,8 +80,16 @@ export async function cardRouteClaims(
           (soul && repoNames(repo).some((name) => mentions(soul, name)))
       )
       const names = [...new Set(owned.flatMap(repoNames))]
+      const found = await Promise.all(
+        owned.map(async (repo) => {
+          const hits = await Promise.all(
+            paths.map((path) => deps.exists(join(repo.path, ...path.split('/'))))
+          )
+          return hits.includes(true)
+        })
+      )
       const pathRepos = owned
-        .filter((repo) => paths.some((path) => deps.exists(join(repo.path, ...path.split('/')))))
+        .filter((_repo, index) => found[index])
         .map((repo) => repoNames(repo)[0] ?? repo.displayName)
       const owning = owningText(soul)
       const owns = owning
@@ -110,7 +118,11 @@ export function runtimeCardRouteClaims(runtime: OrcaRuntimeService) {
             .listRepos()
             .filter((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID),
         soul: (bot) => filesystem.readText(join(botHomeFolder(bot), 'SOUL.md')),
-        exists: existsSync
+        exists: (path) =>
+          access(path).then(
+            () => true,
+            () => false
+          )
       },
       params
     )
