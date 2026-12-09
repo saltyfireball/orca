@@ -78,6 +78,7 @@ import { resetForkPauseAllCacheForTests, writeForkPauseAll } from '../pause-all/
 import { setForkPairingPersonConfirm, type PairingPersonAsk } from './pairing-person-gate'
 import { startForkIdleRecovery } from '../idle-recovery/idle-recovery-service'
 import { idleRecoveryStatePath } from '../idle-recovery/idle-recovery-state'
+import { registerForkInboxSource } from '../idle-recovery/idle-recovery-sources'
 import { IDLE_RECOVERY_STATE_VERSION } from '../../../shared/fork/idle-recovery'
 
 const ROW = 'chat-loop-1'
@@ -348,6 +349,152 @@ describe('orca inbox pause on a chat a person paused (BAD-1584)', () => {
     })
     expect(phone.ok).toBe(true)
     expect(pausedIds()).toEqual([])
+    expect(confirm).not.toHaveBeenCalled()
+  })
+})
+
+// BAD-1626: another feature's row in the Decision inbox (a source) is a cap on agents: an answer to
+// a bot room chain held at its hop limit continues it, a Pause on a contract or babysitter row
+// clears it. An agent's answer or Pause there waits for a person; a person's goes at once. Each
+// source kind through the real sources table, CLI handler, socket and fork.idleRecovery methods.
+describe("orca inbox answer and pause on another feature's row need a person (BAD-1626)", () => {
+  const KINDS = ['hops', 'contract', 'babysit', 'nudge', 'goal', 'pr-loop'] as const
+  const calls: string[] = []
+  let removals: (() => void)[] = []
+
+  beforeEach(() => {
+    guard.paused = new Set()
+    calls.length = 0
+    removals = KINDS.map((id) =>
+      registerForkInboxSource({
+        id,
+        items: async () => [
+          {
+            chatId: `chat-${id}`,
+            kind: 'chat',
+            agent: 'claude',
+            title: `Made-up ${id} row`,
+            workspace: 'made-up-workspace',
+            worktreeId: null,
+            verdict: 'waiting_user',
+            question: 'Go on?',
+            reason: '',
+            since: 1000,
+            wakes: 0,
+            wakeAt: null,
+            paused: false,
+            source: id
+          }
+        ],
+        answer: async (chatId, text) => {
+          calls.push(`answer ${chatId} ${text}`)
+          return 'sent'
+        },
+        dismiss: async (chatId) => {
+          calls.push(`dismiss ${chatId}`)
+          return true
+        }
+      })
+    )
+    let settings: Record<string, unknown> = { forkIdleSweepMode: 'inbox' }
+    startForkIdleRecovery(() => settings, {
+      store: () => ({
+        getSettings: () => settings,
+        updateSettings: (updates) => {
+          settings = { ...settings, ...updates }
+        }
+      })
+    })
+  })
+
+  afterEach(() => {
+    for (const remove of removals) {
+      remove()
+    }
+  })
+
+  const answerRow = (id: string) =>
+    FORK_INBOX_HANDLERS['inbox answer'](
+      cli([
+        ['id', `chat-${id}`],
+        ['text', 'keep going']
+      ])
+    )
+  const pauseRow = (id: string) => FORK_INBOX_HANDLERS['inbox pause'](cli([['id', `chat-${id}`]]))
+
+  it.each(KINDS)(
+    "refuses an agent's answer and pause on a %s row with no window, and asks when one can",
+    async (id) => {
+      vi.stubEnv('CLAUDECODE', '1')
+      await expect(answerRow(id)).rejects.toThrow(/a cap on agents raised.* needs a person/)
+      await expect(pauseRow(id)).rejects.toThrow(/a cap on agents raised.* needs a person/)
+      expect(calls).toEqual([])
+      const asks: PairingPersonAsk[] = []
+      setForkPairingPersonConfirm(async (ask) => {
+        asks.push(ask)
+        return asks.length > 2
+      })
+      await expect(answerRow(id)).rejects.toThrow(/needs a person/)
+      await expect(pauseRow(id)).rejects.toThrow(/needs a person/)
+      expect(calls).toEqual([])
+      await answerRow(id)
+      await pauseRow(id)
+      expect(calls).toEqual([`answer chat-${id} keep going`, `dismiss chat-${id}`])
+      expect(asks.map((ask) => ask.action)).toEqual(Array(4).fill('inbox-source'))
+      expect(asks[0]!.detail).toContain(`chat-${id}`)
+    }
+  )
+
+  it("answers and pauses at once from a person's own terminal, the window and a phone", async () => {
+    const confirm = vi.fn(async () => false)
+    setForkPairingPersonConfirm(confirm)
+    await answerRow('hops')
+    await pauseRow('contract')
+    const dispatcher = new RpcDispatcher({ runtime, methods: FORK_IDLE_RECOVERY_RPC_METHODS })
+    const phone = await dispatcher.dispatch(
+      {
+        id: '1',
+        authToken: 'owner',
+        method: 'fork.idleRecovery.answer',
+        params: { chatId: 'chat-hops', text: 'from the phone', source: 'hops' }
+      },
+      { caller: { kind: 'paired-device', deviceId: 'phone-1' }, clientKind: 'mobile' }
+    )
+    expect(phone.ok).toBe(true)
+    const window = await dispatcher.dispatch(
+      {
+        id: '1',
+        authToken: 'owner',
+        method: 'fork.idleRecovery.pause',
+        params: { chatId: 'chat-babysit', paused: true, source: 'babysit' }
+      },
+      { caller: { kind: 'desktop' } }
+    )
+    expect(window.ok).toBe(true)
+    expect(calls).toEqual([
+      'answer chat-hops keep going',
+      'dismiss chat-contract',
+      'answer chat-hops from the phone',
+      'dismiss chat-babysit'
+    ])
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it("keeps an agent's answer to a chat's own question, which names no source", async () => {
+    const confirm = vi.fn(async () => false)
+    setForkPairingPersonConfirm(confirm)
+    vi.stubEnv('CLAUDECODE', '1')
+    const dispatcher = new RpcDispatcher({ runtime, methods: FORK_IDLE_RECOVERY_RPC_METHODS })
+    const response = await dispatcher.dispatch(
+      {
+        id: '1',
+        authToken: 'owner',
+        method: 'fork.idleRecovery.answer',
+        params: { chatId: ROW, text: 'use the second plan', callerAgentMarker: 'CLAUDECODE' }
+      },
+      { caller: { kind: 'local-cli' } }
+    )
+    expect(JSON.stringify(response)).not.toMatch(/needs a person/)
     expect(confirm).not.toHaveBeenCalled()
   })
 })

@@ -76,6 +76,8 @@ export type OwnerControlAction =
   | 'spend-usage-reset'
   // BAD-1584: `orca inbox pause --resume` of a chat a person paused in the Decision inbox.
   | 'inbox-resume'
+  // BAD-1626: `orca inbox answer` or `orca inbox pause` on another feature's Decision inbox row.
+  | 'inbox-source'
 
 export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
@@ -99,7 +101,9 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'agent-restart': "restarting another chat's agent",
   'automation-change': "changing or running an automation the agent's own bot or chat did not make",
   'spend-usage-reset': "spending one of an account's usage resets, which does not come back",
-  'inbox-resume': 'resuming a chat a person paused in the Decision inbox'
+  'inbox-resume': 'resuming a chat a person paused in the Decision inbox',
+  'inbox-source':
+    'answering or taking off a Decision inbox row a cap on agents raised (a bot room at its hop limit, a completion contract, the PR babysitter)'
 }
 
 export function isPairingAccessAction(action: PairingPersonAction): boolean {

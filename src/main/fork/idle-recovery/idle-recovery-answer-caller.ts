@@ -6,6 +6,8 @@
 // the agent's (BAD-1390's sender and first line), never the person's. The Orca window, a phone and
 // a person's plain terminal answer and resume as before; listing stays open.
 // BAD-1584: an agent's Resume of a chat a person paused in the inbox waits for a person too.
+// BAD-1626: so does an agent's answer or Pause on another feature's row (a source): the answer
+// continues a bot room held at its hop limit, the Pause clears a contract or babysitter row.
 import type {
   ForkIdleRecoveryAnswerRequest,
   ForkIdleRecoveryAnswerResult,
@@ -39,6 +41,34 @@ const COMMAND = 'orca inbox answer'
 const guardPaused = (request: { chatId: string; source?: string }): boolean =>
   !request.source && forkAgentGuardIsPaused(request.chatId)
 
+const SOURCE_ROW: Record<NonNullable<ForkIdleRecoveryPauseRequest['source']>, string> = {
+  hops: 'a bot room chain held at its hop limit',
+  contract: 'a completion contract row',
+  babysit: "the PR babysitter's row",
+  nudge: "a PR nudge's row",
+  goal: "a goal loop's row",
+  'pr-loop': "a PR loop's row"
+}
+
+/** BAD-1626: an agent's answer or Pause on another feature's row waits for a person. */
+async function requirePersonForSource(
+  ctx: CallerContext,
+  params: {
+    chatId: string
+    source?: ForkIdleRecoveryPauseRequest['source']
+  } & ForkAgentSendCallerParams,
+  command: string
+): Promise<void> {
+  if (params.source) {
+    await forkRequireOwnerPerson(
+      ctx,
+      'inbox-source',
+      params,
+      `Agent ${params.chatId}: ${SOURCE_ROW[params.source]} (${command}).`
+    )
+  }
+}
+
 /** `fork.idleRecovery.pause`: an agent's Resume of a paused row waits for a person, whoever paused it. */
 export async function forkInboxSetPaused(
   params: ForkIdleRecoveryPauseRequest & ForkAgentSendCallerParams,
@@ -59,6 +89,9 @@ export async function forkInboxSetPaused(
       )
     }
   }
+  if (params.paused) {
+    await requirePersonForSource(ctx, params, 'orca inbox pause')
+  }
   return setIdleRecoveryPaused(params)
 }
 
@@ -75,6 +108,7 @@ export async function forkInboxAnswer(
   if (paused) {
     throw new Error(forkAgentPauseAllLine(agent, COMMAND, paused))
   }
+  await requirePersonForSource(ctx, params, COMMAND)
   if (guardPaused(params)) {
     await forkRequireOwnerPerson(
       ctx,

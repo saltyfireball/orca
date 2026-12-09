@@ -128,6 +128,16 @@ ones `SLRM-123 `).
     already asked) ask too; the group's other timings and caps stay writable, its reason says why.
     The sweep saves a person's pause through the store, not the CLI, so it is unchanged. Test:
     `settings-access.test.ts` and the last describe of `owner-settings-person.test.ts`.
+  - **Another feature's row (BAD-1626).** A row with a source (a bot room chain held at its hop
+    limit, a completion contract, the PR babysitter, a PR nudge, a goal loop, a PR loop) went to its
+    source on an agent's `orca inbox answer` or `orca inbox pause`, so an agent continued a chain the
+    hop limit stopped with a fresh count, or cleared an unmet-contract row. Now an agent's answer,
+    and its Pause (which dismisses the row), on any source row wait for a person's yes
+    (`inbox-source`, `idle-recovery-answer-caller.ts`), refused with no window or from a paired
+    computer's agent; nothing reaches the source until then. A Resume of a source row does nothing
+    and asks nothing. An agent's answer to a chat's own question (a row with no source) goes as
+    before, as the agent's. The window, a phone and a person's plain terminal answer and pause at
+    once. Test: the last describe of `inbox-person.test.ts`, one case per source kind.
   - **Answer.** An agent's answer is refused while Pause all is on (BAD-1390's line, nothing sent;
     row `agent-inbox-answer` of the starter table). On a guard's row it waits for the same yes. An
     answer that goes is the agent's: in a chat it carries the agent as `from` and opens with `[Sent
@@ -9746,6 +9756,7 @@ Apply these in this order. Each one is a single commit.
 457. `BAD-1627 A webhook delivery skipped under Pause all, past its cap or refused by the dispatch drops its payload, so no later run carries it, and the sender is answered skipped with why`
 458. `BAD-1625 An agent's orca settings write of forkIdleSweepPaused (the chats a person paused in the Decision inbox), forkIdleSweepMode, forkLimitResume or nativeChatAutoContinueAfterUsageLimit waits for a person, refused with no window`
 459. `BAD-1622 Command guards read Homebrew's g-prefixed GNU tools (grm, gfind, gsed, gmv, gcp, gtee and the rest) by their plain names, and read through unshare, nsenter, chroot, runuser, sg, sandbox-exec, npx and npm exec, bunx and bun x, and pnpm exec and dlx; a runner that shows the command other paths is unread and refused, one that moves its folder leaves its relative paths unknown`
+460. `BAD-1626 An agent's orca inbox answer or pause on another feature's Decision inbox row (a bot room chain held at its hop limit, a completion contract, the PR babysitter, a PR nudge, a goal loop or a PR loop) waits for a person (inbox-source), refused with no window; an answer to a chat's own question goes as before`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
