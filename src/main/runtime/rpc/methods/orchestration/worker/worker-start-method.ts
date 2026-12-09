@@ -83,7 +83,7 @@ export async function startWorker(
   const parentPermission =
     startParams.on || startParams.terminal
       ? undefined
-      : await snapshotCoordinatorChatPermission(orchestrationCaller, runtime, startParams)
+      : snapshotCoordinatorChatPermission(orchestrationCaller)
   const checked =
     startParams.origin !== undefined
       ? await checkedWorkerOrigin(startParams.origin, ctx, startFollowUp?.of)

@@ -9123,15 +9123,19 @@ ones `SLRM-123 `).
   proof crosses the pairing. Bots and coordinators start nearly all their workers on paired servers,
   so each worker stopped at a permission prompt on its first command, whatever Settings said.
   - **What crosses.** The requesting Orca already decides its coordinator chat's permission
-    (`snapshotCoordinatorChatPermission`: the chat's own mode, the owner's turn for another agent,
-    Ask for a teammate's or mixed turn, Ask while a mode switch is pending). A lineage start to a
+    (`snapshotCoordinatorChatPermission`: the chat's own mode, Ask while a mode switch is
+    pending). A lineage start to a
     server that owns its workers now sends that decision as `forkCoordinatorPermission`, only to a
     server with the `orchestration.fork-paired-start-permission.v1` capability.
   - **What the server does.** For an authenticated paired caller in a chat lineage it honours the
-    decision instead of a flat Ask, but never wider than its own Settings: an agent whose Settings
-    permission (override, else default) is Ask stays Ask. A start with no decision (an older
-    requester, a terminal coordinator, a retry or follow-up that repeats no claim) stays Ask, as
-    upstream has it. Any other start is unchanged.
+    decision, but never wider than its own Settings: an agent whose Settings permission (override,
+    else default) is Ask stays Ask. A start with no decision (an older requester, a terminal
+    coordinator, a retry or follow-up that repeats no claim) takes the server's new-chat default.
+    Any other start is unchanged.
+  - **Since upstream v1.4.301.** Upstream dropped its per-request Ask downgrade (#61139): no flat
+    Ask for a paired lineage start, no owner-turn check, and an unreadable coordinator chat gives
+    the new-chat default. The fork keeps the carried decision, so a requester's Ask (a pending
+    mode switch, Ask in its own chat) still crosses the pairing; its snapshot is upstream's.
   - **Test.** `worker-chat-permission.test.ts` (paired starts through `startWorker`: Full access
     carried starts in Full access, Ask carried starts in Ask, a requester's Full access under the
     host's Ask stays Ask, none carried stays Ask) and `paired-start-permission.test.ts` (the
@@ -11816,8 +11820,9 @@ Upstream files only get short hooks, which keeps merges small:
   `verify-skills-cli-runtime.test.mjs` (in `fork-test-extras.txt`) fails on a recursive walk.
 
 - Paired start permission (BAD-1568), small edits in stock files: `receivingSidePermission` in
-  `worker-chat-permission.ts` takes an optional fourth argument and returns
-  `forkHonouredPairedPermission` instead of Ask for a paired lineage start;
+  `worker-chat-permission.ts` (fork code since upstream v1.4.301 removed its own) returns
+  `forkHonouredPairedPermission` for a paired lineage start that carries a decision, else the
+  snapshot;
   `worker-start-method.ts` passes the start's `forkCoordinatorPermission`, agent and a lazy
   settings read; `remote-owned-start.ts` spreads `forkPairedStartPermissionCarry` into the lineage
   and strips a caller-supplied field in `serverStartOptions`; `WorkerStartParams` spreads
@@ -13067,3 +13072,26 @@ catalog was regenerated.
 - Kept: upstream's Discord connector turns and the wait-expiry wake run through the fork's Pause
   all gates (connector turns and automation dispatch); the paired-start permission (BAD-1568)
   is unchanged by the merge.
+
+## Merge notes: upstream v1.4.301 (BAD-1617)
+
+v1.4.300 is on its own release branch and not an ancestor of v1.4.301, so it is not merged. Nine
+files conflicted:
+
+- Changed, then kept (BAD-1568): upstream removed the per-request Ask downgrade for worker starts
+  (#61139): `snapshotCoordinatorChatPermission` is synchronous again with no owner-turn check, and
+  its `receivingSidePermission` (a flat Ask for a paired chat-lineage start) is gone. The merge takes
+  upstream's snapshot and keeps the fork's `receivingSidePermission`, which now only honours a
+  decision the requester carried (held to this host's Settings); a start without one takes the
+  snapshot, as upstream does. `forkHonouredPairedPermission` returns nothing without a decision.
+- Kept both: upstream routes a restart asked from a space or pop-out window to the main window
+  (`routeAppRestartRequest`); the main window's own restart still goes through the fork's restart
+  guard (`guardForkRestart`). The preload API has upstream's `isInstalledBundleReplaced` and
+  `onRestartRequested` beside the fork's `ForkRestartHeld` result.
+- Kept both: upstream exported `BotItemOpenRequest` and let a bot's settings view leave for a
+  pending item; the fork's null uid (BAD-759, back to the item list) stays in the type and the
+  panel's `close`.
+- Kept both: the cleanup dialog header's Lost work button sits before upstream's new refresh button.
+- Took upstream: the idle CPU benchmark's agent row count (upstream's #60715 fixed the same map
+  count the fork fixed in BAD-1206); `package.json`'s version.
+- `src/main/ipc/app.ts` carries a `max-lines` note naming the restart guard.

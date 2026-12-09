@@ -133,6 +133,8 @@ export async function createRuntimeLocalGitWorktree(args: {
   }
   const addOptions: AddWorktreeOptions = {
     ...preparedWorktreeOptions,
+    // Name resolution only picks a path that does not exist and claims it.
+    pathProvenAbsent: true,
     ...(args.checkoutExistingBranch ? { checkoutExistingBranch: true } : {}),
     ...(args.request.branchIntent === 'open-existing-v2' && !args.checkoutExistingBranch
       ? { trackRemoteBranch: true }

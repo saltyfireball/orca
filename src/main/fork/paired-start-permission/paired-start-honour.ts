@@ -6,18 +6,23 @@ type HostPolicy = {
   agentPermissionOverrides?: Record<string, string | undefined>
 }
 
-/** A paired requester's decision, or Ask without one. Never wider than this host's Settings: an
- *  agent set to Ask here stays Ask whatever the requester decided. */
-export function forkHonouredPairedPermission(
-  ask: CoordinatorChatPermission,
-  start: { carried?: CoordinatorChatPermission; agent?: string; settings: () => HostPolicy }
-): CoordinatorChatPermission {
+type CarriedPermission = { agent?: string; mode: CoordinatorChatPermission['mode'] }
+
+/** A paired requester's decision, never wider than this host's Settings: an agent set to Ask here
+ *  stays Ask whatever the requester decided. Undefined when the start carries no decision. */
+export function forkHonouredPairedPermission(start: {
+  carried?: CarriedPermission
+  agent?: string
+  settings: () => HostPolicy
+}): CoordinatorChatPermission | undefined {
   const { carried, agent, settings } = start
   if (!carried) {
-    return ask
+    return undefined
   }
   const host = settings()
   const policy =
     (agent ? host.agentPermissionOverrides?.[agent] : undefined) ?? host.agentPermissionDefault
-  return policy === 'ask' ? ask : carried
+  // A decision with no agent named reads as another agent's, so its own settings do not carry over.
+  const decided = { agent: carried.agent ?? '', mode: carried.mode }
+  return policy === 'ask' ? { ...decided, mode: 'ask' } : decided
 }

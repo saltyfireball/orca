@@ -14,9 +14,9 @@ import { findBotByWorkspace } from '../bot-workspace'
 import { botItemPanel } from '../../../../../shared/bots/bot-item-number-panel'
 
 // Fork (BAD-759): a null uid asks the panel to leave its open item for the list.
-type Request = { bot: string; uid: string | null; ownerBotId?: string }
+export type BotItemOpenRequest = { bot: string; uid: string | null; ownerBotId?: string }
 
-let request: Request | null = null
+let request: BotItemOpenRequest | null = null
 const listeners = new Set<() => void>()
 
 function announce(): void {
@@ -97,16 +97,29 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
+/** The ask waiting for `bot`'s panel to take it, or null. */
+export function usePendingBotItemOpenRequest(bot: BotRef): BotItemOpenRequest | null {
+  const pending = useSyncExternalStore(subscribe, () => request)
+  return pending?.bot === botRefKey(bot) ? pending : null
+}
+
+/** Drops `ask` when the user stayed where they were instead of going to it, so nothing opens it later. */
+export function declineBotItemOpenRequest(ask: BotItemOpenRequest): void {
+  if (request === ask) {
+    request = null
+    announce()
+  }
+}
+
 /** Takes the ask for an item of `bot`, once, and hands its uid to `open`. */
 export function useBotItemOpenRequest(
   bot: BotRef,
   open: (uid: string, ownerBotId?: string) => void,
   close?: () => void
 ): void {
-  const pending = useSyncExternalStore(subscribe, () => request)
-  const key = botRefKey(bot)
+  const pending = usePendingBotItemOpenRequest(bot)
   useEffect(() => {
-    if (pending && pending.bot === key && request === pending) {
+    if (pending && request === pending) {
       request = null
       announce()
       if (pending.uid === null) {
@@ -115,5 +128,5 @@ export function useBotItemOpenRequest(
         open(pending.uid, pending.ownerBotId)
       }
     }
-  }, [pending, key, open, close])
+  }, [pending, open, close])
 }

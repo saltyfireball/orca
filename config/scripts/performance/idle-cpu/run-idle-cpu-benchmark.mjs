@@ -473,9 +473,10 @@ async function main() {
       console.log(`[idle-cpu] scale fixture ${JSON.stringify(scaleFixtureState)}`)
     }
     await page.waitForFunction(
-      // The status table is a keyed structure, not a plain object: count its rows.
-      (expectedAgentRows) =>
-        (window.__store?.getState().agentStatusByPaneKey?.size ?? 0) >= expectedAgentRows,
+      (expectedAgentRows) => {
+        const state = window.__store?.getState()
+        return state !== undefined && state.agentStatusByPaneKey.size >= expectedAgentRows
+      },
       scaleFixtureState.seededAgentRows,
       { timeout: 30_000 }
     )

@@ -1,7 +1,7 @@
-// FORK.md "Paired start permission" (BAD-1568): upstream starts every paired chat-lineage worker in
-// Ask because no requester proof crosses the pairing. The requesting Orca already decides its
-// coordinator's permission (owner turn, same-agent inheritance, Ask for teammates); it sends that
-// decision with the start and the receiving Orca honours it, held to its own Settings.
+// FORK.md "Paired start permission" (BAD-1568): the receiving Orca sees no coordinator chat of its
+// own. The requesting Orca already decides its coordinator's permission (its saved mode, Ask while a
+// switch is pending); it sends that decision with the start and the receiving Orca honours it, held
+// to its own Settings.
 import type { z } from 'zod'
 import type { WorkerStartParams } from '../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import { ORCHESTRATION_FORK_PAIRED_START_PERMISSION_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
@@ -14,19 +14,19 @@ import type { OrchestrationEntryCaller } from '../../runtime/orchestration/addre
 import { snapshotCoordinatorChatPermission } from '../../runtime/rpc/methods/orchestration/worker/start/worker-chat-permission'
 import type { CoordinatorChatPermission } from '../../runtime/rpc/methods/orchestration/worker/start/worker-chat-permission'
 
-/** The decision to send with a lineage start; nothing for a server too old to read it (it stays Ask)
+/** The decision to send with a lineage start; nothing for a server too old to read it (it applies its own default)
  *  or a caller with no coordinator chat. */
 export async function forkPairedStartPermissionCarry(
   runtime: OrcaRuntimeService,
   server: OrchestrationWorkerServer,
   caller: OrchestrationEntryCaller | undefined,
-  params: z.infer<typeof WorkerStartParams>,
+  _params: z.infer<typeof WorkerStartParams>,
   chatLineage: boolean
 ): Promise<{ forkCoordinatorPermission?: CoordinatorChatPermission }> {
   if (!chatLineage) {
     return {}
   }
-  const decision = await snapshotCoordinatorChatPermission(caller, runtime, params)
+  const decision = snapshotCoordinatorChatPermission(caller)
   if (!decision) {
     return {}
   }
