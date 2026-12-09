@@ -475,8 +475,10 @@ describe('token usage through the real wiring (BAD-1367)', () => {
       lastScanError: () => broken.lastError(),
       scanWaitMs: 10_000
     }
+    // ast-grep-ignore: test-no-wall-clock -- the bound under test is the real wait of a real scan.
     const started = Date.now()
     const report = await readForkTokenUsageReport(withServers(desktopFixture(), server), {})
+    // ast-grep-ignore: test-no-wall-clock -- the bound under test is the real wait of a real scan.
     expect(Date.now() - started).toBeLessThan(10_000)
     const lab = report.machines.find((entry) => entry.name === 'lab-server')
     expect(lab).toMatchObject({ status: 'failed' })

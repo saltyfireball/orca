@@ -60,6 +60,8 @@ const { needsYouEntries } = await import('./needs-you-view')
 const { NOW, bot, botAsk, card, chat } = await import('./needs-you-test-kit')
 
 const MINUTE = 60_000
+// The wall clock while each test runs: ages read from it, so a fixed one keeps them fixed.
+const WALL = Date.UTC(2026, 0, 15, 12)
 const REPLIES = [
   { label: 'Run it tonight', recommended: true },
   { label: 'Skip it', recommended: false }
@@ -71,7 +73,7 @@ function publish(parts: Partial<Parameters<typeof needsYouEntries>[0]>): void {
       entries: needsYouEntries({
         botAsks: [],
         chats: [],
-        chatClockOffset: Date.now() - NOW,
+        chatClockOffset: WALL - NOW,
         board: [],
         boardClockOffset: 0,
         agents: [],
@@ -92,7 +94,7 @@ function App(): React.JSX.Element {
   )
 }
 
-const ASK = botAsk(bot('a'), 10, Date.now() - 5 * MINUTE, {
+const ASK = botAsk(bot('a'), 10, WALL - 5 * MINUTE, {
   title: 'Launch checklist',
   question: {
     eventId: 'e7',
@@ -102,6 +104,9 @@ const ASK = botAsk(bot('a'), 10, Date.now() - 5 * MINUTE, {
 })
 
 beforeEach(() => {
+  // Only Date is fixed; the ages' ticks and the UI's timers stay real.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(WALL)
   state.settings = {}
   state.statusBarVisible = true
   vi.clearAllMocks()
@@ -116,13 +121,14 @@ beforeEach(() => {
 afterEach(() => {
   act(() => store.closeNeedsYou())
   cleanup()
+  vi.useRealTimers()
 })
 
 describe('the control', () => {
   it('is hidden at zero, shows the count otherwise, and opens the list', () => {
     render(<App />)
     expect(screen.queryByRole('button', { name: /Needs you/ })).toBeNull()
-    publish({ botAsks: [ASK], chats: [chat('c', Date.now())] })
+    publish({ botAsks: [ASK], chats: [chat('c', WALL)] })
     const button = screen.getByRole('button', { name: 'Needs you 2' })
     fireEvent.click(button)
     expect(screen.getByRole('dialog')).toBeTruthy()
@@ -155,7 +161,7 @@ describe('the list', () => {
 
   it('shows the picture, name, item number, title, question, age and host of each row', () => {
     publish({
-      botAsks: [ASK, botAsk(bot('p', 'ssh:paired-1'), 3, Date.now() - 2 * MINUTE)],
+      botAsks: [ASK, botAsk(bot('p', 'ssh:paired-1'), 3, WALL - 2 * MINUTE)],
       hostLabelOf: (id) => (id === 'ssh:paired-1' ? 'Server one' : null)
     })
     render(<App />)
@@ -172,7 +178,7 @@ describe('the list', () => {
 
   it('filters, moves with the arrow keys and jumps with Enter', () => {
     publish({
-      botAsks: [ASK, botAsk(bot('p'), 3, Date.now() - 2 * MINUTE, { title: 'Second thing' })]
+      botAsks: [ASK, botAsk(bot('p'), 3, WALL - 2 * MINUTE, { title: 'Second thing' })]
     })
     render(<App />)
     act(() => store.openNeedsYou())
@@ -205,7 +211,7 @@ describe('the list', () => {
 
   it('hover only highlights: no row opens, none moves, and the open row stays', () => {
     publish({
-      botAsks: [ASK, botAsk(bot('p'), 3, Date.now() - 2 * MINUTE, { title: 'Second thing' })]
+      botAsks: [ASK, botAsk(bot('p'), 3, WALL - 2 * MINUTE, { title: 'Second thing' })]
     })
     render(<App />)
     act(() => store.openNeedsYou())
@@ -228,7 +234,7 @@ describe('the list', () => {
 
   it('a click chooses a row and opens it; a click on the chosen row goes there', () => {
     publish({
-      botAsks: [ASK, botAsk(bot('p'), 3, Date.now() - 2 * MINUTE, { title: 'Second thing' })]
+      botAsks: [ASK, botAsk(bot('p'), 3, WALL - 2 * MINUTE, { title: 'Second thing' })]
     })
     render(<App />)
     act(() => store.openNeedsYou())
@@ -298,7 +304,7 @@ describe('quick answers', () => {
   })
 
   it('offer no answer on an approval, which jumps to its own prompt', () => {
-    publish({ agents: [card('p1', Date.now(), { conversationName: 'Deploy agent' })] })
+    publish({ agents: [card('p1', WALL, { conversationName: 'Deploy agent' })] })
     render(<App />)
     act(() => store.openNeedsYou())
     expect(screen.queryByRole('textbox', { name: 'Your answer' })).toBeNull()
@@ -311,7 +317,7 @@ describe('quick answers', () => {
   it('open the item for an ask with several questions', () => {
     publish({
       botAsks: [
-        botAsk(bot('a'), 4, Date.now(), {
+        botAsk(bot('a'), 4, WALL, {
           question: {
             eventId: 'e1',
             text: 'Two things',

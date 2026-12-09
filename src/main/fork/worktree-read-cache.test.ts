@@ -3,10 +3,19 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BlockedReadCache, readWorktreeFingerprint, STATE_CACHE_MS } from './worktree-read-cache'
 import { runWorkerCleanupSweep, WorkerCleanupMemory } from './worker-cleanup/worker-cleanup-sweep'
 import type { WorkerCleanupCandidate } from './worker-cleanup/worker-cleanup-query'
+
+// Only Date is fixed, so the wall clock cannot change a result; timers stay real.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(Date.UTC(2026, 0, 15, 12))
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 let dir: string
 const git = (...args: string[]): string =>

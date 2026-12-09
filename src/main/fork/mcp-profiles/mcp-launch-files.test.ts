@@ -69,7 +69,7 @@ describe('sweepLaunchMcpConfigs and terminal files', () => {
     const terminal = join(root, 'terminal-abc.json')
     await writeFile(terminal, '{}')
     const day = 24 * 60 * 60 * 1000
-    const written = Date.now()
+    const written = Date.UTC(2026, 0, 15, 12)
     await utimes(terminal, new Date(written), new Date(written))
     expect(await sweepLaunchMcpConfigs(root, { all: true })).toBe(0)
     expect(await sweepLaunchMcpConfigs(root, { now: written + 29 * day })).toBe(0)

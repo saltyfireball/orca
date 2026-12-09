@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { copyFile, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { readReviewerGateSettings } from '../../../shared/fork/reviewer-gate'
 import { reviewScopeText } from '../../../shared/fork/reviewer-gate-base'
@@ -30,6 +30,15 @@ import { FORK_WORKTREE_MOVE_METHODS } from '../../runtime/rpc/methods/fork/fork-
 import { runReviewGate } from './reviewer-gate'
 import { NO_REVIEW_BASE_PROBLEM, readReviewBase } from './reviewer-run'
 import { listReviewRuns, saveReviewGate } from './reviewer-store'
+
+// Only Date is fixed, so the wall clock cannot change a result; timers stay real.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(Date.UTC(2026, 0, 15, 12))
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 const folders: string[] = []
 const handles: Database.Database[] = []

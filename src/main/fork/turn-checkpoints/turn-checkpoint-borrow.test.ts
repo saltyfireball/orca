@@ -103,8 +103,10 @@ describe('first capture of a partial clone (BAD-1208)', () => {
       now: () => (clock += 10),
       busyAgents: () => []
     })
+    // ast-grep-ignore: test-no-wall-clock -- times a real git capture for the report below.
     const started = Date.now()
     expect(await service.captureForTurn(project, 'baseline')).toBe(true)
+    // ast-grep-ignore: test-no-wall-clock -- times a real git capture for the report below.
     const firstMs = Date.now() - started
 
     const shadow = shadowFor(join(sandbox.root, 'store'), project)

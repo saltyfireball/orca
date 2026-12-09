@@ -66,6 +66,7 @@ beforeEach(() => {
   program = join(programDir, 'launcher.mjs')
   writeFileSync(program, `await import(${JSON.stringify(pathToFileURL(PEBBLE).href)})\n`)
   // Older than any process the test starts.
+  // ast-grep-ignore: test-no-wall-clock -- sets real file mtimes the app compares with its own clock.
   utimesSync(program, new Date(Date.now() - 600_000), new Date(Date.now() - 600_000))
   report = `${work}-report.jsonl`
 })
@@ -161,6 +162,7 @@ describe('restarting a chat agent', () => {
     // Current code: no notice. A program file newer than the process, then a changed saved
     // command, each make it old code.
     expect(await programCheck(runtime, sessionId)).toBeNull()
+    // ast-grep-ignore: test-no-wall-clock -- sets real file mtimes the app compares with its own clock.
     const later = new Date(Date.now() + 60_000)
     utimesSync(program, later, later)
     expect(await programCheck(runtime, sessionId)).toEqual({
@@ -168,6 +170,7 @@ describe('restarting a chat agent', () => {
       changedFile: realpathSync(program)
     })
     // The edit is in the past by the time anyone restarts.
+    // ast-grep-ignore: test-no-wall-clock -- sets real file mtimes the app compares with its own clock.
     utimesSync(program, new Date(Date.now() - 5_000), new Date(Date.now() - 5_000))
     await savePebble(runtime, report, { args: [program, '--edited'], replace: true })
     expect(await programCheck(runtime, sessionId)).toMatchObject({ commandChanged: true })

@@ -37,6 +37,15 @@ import { formatWorkerCleanup } from '../../../cli/fork/worker-cleanup-handlers'
 import { forkRecordedBotsOfWorktrees } from './worker-started-by-bot'
 import { forkForgetRemovedDeviceBotHomes } from './worker-archive-parent-bot'
 
+// Only Date is fixed, so the wall clock cannot change a result; timers stay real.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(Date.UTC(2026, 0, 15, 12))
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 const paths = vi.hoisted(() => ({ userData: '' }))
 vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({ getPath: () => paths.userData })

@@ -1,7 +1,16 @@
 // BAD-766: the worker start hook passes the terminal handle, so a terminal worker (no chat
 // session) is noted for its coordinator's Run. This runs the real deliverAndSettleWorkerStartReadiness
 // as far as its first fork line; the delivery after it is stopped on purpose.
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+// Only Date is fixed, so the wall clock cannot change a result; timers stay real.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(Date.UTC(2026, 0, 15, 12))
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 const deliver = vi.hoisted(() => ({ run: vi.fn() }))
 vi.mock(

@@ -2,9 +2,18 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:net'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BotToolRelay } from '../../bots/tool-relay/bot-tool-relay'
 import { PersistedRelayGrants, RELAY_GRANT_IDLE_MS, relayGrantFile } from './persisted-relay-grants'
+
+// Only Date is fixed, so the wall clock cannot change a result; timers stay real.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(Date.UTC(2026, 0, 15, 12))
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 const dirs: string[] = []
 const relays: BotToolRelay[] = []

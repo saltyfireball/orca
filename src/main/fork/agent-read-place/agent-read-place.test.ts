@@ -2,7 +2,7 @@
 // dispatcher, structured host, record store, journal and room store; faked are the bot list and
 // the folder workspace lookup a runtime's store answers.
 import '../../runtime/rpc/dispatch/testing/unused-default-rpc-methods.test-fixture'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BotGroup } from '../../../shared/bots/bot-group'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
@@ -24,6 +24,15 @@ import {
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { installForkWorkspaceFolders } from '../workspace-folder/workspace-folder-path'
 import { AgentEventFeed, setActiveAgentEventFeed } from '../agent-events/agent-event-feed'
+
+// Only Date is fixed, so the wall clock cannot change a result; timers stay real.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(Date.UTC(2026, 0, 15, 12))
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 const ADA_HOME = '/home/dev/.orca/bots/ada'
 const ROOM_HOME = '/home/dev/.orca/bots/rooms/harbor'

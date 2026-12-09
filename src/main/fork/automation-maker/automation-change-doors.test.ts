@@ -22,6 +22,15 @@ import { attachForkWebhooks } from '../webhooks/webhook-service'
 import { runAsForkDeputy } from '../deputy/deputy-grant'
 import { unknownField } from '../../../shared/fork/unknown-field'
 
+// Only Date is fixed, so the wall clock cannot change a result; timers stay real.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(Date.UTC(2026, 0, 15, 12))
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir, isPackaged: false },
   safeStorage: { isEncryptionAvailable: () => false }

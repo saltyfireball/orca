@@ -11,6 +11,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+// Only Date is fixed, so the wall clock cannot change a result; timers stay real.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(Date.UTC(2026, 0, 15, 12))
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 const paths = vi.hoisted(() => ({ userData: '' }))
 vi.mock('../../../shared/app-lifecycle/app-environment', async (importActual) => ({
   ...(await importActual<Record<string, unknown>>()),

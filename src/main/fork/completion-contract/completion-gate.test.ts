@@ -168,6 +168,7 @@ describe('a worker on a temp repo', () => {
         .filter((pid) => Number.isInteger(pid) && pid > 1)
 
     it('settles at the deadline and leaves no child running', async () => {
+      // ast-grep-ignore: test-no-wall-clock -- the deadline under test kills real processes on real time.
       const started = Date.now()
       // The shell forks `sleep` (it is not the last command), so killing only the shell leaves it.
       const result = await localCheckRunner(
@@ -175,6 +176,7 @@ describe('a worker on a temp repo', () => {
         'sleep 29 & echo $!; wait',
         500
       )
+      // ast-grep-ignore: test-no-wall-clock -- the deadline under test kills real processes on real time.
       expect(Date.now() - started).toBeLessThan(5000)
       expect(result).toMatchObject({ exitCode: null, timedOut: true })
       const [child] = pidsIn(result.output)
@@ -186,6 +188,7 @@ describe('a worker on a temp repo', () => {
     it('settles even when a stray grandchild in another group holds the pipes', async () => {
       const spawnStray =
         "const c=require('child_process').spawn('sleep',['31'],{detached:true,stdio:['ignore','inherit','inherit']});console.log(c.pid);c.unref()"
+      // ast-grep-ignore: test-no-wall-clock -- the deadline under test kills real processes on real time.
       const started = Date.now()
       const result = await localCheckRunner(
         { cwd: tmpdir(), connectionId: null },
@@ -194,6 +197,7 @@ describe('a worker on a temp repo', () => {
       )
       const [stray] = pidsIn(result.output)
       try {
+        // ast-grep-ignore: test-no-wall-clock -- the deadline under test kills real processes on real time.
         expect(Date.now() - started).toBeLessThan(8000)
         expect(result).toMatchObject({ exitCode: null, timedOut: true })
       } finally {

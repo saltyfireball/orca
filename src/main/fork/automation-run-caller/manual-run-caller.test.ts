@@ -136,6 +136,7 @@ async function setup() {
     const cap = FORK_AGENT_GUARDS_METHODS.find((m) => m.name === 'fork.guards.automationCap')!
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reads no context.
     await cap.handler(cap.params.parse({ id: automation.id, day: 5 }), {} as RpcContext)
+    // ast-grep-ignore: test-no-wall-clock -- the run must fall in today's cap window, which the app reads from its own clock.
     const run = store.createAutomationRun(store.listAutomations()[0]!, Date.now(), 'scheduled')
     store.updateAutomationRun({
       runId: run.id,

@@ -3,7 +3,7 @@
 // directory, a folder on another host, and nested repositories in a multi-repo folder.
 import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { ForkTurnCheckpointsRestoreResult } from '../../../shared/fork/turn-checkpoints'
 import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
@@ -17,6 +17,15 @@ import {
   installForkTurnCheckpoints,
   startForkTurnCheckpoints
 } from './turn-checkpoint-live'
+
+// Only Date is fixed, so the wall clock cannot change a result; timers stay real.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(Date.UTC(2026, 0, 15, 12))
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 type StatusRow = { paneKey: string; worktreeId?: string; state: string; agentType?: string }
 

@@ -4,7 +4,7 @@
 // starts), watchBotTurnEnds, and a structured agent session host whose Claude start is refused with
 // the refusal Claude's own initialize reply makes when it is not signed in.
 // Faked: the bot, power, and the provider process under the host.
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
 import { claudeInitializationAuthError } from '../../claude/structured/startup/claude-structured-init-proof'
 import { botAutomationSessions } from '../../bots/bot-automation-sessions'
@@ -22,6 +22,15 @@ import {
   REST_TEST_CALLER,
   type RestTestRig
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-rest-test-rig.test-fixture'
+
+// Only Date is fixed, so the wall clock cannot change a result; timers stay real.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(Date.UTC(2026, 0, 15, 12))
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runners read only these bot fields.
 const BOT = {

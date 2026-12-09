@@ -1,6 +1,6 @@
 // Bot room hop limit (BAD-801): bots naming each other in a group room (bot-room-hops-test-room.ts).
 // No native session host here, so each woken turn's send fails and the test writes each reply.
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   answerFromInboxSource,
   onForkInboxSourceChanged,
@@ -14,6 +14,15 @@ import {
 import { FORK_INBOX_HANDLERS } from '../../../cli/fork/inbox-handlers'
 import type { HandlerContext } from '../../../cli/dispatch/dispatch'
 import { pingPong, room } from './bot-room-hops-test-room'
+
+// Only Date is fixed, so the wall clock cannot change a result; timers stay real.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(Date.UTC(2026, 0, 15, 12))
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 afterEach(() => {
   resetForkInboxSourcesForTests()
