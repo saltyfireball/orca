@@ -24,13 +24,19 @@ export type ForkSecureWriteOptions = {
   /** Asked once the file is staged, just before it is renamed into place: false publishes
    *  nothing (the staged file goes) and answers false. */
   stillWanted?: () => boolean
+  /** false: the folder is made if missing but its mode and ACL are left alone (a file beside
+   *  others in the data folder that was never a secret). Default true. */
+  privateFolder?: boolean
 }
 
 /** Folders whose Windows ACL was asked for this process: it propagates to every descendant. */
 const restrictedFolders = new Set<string>()
 
-async function prepareFolder(dir: string): Promise<void> {
+async function prepareFolder(dir: string, harden: boolean): Promise<void> {
   await mkdir(dir, { recursive: true, mode: 0o700 })
+  if (!harden) {
+    return
+  }
   if (process.platform !== 'win32') {
     await chmod(dir, 0o700)
     return
@@ -114,7 +120,7 @@ export async function writeForkSecureFile(
 ): Promise<boolean> {
   await beforeWriteForTests?.(targetPath)
   const dir = dirname(targetPath)
-  await prepareFolder(dir)
+  await prepareFolder(dir, options.privateFolder !== false)
   const tmpFile = `${targetPath}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`
   let restricted: boolean
   try {
@@ -125,7 +131,7 @@ export async function writeForkSecureFile(
       if (options.ownerOnly) {
         return false
       }
-      return writePlain(tmpFile, targetPath, contents, options.durable === true)
+      return await writePlain(tmpFile, targetPath, contents, options.durable === true)
     }
     if (options.stillWanted && !options.stillWanted()) {
       await rm(tmpFile, { force: true })

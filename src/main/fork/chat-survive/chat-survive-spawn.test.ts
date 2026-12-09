@@ -15,7 +15,7 @@ import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SpawnOptions as SdkSpawnOptions } from '@anthropic-ai/claude-agent-sdk'
 import { spawnProcess } from '@orca/process-host'
-import type { ChildProcessWithoutNullStreams } from 'node:child_process'
+import type { ChildProcess, ChildProcessWithoutNullStreams } from 'node:child_process'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { proveClaudeChildExit } from '../../claude/child-process/claude-agent-sdk-exit-proof'
 import { createClaudeCodeProcessSpawn } from '../../claude/child-process/claude-agent-sdk-process-spawn'
@@ -339,12 +339,19 @@ describe('chat-survive launch check', () => {
         appEnv('1.5.0', 'gate')
       )(launch(args))
       let out = ''
+      if (!child.stdout || !child.stdin) {
+        throw new Error('the adopted child has no stdio')
+      }
       child.stdout.on('data', (chunk: Buffer) => {
         out += chunk.toString()
       })
       child.stdin.write('hello\n')
-      ;(claim.connection.stdout as PassThrough).write('{"replayed":1}\n')
-      ;(claim.connection.stdout as PassThrough).write('{"replayed":2}\n')
+      const said = claim.connection.stdout
+      if (!(said instanceof PassThrough)) {
+        throw new Error('the fake connection says nothing')
+      }
+      said.write('{"replayed":1}\n')
+      said.write('{"replayed":2}\n')
       // ast-grep-ignore: test-no-real-time-wait -- proves nothing passes while the check is held; nothing signals it.
       await new Promise((resolve) => setTimeout(resolve, 100))
       expect(written).toEqual([])
@@ -359,8 +366,14 @@ describe('chat-survive launch check', () => {
   })
 
   /** BAD-1652: a refusal is checked off the spawn path and said on the child's stderr. */
-  async function refusal(child: ChildProcessWithoutNullStreams): Promise<string> {
-    const said = await new Promise<Buffer>((resolve) => child.stderr.once('data', resolve))
+  async function refusal(child: ChildProcess): Promise<string> {
+    const said = await new Promise<Buffer>((resolve, reject) => {
+      if (!child.stderr) {
+        reject(new Error('the adopted child has no stderr'))
+        return
+      }
+      child.stderr.once('data', resolve)
+    })
     return said.toString()
   }
 

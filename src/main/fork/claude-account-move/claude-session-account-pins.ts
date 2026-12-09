@@ -90,7 +90,9 @@ export class ClaudeSessionAccountPins {
         file.pins[sessionId] = { accountId: pin ?? SYSTEM_DEFAULT }
       }
       // BAD-1652: written off the main thread, user-only, renamed into place.
-      await writeForkSecureFile(this.path, `${JSON.stringify(file, null, 2)}\n`)
+      await writeForkSecureFile(this.path, `${JSON.stringify(file, null, 2)}\n`, {
+        privateFolder: false
+      })
     }
     const run = this.writes.then(save, save)
     this.writes = run.catch(() => undefined)

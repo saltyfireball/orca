@@ -116,7 +116,7 @@ export class EndpointRoutesFile {
     this.saving = this.saving.then(async () => {
       const file: RoutesFile = { version: 1, servers: Object.fromEntries(entries) }
       try {
-        await writeForkSecureJson(this.path, file, {})
+        await writeForkSecureJson(this.path, file, { privateFolder: false })
       } catch (error) {
         console.warn('[fork-endpoint-failover] Could not save the learned routes:', error)
       }

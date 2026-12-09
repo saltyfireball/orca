@@ -81,7 +81,8 @@ export class LedgerFileWriter {
         }
         // A save still on its way when the quit flush writes must not land after it.
         await writeForkSecureFile(this.path, JSON.stringify(this.snapshot()), {
-          stillWanted: () => !this.quit
+          stillWanted: () => !this.quit,
+          privateFolder: false
         })
       } finally {
         this.inFlight -= 1

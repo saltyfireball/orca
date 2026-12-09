@@ -172,7 +172,7 @@ function saveRecord(
   path: string,
   record: ChatSurviveRecord,
   entry: ChatSurviveEntry | null,
-  options: { privateDir?: boolean; before?: Promise<unknown> } = {}
+  options: { privateDir?: boolean; before?: Promise<unknown>; stillWanted?: () => boolean } = {}
 ): void {
   void writeChatSurviveRecord(path, record, options).catch(() => {
     // Without a record the broker cannot be adopted later; it still stops on the next app start.
@@ -212,7 +212,9 @@ function adoptedChild(
   }
   // A provider started otherwise (model, permissions, MCP, cwd) is not the one this start expects.
   // BAD-1652: checked off the spawn path; the child holds its input and output until it passes.
+  let refused: boolean | null = null
   const admitted = adoptionRefusal(claim.record.launch, spec, env).then((refusal) => {
+    refused = refusal !== null
     if (refusal !== null) {
       // Once per refusal: the claim is gone, so the next start spawns as today. The reason also
       // goes on the child's stderr, which upstream's trace keeps (SLRM-2411). Part names only.
@@ -242,7 +244,11 @@ function adoptedChild(
     recordPath: claim.recordPath,
     adopted: { tracker, fenceFloor: claim.fence }
   })
-  saveRecord(child, claim.recordPath, claim.record, entry)
+  // A refused claim's record is not written again: the claim's stop removes it.
+  saveRecord(child, claim.recordPath, claim.record, entry, {
+    before: admitted,
+    stillWanted: () => refused === false
+  })
   noteChatSurviveAdopted(sessionId, child)
   return child
 }

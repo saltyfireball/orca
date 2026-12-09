@@ -5117,6 +5117,63 @@ ones `SLRM-123 `).
     - **Still charged by `check:main-blocking-helper-ratchet`**: the owner token and quote stores
       write through upstream's `writeSecureFileAsync`, which keeps a synchronous rename (the
       publish fence) and a Windows synchronous fallback, so their callers stay charged there.
+- **Sync fs helpers off the main thread (BAD-1652).** `check:main-blocking-helper-ratchet` charged
+  47 files through fork helpers. It passes now; no upstream row was raised except
+  `configure-process.ts` (see shared mode below). What each one does now:
+  - **Fork secure writer** (`secure-write/fork-secure-write.ts`): the fork's secret files are
+    written with `fs/promises` only. The file is staged beside the target, made user-only before any
+    contents land (POSIX 0600 in a 0700 folder; on Windows the DACL is set and read back through
+    the async addon load), then renamed into place. A failed write rejects and leaves the target
+    as it was. `ownerOnly` publishes nothing without user-only permissions; `stillWanted` lets a
+    caller drop a staged write before the rename. Tests hold writes with
+    `holdForkSecureWritesForTests`; a rejected hold stands for the app dying first.
+  - **Owner token, quote uses, owner device marks**: write through it (they used upstream's
+    `writeSecureFileAsync`, whose publish is a synchronous rename).
+  - **Webhooks** (`webhook-store.ts`): add, rotate and remove answer once the file is on disk. A
+    hook being rotated or removed refuses deliveries (401) while its write is on its way; a change
+    whose write failed leaves the file and the hooks as they were. Tests drive the real listener.
+  - **Device approvals** (`device-approval-store.ts`): saves are queued whole-state writes; an
+    approval answers once it is on disk and throws "could not be saved" if not, so a device whose
+    approval never landed waits again after a restart.
+  - **Bot share rows record** (`bot-share-rows-record.ts`, `device-rows-record.ts`): read async
+    at start, and every row is held until that read is done (a read error holds them all);
+    approvals and the record write go through the fork writer. The sync read and update stay for
+    upstream's synchronous device registry (row with the reason).
+  - **App identity** (`fork-app-identity.ts`): this app's bundle id is read once at import and
+    answered from memory (row: one-shot read at module load).
+  - **Claude account pins**: pane pointers and session pins write through the fork writer; the
+    pins file is read once per process (row).
+  - **Agent slice** (`agent-slice-install.ts`): /proc, the cgroup files and the four `systemctl
+    set-property` calls run async after the daemon's scopes resolve, not awaited; the manager env
+    is upstream's `userManagerEnv` with an async socket check (`agentSliceManagerEnv`).
+  - **Mac command path** (`mac-command-path.ts`): the default folder is looked at once as the
+    module loads (row); every `CliInstaller` answers from memory and looks again with
+    `fs/promises`. A folder not looked at yet answers the user path, so nothing ever prompts.
+  - **Chat survive**: the start-up sweep uses `fs/promises` and start-up awaits it before
+    recovery; the spawn reads readiness from memory only (the per-spawn stat of the broker entry
+    is gone: an entry removed since the last check spawns the plain provider from the next spawn
+    on); the broker entry path is resolved once (row); the record's launch print reads its files
+    async and the record waits for it. **Adoption** is checked off the spawn path: the adopted
+    child is handed over at once but holds its input and all output (replayed and new) until an
+    async read of the launch files matches the saved fingerprint, then passes both in order. A
+    mismatch, a read that fails or one that takes over 10 s stops the claim, drops what was held,
+    and says why on the child's stderr (it used to throw from the spawn). Tests through the real
+    broker are in `chat-survive-adopt.test.ts` (macOS).
+  - **Usage ledger**: the batched saves and Clear history use the fork writer; the start-up read
+    and the quit flush stay synchronous (rows), and a save still on its way when the quit flush
+    writes never lands after it (`stillWanted`).
+  - **Endpoint routes, worktree reclaim**: the routes file is saved through one async queue;
+    reclaim reads orca.yaml with upstream's `loadHooksAsync`.
+  - **Shared mode** (`shared-stock-data.ts`): stays a synchronous one-shot start-up call: it picks
+    userData and snapshots stock data before anything opens it. Moving it to import time would
+    change what the preflight steps before `configureDevUserDataPath` see, so
+    `configure-process.ts` keeps the call and its row went from 7 to 8 with a note (coordinator
+    sign-off on BAD-1652).
+  - **Rows for upstream helpers used as upstream uses them**: branch clashes
+    (`listRepoWorktreeGraph`), review guide (`runLocalSourceControlPlan`,
+    `prepareLocalCommitMessageAgentEnv`), server setup (environment doctor deps), all once per
+    action a person takes, as upstream's own callers (baselined) do; server update
+    (`isSameUserDataPath`) at update time only.
 - **Fork strings outside the fork folders (BAD-1639).** Fork copy in a fork file beside upstream's
   (the bot item steps, mobile `src/fork`) or in a fork hook in an upstream file uses a key under
   `fork.`, which no catalog has, so its inline English renders. Upstream's localization verifiers
@@ -10131,6 +10188,7 @@ Apply these in this order. Each one is a single commit.
 477. `BAD-1640 Upstream files the fork pushed past max-lines are back under it: fork lines sit behind fork hook modules (one import line, one call) and the eslint-disable max-lines comments are gone`
 478. `BAD-1645 Fork tables of the orchestration database live in memory: loaded at the start, written through one ordered queue to the bots DB worker's fork store, settled at quit (row colors, coordinator chat, service mail route, started-by-bot, paired bot homes, remote follow-ups, Task launches, Pause all room holds, bot room hop holds, worker retry rows)`
 479. `BAD-1647 Remaining fork stores without synchronous fs: owner token, quote claims, relay grants, command guards, agent events and ended waits read and write through ordered async queues and keep their guarantees; two files left with reasons`
+480. `BAD-1652 Fork sync fs helpers off the main thread: a fork secure writer with fs/promises for the secret stores, webhooks, device approvals and bot share rows answering once on disk, chat survive adoption checked async behind a held child, async agent slice, usage ledger and routes saves, memory-backed app identity and command path; one-shot and per-action calls baselined with reasons`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -11787,6 +11845,11 @@ Upstream files only get short hooks, which keeps merges small:
   `bots-tools-host-mcp.ts` await `forkRelayGrantsSettled()` (`relay-grants-wiring.ts`) after
   `revokeHostMcp` (`bot-tool-relay.ts` is at max-lines); `bot-waits.ts` calls
   `void forkKeepEndedWait`.
+- Sync fs helpers off the main thread (BAD-1652), hooks in stock files:
+  `bot-share-device-store.ts` awaits `forkBotShareRowsSaving` before its write (the record waits
+  for the start's read); `terminal-scopes-runtime.ts` calls `void forkApplyAgentSlice` (async,
+  not awaited). `configure-process.ts` is unchanged, but its helper row is 8 with a note
+  (shared mode's one-shot start-up call).
 - Worker done escalated (BAD-816), one hook in a stock file: `orchestration-worker-settlement.ts`
   (`requireWorkerDoneSettlement`) calls `forkRefuseEscalatedWorkerDone` before its
   post-verification read (`src/cli/fork/worker-done-escalated.ts`).

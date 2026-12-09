@@ -31,11 +31,14 @@ const tablet: DeviceEntry = {
 
 let dir = ''
 
+type ApprovalServer = Parameters<typeof attachForkDeviceApproval>[0]
+
 /** A start of the app on the data folder, approval on: the store reads the approvals file. */
-function start(): object {
+function start(): ApprovalServer {
   // A new process: nothing of the last one's writes is still on its way.
   holdForkSecureWritesForTests(null)
   const devices = [laptop, tablet]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the approval service reads only getDevice and listDevices.
   const registry = {
     getDevice: (id: string) => devices.find((entry) => entry.deviceId === id) ?? null,
     listDevices: () => devices
@@ -82,7 +85,7 @@ async function onDisk(text: string): Promise<void> {
 }
 
 /** The tablet signs in after the laptop was recorded as already paired: it waits for approval. */
-async function tabletWaits(server: object): Promise<string> {
+async function tabletWaits(server: ApprovalServer): Promise<string> {
   expect(forkDeviceApprovalWait(server, laptop, 'worktree.list')).toBeNull()
   tablet.lastSeenAt = 5
   const refusal = forkDeviceApprovalWait(server, tablet, 'terminal.create')

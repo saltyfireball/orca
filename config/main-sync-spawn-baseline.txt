@@ -20,7 +20,6 @@
 1 src/main/daemon/process-scopes/terminal-scopes.ts
 1 src/main/emulator/serve-sim-runtime-materializer.ts
 3 src/main/filesystem/atomic-file-publication.ts
-1 src/main/fork/agent-slice/agent-slice-install.ts # one-shot daemon startup, once after terminal scopes resolve, like terminal-scopes.ts (BAD-1638)
 1 src/main/git/command-runner/git-exec-file-sync.ts
 1 src/main/git/repositories/discovery/repo-detection-command.ts
 1 src/main/ipc/worktrees/paths/worktree-logic.ts
