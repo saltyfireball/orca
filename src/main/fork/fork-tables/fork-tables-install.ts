@@ -8,6 +8,7 @@ import '../service-reply/service-worker-mail'
 import '../service-reply/worker-coordinator'
 import '../worker-archive/worker-started-by-bot'
 import '../worker-archive/worker-archive-paired-homes-table'
+import '../remote-follow-ups/remote-follow-up-hooks'
 
 /** Once per process, at the runtime's start (with the Pause all switch), before any store is read. */
 export function installForkTablesAtStart(): Promise<void> {

@@ -22,6 +22,7 @@ import {
 import { readWorkers } from '../../bots/bot-work-workers-read'
 import type { BotWorkRuntime } from '../../bots/bot-work-runtime'
 import { lineageAncestors, linksOutsideLinkedChains } from '../../bots/bot-item-dispatch-facts'
+import { resetForkTablesForTests } from '../fork-tables/fork-tables-client'
 
 const SERVER: OrchestrationWorkerServer = {
   environmentId: 'env_studio',
@@ -42,6 +43,7 @@ let serverCalls: { method: string; params: Record<string, unknown> }[]
 let serverAnswer: unknown
 
 beforeEach(() => {
+  resetForkTablesForTests()
   home = new OrchestrationDb(':memory:')
   server = new OrchestrationDb(':memory:')
   const runId = home.createRun({

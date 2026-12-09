@@ -2,33 +2,33 @@
 // starts its follow-up there, under a Dispatch and Task this Orca only learns of. This fork table keeps
 // which Dispatch each one continues and the Task title the send gave it, so the worker reads as its
 // newest Dispatch here, as a local follow-up does. Created on first use; upstream's schema stays untouched.
-import type Database from '../../sqlite/sync-database'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { getRemoteDispatch } from '../../runtime/orchestration/db/remote-owned/remote-dispatch-records'
 import { workerTaskTitle } from '../../runtime/orchestration/workers/identity/worker-identity'
+import { ForkKeyedTable, loadedRows } from '../fork-tables/fork-keyed-table'
+import { forkTableWrite } from '../fork-tables/fork-tables-client'
 
 /** Follow-ups walked at most, as a local lineage stops. */
 const CHAIN_MAX = 100
 
-const ready = new WeakSet<Database.Database>()
-
-function ensureTable(db: Database.Database): void {
-  if (ready.has(db)) {
-    return
-  }
-  db.exec(`CREATE TABLE IF NOT EXISTS fork_remote_follow_ups (
-      dispatch_id  TEXT PRIMARY KEY,
-      follow_up_of TEXT NOT NULL,
-      task_title   TEXT,
-      created_at   TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-    CREATE INDEX IF NOT EXISTS idx_fork_remote_follow_ups_of ON fork_remote_follow_ups(follow_up_of);
-    CREATE TRIGGER IF NOT EXISTS trg_fork_remote_follow_ups_gone AFTER DELETE ON remote_dispatches
-    BEGIN DELETE FROM fork_remote_follow_ups WHERE dispatch_id = OLD.dispatch_id; END;`)
-  ready.add(db)
-}
-
 type Db = OrchestrationDb
+type FollowUp = { followUpOf: string; taskTitle: string | null }
+
+// In memory, written through the fork tables queue (BAD-1645). A row whose server Dispatch was
+// deleted goes from the file with it (a trigger) and from memory at the next start. Only an
+// orchestration reset deletes them, all at once, and their ids never come back, so no read meets one.
+const followUps = new ForkKeyedTable<FollowUp>('remoteFollowUps.load', (rows) =>
+  loadedRows(rows).map(
+    (row) =>
+      [
+        String(row.dispatch_id),
+        {
+          followUpOf: String(row.follow_up_of),
+          taskTitle: typeof row.task_title === 'string' ? row.task_title : null
+        }
+      ] as const
+  )
+)
 
 /** Records that `dispatchId` (a server Dispatch recorded here) continues `followUpOf`; a title only
  *  fills one that is missing. */
@@ -41,52 +41,37 @@ export function noteRemoteFollowUp(
   if (!followUpOf || followUpOf === dispatchId || !getRemoteDispatch(db, dispatchId)) {
     return
   }
-  ensureTable(db.db)
-  db.db
-    .prepare(
-      `INSERT INTO fork_remote_follow_ups (dispatch_id, follow_up_of, task_title) VALUES (?, ?, ?)
-       ON CONFLICT(dispatch_id) DO UPDATE SET
-         task_title = COALESCE(fork_remote_follow_ups.task_title, excluded.task_title)`
-    )
-    .run(dispatchId, followUpOf, taskTitle?.trim() || null)
+  const title = taskTitle?.trim() || null
+  const known = followUps.get(dispatchId)
+  followUps.set(dispatchId, {
+    followUpOf: known?.followUpOf ?? followUpOf,
+    taskTitle: known?.taskTitle ?? title
+  })
+  void forkTableWrite('remoteFollowUps.note', [dispatchId, followUpOf, title])
 }
-
-function readRow(
-  db: Db,
-  sql: string,
-  id: string
-): { dispatch_id: string; follow_up_of: string; task_title: string | null } | undefined {
-  try {
-    ensureTable(db.db)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each SELECT names exactly these columns.
-    return db.db.prepare(sql).get(id) as
-      | { dispatch_id: string; follow_up_of: string; task_title: string | null }
-      | undefined
-  } catch {
-    return undefined
-  }
-}
-
-const COLUMNS = 'dispatch_id, follow_up_of, task_title'
 
 /** The server Dispatch `dispatchId` continues; null when it is no recorded follow-up. */
-export function remoteFollowUpOf(db: Db, dispatchId: string): string | null {
-  return (
-    readRow(db, `SELECT ${COLUMNS} FROM fork_remote_follow_ups WHERE dispatch_id = ?`, dispatchId)
-      ?.follow_up_of ?? null
-  )
+export function remoteFollowUpOf(_db: Db, dispatchId: string): string | null {
+  return followUps.get(dispatchId)?.followUpOf ?? null
+}
+
+/** The latest recorded follow-up of `dispatchId`. */
+function latestFollowUp(dispatchId: string): string | undefined {
+  let latest: string | undefined
+  for (const [id, row] of followUps.entries()) {
+    if (row.followUpOf === dispatchId) {
+      latest = id
+    }
+  }
+  return latest
 }
 
 /** The newest follow-up of a server Dispatch, following each step's latest; itself when none. */
-export function newestRemoteFollowUp(db: Db, dispatchId: string): string {
+export function newestRemoteFollowUp(_db: Db, dispatchId: string): string {
   const seen = new Set([dispatchId])
   let newest = dispatchId
   for (let step = 0; step < CHAIN_MAX; step++) {
-    const next = readRow(
-      db,
-      `SELECT ${COLUMNS} FROM fork_remote_follow_ups WHERE follow_up_of = ? ORDER BY rowid DESC LIMIT 1`,
-      newest
-    )?.dispatch_id
+    const next = latestFollowUp(newest)
     if (!next || seen.has(next)) {
       break
     }
@@ -103,17 +88,13 @@ export function remoteFollowUpTitle(db: Db, dispatchId: string): string | null {
   const seen = new Set<string>()
   while (id && !seen.has(id) && seen.size < CHAIN_MAX) {
     seen.add(id)
-    const row = readRow(
-      db,
-      `SELECT ${COLUMNS} FROM fork_remote_follow_ups WHERE dispatch_id = ?`,
-      id
-    )
+    const row = followUps.get(id)
     const earlier = id === dispatchId ? undefined : getRemoteDispatch(db, id)
-    const title = row?.task_title ?? (earlier ? workerTaskTitle(db.getTask(earlier.task_id)) : null)
+    const title = row?.taskTitle ?? (earlier ? workerTaskTitle(db.getTask(earlier.task_id)) : null)
     if (title) {
       return title
     }
-    id = row?.follow_up_of ?? null
+    id = row?.followUpOf ?? null
   }
   return null
 }
