@@ -6,15 +6,14 @@ import type { BotGroupMessage, BotGroupTurn } from '../../../shared/bots/bot-gro
 import { forkBotRoomHopLimit, forkBotRoomTurnCap } from '../../../shared/fork/bot-room-hops'
 import type { BotGroupRuntime } from '../../bots/bot-group-runtime'
 import { notifyForkInboxSourceChanged } from '../idle-recovery/idle-recovery-sources'
+import { forkTablesLoaded } from '../fork-tables/fork-tables-client'
+import { botRoomHandOffDepth, botRoomPersonPost, botRoomWokenTurns } from './bot-room-hop-store'
 import {
-  botRoomHandOffDepth,
   botRoomHopHoldLetGo,
-  botRoomPersonPost,
   botRoomTurnCountStart,
-  botRoomWokenTurns,
   readBotRoomHopHold,
   saveBotRoomHopHold
-} from './bot-room-hop-store'
+} from './bot-room-hop-holds'
 
 function roomLimits(groups: BotGroupRuntime): { hops: number; turns: number } {
   let settings: unknown
@@ -28,19 +27,20 @@ function roomLimits(groups: BotGroupRuntime): { hops: number; turns: number } {
 
 /** True when this turn's hand-off to `targets` is past a limit and was held instead; called in
  *  the room's queue, with the turn not yet handed off. A hold the owner continued passes once. */
-export function forkHoldsBotRoomHandOff(
+export async function forkHoldsBotRoomHandOff(
   groups: BotGroupRuntime,
   message: BotGroupMessage,
   turn: BotGroupTurn,
   reply: { full: string; saved: string },
   targets: readonly string[]
-): boolean {
+): Promise<boolean> {
   const limits = roomLimits(groups)
   if (limits.hops === 0 && limits.turns === 0) {
     return false
   }
-  const { db } = groups.store
-  const saved = readBotRoomHopHold(db, turn.operationId)
+  // A replayed turn whose hold is on disk must find it, and a Continue's fresh count with it.
+  await forkTablesLoaded()
+  const saved = readBotRoomHopHold(turn.operationId)
   if (saved) {
     return !botRoomHopHoldLetGo(saved)
   }
@@ -49,13 +49,14 @@ export function forkHoldsBotRoomHandOff(
   const woken =
     limits.turns === 0
       ? 0
-      : botRoomWokenTurns(groups.store, message, post, botRoomTurnCountStart(db, post.id))
+      : botRoomWokenTurns(groups.store, message, post, botRoomTurnCountStart(post.id))
   const pastHops = limits.hops > 0 && hop > limits.hops
   const pastTurns = limits.turns > 0 && woken + targets.length > limits.turns
   if (!pastHops && !pastTurns) {
     return false
   }
-  saveBotRoomHopHold(db, {
+  // On disk before the turn is marked handed off, so a restart keeps it.
+  await saveBotRoomHopHold({
     operationId: turn.operationId,
     messageId: message.id,
     groupId: message.groupId,

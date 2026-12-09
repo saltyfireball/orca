@@ -9,6 +9,7 @@ import { PAIRED_BOT_HOMES_SQL } from '../worker-archive/worker-archive-parent-bo
 import { REMOTE_FOLLOW_UP_SQL } from '../remote-follow-ups/remote-follow-ups-sql'
 import { TASK_LAUNCH_SQL } from '../agent-profiles/agent-profile-task-sql'
 import { PAUSE_ALL_ROOM_HOLD_SQL } from '../pause-all/pause-all-room-hold-sql'
+import { HOP_HOLD_SQL } from '../bot-room-hops/bot-room-hop-holds-sql'
 
 export const FORK_TABLE_SQL: Readonly<Record<string, ForkTableSql>> = {
   ...ROW_COLOR_SQL,
@@ -18,5 +19,6 @@ export const FORK_TABLE_SQL: Readonly<Record<string, ForkTableSql>> = {
   ...PAIRED_BOT_HOMES_SQL,
   ...REMOTE_FOLLOW_UP_SQL,
   ...TASK_LAUNCH_SQL,
-  ...PAUSE_ALL_ROOM_HOLD_SQL
+  ...PAUSE_ALL_ROOM_HOLD_SQL,
+  ...HOP_HOLD_SQL
 }

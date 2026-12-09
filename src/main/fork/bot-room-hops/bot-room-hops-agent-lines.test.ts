@@ -7,9 +7,12 @@ import {
 } from '../idle-recovery/idle-recovery-sources'
 import { botRoomHandOffDepth } from './bot-room-hop-store'
 import { pingPong, room, type Room } from './bot-room-hops-test-room'
+import { resetForkTablesForTests } from '../fork-tables/fork-tables-client'
 
 afterEach(() => {
   resetForkInboxSourcesForTests()
+  // The holds live in memory now (BAD-1645): each test's room starts with none.
+  resetForkTablesForTests()
 })
 
 /** Ada and Bo name each other under post-1 until the limit of 3 holds the fourth hand-off. */

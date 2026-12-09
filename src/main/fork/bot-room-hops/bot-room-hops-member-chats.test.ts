@@ -15,7 +15,12 @@ import {
   answerFromInboxSource,
   resetForkInboxSourcesForTests
 } from '../idle-recovery/idle-recovery-sources'
-import { readBotRoomHopHold, settleBotRoomHopHold } from './bot-room-hop-store'
+import {
+  installForkTablesForTest,
+  type ForkTablesTestHost
+} from '../fork-tables/fork-tables.test-fixture'
+import { resetForkTablesForTests } from '../fork-tables/fork-tables-client'
+import { claimBotRoomHopHold, readBotRoomHopHold } from './bot-room-hop-holds'
 import { pingPong, room, type Room } from './bot-room-hops-test-room'
 
 type Ended = { operationId: string; text: string }
@@ -74,26 +79,38 @@ async function memberEnds(
 }
 
 let dir = ''
+let tables: ForkTablesTestHost | null = null
 beforeEach(() => {
+  resetForkTablesForTests()
   dir = mkdtempSync(join(tmpdir(), 'bot-room-hops-'))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the room's reply and delivery paths read only journalReads.
   setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
 })
 afterEach(() => {
+  tables?.close()
+  tables = null
   resetForkInboxSourcesForTests()
   setStructuredAgentSessionHost(null)
   journals.clear()
   rmSync(dir, { recursive: true, force: true })
 })
 
-/** The room on the database file, opened afresh, as the app's next start opens it. */
-function openRoom(settings: Record<string, unknown>): Room {
-  return room(settings, new SyncDatabase(join(dir, 'orchestration.db')))
+/** The room on the database file, opened afresh, as the app's next start opens it: the fork
+ *  tables load from the file again, after a clean stop or a `crashed` one (BAD-1645). */
+async function openRoom(settings: Record<string, unknown>, crashed = false): Promise<Room> {
+  const file = join(dir, 'orchestration.db')
+  const db = new SyncDatabase(file)
+  if (!tables) {
+    tables = await installForkTablesForTest(file)
+  } else {
+    await (crashed ? tables.crash() : tables.restart())
+  }
+  return room(settings, db)
 }
 
 describe('bot room hop limit, through member chats', () => {
   it('holds the hand-off a member chat end brings past the limit', async () => {
-    const r = openRoom({ forkBotRoomHopLimit: 2 })
+    const r = await openRoom({ forkBotRoomHopLimit: 2 })
     r.post('post-1', ['bot-a'])
     const lines = await pingPong(r, 'post-1', 10, memberEnds)
     expect(lines).toHaveLength(2)
@@ -105,20 +122,20 @@ describe('bot room hop limit, through member chats', () => {
   })
 
   it('keeps the count and the entry over a restart, and Continue works once after it', async () => {
-    const first = openRoom({ forkBotRoomHopLimit: 3 })
+    const first = await openRoom({ forkBotRoomHopLimit: 3 })
     first.post('post-1', ['bot-a'])
     const before = await pingPong(first, 'post-1', 2, memberEnds)
     expect(before).toHaveLength(2)
     first.db.close()
 
     // Part way: one hop is left after the restart.
-    const second = openRoom({ forkBotRoomHopLimit: 3 })
+    const second = await openRoom({ forkBotRoomHopLimit: 3 })
     const after = await pingPong(second, before[1]!, 10, memberEnds)
     expect(after).toHaveLength(1)
     expect(await second.hopItems()).toHaveLength(1)
     second.db.close()
 
-    const third = openRoom({ forkBotRoomHopLimit: 3 })
+    const third = await openRoom({ forkBotRoomHopLimit: 3 })
     expect((await third.hopItems()).map((item) => item.chatId)).toEqual(['hops:post-1'])
     const heldOn = third.turnOn(after[0]!).operationId
     expect(await answerFromInboxSource('hops', 'hops:post-1', 'continue')).toBe('sent')
@@ -130,17 +147,17 @@ describe('bot room hop limit, through member chats', () => {
     // Removing the room takes its holds with it.
     third.groups.store.deleteGroup(third.group.id)
     third.groups.changed()
-    expect(readBotRoomHopHold(third.db, heldOn)).toBeNull()
+    expect(readBotRoomHopHold(heldOn)).toBeNull()
     third.db.close()
   })
 
   it('puts a Continue a quit cut short back on the inbox, and never wakes a stored one twice', async () => {
-    const first = openRoom({ forkBotRoomHopLimit: 1 })
+    const first = await openRoom({ forkBotRoomHopLimit: 1 })
     first.post('post-1', ['bot-a'])
     const [line] = await pingPong(first, 'post-1', 10, memberEnds)
     const held = first.turnOn(line!)
     // Continue claimed the hold and cleared the turn's marker, then the app quit before the wake.
-    expect(settleBotRoomHopHold(first.db, held.operationId, 'continuing')).toBe(true)
+    expect(await claimBotRoomHopHold(held.operationId, 'continuing')).toBe(true)
     const stored = first.groups.store.message(line!)!
     first.groups.store.update({
       ...stored,
@@ -148,11 +165,11 @@ describe('bot room hop limit, through member chats', () => {
     })
     first.db.close()
 
-    const second = openRoom({ forkBotRoomHopLimit: 1 })
+    const second = await openRoom({ forkBotRoomHopLimit: 1 })
     expect((await second.hopItems()).map((item) => item.chatId)).toEqual(['hops:post-1'])
     expect(second.turnOn(line!).handedOff).toEqual([])
     // Claimed again, and this time the wake is stored before the quit.
-    expect(settleBotRoomHopHold(second.db, held.operationId, 'continuing')).toBe(true)
+    expect(await claimBotRoomHopHold(held.operationId, 'continuing')).toBe(true)
     const again = second.groups.store.message(line!)!
     second.groups.store.update({
       ...again,
@@ -166,11 +183,46 @@ describe('bot room hop limit, through member chats', () => {
     expect(second.wokenBy(held.operationId)).toHaveLength(1)
     second.db.close()
 
-    const third = openRoom({ forkBotRoomHopLimit: 1 })
+    const third = await openRoom({ forkBotRoomHopLimit: 1 })
     expect(await third.hopItems()).toEqual([])
-    expect(readBotRoomHopHold(third.db, held.operationId)?.state).toBe('continued')
+    expect(readBotRoomHopHold(held.operationId)?.state).toBe('continued')
     expect(await answerFromInboxSource('hops', 'hops:post-1', 'continue')).toBe('not-waiting')
     expect(third.wokenBy(held.operationId)).toHaveLength(1)
     third.db.close()
+  })
+
+  it('a Continue whose claim had not landed when the app died wakes nobody, and the entry stays', async () => {
+    const first = await openRoom({ forkBotRoomHopLimit: 1 })
+    first.post('post-1', ['bot-a'])
+    const [line] = await pingPong(first, 'post-1', 10, memberEnds)
+    const held = first.turnOn(line!)
+    tables!.hangOn.add('hopHolds.settle')
+    const answering = answerFromInboxSource('hops', 'hops:post-1', 'continue').then(
+      (outcome) => outcome,
+      () => 'failed'
+    )
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    // Claimed in memory, not yet on disk: the turn keeps its marker and nobody is woken.
+    expect(first.turnOn(line!).handedOff).toEqual([])
+    expect(first.wokenBy(held.operationId)).toEqual([])
+    first.db.close()
+
+    const second = await openRoom({ forkBotRoomHopLimit: 1 }, true)
+    await answering
+    expect(readBotRoomHopHold(held.operationId)?.state).toBe('held')
+    expect((await second.hopItems()).map((item) => item.chatId)).toEqual(['hops:post-1'])
+    expect(await answerFromInboxSource('hops', 'hops:post-1', 'continue')).toBe('sent')
+    await second.settled()
+    expect(second.wokenBy(held.operationId)).toHaveLength(1)
+    second.db.close()
+  })
+
+  it('a hold that cannot be written fails the hand-off and keeps none', async () => {
+    const r = await openRoom({ forkBotRoomHopLimit: 1 })
+    r.post('post-1', ['bot-a'])
+    tables!.crashOn.add('hopHolds.save')
+    await expect(pingPong(r, 'post-1', 10, memberEnds)).rejects.toThrow()
+    expect(await r.hopItems()).toEqual([])
+    r.db.close()
   })
 })

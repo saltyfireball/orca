@@ -124,7 +124,7 @@ export async function handOffGroupMentions(
     // past the hop limit nobody is woken; the owner's Continue resumes it.
     if (
       (await forkPauseAllHoldsRoomHandOff(groups, message, turn, reply, targets)) ||
-      forkHoldsBotRoomHandOff(groups, message, turn, reply, targets)
+      (await forkHoldsBotRoomHandOff(groups, message, turn, reply, targets))
     ) {
       markHandedOff(groups, message.id, turn.operationId, [])
       return []

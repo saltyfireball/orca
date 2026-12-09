@@ -14,6 +14,7 @@ import {
 import { FORK_INBOX_HANDLERS } from '../../../cli/fork/inbox-handlers'
 import type { HandlerContext } from '../../../cli/dispatch/dispatch'
 import { pingPong, room } from './bot-room-hops-test-room'
+import { resetForkTablesForTests } from '../fork-tables/fork-tables-client'
 
 // Only Date is fixed, so the wall clock cannot change a result; timers stay real.
 beforeEach(() => {
@@ -26,6 +27,8 @@ afterEach(() => {
 
 afterEach(() => {
   resetForkInboxSourcesForTests()
+  // The holds live in memory now (BAD-1645): each test's room starts with none.
+  resetForkTablesForTests()
 })
 
 describe('bot room hop limit', () => {

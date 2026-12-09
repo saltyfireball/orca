@@ -7,7 +7,7 @@
 import type { BotGroupMessage, BotGroupTurn } from '../../../shared/bots/bot-group'
 import type { BotGroupRuntime } from '../../bots/bot-group-runtime'
 import { writeInChat } from '../../bots/bot-chat-status-line'
-import { botRoomHopHoldLetGo, readBotRoomHopHold } from '../bot-room-hops/bot-room-hop-store'
+import { botRoomHopHoldLetGo, readBotRoomHopHold } from '../bot-room-hops/bot-room-hop-holds'
 import { ForkKeyedTable, loadedRows } from '../fork-tables/fork-keyed-table'
 import { forkTablesLoaded, forkTableWrite } from '../fork-tables/fork-tables-client'
 import { forkPauseAllRefusal } from './pause-all-state'
@@ -115,10 +115,7 @@ export async function forkPauseAllHoldsRoomHandOff(
   }
   const reason = forkPauseAllRefusal()
   // The owner's Continue of a hop-limit hold is a person asking.
-  if (
-    reason === null ||
-    botRoomHopHoldLetGo(readBotRoomHopHold(groups.store.db, turn.operationId))
-  ) {
+  if (reason === null || botRoomHopHoldLetGo(readBotRoomHopHold(turn.operationId))) {
     return false
   }
   const hold: PauseAllRoomHold = {
