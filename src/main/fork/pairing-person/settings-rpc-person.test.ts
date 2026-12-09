@@ -270,3 +270,41 @@ describe('upstream settings.update and the account order (BAD-1582)', () => {
     expect(store.getSettings().providerAccountOrder).toEqual(before)
   })
 })
+
+describe('upstream settings.update and the update keys (BAD-1629)', () => {
+  // None of the four is in upstream's settings.update schema, so that RPC writes them for no caller;
+  // orca settings writes them through fork.settings.update, where an agent's write waits for a
+  // person (owner-settings-person.test.ts). If upstream adds them, forkSettingsRpcPerson asks.
+  const UPDATE_WRITES: Record<string, unknown>[] = [
+    { forkUpdateChannel: 'dev' },
+    { automaticUpdateMode: 'off' },
+    { automaticUpdates: true },
+    { updateDelayDays: 30 }
+  ]
+  const updates = () => {
+    const settings = store.getSettings()
+    return [
+      settings.forkUpdateChannel,
+      settings.automaticUpdateMode,
+      settings.automaticUpdates,
+      settings.updateDelayDays
+    ]
+  }
+
+  it('refuses the orca CLI on this host and on a paired computer, writing nothing', async () => {
+    setForkPairingPersonConfirm(async () => false)
+    const before = updates()
+    for (const params of UPDATE_WRITES) {
+      const key = Object.keys(params)[0]
+      await expect(cliCall('settings.update', params), key).rejects.toThrow(
+        /needs a person|Unrecognized key/
+      )
+      const response = await new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS }).dispatch(
+        { id: '1', authToken: 'owner', method: 'settings.update', params },
+        { caller: { kind: 'paired-device', deviceId: 'device-1', agent: true } }
+      )
+      expect(response.ok, key).toBe(false)
+    }
+    expect(updates()).toEqual(before)
+  })
+})

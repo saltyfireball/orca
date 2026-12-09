@@ -434,6 +434,18 @@ ones `SLRM-123 `).
     Tests: `owner-settings-person.test.ts` (set, reset, apply, `--environment`, Bots kept off until
     Allow, `orca profiles set`), `settings-rpc-person.test.ts` (the account order through
     `settings.update`).
+  - **Which builds this host installs (BAD-1629).** `forkUpdateChannel` sat in a reviewed group
+    whose reason spoke of signed releases, but `dev` offers builds of main the owner has not
+    confirmed and, since BAD-1602, checks every 10 minutes: one `orca settings set forkUpdateChannel
+    dev` from an agent's shell put the Mac it ran on onto them. It now waits for a person (refused on
+    a host with no window, and from a paired computer's agent through `--environment`), and so do the
+    stock `automaticUpdateMode` and `automaticUpdates` (whether an update installs by itself, or is
+    checked for at all) and `updateDelayDays` (how long a release waits): together they choose the
+    code this host runs next. `checkAgentCliUpdates` stays reviewed (it only looks for agent CLI
+    updates). Upstream's `settings.update` has none of the four in its schema, so it writes them
+    for no caller. The window and a person's plain shell change them as before. Tests:
+    `owner-settings-person.test.ts` (set, reset, apply, `--environment`, the channel kept on
+    `release` until Allow), `settings-rpc-person.test.ts`, `settings-access.test.ts`.
   - **Every setting is classified (BAD-1582).** Every key of the settings catalog is in exactly one
     of `NEEDS_PERSON`, a read-only list (`settings-access.ts`) or a group of
     `settings-reviewed-writable.ts`, each group with the reason it widens nothing an agent may do or
@@ -2623,7 +2635,8 @@ ones `SLRM-123 `).
     the install fingerprint (skip only when the inputs match), `build-mac-fork.test.mjs` the
     no-dmg arguments and that the projection stays, `phase-timing.test.mjs` the stamps and lengths.
   - **Dev update channel.** `forkUpdateChannel` (`release` default, `dev`; Settings > Blackfish >
-    About > Update channel, `orca settings set forkUpdateChannel dev`). On `dev`, macOS only and
+    About > Update channel, `orca settings set forkUpdateChannel dev`; an agent's write waits for a
+    person, BAD-1629). On `dev`, macOS only and
     with no team update policy, `pinDefaultReleaseFeed` first asks `pickForkDevBuild`
     (`src/main/fork/dev-update/dev-update-feed.ts`): it lists the fork's releases through the GitHub
     API, keeps published pre-releases tagged `dev-<12 hex>`, reads `latest-mac.yml` of the newest
@@ -9874,6 +9887,7 @@ Apply these in this order. Each one is a single commit.
 466. `BAD-1630 Upstream's webhooks.reveal, rotate, secret and sample follow the maker rule: an agent reads or replaces only the keys of hooks on automations it made, another's waits for a person, and the RPC spoken by hand from a shell waits too`
 467. `BAD-1636 Injected-context baseline raised for the 28 artifacts that grew while the ratchet script was missing (upstream growth and small fork additions), and the fork's bots.md worker-cleanup row shortened so it no longer widens every row of the table`
 468. `BAD-1638 Fork main passes pnpm lint: fork code fixed step by step (process host, switch cases, typed reads, localization, renderer and timer ratchets), with the steps left as their own cards listed under the feature`
+469. `BAD-1629 Which builds this host installs waits for a person: an agent's orca settings write of forkUpdateChannel, automaticUpdateMode, automaticUpdates or updateDelayDays asks in the app (refused with no window or from a paired computer's agent); the window and a person's shell change them as before`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
