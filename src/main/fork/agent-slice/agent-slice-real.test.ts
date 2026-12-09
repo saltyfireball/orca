@@ -123,14 +123,14 @@ describe.runIf(enabled)('agent slice against a real systemd user manager', () =>
     const fixture = await startFixture(`${name}-a`)
     const idle = startInSlice(fixture, `${name.replace(/-/g, '_')}_a_idle`, [], ['sleep', '100'])
     await until(() => existsSync(fixture.scopes.sliceCgroupPath), 'the slice never appeared')
-    const report = applyAgentSliceLimits({
+    const report = await applyAgentSliceLimits({
       slice: fixture.scopes.slice,
       sliceCgroupPath: fixture.scopes.sliceCgroupPath,
       request: {
         properties: ['CPUWeight=10', 'IOWeight=10', 'TasksMax=512', `MemoryHigh=${HIGH}`],
         invalid: []
       },
-      run: (args) => {
+      run: async (args) => {
         const result = spawnSync('systemctl', args, { env: managerEnv, timeout: 5_000 })
         return { code: result.status, timedOut: result.error !== undefined }
       }

@@ -35,25 +35,25 @@ describe('requestedAgentSliceLimits', () => {
 })
 
 describe('applyAgentSliceLimits', () => {
-  it('applies each property alone and keeps only those the cgroup confirms', () => {
+  it('applies each property alone and keeps only those the cgroup confirms', async () => {
     const calls: string[][] = []
     const files: Record<string, string> = {
       '/cg/cpu.weight': '10',
       '/cg/io.weight': 'default 10',
       '/cg/pids.max': 'max'
     }
-    const report = applyAgentSliceLimits({
+    const report = await applyAgentSliceLimits({
       slice: 'orca_ptys_x.slice',
       sliceCgroupPath: '/cg',
       request: {
         properties: ['CPUWeight=10', 'IOWeight=10', 'TasksMax=500'],
         invalid: []
       },
-      run: (args) => {
+      run: async (args) => {
         calls.push(args)
         return { code: 0, timedOut: false }
       },
-      readCgroupFile: (path) => files[path] ?? null
+      readCgroupFile: async (path) => files[path] ?? null
     })
     expect(calls[0]).toEqual([
       '--user',

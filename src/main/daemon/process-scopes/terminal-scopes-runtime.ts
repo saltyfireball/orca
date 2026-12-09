@@ -35,7 +35,7 @@ export function initializeTerminalScopes(
     // Report requested limits even on hosts that cannot enforce them.
     log('terminal-memory-limits', { platform: process.platform, ...resolved.memory })
   }
-  forkApplyAgentSlice(resolved, log)
+  void forkApplyAgentSlice(resolved, log) // Fork BAD-1652: not awaited.
   warnWhenRealtimeTimeoutIsZero(log)
   return resolved.ceiling
 }
