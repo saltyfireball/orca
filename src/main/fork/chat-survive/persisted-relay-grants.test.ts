@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { withForkRelayGrants } from './relay-grants-wiring'
 import { BotToolRelay } from '../../bots/tool-relay/bot-tool-relay'
 import { PersistedRelayGrants, RELAY_GRANT_IDLE_MS, relayGrantFile } from './persisted-relay-grants'
 
@@ -32,10 +33,12 @@ function fileIn(enabled = () => true): {
 }
 
 function relayOn(grants: PersistedRelayGrants): BotToolRelay {
-  const relay = new BotToolRelay(
-    () => Promise.reject(new Error('no upstream')),
-    () => Promise.resolve({ kind: 'unavailable' }),
-    () => null,
+  const relay = withForkRelayGrants(
+    new BotToolRelay(
+      () => Promise.reject(new Error('no upstream')),
+      () => Promise.resolve({ kind: 'unavailable' }),
+      () => null
+    ),
     grants
   )
   relays.push(relay)

@@ -22,6 +22,7 @@ import {
 } from './chat-survive-launch-ready'
 import { setChatSurviveConfigReader } from './chat-survive-spawn'
 import { createChatSurviveStreamTracker } from './chat-survive-stream-mark'
+import { withForkRelayGrants } from './relay-grants-wiring'
 import { BotToolRelay } from '../../bots/tool-relay/bot-tool-relay'
 import { PersistedRelayGrants, relayGrantFile } from './persisted-relay-grants'
 
@@ -264,10 +265,12 @@ describe.runIf(process.platform === 'darwin')('chat-survive quit hook', () => {
         )
       )
     const relayOf = (grants: PersistedRelayGrants) =>
-      new BotToolRelay(
-        () => Promise.reject(new Error('no upstream')),
-        () => Promise.resolve({ kind: 'unavailable' }),
-        () => null,
+      withForkRelayGrants(
+        new BotToolRelay(
+          () => Promise.reject(new Error('no upstream')),
+          () => Promise.resolve({ kind: 'unavailable' }),
+          () => null
+        ),
         grants
       )
     // This run: the relay issues the bot's key, which the chat's provider gets in its env.

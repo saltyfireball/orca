@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1569: upstream v1.4.299 brought this file to the 300-line limit; the fork's lines (FORK.md) need the extra lines. */
 import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
 import type { AgentSessionRecordStoreLocation } from '../records/agent-session-record-store-slot'
 import {
@@ -260,13 +259,12 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
           antigravityAdapter
         ].map((adapter) => [adapter.provider, adapter])
       )
-    const stockSwitch = usageLimitAutoContinueSwitchDeps(
-      () => this.requireStore().getSettings(),
-      () => this.accounts.usageRateLimits(),
-      (patch) => this.requireStore().updateSettings?.(patch)
-    )
     return {
-      ...stockSwitch,
+      ...usageLimitAutoContinueSwitchDeps(
+        () => this.requireStore().getSettings(),
+        () => this.accounts.usageRateLimits(),
+        (patch) => this.requireStore().updateSettings?.(patch)
+      ),
       // Fork (SLRM-2309, BAD-1580): the stock toggle, account switching or forkLimitResume.
       isEnabled: () => forkUsageLimitAutoContinueOn(settings()),
       isAccountSwitchingEnabled: () => true,

@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file near the 300-line limit, and the fork's persisted relay grants (FORK.md, BAD-947) wrap its listen call in a hook. */
 // Orca's loopback relay for bots' HTTP tools: a bot's agent sends each call to 127.0.0.1 with its own
 // token, and Orca adds the tool's saved headers or its own sign-in's token and streams it to the
 // real server and back. A host list command server Orca runs once is reached through it too.
@@ -10,7 +9,7 @@ import { readComposioKey } from '../../composio/composio-key-store'
 import * as sharedProcesses from '../../mcp-servers/shared-process/shared-mcp-processes'
 import { onBotToolCredentialEnded, type BotToolCredentialEnded } from '../bot-tool-credential-ended'
 import * as credentials from '../tool-oauth/bot-tool-credential-source'
-import { forkRelayGrants } from '../../fork/chat-survive/relay-grants-wiring'
+import { withForkRelayGrants } from '../../fork/chat-survive/relay-grants-wiring'
 import { RelayAdmission, type RelayCall } from './bot-tool-relay-admission'
 import { composioHeaderSource } from './bot-tool-relay-composio'
 import * as grants from './bot-tool-relay-grants'
@@ -43,7 +42,7 @@ export class BotToolRelay {
   private listening: Promise<number> | null = null
   private stopListeningForEnds: (() => void) | null = null
   /** Tokens, and the daemon-held fronts that agents outliving the app reach the relay by. */
-  readonly kept: KeptRelayGrants
+  readonly kept = new KeptRelayGrants(() => this.listen().then(() => this.server))
   /** Which upstream session identity an MCP session was made under, so a changed one starts over. */
   private readonly sessions = new BoundedMap<string, string>({ maxEntries: 1_000 })
   private readonly problems = new BoundedMap<string, string>({ maxEntries: 1_000 })
@@ -54,12 +53,8 @@ export class BotToolRelay {
     private readonly fetchUpstream: upstreamClient.RelayFetch,
     private readonly source: credentials.BotToolCredentialSource = credentials.botToolCredentialSource(),
     /** Read when used: the host list's processes import modules that import this one. */
-    private readonly processes: () => sharedProcesses.RelayProcesses | null = () => null,
-    /** BAD-947: the fork keeps grants across an app run; the default forgets them with it. */
-    private readonly relayGrants: grants.RelayGrants = new grants.RelayGrants()
-  ) {
-    this.kept = new KeptRelayGrants(() => this.listen().then(() => this.server), relayGrants)
-  }
+    private readonly processes: () => sharedProcesses.RelayProcesses | null = () => null
+  ) {}
 
   /** Current host-MCP revocation generation for `owner`; pass to `grant` to guard async reads. */
   hostRevocationGeneration(owner: string): number {
@@ -131,7 +126,7 @@ export class BotToolRelay {
 
   private listen(): Promise<number> {
     // BAD-947: the fork's grants bind the port an earlier run used first, else any free one.
-    this.listening ??= this.relayGrants
+    this.listening ??= this.kept.grants
       .listenWith(
         (port) =>
           new Promise<number>((resolveListening, reject) => {
@@ -350,6 +345,7 @@ export const botToolRelay = new BotToolRelay(
   credentials.botToolCredentialSource({
     [COMPOSIO_HEADER_SOURCE]: composioHeaderSource(readComposioKey)
   }),
-  () => sharedProcesses.sharedMcpProcesses,
-  forkRelayGrants()
+  () => sharedProcesses.sharedMcpProcesses
 )
+// Fork (BAD-947): this process's relay keeps its grants across an app run.
+withForkRelayGrants(botToolRelay)

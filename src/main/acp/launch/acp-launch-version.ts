@@ -14,6 +14,7 @@ import type { AcpLaunchSpec } from './acp-launch-contract'
 import { resolveAcpPermissionModeSpec } from './acp-launch-permission-modes'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import { noteAcpForkVersion } from '../capabilities/acp-fork-support'
+import { assertAcpLaunchRunsModel } from './acp-launch-model-refusal'
 
 /** Chats whose last launch skipped its check for a kept agent; a fresh spawn instead must not. */
 const skippedForKept = new Set<string>()
@@ -72,6 +73,8 @@ export async function resolveAcpVersionedSpec(
     permissionMode?: AgentChatPermissionChoice
     readOnly: unknown
     toolFree: boolean
+    /** Fork: the chat's saved model, refused below when the launched release cannot run it. */
+    record?: { options?: { model?: string } }
   },
   context: { cwd: string; chat: string; wantVersion: boolean },
   read?: AgentCliVersionReader
@@ -100,6 +103,8 @@ export async function resolveAcpVersionedSpec(
     throw AgentCliInstallationError.tooOld(spec.agent, checked)
   }
   const launchedVersion = invocation.version ?? checked.version
+  // Fork: refuse a saved model the launched agent cannot run before the chat opens.
+  assertAcpLaunchRunsModel(spec, basis.record?.options?.model, launchedVersion)
   return {
     probedVersion: checked.version,
     launchedVersion,

@@ -6,8 +6,12 @@ import { forkBotStartingSoul } from '../../../shared/fork/bot-starting-rules'
 import { withForkBotDefaultLaunch } from '../../../shared/fork/launch-defaults/launch-defaults-bot'
 
 /** A new bot's create params with the "bot" launch default filled in when it brings no launch. */
-export function forkNewBotInput(input: BotCreateParams, name: string, settings: unknown) {
-  return withForkBotDefaultLaunch({ ...input, name }, settings)
+export function forkBotInput(
+  input: BotCreateParams,
+  name: string,
+  deps: { getStore: () => { getSettings: () => unknown } | null }
+) {
+  return withForkBotDefaultLaunch({ ...input, name }, deps.getStore()?.getSettings())
 }
 
 /** The SOUL.md a seeded bot starts with, with the owner's starting rules in place of the read-only block. */

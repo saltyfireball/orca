@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1472: upstream v1.4.291 brought this file to the 300-line limit; the fork's unknown sender name (FORK.md, BAD-1075) needs the extra lines. */
 import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import type {
   MessagePriority,
@@ -61,7 +60,6 @@ export function sendPointToPointMessage(args: {
 }): { receipt: unknown; finishPublication?: (receipt: unknown) => Promise<unknown> } {
   const { params, runtime, db, from, to, dispatchId, messageRunId, senderPaneKey } = args
   const {
-    answerSenderSnapshot,
     legacyCoordinatorRunId,
     resolveProcessIncarnation,
     revalidateLegacyCoordinator,
@@ -124,7 +122,7 @@ export function sendPointToPointMessage(args: {
         ? bindCoordinatorMutationPayload(messageType, payload, dispatch.id)
         : payload,
       senderPaneKey,
-      ...(answerSenderSnapshot ? { answerSenderSnapshot } : {}),
+      answerSenderSnapshot: args.answerSenderSnapshot || undefined,
       senderDispatchId:
         dispatch && isDispatchAssignee(dispatch, from, senderPaneKey) ? dispatch.id : undefined,
       runId: messageRunId,

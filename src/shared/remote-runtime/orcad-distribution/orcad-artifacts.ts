@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1472: upstream v1.4.291 brought this file to the 300-line limit; the fork's server bundle entries (FORK.md, BAD-1367) needs the extra lines. */
 /** Build, hash and install probe share this manifest; order determines the hash. Keep erasable-only TypeScript:
  * Node build scripts import via type stripping, which rejects enums, namespaces and parameter properties. */
 // Bun-era slots only: kept so a client can still launch one for rollback (design D7.1 R5).
@@ -289,9 +288,9 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   // Claude fork and rewind copy a transcript in a worker thread, off the event loop.
   { filename: 'claude-conversation-fork-worker-entry.js' },
   // Stats & Usage scans this host's agent transcripts in a worker thread, off the event loop.
-  { filename: 'usage-scan-worker-entry.js' },
-  // Fork (BAD-1367): `orca usage tokens` reads this host's Claude logs in this worker thread.
-  { filename: 'fork-token-usage-worker-entry.js' },
+  // Fork (BAD-1367): `orca usage tokens` reads this host's Claude logs in the second worker thread,
+  // listed on the same line (BAD-1640: this file is at max-lines).
+  ...['usage-scan', 'fork-token-usage'].map((name) => ({ filename: `${name}-worker-entry.js` })),
   { filename: 'workspace-space-scan-worker-entry.js' },
   // Dictation loads the recognizer named by orca serve (#31174).
   { filename: 'stt-worker.js' },

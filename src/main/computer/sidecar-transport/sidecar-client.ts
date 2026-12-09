@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1448: upstream v1.4.290 brought this file to the 300-line limit; the fork's own-window input params, BAD-1376 (FORK.md) needs the extra lines. */
 import { fork, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -103,13 +102,11 @@ export async function callComputerSidecarAction(
   if (validation) {
     await validation
   }
+  // BAD-1376: the host, not the caller, says whether Orca's own windows take input.
+  const forkParams = forkComputerActionParams(params)
   return rejectContradictedComputerAction(
     normalizeComputerActionResult(
-      // BAD-1376: the host, not the caller, says whether Orca's own windows take input.
-      (await getComputerSidecar().call(
-        method,
-        forkComputerActionParams(params)
-      )) as ComputerActionResult
+      (await getComputerSidecar().call(method, forkParams)) as ComputerActionResult
     )
   )
 }

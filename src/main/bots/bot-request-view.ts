@@ -1,7 +1,6 @@
-/* eslint-disable max-lines -- Why: BAD-1448: upstream v1.4.290 brought this file to the 300-line limit; the fork's service reply route and card routing hooks (FORK.md) need the extra lines. */
 // What each side of a bot request reads, worked out from Orca's record of it: who sent it and for whom,
 // how to answer and where the answer appears, and what the sender does when an answer comes back.
-import { isCardChatSubject } from '../../shared/fork/card-routing'
+import * as fork from '../fork/service-reply/request-view-hooks'
 import { CONNECTOR_SOURCE_NAMES } from '../../shared/connectors/external-conversation-link'
 import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
 import { slackThreadPostCommand } from '../../shared/bots/bot-item-report-hint'
@@ -16,11 +15,6 @@ import {
 } from '../../shared/orchestration/mailbox/paired-sender-name'
 import { selfNamedSenderName } from '../../shared/orchestration/mailbox/sender-address-name'
 import { AUTOMATION_EVENT_SOURCE_NAMES } from '../automations/automation-event-prompt'
-import {
-  serviceAnswerRoute,
-  serviceRequestSenderName,
-  type FromService
-} from '../fork/service-reply/service-reply-to'
 import { BOT_REQUEST_UNREAD_NOTE } from './bot-request-pending-view'
 
 /** What Orca keeps beside the mail: never written from the sender's own fields. */
@@ -62,7 +56,7 @@ export type BotRequestRecord = {
   /** The request from another chat the sending turn was answering: what comes back goes on there. */
   answersRequest?: string
   /** Fork (BAD-1093): sent by a service with no Orca identity, and where its answer goes. */
-  fromService?: FromService
+  fromService?: fork.FromService
 }
 
 const CHANNELS = new Set(['public_channel', 'private_channel', 'channel'])
@@ -117,7 +111,7 @@ export function botRequestSenderName(
   }
   // Fork (BAD-1265): a service has no bot, and is not the owner's agent either.
   if (record.fromService) {
-    return serviceRequestSenderName(record.fromService)
+    return fork.serviceRequestSenderName(record.fromService)
   }
   if (!record.fromBotName) {
     return selfNamedSenderName(from) ?? "your owner's agent"
@@ -196,7 +190,7 @@ export function botRequestChatTitle(
   subject: string
 ): string {
   // Fork (BAD-694): a card's chat is titled "KEY: summary" alone, so a search for the key finds it.
-  if (record.fromBotId === botId || isCardChatSubject(subject)) {
+  if (record.fromBotId === botId || fork.isCardChatSubject(subject)) {
     return clipAtWord(subject, TITLE_MAX)
   }
   const sender = `${clipAtWord(senderOf(record, from), TITLE_SENDER_MAX)}: `
@@ -238,7 +232,7 @@ export function botRequestView(
     }
   }
   if (record.fromService) {
-    const route = serviceAnswerRoute(record.fromService, reply('<your answer>'))
+    const route = fork.serviceAnswerRoute(record.fromService, reply('<your answer>'))
     return { from: sender, for: askers, ...originLine(record), kind, ...route }
   }
   return {

@@ -19,7 +19,6 @@ import {
   ANTIGRAVITY_ACP_DIALECT,
   ANTIGRAVITY_AGY_ORCA_HOME_DIALECT
 } from '../acp/acp-dialects/antigravity-dialect'
-import { agyRefusesModel } from './antigravity-agy-model-gate'
 import {
   requireLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
@@ -121,7 +120,6 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   get clientInfo() {
     return agyAcpClientInfo()
   },
-  refuseModel: agyRefusesModel,
   userLaunchArgs: (tokens, env, cwd) =>
     resolveAntigravityUserLaunchArgs(tokens, antigravityUserHome(env), process.platform, cwd),
   ownPermissionGrantsFullAccess: (env) => antigravityOwnPermissionGrantsFullAccess(env),

@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork's hook imports (FORK.md, SLRM-1394, BAD-821) need four more lines. */
 import { withOrcaClaudeChatEntrypoint } from '../../shared/agent-launch/startup/claude-chat-entrypoint'
 import { claudeStartupAnswerObservation } from './child-process/claude-startup-answer-observation'
 import type { ProviderProcessSpawner } from '../provider-process/provider-process-spawn'
@@ -22,12 +21,9 @@ import {
 } from './sdk-transport/claude-agent-sdk-user-message-queue'
 import type { ClaudeStructuredSdkOptions } from './structured/launch/claude-structured-launch-resolution'
 import { withProviderSpawnAbsence } from '../provider-process/provider-executable-missing'
-// Fork (SLRM-1394, BAD-821): the exit-error import comes through the fork hook module (max-lines).
-import {
-  claudeStreamJsonExitError,
-  forkClaudeMcpOffArgv,
-  forkConsumeClaudeMessage
-} from '../fork/claude-stream-hooks'
+import { claudeStreamJsonExitError } from './sdk-transport/claude-stream-json-exit-error'
+// Fork (SLRM-1394, BAD-821): the chat-survive mark and the MCP servers off argv.
+import * as fork from '../fork/claude-stream-hooks'
 import { withObservedProviderExit } from '../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import type { ProviderProcessCloseOptions } from '../provider-process/provider-process-close'
 import { withLostProviderOutcome } from '../provider-process/provider-process-exit-status'
@@ -111,7 +107,7 @@ export async function openClaudeStreamJsonConnection(
   spawnImpl: ProviderProcessSpawner = spawnProcess,
   queryImpl?: typeof ClaudeAgentSdk.query
 ): Promise<ClaudeStreamJsonConnection> {
-  const [{ query }, mcp] = await Promise.all([loadClaudeAgentSdk(), forkClaudeMcpOffArgv(launch)])
+  const [{ query }, mcp] = await Promise.all([loadClaudeAgentSdk(), fork.mcpOffArgv(launch)])
   const startup = claudeStartupAnswerObservation(handlers.onStdout)
   const spawner = createClaudeCodeProcessSpawn(spawnImpl, process.platform, launch, startup.feed)
   // Always supply scrubbed env to prevent ambient auth leaks; only launch.env may pin CLAUDE_CONFIG_DIR.
@@ -234,7 +230,7 @@ export async function openClaudeStreamJsonConnection(
             throw new Error('claude stream-json yielded a non-object message')
           }
           // Fork (SLRM-1394): a chat-survive replay mark moves past each consumed message.
-          forkConsumeClaudeMessage(child, next.value, handlers)
+          fork.forkConsumeClaudeMessage(child, next.value, handlers)
           spawner.handled(next.value)
         }
       } finally {

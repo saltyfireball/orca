@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1342: upstream v1.4.286 brought this file to the 300-line limit; the fork's forkNewBotInput and forkSeedSoul calls (FORK.md) need the extra lines. */
 import { BotShareNameChanges } from './bot-share-name-changes'
 import {
   type BotAllocationCheckpoint,
@@ -23,7 +22,7 @@ import {
   type BotDeleteParams
 } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
-import { forkNewBotInput, forkSeedSoul } from '../fork/bots/fork-bot-make' // Fork (FORK.md)
+import { forkBotInput } from '../fork/bots/fork-bot-make' // Fork (FORK.md)
 import { botOfferCreation } from './bot-offer-creation'
 import { assertBotOwnsHome, type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
 import { type BotSlackIcons, botSlackIconsOf } from './bot-slack-icon-store'
@@ -178,12 +177,9 @@ export class BotController {
     checkpoint?: BotAllocationCheckpoint
   ): Promise<Bot> {
     const name = freeBotName(store.getBotsIncludingPending?.() ?? store.getBots(), input.name)
-    // Fork (FORK.md): the owner's default launch and starting rules on a new bot.
-    const settings = this.deps.getStore()?.getSettings()
-    const draft = { ...newBotRecord(forkNewBotInput(input, name, settings), Date.now()), ...origin }
-    const soul = forkSeedSoul(name, input.seed, settings)
-    const home = await allocateBotHome(this.deps, store, draft, input, checkpoint, soul)
-    const bot = { ...draft, ...home }
+    // Fork (FORK.md): the owner's default launch here; its starting rules in allocateBotHome.
+    const draft = { ...newBotRecord(forkBotInput(input, name, this.deps), Date.now()), ...origin }
+    const bot = { ...draft, ...(await allocateBotHome(this.deps, store, draft, input, checkpoint)) }
     const reply = input.importFrom?.reply?.trim()
     if (reply) {
       // The old bot's own words: read as data by the import, never sent as a turn.

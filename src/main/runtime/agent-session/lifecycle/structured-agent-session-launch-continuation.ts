@@ -14,6 +14,10 @@ import {
 } from '../../../provider-relay/app-provider-relays'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { retryRefusedContinuations } from '../../../fork/restart-resume/refused-continuation-retry'
+import {
+  forkAutoContinueForRuntime,
+  type AutoContinueRuntime
+} from '../../../fork/auto-continue/auto-continue-chats'
 import { isUnplannedAgentSessionOrcaStop } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
 import type { KeptAgentRebind } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-kept-agent'
 
@@ -213,7 +217,8 @@ async function continueColdChats(
 export function structuredAgentSessionLaunchContinuationDeps(
   host: StructuredAgentSessionHost | null,
   resumeWorkOnRestart: () => boolean,
-  chatsToContinue?: StructuredAgentSessionLaunchContinuationDeps['chatsToContinue']
+  // Fork (BAD-560): the runtime whose auto-continue filter picks the chats this start continues.
+  forkRuntime?: AutoContinueRuntime
 ): StructuredAgentSessionLaunchContinuationDeps | undefined {
   return host
     ? {
@@ -226,7 +231,7 @@ export function structuredAgentSessionLaunchContinuationDeps(
             agentSessionRuntimeIncarnation()
           ),
         resumeWorkOnRestart,
-        chatsToContinue,
+        chatsToContinue: forkRuntime && (() => forkAutoContinueForRuntime(forkRuntime)),
         keptRunning: async () => {
           await listProviderRelaysAtLaunch()
           // Held chats whose run may still be going; each relayed run asks only its daemon start.

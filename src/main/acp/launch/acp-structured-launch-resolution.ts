@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-914: upstream v1.4.281 sits at the 300-line limit; the fork's model-refusal hook (FORK.md) needs two more lines. */
 import {
   antigravityChatAuthEnvironment,
   launchAntigravityChatAuth
@@ -26,7 +25,6 @@ import { agentSessionProviderHandleChainHead } from '../../../shared/agent-sessi
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import type { AgentCliVersionReader } from '../../agent-launch/preflight/agent-cli-version-probe'
-import { assertAcpLaunchRunsModel } from './acp-launch-model-refusal'
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import * as visualsEnv from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type * as contract from './acp-launch-contract'
@@ -225,8 +223,6 @@ export function acpStructuredLaunchPart(
       deps.probeVersion
     )
     const { probedVersion, launchedVersion, spec: effectiveSpec } = versioned
-    // Fork: refuse a saved model the launched agent cannot run before the chat opens.
-    assertAcpLaunchRunsModel(spec, record.options?.model, launchedVersion)
     const { userArgs, kept, fullAccess } = await resolveAcpLaunchUserOverrides(
       invocation,
       basis,

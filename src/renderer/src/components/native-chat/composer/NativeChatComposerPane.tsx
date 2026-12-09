@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1448: upstream v1.4.290 brought this file to the 400-line limit; the fork's prompt stash key, SLRM-2397 (FORK.md) needs the extra lines. */
 import { useNativeChatComposerEditSession } from '../queue/editing/use-native-chat-composer-edit-session'
 import { useNativeChatComposerNotice } from './controls/use-native-chat-composer-notice'
 import { useNativeChatMobileHoldNotice } from '../host-access/use-native-chat-mobile-hold-notice'
@@ -19,8 +18,8 @@ import { nativeChatComposerSendState } from './submit/native-chat-composer-send-
 import { useNativeChatSteerChordPreview } from './controls/use-native-chat-steer-chord-preview'
 import { useNativeChatComposerHandle } from './editor/use-native-chat-composer-handle'
 import { useNativeChatFileDrops } from '../attachments/intake/use-native-chat-file-drops'
-import { useNativeChatComposerKeyDown } from './editor/use-native-chat-composer-keydown'
-import { forkWithPromptStashKey } from '@/fork/prompt-stash/fork-prompt-stash'
+// Fork (SLRM-2397): the key-down hook import comes through the fork hook module.
+import { forkWithPromptStashKey, useNativeChatComposerKeyDown } from '@/fork/stash-hooks'
 import { useNativeChatSendLifecycle } from '../session/terminal/send/use-native-chat-send-lifecycle'
 import { useNativeChatComposerSessionOptions } from './controls/use-native-chat-composer-session-options'
 import {

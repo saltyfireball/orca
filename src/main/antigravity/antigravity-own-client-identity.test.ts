@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
 import { antigravityHostAccountHome } from './antigravity-host-acp'
 import { acpClientInfo } from '../acp/launch/acp-client-info'
+import { acpLaunchModelRefusal } from '../acp/launch/acp-launch-model-refusal'
 import { createAcpStructuredLaunchResolver } from '../runtime/agent-session/launch/structured-agent-launch-composition.test-support'
 import { agentSessionRecordFixture } from '../native-chat/testing/agent-session-record-test-fixture'
 
@@ -36,7 +37,7 @@ describe('agy below 1.5.1 refuses a non-Gemini model before the session opens', 
     ['1.5.1', 'claude-sonnet-4-6', false],
     ['1.5.0', 'gemini-3.1-pro', false]
   ])('agy %s, %s', (version, model, refused) => {
-    const refusal = AGY.refuseModel?.(model, version) ?? null
+    const refusal = acpLaunchModelRefusal(AGY, model, version)
     expect(refusal !== null).toBe(refused)
     if (refused) {
       expect(refusal).toContain('Update agy to 1.5.1 or newer')

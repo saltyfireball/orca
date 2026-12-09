@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream v1.4.297 brought this file to the 300-line limit; the fork's APFS clone checkout hook (FORK.md, SLRM-2270) needs the extra lines. */
 import { GitCommandTimeoutError } from '../../../../shared/git/commands/git-command-timeout'
 import { resolveWorktreeAddBaseRef } from '../../../../shared/worktree/base-refs/base-ref'
 import type { LocalBaseRefRefreshResult } from '../../../../shared/worktree/base-refs/base-ref-drift-types'
@@ -24,8 +23,8 @@ import type {
 import { gitExecOptions, worktreeAddTimeoutMessage } from '../worktree-operation-options'
 import { bumpWorktreeScanGeneration } from '../catalog/worktree-scan-cache'
 import { assertNoPendingWorktreeRemovalConflict } from '../../../workspaces/removal/worktree-removal-table'
-import { createWorktreeCheckoutProgressReader } from './worktree-checkout-progress'
-import { withForkApfsCheckout } from '../../../fork/apfs-clone/apfs-clone-checkout'
+// Fork (SLRM-2270): the checkout progress import comes through the fork hook module.
+import { createWorktreeCheckoutProgressReader, forkApfsAdd } from '../../../fork/worktree-add-hooks'
 import { runWorktreeAddWithMissingRegistrationRecovery } from './worktree-add-missing-registration'
 
 export type WorktreeAddBaseContext = Pick<AddWorktreeResult, 'localBaseRefUpdateSuggestion'> & {
@@ -210,16 +209,14 @@ export async function addWorktreeDeferringLocalBaseUpdate(
     return await withRepoRefMaintenancePaused('worktree-add', () =>
       runWithGitReadCacheInvalidation(() =>
         // Fork (SLRM-2270): on macOS this may add with --no-checkout and fill from an APFS clone.
-        withForkApfsCheckout(repoPath, worktreePath, noCheckout, options, (forkNoCheckout) =>
-          performAddWorktree(
-            repoPath,
-            worktreePath,
-            branch,
-            baseBranch,
-            refreshLocalBaseRef,
-            forkNoCheckout,
-            options
-          )
+        forkApfsAdd(performAddWorktree)(
+          repoPath,
+          worktreePath,
+          branch,
+          baseBranch,
+          refreshLocalBaseRef,
+          noCheckout,
+          options
         )
       )
     )

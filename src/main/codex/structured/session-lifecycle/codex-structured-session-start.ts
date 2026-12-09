@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1522: upstream v1.4.292 brought this file to the 300-line limit; the fork's MCP profile hook (BAD-1228) needs the extra lines. */
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
 import { restateKeptCodexBackgroundWork } from '../threads/codex-kept-turn-ordinals'
 import type { KeptCodexSnapshot } from '../threads/codex-kept-snapshot'
@@ -26,8 +25,8 @@ import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-i
 import { openCodexThread } from '../threads/codex-structured-thread-open'
 import { codexOpenCatchUps } from '../threads/codex-structured-thread-catch-up'
 import { withCodexSkillRootsThreadConfig } from '../launch/codex-structured-skill-roots'
-import { withCodexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
-import { forkMcpCodexProfileOff } from '../../../fork/mcp-profiles/mcp-codex-acp-launch'
+// Fork (FORK.md "MCP profiles", BAD-1228): the read-only MCP-off call comes through the fork hook.
+import { forkCodexMcpOpening } from '../../../fork/mcp-profiles/mcp-codex-acp-launch'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import {
   restoredCodexSessionOptions,
@@ -102,15 +101,12 @@ export async function openCodexStructuredSession(
   current()
   // A read-only thread opens only with every MCP server its config has turned off.
   // Fork (FORK.md "MCP profiles", BAD-1228): the servers a chat's MCP profile drops, off too.
-  const profileOff = launch.readOnly
-    ? null
-    : await waitForPromiseWithSignal(forkMcpCodexProfileOff(connection, launch), openInput.signal)
-  const opening = profileOff
-    ? { ...launch, threadConfig: { ...launch.threadConfig, ...profileOff } }
-    : await waitForPromiseWithSignal(
-        withCodexReadOnlyMcpOff(connection, launch, deps.requestTimeoutMs),
-        openInput.signal
-      )
+  const opening = await forkCodexMcpOpening(
+    connection,
+    launch,
+    deps.requestTimeoutMs,
+    openInput.signal
+  )
   current()
   const threadLaunch = await waitForPromiseWithSignal(
     withCodexSkillRootsThreadConfig(connection, opening, {

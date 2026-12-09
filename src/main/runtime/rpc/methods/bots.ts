@@ -1,6 +1,5 @@
-/* eslint-disable max-lines -- Why: BAD-1522: upstream v1.4.292 brought this file to the 300-line limit; the fork's bot methods (BAD-1505) need the extra lines. */
 import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
-import { FORK_BOT_DELETE_REFUSAL, ownerOnly } from './bots-caller-gates'
+import { forkOwnerDeletesBot } from '../../../fork/deputy/bot-delete-owner-only'
 import {
   BotActivityRead,
   BotAvatarRead,
@@ -255,10 +254,8 @@ export const BOT_METHODS = [
     name: 'bots.delete',
     ...notShared('workspace'),
     params: BotDelete,
-    handler: async (params, context) => {
-      const { runtime } = context
-      // Fork (BAD-1505): deleting a bot, its home and its chats is the owner's own, even for a deputy.
-      ownerOnly(context, FORK_BOT_DELETE_REFUSAL)
+    // Fork (BAD-1505): deleting a bot, its home and its chats is the owner's own, even for a deputy.
+    handler: forkOwnerDeletesBot(async (params, { runtime }) => {
       const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
       if (bot) {
         // Before anything goes: its home's purge would drop unsaved editor text, as on the desktop.
@@ -276,7 +273,7 @@ export const BOT_METHODS = [
       googleSetupRuns().forget(params.botId)
       await composioSetupHomes().forget(params.botId)
       return deleted
-    }
+    })
   }),
   ...BOT_KICKOFF_METHODS,
   defineMethod({

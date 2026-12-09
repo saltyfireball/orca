@@ -9,7 +9,12 @@
 // same profile before either agent's launch delivers it (mcp-host-list-narrow.ts).
 import type { McpServer } from '../../acp/generated/acp-protocol.generated'
 import type { CodexAppServerConnection } from '../../codex/app-server/codex-app-server-connection-types'
-import { codexReadOnlyMcpOff } from '../../codex/structured/prompts/codex-structured-read-only'
+import {
+  codexReadOnlyMcpOff,
+  withCodexReadOnlyMcpOff
+} from '../../codex/structured/prompts/codex-structured-read-only'
+import type { ReadOnlySessionMode } from '../../bots/bot-look-around-policy'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { FORK_MCP_PROFILE_ALL, selectForkMcpServers } from '../../../shared/fork/mcp-profiles'
 import {
   forkMcpCannotApply,
@@ -153,4 +158,28 @@ export async function forkMcpAcpOwnServers(
       return host.tools
     }
   }
+}
+
+/** The launch a Codex chat's thread opens with (BAD-1228): a read-only thread with every MCP server
+ *  off, as upstream; any other with the servers its MCP profile drops off too. One call from
+ *  codex-structured-session-start.ts, which sits at max-lines (BAD-1640). */
+export async function forkCodexMcpOpening<
+  T extends {
+    readOnly?: ReadOnlySessionMode
+    cwd: string
+    threadConfig?: Record<string, unknown>
+    forkMcpProfile?: ForkMcpCodexProfile
+  }
+>(
+  connection: Pick<CodexAppServerConnection, 'request'>,
+  launch: T,
+  timeoutMs: number | undefined,
+  signal: AbortSignal | undefined
+): Promise<T> {
+  const profileOff = launch.readOnly
+    ? null
+    : await waitForPromiseWithSignal(forkMcpCodexProfileOff(connection, launch), signal)
+  return profileOff
+    ? { ...launch, threadConfig: { ...launch.threadConfig, ...profileOff } }
+    : await waitForPromiseWithSignal(withCodexReadOnlyMcpOff(connection, launch, timeoutMs), signal)
 }

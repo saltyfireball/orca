@@ -18,6 +18,8 @@ export type StructuredAgentSessionDispatchInput = {
   submittedAs?: Pick<AgentJournalSubmission, 'origin' | 'source'>
   /** Fork (BAD-1152): the same turn with its typed blocks kept apart, for a custom ACP agent. */
   forkCustomAcpTurn?: ForkCustomAcpTurn
+  /** Fork (BAD-1146): the turn author's `_meta`, set by `forkCustomAcpInput` for the ACP adapter. */
+  forkCustomAcpMeta?: Record<string, unknown>
   /** Orca's context at the head of `body`, so the adapter can tell it from the person's words. */
   prependedContext?: AgentSessionPrependedContext
   /** Apply immutable submission choices only to this dispatch. */

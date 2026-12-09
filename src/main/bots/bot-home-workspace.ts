@@ -1,3 +1,4 @@
+import { forkSeedSoul } from '../fork/bots/fork-bot-make'
 import type { Bot } from '../../shared/bot-types'
 import { proposalSoul } from '../../shared/bots/bot-proposal'
 import { botTemplate } from '../../shared/bots/bot-templates'
@@ -10,21 +11,24 @@ import { botHomeFolder, isBotsProjectGroup, writeBotHome } from './bot-home'
 
 export type HomeStore = Required<Pick<RuntimeStore, 'getProjectGroups' | 'createProjectGroup'>>
 type HomeRecord = { folder: string; folderWorkspaceId: string }
-type HomeDeps = Pick<BotControllerDependencies, 'botsRoot' | 'filesystem' | 'createFolderWorkspace'>
+type HomeDeps = Pick<
+  BotControllerDependencies,
+  'botsRoot' | 'filesystem' | 'createFolderWorkspace' | 'getStore'
+>
 
 export async function allocateBotHome(
   deps: HomeDeps,
   store: HomeStore,
   draft: Omit<Bot, 'folder' | 'folderWorkspaceId'>,
   input: BotCreateParams,
-  checkpoint?: BotAllocationCheckpoint,
-  /** Fork (FORK.md): the seeded SOUL.md with the owner's starting rules, in place of upstream's. */
-  forkSoul?: string
+  checkpoint?: BotAllocationCheckpoint
 ): Promise<HomeRecord> {
   const { name, agent, id, templateId } = draft
   const slug = templateBotFolderName(name, botTemplate(templateId), input.templateNameShown)
   const folder = checkpoint ? `${slug}-${id}` : slug
   await checkpoint?.({ ...draft, folder, folderWorkspaceId: id })
+  // Fork (FORK.md "Bot starting rules"): a seeded SOUL.md with the owner's starting rules.
+  const forkSoul = forkSeedSoul(name, input.seed, deps.getStore()?.getSettings())
   const soul = forkSoul ?? (input.seed ? proposalSoul(name, input.seed) : undefined)
   const fill = (path: string, folder: string) =>
     writeBotHome(deps.filesystem, path, { ...draft, folder, folderWorkspaceId: '' }, soul)

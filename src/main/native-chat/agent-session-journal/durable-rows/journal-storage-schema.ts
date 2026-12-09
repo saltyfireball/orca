@@ -1,7 +1,6 @@
-/* eslint-disable max-lines -- Why: BAD-1560: upstream v1.4.295 brought this file near the 300-line limit; the fork's journal fields forkRoomTurn and forkItemCommentBy (FORK.md, bot rooms and item comment poster) need a few more lines. */
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { BotRoomTurnPostSchema } from '../../../../shared/fork/bot-room-turn-poster'
+import { forkStoredMessageFields } from '../../../fork/journal-storage-fork-fields'
 import {
   AgentJournalKnownSchemas,
   AgentJournalRenderItemSchema
@@ -247,14 +246,8 @@ export const storedMessageBody = lazyZodSchema(() =>
       .optional(),
     automationRun: storedAutomationRun.optional(),
     itemOwner: z.object({ botId: salvaged, name: salvaged }).nullable().optional(),
-    forkRoomTurn: z
-      .object({
-        roomId: z.string(),
-        threadId: z.string().optional(),
-        posts: z.array(BotRoomTurnPostSchema).optional()
-      })
-      .optional(),
-    forkItemCommentBy: z.enum(['owner', 'owner-token', 'device', 'bot', 'unknown']).optional()
+    // Fork (bot rooms, item comment poster): forkRoomTurn and forkItemCommentBy.
+    ...forkStoredMessageFields()
   })
 )
 

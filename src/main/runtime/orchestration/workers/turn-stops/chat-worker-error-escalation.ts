@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream v1.4.297 brought this file to the 300-line limit; the fork's worker exit kind (FORK.md, BAD-1226) needs the extra lines. */
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
@@ -6,7 +5,8 @@ import {
 import type { StructuredAgentSessionRequestFailure } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { AgentSessionJournalError } from '../../../../native-chat/agent-session-journal/writing/journal-write-guards'
 import { resolveStructuredWorkerIdentityForSession } from '../../terminal-authority/structured-sessions/structured-worker-authority'
-import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
+// Fork (BAD-1226): the session id import comes through the fork hook module.
+import { canonicalOrcaSessionId, FORK_AGENT_EXITED } from '../../../../fork/worker-exit-hooks'
 import {
   buildChatWorkerRequestError,
   chatWorkerErrorEscalationId,
@@ -240,9 +240,8 @@ export async function escalateChatWorkerError(
             options: { workerProcessExited: true, terminationReason: 'exited' },
             processExited: true,
             gone: {
-              reason: 'exited',
-              // Fork (BAD-1226): worker retry reads the exit kind; this agent is gone, not closed.
-              exitKind: 'agent_exited',
+              // Fork (BAD-1226): reason 'exited', and the exit kind worker retry reads.
+              ...FORK_AGENT_EXITED,
               cause: `its agent couldn't restart: ${text}`,
               lastOutput: undefined
             }

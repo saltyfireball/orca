@@ -1,8 +1,7 @@
-/* eslint-disable max-lines -- Why: BAD-1448: upstream v1.4.290 brought this file to the 300-line limit; the fork's chat command guard options (FORK.md) needs the extra lines. */
 import type { ClaudeLateDispatchOutcome } from '../claude-structured-dispatch-state'
 import type { AgentSessionAcquisition } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import { forkChatGuardOptions } from '../../../fork/command-guards/command-guards-native-chat'
-import { claudeChatConnectionOpener } from '../../relay/claude-kept-agent-connection'
+// Fork (FORK.md "Command guards"): the relay opener import comes through the fork hook module.
+import { claudeChatConnectionOpener, forkChatGuardOptions } from '../../../fork/claude-chat-hooks'
 import { claudeLaunchPermissions } from '../permissions/claude-structured-inbound-control'
 import * as replay from '../turns/claude-replay-turn-resolution'
 import { claudeFrameSendFacts } from '../turns/claude-command-lifecycle'

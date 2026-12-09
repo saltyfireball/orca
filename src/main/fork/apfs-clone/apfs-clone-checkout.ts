@@ -317,3 +317,31 @@ export async function withForkApfsCheckout<T>(
   await plan?.populate(worktreePath)
   return result
 }
+
+/** Wraps upstream's `performAddWorktree` so its one call in worktree-add.ts, which sits at
+ *  max-lines, changes only its callee (BAD-1640): on macOS the add may run with --no-checkout and
+ *  fill from an APFS clone. */
+export function forkApfsAdd<O extends PlanOptions, R>(
+  perform: (
+    repoPath: string,
+    worktreePath: string,
+    branch: string,
+    baseBranch: string | undefined,
+    refreshLocalBaseRef: boolean,
+    noCheckout: boolean,
+    options: O
+  ) => Promise<R>
+): typeof perform {
+  return (repoPath, worktreePath, branch, baseBranch, refreshLocalBaseRef, noCheckout, options) =>
+    withForkApfsCheckout(repoPath, worktreePath, noCheckout, options, (forkNoCheckout) =>
+      perform(
+        repoPath,
+        worktreePath,
+        branch,
+        baseBranch,
+        refreshLocalBaseRef,
+        forkNoCheckout,
+        options
+      )
+    )
+}

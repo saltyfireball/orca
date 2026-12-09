@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1569: upstream v1.4.299 brought this file to the 300-line limit; the fork's lines (FORK.md) need the extra lines. */
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AcpHistoryTurnIdentity } from '../history/acp-history-replay'
@@ -177,8 +176,6 @@ export type AcpLaunchSpec = {
   dialectForAuth?(auth?: AntigravityChatAuthConfig): AcpDialect
   /** Initialize's fixed identity for an agent that needs one; absent sends Orca's. */
   clientInfo?: Implementation
-  /** Why this release cannot run the chat's saved model, refused before the session opens. */
-  refuseModel?(model: string, version: string | null): string | null
   loginCommand: readonly string[]
   /** Selects authentication from the execution host's resolved launch inputs. */
   authMethod?(input: {

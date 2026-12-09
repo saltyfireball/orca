@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1448: upstream v1.4.290 brought this file to the 300-line limit; the fork's goal close note, BAD-822 (FORK.md) needs the extra lines. */
 import { mainPaneRecordFacts, noteMainPaneRecordChange } from '../surface/main-pane-record-change'
 import { RuntimeTerminalWorkerModelWait } from './terminal-worker-model-wait'
 
@@ -7,11 +6,10 @@ import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle
 import {
   type TerminalExitCause,
   OPERATOR_CLOSE_EXIT_CAUSE,
-  isDeliberateTerminalExit,
   isUnobservedTerminalExit,
   resolveUnreportedExitCause
 } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import { noteForkGoalAgentsClosed } from '../../../fork/goal-loop/goal-close-notes'
+import { noteForkGoalPanesExited } from '../../../fork/goal-loop/goal-pty-exit-hook'
 import { SSH_EXIT_UNCONFIRMED_REASON } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type { RetiredTerminalSurface } from '../surface/mobile-session-terminal-retirement'
@@ -335,9 +333,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       const exitedPanes = new Set([...exitPaneKeys, ...exitedSurfaces.map((s) => s.paneKey)])
       this.retireExitedCoordinatorRuns(exitedPanes, ptyId, exitIncarnationId)
       // Fork (BAD-822): a close through Orca ends the pane's goal quietly; any other end is a lost agent.
-      if (isDeliberateTerminalExit(exitCause)) {
-        noteForkGoalAgentsClosed(exitedPanes)
-      }
+      noteForkGoalPanesExited(exitCause, exitedPanes)
     }
     this.pruneDisconnectedPtyRecords()
     if (pty && endedOnItsOwn && !preservesIntentionallyStoppedSurface) {

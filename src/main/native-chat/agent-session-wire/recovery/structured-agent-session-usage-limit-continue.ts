@@ -1,6 +1,4 @@
-/* eslint-disable max-lines -- Why: BAD-1386: upstream v1.4.287 brought this file to the 300-line limit; the fork's limit resume hooks (FORK.md, SLRM-2309) need the extra lines. */
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
-import * as forkLimit from '../../../fork/limit-resume/limit-resume-native'
 import {
   switchFreeIdentity as attemptIdentity,
   usageLimitContinueIdentity as identity,
@@ -285,8 +283,8 @@ export class StructuredAgentSessionUsageLimitContinue {
           automatic?.collect(id, read)
           await this.holds.attribute(id, this.deps.host, read, this.deps.now())
         }
-        forkLimit.forkUsageLimitCutSeen(id, read)
-        this.noteLimitedCut(id, read)
+        // Fork (SLRM-2309): the limit resume observer sees each read cut first.
+        this.noteLimitedCut(id, this.holds.seen(id, read))
         const cut = read && this.holds.withSwitchReset(id, read)
         if (!cut || this.attempts.get(id)?.identity !== attemptIdentity(cut)) {
           this.attempts.delete(id)

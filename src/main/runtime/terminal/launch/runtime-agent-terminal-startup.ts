@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1522: upstream v1.4.292 brought this file to the 300-line limit; the fork's terminal startup hook (BAD-741) needs the extra lines. */
 import type { RuntimeAccountController } from '../../agent-session/environment/runtime-account-controller'
 import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
@@ -40,8 +39,10 @@ import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui
 import { resolveWslSessionContext } from '../../../daemon/pty-subprocess/wsl-session-context'
 import { assertTuiAgentLaunchEnabled } from '../../../agent-launch/disabled-agent-launch-refusal'
 import { resolveWslHostAgentLaunchInputs } from './wsl-host-agent-terminal-launch'
-import { forkAgentProfileTerminalLaunch } from '../../../fork/agent-profiles/agent-profile-launch-apply'
-import { forkMcpTerminalLaunch } from '../../../fork/mcp-profiles/mcp-terminal-launch'
+import {
+  forkAgentProfileTerminalLaunch,
+  forkMcpTerminal
+} from '../../../fork/terminal-startup-hooks'
 
 /** No launch command could be built for a requested `startupAgent`. */
 export class AgentLaunchUnbuildableError extends Error {}
@@ -183,13 +184,7 @@ async function buildRuntimeAgentTerminalStartupOptions(
     throw new Error(`Agent ${agent} does not take a startup prompt on its launch command.`)
   }
   // Fork (BAD-741): a Claude terminal with an MCP profile loads only its servers (FORK.md).
-  opts = await forkMcpTerminalLaunch(opts, agent, {
-    workspace,
-    wslDistro: runtime.pty.terminalWindowsWslDistro,
-    shell: agentLaunchQuotingShell(runtime),
-    settings,
-    sessionOptions: sessionOptions ?? host.toSessionOptions(opts.launchPreferences)
-  })
+  opts = await forkMcpTerminal(workspace, opts, agent, settings, runtime, host, sessionOptions)
   const scope = {
     inputs: resolveWslHostAgentLaunchInputs(
       resolveAgentStartupPlanInputs({

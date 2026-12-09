@@ -5005,6 +5005,14 @@ ones `SLRM-123 `).
     - The custom ACP final answer loads `storeMailReply` and `groupAnswerTurn` with `import()` on
       first use, as the reply and request-outcome modules call its hooks (the same lazy load as
       `auto-continue-chats.ts`).
+  - **Upstream files back under max-lines (BAD-1640).** `check:max-lines-ratchet` refuses an
+    `eslint-disable max-lines` comment that is not in its baseline, and the fork had added one to
+    63 upstream files. Each file's fork lines move behind a fork hook module until the file is
+    under the limit (300 code lines, 400 for .tsx) and the comment is removed. The usual forms:
+    an upstream import the file already has is re-exported from a fork `*-hooks.ts` module beside
+    the fork's hook, so both come through one import line; a hook takes the upstream call's own
+    arguments in one call; or the fork call is folded into an existing upstream line. Behaviour
+    is unchanged.
 - **Fork strings outside the fork folders (BAD-1639).** Fork copy in a fork file beside upstream's
   (the bot item steps, mobile `src/fork`) or in a fork hook in an upstream file uses a key under
   `fork.`, which no catalog has, so its inline English renders. Upstream's localization verifiers
@@ -6239,7 +6247,9 @@ ones `SLRM-123 `).
     `src/main/fork/headless-host.ts` (BAD-562; before it the reader stayed unset there and
     worktrees created through the server cloned nothing).
   - Code is in `src/main/fork/apfs-clone/`; clonefile is called through
-    `/usr/bin/osascript -l JavaScript` because Node has no binding for it.
+    `/usr/bin/osascript -l JavaScript` because Node has no binding for it. `worktree-add.ts`
+    calls `forkApfsAdd(performAddWorktree)(...)`, imported with upstream's progress reader
+    through `src/main/fork/worktree-add-hooks.ts` (BAD-1640).
 
 - **Snooze (SLRM-2269).** Snooze a workspace or a chat out of the sidebar until a time, until
   its pull request merges, or until it has sat idle for some days. Idea from T3 Code's thread
@@ -10014,6 +10024,7 @@ Apply these in this order. Each one is a single commit.
 474. `BAD-1641 Fork tests pass the ast-grep flaky-test rules: timeouts carry their reason, waits are on the work and not the clock, and Date is fixed; real time stays only where it is the point, with an ast-grep-ignore and the reason`
 475. `BAD-1642 Import cycles through fork hooks broken: the MCP dispatcher hook, the chat host's agent start and the worker retry stop hook each moved to a module the upstream caller imports, and the custom ACP final answer loads the reply writer on first use`
 476. `BAD-1646 Tests: a direct vitest run builds orca-provider-exec first (a fresh worktree failed every real chat spawn with ENOENT, on any OS), and the test setup clears the agent shell markers such as CLAUDECODE`
+477. `BAD-1640 Upstream files the fork pushed past max-lines are back under it: fork lines sit behind fork hook modules (one import line, one call) and the eslint-disable max-lines comments are gone`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -10264,12 +10275,14 @@ Upstream files only get short hooks, which keeps merges small:
   modules it shares go to unpacked `node-*` chunks and the main chunk budget guard checks its
   closure. Without it, upstream v1.4.287's coarse packed chunks (#53714) put its shared code in
   `packed-workers-startup` inside app.asar and the Mac packaging check failed.
-- Tool relay grants (BAD-947): `BotToolRelay` takes its `RelayGrants` as a fourth constructor
-  argument (the singleton passes `forkRelayGrants()`, `src/main/fork/chat-survive/relay-grants-wiring.ts`)
-  and hands it to upstream's `KeptRelayGrants` (a second constructor argument there,
-  `bot-tool-relay-kept-grants.ts`), `RelayGrants` has `protected` `grants` and `tokens` maps and
-  `listenWith()` (any free port there), which `BotToolRelay.listen()` calls so the fork's grants try
-  the kept port first (`bot-tool-relay.ts`, `bot-tool-relay-grants.ts`).
+- Tool relay grants (BAD-947): upstream's `KeptRelayGrants` keeps its `RelayGrants` in a public
+  `grants` field (a fork constructor argument there, `bot-tool-relay-kept-grants.ts`);
+  `bot-tool-relay.ts` calls `withForkRelayGrants(botToolRelay)` once after the singleton, which puts
+  the fork's persisted grants there before first use (`src/main/fork/chat-survive/relay-grants-wiring.ts`;
+  tests pass their own). `RelayGrants` has `protected` `grants` and `tokens` maps and `listenWith()`
+  (any free port there), which `BotToolRelay.listen()` calls through `this.kept.grants` so the fork's
+  grants try the kept port first (`bot-tool-relay.ts`, `bot-tool-relay-grants.ts`). The relay's own
+  constructor is upstream's (BAD-1640: the file is at max-lines).
 - Chat survive spawn hook (SLRM-1394): `createClaudeCodeProcessSpawn` passes its `spawnImpl`
   through `forkChatSurviveSpawner` (`src/main/fork/chat-survive/chat-survive-spawn.ts`);
   `spawnProviderProcess` (`src/main/provider-process/provider-process-spawn.ts`) asks
@@ -10297,8 +10310,9 @@ Upstream files only get short hooks, which keeps merges small:
   `forkChatSurviveRecover` and upstream's `createStartupRecovery` come in one import from
   `src/main/fork/session-host-hooks.ts` (SLRM-2138).
 - Limit carry-on (BAD-1059): the stock usage-limit sweep (`structured-agent-session-usage-limit-continue.ts`)
-  calls `forkUsageLimitCutSeen` (`src/main/fork/limit-resume/limit-resume-native.ts`, imported as a
-  namespace to stay under the file's max-lines) with each open chat's cut, or null.
+  calls `forkUsageLimitCutSeen` (`src/main/fork/limit-resume/limit-resume-native.ts`) with each
+  open chat's cut, or null, through `this.holds.seen(id, read)` inside its `noteLimitedCut` line
+  (`ForkUsageLimitAccountHolds`, so the file stays at max-lines, BAD-1640).
 - Refused continuation retry (BAD-996): `continueColdChats`
   (`structured-agent-session-launch-continuation.ts`) wraps its automatic `continueAfterRestart` in
   `retryRefusedContinuations` (`src/main/fork/restart-resume/refused-continuation-retry.ts`), one
@@ -10324,14 +10338,13 @@ Upstream files only get short hooks, which keeps merges small:
   `forkConsumeClaudeMessage` (`src/main/fork/claude-stream-hooks.ts`), which calls `onMessage` and
   then `forkChatSurviveConsumed`, so the replay mark moves past messages the chat consumed
   (`src/main/fork/chat-survive/chat-survive-registry.ts`). The file is at max-lines, so the hook
-  replaces the `onMessage` line and its exit-error import comes through the same module
-  (SLRM-2138).
+  replaces the `onMessage` line, through one namespace import of that module (`fork`, BAD-1640).
 - Bot tools off argv hook (BAD-821): `openClaudeStreamJsonConnection` loads the SDK and
   `forkClaudeMcpOffArgv` together, spreads its options instead of `launch.options`, and wraps its
   `managed.onExit` handler with the delivery's `onExit`, which removes the launch file first
   (`src/main/fork/mcp-profiles/mcp-bot-tools-launch.ts`, imported through
-  `src/main/fork/claude-stream-hooks.ts`). The import takes four more lines, so the file waives
-  max-lines. `claudeSignInFolder` (`bot-tools-claude-sign-in-folder.ts`) mirrors only HTTP tools without saved
+  `src/main/fork/claude-stream-hooks.ts` as `mcpOffArgv`), so the file stays at max-lines
+  (BAD-1640). `claudeSignInFolder` (`bot-tools-claude-sign-in-folder.ts`) mirrors only HTTP tools without saved
   values, and `bot-tool-secret-scrub.ts` also removes a mirrored entry with env values.
 - Test runner PATH (SLRM-1394): `run-vitest.mjs` puts `node_modules/.bin` first on the Vitest
   PATH when it runs the pinned Bun. Under Bun the Claude SDK runs a script CLI with `bun`, and the
@@ -10588,7 +10601,9 @@ Upstream files only get short hooks, which keeps merges small:
   - `structured-agent-session-launch-continuation.ts`: the deps take an optional
     `chatsToContinue`, and the automatic `continueAfterRestart` passes its answer as the chat
     list (`await deps.chatsToContinue?.()`; undefined is every chat, as upstream).
-  - `legacy-worker-runtime-recovery.ts` passes `() => forkAutoContinueForRuntime(this)`.
+  - `legacy-worker-runtime-recovery.ts` passes its runtime (`this`) as the third argument, and
+    `structuredAgentSessionLaunchContinuationDeps` makes it `() => forkAutoContinueForRuntime(runtime)`
+    (BAD-1640: the recovery file is at max-lines).
   - The card is in the fork's Settings pane; the setting is in
     `src/shared/fork/fork-global-settings.ts`, regenerates the settings catalog and is an
     `agent-limit` key in `settings-access.ts`.
@@ -11208,10 +11223,10 @@ Upstream files only get short hooks, which keeps merges small:
 
 - Bot starting rules (SLRM-2459), from `src/shared/fork/bot-starting-rules.ts` and
   `src/renderer/src/fork/bot-starting-rules/`:
-  - `src/main/bots/bot-controller.ts` passes a seeded bot's `proposalSoul` through
-    `forkBotStartingSoul(soul, settings)` (one import, one call), and hands the result to upstream's
-    `allocateBotHome` (`bot-home-workspace.ts`), which takes it as an optional last argument; `bot-controller.test.ts` adds one
-    test for it.
+  - Upstream's `allocateBotHome` (`bot-home-workspace.ts`) passes a seeded bot's `proposalSoul`
+    through `forkBotStartingSoul(soul, settings)` (`forkSeedSoul` in
+    `src/main/fork/bots/fork-bot-make.ts`, one import and one call; its deps gain `getStore`), so
+    `bot-controller.ts`, at max-lines, calls `allocateBotHome` as upstream does (BAD-1640).
   - `src/shared/bots/bot-proposal.ts` exports `READ_ONLY_START` (was a private const), so the fork
     replaces exactly upstream's block and the card shows it as the placeholder.
   - The setting is intersected in `fork-global-settings.ts`, `settings-rows-fork.generated.ts` is
@@ -11437,8 +11452,9 @@ Upstream files only get short hooks, which keeps merges small:
   `rpc-params-catalog.generated.ts` is regenerated. The eight settings are intersected in
   `fork-global-settings.ts`; `settings-rows-fork.generated.ts` is regenerated.
   BAD-822 adds one-line `noteForkGoalAgentsClosed` calls (`goal-close-notes.ts`, which imports
-  nothing) in `pty-exit-lifecycle.ts` (an `operator_close` exit beside the coordinator Run
-  retirement), `structured-agent-session-close-method.ts` and `structured-session-captured-close.ts`
+  nothing) in `pty-exit-lifecycle.ts` (a deliberate exit beside the coordinator Run retirement,
+  through `noteForkGoalPanesExited` in `goal-pty-exit-hook.ts`, BAD-1640),
+  `structured-agent-session-close-method.ts` and `structured-session-captured-close.ts`
   (a `user-close`), `orca-chat-delete.ts` and `structured-session-worktree-teardown.ts`; the
   fork file `agent-chat-close.ts` notes the `orca agent close` of a chat.
 - Mobile page imports of zod (BAD-681): the mobile web bundle fails ("63 zod locale tables reached the
@@ -11627,7 +11643,8 @@ Upstream files only get short hooks, which keeps merges small:
   `worker-start-method.ts` (`--retry-of`, `--task`) and `startWorkerFollowUp` in
   `worker-follow-up.ts` (follow-ups and automatic retries).
   MCP profiles on terminals and paired servers (BAD-741): `runtime-agent-terminal-startup.ts`
-  passes the plan's options through `forkMcpTerminalLaunch` before the startup inputs are built,
+  passes the plan's options through `forkMcpTerminal` (`src/main/fork/terminal-startup-hooks.ts`,
+  which calls `forkMcpTerminalLaunch`; BAD-1640) before the startup inputs are built,
   and `orchestration-runtime-capabilities.ts` lists `orchestration.fork-mcp-profile-launch.v1`;
   the name rides the existing `forkAgentProfileRemoteOwnedCarry` spread in `remote-owned-start.ts`.
   BAD-800 (204): `dispatcher.ts` now wraps the unary branch of `dispatchStreamingObjects` in
@@ -11957,11 +11974,13 @@ Upstream files only get short hooks, which keeps merges small:
   intersects the setting; the settings catalog is regenerated.
 - Antigravity names Orca (BAD-836), small edits in stock files: `antigravity-acp-runtime-probe.ts`
   replaces upstream's fixed `zed` `AGY_ACP_CLIENT_INFO` with `agyAcpClientInfo()`, which the probe and
-  the agy spec (`antigravity-acp-launch-spec.ts`, through a `clientInfo` getter) both send, and the
-  host agy spec gets `refuseModel`; `acp-dialect.ts` adds the optional `modelListNote`, which
-  `acp-model-menu.ts` (`acpModelMenuModels`) puts on the first row; `acp-launch-contract.ts` adds
-  the optional `refuseModel`, which `acp-structured-launch-resolution.ts` (`acpStructuredLaunchPart`)
-  checks after the version check through the fork file `acp-launch-model-refusal.ts`. A sync that
+  the agy spec (`antigravity-acp-launch-spec.ts`, through a `clientInfo` getter) both send;
+  `acp-dialect.ts` adds the optional `modelListNote`, which `acp-model-menu.ts`
+  (`acpModelMenuModels`) puts on the first row; `resolveAcpVersionedSpec`
+  (`acp-launch-version.ts`) checks the saved model (`basis.record`) after the version check through
+  the fork file `acp-launch-model-refusal.ts`, which keeps each agent's refusal by the spec's
+  `agent` (`antigravity`: `agyRefusesModel`), not as a spec field (BAD-1640: the contract and
+  `acp-structured-launch-resolution.ts` are at max-lines). A sync that
   brings back upstream's `zed` identity must keep Orca's.
 - A failed look or tidy-up says why (BAD-838), one hook per stock file: `bot-look-around-runner.ts`
   passes `bot.agent` to `failureOf`, which wraps `LOOK_FAILURES.unfinished` in
@@ -12155,8 +12174,9 @@ Upstream files only get short hooks, which keeps merges small:
   fails `chat-continue-caller.test.ts` or `agent-send-caller.test.ts`.
 - The owner's deputy (BAD-1505), small edits in stock files: `orchestration-session-caller.ts` and the
   CLI's `orchestration-compatibility-envelope.ts` add `FORK_DEPUTY_SESSION_METHODS` to their
-  session-evidence lists; `bots.ts` makes `bots.delete` `ownerOnly` (`FORK_BOT_DELETE_REFUSAL` in
-  `bots-caller-gates.ts`); `bot-record-schemas.ts` adds `forkMadeByDeputy` and `bot-controller.ts`
+  session-evidence lists; `bots.ts` wraps the `bots.delete` handler in `forkOwnerDeletesBot`
+  (`ownerOnly` with `FORK_BOT_DELETE_REFUSAL`, `src/main/fork/deputy/bot-delete-owner-only.ts`);
+  `bot-record-schemas.ts` adds `forkMadeByDeputy` and `bot-controller.ts`
   lets a `BotOrigin` carry it; `journal-storage-bot-schema.ts` declares the maker's `deputy`;
   `bot-create.ts` sends a create without `--offer` to `fork.deputy.act` (the flags are read once,
   `proposalOf`); `src/cli/specs/bot.ts` and `src/cli/specs/index.ts` (the specs);
@@ -12879,8 +12899,9 @@ Line limits: more upstream files sit at their `max-lines` budget, so fork hooks 
 - `rpc-method-registry.ts` spreads one `FORK_RPC_METHODS` (`methods/fork/fork-rpc-methods.ts`), which
   lists every `FORK_*_METHODS` array the registry spread before, in the same order. A new fork RPC
   method list goes there, not in the registry.
-- `bot-controller.ts` calls `forkNewBotInput` and `forkSeedSoul` (`src/main/fork/bots/fork-bot-make.ts`),
-  which hold the launch default and starting rules hooks described above.
+- `bot-controller.ts` calls `forkBotInput` and `bot-home-workspace.ts` calls `forkSeedSoul`
+  (`src/main/fork/bots/fork-bot-make.ts`), which hold the launch default and starting rules hooks
+  described above.
 - `send-methods.ts` reads its sender through `send-sender-identity.ts` (upstream code moved to make room
   for the `forkGateWorkerDone` call).
 - `BotItemActivityList.tsx` keeps `str`, `statusWord` and `FieldChange` in `BotItemFieldChange.tsx`
@@ -13087,7 +13108,7 @@ Choices where both sides changed:
   (BAD-1394), and `ForkCrewRetryDetail` with its fixture is deleted. `orca contract show` and the
   Task history still list retries.
 - Antigravity: upstream names Orca as the ACP client (version `1`); the fork keeps
-  `agyAcpClientInfo` (BAD-836), which sends the app version, and its `refuseModel`.
+  `agyAcpClientInfo` (BAD-836), which sends the app version, and its model refusal.
 - Claude usage: upstream labels each reading with the account it came from; a token account's
   reading (BAD-940) goes through the same label. The structured launch keeps the record lookup before
   the async child seal for the port block (SLRM-2383); upstream's admission check runs after it too.
@@ -13435,11 +13456,11 @@ Merged as `07c688a2075`, whose message lists no resolutions. Sixteen files were 
   check in `automation-event-triggers.ts` takes upstream's `refuse`. The automations help text
   keeps the fork's room target and 7-day read-back beside upstream's wait wording. The fork's
   imports sit beside upstream's in `bot-group-delivery.ts` (owner post marks),
-  `worktree-add.ts` (APFS clone checkout), `agent-account-restart-startup.ts` (Claude pane
+  `agent-account-restart-startup.ts` (Claude pane
   account) and `codex-structured-session-start.ts`.
-- Line limits: `worktree-add.ts`, `chat-worker-error-escalation.ts` and
-  `project-worktree-companion-cleanup.ts` carry `max-lines` notes naming SLRM-2270, BAD-1226 and
-  BAD-1544.
+- Line limits: `project-worktree-companion-cleanup.ts` carries a `max-lines` note naming
+  BAD-1544; `worktree-add.ts` and `chat-worker-error-escalation.ts` are under the limit again
+  through fork hook modules (BAD-1640).
 - Fork tests follow upstream (`9b09937d611`, `a62d7b4ee26`): row status imports `ReviewIcon` from
   its new home, the continue tests' store mock has `clearUsageLimitContinueCancel`, the 30-day
   wait test marks its wait owner-made, and the server attempt report test gives the local retry a

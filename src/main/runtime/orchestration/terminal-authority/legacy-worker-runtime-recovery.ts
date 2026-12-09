@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1472: upstream v1.4.291 brought this file to the 300-line limit; the fork's auto-continue filter (FORK.md, BAD-560) needs the extra lines. */
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { listWorkerRestartOffers } from '../db/worker-dispatch/worker-restart-resume'
 import type { LegacyWorkerTerminalRecoveryPlan } from './release/orchestration-legacy-worker-terminal-recovery'
@@ -20,7 +19,6 @@ import { reconsiderRestAfterWait } from '../workers/turn-stops/worker-presence-r
 import type { TerminalWorkerTurnStops } from '../workers/turn-stops/terminal-worker-turn-stops'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
-import { forkAutoContinueForRuntime } from '../../../fork/auto-continue/auto-continue-chats'
 import { canonicalOrcaSessionId } from '../addressing/session-lineage/canonical-orca-session-id'
 import { settleRestartCutStart } from '../workers/turn-stops/awaiting-worker-start-report'
 import {
@@ -64,7 +62,7 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
         const deps = structuredAgentSessionLaunchContinuationDeps(
           getStructuredAgentSessionHost(),
           () => this.store?.getSettings?.()?.nativeChatResumeWorkOnRestart === true,
-          () => forkAutoContinueForRuntime(this)
+          this
         )
         launch.start(deps)
         if (deps) {

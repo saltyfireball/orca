@@ -106,7 +106,7 @@ export const PAUSE_ALL_STARTERS: readonly PauseAllStarter[] = [
     reason: 'Continues no chat.',
     gates: [{ file: 'src/main/fork/auto-continue/auto-continue-chats.ts', calls: 1 }],
     orcad: {
-      from: 'src/main/runtime/orchestration/terminal-authority/legacy-worker-runtime-recovery.ts',
+      from: 'src/main/runtime/agent-session/lifecycle/structured-agent-session-launch-continuation.ts',
       call: 'forkAutoContinueForRuntime'
     }
   },

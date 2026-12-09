@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1522: upstream v1.4.292 brought this file to the 300-line limit; the fork's handover hook (BAD-1316) needs the extra lines. */
 import {
   accountSwitchRefreshDue,
   createFreshInputAdmission
@@ -180,24 +179,22 @@ export async function beginStructuredAgentSessionInputHandover(
               }
               const latest = deps.immediatePermission?.(sessionId)
               const permissionAcquire =
-                latest !== restartedForMode &&
-                ((reason === 'auto' && latest === 'auto') ||
-                  (!!latest &&
-                    (deps.adapter.permissionModeRequiresAcquisition?.(sessionId, latest) ??
-                      latest !== binding.permissionMode)))
+                (reason === 'auto' && latest === 'auto') ||
+                (!!latest &&
+                  (deps.adapter.permissionModeRequiresAcquisition?.(sessionId, latest) ??
+                    latest !== binding.permissionMode))
               // Past the hold a replay stays acked, so only 'due' (never 'pending') replaces a child.
               const acquire =
                 reason === 'tools'
                   ? await toolsDue()
                   : reason === 'account'
                     ? await accountDue(signal)
-                    : reason === 'replaced' || permissionAcquire
+                    : reason === 'replaced' || (permissionAcquire && latest !== restartedForMode)
               if (!acquire) {
                 return null
               }
-              if (permissionAcquire) {
-                restartedForMode = latest ?? undefined
-              }
+              // Fork (BAD-1316): a mode this submission's restart made for is not restarted for again.
+              restartedForMode = permissionAcquire ? (latest ?? undefined) : restartedForMode
               await (deps.stopPermissionTransitionChild
                 ? deps.stopPermissionTransitionChild(sessionId)
                 : deps.retireOutgrownChild(sessionId, next.clientMessageId))

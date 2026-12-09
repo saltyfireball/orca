@@ -54,8 +54,9 @@ export class KeptRelayGrants {
   /** `server`: the relay's HTTP server, listening; a front's connection is served as one made to it. */
   constructor(
     server: () => Promise<Server | null>,
-    /** BAD-947: the fork passes grants it keeps across an app run; the default forgets them with it. */
-    private readonly grants: RelayGrants = new RelayGrants()
+    /** BAD-947: the fork's grants, kept across an app run, replace these before first use
+     *  (`withForkRelayGrants`); the default forgets them with the run. */
+    public grants: RelayGrants = new RelayGrants()
   ) {
     this.fronts = new ToolRelayFronts(
       (socket, port) => {

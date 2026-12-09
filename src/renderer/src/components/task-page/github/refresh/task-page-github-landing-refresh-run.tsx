@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file at the 400-line limit, and the fork's hooks (FORK.md) add a few lines to the one landing refresh. */
 import type { TaskPageGitHubLandingRefreshModel } from './task-page-github-landing-refresh-model'
 import { stripRepoQualifiers } from '../../../../../../shared/work-items/task-query'
 import { useAppStore } from '@/store/index'
@@ -320,7 +319,6 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
       const {
         items,
         failedCount: failed,
-        failedSources: failedSourceList = [],
         githubUnavailable: unavailable,
         requestFailureCount = 0
       } = result
@@ -378,7 +376,7 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
         setCurrentPage(0)
       }
       setFailedCount(failed)
-      setFailedSources(failedSourceList)
+      setFailedSources(result.failedSources ?? [])
       setGithubUnavailable(unavailable)
       if (targetPage === 0 || cachedTargetPage) {
         setTasksLoading(false)

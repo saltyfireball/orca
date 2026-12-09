@@ -211,6 +211,24 @@ export function forkCustomAcpDispatch(
   return meta ? { body, meta } : { body }
 }
 
+/** The adapter's input for a custom ACP agent's send: its own body (typed blocks apart) and the
+ *  turn author's `_meta`; any other agent's input is returned as it is. One call where the ACP
+ *  adapter dispatches, which sits at max-lines (BAD-1640). */
+export function forkCustomAcpInput<
+  T extends {
+    body: AgentJournalMessageItem
+    submittedAs?: AcpTurnSubmittedAs
+    forkCustomAcpTurn?: ForkCustomAcpTurn
+    forkCustomAcpMeta?: Record<string, unknown>
+  }
+>(agent: string, input: T): T {
+  if (agent !== CUSTOM_ACP_AGENT) {
+    return input
+  }
+  const { body, meta } = forkCustomAcpDispatch(agent, input)
+  return { ...input, body, ...(meta ? { forkCustomAcpMeta: meta } : {}) }
+}
+
 /** `_meta` for a custom ACP agent's prompt; other agents get none. `typed` (BAD-1152) names the
  *  prompt blocks typed in this send, given only on an owner's turn; `carried` (BAD-1166) the
  *  stopped messages it carries, on any turn. */

@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1472: upstream v1.4.291 brought this file to the 300-line limit; the fork's quota witness and owner actor (FORK.md, BAD-1146, BAD-1152) needs the extra lines. */
 import * as sharedPool from '../shared-server/acp-shared-server-pool'
 import { startAcpStructuredSession } from './start/acp-structured-start'
 
@@ -39,8 +38,8 @@ import { AcpTextTasks } from '../text-task/acp-text-task'
 import { supportsAcpStructuredLocation } from './acp-structured-location-support'
 import { acpAcquireFailure } from './start/acp-startup-outcome'
 import { openAcpStart } from './start/acp-structured-start-open'
-import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
-import { forkCustomAcpDispatch } from '../../fork/custom-acp-agents/custom-acp-turn-author'
+// Fork (BAD-1146, BAD-1152): the mail notice import comes through the fork hook module.
+import { forkCustomAcpInput, orchestrationMailNotice } from '../../fork/acp-adapter-hooks'
 
 export class AcpStructuredSessionAdapter implements SessionAdapter {
   readonly atRestCommands: adapterDeps.AcpStructuredSessionAdapterDeps['atRestCommands']
@@ -118,11 +117,11 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     }
     const session = this.live(input.sessionId)
     if (orchestrationMailNotice(input.body.from) === null) {
-      return this.dispatchTo(session, input, false)
+      return this.dispatchTo(session, forkCustomAcpInput(session.spec.agent, input), false)
     }
     this.preparingMail.set(session, (this.preparingMail.get(session) ?? 0) + 1)
     try {
-      return await this.dispatchTo(session, input, true)
+      return await this.dispatchTo(session, forkCustomAcpInput(session.spec.agent, input), true)
     } finally {
       this.preparingMail.set(session, (this.preparingMail.get(session) ?? 1) - 1)
     }
@@ -133,9 +132,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     input: Parameters<SessionAdapter['dispatch']>[0],
     mail: boolean
   ): Promise<DispatchOutcome> {
-    // Fork (BAD-1146, BAD-1152): a custom agent's turn author, and its typed blocks apart.
-    const { body, meta } = forkCustomAcpDispatch(session.spec.agent, input)
-    const prompt = await acpDispatchPrompt(body, session, input.prependedContext)
+    const prompt = await acpDispatchPrompt(input.body, session, input.prependedContext)
     if (!Array.isArray(prompt)) {
       return { state: 'rejected', ...prompt }
     }
@@ -179,7 +176,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
             clientMessageId: input.clientMessageId,
             prompt,
             requestedAt: input.requestedAt ?? this.now(),
-            ...(meta ? { meta } : {})
+            // Fork (BAD-1146, BAD-1152): a custom agent's turn author, from forkCustomAcpInput.
+            ...(input.forkCustomAcpMeta ? { meta: input.forkCustomAcpMeta } : {})
           },
           mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
         )
