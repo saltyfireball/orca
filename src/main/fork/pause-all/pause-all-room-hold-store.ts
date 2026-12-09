@@ -9,7 +9,11 @@ import type { BotGroupRuntime } from '../../bots/bot-group-runtime'
 import { writeInChat } from '../../bots/bot-chat-status-line'
 import { botRoomHopHoldLetGo, readBotRoomHopHold } from '../bot-room-hops/bot-room-hop-holds'
 import { ForkKeyedTable, loadedRows } from '../fork-tables/fork-keyed-table'
-import { forkTablesLoaded, forkTableWrite } from '../fork-tables/fork-tables-client'
+import {
+  forkTableReady,
+  forkTablesInstalled,
+  forkTableWrite
+} from '../fork-tables/fork-tables-client'
 import { forkPauseAllRefusal } from './pause-all-state'
 
 /** held: waiting for resume-all. releasing: claimed by a release whose wake has not settled (a
@@ -46,6 +50,14 @@ const holds = new ForkKeyedTable<Row>('pauseAllRoomHolds.load', (rows) =>
       ] as const
   )
 )
+
+/** Holds still being written, by turn: a second look at one waits for its write. */
+const saving = new Map<string, Promise<boolean>>()
+
+/** False until the holds on disk are in memory: a guard then fails closed (BAD-1645). */
+export function pauseAllRoomHoldsReady(): Promise<boolean> {
+  return forkTableReady(holds)
+}
 
 /** Every hold in `state`, oldest first. */
 export function pauseAllRoomHolds(state: PauseAllRoomHoldState): PauseAllRoomHold[] {
@@ -84,7 +96,12 @@ export async function claimPauseAllRoomHold(
     return false
   }
   row.state = to
-  if (await forkTableWrite('pauseAllRoomHolds.settle', [operationId, to, from])) {
+  let moved = 0
+  const landed = await forkTableWrite('pauseAllRoomHolds.settle', [operationId, to, from], (n) => {
+    moved = Number(n)
+  })
+  // No database installed: memory is all there is. Otherwise the row on disk must have moved too.
+  if (landed && (moved === 1 || !forkTablesInstalled())) {
     return true
   }
   if (row.state === to) {
@@ -107,8 +124,15 @@ export async function forkPauseAllHoldsRoomHandOff(
   reply: { full: string; saved: string },
   targets: readonly string[]
 ): Promise<boolean> {
-  // A replayed turn whose hold is on disk must find it: read only once the holds have loaded.
-  await forkTablesLoaded()
+  // A replayed turn whose hold is on disk must find it: decide only once the holds have loaded,
+  // and fail the hand-off (nobody woken, the turn unmarked) while they cannot be read.
+  if (!(await pauseAllRoomHoldsReady())) {
+    throw new Error('the Pause all room holds could not be read')
+  }
+  const pending = saving.get(turn.operationId)
+  if (pending && !(await pending)) {
+    throw new Error('the held bot room hand-off could not be saved')
+  }
   const saved = holds.get(turn.operationId)?.state
   if (saved !== undefined) {
     return saved === 'held'
@@ -131,7 +155,13 @@ export async function forkPauseAllHoldsRoomHandOff(
   // The turn is marked handed off only after this returns: on disk first, so a restart keeps it.
   // A hold that cannot be written fails the hand-off, as a failed insert did: the turn stays
   // unmarked, so a later replay of its end decides again.
-  if (!(await forkTableWrite('pauseAllRoomHolds.hold', [hold]))) {
+  const write = forkTableWrite('pauseAllRoomHolds.hold', [hold])
+  saving.set(turn.operationId, write)
+  const landed = await write
+  if (saving.get(turn.operationId) === write) {
+    saving.delete(turn.operationId)
+  }
+  if (!landed) {
     if (holds.get(turn.operationId) === row) {
       holds.delete(turn.operationId)
     }

@@ -73,10 +73,11 @@ export const HOP_HOLD_SQL: Record<string, ForkTableSql> = {
   /** Main decided the move from `from`; the row follows only from that state. */
   'hopHolds.settle': (db, [operationId, to, from]) => {
     ensureTable(db)
-    db.prepare(`UPDATE ${TABLE} SET state = ? WHERE operation_id = ? AND state = ?`).run(
-      String(to),
-      String(operationId),
-      String(from)
+    // How many rows moved: a claim holds only when the row on disk was in `from` too.
+    return Number(
+      db
+        .prepare(`UPDATE ${TABLE} SET state = ? WHERE operation_id = ? AND state = ?`)
+        .run(String(to), String(operationId), String(from)).changes
     )
   },
   /** The holds of rooms that are gone. */

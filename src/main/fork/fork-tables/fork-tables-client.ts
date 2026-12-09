@@ -31,6 +31,8 @@ type Runner = {
 }
 
 const mirrors: ForkTableMirror[] = []
+/** Tables whose last load landed; one whose load failed reads only what this process wrote. */
+let loadedOk = new WeakSet<ForkTableMirror>()
 let runner: Runner | null = null
 let installed: Promise<void> | null = null
 /** Settles after every write queued so far. */
@@ -74,6 +76,7 @@ function queueRunner(path: string, factory: WorkerThreadFactory): Runner {
 async function loadMirror(mirror: ForkTableMirror, from: Runner): Promise<void> {
   try {
     mirror.load(await from.call(mirror.loadOp, []))
+    loadedOk.add(mirror)
   } catch (error) {
     console.warn(
       `[fork-tables] ${mirror.loadOp} failed; the table reads empty until restart`,
@@ -118,6 +121,20 @@ export function forkTablesLoaded(): Promise<void> {
 }
 
 /**
+ * For a guard that must not decide on a table missing rows from the file: true once `mirror` has
+ * loaded (or no database is installed). A load that failed is tried again here, once per call.
+ */
+export async function forkTableReady(mirror: ForkTableMirror): Promise<boolean> {
+  await forkTablesLoaded()
+  const from = runner
+  if (!from || loadedOk.has(mirror)) {
+    return true
+  }
+  await loadMirror(mirror, from)
+  return loadedOk.has(mirror)
+}
+
+/**
  * Queues one write after every earlier one. Resolves true once it landed, or at once when no
  * database is installed (the change then lives in memory only); false when it failed. Never rejects.
  */
@@ -150,6 +167,16 @@ export function forkTableRead(op: string, args: readonly unknown[]): Promise<unk
   return runner ? runner.call(op, args) : Promise.resolve(undefined)
 }
 
+/** Whether a database is installed: without one a write lives in memory only. */
+export function forkTablesInstalled(): boolean {
+  return runner !== null
+}
+
+/** Which connection writes go to now; a retry stops once it changed (a test's crash or restart). */
+export function forkTablesConnection(): object | null {
+  return runner
+}
+
 /** Resolves once every write queued so far has landed or failed. */
 export function forkTableWritesSettled(): Promise<void> {
   return tail
@@ -168,6 +195,7 @@ export function resetForkTablesForTests(): void {
   runner = null
   installed = null
   tail = Promise.resolve()
+  loadedOk = new WeakSet()
   for (const mirror of mirrors) {
     mirror.reset()
   }

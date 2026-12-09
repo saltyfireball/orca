@@ -6,13 +6,13 @@ import type { BotGroupMessage, BotGroupTurn } from '../../../shared/bots/bot-gro
 import { forkBotRoomHopLimit, forkBotRoomTurnCap } from '../../../shared/fork/bot-room-hops'
 import type { BotGroupRuntime } from '../../bots/bot-group-runtime'
 import { notifyForkInboxSourceChanged } from '../idle-recovery/idle-recovery-sources'
-import { forkTablesLoaded } from '../fork-tables/fork-tables-client'
 import { botRoomHandOffDepth, botRoomPersonPost, botRoomWokenTurns } from './bot-room-hop-store'
 import {
   botRoomHopHoldLetGo,
+  botRoomHopHoldsReady,
   botRoomTurnCountStart,
-  readBotRoomHopHold,
-  saveBotRoomHopHold
+  saveBotRoomHopHold,
+  savedBotRoomHopHold
 } from './bot-room-hop-holds'
 
 function roomLimits(groups: BotGroupRuntime): { hops: number; turns: number } {
@@ -39,8 +39,11 @@ export async function forkHoldsBotRoomHandOff(
     return false
   }
   // A replayed turn whose hold is on disk must find it, and a Continue's fresh count with it.
-  await forkTablesLoaded()
-  const saved = readBotRoomHopHold(turn.operationId)
+  // While they cannot be read the hand-off fails (nobody woken, the turn unmarked).
+  if (!(await botRoomHopHoldsReady())) {
+    throw new Error('the bot room hop holds could not be read')
+  }
+  const saved = await savedBotRoomHopHold(turn.operationId)
   if (saved) {
     return !botRoomHopHoldLetGo(saved)
   }

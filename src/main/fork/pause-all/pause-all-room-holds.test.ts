@@ -185,4 +185,38 @@ describe('pause all room holds written off the main thread (BAD-1645)', () => {
     expect(countPauseAllRoomHolds()).toBe(0)
     expect(r.wokenBy(r.turnOn('post-1').operationId)).toEqual([])
   })
+
+  it('a release whose claim lands after the switch was engaged again gives the hold back', async () => {
+    const r = room({}, await onFile())
+    r.post('post-1', ['bot-a'])
+    await writeForkPauseAll(true, { by: 'cli' })
+    expect(await r.reply('post-1', 'bot-a', '@Bo have a look.')).toEqual([])
+    let land = () => {}
+    tables!.waitOn.set('pauseAllRoomHolds.settle', new Promise<void>((done) => (land = done)))
+    await writeForkPauseAll(false, { by: 'cli' })
+    const releasing = releaseForkPauseAllRoomHolds(r.groups)
+    await writeForkPauseAll(true, { by: 'cli' })
+    tables!.waitOn.clear()
+    land()
+    expect(await releasing).toBe(0)
+    expect(r.wokenBy(r.turnOn('post-1').operationId)).toEqual([])
+    expect(r.turnOn('post-1').handedOff).toEqual([])
+    expect(countPauseAllRoomHolds()).toBe(1)
+  })
+
+  it('fails the hand-off while the holds cannot be read, and holds it once they can', async () => {
+    const first = room({}, await onFile())
+    first.post('post-1', ['bot-a'])
+    await writeForkPauseAll(true, { by: 'cli' })
+    await tables!.crash(['pauseAllRoomHolds.load'])
+    const again = room({}, first.db)
+    await expect(again.reply('post-1', 'bot-a', '@Bo have a look.')).rejects.toThrow(
+      /could not be read/
+    )
+    expect(again.turnOn('post-1').handedOff).toBeUndefined()
+    expect(again.wokenBy(again.turnOn('post-1').operationId)).toEqual([])
+    tables!.crashOn.clear()
+    expect(await again.reply('post-1', 'bot-a', '@Bo have a look.')).toEqual([])
+    expect(countPauseAllRoomHolds()).toBe(1)
+  })
 })

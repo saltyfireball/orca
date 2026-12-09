@@ -3,7 +3,11 @@
 // through the fork tables queue (BAD-1645); a hold and a Continue's claim are on disk before anything
 // acts on them.
 import { ForkKeyedTable, loadedRows } from '../fork-tables/fork-keyed-table'
-import { forkTableWrite } from '../fork-tables/fork-tables-client'
+import {
+  forkTableReady,
+  forkTablesInstalled,
+  forkTableWrite
+} from '../fork-tables/fork-tables-client'
 
 /** held: waiting on the owner. continuing: claimed by a Continue whose wake has not finished (a
  *  restart settles it). continued: the owner's Continue let it go on once. dismissed: the owner left
@@ -86,16 +90,40 @@ export function readBotRoomHopHold(operationId: string): BotRoomHopHold | null {
   return holds.get(operationId) ?? null
 }
 
+/** Holds still being written, by turn: a second look at one waits for its write. */
+const saving = new Map<string, Promise<boolean>>()
+
+/** False until the holds on disk are in memory: a guard then fails closed (BAD-1645). */
+export function botRoomHopHoldsReady(): Promise<boolean> {
+  return forkTableReady(holds)
+}
+
+/** The turn's hold once any write of it has landed; throws when that write failed. */
+export async function savedBotRoomHopHold(operationId: string): Promise<BotRoomHopHold | null> {
+  const pending = saving.get(operationId)
+  if (pending && !(await pending)) {
+    throw new Error('the held bot room hand-off could not be saved')
+  }
+  return readBotRoomHopHold(operationId)
+}
+
 /** Saves a held hand-off; a replay of the same turn keeps the first. Resolves once it is on disk;
  *  a hold that cannot be written is dropped and fails the hand-off, as a failed insert did, so the
  *  turn stays unmarked and a later replay of its end decides again. */
 export async function saveBotRoomHopHold(hold: Omit<BotRoomHopHold, 'state'>): Promise<void> {
   if (holds.has(hold.operationId)) {
+    await savedBotRoomHopHold(hold.operationId)
     return
   }
   const row: BotRoomHopHold = { ...hold, state: 'held' }
   holds.set(hold.operationId, row)
-  if (!(await forkTableWrite('hopHolds.save', [hold]))) {
+  const write = forkTableWrite('hopHolds.save', [hold])
+  saving.set(hold.operationId, write)
+  const landed = await write
+  if (saving.get(hold.operationId) === write) {
+    saving.delete(hold.operationId)
+  }
+  if (!landed) {
     if (holds.get(hold.operationId) === row) {
       holds.delete(hold.operationId)
     }
@@ -142,7 +170,12 @@ export async function claimBotRoomHopHold(
     return false
   }
   hold.state = state
-  if (await forkTableWrite('hopHolds.settle', [operationId, state, from])) {
+  let moved = 0
+  const landed = await forkTableWrite('hopHolds.settle', [operationId, state, from], (n) => {
+    moved = Number(n)
+  })
+  // No database installed: memory is all there is. Otherwise the row on disk must have moved too.
+  if (landed && (moved === 1 || !forkTablesInstalled())) {
     return true
   }
   if (hold.state === state) {

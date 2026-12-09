@@ -9,7 +9,11 @@ import {
   type ForkAgentProfilePermissionMode
 } from '../../../shared/fork/agent-profiles/agent-profiles-types'
 import { ForkKeyedTable, loadedRows } from '../fork-tables/fork-keyed-table'
-import { forkTableWrite } from '../fork-tables/fork-tables-client'
+import {
+  forkTableReady,
+  forkTablesConnection,
+  forkTableWrite
+} from '../fork-tables/fork-tables-client'
 
 type Handle = {
   getDispatchContextById: (id: string) => { task_id: string } | undefined | null
@@ -86,19 +90,51 @@ function read(taskId: string): ForkTaskLaunch | null {
   return launches.get(taskId) ?? null
 }
 
+const SAVE_TRIES = 3
+/** Each Task's newest save: an older one's retry gives way to it. */
+const newest = new Map<string, object>()
+
 function save(taskId: string, launch: ForkTaskLaunch): void {
   launches.set(taskId, { ...launch, preamble: shared(launch.preamble) })
   remember(taskId, launch.preamble)
-  const write = forkTableWrite('taskLaunches.save', [taskId, launch])
+  // A failed write is tried again unless a newer save of the Task replaced it; one that never lands
+  // leaves the launch in memory only, which a restart loses (said loudly).
+  const connection = forkTablesConnection()
+  const mine = {}
+  newest.set(taskId, mine)
+  const write = (async () => {
+    for (let tries = 0; tries < SAVE_TRIES; tries++) {
+      if (tries > 0 && newest.get(taskId) !== mine) {
+        return true
+      }
+      if (tries > 0 && forkTablesConnection() !== connection) {
+        break
+      }
+      if (await forkTableWrite('taskLaunches.save', [taskId, launch])) {
+        return true
+      }
+    }
+    console.error('[agent-profiles] a Task launch could not be saved; a restart loses it', taskId)
+    return false
+  })()
   saving.set(taskId, write)
   void write.then(() => {
     if (saving.get(taskId) === write) {
       saving.delete(taskId)
+      newest.delete(taskId)
     }
   })
 }
 
-/** Resolves once every Task launch saved so far is on disk, or failed (logged by the queue). */
+/** A start continues a Task only once the launches on disk are in memory: throws while they cannot
+ *  be read, so a retry or follow-up never starts without the mode it was first started with. */
+export async function forkTaskLaunchesReady(): Promise<void> {
+  if (!(await forkTableReady(launches))) {
+    throw new Error('the agent profile Task launches could not be read; try the start again')
+  }
+}
+
+/** Resolves once every Task launch saved so far is on disk, or failed (logged). */
 export async function forkTaskLaunchesSaved(): Promise<void> {
   await Promise.all(saving.values())
 }
@@ -163,4 +199,5 @@ export function forkTaskProfilePreamble(taskId: string): string | undefined {
 export function resetForkTaskProfilePreamblesForTests(): void {
   recent.clear()
   saving.clear()
+  newest.clear()
 }

@@ -16,6 +16,8 @@ export type ForkTablesTestHost = {
   hangOn: Set<string>
   /** Calls on which the worker dies instead of answering: the write fails. */
   crashOn: Set<string>
+  /** Calls that run only once their promise resolves: a write still landing while a test acts. */
+  waitOn: Map<string, Promise<void>>
   /** A clean restart: every queued write lands, then memory is dropped and loaded from the file. */
   restart: () => Promise<void>
   /** A crash: memory is dropped with writes still queued, then loaded from the file; `failing`
@@ -28,8 +30,12 @@ export type ForkTablesTestHost = {
 export async function installForkTablesForTest(path: string): Promise<ForkTablesTestHost> {
   const hangOn = new Set<string>()
   const crashOn = new Set<string>()
+  const waitOn = new Map<string, Promise<void>>()
   const start = (): Promise<void> => {
-    const worker = inProcessWorker<BotsDbWorkerRequest>(handleBotsDbRequest)
+    const worker = inProcessWorker<BotsDbWorkerRequest>(async (request) => {
+      await waitOn.get(request.op)
+      return handleBotsDbRequest(request)
+    })
     worker.controls.hangsOn = (request) => hangOn.has(request.op)
     worker.controls.crashesOn = (request) => crashOn.has(request.op)
     return installForkTables(path, worker.factory)
@@ -38,6 +44,7 @@ export async function installForkTablesForTest(path: string): Promise<ForkTables
   return {
     hangOn,
     crashOn,
+    waitOn,
     restart: async () => {
       await forkTableWritesSettled()
       resetForkTablesForTests()
@@ -49,6 +56,7 @@ export async function installForkTablesForTest(path: string): Promise<ForkTables
       closeBotsDbStores()
       hangOn.clear()
       crashOn.clear()
+      waitOn.clear()
       for (const op of failing) {
         crashOn.add(op)
       }

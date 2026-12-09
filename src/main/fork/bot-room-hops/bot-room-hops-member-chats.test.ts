@@ -225,4 +225,18 @@ describe('bot room hop limit, through member chats', () => {
     expect(await r.hopItems()).toEqual([])
     r.db.close()
   })
+
+  it('fails the hand-off and the Continue while the holds cannot be read', async () => {
+    const first = await openRoom({ forkBotRoomHopLimit: 1 })
+    first.post('post-1', ['bot-a'])
+    const [line] = await pingPong(first, 'post-1', 10, memberEnds)
+    first.db.close()
+    await tables!.crash(['hopHolds.load'])
+    const second = room({ forkBotRoomHopLimit: 1 }, new SyncDatabase(join(dir, 'orchestration.db')))
+    await expect(answerFromInboxSource('hops', 'hops:post-1', 'continue')).rejects.toThrow()
+    expect(second.wokenBy(second.turnOn(line!).operationId)).toEqual([])
+    tables!.crashOn.clear()
+    expect((await second.hopItems()).map((item) => item.chatId)).toEqual(['hops:post-1'])
+    second.db.close()
+  })
 })

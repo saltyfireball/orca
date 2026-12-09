@@ -13,6 +13,7 @@ import {
 import {
   forkReadTaskLaunch,
   forkStoreTaskProfilePreamble,
+  forkTaskLaunchesReady,
   forkTaskLaunchesSaved,
   resetForkTaskProfilePreamblesForTests,
   type ForkTaskLaunch
@@ -74,4 +75,15 @@ it('a start does not answer before its launch lands, and a crash then keeps none
   expect(saved).toBe(false)
   await tables.crash()
   expect(forkReadTaskLaunch(handle, 'task-b')).toBeNull()
+})
+
+it('refuses a start while the launches on disk cannot be read, and reads them once they can', async () => {
+  forkStoreTaskProfilePreamble(handle, 'task-c', LAUNCH, undefined)
+  await forkTaskLaunchesSaved()
+  await tables.crash(['taskLaunches.load'])
+  await expect(forkTaskLaunchesReady()).rejects.toThrow(/could not be read/)
+  expect(forkReadTaskLaunch(handle, 'task-c')).toBeNull()
+  tables.crashOn.clear()
+  await forkTaskLaunchesReady()
+  expect(forkReadTaskLaunch(handle, 'task-c')).toEqual(LAUNCH)
 })

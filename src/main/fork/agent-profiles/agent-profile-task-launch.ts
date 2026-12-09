@@ -20,6 +20,7 @@ import {
 import {
   forkContinuedTaskId,
   forkReadTaskLaunch,
+  forkTaskLaunchesReady,
   forkTaskLaunchesSaved
 } from './agent-profile-task-store'
 import { forkWithCoordinatorMcpProfile } from '../mcp-profiles/mcp-coordinator-profile'
@@ -45,6 +46,7 @@ export function forkTaskProfileStart<
   R
 >(start: (params: P, ctx: C, followUp?: F) => Promise<R>) {
   return async (params: P, ctx: C, followUp?: F): Promise<R> => {
+    await forkTaskLaunchesReady()
     const started = await forkWithTaskProfileLaunch(
       ctx.runtime.getOrchestrationDb(),
       params,

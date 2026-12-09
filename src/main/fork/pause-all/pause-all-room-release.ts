@@ -5,10 +5,10 @@
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import { handOffGroupMentions } from '../../bots/bot-group-mention-handoffs'
 import type { BotGroupRuntime } from '../../bots/bot-group-runtime'
-import { forkTablesLoaded } from '../fork-tables/fork-tables-client'
 import {
   claimPauseAllRoomHold,
   pauseAllRoomHolds,
+  pauseAllRoomHoldsReady,
   settlePauseAllRoomHold,
   type PauseAllRoomHold
 } from './pause-all-room-hold-store'
@@ -73,8 +73,12 @@ export function releaseForkPauseAllRoomHolds(groups: BotGroupRuntime): Promise<n
 }
 
 async function releaseNow(groups: BotGroupRuntime): Promise<number> {
-  await forkTablesLoaded()
   await startSettles.get(groups)
+  // Holds that cannot be read stay held; the next release tries again.
+  if (!(await pauseAllRoomHoldsReady())) {
+    console.warn('[fork-pause-all] held bot room hand-offs could not be read; none released')
+    return 0
+  }
   let released = 0
   for (const hold of pauseAllRoomHolds('held')) {
     // Engaged again meanwhile: the rest stay held.
@@ -84,6 +88,11 @@ async function releaseNow(groups: BotGroupRuntime): Promise<number> {
     // On disk before the wake: a restart after it never finds the hold still held (BAD-1645).
     if (!(await claimPauseAllRoomHold(hold.operationId, 'releasing', 'held'))) {
       continue
+    }
+    // Engaged again while the claim was written: it goes back, and the rest stay held.
+    if (isForkPauseAllEngaged()) {
+      settlePauseAllRoomHold(hold.operationId, 'held', 'releasing')
+      break
     }
     if (!heldTurn(groups, hold)) {
       settlePauseAllRoomHold(hold.operationId, 'dropped', 'releasing')
@@ -121,7 +130,10 @@ const installed = new WeakSet<BotGroupRuntime>()
 /** A release the app stopped in: settled once the holds have loaded, in the room's queue. */
 async function settleAtStart(groups: BotGroupRuntime): Promise<void> {
   try {
-    await forkTablesLoaded()
+    if (!(await pauseAllRoomHoldsReady())) {
+      console.warn('[fork-pause-all] held bot room hand-offs could not be read at start')
+      return
+    }
     for (const hold of pauseAllRoomHolds('releasing')) {
       await runKeyedSerializedOperation(groups.queues, hold.groupId, async () =>
         settleReleasing(groups, hold, wokeAny(groups, hold))

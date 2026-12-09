@@ -15,9 +15,9 @@ import {
   notifyForkInboxSourceChanged,
   registerForkInboxSource
 } from '../idle-recovery/idle-recovery-sources'
-import { forkTablesLoaded } from '../fork-tables/fork-tables-client'
 import { handOffSpeakerOperation, requestLineAfter } from './bot-room-hop-store'
 import {
+  botRoomHopHoldsReady,
   claimBotRoomHopHold,
   heldBotRoomHops,
   pruneBotRoomHopHolds,
@@ -32,18 +32,25 @@ const EXCERPT_CHARS = 400
  *  Continue the app stopped in the middle of is settled first, and removed rooms' holds dropped. */
 export function installForkBotRoomHops(groups: BotGroupRuntime): void {
   const settled = settleAtStart(groups)
+  // Each waits for the start's settle, and fails while the holds cannot be read (BAD-1645).
+  const ready = async (): Promise<void> => {
+    await settled
+    if (!(await botRoomHopHoldsReady())) {
+      throw new Error('the bot room hop holds could not be read')
+    }
+  }
   registerForkInboxSource({
     id: 'hops',
     items: async () => {
-      await settled
+      await ready()
       return botRoomHopInboxItems(groups)
     },
     answer: async (chatId) => {
-      await settled
+      await ready()
       return continueBotRoomHops(groups, chatId)
     },
     dismiss: async (chatId) => {
-      await settled
+      await ready()
       return dismissBotRoomHops(groups, chatId)
     }
   })
@@ -53,7 +60,10 @@ export function installForkBotRoomHops(groups: BotGroupRuntime): void {
  *  in is settled, in its room's queue. */
 async function settleAtStart(groups: BotGroupRuntime): Promise<void> {
   try {
-    await forkTablesLoaded()
+    if (!(await botRoomHopHoldsReady())) {
+      console.warn('[fork bot room hops] held hand-offs could not be read at start')
+      return
+    }
     pruneBotRoomHopHolds(liveGroupIds(groups))
     for (const hold of heldBotRoomHops(undefined, 'continuing')) {
       await runKeyedSerializedOperation(groups.queues, hold.groupId, async () =>
