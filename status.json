@@ -1,23 +1,13 @@
 {
   "schema": 1,
-  "state": "conflict",
-  "reason": "Merging v1.4.301 into main stopped on conflicts.",
+  "state": "in-sync",
+  "reason": null,
   "upstreamVersion": "1.4.301",
   "upstreamSha": "0d5826289f07aabb866cca45184c65bc7121d58f",
-  "forkBaseVersion": "1.4.299",
-  "forkBaseSha": "b6a24704a9b6c1449045e8c37a91cd07b0c4f848",
-  "conflicts": [
-    "config/scripts/performance/idle-cpu/idle-cpu-renderer-scale-fixture.mjs",
-    "config/scripts/performance/idle-cpu/run-idle-cpu-benchmark.mjs",
-    "package.json",
-    "src/main/ipc/app.ts",
-    "src/main/runtime/rpc/methods/orchestration/worker/start/worker-chat-permission.ts",
-    "src/main/runtime/rpc/methods/orchestration/worker/worker-start-method.ts",
-    "src/preload/api/app-api.ts",
-    "src/renderer/src/components/bots/items/bot-item-open.ts",
-    "src/renderer/src/components/workspace-cleanup/dialog/workspace-cleanup-dialog-header.tsx"
-  ],
-  "since": "2026-12-09T14:37:15.816Z",
-  "runUrl": "https://github.com/saltyfireball/orca/actions/runs/48318719306",
-  "checkedAt": "2026-12-09T14:37:15.816Z"
+  "forkBaseVersion": "1.4.301",
+  "forkBaseSha": "0d5826289f07aabb866cca45184c65bc7121d58f",
+  "conflicts": [],
+  "since": null,
+  "runUrl": "https://github.com/saltyfireball/orca/actions/runs/48329319856",
+  "checkedAt": "2026-12-09T15:07:03.756Z"
 }
