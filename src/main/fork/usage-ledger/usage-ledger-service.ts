@@ -12,7 +12,7 @@ import {
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { startForkBackoffTimer } from '../fork-backoff-timer'
 import { claudeUsageObservation } from './claude-usage-frames'
-import { LedgerFileWriter, readLedgerFile, writeLedgerFile } from './usage-ledger-file'
+import { LedgerFileWriter, readLedgerFile } from './usage-ledger-file'
 import { UsageLedger, type UsageChatMeta } from './usage-ledger'
 import type { UsageLedgerData } from './usage-ledger-model'
 import { cleanUsagePrices, usagePricer } from './usage-report'
@@ -107,7 +107,7 @@ export function installForkUsageLedgerService(deps: UsageLedgerServiceDeps): () 
     readLedgerFile(deps.filePath)
   )
   const current = ledger
-  writer = new LedgerFileWriter(() => writeLedgerFile(deps.filePath, current.snapshot()))
+  writer = new LedgerFileWriter(deps.filePath, () => current.snapshot())
   prune()
   stopPrune?.()
   stopPrune = startForkBackoffTimer({
@@ -200,15 +200,15 @@ export function forkUsageLedgerData(): UsageLedgerData | null {
   return ledger?.snapshot() ?? null
 }
 
-/** Clear history: forget all recorded usage and save the empty ledger at once. */
-export function forkUsageLedgerClear(): void {
+/** Clear history: forget all recorded usage and save the empty ledger at once; answers once the
+ *  empty ledger is on disk (BAD-1652: off the main thread). */
+export async function forkUsageLedgerClear(): Promise<void> {
   if (!ledger) {
     return
   }
   ledger.clear()
-  writer?.schedule()
-  writer?.flush()
   notifyCacheChanged()
+  await writer?.saveNow()
 }
 
 export function forkUsageLedgerSettings(): ForkUsageLedgerSettings | undefined {

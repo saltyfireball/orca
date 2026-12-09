@@ -484,6 +484,11 @@
 5 src/main/fork/device-approval/device-rows-record.ts # BAD-1652: the sync read/update serve upstream's device registry, which loads, saves and adopts synchronously (BAD-1647); the bot share record uses the async read and fork secure writer in this file
 1 src/main/fork/fork-app-identity.ts # BAD-1652: one-shot read of this app's own Info.plist as the module loads (the bundle id cannot change while it runs); every caller reads the answer from memory
 1 src/main/fork/remote-owned-start-hooks.ts # BAD-1640: re-exports openRemoteRunLink (already counted in remote-owned-start.ts's baseline) beside the fork's start hooks, so that upstream file stays under max-lines
+6 src/main/fork/shared-stock-data.ts # BAD-1652: one-shot startup (packaged only): the shared-data marker, stock folder, snapshot state and instance lock are read, and the once-per-version snapshot cloned, before userData is chosen; nothing here runs after start
+2 src/main/fork/usage-ledger/usage-ledger-file.ts # BAD-1652: the quit flush only (one-shot shutdown: it must land before the process exits; a save still on its way never lands after it); the batched saves use fs/promises
+1 src/main/fork/usage-ledger/usage-ledger-ipc.ts # BAD-1652: one-shot start-up read of the saved ledger (and its folder) when the service installs; saves after it are async
+1 src/main/fork/usage-ledger/usage-ledger-server.ts # BAD-1652: one-shot start-up read of the saved ledger (and its folder) when the service installs; saves after it are async
+1 src/main/fork/usage-ledger/usage-ledger-service.ts # BAD-1652: one-shot start-up read of the saved ledger (and its folder) when the service installs; saves after it are async
 6 src/main/gemini/hook-service.ts
 1 src/main/git/command-runner/git-exec-file-sync.ts
 4 src/main/git/command-runner/host-routing/git-command-resolution.ts
@@ -1304,7 +1309,7 @@
 1 src/main/startup/agent-accounts/codex-launch-preparation.ts
 1 src/main/startup/agent-accounts/codex-session-resume-launch.ts
 1 src/main/startup/cloud-startup/main-process-connector-startup.ts
-7 src/main/startup/configure-process.ts
+8 src/main/startup/configure-process.ts # fork BAD-1652: one-shot startup, configureForkSharedStockData picks userData and snapshots stock data before anything opens it, so it must be synchronous here (coordinator sign-off)
 1 src/main/startup/diagnostics/event-loop-stall-probe.ts
 2 src/main/startup/diagnostics/startup-diagnostics.ts
 3 src/main/startup/gpu-recovery/gpu-fallback-marker.ts

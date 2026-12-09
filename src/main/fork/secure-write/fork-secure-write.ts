@@ -21,6 +21,9 @@ export type ForkSecureWriteOptions = {
   durable?: boolean
   /** Publish nothing (and answer false) unless user-only permissions are confirmed. */
   ownerOnly?: boolean
+  /** Asked once the file is staged, just before it is renamed into place: false publishes
+   *  nothing (the staged file goes) and answers false. */
+  stillWanted?: () => boolean
 }
 
 /** Folders whose Windows ACL was asked for this process: it propagates to every descendant. */
@@ -123,6 +126,10 @@ export async function writeForkSecureFile(
         return false
       }
       return writePlain(tmpFile, targetPath, contents, options.durable === true)
+    }
+    if (options.stillWanted && !options.stillWanted()) {
+      await rm(tmpFile, { force: true })
+      return false
     }
     await rename(tmpFile, targetPath)
   } catch (error) {

@@ -1,9 +1,11 @@
 // SLRM-2103 (FORK.md "Usage ledger and cache-cold cue"): the ledger's file in the app's data
 // folder. Writes are batched (one write per quiet spell) and flushed on quit; an unreadable file
-// starts an empty ledger rather than failing start-up.
+// starts an empty ledger rather than failing start-up. BAD-1652: the batched saves are written
+// off the main thread; only the quit flush is synchronous.
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
+import { writeForkSecureFile } from '../secure-write/fork-secure-write'
 import { emptyLedgerData, parseLedgerData, type UsageLedgerData } from './usage-ledger-model'
 
 export const USAGE_LEDGER_FILE_NAME = 'fork-usage-ledger.json'
@@ -11,8 +13,7 @@ export const USAGE_LEDGER_WRITE_DELAY_MS = 10_000
 
 /**
  * Start-up only (once, at install): reads the saved ledger and makes sure its folder exists, so
- * the batched saves after it need no folder work. The saves stay synchronous through the shared
- * atomic writer because the quit flush must land before the process exits.
+ * the batched saves after it need no folder work.
  */
 export function readLedgerFile(path: string): UsageLedgerData {
   try {
@@ -31,35 +32,78 @@ export function readLedgerFile(path: string): UsageLedgerData {
   }
 }
 
-export function writeLedgerFile(path: string, data: UsageLedgerData): void {
+/** Quit only: the last save must land before the process exits. */
+function writeLedgerFileAtQuit(path: string, data: UsageLedgerData): void {
   writeFileAtomically(path, JSON.stringify(data), { mode: 0o600 })
 }
 
-/** Coalesces saves: `schedule` after each change, `flush` on quit. */
+/**
+ * Coalesces saves: `schedule` after each change (one async save per quiet spell), `saveNow` for
+ * a save that answers once it is on disk, `flush` on quit. Saves run one at a time, each writing
+ * the ledger as it is when it starts.
+ */
 export class LedgerFileWriter {
   private timer: ReturnType<typeof setTimeout> | null = null
+  private saving: Promise<void> = Promise.resolve()
+  private inFlight = 0
+  private quit = false
 
   constructor(
-    private readonly save: () => void,
+    private readonly path: string,
+    private readonly snapshot: () => UsageLedgerData,
     private readonly delayMs = USAGE_LEDGER_WRITE_DELAY_MS
   ) {}
 
   schedule(): void {
-    if (this.timer) {
+    if (this.timer || this.quit) {
       return
     }
-    this.timer = setTimeout(() => this.flush(), this.delayMs)
+    this.timer = setTimeout(() => {
+      this.timer = null
+      void this.saveNow().catch((error: unknown) => {
+        console.warn('[fork-usage-ledger] Could not save the usage ledger:', error)
+      })
+    }, this.delayMs)
     this.timer.unref?.()
   }
 
+  /** Saves the ledger off the main thread; rejects when the write fails. */
+  saveNow(): Promise<void> {
+    if (this.timer) {
+      clearTimeout(this.timer)
+      this.timer = null
+    }
+    this.inFlight += 1
+    const save = async (): Promise<void> => {
+      try {
+        if (this.quit) {
+          return
+        }
+        // A save still on its way when the quit flush writes must not land after it.
+        await writeForkSecureFile(this.path, JSON.stringify(this.snapshot()), {
+          stillWanted: () => !this.quit
+        })
+      } finally {
+        this.inFlight -= 1
+      }
+    }
+    const run = this.saving.then(save, save)
+    this.saving = run.catch(() => undefined)
+    return run
+  }
+
+  /** Quit: anything not saved yet (waiting or on its way) is written now, synchronously. */
   flush(): void {
-    if (!this.timer) {
+    if (!this.timer && this.inFlight === 0) {
       return
     }
-    clearTimeout(this.timer)
-    this.timer = null
+    if (this.timer) {
+      clearTimeout(this.timer)
+      this.timer = null
+    }
+    this.quit = true
     try {
-      this.save()
+      writeLedgerFileAtQuit(this.path, this.snapshot())
     } catch (error) {
       console.warn('[fork-usage-ledger] Could not save the usage ledger:', error)
     }
