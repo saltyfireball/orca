@@ -478,7 +478,6 @@
 4 src/main/filesystem/rolling-file-backup.ts # stageRollingFileBackup + commit (same sync copy and rename); the staged-copy rmSync moved into removeFileWithWindowsRetry so Windows AV locks are retried
 1 src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry-path.ts
 2 src/main/foreign-sqlite-readers/foreign-sqlite-reader-spawn.ts # +1: readOpenCodeGoCredential; +1: readForeignBrowserHistory moves browser history SQLite reads off main; only sync step is the entry stat at worker spawn
-1 src/main/fork/claude-chat-hooks.ts # BAD-1640: re-exports forkChatGuardOptions (already counted in claude-structured-session-acquisition.ts) beside the relay opener, so that upstream file stays under max-lines
 1 src/main/fork/federation-attach-hooks.ts # BAD-1640: forkKeepAttachedContract's forkStoreDoneContract call moved unchanged out of legacy-remote/federation.ts (where it was already counted, unbaselined), so that upstream file stays under max-lines
 6 src/main/gemini/hook-service.ts
 1 src/main/git/command-runner/git-exec-file-sync.ts
