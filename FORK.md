@@ -117,6 +117,17 @@ ones `SLRM-123 `).
     paired computer's agent. An agent's pause still goes at once; a resume of a chat that is not
     paused, and a source row's (it only dismisses), ask nothing. A person's shell, the window and a
     phone resume as before. Test: `inbox-person.test.ts` through the real CLI, socket and service.
+  - **The paused list as a setting (BAD-1625).** `forkIdleSweepPaused` was a reviewed-writable
+    setting, so an agent's `orca settings set forkIdleSweepPaused []` or `orca settings reset
+    forkIdleSweepPaused` resumed every paused chat without the ask above. It is now in
+    `NEEDS_PERSON` (`settings-access.ts`): an agent's set, reset or apply, from this host or a
+    paired computer, and upstream's `settings.update`, wait for a person's yes (`guard-setting`),
+    refused with no window. In the same pass: `forkIdleSweepMode` (off hides the inbox, wake wakes
+    stalled chats) and the usage-limit resume switches `forkLimitResume` and
+    `nativeChatAutoContinueAfterUsageLimit` (two of BAD-1580's three; `automaticAccountSwitching`
+    already asked) ask too; the group's other timings and caps stay writable, its reason says why.
+    The sweep saves a person's pause through the store, not the CLI, so it is unchanged. Test:
+    `settings-access.test.ts` and the last describe of `owner-settings-person.test.ts`.
   - **Answer.** An agent's answer is refused while Pause all is on (BAD-1390's line, nothing sent;
     row `agent-inbox-answer` of the starter table). On a guard's row it waits for the same yes. An
     answer that goes is the agent's: in a chat it carries the agent as `from` and opens with `[Sent
@@ -9683,6 +9694,7 @@ Apply these in this order. Each one is a single commit.
 455. `BAD-1623 Fork sync's runner retry also starts when build-mac or a Linux server lane is the job that got no runner (a cancelled need counts, not only a failed one, and the Linux lanes are needed); a Linux lane alone after build-mac published gets no retry run but a summary line saying the tarballs are missing; pinned by fork-unacquired-retry.test.mjs`
 456. `BAD-1624 A hard-gated owner's answer is refused when its words are lifted from beside a negation or a condition in the owner's sentence, one owner's message releases one hard-gated ask unless it names the next, and an ask is named only as item 12, #12 or its written id, never a bare number`
 457. `BAD-1627 A webhook delivery skipped under Pause all, past its cap or refused by the dispatch drops its payload, so no later run carries it, and the sender is answered skipped with why`
+458. `BAD-1625 An agent's orca settings write of forkIdleSweepPaused (the chats a person paused in the Decision inbox), forkIdleSweepMode, forkLimitResume or nativeChatAutoContinueAfterUsageLimit waits for a person, refused with no window`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
