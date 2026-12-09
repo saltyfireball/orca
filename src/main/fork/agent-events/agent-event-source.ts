@@ -197,8 +197,10 @@ export class AgentEventSource {
           this.refuse(start, refusal, now)
           return { refused: true }
         }
-        this.ledger.admit(automationId, event.key, now)
+        const admitted = this.ledger.admit(automationId, event.key, now)
         this.release(automationId)
+        // BAD-1647: the admitted start is on disk before its run is created.
+        await admitted
         return { event, runId: randomUUID() }
       },
       created: () => undefined

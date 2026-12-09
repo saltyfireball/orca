@@ -21,6 +21,7 @@ import {
   AGENT_EVENT_FEED_FILE_NAME,
   AGENT_EVENT_FEED_MAX_ENTRIES,
   AgentEventFeed,
+  agentEventFeedSettled,
   setActiveAgentEventFeed
 } from './agent-event-feed'
 
@@ -145,7 +146,9 @@ function setup() {
     log.mockRestore()
     return printed.result
   }
-  const restart = () => {
+  const restart = async () => {
+    // The app quits: its queued feed writes land first.
+    await agentEventFeedSettled()
     source = newSource()
     return source
   }
@@ -281,7 +284,7 @@ describe('orca agent events', () => {
     await ctx.source.deliver(terminalEnd(1))
     await ctx.source.deliver(terminalEnd(2))
     const { next } = await ctx.cli()
-    const restarted = ctx.restart()
+    const restarted = await ctx.restart()
     await restarted.deliver(terminalEnd(2))
     expect((await ctx.cli([['since', next]])).entries).toEqual([])
     await restarted.deliver(terminalEnd(3))

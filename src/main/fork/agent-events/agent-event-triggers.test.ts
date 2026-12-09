@@ -186,8 +186,8 @@ describe('agent.* automation triggers', () => {
     const settled = (): Promise<unknown> =>
       handling.length ? Promise.all(handling.splice(0)).then(settled) : Promise.resolve()
     // Orca restarting: a new service and source on the same store and ledger file.
-    const restart = () => {
-      source.ledger.flush()
+    const restart = async () => {
+      await source.ledger.flush()
       service.stop()
       service = newService()
       source = newSource()
@@ -628,7 +628,7 @@ describe('agent.* automation triggers', () => {
     expect(eventRuns(ctx.store, auto.id)).toEqual([])
     expect(ctx.source.ledger.refusals(auto.id).host).toBe(1)
     // A restart inside the hour reads the filled window back.
-    ctx.restart()
+    await ctx.restart()
     minutes(30)
     await ctx.source.deliver(occurrenceOf('t2'))
     expect(eventRuns(ctx.store, auto.id)).toEqual([])
@@ -656,7 +656,7 @@ describe('agent.* automation triggers', () => {
     await manualRuns(ctx, once.id, 150, agentCli)
     expect(eventRuns(store, once.id)).toEqual([])
 
-    const source = ctx.restart()
+    const source = await ctx.restart()
     expect(source.ledger.hostStarts(Date.now())).toBe(AGENT_EVENT_STREAK_LIMIT + 1)
     expect(source.ledger.refusals(looped.id).streak).toBe(1)
     minutes(1)
@@ -739,7 +739,7 @@ describe('agent.* automation triggers', () => {
       subject: 'Automation "Nightly watcher" stopped starting on agent events'
     })
     expect(ctx.notices()[0]?.body).toContain('Run now')
-    ctx.restart()
+    await ctx.restart()
     await deliver(3)
     expect(ctx.notices()).toHaveLength(1)
     await manualRuns(ctx, auto.id, 1, { kind: 'desktop' })

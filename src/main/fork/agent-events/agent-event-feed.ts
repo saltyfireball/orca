@@ -3,8 +3,11 @@
 // listens, read after a cursor by `fork.agent.events`. `fork-agent-event-feed.jsonl` beside the
 // ledger, mode 0600: a header line (the feed's epoch and next sequence), then one line per entry,
 // appended; rewritten whole when it grows past its bound or entries age out.
+// BAD-1647: memory is the truth. The file is read once when the feed is made (at start, a baseline
+// row), and every append or rewrite goes through one ordered async queue; quit waits for it.
 import { randomBytes, randomUUID } from 'node:crypto'
-import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
+import { appendFile, mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
@@ -40,6 +43,7 @@ export class AgentEventFeed {
   private readonly listeners = new Set<() => void>()
   /** Lines in the file, header included, so it is rewritten once it holds too many. */
   private lines = 0
+  private writing: Promise<void> = Promise.resolve()
 
   /** `path` null keeps it in memory only (no app data folder). */
   constructor(
@@ -131,6 +135,19 @@ export class AgentEventFeed {
     }
     const { cursorSeq: _seq, ...answer } = result
     return { ...answer, gap }
+  }
+
+  /** Resolves once every append and rewrite queued so far has landed or failed. */
+  settled(): Promise<void> {
+    return this.writing
+  }
+
+  private queue(task: (path: string) => Promise<void>): void {
+    const path = this.path
+    if (!path) {
+      return
+    }
+    this.writing = this.writing.then(() => task(path))
   }
 
   /** The last turn this feed saw a chat or terminal agent end, by its Orca session ID or address. */
@@ -240,36 +257,53 @@ export class AgentEventFeed {
       this.rewrite()
       return
     }
-    try {
-      appendFileSync(this.path, `${JSON.stringify(entry)}\n`, { mode: 0o600 })
-      this.lines += 1
-    } catch (error) {
-      console.warn('[agent-events] could not append to the agent event feed:', error)
-    }
+    this.lines += 1
+    const line = `${JSON.stringify(entry)}\n`
+    this.queue(async (path) => {
+      try {
+        await appendFile(path, line, { mode: 0o600 })
+      } catch (error) {
+        // The next entry rewrites the whole file.
+        this.lines = 0
+        console.warn('[agent-events] could not append to the agent event feed:', error)
+      }
+    })
   }
 
   private rewrite(): void {
     if (!this.path) {
       return
     }
-    const temp = `${this.path}.${randomUUID()}.tmp`
     const body = [this.header, ...this.entries].map((row) => JSON.stringify(row)).join('\n')
-    try {
-      mkdirSync(dirname(this.path), { recursive: true })
-      writeFileSync(temp, `${body}\n`, { mode: 0o600 })
-      renameSync(temp, this.path)
-      this.lines = this.entries.length + 1
-    } catch (error) {
-      rmSync(temp, { force: true })
-      console.warn('[agent-events] could not save the agent event feed:', error)
-    }
+    const lines = this.entries.length + 1
+    this.lines = lines
+    this.queue(async (path) => {
+      const temp = `${path}.${randomUUID()}.tmp`
+      try {
+        await mkdir(dirname(path), { recursive: true })
+        await writeFile(temp, `${body}\n`, { mode: 0o600 })
+        await rename(temp, path)
+      } catch (error) {
+        this.lines = 0
+        await rm(temp, { force: true }).catch(() => {})
+        console.warn('[agent-events] could not save the agent event feed:', error)
+      }
+    })
   }
 }
 
 let active: AgentEventFeed | null = null
+/** The feed last set, kept after the service stops so quit can wait for its writes. */
+let last: AgentEventFeed | null = null
 
 export function setActiveAgentEventFeed(feed: AgentEventFeed | null): void {
   active = feed
+  last = feed ?? last
+}
+
+/** BAD-1647: quit waits until the feed's appends and rewrites have landed. */
+export function agentEventFeedSettled(): Promise<void> {
+  return last?.settled() ?? Promise.resolve()
 }
 
 export function activeAgentEventFeed(): AgentEventFeed | null {

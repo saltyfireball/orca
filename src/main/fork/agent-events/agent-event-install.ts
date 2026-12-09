@@ -87,7 +87,7 @@ export function installAgentEventTriggers(
     stopPanes()
     stopHost()
     stopChats?.()
-    ledger.flush()
+    void ledger.flush()
     setActiveAgentEventFeed(null)
     stop()
   }
