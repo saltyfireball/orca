@@ -8,8 +8,8 @@
 // userData per release. The materializer then hashes every file against that manifest as it does
 // for a packaged template.
 import { createHash, randomUUID } from 'node:crypto'
-import { createWriteStream, existsSync } from 'node:fs'
-import { mkdir, readdir, rename, writeFile } from 'node:fs/promises'
+import { createWriteStream } from 'node:fs'
+import { access, mkdir, readdir, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -232,13 +232,19 @@ async function refuseTemplateOlderThanBuild(
   }
 }
 
+const exists = (path: string): Promise<boolean> =>
+  access(path).then(
+    () => true,
+    () => false
+  )
+
 async function downloadReleaseTemplate(
   zip: ReleaseMacZip,
   cacheRoot: string
 ): Promise<ReleaseTemplate> {
   const finalRoot = join(cacheRoot, `v${zip.version}`)
   const template = { version: zip.version, templateDir: releaseTemplateDir(cacheRoot, zip.version) }
-  if (existsSync(join(finalRoot, COMPLETE_MARKER))) {
+  if (await exists(join(finalRoot, COMPLETE_MARKER))) {
     return template
   }
   await mkdir(cacheRoot, { recursive: true })
@@ -274,15 +280,17 @@ let resolved: ({ key: string } & ReleaseTemplate) | null = null
  * started before it was (the older one is used only while the look fails). Throws
  * ReleaseOrcadTemplateFetchError when no usable template can be had.
  */
-export function ensureReleaseOrcadTemplate(args: {
+export async function ensureReleaseOrcadTemplate(args: {
   appVersion: string
   cacheRoot: string
 }): Promise<string> {
   const key = `${args.appVersion}\0${args.cacheRoot}`
-  const held = resolved?.key === key && existsSync(resolved.templateDir) ? resolved : null
+  const candidate = resolved?.key === key ? resolved : null
+  const held = candidate && (await exists(candidate.templateDir)) ? candidate : null
   if (held && held.version === devBuildReleaseVersion(args.appVersion)) {
-    return Promise.resolve(held.templateDir)
+    return held.templateDir
   }
+  // Why no await from here to `inFlight = entry`: concurrent callers share one fetch.
   if (inFlight?.key === key) {
     return inFlight.promise
   }
