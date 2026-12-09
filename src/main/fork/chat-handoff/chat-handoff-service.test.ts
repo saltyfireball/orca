@@ -15,6 +15,7 @@ import type { LimitResumeEntry } from '../../../shared/fork/limit-resume'
 
 const CLAUDE = 'chat-claude-0001'
 const CODEX = 'chat-codex-00001'
+const OWNER = 'owner' as const
 
 function chat(overrides: Partial<ChatHandoffChat> = {}): ChatHandoffChat {
   return {
@@ -65,7 +66,12 @@ function rig(
 describe('ChatHandoffService', () => {
   it('starts a new chat of the other agent in the same workspace with the history', async () => {
     const { service, ports, links } = rig()
-    const result = await service.start({ sessionId: CLAUDE, to: 'codex', focus: true })
+    const result = await service.start({
+      person: 'teammate:bot-1:usr_mate',
+      sessionId: CLAUDE,
+      to: 'codex',
+      focus: true
+    })
     expect(result).toMatchObject({
       status: 'started',
       mode: 'new',
@@ -76,7 +82,13 @@ describe('ChatHandoffService', () => {
       omittedOlder: false
     })
     const created = vi.mocked(ports.create).mock.calls[0][0]
-    expect(created).toMatchObject({ workspaceId: 'wt-1', agent: 'codex', focus: true })
+    // The new chat lands in the tab list of the person the start named (BAD-1657).
+    expect(created).toMatchObject({
+      workspaceId: 'wt-1',
+      agent: 'codex',
+      focus: true,
+      person: 'teammate:bot-1:usr_mate'
+    })
     expect(created.text).toContain('[#1 user] line 1')
     expect(created.text).toContain(`Orca chat ${CLAUDE}`)
     expect(links.all()).toEqual([
@@ -87,39 +99,56 @@ describe('ChatHandoffService', () => {
   it('refuses when off, unknown, the same agent, or another agent', async () => {
     expect(
       await rig({ settings: { forkChatHandoff: false } }).service.start({
+        person: OWNER,
         sessionId: CLAUDE,
         to: 'codex'
       })
     ).toMatchObject({ status: 'refused', reason: 'disabled' })
     const { service } = rig({ chats: [chat(), chat({ sessionId: 'chat-gemini-01', agent: 'x' })] })
-    expect(await service.start({ sessionId: 'chat-nobody-001', to: 'codex' })).toMatchObject({
+    expect(
+      await service.start({ person: OWNER, sessionId: 'chat-nobody-001', to: 'codex' })
+    ).toMatchObject({
       reason: 'not-found'
     })
-    expect(await service.start({ sessionId: CLAUDE, to: 'claude' })).toMatchObject({
+    expect(await service.start({ person: OWNER, sessionId: CLAUDE, to: 'claude' })).toMatchObject({
       reason: 'same-agent'
     })
-    expect(await service.start({ sessionId: 'chat-gemini-01', to: 'codex' })).toMatchObject({
+    expect(
+      await service.start({ person: OWNER, sessionId: 'chat-gemini-01', to: 'codex' })
+    ).toMatchObject({
       reason: 'unsupported-agent'
     })
   })
 
   it('refuses a busy chat unless asked to stop it, then stops it first', async () => {
     const busy = rig({ chats: [chat({ inTurn: true })] })
-    expect(await busy.service.start({ sessionId: CLAUDE, to: 'codex' })).toMatchObject({
+    expect(
+      await busy.service.start({ person: OWNER, sessionId: CLAUDE, to: 'codex' })
+    ).toMatchObject({
       reason: 'source-busy'
     })
     expect(busy.ports.create).not.toHaveBeenCalled()
-    const stopped = await busy.service.start({ sessionId: CLAUDE, to: 'codex', stop: true })
+    const stopped = await busy.service.start({
+      person: OWNER,
+      sessionId: CLAUDE,
+      to: 'codex',
+      stop: true
+    })
     expect(stopped).toMatchObject({ status: 'started', stoppedSource: true })
     const stuck = rig({ chats: [chat({ inTurn: true })], stopTurn: false })
-    expect(await stuck.service.start({ sessionId: CLAUDE, to: 'codex', stop: true })).toMatchObject(
-      { reason: 'source-busy' }
-    )
+    expect(
+      await stuck.service.start({ person: OWNER, sessionId: CLAUDE, to: 'codex', stop: true })
+    ).toMatchObject({ reason: 'source-busy' })
   })
 
   it('plans without starting anything on a dry run', async () => {
     const { service, ports, links } = rig()
-    const result = await service.start({ sessionId: CLAUDE, to: 'codex', dryRun: true })
+    const result = await service.start({
+      person: OWNER,
+      sessionId: CLAUDE,
+      to: 'codex',
+      dryRun: true
+    })
     expect(result).toMatchObject({ status: 'planned', mode: 'new', sessionId: null })
     expect(result.status === 'planned' && result.message).toContain('[#6 assistant] line 6')
     expect(ports.create).not.toHaveBeenCalled()
@@ -128,14 +157,14 @@ describe('ChatHandoffService', () => {
 
   it('refuses an empty chat with no request', async () => {
     const { service } = rig({ journals: { [CLAUDE]: [] } })
-    expect(await service.start({ sessionId: CLAUDE, to: 'codex' })).toMatchObject({
+    expect(await service.start({ person: OWNER, sessionId: CLAUDE, to: 'codex' })).toMatchObject({
       reason: 'empty'
     })
   })
 
   it('cancels the source resume at a usage limit reset', async () => {
     const { service, ports } = rig({ chats: [chat({ limitResumeScheduled: true })] })
-    const result = await service.start({ sessionId: CLAUDE, to: 'codex' })
+    const result = await service.start({ person: OWNER, sessionId: CLAUDE, to: 'codex' })
     expect(result).toMatchObject({ status: 'started', cancelledLimitResume: true })
     expect(ports.cancelLimitResume).toHaveBeenCalledWith(CLAUDE)
   })
@@ -144,15 +173,15 @@ describe('ChatHandoffService', () => {
     const codexChat = chat({ sessionId: CODEX, agent: 'codex', name: 'Fix the login (Codex)' })
     const journals = { [CLAUDE]: talk(1, 6), [CODEX]: talk(1, 10) }
     const { service, ports } = rig({ chats: [chat(), codexChat], journals })
-    await service.start({ sessionId: CLAUDE, to: 'codex' })
-    const back = await service.start({ sessionId: CODEX, to: 'claude' })
+    await service.start({ person: OWNER, sessionId: CLAUDE, to: 'codex' })
+    const back = await service.start({ person: OWNER, sessionId: CODEX, to: 'claude' })
     expect(back).toMatchObject({ status: 'started', mode: 'continue', sessionId: CLAUDE })
     const [target, text] = vi.mocked(ports.send).mock.calls[0]
     expect(target).toBe(CLAUDE)
     expect(text).toContain('[#10 assistant] line 10')
     // Codex then works on; the next handoff to Claude carries only rows after the last one.
     journals[CODEX] = talk(1, 14)
-    await service.start({ sessionId: CODEX, to: 'claude' })
+    await service.start({ person: OWNER, sessionId: CODEX, to: 'claude' })
     const second = vi.mocked(ports.send).mock.calls[1][1]
     expect(second).toContain('[#11 user] line 11')
     expect(second).not.toContain('[#10 assistant]')
@@ -166,25 +195,29 @@ describe('ChatHandoffService', () => {
       journals,
       context: { windowTokens: 200_000, usedTokens: 199_000, estimatedTokens: 0 }
     })
-    await full.service.start({ sessionId: CLAUDE, to: 'codex' })
+    await full.service.start({ person: OWNER, sessionId: CLAUDE, to: 'codex' })
     vi.mocked(full.ports.create).mockResolvedValueOnce({ ok: true, sessionId: 'chat-claude-0002' })
-    expect(await full.service.start({ sessionId: CODEX, to: 'claude' })).toMatchObject({
+    expect(
+      await full.service.start({ person: OWNER, sessionId: CODEX, to: 'claude' })
+    ).toMatchObject({
       mode: 'new',
       freshReason: 'context-full',
       sessionId: 'chat-claude-0002'
     })
     const asked = rig({ chats: [chat(), codexChat], journals })
-    await asked.service.start({ sessionId: CLAUDE, to: 'codex' })
+    await asked.service.start({ person: OWNER, sessionId: CLAUDE, to: 'codex' })
     expect(
-      await asked.service.start({ sessionId: CODEX, to: 'claude', fresh: true })
+      await asked.service.start({ person: OWNER, sessionId: CODEX, to: 'claude', fresh: true })
     ).toMatchObject({ mode: 'new', freshReason: 'asked' })
     const off = rig({
       chats: [chat(), codexChat],
       journals,
       settings: { forkChatHandoffReuse: false }
     })
-    await off.service.start({ sessionId: CLAUDE, to: 'codex' })
-    expect(await off.service.start({ sessionId: CODEX, to: 'claude' })).toMatchObject({
+    await off.service.start({ person: OWNER, sessionId: CLAUDE, to: 'codex' })
+    expect(
+      await off.service.start({ person: OWNER, sessionId: CODEX, to: 'claude' })
+    ).toMatchObject({
       mode: 'new'
     })
   })
@@ -192,7 +225,7 @@ describe('ChatHandoffService', () => {
   it('reports a create the host refused', async () => {
     const { service, ports, links } = rig()
     vi.mocked(ports.create).mockResolvedValueOnce({ ok: false, message: 'memory is full' })
-    expect(await service.start({ sessionId: CLAUDE, to: 'codex' })).toMatchObject({
+    expect(await service.start({ person: OWNER, sessionId: CLAUDE, to: 'codex' })).toMatchObject({
       status: 'refused',
       reason: 'create-failed',
       message: 'memory is full'

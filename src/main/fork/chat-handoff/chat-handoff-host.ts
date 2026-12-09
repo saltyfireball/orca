@@ -83,13 +83,14 @@ function livePorts(runtime: ChatHandoffRuntime, links: ChatHandoffLinks): ChatHa
       const live = host()
       return live ? forkStopChatTurn(live, sessionId, CALLER_KEY) : false
     },
-    create: async ({ workspaceId, agent, text, name, focus }) => {
+    create: async (input) => {
+      const { workspaceId, agent, text, name, focus } = input
       try {
         assertForkAgentLaunchAllowed()
         const created = await createStructuredAgentSessionForWorktree({
           runtime,
-          // A person's own start on this computer: the owner's tab.
-          person: 'owner',
+          // The RPC caller's tab, or the source chat's for an automatic hand-off (BAD-1657).
+          person: input.person,
           ensureHost: () => requireHost(runtime),
           caller: { callerKey: CALLER_KEY },
           envelope: {

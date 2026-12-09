@@ -2,6 +2,7 @@
 // history by entry number (`orca chat handoff`, `orca chat history`, the tab menu). Each host hands
 // off and reads its own chats, so the CLI reaches a paired host's chats with --environment.
 import { defineMethod, type RpcContext } from '../../core'
+import { callerTabPerson } from '../../../../bots/team-share/teammate-rules'
 import type { OrcadFeature } from '../../startup/orcad-readiness'
 import {
   ForkChatHandoffStartParams,
@@ -35,7 +36,8 @@ export const FORK_CHAT_HANDOFF_METHODS = [
     share: 'not-shared',
     params: ForkChatHandoffStartParams,
     requires,
-    handler: async (params, ctx): Promise<ChatHandoffResult> => (await service(ctx)).start(params)
+    handler: async (params, ctx): Promise<ChatHandoffResult> =>
+      (await service(ctx)).start({ ...params, person: callerTabPerson(ctx.callerScope) })
   }),
   defineMethod({
     name: 'fork.chatHandoff.history',

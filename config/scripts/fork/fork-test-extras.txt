@@ -78,3 +78,4 @@ mobile/src/session/native-chat/input/tasks/MobileNativeChatWorkerDock.retry.test
 mobile/src/session/native-chat/transcript/notices/MobileNativeChatHostStatusRow.copilot.fork.test.tsx
 mobile/src/session/native-chat/transcript/notices/native-chat-notice-copy.fork.test.ts
 src/main/runtime/rpc/methods/orchestration/worker/start/worker-chat-permission.test.ts
+src/main/bots/team-share/teammate-limit-handoff.test.ts

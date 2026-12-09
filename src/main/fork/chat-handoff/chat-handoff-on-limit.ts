@@ -9,9 +9,11 @@ import {
   type ChatHandoffSettings
 } from '../../../shared/fork/chat-handoff'
 import type { LimitResumeEntry } from '../../../shared/fork/limit-resume'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { onForkLimitResumeChanged } from '../limit-resume/limit-resume-service'
 import { forkPauseAllHoldsLimitHandoff } from '../pause-all/pause-all-limit-handoff'
 import { onForkPauseAllChanged } from '../pause-all/pause-all-state'
+import type { ChatHandoffRequest } from './chat-handoff-service'
 import {
   chatHandoffSettingsOf,
   forkChatHandoffService,
@@ -43,6 +45,15 @@ export function limitHandoffsDue(
   return due
 }
 
+/** An automatic hand-off's new chat is the source chat's person's; a background (no-one) chat's
+ *  goes to the owner (BAD-1657). */
+export function limitHandoffRequest(
+  runtime: Pick<OrcaRuntimeService, 'chatTabPerson'>,
+  due: LimitHandoff
+): ChatHandoffRequest {
+  return { sessionId: due.sessionId, to: due.to, person: runtime.chatTabPerson(due.sessionId) }
+}
+
 let started = false
 
 /** Idempotent; called once the runtime settles, on the desktop and on a headless server. */
@@ -55,7 +66,7 @@ export function startForkChatHandoffOnLimit(runtime: ChatHandoffRuntime): void {
     settings: () => chatHandoffSettingsOf(runtime),
     start: (due) =>
       void forkChatHandoffService(runtime)
-        .then((service) => service.start({ sessionId: due.sessionId, to: due.to }))
+        .then((service) => service.start(limitHandoffRequest(runtime, due)))
         .then((result) => {
           if (result.status === 'refused') {
             console.warn(`[fork-chat-handoff] limit handoff refused: ${result.message}`)

@@ -5700,6 +5700,13 @@ ones `SLRM-123 `).
     and nothing before its latest `/clear`. Text is charged one token per UTF-8 byte against
     `forkChatHandoffBudgetTokens` (16000, 1024 to 64000); the request is never shortened. A
     newest entry larger than the budget goes cut, with the command that reads it whole.
+  - **Whose tab (BAD-1657).** The new chat lands in one person's tab list. A hand-off asked for
+    over `fork.chatHandoff.start` takes the caller's (`callerTabPerson`; teammates are refused the
+    method, so it is the owner's). One started on its own at a usage limit takes the source chat's
+    person (`runtime.chatTabPerson`), so a teammate's chat in a shared agent's Home stays in their
+    list. A background chat that is no one's goes to the owner. `ChatHandoffPorts.create` takes the
+    person from `ChatHandoffRequest.person`, and `teammate-limit-handoff.test.ts` reads it through the
+    real runtime.
   - **Older history.** The new agent reads what was left out with `orca chat history <id>
     [--before <n>] [--limit <n>]` (Orca exposes no MCP server to agents; its agent surface is the
     CLI), over `fork.chatHandoff.history`. Entries are numbered by journal sequence, newest page
@@ -10211,6 +10218,7 @@ Apply these in this order. Each one is a single commit.
 480. `BAD-1652 Fork sync fs helpers off the main thread: a fork secure writer with fs/promises for the secret stores, webhooks, device approvals and bot share rows answering once on disk, chat survive adoption checked async behind a held child, async agent slice, usage ledger and routes saves, memory-backed app identity and command path; one-shot and per-action calls baselined with reasons`
 481. `BAD-1659 The built CLI starts again: reviewer-gate's lazyZodSchema import back above its use, a source check for imports below a load-time use, and a build check that loads every emitted CLI module and runs --help`
 482. `BAD-1656 Memory truth: a teammate's terminals and chats stay out of the owner's workspaces (claimed, then left to upstream's teammates section), and the grand total adds that section's total, so a teammate's chat counts as upstream counts it; teammate-resource-usage.test mocks the fork's process source`
+483. `BAD-1657 Chat handoff: the new chat lands in the tab list of the person its start names, the RPC caller's (callerTabPerson) or, for an automatic hand-off at a usage limit, the source chat's (a background chat's goes to the owner); ChatHandoffPorts.create takes the person`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -13836,4 +13844,4 @@ Upstream tests merged after the fork's features failed on fork main. The fork's 
   - `fork.customAcpAgents.startChat` names `callerTabPerson(callerScope)`, as upstream's create does.
   - The quick task box opens its chat through upstream's `showBotSessionTab`, which uses the chat's
     own stamp.
-  - The chat hand-off's create still names 'owner' (BAD-1657).
+  - The chat hand-off's create names the person its start was given (BAD-1657, see Chat handoff).

@@ -21,6 +21,7 @@ import type {
   ChatHandoffResult,
   ChatHandoffStarted
 } from '../../../shared/fork/chat-handoff-wire'
+import type { TabPerson } from '../../bots/team-share/teammate-rules'
 import type { ChatHandoffRead } from './chat-handoff-entries'
 import { chatHandoffEntriesOf } from './chat-handoff-entries'
 import type { ChatHandoffLinks } from './chat-handoff-links'
@@ -55,6 +56,8 @@ export type ChatHandoffPorts = {
     text: string
     name: string
     focus: boolean
+    /** Whose Home tab list the new chat lands in (BAD-1657). */
+    person: TabPerson
   }) => Promise<{ ok: true; sessionId: string } | { ok: false; message: string }>
   send: (sessionId: string, text: string) => Promise<'sent' | 'queued' | 'refused' | 'unknown'>
   cancelLimitResume: (sessionId: string) => Promise<boolean>
@@ -65,6 +68,8 @@ export type ChatHandoffPorts = {
 export type ChatHandoffRequest = {
   sessionId: string
   to: ChatHandoffAgent
+  /** Whose tab a new chat is: the RPC caller's, or the source chat's for an automatic hand-off. */
+  person: TabPerson
   request?: string
   fresh?: boolean
   stop?: boolean
@@ -162,7 +167,10 @@ export class ChatHandoffService {
     if (input.dryRun) {
       return { ...started, message }
     }
-    const delivered = await this.deliver(plan, source, started, message, input.focus === true)
+    const delivered = await this.deliver(plan, source, started, message, {
+      focus: input.focus === true,
+      person: input.person
+    })
     if (delivered.status === 'refused') {
       return delivered
     }
@@ -185,7 +193,7 @@ export class ChatHandoffService {
     source: ChatHandoffChat,
     started: ChatHandoffStarted,
     message: string,
-    focus: boolean
+    input: { focus: boolean; person: TabPerson }
   ): Promise<ChatHandoffResult & { status: 'started' | 'refused' }> {
     if (plan.mode === 'continue' && plan.target) {
       const outcome = await this.ports.send(plan.target.sessionId, message)
@@ -206,7 +214,8 @@ export class ChatHandoffService {
       agent: started.agent,
       text: message,
       name: started.name,
-      focus
+      focus: input.focus,
+      person: input.person
     })
     if (!created.ok) {
       return { status: 'refused', reason: 'create-failed', message: created.message }
