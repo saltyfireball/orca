@@ -5,7 +5,7 @@
 // empty rather than failing start-up.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
+import { writeForkSecureJson } from '../secure-write/fork-secure-write'
 import { normalizeForkLearnedAddresses } from '../../../shared/fork/endpoint-failover'
 import type { LearnedRoutes } from './endpoint-failover-supervisor'
 
@@ -43,6 +43,9 @@ function parseRoutesFile(text: string): Map<string, RoutesEntry> {
 export class EndpointRoutesFile {
   private entries: Map<string, RoutesEntry> | null = null
   private readonly path: string
+  // BAD-1652: saves run one at a time off the main thread, each writing the entries as they are
+  // when it starts.
+  private saving: Promise<void> = Promise.resolve()
 
   constructor(userDataPath: string) {
     this.path = join(userDataPath, ENDPOINT_ROUTES_FILE_NAME)
@@ -104,12 +107,19 @@ export class EndpointRoutesFile {
     return entries
   }
 
+  /** Resolves once every save asked for so far has landed or failed. */
+  saved(): Promise<void> {
+    return this.saving
+  }
+
   private save(entries: Map<string, RoutesEntry>): void {
-    const file: RoutesFile = { version: 1, servers: Object.fromEntries(entries) }
-    try {
-      writeFileAtomically(this.path, JSON.stringify(file), { mode: 0o600 })
-    } catch (error) {
-      console.warn('[fork-endpoint-failover] Could not save the learned routes:', error)
-    }
+    this.saving = this.saving.then(async () => {
+      const file: RoutesFile = { version: 1, servers: Object.fromEntries(entries) }
+      try {
+        await writeForkSecureJson(this.path, file, {})
+      } catch (error) {
+        console.warn('[fork-endpoint-failover] Could not save the learned routes:', error)
+      }
+    })
   }
 }
