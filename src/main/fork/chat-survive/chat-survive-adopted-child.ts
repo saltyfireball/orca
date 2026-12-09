@@ -206,27 +206,67 @@ function reportExit(
   return () => over
 }
 
+/**
+ * BAD-1652: passes a stream on, in order, only once the adoption is admitted (`null`); a refused
+ * one's output never reaches the chat. With `say`, a refusal is said once in its place.
+ */
+function heldUntil(admitted: Promise<string | null>, say = false): Transform {
+  const held = new Transform({
+    transform(chunk: Buffer, _encoding, callback: TransformCallback) {
+      void admitted.then((refusal) => callback(null, refusal === null ? chunk : undefined))
+    }
+  })
+  if (say) {
+    void admitted.then((refusal) => {
+      if (refusal !== null) {
+        held.push(Buffer.from(`[chat-survive] surviving provider not adopted, ${refusal}\n`))
+      }
+    })
+  }
+  return held
+}
+
 export function chatSurviveAdoptedChild(input: {
   connection: ChatSurviveConnection
   brokerPid: number
   mark: ChatSurviveStreamMark
   tracker: ChatSurviveStreamTracker
+  /**
+   * BAD-1652: resolves `null` once the launch is checked to be the one the provider runs, else
+   * why not (the claim is then stopped). Until then nothing reaches the provider's input and none
+   * of its output (replayed or new) reaches the chat; a refused child's input is dropped. Never
+   * rejects.
+   */
+  admitted?: Promise<string | null>
 }): ChildProcessWithoutNullStreams {
   const { connection, brokerPid, tracker } = input
+  const admitted = input.admitted ?? Promise.resolve(null)
   // Shaped like a spawned child; node:child_process stays behind @orca/process-host.
   const child = new EventEmitter()
-  const stdout = chatSurviveRedeliveryFilter(input.mark.pending)
+  const redelivered = chatSurviveRedeliveryFilter(input.mark.pending)
   connection.stdout.on('data', (chunk: Buffer) => tracker.stdout(chunk))
-  connection.stdout.pipe(chatSurviveReplayFilter(input.mark)).pipe(stdout)
+  connection.stdout.pipe(chatSurviveReplayFilter(input.mark)).pipe(redelivered)
+  const stdout = redelivered.pipe(heldUntil(admitted))
   connection.stderr.on('data', (chunk: Buffer) => tracker.stderr(chunk))
+  const stderr = connection.stderr.pipe(heldUntil(admitted, true))
   const stdin = new Writable({
     write(chunk: Buffer, _encoding, callback) {
-      connection.write(chunk, () => callback())
+      void admitted.then((refusal) => {
+        if (refusal === null) {
+          connection.write(chunk, () => callback())
+        } else {
+          callback()
+        }
+      })
     },
     final(callback) {
-      // A session provider takes the end of its input as a close request, as over a pipe.
-      connection.endInput()
-      callback()
+      void admitted.then((refusal) => {
+        // A session provider takes the end of its input as a close request, as over a pipe.
+        if (refusal === null) {
+          connection.endInput()
+        }
+        callback()
+      })
     }
   })
   const define = (name: string, value: unknown): void => {
@@ -234,8 +274,8 @@ export function chatSurviveAdoptedChild(input: {
   }
   define('stdin', stdin)
   define('stdout', stdout)
-  define('stderr', connection.stderr)
-  define('stdio', [stdin, stdout, connection.stderr])
+  define('stderr', stderr)
+  define('stdio', [stdin, stdout, stderr])
   define('pid', brokerPid)
   define('connected', false)
   define('killed', false)

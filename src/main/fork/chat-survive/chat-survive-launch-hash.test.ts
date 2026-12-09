@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -23,11 +23,20 @@ function supervised(args: string[], cwd = '/work'): PipedProcessSpec {
 
 const ENV = { ANTHROPIC_MODEL: 'haiku', ORCA_AGENT_SESSION_ID: 'sess', PATH: '/bin' }
 
+/** A launch file as the provider would read it, for the synchronous print in tests. */
+function readLaunchFileForTest(path: string): string | null {
+  try {
+    return readFileSync(path, 'utf8')
+  } catch {
+    return null
+  }
+}
+
 function print(
   spec: PipedProcessSpec,
   env: Record<string, string | undefined> = ENV
 ): ChatSurviveLaunchPrint {
-  const made = chatSurviveLaunchPrint(spec, env)
+  const made = chatSurviveLaunchPrint(spec, env, readLaunchFileForTest)
   if (!made) {
     throw new Error('not a provider supervisor spawn')
   }
@@ -238,7 +247,9 @@ describe('chat-survive launch fingerprint', () => {
   })
 
   it('has nothing to say about a spawn that is not a provider supervisor', () => {
-    expect(chatSurviveLaunchPrint({ program: 'claude', args: [], stdio: 'pipe' }, ENV)).toBeNull()
+    expect(
+      chatSurviveLaunchPrint({ program: 'claude', args: [], stdio: 'pipe' }, ENV, () => null)
+    ).toBeNull()
   })
 })
 

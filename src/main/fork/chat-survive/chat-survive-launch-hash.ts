@@ -10,7 +10,6 @@
 // the app run (its version, per-spawn tokens) is not a part, so an app update alone changes
 // nothing here.
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 import {
@@ -102,15 +101,6 @@ function launchFileText(content: Buffer): string | null {
   return content.length > MAX_FILE_BYTES ? null : content.toString('utf8')
 }
 
-/** Adoption only (once per surviving chat per app start): the claim is answered in the spawn. */
-function readLaunchFile(path: string): string | null {
-  try {
-    return launchFileText(readFileSync(path))
-  } catch {
-    return null
-  }
-}
-
 type LaunchArgs = {
   /** Flag name to its values, one list per time the flag is given, in order. */
   flags: Map<string, string[][]>
@@ -190,20 +180,31 @@ function launchParts(
 
 /**
  * The fingerprint of a provider supervisor spawn: its provider command and args (after the
- * supervisor's `--`), its cwd and its provider env. Null for any other spawn.
+ * supervisor's `--`), its cwd and its provider env. Null for any other spawn. `readFile` answers
+ * a file flag's content from what was read already (BAD-1652: chatSurviveLaunchPrintAsync).
  */
 export function chatSurviveLaunchPrint(
   spec: ProcessSpec,
   env: Record<string, string | undefined>,
-  readFile: (path: string) => string | null = readLaunchFile
+  readFile: (path: string) => string | null
 ): ChatSurviveLaunchPrint | null {
   const parts = launchParts(spec, env, readFile)
   return parts ? { v: CHAT_SURVIVE_LAUNCH_VERSION, parts } : null
 }
 
+type LaunchFileRead = (path: string) => Promise<Buffer>
+
+let readLaunchFileForTests: LaunchFileRead | null = null
+
+/** Tests: how the async print reads a launch file (a read that never ends, or fails). */
+export function setChatSurviveLaunchFileReadForTests(read: LaunchFileRead | null): void {
+  readLaunchFileForTests = read
+}
+
 /**
- * BAD-1652: the fingerprint of a spawn just made, its file flags read off the spawn path (the
- * provider reads them as it starts, so they are the same files). For the broker's record.
+ * BAD-1652: the fingerprint of a spawn's launch, its file flags read off the spawn path (the
+ * provider reads them as it starts, so they are the same files). For the broker's record and the
+ * adoption check.
  */
 export async function chatSurviveLaunchPrintAsync(
   spec: ProcessSpec,
@@ -221,7 +222,8 @@ export async function chatSurviveLaunchPrintAsync(
   const contents = new Map<string, string | null>()
   await Promise.all(
     [...paths].map(async (path) => {
-      contents.set(path, await readFile(path).then(launchFileText, () => null))
+      const read = readLaunchFileForTests ?? readFile
+      contents.set(path, await read(path).then(launchFileText, () => null))
     })
   )
   return chatSurviveLaunchPrint(spec, env, (path) => contents.get(path) ?? null)
