@@ -39,7 +39,10 @@ import {
   PAUSE_ALL_HELD_MAIL_FILE_NAME,
   resetForkPauseAllBotMailForTests
 } from './pause-all-bot-mail'
-import { forkPauseAllHeldMailMarkerSaved } from './pause-all-held-mail-marker'
+import {
+  forkPauseAllHeldMailMarkerSaved,
+  loadForkPauseAllHeldMailMarker
+} from './pause-all-held-mail-marker'
 import {
   PAUSE_ALL_LATCH_FILE_NAME,
   PAUSE_ALL_STATE_FILE_NAME,
@@ -188,7 +191,8 @@ describe('pause all over bot mail', () => {
     const later = runtime()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake runtime carries every member the mail owner reads.
     installForkPauseAllBotMail(later.service as never, true)
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    // The start's release runs once the marker is read; it was queued on that read first.
+    await loadForkPauseAllHeldMailMarker()
     expect(later.redrive).not.toHaveBeenCalled()
   })
 
