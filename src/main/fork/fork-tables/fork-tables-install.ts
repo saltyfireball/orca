@@ -1,0 +1,14 @@
+// Fork tables (FORK.md "Fork tables off the main thread", BAD-1645): the start's load. Imports every
+// store whose table lives in memory, so each is registered before the load reads them all.
+import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { orchestrationDbFile } from '../../runtime/orchestration/db/orchestration-db-file'
+import { installForkTables } from './fork-tables-client'
+import '../bot-row-colors/bot-group-row-colors'
+
+/** Once per process, at the runtime's start (with the Pause all switch), before any store is read. */
+export function installForkTablesAtStart(): Promise<void> {
+  if (!hasAppEnvironment()) {
+    return Promise.resolve()
+  }
+  return installForkTables(orchestrationDbFile(getAppEnvironment().getPath('userData')))
+}

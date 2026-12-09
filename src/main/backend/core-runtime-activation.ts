@@ -103,7 +103,7 @@ export async function activateBackendRuntime(
   const runtimeUserDataPath = getAppEnvironment().getPath('userData')
   const { startEventLoopDelayProbe } = await import('../diagnostics/event-loop-delay-probe')
   startEventLoopDelayProbe('orcad', runtimeUserDataPath)
-  await fork.installForkPauseAllState() // Fork (BAD-1643): gates read the switch from memory, loaded before any restore
+  await fork.installForkStartState() // Fork (BAD-1643, BAD-1645): the Pause all switch and the fork tables, loaded before any restore
   await timed('cli-launcher', () => host.prepareCliLauncher()).catch((error: unknown) => {
     console.warn('[orcad] Could not prepare the profile CLI launcher', error)
   })

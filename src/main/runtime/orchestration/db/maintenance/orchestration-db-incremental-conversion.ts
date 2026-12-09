@@ -5,6 +5,7 @@ import { spawnProcess } from '@orca/process-host'
 import type Database from '../../../../sqlite/sync-database'
 import { removeStaleDurableWriteTempFiles } from '../../../../filesystem/durable-file-write'
 import { settleWithinMs } from '../../../../startup/quit/quit-teardown-deadline'
+import { settleForkTablesForQuit } from '../../../../fork/fork-tables/fork-tables-client'
 
 const MIB = 1024 * 1024
 // Measured 78.7 MiB live in a 133.7 MiB file at ~1.05 s on SSD, well within CONVERSION_BUDGET_MS;
@@ -246,6 +247,8 @@ export async function maintainOrchestrationDbAtQuit(
   owner: OrchestrationDbQuitOwner | null | undefined,
   { convert }: { convert: boolean }
 ): Promise<void> {
+  // Fork (BAD-1645): fork table writes land, and their connection to this file closes, first.
+  await settleForkTablesForQuit()
   if (!owner) {
     return
   }
