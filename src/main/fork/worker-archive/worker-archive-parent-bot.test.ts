@@ -615,8 +615,10 @@ describe('a claim written off the main thread (BAD-1645)', () => {
       homes('Moss'),
       pairedAs('device-other')
     )
-    await expect(first).rejects.toThrow(/could not be saved/)
-    await expect(second).rejects.toThrow(/Another paired computer/)
+    await Promise.all([
+      expect(first).rejects.toThrow(/could not be saved/),
+      expect(second).rejects.toThrow(/Another paired computer/)
+    ])
     tables.crashOn.clear()
     await dispatchOnServer(
       FORK_WORKER_CLEANUP_BOT_HOMES_METHOD,
