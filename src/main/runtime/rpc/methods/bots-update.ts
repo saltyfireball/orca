@@ -16,6 +16,7 @@ import { advanceBotToolsEpoch } from '../../../bots/bot-tools-revision'
 import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-context'
 import { forkBotPausePerson } from '../../../fork/pairing-person/bot-pause-person'
+import { forkRelayGrantsSettled } from '../../../fork/chat-survive/relay-grants-wiring'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   // Fork (BAD-1479): before anything is saved, dropped or released.
@@ -57,6 +58,8 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     const home = botHomeFolder(bot)
     advanceBotToolsEpoch(home)
     await botToolRelay.revokeHostMcp(bot.id, home)
+    // Fork (BAD-1647): the drop is on disk before the call answers.
+    await forkRelayGrantsSettled()
     context.runtime.notifyMcpServersChanged()
   }
   if (params.updates.agent !== undefined) {

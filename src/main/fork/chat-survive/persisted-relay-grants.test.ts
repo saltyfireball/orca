@@ -5,7 +5,12 @@ import { createServer } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { withForkRelayGrants } from './relay-grants-wiring'
 import { BotToolRelay } from '../../bots/tool-relay/bot-tool-relay'
-import { PersistedRelayGrants, RELAY_GRANT_IDLE_MS, relayGrantFile } from './persisted-relay-grants'
+import {
+  PersistedRelayGrants,
+  RELAY_GRANT_IDLE_MS,
+  relayGrantFile,
+  type RelayGrantFile
+} from './persisted-relay-grants'
 
 // Only Date is fixed, so the wall clock cannot change a result; timers stay real.
 beforeEach(() => {
@@ -21,16 +26,19 @@ const relays: BotToolRelay[] = []
 
 function fileIn(enabled = () => true): {
   path: string
-  grants: () => PersistedRelayGrants
+  grants: (gate?: (file: RelayGrantFile) => RelayGrantFile) => PersistedRelayGrants
 } {
   const dir = mkdtempSync(join(tmpdir(), 'prg-'))
   dirs.push(dir)
   const path = join(dir, 'grants.json')
   return {
     path,
-    grants: () => new PersistedRelayGrants(relayGrantFile(() => path, enabled))
+    grants: (gate = (file) => file) =>
+      new PersistedRelayGrants(gate(relayGrantFile(() => path, enabled)))
   }
 }
+
+const runs = new Map<BotToolRelay, PersistedRelayGrants>()
 
 function relayOn(grants: PersistedRelayGrants): BotToolRelay {
   const relay = withForkRelayGrants(
@@ -42,7 +50,14 @@ function relayOn(grants: PersistedRelayGrants): BotToolRelay {
     grants
   )
   relays.push(relay)
+  runs.set(relay, grants)
   return relay
+}
+
+/** The app run ends: the relay closes and quit waits for the grants' last write. */
+async function quit(relay: BotToolRelay): Promise<void> {
+  relay.close()
+  await runs.get(relay)!.saved()
 }
 
 afterEach(() => {
@@ -59,7 +74,7 @@ describe('persisted relay grants (BAD-947)', () => {
     const { path, grants } = fileIn()
     const first = relayOn(grants())
     const { origin, token } = await first.grant('bot-1', { bot: '/bots/one' })
-    first.close()
+    await quit(first)
     const saved = readFileSync(path, 'utf8')
     expect(saved).not.toContain(token)
     expect(statSync(path).mode & 0o077).toBe(0)
@@ -78,9 +93,10 @@ describe('persisted relay grants (BAD-947)', () => {
     const first = relayOn(grants())
     const { token } = await first.grant('bot-1', { bot: '/bots/one' })
     await first.grant('bot-2', { bot: '/bots/two' })
-    first.close()
+    await quit(first)
     const second = relayOn(grants())
     await second.grant('bot-1', { bot: '/bots/moved' })
+    await runs.get(second)!.saved()
     const stored = JSON.parse(readFileSync(path, 'utf8')) as {
       grants: { owner: string; folders: { bot?: string } }[]
     }
@@ -90,7 +106,7 @@ describe('persisted relay grants (BAD-947)', () => {
     ])
     second.revoke('bot-1')
     expect(second.botOf(token)).toBeNull()
-    second.close()
+    await quit(second)
     const third = relayOn(grants())
     await third.grant('bot-3', {})
     expect(third.botOf(token)).toBeNull()
@@ -100,7 +116,7 @@ describe('persisted relay grants (BAD-947)', () => {
     const { path, grants } = fileIn()
     const first = relayOn(grants())
     const { token } = await first.grant('bot-1', { bot: '/bots/one' })
-    first.close()
+    await quit(first)
     const stored = JSON.parse(readFileSync(path, 'utf8')) as {
       grants: { lastUsed: number }[]
     }
@@ -109,7 +125,7 @@ describe('persisted relay grants (BAD-947)', () => {
     const second = relayOn(grants())
     await second.grant('bot-9', {})
     expect(second.botOf(token)).toBeNull()
-    second.close()
+    await quit(second)
     writeFileSync(path, '{not json')
     const third = relayOn(grants())
     await expect(third.grant('bot-1', {})).resolves.toMatchObject({
@@ -129,16 +145,16 @@ describe('persisted relay grants (BAD-947)', () => {
     await first.grant('bot-1', folders, { hostRevocationGeneration: before })
     expect(first.kept.of(early.token)?.folders.host).toBeUndefined()
     expect(first.kept.of(early.token)?.folders.bot).toBeDefined()
-    first.close()
+    await quit(first)
     // A key of an earlier run is stripped too, and the file holds it so across a restart.
     const second = relayOn(grants())
     const older = await second.grant('bot-1', folders)
-    second.close()
+    await quit(second)
     const third = relayOn(grants())
     await third.grant('bot-2', {})
     expect(third.kept.of(older.token)?.folders.host).toBeDefined()
     await third.revokeHostMcp('bot-1')
-    third.close()
+    await quit(third)
     expect(readFileSync(path, 'utf8')).not.toContain('/host/mcp')
     const fourth = relayOn(grants())
     await fourth.grant('bot-2', {})
@@ -150,7 +166,7 @@ describe('persisted relay grants (BAD-947)', () => {
     const on = fileIn()
     const first = relayOn(on.grants())
     await first.grant('bot-1', {})
-    first.close()
+    await quit(first)
     expect(existsSync(on.path)).toBe(true)
     const off = new PersistedRelayGrants(
       relayGrantFile(
@@ -161,7 +177,7 @@ describe('persisted relay grants (BAD-947)', () => {
     const second = relayOn(off)
     const { token } = await second.grant('bot-1', {})
     expect(existsSync(on.path)).toBe(false)
-    second.close()
+    await quit(second)
     expect(existsSync(on.path)).toBe(false)
     expect(token).toBeTruthy()
   })
@@ -170,7 +186,7 @@ describe('persisted relay grants (BAD-947)', () => {
     const { grants } = fileIn()
     const first = relayOn(grants())
     const { origin } = await first.grant('bot-1', {})
-    first.close()
+    await quit(first)
     const port = Number(new URL(origin).port)
     const taken = createServer()
     await new Promise<void>((resolve) => taken.listen(port, '127.0.0.1', resolve))
@@ -181,5 +197,57 @@ describe('persisted relay grants (BAD-947)', () => {
     } finally {
       taken.close()
     }
+  })
+
+  it('a revoke answers once the file dropped the key; one the app never confirmed is not on disk, one before the read still holds (BAD-1647)', async () => {
+    const { grants } = fileIn()
+    const first = relayOn(grants())
+    const { token } = await first.grant('bot-1', { bot: '/bots/one', host: '/host/mcp' })
+    const other = await first.grant('bot-2', { bot: '/bots/two' })
+    await quit(first)
+    // Every write of the next run waits on `release`: the app may die before one lands.
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    let waiting = 0
+    const gated = (file: RelayGrantFile): RelayGrantFile => ({
+      read: () => file.read(),
+      write: async (state) => {
+        waiting += 1
+        await held
+        await file.write(state)
+      }
+    })
+    const second = relayOn(grants(gated))
+    await second.grant('bot-3', {})
+    // As bots.update does: the drop answers once the grants are saved.
+    const dropping = second.revokeHostMcp('bot-1').then(() => runs.get(second)!.saved())
+    const revoking = second.revoke('bot-2')
+    const answered = { host: false, revoke: false }
+    void dropping.then(() => (answered.host = true))
+    void revoking.then(() => (answered.revoke = true))
+    // In this run both take effect at once.
+    expect(second.kept.of(token)?.folders.host).toBeUndefined()
+    expect(second.botOf(other.token)).toBeNull()
+    // The first held write keeps the two behind it queued.
+    await vi.waitFor(() => expect(waiting).toBe(1))
+    expect(answered).toEqual({ host: false, revoke: false })
+    // A crash now: neither was answered, and the file is as it was.
+    const crashed = relayOn(grants())
+    await crashed.grant('bot-3', {})
+    expect(crashed.botOf(other.token)).toBe('bot-2')
+    release()
+    await Promise.all([dropping, revoking])
+    // Once answered, the next run never brings either back.
+    const third = relayOn(grants())
+    await third.grant('bot-3', {})
+    expect(third.botOf(other.token)).toBeNull()
+    expect(third.kept.of(token)?.folders).toEqual({ bot: '/bots/one' })
+    await quit(third)
+    // A revoke before this run read the file (a bot deleted before its relay listened) holds too.
+    const early = relayOn(grants())
+    await early.revoke('bot-1')
+    const fourth = relayOn(grants())
+    await fourth.grant('bot-3', {})
+    expect(fourth.botOf(token)).toBeNull()
   })
 })
