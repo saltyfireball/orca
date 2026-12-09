@@ -8,7 +8,10 @@
 // Keep electron out of this file: orcad loads the store.
 import { createHash } from 'node:crypto'
 import { dirname, join } from 'node:path'
-import type { BotShareDevice } from '../../runtime/rpc/server/pairing/bot-share-device-store'
+import type {
+  BotShareDevice,
+  BotShareDeviceStore
+} from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import { BOT_SHARE_ROWS_RECORD_FILE } from '../../../shared/fork/pairing-files'
 import { readRowsRecord, updateRowsRecord, type RecordedRow } from './device-rows-record'
 
@@ -108,11 +111,11 @@ class BotShareRowsRecord {
   }
 }
 
-const records = new WeakMap<object, BotShareRowsRecord>()
+const records = new WeakMap<BotShareDeviceStore, BotShareRowsRecord>()
 
 /** Hook in BotShareDeviceStore's constructor, once its file's rows are in memory. */
 export function forkBotShareRowsLoaded(
-  store: object,
+  store: BotShareDeviceStore,
   storePath: string,
   devices: readonly BotShareDevice[],
   readable: boolean
@@ -125,15 +128,18 @@ export function forkBotShareRowsLoaded(
 }
 
 /** Hook in BotShareDeviceStore.save, before the write. */
-export function forkBotShareRowsSaving(store: object, next: readonly BotShareDevice[]): void {
+export function forkBotShareRowsSaving(
+  store: BotShareDeviceStore,
+  next: readonly BotShareDevice[]
+): void {
   records.get(store)?.saving(next)
 }
 
 /** True while the row came from outside the app and no person has approved it. */
-export function forkBotShareRowHeld(store: object, deviceId: string): boolean {
+export function forkBotShareRowHeld(store: BotShareDeviceStore, deviceId: string): boolean {
   return records.get(store)?.isHeld(deviceId) ?? false
 }
 
-export function forkApproveBotShareRow(store: object, row: BotShareDevice): void {
+export function forkApproveBotShareRow(store: BotShareDeviceStore, row: BotShareDevice): void {
   records.get(store)?.approve(row)
 }

@@ -12399,6 +12399,8 @@ Upstream files only get short hooks, which keeps merges small:
   `bot-share-device-store.ts` calls `forkBotShareRowsLoaded` in the constructor after `load`,
   `forkBotShareRowsSaving` in `save` before the write, and `signsIn` adds
   `!forkBotShareRowHeld(...)`. A merge that drops one fails `bot-share-rows-outside.test.ts`.
+  The hooks take the store as a `BotShareDeviceStore` (type-only import, so no load cycle), not a
+  bare `object` (`audit:anti-slop` no-object-parameters).
 
 - Packaging import scan (BAD-1389), one edit in a stock file: `runtimeImportSpecifiers` in
   `config/scripts/runtime-verification/skills-cli/verify-skills-cli-runtime.cjs` walks with a work
