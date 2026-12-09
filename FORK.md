@@ -3411,6 +3411,9 @@ ones `SLRM-123 `).
   tool lists come from user configuration, so they are not measured. The check is a fork-only
   file under `config/scripts/static-analysis/ratchets/source-budget/`, so `run-ratchets.mjs`
   finds it by name; `package.json` and `run-lint.mjs` each add one line for it.
+  - **Fork rows in upstream tables (BAD-1636).** A markdown table pads every row to its widest
+    one, so a fork row wider than upstream's widest grows the whole table (bots.md's
+    worker-cleanup row cost about 3.5k that way). Keep a fork row inside upstream's widest.
 - **Run button on chat shell code blocks.** In a chat transcript, fenced blocks tagged `sh`,
   `bash`, `zsh`, `shell` or `console` get a Run button next to Copy.
   - The button flattens the fence to the one-line command that quick commands run.
@@ -9823,6 +9826,7 @@ Apply these in this order. Each one is a single commit.
 464. `BAD-1628 The removal snapshot and a workspace move run no clean or process filter the checkout's own config names (a global one such as git-lfs still runs), the move's diffs no external diff or textconv, and the background fetch and main sync pass --no-recurse-submodules`
 465. `BAD-1621 The side chat closers (the fork's auto-close and upstream's finished side chat closer) keep a chat the owner typed into within the idle window when mail or an automation turn came after the owner's message: the owner's last message is read from the chat's journal, not from its last turn`
 466. `BAD-1630 Upstream's webhooks.reveal, rotate, secret and sample follow the maker rule: an agent reads or replaces only the keys of hooks on automations it made, another's waits for a person, and the RPC spoken by hand from a shell waits too`
+467. `BAD-1636 Injected-context baseline raised for the 28 artifacts that grew while the ratchet script was missing (upstream growth and small fork additions), and the fork's bots.md worker-cleanup row shortened so it no longer widens every row of the table`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
