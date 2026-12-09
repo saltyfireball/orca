@@ -81,6 +81,7 @@ async function acrossARestart(input: {
   return { session, second }
 }
 
+// darwin only: chat survive hands a chat to its broker only there (forkChatSurviveAdopt); elsewhere quit ends it.
 describe.runIf(process.platform === 'darwin')('a guarded chat across an app restart', () => {
   // Two real app instance processes, one after the other, each starting the session host.
   it('is guarded by the app that adopts it', async () => {

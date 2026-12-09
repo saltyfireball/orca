@@ -264,6 +264,9 @@ export default defineConfig(() => {
     ...vitestBaseConfig,
     test: {
       ...vitestBaseConfig.test,
+      globalSetup: [
+        resolve('config/scripts/test-runtime/environment/vitest-provider-exec-global-setup.mjs')
+      ],
       forceRerunTriggers: [
         ...configDefaults.forceRerunTriggers,
         '**/pnpm-lock.yaml',
