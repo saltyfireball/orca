@@ -9,7 +9,7 @@ import { mkdtempSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeTreeSync } from '../../../shared/file-write/windows-transient-lock-removal'
 import { readAgentGuardSettings } from '../../../shared/fork/agent-guards'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
@@ -43,6 +43,11 @@ vi.mock('electron', () => ({
 vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
 
 const flushes: (() => void)[] = []
+
+// The first run loads the dispatch path with import(); load it here so a test's wait times the run.
+beforeAll(async () => {
+  await import('../../automations/dispatch/automation-dispatch-request')
+})
 
 beforeEach(() => {
   testState.dir = mkdtempSync(join(tmpdir(), 'orca-webhook-run-hold-'))
