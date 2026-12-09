@@ -38,7 +38,8 @@ export async function forkRelayedReplyGate(
       relayedBy: relayed.by,
       askedAt: sqliteTime(original.created_at),
       text: relayed.words,
-      names: { ids: [original.id] }
+      names: { ids: [original.id] },
+      ask: { key: `message ${original.id}`, label: `message ${original.id}` }
     })
   } catch (error) {
     throw error instanceof OwnerQuoteError

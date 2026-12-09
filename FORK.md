@@ -9076,6 +9076,21 @@ ones `SLRM-123 `).
       gives each chat message its row `id` (`forkAgentReadRowId`, `agent-read-row-id.ts`), so the
       id does not depend on `orca chat history`. Test: the last case of `owner-quote.test.ts` (an
       owner, an agent-typed and a relayed message pushed past the newest page by 100 turns).
+    - **Negation, condition and one use (BAD-1624).** A short run matched anywhere in a short
+      message, so `delete it` passed against "do not delete it", `yes` against "yes, after the
+      backup finishes", and one owner's `yes` released every open hard-gated ask. Now
+      (`ownerWordsRefusal`): a run shorter than the whole message is refused when its sentence
+      (split at `.`, `!`, `?`, `;` and line breaks) holds a negation (not, no, never, nor, none,
+      nothing, cannot, without, except, any `n't`) or a condition (unless, until, till, after, if,
+      when, whenever, before, once, provided) outside the run; the whole message, or a whole
+      sentence of it, passes as before. The refusal names which rule held. `readOwnerQuote` then
+      records which message released which ask (`OwnerQuoteUses`, `owner-quote-uses.ts`, in
+      `fork-owner-quote-uses.json` beside the settings): an item's ask is its uid and question
+      event, a relayed reply's the asked message id. The same message passes again for the same ask
+      (a retry); for another ask only when it names that ask, else "already released another
+      hard-gated ask". An ask is named only in a written form (`item 12`, `#12`, `e41`, a message
+      id): `fork-owner-token.ts` turns a bare `--question-id 41` into `e41`, and `namesAsk` skips an
+      id of digits alone. Test: the last two cases of `owner-quote.test.ts`.
     - **Limits.** The owner's message is read on the host that answers, so a gated ask of a bot
       on a paired server, relayed from a bot on this computer, is refused: the owner answers it in
       the app or on the phone. An outside tool with the owner token (no bot chat) cannot answer a
@@ -9651,6 +9666,7 @@ Apply these in this order. Each one is a single commit.
 453. `BAD-1601 A release run whose job GitHub never gave a hosted runner (macOS arm64 capacity: cancelled after about 15 minutes with no runner and no steps) dispatches one retry run with the same inputs, so the release no longer waits for a manual rerun; pinned by fork-unacquired-retry.test.mjs`
 454. `BAD-1602 On the dev update channel a Mac checks for updates at least every 10 minutes (stock checks once a day), so a published dev build reaches it within minutes; the release channel keeps the daily check`
 455. `BAD-1623 Fork sync's runner retry also starts when build-mac or a Linux server lane is the job that got no runner (a cancelled need counts, not only a failed one, and the Linux lanes are needed); a Linux lane alone after build-mac published gets no retry run but a summary line saying the tarballs are missing; pinned by fork-unacquired-retry.test.mjs`
+456. `BAD-1624 A hard-gated owner's answer is refused when its words are lifted from beside a negation or a condition in the owner's sentence, one owner's message releases one hard-gated ask unless it names the next, and an ask is named only as item 12, #12 or its written id, never a bare number`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

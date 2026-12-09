@@ -4,13 +4,15 @@
 // phone the owner marked as theirs, BAD-1150), in a bot's own chat, newer than the ask, with the
 // answer's words in it as whole words (BAD-1583); a short answer only from a short message or one
 // naming the ask. Anything else (another bot's mail, an automation turn, the bot's own text, an
-// unmarked device, a chat on another computer) is refused and nothing is posted.
+// unmarked device, a chat on another computer) is refused and nothing is posted. BAD-1624: a run
+// taken from beside a negation or condition is refused, and one message releases one ask.
 import type { NativeChatBlock } from '../../../shared/native-chat/native-chat-types'
 import { relayBotName, type OwnerQuoteRef } from '../../../shared/fork/owner-relay'
 import type { BotController } from '../../bots/bot-controller'
 import { botOfSession } from '../../bots/bot-session-tabs'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { ownerTypist } from '../custom-acp-agents/custom-acp-turn-author'
+import { ownerQuoteUses, type OwnerQuoteAsk } from './owner-quote-uses'
 
 export type OwnerQuote = OwnerQuoteRef & { words: string }
 
@@ -30,47 +32,137 @@ export function wordsOf(text: string): string[] {
   return (text.toLowerCase().match(WORD) ?? []).map((word) => word.replace(/\u2019/g, "'"))
 }
 
-function holdsRun(words: readonly string[], run: readonly string[]): boolean {
+/** Where `run` stands in `words`, each start. */
+function runsAt(words: readonly string[], run: readonly string[]): number[] {
+  const at: number[] = []
   if (run.length === 0) {
-    return false
+    return at
   }
-  for (let at = 0; at + run.length <= words.length; at++) {
-    if (run.every((word, i) => words[at + i] === word)) {
-      return true
+  for (let start = 0; start + run.length <= words.length; start++) {
+    if (run.every((word, i) => words[start + i] === word)) {
+      at.push(start)
     }
   }
-  return false
+  return at
+}
+
+function holdsRun(words: readonly string[], run: readonly string[]): boolean {
+  return runsAt(words, run).length > 0
+}
+
+/** BAD-1624: words that turn a run taken out of their sentence into something the owner did not say. */
+const NEGATION = new Set([
+  'not',
+  'no',
+  'never',
+  'nor',
+  'neither',
+  'none',
+  'nothing',
+  'cannot',
+  'without',
+  'except',
+  'dont',
+  'doesnt',
+  'didnt',
+  'wont',
+  'cant',
+  'shouldnt',
+  'isnt',
+  'arent'
+])
+const CONDITION = new Set([
+  'unless',
+  'until',
+  'till',
+  'after',
+  'if',
+  'when',
+  'whenever',
+  'before',
+  'once',
+  'provided'
+])
+const SENTENCE_END = /[.!?;\n]+/u
+
+function guardOf(word: string): 'negated' | 'conditioned' | null {
+  if (NEGATION.has(word) || word.endsWith("n't")) {
+    return 'negated'
+  }
+  return CONDITION.has(word) ? 'conditioned' : null
+}
+
+/** BAD-1624: why the run at `start` is not the owner's answer: a negation or condition word in a
+ *  sentence it stands in, outside the run. The whole message is always the owner's answer. */
+function sentenceRefusal(
+  sentences: readonly (readonly string[])[],
+  start: number,
+  length: number
+): 'negated' | 'conditioned' | null {
+  let offset = 0
+  let found: 'conditioned' | null = null
+  for (const sentence of sentences) {
+    const end = offset + sentence.length
+    if (end > start && offset < start + length) {
+      for (let at = offset; at < end; at++) {
+        const guard = at < start || at >= start + length ? guardOf(sentence[at - offset]!) : null
+        if (guard === 'negated') {
+          return guard
+        }
+        found = guard === 'conditioned' ? guard : found
+      }
+    }
+    offset = end
+  }
+  return found
 }
 
 /** What the owner's message may name to show a short answer is about this ask. */
 export type OwnerAskNames = { item?: number; ids?: readonly string[] }
 
-function namesAsk(message: string, words: readonly string[], names: OwnerAskNames): boolean {
+/** Whether `message` names the ask in a written form: `item 12`, `#12`, or a question or message id
+ *  (`e41`, `msg_...`); a bare number is not an id (BAD-1624), it stands in too many messages. */
+export function namesAsk(message: string, names: OwnerAskNames): boolean {
+  const words = wordsOf(message)
   if (names.item !== undefined) {
     const item = String(names.item)
     if (holdsRun(words, ['item', item]) || new RegExp(`#${item}(?![\\p{N}])`, 'u').test(message)) {
       return true
     }
   }
-  return (names.ids ?? []).some((id) => holdsRun(words, wordsOf(id)))
+  return (names.ids ?? []).some((id) => {
+    const run = wordsOf(id)
+    return !run.every((word) => /^\p{N}+$/u.test(word)) && holdsRun(words, run)
+  })
 }
 
+export type OwnerWordsRefusal = 'missing' | 'negated' | 'conditioned' | 'long'
+
 /** Why the answer's words do not answer from `message`, or null when they do (BAD-1583): its words
- *  in order on word boundaries, and a short answer only from a short message or one naming the ask. */
+ *  in order on word boundaries, and a short answer only from a short message or one naming the ask.
+ *  BAD-1624: the whole message, or a run with no negation or condition word beside it in its sentence. */
 export function ownerWordsRefusal(
   message: string,
   answer: string,
   names: OwnerAskNames = {}
-): string | null {
+): OwnerWordsRefusal | null {
   const said = wordsOf(message)
   const run = wordsOf(answer)
-  if (!holdsRun(said, run)) {
+  const starts = runsAt(said, run)
+  if (starts.length === 0) {
     return 'missing'
+  }
+  if (run.length < said.length) {
+    const sentences = message.split(SENTENCE_END).map(wordsOf)
+    const refusals = starts.map((start) => sentenceRefusal(sentences, start, run.length))
+    if (!refusals.includes(null)) {
+      return refusals.includes('negated') ? 'negated' : 'conditioned'
+    }
   }
   if (
     run.length > OWNER_SHORT_ANSWER_WORDS ||
     said.length <= OWNER_SHORT_MESSAGE_WORDS ||
-    namesAsk(message, said, names)
+    namesAsk(message, names)
   ) {
     return null
   }
@@ -104,6 +196,8 @@ export async function readOwnerQuote(input: {
   text: string
   /** The item number or ids a long owner's message may name to settle a short answer. */
   names?: OwnerAskNames
+  /** BAD-1624: the ask this answer settles; the message then releases no other unless it names it. */
+  ask: OwnerQuoteAsk
 }): Promise<OwnerQuote> {
   const { ref } = input
   const host = getStructuredAgentSessionHost()
@@ -152,9 +246,24 @@ export async function readOwnerQuote(input: {
       `The answer's words are not in the owner's message ${ref.id.slice(0, 120)} as whole words; pass them unchanged. ${ANSWER_ELSEWHERE}`
     )
   }
+  if (refusal === 'negated' || refusal === 'conditioned') {
+    throw new OwnerQuoteError(
+      `The answer's words stand in the owner's message ${ref.id.slice(0, 120)} beside a ${refusal === 'negated' ? 'negation (not, no, never, ...)' : 'condition (unless, until, after, if, when, before, ...)'} in the same sentence, so taken alone they may say the opposite of what the owner meant. Pass the owner's whole message or one whole sentence of it, or ask the owner again. ${ANSWER_ELSEWHERE}`
+    )
+  }
   if (refusal === 'long') {
     throw new OwnerQuoteError(
       `The answer is ${OWNER_SHORT_ANSWER_WORDS} words or fewer, and the owner's message ${ref.id.slice(0, 120)} is longer than ${OWNER_SHORT_MESSAGE_WORDS} words and does not name ${askName(input.names)}, so it may be about something else. ${ANSWER_ELSEWHERE}`
+    )
+  }
+  const usedFor = ownerQuoteUses().claim(
+    `${ref.session} ${ref.id}`,
+    input.ask,
+    namesAsk(words, input.names ?? {})
+  )
+  if (usedFor !== null) {
+    throw new OwnerQuoteError(
+      `The owner's message ${ref.id.slice(0, 120)} already released another hard-gated ask (${usedFor.slice(0, 120)}); one owner's message releases one ask. Ask the owner again: a newer message, or one that names ${askName(input.names)}. ${ANSWER_ELSEWHERE}`
     )
   }
   return { ...ref, words }
