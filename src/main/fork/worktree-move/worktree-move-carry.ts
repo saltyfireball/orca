@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { worktreeMoveStatusLists } from '../../../shared/fork/worktree-move/worktree-move-carried'
 import {
   WORKTREE_MOVE_LISTED_UNMERGED,
+  worktreeMoveInProgressMessage,
   type WorktreeMoveInProgress,
   type WorktreeMoveOperation
 } from '../../../shared/fork/worktree-move/worktree-move-in-progress'
@@ -17,6 +18,20 @@ type NestedDeps = {
   exists(path: string): Promise<boolean>
   /** Runs git in `cwd`; null when it fails. */
   git(args: string[], cwd: string): Promise<string | null>
+  /** BAD-1631: reads a file in the git directory (the sequencer's todo); null when unreadable. */
+  read?(path: string): Promise<string | null>
+}
+
+/** The tree reads over a host's file system and its git (null when git fails). */
+export function worktreeMoveTreeDeps(
+  fs: { exists(path: string): Promise<boolean>; read(path: string): Promise<Buffer> },
+  git: NestedDeps['git']
+): NestedDeps {
+  return {
+    exists: (path) => fs.exists(path),
+    git,
+    read: async (path) => (await fs.read(path).catch(() => null))?.toString() ?? null
+  }
 }
 
 /** Submodules (gitlinks in the index) and repositories nested untracked in the tree. */
@@ -85,7 +100,9 @@ export async function readWorktreeMoveCarry(
   }
 }
 
-// rebase-apply holds a rebase or, with `applying`, a git am; sequencer alone is a multi-commit pick.
+// rebase-apply holds a rebase or, with `applying`, a git am. `sequencer` alone (BAD-1631) is a
+// cherry-pick or revert of several commits stopped between two of them: the stopped step was
+// committed by hand, so no CHERRY_PICK_HEAD, REVERT_HEAD or unmerged path is left, only the rest.
 const OPERATION_MARKERS: [string, WorktreeMoveOperation][] = [
   ['rebase-merge', 'rebase'],
   ['rebase-apply/applying', 'am'],
@@ -93,8 +110,18 @@ const OPERATION_MARKERS: [string, WorktreeMoveOperation][] = [
   ['MERGE_HEAD', 'merge'],
   ['CHERRY_PICK_HEAD', 'cherry-pick'],
   ['REVERT_HEAD', 'revert'],
-  ['BISECT_LOG', 'bisect']
+  ['BISECT_LOG', 'bisect'],
+  ['sequencer', 'cherry-pick']
 ]
+
+/** A sequence's todo names its kind on each line (`pick` or `revert`); a pick when unreadable. */
+async function sequencerOperation(
+  deps: NestedDeps,
+  gitDir: string
+): Promise<WorktreeMoveOperation> {
+  const todo = (await deps.read?.(join(gitDir, 'sequencer', 'todo'))) ?? ''
+  return /^\s*revert\b/u.test(todo) ? 'revert' : 'cherry-pick'
+}
 
 /** BAD-1593: the operation in progress in the checkout's own git directory, and unmerged paths. */
 export async function readWorktreeMoveInProgress(
@@ -105,7 +132,7 @@ export async function readWorktreeMoveInProgress(
   let operation: WorktreeMoveOperation | null = null
   for (const [marker, name] of gitDir ? OPERATION_MARKERS : []) {
     if (await deps.exists(join(gitDir as string, marker))) {
-      operation = name
+      operation = marker === 'sequencer' ? await sequencerOperation(deps, gitDir as string) : name
       break
     }
   }
@@ -137,5 +164,16 @@ export async function readWorktreeMoveTreeFacts(
   return {
     nestedRepos: await readWorktreeMoveNestedRepos(deps, cwd, untrackedAll),
     inProgress: await readWorktreeMoveInProgress(deps, cwd)
+  }
+}
+
+/**
+ * BAD-1631: the source's own refusal in the export, so an older mover or a hand-made call gets the
+ * planner's answer: a checkout mid-operation is never carried as plain edits.
+ */
+export async function refuseWorktreeMoveInProgress(deps: NestedDeps, cwd: string): Promise<void> {
+  const inProgress = await readWorktreeMoveInProgress(deps, cwd)
+  if (inProgress) {
+    throw new Error(worktreeMoveInProgressMessage(inProgress))
   }
 }

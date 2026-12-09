@@ -5890,6 +5890,17 @@ ones `SLRM-123 `).
     conflicted stash pop) refuse too. An older source sends no `inProgress` and moves as before.
     Test: `worktree-move-index-nested.test.ts` stops a real merge, rebase, cherry-pick and revert
     on a conflict and checks each refuses by name and that nothing reached the remote.
+  - **The source refuses too, and reads the sequencer (BAD-1631).** Only the mover's planner
+    refused, so an older CLI or a hand-made `fork.worktreeMove.export` carried a checkout
+    mid-merge; and a cherry-pick or revert of several commits whose stopped step was committed by
+    hand leaves no `CHERRY_PICK_HEAD`, `REVERT_HEAD` or unmerged path, only `sequencer/` with the
+    rest, so it moved as plain edits and the rest of the sequence was lost. Now the export reads
+    the same state first and refuses with the planner's text (`refuseWorktreeMoveInProgress` in
+    `worktree-move-carry.ts`; the runner shows it as `Move stopped at export: ...`), and
+    `sequencer` is the last marker the check reads, named a revert when its todo starts with
+    `revert`, else a cherry-pick. Test: `worktree-move-index-nested.test.ts` calls the real export
+    directly on a merge in progress, stops a three-commit cherry-pick and a two-commit revert
+    between commits (the planner and the export each refuse by name), and exports a clean checkout.
   - **The carried review base needs the target's move ticket (BAD-1620).** The import kept the
     source's review base (BAD-1589) on any workspace Orca created in the last ten minutes, so a
     worker in a new worktree could call `fork.worktreeMove.import` by hand with its own head as the
