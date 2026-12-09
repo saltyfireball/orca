@@ -131,10 +131,10 @@ export const AUTOMATION_METHODS = [
     share: 'not-shared',
     params: AutomationId,
     // Return optional owner metadata for CLI mutations; older hosts omit it and older clients ignore it.
-    handler: (params, context) => {
+    handler: async (params, context) => {
       const { runtime } = context
       // Fork (BAD-1499): an ended wait stays readable for 7 days after the store drops it.
-      const ended = forkEndedWaitShow(runtime, params.id)
+      const ended = await forkEndedWaitShow(runtime, params.id)
       if (ended) {
         return { ...ended, automation: automationForClient(ended.automation, context) }
       }
@@ -276,12 +276,12 @@ export const AUTOMATION_METHODS = [
     share: 'not-shared',
     params: AutomationRuns,
     // Fork (BAD-848): each run carries the chat tab auto-close sweep's last decision.
-    handler: (params, { runtime, requestId }) => {
+    handler: async (params, { runtime, requestId }) => {
       if (params.runId !== undefined && !params.automationId) {
         throw new Error('A run id requires an automation id.')
       }
       // Fork (BAD-1499): an ended wait's runs, kept 7 days after the store dropped them.
-      const ended = forkEndedWaitRunsRead(runtime, params, (page) =>
+      const ended = await forkEndedWaitRunsRead(runtime, params, (page) =>
         previewAutomationRunsPage(page, remoteRpcContentBudget(requestId ?? ''))
       )
       if (ended) {
