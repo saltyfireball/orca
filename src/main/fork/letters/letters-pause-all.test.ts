@@ -18,6 +18,7 @@ import { formatLetterList } from '../../../cli/fork/letters-format'
 import { formatLetterSent } from '../../../shared/fork/letters-receipt'
 import {
   PAUSE_ALL_STATE_FILE_NAME,
+  refreshForkPauseAll,
   resetForkPauseAllCacheForTests,
   writeForkPauseAll
 } from '../pause-all/pause-all-state'
@@ -57,7 +58,7 @@ describe('letters while paused', () => {
     await sendForkLetter(fake.deps, { to: 'bbbb2222', text: 'hello' }, from)
     await sendForkLetter(fake.deps, { to: 'pane-key:1', text: 'hi pane' }, from)
     expect((await only(fake, 'bbbb2222')).note).toBeNull()
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     fake.facts.set('bbbb2222', idle)
 
     runner = createForkLettersRunner(fake.deps)
@@ -74,7 +75,7 @@ describe('letters while paused', () => {
     )
 
     // resume-all: the runner's next pass is 5 s away; the release runs one now.
-    writeForkPauseAll(false, { by: 'cli' })
+    await writeForkPauseAll(false, { by: 'cli' })
     await vi.waitFor(
       () => expect(fake.sent.map((s) => s.to).sort()).toEqual(['bbbb2222', 'h-pane-key:1']),
       { timeout: 2000 }
@@ -84,12 +85,12 @@ describe('letters while paused', () => {
 
   it("tells the sender a letter sent while paused is held, and one sent after it isn't", async () => {
     const fake = fakeLetters()
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     const paused = await sendForkLetter(fake.deps, { to: 'bbbb2222', text: 'hello' }, from)
     expect(formatLetterSent(paused)).toContain(
       'held by pause-all: delivered after `orca resume-all`'
     )
-    writeForkPauseAll(false, { by: 'cli' })
+    await writeForkPauseAll(false, { by: 'cli' })
     const running = await sendForkLetter(fake.deps, { to: 'bbbb2222', text: 'again' }, from)
     expect(formatLetterSent(running)).toContain('queued: delivered when the chat ends its turn')
   })
@@ -121,6 +122,7 @@ describe('letters while paused', () => {
     await sendForkLetter(fake.deps, { to: 'bbbb2222', text: 'hello' }, from)
     writeFileSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME), '{ broken')
     resetForkPauseAllCacheForTests()
+    await refreshForkPauseAll()
     expect(await pass(fake)).toBe(1)
     expect(fake.sent).toEqual([])
     expect((await only(fake, 'bbbb2222')).note).toContain('could not be read')
@@ -131,12 +133,12 @@ describe('letters while paused', () => {
     fake.facts.set('bbbb2222', { ...idle, inTurn: true })
     await sendForkLetter(fake.deps, { to: 'bbbb2222', text: 'late' }, from)
     await pass(fake)
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     fake.advance(30 * HOUR)
     expect(await pass(fake)).toBe(1)
     expect(await only(fake, 'bbbb2222')).toMatchObject({ state: 'queued' })
 
-    writeForkPauseAll(false, { by: 'cli' })
+    await writeForkPauseAll(false, { by: 'cli' })
     // The recipient is still in a turn at resume: the letter waits, and its day starts now.
     expect(await pass(fake)).toBe(1)
     expect(await only(fake, 'bbbb2222')).toMatchObject({

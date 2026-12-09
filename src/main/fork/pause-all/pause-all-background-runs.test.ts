@@ -23,6 +23,7 @@ import { BotTidyUpRunner } from '../../bots/bot-memory-tidy-up-runner'
 import { tidyUpState } from '../../bots/bot-memory-tidy-up'
 import {
   PAUSE_ALL_STATE_FILE_NAME,
+  refreshForkPauseAll,
   resetForkPauseAllCacheForTests,
   writeForkPauseAll
 } from './pause-all-state'
@@ -128,7 +129,7 @@ describe('pause all over Look around', () => {
     const now = { at: at(2, 10, 5) }
     const r = rig(now)
     arm(r.store)
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     await r.looks.tick()
     expect(r.startConversation).not.toHaveBeenCalled()
     const [skipped] = r.store.get(BOT.id).runs
@@ -140,7 +141,7 @@ describe('pause all over Look around', () => {
     expect(shown.lastLookedAt).toBeUndefined()
 
     // Resumed in the same slot: nothing catches up.
-    writeForkPauseAll(false, { by: 'cli' })
+    await writeForkPauseAll(false, { by: 'cli' })
     now.at = at(2, 10, 30)
     await r.looks.tick()
     expect(r.startConversation).not.toHaveBeenCalled()
@@ -159,6 +160,7 @@ describe('pause all over Look around', () => {
     const r = rig(now)
     arm(r.store)
     writeFileSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME), '{')
+    await refreshForkPauseAll()
     for (let hour = 8; hour <= 20; hour += 2) {
       now.at = at(2, hour, 5)
       await r.looks.tick()
@@ -189,14 +191,14 @@ describe('pause all over Tidy-up', () => {
     // Past 4 AM: upstream (v1.4.287) starts each bot at its own time in the night's first hour.
     const now = { at: at(2, 4, 10) }
     const r = rig(now)
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     await r.tidy.tick()
     expect(r.startConversation).not.toHaveBeenCalled()
     const [skipped] = tidyUpState(r.store.get(BOT.id)).runs
     expect(skipped).toMatchObject({ paused: true })
     expect(skipped!.error).toContain('Paused by pause-all')
 
-    writeForkPauseAll(false, { by: 'cli' })
+    await writeForkPauseAll(false, { by: 'cli' })
     now.at = at(2, 5, 30)
     await r.tidy.tick()
     expect(r.startConversation).not.toHaveBeenCalled()

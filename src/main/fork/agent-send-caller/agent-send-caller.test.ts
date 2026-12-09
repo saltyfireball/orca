@@ -159,7 +159,7 @@ it('reads a send from a terminal that hosts an agent as the agent, with no marke
 
 it("refuses an agent's send while Pause all is on and sends nothing; a person's still goes", async () => {
   const { send, hostSend } = await start()
-  writeForkPauseAll(true, { by: 'test' })
+  await writeForkPauseAll(true, { by: 'test' })
 
   const refused = await send(AGENT_SHELL, 'start working')
   expect(refused).toMatchObject({ ok: false, error: { code: 'agent_unavailable' } })
@@ -169,7 +169,7 @@ it("refuses an agent's send while Pause all is on and sends nothing; a person's 
   accepted(await send({}, 'from the owner'))
   expect(sentText(hostSend)).toMatchObject({ personsMessage: true, from: undefined })
 
-  writeForkPauseAll(false, { by: 'test' })
+  await writeForkPauseAll(false, { by: 'test' })
   accepted(await send(AGENT_SHELL, 'start working'))
 })
 

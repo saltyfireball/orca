@@ -30,6 +30,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { PAUSE_ALL_WORKER_START_CODE } from './pause-all-terminal-worker-start'
 import {
   PAUSE_ALL_STATE_FILE_NAME,
+  refreshForkPauseAll,
   resetForkPauseAllCacheForTests,
   writeForkPauseAll
 } from './pause-all-state'
@@ -154,7 +155,7 @@ async function attachOnServer(sent: Record<string, unknown>) {
 describe('pause all over the legacy attach path', () => {
   it('refuses a start that would launch a terminal agent, before the attachment is written', async () => {
     const sent = await attachRequest()
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     const paused = await attachOnServer(sent)
     expect(paused.outcome?.code).toBe(PAUSE_ALL_WORKER_START_CODE)
     expect(paused.outcome?.message).toContain('Paused by pause-all')
@@ -165,10 +166,12 @@ describe('pause all over the legacy attach path', () => {
   it('refuses with an unreadable switch, and goes on to place the worker when not paused', async () => {
     const sent = await attachRequest()
     writeFileSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME), 'nope')
+    await refreshForkPauseAll()
     expect((await attachOnServer(sent)).outcome?.code).toBe(PAUSE_ALL_WORKER_START_CODE)
 
     rmSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME))
     resetForkPauseAllCacheForTests()
+    await refreshForkPauseAll()
     const running = await attachOnServer(sent)
     expect(running.outcome?.code).not.toBe(PAUSE_ALL_WORKER_START_CODE)
     expect(running.receipts).toBe(1)

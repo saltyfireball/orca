@@ -42,6 +42,7 @@ import {
 import {
   PAUSE_ALL_LATCH_FILE_NAME,
   PAUSE_ALL_STATE_FILE_NAME,
+  refreshForkPauseAll,
   resetForkPauseAllCacheForTests,
   writeForkPauseAll
 } from './pause-all-state'
@@ -134,16 +135,16 @@ function selected(service: OrcaRuntimeService): string[] {
 }
 
 describe('pause all over bot mail', () => {
-  it('holds a room member chat its mail while paused and resume-all redrives it once, in order', () => {
+  it('holds a room member chat its mail while paused and resume-all redrives it once, in order', async () => {
     const { service, redrive } = runtime()
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     mail('first')
     mail('second')
     expect(selected(service)).toEqual([])
     expect(countForkPauseAllHeldMail(service)).toBe(2)
     expect(existsSync(join(paths.userData, PAUSE_ALL_HELD_MAIL_FILE_NAME))).toBe(true)
 
-    writeForkPauseAll(false, { by: 'cli' })
+    await writeForkPauseAll(false, { by: 'cli' })
     expect(redrive).toHaveBeenCalledTimes(1)
     expect(redrive).toHaveBeenCalledWith(MEMBER)
     expect(wakeQueuedMessages).toHaveBeenCalledWith(MEMBER)
@@ -151,18 +152,19 @@ describe('pause all over bot mail', () => {
     expect(existsSync(join(paths.userData, PAUSE_ALL_HELD_MAIL_FILE_NAME))).toBe(false)
   })
 
-  it('holds with an unreadable switch, and passes mail when not paused', () => {
+  it('holds with an unreadable switch, and passes mail when not paused', async () => {
     const { service } = runtime()
     mail('only')
     expect(selected(service)).toEqual(['only'])
     writeFileSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME), 'garbage')
     resetForkPauseAllCacheForTests()
+    await refreshForkPauseAll()
     expect(selected(service)).toEqual([])
   })
 
-  it('redrives at start when the switch was released while the app was down', () => {
+  it('redrives at start when the switch was released while the app was down', async () => {
     const before = runtime()
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     mail('kept')
     expect(selected(before.service)).toEqual([])
 
@@ -171,6 +173,7 @@ describe('pause all over bot mail', () => {
     // Released by hand while the app was down: both files go (BAD-1445).
     rmSync(join(paths.userData, PAUSE_ALL_LATCH_FILE_NAME), { force: true })
     resetForkPauseAllCacheForTests()
+    await refreshForkPauseAll()
     resetForkPauseAllBotMailForTests()
     const after = runtime()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake runtime carries every member the mail owner reads.
@@ -185,13 +188,14 @@ describe('pause all over bot mail', () => {
   })
 
   it('redrives through the real start, and waits for a chat host installed after it', async () => {
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     mail('kept')
     expect(selected(runtime().service)).toEqual([])
     rmSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME))
     // Released by hand while the app was down: both files go (BAD-1445).
     rmSync(join(paths.userData, PAUSE_ALL_LATCH_FILE_NAME), { force: true })
     resetForkPauseAllCacheForTests()
+    await refreshForkPauseAll()
     resetForkPauseAllBotMailForTests()
 
     // A start runs before the chat host is installed: nothing is redriven, and nothing is forgotten.
@@ -209,13 +213,14 @@ describe('pause all over bot mail', () => {
   })
 
   it('redrives through the real start where the chat host is there already', async () => {
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     mail('kept')
     expect(selected(runtime().service)).toEqual([])
     rmSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME))
     // Released by hand while the app was down: both files go (BAD-1445).
     rmSync(join(paths.userData, PAUSE_ALL_LATCH_FILE_NAME), { force: true })
     resetForkPauseAllCacheForTests()
+    await refreshForkPauseAll()
     resetForkPauseAllBotMailForTests()
     const after = runtime()
     startBotGroupsSoon(after.service, () => true)
@@ -233,7 +238,7 @@ describe('pause all over bot mail', () => {
     expect(running.held).toBeUndefined()
     expect(formatPauseAll(running)).toBe('Not paused.')
 
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     mail('first')
     const paused = await read()
     expect(paused).toMatchObject({ state: { engaged: true }, held: { mail: 2, handOffs: 0 } })
@@ -258,7 +263,7 @@ describe('pause all over bot mail', () => {
     expect(await sendBotItemMail(service, owed(1))).toBe(true)
     await new Promise((resolve) => setTimeout(resolve, 5))
     expect(chatLine).not.toHaveBeenCalled()
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     expect(await sendBotItemMail(service, owed(2))).toBe(true)
     await vi.waitFor(() =>
       expect(chatLine).toHaveBeenCalledWith(expect.stringContaining('once at resume-all'))

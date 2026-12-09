@@ -83,7 +83,7 @@ describe('the receipt of a request to a bot while paused', () => {
     const running = await handOff('first')
     expect(running.next).toContain('Docs has it in its mail')
 
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     const paused = await handOff('second')
     expect(paused.message).toMatchObject({ to_handle: `orca_session_id:${DOCS_CHAT}` })
     expect(paused.next).not.toContain('has it in its mail')

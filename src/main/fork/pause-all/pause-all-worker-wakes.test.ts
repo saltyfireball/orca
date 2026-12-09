@@ -18,6 +18,7 @@ import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db
 import { SleptMailboxWake } from '../../runtime/orchestration/mailbox/routing/slept-mailbox-wake'
 import {
   PAUSE_ALL_STATE_FILE_NAME,
+  refreshForkPauseAll,
   resetForkPauseAllCacheForTests,
   writeForkPauseAll
 } from './pause-all-state'
@@ -82,7 +83,7 @@ it('wakes a slept agent for mail while the switch is off', async () => {
 
 it('holds the wake while paused, keeps the mail unread, and wakes once at resume-all', async () => {
   const { run, mailbox, wake, delivery } = sleeper()
-  writeForkPauseAll(true, { by: 'test' })
+  await writeForkPauseAll(true, { by: 'test' })
   const mail = db.insertMessage({ runId: run.id, from: 'worker', to: mailbox, subject: 'done' })
   delivery.request(mailbox)
   delivery.request(mailbox)
@@ -91,7 +92,7 @@ it('holds the wake while paused, keeps the mail unread, and wakes once at resume
   expect(db.getMessageById(mail.id)?.read).toBe(0)
   expect(countForkPauseAllHeldWorkerWakes()).toBe(1)
 
-  writeForkPauseAll(false, { by: 'test' })
+  await writeForkPauseAll(false, { by: 'test' })
   await settled()
   expect(wake).toHaveBeenCalledTimes(1)
   expect(countForkPauseAllHeldWorkerWakes()).toBe(0)
@@ -100,11 +101,12 @@ it('holds the wake while paused, keeps the mail unread, and wakes once at resume
 it('counts an unreadable switch as paused', async () => {
   const { run, mailbox, wake, delivery } = sleeper()
   writeFileSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME), '{ broken')
+  await refreshForkPauseAll()
   db.insertMessage({ runId: run.id, from: 'worker', to: mailbox, subject: 'done' })
   delivery.request(mailbox)
   await settled()
   expect(wake).not.toHaveBeenCalled()
-  writeForkPauseAll(false, { by: 'test' })
+  await writeForkPauseAll(false, { by: 'test' })
   await settled()
   expect(wake).toHaveBeenCalledTimes(1)
 })

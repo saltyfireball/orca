@@ -35,6 +35,7 @@ import {
 } from './pause-all-held-notes'
 import {
   PAUSE_ALL_STATE_FILE_NAME,
+  refreshForkPauseAll,
   resetForkPauseAllCacheForTests,
   writeForkPauseAll
 } from './pause-all-state'
@@ -86,7 +87,7 @@ describe('a chat worker launch while paused', () => {
   it('waits and is noted, and after a restart the chat host starts it once', async () => {
     install()
     chatHost()
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     const held = launch('s1')
     void held.settled.catch(() => undefined)
     expect(held.start).not.toHaveBeenCalled()
@@ -95,6 +96,7 @@ describe('a chat worker launch while paused', () => {
     // The host restarts: the note is read again, and the switch was released meanwhile.
     rmSync(join(faked.userData, PAUSE_ALL_STATE_FILE_NAME))
     resetForkPauseAllCacheForTests()
+    await refreshForkPauseAll()
     resetForkPauseAllHeldLaunchesForTests()
     setStructuredAgentSessionHost(null)
     install()
@@ -106,10 +108,10 @@ describe('a chat worker launch while paused', () => {
   it('drops a held chat whose Dispatch ended', async () => {
     install()
     chatHost()
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     void launch('s2').settled.catch(() => undefined)
     worker = undefined
-    writeForkPauseAll(false, { by: 'cli' })
+    await writeForkPauseAll(false, { by: 'cli' })
     await vi.waitFor(() => expect(existsSync(note())).toBe(false))
     expect(faked.start).not.toHaveBeenCalled()
   })
@@ -118,7 +120,7 @@ describe('a chat worker launch while paused', () => {
     install()
     chatHost()
     worker = undefined
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     expect(await launch('s3').settled).toBe('started')
     expect(existsSync(note())).toBe(false)
   })
@@ -139,7 +141,7 @@ describe('the text a held chat never sent', () => {
   it('is not kept once the launch is cancelled', async () => {
     install()
     chatHost()
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     // As the chat host claims a start: what the gate decided is read on the second claim.
     const claim = (): Promise<string> =>
       forkAgentQueueStart({

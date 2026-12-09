@@ -9,7 +9,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { isWorkerRestartOffered } from '../../runtime/orchestration/db/worker-dispatch/worker-restart-resume'
-import { resetForkPauseAllCacheForTests, writeForkPauseAll } from './pause-all-state'
+import {
+  refreshForkPauseAll,
+  resetForkPauseAllCacheForTests,
+  writeForkPauseAll
+} from './pause-all-state'
 import { PAUSE_ALL_RESTART_HELD_REASON } from './pause-all-restart-holds'
 
 vi.mock('electron', () => ({
@@ -137,7 +141,7 @@ describe('Pause all over the real runtime restart resume', () => {
   it('holds the lost worker as an offer while paused, and a relayed resume-all resumes it once', async () => {
     const first = await appStart()
     const dispatchId = lostWorker(first.db)
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
 
     expect(first.recover()).toEqual([dispatchId])
     first.settle()
@@ -157,7 +161,7 @@ describe('Pause all over the real runtime restart resume', () => {
   it('resumes a worker held at an earlier start once this start settles, when the switch was released while the app was down', async () => {
     const first = await appStart()
     const dispatchId = lostWorker(first.db)
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     first.recover()
     first.settle()
     await vi.waitFor(() => expect(first.runtime.terminalWorkerRestartOffers.list()).toHaveLength(1))
@@ -166,9 +170,12 @@ describe('Pause all over the real runtime restart resume', () => {
     first.db.close()
     await closeTestStores()
 
-    // Released with this app down (another machine's resume-all could not reach it).
-    writeForkPauseAll(false, { by: 'cli' })
+    // Released with this app down (another machine's resume-all could not reach it): the
+    // stopped app's listeners are gone first.
     resetForkPauseAllCacheForTests()
+    await writeForkPauseAll(false, { by: 'cli' })
+    resetForkPauseAllCacheForTests()
+    await refreshForkPauseAll()
     const next = await appStart()
     // The offered worker is judged lost again by the next start's real plan, and stays offered.
     expect(next.recover()).toEqual([dispatchId])

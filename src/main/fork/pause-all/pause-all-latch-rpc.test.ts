@@ -26,6 +26,7 @@ import {
   PAUSE_ALL_LATCH_FILE_NAME,
   PAUSE_ALL_STATE_FILE_NAME,
   forkPauseAllRefusal,
+  refreshForkPauseAll,
   resetForkPauseAllCacheForTests
 } from './pause-all-state'
 
@@ -84,6 +85,7 @@ describe('Pause all holds until resume-all (BAD-1445)', () => {
   it('stays engaged when its file is moved away, and the file comes back', async () => {
     await FORK_PAUSE_ALL_HANDLERS['pause-all'](cli())
     renameSync(file(), join(paths.userData, 'elsewhere.json'))
+    await refreshForkPauseAll()
     expect(await status()).toMatchObject({ engaged: true, by: 'cli' })
     expect(existsSync(file())).toBe(true)
     expect(forkPauseAllRefusal()).toContain('Paused by pause-all')
@@ -93,12 +95,14 @@ describe('Pause all holds until resume-all (BAD-1445)', () => {
     await FORK_PAUSE_ALL_HANDLERS['pause-all'](cli())
     rmSync(file())
     resetForkPauseAllCacheForTests()
+    await refreshForkPauseAll()
     expect(await status()).toMatchObject({ engaged: true })
 
     await FORK_PAUSE_ALL_HANDLERS['resume-all'](cli())
     expect(await status()).toMatchObject({ engaged: false })
     expect(existsSync(file()) || existsSync(marker())).toBe(false)
     resetForkPauseAllCacheForTests()
+    await refreshForkPauseAll()
     expect(await status()).toMatchObject({ engaged: false })
   })
 

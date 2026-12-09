@@ -142,7 +142,7 @@ describe('a bot on a custom ACP agent', () => {
   it("holds the bot chat's mail while Pause all is on, and resume-all delivers it", async () => {
     const { runtime, sessionId } = await botOnPebble({ ownsPrompt: true })
     await waitForRow(sessionId, 'Pebble heard you.')
-    writeForkPauseAll(true, { by: 'test' })
+    await writeForkPauseAll(true, { by: 'test' })
     const mailbox = `orca_session_id:${sessionId}`
     runtime.getOrchestrationDb().insertMessage({
       from: 'term_made_up_worker',
@@ -156,7 +156,7 @@ describe('a bot on a custom ACP agent', () => {
     await new Promise((resolveWait) => setTimeout(resolveWait, 1500))
     expect(requests('session/prompt')).toHaveLength(1)
     expect(countForkPauseAllHeldMail(runtime)).toBe(1)
-    writeForkPauseAll(false, { by: 'test' })
+    await writeForkPauseAll(false, { by: 'test' })
     await until(
       () => (requests('session/prompt').length === 2 ? true : null),
       'the mail at resume-all'

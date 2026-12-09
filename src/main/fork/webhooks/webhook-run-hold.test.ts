@@ -62,7 +62,7 @@ afterEach(async () => {
       automationOwnerPrecondition: () => null
     }
   })
-  writeForkPauseAll(false, { by: 'test' })
+  await writeForkPauseAll(false, { by: 'test' })
   resetForkPauseAllCacheForTests()
   await closeTestStores()
   removeTreeSync(testState.dir)
@@ -171,7 +171,7 @@ async function setup(beforeRun?: () => void) {
 describe('a webhook delivery (BAD-1592)', () => {
   it('starts nothing under Pause all, names the hook, and is not caught up after release', async () => {
     const { service, sessions, deliver, runs } = await setup()
-    writeForkPauseAll(true, { by: 'test' })
+    await writeForkPauseAll(true, { by: 'test' })
     const held = await deliver()
     expect(held.status).toBe('skipped_unavailable')
     expect(held.error).toMatch(/^Paused by pause-all: nothing unattended starts/)
@@ -179,7 +179,7 @@ describe('a webhook delivery (BAD-1592)', () => {
     expect(sessions.startConversation).not.toHaveBeenCalled()
 
     const before = runs().length
-    writeForkPauseAll(false, { by: 'test' })
+    await writeForkPauseAll(false, { by: 'test' })
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(runs()).toHaveLength(before)
     expect(sessions.startConversation).not.toHaveBeenCalled()
@@ -204,13 +204,13 @@ describe('a webhook delivery (BAD-1592)', () => {
   // BAD-1627: the skipped delivery's payload is dropped, so no later run carries it.
   it('under Pause all answers skipped and leaves no payload for a later run', async () => {
     const { service, send, runByHand } = await setup()
-    writeForkPauseAll(true, { by: 'test' })
+    await writeForkPauseAll(true, { by: 'test' })
     const { answer, run } = await send({ marker: 'held-delivery-alpha' })
     expect(run.status).toBe('skipped_unavailable')
     expect(run.error).toContain('Webhook "release-hook" asked for this run.')
     expect(answer.skipped).toBe('Pause all is engaged')
     expect(answer.runId).toBe(run.id)
-    writeForkPauseAll(false, { by: 'test' })
+    await writeForkPauseAll(false, { by: 'test' })
 
     expect(await runByHand()).not.toContain('held-delivery-alpha')
     expect(await runByHand()).not.toContain('<webhook-payload')
@@ -219,9 +219,9 @@ describe('a webhook delivery (BAD-1592)', () => {
 
   it('under Pause all leaves nothing for the first delivery after release', async () => {
     const { service, sessions, send } = await setup()
-    writeForkPauseAll(true, { by: 'test' })
+    await writeForkPauseAll(true, { by: 'test' })
     await send({ marker: 'held-delivery-alpha' })
-    writeForkPauseAll(false, { by: 'test' })
+    await writeForkPauseAll(false, { by: 'test' })
     const { answer } = await send({ marker: 'live-delivery-beta' })
     expect(answer.skipped).toBeUndefined()
     const prompt = sessions.startConversation.mock.calls.at(-1)![1].text
@@ -245,7 +245,7 @@ describe('a webhook delivery (BAD-1592)', () => {
     let engage = false
     const { service, send, runByHand } = await setup(() => {
       if (engage) {
-        writeForkPauseAll(true, { by: 'test' })
+        void writeForkPauseAll(true, { by: 'test' })
       }
     })
     engage = true
@@ -253,7 +253,7 @@ describe('a webhook delivery (BAD-1592)', () => {
     engage = false
     expect(run.status).toBe('skipped_unavailable')
     expect(run.error).toContain('Webhook "release-hook" asked for this run.')
-    writeForkPauseAll(false, { by: 'test' })
+    await writeForkPauseAll(false, { by: 'test' })
 
     expect(await runByHand()).not.toContain('late-held-delta')
     service.stop()

@@ -727,42 +727,42 @@ describe('a worker waiting on its own background task', () => {
         pauseDir.userData = ''
       })
 
-      it('holds the wake of a Codex worker and gives it once at resume-all', () => {
-        writeForkPauseAll(true, { by: 'test' })
+      it('holds the wake of a Codex worker and gives it once at resume-all', async () => {
+        await writeForkPauseAll(true, { by: 'test' })
         endWait('codex')
         expect(workerMail()).toEqual([])
-        writeForkPauseAll(false, { by: 'test' })
+        await writeForkPauseAll(false, { by: 'test' })
         expect(workerMail()).toEqual([
           { from: BACKGROUND_WAKE_SENDER, body: expect.stringContaining('gh pr checks 1 --watch') }
         ])
-        writeForkPauseAll(true, { by: 'test' })
-        writeForkPauseAll(false, { by: 'test' })
+        await writeForkPauseAll(true, { by: 'test' })
+        await writeForkPauseAll(false, { by: 'test' })
         expect(workerMail()).toHaveLength(1)
       })
 
-      it('holds the 30 second fallback wake and gives it once at resume-all', () => {
-        writeForkPauseAll(true, { by: 'test' })
+      it('holds the 30 second fallback wake and gives it once at resume-all', async () => {
+        await writeForkPauseAll(true, { by: 'test' })
         endWait('antigravity')
         advanceTo(TURN_END + SELF_WAKE_FALLBACK_MS)
         expect(workerMail()).toEqual([])
-        writeForkPauseAll(false, { by: 'test' })
+        await writeForkPauseAll(false, { by: 'test' })
         expect(workerMail()).toEqual([
           { from: BACKGROUND_WAKE_SENDER, body: expect.stringContaining('gh pr checks 1 --watch') }
         ])
       })
 
-      it('does not give the held wake to a worker that settled meanwhile', () => {
-        writeForkPauseAll(true, { by: 'test' })
+      it('does not give the held wake to a worker that settled meanwhile', async () => {
+        await writeForkPauseAll(true, { by: 'test' })
         endWait('codex')
         db.db
           .prepare('UPDATE dispatch_contexts SET status = ? WHERE id = ?')
           .run('completed', chatDispatch)
-        writeForkPauseAll(false, { by: 'test' })
+        await writeForkPauseAll(false, { by: 'test' })
         expect(workerMail()).toEqual([])
       })
 
-      it('still lets a person send mail to the worker', () => {
-        writeForkPauseAll(true, { by: 'test' })
+      it('still lets a person send mail to the worker', async () => {
+        await writeForkPauseAll(true, { by: 'test' })
         db.insertMessage({ from: 'person', to: `dispatch:${chatDispatch}`, subject: 'hi', runId })
         expect(workerMail().map((m) => m.from)).toEqual(['person'])
       })

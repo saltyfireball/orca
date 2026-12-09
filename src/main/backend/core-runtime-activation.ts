@@ -47,6 +47,7 @@ import {
 } from '../orcad/host-runtime/orcad-runtime-attachments'
 import { startForkRuntimeSettleServices } from '../fork/runtime-settle-hooks'
 import { installForkHeadlessHost } from '../fork/headless-host'
+import { installForkPauseAllState } from '../fork/pause-all/pause-all-state'
 import { installForkStablyCloudSource } from '../fork/stably-cloud/stably-cloud-source'
 import { installForkLinearTokenCommandSource } from '../fork/linear-token-command/linear-token-command-source'
 
@@ -115,6 +116,7 @@ export async function activateBackendRuntime(
   const runtimeUserDataPath = getAppEnvironment().getPath('userData')
   const { startEventLoopDelayProbe } = await import('../diagnostics/event-loop-delay-probe')
   startEventLoopDelayProbe('orcad', runtimeUserDataPath)
+  await installForkPauseAllState() // Fork (BAD-1643): gates read the switch from memory, loaded before any restore
   await timed('cli-launcher', () => host.prepareCliLauncher()).catch((error: unknown) => {
     console.warn('[orcad] Could not prepare the profile CLI launcher', error)
   })

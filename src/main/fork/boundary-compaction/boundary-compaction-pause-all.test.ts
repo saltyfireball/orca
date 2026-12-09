@@ -15,6 +15,7 @@ vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
 
 import {
   PAUSE_ALL_STATE_FILE_NAME,
+  refreshForkPauseAll,
   resetForkPauseAllCacheForTests,
   writeForkPauseAll
 } from '../pause-all/pause-all-state'
@@ -84,12 +85,12 @@ function setup(onJournal: () => void = () => {}) {
 describe('boundary compaction while paused', () => {
   it('reads and compacts nothing while paused, and compacts at once at resume-all', async () => {
     const { host, compacted, service } = setup()
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     expect(await service.sweep()).toBe(true)
     expect(host.chatIds).not.toHaveBeenCalled()
     expect(compacted).toEqual([])
 
-    writeForkPauseAll(false, { by: 'cli' })
+    await writeForkPauseAll(false, { by: 'cli' })
     await vi.waitFor(() => expect(compacted).toEqual(['a']))
   })
 
@@ -97,6 +98,7 @@ describe('boundary compaction while paused', () => {
     const { compacted, service } = setup()
     writeFileSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME), '{ broken')
     resetForkPauseAllCacheForTests()
+    await refreshForkPauseAll()
     await service.sweep()
     expect(compacted).toEqual([])
   })
@@ -106,12 +108,12 @@ describe('boundary compaction while paused', () => {
     const { compacted, service } = setup(() => {
       if (engage) {
         engage = false
-        writeForkPauseAll(true, { by: 'cli' })
+        void writeForkPauseAll(true, { by: 'cli' })
       }
     })
     await service.sweep()
     expect(compacted).toEqual([])
-    writeForkPauseAll(false, { by: 'cli' })
+    await writeForkPauseAll(false, { by: 'cli' })
     await vi.waitFor(() => expect(compacted).toEqual(['a']))
   })
 })

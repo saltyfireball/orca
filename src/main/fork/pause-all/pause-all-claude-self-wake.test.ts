@@ -312,13 +312,13 @@ describe.each([
   { path: 'the responder of a kept agent', ask: askThroughKeptAgent }
 ])("a Claude chat worker's own turn after its background task ended, through $path", ({ ask }) => {
   it('is blocked while Pause all is on and given once, as a wake, at resume-all', async () => {
-    writeForkPauseAll(true, { by: 'test' })
+    await writeForkPauseAll(true, { by: 'test' })
     // Two tasks end while paused: both notifications wait in one held wake.
     expect((await ask([NOTIFICATION, NOTIFICATION])).map(blocked)).toEqual([true, true])
     expect(forkPauseAllHoldsSelfWakeOf(dispatchId)).toBe(true)
     expect(workerMail()).toEqual([])
     expect(notified).toEqual([])
-    writeForkPauseAll(false, { by: 'test' })
+    await writeForkPauseAll(false, { by: 'test' })
     expect(workerMail()).toEqual([
       {
         from: BACKGROUND_WAKE_SENDER,
@@ -327,8 +327,8 @@ describe.each([
     ])
     expect(notified).toEqual([`dispatch:${dispatchId}`])
     expect(forkPauseAllHoldsSelfWakeOf(dispatchId)).toBe(false)
-    writeForkPauseAll(true, { by: 'test' })
-    writeForkPauseAll(false, { by: 'test' })
+    await writeForkPauseAll(true, { by: 'test' })
+    await writeForkPauseAll(false, { by: 'test' })
     expect(workerMail()).toHaveLength(1)
   })
 
@@ -338,7 +338,7 @@ describe.each([
   })
 
   it("lets a person's prompt through while paused", async () => {
-    writeForkPauseAll(true, { by: 'test' })
+    await writeForkPauseAll(true, { by: 'test' })
     expect((await ask(['Please read the build log.'])).map(blocked)).toEqual([false])
   })
 
@@ -346,7 +346,7 @@ describe.each([
     db.db
       .prepare('UPDATE dispatch_contexts SET status = ? WHERE id = ?')
       .run('completed', dispatchId)
-    writeForkPauseAll(true, { by: 'test' })
+    await writeForkPauseAll(true, { by: 'test' })
     expect((await ask([NOTIFICATION])).map(blocked)).toEqual([false])
   })
 })

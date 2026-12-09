@@ -20,6 +20,7 @@ import { botChatFor } from '../../external-conversations/external-conversation-b
 import type { ExternalConversationLinkStore } from '../../external-conversations/external-conversation-link-index'
 import {
   PAUSE_ALL_STATE_FILE_NAME,
+  refreshForkPauseAll,
   resetForkPauseAllCacheForTests,
   writeForkPauseAll
 } from './pause-all-state'
@@ -66,7 +67,7 @@ function rig() {
 describe('pause all over inbound connector turns', () => {
   it('refuses a mention or a DM to a bot as bot_paused while paused, opening no chat', async () => {
     const r = rig()
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     expect(await r.choose('bot')).toEqual({ outcome: 'refused', reason: 'bot_paused' })
     expect(await r.choose('bot-chat')).toEqual({ outcome: 'refused', reason: 'bot_paused' })
     expect(r.startSession).not.toHaveBeenCalled()
@@ -76,6 +77,7 @@ describe('pause all over inbound connector turns', () => {
   it('refuses with an unreadable switch', async () => {
     const r = rig()
     writeFileSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME), '[]')
+    await refreshForkPauseAll()
     expect(await r.choose('bot')).toEqual({ outcome: 'refused', reason: 'bot_paused' })
     expect(r.startSession).not.toHaveBeenCalled()
   })
