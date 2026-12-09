@@ -36,6 +36,11 @@ import {
 import { formatWorkerCleanup } from '../../../cli/fork/worker-cleanup-handlers'
 import { forkRecordedBotsOfWorktrees } from './worker-started-by-bot'
 import { forkForgetRemovedDeviceBotHomes } from './worker-archive-parent-bot'
+import {
+  installForkTablesForTest,
+  type ForkTablesTestHost
+} from '../fork-tables/fork-tables.test-fixture'
+import { forkTableWritesSettled } from '../fork-tables/fork-tables-client'
 
 // Only Date is fixed, so the wall clock cannot change a result; timers stay real.
 beforeEach(() => {
@@ -68,6 +73,9 @@ let installationId: string
 let serverDb: OrchestrationDb
 let homeDb: OrchestrationDb
 let agentsInWork: { paneKey: string; state: string }[]
+let serverFile = ''
+let opened = 0
+let tables: ForkTablesTestHost
 
 const method = (name: string) => {
   const found = FORK_WORKER_CLEANUP_METHODS.find((entry) => entry.name === name)
@@ -203,8 +211,9 @@ async function dispatchOnServer(
   return response.result
 }
 
-/** The bot homes the server keeps, by installation and workspace key. */
-function serverHomeRows(): unknown[] {
+/** The bot homes the server's file keeps, by installation and workspace key, once queued writes land. */
+async function serverHomeRows(): Promise<unknown[]> {
+  await forkTableWritesSettled()
   try {
     return serverDb.db
       .prepare(
@@ -268,14 +277,17 @@ beforeEach(async () => {
   repo = makeTestRepo()
   work = addTestWorktree(repo, 'feature-one')
   mergeIntoMain(repo, work.branch)
-  serverDb = new OrchestrationDb(':memory:')
+  serverFile = join(paths.userData, `server-${++opened}.db`)
+  serverDb = new OrchestrationDb(serverFile)
   homeDb = new OrchestrationDb(':memory:')
+  tables = await installForkTablesForTest(serverFile)
   agentsInWork = []
   callingDevice = HOME_DEVICE
   resetForkBotHomesAnnounceState()
 })
 
 afterEach(() => {
+  tables.close()
   serverDb.close()
   homeDb.close()
   rmSync(dirname(repo.main), { recursive: true, force: true })
@@ -349,7 +361,7 @@ describe('who may announce bot homes (BAD-1303 follow-up)', () => {
 
   it('refuses another paired computer naming the home installation, and keeps its rows', async () => {
     await homeCleanup('Wren')
-    const before = serverHomeRows()
+    const before = await serverHomeRows()
     expect(before).toEqual([
       expect.objectContaining({
         installation_id: installationId,
@@ -376,7 +388,7 @@ describe('who may announce bot homes (BAD-1303 follow-up)', () => {
         pairedAs('device-other')
       )
     ).resolves.toMatchObject({ botHomesRefused: expect.stringMatching(/Another paired computer/) })
-    expect(serverHomeRows()).toEqual(before)
+    expect(await serverHomeRows()).toEqual(before)
     expect(serverPsBot()).toBe('Wren')
   })
 
@@ -398,7 +410,7 @@ describe('who may announce bot homes (BAD-1303 follow-up)', () => {
         callerScope: { kind: 'mobile' }
       })
     ).rejects.toThrow()
-    expect(serverHomeRows()).toEqual([])
+    expect(await serverHomeRows()).toEqual([])
     expect(serverPsBot()).toBeUndefined()
   })
 
@@ -409,22 +421,22 @@ describe('who may announce bot homes (BAD-1303 follow-up)', () => {
       { installationId, homes: [] },
       pairedAs(HOME_DEVICE)
     )
-    expect(serverHomeRows()).toEqual([])
+    expect(await serverHomeRows()).toEqual([])
 
-    forkForgetRemovedDeviceBotHomes(serverRuntime, HOME_DEVICE)
+    forkForgetRemovedDeviceBotHomes(HOME_DEVICE)
     await dispatchOnServer(
       FORK_WORKER_CLEANUP_BOT_HOMES_METHOD,
       forged(installationId),
       pairedAs('device-repaired')
     )
-    expect(serverHomeRows()).toEqual([
+    expect(await serverHomeRows()).toEqual([
       expect.objectContaining({
         installation_id: installationId,
         bot_name: 'Moss'
       })
     ])
-    forkForgetRemovedDeviceBotHomes(serverRuntime, 'device-repaired')
-    expect(serverHomeRows()).toEqual([])
+    forkForgetRemovedDeviceBotHomes('device-repaired')
+    expect(await serverHomeRows()).toEqual([])
   })
 })
 
@@ -433,7 +445,7 @@ describe('a computer that paired again while its old device is still listed (BAD
 
   it('still cleans what the stored homes prove and names the refused announce', async () => {
     await homeCleanup('Wren')
-    const before = serverHomeRows()
+    const before = await serverHomeRows()
     callingDevice = REPAIRED
 
     const result = await homeCleanup('Wren')
@@ -443,7 +455,7 @@ describe('a computer that paired again while its old device is still listed (BAD
     expect(result.servers[0].botHomesRefused).toMatch(/Another paired computer/)
     expect(result.servers[0].botHomesRefused).toContain(`reset-bot-homes ${installationId}`)
     expect(formatWorkerCleanup(result)).toMatch(/server-a: bot homes not taken: Another paired/)
-    expect(serverHomeRows()).toEqual(before)
+    expect(await serverHomeRows()).toEqual(before)
   })
 
   it('shows the refusal on the announcing computer, and on the server beside the claim', async () => {
@@ -505,6 +517,89 @@ describe('a computer that paired again while its old device is still listed (BAD
         pairedAs('device-other')
       )
     ).rejects.toThrow(/Another paired computer/)
-    expect(serverHomeRows()).toHaveLength(2)
+    expect(await serverHomeRows()).toHaveLength(2)
+  })
+})
+
+describe('a claim written off the main thread (BAD-1645)', () => {
+  const homes = (name: string) => ({
+    installationId,
+    homes: [{ workspaceKey: folderWorkspaceKey(HOME_FOLDER), name }]
+  })
+
+  it('refuses a second device while the first claim is still being written, and answers the first only once it is on disk', async () => {
+    tables.hangOn.add('pairedBotHomes.record')
+    let answered = false
+    const first = dispatchOnServer(
+      FORK_WORKER_CLEANUP_BOT_HOMES_METHOD,
+      homes('Wren'),
+      pairedAs(HOME_DEVICE)
+    ).then(() => {
+      answered = true
+    })
+    await expect(
+      dispatchOnServer(
+        FORK_WORKER_CLEANUP_BOT_HOMES_METHOD,
+        homes('Moss'),
+        pairedAs('device-other')
+      )
+    ).rejects.toThrow(/Another paired computer/)
+    expect(answered).toBe(false)
+
+    // The process dies before the claim lands: the first announce was never answered, the file
+    // holds no claim, and the next start reads none.
+    void first.catch(() => undefined)
+    await tables.crash()
+    expect(answered).toBe(false)
+    expect(await serverHomeRows()).toEqual([])
+    await dispatchOnServer(
+      FORK_WORKER_CLEANUP_BOT_HOMES_METHOD,
+      homes('Wren'),
+      pairedAs(HOME_DEVICE)
+    )
+    await tables.restart()
+    await expect(
+      dispatchOnServer(
+        FORK_WORKER_CLEANUP_BOT_HOMES_METHOD,
+        homes('Moss'),
+        pairedAs('device-other')
+      )
+    ).rejects.toThrow(/Another paired computer/)
+    expect(serverPsBot()).toBe('Wren')
+  })
+
+  it('undoes a claim whose write failed, so nothing acts on a claim the file lacks', async () => {
+    tables.crashOn.add('pairedBotHomes.record')
+    await expect(
+      dispatchOnServer(FORK_WORKER_CLEANUP_BOT_HOMES_METHOD, homes('Wren'), pairedAs(HOME_DEVICE))
+    ).rejects.toThrow(/could not be saved/)
+    expect(serverPsBot()).toBeUndefined()
+    tables.crashOn.clear()
+    await dispatchOnServer(
+      FORK_WORKER_CLEANUP_BOT_HOMES_METHOD,
+      homes('Moss'),
+      pairedAs('device-other')
+    )
+    expect(serverPsBot()).toBe('Moss')
+  })
+
+  it('keeps a removed device out after a restart: its claim and homes are gone from the file', async () => {
+    await dispatchOnServer(
+      FORK_WORKER_CLEANUP_BOT_HOMES_METHOD,
+      homes('Wren'),
+      pairedAs(HOME_DEVICE)
+    )
+    forkForgetRemovedDeviceBotHomes(HOME_DEVICE)
+    await tables.restart()
+    expect(serverPsBot()).toBeUndefined()
+    await dispatchOnServer(
+      FORK_WORKER_CLEANUP_BOT_HOMES_METHOD,
+      homes('Moss'),
+      pairedAs('device-other')
+    )
+    await tables.restart()
+    await expect(
+      dispatchOnServer(FORK_WORKER_CLEANUP_BOT_HOMES_METHOD, homes('Wren'), pairedAs(HOME_DEVICE))
+    ).rejects.toThrow(/Another paired computer/)
   })
 })

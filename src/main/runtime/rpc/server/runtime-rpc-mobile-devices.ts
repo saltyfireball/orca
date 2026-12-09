@@ -179,7 +179,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
         // Asks this Orca's agents sent that computer under this pairing will not be answered.
         settleRemovedPairedClient(this.runtime, device)
         // Fork (FORK.md, BAD-1303 follow-up): the bot homes that pairing announced go with it.
-        forkForgetRemovedDeviceBotHomes(this.runtime, deviceId)
+        forkForgetRemovedDeviceBotHomes(deviceId)
         forgetPairedDeviceBrowserTabs(this.runtime, deviceId)
       }
     }
