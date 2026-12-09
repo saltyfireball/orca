@@ -1,7 +1,8 @@
 // Electron-free: shared by the bots DB worker and its client. Requests are namespaced by store, so
 // another bot store joins by adding its name and op table.
 
-export const BOTS_DB_STORES = ['items', 'work'] as const
+// Fork (BAD-1645): `fork` runs the SQL of the fork's tables in the orchestration database.
+export const BOTS_DB_STORES = ['items', 'work', 'fork'] as const
 
 export type BotsDbStoreName = (typeof BOTS_DB_STORES)[number]
 

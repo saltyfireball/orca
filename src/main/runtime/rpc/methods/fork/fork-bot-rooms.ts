@@ -182,7 +182,7 @@ export const forkBotRoomMethods = (tokens: () => OwnerTokenStore = ownerTokenSto
           : admit(tokens, { ownerToken: params.ownerToken }, context, 'color')
       context.runtime.bots.assertEnabled()
       requireRoom(groups, params.groupId, undefined)
-      setForkBotGroupRowColor(groups.store.db, params.groupId, params.color)
+      setForkBotGroupRowColor(params.groupId, params.color)
       groups.changed()
       return { groupId: params.groupId, color: params.color }
     }

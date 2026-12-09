@@ -1,6 +1,6 @@
 // Group row colors (BAD-1159): set through the real RPC dispatcher and the real room store on a
-// SQLite file, then listed by a second runtime that opens the same file, as a restart or another
-// reader would. The color lives beside the record, so a record rewrite keeps it.
+// SQLite file, written through the fork tables worker (BAD-1645), then listed after a restart that
+// loads the same file. The color lives beside the record, so a record rewrite keeps it.
 import '../../runtime/rpc/dispatch/testing/unused-default-rpc-methods.test-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -14,14 +14,22 @@ import { forkBotRoomMethods } from '../../runtime/rpc/methods/fork/fork-bot-room
 import { OwnerTokenStore } from '../owner-token/owner-token-store'
 import { resetForkInboxSourcesForTests } from '../idle-recovery/idle-recovery-sources'
 import { room } from '../bot-room-hops/bot-room-hops-test-room'
+import {
+  installForkTablesForTest,
+  type ForkTablesTestHost
+} from '../fork-tables/fork-tables.test-fixture'
+import { forkTableWritesSettled } from '../fork-tables/fork-tables-client'
 
 let dir = ''
+let tables: ForkTablesTestHost | undefined
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'bot-group-colors-'))
 })
 
 afterEach(() => {
+  tables?.close()
+  tables = undefined
   resetForkInboxSourcesForTests()
   rmSync(dir, { recursive: true, force: true })
 })
@@ -49,6 +57,7 @@ it("keeps a group's color beside its record: set by the owner or the owner token
   const tokens = new OwnerTokenStore(dir)
   const token = tokens.mint().token
   const first = host(file, tokens)
+  tables = await installForkTablesForTest(file)
   const color = (params: Record<string, unknown>, caller?: { kind: 'desktop' | 'local-cli' }) =>
     first.dispatcher.dispatch(
       call('fork.botRooms.color', { groupId: first.group.id, ...params }),
@@ -71,6 +80,7 @@ it("keeps a group's color beside its record: set by the owner or the owner token
   // one is not what is listed.
   first.groups.store.put({ ...first.group, revision: 2, forkRowColor: '#000000' })
 
+  await tables.restart()
   const second = host(file, tokens)
   expect(await second.listed()).toMatchObject({
     ok: true,
@@ -81,6 +91,7 @@ it("keeps a group's color beside its record: set by the owner or the owner token
   expect(await second.listed()).not.toHaveProperty('result.groups.0.forkRowColor')
 
   await color({ color: '#ef4444' }, { kind: 'desktop' })
+  await forkTableWritesSettled()
   first.groups.store.deleteGroup(first.group.id)
   const left = new SyncDatabase(file)
     .prepare('SELECT count(*) AS n FROM fork_bot_group_row_colors')
