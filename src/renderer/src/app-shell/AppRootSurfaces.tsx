@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file at the 400-line limit, and the fork's ForkRootHosts mount (FORK.md) adds two lines. */
 import { useTranslation } from 'react-i18next'
 import { ModalBoundary, OverlayBoundary } from './root-surfaces/app-root-surface-boundaries'
 import { OnboardingLanguageLoading } from '../components/onboarding/OnboardingLanguageLoading'

@@ -3,6 +3,7 @@
 import type { DeviceEntry } from '../../runtime/rpc/server/pairing/device-entry'
 import type { DeviceRegistry } from '../../runtime/rpc/server/pairing/device-registry'
 import {
+  FORK_DEVICE_APPROVAL_PENDING_CODE,
   forkDeviceApprovalEnabled,
   type ForkDeviceActionResult,
   type ForkDeviceApprovalStatus,
@@ -23,7 +24,6 @@ import {
 } from './device-rows-record'
 import { notifyForkDeviceFileEdit } from '../pairing-person/pairing-person-gate'
 import { errorResponse } from '../../runtime/rpc/responses/rpc-response'
-import { FORK_DEVICE_APPROVAL_PENDING_CODE } from '../../../shared/fork/device-approval'
 
 export type DeviceApprovalServer = {
   getDeviceRegistry(): DeviceRegistry | null

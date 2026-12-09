@@ -91,7 +91,7 @@
 4 src/main/cli/appimage/appimage-generation-residency.ts
 16 src/main/cli/appimage/appimage-stable-launcher.ts
 1 src/main/cli/installation/cli-command-inspection.ts
-3 src/main/cli/installation/cli-install-location.ts
+2 src/main/cli/installation/cli-install-location.ts
 1 src/main/cli/launchers/cli-dev-launcher.ts
 2 src/main/cli/launchers/linux-bare-orca-dispatcher.ts
 6 src/main/cli/launchers/linux-terminal-orca-cli-shim.ts

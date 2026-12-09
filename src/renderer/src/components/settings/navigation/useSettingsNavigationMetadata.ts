@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1448: upstream v1.4.290 brought this file to the 300-line limit; the fork's settings sections (FORK.md) needs the extra lines. */
 import { shallow } from 'zustand/shallow'
 import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'

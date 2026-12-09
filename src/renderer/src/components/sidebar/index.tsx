@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-914: upstream v1.4.281 sits at the 400-line limit; the fork's sidebar hooks (FORK.md) need a few more lines. */
 import React, { useEffect, useMemo } from 'react'
 import {
   DndContext,

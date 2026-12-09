@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork wraps its summary in forkPublishedStatusSummary (FORK.md, BAD-795). */
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { forkPublishedStatusSummary } from '../../../fork/background-runs/background-run-status'
 import { createSavedStructuredStatusGroup } from './structured-agent-session-saved-status'

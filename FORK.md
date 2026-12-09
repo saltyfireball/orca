@@ -4939,6 +4939,9 @@ ones `SLRM-123 `).
     of one tab or chat by id; `config/recurring-timer-baseline.txt` for the 5-minute memory
     sample, the hourly checkpoint keep-rule sweep (both unref'd) and the worker archive's focus
     report, a heartbeat the host drops when it stops.
+  - **Unused max-lines exemptions.** 21 upstream files had an `eslint-disable max-lines` the
+    fork added when its hooks pushed them over; upstream has since shrunk them under the limit, so
+    the comment is gone. Duplicate imports in fork code are merged into one line each.
   - **Small fixes.** The owner token's date formats for the UI language; the pairing marker list
     keeps `CLAUDE_CODE_ENTRYPOINT` with an `ast-grep-ignore` (it only reads the name to tell an
     agent's shell from a person's).

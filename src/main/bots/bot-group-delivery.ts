@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1386: upstream v1.4.287 brought this file to the 300-line limit; the fork's room delivery hooks (FORK.md, BAD-1123, BAD-1150) need the extra lines. */
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import type { z } from 'zod'
 import {

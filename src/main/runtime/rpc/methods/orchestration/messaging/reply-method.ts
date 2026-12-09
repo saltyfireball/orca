@@ -3,7 +3,7 @@ import { resolveTerminalAgentRecipient, type TerminalAgentRecipient } from './se
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import { resolveBareOrchestrationRecipient } from './recipient-routing'
+import { resolveBareOrchestrationRecipient, resolveReplyRecipient } from './recipient-routing'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { answerSenderRelayReport } from '../../../../orchestration/mailbox/senders/answer-sender-relay-report'
@@ -34,7 +34,6 @@ import { sessionCallerOf } from '../../../../orchestration/addressing/orchestrat
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import { serviceReplyAddress } from '../../../../../fork/service-reply/service-reply-route'
 import { readServiceMailRoute } from '../../../../../fork/service-reply/service-worker-mail'
-import { resolveReplyRecipient } from './recipient-routing'
 import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
 import {
   isLegacyAttachmentRefusal,

@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file near the 300-line limit, and the fork's chat-survive-quit hook (SLRM-1394) adds lines. */
 // Stop releases the provider child/lease while keeping conversation state; close drops its cached fold.
 // Call under existing serialization because session queues are nonreentrant.
 

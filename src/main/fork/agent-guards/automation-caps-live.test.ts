@@ -14,8 +14,10 @@ import type { HandlerContext } from '../../../cli/dispatch/dispatch'
 import { normalizeCommandPositionals, parseArgs } from '../../../cli/arguments/args'
 import { FORK_GUARDS_COMMAND_SPECS } from '../../../cli/fork/guards-specs'
 import { FORK_GUARDS_HANDLERS } from '../../../cli/fork/guards-handlers'
-import { installForkUsageLedgerService } from '../usage-ledger/usage-ledger-service'
-import { forkUsageLedgerObserveClaudeEvent } from '../usage-ledger/usage-ledger-service'
+import {
+  forkUsageLedgerObserveClaudeEvent,
+  installForkUsageLedgerService
+} from '../usage-ledger/usage-ledger-service'
 import { assistantFrame } from '../usage-ledger/usage-ledger-fixtures'
 import { automationCapsFile } from './automation-caps-state'
 import { PAIRING_AGENT_ENV_MARKERS } from '../../../shared/fork/pairing-person'

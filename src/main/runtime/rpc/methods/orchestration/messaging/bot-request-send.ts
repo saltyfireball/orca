@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream's file sits at the limit; the fork's service reply route (FORK.md, BAD-1093) adds one field passed through. */
 /** Stores mail to a bot with Orca's record of the request beside it, after the checks pass. */
 
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
