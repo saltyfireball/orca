@@ -3,9 +3,10 @@
 // prefix, has a runtime limit so a runaway ends by itself, and is stopped by its exact name at the
 // end. The memory limits are small (MemoryHigh 128M, MemoryMax 256M). Nothing else is touched.
 import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { userManagerEnv } from '../../daemon/process-scopes/daemon-cgroup-scope'
 import {
   resolveTerminalScopes,
@@ -22,16 +23,15 @@ const RUNTIME_MAX_SECONDS = 120
 const managerEnv = enabled ? userManagerEnv(process.env) : {}
 const systemctl = (...args: string[]): string =>
   execFileSync('systemctl', ['--user', ...args], { encoding: 'utf8', env: managerEnv }).trim()
-const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-async function until(predicate: () => boolean, message: string, timeoutMs = 20_000) {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (predicate()) {
-      return
-    }
-    await delay(100)
-  }
-  throw new Error(message)
+async function until(predicate: () => boolean, message: string, timeout = 20_000) {
+  await vi.waitFor(
+    () => {
+      if (!predicate()) {
+        throw new Error(message)
+      }
+    },
+    { timeout, interval: 100 }
+  )
 }
 const isActive = (unit: string): boolean =>
   spawnSync('systemctl', ['--user', 'is-active', '--quiet', unit], { env: managerEnv }).status === 0
@@ -115,7 +115,7 @@ afterAll(() => {
 describe.runIf(enabled)('agent slice against a real systemd user manager', () => {
   let name: string
   beforeAll(() => {
-    name = `orcatest684-${process.pid}-${Date.now().toString(36)}`
+    name = `orcatest684-${process.pid}-${randomBytes(4).toString('hex')}`
   })
 
   // Real systemd units and processes; the throttle and the cleanup take real seconds.
@@ -151,10 +151,13 @@ describe.runIf(enabled)('agent slice against a real systemd user manager', () =>
       () => eventCount(fixture.scopes.sliceCgroupPath, 'high') > 0,
       'the slice was never throttled at MemoryHigh'
     )
-    await delay(Math.max(HOLD_MS, 3_000))
+    // ast-grep-ignore: test-no-real-time-wait -- the slice must stay throttled for real seconds.
+    await new Promise((resolve) => setTimeout(resolve, Math.max(HOLD_MS, 3_000)))
     // An outside process (this one, and a fresh child) answers while the slice is throttled.
+    // ast-grep-ignore: test-no-wall-clock -- measures how long a real spawn takes under pressure.
     const started = Date.now()
     spawnSync('true')
+    // ast-grep-ignore: test-no-wall-clock -- measures how long a real spawn takes under pressure.
     const roundTripMs = Date.now() - started
     const current = Number(cgroupFile(fixture.scopes.sliceCgroupPath, 'memory.current'))
     const high = eventCount(fixture.scopes.sliceCgroupPath, 'high')

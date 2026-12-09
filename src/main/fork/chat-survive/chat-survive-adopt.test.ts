@@ -461,6 +461,7 @@ describe.runIf(process.platform === 'darwin')('chat-survive adoption', () => {
     const open = waitForChatSurviveRecoveryAtOpen('sess', 20_000).then(() => {
       opened = true
     })
+    // ast-grep-ignore: test-no-real-time-wait -- proves the open is still waiting; nothing signals it.
     await new Promise((resolve) => setTimeout(resolve, 300))
     expect(opened).toBe(false)
     expect(chatSurviveKeptWriter('sess')).toBe(false)
