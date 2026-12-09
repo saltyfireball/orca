@@ -56,12 +56,14 @@ describe('chat-survive launch readiness', () => {
 })
 
 describe('chat-survive launch readiness, entry gone since the check', () => {
-  it('spawns the plain provider when the broker entry was removed after the last check', async () => {
+  // BAD-1652: the spawn path reads memory only; the check each spawn starts sees the entry gone.
+  it('spawns the plain provider from the spawn after a check found the broker entry gone', async () => {
     const entry = join(tempDir(), 'entry.js')
     const socketDir = tempDir()
     writeFileSync(entry, '')
     await refreshChatSurviveLaunchReady(entry, async () => socketDir)
     rmSync(entry)
+    await refreshChatSurviveLaunchReady(entry, async () => socketDir)
     expect(chatSurviveReadySocketDir(entry)).toBeNull()
   })
 })

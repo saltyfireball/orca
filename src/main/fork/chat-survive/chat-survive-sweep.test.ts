@@ -88,17 +88,17 @@ describe.runIf(process.platform !== 'win32')('chat-survive startup sweep', () =>
     await staleSocket(elsewhere)
     await writeChatSurviveRecord(join(recordDir, 's.away.json'), record(deadPid(), elsewhere))
 
-    sweepChatSurviveRecords(recordDir)
+    await sweepChatSurviveRecords(recordDir)
     expect(readdirSync(recordDir).sort()).toEqual(['s.live.json'])
     expect(existsSync(deadSocket)).toBe(false)
     expect(existsSync(elsewhere)).toBe(true)
     expect(statSync(recordDir).mode & 0o777).toBe(0o700)
-    sweepChatSurviveRecords(join(base, 'missing'))
+    await sweepChatSurviveRecords(join(base, 'missing'))
   })
 
-  it('reads nothing more than the setting while it is off', () => {
+  it('reads nothing more than the setting while it is off', async () => {
     let on = false
-    installChatSurviveSettingReader(() => on, tempDir())
+    await installChatSurviveSettingReader(() => on, tempDir())
     expect(chatSurviveConfig()).toBeNull()
     expect(entryPath).not.toHaveBeenCalled()
     on = true

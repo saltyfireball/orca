@@ -17,6 +17,7 @@ import {
 import {
   chatSurviveLaunchDiff,
   chatSurviveLaunchPrint,
+  chatSurviveLaunchPrintAsync,
   type ChatSurviveLaunchPrint
 } from './chat-survive-launch-hash'
 import { isProviderSupervisorSpawn, planChatSurviveBrokerSpawn } from './chat-survive-launch'
@@ -140,7 +141,7 @@ function saveRecord(
   path: string,
   record: ChatSurviveRecord,
   entry: ChatSurviveEntry | null,
-  options: { privateDir?: boolean } = {}
+  options: { privateDir?: boolean; before?: Promise<unknown> } = {}
 ): void {
   void writeChatSurviveRecord(path, record, options).catch(() => {
     // Without a record the broker cannot be adopted later; it still stops on the next app start.
@@ -270,16 +271,27 @@ export function forkChatSurviveSpawner(
       sessionId,
       brokerPid,
       socketPath: plan.socketPath,
-      token: plan.token,
-      ...launchField(chatSurviveLaunchPrint(spec, env))
+      token: plan.token
     }
+    const entryRecord = sessionId === null ? null : { ...record, sessionId }
+    // BAD-1652: the launch print's files are read off the spawn path; the record is written with
+    // it. Until it lands the broker is not adoptable, so a quit in that moment stops it as today.
+    const launched = chatSurviveLaunchPrintAsync(spec, env).then(
+      (print) => {
+        Object.assign(record, launchField(print))
+        if (entryRecord) {
+          Object.assign(entryRecord, launchField(print))
+        }
+      },
+      () => undefined
+    )
     const recordPath = join(config.recordDir, chatSurviveRecordName(env, brokerPid))
     // Registered now, so its output is counted from the first byte; the record follows.
     const entry =
-      sessionId === null
+      entryRecord === null
         ? null
-        : registerChatSurviveBroker({ child, record: { ...record, sessionId }, recordPath })
-    saveRecord(child, recordPath, record, entry, { privateDir: true })
+        : registerChatSurviveBroker({ child, record: entryRecord, recordPath })
+    saveRecord(child, recordPath, record, entry, { privateDir: true, before: launched })
     return child
   }
   if (socketDir !== null || heldForAdoption(env)) {
