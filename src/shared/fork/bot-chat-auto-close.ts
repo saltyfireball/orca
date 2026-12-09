@@ -128,13 +128,17 @@ export type ForkBotChatCloseTimes = {
   graceMs: number
 }
 
+/** A turn begun within this long of the chat's creation is the message that started it. */
+const FORK_CHAT_STARTING_MESSAGE_MS = 60_000
+
 /** A turn Orca delivered as mail starts with this banner; a person's typed turn does not. */
 export function forkIsMailPrompt(prompt: string | undefined): boolean {
   return prompt === undefined || prompt.startsWith('─')
 }
 
 /**
- * When the owner last typed into the chat: its last turn, unless that turn was Orca's mail or the
+ * When the owner last typed into the chat, read from its last turn alone (the fallback of
+ * `forkOwnerTypedAtFrom` when the journal cannot be read): its last turn, unless that turn was Orca's mail or the
  * message that started the chat (a turn begun within a minute of creation).
  */
 export function forkOwnerTypedAt(
@@ -144,7 +148,31 @@ export function forkOwnerTypedAt(
   if (!turn || forkIsMailPrompt(turn.prompt)) {
     return null
   }
-  return createdAt !== undefined && turn.at - createdAt < 60_000 ? null : turn.at
+  return createdAt !== undefined && turn.at - createdAt < FORK_CHAT_STARTING_MESSAGE_MS
+    ? null
+    : turn.at
+}
+
+/**
+ * When the owner last typed into the chat (BAD-1621): the newest message the chat's journal holds
+ * from the owner (`journalAt`; null when there is none in the idle window), unless that is the
+ * message that started the chat. A mail or automation turn after it does not hide it. Only when
+ * the journal could not be read (`undefined`) does it fall back to the chat's last turn.
+ */
+export function forkOwnerTypedAtFrom(
+  journalAt: number | null | undefined,
+  turn: { at: number; prompt?: string } | undefined,
+  createdAt: number | undefined
+): number | null {
+  if (journalAt === undefined) {
+    return forkOwnerTypedAt(turn, createdAt)
+  }
+  if (journalAt === null) {
+    return null
+  }
+  return createdAt !== undefined && journalAt - createdAt < FORK_CHAT_STARTING_MESSAGE_MS
+    ? null
+    : journalAt
 }
 
 export function forkBotChatCloseVerdict(

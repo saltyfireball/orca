@@ -3976,6 +3976,18 @@ ones `SLRM-123 `).
     db, the real record and reopen hook: the switch off keeps it open; on, it waits the grace, then
     closes with the row, and mail reopens it; the owner-typed rule). Upstream's own
     `bot-finished-chat-close.test.ts` sets the rule's clock long past the grace.
+  - **The owner's last message, not the last turn (BAD-1621).** Both closers read "the owner typed
+    here" from the chat's journal: the newest user message a person typed (no `from`, so not
+    another agent's mail, a task or an `orca agent send`; no Orca `origin` other than a card answer,
+    so not a connector delivery, an automation run, the bot's first turn or a take-over; not Orca's
+    idle compact; not typed by an agent), within the idle window and not the message that started
+    the chat. Before, they read only the chat's saved last turn, so a mail turn after the owner's
+    line hid it and upstream's closer closed a chat the owner was in after the grace. The read
+    (`fork-owner-typed-at`, `journal-owner-typed-at.ts`) walks user messages newest first and stops
+    at the idle window or after 256; when the journal cannot be read, the last turn decides as
+    before. Test: `upstream-finished-chat-close.test.ts` (owner message, then mail as the last turn,
+    through upstream's real closer and the fork pass's real `readFacts`: kept inside the window,
+    closed past it; only mail, automation and agent-typed messages: closed as before).
 - **Auto-close finished automation run chats (BAD-848).** An automation that runs with a fresh
   session opens a new chat tab every run, and nothing closed it: bot chat auto-close (BAD-734) and
   worker cleanup cover neither, so the tabs of runs from days ago piled up in the workspace. A
@@ -9746,6 +9758,7 @@ Apply these in this order. Each one is a single commit.
 457. `BAD-1627 A webhook delivery skipped under Pause all, past its cap or refused by the dispatch drops its payload, so no later run carries it, and the sender is answered skipped with why`
 458. `BAD-1625 An agent's orca settings write of forkIdleSweepPaused (the chats a person paused in the Decision inbox), forkIdleSweepMode, forkLimitResume or nativeChatAutoContinueAfterUsageLimit waits for a person, refused with no window`
 459. `BAD-1622 Command guards read Homebrew's g-prefixed GNU tools (grm, gfind, gsed, gmv, gcp, gtee and the rest) by their plain names, and read through unshare, nsenter, chroot, runuser, sg, sandbox-exec, npx and npm exec, bunx and bun x, and pnpm exec and dlx; a runner that shows the command other paths is unread and refused, one that moves its folder leaves its relative paths unknown`
+460. `BAD-1621 The side chat closers (the fork's auto-close and upstream's finished side chat closer) keep a chat the owner typed into within the idle window when mail or an automation turn came after the owner's message: the owner's last message is read from the chat's journal, not from its last turn`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -11088,6 +11101,10 @@ Upstream files only get short hooks, which keeps merges small:
   - BAD-1591: `bot-finished-chat-close.ts` asks `forkHoldsFinishedChatClose` before
     `closeStructuredAgentSessionChild` and calls `forkFinishedChatClosed` after a close;
     `bot-finished-chat-close.test.ts` sets `setForkFinishedChatCloseClockForTests` in its setup.
+  - BAD-1621: `bot-finished-chat-close.ts` awaits `forkHoldsFinishedChatClose` (now async: it reads
+    the owner's last message from the journal). The journal reader gains one fork read,
+    `fork-owner-typed-at` (`JournalConsumerRead` in `journal-domain-consumer-reads.ts`, its case in
+    `journal-sql-point-read.ts`), which `readForkOwnerTypedAt` asks the host's journal readers for.
   - `bots-chat-tree.ts` serves `forkOpenBotChatTree` for a read with no `chatId`; `BotChatTreeRead`
     (`bot-chat-tree.ts`) gains an optional `closedTotal`.
   - `session-recipient.ts` (`prepareSessionRecipient`) and `bots-chat-reach.ts` (`botChatMailReach`,

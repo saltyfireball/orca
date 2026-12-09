@@ -2,7 +2,8 @@
 // (bot-finished-chat-close.ts, v1.4.299) follows the fork's auto-close rule. With
 // forkBotChatAutoClose off it closes nothing; on, it waits the fork's grace after the chat's last
 // activity (and asks again once the grace is over), leaves a chat the owner typed into within the
-// idle window open, and a chat it closed leaves its Home Chat row and joins the record mail
+// idle window open (BAD-1621: by the owner's last message in its journal, so mail after it does not
+// hide it), and a chat it closed leaves its Home Chat row and joins the record mail
 // reopens a closed chat from.
 import {
   forkBotChatAutoCloseEnabled,
@@ -11,10 +12,11 @@ import {
   forkBotChatClosedNote,
   forkBotChatCardKey,
   forkBotChatOutcome,
-  forkOwnerTypedAt
+  forkOwnerTypedAtFrom
 } from '../../../shared/fork/bot-chat-auto-close'
 import type { AgentSessionLastTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-last-turn'
 import { writeInChat } from '../../bots/bot-chat-status-line'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { rememberAutoClosedChat } from './bot-chat-auto-closed-registry'
 
 type ChatRecord = {
@@ -45,16 +47,42 @@ function settingsOf(runtime: SettingsRuntime): unknown {
   }
 }
 
-/** Why upstream's closer must leave this chat open now, or null when the fork's rule lets it close. */
+/**
+ * BAD-1621: when the owner last typed into the chat at or after `sinceMs`, from its journal (null:
+ * not in that window), or undefined when the journal cannot be read and the caller falls back to
+ * the chat's last turn. Both closers read it, so a mail turn after the owner's line hides nothing.
+ */
+export async function readForkOwnerTypedAt(
+  sessionId: string,
+  sinceMs: number
+): Promise<number | null | undefined> {
+  const journal = getStructuredAgentSessionHost()?.deps.journalDatabase
+  if (!journal) {
+    return undefined
+  }
+  try {
+    const result = await journal.readers.point({
+      sessionId,
+      operation: { kind: 'fork-owner-typed-at', sinceMs }
+    })
+    return result.kind === 'fork-owner-typed-at' ? result.at : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Why upstream's closer must leave this chat open now, or null when the fork's rule lets it close.
+ *  `journalAt` is `readForkOwnerTypedAt`'s answer (undefined: read the chat's last turn instead). */
 export function forkFinishedChatCloseHold(
   settings: unknown,
   record: ChatRecord,
-  now: number
+  now: number,
+  journalAt?: number | null
 ): ForkFinishedChatHold | null {
   if (!forkBotChatAutoCloseEnabled(settings)) {
     return { hold: 'off' }
   }
-  const typed = forkOwnerTypedAt(record.lastTurn, record.createdAt)
+  const typed = forkOwnerTypedAtFrom(journalAt, record.lastTurn, record.createdAt)
   if (typed !== null && now - typed < forkBotChatAutoCloseIdleMs(settings)) {
     return { hold: 'owner-typed' }
   }
@@ -67,13 +95,22 @@ const retries = new Map<string, ReturnType<typeof setTimeout>>()
 
 /** Hook (bot-finished-chat-close.ts): true when the fork's rule holds the close. A chat held for the
  *  grace is asked again once it is over. */
-export function forkHoldsFinishedChatClose(
+export async function forkHoldsFinishedChatClose(
   runtime: SettingsRuntime,
   sessionId: string,
   record: ChatRecord,
   again: () => Promise<unknown>
-): boolean {
-  const hold = forkFinishedChatCloseHold(settingsOf(runtime), record, clock())
+): Promise<boolean> {
+  const settings = settingsOf(runtime)
+  if (!forkBotChatAutoCloseEnabled(settings)) {
+    return true
+  }
+  const now = clock()
+  const journalAt = await readForkOwnerTypedAt(
+    sessionId,
+    now - forkBotChatAutoCloseIdleMs(settings)
+  )
+  const hold = forkFinishedChatCloseHold(settings, record, now, journalAt)
   if (!hold) {
     return false
   }

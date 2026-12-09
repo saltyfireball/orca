@@ -33,6 +33,7 @@ import {
   readJournalDomainFirstSubmittedPrompt,
   type JournalFirstSubmittedPrompt
 } from './journal-domain-first-submitted-prompt'
+import { readForkJournalOwnerTypedAt } from '../../fork/bot-chat-close/journal-owner-typed-at'
 
 import {
   readJournalDomainTurnAttribution,
@@ -57,6 +58,8 @@ export type JournalConsumerRead =
   | { kind: 'operation-sent'; operationId: string }
   | { kind: 'accepted-send-of-row'; itemId: string | null }
   | { kind: 'first-submitted-prompt'; sinceMs: number }
+  /** Fork (BAD-1621): when the owner last typed into the chat, at or after `sinceMs`. */
+  | { kind: 'fork-owner-typed-at'; sinceMs: number }
 
 export type JournalConsumerReadResult =
   | { kind: 'naming-prompt'; prompt: string }
@@ -78,6 +81,7 @@ export type JournalConsumerReadResult =
   | { kind: 'operation-sent'; sent: boolean }
   | { kind: 'accepted-send-of-row'; submission: AgentJournalSubmission | null }
   | { kind: 'first-submitted-prompt'; first: JournalFirstSubmittedPrompt }
+  | { kind: 'fork-owner-typed-at'; at: number | null }
 
 /** Consumer-specific populations never hydrate an unrelated conversation. */
 export function readJournalDomainConsumer(
@@ -89,6 +93,9 @@ export function readJournalDomainConsumer(
       kind: operation.kind,
       attribution: readJournalDomainTurnAttribution(scope, operation.turnId, operation.through)
     }
+  }
+  if (operation.kind === 'fork-owner-typed-at') {
+    return { kind: operation.kind, at: readForkJournalOwnerTypedAt(scope, operation.sinceMs) }
   }
   if (operation.kind === 'first-submitted-prompt') {
     return {

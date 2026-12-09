@@ -118,6 +118,7 @@ function read(
     case 'operation-sent':
     case 'accepted-send-of-row':
     case 'first-submitted-prompt':
+    case 'fork-owner-typed-at':
       return readJournalDomainConsumer(scope, operation)
     case 'history-source-items':
       return {
