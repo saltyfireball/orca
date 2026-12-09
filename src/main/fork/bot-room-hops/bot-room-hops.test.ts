@@ -1,11 +1,11 @@
 // Bot room hop limit (BAD-801): bots naming each other in a group room (bot-room-hops-test-room.ts).
 // No native session host here, so each woken turn's send fails and the test writes each reply.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { resetForkInboxSourcesForTests } from '../idle-recovery/idle-recovery-sources'
 import {
   answerFromInboxSource,
   onForkInboxSourceChanged,
-  pauseFromInboxSource
+  pauseFromInboxSource,
+  resetForkInboxSourcesForTests
 } from '../idle-recovery/idle-recovery-sources'
 import {
   answerIdleRecoveryChat,

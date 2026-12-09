@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork's account pin and MCP profile hooks and Pause all hook (FORK.md, SLRM-1503, SLRM-2101, BAD-1378) add lines to the one launch they shape. */
 import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {

@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: the fork's agent.* source (FORK.md, BAD-1097) adds its kinds, union arm and checks beside automation.*'s; its code is in automation-agent-triggers.ts. */
 import type { Automation } from './automations/automation-definition'
 import type { AutomationRun } from './automations/history/automation-run'
 import { hookIdOfRule, type WebhookFilters } from './connector-webhook-contract'

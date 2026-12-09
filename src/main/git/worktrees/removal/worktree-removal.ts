@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-677: upstream v1.4.296 sits at the 300-line limit; the fork's snapshot-before-removal hook (FORK.md) needs its lines. */
 import { lstat } from 'node:fs/promises'
 import { gitEnvWithoutYesNoPrompt } from '../../command-runner/git-environment/git-no-prompt-env'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'

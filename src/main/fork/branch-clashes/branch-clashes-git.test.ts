@@ -3,8 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseWorktreeList } from '../../../shared/git/worktrees/git-worktree-porcelain-parser'
-import { buildForkClashes } from '../../../shared/fork/branch-clashes'
-import { FORK_CLASHES_DEFAULT_BEHIND } from '../../../shared/fork/branch-clashes'
+import { buildForkClashes, FORK_CLASHES_DEFAULT_BEHIND } from '../../../shared/fork/branch-clashes'
 import { DISPATCH_STALE_THRESHOLD } from '../../runtime/orchestration/coordinator/dispatch/coordinator-stale-base-flag'
 import {
   commitFile,

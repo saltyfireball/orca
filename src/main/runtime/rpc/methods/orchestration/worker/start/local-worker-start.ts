@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork's pause-all check (FORK.md, BAD-799) adds one line where the start mode is known. */
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
 import type { RpcCallerScope } from '../../../../callers/rpc-caller-scope'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'

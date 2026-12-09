@@ -2,7 +2,7 @@
 // orchestration database and the real switch in a temporary data folder. The wake of a sleeper owed
 // mail waits while paused, the mail stays unread, and one wake runs at resume-all. The chat worker
 // background wakes are read in worker-background-waits.test.ts.
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -25,7 +25,6 @@ import {
   countForkPauseAllHeldWorkerWakes,
   resetForkPauseAllWorkerWakesForTests
 } from './pause-all-worker-wakes'
-import { writeFileSync } from 'node:fs'
 
 const paneKey = 'tab:11111111-1111-4111-8111-111111111111'
 const record: SleepingAgentSessionRecord = {

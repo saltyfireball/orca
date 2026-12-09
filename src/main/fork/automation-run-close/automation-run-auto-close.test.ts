@@ -19,10 +19,12 @@ import {
   resetAutoClosedRegistryForTest
 } from '../bot-chat-close/bot-chat-auto-closed-registry'
 import { forkReopenAutoClosedChat } from '../bot-chat-close/bot-chat-reopen'
-import { automationRunAutoCloseDeps } from './automation-run-auto-close-service'
+import {
+  automationRunAutoCloseDeps,
+  sweepAutomationRunAutoCloseWith
+} from './automation-run-auto-close-service'
 import { runAutomationRunAutoClosePass } from './automation-run-auto-close'
 import { closeAgentChat } from './agent-chat-close'
-import { sweepAutomationRunAutoCloseWith } from './automation-run-auto-close-service'
 import { resetAutomationRunCloseDecisionsForTest } from './automation-run-close-decisions'
 import { AUTOMATION_METHODS } from '../../runtime/rpc/methods/automations/automations'
 import { formatAutomationRuns } from '../../../cli/automations/automation-format'

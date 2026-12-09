@@ -10,8 +10,10 @@
 // it also runs in the headless server.
 import { isForkPauseAllEngaged } from '../pause-all/pause-all-state'
 import type { PRWatchWorkspace } from '../../github/pr-watch/pr-watch-types'
-import type { ForkIdleRecoveryInboxItem } from '../../../shared/fork/idle-recovery-wire'
-import type { ForkIdleRecoveryAnswerOutcome } from '../../../shared/fork/idle-recovery-wire'
+import type {
+  ForkIdleRecoveryAnswerOutcome,
+  ForkIdleRecoveryInboxItem
+} from '../../../shared/fork/idle-recovery-wire'
 import {
   decidePrBabysitStep,
   parsePrBabysitKey,

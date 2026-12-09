@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1472: upstream v1.4.291 brought this file to the 300-line limit; the fork's usage limit stop note (FORK.md, BAD-1266) and auto-closed chat reopen (BAD-734) need the extra lines. */
 import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 // `bots.chats`: a bot's chats that mail can reach, newest first, so a bot can pick one by title and
 // last ask and send it `--chat <id>`.

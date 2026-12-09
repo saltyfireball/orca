@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork adds who an item comment is by (FORK.md, forkItemCommentByOf). */
 import type { ChatMailPlace } from '../../../../../shared/connectors/external-conversation-link'
 import { forkItemCommentByOf } from '../../../../fork/bot-items/item-comment-by'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'

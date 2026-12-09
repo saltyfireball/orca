@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1342: upstream v1.4.286 brought this file to the 400-line limit; the fork's owner steps in the ask's card (FORK.md, BAD-747) need the extra lines. */
 // An item's Activity on the phone, in the desktop's order and words: comments on their own cards (an
 // agent's question with its question lines), and one muted line per other event between them; comments
 // sent from the box that the host's read doesn't show yet come last, as sent. A reply's quote shows its

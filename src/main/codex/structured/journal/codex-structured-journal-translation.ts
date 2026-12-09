@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork's usage ledger hook (BAD-679) adds a few lines. */
 import { CODEX_RELAY_CONTINUATION_RETIRED } from '../../app-server/codex-relay-item-continuation'
 import { retireCodexRelayContinuation } from './codex-relay-continuation-retire'
 import { forkUsageLedgerObserveCodexChatUsage } from '../../../fork/usage-ledger/usage-ledger-service'

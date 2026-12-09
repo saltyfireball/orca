@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork's token account hooks (BAD-906, FORK.md) add a few lines. */
 import type {
   ClaudeManagedAccount,
   ClaudeManagedAccountSummary,

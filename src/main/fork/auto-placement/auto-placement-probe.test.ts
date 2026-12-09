@@ -4,8 +4,10 @@ import {
   pickForkPlacementOnHosts,
   type ForkPlacementDeps
 } from './auto-placement-probe'
-import type { ForkMachineLoad } from '../../../shared/fork/auto-placement'
-import type { ForkAutoPlacementSettings } from '../../../shared/fork/auto-placement'
+import type {
+  ForkAutoPlacementSettings,
+  ForkMachineLoad
+} from '../../../shared/fork/auto-placement'
 
 const GIB = 1024 ** 3
 

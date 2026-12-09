@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1472: upstream v1.4.291 brought this file to the 300-line limit; the fork's bot row color (FORK.md, BAD-1159) needs the extra lines. */
 import {
   botPreviewFacts,
   botStatusNeedsAttention
