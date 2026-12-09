@@ -14,7 +14,7 @@ import type { JournalSqlReads } from '../native-chat/agent-session-journal/journ
 import { requireStructuredHost } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import type { BotActingTurn } from './bot-request-asker'
-import { mailRoot, mailTurnRan, ownRequestMail, rootOf } from './bot-group-mail-root'
+import { mailRoot, mailTurnRan, ownRequestMail, peerAskTurn, rootOf } from './bot-group-mail-root'
 import { forkBotRoomPostInstruction } from '../fork/bot-rooms/bot-room-post-source'
 
 export type GroupPeerScope = NonNullable<Awaited<ReturnType<typeof groupPeerScope>>>
@@ -172,11 +172,12 @@ export function reserveGroupMailTurn(
   const ownRequest = ownRequestMail(first, member)
   const fromItems = ownRequest === 'items'
   const asker = first.sourceSessionId === member.sessionId
+  // Mail settling what the member's turn started: a worker's report, or a paired computer's answer.
   const mailFollowUp =
     fromItems ||
     (asker &&
       first.targetSessionId === member.sessionId &&
-      mails.every((mail) => mail.type === 'worker_done'))
+      mails.every((mail) => mail.type === 'worker_done' || peerAskTurn(groups, mail) !== null))
   const replay = groups.store.operationMessage(input.operationId)
   if (replay?.turns.some((turn) => turn.operationId === input.operationId)) {
     if (mailFollowUp && !replay.mailFollowUp) {

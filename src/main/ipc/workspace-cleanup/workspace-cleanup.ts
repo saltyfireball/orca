@@ -10,7 +10,7 @@ import type {
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import { parseExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { applyWorkspaceCleanupDismissArgs } from '../../../shared/workspace-cleanup/workspace-cleanup-ui-state'
-import type { WorkspaceCleanupPRBackfillRuntime } from './workspace-cleanup-pr-backfill'
+import type { WorkspaceCleanupBotHoldsRuntime } from './workspace-cleanup-scan-bot-holds'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import { hasTargetedWorkspaceCleanupScan } from './workspace-cleanup-scan-targets'
 import { installForkLostWork } from '../../fork/lost-work/lost-work-host'
@@ -27,7 +27,7 @@ function getBroadScanModeKey(senderId: number, args: WorkspaceCleanupScanArgs): 
 export function registerWorkspaceCleanupHandlers(
   store: Store,
   getOrchestrationDb?: () => OrchestrationDb | null,
-  prBackfillRuntime?: WorkspaceCleanupPRBackfillRuntime
+  prBackfillRuntime?: WorkspaceCleanupBotHoldsRuntime
 ): void {
   const snapshotDirectory = store.getProfileStorageDirectory()
   ipcMain.removeHandler('workspaceCleanup:scan')
@@ -76,6 +76,7 @@ export function registerWorkspaceCleanupHandlers(
         const result = await scanWorkspaceCleanup(store, scanArgs, {
           signal: controller.signal,
           getOrchestrationDb,
+          botHoldsRuntime: prBackfillRuntime,
           onProgress: scanArgs.scanId
             ? (progress) => {
                 if (!controller.signal.aborted && !sender.isDestroyed()) {

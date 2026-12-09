@@ -38,6 +38,7 @@ type AgentLaunchSetupOptionRowsInput = {
   defaultsPending: boolean | undefined
   disabled: boolean | undefined
   argumentsKnown: boolean
+  effortDefault?: boolean
 }
 
 function argumentsOwnedRow(
@@ -96,7 +97,8 @@ export function agentLaunchSetupOptionRows(
     argumentsView,
     defaultsPending,
     disabled,
-    argumentsKnown
+    argumentsKnown,
+    effortDefault
   }: AgentLaunchSetupOptionRowsInput,
   t: Translate = translate
 ): SessionOptionDescriptor[] {
@@ -192,7 +194,7 @@ export function agentLaunchSetupOptionRows(
           }
     )
   }
-  return withLaunchEffortDefault(rows, entry, draft, t)
+  return withLaunchEffortDefault(rows, entry, draft, t, effortDefault !== false)
 }
 
 export function agentLaunchSetupCatalogState(

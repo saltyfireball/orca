@@ -7,11 +7,11 @@ import {
 } from '../../../rpc/methods/orchestration/access/orchestration-method-access'
 import { emptyWorkerListPage } from '../../../rpc/methods/orchestration/worker/worker-list-method'
 import { ORCHESTRATION_FLEET_PAGE_MAX } from '../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import { isOrchestrationMutation } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
+import { isPersonCaller } from '../../../rpc/methods/orchestration/access/worker-approval-access'
 import { adoptRemoteAttempt } from '../../db/remote-owned/remote-placements'
 import {
   getOpenRemoteRunLink,
@@ -23,8 +23,11 @@ import { remoteForwardKey, type RemoteForwardKey } from './remote-forward-caller
 import {
   answeredWorktreeId,
   inServerTerms,
+  isSessionAddress,
+  numberField,
   paramsForServer,
-  serverNeverAnswered
+  serverNeverAnswered,
+  stringField
 } from './remote-owned-answers'
 import { remoteWorkerShow, remoteServerName } from './remote-owned-reads'
 import { OrchestrationError } from '../../orchestration-error'
@@ -124,7 +127,8 @@ export async function routeRemoteOwnedCall(
       }
     }
   }
-  const result = await forwardToLink(runtime, subject, request.method, access, values, forward)
+  const person = request.method === 'orchestration.approvalAnswer' && isPersonCaller(ctx)
+  const res = await forwardToLink(runtime, subject, request.method, access, values, forward, person)
   if (request.method === 'orchestration.reply' && subject.questionId) {
     // The answer never runs this Orca's reply, so its question's ending is recorded here.
     fork.recordRemoteAskAnswered(db, subject.questionId)
@@ -133,7 +137,7 @@ export async function routeRemoteOwnedCall(
     request.method === 'orchestration.send' ? stringField(values, 'forQuestion') : undefined
   return {
     handled: true,
-    result: forQuestion ? withQuestionLink(unlinkedOnPairedComputer(forQuestion), result) : result
+    result: forQuestion ? withQuestionLink(unlinkedOnPairedComputer(forQuestion), res) : res
   }
 }
 
@@ -270,7 +274,8 @@ async function forwardToLink(
   method: string,
   access: OrchestrationMethodAccessDeclaration,
   values: Values,
-  forward?: RemoteForwardKey
+  forward?: RemoteForwardKey,
+  asPerson = false
 ): Promise<unknown> {
   const { link, dispatchId } = subject
   const db = runtime.getOrchestrationDb()
@@ -282,6 +287,7 @@ async function forwardToLink(
       params,
       timeoutMs: isOrchestrationMutation(method, params) ? FORWARD_TIMEOUT_MS : READ_TIMEOUT_MS,
       ...(forward ? { requestId: forward.key } : {}),
+      ...(asPerson ? { asPerson: true } : {}),
       whileLink: ['open']
     })
     seedNamedDispatches(db, subject, answer)
@@ -304,12 +310,17 @@ function seedNamedDispatches(db: OrchestrationDb, subject: RemoteSubject, answer
     return
   }
   const seen = { taskId, dispatchId, worktreeId: answeredWorktreeId(answer) }
-  runLifecycleWriteTransaction(db.db, 'seed_remote_dispatch', () => {
+  const created = runLifecycleWriteTransaction(db.db, 'seed_remote_dispatch', () => {
     const open = getOpenRemoteRunLink(db, subject.link.conversation_id)
+    const isNew = open !== undefined && !fork.getRemoteDispatch(db, dispatchId)
     if (open) {
       adoptRemoteAttempt(db, open, { ...seen, earlierDispatchId: subject.dispatchId })
     }
+    return isNew
   })
+  if (created) {
+    db.crewChanges.notify()
+  }
 }
 
 /** A retry of a start this Orca already took on today's path stays there, whatever the server runs now. */
@@ -321,18 +332,4 @@ function holdsLocalReceipt(
   const caller =
     ctx.authenticatedCallerFingerprint ?? db.getOrCreateLocalMutationCallerFingerprint()
   return requestId !== undefined && db.getMutationReceipt(caller, requestId) !== undefined
-}
-
-function isSessionAddress(value: unknown): boolean {
-  return typeof value === 'string' && value.startsWith(ORCA_SESSION_ADDRESS_PREFIX)
-}
-
-function stringField(values: Values, field: string): string | undefined {
-  const value = values[field]
-  return typeof value === 'string' && value !== '' ? value : undefined
-}
-
-function numberField(values: Values, field: string): number | undefined {
-  const value = values[field]
-  return typeof value === 'number' ? value : undefined
 }

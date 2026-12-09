@@ -98,6 +98,7 @@ export const DESCRIPTIONS = {
   diffDefaultView: 'Whether diffs open inline or side by side.',
   diffShowWhitespace: 'Show whitespace-only changes in diffs.',
   diffWordWrap: 'Wrap long lines in diffs.',
+  wslBridgeRemovalNoticesDismissed: 'WSL bridge removal notices already dismissed.',
   wslDriveLegacyGitRepoIds:
     'Projects on a WSL drive from before WSL hosts, which keep the older Git handling.',
   automaticAccountSwitchHandledCuts:

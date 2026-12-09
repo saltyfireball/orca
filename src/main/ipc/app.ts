@@ -2,6 +2,7 @@ import { getSystemLanguageDetection } from '../i18n/system-language'
 import { setMainUiLanguage } from '../i18n/main-i18n'
 import { rebuildAppMenu } from '../menu/register-app-menu'
 import { existsSync } from 'node:fs'
+import { hostname } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
@@ -11,7 +12,8 @@ import type { FloatingTerminalCwdRequest } from '../../shared/ui-chrome/ui-chrom
 import {
   announceRuntimeRelaunch,
   relaunchApp,
-  runBeforeRelaunchCleanup
+  runBeforeRelaunchCleanup,
+  scheduleAppRelaunchExit
 } from '../startup/quit/app-relaunch'
 import {
   isInstalledBundleReplaced,
@@ -43,6 +45,7 @@ import { readCommandStdout } from './keyboard/macos-keyboard-input-source'
 type RegisterAppHandlersOptions = {
   rendererCheckpoint: RendererShutdownCheckpointService
   onBeforeRelaunch?: () => void | Promise<void>
+  onRelaunchCommitted?: () => void
   /** Only for app:relaunch, whose app.exit(0) is committed and skips will-quit. */
   onBeforeRelaunchExit?: () => void | Promise<void>
   /** Ordinary user quit, the same path as the app menu and tray Quit. */
@@ -190,6 +193,7 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
   })
 
   ipcMain.handle('app:getFeatureWallAssetBaseUrl', (): string => getFeatureWallAssetBaseUrl())
+  ipcMain.handle('app:getLocalHostname', (): string => hostname())
 
   ipcMain.handle('app:getIdentity', (): AppIdentity => {
     const identity = getDevInstanceIdentity(!app.isPackaged)
@@ -268,12 +272,11 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
     await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
     await announceRuntimeRelaunch()
     await runBeforeRelaunchCleanup(options.onBeforeRelaunchExit)
-    setTimeout(() => {
-      // app.exit skips before-quit; remove the Windows tray to avoid a stale icon.
+    scheduleAppRelaunchExit(store, () => {
+      // app.exit skips both quit hooks.
+      options.onRelaunchCommitted?.()
       destroySystemTray()
-      relaunchApp('renderer-request')
-      app.exit(0)
-    }, 150)
+    })
   })
 
   ipcMain.handle(
@@ -287,15 +290,8 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
     if (routeAppRestartRequest(event.sender) === 'handed-to-main-window') {
       return
     }
-    return fork.guardForkRestart('restart', async () => {
-      // Normal quit flushes daemon checkpoints and telemetry.
-      await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
-      await announceRuntimeRelaunch()
-      setTimeout(() => {
-        relaunchApp('admin-restart')
-        fork.quitProcess()
-      }, 150)
-    })
+    // Fork (FORK.md "Restart guard"): upstream's restart, through the guard.
+    return fork.forkAdminRestart(options.onBeforeRelaunch)
   })
 
   ipcMain.handle('app:restartAsAdministrator', async () => {

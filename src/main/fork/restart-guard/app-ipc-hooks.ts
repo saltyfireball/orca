@@ -1,6 +1,6 @@
 // Restart guard hooks for ipc/app.ts (FORK.md "Restart guard"). That upstream file sits at
-// max-lines, so its quit import comes through here with the guard, and `app:relaunch` is registered
-// here around upstream's own handler (BAD-1640).
+// max-lines, so its quit import comes through here with the guard, `app:relaunch` is registered
+// here around upstream's own handler (BAD-1640), and `app:restart`'s body runs here (v1.4.302 merge).
 import { ipcMain } from 'electron'
 import {
   announceRuntimeRelaunch,
@@ -27,4 +27,19 @@ export function forkHandleRelaunch(
       quitProcess()
     })
   )
+}
+
+/** `app:restart` from the main window: upstream's restart (a normal quit flushes daemon checkpoints
+ *  and telemetry) through the restart guard. */
+export function forkAdminRestart(
+  onBeforeRelaunch: Parameters<typeof runBeforeRelaunchCleanup>[0]
+): ReturnType<typeof guardForkRestart> {
+  return guardForkRestart('restart', async () => {
+    await runBeforeRelaunchCleanup(onBeforeRelaunch)
+    await announceRuntimeRelaunch()
+    setTimeout(() => {
+      relaunchApp('admin-restart')
+      quitProcess()
+    }, 150)
+  })
 }

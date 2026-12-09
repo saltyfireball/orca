@@ -14,6 +14,9 @@ export type ServiceReplyTo = {
  *  is who the receiving bot reads it is from, `Cassie (service on build-box)`; absent on older records. */
 export type FromService = { replyTo?: ServiceReplyTo; sender?: string }
 
+/** Hook (bot-request-send.ts, at max-lines): the service a bot request came from, sent along. */
+export type ForkServiceSent = { fromService?: FromService }
+
 /** A service's request, named as the receiving bot reads it. */
 export function serviceRequestSenderName(fromService: FromService): string {
   return fromService.sender?.trim() || 'a service outside Orca'

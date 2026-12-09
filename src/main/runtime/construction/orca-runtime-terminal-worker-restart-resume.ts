@@ -135,7 +135,7 @@ export abstract class OrcaRuntimeWithTerminalWorkerRestartResume extends OrcaRun
   protected readonly terminalWorkerRestartResume = createTerminalWorkerRestartResume(this, {
     resumeWorkOnRestart: (dispatchId) => this.forkPauseAllRestartHolds.resumes(dispatchId),
     startupSettled: () => this.forkPauseAllRestartHolds.startupSettled(),
-    reportResting: (paneKey) => this.terminalWorkerTurnStops.reportRestingPane(paneKey),
+    reportResting: (paneKey) => this.terminalWorkerTurnStops.reportRestingPane(paneKey, true),
     reportContinueWithheld: (dispatchId, handle, hold) =>
       this.reportWithheldRestartContinue(dispatchId, handle, hold),
     decideHeldRest: (dispatchId) =>

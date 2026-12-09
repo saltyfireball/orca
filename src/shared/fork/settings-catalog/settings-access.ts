@@ -311,6 +311,7 @@ const MARKERS: SettingsKey[] = [
   'nativeChatAutoContinueAfterUsageLimitDefaultedOn',
   'nestedWorkerMaxDepthDefaultedToFour',
   'nonMacSearchKeybindingSeed',
+  'orcaChatHistoryNoticeEligible',
   'pluginSystemDefaultedOn',
   'primarySelectionMiddleClickPasteDefaultedForLinux',
   'primarySelectionMiddleClickPasteDefaultedForTerminalDefaults',

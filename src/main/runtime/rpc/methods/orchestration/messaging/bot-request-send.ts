@@ -7,6 +7,7 @@ import { runtimeBotChats } from '../../../../../bots/bot-chat-session'
 import { failureHeldChat, type HeldChat } from '../../../../../bots/bot-held-chat-request'
 import { withForkNewChatWait } from '../../../../../fork/agent-queue/new-chat-wait'
 import { forkPauseAllSentNext } from '../../../../../fork/pause-all/pause-all-bot-mail'
+import type { ForkServiceSent } from '../../../../../fork/service-reply/service-reply-to'
 import { admitInNewChat, sessionAddress } from './bot-request-conversation'
 import { ownerChatCard } from './bot-request-owner-card'
 import { botRequestPayload, type BotRequestRecord } from '../../../../../bots/bot-request-view'
@@ -57,15 +58,10 @@ export async function sendToBot(
     messageId?: string
     /** The recipient isn't woken until the caller runs `nudge`: an item it names is made first. */
     holdNudge?: boolean
-  } & Pick<
+  } & ForkServiceSent &
+    Pick<
       SendBotRequestArgs,
-      | 'senderSnapshot'
-      | 'pairedSender'
-      | 'images'
-      | 'onAdmitted'
-      | 'fromService'
-      | 'chatPicked'
-      | 'homeOnceClosed'
+      'senderSnapshot' | 'pairedSender' | 'images' | 'onAdmitted' | 'chatPicked' | 'homeOnceClosed'
     >
 ): Promise<{ receipt: unknown; nudge: () => void } | null> {
   const { runtime } = context
@@ -215,7 +211,15 @@ async function admitBotRequestMail(
     return blockedReceipt(blocked).receipt
   }
   // The whole payload is Orca's, so the receiving bot never reads the sender's own fields as these.
-  const payload = botRequestPayload(record, messageId, args.from, args.images)
+  const passedId =
+    record.fromBotId !== null &&
+    record.fromBotId === record.toBotId &&
+    record.purpose === 'handoff' &&
+    record.answersRequest &&
+    db.getBotRequest(record.answersRequest)?.purpose === 'question'
+      ? record.answersRequest
+      : undefined
+  const payload = botRequestPayload(record, messageId, args.from, args.images, passedId)
   const request = {
     ...key,
     fromBotId: record.fromBotId,

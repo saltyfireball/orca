@@ -6,7 +6,7 @@ import { Minimize2 } from 'lucide-react'
 import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { basename } from '@/lib/path'
-import { Input } from '@/components/ui/input'
+import { TabRenameInput } from '../strip/TabRenameInput'
 import { TabHoverCard } from '../strip/TabHoverCard'
 import type { SortableTabProps } from './sortable-tab-props'
 
@@ -247,10 +247,8 @@ export default function SortableTab({
       <ForkTabHue tab={tab} status={activityStatus} unread={showUnreadActivity} chat={nativeChat} />
       <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
       {isEditing ? (
-        <Input
+        <TabRenameInput
           ref={setRenameInputElement}
-          density="compact"
-          data-tab-rename-input="true"
           value={renameValue}
           aria-label={t('auto.components.tab.bar.SortableTab.ab19f603eb', 'Rename tab {{value0}}', {
             value0: tabTitle
@@ -268,8 +266,6 @@ export default function SortableTab({
           onClick={(event) => event.stopPropagation()}
           onDoubleClick={(event) => event.stopPropagation()}
           onAuxClick={(event) => event.stopPropagation()}
-          className="mr-1 min-w-0 flex-1"
-          spellCheck={false}
         />
       ) : (
         <ForkTabTitle

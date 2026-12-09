@@ -18,7 +18,6 @@ import { DeviceRegistry } from '../../runtime/rpc/server/pairing/device-registry
 import { BotShareDeviceStore } from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import { BOT_SHARE_DEVICES_FILENAME } from '../../runtime/rpc/server/pairing/mobile-pairing-files'
 import { botSharedWithAccount } from '../../bots/team-share/bot-share-access'
-import { botShareGivenName } from '../../../shared/bots/bot-home-of'
 import { SimulatedMobileE2EEV2Peer } from '../../runtime/mobile-cloud-relay/testing/simulated-mobile-e2ee-v2-peer'
 import {
   MobileSocketWiring,
@@ -111,11 +110,7 @@ function start() {
       }
     }
   )
-  shares = new BotShareDeviceStore(
-    dir,
-    (grant) => botSharedWithAccount(BOTS, grant),
-    (grant) => botShareGivenName(BOTS.find((bot) => bot.id === grant.botId) ?? {}, grant.accountId)
-  )
+  shares = new BotShareDeviceStore(dir, (grant) => botSharedWithAccount(BOTS, grant))
   return { registry, shares }
 }
 

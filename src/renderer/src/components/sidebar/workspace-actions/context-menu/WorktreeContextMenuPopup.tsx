@@ -18,7 +18,6 @@ import { WorktreeStatusMenuItems } from '../../workspace-status/presentation/Wor
 import { WorktreeWslHostStartMenuItem } from '../../workspace-card/host/WorktreeWslHostStartMenuItem'
 import { WorktreeContextMenuOverlays } from './WorktreeContextMenuOverlays'
 import { WorktreeNotificationMuteMenuItem } from './WorktreeNotificationMuteMenuItem'
-import { WslMovedWorkspaceUseHereMenuItem } from '@/components/wsl-move/WslMovedUseHereMenuItem'
 import { WslMoveFolderWorkspaceMenuItem } from '@/components/wsl-move/WslMoveProjectMenuItem'
 import { WorktreeContextMenuDeleteItems } from './WorktreeContextMenuDeleteItems'
 import { ForkMoveWorktreeMenuItem } from '@/fork/worktree-move/ForkMoveWorktreeMenuItem'
@@ -211,7 +210,6 @@ export function WorktreeContextMenuPopup({
               {folderWorkspaceId ? (
                 <WslMoveFolderWorkspaceMenuItem folderWorkspaceId={folderWorkspaceId} />
               ) : null}
-              <WslMovedWorkspaceUseHereMenuItem worktree={worktree} />
               {/* SLRM-2265: fork hook (FORK.md "Worktree move") */}
               <ForkMoveWorktreeMenuItem worktreeId={worktree.id} disabled={isDeleting} />
               {/* SLRM-2269: fork hook (FORK.md "Snooze") */}

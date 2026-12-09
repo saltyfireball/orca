@@ -255,9 +255,9 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   // Forked so a native @parcel/watcher fault kills the child, not the server.
   { filename: 'parcel-watcher-process-entry.js' },
   // Forked so PTYs outlive the runtime process; its absence makes every restart destructive.
-  { filename: 'daemon-entry.js' },
-  // Fork (BAD-1367 check): upstream v1.4.290 builds the relay daemon entry for the server; ship it.
-  { filename: 'daemon-relay-entry.js' },
+  // Fork (BAD-1367 check): upstream v1.4.290 builds the relay daemon entry for the server; ship it,
+  // listed on the daemon's line (max-lines since the v1.4.302 merge).
+  ...['daemon', 'daemon-relay'].map((name) => ({ filename: `${name}-entry.js` })),
   { filename: 'runtime-environment-store-worker-entry.js' },
   { filename: 'profile-state-writer-worker-entry.js' },
   { filename: 'profile-state-backup-worker-entry.js' },
@@ -274,6 +274,8 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   { filename: 'codex-project-trust-worker-entry.js' },
   { filename: 'codex-history-disk-usage-worker-entry.js' },
   { filename: 'codex-account-copies-worker-entry.js' },
+  // Routine GitHub cache saves commit in this worker thread, off the event loop.
+  { filename: 'github-cache-writer-worker-entry.js' },
   { filename: 'codex-rollout-history-references-worker-entry.js' },
   // Orchestration read queries (connector worker activity) run in this worker thread, off the event loop.
   { filename: 'orchestration-reader-entry.js' },

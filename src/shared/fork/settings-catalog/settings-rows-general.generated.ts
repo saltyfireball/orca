@@ -55,6 +55,8 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"object","fields":{"order":{"k":"array","of":{"k":"string"}},"hidden":{"k":"array","of":{"k":"string"}}}},"d":"Order and hidden items of the + menu in the tab bar; unset keeps the default.","o":true}',
   nonMacSearchKeybindingSeed:
     '{"t":{"k":"enum","values":["done","legacy","pending"]},"d":"The later Windows/Linux rollout must not reuse the Mac cohort.","o":true}',
+  orcaChatHistoryNoticeEligible:
+    '{"t":{"k":"boolean"},"d":"Frozen on first load: true only for profiles that existed before this notice shipped.","o":true}',
   pausedAccounts:
     '{"t":{"k":"object","fields":{"antigravity":{"k":"array","of":{"k":"string"},"optional":true},"claude":{"k":"array","of":{"k":"string"},"optional":true},"codex":{"k":"array","of":{"k":"string"},"optional":true}}},"d":"Saved accounts left out of automatic account switching, per provider, until resumed.","o":true}',
   perfNoticesOff:
@@ -87,8 +89,12 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"boolean"},"d":"Frozen at first load: existing profiles keep the Workspace board; new ones never see it.","o":true}',
   workspaceCleanupPolicy:
     '{"t":{"k":"object","fields":{"botWorkspaces":{"k":"object","fields":{"enabled":{"k":"boolean"}}},"merged":{"k":"object","fields":{"enabled":{"k":"boolean"}}},"unchanged":{"k":"object","fields":{"enabled":{"k":"boolean"},"afterDays":{"k":"number"}}},"inactive":{"k":"object","fields":{"enabled":{"k":"boolean"},"afterDays":{"k":"number"},"action":{"k":"enum","values":["archive","delete"]}}},"automationRuns":{"k":"object","fields":{"enabled":{"k":"boolean"}}},"orchestrationWorkers":{"k":"object","fields":{"enabled":{"k":"boolean"}}},"keepWhen":{"k":"enum","values":["any-local-files","uncommitted"]}}},"d":"Host-owned automatic cleanup rules; read through resolveWorkspaceCleanupPolicy.","o":true}',
+  wslBridgeRemovalNoticesDismissed:
+    '{"t":{"k":"array","of":{"k":"string"}},"d":"WSL bridge removal notices already dismissed.","o":true}',
   wslDriveLegacyGitRepoIds:
     '{"t":{"k":"array","of":{"k":"string"}},"d":"Projects on a WSL drive from before WSL hosts, which keep the older Git handling.","o":true}',
+  wslDriveRuntimeAsk:
+    '{"t":{"k":"object","fields":{"notNowUntil":{"k":"number","optional":true},"accountHold":{"k":"object","fields":{"distro":{"k":"string"},"previousWslDistro":{"k":"string","nullable":true}},"optional":true},"answeredProjectIds":{"k":"array","of":{"k":"string"},"optional":true}}},"d":"\\"Not now\\" on the ask to move WSL-runtime Windows-drive projects to Windows.","o":true}',
   wslHostOfferDismissed:
     '{"t":{"k":"boolean"},"d":"Declined the add-project offer to run a `\\\\\\\\wsl.localhost` project\'s distro as a host.","o":true}'
 }

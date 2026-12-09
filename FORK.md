@@ -13845,3 +13845,52 @@ Upstream tests merged after the fork's features failed on fork main. The fork's 
   - The quick task box opens its chat through upstream's `showBotSessionTab`, which uses the chat's
     own stamp.
   - The chat hand-off's create names the person its start was given (BAD-1657, see Chat handoff).
+
+## Merge notes: upstream v1.4.302
+
+v1.4.301 is on its own release branch and not an ancestor of v1.4.302, so git merged from an older
+base and 21 files conflicted, three of them (`worker-chat-permission.ts`, its test and
+`worker-start-method.ts`) only again on what the v1.4.301 merge settled: those keep the fork's side.
+Every file git merged by itself matches a merge from v1.4.301. The rest:
+
+- Kept both: the fork's steps line sits beside upstream's waiting line that links the wait to the
+  item (`bot-items.ts` help, `bot-preamble.ts`: the fork's "Nothing waits on your owner" ask line,
+  upstream's new waiting line). The fork's headless host install sits before upstream's
+  `host.options` bind (`core-runtime-activation.ts`); the fork's room post import beside upstream's
+  `peerAskTurn` (`bot-group-peer-requests.ts`); the fork's seeded soul import beside upstream's
+  path imports (`bot-home-workspace.ts`); the fork's Pause all restart holds with upstream's
+  `reportRestingPane(paneKey, true)`; the fork's chat sleep, stall and sleepers hooks beside
+  upstream's `onTick` in the idle sweep, and the bootstrap spreads the fork's sleep deps and adds
+  upstream's `onIdleSweepTick`.
+- Codex session start takes upstream's bot tools fit (`codex-bot-tools-fit`) and keeps the fork's
+  MCP profile opening (`forkCodexMcpOpening`, BAD-1228) in place of `withCodexReadOnlyMcpOff`.
+- Usage-limit continue: the limit resume observer still sees each read cut first (SLRM-2309), and
+  the cut it passes on is null when signed out, as upstream now does. `runtime-structured-agent-host.ts`
+  keeps the fork's `isEnabled` (BAD-1580) after upstream's switch deps, reading the store directly.
+- Finished bot chats (BAD-1591): upstream split `closeFinishedBotChat` into `closeableBotChat` and
+  `closeIdleFinishedChat` and added a daily quiet-chat sweep. The fork's hold and closed-chat record
+  moved into `closeIdleFinishedChat`, so the start pass, the item close and the daily sweep all go
+  through the fork's auto-close switch, grace and owner-typed rule.
+- Mail banner: upstream reads the whole bot request record (`readBotRequestRecord`) for its reply id;
+  the fork's `fromService` field is in that schema, `pairedSenderOf` names a service's request
+  (BAD-1265), and the fork's saved service sender still follows.
+- `bots.delete` takes upstream's `deleteBotHandler` inside the fork's owner-only wrapper (BAD-1505).
+- Remote-owned route: upstream's new `isPersonCaller` import; the dispatch records still come through
+  `remote-owned-route-hooks.ts`, now for upstream's new `seedNamedDispatches` read too.
+- Bot share device store: upstream dropped the legacy `name` written for older builds; the fork's
+  BAD-1619 rows hook still runs before the write. `bot-share-rows-outside.test.ts` builds the store
+  with upstream's two arguments.
+- WSL: upstream moved the home probe into `wsl-home-probe.ts`; it imports `buildWslExecArgs` from
+  `wsl-exec-args` (BAD-1617 chunk budget). The worktree menu drops upstream's removed Use here item
+  and keeps the fork's move, snooze and tags items.
+- New settings: `wslDriveRuntimeAsk` and `wslBridgeRemovalNoticesDismissed` are reviewed-writable
+  (notice state, they limit nothing); `orcaChatHistoryNoticeEligible` is a marker (a frozen cohort
+  main writes on load). The settings catalog was regenerated. Upstream's new
+  `workspaceCleanup.orcaChatHistoryDiskUsage` is in the teammate census as upstream lists it.
+- Line limits: four upstream files went past max-lines. `app:restart`'s guarded body moved into
+  `forkAdminRestart` (`fork/restart-guard/app-ipc-hooks.ts`); `sendToBot`'s `fromService` comes in
+  through `ForkServiceSent`; the worktree listing passes only `forkOrchestrationDb` and
+  `withRecordedBots` reads the recorded bots (BAD-1038); the relay daemon entry shares the daemon
+  line in `orcad-artifacts.ts`.
+- Fork tests follow upstream: the letter ledger fixture sets `launchSendsCustomAuthHeader`, and the
+  BAD-1591 test's items store has upstream's `chatsHoldingItems`.

@@ -1,6 +1,10 @@
 import type { StructuredAgentSessionHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
 import { backfillInstalledBotBackgroundChats } from '../../../bots/bot-background-chat-backfill'
-import { closeFinishedBotChatsOnStart } from '../../../bots/bot-finished-chat-close'
+import {
+  closeFinishedBotChatsOnStart,
+  createDailyQuietBotChatSweep,
+  QUIET_BOT_CHAT_SWEEP_INTERVAL_MS
+} from '../../../bots/bot-finished-chat-sweeps'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
@@ -10,7 +14,6 @@ import { RuntimeChatWorkerEvents } from '../../orchestration/workers/turn-stops/
 
 import type { RuntimeWorktreePsResult } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { ResolvedWorktreeSnapshot } from '../catalog/runtime-resolved-worktree-cache'
-import { forkRecordedBotsOfWorktrees } from '../../../fork/worker-archive/worker-started-by-bot'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { scheduleMissingRepoGitRemoteIdentityEnrichment } from '../../../workspaces/catalog/lazy-repo-git-enrichment'
 import { openAgentSessionRecordStoreOnce } from '../../agent-session/records/agent-session-record-store-slot'
@@ -81,10 +84,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       resolvedWorktrees,
       platformByRepoId,
       worktreeId,
-      recordedBots: forkRecordedBotsOfWorktrees(
-        this.getOrchestrationDbIfAvailable?.() ?? null,
-        this.store
-      )
+      forkOrchestrationDb: this.getOrchestrationDbIfAvailable?.() ?? null
     })
     const ptysById = this.ptysVisibleTo(viewer)
     const getSummary = worktreePsView(viewer, summaries, platformByRepoId)
@@ -308,6 +308,17 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
               console.warn('[bots] could not close finished task chats at host start', error)
           )
         },
+        onIdleSweepTick: (() => {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: OrcaRuntimeService is the concrete subclass of OrcaRuntimeWithGetWorktreePs.
+          const sweep = createDailyQuietBotChatSweep(
+            this as unknown as OrcaRuntimeService,
+            QUIET_BOT_CHAT_SWEEP_INTERVAL_MS,
+            Date.now()
+          )
+          return async (now: number) => {
+            await sweep(now)
+          }
+        })(),
         redriveRestoredStructuredMail: () => this.redriveRestoredStructuredMail()
       },
       request

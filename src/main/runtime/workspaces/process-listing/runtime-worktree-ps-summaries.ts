@@ -10,7 +10,7 @@ import { readWorkspaceReviewPR } from '../../../../shared/sidebar-list/feed-fact
 import { withOwnerRepos } from '../../../../shared/sidebar-list/feed-facts/workspace-rows'
 import { UNCACHED_LINKED_PR_STATE } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { withRecordedBots } from '../../../fork/worker-archive/recorded-bot-owner'
+import * as forkBots from '../../../fork/worker-archive/recorded-bot-owner'
 import type { WorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   folderWorkspaceKey,
@@ -42,17 +42,18 @@ function hasOwnEntries(record: Readonly<Record<string, unknown>> | undefined): b
   return false
 }
 
-export function buildRuntimeWorktreePsSummaries(args: {
-  store: RuntimeStore | null
-  resolvedWorktrees: readonly ResolvedWorktree[]
-  platformByRepoId: ReadonlyMap<string, NodeJS.Platform>
-  /** Only this workspace's rows (every host's copy); PTY liveness still reads every worktree. */
-  worktreeId?: string
-  /** Fork (BAD-1038): workspace id to the bot a paired machine says started its worker. */
-  recordedBots?: ReadonlyMap<string, string>
-}): Map<string, RuntimeWorktreePsSummary> {
+export function buildRuntimeWorktreePsSummaries(
+  args: {
+    store: RuntimeStore | null
+    resolvedWorktrees: readonly ResolvedWorktree[]
+    platformByRepoId: ReadonlyMap<string, NodeJS.Platform>
+    /** Only this workspace's rows (every host's copy); PTY liveness still reads every worktree. */
+    worktreeId?: string
+    // Fork (BAD-1038): the bot a paired machine says started a workspace's worker.
+  } & forkBots.ForkRecordedBotsArgs
+): Map<string, RuntimeWorktreePsSummary> {
   const summaries = new Map<string, RuntimeWorktreePsSummary>()
-  const botOf = withRecordedBots(botOwnerLookup(args.store, args.resolvedWorktrees), args)
+  const botOf = forkBots.withRecordedBots(botOwnerLookup(args.store, args.resolvedWorktrees), args)
   const metaByHost = new Map<ExecutionHostId, Record<string, WorktreeMeta>>()
   // A same-id twin on another host has its own metadata; an unhosted row keeps the id-keyed read.
   const readMeta = (worktree: ResolvedWorktree): WorktreeMeta | undefined => {

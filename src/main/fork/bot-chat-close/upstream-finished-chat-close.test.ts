@@ -168,8 +168,8 @@ async function setup(settings: Record<string, unknown>) {
     botItems: {
       itemWrites: new BotItemWriteRevisions(),
       existingStore: async () => ({
-        hasItemsInChats: async (id: string, chats: readonly string[]) =>
-          store.hasItemsInChats(id, chats),
+        chatsHoldingItems: async (id: string, chats: readonly string[]) =>
+          store.chatsHoldingItems(id, chats),
         openInChats: async (id: string, chats: readonly string[], limit: number) =>
           store.openInChats(id, chats, limit)
       })

@@ -219,6 +219,8 @@ export function providerRelayKeptFromLastRun(chatKey: string): boolean {
     // Fork (BAD-975): a chat-survive provider held for adoption or adopted.
     chatSurviveKeptFromLastRun(chatKey) ||
     providerRelayRunUnknown(chatKey) ||
-    (relay !== undefined && keptProviderRelayOutstanding(relay.info))
+    (relay !== undefined &&
+      (keptProviderRelayOutstanding(relay.info) ||
+        keptProviderRelayAttachable(relay.info, relay.reportsOutputEnded, relay.daemonInstance)))
   )
 }

@@ -199,7 +199,9 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
       'worktreeCardDetailsRow',
       'worktreeCardStyleInSettings',
       'worktreeVisibilityDefaults',
+      'wslBridgeRemovalNoticesDismissed',
       'wslDriveLegacyGitRepoIds',
+      'wslDriveRuntimeAsk',
       'wslHostOfferDismissed'
     ]
   }
