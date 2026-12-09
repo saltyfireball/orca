@@ -478,6 +478,7 @@
 4 src/main/filesystem/rolling-file-backup.ts # stageRollingFileBackup + commit (same sync copy and rename); the staged-copy rmSync moved into removeFileWithWindowsRetry so Windows AV locks are retried
 1 src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry-path.ts
 2 src/main/foreign-sqlite-readers/foreign-sqlite-reader-spawn.ts # +1: readOpenCodeGoCredential; +1: readForeignBrowserHistory moves browser history SQLite reads off main; only sync step is the entry stat at worker spawn
+1 src/main/fork/fork-app-identity.ts # BAD-1652: one-shot read of this app's own Info.plist as the module loads (the bundle id cannot change while it runs); every caller reads the answer from memory
 6 src/main/gemini/hook-service.ts
 1 src/main/git/command-runner/git-exec-file-sync.ts
 4 src/main/git/command-runner/host-routing/git-command-resolution.ts
