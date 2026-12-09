@@ -757,11 +757,16 @@ it('passes one owner message for one ask only once its claim is on disk, across 
     () => (settled.done = true),
     () => (settled.done = true)
   )
-  await vi.waitFor(() => expect(held.writes).toBe(1))
-  // Two answers racing on one message: the second is refused before any write lands.
-  await expect(relay(second)).rejects.toThrow(/already released another hard-gated ask/)
-  expect(settled.done).toBe(false)
-  die(new Error('the app quit before the write'))
+  try {
+    // Why 10 s: the relay reads the owner's chat first, which a loaded test machine slows.
+    await vi.waitFor(() => expect(held.writes).toBe(1), { timeout: 10_000 })
+    // Two answers racing on one message: the second is refused before any write lands.
+    await expect(relay(second)).rejects.toThrow(/already released another hard-gated ask/)
+    expect(settled.done).toBe(false)
+  } finally {
+    // Never leave the held write (and the call waiting on it) open past this test.
+    die(new Error('the app quit before the write'))
+  }
   await expect(lost).rejects.toThrow(/the app quit before the write/)
   expect((await host.store().get(first))?.status).toBe('needs_you')
 
