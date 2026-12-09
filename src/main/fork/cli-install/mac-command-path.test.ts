@@ -6,6 +6,7 @@ import { CliInstaller } from '../../cli/cli-installer'
 import {
   CLI_ALLOW_ADMIN_ENV,
   isAdminPromptAllowed,
+  lookAtMacCommandFolder,
   resolveMacCommandPath,
   selectMacPrivilegedRunner
 } from './mac-command-path'
@@ -98,8 +99,23 @@ describe('selectMacPrivilegedRunner', () => {
 })
 
 describe('CliInstaller on macOS without an administrator password', () => {
+  // BAD-1652: the folder is answered from memory and looked at again off the main thread.
+  itAsUser(
+    'answers the user path for a folder not looked at yet, then what the look found',
+    async () => {
+      const fresh = join(root, 'fresh-bin')
+      await mkdir(fresh)
+      const first = macInstaller({ defaultMacCommandPath: join(fresh, 'orca') })
+      expect((await first.getStatus()).commandPath).toBe(join(home, '.local', 'bin', 'orca'))
+      await lookAtMacCommandFolder(fresh)
+      const next = macInstaller({ defaultMacCommandPath: join(fresh, 'orca') })
+      expect((await next.getStatus()).commandPath).toBe(join(fresh, 'orca'))
+    }
+  )
+
   itAsUser('registers under ~/.local/bin when the system folder is read-only', async () => {
     await chmod(systemBin, 0o555)
+    await lookAtMacCommandFolder(systemBin)
     const installer = macInstaller({ defaultMacCommandPath: join(systemBin, 'orca') })
     const status = await installer.install()
     const userPath = join(home, '.local', 'bin', 'orca')
@@ -110,6 +126,7 @@ describe('CliInstaller on macOS without an administrator password', () => {
   })
 
   itAsUser('still uses the system folder when the user can write it', async () => {
+    await lookAtMacCommandFolder(systemBin)
     const installer = macInstaller({ defaultMacCommandPath: join(systemBin, 'orca') })
     const status = await installer.install()
     expect(status.commandPath).toBe(join(systemBin, 'orca'))
