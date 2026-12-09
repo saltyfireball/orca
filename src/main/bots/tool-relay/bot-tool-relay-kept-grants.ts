@@ -17,6 +17,7 @@ import {
 import { RelayGrants, type RelayFolders, type RelayGrant } from './bot-tool-relay-grants'
 import { ToolRelayFronts, type ToolRelayKeep } from './bot-tool-relay-fronts'
 import { keptGrantOwnerFolders } from './kept-tool-grants'
+import { forkRelayGrantsSaved } from '../../fork/chat-survive/relay-grants-wiring'
 
 const REVOKE_TIMEOUT_MS = 5_000
 
@@ -211,6 +212,7 @@ export class KeptRelayGrants {
         .filter((client) => client.getDaemonIdentity()?.toolRelayFront)
         .map((client) => revokeOn(client, owner))
     )
+    await forkRelayGrantsSaved(this.grants)
   }
 
   /**

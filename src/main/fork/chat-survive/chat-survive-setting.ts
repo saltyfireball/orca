@@ -9,6 +9,7 @@ import { CHAT_SURVIVE_BROKER_ENTRY_FILE } from './chat-survive-launch'
 import { refreshChatSurviveLaunchReady } from './chat-survive-launch-ready'
 import { setChatSurviveConfigReader } from './chat-survive-spawn'
 import { sweepChatSurviveRecords } from './chat-survive-sweep'
+import { loadForkRelayGrants } from './relay-grants-wiring'
 
 export function installChatSurviveSettingReader(
   readSetting: () => boolean | undefined,
@@ -57,4 +58,6 @@ export async function installForkChatSurvive(
   if (store.getSettings().forkChatSurvive === true) {
     await refreshChatSurviveLaunchReady(brokerEntryPath())
   }
+  // BAD-1647: a kept chat's relay key is known before any chat is restored.
+  await loadForkRelayGrants()
 }

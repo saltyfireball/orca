@@ -10,6 +10,7 @@ import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { targetBot } from './bots-tools-target'
+import { forkRelayGrantsSettled } from '../../../fork/chat-survive/relay-grants-wiring'
 
 export const BOT_TOOLS_HOST_MCP_METHODS = [
   defineMethod({
@@ -32,6 +33,8 @@ export const BOT_TOOLS_HOST_MCP_METHODS = [
         advanceBotToolsEpoch(home)
         if (!params.enabled) {
           await botToolRelay.revokeHostMcp(bot.id, home)
+          // Fork (BAD-1647): the drop is on disk before the call answers.
+          await forkRelayGrantsSettled()
         }
       }
       return { hostMcpServers: bot.hostMcpServers === true }
