@@ -6617,6 +6617,20 @@ ones `SLRM-123 `).
     config/vitest.config.ts`) loads the setup that installs the fake app environment; a bare
     `vitest run` from the root has no config, so chat survive and command guard tests fail with
     `AppEnvironment not initialized`. Those tests are right; the run was not.
+  - **A direct run builds the provider exec helper and ignores the agent's shell (BAD-1646).**
+    Every real chat spawn goes through `native/provider-exec/.build/<platform-arch>/orca-provider-exec`,
+    which only `pnpm test` built (through `ensure-native-runtime.mjs`). A run through
+    `run-vitest.mjs` or `vitest --config` in a fresh worktree failed each such test with
+    `AgentSessionPreSpawnError` "Claude couldn't restart", caused by `spawn ... orca-provider-exec
+    ENOENT` (command guards, MCP bot tools launch, agent event triggers, bot room hops). It was
+    never Linux or the stand-in CLI. `vitest-provider-exec-global-setup.mjs` now builds it
+    (cached by fingerprint, skipped on Windows). The caller identity setup also clears every
+    `PAIRING_AGENT_ENV_MARKERS` name (`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_THREAD_ID`
+    and the rest), so a run from an agent's shell no longer makes the CLI under test ask for a
+    person (`bot-profile.test.ts` failed on `orca bot set --pause --yes`). Tests that need a
+    marker stub it. `command-guards-adopted-chat.test.ts` stays darwin only: chat survive hands
+    a chat to its broker only on darwin (`forkChatSurviveAdopt`). Upstream hooks:
+    `config/vitest.config.ts` (`globalSetup`) and `vitest-caller-identity-env-setup.ts`.
 - **Command guards: deny destructive shell commands of agents (BAD-686).** On by default
   (`forkCommandGuards`). Orca's own rules, run in the PreToolUse hook Orca already installs, so
   they travel to every host Orca manages (paired servers too) and sit beside a person's own hooks
@@ -9999,6 +10013,7 @@ Apply these in this order. Each one is a single commit.
 473. `BAD-1639 verify:localization-coverage passes on fork main: the fork's Settings search keywords, guard cap labels, terminal errors and token placeholders are localized under fork. keys, and the two agent- and CLI-facing steps parsers are on a fork allowlist`
 474. `BAD-1641 Fork tests pass the ast-grep flaky-test rules: timeouts carry their reason, waits are on the work and not the clock, and Date is fixed; real time stays only where it is the point, with an ast-grep-ignore and the reason`
 475. `BAD-1642 Import cycles through fork hooks broken: the MCP dispatcher hook, the chat host's agent start and the worker retry stop hook each moved to a module the upstream caller imports, and the custom ACP final answer loads the reply writer on first use`
+476. `BAD-1646 Tests: a direct vitest run builds orca-provider-exec first (a fresh worktree failed every real chat spawn with ENOENT, on any OS), and the test setup clears the agent shell markers such as CLAUDECODE`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

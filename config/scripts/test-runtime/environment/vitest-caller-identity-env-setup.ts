@@ -1,3 +1,5 @@
+import { PAIRING_AGENT_ENV_MARKERS } from '../../../../src/shared/fork/pairing-person'
+
 // Clear the launching terminal’s inherited Orca identity so test branches depend on fixture env, not which agent launched runner.
 // Clear the launching terminal's identity too: macOS /etc/zshrc and /etc/bashrc source /etc/{zsh,bash}rc_$TERM_PROGRAM.
 for (const name of [
@@ -23,7 +25,9 @@ for (const name of [
   'ORCA_CLAUDE_INJECTED_CONFIG_DIR',
   'TERM_PROGRAM',
   'TERM_PROGRAM_VERSION',
-  'TERM_SESSION_ID'
+  'TERM_SESSION_ID',
+  // BAD-1646: a run from an agent's shell (CLAUDECODE and the like) made the CLI ask for a person.
+  ...PAIRING_AGENT_ENV_MARKERS
 ]) {
   delete process.env[name]
 }
