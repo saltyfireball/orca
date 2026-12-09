@@ -11,13 +11,12 @@ import { setChatSurviveConfigReader } from './chat-survive-spawn'
 import { sweepChatSurviveRecords } from './chat-survive-sweep'
 import { loadForkRelayGrants } from './relay-grants-wiring'
 
-export function installChatSurviveSettingReader(
+/** Resolves once the sweep is done; start-up awaits it before recovery reads the records. */
+export async function installChatSurviveSettingReader(
   readSetting: () => boolean | undefined,
   userDataPath: string = getAppEnvironment().getPath('userData')
-): void {
+): Promise<void> {
   const recordDir = join(userDataPath, 'chat-survive')
-  // Before recovery reads them: records of brokers that died with their machine or a SIGKILL.
-  sweepChatSurviveRecords(recordDir)
   const providerExecPath = nativeLauncherPath()
   setChatSurviveConfigReader(() =>
     // Anything but an explicit true is off, and then nothing else is looked up.
@@ -25,6 +24,8 @@ export function installChatSurviveSettingReader(
       ? { enabled: true, recordDir, entryPath: brokerEntryPath(), ...providerExecPath }
       : null
   )
+  // Before recovery reads them: records of brokers that died with their machine or a SIGKILL.
+  await sweepChatSurviveRecords(recordDir)
 }
 
 /** BAD-1205: the broker checks the file itself and runs the supervisor when it is not there. */
@@ -36,8 +37,12 @@ function nativeLauncherPath(): { providerExecPath?: string } {
   }
 }
 
+let entryPath: string | null = null
+
+/** BAD-1652: resolved once (the app's own files do not move while it runs), then from memory. */
 function brokerEntryPath(): string {
-  return getForkedChildEntryPath(CHAT_SURVIVE_BROKER_ENTRY_FILE)
+  entryPath ??= getForkedChildEntryPath(CHAT_SURVIVE_BROKER_ENTRY_FILE)
+  return entryPath
 }
 
 /**
@@ -49,7 +54,7 @@ function brokerEntryPath(): string {
 export async function installForkChatSurvive(
   store: Pick<ProfilePreferences, 'getSettings' | 'onSettingsChanged'>
 ): Promise<void> {
-  installChatSurviveSettingReader(() => store.getSettings().forkChatSurvive)
+  const swept = installChatSurviveSettingReader(() => store.getSettings().forkChatSurvive)
   store.onSettingsChanged((updates) => {
     if (updates.forkChatSurvive === true) {
       void refreshChatSurviveLaunchReady(brokerEntryPath())
@@ -58,6 +63,7 @@ export async function installForkChatSurvive(
   if (store.getSettings().forkChatSurvive === true) {
     await refreshChatSurviveLaunchReady(brokerEntryPath())
   }
+  await swept
   // BAD-1647: a kept chat's relay key is known before any chat is restored.
   await loadForkRelayGrants()
 }

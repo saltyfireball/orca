@@ -11,6 +11,7 @@
 // nothing here.
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 import {
   BOT_TOOLS_TOKEN_ENV,
@@ -97,11 +98,14 @@ function fileValue(
   return JSON.stringify(contentOnly ? [digest('file', content)] : [value, digest('file', content)])
 }
 
+function launchFileText(content: Buffer): string | null {
+  return content.length > MAX_FILE_BYTES ? null : content.toString('utf8')
+}
+
+/** Adoption only (once per surviving chat per app start): the claim is answered in the spawn. */
 function readLaunchFile(path: string): string | null {
   try {
-    // The spawn hook is synchronous and the provider reads this file right after it.
-    const content = readFileSync(path)
-    return content.length > MAX_FILE_BYTES ? null : content.toString('utf8')
+    return launchFileText(readFileSync(path))
   } catch {
     return null
   }
@@ -195,6 +199,32 @@ export function chatSurviveLaunchPrint(
 ): ChatSurviveLaunchPrint | null {
   const parts = launchParts(spec, env, readFile)
   return parts ? { v: CHAT_SURVIVE_LAUNCH_VERSION, parts } : null
+}
+
+/**
+ * BAD-1652: the fingerprint of a spawn just made, its file flags read off the spawn path (the
+ * provider reads them as it starts, so they are the same files). For the broker's record.
+ */
+export async function chatSurviveLaunchPrintAsync(
+  spec: ProcessSpec,
+  env: Record<string, string | undefined>
+): Promise<ChatSurviveLaunchPrint | null> {
+  const paths = new Set<string>()
+  if (
+    chatSurviveLaunchPrint(spec, env, (path) => {
+      paths.add(path)
+      return null
+    }) === null
+  ) {
+    return null
+  }
+  const contents = new Map<string, string | null>()
+  await Promise.all(
+    [...paths].map(async (path) => {
+      contents.set(path, await readFile(path).then(launchFileText, () => null))
+    })
+  )
+  return chatSurviveLaunchPrint(spec, env, (path) => contents.get(path) ?? null)
 }
 
 /** A saved fingerprint in this format, else null: an older or damaged one matches nothing. */

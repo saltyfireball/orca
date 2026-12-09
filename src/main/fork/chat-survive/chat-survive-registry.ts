@@ -68,9 +68,11 @@ function onRecordChain(path: string, change: () => Promise<void>): Promise<void>
 export function writeChatSurviveRecord(
   path: string,
   record: ChatSurviveRecord,
-  options: { privateDir?: boolean } = {}
+  options: { privateDir?: boolean; before?: Promise<unknown> } = {}
 ): Promise<void> {
   return onRecordChain(path, async () => {
+    // BAD-1652: what the record still waits on (its launch print), in its place in the chain.
+    await options.before
     if (options.privateDir) {
       const dir = dirname(path)
       await mkdir(dir, { recursive: true, mode: 0o700 })
