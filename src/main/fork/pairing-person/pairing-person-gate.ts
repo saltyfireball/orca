@@ -186,13 +186,16 @@ export function notifyForkPairingGranted(
 /** BAD-1579: orca-devices.json changed outside the app: a row appeared (held) or one was removed. */
 export function notifyForkDeviceFileEdit(
   kind: 'appeared' | 'removed',
-  names: readonly string[]
+  names: readonly string[],
+  // BAD-1619: bot-share-devices.json, the devices of teammates a bot is shared with.
+  file: 'devices' | 'bot-share' = 'devices'
 ): void {
   const listed = names.join(', ').slice(0, 200)
+  const fileName = file === 'bot-share' ? 'the shared bot device file' : 'the device file'
   const body =
     kind === 'appeared'
-      ? `Added to the device file from outside the app: ${listed}. It waits for your approval in Settings > Blackfish > Device approval.`
-      : `Removed from the device file outside the app: ${listed}. The removal stands; pair it again to bring it back.`
+      ? `Added to ${fileName} from outside the app: ${listed}. It waits for your approval in Settings > Blackfish > Device approval.`
+      : `Removed from ${fileName} outside the app: ${listed}. The removal stands; pair it again to bring it back.`
   const targets = readIdleRecoverySettings(settingsSlot?.())
   void sendForkNotifyTargets({
     logTag: 'pairing-person',
@@ -204,7 +207,12 @@ export function notifyForkDeviceFileEdit(
     command: targets.notifyCommand,
     payload: () =>
       JSON.stringify({
-        event: kind === 'appeared' ? 'device-file-row-held' : 'device-file-row-removed',
+        event:
+          kind === 'removed'
+            ? 'device-file-row-removed'
+            : file === 'bot-share'
+              ? 'bot-share-file-row-held'
+              : 'device-file-row-held',
         devices: names,
         at: new Date().toISOString()
       })

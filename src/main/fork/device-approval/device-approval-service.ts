@@ -22,11 +22,22 @@ import {
   setForkDeviceFileNotice
 } from './device-rows-record'
 import { notifyForkDeviceFileEdit } from '../pairing-person/pairing-person-gate'
+import type { BotShareDeviceStore } from '../../runtime/rpc/server/pairing/bot-share-device-store'
+import {
+  attachForkBotShareRowNotice,
+  forkApproveHeldShare,
+  forkDenyHeldShare,
+  forkHeldShareRows,
+  forkHeldShareTarget,
+  type BotShareBots
+} from './bot-share-approval'
 import { errorResponse } from '../../runtime/rpc/responses/rpc-response'
 import { FORK_DEVICE_APPROVAL_PENDING_CODE } from '../../../shared/fork/device-approval'
 
 export type DeviceApprovalServer = {
   getDeviceRegistry(): DeviceRegistry | null
+  // BAD-1619: teammates' devices on a shared bot; a row written there from outside waits here too.
+  getBotShareDevices?(): BotShareDeviceStore | null
   revokeMobileDevice(deviceId: string): Promise<boolean>
   revokeRuntimeAccess(deviceId: string): boolean
 }
@@ -51,7 +62,13 @@ let activeHost: ApprovalHost | null = null
 /** One hook in the RPC server's constructor; the last server made answers `orca devices`. */
 export function attachForkDeviceApproval(
   server: DeviceApprovalServer,
-  options: { userDataPath: string; runtime: { requireStore(): { getSettings(): unknown } } }
+  options: {
+    userDataPath: string
+    runtime: {
+      requireStore(): { getSettings(): unknown }
+      bots?: BotShareBots
+    }
+  }
 ): void {
   // Why: until settings can be read, assume approval is on, so an unknown device is never let in.
   let lastKnown = true
@@ -72,6 +89,7 @@ export function attachForkDeviceApproval(
   hosts.set(server, host)
   activeHost = host
   setForkDeviceFileNotice(notifyForkDeviceFileEdit) // BAD-1579
+  attachForkBotShareRowNotice(options.runtime.bots) // BAD-1619
   // Fork BAD-1150: the owner's own devices, beside approval (FORK.md "Owner's own devices").
   attachForkOwnerDeviceMarks(server, options.userDataPath)
 }
@@ -201,7 +219,8 @@ function statusOf(
 /** `marked`: the owner's own devices, given only when this computer's own window asks (BAD-1150). */
 export function listForkPairedDevices(marked?: ReadonlySet<string>): ForkDeviceListResult {
   const { host, registry } = requireHost()
-  host.store.prunePending((id) => registry.getDevice(id) !== null)
+  const shares = host.server.getBotShareDevices?.() ?? null
+  host.store.prunePending((id) => registry.getDevice(id) !== null || shares?.get(id) != null)
   const rows = registry.listDevices().filter((row) => !row.ephemeral)
   const devices = rows.map((row) => {
     const { status, code } = statusOf(host, registry, row)
@@ -219,7 +238,10 @@ export function listForkPairedDevices(marked?: ReadonlySet<string>): ForkDeviceL
       ...(marked && forkOwnerMarkable(row) ? { ownerMarked: marked.has(row.deviceId) } : {})
     }
   })
-  return { enabled: host.enabled(), devices }
+  return {
+    enabled: host.enabled(),
+    devices: [...devices, ...forkHeldShareRows(host.store, shares)]
+  }
 }
 
 /** A code picks the waiting device; otherwise a full device id or a unique prefix of 6+ chars. */
@@ -249,6 +271,10 @@ function actionResult(row: DeviceEntry): ForkDeviceActionResult {
 
 export function approveForkDevice(target: string): ForkDeviceActionResult {
   const { host, registry } = requireHost()
+  const share = forkHeldShareTarget(host.store, host.server.getBotShareDevices?.(), target)
+  if (share) {
+    return forkApproveHeldShare(host.store, share) // BAD-1619
+  }
   const row = resolveTarget(host, registry, target)
   const chain = lineage(registry, row)
   // BAD-1579: a held row (and its chain) becomes the app's own; its waiting code goes.
@@ -276,6 +302,10 @@ async function removeRow(host: ApprovalHost, row: DeviceEntry): Promise<void> {
 /** Refuses a waiting device: its pairing is removed, so it has to pair again. */
 export async function denyForkDevice(target: string): Promise<ForkDeviceActionResult> {
   const { host, registry } = requireHost()
+  const share = forkHeldShareTarget(host.store, host.server.getBotShareDevices?.(), target)
+  if (share) {
+    return forkDenyHeldShare(host.store, share) // BAD-1619
+  }
   const row = resolveTarget(host, registry, target)
   const chain = lineage(registry, row)
   // BAD-1579: a held row is removed itself, never the approved device it claims to descend from.

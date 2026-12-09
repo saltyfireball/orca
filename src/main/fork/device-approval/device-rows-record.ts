@@ -21,7 +21,8 @@ export function setForkDeviceFileNotice(notice: DeviceFileNotice): void {
   notifyForkDeviceFileEdit = notice
 }
 
-type Recorded = { name: string; fingerprint: string }
+export type RecordedRow = { name: string; fingerprint: string }
+type Recorded = RecordedRow
 type Rows = Map<string, Recorded>
 
 /** What lets a row in, as it is on disk: a swapped token hash or key is not the row the app wrote. */
@@ -46,7 +47,7 @@ function fingerprint(device: DeviceEntry): string {
 }
 
 /** The record as it is on disk; null when there is none, empty when it is unreadable. */
-function readRows(path: string): Rows | null {
+export function readRowsRecord(path: string): Rows | null {
   let raw: string
   try {
     raw = readFileSync(path, 'utf8')
@@ -81,7 +82,7 @@ class DeviceRowsRecord {
 
   /** At start: no record yet records every row (the upgrade); otherwise unmatched rows wait. */
   loaded(devices: readonly DeviceEntry[]): void {
-    const rows = readRows(this.path)
+    const rows = readRowsRecord(this.path)
     if (rows === null) {
       this.update(() => new Map(devices.map((row) => [row.deviceId, recorded(row)])))
       return
@@ -124,7 +125,7 @@ class DeviceRowsRecord {
     const resultIds = new Set(result.map((row) => row.deviceId))
     const added = result.filter((row) => !nextIds.has(row.deviceId))
     if (added.length > 0) {
-      this.holdUnmatched(added, readRows(this.path) ?? new Map())
+      this.holdUnmatched(added, readRowsRecord(this.path) ?? new Map())
     }
     const removedOutside = next.filter((row) => !resultIds.has(row.deviceId))
     if (removedOutside.length > 0) {
@@ -171,21 +172,25 @@ class DeviceRowsRecord {
     }
   }
 
-  /** Re-reads the record, applies `change`, and writes it when it changed or is not there yet. */
   private update(change: (current: Rows) => Rows | null): void {
-    const onDisk = readRows(this.path)
-    const current = onDisk ?? new Map()
-    const before = JSON.stringify([...current])
-    const next = change(current)
-    // Why: an empty first record is written too, or the next start would take every row as ours.
-    if (!next || (onDisk !== null && JSON.stringify([...next]) === before)) {
-      return
-    }
-    try {
-      writeDurableSecureJsonFile(this.path, { version: 1, rows: Object.fromEntries(next) })
-    } catch (error) {
-      console.error('[device-rows] Could not save the record of paired device rows:', error)
-    }
+    updateRowsRecord(this.path, change)
+  }
+}
+
+/** Re-reads a record, applies `change`, and writes it when it changed or is not there yet. */
+export function updateRowsRecord(path: string, change: (current: Rows) => Rows | null): void {
+  const onDisk = readRowsRecord(path)
+  const current = onDisk ?? new Map()
+  const before = JSON.stringify([...current])
+  const next = change(current)
+  // Why: an empty first record is written too, or the next start would take every row as ours.
+  if (!next || (onDisk !== null && JSON.stringify([...next]) === before)) {
+    return
+  }
+  try {
+    writeDurableSecureJsonFile(path, { version: 1, rows: Object.fromEntries(next) })
+  } catch (error) {
+    console.error('[device-rows] Could not save the record of paired device rows:', error)
   }
 }
 
