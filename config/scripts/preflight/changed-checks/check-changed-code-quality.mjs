@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { runProcessSync } from '@orca/process-host'
 import { scanAstGrep } from '../../static-analysis/structural-scan/ast-grep-scan.mjs'
 import { resolvePullRequestDiffBase } from '../../git/pr-diff-base/git-pull-request-diff-base.mjs'
+import { FORK_CODE_QUALITY_BASES } from '../../fork/fork-code-quality-base.mjs'
 import { resolveOxlintInvocation } from '../../tool-invocation/oxlint-cli-invocation.mjs'
 import { createExistingTypeAssertionMatcher } from '../../static-analysis/type-assertion-budget/existing-type-assertions.mjs'
 import {
@@ -136,6 +137,7 @@ function resolveBase(root, requestedBase) {
   for (const candidate of [
     requestedBase,
     process.env.ORCA_CODE_QUALITY_BASE,
+    ...FORK_CODE_QUALITY_BASES,
     'origin/main',
     'main'
   ]) {

@@ -4906,6 +4906,13 @@ ones `SLRM-123 `).
     (`src/shared/fork/unknown-field.ts`), which reads it as `Reflect.get` did. A parameter used
     only as a WeakMap identity key is a `WeakKey`; tests and CLI calls take
     `Record<string, unknown>`.
+  - **Changed-lines base.** `check:code-quality:changed` measured a branch from
+    merge-base(`origin/main`, HEAD); `origin` is upstream here, so it scanned the whole fork diff.
+    It now tries `fork/main` before `origin/main` (`FORK_CODE_QUALITY_BASES` in
+    `config/scripts/fork/fork-code-quality-base.mjs`), so a fork branch is measured from the
+    fork's main and main itself has nothing new; a clone with no `fork/main` keeps upstream's
+    order. A pull request base or `ORCA_CODE_QUALITY_BASE` still comes first. Test:
+    `fork-code-quality-base.test.mjs`.
   - **Small fixes.** The owner token's date formats for the UI language; the pairing marker list
     keeps `CLAUDE_CODE_ENTRYPOINT` with an `ast-grep-ignore` (it only reads the name to tell an
     agent's shell from a person's).
@@ -12036,6 +12043,9 @@ Upstream files only get short hooks, which keeps merges small:
   and strips a caller-supplied field in `serverStartOptions`; `WorkerStartParams` spreads
   `ForkPairedStartPermissionShape`; `orchestration-runtime-capabilities.ts` adds the capability. A
   merge that drops a hook fails `worker-chat-permission.test.ts`.
+- Changed-lines base (BAD-1638), a small edit in a stock file: `resolveBase` in
+  `check-changed-code-quality.mjs` spreads `FORK_CODE_QUALITY_BASES` before `'origin/main'`. A merge
+  that drops it fails `fork-code-quality-base.test.mjs`.
 - Repository-local programs (BAD-1477), small edits in stock files: `spawnGitArgs` in
   `git-command-resolution.ts` and `gitExecFileSync` in `git-exec-file-sync.ts` wrap their arguments
   in `withFsmonitorOffForReads`; `git-ssh-policy-env.ts` (`buildNetworkSshPolicyEnv`) probes with
