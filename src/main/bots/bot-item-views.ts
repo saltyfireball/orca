@@ -55,7 +55,7 @@ export async function botItemViewsFromRows(
       question: question ? botItemQuestionView(botItemEventId(question.id), question.data) : null,
       ...(rows.waitingAsks[item.uid] ? { waitingAsk: rows.waitingAsks[item.uid] } : {}),
       closeNote: summary ? null : item.closeNote,
-      steps: rows.steps[item.uid] ?? null,
+      steps: rows.steps?.[item.uid] ?? null,
       wait: wait && waitText !== null ? { text: waitText, at: wait.createdAt } : null,
       links: (rows.links[item.uid] ?? []).map((link) =>
         deps.join.linkView(link, workers.get(link.ref))

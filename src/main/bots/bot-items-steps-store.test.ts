@@ -33,7 +33,7 @@ const THREE = [
 ]
 
 function current(store: BotItemsStore, uid: string) {
-  return store.viewRows([uid]).steps[uid] ?? null
+  return store.viewRows([uid]).steps?.[uid] ?? null
 }
 
 describe('owner steps in the items store', () => {

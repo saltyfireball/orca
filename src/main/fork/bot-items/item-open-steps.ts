@@ -8,8 +8,10 @@ import { eventRecordOf } from '../../bots/bot-items-rows'
 import type { BotItemEventRecord, BotItemRecord } from '../../bots/bot-items-schema'
 
 export type ForkItemSteps = {
-  /** Fork BAD-747: each open item's steps, folded from its newest `steps` event and the marks after it. */
-  steps: Record<string, BotItemStepsView>
+  /** Fork BAD-747: each open item's steps, folded from its newest `steps` event and the marks after it.
+   *  Always set (BotItemsOwnerWrites overrides viewRows); optional in the type because upstream's
+   *  showRows names the base class's rows. */
+  steps?: Record<string, BotItemStepsView>
 }
 
 /** The newest steps event of each open item, with the marks written since: only open items show steps. */
@@ -48,7 +50,7 @@ export function forkOpenSteps(
 export function forkWithItemSteps<R extends { items: readonly BotItemRecord[] }>(
   db: SyncDatabase,
   rows: R
-): R & ForkItemSteps {
+): R & Required<ForkItemSteps> {
   const steps: Record<string, BotItemStepsView> = {}
   for (const [uid, found] of Object.entries(forkOpenSteps(db, rows.items))) {
     const view = botItemStepsOfRows(found, botItemEventId)
