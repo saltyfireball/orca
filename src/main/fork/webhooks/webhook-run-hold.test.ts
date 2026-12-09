@@ -245,7 +245,8 @@ describe('a webhook delivery (BAD-1592)', () => {
     let engage = false
     const { service, send, runByHand } = await setup(() => {
       if (engage) {
-        void writeForkPauseAll(true, { by: 'test' })
+        // Engaged in memory at once; the test may end before the file write lands.
+        void writeForkPauseAll(true, { by: 'test' }).catch(() => undefined)
       }
     })
     engage = true

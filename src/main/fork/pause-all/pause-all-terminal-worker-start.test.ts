@@ -124,7 +124,8 @@ const start = (worktree?: string) =>
 function engageAsTheDispatchIsWritten(): void {
   const write = db.createStartingWorkerDispatch.bind(db)
   vi.spyOn(db, 'createStartingWorkerDispatch').mockImplementation((...args) => {
-    void writeForkPauseAll(true, { by: 'cli' })
+    // Engaged in memory at once; the test may end before the file write lands.
+    void writeForkPauseAll(true, { by: 'cli' }).catch(() => undefined)
     return write(...args)
   })
 }

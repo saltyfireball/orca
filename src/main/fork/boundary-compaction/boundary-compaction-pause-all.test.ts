@@ -108,7 +108,8 @@ describe('boundary compaction while paused', () => {
     const { compacted, service } = setup(() => {
       if (engage) {
         engage = false
-        void writeForkPauseAll(true, { by: 'cli' })
+        // Engaged in memory at once; the test may end before the file write lands.
+        void writeForkPauseAll(true, { by: 'cli' }).catch(() => undefined)
       }
     })
     await service.sweep()
