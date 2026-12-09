@@ -62,7 +62,7 @@ export function makeBotOf(runtime: BotRuntime) {
   const store = runtime.requireStore?.()
   // BAD-1038: a paired machine named the bot that started the worker here.
   const db = runtime.getOrchestrationDb?.()
-  const recorded = db ? readStartedByBotNames(db) : new Map<string, string>()
+  const recorded = db ? readStartedByBotNames() : new Map<string, string>()
   return (record: WorkerWorkspaceRecord): WorkerArchiveBotRef | null => {
     for (const dispatch of record.dispatches) {
       const name = recorded.get(dispatch.dispatchId)

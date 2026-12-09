@@ -21,9 +21,9 @@ export function forkWorkerCoordinator(
     return {}
   }
   const coordinatedFrom = db.getPeerRun(dispatch.run_id)?.home_label
-  const bot = readStartedByBotNames(db).get(dispatchId)
+  const bot = readStartedByBotNames().get(dispatchId)
   const chat = coordinatedFrom
-    ? recordedCoordinatorChat(db, dispatchId)
+    ? recordedCoordinatorChat(dispatchId)
     : (db.getRun(dispatch.run_id)?.coordinator_orca_session_id ??
       dispatch.creator_orca_session_id ??
       undefined)

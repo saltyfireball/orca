@@ -159,7 +159,7 @@ export function createLocalWorkerStartDispatch(
   forkStoreDoneContract(db, started.task.id, params, followUp?.of)
   // Fork (BAD-1038, BAD-1314): the bot a paired machine says started this worker, else the bot of
   // the caller's workspace when the caller is no bot chat, for worker-cleanup --bot.
-  forkRecordStartedByBot(db, started.dispatch.id, {
+  forkRecordStartedByBot(started.dispatch.id, {
     ...params,
     forkStartedByBot:
       params.forkStartedByBot ??

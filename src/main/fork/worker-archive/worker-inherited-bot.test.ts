@@ -52,7 +52,16 @@ import {
 import { judgeOwnWorktreeRemoval } from '../command-guards/command-guards-own-removal'
 import { forkOwnRemovalWorkerFactsOf } from '../command-guards/command-guards-own-worker-live'
 import { forkStartedByBotCarry } from './worker-started-by-bot-carry'
-import { forkRecordedBotsOfWorktrees, forkRecordStartedByBot } from './worker-started-by-bot'
+import {
+  forkRecordedBotsOfWorktrees,
+  forkRecordStartedByBot,
+  forkStartedByBotWorktreesRead
+} from './worker-started-by-bot'
+import {
+  installForkTablesForTest,
+  type ForkTablesTestHost
+} from '../fork-tables/fork-tables.test-fixture'
+import { forkTableWritesSettled } from '../fork-tables/fork-tables-client'
 
 const BOTS = [
   { id: 'bot-wren', name: 'Wren', folderWorkspaceId: 'folder-home-wren' },
@@ -119,14 +128,15 @@ const serverRuntime = {
 } as unknown as OrcaRuntimeService
 
 /** The bot's own worker on the server, started from the home with the bot named (BAD-1038). */
-function botWorkerInParent(): void {
+async function botWorkerInParent(): Promise<void> {
   serverDb.db
     .prepare(
       `INSERT INTO worker_dispatches (dispatch_id, state, updated_at, worktree_id, effects)
        VALUES ('ctx_wren_task', 'succeeded', '2026-01-02 00:00:00', ?, '[]')`
     )
     .run(PARENT)
-  forkRecordStartedByBot(serverDb, 'ctx_wren_task', { forkStartedByBot: 'Wren' })
+  forkRecordStartedByBot('ctx_wren_task', { forkStartedByBot: 'Wren' })
+  await forkTableWritesSettled()
 }
 
 /** `orca best-of 2 --on here` from the terminal, through the real start core and worker start. */
@@ -150,7 +160,7 @@ async function bestOfFromCallerTerminal() {
 }
 
 /** What placement leaves for the first attempt: its new workspace and a finished worker in it. */
-function firstAttemptMadeItsWorkspace(dispatchId: string): void {
+async function firstAttemptMadeItsWorkspace(dispatchId: string): Promise<void> {
   serverDb.db
     .prepare(
       `UPDATE worker_dispatches SET state = 'succeeded', updated_at = '2026-01-02 03:00:00',
@@ -169,6 +179,10 @@ function firstAttemptMadeItsWorkspace(dispatchId: string): void {
        VALUES ('r-attempt', ?, ?, ?, 'term_attempt', ?, 'released', '2026-01-02 02:00:00')`
     )
     .run(dispatchId, dispatchId, attempt.id, ATTEMPT_PANE)
+  // The dispatch row names the workspace after the record landed: a read starts the fork tables
+  // worker's look-up, and the next read (ps polls) names it (BAD-1645).
+  forkRecordedBotsOfWorktrees(serverDb)
+  await forkStartedByBotWorktreesRead()
 }
 
 /** The bot `worktree ps` names on the attempt's workspace, through the real summary builder. */
@@ -291,47 +305,55 @@ afterAll(() => {
   rmSync(paths.userData, { recursive: true, force: true })
 })
 
-beforeEach(() => {
+let opened = 0
+let tables: Promise<ForkTablesTestHost>
+
+beforeEach(async () => {
   repo = makeTestRepo()
   attempt = addTestWorktree(repo, 'best-of-tag-1')
   mergeIntoMain(repo, attempt.branch)
-  serverDb = new OrchestrationDb(':memory:')
+  serverDb = new OrchestrationDb(join(paths.userData, `server-${++opened}.db`))
   serverDb.db.exec('PRAGMA foreign_keys = OFF')
+  tables = installForkTablesForTest(join(paths.userData, `server-${opened}.db`))
   homeDb = new OrchestrationDb(':memory:')
   agentsInAttempt = [{ paneKey: ATTEMPT_PANE, state: 'done' }]
   callerWorkspace = PARENT
+  await tables
 })
 
-afterEach(() => {
+afterEach(async () => {
+  ;(await tables).close()
   serverDb.close()
   homeDb.close()
   rmSync(dirname(repo.main), { recursive: true, force: true })
 })
 
-const attemptsRecorded = () =>
-  serverDb.db
+const attemptsRecorded = async () => {
+  await forkTableWritesSettled()
+  return serverDb.db
     .prepare(
       `SELECT b.bot_name FROM fork_worker_started_by_bot b
         WHERE b.dispatch_id <> 'ctx_wren_task' ORDER BY b.dispatch_id`
     )
     .all()
+}
 
 describe("a best-of run from a terminal in a bot worker's workspace on a server", () => {
   it("records the worker's bot on every attempt, so ps names it on the attempt's workspace", async () => {
-    botWorkerInParent()
+    await botWorkerInParent()
     const run = await bestOfFromCallerTerminal()
     expect(run.attempts).toHaveLength(2)
     const dispatchId = run.attempts[0].dispatchId!
-    expect(attemptsRecorded()).toEqual([{ bot_name: 'Wren' }, { bot_name: 'Wren' }])
-    firstAttemptMadeItsWorkspace(dispatchId)
+    expect(await attemptsRecorded()).toEqual([{ bot_name: 'Wren' }, { bot_name: 'Wren' }])
+    await firstAttemptMadeItsWorkspace(dispatchId)
     // `worktree ps` prints this as "under bot Wren".
     expect(serverPsBot()).toBe('Wren')
   })
 
   it('is found by that bot cleanup from the home and no other, and the guard lets only that bot remove it', async () => {
-    botWorkerInParent()
+    await botWorkerInParent()
     const run = await bestOfFromCallerTerminal()
-    firstAttemptMadeItsWorkspace(run.attempts[0].dispatchId!)
+    await firstAttemptMadeItsWorkspace(run.attempts[0].dispatchId!)
     expect((await homeCleanup('Wren')).servers[0].rows).toEqual([
       expect.objectContaining({ worktreeId: attempt.id, botName: 'Wren', outcome: 'remove' })
     ])
@@ -354,9 +376,9 @@ describe("a best-of run from a terminal in a bot worker's workspace on a server"
 
   it('names no bot when the caller workspace is no bot one', async () => {
     callerWorkspace = 'repo1::/s/someone-else'
-    botWorkerInParent()
+    await botWorkerInParent()
     await bestOfFromCallerTerminal()
-    expect(attemptsRecorded()).toEqual([])
+    expect(await attemptsRecorded()).toEqual([])
   })
 })
 

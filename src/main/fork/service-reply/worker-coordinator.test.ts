@@ -17,11 +17,15 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { forkAgentRowsWithWorker, forkAgentWorkerLine } from './agent-worker-rows'
 import { forkStartedByBotCarry } from '../worker-archive/worker-started-by-bot-carry'
 import { forkRecordStartedByBot } from '../worker-archive/worker-started-by-bot'
+import { resetForkTablesForTests } from '../fork-tables/fork-tables-client'
 
 const WORKER_SESSION = '55555555-5555-4555-8555-555555555555'
 const HOME_CHAT = '66666666-6666-4666-8666-666666666666'
 
-afterEach(() => removeRigFolders())
+afterEach(() => {
+  removeRigFolders()
+  resetForkTablesForTests()
+})
 
 function runShow(runtime: OrcaRuntimeService, id: string) {
   const method = (ORCHESTRATION_RUN_METHODS as readonly { name: string }[]).find(
@@ -85,7 +89,7 @@ describe("a worker's coordinator on the server that runs it", () => {
         creator: { kind: 'system' },
         maxDepth: Number.MAX_SAFE_INTEGER
       })
-      forkRecordStartedByBot(db, dispatch.id, params)
+      forkRecordStartedByBot(dispatch.id, params)
       db.db
         .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id = ?')
         .run(WORKER_SESSION, dispatch.id)

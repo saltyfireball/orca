@@ -89,7 +89,7 @@ export async function serviceReplyAddress(
   const db = runtime.getOrchestrationDb()
   const record = botRequestRecord(db, original.id)
   // Fork (BAD-1222): a service's mail to a worker keeps its route beside the mail.
-  const workerRoute = record ? null : readServiceMailRoute(db, original.id)
+  const workerRoute = record ? null : readServiceMailRoute(original.id)
   if (!record && !workerRoute) {
     return null
   }
