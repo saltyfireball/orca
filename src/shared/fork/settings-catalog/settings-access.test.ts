@@ -72,7 +72,12 @@ describe('keys that widen what agents may run, spend or merge need a person', ()
     // BAD-1582: the caps.
     'forkAgentQueueMaxLive',
     'forkAutomationChainMaxDepth',
-    'forkBotRoomHopLimit'
+    'forkBotRoomHopLimit',
+    // BAD-1625: the paused chats, the sweep's mode and the usage-limit resume.
+    'forkIdleSweepPaused',
+    'forkIdleSweepMode',
+    'forkLimitResume',
+    'nativeChatAutoContinueAfterUsageLimit'
   ])('%s', (key) => {
     expect(forkSettingNeedsPerson(key)).toBe(true)
     expect(forkSettingReadOnlyReason(key)).toBeNull()

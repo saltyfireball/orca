@@ -368,3 +368,42 @@ describe('bots, teams, auto-merge, billing, account order and the caps need a pe
     ])
   })
 })
+
+// BAD-1625: the chats a person paused in the Decision inbox, the sweep's mode and the usage-limit
+// resume switches. An empty paused list resumes every chat, the resume BAD-1584 asks a person for.
+const IDLE_SWEEP_KEYS: KeyTable = [
+  ['forkIdleSweepPaused', '[]', ['made-up-chat-1', 'made-up-chat-2']],
+  ['forkIdleSweepMode', 'off', 'wake'],
+  ['forkLimitResume', 'false', false],
+  ['nativeChatAutoContinueAfterUsageLimit', 'false', false]
+]
+
+describe('the paused chats, the idle sweep mode and the usage-limit resume need a person (BAD-1625)', () => {
+  it("refuses an agent's set, reset and apply on a host with no window, writing nothing", () =>
+    expectAgentShellRefused(IDLE_SWEEP_KEYS))
+
+  it("refuses a paired computer's agent CLI (--environment) like a local agent's shell", () =>
+    expectPairedAgentRefused(IDLE_SWEEP_KEYS))
+
+  it("keeps a paused chat paused until a person allows the agent's shorter list; a person writes at once", async () => {
+    settings = { ...settings, forkIdleSweepPaused: ['made-up-chat-1', 'made-up-chat-2'] }
+    vi.stubEnv('CLAUDECODE', '1')
+    await expect(set('forkIdleSweepPaused', '["made-up-chat-2"]')).rejects.toThrow(NEEDS_A_PERSON)
+    expect(settings.forkIdleSweepPaused).toEqual(['made-up-chat-1', 'made-up-chat-2'])
+    const asks: PairingPersonAsk[] = []
+    setForkPairingPersonConfirm(async (ask) => {
+      asks.push(ask)
+      return true
+    })
+    await set('forkIdleSweepPaused', '["made-up-chat-2"]')
+    expect(asks.map((ask) => ask.detail)).toEqual(['Settings: forkIdleSweepPaused.'])
+    expect(settings.forkIdleSweepPaused).toEqual(['made-up-chat-2'])
+
+    vi.stubEnv('CLAUDECODE', '')
+    await reset('forkIdleSweepPaused')
+    await set('forkIdleSweepMode', 'off')
+    expect(asks).toHaveLength(1)
+    expect(settings.forkIdleSweepPaused ?? []).toEqual([])
+    expect(settings.forkIdleSweepMode).toBe('off')
+  })
+})

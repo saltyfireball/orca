@@ -276,7 +276,15 @@ const NEEDS_PERSON: SettingsKey[] = [
   'forkWorktreeReclaim',
   'forkWorktreeReclaimPaths',
   'forkWorktreeSnapshots',
-  'forkTurnCheckpoints'
+  'forkTurnCheckpoints',
+  // BAD-1625: the chats a person paused in the Decision inbox (an empty list resumes them all, as
+  // `orca inbox pause --resume` would, BAD-1584), the sweep's mode (off hides the inbox, wake wakes
+  // stalled chats), and two of the three switches that continue a chat at a usage-limit reset
+  // (BAD-1580; the third, automaticAccountSwitching, is above). The sweep saves a pause itself.
+  'forkIdleSweepPaused',
+  'forkIdleSweepMode',
+  'forkLimitResume',
+  'nativeChatAutoContinueAfterUsageLimit'
 ]
 const NEEDS_PERSON_SET: ReadonlySet<string> = new Set(NEEDS_PERSON)
 
