@@ -165,7 +165,7 @@ export function forkDeviceApprovalWait(
   const root = chain.at(-1) ?? device
   if (!host.enabled()) {
     // Why: a device that signed in while approval was off was let in; turning it on keeps it.
-    host.store.trust(root.deviceId)
+    void host.store.trust(root.deviceId)
     return null
   }
   const pending = host.store.recordAttempt(root.deviceId, Date.now())
@@ -269,7 +269,8 @@ function actionResult(row: DeviceEntry): ForkDeviceActionResult {
   return { deviceId: row.deviceId, name: row.name }
 }
 
-export function approveForkDevice(target: string): ForkDeviceActionResult {
+/** Answers once the approval is on disk (BAD-1652), so a restart never forgets one it reported. */
+export async function approveForkDevice(target: string): Promise<ForkDeviceActionResult> {
   const { host, registry } = requireHost()
   const share = forkHeldShareTarget(host.store, host.server.getBotShareDevices?.(), target)
   if (share) {
@@ -279,11 +280,17 @@ export function approveForkDevice(target: string): ForkDeviceActionResult {
   const chain = lineage(registry, row)
   // BAD-1579: a held row (and its chain) becomes the app's own; its waiting code goes.
   const held = heldRow(registry, chain)
+  const saves: Promise<boolean>[] = []
   if (held) {
     forkApproveDeviceRows(registry, chain)
-    host.store.trust(held.deviceId)
+    saves.push(host.store.trust(held.deviceId))
   }
-  host.store.trust((chain.at(-1) ?? row).deviceId)
+  saves.push(host.store.trust((chain.at(-1) ?? row).deviceId))
+  if ((await Promise.all(saves)).includes(false)) {
+    throw new Error(
+      `${row.name} is approved until this app restarts, but the approval could not be saved; approve it again.`
+    )
+  }
   return actionResult(row)
 }
 
@@ -295,7 +302,7 @@ async function removeRow(host: ApprovalHost, row: DeviceEntry): Promise<void> {
   if (!removed) {
     throw new Error(`Could not remove ${row.name}; it may already be gone.`)
   }
-  host.store.forget(row.deviceId)
+  await host.store.forget(row.deviceId)
   await forgetForkOwnerDevice(row.deviceId)
 }
 

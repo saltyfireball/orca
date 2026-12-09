@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomInt } from 'node:crypto'
-import { writeDurableSecureJsonFile } from '../../../shared/secure-storage/secure-file'
+import { writeForkSecureJson } from '../secure-write/fork-secure-write'
 import { normalizeForkApprovalCode } from '../../../shared/fork/device-approval'
 
 export const DEVICE_APPROVALS_FILE = 'fork-device-approvals.json'
@@ -64,6 +64,8 @@ export class DeviceApprovalStore {
   private pending = new Map<string, PendingApproval>()
   /** False until a file exists; the first use then approves every device already seen. */
   private baselined: boolean
+  /** Saves land one at a time, each the whole state when it was made, so the last one wins. */
+  private writes: Promise<unknown> = Promise.resolve()
 
   constructor(userDataPath: string) {
     this.path = join(userDataPath, DEVICE_APPROVALS_FILE)
@@ -93,27 +95,25 @@ export class DeviceApprovalStore {
     for (const id of seenDeviceIds()) {
       this.trusted.add(id)
     }
-    this.save()
+    void this.save()
   }
 
   isTrusted(deviceId: string): boolean {
     return this.trusted.has(deviceId)
   }
 
-  trust(deviceId: string): void {
+  /** Trusted here at once; resolves whether that is on disk (a crash before it trusts nobody). */
+  trust(deviceId: string): Promise<boolean> {
     const changed = !this.trusted.has(deviceId) || this.pending.has(deviceId)
     this.trusted.add(deviceId)
     this.pending.delete(deviceId)
-    if (changed) {
-      this.save()
-    }
+    return changed ? this.save() : this.saved()
   }
 
-  forget(deviceId: string): void {
+  /** Gone here at once; resolves whether that is on disk. */
+  forget(deviceId: string): Promise<boolean> {
     const changed = this.trusted.delete(deviceId) || this.pending.delete(deviceId)
-    if (changed) {
-      this.save()
-    }
+    return changed ? this.save() : this.saved()
   }
 
   /** Records an attempt and returns the code the waiting device is shown. */
@@ -133,7 +133,7 @@ export class DeviceApprovalStore {
       )[0]
       this.pending.delete(oldest[0])
     }
-    this.save()
+    void this.save()
     return entry
   }
 
@@ -164,19 +164,33 @@ export class DeviceApprovalStore {
       }
     }
     if (changed) {
-      this.save()
+      void this.save()
     }
   }
 
-  private save(): void {
-    try {
-      writeDurableSecureJsonFile(this.path, {
-        version: 1,
-        trusted: [...this.trusted],
-        pending: Object.fromEntries(this.pending)
-      } satisfies ApprovalFile)
-    } catch (error) {
-      console.error('[device-approval] Could not save the approvals file:', error)
-    }
+  /** Resolves whether every save made so far landed. */
+  private async saved(): Promise<boolean> {
+    return (await this.writes) !== false
+  }
+
+  /** Queues the state as it is now; resolves whether it landed (a failure is logged). BAD-1652:
+   *  off the main thread, where every paired request's check used to write synchronously. */
+  private save(): Promise<boolean> {
+    const file = {
+      version: 1,
+      trusted: [...this.trusted],
+      pending: Object.fromEntries(this.pending)
+    } satisfies ApprovalFile
+    const write = this.writes.then(() =>
+      writeForkSecureJson(this.path, file).then(
+        () => true,
+        (error: unknown) => {
+          console.error('[device-approval] Could not save the approvals file:', error)
+          return false
+        }
+      )
+    )
+    this.writes = write
+    return write
   }
 }
