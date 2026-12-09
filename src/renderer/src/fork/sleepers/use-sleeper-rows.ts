@@ -53,9 +53,8 @@ export function useSleeperRows(open: boolean): {
     }
   }, [open, tick])
 
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
-  const groupsByWorktree = useAppStore((s) => s.groupsByWorktree)
-  const unifiedTabsByWorktree = useAppStore((s) => s.unifiedTabsByWorktree)
+  // The on-screen chat ids only, as one string, so a tab change elsewhere does not redo the rows.
+  const onScreenKey = useAppStore((s) => onScreenChatSessionIds(s).join('\n'))
   const pinnedSetting = useAppStore((s) => s.settings?.forkSleepersPinned)
   const memorySnapshot = useAppStore((s) => s.memorySnapshot)
   const sleepingRecords = useAppStore((s) => s.sleepingAgentSessionsByPaneKey)
@@ -73,24 +72,13 @@ export function useSleeperRows(open: boolean): {
     }
     return mergeSleeperRows(reply.rows, {
       now: reply.now,
-      onScreenChatIds: new Set(
-        onScreenChatSessionIds({ activeWorktreeId, groupsByWorktree, unifiedTabsByWorktree })
-      ),
+      onScreenChatIds: new Set(onScreenKey ? onScreenKey.split('\n') : []),
       pinned: new Set(readForkSleepersPinned({ forkSleepersPinned: pinnedSetting })),
       memoryByPaneKey: sleeperMemoryByPaneKey(memorySnapshot),
       sleepingRecords: sleepingRecords ?? {},
       workspaceName: (worktreeId) => names.get(worktreeId) ?? worktreeId
     })
-  }, [
-    reply,
-    activeWorktreeId,
-    groupsByWorktree,
-    unifiedTabsByWorktree,
-    pinnedSetting,
-    memorySnapshot,
-    sleepingRecords,
-    worktreesByRepo
-  ])
+  }, [reply, onScreenKey, pinnedSetting, memorySnapshot, sleepingRecords, worktreesByRepo])
 
   return { rows, now: reply?.now ?? 0, error, refresh }
 }

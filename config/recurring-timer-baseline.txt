@@ -27,6 +27,8 @@
 1 src/main/diagnostics/main-thread-churn-probe.ts
 1 src/main/fork/branch-clashes/branch-clashes-app.ts # cadence is the feature: an unref'd watch loop that stops with its service; no push signal exists for it (SLRM-2408)
 1 src/main/fork/endpoint-failover/endpoint-failover-supervisor.ts # cadence is the feature: an unref'd watch loop that stops with its service; no push signal exists for it (SLRM-2408)
+1 src/main/fork/process-trace/process-trace-samples.ts # fork: a memory sample every 5 minutes is the trace's clock; it returns at once with no trace sink and is unref'd
+1 src/main/fork/turn-checkpoints/turn-checkpoint-live.ts # fork (BAD-1134): the hourly keep-rule sweep ages checkpoints out by time; unref'd, one stat when the folder is absent
 1 src/main/fork/webhooks/webhook-service.ts # cadence is the feature: an unref'd watch loop that stops with its service; no push signal exists for it (SLRM-2408)
 1 src/main/git/refs/maintenance/pack-refs-lock-ownership.ts
 1 src/main/hang-watchdog/main-thread-hang-watchdog-entry.ts
@@ -91,6 +93,7 @@
 1 src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/RemoteRuntimeRecoveryCard.tsx
 1 src/renderer/src/components/terminal-pane/render-health/terminal-render-desync-sentinel.ts
 1 src/renderer/src/diagnostics/crash-reporting/crash-diagnostics.ts
+1 src/renderer/src/fork/worker-archive/ForkWorkerArchiveReporter.tsx # fork (BAD-669): a heartbeat; the host drops the window's focused workspace when the reports stop, so it must not pause while hidden
 1 src/renderer/src/lib/agent-session/hibernation/agent-hibernation-coordinator.ts
 1 src/renderer/src/lib/window-activity/use-now.ts
 1 src/renderer/src/lib/window-activity/window-visibility-interval.ts

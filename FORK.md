@@ -4913,6 +4913,19 @@ ones `SLRM-123 `).
     fork's main and main itself has nothing new; a clone with no `fork/main` keeps upstream's
     order. A pull request base or `ORCA_CODE_QUALITY_BASE` still comes first. Test:
     `fork-code-quality-base.test.mjs`.
+  - **Renderer ratchets.** The Linear token command's per-host list draws through
+    `boundHostList` and `HostListOverflowNote` (at most 50 rows, as every host list). The paused
+    list selects only its chats' titles and the Sleepers rows only the on-screen chat ids, not the
+    whole tab maps. The old-code banner's check and the Needs you ages tick through
+    `installWindowVisibilityInterval` (none while the window is hidden; showing it runs at once).
+  - **Baselined renderer and timer rows** (the code is right, the rule charges it anyway; each
+    row's note says why): `config/focus-setting-read-baseline.txt` for the bot step terminal
+    (its host picker lists every host) and `host-terminal-command.ts` (it routes by the
+    workspace's owner and always passes the environment; the upstream helpers it calls fall back
+    to focus only without one); `config/whole-workspace-map-walk-baseline.txt` for five lookups
+    of one tab or chat by id; `config/recurring-timer-baseline.txt` for the 5-minute memory
+    sample, the hourly checkpoint keep-rule sweep (both unref'd) and the worker archive's focus
+    report, a heartbeat the host drops when it stops.
   - **Small fixes.** The owner token's date formats for the UI language; the pairing marker list
     keeps `CLAUDE_CODE_ENTRYPOINT` with an `ast-grep-ignore` (it only reads the name to tell an
     agent's shell from a person's).

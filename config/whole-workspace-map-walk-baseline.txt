@@ -40,6 +40,11 @@
 1 src/renderer/src/components/wsl-move/WslMoveOrchestratorStatusLine.tsx
 1 src/renderer/src/components/wsl-move/wsl-move-scope-rows.ts
 1 src/renderer/src/components/wsl-move/wsl-move-slept-pane-bindings.ts
+2 src/renderer/src/fork/agent-row-tab-tint/agent-row-tab-tint.ts # fork: finds one tab by pane key to read its color, a viewed workspace's row included
+1 src/renderer/src/fork/bot-owner-steps/bot-step-run-store.ts # fork: is one tab id still open anywhere in this window
+1 src/renderer/src/fork/boundary-compaction/boundary-compaction-view.ts # fork: lists chat ids whose message box may hold a draft in this window; reads only
+1 src/renderer/src/fork/decision-inbox/decision-inbox-actions.ts # fork: finds one chat by id to jump to it
+1 src/renderer/src/fork/idle-recovery/ForkIdleRecoveryPausedList.tsx # fork: finds one paused chat's tab title
 1 src/renderer/src/hooks/ipc-events/browser/browser-automation-bootstrap-lease.ts
 1 src/renderer/src/hooks/ipc-events/browser/browser-request-ipc-bridge.ts
 1 src/renderer/src/hooks/ipc-events/browser/browser-tab-split-placement.ts

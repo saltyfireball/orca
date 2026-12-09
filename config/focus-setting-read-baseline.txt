@@ -21,6 +21,7 @@
 1 src/renderer/src/components/bots/BotSidebarOptionsMenu.tsx # Hosts reuses the projects' host list, which names the default host
 1 src/renderer/src/components/bots/bot-create-default-host.ts # New bot is a creation flow with no source row: it opens on the default host, read through defaultCreationHost
 1 src/renderer/src/components/bots/bot-create-hosts.ts # New bot opens on the default host (bot-create-default-host.ts)
+1 src/renderer/src/components/bots/items/BotItemStepsPanel.tsx # fork (BAD-1068): useBotStepTerminal lists every host for the step's host picker
 1 src/renderer/src/components/browser-pane/stream-remote/use-remote-browser-page-stream.ts
 1 src/renderer/src/components/browser-pane/stream-remote/use-remote-browser-stream-activation.ts
 2 src/renderer/src/components/cmd-j/quick-action-context.ts
@@ -188,6 +189,8 @@
 1 src/renderer/src/components/worktree-jump/workspaces/use-worktree-jump-palette-create-action.ts
 3 src/renderer/src/components/worktree-jump/workspaces/use-worktree-jump-palette-quick-actions.ts
 1 src/renderer/src/components/worktree-jump/workspaces/worktree-jump-palette-create-worktree.ts
+1 src/renderer/src/fork/bot-owner-steps/use-bot-step-terminal.ts # fork (BAD-1068): buildSidebarHostOptions lists every host for the step's host picker
+2 src/renderer/src/fork/host-terminal-command/host-terminal-command.ts # fork (BAD-1069): routes by the workspace's owner and always passes environmentId; the charged helpers fall back to focus only without one
 1 src/renderer/src/hooks/app-commands/settings-sidebar-ipc-bridge.ts
 1 src/renderer/src/hooks/composer-state/card-projection/composer-navigation-actions.ts
 1 src/renderer/src/hooks/composer-state/composer-source-state.ts

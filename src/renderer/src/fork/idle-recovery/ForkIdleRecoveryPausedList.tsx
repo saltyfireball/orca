@@ -11,6 +11,7 @@ import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-typ
 import { SettingsRow } from '../../components/settings/form-controls/SettingsFormControls'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 
 type Props = {
@@ -39,8 +40,11 @@ export function pausedChatTitle(tabsByWorktree: TabsByWorktree, chatId: string):
 
 export function ForkIdleRecoveryPausedList({ settings, updateSettings }: Props): React.JSX.Element {
   const t = useTranslate()
-  const tabsByWorktree = useAppStore((s) => s.unifiedTabsByWorktree)
   const paused = readIdleRecoverySettings(settings).paused
+  // The titles only, so a tab change elsewhere does not redraw the list.
+  const titles = useAppStore(
+    useShallow((s) => paused.map((chatId) => pausedChatTitle(s.unifiedTabsByWorktree, chatId)))
+  )
   const label = t('fork.idleRecovery.pausedLabel', 'Paused chats')
   return (
     <div>
@@ -70,8 +74,8 @@ export function ForkIdleRecoveryPausedList({ settings, updateSettings }: Props):
       />
       {paused.length > 0 ? (
         <ul aria-label={label} className="scrollbar-sleek max-h-48 overflow-y-auto pb-2">
-          {paused.map((chatId) => {
-            const title = pausedChatTitle(tabsByWorktree, chatId)
+          {paused.map((chatId, index) => {
+            const title = titles[index] ?? null
             return (
               <li
                 key={chatId}

@@ -33,6 +33,7 @@ import {
   needsYouMove,
   type NeedsYouEntry
 } from './needs-you-view'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 
 const AGE_TICK_MS = 30_000
 
@@ -229,8 +230,11 @@ function Body(): React.JSX.Element {
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set())
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), AGE_TICK_MS)
-    return () => window.clearInterval(id)
+    // The ages tick only while the window shows; showing it again ticks at once.
+    return installWindowVisibilityInterval({
+      run: () => setNow(Date.now()),
+      intervalMs: AGE_TICK_MS
+    })
   }, [])
   const groups = useMemo(
     () =>

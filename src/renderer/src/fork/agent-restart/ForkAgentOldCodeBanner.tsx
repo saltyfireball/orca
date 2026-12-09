@@ -11,6 +11,7 @@ import { CUSTOM_ACP_AGENT } from '../../../../shared/fork/custom-acp-agents/cust
 import type { ForkAgentProgramStale } from '../../../../shared/fork/agent-restart'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { readChatAgentProgram, restartChatAgent } from './agent-restart-client'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 
 const CHECK_EVERY_MS = 60_000
 
@@ -42,12 +43,15 @@ export function ForkAgentOldCodeBanner({
     if (!watched) {
       return
     }
-    void check()
-    const timer = window.setInterval(() => void check(), CHECK_EVERY_MS)
+    // Checks now, then every CHECK_EVERY_MS while the window shows (none while hidden).
+    const stop = installWindowVisibilityInterval({
+      run: () => void check(),
+      intervalMs: CHECK_EVERY_MS
+    })
     const onFocus = (): void => void check()
     window.addEventListener('focus', onFocus)
     return () => {
-      window.clearInterval(timer)
+      stop()
       window.removeEventListener('focus', onFocus)
     }
   }, [watched, check])

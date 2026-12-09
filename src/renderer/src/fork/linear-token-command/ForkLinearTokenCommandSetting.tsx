@@ -9,6 +9,8 @@ import {
   SettingsSubsectionHeader
 } from '../../components/settings/form-controls/SettingsFormControls'
 import { SettingsHostScopePicker } from '@/components/settings/host-scope/SettingsHostScopePicker'
+import { boundHostList } from '@/components/host-picker/bounded-host-list'
+import { HostListOverflowNote } from '@/components/host-picker/HostListOverflowNote'
 import { Input } from '@/components/ui/input'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
@@ -90,6 +92,10 @@ export function ForkLinearTokenCommandSetting({
         }))
       : [])
   ]
+  // At most HOST_LIST_ROW_LIMIT rows, as every host list draws.
+  const listed = boundHostList(
+    hosts.map((host) => ({ ...host, id: hostKey(host.target), label: host.name }))
+  )
   const localCommand = settings.forkLinearTokenCommand ?? ''
   const environmentList = showHosts
     ? environments.map((environment) => environment.id).join('\n')
@@ -201,14 +207,15 @@ export function ForkLinearTokenCommandSetting({
         className="space-y-1 text-xs text-muted-foreground"
         aria-label={t('fork.linearTokenCommand.hostsLabel', 'Linear on each host')}
       >
-        {hosts.map((host) => (
-          <li key={hostKey(host.target)}>
-            <span className="font-medium text-foreground">{host.name}</span>
+        {listed.shown.map((row) => (
+          <li key={row.id}>
+            <span className="font-medium text-foreground">{row.name}</span>
             {': '}
-            {describeHost(statuses[hostKey(host.target)], t)}
+            {describeHost(statuses[row.id], t)}
           </li>
         ))}
       </ul>
+      <HostListOverflowNote hiddenCount={listed.hiddenCount} />
     </section>
   )
 }
