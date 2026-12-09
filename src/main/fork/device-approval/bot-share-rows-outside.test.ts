@@ -26,6 +26,7 @@ import {
 } from '../../runtime/rpc/mobile/mobile-socket-wiring'
 import { PAIRING_FILES, BOT_SHARE_ROWS_RECORD_FILE } from '../../../shared/fork/pairing-files'
 import { setIdleRecoveryDesktopNotifier } from '../idle-recovery/idle-recovery-notify'
+import { forkBotShareRowsRead } from './bot-share-rows-record'
 import {
   approveForkDevice,
   attachForkDeviceApproval,
@@ -188,11 +189,13 @@ const flush = () => new Promise((resolve) => setImmediate(resolve))
 
 describe('bot-share-devices.json written from outside the app (BAD-1619)', () => {
   it('holds a row added from outside until a person approves it in Device approval', async () => {
-    start()
+    // The first start records the rows it found (none) before anything else happens.
+    await forkBotShareRowsRead(start().shares)
     const key = nacl.sign.keyPair()
     writeRowOutside('outside-share-1', key)
 
     const app = start()
+    await forkBotShareRowsRead(app.shares)
     expect(signIn(app, 'outside-share-1', key).type).toBe('e2ee_error')
     const listed = listForkPairedDevices().devices.find((d) => d.deviceId === 'outside-share-1')
     expect(listed).toMatchObject({ status: 'waiting', scope: 'runtime' })
@@ -202,15 +205,18 @@ describe('bot-share-devices.json written from outside the app (BAD-1619)', () =>
       expect.stringMatching(/Alice Example.*Harbor Helper/)
     ])
 
-    approveForkDevice(listed!.code!)
+    await approveForkDevice(listed!.code!)
     expect(signIn(app, 'outside-share-1', key).type).toBe('e2ee_authenticated')
     expect(listForkPairedDevices().devices.map((d) => d.deviceId)).not.toContain('outside-share-1')
     // Approved, it is the app's own across a restart.
-    expect(signIn(start(), 'outside-share-1', key).type).toBe('e2ee_authenticated')
+    const again = start()
+    await forkBotShareRowsRead(again.shares)
+    expect(signIn(again, 'outside-share-1', key).type).toBe('e2ee_authenticated')
   })
 
   it('keeps a row the app wrote itself working across a restart, with no notice', async () => {
     const first = start()
+    await forkBotShareRowsRead(first.shares)
     const key = nacl.sign.keyPair()
     const device = await first.shares.add({
       botId: 'bot-1',
@@ -219,14 +225,19 @@ describe('bot-share-devices.json written from outside the app (BAD-1619)', () =>
       devicePublicKeyB64: Buffer.from(key.publicKey).toString('base64')
     })
     expect(signIn(first, device.deviceId, key).type).toBe('e2ee_authenticated')
-    expect(signIn(start(), device.deviceId, key).type).toBe('e2ee_authenticated')
+    const again = start()
+    // BAD-1652: until the record is read at the start, every row waits.
+    expect(signIn(again, device.deviceId, key).type).toBe('e2ee_error')
+    await forkBotShareRowsRead(again.shares)
+    expect(signIn(again, device.deviceId, key).type).toBe('e2ee_authenticated')
     await flush()
     expect(notices).toEqual([])
   })
 
   it('holds an app-written row whose key was swapped on disk, and a deny removes it', async () => {
-    start()
+    await forkBotShareRowsRead(start().shares)
     const first = start()
+    await forkBotShareRowsRead(first.shares)
     const own = nacl.sign.keyPair()
     const device = await first.shares.add({
       botId: 'bot-1',
@@ -242,6 +253,7 @@ describe('bot-share-devices.json written from outside the app (BAD-1619)', () =>
     writeFileSync(file(), JSON.stringify(onDisk))
 
     const app = start()
+    await forkBotShareRowsRead(app.shares)
     expect(signIn(app, device.deviceId, swapped).type).toBe('e2ee_error')
     await denyForkDevice(device.deviceId)
     expect(app.shares.get(device.deviceId)).toBeNull()

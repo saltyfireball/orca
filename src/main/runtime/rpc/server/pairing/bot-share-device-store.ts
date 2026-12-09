@@ -277,7 +277,7 @@ export class BotShareDeviceStore {
       if (!next) {
         return
       }
-      forkBotShareRowsSaving(this, next) // Fork BAD-1619: before the write.
+      await forkBotShareRowsSaving(this, next) // Fork BAD-1619: before the write.
       const named = next.map((device) => ({ ...device, name: this.legacyNameOf(device) }))
       const devices = [...named, ...this.unparsedRows]
       await writeSecureFileAsync(this.path, JSON.stringify({ v: 1, devices }, null, 2), {

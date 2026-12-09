@@ -7,10 +7,12 @@
 // Keep electron out of this file: orcad loads it.
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { DeviceEntry } from '../../runtime/rpc/server/pairing/device-entry'
 import { stripPlaintextTokensForDisk } from '../../runtime/rpc/server/pairing/device-token-hash'
 import { writeDurableSecureJsonFile } from '../../../shared/secure-storage/secure-file'
+import { writeForkSecureJson } from '../secure-write/fork-secure-write'
 import { DEVICE_ROWS_RECORD_FILE } from '../../../shared/fork/pairing-files'
 
 type DeviceFileNotice = (kind: 'appeared' | 'removed', names: readonly string[]) => void
@@ -52,8 +54,27 @@ export function readRowsRecord(path: string): Rows | null {
   try {
     raw = readFileSync(path, 'utf8')
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? null : new Map()
+    return unreadRows(error)
   }
+  return parseRows(raw)
+}
+
+/** readRowsRecord off the main thread (BAD-1652), for a store whose own writes are async. */
+export async function readRowsRecordAsync(path: string): Promise<Rows | null> {
+  let raw: string
+  try {
+    raw = await readFile(path, 'utf8')
+  } catch (error) {
+    return unreadRows(error)
+  }
+  return parseRows(raw)
+}
+
+function unreadRows(error: unknown): Rows | null {
+  return (error as NodeJS.ErrnoException).code === 'ENOENT' ? null : new Map()
+}
+
+function parseRows(raw: string): Rows {
   const rows: Rows = new Map()
   try {
     const parsed = JSON.parse(raw) as { rows?: Record<string, Partial<Recorded>> }
@@ -179,12 +200,8 @@ class DeviceRowsRecord {
 
 /** Re-reads a record, applies `change`, and writes it when it changed or is not there yet. */
 export function updateRowsRecord(path: string, change: (current: Rows) => Rows | null): void {
-  const onDisk = readRowsRecord(path)
-  const current = onDisk ?? new Map()
-  const before = JSON.stringify([...current])
-  const next = change(current)
-  // Why: an empty first record is written too, or the next start would take every row as ours.
-  if (!next || (onDisk !== null && JSON.stringify([...next]) === before)) {
+  const next = changedRows(readRowsRecord(path), change)
+  if (!next) {
     return
   }
   try {
@@ -192,6 +209,36 @@ export function updateRowsRecord(path: string, change: (current: Rows) => Rows |
   } catch (error) {
     console.error('[device-rows] Could not save the record of paired device rows:', error)
   }
+}
+
+/** updateRowsRecord off the main thread (BAD-1652); resolves whether the record is on disk. */
+export async function updateRowsRecordAsync(
+  path: string,
+  change: (current: Rows) => Rows | null
+): Promise<boolean> {
+  const next = changedRows(await readRowsRecordAsync(path), change)
+  if (!next) {
+    return true
+  }
+  try {
+    await writeForkSecureJson(path, { version: 1, rows: Object.fromEntries(next) })
+    return true
+  } catch (error) {
+    console.error('[device-rows] Could not save the record of paired device rows:', error)
+    return false
+  }
+}
+
+/** The rows to write, or null when the record stays as it is. */
+function changedRows(onDisk: Rows | null, change: (current: Rows) => Rows | null): Rows | null {
+  const current = onDisk ?? new Map()
+  const before = JSON.stringify([...current])
+  const next = change(current)
+  // Why: an empty first record is written too, or the next start would take every row as ours.
+  if (!next || (onDisk !== null && JSON.stringify([...next]) === before)) {
+    return null
+  }
+  return next
 }
 
 function recorded(row: DeviceEntry): Recorded {
