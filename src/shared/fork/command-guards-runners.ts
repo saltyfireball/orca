@@ -2,10 +2,14 @@
 // (taskset's mask, chrt's priority, script's file, parallel's arguments), that run shell text
 // (watch, script -c, strace -o '|cmd') or take options of their own shape (macOS arch).
 
+import { MORE_RUNNERS } from './command-guards-more-runners'
 import { WRAPPER_OPTIONS, readWrapperOptions } from './command-guards-wrapper-options'
 
 type Unread = { scripts: string[]; unread: string | null }
-export type RunnerRead = { words: string[]; stdinArgs: boolean } | Unread
+/** `cwdUnknown` (BAD-1622): the command runs in another folder, so its relative paths are unknown. */
+export type RunnerRead = ({ words: string[]; stdinArgs: boolean } | Unread) & {
+  cwdUnknown?: boolean
+}
 
 const quote = (word: string): string => `'${word.replace(/'/g, `'\\''`)}'`
 const line = (words: readonly string[]): string => words.map(quote).join(' ')
@@ -98,11 +102,17 @@ function parallel(words: string[]): RunnerRead {
     split === -1 || fromFiles || read.values.some(([key]) => key === 'a' || key === '--arg-file')
   if (command.length === 0) {
     return fromInput
-      ? { scripts: [], unread: 'parallel runs the command lines its input gives' }
+      ? {
+          scripts: [],
+          unread: 'parallel runs the command lines its input gives'
+        }
       : { scripts: args, unread: null }
   }
   if (command.some((word) => SHELL_TEXT.test(word))) {
-    return { scripts: [[command.join(' '), line(args)].join(' ').trim()], unread: null }
+    return {
+      scripts: [[command.join(' '), line(args)].join(' ').trim()],
+      unread: null
+    }
   }
   return { words: [...command, ...args], stdinArgs: fromInput }
 }
@@ -140,5 +150,6 @@ export const RUNNERS: Record<string, (words: string[]) => RunnerRead> = {
   watch,
   script,
   parallel,
-  arch
+  arch,
+  ...MORE_RUNNERS
 }

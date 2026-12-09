@@ -39,7 +39,9 @@ const WRITERS = new Set([
   'chmod',
   'chown',
   'chflags',
-  'find'
+  'find',
+  // BAD-1622: moreutils' sponge writes its standard input over the file it names.
+  'sponge'
 ])
 
 const REFUSAL: CommandGuardVerdict = {

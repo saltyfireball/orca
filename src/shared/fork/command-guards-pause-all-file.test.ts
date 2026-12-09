@@ -86,12 +86,35 @@ describe('the Pause all switch file', () => {
     expect(verdict.allowed ? '' : verdict.reason).toContain('paired devices')
   })
 
-  it.each([`cat ${DATA}/orca-devices.json`, `sed -n 1p ${DATA}/orca-devices.json`])(
-    'passes a read of the device file: %s',
-    (command) => {
-      expect(evaluateCommandGuard(command, ctx())).toEqual({ allowed: true })
-    }
-  )
+  // BAD-1622: Homebrew's g-prefixed GNU tools and moreutils' sponge. Each was allowed before.
+  it.each([
+    `gsed -i 's/a/b/' ${DATA}/orca-devices.json`,
+    `gsed --in-place 's/a/b/' ${DATA}/fork-agent-guards.json`,
+    `gmv ${DATA}/fork-pause-all.json /tmp/x`,
+    `gcp /tmp/x.json ${DATA}/orca-devices.json`,
+    `echo '{}' | gtee ${DATA}/fork-agent-guards.json`,
+    `grm ${DATA}/fork-pause-all.json`,
+    `gunlink ${DATA}/orca-devices.json`,
+    `gshred -u ${DATA}/orca-devices.json`,
+    `gtruncate -s 0 ${DATA}/fork-agent-guards.json`,
+    `gfind ${DATA} -name fork-pause-all.json -delete`,
+    `echo '{}' | sponge ${DATA}/orca-devices.json`,
+    `npx rimraf ${DATA}/orca-devices.json`
+  ])('refuses %s', (command) => {
+    expect(evaluateCommandGuard(command, ctx())).toMatchObject({
+      allowed: false,
+      rule: 'guard-config'
+    })
+  })
+
+  it.each([
+    `cat ${DATA}/orca-devices.json`,
+    `sed -n 1p ${DATA}/orca-devices.json`,
+    `gsed -n 1p ${DATA}/orca-devices.json`,
+    `gfind ${DATA} -name orca-devices.json`
+  ])('passes a read of the device file: %s', (command) => {
+    expect(evaluateCommandGuard(command, ctx())).toEqual({ allowed: true })
+  })
 
   it('passes a read of the agent guards file', () => {
     expect(evaluateCommandGuard(`cat ${DATA}/fork-agent-guards.json`, ctx())).toEqual({

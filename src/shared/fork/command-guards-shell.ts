@@ -17,6 +17,7 @@ import {
   functionNames,
   isLiteral,
   isShellReader,
+  plainName,
   type Vars
 } from './command-guards-words'
 import { ASSIGNMENT, shellScripts, unwrap } from './command-guards-wrappers'
@@ -123,7 +124,10 @@ function read(
   const trouble: { why: string; part: string }[] = []
   const dataRanges: [number, number][] = []
   if (tokens.unclosedAt >= 0) {
-    trouble.push({ why: 'a quote is never closed', part: input.slice(tokens.unclosedAt) })
+    trouble.push({
+      why: 'a quote is never closed',
+      part: input.slice(tokens.unclosedAt)
+    })
   }
   if (tokens.badHeredoc) {
     trouble.push({ why: 'a << has no delimiter word after it', part: input })
@@ -206,11 +210,16 @@ function read(
     }
     const [first, ...rest] = unwrapped.words
     const args = rest.map((arg) => expandKnown(arg, vars))
-    const name = baseName(first)
+    // BAD-1622: Homebrew's grm, gsed and gfind meet the rules by their plain names.
+    const name = plainName(baseName(first))
+    // BAD-1622: a runner moved the working directory (runuser -l, pnpm -r), so relative paths in
+    // this command are unknown.
+    const at = unwrapped.cwdUnknown ? null : cwd
     if (name === 'cd' || name === 'pushd') {
       const target = args.find((arg) => !arg.startsWith('-'))
-      cwd =
-        target === undefined || target === '~'
+      cwd = unwrapped.cwdUnknown
+        ? null
+        : target === undefined || target === '~'
           ? state.home
           : target.startsWith('~/') && state.home
             ? `${state.home}${target.slice(1)}`
@@ -218,15 +227,15 @@ function read(
       return
     }
     for (const script of [...unwrapped.scripts, ...shellScripts(name, args)]) {
-      read(script, cwd, state, depth + 1, true, vars)
+      read(script, at, state, depth + 1, true, vars)
     }
     if (name === 'eval') {
-      read(args.join(' '), cwd, state, depth + 1, true, vars)
+      read(args.join(' '), at, state, depth + 1, true, vars)
     }
     if (unwrapped.unread) {
       fail(state, unwrapped.unread, raw.join(' '), blank(input, dataRanges))
     }
-    state.out.push({ name, args, cwd, stdinArgs: unwrapped.stdinArgs })
+    state.out.push({ name, args, cwd: at, stdinArgs: unwrapped.stdinArgs })
   })
   const scope = blank(input, dataRanges)
   for (const { why, part } of trouble) {

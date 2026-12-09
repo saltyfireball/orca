@@ -6493,10 +6493,13 @@ ones `SLRM-123 `).
     verb: any other`screen -X`command,`tmux send-keys -H` (hex keys) and any tmux command
     outside the read list and a list of inert ones (`attach`, `ls`, `kill-session`, `display`,
     ...), such as `set-hook`, `bind-key`, `source-file`and`set-option`. Still not read
-    (`taskset`, `chrt`, `numactl`, `systemd-run`, `script -c`, `watch`and`parallel` are read
-    since BAD-1578, below): a tmux or screen
+    (`taskset`, `chrt`, `numactl`, `systemd-run`, `script -c`, `watch`and`parallel`are read
+    since BAD-1578, below;`unshare`, `nsenter`, `chroot`, `runuser`, `sg`, `sandbox-exec`,
+    `npx`, `bunx`, `npm exec`, `bun x`, `pnpm exec|dlx`and Homebrew's g-prefixed GNU tools since
+    BAD-1622): a tmux or screen
     session driven from another command (a config file, a key binding pressed later), keys sent
-    by a hex code to text with no watched verb, and`env -S`escapes beyond`\_`.
+    by a hex code to text with no watched verb,`env -S`escapes beyond`\_`, `su -c`, a package
+    script or bin run by name (`npm run`, `pnpm NAME`, `bun run`, `yarn dlx|exec`), `pkexec`and`machinectl shell`.
     **Limits and wrapper options fail closed (BAD-1442).** A command behind more than 12 wrappers
     and a tool call of more than 200 commands set the reader's problem (`it nests more than 12
     wrappers`, `it holds more than 200 commands`), as the nesting limit of 5 already did, so
@@ -6552,6 +6555,26 @@ ones `SLRM-123 `).
     Code: `command-guards-runners.ts`(the runners read by their own code), the tables, and`unwrap`in`command-guards-wrappers.ts`. Tests: the runner rows in
     `command-guards-wrappers.test.ts`(each refusal row was allowed before) and four forms through
     a chat's hook in`command-guards-native-chat.test.ts`.
+    **g-prefixed tools, namespace runners and package runners (BAD-1622).** Homebrew installs GNU
+    coreutils, findutils, sed and time on macOS as `grm`, `gfind`, `gsed`, `gmv` and the rest; the
+    reader now gives every one of them its plain name (`GNU_PREFIXED`and`plainName`in`command-guards-words.ts`), so `grm -rf`, `grmdir`, `gunlink`, `gshred`, `gfind -delete`(and`find -exec grm`) meet the delete rule, `gsed -i`, `gmv`, `gcp`, `gtee`and`gtruncate`meet the guarded-file rule, and`RISKY_WORD`watches`grm`, `gfind`and`gxargs`in text it
+    cannot read. moreutils'`sponge`counts as a writer of the file it names. It reads through
+    util-linux`unshare`and`nsenter`, coreutils`chroot`, `runuser` (`-u USER cmd`, `-c TEXT`,
+    and su's `USER -c TEXT`), `sg GROUP [-c] TEXT`, macOS `sandbox-exec`, `npx`and`npm exec|x`
+    (`PACKAGE@VERSION`is the program,`-c TEXT`is shell text),`bunx`and`bun x`, and
+    `pnpm exec` (`-c`/`--shell-mode`as shell text) and`pnpm dlx`, each by its own option table
+    (`RUNNER_OPTIONS`), with an option outside it unread and refused. Where the command would see
+    other paths than it names it is unread and refused: `chroot`to a root other than`/`,
+    `unshare --root`, `nsenter` into a mount namespace or root (`-m`, `-a`, `-r`), and `npm`or`bun`with options before`exec`/`x`. Where only its folder moves (`runuser -l`or`-`,
+    `sg -`, `unshare --wd`, `nsenter --wd`, `npx -w`/`--prefix`, `pnpm -r`, `--filter`, `-C`,
+    `-w`) the command's relative paths are unknown (`cwdUnknown`on the reader's result), so a
+    relative delete there is refused and an absolute one is checked as usual; the commands after
+    it keep the shell's folder. Other`npm`, `pnpm`and`bun` subcommands (`npm install`,
+    `pnpm -r build`) are read as before. Code: `command-guards-more-runners.ts`, the tables in
+    `command-guards-runner-options.ts`, `unwrap`in`command-guards-wrappers.ts`. Tests: the
+    BAD-1622 rows in `command-guards-wrappers.test.ts`and`command-guards-pause-all-file.test.ts`
+    (each refusal row was allowed before, the g-prefixed wrapper rows BAD-1578 already read aside)
+    and five forms through a chat's hook in`command-guards-native-chat.test.ts`.
   - **Overrides.** `forkCommandGuardDisabledRules` (comma list, every project) and
     `orca command-guards allow|disallow <rule> [--project NAME|PATH|ID]` (per project, kept in
     `forkCommandGuardProjectRules` by project id). All are `orca settings` keys too.
@@ -9683,6 +9706,7 @@ Apply these in this order. Each one is a single commit.
 455. `BAD-1623 Fork sync's runner retry also starts when build-mac or a Linux server lane is the job that got no runner (a cancelled need counts, not only a failed one, and the Linux lanes are needed); a Linux lane alone after build-mac published gets no retry run but a summary line saying the tarballs are missing; pinned by fork-unacquired-retry.test.mjs`
 456. `BAD-1624 A hard-gated owner's answer is refused when its words are lifted from beside a negation or a condition in the owner's sentence, one owner's message releases one hard-gated ask unless it names the next, and an ask is named only as item 12, #12 or its written id, never a bare number`
 457. `BAD-1627 A webhook delivery skipped under Pause all, past its cap or refused by the dispatch drops its payload, so no later run carries it, and the sender is answered skipped with why`
+458. `BAD-1622 Command guards read Homebrew's g-prefixed GNU tools (grm, gfind, gsed, gmv, gcp, gtee and the rest) by their plain names, and read through unshare, nsenter, chroot, runuser, sg, sandbox-exec, npx and npm exec, bunx and bun x, and pnpm exec and dlx; a runner that shows the command other paths is unread and refused, one that moves its folder leaves its relative paths unknown`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

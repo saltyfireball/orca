@@ -171,6 +171,8 @@ export function readWrapperOptions(
         break
       }
       if (spec.optional?.includes(letter)) {
+        // BAD-1622: kept with the flags, so a runner can tell nsenter -m from nsenter -n.
+        flags.push(letter)
         break
       }
       if (!spec.flags?.includes(letter)) {

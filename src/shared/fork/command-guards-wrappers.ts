@@ -5,10 +5,9 @@
 // (`unread`), so the unreadable-command rule answers instead of an allow.
 
 import { scanOptions, type OptionScan } from './command-guards-options'
-import { GNU_PREFIXED } from './command-guards-runner-options'
 import { RUNNERS } from './command-guards-runners'
 import { WRAPPER_OPTIONS, afterOptions, readWrapperOptions } from './command-guards-wrapper-options'
-import { NEXT_WORD_SHELLS, POSIX_SHELLS, baseName } from './command-guards-words'
+import { NEXT_WORD_SHELLS, POSIX_SHELLS, baseName, plainName } from './command-guards-words'
 
 export type Unwrapped = {
   words: string[]
@@ -18,6 +17,8 @@ export type Unwrapped = {
   scripts: string[]
   /** Why the command a wrapper runs could not be found; null when it could. */
   unread: string | null
+  /** BAD-1622: a runner moved the working directory (runuser -l, pnpm -r), so it is unknown. */
+  cwdUnknown?: boolean
 } | null
 
 const quote = (word: string): string => `'${word.replace(/'/g, `'\\''`)}'`
@@ -248,6 +249,12 @@ const WRAPPERS = new Set(['env', 'flock', 'screen', 'tmux'])
 export function unwrap(input: string[]): Unwrapped {
   let words = input
   let stdinArgs = false
+  let cwdUnknown = false
+  const done = (rest: Omit<NonNullable<Unwrapped>, 'stdinArgs' | 'cwdUnknown'>): Unwrapped => ({
+    ...rest,
+    stdinArgs,
+    ...(cwdUnknown ? { cwdUnknown } : {})
+  })
   for (let count = 0; ; count += 1) {
     while (words.length > 0 && (ASSIGNMENT.test(words[0]) || KEYWORDS.has(words[0]))) {
       words = words.slice(1)
@@ -256,23 +263,22 @@ export function unwrap(input: string[]): Unwrapped {
       return null
     }
     const base = baseName(words[0])
-    // BAD-1578: Homebrew's gtimeout, genv and the rest are the GNU tools under another name.
-    const name = Object.hasOwn(GNU_PREFIXED, base) ? GNU_PREFIXED[base] : base
+    // BAD-1578, BAD-1622: Homebrew's gtimeout, genv and the rest are the GNU tools by another name.
+    const name = plainName(base)
     if (
       !WRAPPERS.has(name) &&
       !Object.hasOwn(WRAPPER_OPTIONS, name) &&
       !Object.hasOwn(RUNNERS, name)
     ) {
-      return { words, stdinArgs, scripts: [], unread: null }
+      return done({ words, scripts: [], unread: null })
     }
     if (count === MAX_WRAPPERS) {
       // BAD-1442: past the limit the command is not known, so say so (as the nesting limit does).
-      return {
+      return done({
         words,
-        stdinArgs,
         scripts: [],
         unread: `it nests more than ${MAX_WRAPPERS} wrappers`
-      }
+      })
     }
     let next: string[] | Unread | { words: string[] }
     if (name === 'env') {
@@ -285,8 +291,14 @@ export function unwrap(input: string[]): Unwrapped {
       next = tmux(words)
     } else if (Object.hasOwn(RUNNERS, name)) {
       const read = RUNNERS[name](words)
+      // BAD-1622: npm, pnpm and bun run a command only through exec, x or dlx.
+      if ('words' in read && read.words === words) {
+        return done({ words, scripts: [], unread: null })
+      }
       stdinArgs ||= 'stdinArgs' in read && read.stdinArgs
-      next = 'words' in read ? { words: read.words } : read
+      cwdUnknown ||= read.cwdUnknown === true
+      next =
+        'words' in read ? { words: read.words } : { scripts: read.scripts, unread: read.unread }
     } else {
       stdinArgs ||= name === 'xargs'
       next = afterOptions(words, WRAPPER_OPTIONS[name])
@@ -298,7 +310,7 @@ export function unwrap(input: string[]): Unwrapped {
     } else if ('words' in next) {
       words = next.words
     } else {
-      return { words, stdinArgs, ...next }
+      return done({ words, ...next })
     }
   }
 }
