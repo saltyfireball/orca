@@ -5,7 +5,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { writeSecureFileAsync } from '../../../shared/secure-storage/secure-file-async-write'
+import { writeForkSecureFile } from '../secure-write/fork-secure-write'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { DeviceEntry } from '../../runtime/rpc/server/pairing/device-entry'
 import type { DeviceRegistry } from '../../runtime/rpc/server/pairing/device-registry'
@@ -49,7 +49,7 @@ async function readMarks(path: string): Promise<Set<string>> {
 
 function persist(host: MarksHost, marked: ReadonlySet<string>): Promise<unknown> {
   const contents = JSON.stringify({ version: 1, devices: [...marked] }, null, 2)
-  const write = host.writes.then(() => writeSecureFileAsync(host.path, contents, { durable: true }))
+  const write = host.writes.then(() => writeForkSecureFile(host.path, contents, { durable: true }))
   // A failed write fails its own caller; the next write still runs.
   host.writes = write.catch(() => undefined)
   return write
