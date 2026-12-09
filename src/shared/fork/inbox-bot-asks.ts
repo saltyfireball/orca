@@ -3,6 +3,7 @@
 // notify targets once each. Pure: the settings, the wire of the window's report to the main
 // process, the key that dedupes a notice and the text the targets get.
 import { z } from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export type ForkInboxBotAsksSettings = {
   /** Fork (SLRM-2453): list the items bots set to Needs you in the Decision inbox, count them on its button and tell its notify targets of each new one; unset is on. */
@@ -45,18 +46,22 @@ export function forkBotAskKey(
   return [hostId, botId, itemUid, questionEventId].join('|')
 }
 
-export const ForkBotAskNotice = z.object({
-  key: z.string().min(1).max(KEY_MAX),
-  bot: z.string().max(TEXT_MAX),
-  title: z.string().max(TEXT_MAX),
-  question: z.string().max(TEXT_MAX),
-  /** The window that reported it is focused and shows this ask (its bot's Home tab or the inbox). */
-  onScreen: z.boolean().optional()
-})
+export const ForkBotAskNotice = lazyZodSchema(() =>
+  z.object({
+    key: z.string().min(1).max(KEY_MAX),
+    bot: z.string().max(TEXT_MAX),
+    title: z.string().max(TEXT_MAX),
+    question: z.string().max(TEXT_MAX),
+    /** The window that reported it is focused and shows this ask (its bot's Home tab or the inbox). */
+    onScreen: z.boolean().optional()
+  })
+)
 
-export const ForkBotAsksReportParams = z.object({
-  asks: z.array(ForkBotAskNotice).max(FORK_BOT_ASKS_MAX_REPORT)
-})
+export const ForkBotAsksReportParams = lazyZodSchema(() =>
+  z.object({
+    asks: z.array(ForkBotAskNotice).max(FORK_BOT_ASKS_MAX_REPORT)
+  })
+)
 
 export type ForkBotAskNotice = z.infer<typeof ForkBotAskNotice>
 export type ForkBotAsksReportRequest = z.infer<typeof ForkBotAsksReportParams>

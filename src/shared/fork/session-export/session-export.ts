@@ -1,6 +1,7 @@
 // Session export (FORK.md, BAD-688): a chat or terminal agent's conversation as one document that
 // `orca agent export` and the chat tab menu render to Markdown, HTML or JSON. Pure.
 import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 export const SESSION_EXPORT_FORMATS = ['md', 'html', 'json'] as const
 export type SessionExportFormat = (typeof SESSION_EXPORT_FORMATS)[number]
@@ -68,7 +69,9 @@ export function isSessionExportFormat(value: unknown): value is SessionExportFor
 }
 
 // Plain object with no transforms: the mobile RPC fence refuses a wider parsed shape.
-export const ForkSessionExportReadParams = z.object({ id: z.string().min(1).max(200) }).strict()
+export const ForkSessionExportReadParams = lazyZodSchema(() =>
+  z.object({ id: z.string().min(1).max(200) }).strict()
+)
 
 /** Keeps the newest `maxEntries`, and drops activity lines when the setting says so. */
 export function limitSessionExportEntries(

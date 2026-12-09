@@ -13,27 +13,31 @@ export const FORK_BOT_ROOM_COLOR_METHOD = 'fork.botRooms.color'
 
 export const BOT_ROOM_READ_LIMIT_MAX = 200
 
-const Room = z.object({
-  ownerToken: z.string().min(1).max(200),
-  groupId: z.string().min(1).max(128),
-  /** One of the group's threads; absent for its original room. */
-  threadId: z.string().min(1).max(128).optional()
-})
+const Room = lazyZodSchema(() =>
+  z.object({
+    ownerToken: z.string().min(1).max(200),
+    groupId: z.string().min(1).max(128),
+    /** One of the group's threads; absent for its original room. */
+    threadId: z.string().min(1).max(128).optional()
+  })
+)
 
 export const ForkBotRoomReadParams = Room.extend({
-  beforeSequence: z.number().int().positive().optional(),
-  limit: z.number().int().min(1).max(BOT_ROOM_READ_LIMIT_MAX).optional()
+  beforeSequence: lazyZodSchema(() => z.number().int().positive().optional()),
+  limit: lazyZodSchema(() => z.number().int().min(1).max(BOT_ROOM_READ_LIMIT_MAX).optional())
 })
 
 export const ForkBotRoomPostParams = Room.extend({
-  text: z
-    .string()
-    .max(100_000)
-    .refine((text) => text.trim().length > 0, 'Missing text'),
+  text: lazyZodSchema(() =>
+    z
+      .string()
+      .max(100_000)
+      .refine((text) => text.trim().length > 0, 'Missing text')
+  ),
   /** Posts as this member bot instead of the owner. */
-  asBotId: z.string().min(1).max(128).optional(),
+  asBotId: lazyZodSchema(() => z.string().min(1).max(128).optional()),
   /** The caller's id for this post: a repeat returns the post already made. */
-  requestId: z.string().min(1).max(128).optional()
+  requestId: lazyZodSchema(() => z.string().min(1).max(128).optional())
 })
 
 export const ForkBotRoomColorParams = lazyZodSchema(() =>
@@ -50,7 +54,7 @@ export type ForkBotRoomColorResult = { groupId: string; color: string | null }
 
 export const ForkBotRoomStopParams = Room.extend({
   /** Stops only this member; absent stops every member of the room. */
-  botId: z.string().min(1).max(128).optional()
+  botId: lazyZodSchema(() => z.string().min(1).max(128).optional())
 })
 
 export type BotRoomReplyMode =

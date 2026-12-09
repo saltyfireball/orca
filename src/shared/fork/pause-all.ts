@@ -4,6 +4,7 @@
 import { z } from 'zod'
 import { pairingCallerReportParams } from './pairing-caller-report-params'
 import { forkHostLine } from './letters-frame'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export type ForkPauseAllSettings = {
   /** Fork pause all (BAD-685): when true, `orca pause-all` also pauses every paired server that is online; false pauses this host only. Unset is true. */
@@ -88,22 +89,26 @@ export const FORK_PAUSE_ALL_STATUS_METHOD = 'fork.pauseAll.status'
 /** One paired server's call: bounded so a server stuck connecting never holds the answer. */
 export const FORK_PAUSE_ALL_SERVER_TIMEOUT_MS = 8_000
 
-export const ForkPauseAllSetParams = z.object({
-  engaged: z.boolean(),
-  note: z.string().max(500).optional(),
-  /** True when another host relays its own change: this host sets its state and does not fan out again. */
-  relayed: z.boolean().optional(),
-  /** Change this host only. Unset follows `forkPauseAllPairedServers` (on). */
-  localOnly: z.boolean().optional(),
-  /** BAD-1393: who asked; an agent's release waits for a person. */
-  ...pairingCallerReportParams()
-})
+export const ForkPauseAllSetParams = lazyZodSchema(() =>
+  z.object({
+    engaged: z.boolean(),
+    note: z.string().max(500).optional(),
+    /** True when another host relays its own change: this host sets its state and does not fan out again. */
+    relayed: z.boolean().optional(),
+    /** Change this host only. Unset follows `forkPauseAllPairedServers` (on). */
+    localOnly: z.boolean().optional(),
+    /** BAD-1393: who asked; an agent's release waits for a person. */
+    ...pairingCallerReportParams()
+  })
+)
 export type ForkPauseAllSetParams = z.infer<typeof ForkPauseAllSetParams>
 
-export const ForkPauseAllStatusParams = z.object({
-  /** Also ask every paired server for its switch. */
-  fleet: z.boolean().optional()
-})
+export const ForkPauseAllStatusParams = lazyZodSchema(() =>
+  z.object({
+    /** Also ask every paired server for its switch. */
+    fleet: z.boolean().optional()
+  })
+)
 export type ForkPauseAllStatusParams = z.infer<typeof ForkPauseAllStatusParams>
 
 export type ForkPauseAllHostResult = {

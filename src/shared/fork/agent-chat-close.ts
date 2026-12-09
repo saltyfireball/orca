@@ -1,10 +1,13 @@
 // `orca agent close` and `fork.agent.close` (FORK.md, BAD-848): close one finished chat's tab with
 // its history kept, by its Orca session ID.
 import * as z from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const FORK_AGENT_CLOSE_METHOD = 'fork.agent.close'
 
-export const ForkAgentCloseParams = z.object({ id: z.string().min(1).max(512) })
+export const ForkAgentCloseParams = lazyZodSchema(() =>
+  z.object({ id: z.string().min(1).max(512) })
+)
 export type ForkAgentCloseParams = z.infer<typeof ForkAgentCloseParams>
 
 export type ForkAgentCloseResult =

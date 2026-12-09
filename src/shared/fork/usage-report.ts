@@ -2,15 +2,18 @@
 // and the renderer. Built from the usage ledger (SLRM-2103); costs are estimates.
 import * as z from 'zod'
 import type { ForkUsagePrice, ForkUsageTokens } from './usage-ledger'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const FORK_USAGE_REPORT_GROUPS = ['chat', 'coordinator', 'workspace', 'day', 'card'] as const
 export type ForkUsageReportGroup = (typeof FORK_USAGE_REPORT_GROUPS)[number]
 
-export const ForkUsageReportParams = z.object({
-  by: z.enum(FORK_USAGE_REPORT_GROUPS).optional(),
-  /** The last N local days, today included; absent means everything kept. */
-  days: z.number().int().min(1).max(3650).optional()
-})
+export const ForkUsageReportParams = lazyZodSchema(() =>
+  z.object({
+    by: z.enum(FORK_USAGE_REPORT_GROUPS).optional(),
+    /** The last N local days, today included; absent means everything kept. */
+    days: z.number().int().min(1).max(3650).optional()
+  })
+)
 export type ForkUsageReportParams = z.infer<typeof ForkUsageReportParams>
 
 export type ForkUsageReportRow = {

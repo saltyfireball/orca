@@ -5,6 +5,7 @@
 import { z } from 'zod'
 import type { DiffHunkLine } from '../github/comments/pr-comment-diff-hunk'
 import type { ForkReviewGuideFile, ForkReviewGuideGroup, ForkReviewGuideStop } from './review-guide'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export type ForkReviewGuidePrFile = {
   path: string
@@ -37,35 +38,37 @@ const MAX_GROUPS = 20
 const MAX_BODY_CHARS = 20_000
 
 const Text = (max: number) => z.string().max(max * 4)
-const Range = z.tuple([z.number().int(), z.number().int()])
+const Range = lazyZodSchema(() => z.tuple([z.number().int(), z.number().int()]))
 
 /** The writer's answer. Lengths are loose here and trimmed in normalize, so a long answer is cut, not lost. */
-export const ForkReviewGuideAnswerSchema = z.object({
-  summary: Text(4000).optional(),
-  stops: z
-    .array(
-      z.object({
-        title: Text(200),
-        body: Text(6000).optional(),
-        lookClosely: Text(1000).nullish(),
-        files: z
-          .array(
-            z.object({
-              path: z.string().min(1).max(1000),
-              lines: z.array(Range).max(100).optional()
-            })
-          )
-          .max(200)
-          .optional()
-      })
-    )
-    .min(1)
-    .max(200),
-  mechanical: z
-    .array(z.object({ title: Text(200), paths: z.array(z.string().max(1000)).max(2000) }))
-    .max(100)
-    .optional()
-})
+export const ForkReviewGuideAnswerSchema = lazyZodSchema(() =>
+  z.object({
+    summary: Text(4000).optional(),
+    stops: z
+      .array(
+        z.object({
+          title: Text(200),
+          body: Text(6000).optional(),
+          lookClosely: Text(1000).nullish(),
+          files: z
+            .array(
+              z.object({
+                path: z.string().min(1).max(1000),
+                lines: z.array(Range).max(100).optional()
+              })
+            )
+            .max(200)
+            .optional()
+        })
+      )
+      .min(1)
+      .max(200),
+    mechanical: z
+      .array(z.object({ title: Text(200), paths: z.array(z.string().max(1000)).max(2000) }))
+      .max(100)
+      .optional()
+  })
+)
 
 export type ForkReviewGuideAnswer = z.infer<typeof ForkReviewGuideAnswerSchema>
 

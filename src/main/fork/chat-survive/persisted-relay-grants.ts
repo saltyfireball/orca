@@ -16,6 +16,7 @@ import {
   type RelayFolders,
   type RelayGrant
 } from '../../bots/tool-relay/bot-tool-relay-grants'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 
 export const RELAY_GRANTS_FILE = 'fork-bot-relay-grants.json'
 /** A key nobody used for this long stops working: its provider is long gone. */
@@ -25,19 +26,23 @@ const MAX_KEYS_PER_OWNER = 8
 const MAX_KEYS = 512
 const HASH = /^[0-9a-f]{64}$/
 
-const GrantRow = z.object({
-  hash: z.string().regex(HASH),
-  owner: z.string().min(1).max(256),
-  folders: z.object({
-    bot: z.string().max(4096).optional(),
-    host: z.string().max(4096).optional()
-  }),
-  lastUsed: z.number()
-})
-const State = z.object({
-  port: z.number().int().min(0).max(65535).optional(),
-  grants: z.array(z.unknown())
-})
+const GrantRow = lazyZodSchema(() =>
+  z.object({
+    hash: z.string().regex(HASH),
+    owner: z.string().min(1).max(256),
+    folders: z.object({
+      bot: z.string().max(4096).optional(),
+      host: z.string().max(4096).optional()
+    }),
+    lastUsed: z.number()
+  })
+)
+const State = lazyZodSchema(() =>
+  z.object({
+    port: z.number().int().min(0).max(65535).optional(),
+    grants: z.array(z.unknown())
+  })
+)
 
 type Row = z.infer<typeof GrantRow>
 export type RelayGrantState = { port: number; grants: Row[] }

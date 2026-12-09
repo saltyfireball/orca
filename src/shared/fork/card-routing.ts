@@ -3,6 +3,7 @@
 // as tap choices. Shared by `orca card route`, the quick task CLI and the bot request title.
 import * as z from 'zod'
 import { QUICK_TASK_TEXT_MAX } from './quick-task-contract'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 /** A Linear card key, BAD-12; any case. */
 export const FORK_CARD_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9]{0,15}-[0-9]{1,9}$/
@@ -10,11 +11,13 @@ export const FORK_CARD_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9]{0,15}-[0-9]{1,9}$/
 /** Starts a card's chat on the bot that takes it, on the host that runs the bot. */
 export const FORK_CARD_ROUTE_START_METHOD = 'fork.cardRoute.start'
 
-export const ForkCardRouteStartParams = z.object({
-  bot: z.string().trim().min(1).max(120),
-  subject: z.string().trim().min(1).max(120),
-  message: z.string().trim().min(1).max(QUICK_TASK_TEXT_MAX)
-})
+export const ForkCardRouteStartParams = lazyZodSchema(() =>
+  z.object({
+    bot: z.string().trim().min(1).max(120),
+    subject: z.string().trim().min(1).max(120),
+    message: z.string().trim().min(1).max(QUICK_TASK_TEXT_MAX)
+  })
+)
 
 export type ForkCardRouteStartResult = { bot: string; chatId: string; machine: string }
 
@@ -35,9 +38,11 @@ export const FORK_CARD_ROUTE_CLAIMS_METHOD = 'fork.cardRoute.claims'
 /** Most file paths a claims read checks, from the card's own text. */
 export const CARD_CLAIM_PATHS_MAX = 20
 
-export const ForkCardRouteClaimsParams = z.object({
-  paths: z.array(z.string().trim().min(1).max(300)).max(CARD_CLAIM_PATHS_MAX).optional()
-})
+export const ForkCardRouteClaimsParams = lazyZodSchema(() =>
+  z.object({
+    paths: z.array(z.string().trim().min(1).max(300)).max(CARD_CLAIM_PATHS_MAX).optional()
+  })
+)
 
 /** A bot's repos (by name) and those holding one of the card's paths. `owns` (BAD-1505, absent from
  *  an older host) is the part its purpose says it owns; the rest are repos it only links or names. */

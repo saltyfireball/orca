@@ -4,42 +4,51 @@
 import { z } from 'zod'
 import { AGENT_GUARD_MAX_CAP_USD, type AgentGuardEntry } from './agent-guards'
 import { pairingCallerReportParams } from './pairing-caller-report-params'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 // Plain objects with no transforms or defaults: the mobile RPC fence refuses a schema whose parsed
 // shape is wider than what a sender may send.
-export const ForkGuardsListParams = z.object({})
+export const ForkGuardsListParams = lazyZodSchema(() => z.object({}))
 
 /** An id as `orca guards list` prints it, or a unique prefix of 4+ characters. */
-export const ForkGuardsTargetParams = z.object({
-  id: z.string().trim().min(1).max(600),
-  /** BAD-1443: who asked; an agent's resume waits for a person. */
-  ...pairingCallerReportParams()
-})
+export const ForkGuardsTargetParams = lazyZodSchema(() =>
+  z.object({
+    id: z.string().trim().min(1).max(600),
+    /** BAD-1443: who asked; an agent's resume waits for a person. */
+    ...pairingCallerReportParams()
+  })
+)
 
 /** A chat session id (or a unique prefix) and its own cap in USD; 0 drops the chat's own cap. */
-export const ForkGuardsCapParams = z.object({
-  id: z.string().trim().min(1).max(600),
-  usd: z.number().min(0).max(AGENT_GUARD_MAX_CAP_USD),
-  /** BAD-679: cap the whole Run the chat belongs to (its coordinator and workers together). */
-  run: z.boolean().optional(),
-  /** BAD-1443: who asked; an agent's change waits for a person. */
-  ...pairingCallerReportParams()
-})
+export const ForkGuardsCapParams = lazyZodSchema(() =>
+  z.object({
+    id: z.string().trim().min(1).max(600),
+    usd: z.number().min(0).max(AGENT_GUARD_MAX_CAP_USD),
+    /** BAD-679: cap the whole Run the chat belongs to (its coordinator and workers together). */
+    run: z.boolean().optional(),
+    /** BAD-1443: who asked; an agent's change waits for a person. */
+    ...pairingCallerReportParams()
+  })
+)
 
-const AutomationCapValue = z.number().min(0).max(AGENT_GUARD_MAX_CAP_USD).nullable().optional()
+const AutomationCapValue = lazyZodSchema(() =>
+  z.number().min(0).max(AGENT_GUARD_MAX_CAP_USD).nullable().optional()
+)
 
 /**
  * BAD-679: one automation's own caps in USD. A number sets that cap (0 is none), null follows the
  * default setting again, and a key left out is unchanged.
  */
-export const ForkGuardsAutomationCapParams = z.object({
-  id: z.string().trim().min(1).max(200),
-  run: AutomationCapValue,
-  day: AutomationCapValue,
-  week: AutomationCapValue,
-  /** BAD-1443: who asked; an agent's change waits for a person. */
-  ...pairingCallerReportParams()
-})
+export const ForkGuardsAutomationCapParams = lazyZodSchema(() =>
+  z.object({
+    id: z.string().trim().min(1).max(200),
+    run: AutomationCapValue,
+    day: AutomationCapValue,
+    week: AutomationCapValue,
+    /** BAD-1443: who asked; an agent's change waits for a person. */
+    ...pairingCallerReportParams()
+  })
+)
 
 /** A Run (BAD-679): a coordinator and its workers, with a cap that covers them together. */
 export type ForkGuardsRunRow = {

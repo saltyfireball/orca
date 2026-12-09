@@ -4,6 +4,7 @@
 // No node or electron imports: the CLI, main and the renderer all read this file.
 import { z } from 'zod'
 import { FORK_WORKTREE_RECLAIM_DEFAULT_PATHS, normalizeReclaimGlobs } from './worktree-reclaim-glob'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const FORK_WORKTREE_RECLAIM_DEFAULT_IDLE_DAYS = 3
 export const FORK_WORKTREE_RECLAIM_MAX_IDLE_DAYS = 3650
@@ -54,14 +55,16 @@ export function parseReclaimIdle(text: string): number | null {
 }
 
 // Plain objects with no transforms or defaults: the mobile RPC fence refuses a wider parsed shape.
-export const ForkWorktreeReclaimRunParams = z.object({
-  repo: z.string().trim().min(1).max(4096).optional(),
-  /** One workspace: its id or its path. */
-  workspace: z.string().trim().min(1).max(4096).optional(),
-  idleDays: z.number().min(0).max(FORK_WORKTREE_RECLAIM_MAX_IDLE_DAYS).optional(),
-  /** Delete. Unset or false lists what would go and removes nothing. */
-  apply: z.boolean().optional()
-})
+export const ForkWorktreeReclaimRunParams = lazyZodSchema(() =>
+  z.object({
+    repo: z.string().trim().min(1).max(4096).optional(),
+    /** One workspace: its id or its path. */
+    workspace: z.string().trim().min(1).max(4096).optional(),
+    idleDays: z.number().min(0).max(FORK_WORKTREE_RECLAIM_MAX_IDLE_DAYS).optional(),
+    /** Delete. Unset or false lists what would go and removes nothing. */
+    apply: z.boolean().optional()
+  })
+)
 export type ForkWorktreeReclaimRunParamsShape = z.infer<typeof ForkWorktreeReclaimRunParams>
 
 export type ForkWorktreeReclaimSkipReason =

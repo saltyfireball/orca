@@ -3,6 +3,7 @@
 // worker waiting on them, or a reply they have not read). Pure: the rule and the stored map.
 import { z } from 'zod'
 import type { BotChatTreeChat } from '../bots/bot-chat-tree'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 /** Most hidden chats kept; the oldest are dropped past it. */
 export const FORK_BOT_HIDDEN_CHATS_MAX = 500
@@ -105,10 +106,12 @@ export function forkBotHiddenChatsWithout(
 }
 
 /** `fork.botChat.close`: end one of a bot's chats the way an ended session is closed. */
-export const ForkBotChatCloseParams = z.object({
-  botId: z.string().min(1).max(256),
-  chatId: z.string().min(1).max(256)
-})
+export const ForkBotChatCloseParams = lazyZodSchema(() =>
+  z.object({
+    botId: z.string().min(1).max(256),
+    chatId: z.string().min(1).max(256)
+  })
+)
 export type ForkBotChatCloseParams = z.infer<typeof ForkBotChatCloseParams>
 
 export type ForkBotChatCloseResult =

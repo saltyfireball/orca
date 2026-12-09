@@ -4,15 +4,20 @@ import { z } from 'zod'
 import type { ForkDoneCheckResult } from './completion-contract'
 import type { ReviewRunStatus } from './reviewer-gate'
 import type { ForkWorkerRetryEntry } from './worker-retry'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
-export const ForkCompletionContractShowParams = z.object({
-  task: z.string().trim().min(1).max(256)
-})
+export const ForkCompletionContractShowParams = lazyZodSchema(() =>
+  z.object({
+    task: z.string().trim().min(1).max(256)
+  })
+)
 
 /** BAD-816: the stored result of a worker's Task, for `worker-read`. */
-export const ForkCompletionContractResultParams = z.object({
-  dispatch: z.string().trim().min(1).max(256)
-})
+export const ForkCompletionContractResultParams = lazyZodSchema(() =>
+  z.object({
+    dispatch: z.string().trim().min(1).max(256)
+  })
+)
 
 export type ForkCompletionContractShowResult = {
   taskId: string
@@ -62,9 +67,11 @@ export type ForkCompletionContractShowResult = {
 }
 
 /** BAD-676 later push: the Run home asks the paired server a settled Task ran on to read its PR. */
-export const ForkCompletionContractLaterPushParams = z.object({
-  task: z.string().trim().min(1).max(256)
-})
+export const ForkCompletionContractLaterPushParams = lazyZodSchema(() =>
+  z.object({
+    task: z.string().trim().min(1).max(256)
+  })
+)
 
 /** What one read of a settled Task's pull request found, on the host its checks ran on. */
 export type ForkLaterPushRead =

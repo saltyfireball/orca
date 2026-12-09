@@ -7,6 +7,7 @@ import type { IdleRecoveryMode } from './idle-recovery-settings'
 import type { ForkPrBabysitListResult } from './pr-babysit-wire'
 import type { ForkBotAsksReportRequest, ForkBotAsksReportResult } from './inbox-bot-asks'
 import { forkAgentSendCallerFields } from './agent-send-caller'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const FORK_IDLE_RECOVERY_METHODS = {
   /** Chats waiting on the user or stalled, oldest first. */
@@ -35,25 +36,31 @@ export const FORK_IDLE_RECOVERY_CHANNELS = {
 
 export const FORK_IDLE_RECOVERY_MAX_ANSWER_CHARS = 20_000
 
-const ChatId = z.string().min(1).max(512)
+const ChatId = lazyZodSchema(() => z.string().min(1).max(512))
 /** Which list a row came from: absent is idle recovery's own; 'babysit' the PR babysitter's (SLRM-2386); 'contract' a Task whose done checks failed past their rounds (BAD-676). */
-const Source = z.enum(['babysit', 'contract', 'nudge', 'goal', 'hops', 'pr-loop']).optional()
+const Source = lazyZodSchema(() =>
+  z.enum(['babysit', 'contract', 'nudge', 'goal', 'hops', 'pr-loop']).optional()
+)
 
-export const ForkIdleRecoveryInboxParams = z.object({})
-export const ForkIdleRecoveryStatusParams = z.object({})
-export const ForkIdleRecoveryAnswerParams = z.object({
-  chatId: ChatId,
-  text: z.string().min(1).max(FORK_IDLE_RECOVERY_MAX_ANSWER_CHARS),
-  source: Source,
-  // BAD-1484: who runs `orca inbox answer`, as for `orca agent send` (BAD-1390).
-  ...forkAgentSendCallerFields()
-})
-export const ForkIdleRecoveryPauseParams = z.object({
-  chatId: ChatId,
-  paused: z.boolean(),
-  source: Source,
-  ...forkAgentSendCallerFields()
-})
+export const ForkIdleRecoveryInboxParams = lazyZodSchema(() => z.object({}))
+export const ForkIdleRecoveryStatusParams = lazyZodSchema(() => z.object({}))
+export const ForkIdleRecoveryAnswerParams = lazyZodSchema(() =>
+  z.object({
+    chatId: ChatId,
+    text: z.string().min(1).max(FORK_IDLE_RECOVERY_MAX_ANSWER_CHARS),
+    source: Source,
+    // BAD-1484: who runs `orca inbox answer`, as for `orca agent send` (BAD-1390).
+    ...forkAgentSendCallerFields()
+  })
+)
+export const ForkIdleRecoveryPauseParams = lazyZodSchema(() =>
+  z.object({
+    chatId: ChatId,
+    paused: z.boolean(),
+    source: Source,
+    ...forkAgentSendCallerFields()
+  })
+)
 
 export type ForkIdleRecoveryAnswerRequest = z.infer<typeof ForkIdleRecoveryAnswerParams>
 export type ForkIdleRecoveryPauseRequest = z.infer<typeof ForkIdleRecoveryPauseParams>

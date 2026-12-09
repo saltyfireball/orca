@@ -10,6 +10,7 @@ import {
   type RemotePairingEndpointKind
 } from '../remote-runtime/pairing/remote-pairing-address'
 import type { ForkGlobalSettings } from './fork-global-settings'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const FORK_ENDPOINT_FAILOVER_DEFAULT_RETRY_SECONDS = 60
 const MIN_RETRY_SECONDS = 15
@@ -65,10 +66,12 @@ export const FORK_ENDPOINT_RETRY_SECOND_CHOICES: readonly number[] = [15, 30, 60
 
 export const FORK_ENDPOINT_ADDRESSES_METHOD = 'fork.endpoints.addresses'
 
-export const ForkEndpointAddressesParams = z.preprocess(
-  (params) =>
-    typeof params === 'object' && params !== null && !Array.isArray(params) ? params : {},
-  z.object({})
+export const ForkEndpointAddressesParams = lazyZodSchema(() =>
+  z.preprocess(
+    (params) =>
+      typeof params === 'object' && params !== null && !Array.isArray(params) ? params : {},
+    z.object({})
+  )
 )
 
 export type ForkLearnedAddressKind = 'lan' | 'tailscale'

@@ -7,6 +7,7 @@ import {
   type LostWorkUse,
   type LostWorkUseSignals
 } from './lost-work-use'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 /** Each check can be switched off in Settings > Blackfish. */
 export const LOST_WORK_CHECKS = [
@@ -288,7 +289,9 @@ export type ForkLostWorkApi = {
 }
 
 /** The `fork.lostWork.scan` runtime RPC, used by `orca lost-work`. */
-export const ForkLostWorkScanParams = z.object({
-  repo: z.string().min(1).max(512).optional()
-})
+export const ForkLostWorkScanParams = lazyZodSchema(() =>
+  z.object({
+    repo: z.string().min(1).max(512).optional()
+  })
+)
 export type ForkLostWorkScanParams = z.infer<typeof ForkLostWorkScanParams>

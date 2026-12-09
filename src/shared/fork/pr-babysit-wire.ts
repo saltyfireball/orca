@@ -2,6 +2,7 @@
 // window use. Each host answers for the chats that run on it.
 import { z } from 'zod'
 import type { PrBabysitEntry } from './pr-babysit'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const FORK_PR_BABYSIT_METHODS = {
   /** Every babysat pull request on this host with its state. */
@@ -13,11 +14,11 @@ export const FORK_PR_BABYSIT_METHODS = {
 } as const
 
 /** `host/owner/repo#number`, `owner/repo#number` or a pull request URL. */
-const Target = z.string().min(3).max(500)
+const Target = lazyZodSchema(() => z.string().min(3).max(500))
 
-export const ForkPrBabysitListParams = z.object({})
-export const ForkPrBabysitStartParams = z.object({ pr: Target })
-export const ForkPrBabysitStopParams = z.object({ pr: Target })
+export const ForkPrBabysitListParams = lazyZodSchema(() => z.object({}))
+export const ForkPrBabysitStartParams = lazyZodSchema(() => z.object({ pr: Target }))
+export const ForkPrBabysitStopParams = lazyZodSchema(() => z.object({ pr: Target }))
 
 export type ForkPrBabysitListResult = {
   now: number

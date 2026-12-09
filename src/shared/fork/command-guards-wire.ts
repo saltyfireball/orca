@@ -8,21 +8,24 @@ import type {
   CommandGuardSurface,
   CommandGuardSurfaceCoverage
 } from './command-guards'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
-export const ForkCommandGuardsListParams = z.object({})
+export const ForkCommandGuardsListParams = lazyZodSchema(() => z.object({}))
 
-export const ForkCommandGuardsStatusParams = z.object({})
+export const ForkCommandGuardsStatusParams = lazyZodSchema(() => z.object({}))
 
 /** Allow (or stop allowing) one rule for one project; no project means every project. */
-export const ForkCommandGuardsAllowParams = z.object({
-  rule: z.string().trim().min(1).max(60),
-  /** A project's id, name or path; absent changes the host-wide list. */
-  project: z.string().trim().min(1).max(600).optional(),
-  /** False turns the rule back on. */
-  allowed: z.boolean(),
-  /** BAD-1393: who asked; an agent's change waits for a person. */
-  ...pairingCallerReportParams()
-})
+export const ForkCommandGuardsAllowParams = lazyZodSchema(() =>
+  z.object({
+    rule: z.string().trim().min(1).max(60),
+    /** A project's id, name or path; absent changes the host-wide list. */
+    project: z.string().trim().min(1).max(600).optional(),
+    /** False turns the rule back on. */
+    allowed: z.boolean(),
+    /** BAD-1393: who asked; an agent's change waits for a person. */
+    ...pairingCallerReportParams()
+  })
+)
 
 export type ForkCommandGuardsListResult = {
   entries: CommandGuardAuditEntry[]

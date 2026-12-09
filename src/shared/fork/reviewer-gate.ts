@@ -14,13 +14,13 @@ export type ReviewAgent = (typeof REVIEW_AGENTS)[number]
 /** The optional RPC params `--review`, `--review-focus`, `--review-agent` and `--review-max-rounds`. */
 export const ForkReviewGateShape = {
   /** Fork (BAD-683): a second agent reviews the worker's work before its done settles the Task. */
-  forkReview: z.boolean().optional(),
+  forkReview: lazyZodSchema(() => z.boolean().optional()),
   /** Fork (BAD-683): what the reviewer looks at hardest. */
-  forkReviewFocus: z.enum(REVIEW_FOCUSES).optional(),
+  forkReviewFocus: lazyZodSchema(() => z.enum(REVIEW_FOCUSES).optional()),
   /** Fork (BAD-683): the reviewing agent; unset is the other provider than the worker's. */
-  forkReviewAgent: z.enum(REVIEW_AGENTS).optional(),
+  forkReviewAgent: lazyZodSchema(() => z.enum(REVIEW_AGENTS).optional()),
   /** Fork (BAD-683): review rounds that bounce findings back before the Task escalates; unset takes the setting. */
-  forkReviewMaxRounds: z.number().int().min(1).max(10).optional()
+  forkReviewMaxRounds: lazyZodSchema(() => z.number().int().min(1).max(10).optional())
 }
 
 export type ForkReviewGate = {
@@ -197,6 +197,7 @@ export {
   type ReviewProof,
   type ReviewVerdict
 } from './reviewer-transcript'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 /** The shell word for the prompt: the prompt has no quote, so a pair of quotes holds it. */
 export function reviewCommandLine(input: {

@@ -3,6 +3,7 @@
 // the wire shapes live here; the host does the git work (`src/main/fork/worktree-snapshots/`).
 // No node or electron imports: the CLI and main both read this file.
 import { z } from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const FORK_WORKTREE_SNAPSHOT_REF_PREFIX = 'refs/orca/snapshots/'
 export const FORK_WORKTREE_SNAPSHOT_DEFAULT_RETENTION_DAYS = 14
@@ -54,18 +55,24 @@ export type ForkWorktreeSnapshot = {
 }
 
 // Plain objects with no transforms or defaults: the mobile RPC fence refuses a wider parsed shape.
-export const ForkWorktreeSnapshotsListParams = z.object({
-  repo: z.string().trim().min(1).max(4096).optional()
-})
-export const ForkWorktreeSnapshotsRestoreParams = z.object({
-  id: z.string().trim().min(1).max(512),
-  repo: z.string().trim().min(1).max(4096).optional(),
-  /** Restore here instead of the original path. */
-  path: z.string().trim().min(1).max(4096).optional()
-})
-export const ForkWorktreeSnapshotsPruneParams = z.object({
-  repo: z.string().trim().min(1).max(4096).optional()
-})
+export const ForkWorktreeSnapshotsListParams = lazyZodSchema(() =>
+  z.object({
+    repo: z.string().trim().min(1).max(4096).optional()
+  })
+)
+export const ForkWorktreeSnapshotsRestoreParams = lazyZodSchema(() =>
+  z.object({
+    id: z.string().trim().min(1).max(512),
+    repo: z.string().trim().min(1).max(4096).optional(),
+    /** Restore here instead of the original path. */
+    path: z.string().trim().min(1).max(4096).optional()
+  })
+)
+export const ForkWorktreeSnapshotsPruneParams = lazyZodSchema(() =>
+  z.object({
+    repo: z.string().trim().min(1).max(4096).optional()
+  })
+)
 
 export type ForkWorktreeSnapshotsListResult = {
   enabled: boolean

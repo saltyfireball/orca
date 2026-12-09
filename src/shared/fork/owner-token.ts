@@ -3,6 +3,7 @@
 // stop group rooms, and nothing else. None exists until minted; the host keeps only its hash.
 import * as z from 'zod'
 import { OwnerQuoteRefParams } from './owner-relay'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const FORK_OWNER_TOKEN_STATUS_METHOD = 'fork.ownerToken.status'
 export const FORK_OWNER_TOKEN_MINT_METHOD = 'fork.ownerToken.mint'
@@ -18,27 +19,29 @@ export const FORK_OWNER_TOKEN_DEVICE = 'owner-token'
 /** The line an owner-token answer ends with in the item's thread. */
 export const FORK_OWNER_TOKEN_MARK = '_Answered via owner token._'
 
-export const ForkOwnerTokenEmptyParams = z.object({})
+export const ForkOwnerTokenEmptyParams = lazyZodSchema(() => z.object({}))
 
-export const ForkOwnerItemAnswerParams = z
-  .object({
-    ownerToken: z.string().min(1).max(200),
-    item: z.string().trim().min(1).max(128),
-    text: z.string().max(20_000),
-    /** The bot the item must belong to; refused when it is another bot's. */
-    botId: z.string().min(1).max(128).optional(),
-    /** The question event this answers (e12): refused if the bot has since asked another. */
-    questionId: z.string().min(1).max(128).optional(),
-    /** A comment that answers no question: a Needs you item keeps waiting. */
-    plain: z.literal(true).optional(),
-    /** The caller's id for this answer: a repeat returns the comment already made. */
-    requestId: z.string().min(1).max(128).optional(),
-    /** Fork BAD-1503: the text is the owner's own words, unchanged. */
-    ownerQuote: z.literal(true).optional(),
-    /** Fork BAD-1545: the owner's message the words are quoted from; a hard gate needs it. */
-    ownerMessage: OwnerQuoteRefParams.optional()
-  })
-  .refine((value) => value.text.trim().length > 0, 'Missing text')
+export const ForkOwnerItemAnswerParams = lazyZodSchema(() =>
+  z
+    .object({
+      ownerToken: z.string().min(1).max(200),
+      item: z.string().trim().min(1).max(128),
+      text: z.string().max(20_000),
+      /** The bot the item must belong to; refused when it is another bot's. */
+      botId: z.string().min(1).max(128).optional(),
+      /** The question event this answers (e12): refused if the bot has since asked another. */
+      questionId: z.string().min(1).max(128).optional(),
+      /** A comment that answers no question: a Needs you item keeps waiting. */
+      plain: z.literal(true).optional(),
+      /** The caller's id for this answer: a repeat returns the comment already made. */
+      requestId: z.string().min(1).max(128).optional(),
+      /** Fork BAD-1503: the text is the owner's own words, unchanged. */
+      ownerQuote: z.literal(true).optional(),
+      /** Fork BAD-1545: the owner's message the words are quoted from; a hard gate needs it. */
+      ownerMessage: OwnerQuoteRefParams.optional()
+    })
+    .refine((value) => value.text.trim().length > 0, 'Missing text')
+)
 
 export type ForkOwnerTokenStatus = { exists: boolean; createdAt: number | null }
 

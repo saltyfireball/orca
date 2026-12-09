@@ -13,11 +13,12 @@ import { STATUS_METHODS } from '../../runtime/rpc/methods/host-management/status
 import { REPO_METHODS } from '../../runtime/rpc/methods/projects/repo'
 import { AUTOMATION_METHODS } from '../../runtime/rpc/methods/automations/automations'
 import { FORK_AGENT_PROFILE_METHODS } from '../../runtime/rpc/methods/fork/fork-agent-profiles'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 
 /** The terminal commands the stand-in launches built, in order. */
 export const standInLaunches: string[] = []
 
-const AnyParams = z.record(z.string(), z.unknown())
+const AnyParams = lazyZodSchema(() => z.record(z.string(), z.unknown()))
 
 function standInLaunch(name: string): RpcAnyMethodDeclaration {
   const spec = {

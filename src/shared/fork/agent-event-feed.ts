@@ -2,6 +2,7 @@
 // this host's recent agent finishes, questions and errors after a cursor, for a reader outside Orca.
 import * as z from 'zod'
 import { inlineUntrusted, untrustedContent } from '../quoted-text-fence'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const FORK_AGENT_EVENTS_METHOD = 'fork.agent.events'
 /** The longest `--wait`, in seconds. */
@@ -14,14 +15,16 @@ export const AGENT_EVENT_FEED_AGENTS = ['chat', 'terminal'] as const
 export type AgentEventFeedKind = (typeof AGENT_EVENT_FEED_KINDS)[number]
 export type AgentEventFeedAgent = (typeof AGENT_EVENT_FEED_AGENTS)[number]
 
-export const ForkAgentEventsParams = z.object({
-  /** A `cursor` or `next` this host gave; absent reads from the oldest entry it holds. */
-  since: z.string().min(1).max(128).optional(),
-  waitSeconds: z.number().int().min(0).max(AGENT_EVENTS_MAX_WAIT_SECONDS).optional(),
-  kind: z.enum(AGENT_EVENT_FEED_KINDS).optional(),
-  agent: z.enum(AGENT_EVENT_FEED_AGENTS).optional(),
-  limit: z.number().int().min(1).max(AGENT_EVENTS_MAX_LIMIT).optional()
-})
+export const ForkAgentEventsParams = lazyZodSchema(() =>
+  z.object({
+    /** A `cursor` or `next` this host gave; absent reads from the oldest entry it holds. */
+    since: z.string().min(1).max(128).optional(),
+    waitSeconds: z.number().int().min(0).max(AGENT_EVENTS_MAX_WAIT_SECONDS).optional(),
+    kind: z.enum(AGENT_EVENT_FEED_KINDS).optional(),
+    agent: z.enum(AGENT_EVENT_FEED_AGENTS).optional(),
+    limit: z.number().int().min(1).max(AGENT_EVENTS_MAX_LIMIT).optional()
+  })
+)
 export type ForkAgentEventsParams = z.infer<typeof ForkAgentEventsParams>
 
 /** One finish, question or error of one agent on this host. Text fields are the agent's, not Orca's. */

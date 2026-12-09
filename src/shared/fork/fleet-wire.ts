@@ -2,6 +2,7 @@
 // methods every host already has.
 import * as z from 'zod'
 import type { ForkWorkerCoordinator } from './agent-worker-line'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 /** The asks on this host that may wait on the owner: workers' open asks to a Run, with what the host
  *  knows of its coordinator, and questions one bot sent another for the owner that no reply answered. */
@@ -15,9 +16,11 @@ export const FLEET_OWNER_REQUESTS_MAX = 100
  *  `fleet waiting` only counts, do not crowd out a live one (BAD-1503 follow-up). */
 export const FLEET_RUN_ASKS_MAX = 500
 
-export const ForkFleetOwnerAsksParams = z.object({
-  days: z.number().int().min(1).max(FLEET_WINDOW_MAX_DAYS).optional()
-})
+export const ForkFleetOwnerAsksParams = lazyZodSchema(() =>
+  z.object({
+    days: z.number().int().min(1).max(FLEET_WINDOW_MAX_DAYS).optional()
+  })
+)
 
 export type FleetOwnerRequest = {
   /** The question's message id: what `orca orchestration reply --id` takes. */

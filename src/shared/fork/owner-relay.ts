@@ -4,6 +4,7 @@
 // message it comes from (`OwnerQuoteRef`), which the host reads itself; the gate reads the ask and
 // the answer.
 import * as z from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 /** `orca fleet answer <item>`: the owner's words on an item, relayed by a bot, by owner token. */
 export const FORK_OWNER_RELAY_ANSWER_METHOD = 'fork.botItems.relayAnswer'
@@ -51,10 +52,12 @@ export function relayBotName(name: string): string {
 /** BAD-1545: the owner's message a quote comes from: a chat on the answering host and its row. */
 export type OwnerQuoteRef = { session: string; id: string }
 
-export const OwnerQuoteRefParams = z.object({
-  session: z.string().min(1).max(256),
-  id: z.string().min(1).max(256)
-})
+export const OwnerQuoteRefParams = lazyZodSchema(() =>
+  z.object({
+    session: z.string().min(1).max(256),
+    id: z.string().min(1).max(256)
+  })
+)
 
 const QUOTE_REF_TEXT = /quoted from message ([^\s]+) in chat ([^\s]+?)\._$/
 
@@ -108,23 +111,25 @@ export function hardGateRefusal(gates: readonly OwnerHardGate[]): string {
   return `That ask or its answer is a hard gate (${gates.join(', ')}): only the owner's own words answer it. Pass the id of the owner's message in your own chat with --owner-message (orca chat history --json gives each message's id, and by: owner on the owner's; the words must be in it, and it must be newer than the ask), or leave it for the owner to answer in the app or on the phone. Nothing was posted.`
 }
 
-export const ForkOwnerRelayAnswerParams = z
-  .object({
-    ownerToken: z.string().min(1).max(200),
-    item: z.string().trim().min(1).max(128),
-    text: z.string().max(20_000),
-    relayedBy: z.string().trim().min(1).max(OWNER_RELAY_NAME_MAX),
-    /** The text is the owner's own words, unchanged. Since BAD-1545 a hard gate also needs
-     *  `ownerMessage`; the flag alone passes nothing. */
-    ownerQuote: z.literal(true).optional(),
-    /** BAD-1545: the owner's message the words are quoted from, read by the host. */
-    ownerMessage: OwnerQuoteRefParams.optional(),
-    botId: z.string().min(1).max(128).optional(),
-    questionId: z.string().min(1).max(128).optional(),
-    requestId: z.string().min(1).max(128).optional()
-  })
-  .refine((value) => value.text.trim().length > 0, 'Missing text')
-  .refine((value) => relayBotName(value.relayedBy).length > 0, 'Missing relaying bot name')
+export const ForkOwnerRelayAnswerParams = lazyZodSchema(() =>
+  z
+    .object({
+      ownerToken: z.string().min(1).max(200),
+      item: z.string().trim().min(1).max(128),
+      text: z.string().max(20_000),
+      relayedBy: z.string().trim().min(1).max(OWNER_RELAY_NAME_MAX),
+      /** The text is the owner's own words, unchanged. Since BAD-1545 a hard gate also needs
+       *  `ownerMessage`; the flag alone passes nothing. */
+      ownerQuote: z.literal(true).optional(),
+      /** BAD-1545: the owner's message the words are quoted from, read by the host. */
+      ownerMessage: OwnerQuoteRefParams.optional(),
+      botId: z.string().min(1).max(128).optional(),
+      questionId: z.string().min(1).max(128).optional(),
+      requestId: z.string().min(1).max(128).optional()
+    })
+    .refine((value) => value.text.trim().length > 0, 'Missing text')
+    .refine((value) => relayBotName(value.relayedBy).length > 0, 'Missing relaying bot name')
+)
 
 export type ForkOwnerRelayAnswerResult = {
   eventId: string | null

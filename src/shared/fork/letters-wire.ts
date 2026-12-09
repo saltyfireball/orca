@@ -11,6 +11,7 @@ import {
   type ForkLetter,
   type ForkLetterPartyKind
 } from './letters'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const FORK_LETTERS_METHODS = {
   send: 'fork.letters.send',
@@ -33,69 +34,80 @@ export const FORK_LETTERS_CHANNELS = {
   changed: 'fork:letters:changed'
 } as const
 
-const Id = z.string().min(1).max(512)
-const LetterId = z.string().regex(/^[a-f0-9]{4,12}$/)
-const ChatId = z.string().regex(FORK_LETTER_CHAT_ID)
+const Id = lazyZodSchema(() => z.string().min(1).max(512))
+const LetterId = lazyZodSchema(() => z.string().regex(/^[a-f0-9]{4,12}$/))
+const ChatId = lazyZodSchema(() => z.string().regex(FORK_LETTER_CHAT_ID))
 
 /** Who runs the command, as its environment says; the host checks it against its own chats. */
-export const ForkLetterCaller = z
-  .object({ sessionId: Id.optional(), paneKey: Id.optional() })
-  .strict()
-  .optional()
+export const ForkLetterCaller = lazyZodSchema(() =>
+  z.object({ sessionId: Id.optional(), paneKey: Id.optional() }).strict().optional()
+)
 
-export const ForkLettersSendParams = z.object({
-  to: Id,
-  text: z.string().min(1).max(FORK_LETTER_MAX_CHARS),
-  cite: LetterId.optional(),
-  /** A paired server (environment id or name) the recipient lives on. */
-  host: z.string().min(1).max(200).optional(),
-  from: ForkLetterCaller
-})
+export const ForkLettersSendParams = lazyZodSchema(() =>
+  z.object({
+    to: Id,
+    text: z.string().min(1).max(FORK_LETTER_MAX_CHARS),
+    cite: LetterId.optional(),
+    /** A paired server (environment id or name) the recipient lives on. */
+    host: z.string().min(1).max(200).optional(),
+    from: ForkLetterCaller
+  })
+)
 
-export const ForkLettersListParams = z.object({
-  chat: Id.optional(),
-  limit: z.number().int().min(1).max(500).optional()
-})
+export const ForkLettersListParams = lazyZodSchema(() =>
+  z.object({
+    chat: Id.optional(),
+    limit: z.number().int().min(1).max(500).optional()
+  })
+)
 
-export const ForkLettersChatsParams = z.object({})
+export const ForkLettersChatsParams = lazyZodSchema(() => z.object({}))
 
-const PartyKind = z.enum(['chat', 'terminal', 'shell'])
+const PartyKind = lazyZodSchema(() => z.enum(['chat', 'terminal', 'shell']))
 
-export const ForkLettersDeliverParams = z.object({
-  id: z.string().regex(/^[a-f0-9]{12}$/),
-  to: ChatId,
-  text: z.string().min(1).max(FORK_LETTER_MAX_CHARS),
-  cite: LetterId.optional(),
-  from: z.object({
-    chatId: ChatId,
-    kind: PartyKind,
-    title: z.string().max(200),
-    agent: z.string().max(100)
-  }),
-  /** The sending desktop's own name for itself; shown, never trusted. */
-  hostName: z.string().max(200)
-})
+export const ForkLettersDeliverParams = lazyZodSchema(() =>
+  z.object({
+    id: z.string().regex(/^[a-f0-9]{12}$/),
+    to: ChatId,
+    text: z.string().min(1).max(FORK_LETTER_MAX_CHARS),
+    cite: LetterId.optional(),
+    from: z.object({
+      chatId: ChatId,
+      kind: PartyKind,
+      title: z.string().max(200),
+      agent: z.string().max(100)
+    }),
+    /** The sending desktop's own name for itself; shown, never trusted. */
+    hostName: z.string().max(200)
+  })
+)
 
-export const ForkLettersCollectParams = z.object({})
+export const ForkLettersCollectParams = lazyZodSchema(() => z.object({}))
 
-export const ForkBoardAddParams = z.object({
-  type: z.enum(['REVIEW', 'DECIDE', 'DO']),
-  title: z.string().min(1).max(FORK_BOARD_TITLE_MAX_CHARS),
-  body: z.string().max(FORK_BOARD_BODY_MAX_CHARS).optional(),
-  from: ForkLetterCaller
-})
+export const ForkBoardAddParams = lazyZodSchema(() =>
+  z.object({
+    type: z.enum(['REVIEW', 'DECIDE', 'DO']),
+    title: z.string().min(1).max(FORK_BOARD_TITLE_MAX_CHARS),
+    body: z.string().max(FORK_BOARD_BODY_MAX_CHARS).optional(),
+    from: ForkLetterCaller
+  })
+)
 
-export const ForkBoardListParams = z.object({
-  /** Also the asks closed in the last week. */
-  all: z.boolean().optional()
-})
+export const ForkBoardListParams = lazyZodSchema(() =>
+  z.object({
+    /** Also the asks closed in the last week. */
+    all: z.boolean().optional()
+  })
+)
 
-export const ForkBoardCloseParams = z.object({
-  id: Id,
-  action: z.enum(['done', 'back']),
-  note: z.string().max(FORK_BOARD_NOTE_MAX_CHARS).optional(),
-  from: ForkLetterCaller
-})
+export const ForkBoardCloseParams = lazyZodSchema(() =>
+  z.object({
+    id: Id,
+    action: z.enum(['done', 'back']),
+    note: z.string().max(FORK_BOARD_NOTE_MAX_CHARS).optional(),
+    from: ForkLetterCaller
+  })
+)
 
 export type ForkLettersSendRequest = z.infer<typeof ForkLettersSendParams>
 export type ForkLettersDeliverRequest = z.infer<typeof ForkLettersDeliverParams>

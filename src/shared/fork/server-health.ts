@@ -3,6 +3,7 @@
 // was down. A server can also ping a heartbeat address of the user's choosing, so an outside
 // monitor notices when nobody's desktop is awake. Shared by main, the CLI and the Settings card.
 import * as z from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export type ForkServerHealthSettings = {
   /** Fork (SLRM-2311): watch the paired remote servers this desktop is connected to and alert when one stops answering; unset is on. */
@@ -165,7 +166,7 @@ export type ForkServerHealthListResult = {
 }
 
 export const FORK_SERVER_HEALTH_LIST_METHOD = 'fork.serverHealth.list'
-export const ForkServerHealthListParams = z.object({})
+export const ForkServerHealthListParams = lazyZodSchema(() => z.object({}))
 
 /** "4 h 15 min", "12 min", "40 s". */
 export function formatForkDuration(ms: number): string {

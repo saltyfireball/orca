@@ -3,6 +3,7 @@
 // terminal or chat. Settings, names and the wire shapes live here; the host does the git work
 // (`src/main/fork/turn-checkpoints/`). No node or electron imports: the CLI and main both read it.
 import { z } from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const FORK_TURN_CHECKPOINT_REF_PREFIX = 'refs/orca/checkpoints/'
 
@@ -111,26 +112,34 @@ export type ForkTurnCheckpointFile = {
 }
 
 // Plain objects with no transforms or defaults: the mobile RPC fence refuses a wider parsed shape.
-const worktreeParam = z.string().trim().min(1).max(4096)
-export const ForkTurnCheckpointsListParams = z.object({ worktree: worktreeParam })
-export const ForkTurnCheckpointsDiffParams = z.object({
-  worktree: worktreeParam,
-  id: z.string().trim().min(1).max(128),
-  /** Diff the checkpoint against the files as they are now instead of against the checkpoint before it. */
-  now: z.boolean().optional(),
-  /** Include the patch text, not only the file list. */
-  patch: z.boolean().optional()
-})
-export const ForkTurnCheckpointsRestoreParams = z.object({
-  worktree: worktreeParam,
-  id: z.string().trim().min(1).max(128),
-  /** Restore although another agent looks busy in the same directory. */
-  force: z.boolean().optional()
-})
-export const ForkTurnCheckpointsUndoParams = z.object({
-  worktree: worktreeParam,
-  force: z.boolean().optional()
-})
+const worktreeParam = lazyZodSchema(() => z.string().trim().min(1).max(4096))
+export const ForkTurnCheckpointsListParams = lazyZodSchema(() =>
+  z.object({ worktree: worktreeParam })
+)
+export const ForkTurnCheckpointsDiffParams = lazyZodSchema(() =>
+  z.object({
+    worktree: worktreeParam,
+    id: z.string().trim().min(1).max(128),
+    /** Diff the checkpoint against the files as they are now instead of against the checkpoint before it. */
+    now: z.boolean().optional(),
+    /** Include the patch text, not only the file list. */
+    patch: z.boolean().optional()
+  })
+)
+export const ForkTurnCheckpointsRestoreParams = lazyZodSchema(() =>
+  z.object({
+    worktree: worktreeParam,
+    id: z.string().trim().min(1).max(128),
+    /** Restore although another agent looks busy in the same directory. */
+    force: z.boolean().optional()
+  })
+)
+export const ForkTurnCheckpointsUndoParams = lazyZodSchema(() =>
+  z.object({
+    worktree: worktreeParam,
+    force: z.boolean().optional()
+  })
+)
 
 export type ForkTurnCheckpointsListResult = {
   enabled: boolean

@@ -9,17 +9,20 @@ import {
   FORK_AGENT_PROFILE_PERMISSION_MODES,
   type ForkAgentProfilePermissionMode
 } from './agent-profiles-types'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 /** The raw request field a home sends a paired server: the profile as the home resolved it. */
 export const FORK_AGENT_PROFILE_LAUNCH_PARAM = 'forkAgentProfileLaunch'
 
-export const ForkAgentProfileLaunchWire = z.object({
-  name: z.string().min(1).max(64),
-  agent: z.string().min(1).max(64),
-  permissionMode: z.enum(FORK_AGENT_PROFILE_PERMISSION_MODES).optional(),
-  account: z.string().min(1).max(200).optional(),
-  preamble: z.string().min(1).max(20_000).optional()
-})
+export const ForkAgentProfileLaunchWire = lazyZodSchema(() =>
+  z.object({
+    name: z.string().min(1).max(64),
+    agent: z.string().min(1).max(64),
+    permissionMode: z.enum(FORK_AGENT_PROFILE_PERMISSION_MODES).optional(),
+    account: z.string().min(1).max(200).optional(),
+    preamble: z.string().min(1).max(20_000).optional()
+  })
+)
 
 export type ForkAgentProfileLaunchWire = z.infer<typeof ForkAgentProfileLaunchWire>
 

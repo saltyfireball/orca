@@ -13,6 +13,7 @@ export {
   FORK_DEPUTY_LOG_METHOD,
   FORK_DEPUTY_STATUS_METHOD
 } from './deputy-methods'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 /** The owner's grant, set only in the desktop app's Settings; null or absent is off. */
 export type ForkDeputyGrant = {
@@ -39,21 +40,25 @@ export function readForkDeputyGrant(settings: unknown): ForkDeputyGrant | null {
   return parsed.success ? parsed.data : null
 }
 
-const ForkDeputyGrantSchema = z.object({
-  botId: z.string().min(1).max(200),
-  botName: z.string().min(1).max(200),
-  ownerName: z.string().trim().min(1).max(80).optional(),
-  grantedAt: z.number()
-})
+const ForkDeputyGrantSchema = lazyZodSchema(() =>
+  z.object({
+    botId: z.string().min(1).max(200),
+    botName: z.string().min(1).max(200),
+    ownerName: z.string().trim().min(1).max(80).optional(),
+    grantedAt: z.number()
+  })
+)
 
 /** Who acted under the grant: the deputy bot, the owner it acted for, and the host it lives on. */
-export const ForkDeputyActorSchema = z.object({
-  bot: z.string().min(1).max(200),
-  botId: z.string().min(1).max(200),
-  ownerName: z.string().max(80).optional(),
-  /** The machine the deputy bot runs on, when the act was relayed from there. */
-  host: z.string().max(200).optional()
-})
+export const ForkDeputyActorSchema = lazyZodSchema(() =>
+  z.object({
+    bot: z.string().min(1).max(200),
+    botId: z.string().min(1).max(200),
+    ownerName: z.string().max(80).optional(),
+    /** The machine the deputy bot runs on, when the act was relayed from there. */
+    host: z.string().max(200).optional()
+  })
+)
 export type ForkDeputyActor = z.infer<typeof ForkDeputyActorSchema>
 
 /** What the deputy may do. Nothing else: no deletes of bots, homes or chats, no secrets, sign-ins,
@@ -71,30 +76,36 @@ export const FORK_DEPUTY_ACTIONS = [
 export type ForkDeputyAction = (typeof FORK_DEPUTY_ACTIONS)[number]
 
 /** The deputy's new bot: what the Create bot card would make, with no card. */
-export const ForkDeputyBotCreateSchema = z.object({
-  name: NewBotNameSchema,
-  agent: z.enum(BOT_AGENTS).optional(),
-  seed: BotProposalSeedSchema,
-  /** Workspaces on that host it is made for; its first turn offers to take them over. */
-  handOff: z.array(HandedWorkspaceSchema).min(1).max(HANDED_WORKSPACES_MAX).optional()
-})
+export const ForkDeputyBotCreateSchema = lazyZodSchema(() =>
+  z.object({
+    name: NewBotNameSchema,
+    agent: z.enum(BOT_AGENTS).optional(),
+    seed: BotProposalSeedSchema,
+    /** Workspaces on that host it is made for; its first turn offers to take them over. */
+    handOff: z.array(HandedWorkspaceSchema).min(1).max(HANDED_WORKSPACES_MAX).optional()
+  })
+)
 export type ForkDeputyBotCreate = z.infer<typeof ForkDeputyBotCreateSchema>
 
-export const ForkDeputyActParams = z.object({
-  action: z.enum(FORK_DEPUTY_ACTIONS),
-  /** The params of the action's own method (`automation.create` and so on), or the new bot. */
-  params: z.record(z.string(), z.unknown()).default({}),
-  /** A paired server to act on, by name or id; absent is this host. */
-  environment: z.string().trim().min(1).max(200).optional(),
-  /** Set only by the deputy's own host when it relays the act here; refused from any agent's CLI. */
-  relayed: ForkDeputyActorSchema.optional()
-})
+export const ForkDeputyActParams = lazyZodSchema(() =>
+  z.object({
+    action: z.enum(FORK_DEPUTY_ACTIONS),
+    /** The params of the action's own method (`automation.create` and so on), or the new bot. */
+    params: z.record(z.string(), z.unknown()).default({}),
+    /** A paired server to act on, by name or id; absent is this host. */
+    environment: z.string().trim().min(1).max(200).optional(),
+    /** Set only by the deputy's own host when it relays the act here; refused from any agent's CLI. */
+    relayed: ForkDeputyActorSchema.optional()
+  })
+)
 export type ForkDeputyActParams = z.infer<typeof ForkDeputyActParams>
 
-export const ForkDeputyStatusParams = z.object({})
-export const ForkDeputyLogParams = z.object({
-  limit: z.number().int().min(1).max(500).optional()
-})
+export const ForkDeputyStatusParams = lazyZodSchema(() => z.object({}))
+export const ForkDeputyLogParams = lazyZodSchema(() =>
+  z.object({
+    limit: z.number().int().min(1).max(500).optional()
+  })
+)
 
 export type ForkDeputyStatus = {
   grant: { botId: string; bot: string; ownerName: string | null; grantedAt: number } | null

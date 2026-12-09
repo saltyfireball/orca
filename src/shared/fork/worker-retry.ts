@@ -3,6 +3,7 @@
 // of waiting for the coordinator. Pure parts shared by the host, the CLI and the tests.
 import { z } from 'zod'
 import type { TerminalExitCause } from '../terminal/pty/lifecycle/terminal-exit-cause'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export type ForkWorkerRetrySettings = {
   /** Fork worker retry (BAD-681): restart a worker that exited, was lost or hit a provider error, in its workspace after a backoff, instead of waiting for the coordinator. A Run's own policy (`orca retry policy --run`) overrides it. Off unless true. */
@@ -274,20 +275,24 @@ export function decideWorkerRetry(input: WorkerRetryInput): WorkerRetryDecision 
 
 // RPC and digest shapes.
 
-export const ForkWorkerRetryPolicyParams = z.object({
-  run: z.string().trim().min(1).max(256).optional(),
-  /** Absent leaves the Run's choice as it is; false switches retries off for the Run. */
-  enabled: z.boolean().optional(),
-  max: z.number().int().min(0).max(WORKER_RETRY_MAX_LIMIT).optional(),
-  backoffSeconds: z.number().int().min(1).max(3600).optional(),
-  /** Drop the Run's own policy and take the settings again. */
-  clear: z.boolean().optional()
-})
+export const ForkWorkerRetryPolicyParams = lazyZodSchema(() =>
+  z.object({
+    run: z.string().trim().min(1).max(256).optional(),
+    /** Absent leaves the Run's choice as it is; false switches retries off for the Run. */
+    enabled: z.boolean().optional(),
+    max: z.number().int().min(0).max(WORKER_RETRY_MAX_LIMIT).optional(),
+    backoffSeconds: z.number().int().min(1).max(3600).optional(),
+    /** Drop the Run's own policy and take the settings again. */
+    clear: z.boolean().optional()
+  })
+)
 
-export const ForkWorkerRetryShowParams = z.object({
-  task: z.string().trim().min(1).max(256).optional(),
-  run: z.string().trim().min(1).max(256).optional()
-})
+export const ForkWorkerRetryShowParams = lazyZodSchema(() =>
+  z.object({
+    task: z.string().trim().min(1).max(256).optional(),
+    run: z.string().trim().min(1).max(256).optional()
+  })
+)
 
 export type ForkWorkerRetryEntry = {
   taskId: string

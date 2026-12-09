@@ -3,6 +3,7 @@
 // from current main. Off by default. Settings, their checks, and the fork.mainSync.* wire contract,
 // shared by main, the CLI and the Settings card.
 import { z } from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export type ForkMainSyncSettings = {
   /** Fork (SLRM-2384): fetch each local project's default branch on a timer and fast-forward it when it is clean and behind; off unless true. */
@@ -134,9 +135,11 @@ export type ForkMainSyncStatus = {
 export const FORK_MAIN_SYNC_STATUS_METHOD = 'fork.mainSync.status'
 export const FORK_MAIN_SYNC_RUN_METHOD = 'fork.mainSync.run'
 
-export const ForkMainSyncStatusParams = z.object({})
+export const ForkMainSyncStatusParams = lazyZodSchema(() => z.object({}))
 
-export const ForkMainSyncRunParams = z.object({
-  /** One project by name, id or path; unset is every project the settings name. */
-  repo: z.string().min(1).max(MAX_PROJECT_CHARS).optional()
-})
+export const ForkMainSyncRunParams = lazyZodSchema(() =>
+  z.object({
+    /** One project by name, id or path; unset is every project the settings name. */
+    repo: z.string().min(1).max(MAX_PROJECT_CHARS).optional()
+  })
+)

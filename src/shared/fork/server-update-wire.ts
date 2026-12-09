@@ -5,48 +5,58 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
-const Version = z
-  .string()
-  .trim()
-  .regex(/^\d{1,6}\.\d{1,6}\.\d{1,9}$/, 'a release version such as 1.4.261002')
-const WaitMinutes = z
-  .number()
-  .int()
-  .min(0)
-  .max(24 * 60)
-const ServerName = z.string().trim().min(1).max(256)
+const Version = lazyZodSchema(() =>
+  z
+    .string()
+    .trim()
+    .regex(/^\d{1,6}\.\d{1,6}\.\d{1,9}$/, 'a release version such as 1.4.261002')
+)
+const WaitMinutes = lazyZodSchema(() =>
+  z
+    .number()
+    .int()
+    .min(0)
+    .max(24 * 60)
+)
+const ServerName = lazyZodSchema(() => z.string().trim().min(1).max(256))
 
 // Plain objects with no transforms or defaults (the mobile RPC fence compares parsed shapes).
-export const ForkServerUpdateStatusParams = z.object({})
+export const ForkServerUpdateStatusParams = lazyZodSchema(() => z.object({}))
 
-export const ForkServerUpdateApplyParams = z.object({
-  version: Version,
-  /** Install a version older than the running one. */
-  allowDowngrade: z.boolean().optional(),
-  /** Restart without waiting for running turns. */
-  now: z.boolean().optional(),
-  /** Minutes to wait for running turns; the server's setting when left out. */
-  waitMinutes: WaitMinutes.optional()
-})
+export const ForkServerUpdateApplyParams = lazyZodSchema(() =>
+  z.object({
+    version: Version,
+    /** Install a version older than the running one. */
+    allowDowngrade: z.boolean().optional(),
+    /** Restart without waiting for running turns. */
+    now: z.boolean().optional(),
+    /** Minutes to wait for running turns; the server's setting when left out. */
+    waitMinutes: WaitMinutes.optional()
+  })
+)
 
-export const ForkServerUpdateRollbackParams = z.object({
-  now: z.boolean().optional(),
-  waitMinutes: WaitMinutes.optional()
-})
+export const ForkServerUpdateRollbackParams = lazyZodSchema(() =>
+  z.object({
+    now: z.boolean().optional(),
+    waitMinutes: WaitMinutes.optional()
+  })
+)
 
 /** BAD-1211: one step of an outside install's wait (dotfiles orca-server, run by the dev lane). */
 export const FORK_SERVER_INSTALL_WAIT_STEPS = ['start', 'check', 'go', 'gave-up'] as const
 export type ForkServerInstallWaitStep = (typeof FORK_SERVER_INSTALL_WAIT_STEPS)[number]
 
-export const ForkServerUpdateInstallWaitParams = z.object({
-  step: z.enum(FORK_SERVER_INSTALL_WAIT_STEPS),
-  /** What installs, for the trace (the dev lane passes `dev-lane`). */
-  source: z
-    .string()
-    .trim()
-    .regex(/^[A-Za-z0-9._-]{1,64}$/)
-    .optional()
-})
+export const ForkServerUpdateInstallWaitParams = lazyZodSchema(() =>
+  z.object({
+    step: z.enum(FORK_SERVER_INSTALL_WAIT_STEPS),
+    /** What installs, for the trace (the dev lane passes `dev-lane`). */
+    source: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9._-]{1,64}$/)
+      .optional()
+  })
+)
 
 export type ForkServerInstallWaitChat = {
   sessionId: string
@@ -76,26 +86,32 @@ export type ForkServerInstallWaitResult = {
   passed?: ForkServerInstallWaitChat[]
 }
 
-export const ForkServersListParams = z.object({})
+export const ForkServersListParams = lazyZodSchema(() => z.object({}))
 
-export const ForkServersUpdateParams = z.object({
-  /** Paired servers by name or environment id; empty or absent with `all` means every one. */
-  servers: z.array(ServerName).max(64).optional(),
-  all: z.boolean().optional(),
-  /** The version to install; this desktop's own when left out. */
-  version: Version.optional(),
-  allowDowngrade: z.boolean().optional(),
-  now: z.boolean().optional(),
-  waitMinutes: WaitMinutes.optional()
-})
+export const ForkServersUpdateParams = lazyZodSchema(() =>
+  z.object({
+    /** Paired servers by name or environment id; empty or absent with `all` means every one. */
+    servers: z.array(ServerName).max(64).optional(),
+    all: z.boolean().optional(),
+    /** The version to install; this desktop's own when left out. */
+    version: Version.optional(),
+    allowDowngrade: z.boolean().optional(),
+    now: z.boolean().optional(),
+    waitMinutes: WaitMinutes.optional()
+  })
+)
 
-export const ForkServersRollbackParams = z.object({
-  server: ServerName,
-  now: z.boolean().optional(),
-  waitMinutes: WaitMinutes.optional()
-})
+export const ForkServersRollbackParams = lazyZodSchema(() =>
+  z.object({
+    server: ServerName,
+    now: z.boolean().optional(),
+    waitMinutes: WaitMinutes.optional()
+  })
+)
 
-export const ForkServersRunParams = z.object({ runId: z.string().trim().min(1).max(64) })
+export const ForkServersRunParams = lazyZodSchema(() =>
+  z.object({ runId: z.string().trim().min(1).max(64) })
+)
 
 export type ForkServerInstallKind = 'mac-app' | 'linux-server'
 

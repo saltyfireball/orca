@@ -3,6 +3,7 @@
 // paired server. Writes are taken only from a paired window, never from the `orca` CLI (this host's
 // own or a paired computer's); `orca settings` refuses the key as runs-command.
 import * as z from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const FORK_LINEAR_TOKEN_COMMAND_STATUS_METHOD = 'fork.linearTokenCommand.status'
 export const FORK_LINEAR_TOKEN_COMMAND_SET_METHOD = 'fork.linearTokenCommand.set'
@@ -10,9 +11,9 @@ export const FORK_LINEAR_TOKEN_COMMAND_SET_METHOD = 'fork.linearTokenCommand.set
 /** Longer than forkLinearTokenCommand() reads as a command; the host would ignore it. */
 export const FORK_LINEAR_TOKEN_COMMAND_MAX_CHARS = 2000
 
-export const ForkLinearTokenCommandSetParams = z
-  .object({ command: z.string().max(FORK_LINEAR_TOKEN_COMMAND_MAX_CHARS) })
-  .strict()
+export const ForkLinearTokenCommandSetParams = lazyZodSchema(() =>
+  z.object({ command: z.string().max(FORK_LINEAR_TOKEN_COMMAND_MAX_CHARS) }).strict()
+)
 
 /**
  * How this host reaches Linear now. `command`: through the command's key. `saved`: a saved key or

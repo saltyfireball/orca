@@ -3,6 +3,7 @@
 // by the CLI, the host and the tests; the validator itself runs on the host
 // (src/main/fork/completion-contract/result-schema-check.ts).
 import { z } from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 /** The schema is the coordinator's text: kept small, so it costs little in the worker's prompt. */
 export const FORK_RESULT_SCHEMA_MAX_BYTES = 16 * 1024
@@ -22,23 +23,25 @@ export function registerForkResultSchemaCheck(check: (schema: string) => string 
  */
 export const ForkResultSchemaShape = {
   /** Fork (BAD-816): a JSON Schema (draft-07) the worker's result must match before the Task settles. */
-  forkResultSchema: z
-    .string()
-    .min(1)
-    .max(FORK_RESULT_SCHEMA_MAX_BYTES)
-    .optional()
-    .superRefine((schema, ctx) => {
-      const error = schema === undefined ? null : hostSchemaCheck?.(schema)
-      if (error) {
-        ctx.addIssue({ code: 'custom', message: `--result-schema was refused: ${error}` })
-      }
-    })
+  forkResultSchema: lazyZodSchema(() =>
+    z
+      .string()
+      .min(1)
+      .max(FORK_RESULT_SCHEMA_MAX_BYTES)
+      .optional()
+      .superRefine((schema, ctx) => {
+        const error = schema === undefined ? null : hostSchemaCheck?.(schema)
+        if (error) {
+          ctx.addIssue({ code: 'custom', message: `--result-schema was refused: ${error}` })
+        }
+      })
+  )
 }
 
 /** `--result` on `send --type worker_done`: the one way a value reaches the Task. */
 export const ForkResultSendShape = {
   /** Fork (BAD-816): the worker's JSON result, checked against the Task's result schema. */
-  forkResult: z.string().max(FORK_RESULT_VALUE_MAX_BYTES).optional()
+  forkResult: lazyZodSchema(() => z.string().max(FORK_RESULT_VALUE_MAX_BYTES).optional())
 }
 
 /** A JSON object (not an array or null): schemas, values and payloads are read through it. */

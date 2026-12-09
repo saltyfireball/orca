@@ -2,6 +2,7 @@
 // answers for its own workspace and chats; the CLI or desktop that runs the move only relays.
 import type { WorktreeMoveInProgress } from './worktree-move-in-progress'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 /** Agents whose transcripts a move carries; each host adopts them by provider session id. */
 export const WORKTREE_MOVE_TRANSCRIPT_AGENTS = ['claude', 'codex'] as const
@@ -18,65 +19,73 @@ export const WORKTREE_MOVE_HARD_MAX_TOTAL_BYTES = 2 * 1024 * 1024 * 1024
 /** Uncommitted changes larger than this refuse the patch step. */
 export const WORKTREE_MOVE_MAX_PATCH_BYTES = 64 * 1024 * 1024
 
-const Selector = z.string().trim().min(1).max(4096)
-const Id = z.string().trim().min(1).max(512)
+const Selector = lazyZodSchema(() => z.string().trim().min(1).max(4096))
+const Id = lazyZodSchema(() => z.string().trim().min(1).max(512))
 /** Base64 text, bounded by the byte limits above (4/3 of the bytes, plus padding). */
-const Base64 = z
-  .string()
-  .max(Math.ceil((WORKTREE_MOVE_MAX_TRANSCRIPT_BYTES * 4) / 3) + 8)
-  .regex(/^[A-Za-z0-9+/=]*$/, 'Expected base64')
+const Base64 = lazyZodSchema(() =>
+  z
+    .string()
+    .max(Math.ceil((WORKTREE_MOVE_MAX_TRANSCRIPT_BYTES * 4) / 3) + 8)
+    .regex(/^[A-Za-z0-9+/=]*$/, 'Expected base64')
+)
 
-export const ForkWorktreeMoveInspectParams = z.object({ worktree: Selector })
+export const ForkWorktreeMoveInspectParams = lazyZodSchema(() => z.object({ worktree: Selector }))
 
 /** BAD-1620: the target issues a one-use move ticket before it creates the moved workspace. */
-export const ForkWorktreeMoveBeginParams = z.object({})
+export const ForkWorktreeMoveBeginParams = lazyZodSchema(() => z.object({}))
 
 /** BAD-1620: 32 random bytes in hex, issued by the target's `fork.worktreeMove.begin`. */
-export const WorktreeMoveTicket = z.string().regex(/^[0-9a-f]{64}$/u)
+export const WorktreeMoveTicket = lazyZodSchema(() => z.string().regex(/^[0-9a-f]{64}$/u))
 
-export const ForkWorktreeMoveExportParams = z.object({
-  worktree: Selector,
-  /** Stop running turns of the carried chats first; without it a busy chat refuses. */
-  stopTurns: z.boolean().optional(),
-  /** Build a patch of the uncommitted changes (the index and working tree are left as they are). */
-  patch: z.boolean().optional(),
-  /** The chats whose transcripts to send. */
-  sessionIds: z.array(Id).max(WORKTREE_MOVE_MAX_TRANSCRIPTS).optional(),
-  /** Total bytes of the patch and transcripts to send; the default is 256 MB. */
-  maxTotalBytes: z.number().int().positive().max(WORKTREE_MOVE_HARD_MAX_TOTAL_BYTES).optional()
-})
+export const ForkWorktreeMoveExportParams = lazyZodSchema(() =>
+  z.object({
+    worktree: Selector,
+    /** Stop running turns of the carried chats first; without it a busy chat refuses. */
+    stopTurns: z.boolean().optional(),
+    /** Build a patch of the uncommitted changes (the index and working tree are left as they are). */
+    patch: z.boolean().optional(),
+    /** The chats whose transcripts to send. */
+    sessionIds: z.array(Id).max(WORKTREE_MOVE_MAX_TRANSCRIPTS).optional(),
+    /** Total bytes of the patch and transcripts to send; the default is 256 MB. */
+    maxTotalBytes: z.number().int().positive().max(WORKTREE_MOVE_HARD_MAX_TOTAL_BYTES).optional()
+  })
+)
 
-export const WorktreeMoveTranscript = z.object({
-  sessionId: Id,
-  agent: z.enum(WORKTREE_MOVE_TRANSCRIPT_AGENTS),
-  providerSessionId: Id,
-  name: z.string().max(1000),
-  /** Where it sits below the provider's store: a file name (Claude) or `YYYY/MM/DD/<file>` (Codex). */
-  relPath: z.string().min(1).max(1024),
-  content: Base64
-})
+export const WorktreeMoveTranscript = lazyZodSchema(() =>
+  z.object({
+    sessionId: Id,
+    agent: z.enum(WORKTREE_MOVE_TRANSCRIPT_AGENTS),
+    providerSessionId: Id,
+    name: z.string().max(1000),
+    /** Where it sits below the provider's store: a file name (Claude) or `YYYY/MM/DD/<file>` (Codex). */
+    relPath: z.string().min(1).max(1024),
+    content: Base64
+  })
+)
 
-export const ForkWorktreeMoveImportParams = z.object({
-  worktree: Selector,
-  patch: Base64.optional(),
-  /** BAD-1550: what the source had staged, applied to the target's index after the patch. */
-  staged: Base64.optional(),
-  sourcePath: z.string().min(1).max(4096),
-  sourceHome: z.string().min(1).max(4096),
-  rewriteHome: z.boolean().optional(),
-  transcripts: z.array(WorktreeMoveTranscript).max(WORKTREE_MOVE_MAX_TRANSCRIPTS).optional(),
-  /** Total decoded bytes of the patch and transcripts to accept; the default is 256 MB. */
-  maxTotalBytes: z.number().int().positive().max(WORKTREE_MOVE_HARD_MAX_TOTAL_BYTES).optional(),
-  /** BAD-1620: the ticket the target issued when this move began; without it no base is kept. */
-  moveTicket: WorktreeMoveTicket.optional(),
-  /** BAD-1589: the source's review base, kept by a target the move just created. */
-  creationBase: z
-    .object({
-      ref: z.string().trim().min(1).max(200),
-      sha: z.string().regex(/^[0-9a-f]{40,64}$/u)
-    })
-    .optional()
-})
+export const ForkWorktreeMoveImportParams = lazyZodSchema(() =>
+  z.object({
+    worktree: Selector,
+    patch: Base64.optional(),
+    /** BAD-1550: what the source had staged, applied to the target's index after the patch. */
+    staged: Base64.optional(),
+    sourcePath: z.string().min(1).max(4096),
+    sourceHome: z.string().min(1).max(4096),
+    rewriteHome: z.boolean().optional(),
+    transcripts: z.array(WorktreeMoveTranscript).max(WORKTREE_MOVE_MAX_TRANSCRIPTS).optional(),
+    /** Total decoded bytes of the patch and transcripts to accept; the default is 256 MB. */
+    maxTotalBytes: z.number().int().positive().max(WORKTREE_MOVE_HARD_MAX_TOTAL_BYTES).optional(),
+    /** BAD-1620: the ticket the target issued when this move began; without it no base is kept. */
+    moveTicket: WorktreeMoveTicket.optional(),
+    /** BAD-1589: the source's review base, kept by a target the move just created. */
+    creationBase: z
+      .object({
+        ref: z.string().trim().min(1).max(200),
+        sha: z.string().regex(/^[0-9a-f]{40,64}$/u)
+      })
+      .optional()
+  })
+)
 
 export type WorktreeMoveTranscriptWire = z.infer<typeof WorktreeMoveTranscript>
 

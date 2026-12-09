@@ -6,6 +6,7 @@
 import { z } from 'zod'
 import { pairingCallerReportParams } from './pairing-caller-report-params'
 import type { ForkGlobalSettings } from './fork-global-settings'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const FORK_WORKER_ARCHIVE_DEFAULT_DELAY_MINUTES = 120
 export const FORK_WORKER_TERMINAL_STOP_DEFAULT_MINUTES = 15
@@ -257,11 +258,13 @@ export type ForkBotHomesClaim = {
   refusedAt?: string
 }
 
-export const ForkBotHomesResetParams = z.object({
-  installationId: z.string().min(1).max(256),
-  /** BAD-1393: who asked; an agent's reset waits for a person. */
-  ...pairingCallerReportParams()
-})
+export const ForkBotHomesResetParams = lazyZodSchema(() =>
+  z.object({
+    installationId: z.string().min(1).max(256),
+    /** BAD-1393: who asked; an agent's reset waits for a person. */
+    ...pairingCallerReportParams()
+  })
+)
 export type ForkBotHomesResetParams = z.infer<typeof ForkBotHomesResetParams>
 
 /** BAD-1375: an announce this computer made and a server refused, shown by name. */
@@ -271,34 +274,38 @@ export type ForkBotHomesRefusal = { server: string; message: string; atMs: numbe
  * BAD-1303: the bot homes of one Orca (its store installationId and each home's workspace key), so a
  * paired server can name the bot of a workspace whose cross-store parent is one of them.
  */
-export const ForkPairedBotHomes = z.object({
-  installationId: z.string().min(1).max(256),
-  homes: z
-    .array(
-      z.object({ workspaceKey: z.string().min(1).max(1024), name: z.string().min(1).max(256) })
-    )
-    .max(500)
-})
+export const ForkPairedBotHomes = lazyZodSchema(() =>
+  z.object({
+    installationId: z.string().min(1).max(256),
+    homes: z
+      .array(
+        z.object({ workspaceKey: z.string().min(1).max(1024), name: z.string().min(1).max(256) })
+      )
+      .max(500)
+  })
+)
 export type ForkPairedBotHomes = z.infer<typeof ForkPairedBotHomes>
 
-export const ForkWorkerCleanupRunParams = z.object({
-  bot: z.string().min(1).max(256).optional(),
-  dryRun: z.boolean().optional(),
-  includeRemote: z.boolean().optional(),
-  /** Workspaces the user confirmed "Remove anyway" for. */
-  force: z.array(z.string().min(1).max(1024)).max(500).optional(),
-  /** Act on these workspaces only, for one row's "Remove anyway". */
-  only: z.array(z.string().min(1).max(1024)).max(500).optional(),
-  /**
-   * BAD-1031: workspaces on this server a worker of `bot` made, started from another machine,
-   * which only that machine can name. They count as the bot's here too.
-   */
-  botWorktrees: z.array(z.string().min(1).max(1024)).max(2000).optional(),
-  /** BAD-1031: with includeRemote, ask only this paired server (its name or id) and skip this host. */
-  environment: z.string().min(1).max(256).optional(),
-  /** BAD-1303: the calling machine's bot homes; the server keeps them before its pass. */
-  botHomes: ForkPairedBotHomes.optional()
-})
+export const ForkWorkerCleanupRunParams = lazyZodSchema(() =>
+  z.object({
+    bot: z.string().min(1).max(256).optional(),
+    dryRun: z.boolean().optional(),
+    includeRemote: z.boolean().optional(),
+    /** Workspaces the user confirmed "Remove anyway" for. */
+    force: z.array(z.string().min(1).max(1024)).max(500).optional(),
+    /** Act on these workspaces only, for one row's "Remove anyway". */
+    only: z.array(z.string().min(1).max(1024)).max(500).optional(),
+    /**
+     * BAD-1031: workspaces on this server a worker of `bot` made, started from another machine,
+     * which only that machine can name. They count as the bot's here too.
+     */
+    botWorktrees: z.array(z.string().min(1).max(1024)).max(2000).optional(),
+    /** BAD-1031: with includeRemote, ask only this paired server (its name or id) and skip this host. */
+    environment: z.string().min(1).max(256).optional(),
+    /** BAD-1303: the calling machine's bot homes; the server keeps them before its pass. */
+    botHomes: ForkPairedBotHomes.optional()
+  })
+)
 export type ForkWorkerCleanupRunParams = z.infer<typeof ForkWorkerCleanupRunParams>
 
 /** What the sidebar shows for each held workspace: why it is still there. */
@@ -312,14 +319,16 @@ export type ForkWorkerArchiveStatus = {
   canForce: boolean
 }
 
-export const ForkWorkerArchiveStatusParams = z.object({})
+export const ForkWorkerArchiveStatusParams = lazyZodSchema(() => z.object({}))
 export type ForkWorkerArchiveStatusParams = z.infer<typeof ForkWorkerArchiveStatusParams>
 
 /** A window reports the workspace it shows; null when it shows none. Repeated about each minute. */
-export const ForkWorkerArchiveFocusParams = z.object({
-  clientId: z.string().min(1).max(128),
-  worktreeId: z.string().min(1).max(1024).nullable()
-})
+export const ForkWorkerArchiveFocusParams = lazyZodSchema(() =>
+  z.object({
+    clientId: z.string().min(1).max(128),
+    worktreeId: z.string().min(1).max(1024).nullable()
+  })
+)
 export type ForkWorkerArchiveFocusParams = z.infer<typeof ForkWorkerArchiveFocusParams>
 
 export const FORK_WORKER_CLEANUP_RUN_METHOD = 'fork.workerCleanup.run'

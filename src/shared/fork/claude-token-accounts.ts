@@ -1,6 +1,7 @@
 // BAD-906 (FORK.md): a Claude account that signs in from a token instead of a browser login. The
 // token or key is read at launch from a command the user sets; only the command is ever saved.
 import { z } from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const CLAUDE_TOKEN_KINDS = ['oauth-token', 'api-key'] as const
 export type ClaudeTokenKind = (typeof CLAUDE_TOKEN_KINDS)[number]
@@ -37,16 +38,20 @@ export function isClaudeTokenKind(value: unknown): value is ClaudeTokenKind {
   return CLAUDE_TOKEN_KINDS.some((kind) => kind === value)
 }
 
-export const ForkClaudeTokenAddParams = z.object({
-  name: z.string().trim().min(1).max(100),
-  kind: z.enum(CLAUDE_TOKEN_KINDS),
-  command: z.string().trim().min(1).max(CLAUDE_TOKEN_COMMAND_MAX_LENGTH),
-  /** Make it the account new launches on this host use. */
-  select: z.boolean().optional()
-})
+export const ForkClaudeTokenAddParams = lazyZodSchema(() =>
+  z.object({
+    name: z.string().trim().min(1).max(100),
+    kind: z.enum(CLAUDE_TOKEN_KINDS),
+    command: z.string().trim().min(1).max(CLAUDE_TOKEN_COMMAND_MAX_LENGTH),
+    /** Make it the account new launches on this host use. */
+    select: z.boolean().optional()
+  })
+)
 export type ForkClaudeTokenAddParamsValue = z.infer<typeof ForkClaudeTokenAddParams>
 
-export const ForkClaudeTokenSetCommandParams = z.object({
-  accountId: z.string().trim().min(1).max(512),
-  command: z.string().trim().min(1).max(CLAUDE_TOKEN_COMMAND_MAX_LENGTH)
-})
+export const ForkClaudeTokenSetCommandParams = lazyZodSchema(() =>
+  z.object({
+    accountId: z.string().trim().min(1).max(512),
+    command: z.string().trim().min(1).max(CLAUDE_TOKEN_COMMAND_MAX_LENGTH)
+  })
+)

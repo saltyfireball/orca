@@ -20,6 +20,7 @@ import {
   type DefaultClaudeLogin,
   type PooledLimitsSnapshot
 } from './pooled-limits-machine'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 
 export type PooledLimitsDeps = {
   settings: () => ForkPooledLimitsSettings | null
@@ -49,26 +50,30 @@ const MAX_ACCOUNTS_PER_MACHINE = 100
 export const POOLED_LIMITS_LOCAL_KEY = 'local'
 const LOCAL_NAME = 'this machine'
 
-const windowSchema = z
-  .object({
-    usedPercent: z.number().finite().min(0).max(1000),
-    resetsAt: z.number().finite().nullable()
-  })
-  .nullable()
+const windowSchema = lazyZodSchema(() =>
+  z
+    .object({
+      usedPercent: z.number().finite().min(0).max(1000),
+      resetsAt: z.number().finite().nullable()
+    })
+    .nullable()
+)
 
-const readingSchema = z.object({
-  provider: z.enum(['claude', 'codex']),
-  emailKey: z.string().regex(/^[0-9a-f]{8,64}$/),
-  orgKey: z
-    .string()
-    .regex(/^[0-9a-f]{8,64}$/)
-    .nullable(),
-  label: z.string().max(200),
-  plan: z.string().max(40).nullable(),
-  session: windowSchema,
-  weekly: windowSchema,
-  updatedAt: z.number().finite().min(0)
-})
+const readingSchema = lazyZodSchema(() =>
+  z.object({
+    provider: z.enum(['claude', 'codex']),
+    emailKey: z.string().regex(/^[0-9a-f]{8,64}$/),
+    orgKey: z
+      .string()
+      .regex(/^[0-9a-f]{8,64}$/)
+      .nullable(),
+    label: z.string().max(200),
+    plan: z.string().max(40).nullable(),
+    session: windowSchema,
+    weekly: windowSchema,
+    updatedAt: z.number().finite().min(0)
+  })
+)
 
 // Control characters (terminal escapes among them) never reach the CLI or the popover.
 // oxlint-disable-next-line no-control-regex -- matching them is the point

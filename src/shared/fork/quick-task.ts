@@ -3,6 +3,7 @@
 // Shared by main (the service, shortcut and window), the CLI, the settings card and the box.
 import * as z from 'zod'
 import { QUICK_TASK_TEXT_MAX, type QuickTaskSubmitResult } from './quick-task-contract'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export type ForkQuickTaskSettings = {
   /** Fork (SLRM-2428): the quick task box, its global shortcut and `orca quick-task`; unset is on. */
@@ -130,10 +131,12 @@ export function isForkQuickTaskAccelerator(value: string): boolean {
   )
 }
 
-export const QuickTaskSubmitParamsSchema = z.object({
-  text: z.string().trim().min(1).max(QUICK_TASK_TEXT_MAX),
-  source: z.enum(['desktop', 'mobile', 'cli'])
-})
+export const QuickTaskSubmitParamsSchema = lazyZodSchema(() =>
+  z.object({
+    text: z.string().trim().min(1).max(QUICK_TASK_TEXT_MAX),
+    source: z.enum(['desktop', 'mobile', 'cli'])
+  })
+)
 
 /** Main <-> the box window. */
 export const FORK_QUICK_TASK_CHANNELS = {

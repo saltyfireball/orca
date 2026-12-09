@@ -13,6 +13,7 @@ import type { Project, ProjectHostSetup } from '../project/project-types'
 import { normalizeTypedName } from '../text/typed-name-normalization'
 import { FORK_SERVER_SETUP_RUN_TIMEOUT_MS } from './server-setup-wire'
 import { unknownField } from './unknown-field'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 /** Most models one prompt may start: each is its own worktree and agent. */
 export const FORK_BATCH_START_MAX_AGENTS = 6
@@ -27,64 +28,68 @@ export const FORK_BATCH_START_TIMEOUT_MS = 180_000
 export const FORK_BATCH_START_SETUP_TIMEOUT_MS =
   FORK_BATCH_START_TIMEOUT_MS + FORK_SERVER_SETUP_RUN_TIMEOUT_MS
 
-const Selector = z.string().min(1).max(4096)
+const Selector = lazyZodSchema(() => z.string().min(1).max(4096))
 
-const Agent = z.custom<TuiAgent>(isTuiAgent, { message: 'Unknown agent' })
+const Agent = lazyZodSchema(() => z.custom<TuiAgent>(isTuiAgent, { message: 'Unknown agent' }))
 
-const Text = z.string().max(4096)
+const Text = lazyZodSchema(() => z.string().max(4096))
 
-export const ForkBatchStartParams = z
-  .object({
-    /** The project (its global identity key and display name); needed for auto placement. */
-    project: z.object({ id: Selector, name: z.string().max(4096).optional() }).optional(),
-    /** A repo selector on the machine that answers; used when no machine is picked. */
-    repo: Selector.optional(),
-    /** The repo's execution host on the machine that answers (an SSH host, say). */
-    repoHostId: z.string().min(1).max(512).optional(),
-    prompt: z
-      .string()
-      .max(FORK_BATCH_START_MAX_PROMPT)
-      .refine((value) => value.trim().length > 0, 'Write a prompt first'),
-    agents: z.array(Agent).min(1, 'Pick at least one model').max(FORK_BATCH_START_MAX_AGENTS),
-    /** auto: the machine auto placement picks; here: the machine that answers. */
-    placement: z.enum(['auto', 'here']),
-    /** With auto (SLRM-2406): a paired server that lacks the project but can clone it counts, and
-     *  is set up first through fork.serverSetup.run when picked. */
-    setupMissing: z.boolean().optional()
-  })
-  .refine((value) => Boolean(value.project || value.repo), {
-    message: 'Pass a project or a repo'
-  })
-  .refine((value) => value.placement === 'here' || Boolean(value.project), {
-    message: 'Auto placement needs a project'
-  })
+export const ForkBatchStartParams = lazyZodSchema(() =>
+  z
+    .object({
+      /** The project (its global identity key and display name); needed for auto placement. */
+      project: z.object({ id: Selector, name: z.string().max(4096).optional() }).optional(),
+      /** A repo selector on the machine that answers; used when no machine is picked. */
+      repo: Selector.optional(),
+      /** The repo's execution host on the machine that answers (an SSH host, say). */
+      repoHostId: z.string().min(1).max(512).optional(),
+      prompt: z
+        .string()
+        .max(FORK_BATCH_START_MAX_PROMPT)
+        .refine((value) => value.trim().length > 0, 'Write a prompt first'),
+      agents: z.array(Agent).min(1, 'Pick at least one model').max(FORK_BATCH_START_MAX_AGENTS),
+      /** auto: the machine auto placement picks; here: the machine that answers. */
+      placement: z.enum(['auto', 'here']),
+      /** With auto (SLRM-2406): a paired server that lacks the project but can clone it counts, and
+       *  is set up first through fork.serverSetup.run when picked. */
+      setupMissing: z.boolean().optional()
+    })
+    .refine((value) => Boolean(value.project || value.repo), {
+      message: 'Pass a project or a repo'
+    })
+    .refine((value) => value.placement === 'here' || Boolean(value.project), {
+      message: 'Auto placement needs a project'
+    })
+)
 
 export type ForkBatchStartRequest = z.infer<typeof ForkBatchStartParams>
 
 /** The answer, parsed on every hop: a forwarded batch comes back from another machine. */
-export const ForkBatchStartResultSchema = z.object({
-  /** The machine that took the batch: 'local' on the answering machine, else `runtime:<id>`. */
-  hostKey: z.string().max(512),
-  hostLabel: z.string().max(512),
-  /** Set when the picked server was set up for the project first (SLRM-2406). */
-  setupNote: Text.optional(),
-  tasks: z
-    .array(
-      z.discriminatedUnion('ok', [
-        z.object({
-          agent: Agent,
-          ok: z.literal(true),
-          worktreeId: Text,
-          name: z.string().max(512),
-          /** Set when the launch waits in that machine's agent queue. */
-          queuedPosition: z.number().int().positive().optional(),
-          warning: Text.optional()
-        }),
-        z.object({ agent: Agent, ok: z.literal(false), error: Text })
-      ])
-    )
-    .max(FORK_BATCH_START_MAX_AGENTS)
-})
+export const ForkBatchStartResultSchema = lazyZodSchema(() =>
+  z.object({
+    /** The machine that took the batch: 'local' on the answering machine, else `runtime:<id>`. */
+    hostKey: z.string().max(512),
+    hostLabel: z.string().max(512),
+    /** Set when the picked server was set up for the project first (SLRM-2406). */
+    setupNote: Text.optional(),
+    tasks: z
+      .array(
+        z.discriminatedUnion('ok', [
+          z.object({
+            agent: Agent,
+            ok: z.literal(true),
+            worktreeId: Text,
+            name: z.string().max(512),
+            /** Set when the launch waits in that machine's agent queue. */
+            queuedPosition: z.number().int().positive().optional(),
+            warning: Text.optional()
+          }),
+          z.object({ agent: Agent, ok: z.literal(false), error: Text })
+        ])
+      )
+      .max(FORK_BATCH_START_MAX_AGENTS)
+  })
+)
 
 export type ForkBatchStartResult = z.infer<typeof ForkBatchStartResultSchema>
 

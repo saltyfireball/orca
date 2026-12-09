@@ -3,17 +3,20 @@
 // whatever the host serves. Closed chats come back a page at a time through `fork.botChat.older`.
 import * as z from 'zod'
 import { orderBotChats, type BotChatTreeChat, type BotChatTreeRead } from '../bots/bot-chat-tree'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const FORK_BOT_CHAT_OLDER_DEFAULT_LIMIT = 20
 export const FORK_BOT_CHAT_OLDER_MAX_LIMIT = 100
 export const FORK_BOT_CHAT_OLDER_METHOD = 'fork.botChat.older'
 
-export const ForkBotChatOlderParams = z.object({
-  botId: z.string().min(1),
-  /** The last closed chat shown: only chats with an older last activity come back. */
-  before: z.number().optional(),
-  limit: z.number().int().positive().max(FORK_BOT_CHAT_OLDER_MAX_LIMIT).optional()
-})
+export const ForkBotChatOlderParams = lazyZodSchema(() =>
+  z.object({
+    botId: z.string().min(1),
+    /** The last closed chat shown: only chats with an older last activity come back. */
+    before: z.number().optional(),
+    limit: z.number().int().positive().max(FORK_BOT_CHAT_OLDER_MAX_LIMIT).optional()
+  })
+)
 export type ForkBotChatOlderParams = z.infer<typeof ForkBotChatOlderParams>
 
 export type ForkBotChatOlderResult = {

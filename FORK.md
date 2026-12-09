@@ -4942,6 +4942,14 @@ ones `SLRM-123 `).
   - **Unused max-lines exemptions.** 21 upstream files had an `eslint-disable max-lines` the
     fork added when its hooks pushed them over; upstream has since shrunk them under the limit, so
     the comment is gone. Duplicate imports in fork code are merged into one line each.
+  - **Lazy schemas.** `check:zod-prefer-lazy-ratchet`: the fork's 247 top-level Zod schemas (76
+    files) are wrapped in `lazyZodSchema(() => ...)`, so each is built on first use instead of at
+    module load. The proxy forwards every schema member, so parsing and types are unchanged.
+  - **Left as their own cards** (each needs a design change, not a lint fix): the four
+    localization steps (BAD-1639), the 63 upstream files whose fork max-lines exemption is still
+    needed (BAD-1640), the ast-grep flaky-test rules over fork tests (BAD-1641), the import
+    cycles in `audit:code-quality:native` (BAD-1642), and the main-sync-fs and
+    main-blocking-helper ratchets (BAD-1643).
   - **Small fixes.** The owner token's date formats for the UI language; the pairing marker list
     keeps `CLAUDE_CODE_ENTRYPOINT` with an `ast-grep-ignore` (it only reads the name to tell an
     agent's shell from a person's).

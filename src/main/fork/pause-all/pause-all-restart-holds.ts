@@ -19,12 +19,15 @@ import {
   WORKER_RESTART_RESUMED_STAGE
 } from '../../runtime/orchestration/db/worker-dispatch/worker-restart-resume'
 import { isForkPauseAllEngaged, onForkPauseAllChanged } from './pause-all-state'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 
 export const PAUSE_ALL_RESTART_HOLDS_FILE_NAME = 'fork-pause-all-restart-holds.json'
 /** What the offer row says about a worker this switch held. */
 export const PAUSE_ALL_RESTART_HELD_REASON = `${PAUSE_ALL_REASON_PREFIX} at restart: \`orca resume-all\` resumes it.`
 const MAX_HELD = 500
-const HeldFile = z.object({ version: z.literal(1), held: z.array(z.string()).max(MAX_HELD) })
+const HeldFile = lazyZodSchema(() =>
+  z.object({ version: z.literal(1), held: z.array(z.string()).max(MAX_HELD) })
+)
 
 export type PauseAllRestartHoldsDeps = {
   getDb: () => OrchestrationDb | null

@@ -19,6 +19,7 @@ import {
   type ForkWorktreePortBlock,
   type ForkWorktreePortsConfig
 } from '../../../shared/fork/worktree-ports'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 
 export const FORK_WORKTREE_PORTS_FILE = 'fork-worktree-ports.json'
 /** More reservations than any host holds workspaces; a hand-edited file is cut here. */
@@ -30,16 +31,18 @@ const MAX_PROBED_CANDIDATES = 64
 type Range = Pick<ForkWorktreePortsConfig, 'count' | 'from' | 'to'>
 export type PortProbe = (port: number) => Promise<boolean>
 
-const BlockSchema = z
-  .object({
-    worktreeId: z.string().min(1).max(MAX_ID_LENGTH),
-    start: z.number().int().min(FORK_WORKTREE_PORTS_MIN_PORT),
-    count: z.number().int().min(1).max(FORK_WORKTREE_PORTS_MAX_COUNT),
-    reservedAt: z.number()
-  })
-  .refine((block) => block.start + block.count - 1 <= FORK_WORKTREE_PORTS_MAX_PORT)
+const BlockSchema = lazyZodSchema(() =>
+  z
+    .object({
+      worktreeId: z.string().min(1).max(MAX_ID_LENGTH),
+      start: z.number().int().min(FORK_WORKTREE_PORTS_MIN_PORT),
+      count: z.number().int().min(1).max(FORK_WORKTREE_PORTS_MAX_COUNT),
+      reservedAt: z.number()
+    })
+    .refine((block) => block.start + block.count - 1 <= FORK_WORKTREE_PORTS_MAX_PORT)
+)
 
-const FileSchema = z.object({ blocks: z.array(z.unknown()) })
+const FileSchema = lazyZodSchema(() => z.object({ blocks: z.array(z.unknown()) }))
 
 /** Rows of the file, each checked on its own; a bad row is dropped, not the file. */
 function readBlocks(text: string): ForkWorktreePortBlock[] {

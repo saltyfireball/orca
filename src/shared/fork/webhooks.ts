@@ -1,6 +1,7 @@
 // SLRM-2271 (FORK.md "Webhook automations"): an outside service (a CI failure, a repo event)
 // starts an automation run by POSTing a signed request. Off by default.
 import { z } from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export type ForkWebhookSettings = {
   /** Listen for webhooks. Off unless true. */
@@ -85,29 +86,35 @@ export type ForkWebhookSecretResult = { id: string; name: string; url: string; s
 
 export type ForkWebhookRemoveResult = { id: string; name: string }
 
-const Condition = z.object({
-  path: z
-    .string()
-    .trim()
-    .min(1)
-    .max(200)
-    .regex(/^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/),
-  value: z.string().max(200)
-})
+const Condition = lazyZodSchema(() =>
+  z.object({
+    path: z
+      .string()
+      .trim()
+      .min(1)
+      .max(200)
+      .regex(/^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/),
+    value: z.string().max(200)
+  })
+)
 
-export const ForkWebhookAddParams = z.object({
-  name: z.string().trim().min(1).max(80),
-  automationId: z.string().trim().min(1).max(200),
-  events: z.array(z.string().trim().min(1).max(80)).max(20).optional(),
-  when: z.array(Condition).max(10).optional()
-})
+export const ForkWebhookAddParams = lazyZodSchema(() =>
+  z.object({
+    name: z.string().trim().min(1).max(80),
+    automationId: z.string().trim().min(1).max(200),
+    events: z.array(z.string().trim().min(1).max(80)).max(20).optional(),
+    when: z.array(Condition).max(10).optional()
+  })
+)
 export type ForkWebhookAddParams = z.infer<typeof ForkWebhookAddParams>
 
 /** A webhook id, a unique prefix of it, or its name. */
-export const ForkWebhookTargetParams = z.object({ target: z.string().trim().min(1).max(200) })
+export const ForkWebhookTargetParams = lazyZodSchema(() =>
+  z.object({ target: z.string().trim().min(1).max(200) })
+)
 export type ForkWebhookTargetParams = z.infer<typeof ForkWebhookTargetParams>
 
-export const ForkWebhookListParams = z.object({})
+export const ForkWebhookListParams = lazyZodSchema(() => z.object({}))
 
 /** `path=value` as typed on the CLI. */
 export function parseForkWebhookCondition(text: string): ForkWebhookCondition | null {

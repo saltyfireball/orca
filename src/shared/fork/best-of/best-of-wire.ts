@@ -10,53 +10,65 @@ import {
   type ForkBestOfChecks,
   type ForkBestOfRun
 } from './best-of'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
-const Id = z.string().trim().min(1).max(512)
-const Short = z.string().trim().min(1).max(256)
+const Id = lazyZodSchema(() => z.string().trim().min(1).max(512))
+const Short = lazyZodSchema(() => z.string().trim().min(1).max(256))
 
 // Plain objects with no transforms or defaults: the mobile RPC fence refuses a schema whose parsed
 // shape is wider than what a sender may send.
-const Attempt = z.object({
-  index: z.number().int().min(1).max(FORK_BEST_OF_MAX_ATTEMPTS),
-  agent: Short,
-  model: Short.optional(),
-  effort: Short.optional(),
-  host: Short,
-  dispatchId: Id.optional(),
-  taskId: Id.optional(),
-  runId: Id.optional(),
-  startError: z.string().max(2000).optional()
-})
+const Attempt = lazyZodSchema(() =>
+  z.object({
+    index: z.number().int().min(1).max(FORK_BEST_OF_MAX_ATTEMPTS),
+    agent: Short,
+    model: Short.optional(),
+    effort: Short.optional(),
+    host: Short,
+    dispatchId: Id.optional(),
+    taskId: Id.optional(),
+    runId: Id.optional(),
+    startError: z.string().max(2000).optional()
+  })
+)
 
-export const ForkBestOfRecordParams = z.object({
-  prompt: z.string().min(1).max(FORK_BEST_OF_PROMPT_MAX),
-  repo: Short.optional(),
-  baseBranch: Short.optional(),
-  attempts: z.array(Attempt).min(1).max(FORK_BEST_OF_MAX_ATTEMPTS)
-})
+export const ForkBestOfRecordParams = lazyZodSchema(() =>
+  z.object({
+    prompt: z.string().min(1).max(FORK_BEST_OF_PROMPT_MAX),
+    repo: Short.optional(),
+    baseBranch: Short.optional(),
+    attempts: z.array(Attempt).min(1).max(FORK_BEST_OF_MAX_ATTEMPTS)
+  })
+)
 export type ForkBestOfRecordParams = z.infer<typeof ForkBestOfRecordParams>
 
-export const ForkBestOfListParams = z.object({})
-export const ForkBestOfShowParams = z.object({ id: Id })
+export const ForkBestOfListParams = lazyZodSchema(() => z.object({}))
+export const ForkBestOfShowParams = lazyZodSchema(() => z.object({ id: Id }))
 
-const Outcome = z.object({
-  kind: z.enum(['kept', 'archived', 'removed', 'left', 'failed']),
-  message: z.string().max(2000).optional()
-})
+const Outcome = lazyZodSchema(() =>
+  z.object({
+    kind: z.enum(['kept', 'archived', 'removed', 'left', 'failed']),
+    message: z.string().max(2000).optional()
+  })
+)
 
-export const ForkBestOfSettleParams = z.object({
-  id: Id,
-  winner: z.number().int().min(1).max(FORK_BEST_OF_MAX_ATTEMPTS),
-  loserAction: z.enum(FORK_BEST_OF_LOSER_ACTIONS),
-  outcomes: z
-    .array(
-      z.object({ index: z.number().int().min(1).max(FORK_BEST_OF_MAX_ATTEMPTS), outcome: Outcome })
-    )
-    .max(FORK_BEST_OF_MAX_ATTEMPTS)
-})
+export const ForkBestOfSettleParams = lazyZodSchema(() =>
+  z.object({
+    id: Id,
+    winner: z.number().int().min(1).max(FORK_BEST_OF_MAX_ATTEMPTS),
+    loserAction: z.enum(FORK_BEST_OF_LOSER_ACTIONS),
+    outcomes: z
+      .array(
+        z.object({
+          index: z.number().int().min(1).max(FORK_BEST_OF_MAX_ATTEMPTS),
+          outcome: Outcome
+        })
+      )
+      .max(FORK_BEST_OF_MAX_ATTEMPTS)
+  })
+)
 export type ForkBestOfSettleParams = z.infer<typeof ForkBestOfSettleParams>
 
-export const ForkBestOfForgetParams = z.object({ id: Id })
+export const ForkBestOfForgetParams = lazyZodSchema(() => z.object({ id: Id }))
 
 /** Tokens and estimated cost of an attempt's native Claude chats, from the usage ledger. */
 export type ForkBestOfCost = {

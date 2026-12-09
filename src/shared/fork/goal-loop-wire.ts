@@ -7,20 +7,25 @@ import {
   GOAL_LOOP_MAX_CRITERIA_CHARS,
   type GoalRecord
 } from './goal-loop'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
-export const ForkGoalSetParams = z.object({
-  /** A chat session id or terminal pane key, or a unique prefix of 4+ characters. */
-  id: z.string().trim().min(1).max(600),
-  untilCmd: z.string().trim().min(1).max(GOAL_LOOP_MAX_COMMAND_CHARS).optional(),
-  untilJudge: z.string().trim().min(1).max(GOAL_LOOP_MAX_CRITERIA_CHARS).optional(),
-  maxRounds: z.number().int().min(1).max(200).optional(),
-  budgetUsd: z.number().min(0).max(GOAL_LOOP_MAX_BUDGET_USD).optional()
-})
+export const ForkGoalSetParams = lazyZodSchema(() =>
+  z.object({
+    /** A chat session id or terminal pane key, or a unique prefix of 4+ characters. */
+    id: z.string().trim().min(1).max(600),
+    untilCmd: z.string().trim().min(1).max(GOAL_LOOP_MAX_COMMAND_CHARS).optional(),
+    untilJudge: z.string().trim().min(1).max(GOAL_LOOP_MAX_CRITERIA_CHARS).optional(),
+    maxRounds: z.number().int().min(1).max(200).optional(),
+    budgetUsd: z.number().min(0).max(GOAL_LOOP_MAX_BUDGET_USD).optional()
+  })
+)
 
-export const ForkGoalTargetParams = z.object({
-  id: z.string().trim().min(1).max(600)
-})
-export const ForkGoalListParams = z.object({})
+export const ForkGoalTargetParams = lazyZodSchema(() =>
+  z.object({
+    id: z.string().trim().min(1).max(600)
+  })
+)
+export const ForkGoalListParams = lazyZodSchema(() => z.object({}))
 
 export type ForkGoalRow = Pick<
   GoalRecord,

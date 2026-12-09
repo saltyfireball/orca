@@ -2,6 +2,7 @@
 // past the limit wait in a queue and start when a slot frees. Shared by main, preload, the
 // renderer and the CLI.
 import { z } from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 /** User-started launches go ahead of orchestration workers. */
 export type ForkAgentQueueKind = 'interactive' | 'worker'
@@ -85,24 +86,26 @@ export type ForkAgentQueueApi = {
   onChanged: (callback: (snapshot: ForkAgentQueueSnapshot) => void) => () => void
 }
 
-const Id = z.string().trim().min(1).max(512)
+const Id = lazyZodSchema(() => z.string().trim().min(1).max(512))
 
 // A plain empty object, like the fork's other no-argument methods: the mobile RPC fence refuses a
 // schema whose parsed shape is wider than what a sender may send.
-export const ForkAgentQueueListParams = z.object({})
+export const ForkAgentQueueListParams = lazyZodSchema(() => z.object({}))
 
 /** Where one launch stands; `wait` lets a launch that just returned reach its gate first. */
-export const ForkAgentQueueStatusParams = z
-  .object({
-    sessionId: Id.optional(),
-    dispatchId: Id.optional(),
-    waitMs: z.number().int().min(0).max(5_000).optional()
-  })
-  .refine((value) => Boolean(value.sessionId) !== Boolean(value.dispatchId), {
-    message: 'Pass a session or a dispatch'
-  })
+export const ForkAgentQueueStatusParams = lazyZodSchema(() =>
+  z
+    .object({
+      sessionId: Id.optional(),
+      dispatchId: Id.optional(),
+      waitMs: z.number().int().min(0).max(5_000).optional()
+    })
+    .refine((value) => Boolean(value.sessionId) !== Boolean(value.dispatchId), {
+      message: 'Pass a session or a dispatch'
+    })
+)
 
-export const ForkAgentQueueTicketParams = z.object({ id: Id })
+export const ForkAgentQueueTicketParams = lazyZodSchema(() => z.object({ id: Id }))
 
 export type ForkAgentQueueStatus =
   | { state: 'queued'; entry: ForkAgentQueueEntry }

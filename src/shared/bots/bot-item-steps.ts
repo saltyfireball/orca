@@ -4,6 +4,7 @@
 // for a command that will be typed into a terminal, and how events fold into what a view shows.
 import * as z from 'zod'
 import { hasUnsafeShellCharacters } from '../fork/shell-fence'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const BOT_ITEM_STEP_LIMITS = {
   steps: 20,
@@ -43,21 +44,25 @@ export function isBotItemStepCommandSafe(command: string): boolean {
   return !hasUnsafeShellCharacters(command)
 }
 
-const StepSchema = z.object({
-  title: z.string().trim().min(1, 'A step needs its title.').max(L.title),
-  command: z
-    .string()
-    .max(L.command, `A step's command takes up to ${L.command} characters.`)
-    .optional(),
-  text: z.string().max(L.text, `A step's text takes up to ${L.text} characters.`).optional(),
-  host: z.string().trim().max(L.host).optional(),
-  note: z.string().trim().max(L.note).optional()
-})
+const StepSchema = lazyZodSchema(() =>
+  z.object({
+    title: z.string().trim().min(1, 'A step needs its title.').max(L.title),
+    command: z
+      .string()
+      .max(L.command, `A step's command takes up to ${L.command} characters.`)
+      .optional(),
+    text: z.string().max(L.text, `A step's text takes up to ${L.text} characters.`).optional(),
+    host: z.string().trim().max(L.host).optional(),
+    note: z.string().trim().max(L.note).optional()
+  })
+)
 
 export type BotItemStepInput = z.infer<typeof StepSchema>
 
 /** What a write carries: up to 20 steps; an empty list clears the item's steps. */
-export const BotItemStepsSchema = z.array(StepSchema).max(L.steps, `Up to ${L.steps} steps.`)
+export const BotItemStepsSchema = lazyZodSchema(() =>
+  z.array(StepSchema).max(L.steps, `Up to ${L.steps} steps.`)
+)
 
 /** A step as stored: empty fields dropped, the command normalized and safe, or an error naming it. */
 export function parseBotItemSteps(

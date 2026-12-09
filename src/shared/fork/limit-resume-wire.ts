@@ -4,16 +4,21 @@
 import { z } from 'zod'
 import type { LimitResumeEntry } from './limit-resume'
 import { forkAgentSendCallerFields } from './agent-send-caller'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 // Plain objects with no transforms or defaults: the mobile RPC fence refuses a schema whose parsed
 // shape is wider than what a sender may send.
-export const ForkLimitsListParams = z.object({})
+export const ForkLimitsListParams = lazyZodSchema(() => z.object({}))
 
 /** An id as `orca limits list` prints it, or a unique prefix of 4+ characters. */
-export const ForkLimitsTargetParams = z.object({ id: z.string().trim().min(1).max(600) })
+export const ForkLimitsTargetParams = lazyZodSchema(() =>
+  z.object({ id: z.string().trim().min(1).max(600) })
+)
 
 /** `orca limits resume-now`: the target, and who runs it (BAD-1439, as `agent.send` reports). */
-export const ForkLimitsResumeNowParams = ForkLimitsTargetParams.extend(forkAgentSendCallerFields())
+export const ForkLimitsResumeNowParams = lazyZodSchema(() =>
+  ForkLimitsTargetParams.extend(forkAgentSendCallerFields())
+)
 
 export type ForkLimitsListResult = { now: number; entries: LimitResumeEntry[] }
 

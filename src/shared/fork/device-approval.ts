@@ -31,11 +31,13 @@ export type ForkDeviceListResult = { enabled: boolean; devices: ForkPairedDevice
 export type ForkDeviceActionResult = { deviceId: string; name: string }
 
 /** An approval code (any case, dash optional) or a device id. */
-export const ForkDeviceTargetParams = z.object({
-  target: z.string().trim().min(1).max(200),
-  /** BAD-1374, BAD-1393: who asked; an agent's approve, deny or revoke waits for a person. */
-  ...pairingCallerReportParams()
-})
+export const ForkDeviceTargetParams = lazyZodSchema(() =>
+  z.object({
+    target: z.string().trim().min(1).max(200),
+    /** BAD-1374, BAD-1393: who asked; an agent's approve, deny or revoke waits for a person. */
+    ...pairingCallerReportParams()
+  })
+)
 export type ForkDeviceTargetParams = z.infer<typeof ForkDeviceTargetParams>
 
 export function forkDeviceApprovalEnabled(
@@ -49,7 +51,7 @@ export function normalizeForkApprovalCode(value: string): string {
   return value.toUpperCase().replace(/[\s-]/g, '')
 }
 
-export const ForkDeviceListParams = z.object({})
+export const ForkDeviceListParams = lazyZodSchema(() => z.object({}))
 
 /** Fork BAD-1150: mark (or unmark) a paired device as the owner's own, by its device id. */
 export const ForkDeviceMarkOwnParams = lazyZodSchema(() =>

@@ -5,6 +5,7 @@
 import * as z from 'zod'
 import { forkHttpUrlOrNull } from './server-health'
 import type { ForkDigestRetry } from './worker-retry'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export type ForkDigestSettings = {
   /** Fork (SLRM-2388): send a digest of finished, failed, merged, cost and waiting work once a day to the notification targets. Off unless true. */
@@ -35,17 +36,21 @@ export const FORK_DIGEST_SERVER_TIMEOUT_MS = 45_000
 /** What the CLI, the dialog and the phone give the whole fan-out. */
 export const FORK_DIGEST_CALL_TIMEOUT_MS = 90_000
 
-export const ForkDigestLocalParams = z.object({
-  /** Epoch ms where the window starts. */
-  since: z.number().int().min(0),
-  pullRequests: z.boolean().optional()
-})
+export const ForkDigestLocalParams = lazyZodSchema(() =>
+  z.object({
+    /** Epoch ms where the window starts. */
+    since: z.number().int().min(0),
+    pullRequests: z.boolean().optional()
+  })
+)
 export type ForkDigestLocalParams = z.infer<typeof ForkDigestLocalParams>
 
-export const ForkDigestCollectParams = z.object({
-  /** Epoch ms where the window starts; absent is since the last digest, else the last day. */
-  since: z.number().int().min(0).optional()
-})
+export const ForkDigestCollectParams = lazyZodSchema(() =>
+  z.object({
+    /** Epoch ms where the window starts; absent is since the last digest, else the last day. */
+    since: z.number().int().min(0).optional()
+  })
+)
 export type ForkDigestCollectParams = z.infer<typeof ForkDigestCollectParams>
 
 export type ForkDigestTask = {

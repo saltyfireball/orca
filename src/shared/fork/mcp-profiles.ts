@@ -2,6 +2,7 @@
 // allow or deny list of server names; "all" is stock behavior and "none" loads no server.
 // Shared by main, preload, the renderer and the CLI. Everything unset resolves to "all".
 import { z } from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const FORK_MCP_PROFILE_ALL = 'all'
 export const FORK_MCP_PROFILE_NONE = 'none'
@@ -265,20 +266,26 @@ export type ForkMcpListing = {
   projects: ForkMcpProjectProfile[]
 }
 
-export const ForkMcpListParams = z.object({
-  /** A folder to discover project and local servers for; user servers only when absent. */
-  folder: z.string().min(1).max(4096).optional()
-})
+export const ForkMcpListParams = lazyZodSchema(() =>
+  z.object({
+    /** A folder to discover project and local servers for; user servers only when absent. */
+    folder: z.string().min(1).max(4096).optional()
+  })
+)
 
-export const ForkMcpChatParams = z.object({
-  sessionId: z.string().min(1).max(512)
-})
+export const ForkMcpChatParams = lazyZodSchema(() =>
+  z.object({
+    sessionId: z.string().min(1).max(512)
+  })
+)
 
-export const ForkMcpChatSetParams = z.object({
-  sessionId: z.string().min(1).max(512),
-  /** A profile name, or null to go back to the defaults. */
-  profile: z.string().min(1).max(64).nullable()
-})
+export const ForkMcpChatSetParams = lazyZodSchema(() =>
+  z.object({
+    sessionId: z.string().min(1).max(512),
+    /** A profile name, or null to go back to the defaults. */
+    profile: z.string().min(1).max(64).nullable()
+  })
+)
 
 /** The param the CLI adds to agent.launch, worktree.create and orchestration.workerStart. */
 export const FORK_MCP_PROFILE_PARAM = 'forkMcpProfile'

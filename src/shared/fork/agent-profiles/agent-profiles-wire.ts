@@ -2,20 +2,23 @@
 import { z } from 'zod'
 import type { ForkAgentProfile } from './agent-profiles-types'
 import type { ForkAgentProfileResolved } from './agent-profiles-resolve'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
-export const ForkAgentProfilesListParams = z.object({})
+export const ForkAgentProfilesListParams = lazyZodSchema(() => z.object({}))
 
-export const ForkAgentProfileResolveParams = z.object({
-  name: z.string().min(1).max(64),
-  agent: z.string().max(64).optional(),
-  model: z.string().max(200).optional(),
-  effort: z.string().max(64).optional(),
-  mcpProfile: z.string().max(64).optional(),
-  permissionMode: z.string().max(32).optional(),
-  createsWorktree: z.boolean().optional(),
-  /** BAD-741: the launch runs on a paired server, which checks the account itself. */
-  remote: z.boolean().optional()
-})
+export const ForkAgentProfileResolveParams = lazyZodSchema(() =>
+  z.object({
+    name: z.string().min(1).max(64),
+    agent: z.string().max(64).optional(),
+    model: z.string().max(200).optional(),
+    effort: z.string().max(64).optional(),
+    mcpProfile: z.string().max(64).optional(),
+    permissionMode: z.string().max(32).optional(),
+    createsWorktree: z.boolean().optional(),
+    /** BAD-741: the launch runs on a paired server, which checks the account itself. */
+    remote: z.boolean().optional()
+  })
+)
 
 export type ForkAgentProfileRow = ForkAgentProfile & {
   /** True for an imported profile whose preamble the user has not confirmed. */

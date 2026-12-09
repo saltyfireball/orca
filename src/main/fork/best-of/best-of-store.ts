@@ -15,20 +15,23 @@ import {
   ForkBestOfSettleParams
 } from '../../../shared/fork/best-of/best-of-wire'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 
 export const FORK_BEST_OF_FILE = 'fork-best-of.json'
 
-const StoredRun = ForkBestOfRecordParams.extend({
-  id: z.string().regex(/^[a-f0-9]{12}$/),
-  createdAt: z.number(),
-  title: z.string().max(512),
-  attempts: ForkBestOfRecordParams.shape.attempts.element
-    .extend({ outcome: ForkBestOfSettleParams.shape.outcomes.element.shape.outcome.optional() })
-    .array(),
-  winner: z.number().int().optional(),
-  pickedAt: z.number().optional(),
-  loserAction: ForkBestOfSettleParams.shape.loserAction.optional()
-})
+const StoredRun = lazyZodSchema(() =>
+  ForkBestOfRecordParams.extend({
+    id: z.string().regex(/^[a-f0-9]{12}$/),
+    createdAt: z.number(),
+    title: z.string().max(512),
+    attempts: ForkBestOfRecordParams.shape.attempts.element
+      .extend({ outcome: ForkBestOfSettleParams.shape.outcomes.element.shape.outcome.optional() })
+      .array(),
+    winner: z.number().int().optional(),
+    pickedAt: z.number().optional(),
+    loserAction: ForkBestOfSettleParams.shape.loserAction.optional()
+  })
+)
 
 function valid(run: unknown): run is ForkBestOfRun {
   return StoredRun.safeParse(run).success

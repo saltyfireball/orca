@@ -4,6 +4,7 @@
 // token or credential ever leaves a machine. The same account signed in on several machines is
 // counted once, by its identity, with its freshest reading.
 import { z } from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export type PooledLimitsProvider = 'claude' | 'codex'
 export type PooledLimitsWindowKind = 'session' | 'weekly'
@@ -75,12 +76,16 @@ export type ForkPooledLimitsResult = {
 }
 
 // Plain objects with no transforms or defaults: the mobile RPC fence refuses wider parsed shapes.
-export const ForkMachineUsageParams = z.object({ refresh: z.boolean().optional() })
-export const ForkPooledLimitsParams = z.object({
-  refresh: z.boolean().optional(),
-  /** Only this machine, without asking paired servers. */
-  local: z.boolean().optional()
-})
+export const ForkMachineUsageParams = lazyZodSchema(() =>
+  z.object({ refresh: z.boolean().optional() })
+)
+export const ForkPooledLimitsParams = lazyZodSchema(() =>
+  z.object({
+    refresh: z.boolean().optional(),
+    /** Only this machine, without asking paired servers. */
+    local: z.boolean().optional()
+  })
+)
 
 export type ForkPooledLimitsSettings = {
   /** Fork (SLRM-2392): pooled usage limits in the usage popover, /usage-limits and `orca limits usage`; this machine shares its numbers with paired desktops. Unset is on. */

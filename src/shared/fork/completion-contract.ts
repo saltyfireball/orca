@@ -2,6 +2,7 @@
 // Orca runs when its worker reports done. Pure parts shared by the CLI, the host and the tests.
 import { z } from 'zod'
 import { ForkResultSchemaShape } from './result-schema'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const FORK_DONE_CHECK_MAX_COUNT = 8
 export const FORK_DONE_CHECK_MAX_LENGTH = 2000
@@ -9,14 +10,16 @@ export const FORK_DONE_CHECK_MAX_LENGTH = 2000
 /** The optional RPC params `--done-check`, `--require-pr-checks` and `--done-max-rounds` become. */
 export const ForkDoneContractShape = {
   /** Fork (BAD-676): commands Orca runs in the worker's workspace when it reports done. */
-  forkDoneChecks: z
-    .array(z.string().trim().min(1).max(FORK_DONE_CHECK_MAX_LENGTH))
-    .max(FORK_DONE_CHECK_MAX_COUNT)
-    .optional(),
+  forkDoneChecks: lazyZodSchema(() =>
+    z
+      .array(z.string().trim().min(1).max(FORK_DONE_CHECK_MAX_LENGTH))
+      .max(FORK_DONE_CHECK_MAX_COUNT)
+      .optional()
+  ),
   /** Fork (BAD-676): every required check on the pull request's head commit must be green. */
-  forkRequirePrChecks: z.boolean().optional(),
+  forkRequirePrChecks: lazyZodSchema(() => z.boolean().optional()),
   /** Fork (BAD-676): failed done reports bounced back before the Task escalates; unset takes the setting. */
-  forkDoneMaxRounds: z.number().int().min(1).max(10).optional(),
+  forkDoneMaxRounds: lazyZodSchema(() => z.number().int().min(1).max(10).optional()),
   ...ForkResultSchemaShape
 }
 
