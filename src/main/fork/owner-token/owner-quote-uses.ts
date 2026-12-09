@@ -6,7 +6,7 @@
 // landed on disk (durably), so a crash before then has released nothing it could release again.
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { writeSecureFileAsync } from '../../../shared/secure-storage/secure-file-async-write'
+import { writeForkSecureFile } from '../secure-write/fork-secure-write'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 
 export const OWNER_QUOTE_USES_FILE = 'fork-owner-quote-uses.json'
@@ -54,7 +54,7 @@ export class OwnerQuoteUses {
     const run = this.saving
       .catch(() => {})
       .then(() =>
-        writeSecureFileAsync(this.path, JSON.stringify({ version: 1, uses }, null, 2), {
+        writeForkSecureFile(this.path, JSON.stringify({ version: 1, uses }, null, 2), {
           durable: true
         })
       )

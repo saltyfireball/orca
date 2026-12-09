@@ -8,10 +8,8 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { readFile, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import {
-  bestEffortFsyncDirectory,
-  writeSecureFileAsync
-} from '../../../shared/secure-storage/secure-file-async-write'
+import { bestEffortFsyncDirectory } from '../../../shared/secure-storage/secure-file-async-write'
+import { writeForkSecureFile } from '../secure-write/fork-secure-write'
 import {
   FORK_OWNER_TOKEN_PREFIX,
   type ForkOwnerTokenMintResult,
@@ -82,7 +80,7 @@ export class OwnerTokenStore {
     const token = `${FORK_OWNER_TOKEN_PREFIX}${randomBytes(32).toString('base64url')}`
     const file: TokenFile = { version: 1, sha256: digest(token).toString('hex'), createdAt: now }
     return this.change(async () => {
-      await writeSecureFileAsync(this.path, JSON.stringify(file, null, 2), { durable: true })
+      await writeForkSecureFile(this.path, JSON.stringify(file, null, 2), { durable: true })
       return { token, createdAt: now }
     })
   }

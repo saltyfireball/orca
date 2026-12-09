@@ -15,14 +15,14 @@ vi.mock('../../orca-profiles/profile-storage-paths', () => ({
 
 // BAD-1647: a held claim write stands for a crash before it lands; null lets it through.
 const held = vi.hoisted(() => ({ write: null as Promise<void> | null, writes: 0 }))
-vi.mock(import('../../../shared/secure-storage/secure-file-async-write'), async (real) => {
+vi.mock(import('../secure-write/fork-secure-write'), async (real) => {
   const actual = await real()
   return {
     ...actual,
-    writeSecureFileAsync: async (...args: Parameters<typeof actual.writeSecureFileAsync>) => {
+    writeForkSecureFile: async (...args: Parameters<typeof actual.writeForkSecureFile>) => {
       held.writes += 1
       await held.write
-      return actual.writeSecureFileAsync(...args)
+      return actual.writeForkSecureFile(...args)
     }
   }
 })
