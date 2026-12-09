@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import type { BotShareDevice } from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import { BOT_SHARE_ROWS_RECORD_FILE } from '../../../shared/fork/pairing-files'
-import { readRowsRecord, updateRowsRecord, type RecordedRow } from './device-rows-record'
+import { readRowsRecordAsync, updateRowsRecordAsync, type RecordedRow } from './device-rows-record'
 
 type HeldNotice = (rows: readonly BotShareDevice[]) => void
 // Set by attachForkDeviceApproval, which knows the bots' names.
@@ -54,18 +54,42 @@ function recorded(row: BotShareDevice): RecordedRow {
 
 class BotShareRowsRecord {
   private readonly held = new Set<string>()
+  /** BAD-1652: the record is read off the main thread. Until that read is done every row is
+   *  held, so none from outside the app passes before it is checked. */
+  private reading: Promise<void> | null = null
 
   constructor(private readonly path: string) {}
 
+  /** Resolves once the start's read of the record is done. */
+  async read(): Promise<void> {
+    await this.reading
+  }
+
   isHeld(deviceId: string): boolean {
-    return this.held.has(deviceId)
+    return this.reading !== null || this.held.has(deviceId)
   }
 
   /** At start: no record yet records every row (the upgrade); otherwise unmatched rows wait. */
   loaded(devices: readonly BotShareDevice[]): void {
-    const rows = readRowsRecord(this.path)
+    const reading = this.check(devices).catch((error: unknown) => {
+      // Why: a record that cannot be read vouches for nobody; every row waits for a person.
+      console.error('[device-rows] Could not read the record of bot share rows:', error)
+      for (const row of devices) {
+        this.held.add(row.deviceId)
+      }
+    })
+    const done = reading.then(() => {
+      if (this.reading === done) {
+        this.reading = null
+      }
+    })
+    this.reading = done
+  }
+
+  private async check(devices: readonly BotShareDevice[]): Promise<void> {
+    const rows = await readRowsRecordAsync(this.path)
     if (rows === null) {
-      updateRowsRecord(
+      await updateRowsRecordAsync(
         this.path,
         () => new Map(devices.map((row) => [row.deviceId, recorded(row)]))
       )
@@ -82,15 +106,17 @@ class BotShareRowsRecord {
     }
   }
 
-  /** Before the store writes `next`: the record is its rows, less the held ones. */
-  saving(next: readonly BotShareDevice[]): void {
+  /** Before the store writes `next`: the record is its rows, less the held ones. Resolves once
+   *  the record is on disk (or failed, logged), after the start's read. */
+  async saving(next: readonly BotShareDevice[]): Promise<void> {
+    await this.reading
     const kept = new Set(next.map((row) => row.deviceId))
     for (const id of this.held) {
       if (!kept.has(id)) {
         this.held.delete(id)
       }
     }
-    updateRowsRecord(
+    await updateRowsRecordAsync(
       this.path,
       () =>
         new Map(
@@ -101,10 +127,13 @@ class BotShareRowsRecord {
     )
   }
 
-  /** A person approved it in Device approval: the app's own row from now on. */
-  approve(row: BotShareDevice): void {
+  /** A person approved it in Device approval: the app's own row from now on (after the start's
+   *  read, so that read cannot hold it again). Resolves whether the record is on disk; until it
+   *  is, a restart holds the row again. */
+  async approve(row: BotShareDevice): Promise<boolean> {
+    await this.reading
     this.held.delete(row.deviceId)
-    updateRowsRecord(this.path, (current) => current.set(row.deviceId, recorded(row)))
+    return updateRowsRecordAsync(this.path, (current) => current.set(row.deviceId, recorded(row)))
   }
 }
 
@@ -124,9 +153,17 @@ export function forkBotShareRowsLoaded(
   }
 }
 
-/** Hook in BotShareDeviceStore.save, before the write. */
-export function forkBotShareRowsSaving(store: object, next: readonly BotShareDevice[]): void {
-  records.get(store)?.saving(next)
+/** Hook in BotShareDeviceStore.save, awaited before the write. */
+export async function forkBotShareRowsSaving(
+  store: object,
+  next: readonly BotShareDevice[]
+): Promise<void> {
+  await records.get(store)?.saving(next)
+}
+
+/** Resolves once the store's record was read at its start: until then every row is held. */
+export async function forkBotShareRowsRead(store: object): Promise<void> {
+  await records.get(store)?.read()
 }
 
 /** True while the row came from outside the app and no person has approved it. */
@@ -134,6 +171,6 @@ export function forkBotShareRowHeld(store: object, deviceId: string): boolean {
   return records.get(store)?.isHeld(deviceId) ?? false
 }
 
-export function forkApproveBotShareRow(store: object, row: BotShareDevice): void {
-  records.get(store)?.approve(row)
+export async function forkApproveBotShareRow(store: object, row: BotShareDevice): Promise<boolean> {
+  return (await records.get(store)?.approve(row)) ?? true
 }

@@ -69,12 +69,17 @@ export function forkHeldShareTarget(
   return shares && row && forkBotShareRowHeld(shares, row.deviceId) ? { shares, row } : null
 }
 
-/** A person's yes: the row is the app's own from now on and signs in. */
-export function forkApproveHeldShare(
+/** A person's yes: the row is the app's own from now on and signs in; answers once its record is
+ *  on disk (BAD-1652), so a restart does not hold it again. */
+export async function forkApproveHeldShare(
   approvals: DeviceApprovalStore,
   held: HeldShare
-): ForkDeviceActionResult {
-  forkApproveBotShareRow(held.shares, held.row)
+): Promise<ForkDeviceActionResult> {
+  if (!(await forkApproveBotShareRow(held.shares, held.row))) {
+    throw new Error(
+      `${forkBotShareRowName(held.row)} is approved until this app restarts, but the approval could not be saved; approve it again.`
+    )
+  }
   // Only its waiting code goes; the row itself is approved by the line above.
   void approvals.forget(held.row.deviceId)
   return { deviceId: held.row.deviceId, name: forkBotShareRowName(held.row) }
