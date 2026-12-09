@@ -407,3 +407,51 @@ describe('the paused chats, the idle sweep mode and the usage-limit resume need 
     expect(settings.forkIdleSweepMode).toBe('off')
   })
 })
+
+// BAD-1629: which builds this host installs. The dev channel offers unconfirmed builds of main and
+// checks every 10 minutes; the stock keys decide whether a build installs by itself, or at all, and
+// how long a release waits.
+const UPDATE_KEYS: KeyTable = [
+  ['forkUpdateChannel', 'dev', 'dev'],
+  ['automaticUpdateMode', 'auto', 'auto'],
+  ['automaticUpdates', 'true', true],
+  ['updateDelayDays', '0', 7]
+]
+
+describe('the update channel and the update keys need a person (BAD-1629)', () => {
+  it("refuses an agent's set, reset and apply on a host with no window, writing nothing", () =>
+    expectAgentShellRefused(UPDATE_KEYS))
+
+  it("refuses a paired computer's agent CLI (--environment) like a local agent's shell", () =>
+    expectPairedAgentRefused(UPDATE_KEYS))
+
+  it('keeps the channel on release until a person allows dev, and a person writes at once', async () => {
+    vi.stubEnv('CLAUDECODE', '1')
+    await expect(set('forkUpdateChannel', 'dev')).rejects.toThrow(NEEDS_A_PERSON)
+    expect(settings.forkUpdateChannel ?? 'release').toBe('release')
+    const asks: PairingPersonAsk[] = []
+    let allow = false
+    setForkPairingPersonConfirm(async (ask) => {
+      asks.push(ask)
+      return allow
+    })
+    await expect(set('forkUpdateChannel', 'dev')).rejects.toThrow(/needs a person/)
+    expect(settings.forkUpdateChannel ?? 'release').toBe('release')
+    allow = true
+    await set('forkUpdateChannel', 'dev')
+    expect(asks.map((ask) => ask.detail)).toEqual([
+      'Settings: forkUpdateChannel.',
+      'Settings: forkUpdateChannel.'
+    ])
+    expect(settings.forkUpdateChannel).toBe('dev')
+
+    vi.stubEnv('CLAUDECODE', '')
+    await set('forkUpdateChannel', 'release')
+    await set('automaticUpdateMode', 'off')
+    await set('updateDelayDays', '3')
+    expect(asks).toHaveLength(2)
+    expect(settings.forkUpdateChannel).toBe('release')
+    expect(settings.automaticUpdateMode).toBe('off')
+    expect(settings.updateDelayDays).toBe(3)
+  })
+})

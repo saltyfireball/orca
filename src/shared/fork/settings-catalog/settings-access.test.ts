@@ -77,7 +77,12 @@ describe('keys that widen what agents may run, spend or merge need a person', ()
     'forkIdleSweepPaused',
     'forkIdleSweepMode',
     'forkLimitResume',
-    'nativeChatAutoContinueAfterUsageLimit'
+    'nativeChatAutoContinueAfterUsageLimit',
+    // BAD-1629: which builds this host installs, whether by itself, and when.
+    'forkUpdateChannel',
+    'automaticUpdateMode',
+    'automaticUpdates',
+    'updateDelayDays'
   ])('%s', (key) => {
     expect(forkSettingNeedsPerson(key)).toBe(true)
     expect(forkSettingReadOnlyReason(key)).toBeNull()

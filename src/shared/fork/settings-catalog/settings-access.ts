@@ -284,7 +284,14 @@ const NEEDS_PERSON: SettingsKey[] = [
   'forkIdleSweepPaused',
   'forkIdleSweepMode',
   'forkLimitResume',
-  'nativeChatAutoContinueAfterUsageLimit'
+  'nativeChatAutoContinueAfterUsageLimit',
+  // BAD-1629: which builds this host installs. The dev channel offers builds of main the owner has
+  // not confirmed and checks every 10 minutes (BAD-1602); the stock keys decide whether an update
+  // installs by itself or at all, and how long a release waits before it is offered.
+  'forkUpdateChannel',
+  'automaticUpdateMode',
+  'automaticUpdates',
+  'updateDelayDays'
 ]
 const NEEDS_PERSON_SET: ReadonlySet<string> = new Set(NEEDS_PERSON)
 
