@@ -30,6 +30,12 @@ ones `SLRM-123 `).
   reason. `settings-access.test.ts` fails for any catalog key in no list (or in two), and
   `settings-update-refusals.test.ts` fails for a key upstream's own `settings.update` refuses to
   agents that the fork leaves writable.
+- **The fork's package scripts (BAD-1635).** A merge that takes upstream's `scripts` block drops
+  the fork's own entries (v1.4.278, BAD-837; again v1.4.299). `fork-package-scripts.test.mjs`
+  lists them (`check:private-names`, `check:injected-context-ratchet`,
+  `generate:fork-settings-catalog`, `notices:generate`) with their exact commands and fails when
+  one is missing or changed, and fails when a step of `pnpm lint` (`run-lint.mjs` `LINT_STEPS`)
+  has no script. A new fork script goes in its list.
 - **A conflicted merge.** The workflow aborts the merge, pushes nothing, and prints
   `FORK-SYNC-CONFLICT <tag>` as the first line of the merge step and of the run summary,
   which lists the conflicting files. When `main` has no fork release yet, the run releases
@@ -9757,6 +9763,7 @@ Apply these in this order. Each one is a single commit.
 458. `BAD-1625 An agent's orca settings write of forkIdleSweepPaused (the chats a person paused in the Decision inbox), forkIdleSweepMode, forkLimitResume or nativeChatAutoContinueAfterUsageLimit waits for a person, refused with no window`
 459. `BAD-1622 Command guards read Homebrew's g-prefixed GNU tools (grm, gfind, gsed, gmv, gcp, gtee and the rest) by their plain names, and read through unshare, nsenter, chroot, runuser, sg, sandbox-exec, npx and npm exec, bunx and bun x, and pnpm exec and dlx; a runner that shows the command other paths is unread and refused, one that moves its folder leaves its relative paths unknown`
 460. `BAD-1626 An agent's orca inbox answer or pause on another feature's Decision inbox row (a bot room chain held at its hop limit, a completion contract, the PR babysitter, a PR nudge, a goal loop or a PR loop) waits for a person (inbox-source), refused with no window; an answer to a chat's own question goes as before`
+461. `BAD-1635 package.json: the fork scripts the v1.4.299 merge dropped (check:private-names, check:injected-context-ratchet, generate:fork-settings-catalog, notices:generate) are back, and a fork test fails when one or a pnpm lint step's script is missing`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
