@@ -1,12 +1,15 @@
 // Pause all over bot room hand-offs (BAD-818, FORK.md "Pause all"): the check `handOffGroupMentions`
 // makes before it wakes the members a reply names. While the switch is engaged (or unreadable) it
 // wakes nobody and saves the hand-off beside the room store, so a restart keeps it, and the
-// speaker's chat says why. `pause-all-room-release.ts` lets each go on once at resume-all.
+// speaker's chat says why. `pause-all-room-release.ts` lets each go on once at resume-all. The holds
+// live in memory and are written through the fork tables queue (BAD-1645); a hold and a release's
+// claim are on disk before anything acts on them.
 import type { BotGroupMessage, BotGroupTurn } from '../../../shared/bots/bot-group'
 import type { BotGroupRuntime } from '../../bots/bot-group-runtime'
 import { writeInChat } from '../../bots/bot-chat-status-line'
-import type Database from '../../sqlite/sync-database'
 import { botRoomHopHoldLetGo, readBotRoomHopHold } from '../bot-room-hops/bot-room-hop-store'
+import { ForkKeyedTable, loadedRows } from '../fork-tables/fork-keyed-table'
+import { forkTablesLoaded, forkTableWrite } from '../fork-tables/fork-tables-client'
 import { forkPauseAllRefusal } from './pause-all-state'
 
 /** held: waiting for resume-all. releasing: claimed by a release whose wake has not settled (a
@@ -23,95 +26,120 @@ export type PauseAllRoomHold = {
   heldAt: number
 }
 
-const prepared = new WeakSet<Database>()
+type Row = PauseAllRoomHold & { state: PauseAllRoomHoldState }
 
-function ensureTable(db: Database): void {
-  if (prepared.has(db)) {
-    return
-  }
-  db.exec(`CREATE TABLE IF NOT EXISTS fork_pause_all_room_holds (
-      operation_id TEXT PRIMARY KEY,
-      message_id TEXT NOT NULL,
-      group_id TEXT NOT NULL,
-      reply_full TEXT NOT NULL,
-      reply_saved TEXT NOT NULL,
-      held_at INTEGER NOT NULL,
-      state TEXT NOT NULL);
-    CREATE INDEX IF NOT EXISTS fork_pause_all_room_holds_state
-      ON fork_pause_all_room_holds(state, held_at);`)
-  prepared.add(db)
-}
-
-function roomHoldState(db: Database, operationId: string): PauseAllRoomHoldState | null {
-  ensureTable(db)
-  const row = db
-    .prepare('SELECT state FROM fork_pause_all_room_holds WHERE operation_id = ?')
-    .get(operationId)
-  // An unknown state reads as released: it never holds a turn for good.
-  return row ? (STATES.find((state) => state === row.state) ?? 'released') : null
-}
+const holds = new ForkKeyedTable<Row>('pauseAllRoomHolds.load', (rows) =>
+  loadedRows(rows).map(
+    (row) =>
+      [
+        String(row.operation_id),
+        {
+          operationId: String(row.operation_id),
+          messageId: String(row.message_id),
+          groupId: String(row.group_id),
+          replyFull: String(row.reply_full),
+          replySaved: String(row.reply_saved),
+          heldAt: Number(row.held_at),
+          // An unknown state reads as released: it never holds a turn for good.
+          state: STATES.find((state) => state === row.state) ?? 'released'
+        }
+      ] as const
+  )
+)
 
 /** Every hold in `state`, oldest first. */
-export function pauseAllRoomHolds(db: Database, state: PauseAllRoomHoldState): PauseAllRoomHold[] {
-  ensureTable(db)
-  return db
-    .prepare('SELECT * FROM fork_pause_all_room_holds WHERE state = ? ORDER BY held_at, rowid')
-    .all(state)
-    .map((row) => ({
-      operationId: String(row.operation_id),
-      messageId: String(row.message_id),
-      groupId: String(row.group_id),
-      replyFull: String(row.reply_full),
-      replySaved: String(row.reply_saved),
-      heldAt: Number(row.held_at)
-    }))
+export function pauseAllRoomHolds(state: PauseAllRoomHoldState): PauseAllRoomHold[] {
+  return [...holds.values()]
+    .filter((row) => row.state === state)
+    .sort((a, b) => a.heldAt - b.heldAt)
+    .map(({ state: _state, ...hold }) => hold)
 }
 
-/** Moves one hold from `from` to `to`; false when it was not there (a second release, a race). */
+/** Moves one hold from `from` to `to` in memory, written after; false when it was not there (a
+ *  second release, a race). */
 export function settlePauseAllRoomHold(
-  db: Database,
   operationId: string,
   to: PauseAllRoomHoldState,
   from: PauseAllRoomHoldState
 ): boolean {
-  ensureTable(db)
-  return (
-    db
-      .prepare(
-        'UPDATE fork_pause_all_room_holds SET state = ? WHERE operation_id = ? AND state = ?'
-      )
-      .run(to, operationId, from).changes === 1
-  )
+  const row = holds.get(operationId)
+  if (row?.state !== from) {
+    return false
+  }
+  row.state = to
+  void forkTableWrite('pauseAllRoomHolds.settle', [operationId, to, from])
+  return true
+}
+
+/** A release's claim: decided in memory, so two releases cannot both take it, and true only once it
+ *  is on disk, so a restart never finds the hold still held after its wake. A claim that could not
+ *  be written is given back. */
+export async function claimPauseAllRoomHold(
+  operationId: string,
+  to: PauseAllRoomHoldState,
+  from: PauseAllRoomHoldState
+): Promise<boolean> {
+  const row = holds.get(operationId)
+  if (row?.state !== from) {
+    return false
+  }
+  row.state = to
+  if (await forkTableWrite('pauseAllRoomHolds.settle', [operationId, to, from])) {
+    return true
+  }
+  if (row.state === to) {
+    row.state = from
+  }
+  return false
 }
 
 /** Room hand-offs waiting for resume-all on this host. */
-export function countPauseAllRoomHolds(db: Database): number {
-  return pauseAllRoomHolds(db, 'held').length
+export function countPauseAllRoomHolds(): number {
+  return pauseAllRoomHolds('held').length
 }
 
 /** True when this turn's hand-off to `targets` was held for resume-all instead; called in the
  *  room's queue with the turn not yet handed off. A hold being released passes. */
-export function forkPauseAllHoldsRoomHandOff(
+export async function forkPauseAllHoldsRoomHandOff(
   groups: BotGroupRuntime,
   message: BotGroupMessage,
   turn: BotGroupTurn,
   reply: { full: string; saved: string },
   targets: readonly string[]
-): boolean {
-  const { db } = groups.store
-  const saved = roomHoldState(db, turn.operationId)
-  if (saved !== null) {
+): Promise<boolean> {
+  // A replayed turn whose hold is on disk must find it: read only once the holds have loaded.
+  await forkTablesLoaded()
+  const saved = holds.get(turn.operationId)?.state
+  if (saved !== undefined) {
     return saved === 'held'
   }
   const reason = forkPauseAllRefusal()
   // The owner's Continue of a hop-limit hold is a person asking.
-  if (reason === null || botRoomHopHoldLetGo(readBotRoomHopHold(db, turn.operationId))) {
+  if (
+    reason === null ||
+    botRoomHopHoldLetGo(readBotRoomHopHold(groups.store.db, turn.operationId))
+  ) {
     return false
   }
-  db.prepare(
-    `INSERT OR IGNORE INTO fork_pause_all_room_holds (operation_id, message_id, group_id,
-       reply_full, reply_saved, held_at, state) VALUES (?, ?, ?, ?, ?, ?, 'held')`
-  ).run(turn.operationId, message.id, message.groupId, reply.full, reply.saved, Date.now())
+  const hold: PauseAllRoomHold = {
+    operationId: turn.operationId,
+    messageId: message.id,
+    groupId: message.groupId,
+    replyFull: reply.full,
+    replySaved: reply.saved,
+    heldAt: Date.now()
+  }
+  const row: Row = { ...hold, state: 'held' }
+  holds.set(turn.operationId, row)
+  // The turn is marked handed off only after this returns: on disk first, so a restart keeps it.
+  // A hold that cannot be written fails the hand-off, as a failed insert did: the turn stays
+  // unmarked, so a later replay of its end decides again.
+  if (!(await forkTableWrite('pauseAllRoomHolds.hold', [hold]))) {
+    if (holds.get(turn.operationId) === row) {
+      holds.delete(turn.operationId)
+    }
+    throw new Error('the held bot room hand-off could not be saved')
+  }
   const bots = groups.runtime.bots.list()
   const names = targets.map((id) => bots.find((bot) => bot.id === id)?.name ?? id)
   writeInChat(

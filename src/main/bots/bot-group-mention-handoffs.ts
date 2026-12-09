@@ -123,7 +123,7 @@ export async function handOffGroupMentions(
     // Fork (BAD-818): while paused nobody is woken; resume-all lets it go on once. Fork (BAD-801):
     // past the hop limit nobody is woken; the owner's Continue resumes it.
     if (
-      forkPauseAllHoldsRoomHandOff(groups, message, turn, reply, targets) ||
+      (await forkPauseAllHoldsRoomHandOff(groups, message, turn, reply, targets)) ||
       forkHoldsBotRoomHandOff(groups, message, turn, reply, targets)
     ) {
       markHandedOff(groups, message.id, turn.operationId, [])

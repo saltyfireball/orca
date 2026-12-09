@@ -5,7 +5,9 @@
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import { handOffGroupMentions } from '../../bots/bot-group-mention-handoffs'
 import type { BotGroupRuntime } from '../../bots/bot-group-runtime'
+import { forkTablesLoaded } from '../fork-tables/fork-tables-client'
 import {
+  claimPauseAllRoomHold,
   pauseAllRoomHolds,
   settlePauseAllRoomHold,
   type PauseAllRoomHold
@@ -44,20 +46,21 @@ function markTurn(groups: BotGroupRuntime, hold: PauseAllRoomHold, to?: string[]
   })
 }
 
-/** Ends a release: done when the wake ran (or was stored before a restart), else held again. */
+/** Ends a release: done when the wake ran (or was stored before a restart), else held again. The
+ *  turn's empty marker goes back first: a restart before the hold reads held again settles it
+ *  the same way (BAD-1645). */
 function settleReleasing(groups: BotGroupRuntime, hold: PauseAllRoomHold, done: boolean): void {
-  const { store } = groups
   if (done) {
-    settlePauseAllRoomHold(store.db, hold.operationId, 'released', 'releasing')
+    settlePauseAllRoomHold(hold.operationId, 'released', 'releasing')
     return
   }
-  store.transaction(() => {
-    markTurn(groups, hold, [])
-    settlePauseAllRoomHold(store.db, hold.operationId, 'held', 'releasing')
-  })
+  markTurn(groups, hold, [])
+  settlePauseAllRoomHold(hold.operationId, 'held', 'releasing')
 }
 
 const releases = new WeakMap<BotGroupRuntime, Promise<number>>()
+/** The start's settle of a release the app stopped in: every release runs after it. */
+const startSettles = new WeakMap<BotGroupRuntime, Promise<void>>()
 
 /** Lets each held hand-off go on once, oldest first; how many went on. Nothing while engaged. */
 export function releaseForkPauseAllRoomHolds(groups: BotGroupRuntime): Promise<number> {
@@ -70,18 +73,20 @@ export function releaseForkPauseAllRoomHolds(groups: BotGroupRuntime): Promise<n
 }
 
 async function releaseNow(groups: BotGroupRuntime): Promise<number> {
-  const { db } = groups.store
+  await forkTablesLoaded()
+  await startSettles.get(groups)
   let released = 0
-  for (const hold of pauseAllRoomHolds(db, 'held')) {
+  for (const hold of pauseAllRoomHolds('held')) {
     // Engaged again meanwhile: the rest stay held.
     if (isForkPauseAllEngaged()) {
       break
     }
-    if (!settlePauseAllRoomHold(db, hold.operationId, 'releasing', 'held')) {
+    // On disk before the wake: a restart after it never finds the hold still held (BAD-1645).
+    if (!(await claimPauseAllRoomHold(hold.operationId, 'releasing', 'held'))) {
       continue
     }
     if (!heldTurn(groups, hold)) {
-      settlePauseAllRoomHold(db, hold.operationId, 'dropped', 'releasing')
+      settlePauseAllRoomHold(hold.operationId, 'dropped', 'releasing')
       continue
     }
     await runKeyedSerializedOperation(groups.queues, hold.groupId, async () =>
@@ -113,6 +118,20 @@ async function releaseNow(groups: BotGroupRuntime): Promise<number> {
 
 const installed = new WeakSet<BotGroupRuntime>()
 
+/** A release the app stopped in: settled once the holds have loaded, in the room's queue. */
+async function settleAtStart(groups: BotGroupRuntime): Promise<void> {
+  try {
+    await forkTablesLoaded()
+    for (const hold of pauseAllRoomHolds('releasing')) {
+      await runKeyedSerializedOperation(groups.queues, hold.groupId, async () =>
+        settleReleasing(groups, hold, wokeAny(groups, hold))
+      )
+    }
+  } catch (error) {
+    console.warn('[fork-pause-all] could not settle held bot room hand-offs at start', error)
+  }
+}
+
 /** Called as the room runtime is built: settles a release the app stopped in, and releases the
  *  holds whenever the switch is released. The start's own release runs after pending turns resume. */
 export function installForkPauseAllRoomHolds(groups: BotGroupRuntime): void {
@@ -120,13 +139,7 @@ export function installForkPauseAllRoomHolds(groups: BotGroupRuntime): void {
     return
   }
   installed.add(groups)
-  try {
-    for (const hold of pauseAllRoomHolds(groups.store.db, 'releasing')) {
-      settleReleasing(groups, hold, wokeAny(groups, hold))
-    }
-  } catch (error) {
-    console.warn('[fork-pause-all] could not settle held bot room hand-offs at start', error)
-  }
+  startSettles.set(groups, settleAtStart(groups))
   onForkPauseAllChanged((state) => {
     if (!state.engaged) {
       void releaseForkPauseAllRoomHolds(groups).catch((error: unknown) =>

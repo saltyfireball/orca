@@ -13,7 +13,13 @@ vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
   hasAppEnvironment: () => true
 }))
 
+import SyncDatabase from '../../sqlite/sync-database'
 import { startBotGroupsSoon } from '../../bots/bot-group-runtime'
+import {
+  installForkTablesForTest,
+  type ForkTablesTestHost
+} from '../fork-tables/fork-tables.test-fixture'
+import { resetForkTablesForTests } from '../fork-tables/fork-tables-client'
 import { resetForkInboxSourcesForTests } from '../idle-recovery/idle-recovery-sources'
 import { room } from '../bot-room-hops/bot-room-hops-test-room'
 import { countPauseAllRoomHolds } from './pause-all-room-hold-store'
@@ -26,11 +32,34 @@ import {
   writeForkPauseAll
 } from './pause-all-state'
 
+let tables: ForkTablesTestHost | null = null
+
+/** A room database on a file, with the fork tables worker on it: a restart reads the holds back. */
+async function onFile(): Promise<SyncDatabase> {
+  const file = join(paths.userData, 'orchestration.db')
+  const db = new SyncDatabase(file)
+  tables = await installForkTablesForTest(file)
+  return db
+}
+
+/** The app stops (cleanly, or `crashed` with writes still queued) with the switch released by hand
+ *  while it is down, as both files go (BAD-1445); the next start reads the holds from the file. */
+async function releasedWhileDown(crashed = false): Promise<void> {
+  await (crashed ? tables!.crash() : tables!.restart())
+  rmSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME), { force: true })
+  rmSync(join(paths.userData, PAUSE_ALL_LATCH_FILE_NAME), { force: true })
+  resetForkPauseAllCacheForTests()
+  await refreshForkPauseAll()
+}
+
 beforeEach(() => {
   paths.userData = mkdtempSync(join(tmpdir(), 'pause-all-room-'))
   resetForkPauseAllCacheForTests()
+  resetForkTablesForTests()
 })
 afterEach(() => {
+  tables?.close()
+  tables = null
   resetForkInboxSourcesForTests()
   rmSync(paths.userData, { recursive: true, force: true })
 })
@@ -42,7 +71,7 @@ describe('pause all over bot room hand-offs', () => {
     await writeForkPauseAll(true, { by: 'cli' })
     expect(await r.reply('post-1', 'bot-a', '@Bo take the next step.')).toEqual([])
     expect(r.turnOn('post-1').handedOff).toEqual([])
-    expect(countPauseAllRoomHolds(r.db)).toBe(1)
+    expect(countPauseAllRoomHolds()).toBe(1)
     // A replayed end of the same turn wakes no one either.
     expect(await r.reply('post-1', 'bot-a', '@Bo take the next step.')).toEqual([])
 
@@ -50,26 +79,23 @@ describe('pause all over bot room hand-offs', () => {
     await vi.waitFor(() => expect(r.wokenBy(r.turnOn('post-1').operationId)).toHaveLength(1))
     await r.settled()
     expect(r.wokenBy(r.turnOn('post-1').operationId)[0]!.turns[0]!.botId).toBe('bot-b')
-    expect(countPauseAllRoomHolds(r.db)).toBe(0)
+    expect(countPauseAllRoomHolds()).toBe(0)
     // A second release wakes nobody twice.
     expect(await releaseForkPauseAllRoomHolds(r.groups)).toBe(0)
     expect(r.wokenBy(r.turnOn('post-1').operationId)).toHaveLength(1)
   })
 
   it('holds with an unreadable switch, and a restart keeps the hold for a release at start', async () => {
-    const first = room({})
+    const first = room({}, await onFile())
     first.post('post-1', ['bot-a'])
     writeFileSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME), 'not json')
     await refreshForkPauseAll()
     expect(await first.reply('post-1', 'bot-a', '@Cy have a look.')).toEqual([])
-    expect(countPauseAllRoomHolds(first.db)).toBe(1)
+    expect(countPauseAllRoomHolds()).toBe(1)
 
     // The app stops; the switch is released while it is down; a new runtime opens the same database.
-    rmSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME))
-    // Released by hand while the app was down: both files go (BAD-1445).
-    rmSync(join(paths.userData, PAUSE_ALL_LATCH_FILE_NAME), { force: true })
-    resetForkPauseAllCacheForTests()
-    await refreshForkPauseAll()
+    await releasedWhileDown()
+    expect(countPauseAllRoomHolds()).toBe(1)
     const again = room({}, first.db)
     expect(await releaseForkPauseAllRoomHolds(again.groups)).toBe(1)
     await again.settled()
@@ -79,33 +105,84 @@ describe('pause all over bot room hand-offs', () => {
   })
 
   it('releases a kept hold through the real start', async () => {
-    const first = room({})
+    const first = room({}, await onFile())
     first.post('post-1', ['bot-a'])
     await writeForkPauseAll(true, { by: 'cli' })
     expect(await first.reply('post-1', 'bot-a', '@Bo have a look.')).toEqual([])
-    rmSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME))
-    // Released by hand while the app was down: both files go (BAD-1445).
-    rmSync(join(paths.userData, PAUSE_ALL_LATCH_FILE_NAME), { force: true })
-    resetForkPauseAllCacheForTests()
-    await refreshForkPauseAll()
+    await releasedWhileDown()
     const again = room({}, first.db)
     startBotGroupsSoon(again.runtime, () => true)
     await vi.waitFor(() =>
       expect(again.wokenBy(again.turnOn('post-1').operationId)).toHaveLength(1)
     )
-    expect(countPauseAllRoomHolds(again.db)).toBe(0)
+    expect(countPauseAllRoomHolds()).toBe(0)
   })
 
   it('wakes as usual when not paused, and a person post still starts its turn while paused', async () => {
     const r = room({})
     r.post('post-1', ['bot-a'])
     expect(await r.reply('post-1', 'bot-a', '@Bo over to you.')).toHaveLength(1)
-    expect(countPauseAllRoomHolds(r.db)).toBe(0)
+    expect(countPauseAllRoomHolds()).toBe(0)
 
     await writeForkPauseAll(true, { by: 'cli' })
     const post = r.post('post-2', ['bot-b'])
     // The post's own turn is stored to deliver: nothing holds a person's post.
     expect(r.groups.store.message(post.id)!.turns.map((turn) => turn.botId)).toEqual(['bot-b'])
-    expect(countPauseAllRoomHolds(r.db)).toBe(0)
+    expect(countPauseAllRoomHolds()).toBe(0)
+  })
+})
+
+describe('pause all room holds written off the main thread (BAD-1645)', () => {
+  it('a release whose claim had not landed when the app died wakes once at the next start', async () => {
+    const first = room({}, await onFile())
+    first.post('post-1', ['bot-a'])
+    await writeForkPauseAll(true, { by: 'cli' })
+    expect(await first.reply('post-1', 'bot-a', '@Bo have a look.')).toEqual([])
+    tables!.hangOn.add('pauseAllRoomHolds.settle')
+    await writeForkPauseAll(false, { by: 'cli' })
+    // The claim is decided but not on disk: nobody is woken before it is.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(first.wokenBy(first.turnOn('post-1').operationId)).toEqual([])
+    await releasedWhileDown(true)
+    expect(countPauseAllRoomHolds()).toBe(1)
+    const again = room({}, first.db)
+    expect(await releaseForkPauseAllRoomHolds(again.groups)).toBe(1)
+    await again.settled()
+    expect(again.wokenBy(again.turnOn('post-1').operationId)).toHaveLength(1)
+    expect(await releaseForkPauseAllRoomHolds(again.groups)).toBe(0)
+  })
+
+  it('a hold that had not landed leaves the turn unmarked, so its replay holds it again', async () => {
+    const first = room({}, await onFile())
+    first.post('post-1', ['bot-a'])
+    await writeForkPauseAll(true, { by: 'cli' })
+    tables!.hangOn.add('pauseAllRoomHolds.hold')
+    const ending = first.reply('post-1', 'bot-a', '@Bo have a look.').then(
+      () => 'answered',
+      () => 'failed'
+    )
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(first.turnOn('post-1').handedOff).toBeUndefined()
+    await tables!.crash()
+    // The dying process's hand-off never answers as done.
+    expect(await ending).toBe('failed')
+    expect(countPauseAllRoomHolds()).toBe(0)
+    const again = room({}, first.db)
+    expect(await again.reply('post-1', 'bot-a', '@Bo have a look.')).toEqual([])
+    expect(again.turnOn('post-1').handedOff).toEqual([])
+    expect(countPauseAllRoomHolds()).toBe(1)
+  })
+
+  it('fails the hand-off when its hold cannot be written, and keeps none', async () => {
+    const r = room({}, await onFile())
+    r.post('post-1', ['bot-a'])
+    await writeForkPauseAll(true, { by: 'cli' })
+    tables!.crashOn.add('pauseAllRoomHolds.hold')
+    await expect(r.reply('post-1', 'bot-a', '@Bo have a look.')).rejects.toThrow(
+      /could not be saved/
+    )
+    expect(r.turnOn('post-1').handedOff).toBeUndefined()
+    expect(countPauseAllRoomHolds()).toBe(0)
+    expect(r.wokenBy(r.turnOn('post-1').operationId)).toEqual([])
   })
 })

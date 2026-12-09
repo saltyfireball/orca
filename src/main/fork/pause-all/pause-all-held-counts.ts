@@ -45,7 +45,7 @@ export async function forkPauseAllHeldCounts(
     const db = getOrchestrationDb.call(runtime)
     return {
       mail: countForkPauseAllHeldMail({ bots, getOrchestrationDb: () => db }),
-      handOffs: countPauseAllRoomHolds(db.db),
+      handOffs: countPauseAllRoomHolds(),
       launches: pausedLaunches(),
       letters: await queuedLetters()
     }
