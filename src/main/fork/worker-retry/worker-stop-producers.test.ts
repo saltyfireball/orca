@@ -26,7 +26,8 @@ const KNOWN_PRODUCERS = [
   'src/main/runtime/orchestration/workers/turn-stops/restart-worker-stop-report.ts',
   'src/main/runtime/orchestration/terminal-authority/runtime-legacy-worker-terminal-recovery-persistence.ts',
   // Its reason is `stop.reason`, typed WorkerTurnStopReason: found only because types are read.
-  'src/main/runtime/orchestration/workers/turn-stops/worker-turn-stop-report.ts'
+  // worker-turn-stop-report.ts's retry hook, moved out of that upstream file (BAD-1640).
+  'src/main/fork/worker-retry/turn-stop-report-hooks.ts'
 ]
 
 type Producer = { file: string; line: number; reason: string; hasExitKind: boolean }
