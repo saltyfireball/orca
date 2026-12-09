@@ -2,7 +2,6 @@
 // shell function then reads a pointer of its own instead of the global one, so that one pane runs
 // the moved account while the other panes keep following the selection.
 import { createHash } from 'node:crypto'
-import { mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
@@ -12,11 +11,11 @@ import {
   FORK_CLAUDE_SYSTEM_DEFAULT,
   FORK_CLAUDE_TERMINAL_ACCOUNT_ENV
 } from '../../../shared/fork/claude-account-move'
-import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { ClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
 import { pinnedClaudeRoute, type PinnedClaudeRouter } from './claude-pinned-route'
+import { writeForkSecureFile } from '../secure-write/fork-secure-write'
 import { withClaudePaneLaunchAuth } from '../claude-launch-auth/claude-pane-launch-auth'
 import { keepsShellClaudeAuth } from '../claude-launch-auth/claude-system-shell-auth'
 
@@ -45,8 +44,8 @@ async function writePanePointer(
 ): Promise<string> {
   const folder = join(dirname(router.pointerPath), 'fork-pane-pins')
   const file = join(folder, createHash('sha256').update(name).digest('hex').slice(0, 24))
-  await mkdir(folder, { recursive: true, mode: 0o700 })
-  writeFileAtomically(file, home ?? '', { mode: 0o600 })
+  // BAD-1652: written off the main thread, user-only, renamed into place (a pane spawn waits on it).
+  await writeForkSecureFile(file, home ?? '')
   return file
 }
 
