@@ -94,12 +94,22 @@ async function stage(tmpFile: string, contents: string, durable: boolean): Promi
   return true
 }
 
+/** Tests: awaited before each write; a rejection stands for the app dying before it lands. */
+let beforeWriteForTests: ((targetPath: string) => Promise<void>) | null = null
+
+export function holdForkSecureWritesForTests(
+  hold: ((targetPath: string) => Promise<void>) | null
+): void {
+  beforeWriteForTests = hold
+}
+
 /** Writes `contents` to `targetPath` as a user-only file without a synchronous call. */
 export async function writeForkSecureFile(
   targetPath: string,
   contents: string,
   options: ForkSecureWriteOptions = {}
 ): Promise<boolean> {
+  await beforeWriteForTests?.(targetPath)
   const dir = dirname(targetPath)
   await prepareFolder(dir)
   const tmpFile = `${targetPath}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`

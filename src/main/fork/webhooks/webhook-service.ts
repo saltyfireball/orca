@@ -222,14 +222,16 @@ function secretResult(host: WebhookHost, hook: StoredWebhook): ForkWebhookSecret
   return { id: hook.id, name: hook.name, url: hookUrl(settings, hook.id), secret: hook.secret }
 }
 
-export function addForkWebhook(params: ForkWebhookAddParams): ForkWebhookSecretResult {
+export async function addForkWebhook(
+  params: ForkWebhookAddParams
+): Promise<ForkWebhookSecretResult> {
   const host = requireHost()
   if (automationName(host, params.automationId) === null) {
     throw new Error(
       `No automation has the id "${params.automationId}". Run "orca automations list".`
     )
   }
-  const hook = host.store.add({
+  const hook = await host.store.add({
     name: params.name,
     automationId: params.automationId,
     events: params.events ?? [],
@@ -247,14 +249,14 @@ export function forkWebhookAutomationId(target: string): string | null {
   }
 }
 
-export function rotateForkWebhook(target: string): ForkWebhookSecretResult {
+export async function rotateForkWebhook(target: string): Promise<ForkWebhookSecretResult> {
   const host = requireHost()
-  return secretResult(host, host.store.rotate(target))
+  return secretResult(host, await host.store.rotate(target))
 }
 
-export function removeForkWebhook(target: string): ForkWebhookRemoveResult {
+export async function removeForkWebhook(target: string): Promise<ForkWebhookRemoveResult> {
   const host = requireHost()
-  const hook = host.store.remove(target)
+  const hook = await host.store.remove(target)
   host.lastDelivery.delete(hook.id)
   return { id: hook.id, name: hook.name }
 }

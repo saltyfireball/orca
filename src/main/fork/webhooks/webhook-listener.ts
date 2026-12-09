@@ -26,7 +26,11 @@ export type WebhookListenerDeps = {
   settings: () => ResolvedForkWebhookSettings
   hook: (id: string) => StoredWebhook | undefined
   /** Asks for the run; resolves to its id, and why it was skipped when it was (BAD-1627). */
-  startRun: (hook: StoredWebhook, event: string | undefined, body: string) => Promise<WebhookRunStart>
+  startRun: (
+    hook: StoredWebhook,
+    event: string | undefined,
+    body: string
+  ) => Promise<WebhookRunStart>
   recordDelivery: (hookId: string, result: string) => void
 }
 

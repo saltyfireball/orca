@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
-import { writeDurableSecureJsonFile } from '../../../shared/secure-storage/secure-file'
+import { writeForkSecureJson } from '../secure-write/fork-secure-write'
 import type { ForkWebhookCondition } from '../../../shared/fork/webhooks'
 
 export const WEBHOOKS_FILE = 'fork-webhooks.json'
@@ -41,6 +41,10 @@ function valid(entry: unknown): entry is StoredWebhook {
 export class WebhookStore {
   private readonly path: string
   private hooks: StoredWebhook[] = []
+  /** Changes run one at a time, each from the hooks the one before it left (BAD-1652). */
+  private changes: Promise<unknown> = Promise.resolve()
+  /** Hooks being rotated or removed: no delivery passes on one until its change has landed. */
+  private readonly changing = new Set<string>()
 
   constructor(userDataPath: string) {
     this.path = join(userDataPath, WEBHOOKS_FILE)
@@ -58,8 +62,9 @@ export class WebhookStore {
     return this.hooks
   }
 
+  /** The hook a delivery names; none while a rotate or remove of it is being written. */
   get(id: string): StoredWebhook | undefined {
-    return this.hooks.find((hook) => hook.id === id)
+    return this.changing.has(id) ? undefined : this.hooks.find((hook) => hook.id === id)
   }
 
   /** An id, a unique id prefix of 6+ characters, or an exact name. */
@@ -80,32 +85,62 @@ export class WebhookStore {
     return matches[0]
   }
 
-  add(input: Omit<StoredWebhook, 'id' | 'secret' | 'createdAt'>): StoredWebhook {
-    const hook: StoredWebhook = {
-      ...input,
-      id: randomBytes(12).toString('hex'),
-      secret: newSecret(),
-      createdAt: Date.now()
+  /** Answers once the new hook is on disk; its secret is shown only then. */
+  add(input: Omit<StoredWebhook, 'id' | 'secret' | 'createdAt'>): Promise<StoredWebhook> {
+    return this.change(async () => {
+      const hook: StoredWebhook = {
+        ...input,
+        id: randomBytes(12).toString('hex'),
+        secret: newSecret(),
+        createdAt: Date.now()
+      }
+      await this.write([...this.hooks, hook])
+      return hook
+    })
+  }
+
+  /** The old secret stops passing at once; the new one passes once it is on disk. */
+  rotate(target: string): Promise<StoredWebhook> {
+    return this.change(async () => {
+      const hook = { ...this.find(target), secret: newSecret() }
+      await this.closedWhile(hook.id, () =>
+        this.write(this.hooks.map((entry) => (entry.id === hook.id ? hook : entry)))
+      )
+      return hook
+    })
+  }
+
+  /** The hook stops passing at once, and the remove answers once it is gone from disk. */
+  remove(target: string): Promise<StoredWebhook> {
+    return this.change(async () => {
+      const hook = this.find(target)
+      await this.closedWhile(hook.id, () =>
+        this.write(this.hooks.filter((entry) => entry.id !== hook.id))
+      )
+      return hook
+    })
+  }
+
+  private change<T>(run: () => Promise<T>): Promise<T> {
+    const next = this.changes.then(run, run)
+    this.changes = next.catch(() => undefined)
+    return next
+  }
+
+  /** A failed write fails the command and puts the hook back as it was (BAD-1652). */
+  private async closedWhile(id: string, write: () => Promise<void>): Promise<void> {
+    this.changing.add(id)
+    try {
+      await write()
+    } finally {
+      this.changing.delete(id)
     }
-    this.write([...this.hooks, hook])
-    return hook
-  }
-
-  rotate(id: string): StoredWebhook {
-    const hook = { ...this.find(id), secret: newSecret() }
-    this.write(this.hooks.map((entry) => (entry.id === hook.id ? hook : entry)))
-    return hook
-  }
-
-  remove(id: string): StoredWebhook {
-    const hook = this.find(id)
-    this.write(this.hooks.filter((entry) => entry.id !== hook.id))
-    return hook
   }
 
   // Why: a failed write must fail the command, or a removed hook would still accept deliveries.
-  private write(next: StoredWebhook[]): void {
-    writeDurableSecureJsonFile(this.path, { version: 1, hooks: next })
+  // Memory follows only a write that landed.
+  private async write(next: StoredWebhook[]): Promise<void> {
+    await writeForkSecureJson(this.path, { version: 1, hooks: next })
     this.hooks = next
   }
 }
