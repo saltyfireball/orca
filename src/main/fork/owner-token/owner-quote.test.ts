@@ -750,6 +750,8 @@ it('passes one owner message for one ask only once its claim is on disk, across 
     })
   // The first answer's claim never lands (the app dies before the write): nothing was answered.
   let die = (_error: Error) => {}
+  // Counted from here: start() minted the owner token through the same writer.
+  held.writes = 0
   held.write = new Promise((_resolve, reject) => (die = reject))
   const lost = relay(first)
   const settled = { done: false }
