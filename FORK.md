@@ -5039,6 +5039,21 @@ ones `SLRM-123 `).
     through the queue, tried up to three times; a crash before that lands brings the removed
     device's claim back after a restart, which the owner clears with `reset-bot-homes` (the removed
     device itself can no longer call).
+    Also converted: the remote follow-ups, the Task launches kept under `--profile` (a start
+    answers once its Task's launch is on disk, so a retry or follow-up after a restart starts the
+    same way, never wider), the Pause all room holds and the bot room hop holds. A held hand-off
+    (Pause all or the hop limit) is on disk before its turn is marked handed off; one that cannot
+    be written fails the hand-off with the turn unmarked, as a failed insert did. Both checks and
+    the release, Continue and inbox wait for the tables to load, so a replayed turn finds its hold.
+    A resume-all release and a Continue claim their hold in memory (two cannot both take it) and
+    wake only once the claim is on disk; a claim that fails is given back. The worker retry rows
+    the worker island, the crew read model and the bot chat tree show are read from memory:
+    `retry-store.ts` still writes `fork_worker_retries` itself and notes each row it wrote in the
+    same call (a settle made before the load landed is applied to the row the load reads).
+    Left on the main thread: `bot-room-hop-store.ts` reads upstream's own `bot_group_messages`
+    through its `BotGroupStore` (a line's hand-off depth, its person's post, the turns woken under
+    it, a later person post), as upstream's room code does on every hand-off; the store's hold
+    table is what moved.
     Tests run the worker's real handler on its own connection to a file
     (`fork-tables.test-fixture.ts`), with a restart and a crash that drops writes still queued.
   - **Sync file I/O in the remaining fork files (BAD-1647).** `check:main-sync-fs-ratchet` charged 14
@@ -10098,7 +10113,7 @@ Apply these in this order. Each one is a single commit.
 475. `BAD-1642 Import cycles through fork hooks broken: the MCP dispatcher hook, the chat host's agent start and the worker retry stop hook each moved to a module the upstream caller imports, and the custom ACP final answer loads the reply writer on first use`
 476. `BAD-1646 Tests: a direct vitest run builds orca-provider-exec first (a fresh worktree failed every real chat spawn with ENOENT, on any OS), and the test setup clears the agent shell markers such as CLAUDECODE`
 477. `BAD-1640 Upstream files the fork pushed past max-lines are back under it: fork lines sit behind fork hook modules (one import line, one call) and the eslint-disable max-lines comments are gone`
-478. `BAD-1645 Fork tables of the orchestration database live in memory: loaded at the start, written through one ordered queue to the bots DB worker's fork store, settled at quit (row colors, coordinator chat, service mail route, started-by-bot, paired bot homes)`
+478. `BAD-1645 Fork tables of the orchestration database live in memory: loaded at the start, written through one ordered queue to the bots DB worker's fork store, settled at quit (row colors, coordinator chat, service mail route, started-by-bot, paired bot homes, remote follow-ups, Task launches, Pause all room holds, bot room hop holds, worker retry rows)`
 479. `BAD-1647 Remaining fork stores without synchronous fs: owner token, quote claims, relay grants, command guards, agent events and ended waits read and write through ordered async queues and keep their guarantees; two files left with reasons`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
@@ -11722,8 +11737,9 @@ Upstream files only get short hooks, which keeps merges small:
   `bot-groups.ts` (`withForkBotGroupRowColors`), `send-methods.ts` (awaits
   `forkRecordServiceMailRoute`), `reply-method.ts` (`readServiceMailRoute`) and
   `local-worker-start-dispatch.ts` (`forkRecordStartedByBot`) and `runtime-rpc-mobile-devices.ts`
-  (`forkForgetRemovedDeviceBotHomes`). A merge that drops the `fork` store fails
-  `bot-group-row-colors.test.ts`.
+  (`forkForgetRemovedDeviceBotHomes`). `bot-group-mention-handoffs.ts` awaits
+  `forkPauseAllHoldsRoomHandOff` and `forkHoldsBotRoomHandOff`, which wait for the hold to be on
+  disk. A merge that drops the `fork` store fails `bot-group-row-colors.test.ts`.
 - Fork stores without sync fs (BAD-1647), awaits in stock files: `automations.ts` and
   `webhooks.ts` await `forkAutomationMakerOfCaller` (the owner token check is async), and
   `automations.ts`'s `automation.show` and `automation.runs` handlers are async and await
