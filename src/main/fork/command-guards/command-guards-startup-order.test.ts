@@ -147,6 +147,7 @@ describe('command guards before the runtime settles', () => {
       settled = true
       return value
     })
+    // ast-grep-ignore: test-no-real-time-wait -- proves the call is still held; nothing signals it.
     await new Promise((resolve) => setTimeout(resolve, 300))
     expect(settled).toBe(false)
     installForkCommandGuards(createStore())
@@ -169,9 +170,11 @@ describe('command guards before the runtime settles', () => {
     stopForkCommandGuards(700)
     const chat = await startChat()
     expect(decisionOf(await chat.ask()).decision).toBeNull()
+    // ast-grep-ignore: test-no-wall-clock -- the host holds a call up for real ms (700 above).
     const from = Date.now()
     expect(decisionOf(await chat.ask()).decision).toBeNull()
     expect(decisionOf(await chat.ask()).decision).toBeNull()
+    // ast-grep-ignore: test-no-wall-clock -- the host holds a call up for real ms (700 above).
     expect(Date.now() - from).toBeLessThan(700)
     expect(nativeChat()).toMatchObject({ guarded: false })
   }, 60_000)
