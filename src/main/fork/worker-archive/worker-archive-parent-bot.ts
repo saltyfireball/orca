@@ -2,13 +2,7 @@
 // that bot's. A local parent is read from this store's own bots; a parent in another Orca store
 // (`worktree create --parent-environment`) is named by the bot homes that store's machine told this
 // one about, kept in a fork table of the orchestration database so upstream's schema stays as is.
-import type Database from '../../sqlite/sync-database'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import {
-  beginLifecycleWriteTransaction,
-  commitLifecycleWriteTransaction,
-  rollbackLifecycleWriteTransaction
-} from '../../runtime/orchestration/db/lifecycle-transition'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import {
   FORK_BOT_HOMES_CLAIMED_TEXT,
@@ -21,6 +15,11 @@ import {
   parseWorkspaceKey,
   type WorkspaceKey
 } from '../../../shared/workspace/identity/workspace-scope'
+import {
+  pairedBotHomeClaims,
+  type PairedBotHomesInstallation
+} from './worker-archive-paired-homes-table'
+import { forkTableWrite } from '../fork-tables/fork-tables-client'
 
 export type ParentOwnedWorkspace = { worktreeId: string; botName: string }
 
@@ -28,34 +27,6 @@ type ParentBotStore = Pick<
   RuntimeStore,
   'getBots' | 'getAllWorkspaceLineage' | 'getAllCrossStoreWorkspaceLineage'
 >
-
-const ready = new WeakSet<Database.Database>()
-
-function ensureTable(db: Database.Database): void {
-  if (!ready.has(db)) {
-    db.exec(`CREATE TABLE IF NOT EXISTS fork_paired_bot_homes (
-      installation_id TEXT NOT NULL,
-      workspace_key TEXT NOT NULL,
-      bot_name TEXT NOT NULL,
-      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-      PRIMARY KEY (installation_id, workspace_key)
-    )`)
-    // BAD-1303 follow-up: the paired device that first announced an installation's homes; only
-    // that device may replace them, and they go when it is removed from the paired computers.
-    db.exec(`CREATE TABLE IF NOT EXISTS fork_paired_bot_home_owners (
-      installation_id TEXT PRIMARY KEY,
-      device_id TEXT NOT NULL
-    )`)
-    // BAD-1375: an announce another device's claim refused, kept until the claim changes, so the
-    // server can show it instead of the announcing computer retrying in silence.
-    db.exec(`CREATE TABLE IF NOT EXISTS fork_paired_bot_home_refusals (
-      installation_id TEXT PRIMARY KEY,
-      device_id TEXT NOT NULL,
-      refused_at TEXT NOT NULL DEFAULT (datetime('now'))
-    )`)
-    ready.add(db)
-  }
-}
 
 export class ForkBotHomesRefusedError extends Error {
   readonly code = 'fork_bot_homes_refused'
@@ -91,161 +62,114 @@ export function forkBotHomesAnnouncer(
   return ctx.pairedDeviceId
 }
 
-/**
- * Replaces every bot home kept for that machine with the ones it names now. The first paired
- * device to announce an installation owns it; another device naming it is refused.
- */
-export function forkRecordPairedBotHomes(
-  db: Pick<OrchestrationDb, 'db'>,
-  announced: ForkPairedBotHomes,
-  deviceId: string
-): void {
-  ensureTable(db.db)
-  const insert = db.db.prepare(
-    'INSERT OR REPLACE INTO fork_paired_bot_homes (installation_id, workspace_key, bot_name) VALUES (?, ?, ?)'
-  )
-  const transaction = beginLifecycleWriteTransaction(db.db, 'fork_paired_bot_homes')
-  try {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT names exactly this column.
-    const owner = db.db
-      .prepare('SELECT device_id FROM fork_paired_bot_home_owners WHERE installation_id = ?')
-      .get(announced.installationId) as { device_id: string } | undefined
-    if (owner && owner.device_id !== deviceId) {
-      throw new ForkBotHomesClaimedError(announced.installationId, deviceId)
+/** SQLite's `datetime('now')`, which the refusal column held before (BAD-1645). */
+function sqliteNow(): string {
+  return new Date().toISOString().replace('T', ' ').slice(0, 19)
+}
+
+/** Applies `next` for `installationId` in memory, then awaits its write; a write that fails is undone
+ *  (unless a later change replaced it) and rejects, so no caller acts on a claim the file lacks. */
+async function claimChange(
+  installationId: string,
+  next: PairedBotHomesInstallation,
+  op: string,
+  args: readonly unknown[]
+): Promise<void> {
+  const before = pairedBotHomeClaims.get(installationId)
+  pairedBotHomeClaims.set(installationId, next)
+  if (!(await forkTableWrite(op, args))) {
+    if (pairedBotHomeClaims.get(installationId) === next) {
+      pairedBotHomeClaims.restore(installationId, before)
     }
-    db.db
-      .prepare(
-        'INSERT OR REPLACE INTO fork_paired_bot_home_owners (installation_id, device_id) VALUES (?, ?)'
-      )
-      .run(announced.installationId, deviceId)
-    db.db
-      .prepare('DELETE FROM fork_paired_bot_homes WHERE installation_id = ?')
-      .run(announced.installationId)
-    for (const home of announced.homes) {
-      insert.run(announced.installationId, home.workspaceKey, home.name)
-    }
-    db.db
-      .prepare('DELETE FROM fork_paired_bot_home_refusals WHERE installation_id = ?')
-      .run(announced.installationId)
-    commitLifecycleWriteTransaction(db.db, transaction)
-  } catch (error) {
-    rollbackLifecycleWriteTransaction(db.db, transaction)
-    if (error instanceof ForkBotHomesClaimedError) {
-      noteRefusal(db, error)
-    }
-    throw error
+    throw new Error('The bot homes could not be saved. Nothing was recorded; try again.')
   }
 }
 
-function noteRefusal(db: Pick<OrchestrationDb, 'db'>, error: ForkBotHomesClaimedError): void {
-  try {
-    db.db
-      .prepare(
-        `INSERT OR REPLACE INTO fork_paired_bot_home_refusals (installation_id, device_id, refused_at)
-         VALUES (?, ?, datetime('now'))`
-      )
-      .run(error.installationId, error.deviceId)
-  } catch (writeError) {
-    console.warn('[worker-archive] Keeping a refused bot-homes announce failed:', writeError)
+/**
+ * Replaces every bot home kept for that machine with the ones it names now. The first paired
+ * device to announce an installation owns it; another device naming it is refused. Decided in
+ * memory, so two announces cannot both take a claim; answered once the claim is on disk.
+ */
+export async function forkRecordPairedBotHomes(
+  announced: ForkPairedBotHomes,
+  deviceId: string
+): Promise<void> {
+  const id = announced.installationId
+  const current = pairedBotHomeClaims.get(id)
+  if (current?.owner && current.owner !== deviceId) {
+    const refusal = { deviceId, refusedAt: sqliteNow() }
+    pairedBotHomeClaims.set(id, { ...current, refusal })
+    void forkTableWrite('pairedBotHomes.refuse', [id, deviceId, refusal.refusedAt])
+    throw new ForkBotHomesClaimedError(id, deviceId)
   }
+  const homes = new Map(announced.homes.map((home) => [home.workspaceKey, home.name]))
+  await claimChange(id, { owner: deviceId, homes, refusal: null }, 'pairedBotHomes.record', [
+    id,
+    deviceId,
+    announced.homes
+  ])
 }
 
 /**
  * BAD-1375: the owner clears an installation's claim (a computer paired again while its old pairing
  * stays listed). The stored homes stay for cleanup; the next paired device to announce is taken.
  */
-export function forkResetBotHomesClaim(
-  db: Pick<OrchestrationDb, 'db'>,
-  installationId: string
-): { reset: boolean } {
-  ensureTable(db.db)
-  const transaction = beginLifecycleWriteTransaction(db.db, 'fork_paired_bot_homes')
-  try {
-    const removed = db.db
-      .prepare('DELETE FROM fork_paired_bot_home_owners WHERE installation_id = ?')
-      .run(installationId)
-    db.db
-      .prepare('DELETE FROM fork_paired_bot_home_refusals WHERE installation_id = ?')
-      .run(installationId)
-    commitLifecycleWriteTransaction(db.db, transaction)
-    return { reset: removed.changes > 0 }
-  } catch (error) {
-    rollbackLifecycleWriteTransaction(db.db, transaction)
-    throw error
+export async function forkResetBotHomesClaim(installationId: string): Promise<{ reset: boolean }> {
+  const current = pairedBotHomeClaims.get(installationId)
+  if (!current) {
+    return { reset: false }
   }
+  await claimChange(
+    installationId,
+    { owner: null, homes: current.homes, refusal: null },
+    'pairedBotHomes.reset',
+    [installationId]
+  )
+  return { reset: current.owner !== null }
 }
 
 /** BAD-1375: each claimed installation, how many homes it holds and the announce last refused. */
-export function forkReadBotHomesClaims(db: Pick<OrchestrationDb, 'db'>): ForkBotHomesClaim[] {
-  ensureTable(db.db)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT names exactly these columns.
-  const rows = db.db
-    .prepare(
-      `SELECT o.installation_id AS installationId, o.device_id AS ownerDeviceId,
-              (SELECT COUNT(*) FROM fork_paired_bot_homes h WHERE h.installation_id = o.installation_id) AS homes,
-              r.device_id AS refusedDeviceId, r.refused_at AS refusedAt
-         FROM fork_paired_bot_home_owners o
-         LEFT JOIN fork_paired_bot_home_refusals r ON r.installation_id = o.installation_id
-        ORDER BY o.installation_id`
+export function forkReadBotHomesClaims(): ForkBotHomesClaim[] {
+  return [...pairedBotHomeClaims.entries()]
+    .flatMap(([installationId, claim]) =>
+      claim.owner
+        ? [
+            {
+              installationId,
+              ownerDeviceId: claim.owner,
+              homes: claim.homes.size,
+              ...(claim.refusal
+                ? { refusedDeviceId: claim.refusal.deviceId, refusedAt: claim.refusal.refusedAt }
+                : {})
+            }
+          ]
+        : []
     )
-    .all() as {
-    installationId: string
-    ownerDeviceId: string
-    homes: number
-    refusedDeviceId: string | null
-    refusedAt: string | null
-  }[]
-  return rows.map((row) => ({
-    installationId: row.installationId,
-    ownerDeviceId: row.ownerDeviceId,
-    homes: row.homes,
-    ...(row.refusedDeviceId ? { refusedDeviceId: row.refusedDeviceId } : {}),
-    ...(row.refusedAt ? { refusedAt: row.refusedAt } : {})
-  }))
+    .sort((a, b) => (a.installationId < b.installationId ? -1 : 1))
 }
 
-/** A paired device was removed: the bot homes it announced go, so a new pairing can announce them. */
-export function forkForgetPairedBotHomesOf(
-  db: Pick<OrchestrationDb, 'db'>,
-  deviceId: string
-): void {
-  ensureTable(db.db)
-  const transaction = beginLifecycleWriteTransaction(db.db, 'fork_paired_bot_homes')
-  try {
-    db.db
-      .prepare(
-        `DELETE FROM fork_paired_bot_homes WHERE installation_id IN
-           (SELECT installation_id FROM fork_paired_bot_home_owners WHERE device_id = ?)`
-      )
-      .run(deviceId)
-    db.db
-      .prepare(
-        `DELETE FROM fork_paired_bot_home_refusals WHERE device_id = ? OR installation_id IN
-           (SELECT installation_id FROM fork_paired_bot_home_owners WHERE device_id = ?)`
-      )
-      .run(deviceId, deviceId)
-    db.db.prepare('DELETE FROM fork_paired_bot_home_owners WHERE device_id = ?').run(deviceId)
-    commitLifecycleWriteTransaction(db.db, transaction)
-  } catch (error) {
-    rollbackLifecycleWriteTransaction(db.db, transaction)
-    throw error
+/** A paired device was removed: the bot homes it announced go at once here, so a new pairing can
+ *  announce them; the file follows through the queue. */
+export function forkForgetPairedBotHomesOf(deviceId: string): void {
+  for (const [installationId, claim] of pairedBotHomeClaims.entries()) {
+    if (claim.owner === deviceId) {
+      pairedBotHomeClaims.restore(installationId, undefined)
+    } else if (claim.refusal?.deviceId === deviceId) {
+      pairedBotHomeClaims.set(installationId, { ...claim, refusal: null })
+    }
   }
+  void forkTableWrite('pairedBotHomes.forgetDevice', [deviceId])
 }
 
 /** `<installationId>\n<workspaceKey>` to the bot name; empty when none was ever told. */
-function readPairedBotHomes(db: Pick<OrchestrationDb, 'db'>): ReadonlyMap<string, string> {
-  try {
-    ensureTable(db.db)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT names exactly these columns.
-    const rows = db.db
-      .prepare('SELECT installation_id, workspace_key, bot_name FROM fork_paired_bot_homes')
-      .all() as { installation_id: string; workspace_key: string; bot_name: string }[]
-    return new Map(
-      rows.map((row) => [homeKey(row.installation_id, row.workspace_key), row.bot_name])
-    )
-  } catch {
-    return new Map()
+function readPairedBotHomes(): ReadonlyMap<string, string> {
+  const found = new Map<string, string>()
+  for (const [installationId, claim] of pairedBotHomeClaims.entries()) {
+    for (const [workspaceKey, botName] of claim.homes) {
+      found.set(homeKey(installationId, workspaceKey), botName)
+    }
   }
+  return found
 }
 
 function homeKey(installationId: string, workspaceKey: string): string {
@@ -276,7 +200,7 @@ export function listParentOwnedWorkspaces(
       found.set(worktreeId, bot)
     }
   }
-  const paired = db ? readPairedBotHomes(db) : new Map<string, string>()
+  const paired = db ? readPairedBotHomes() : new Map<string, string>()
   for (const lineage of Object.values(store.getAllCrossStoreWorkspaceLineage?.() ?? {})) {
     const worktreeId = worktreeOf(lineage.childWorkspaceKey)
     const bot = paired.get(homeKey(lineage.parent.installationId, lineage.parent.workspaceKey))
@@ -319,12 +243,9 @@ export function localBotHomes(
 }
 
 /** The device-removal hook (FORK.md, BAD-1303 follow-up): logged, never thrown, as the revoke happened. */
-export function forkForgetRemovedDeviceBotHomes(
-  runtime: { getOrchestrationDb(): Pick<OrchestrationDb, 'db'> },
-  deviceId: string
-): void {
+export function forkForgetRemovedDeviceBotHomes(deviceId: string): void {
   try {
-    forkForgetPairedBotHomesOf(runtime.getOrchestrationDb(), deviceId)
+    forkForgetPairedBotHomesOf(deviceId)
   } catch (error) {
     console.warn("[worker-archive] Forgetting a removed paired computer's bot homes failed:", error)
   }

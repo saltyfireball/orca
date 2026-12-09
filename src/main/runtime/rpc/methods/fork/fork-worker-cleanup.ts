@@ -68,9 +68,9 @@ async function withServers(
 }
 
 /** Installations whose claim refused another device's announce; no device ids, status is open to workspaces. */
-function refusedClaims(ctx: RpcContext): { installationId: string; refusedAt: string }[] {
+function refusedClaims(): { installationId: string; refusedAt: string }[] {
   try {
-    return forkReadBotHomesClaims(ctx.runtime.getOrchestrationDb()).flatMap((claim) =>
+    return forkReadBotHomesClaims().flatMap((claim) =>
       claim.refusedAt ? [{ installationId: claim.installationId, refusedAt: claim.refusedAt }] : []
     )
   } catch {
@@ -93,7 +93,7 @@ export const FORK_WORKER_CLEANUP_METHODS = [
       if (params.botHomes) {
         const announcer = forkBotHomesAnnouncer(ctx)
         try {
-          forkRecordPairedBotHomes(ctx.runtime.getOrchestrationDb(), params.botHomes, announcer)
+          await forkRecordPairedBotHomes(params.botHomes, announcer)
         } catch (error) {
           if (!(error instanceof ForkBotHomesClaimedError)) {
             throw error
@@ -121,8 +121,8 @@ export const FORK_WORKER_CLEANUP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: ForkPairedBotHomes,
-    handler: (params, ctx) => {
-      forkRecordPairedBotHomes(ctx.runtime.getOrchestrationDb(), params, forkBotHomesAnnouncer(ctx))
+    handler: async (params, ctx) => {
+      await forkRecordPairedBotHomes(params, forkBotHomesAnnouncer(ctx))
       return { ok: true }
     }
   }),
@@ -132,8 +132,8 @@ export const FORK_WORKER_CLEANUP_METHODS = [
     permission: 'pairing-admin',
     share: 'not-shared',
     params: ForkWorkerArchiveStatusParams,
-    handler: (_params, ctx) => ({
-      claims: forkReadBotHomesClaims(ctx.runtime.getOrchestrationDb())
+    handler: () => ({
+      claims: forkReadBotHomesClaims()
     })
   }),
   defineMethod({
@@ -151,7 +151,7 @@ export const FORK_WORKER_CLEANUP_METHODS = [
         params,
         `Installation: ${params.installationId}.`
       )
-      return forkResetBotHomesClaim(ctx.runtime.getOrchestrationDb(), params.installationId)
+      return forkResetBotHomesClaim(params.installationId)
     }
   }),
   defineMethod({
@@ -159,12 +159,12 @@ export const FORK_WORKER_CLEANUP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: ForkWorkerArchiveStatusParams,
-    handler: (_params, ctx) => {
+    handler: () => {
       return {
         status: readForkWorkerArchiveStatus(),
         // This computer's announces a server refused, and the claims here that refused one.
         botHomesRefusals: readForkBotHomesRefusals(),
-        botHomesRefused: refusedClaims(ctx)
+        botHomesRefused: refusedClaims()
       }
     }
   }),
