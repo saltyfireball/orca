@@ -100,16 +100,19 @@ async function screenOf(
   until: RegExp
 ): Promise<string> {
   let text = ''
-  for (let tries = 0; tries < 40; tries += 1) {
-    const read = await runtime.readTerminal(handle, { screen: true, limit: 40 })
-    text = read.tail.join('\n')
-    if (until.test(text)) {
-      break
-    }
-    await new Promise((resolve) => setTimeout(resolve, 250))
-  }
+  await vi.waitFor(
+    async () => {
+      const read = await runtime.readTerminal(handle, { screen: true, limit: 40 })
+      text = read.tail.join('\n')
+      expect(text).toMatch(until)
+    },
+    { timeout: 10_000, interval: 250 }
+  )
   return text
 }
+
+// No key is typed in either terminal, so any time before the send serves as the idle start.
+const IDLE_SINCE = 1_000
 
 function portsFor(runtime: Awaited<ReturnType<typeof headlessRuntime>>): IdleRecoveryPorts {
   return {
@@ -126,10 +129,11 @@ describe('the goal loop sends to a terminal agent on a headless runtime', () => 
       runtime,
       `exec -a claude "${process.execPath}" "${join(work, 'agent.js')}"`
     )
-    await screenOf(runtime, agent.handle, /^> $/m)
+    // The screen drops the trailing space of the "> " prompt.
+    await screenOf(runtime, agent.handle, /^>\s*$/m)
 
     const taken = await sendGoalText(
-      { chatId: agent.paneKey, kind: 'terminal', agent: 'claude', idleSince: Date.now() - 60_000 },
+      { chatId: agent.paneKey, kind: 'terminal', agent: 'claude', idleSince: IDLE_SINCE },
       'The check failed: done.txt is missing. Keep going.',
       portsFor(runtime)
     )
@@ -144,15 +148,17 @@ describe('the goal loop sends to a terminal agent on a headless runtime', () => 
   it('still types nothing into a terminal where a shell, not the agent, is in front', async () => {
     const runtime = await headlessRuntime()
     const shell = await openTerminal(runtime)
-    await new Promise((resolve) => setTimeout(resolve, 1500))
+    // The shell is in front once it has drawn its prompt.
+    await screenOf(runtime, shell.handle, /\S/)
 
     const taken = await sendGoalText(
-      { chatId: shell.paneKey, kind: 'terminal', agent: 'claude', idleSince: Date.now() - 60_000 },
+      { chatId: shell.paneKey, kind: 'terminal', agent: 'claude', idleSince: IDLE_SINCE },
       'echo should-not-run-1234',
       portsFor(runtime)
     )
 
     expect(taken).toBe(false)
+    // ast-grep-ignore: test-no-real-time-wait -- gives a stray write time to echo; nothing signals none.
     await new Promise((resolve) => setTimeout(resolve, 1000))
     const read = await runtime.readTerminal(shell.handle, { screen: true, limit: 40 })
     expect(read.tail.join('\n')).not.toContain('should-not-run-1234')
