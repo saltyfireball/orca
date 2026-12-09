@@ -110,7 +110,7 @@ async function setup(beforeRun?: () => void) {
       automationOwnerPrecondition: () => null
     }
   })
-  const hook = addForkWebhook({ name: 'release-hook', automationId: automation.id })
+  const hook = await addForkWebhook({ name: 'release-hook', automationId: automation.id })
   await vi.waitFor(async () =>
     expect((await listForkWebhooks()).listening).toBe(`127.0.0.1:${port}`)
   )
