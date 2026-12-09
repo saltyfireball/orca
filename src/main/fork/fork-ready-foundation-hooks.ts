@@ -2,7 +2,7 @@
 // stays inside its line limit (SLRM-2138).
 import type { ProfilePreferences } from '../persistence/loading-store/profile-preferences/profile-preferences'
 import { installForkChatSurvive } from './chat-survive/chat-survive-setting'
-import { installForkPauseAllState } from './pause-all/pause-all-state'
+import { installForkStartState } from './fork-start-state'
 import { watchForkUsageRetention } from './usage-ledger/usage-ledger-service'
 import { installForkVisualFallbackSettings } from './visual-image/visual-image-settings'
 import { installForkWorktreePorts } from './worktree-ports/worktree-ports-service'
@@ -29,8 +29,9 @@ export { forkPostReadyAppName } from './app-name'
 export async function installForkReady(
   store: Pick<ProfilePreferences, 'getSettings' | 'onSettingsChanged'> & ForkCommandGuardsHostStore
 ): Promise<void> {
-  // BAD-1643: gates read the Pause all switch from memory, loaded before anything gated starts.
-  await installForkPauseAllState()
+  // BAD-1643, BAD-1645: gates read the Pause all switch, and stores their fork tables, from memory,
+  // loaded before anything gated starts.
+  await installForkStartState()
   // BAD-896: before the relay, connector and push services start.
   installForkStablyCloudSource(() => store.getSettings())
   // BAD-1387: before the first Linear call reads this host's connection.

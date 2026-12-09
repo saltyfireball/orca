@@ -23,6 +23,7 @@ import { existsSync } from 'node:fs'
 import { installForkContractInboxSource } from '../../../fork/completion-contract/contract-inbox'
 import { installForkLaterPushWatch } from '../../../fork/completion-contract/later-push-live'
 import { installForkWorkerRetry } from '../../../fork/worker-retry/worker-retry-live'
+import { settleForkTablesForQuit } from '../../../fork/fork-tables/fork-tables-client'
 import { installForkReviewResume } from '../../../fork/reviewer-gate/reviewer-resume'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { structuredMailboxCustody } from '../mailbox/routing/structured-session-mail-target'
@@ -225,6 +226,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     this.restoredMailRedrive.stop()
     this.mailPointerRepointScheduler.clear()
     disposeStrandedWorkerMailMonitor(this)
+    await settleForkTablesForQuit() // Fork (BAD-1645): fork table writes land, and their connection closes, first
     const db = this._orchestrationDb
     if (!db || db.db.isTransaction) {
       return { kind: 'none' }

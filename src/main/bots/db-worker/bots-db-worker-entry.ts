@@ -12,6 +12,7 @@ import type {
   BotsDbWorkerResponse
 } from './bots-db-worker-protocol'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
+import { openForkTables } from '../../fork/fork-tables/fork-tables-worker'
 
 installWorkerSendLedger('orca-bots-db')
 
@@ -48,7 +49,8 @@ function openWork(path: string): OpenStore {
 /** Each store this worker hosts, by the name requests carry. */
 const STORES: Record<BotsDbStoreName, (path: string) => OpenStore> = {
   items: openItems,
-  work: openWork
+  work: openWork,
+  fork: openForkTables // Fork (BAD-1645)
 }
 
 const opened = new Map<string, OpenStore>()

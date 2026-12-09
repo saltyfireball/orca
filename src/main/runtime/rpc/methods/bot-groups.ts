@@ -54,7 +54,7 @@ export const BOT_GROUP_METHODS = [
       }
       const { store } = runtimeBotGroups(runtime)
       // Fork (BAD-1159): each group's row color, kept beside its record.
-      return { groups: withForkBotGroupRowColors(store.db, store.listing()) }
+      return { groups: withForkBotGroupRowColors(store.listing()) }
     }
   }),
   defineMethod({
