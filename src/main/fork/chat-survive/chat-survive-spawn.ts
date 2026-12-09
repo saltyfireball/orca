@@ -16,7 +16,6 @@ import {
 } from './chat-survive-claims'
 import {
   chatSurviveLaunchDiff,
-  chatSurviveLaunchPrint,
   chatSurviveLaunchPrintAsync,
   type ChatSurviveLaunchPrint
 } from './chat-survive-launch-hash'
@@ -114,10 +113,9 @@ const MAX_LOGGED_PARTS = 40
  */
 function launchRefusal(
   saved: ChatSurviveLaunchPrint | undefined,
-  spec: ProcessSpec,
+  now: ChatSurviveLaunchPrint | null,
   env: Record<string, string | undefined>
 ): string | null {
-  const now = chatSurviveLaunchPrint(spec, env)
   if (!saved || !now) {
     return 'no launch fingerprint to compare'
   }
@@ -129,6 +127,39 @@ function launchRefusal(
   }
   const more = differs.length - MAX_LOGGED_PARTS
   return `launch differs in: ${differs.slice(0, MAX_LOGGED_PARTS).join(', ')}${more > 0 ? ` and ${more} more` : ''}`
+}
+
+/** How long the adoption check may take to read the launch's files before it refuses. */
+let adoptionCheckMs = 10_000
+
+export function setChatSurviveAdoptionCheckMsForTests(ms: number | null): void {
+  adoptionCheckMs = ms ?? 10_000
+}
+
+/**
+ * BAD-1652: the adoption check, off the spawn path: null when this start launches the provider
+ * that runs, else why not. A file that cannot be read differs from one that could; a read that
+ * does not finish in time refuses. Never rejects.
+ */
+async function adoptionRefusal(
+  saved: ChatSurviveLaunchPrint | undefined,
+  spec: ProcessSpec,
+  env: Record<string, string | undefined>
+): Promise<string | null> {
+  let timer: NodeJS.Timeout | undefined
+  const late = new Promise<'late'>((resolve) => {
+    timer = setTimeout(() => resolve('late'), adoptionCheckMs)
+  })
+  try {
+    const now = await Promise.race([chatSurviveLaunchPrintAsync(spec, env), late])
+    return now === 'late'
+      ? 'its launch files could not be read in time'
+      : launchRefusal(saved, now, env)
+  } catch {
+    return 'its launch could not be checked'
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /**
@@ -180,25 +211,28 @@ function adoptedChild(
     return null
   }
   // A provider started otherwise (model, permissions, MCP, cwd) is not the one this start expects.
-  const refusal = launchRefusal(claim.record.launch, spec, env)
-  if (refusal !== null) {
-    // Once per refusal: the claim is gone after this, so the next start spawns as today.
-    console.warn(
-      `[fork-chat-survive] chat ${sessionId}: surviving provider not adopted, ${refusal}`
-    )
-    stopChatSurviveClaim(claim)
-    // The reason goes in the error too: upstream's trace keeps the start failure's cause, while
-    // the console line above is lost in a packaged app (SLRM-2411). Part names only, never values.
-    throw new Error(
-      `the chat-survive provider for this chat was started otherwise and is still stopping (${refusal})`
-    )
-  }
+  // BAD-1652: checked off the spawn path; the child holds its input and output until it passes.
+  const admitted = adoptionRefusal(claim.record.launch, spec, env).then((refusal) => {
+    if (refusal !== null) {
+      // Once per refusal: the claim is gone, so the next start spawns as today. The reason also
+      // goes on the child's stderr, which upstream's trace keeps (SLRM-2411). Part names only.
+      console.warn(
+        `[fork-chat-survive] chat ${sessionId}: surviving provider not adopted, ${refusal}`
+      )
+      stopChatSurviveClaim(claim)
+    } else {
+      // BAD-764: its command guard hook was registered by the app that started it.
+      noteCommandGuardChatAdopted(sessionId)
+    }
+    return refusal
+  })
   const tracker = createChatSurviveStreamTracker(claim.mark)
   const child = chatSurviveAdoptedChild({
     connection: claim.connection,
     brokerPid: claim.record.brokerPid,
     mark: claim.mark,
-    tracker
+    tracker,
+    admitted
   })
   // Without its record the broker could not be adopted again; this run then owns the provider and
   // stops it at quit, as today.
@@ -210,8 +244,6 @@ function adoptedChild(
   })
   saveRecord(child, claim.recordPath, claim.record, entry)
   noteChatSurviveAdopted(sessionId, child)
-  // BAD-764: its command guard hook was registered by the app that started it.
-  noteCommandGuardChatAdopted(sessionId)
   return child
 }
 

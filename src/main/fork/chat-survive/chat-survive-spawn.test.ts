@@ -28,7 +28,10 @@ import {
   holdChatSurviveClaim
 } from './chat-survive-claims'
 import type { ChatSurviveConnection, ChatSurviveConnectionEnd } from './chat-survive-client'
-import { chatSurviveLaunchPrint } from './chat-survive-launch-hash'
+import {
+  chatSurviveLaunchPrint,
+  setChatSurviveLaunchFileReadForTests
+} from './chat-survive-launch-hash'
 import { POSIX_PROVIDER_SUPERVISOR_SCRIPT } from '../../provider-process/provider-process-supervisor'
 import type { ChatSurviveRecord } from './chat-survive-registry'
 import {
@@ -292,7 +295,13 @@ describe('chat-survive launch check', () => {
       exited: new Promise(() => {}),
       ended: ended.promise
     }
-    const made = chatSurviveLaunchPrint(spec, env)
+    const made = chatSurviveLaunchPrint(spec, env, (path) => {
+      try {
+        return readFileSync(path, 'utf8')
+      } catch {
+        return null
+      }
+    })
     const record: ChatSurviveRecord & { sessionId: string } = {
       v: 1,
       sessionId: session,
@@ -303,10 +312,57 @@ describe('chat-survive launch check', () => {
     }
     const mark = { out: 0, err: 0, seen: 0, delivered: 0, pending: [] }
     holdChatSurviveClaim({ connection, record, recordPath, mark, fence: 2 })
-    return { stop, recordPath, recordDir }
+    return { stop, recordPath, recordDir, connection }
   }
 
   const MODEL = ['--model', 'opus', '--permission-mode', 'default']
+
+  it('BAD-1652: passes nothing either way until the launch check has read the launch files', async () => {
+    const mcp = join(tempDir(), 'mcp.json')
+    writeFileSync(mcp, '{"mcpServers":{}}')
+    const args = [...MODEL, '--mcp-config', mcp]
+    const claim = held('gate', launch(args), appEnv('1.4.0', 'gate'))
+    const written: string[] = []
+    claim.connection.write = (chunk: Buffer | string, done?: () => void) => {
+      written.push(String(chunk))
+      done?.()
+    }
+    const reads = Promise.withResolvers<void>()
+    setChatSurviveLaunchFileReadForTests(async (path) => {
+      await reads.promise
+      return readFileSync(path)
+    })
+    try {
+      const child = forkChatSurviveSpawner(
+        recordingSpawner().spawn,
+        'darwin',
+        appEnv('1.5.0', 'gate')
+      )(launch(args))
+      let out = ''
+      child.stdout.on('data', (chunk: Buffer) => {
+        out += chunk.toString()
+      })
+      child.stdin.write('hello\n')
+      ;(claim.connection.stdout as PassThrough).write('{"replayed":1}\n')
+      ;(claim.connection.stdout as PassThrough).write('{"replayed":2}\n')
+      // ast-grep-ignore: test-no-real-time-wait -- proves nothing passes while the check is held; nothing signals it.
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      expect(written).toEqual([])
+      expect(out).toBe('')
+      reads.resolve()
+      await vi.waitFor(() => expect(written).toEqual(['hello\n']))
+      await vi.waitFor(() => expect(out).toBe('{"replayed":1}\n{"replayed":2}\n'))
+      expect(claim.stop).not.toHaveBeenCalled()
+    } finally {
+      setChatSurviveLaunchFileReadForTests(null)
+    }
+  })
+
+  /** BAD-1652: a refusal is checked off the spawn path and said on the child's stderr. */
+  async function refusal(child: ChildProcessWithoutNullStreams): Promise<string> {
+    const said = await new Promise<Buffer>((resolve) => child.stderr.once('data', resolve))
+    return said.toString()
+  }
 
   it('takes the claim for the same chat started by another app version', () => {
     const { stop } = held('upd', launch([...MODEL, '--session-id=abc']), appEnv('1.4.0', 'upd'))
@@ -376,12 +432,13 @@ describe('chat-survive launch check', () => {
       // The same chat after a move pinned it: its provider is not kept on the old account.
       await pins.set('pinned', 'account-b')
       const moved = held('pinned', launch(MODEL), appEnv('1.4.0', 'pinned'))
-      expect(() =>
-        forkChatSurviveSpawner(base.spawn, 'darwin', {
-          ...appEnv('1.5.0', 'pinned'),
-          ...account
-        })(launch(MODEL))
-      ).toThrow('launch differs in: env:CLAUDE_CODE_OAUTH_TOKEN, env:CLAUDE_CONFIG_DIR')
+      const refused = forkChatSurviveSpawner(base.spawn, 'darwin', {
+        ...appEnv('1.5.0', 'pinned'),
+        ...account
+      })(launch(MODEL))
+      expect(await refusal(refused)).toContain(
+        'launch differs in: env:CLAUDE_CODE_OAUTH_TOKEN, env:CLAUDE_CONFIG_DIR'
+      )
       expect(moved.stop).toHaveBeenCalledTimes(1)
       expect(String(warn.mock.calls[0]?.[0])).not.toContain('fixture-token')
       warn.mockRestore()
@@ -390,7 +447,7 @@ describe('chat-survive launch check', () => {
     }
   })
 
-  it('names what differs in the start error, which the trace log keeps', () => {
+  it('names what differs on the child stderr, which the trace log keeps', async () => {
     const claim = held('why', launch(MODEL), appEnv('1.4.0', 'why'))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const spawn = forkChatSurviveSpawner(recordingSpawner().spawn, 'darwin', {
@@ -398,8 +455,8 @@ describe('chat-survive launch check', () => {
       CLAUDE_CODE_ENABLE_CFC: '1'
     })
     try {
-      expect(() => spawn(launch(MODEL))).toThrow(
-        'still stopping (launch differs in: env:CLAUDE_CODE_ENABLE_CFC)'
+      expect(await refusal(spawn(launch(MODEL)))).toBe(
+        '[chat-survive] surviving provider not adopted, launch differs in: env:CLAUDE_CODE_ENABLE_CFC\n'
       )
       expect(claim.stop).toHaveBeenCalledTimes(1)
     } finally {
@@ -464,7 +521,7 @@ describe('chat-survive launch check', () => {
         ...env
       })
       try {
-        expect(() => spawn(launch(now))).toThrow(/still stopping/)
+        expect(await refusal(spawn(launch(now)))).toContain(`launch differs in: ${differs}`)
         expect(base.specs).toEqual([])
         expect(claim.stop).toHaveBeenCalledTimes(1)
         // One line per refusal, with the names of what differs and none of the values.
@@ -484,12 +541,12 @@ describe('chat-survive launch check', () => {
     }
   })
 
-  it('refuses a claim whose record has no fingerprint in this format', () => {
+  it('refuses a claim whose record has no fingerprint in this format', async () => {
     const claim = held('old', { program: 'claude', args: [] }, appEnv('1.4.0', 'old'))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const spawn = forkChatSurviveSpawner(recordingSpawner().spawn, 'darwin', appEnv('1.4.0', 'old'))
     try {
-      expect(() => spawn(launch(MODEL))).toThrow(/still stopping/)
+      expect(await refusal(spawn(launch(MODEL)))).toContain('no launch fingerprint to compare')
       expect(claim.stop).toHaveBeenCalledTimes(1)
       expect(String(warn.mock.calls[0]?.[0])).toContain('no launch fingerprint to compare')
     } finally {

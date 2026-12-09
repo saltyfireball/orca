@@ -1,4 +1,5 @@
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -25,7 +26,11 @@ import {
   refreshChatSurviveLaunchReady,
   resetChatSurviveLaunchReadyForTests
 } from './chat-survive-launch-ready'
-import { setChatSurviveConfigReader } from './chat-survive-spawn'
+import { setChatSurviveLaunchFileReadForTests } from './chat-survive-launch-hash'
+import {
+  setChatSurviveAdoptionCheckMsForTests,
+  setChatSurviveConfigReader
+} from './chat-survive-spawn'
 import { FORK_MCP_BOT_FILE_PREFIX, writeLaunchMcpConfig } from '../mcp-profiles/mcp-launch-files'
 import { createChatSurviveStreamTracker } from './chat-survive-stream-mark'
 import {
@@ -61,6 +66,18 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', ()
 })
 `
 
+// BAD-1652: echoes each input line and writes it to MARKER_FILE, so a test sees what reached it.
+const FAKE_CLAUDE_MARKS_INPUT = `
+const { randomUUID } = require('node:crypto')
+const say = (frame) => process.stdout.write(JSON.stringify(frame) + '\\n')
+say({ type: 'system', claude: process.pid, uuid: randomUUID() })
+say({ type: 'control_request', request_id: 'r1', request: { subtype: 'can_use_tool' } })
+require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+  require('node:fs').appendFileSync(process.env.MARKER_FILE, line + '\\n')
+  say({ echo: line, uuid: randomUUID() })
+})
+`
+
 const dirs: string[] = []
 const pids = new Set<number>()
 
@@ -79,6 +96,8 @@ afterEach(() => {
   resetChatSurviveLaunchReadyForTests()
   setChatSurviveConfigReader(null)
   setClaudeSessionAccountPinsForTests(null)
+  setChatSurviveLaunchFileReadForTests(null)
+  setChatSurviveAdoptionCheckMsForTests(null)
   resetChatSurviveKeptWriterForTests()
   resetChatSurviveOpenWaitForTests()
   // Only processes these tests started, by their own pids.
@@ -108,6 +127,13 @@ function consume(child: ProviderChild, out: string): void {
       forkChatSurviveConsumed(child, { uuid })
     }
   }
+}
+
+/** The first thing the child says on stderr: an adoption refusal says why there. */
+function saidOnStderr(child: ProviderChild): Promise<string> {
+  return new Promise((resolve) =>
+    child.stderr.once('data', (chunk: Buffer) => resolve(chunk.toString('utf8')))
+  )
 }
 
 function waitFor(check: () => boolean, timeout = 8000): Promise<void> {
@@ -495,9 +521,9 @@ describe.runIf(process.platform === 'darwin')('chat-survive adoption', () => {
     const brokerPid = first.child.pid ?? -1
     const adopt = { sessionId: 'sess', ownerPid: brokerPid, platform: 'darwin' as const }
     await expect(forkChatSurviveAdopt(adopt)).resolves.toBe(true)
-    expect(() => spawnClaude(cwd, [], { CLAUDE_CONFIG_DIR: '/fixture/home-b' })).toThrow(
-      'launch differs in: env:CLAUDE_CONFIG_DIR'
-    )
+    const refused = spawnClaude(cwd, [], { CLAUDE_CONFIG_DIR: '/fixture/home-b' })
+    expect(await saidOnStderr(refused.child)).toContain('launch differs in: env:CLAUDE_CONFIG_DIR')
+    expect(refused.out()).toBe('')
     expect(String(warn.mock.calls[0]?.[0])).not.toContain('/fixture/')
     warn.mockRestore()
     await waitFor(() => !alive(brokerPid))
@@ -516,7 +542,10 @@ describe.runIf(process.platform === 'darwin')('chat-survive adoption', () => {
     const adopt = { sessionId: 'sess', ownerPid: brokerPid, platform: 'darwin' as const }
     await expect(forkChatSurviveAdopt(adopt)).resolves.toBe(true)
     // Another model: the start is refused while the old provider stops, then spawns as today.
-    expect(() => spawnClaude(cwd, ['model-new'])).toThrow('still stopping')
+    // BAD-1652: checked off the spawn path; none of the old provider's output reaches the chat.
+    const refused = spawnClaude(cwd, ['model-new'])
+    expect(await saidOnStderr(refused.child)).toContain('launch differs in: arg:-e')
+    expect(refused.out()).toBe('')
     expect(hasChatSurviveClaim('sess')).toBe(false)
     // The refusal says which launch part differs, by name only.
     expect(warn).toHaveBeenCalledTimes(1)
@@ -534,4 +563,90 @@ describe.runIf(process.platform === 'darwin')('chat-survive adoption', () => {
       }
     })
   }, 30_000)
+
+  /** BAD-1652: a chat launched with an MCP config file, handed off at quit and claimed by the
+   *  next instance; its next start reads the file through the test reader. */
+  async function handedOffWithConfig(): Promise<{
+    cwd: string
+    args: string[]
+    env: Record<string, string>
+    marker: string
+    brokerPid: number
+    recordDir: string
+  }> {
+    const recordDir = setup()
+    const cwd = tempDir()
+    const config = join(tempDir(), 'mcp.json')
+    writeFileSync(config, '{"mcpServers":{}}')
+    const marker = join(tempDir(), 'input')
+    const env = { MARKER_FILE: marker }
+    // After `--`, so Node hands the flag to the script instead of taking it as its own.
+    const args = ['--', '--mcp-config', config]
+    const first = spawnClaude(cwd, args, env, FAKE_CLAUDE_MARKS_INPUT)
+    await waitFor(() => first.out().includes('"r1"'), 15_000)
+    pids.add(Number(/"claude":(\d+)/.exec(first.out())?.[1]))
+    await expect(forkChatSurviveQuit('sess', { phase: 'ready', fence: 3 })).resolves.toBe(true)
+    const brokerPid = first.child.pid ?? -1
+    const adopt = { sessionId: 'sess', ownerPid: brokerPid, platform: 'darwin' as const }
+    await expect(forkChatSurviveAdopt(adopt)).resolves.toBe(true)
+    return { cwd, args, env, marker, brokerPid, recordDir }
+  }
+
+  // Real processes: tsx compiles the broker on first start, which can take seconds.
+  it('BAD-1652: holds input and replayed output until the launch check has read its files, then passes both in order', async () => {
+    const kept = await handedOffWithConfig()
+    const reads = Promise.withResolvers<void>()
+    setChatSurviveLaunchFileReadForTests(async (path) => {
+      await reads.promise
+      return readFile(path)
+    })
+    const second = spawnClaude(kept.cwd, kept.args, kept.env, FAKE_CLAUDE_MARKS_INPUT)
+    expect(second.child.pid).toBe(kept.brokerPid)
+    second.child.stdin.write('hello\n')
+    // ast-grep-ignore: test-no-real-time-wait -- proves nothing passes while the check is held; nothing signals it.
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    expect(second.out()).toBe('')
+    expect(existsSync(kept.marker)).toBe(false)
+    expect(alive(kept.brokerPid)).toBe(true)
+    reads.resolve()
+    await waitFor(() => second.out().includes('"echo":"hello"'))
+    expect(readFileSync(kept.marker, 'utf8')).toBe('hello\n')
+    // The pending prompt replays first, then what this start sent, as without the check.
+    expect(second.out().startsWith('{"type":"control_request","request_id":"r1"')).toBe(true)
+    expect(second.out().indexOf('"r1"')).toBeLessThan(second.out().indexOf('"echo":"hello"'))
+    expect(alive(kept.brokerPid)).toBe(true)
+  }, 45_000)
+
+  for (const { name, reader, said } of [
+    {
+      name: 'a read that fails',
+      reader: async (): Promise<Buffer> => {
+        throw new Error('EACCES: fixture')
+      },
+      said: 'launch differs in: arg:--mcp-config'
+    },
+    {
+      name: 'a read that never finishes',
+      reader: (): Promise<Buffer> => new Promise<Buffer>(() => {}),
+      said: 'its launch files could not be read in time'
+    }
+  ]) {
+    // Real processes: tsx compiles the broker on first start, which can take seconds.
+    it(`BAD-1652: stops the surviving provider on ${name}, and nothing it said or was sent passes`, async () => {
+      const kept = await handedOffWithConfig()
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      setChatSurviveLaunchFileReadForTests(reader)
+      setChatSurviveAdoptionCheckMsForTests(500)
+      const second = spawnClaude(kept.cwd, kept.args, kept.env, FAKE_CLAUDE_MARKS_INPUT)
+      expect(second.child.pid).toBe(kept.brokerPid)
+      second.child.stdin.write('hello\n')
+      expect(await saidOnStderr(second.child)).toContain(said)
+      await waitFor(() => !alive(kept.brokerPid))
+      expect(second.out()).toBe('')
+      expect(existsSync(kept.marker)).toBe(false)
+      expect(hasChatSurviveClaim('sess')).toBe(false)
+      await waitFor(() => readdirSync(kept.recordDir).length === 0)
+      warn.mockRestore()
+    }, 45_000)
+  }
 })

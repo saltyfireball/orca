@@ -317,8 +317,12 @@ describe.skipIf(process.platform === 'win32')('Claude launches and the shell pro
       program: process.execPath,
       args: ['-e', POSIX_PROVIDER_SUPERVISOR_SCRIPT, '--', '/stub/claude', '--resume', 'x']
     }
-    const old = chatSurviveLaunchPrint(spec, { ...env, CLAUDE_CODE_OAUTH_TOKEN: SHELL_TOKEN })
-    const fresh = chatSurviveLaunchPrint(spec, env)
+    const old = chatSurviveLaunchPrint(
+      spec,
+      { ...env, CLAUDE_CODE_OAUTH_TOKEN: SHELL_TOKEN },
+      () => null
+    )
+    const fresh = chatSurviveLaunchPrint(spec, env, () => null)
     expect(old && fresh).toBeTruthy()
     const child: never = stub({ stdin: {}, stdout: null, stderr: null, once: () => child })
     registerChatSurviveBroker({
