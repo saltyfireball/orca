@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import SyncDatabase from '../../sqlite/sync-database'
 import { migrateBotItems } from '../../bots/bot-items-schema'
-import { forkRecordStartedByBot } from '../worker-archive/worker-started-by-bot'
+import { STARTED_BY_BOT_SQL } from '../worker-archive/worker-started-by-bot-sql'
 
 export const NOW = Date.parse('2026-06-10T12:00:00Z')
 const HOUR = 60 * 60 * 1000
@@ -99,8 +99,9 @@ export function addRemoteDispatch(
     .run(row.id, row.environmentId, row.task, row.creator)
 }
 
+/** The row the fork tables worker writes for `forkRecordStartedByBot` (BAD-1645). */
 export function addStartedByBot(db: OrchestrationDb, dispatchId: string, bot: string): void {
-  forkRecordStartedByBot(db, dispatchId, { forkStartedByBot: bot })
+  STARTED_BY_BOT_SQL['startedByBot.record'](db.db, [dispatchId, bot])
 }
 
 /** The bot-items file with items linked to Dispatches, left open as the app's bots worker holds it. */

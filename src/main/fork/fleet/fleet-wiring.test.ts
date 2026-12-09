@@ -207,7 +207,7 @@ function workerAsk(
   const task = orchestration.createTask({ runId: run.id, spec: question })
   const worker = `term_${run.id}`
   const dispatch = createRootDispatch(orchestration, task.id, worker)
-  forkRecordStartedByBot(orchestration, dispatch.id, { forkStartedByBot: coordinator.bot })
+  forkRecordStartedByBot(dispatch.id, { forkStartedByBot: coordinator.bot })
   const { message } = orchestration.createQuestion({
     runId: run.id,
     dispatchId: dispatch.id,

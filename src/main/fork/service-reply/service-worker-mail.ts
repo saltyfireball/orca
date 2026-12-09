@@ -3,7 +3,6 @@
 // Mail here is stored with no sender and its route kept in a fork table of the orchestration
 // database (created on first use, so upstream's schema stays untouched); mail to another server
 // goes as peer mail carried under the reply-to bot's chat, so the answer comes back to that chat.
-import type Database from '../../sqlite/sync-database'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { PeerMailSender } from '../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
@@ -12,50 +11,37 @@ import { sessionAddress } from '../../runtime/rpc/methods/orchestration/messagin
 import { runtimeBotChats } from '../../bots/bot-chat-session'
 import { botOfAddress } from '../../../shared/bot-roster'
 import type { ServiceReplyTo } from './service-reply-to'
+import { ForkKeyedTable, loadedRows } from '../fork-tables/fork-keyed-table'
+import { forkTableWrite } from '../fork-tables/fork-tables-client'
 
-const ready = new WeakSet<Database.Database>()
+// The routes live in memory and are written through the fork tables queue (BAD-1645).
+const routes = new ForkKeyedTable<string>('serviceMailRoutes.load', (rows) =>
+  loadedRows(rows).map((row) => [String(row.message_id), String(row.reply_to)] as const)
+)
 
-function ensureTable(db: Database.Database): void {
-  if (!ready.has(db)) {
-    db.exec(`CREATE TABLE IF NOT EXISTS fork_service_mail_routes (
-      message_id TEXT PRIMARY KEY,
-      reply_to TEXT NOT NULL,
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
-    )`)
-    ready.add(db)
-  }
-}
-
-/** Hook (send-methods.ts): keeps where the answer to a service's mail to a worker goes. */
-export function forkRecordServiceMailRoute(
-  db: Pick<OrchestrationDb, 'db'>,
+/** Hook (send-methods.ts): keeps where the answer to a service's mail to a worker goes. The send
+ *  answers after the route is on disk, so an answer that comes after a restart still finds it. */
+export async function forkRecordServiceMailRoute(
   receipt: unknown,
   replyTo: ServiceReplyTo | undefined
-): void {
+): Promise<void> {
   const id = sentMessageId(receipt)
-  if (!replyTo || !id) {
+  if (!replyTo || !id || routes.has(id)) {
     return
   }
-  ensureTable(db.db)
-  db.db
-    .prepare('INSERT OR IGNORE INTO fork_service_mail_routes (message_id, reply_to) VALUES (?, ?)')
-    .run(id, JSON.stringify(replyTo))
+  const saved = JSON.stringify(replyTo)
+  routes.set(id, saved)
+  await forkTableWrite('serviceMailRoutes.record', [id, saved])
 }
 
 /** The reply-to bot chat a service named for its mail to a worker; null for any other mail. */
-export function readServiceMailRoute(
-  db: Pick<OrchestrationDb, 'db'>,
-  messageId: string
-): ServiceReplyTo | null {
-  ensureTable(db.db)
-  const row = db.db
-    .prepare('SELECT reply_to FROM fork_service_mail_routes WHERE message_id = ?')
-    .get(messageId) as { reply_to: string } | undefined
-  if (!row) {
+export function readServiceMailRoute(messageId: string): ServiceReplyTo | null {
+  const saved = routes.get(messageId)
+  if (!saved) {
     return null
   }
   try {
-    const parsed = JSON.parse(row.reply_to) as Partial<ServiceReplyTo>
+    const parsed = JSON.parse(saved) as Partial<ServiceReplyTo>
     return typeof parsed.botId === 'string' && typeof parsed.botName === 'string'
       ? {
           botId: parsed.botId,

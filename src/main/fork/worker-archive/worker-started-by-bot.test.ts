@@ -1,5 +1,9 @@
 // BAD-1038: worker-cleanup --bot on a paired server. The wire (the start's params), the server's
-// record, the real archive pass on its database, and the starting machine's own records.
+// record, the real archive pass on its database, and the starting machine's own records. The record
+// is written through the fork tables worker to the server's file (BAD-1645).
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -10,6 +14,11 @@ import { listWorkerWorkspaceRecords } from './worker-archive-query'
 import { forkRemoteBotWorktrees } from './worker-archive-remote-live'
 import { forkStartedByBotCarry } from './worker-started-by-bot-carry'
 import { forkRecordedBotsOfWorktrees, forkRecordStartedByBot } from './worker-started-by-bot'
+import {
+  installForkTablesForTest,
+  type ForkTablesTestHost
+} from '../fork-tables/fork-tables.test-fixture'
+import { forkTableWritesSettled } from '../fork-tables/fork-tables-client'
 
 const WORKSPACE = 'repo-lab::/s/lab-work'
 const CHAT = 'sess-pixie-chat'
@@ -21,9 +30,11 @@ const BOTS = [
 
 let serverDb: OrchestrationDb
 let macDb: OrchestrationDb
+let dir = ''
+let tables: ForkTablesTestHost
 
-function openDb(): OrchestrationDb {
-  const db = new OrchestrationDb(':memory:')
+function openDb(path = ':memory:'): OrchestrationDb {
+  const db = new OrchestrationDb(path)
   db.db.exec('PRAGMA foreign_keys = OFF')
   return db
 }
@@ -100,14 +111,18 @@ async function serverCleanup(
   return rows
 }
 
-beforeEach(() => {
-  serverDb = openDb()
+beforeEach(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'started-by-bot-'))
+  serverDb = openDb(join(dir, 'orchestration.db'))
   macDb = openDb()
+  tables = await installForkTablesForTest(join(dir, 'orchestration.db'))
 })
 
 afterEach(() => {
+  tables.close()
   serverDb.close()
   macDb.close()
+  rmSync(dir, { recursive: true, force: true })
 })
 
 describe('a worker started on a paired server from a bot chat', () => {
@@ -134,17 +149,21 @@ describe('a worker started on a paired server from a bot chat', () => {
 
   it('is found by --bot on the server alone, which has no bots of its own, and by no other bot', async () => {
     serverWorker(serverDb, 'disp-1', WORKSPACE)
-    forkRecordStartedByBot(serverDb, 'disp-1', { forkStartedByBot: 'Pixie' })
+    forkRecordStartedByBot('disp-1', { forkStartedByBot: 'Pixie' })
+    await forkTableWritesSettled()
     expect(await serverCleanup('pixie')).toMatchObject([
       { worktreeId: WORKSPACE, outcome: 'remove', botName: 'Pixie' }
     ])
     expect(await serverCleanup('Gizmo')).toEqual([])
     expect(forkRecordedBotsOfWorktrees(serverDb)?.get(WORKSPACE)).toBe('Pixie')
+    // A restart reads the record and its workspace back from the file.
+    await tables.restart()
+    expect(forkRecordedBotsOfWorktrees(serverDb)?.get(WORKSPACE)).toBe('Pixie')
   })
 
   it('names no bot when the start named none, so a bot cleanup skips it', async () => {
     serverWorker(serverDb, 'disp-2', WORKSPACE)
-    forkRecordStartedByBot(serverDb, 'disp-2', {})
+    forkRecordStartedByBot('disp-2', {})
     expect(await serverCleanup('Pixie')).toEqual([])
     expect(forkRecordedBotsOfWorktrees(serverDb)?.size).toBe(0)
   })
