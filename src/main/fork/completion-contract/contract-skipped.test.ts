@@ -31,7 +31,10 @@ function open() {
   return { db }
 }
 
-function contractDeps(handle: { db: Database.Database }, settings: object): GateDeps {
+function contractDeps(
+  handle: { db: Database.Database },
+  settings: Record<string, unknown>
+): GateDeps {
   return {
     db: handle,
     settings: () => readCompletionContractSettings(settings),
@@ -44,7 +47,7 @@ function contractDeps(handle: { db: Database.Database }, settings: object): Gate
 
 function reviewDeps(
   handle: { db: Database.Database },
-  settings: object,
+  settings: Record<string, unknown>,
   git = true
 ): ReviewGateDeps {
   return {

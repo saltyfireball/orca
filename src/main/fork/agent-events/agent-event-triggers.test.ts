@@ -215,7 +215,7 @@ describe('agent.* automation triggers', () => {
       sequences.set(sessionId, sequence)
       feed.observeProjection(sessionId, { epoch: 'e', sequence, state: value })
     }
-    const make = (spec: string, extra: object = {}) =>
+    const make = (spec: string, extra: Record<string, unknown> = {}) =>
       seedBotAutomation(
         store,
         bot,

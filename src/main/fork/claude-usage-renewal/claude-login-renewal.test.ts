@@ -21,7 +21,7 @@ import { setMainHttpClient } from '../../network/http-client'
 import type { ClaudeRejectedToken } from '../../rate-limits/providers/claude/claude-usage-fetch-options'
 import { fetchInactiveClaudeAccountUsageRenewing } from './claude-login-renewal'
 
-function installRouter(provenance: string, tokenUsage?: object): void {
+function installRouter(provenance: string, tokenUsage?: Record<string, unknown>): void {
   installClaudeProfileRouter({
     accountUsagePreparation: (id: string) => ({
       configDir: `/profiles/${id}/home`,

@@ -50,7 +50,7 @@ export async function forkSettingsRpcPerson(
 }
 
 /** The keys a settings.update writes. */
-export function forkSettingsUpdateKeys(params: object): string[] {
+export function forkSettingsUpdateKeys(params: Readonly<Record<string, unknown>>): string[] {
   return Object.entries(params)
     .filter(([, value]) => value !== undefined)
     .map(([key]) => key)

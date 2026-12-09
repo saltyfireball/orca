@@ -98,7 +98,7 @@ describe('forkStartCarriesContract', () => {
 })
 
 describe('a Task started on a paired server is checked there', () => {
-  function rig(check: string, settings: object = {}) {
+  function rig(check: string, settings: Record<string, unknown> = {}) {
     const folder = mkdtempSync(join(tmpdir(), 'carry-folder-'))
     dirs.push(folder)
     const homeRig = home()

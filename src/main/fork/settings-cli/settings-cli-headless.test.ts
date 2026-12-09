@@ -41,7 +41,10 @@ function context(store: Store): RpcContext {
   return { runtime: { requireStore: () => store } } as unknown as RpcContext
 }
 
-async function update(store: Store, params: object): Promise<ForkSettingsUpdateResult> {
+async function update(
+  store: Store,
+  params: Record<string, unknown>
+): Promise<ForkSettingsUpdateResult> {
   const result = await method('fork.settings.update').handler(params as never, context(store))
   return result as ForkSettingsUpdateResult
 }

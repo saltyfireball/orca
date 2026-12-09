@@ -38,12 +38,14 @@ export function chatSurviveKeptFromLastRun(sessionId: string): boolean {
 }
 
 /** Each open that skipped its recovery for a held claim, with the journal sequence it opened at. */
-const keptOpens = new WeakMap<object, number>()
+/** A chat's session object, held only as an identity key. */
+type ChatSessionKey = WeakKey
+const keptOpens = new WeakMap<ChatSessionKey, number>()
 
 /** The open settled nothing because the claim was held; an adoption that fails settles it later. */
 export function noteChatSurviveKeptOpen(
   sessionId: string,
-  session: object,
+  session: ChatSessionKey,
   openedSince: number
 ): void {
   if (hasChatSurviveClaim(sessionId)) {
@@ -52,7 +54,7 @@ export function noteChatSurviveKeptOpen(
 }
 
 /** The kept open's journal sequence, once; null when its open was not kept for a claim. */
-export function takeChatSurviveKeptOpen(session: object): number | null {
+export function takeChatSurviveKeptOpen(session: ChatSessionKey): number | null {
   const since = keptOpens.get(session)
   keptOpens.delete(session)
   return since ?? null

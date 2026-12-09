@@ -4901,6 +4901,11 @@ ones `SLRM-123 `).
     named, with no `default`; the cases a `default` covered are listed, with the same result. A
     worker archive reason parameter is a plain `string` (a newer host may send one this build
     does not know).
+  - **Typed reads.** `audit:anti-slop` refuses `Reflect.get` and `object` parameters. Fork reads
+    of a field of an unknown value (settings, a `gh` reply) go through `unknownField`
+    (`src/shared/fork/unknown-field.ts`), which reads it as `Reflect.get` did. A parameter used
+    only as a WeakMap identity key is a `WeakKey`; tests and CLI calls take
+    `Record<string, unknown>`.
   - **Small fixes.** The owner token's date formats for the UI language; the pairing marker list
     keeps `CLAUDE_CODE_ENTRYPOINT` with an `ast-grep-ignore` (it only reads the name to tell an
     agent's shell from a person's).

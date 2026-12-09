@@ -20,6 +20,7 @@ import { installFakeAppEnvironment } from '../../../../config/scripts/test-runti
 import { setForkPairingPersonConfirm } from '../pairing-person/pairing-person-gate'
 import { attachForkWebhooks } from '../webhooks/webhook-service'
 import { runAsForkDeputy } from '../deputy/deputy-grant'
+import { unknownField } from '../../../shared/fork/unknown-field'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir, isPackaged: false },
@@ -59,7 +60,7 @@ function fakeSessionHost(): unknown {
     requireWritableRecord: (id: string) => record(id)
   }
   const nothing = () => () => undefined
-  return new Proxy({ deps: { store } }, { get: (host, key) => Reflect.get(host, key) ?? nothing })
+  return new Proxy({ deps: { store } }, { get: (host, key) => unknownField(host, key) ?? nothing })
 }
 
 beforeEach(() => {
@@ -225,7 +226,9 @@ describe("the maker rule's other doors (BAD-1592)", () => {
       const own = await h.create('Pelican job', 'agent')
       const service = {
         automationOf: (hookId: string) =>
-          h.store.listAutomations().find((a) => a.id === (hookId === OWN_HOOK ? own.id : owners.id))!,
+          h.store
+            .listAutomations()
+            .find((a) => a.id === (hookId === OWN_HOOK ? own.id : owners.id))!,
         reveal: vi.fn(async () => ({ key: 'whk_secret', url: 'https://hooks.example/wh' })),
         rotate: vi.fn(async () => ({ cancelledCalls: 0 })),
         setSecret: vi.fn(async () => ({ secret: 'whsec_new' })),

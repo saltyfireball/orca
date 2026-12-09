@@ -129,7 +129,11 @@ function observe(snapshot: AgentJournalSnapshot) {
   void observeAutomationChatRun(runtime, run, new AbortController().signal, true).then(
     (value) => (settled = value)
   )
-  const completion = (turnId: string, outcome: 'success' | 'failure', failure?: object) => {
+  const completion = (
+    turnId: string,
+    outcome: 'success' | 'failure',
+    failure?: Record<string, unknown>
+  ) => {
     // A copy: a settled run unsubscribes while this loops.
     for (const emit of listeners.slice()) {
       emit({

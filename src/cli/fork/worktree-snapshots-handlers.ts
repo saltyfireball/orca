@@ -50,7 +50,7 @@ export function formatForkWorktreeRestore(result: ForkWorktreeSnapshotsRestoreRe
 async function call<T>(
   ctx: Parameters<CommandHandler>[0],
   method: string,
-  params: object
+  params: Record<string, unknown>
 ): Promise<RuntimeRpcSuccess<T>> {
   try {
     return await ctx.client.call<T>(method, params)

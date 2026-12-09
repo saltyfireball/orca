@@ -193,11 +193,13 @@ function recorded(row: DeviceEntry): Recorded {
   return { name: row.name, fingerprint: fingerprint(row) }
 }
 
-const records = new WeakMap<object, DeviceRowsRecord>()
+/** The device registry store, held only as an identity key. */
+type DeviceStoreKey = WeakKey
+const records = new WeakMap<DeviceStoreKey, DeviceRowsRecord>()
 
 /** Hook in DeviceRegistryStore.load, once the file's rows are in memory. */
 export function forkDeviceRowsLoaded(
-  store: object,
+  store: DeviceStoreKey,
   registryPath: string,
   devices: readonly DeviceEntry[],
   readable: boolean
@@ -210,13 +212,13 @@ export function forkDeviceRowsLoaded(
 }
 
 /** Hook in DeviceRegistryStore.save, before the write. */
-export function forkDeviceRowsSaving(store: object, next: readonly DeviceEntry[]): void {
+export function forkDeviceRowsSaving(store: DeviceStoreKey, next: readonly DeviceEntry[]): void {
   records.get(store)?.saving(next)
 }
 
 /** Hook after a save (`next` is what the app wrote) or an adopted edit (`next` is memory). */
 export function forkDeviceRowsMerged(
-  store: object,
+  store: DeviceStoreKey,
   before: readonly DeviceEntry[],
   next: readonly DeviceEntry[],
   result: readonly DeviceEntry[]
@@ -225,10 +227,10 @@ export function forkDeviceRowsMerged(
 }
 
 /** True while the row came from outside the app and no person has approved it. */
-export function forkDeviceRowHeld(store: object, deviceId: string): boolean {
+export function forkDeviceRowHeld(store: DeviceStoreKey, deviceId: string): boolean {
   return records.get(store)?.isHeld(deviceId) ?? false
 }
 
-export function forkApproveDeviceRows(store: object, rows: readonly DeviceEntry[]): void {
+export function forkApproveDeviceRows(store: DeviceStoreKey, rows: readonly DeviceEntry[]): void {
   records.get(store)?.approve(rows)
 }

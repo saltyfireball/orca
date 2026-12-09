@@ -39,6 +39,7 @@ import { FORK_SETTINGS_METHODS } from '../../runtime/rpc/methods/fork/fork-setti
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RpcDispatchStreamingOptions } from '../../runtime/rpc/dispatch/dispatcher-stream-options'
 import { readForkDeputyLog } from './deputy-log'
+import { unknownField } from '../../../shared/fork/unknown-field'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir, isPackaged: false },
@@ -89,7 +90,7 @@ function fakeSessionHost(homes: Record<string, string>): unknown {
     requireWritableRecord: (id: string) => record(id)
   }
   const nothing = () => () => undefined
-  return new Proxy({ deps: { store } }, { get: (host, key) => Reflect.get(host, key) ?? nothing })
+  return new Proxy({ deps: { store } }, { get: (host, key) => unknownField(host, key) ?? nothing })
 }
 
 const NOW = new Date('2026-05-12T10:00:00').getTime()

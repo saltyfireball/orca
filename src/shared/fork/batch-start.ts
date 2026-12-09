@@ -12,6 +12,7 @@ import {
 import type { Project, ProjectHostSetup } from '../project/project-types'
 import { normalizeTypedName } from '../text/typed-name-normalization'
 import { FORK_SERVER_SETUP_RUN_TIMEOUT_MS } from './server-setup-wire'
+import { unknownField } from './unknown-field'
 
 /** Most models one prompt may start: each is its own worktree and agent. */
 export const FORK_BATCH_START_MAX_AGENTS = 6
@@ -125,7 +126,7 @@ export function readForkBatchStartSettingsFrom(value: unknown): ForkBatchStartCo
     return readForkBatchStartSettings(null)
   }
   const flag = (key: keyof ForkBatchStartSettings): boolean | undefined => {
-    const raw: unknown = Reflect.get(value, key)
+    const raw = unknownField(value, key)
     return typeof raw === 'boolean' ? raw : undefined
   }
   return readForkBatchStartSettings({

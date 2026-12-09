@@ -145,7 +145,7 @@ function setup() {
     return source
   }
   /** fork.agent.events over the real dispatcher, as one paired agent's CLI calls it. */
-  const rpc = (params: object) =>
+  const rpc = (params: Record<string, unknown>) =>
     dispatcher.dispatch(
       { id: 'req', authToken: 'tok', method: 'fork.agent.events', params },
       { caller: { kind: 'local-cli' } }

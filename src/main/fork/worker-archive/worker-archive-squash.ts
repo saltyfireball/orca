@@ -13,6 +13,7 @@ import {
 } from '../lost-work/lost-work-git'
 import type { WorkerCleanupGh } from '../worker-cleanup/worker-cleanup-git'
 import type { WorkerWorkspaceLanding } from '../../../shared/fork/worker-archive'
+import { unknownField } from '../../../shared/fork/unknown-field'
 
 /** How far back on a base a squash commit is looked for. */
 const SQUASH_LOOKBACK = 300
@@ -115,8 +116,7 @@ async function ghJson(gh: WorkerCleanupGh, cwd: string, args: string[], signal?:
 }
 
 function numberOf(value: unknown, key: string): number | null {
-  const found: unknown =
-    typeof value === 'object' && value !== null ? Reflect.get(value, key) : null
+  const found = unknownField(value, key)
   return typeof found === 'number' ? found : null
 }
 
@@ -159,10 +159,7 @@ async function mergedPullRequestsHoldCommits(
                 ? null
                 : new Set(
                     pages.flat().flatMap((commit) => {
-                      const sha: unknown =
-                        typeof commit === 'object' && commit !== null
-                          ? Reflect.get(commit, 'sha')
-                          : null
+                      const sha = unknownField(commit, 'sha')
                       return typeof sha === 'string' ? [sha.toLowerCase()] : []
                     })
                   )
@@ -182,8 +179,7 @@ async function mergedPullRequestsHoldCommits(
       signal
     )
     const merged = (pulls ?? []).flatMap((pull) => {
-      const mergedAt: unknown =
-        typeof pull === 'object' && pull !== null ? Reflect.get(pull, 'merged_at') : null
+      const mergedAt = unknownField(pull, 'merged_at')
       const number = numberOf(pull, 'number')
       return typeof mergedAt === 'string' && number !== null ? [number] : []
     })

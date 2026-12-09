@@ -1,6 +1,7 @@
 // Update channel (BAD-905, FORK.md "Dev build lane"): which builds the app offers itself. `release`
 // is the fork's GitHub releases only; `dev` also takes the newest dev build when it is newer than
 // both the running app and the newest release. Self-contained so the renderer and main share it.
+import { unknownField } from './unknown-field'
 
 export const FORK_UPDATE_CHANNELS = ['release', 'dev'] as const
 export type ForkUpdateChannel = (typeof FORK_UPDATE_CHANNELS)[number]
@@ -14,9 +15,6 @@ export type ForkUpdateChannelSettings = {
 export const FORK_DEV_TAG_RE = /^dev-[0-9a-f]{12}$/
 
 export function forkUpdateChannel(settings: unknown): ForkUpdateChannel {
-  const value: unknown =
-    typeof settings === 'object' && settings !== null
-      ? Reflect.get(settings, 'forkUpdateChannel')
-      : undefined
+  const value = unknownField(settings, 'forkUpdateChannel')
   return value === 'dev' ? 'dev' : 'release'
 }

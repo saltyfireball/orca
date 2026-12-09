@@ -28,7 +28,11 @@ vi.mock(
   })
 )
 
-function runtimeFor(db: OrchestrationDb, pane: string, settings: object): OrcaRuntimeService {
+function runtimeFor(
+  db: OrchestrationDb,
+  pane: string,
+  settings: Record<string, unknown>
+): OrcaRuntimeService {
   return {
     getOrchestrationDb: () => db,
     bots: { list: () => [] },

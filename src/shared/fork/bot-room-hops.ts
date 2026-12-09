@@ -1,6 +1,7 @@
 // Bot room hop limit (BAD-801, FORK.md "Bot room hop limit"): how many bot-to-bot hand-offs may
 // chain under one person's post in a group room before the room waits for the owner, and (BAD-844)
 // how many turns those hand-offs may wake under it in all. Pure: the settings and their reading.
+import { unknownField } from './unknown-field'
 
 export type ForkBotRoomHopSettings = {
   /** Fork (BAD-801): the longest chain of bot hand-offs (one member's reply naming another, which wakes it) under one person's post in a group room; past it nobody is woken and one Decision inbox entry asks to Continue. 0 is no limit; unset is 6. */
@@ -20,8 +21,7 @@ export const FORK_BOT_ROOM_TURN_CHOICES = [0, 12, 24, 50, 100] as const
 /** A whole number from 0 to `max` saved under `key`; anything else reads as `fallback`. */
 function wholeSetting(settings: unknown, key: string, fallback: number, max: number): number {
   // Read from whatever settings it is given: the runtime's store type does not carry the fork's keys.
-  const value: unknown =
-    typeof settings === 'object' && settings !== null ? Reflect.get(settings, key) : undefined
+  const value = unknownField(settings, key)
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= max
     ? value
     : fallback

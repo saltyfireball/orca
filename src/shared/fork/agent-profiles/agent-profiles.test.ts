@@ -29,9 +29,9 @@ const reviewer = {
 }
 
 function resolve(
-  profile: object,
+  profile: Record<string, unknown>,
   explicit?: Parameters<typeof resolveForkAgentProfile>[0]['explicit'],
-  extra: object = {}
+  extra: Record<string, unknown> = {}
 ) {
   return resolveForkAgentProfile({
     settings: { forkAgentProfiles: [profile], ...extra },

@@ -111,8 +111,9 @@ async function host() {
   const sessions = {
     ...fakeSessions(),
     // The room member session a run in the room is sent to, as the runtime's sessions route it.
-    sendToBotChat: vi.fn(async (b: typeof bot, chatId: string, text: string, run?: object) =>
-      sendBotGroupAutomationRun(r.groups, b, chatId, text, run)
+    sendToBotChat: vi.fn(
+      async (b: typeof bot, chatId: string, text: string, run?: Record<string, unknown>) =>
+        sendBotGroupAutomationRun(r.groups, b, chatId, text, run)
     )
   }
   const service = new AutomationService(store, {

@@ -1,6 +1,7 @@
 // Feedback endpoint (BAD-895, FORK.md "Feedback and crash reports stay local"): where Send Feedback
 // and crash reports are posted. Unset is off: nothing leaves the machine. Self-contained so the
 // mobile app can import it.
+import { unknownField } from './unknown-field'
 
 export type ForkFeedbackEndpointSettings = {
   /** Fork (BAD-895): the http(s) address Send Feedback and crash reports are posted to; unset is none, which turns both off and keeps crash reports on this machine. */
@@ -14,10 +15,7 @@ const MAX_URL_CHARS = 2048
 
 /** The address to post to, or null when feedback is off; a value that is not a plain http(s) address reads as off. */
 export function forkFeedbackEndpoint(settings: unknown): string | null {
-  const raw: unknown =
-    typeof settings === 'object' && settings !== null
-      ? Reflect.get(settings, 'forkFeedbackEndpointUrl')
-      : undefined
+  const raw = unknownField(settings, 'forkFeedbackEndpointUrl')
   return forkFeedbackUrlOrNull(raw)
 }
 

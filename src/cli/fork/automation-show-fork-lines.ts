@@ -5,8 +5,8 @@ import { forkAutomationMcpProfileLines } from './automation-mcp-profile-line'
 
 type EndedWait = { endedAt: number; keptUntil: number }
 
-function endedWaitOf(result: object): EndedWait | null {
-  if (!('forkEndedWait' in result)) {
+function endedWaitOf(result: unknown): EndedWait | null {
+  if (typeof result !== 'object' || result === null || !('forkEndedWait' in result)) {
     return null
   }
   const ended = result.forkEndedWait

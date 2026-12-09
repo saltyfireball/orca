@@ -52,6 +52,7 @@ import { installFakeAppEnvironment } from '../../../../config/scripts/test-runti
 import { waitEndEffects } from '../../bots/bot-waits'
 import { setForkPairingPersonConfirm } from '../pairing-person/pairing-person-gate'
 import { ENDED_WAIT_KEEP_MS, resetForkEndedWaitsForTests } from '../ended-waits/ended-wait-archive'
+import { unknownField } from '../../../shared/fork/unknown-field'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir, isPackaged: false },
@@ -101,7 +102,7 @@ function fakeSessionHost(): unknown {
     requireWritableRecord: (id: string) => record(id)
   }
   const nothing = () => () => undefined
-  return new Proxy({ deps: { store } }, { get: (host, key) => Reflect.get(host, key) ?? nothing })
+  return new Proxy({ deps: { store } }, { get: (host, key) => unknownField(host, key) ?? nothing })
 }
 
 const NOW = new Date('2026-05-12T10:00:00').getTime()
@@ -758,7 +759,11 @@ describe('a wait from a paired computer', () => {
   const FIRES_AT = NOW + 60_000
   const WAIT = { ...EVENT_ONLY_SCHEDULE, once: { by: FIRES_AT } }
 
-  const call = async (h: Awaited<ReturnType<typeof host>>, method: string, params: object) => {
+  const call = async (
+    h: Awaited<ReturnType<typeof host>>,
+    method: string,
+    params: Record<string, unknown>
+  ) => {
     const reply = await h.dispatcher.dispatch(
       { id: `q-${method}`, authToken: 'tok', method, params },
       DESKTOP

@@ -235,9 +235,11 @@ function unchangedSince(
  *  time until the chat's chain is full (a Tidy-up restarted its agent 257 times in 200 s). Only a
  *  repeat within this window counts: a later change of the same kind is a new one. */
 const REPLACED_AGAIN_WINDOW_MS = 60_000
-const lastReplaced = new WeakMap<object, { reason: string; at: number }>()
+/** A session object, held only as an identity key. */
+type SessionKey = WeakKey
+const lastReplaced = new WeakMap<SessionKey, { reason: string; at: number }>()
 
-function replacedForSameReasonJustNow(session: object, reason: string, at: number): boolean {
+function replacedForSameReasonJustNow(session: SessionKey, reason: string, at: number): boolean {
   const last = lastReplaced.get(session)
   if (last && last.reason === reason && at - last.at < REPLACED_AGAIN_WINDOW_MS) {
     return true

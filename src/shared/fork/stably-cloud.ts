@@ -2,6 +2,7 @@
 // every hosted service that belongs to the upstream project (sign-in, phone relay, push gateway,
 // connector, share links, what's-new feeds, plugin stats and kill list) answers to this one value.
 // Self-contained so the renderer and the main process share it.
+import { unknownField } from './unknown-field'
 
 export type ForkStablyCloudSettings = {
   /** Fork (BAD-896): true calls upstream's hosted services, false calls none; unset follows the build default (off unless the build says on). */
@@ -24,9 +25,6 @@ export function forkStablyCloudEnabled(
   settings: unknown,
   buildDefault: boolean = forkStablyCloudBuildDefault()
 ): boolean {
-  const value: unknown =
-    typeof settings === 'object' && settings !== null
-      ? Reflect.get(settings, 'forkStablyCloudEnabled')
-      : undefined
+  const value = unknownField(settings, 'forkStablyCloudEnabled')
   return typeof value === 'boolean' ? value : buildDefault
 }

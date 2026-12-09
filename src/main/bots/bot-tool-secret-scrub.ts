@@ -4,13 +4,14 @@ import { existsSync } from 'node:fs'
 import { claudeUnmirrorArgs, readClaudeMirror } from './bot-tools-claude'
 import { readBotToolServers } from './bot-tools-file'
 import { runBotToolsCli, type BotToolsCli } from './bot-tools-host'
+import { unknownField } from '../../shared/fork/unknown-field'
 
 // Fork (BAD-821): a command tool's env values count too; an older Orca mirrored those as well.
 const carriesValues = (entry: unknown): boolean =>
   typeof entry === 'object' &&
   entry !== null &&
   (['headers', 'env'] as const).some((key) => {
-    const values: unknown = key in entry ? Reflect.get(entry, key) : null
+    const values = key in entry ? unknownField(entry, key) : null
     return typeof values === 'object' && values !== null && Object.keys(values).length > 0
   })
 
