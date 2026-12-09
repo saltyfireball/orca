@@ -10,6 +10,7 @@ import { REMOTE_FOLLOW_UP_SQL } from '../remote-follow-ups/remote-follow-ups-sql
 import { TASK_LAUNCH_SQL } from '../agent-profiles/agent-profile-task-sql'
 import { PAUSE_ALL_ROOM_HOLD_SQL } from '../pause-all/pause-all-room-hold-sql'
 import { HOP_HOLD_SQL } from '../bot-room-hops/bot-room-hop-holds-sql'
+import { RETRY_CREW_SQL } from '../worker-retry/retry-crew-sql'
 
 export const FORK_TABLE_SQL: Readonly<Record<string, ForkTableSql>> = {
   ...ROW_COLOR_SQL,
@@ -20,5 +21,6 @@ export const FORK_TABLE_SQL: Readonly<Record<string, ForkTableSql>> = {
   ...REMOTE_FOLLOW_UP_SQL,
   ...TASK_LAUNCH_SQL,
   ...PAUSE_ALL_ROOM_HOLD_SQL,
-  ...HOP_HOLD_SQL
+  ...HOP_HOLD_SQL,
+  ...RETRY_CREW_SQL
 }

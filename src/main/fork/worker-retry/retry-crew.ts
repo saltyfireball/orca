@@ -1,10 +1,10 @@
 // Worker retry policy (BAD-681, FORK.md): the retry a worker's row shows on the worker island
-// above the chat composer (BAD-1394) and in the crew read model, read from the retry table by the
-// row's Dispatch. Called while a dock or crew snapshot is built, so it only reads: a database where
-// no retry was ever recorded has no table yet, and that is one catalog lookup.
+// above the chat composer (BAD-1394) and in the crew read model, by the row's Dispatch. Called while
+// a dock or crew snapshot is built, so it only reads, from the retry rows in memory (BAD-1645).
 import type Database from '../../sqlite/sync-database'
 import type { ForkCrewRetryState } from '../../../shared/fork/worker-retry-crew'
 import { WORKER_RETRY_HOLD_TEXT } from '../../../shared/fork/worker-retry'
+import { retryCrewRows, type RetryCrewRow } from './retry-crew-table'
 
 /** Skips that are a retry Orca wanted and could not make; the rest were never retries. */
 const GAVE_UP_SKIPS = new Set([
@@ -13,35 +13,11 @@ const GAVE_UP_SKIPS = new Set([
   WORKER_RETRY_HOLD_TEXT['no-coordinator']
 ])
 
-type Row = {
-  attempt: number
-  reason: string
-  status: string
-  due_at: string
-  detail: string | null
-}
-
-const present = new WeakSet<Database.Database>()
-
-function hasTable(db: Database.Database): boolean {
-  if (present.has(db)) {
-    return true
-  }
-  const found =
-    db
-      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'fork_worker_retries'")
-      .get() !== undefined
-  if (found) {
-    present.add(db)
-  }
-  return found
-}
-
-function endedState(row: Row): ForkCrewRetryState | undefined {
+function endedState(row: RetryCrewRow): ForkCrewRetryState | undefined {
   const base = { attempt: row.attempt, reason: row.reason, side: 'ended' as const }
   switch (row.status) {
     case 'scheduled':
-      return { ...base, state: 'waiting', dueAt: row.due_at }
+      return { ...base, state: 'waiting', dueAt: row.dueAt }
     case 'started':
       return { ...base, state: 'restarted' }
     case 'failed':
@@ -59,22 +35,17 @@ export function forkCrewRetryOf(
   handle: { db: Database.Database } | null,
   dispatchId: string
 ): ForkCrewRetryState | undefined {
-  if (!handle || !hasTable(handle.db)) {
-    return undefined
-  }
-  const columns = 'attempt, reason, status, due_at, detail'
-  const ended = handle.db
-    .prepare(`SELECT ${columns} FROM fork_worker_retries WHERE dispatch_id = ?`)
-    .get(dispatchId) as Row | undefined
+  return handle ? retryOf(dispatchId) : undefined
+}
+
+/** The worker that ended first, then the worker a started restart made. */
+function retryOf(dispatchId: string): ForkCrewRetryState | undefined {
+  const ended = retryCrewRows.get(dispatchId)
   const state = ended && endedState(ended)
   if (state) {
     return state
   }
-  const started = handle.db
-    .prepare(
-      `SELECT ${columns} FROM fork_worker_retries WHERE retry_dispatch_id = ? AND status = 'started'`
-    )
-    .get(dispatchId) as Row | undefined
+  const started = retryCrewRows.restartOf(dispatchId)
   return started
     ? { attempt: started.attempt, reason: started.reason, state: 'restarted', side: 'restart' }
     : undefined
@@ -118,7 +89,7 @@ export function forkBotChatTreeRetry<
         worker.dispatchId ? [worker.dispatchId] : []
       )
     )
-    retries = handle?.db && ids.length > 0 ? retriesOf(handle.db, ids) : new Map()
+    retries = handle?.db && ids.length > 0 ? retriesOf(ids) : new Map()
   } catch (error) {
     // A retry read must never hide the bot's chats.
     console.warn('[worker-retry] failed to read retries for the bot chat tree:', error)
@@ -141,42 +112,13 @@ export function forkBotChatTreeRetry<
   }
 }
 
-/** Every listed worker's retry in one read, by the rules of `forkCrewRetryOf`: the worker that ended
- *  first, then the worker a started restart made. */
-function retriesOf(
-  db: Database.Database,
-  dispatchIds: readonly string[]
-): Map<string, ForkCrewRetryState> {
+/** Every listed worker's retry, by the rules of `forkCrewRetryOf`. */
+function retriesOf(dispatchIds: readonly string[]): Map<string, ForkCrewRetryState> {
   const found = new Map<string, ForkCrewRetryState>()
-  if (!hasTable(db)) {
-    return found
-  }
-  const ids = JSON.stringify([...new Set(dispatchIds)])
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT names exactly these columns of the fork's own table.
-  const rows = db
-    .prepare(
-      `SELECT dispatch_id, retry_dispatch_id, attempt, reason, status, due_at, detail
-         FROM fork_worker_retries
-        WHERE dispatch_id IN (SELECT value FROM json_each(?))
-           OR (status = 'started' AND retry_dispatch_id IN (SELECT value FROM json_each(?)))`
-    )
-    .all(ids, ids) as (Row & { dispatch_id: string; retry_dispatch_id: string | null })[]
-  const listed = new Set(dispatchIds)
-  for (const row of rows) {
-    const ended = listed.has(row.dispatch_id) ? endedState(row) : undefined
-    if (ended) {
-      found.set(row.dispatch_id, ended)
-    }
-  }
-  for (const row of rows) {
-    const restart = row.status === 'started' ? row.retry_dispatch_id : null
-    if (restart && listed.has(restart) && !found.has(restart)) {
-      found.set(restart, {
-        attempt: row.attempt,
-        reason: row.reason,
-        state: 'restarted',
-        side: 'restart'
-      })
+  for (const id of new Set(dispatchIds)) {
+    const retry = retryOf(id)
+    if (retry) {
+      found.set(id, retry)
     }
   }
   return found

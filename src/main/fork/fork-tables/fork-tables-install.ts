@@ -12,6 +12,7 @@ import '../remote-follow-ups/remote-follow-up-hooks'
 import '../agent-profiles/agent-profile-task-store'
 import '../pause-all/pause-all-room-hold-store'
 import '../bot-room-hops/bot-room-hop-holds'
+import '../worker-retry/retry-crew-table'
 
 /** Once per process, at the runtime's start (with the Pause all switch), before any store is read. */
 export function installForkTablesAtStart(): Promise<void> {

@@ -5,6 +5,7 @@ import type Database from '../../sqlite/sync-database'
 import type { ForkWorkerRetryEntry, WorkerRetryRunPolicy } from '../../../shared/fork/worker-retry'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { scopedCrewChange } from '../../runtime/orchestration/crew/crew-changes'
+import { noteForkRetryInserted, noteForkRetrySettled } from './retry-crew-table'
 
 export type RetryDbHandle = { db: Database.Database }
 
@@ -161,20 +162,17 @@ export function recordRetry(
     dueAtMs: number
   }
 ): boolean {
+  const dueAt = new Date(entry.dueAtMs).toISOString()
   const result = ensureTables(handle)
     .prepare(
       `INSERT OR IGNORE INTO fork_worker_retries
          (task_id, run_id, dispatch_id, attempt, reason, due_at, status)
        VALUES (?, ?, ?, ?, ?, ?, 'scheduled')`
     )
-    .run(
-      entry.taskId,
-      entry.runId,
-      entry.dispatchId,
-      entry.attempt,
-      entry.reason,
-      new Date(entry.dueAtMs).toISOString()
-    )
+    .run(entry.taskId, entry.runId, entry.dispatchId, entry.attempt, entry.reason, dueAt)
+  if (result.changes > 0) {
+    noteForkRetryInserted({ ...entry, status: 'scheduled', dueAt })
+  }
   crewChanged(handle, [entry.dispatchId])
   return result.changes > 0
 }
@@ -191,7 +189,9 @@ export function recordSkippedRetry(
     detail: string
   }
 ): void {
-  ensureTables(handle)
+  const row = { ...entry, status: 'skipped', dueAt: new Date().toISOString() }
+  const detail = entry.detail.slice(0, 500)
+  const result = ensureTables(handle)
     .prepare(
       `INSERT OR IGNORE INTO fork_worker_retries
          (task_id, run_id, dispatch_id, attempt, reason, due_at, status, detail)
@@ -203,9 +203,12 @@ export function recordSkippedRetry(
       entry.dispatchId,
       entry.attempt,
       entry.reason,
-      new Date().toISOString(),
-      entry.detail.slice(0, 500)
+      row.dueAt,
+      detail
     )
+  if (result.changes > 0) {
+    noteForkRetryInserted({ ...row, detail })
+  }
   crewChanged(handle, [entry.dispatchId])
 }
 
@@ -215,12 +218,15 @@ export function settleRetry(
   status: 'started' | 'failed' | 'cancelled',
   patch: { retryDispatchId?: string | null; detail?: string | null } = {}
 ): void {
+  const restart = patch.retryDispatchId ?? null
+  const detail = patch.detail?.slice(0, 500) ?? null
   ensureTables(handle)
     .prepare(
       `UPDATE fork_worker_retries SET status = ?, retry_dispatch_id = COALESCE(?, retry_dispatch_id),
          detail = ? WHERE dispatch_id = ?`
     )
-    .run(status, patch.retryDispatchId ?? null, patch.detail?.slice(0, 500) ?? null, dispatchId)
+    .run(status, restart, detail, dispatchId)
+  noteForkRetrySettled(dispatchId, status, restart, detail)
   crewChanged(handle, [dispatchId, patch.retryDispatchId])
 }
 
