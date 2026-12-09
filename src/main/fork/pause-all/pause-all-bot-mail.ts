@@ -5,10 +5,6 @@
 // chats once, and a start whose switch was released while the app was down does it then; delivery
 // marks each mail delivered, so none is sent twice. The hold is per chat, not per sender: an owner's
 // item comment or answer, which reaches the bot as item mail, waits with the rest, and its chat says so.
-import { randomUUID } from 'node:crypto'
-import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
   isOrcaSessionId,
   parseOrcaSessionAddress
@@ -32,50 +28,20 @@ import {
   onForkPauseAllChanged
 } from './pause-all-state'
 
-export const PAUSE_ALL_HELD_MAIL_FILE_NAME = 'fork-pause-all-held-mail.json'
+import {
+  clearForkPauseAllHeldMailMarker,
+  forkPauseAllHeldMailMarked,
+  loadForkPauseAllHeldMailMarker,
+  markForkPauseAllHeldMail,
+  resetForkPauseAllHeldMailMarkerForTests
+} from './pause-all-held-mail-marker'
+
+export { PAUSE_ALL_HELD_MAIL_FILE_NAME } from './pause-all-held-mail-marker'
 
 export type PauseAllBotMailRuntime = {
   bots: { list: () => readonly Bot[] }
   getOrchestrationDb: () => OrchestrationDb
   redriveStructuredSessionMail: (sessionId: string) => void
-}
-
-function markerPath(): string | null {
-  return hasAppEnvironment()
-    ? join(getAppEnvironment().getPath('userData'), PAUSE_ALL_HELD_MAIL_FILE_NAME)
-    : null
-}
-
-/** In memory once written: the marker says this switch held mail a restart must release. */
-let marked = false
-
-function markHeld(): void {
-  const path = markerPath()
-  if (marked || !path) {
-    return
-  }
-  marked = true
-  try {
-    const temp = `${path}.${randomUUID()}.tmp`
-    writeFileSync(temp, JSON.stringify({ version: 1, at: Date.now() }), { mode: 0o600 })
-    renameSync(temp, path)
-  } catch (error) {
-    marked = false
-    console.warn('[fork-pause-all] noting held bot mail failed', error)
-  }
-}
-
-function heldMarked(): boolean {
-  const path = markerPath()
-  if (!path) {
-    return false
-  }
-  try {
-    readFileSync(path)
-    return true
-  } catch {
-    return false
-  }
 }
 
 /** The chats this switch holds mail for: a bot's own chats and its room member chats. */
@@ -114,7 +80,7 @@ export function forkPauseAllHoldsBotMail(
     workspaceId
   )
   if (held) {
-    markHeld()
+    markForkPauseAllHeldMail()
   }
   return held
 }
@@ -205,11 +171,7 @@ export function releaseForkPauseAllBotMail(runtime: PauseAllBotMailRuntime): num
   if (isForkPauseAllEngaged() || !readAgentSessionRecordStore()) {
     return 0
   }
-  const path = markerPath()
-  marked = false
-  if (path) {
-    rmSync(path, { force: true })
-  }
+  void clearForkPauseAllHeldMailMarker()
   const chats = heldChats(runtime)
   for (const sessionId of chats) {
     runtime.redriveStructuredSessionMail(sessionId)
@@ -225,7 +187,7 @@ const uninstalls = new Set<() => void>()
 /** Releases held mail when a switch released meanwhile (the app down, or no chat host yet) left the
  *  marker behind. */
 function releaseMarked(runtime: PauseAllBotMailRuntime): void {
-  if (isForkPauseAllEngaged() || !heldMarked()) {
+  if (isForkPauseAllEngaged() || !forkPauseAllHeldMailMarked()) {
     return
   }
   try {
@@ -239,7 +201,8 @@ function releaseMarked(runtime: PauseAllBotMailRuntime): void {
  *  was down left held. A start runs before the chat host is installed, so its install does it. */
 export function installForkPauseAllBotMail(runtime: PauseAllBotMailRuntime, atStart = false): void {
   if (atStart) {
-    releaseMarked(runtime)
+    // The marker is read with the switch at start; a host that never loaded it reads it now.
+    void loadForkPauseAllHeldMailMarker().then(() => releaseMarked(runtime))
     if (!started.has(runtime)) {
       started.add(runtime)
       uninstalls.add(
@@ -268,7 +231,7 @@ export function installForkPauseAllBotMail(runtime: PauseAllBotMailRuntime, atSt
 
 /** Tests. */
 export function resetForkPauseAllBotMailForTests(): void {
-  marked = false
+  resetForkPauseAllHeldMailMarkerForTests()
   for (const stop of uninstalls) {
     stop()
   }

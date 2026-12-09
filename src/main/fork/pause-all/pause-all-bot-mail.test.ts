@@ -39,6 +39,7 @@ import {
   PAUSE_ALL_HELD_MAIL_FILE_NAME,
   resetForkPauseAllBotMailForTests
 } from './pause-all-bot-mail'
+import { forkPauseAllHeldMailMarkerSaved } from './pause-all-held-mail-marker'
 import {
   PAUSE_ALL_LATCH_FILE_NAME,
   PAUSE_ALL_STATE_FILE_NAME,
@@ -142,6 +143,7 @@ describe('pause all over bot mail', () => {
     mail('second')
     expect(selected(service)).toEqual([])
     expect(countForkPauseAllHeldMail(service)).toBe(2)
+    await forkPauseAllHeldMailMarkerSaved()
     expect(existsSync(join(paths.userData, PAUSE_ALL_HELD_MAIL_FILE_NAME))).toBe(true)
 
     await writeForkPauseAll(false, { by: 'cli' })
@@ -149,6 +151,7 @@ describe('pause all over bot mail', () => {
     expect(redrive).toHaveBeenCalledWith(MEMBER)
     expect(wakeQueuedMessages).toHaveBeenCalledWith(MEMBER)
     expect(selected(service)).toEqual(['first', 'second'])
+    await forkPauseAllHeldMailMarkerSaved()
     expect(existsSync(join(paths.userData, PAUSE_ALL_HELD_MAIL_FILE_NAME))).toBe(false)
   })
 
@@ -174,16 +177,18 @@ describe('pause all over bot mail', () => {
     rmSync(join(paths.userData, PAUSE_ALL_LATCH_FILE_NAME), { force: true })
     resetForkPauseAllCacheForTests()
     await refreshForkPauseAll()
+    await forkPauseAllHeldMailMarkerSaved()
     resetForkPauseAllBotMailForTests()
     const after = runtime()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake runtime carries every member the mail owner reads.
     installForkPauseAllBotMail(after.service as never, true)
-    expect(after.redrive).toHaveBeenCalledWith(MEMBER)
+    await vi.waitFor(() => expect(after.redrive).toHaveBeenCalledWith(MEMBER))
     expect(selected(after.service)).toEqual(['kept'])
     // Nothing held, nothing to redrive at the next start.
     const later = runtime()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake runtime carries every member the mail owner reads.
     installForkPauseAllBotMail(later.service as never, true)
+    await new Promise((resolve) => setTimeout(resolve, 20))
     expect(later.redrive).not.toHaveBeenCalled()
   })
 
@@ -196,6 +201,7 @@ describe('pause all over bot mail', () => {
     rmSync(join(paths.userData, PAUSE_ALL_LATCH_FILE_NAME), { force: true })
     resetForkPauseAllCacheForTests()
     await refreshForkPauseAll()
+    await forkPauseAllHeldMailMarkerSaved()
     resetForkPauseAllBotMailForTests()
 
     // A start runs before the chat host is installed: nothing is redriven, and nothing is forgotten.
@@ -209,6 +215,7 @@ describe('pause all over bot mail', () => {
     installHost()
     await vi.waitFor(() => expect(after.redrive).toHaveBeenCalledWith(MEMBER))
     expect(after.redrive).toHaveBeenCalledTimes(1)
+    await forkPauseAllHeldMailMarkerSaved()
     expect(existsSync(join(paths.userData, PAUSE_ALL_HELD_MAIL_FILE_NAME))).toBe(false)
   })
 
@@ -221,6 +228,7 @@ describe('pause all over bot mail', () => {
     rmSync(join(paths.userData, PAUSE_ALL_LATCH_FILE_NAME), { force: true })
     resetForkPauseAllCacheForTests()
     await refreshForkPauseAll()
+    await forkPauseAllHeldMailMarkerSaved()
     resetForkPauseAllBotMailForTests()
     const after = runtime()
     startBotGroupsSoon(after.service, () => true)
