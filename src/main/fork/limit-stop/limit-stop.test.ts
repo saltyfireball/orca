@@ -46,6 +46,8 @@ const MAIL: AgentMessageSource = {
 }
 
 let rig: QueuedMessageTestRig
+// The carry-on service's handling of each cut the sweep reports.
+const observed: Promise<void>[] = []
 
 function journal() {
   return limitStopJournal(rig, CHAT)
@@ -99,12 +101,12 @@ function noticeService(mails: { to: string; body: string }[]) {
     chatName: () => 'Release notes',
     stopNotice: (id, cut, hit) => notice.consider(id, cut, hit)
   })
-  setForkLimitCutObserver((id, cut) => void carryOn.observe(id, cut))
+  setForkLimitCutObserver((id, cut) => void observed.push(carryOn.observe(id, cut)))
 }
 
 async function sweep(): Promise<void> {
   await rig.host.usageLimitContinue.tick()
-  await new Promise((resolve) => setTimeout(resolve, 10))
+  await Promise.all(observed.splice(0))
 }
 
 describe('a chat stopped at a Fable limit (BAD-1266)', () => {

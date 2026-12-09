@@ -18,7 +18,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 const ROOT = resolve(__dirname, '../../../..')
 const ORCAD = join(ROOT, 'out', 'orcad')
@@ -81,14 +81,16 @@ function starts(): { argv: string[]; cwd: string; pointer: string }[] {
 }
 
 async function startIn(cwdPart: string): Promise<{ argv: string[]; cwd: string; pointer: string }> {
-  for (let i = 0; i < 120; i += 1) {
-    const found = starts().find((start) => start.cwd.includes(cwdPart))
-    if (found) {
+  return vi.waitFor(
+    () => {
+      const found = starts().find((start) => start.cwd.includes(cwdPart))
+      if (!found) {
+        throw new Error(`No Claude start in ${cwdPart}; saw ${JSON.stringify(starts())}`)
+      }
       return found
-    }
-    await new Promise((done) => setTimeout(done, 500))
-  }
-  throw new Error(`No Claude start in ${cwdPart}; saw ${JSON.stringify(starts())}`)
+    },
+    { timeout: 60_000, interval: 500 }
+  )
 }
 
 function keptServers(argv: string[]): string[] {
@@ -433,11 +435,14 @@ describe.skipIf(!enabled)('orcad loads agent and MCP profiles (release build)', 
     const id = (result(['automations', 'list']).automations as { id: string }[])[0]!.id
     const startsBefore = starts().length
     result(['automations', 'run', '--id', id])
-    let runs = ''
-    for (let i = 0; i < 60 && !runs.includes('did not run'); i += 1) {
-      await new Promise((done) => setTimeout(done, 500))
-      runs = JSON.stringify(result(['automations', 'runs', '--id', id]))
-    }
+    const runs = await vi.waitFor(
+      () => {
+        const listed = JSON.stringify(result(['automations', 'runs', '--id', id]))
+        expect(listed).toContain('did not run')
+        return listed
+      },
+      { timeout: 30_000, interval: 500 }
+    )
     expect(runs).toContain('did not run: Unknown MCP profile \\"tools-one\\"')
     expect(starts().length).toBe(startsBefore)
   }, 120_000)
