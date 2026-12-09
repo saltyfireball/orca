@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork's token account hooks (BAD-906, FORK.md) add a few lines */
 import { claudeAccountUsagePreparation } from './claude-account-usage-preparation'
 import { claudeProfileSelectionHomes } from './claude-profile-selection-homes'
 import { prepareClaudeProfileForLaunch } from './claude-profile-launch-preparation'
@@ -14,8 +13,6 @@ import {
   CLAUDE_USER_CONFIG_DIR_ENV
 } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { claudeProfileMissing } from './claude-profile-launch-errors'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { resolveClaudeCommand } from '../../../codex-cli/command'
@@ -28,14 +25,11 @@ import {
 } from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
 import { runClaudeProfileSetupInWorker } from '../setup/claude-profile-setup-worker'
-import type { ClaudeEnvPatch } from '../../runtime-auth/environment'
-import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
 import {
   findClaudeAccount,
   getSelectedClaudeAccountIdForTarget,
   type ClaudeAccountSelectionTarget
 } from '../../selection/runtime-selection'
-import { wslClaudeProfilePointer } from '../wsl/claude-profile-wsl-paths'
 import {
   isDirectory,
   listClaudeProfileHomes,
@@ -49,20 +43,10 @@ import {
   type ClaudeFolderLogin
 } from '../../sign-in/claude-account-folder'
 import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
-import { claudeTokenEnvPatch } from '../../../fork/claude-token-accounts/claude-token-env'
-import { claudeTokenUsageMarker } from '../../../fork/claude-token-accounts/claude-token-usage'
-import {
-  runClaudeTokenCommand,
-  type ClaudeTokenCommandResult
-} from '../../../fork/claude-token-accounts/claude-token-command'
-import {
-  ClaudeTerminalLoginCache,
-  claudeTerminalFollowsAccount,
-  claudeTerminalPointerPath
-} from '../../../fork/claude-terminal-route/claude-terminal-route'
+import * as fork from '../../../fork/claude-token-accounts/profile-router-hooks'
 
 export type ClaudeProfileRouterSettings = Pick<
-  GlobalSettings,
+  fork.GlobalSettings,
   | 'claudeManagedAccounts'
   | 'activeClaudeManagedAccountId'
   | 'activeClaudeManagedAccountIdsByRuntime'
@@ -73,15 +57,12 @@ export type ClaudeProfileRouterSettings = Pick<
 /** Mirror the settings selection to a pointer file for Claude in existing terminals. */
 export class ClaudeProfileRouter {
   readonly pointerPath: string
-  /** BAD-1372: plain terminals read this one; it skips a token account with no login of its own. */
-  readonly terminalPointerPath: string
-  private readonly terminalLogins = new ClaudeTerminalLoginCache(() => {
-    try {
-      this.writePointer()
-    } catch (error) {
-      console.warn('[claude-profile] Could not update the Claude terminal pointer:', error)
-    }
-  })
+  /** Fork (BAD-1372): plain terminals' pointer; it skips a token account with no login of its own. */
+  readonly terminal = new fork.ForkTerminalRoute(this)
+  /** Fork (BAD-906, BAD-940): token accounts (FORK.md). */
+  readonly runTokenCommand = (command: string) => fork.forkRunTokenCommand(this, command)
+  readonly tokenEnvPatch = (accountId: string) => fork.forkTokenEnvPatch(this, accountId)
+  readonly tokenEnvPatchForHome = (home: string) => fork.forkTokenEnvPatchForHome(this, home)
   private readonly setups = new Map<string, Promise<ClaudeProfileSetupReport>>()
   private env: NodeJS.ProcessEnv
   private readonly envReady: Promise<unknown>
@@ -97,7 +78,6 @@ export class ClaudeProfileRouter {
     }
   ) {
     this.pointerPath = join(args.dataRoot, 'claude-profiles', 'selected-host')
-    this.terminalPointerPath = claudeTerminalPointerPath(this.pointerPath)
     this.env = args.env ?? process.env
     // Dock launches lack CLAUDE_CONFIG_DIR exported by shell startup files.
     this.envResolved = Boolean(args.env)
@@ -129,17 +109,6 @@ export class ClaudeProfileRouter {
     return profile && !this.coveredBySystemDefault(profile.accountId) ? profile : null
   }
 
-  /** BAD-1372: the routed account when a plain terminal's `claude` would really sign in there. */
-  private terminalProfile(): ClaudeProfileDescriptor | null {
-    const profile = this.routedProfile()
-    return profile &&
-      claudeTerminalFollowsAccount(this.savedAccount(profile.accountId), () =>
-        this.terminalLogins.loggedIn(profile.home)
-      )
-      ? profile
-      : null
-  }
-
   accountLogin(accountId: string): ClaudeFolderLogin | null {
     return readClaudeFolderLogin(claudeStateFile(this.accountHome(accountId), this.userHome))
   }
@@ -154,15 +123,12 @@ export class ClaudeProfileRouter {
       return false
     }
     const saved = this.savedAccount(accountId)
-    // BAD-906: a token account never borrows System default's login.
-    if (saved?.tokenAuth) {
-      return false
-    }
-    const systemDefault = this.systemDefaultLogin()
+    // Fork (BAD-906): a token account never borrows System default's login.
+    const systemDefault = saved?.tokenAuth ? null : this.systemDefaultLogin()
     return Boolean(saved && systemDefault && isSameClaudeLogin(saved, systemDefault))
   }
 
-  savedAccount(accountId: string): ClaudeManagedAccount | undefined {
+  savedAccount(accountId: string): fork.ClaudeManagedAccount | undefined {
     return findClaudeAccount(this.args.getSettings(), accountId)
   }
 
@@ -193,25 +159,18 @@ export class ClaudeProfileRouter {
   }
 
   private writePointer(): boolean {
-    const none = this.args.getSettings().claudeManagedAccounts.length === 0
-    // BAD-1372: the stock pointer for agent launches, its terminal twin for plain terminals.
-    const pointers: [string, () => string][] = [
-      [this.pointerPath, () => this.routedProfile()?.home ?? ''],
-      [this.terminalPointerPath, () => this.terminalProfile()?.home ?? '']
-    ]
-    for (const [path, homeOf] of pointers) {
-      if (none) {
-        rmSync(path, { force: true })
-        continue
-      }
-      const home = homeOf()
-      // Avoid rewriting the pointer on every launch.
-      if (!existsSync(path) || readFileSync(path, 'utf8') !== home) {
-        mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-        writeFileAtomically(path, home, { mode: 0o600 })
-      }
+    // Fork (BAD-1372): the terminal twin follows the stock pointer (`terminal.write`).
+    if (this.args.getSettings().claudeManagedAccounts.length === 0) {
+      rmSync(this.pointerPath, { force: true })
+      return this.terminal.write(false)
     }
-    return !none
+    const home = this.routedProfile()?.home ?? ''
+    // Avoid rewriting the pointer on every launch.
+    if (!existsSync(this.pointerPath) || readFileSync(this.pointerPath, 'utf8') !== home) {
+      mkdirSync(dirname(this.pointerPath), { recursive: true, mode: 0o700 })
+      writeFileAtomically(this.pointerPath, home, { mode: 0o600 })
+    }
+    return this.terminal.write(true)
   }
 
   private setUpInBackground(profile: ClaudeProfileDescriptor): void {
@@ -221,7 +180,7 @@ export class ClaudeProfileRouter {
   }
 
   /** Initial setup must succeed; later refreshes may time out without blocking launch. */
-  async prepareLaunch(): Promise<ClaudeRuntimeAuthPreparation> {
+  async prepareLaunch(): Promise<fork.ClaudeRuntimeAuthPreparation> {
     const selected = this.selectedProfile()
     // Only fallback routing needs the shell env; account setup waits for it separately.
     if (!selected || !this.accountLogin(selected.accountId)) {
@@ -238,43 +197,7 @@ export class ClaudeProfileRouter {
       (value) => this.setUp(value),
       this.args.refreshWaitMs
     )
-    return this.withTokenEnv(this.preparation(), profile.accountId)
-  }
-
-  /** BAD-906: run a token account's command in the user's shell env; never keeps the value. */
-  async runTokenCommand(command: string): Promise<ClaudeTokenCommandResult> {
-    await this.envReady
-    return runClaudeTokenCommand(command, this.env)
-  }
-
-  /** BAD-906: a token account reads its value from its command on every launch. */
-  async tokenEnvPatch(accountId: string): Promise<ClaudeEnvPatch> {
-    const account = this.savedAccount(accountId)
-    if (!account?.tokenAuth) {
-      return {}
-    }
-    await this.envReady
-    return claudeTokenEnvPatch(account, this.env)
-  }
-
-  /** BAD-940: the token env of the token account whose folder is `home`; empty for any other folder. */
-  async tokenEnvPatchForHome(home: string): Promise<ClaudeEnvPatch> {
-    const account = this.args
-      .getSettings()
-      .claudeManagedAccounts.find(
-        (candidate) => candidate.tokenAuth && this.accountHome(candidate.id) === home
-      )
-    return account ? this.tokenEnvPatch(account.id) : {}
-  }
-
-  private async withTokenEnv(
-    preparation: ClaudeRuntimeAuthPreparation,
-    accountId: string
-  ): Promise<ClaudeRuntimeAuthPreparation> {
-    const token = await this.tokenEnvPatch(accountId)
-    return token.CLAUDE_CODE_OAUTH_TOKEN || token.ANTHROPIC_API_KEY
-      ? { ...preparation, envPatch: { ...preparation.envPatch, ...token } }
-      : preparation
+    return fork.forkWithTokenEnv(this, this.preparation(), profile.accountId)
   }
 
   accountHome(accountId: string): string {
@@ -344,7 +267,7 @@ export class ClaudeProfileRouter {
     return report
   }
 
-  launchEnv(): ClaudeEnvPatch {
+  launchEnv(): fork.ClaudeEnvPatch {
     const home = this.routedHome()
     return {
       [CLAUDE_PROFILE_POINTER_ENV]: this.pointerPath,
@@ -354,17 +277,15 @@ export class ClaudeProfileRouter {
   }
 
   /** A broken account selection must not prevent opening a terminal. */
-  terminalEnv(target?: ClaudeAccountSelectionTarget): ClaudeEnvPatch {
+  terminalEnv(target?: ClaudeAccountSelectionTarget): fork.ClaudeEnvPatch {
     // Pass the pointer without waiting on the guest.
     if (target?.runtime === 'wsl') {
-      return {
-        [CLAUDE_PROFILE_POINTER_ENV]: `~/${claudeTerminalPointerPath(wslClaudeProfilePointer(this.args.dataRoot))}`
-      }
+      return { [CLAUDE_PROFILE_POINTER_ENV]: this.terminal.wslPointer(this.args.dataRoot) }
     }
     // Save the user's value so the shell function can restore it on System default.
     const userConfigDir = readUserClaudeConfigDirAsSet(this.env)
-    const base: ClaudeEnvPatch = {
-      [CLAUDE_PROFILE_POINTER_ENV]: this.terminalPointerPath,
+    const base: fork.ClaudeEnvPatch = {
+      [CLAUDE_PROFILE_POINTER_ENV]: this.terminal.pointerPath,
       ...(userConfigDir ? { [CLAUDE_USER_CONFIG_DIR_ENV]: userConfigDir } : {})
     }
     // Defer routing until the shell env resolves; the shell function will read the updated pointer.
@@ -378,20 +299,18 @@ export class ClaudeProfileRouter {
       if (profile) {
         this.setUpInBackground(profile)
       }
-      // BAD-1372: the account's folder only when a typed `claude` signs in there (not a token account).
-      const home = this.routedHome()
-      return home && this.terminalProfile()
-        ? { ...base, CLAUDE_CONFIG_DIR: home, [CLAUDE_INJECTED_CONFIG_DIR_ENV]: home }
-        : base
+      // Fork (BAD-1372): the account's folder only when a typed `claude` signs in there.
+      return { ...base, ...this.terminal.configDir() }
     } catch {
       return base
     }
   }
 
-  preparation(): ClaudeRuntimeAuthPreparation {
+  preparation(): fork.ClaudeRuntimeAuthPreparation {
     const profile = this.routedProfile()
     const home = this.routedHome()
-    return {
+    // Fork (BAD-906): a token account's launch carries its usage marker.
+    return fork.forkWithUsageMarker(this, profile, {
       configDir: home ?? this.systemDefaultHome(),
       runtime: 'host',
       wslDistro: null,
@@ -402,9 +321,8 @@ export class ClaudeProfileRouter {
         accountId: home && profile ? profile.accountId : null,
         runtime: 'host',
         wslDistro: null
-      },
-      ...(profile ? claudeTokenUsageMarker(this.savedAccount(profile.accountId)) : {})
-    }
+      }
+    })
   }
 
   /** Compare pre-routing terminals against the selection; null means no account is selected. */
@@ -425,7 +343,7 @@ export class ClaudeProfileRouter {
   }
 
   /** Read usage from the same login the account would launch with. */
-  accountUsagePreparation(accountId: string): ClaudeRuntimeAuthPreparation {
+  accountUsagePreparation(accountId: string): fork.ClaudeRuntimeAuthPreparation {
     return claudeAccountUsagePreparation(this, accountId)
   }
 

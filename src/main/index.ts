@@ -1,5 +1,4 @@
-/* eslint-disable max-lines -- Why: the fork's app hooks (FORK.md, installFork* and startFork*) sit beside upstream's startup at the 300-line limit. */
-import { app, clipboard, dialog, Notification, type BrowserWindow } from 'electron'
+import { app, clipboard, dialog, type BrowserWindow } from 'electron'
 import { isRoutedOrcaDeepLink } from './startup/open-routing/orca-deep-link-url'
 import { createMacAppActivationHandler } from './window/activation/macos-app-activation'
 import {
@@ -28,25 +27,7 @@ import { installMainProcessQuitHandlers } from './startup/quit/main-process-quit
 import { shouldActivateDesktopForSecondInstance } from './startup/profile-startup/single-instance-lock'
 import type { DeepLink } from './startup/deep-link-state'
 import { resolveOsOpenedDocuments } from './startup/open-routing/os-opened-documents'
-import { installForkRestartGuard } from './fork/restart-guard/restart-guard'
-import { startForkBoundaryCompaction } from './fork/boundary-compaction/boundary-compaction-bridge'
-import { startForkEndpointFailover } from './fork/endpoint-failover/endpoint-failover-install'
-import { installForkChatSleepBridge } from './fork/chat-sleep/chat-sleep-bridge'
-import { installForkMemoryWatch } from './fork/memory-truth/memory-watch'
-import { installForkAgentQueueApp } from './fork/agent-queue/agent-queue-ipc'
-import { installForkProjectApps } from './fork/projects-app-hooks'
-import { installForkChatBridges } from './fork/chat-bridges-app-hooks'
-import { installForkMcpProfilesApp } from './fork/mcp-profiles/mcp-profiles-ipc'
-import {
-  installForkUsageLedger,
-  forkUsageLedgerStoreReader
-} from './fork/usage-ledger/usage-ledger-ipc'
-import { installForkSyncStatusBridge } from './fork/sync-status/sync-status-bridge'
-import { installForkApfsCloneSettingsReader } from './fork/apfs-clone/apfs-clone-settings-reader'
-import { installForkIdleRecoveryBridge } from './fork/idle-recovery/idle-recovery-bridge'
-import { setIdleRecoveryDesktopNotifier } from './fork/idle-recovery/idle-recovery-notify'
-import { setForkPairingPersonSettings } from './fork/pairing-person/pairing-person-gate'
-import { startForkIdleRecovery } from './fork/idle-recovery/idle-recovery-service'
+import { installForkMainApp } from './fork/main-index-hooks'
 import {
   formatProfileStateStartupFailure,
   isDivergedProfileStateFailure,
@@ -234,39 +215,8 @@ if (preflightReady) {
   state.osOpenedDocuments.capture(process.argv)
   registerMainProcessIpcHandlers()
   installMainProcessQuitHandlers()
-  installForkRestartGuard()
-  installForkChatSleepBridge()
-  // Fork (SLRM-2099): memory warning, notification and the opt-in launch pause.
-  installForkMemoryWatch(() => state.store?.getSettings())
-  // Fork (SLRM-2098): the agent launch queue, off unless switched on.
-  installForkAgentQueueApp(() => state.store?.getSettings())
-  installForkChatBridges() // Fork: chat stall, limit resume, guards, worker cleanup (FORK.md).
-  // Fork: MCP profiles; every chat loads every server until profiles are set.
-  installForkMcpProfilesApp(() => state.store?.getSettings())
-  // Fork (SLRM-2270): APFS clones for new worktrees on macOS.
-  installForkApfsCloneSettingsReader(() => state.store?.getSettings())
-  // Fork (SLRM-2103/2104): the usage ledger behind the cache-cold cue and the usage report.
-  installForkUsageLedger(() => forkUsageLedgerStoreReader(state.store))
-  installForkSyncStatusBridge()
-  // Fork (SLRM-2269, SLRM-2394): snoozed workspaces and chats, and branch clashes (FORK.md).
-  installForkProjectApps(() => state.store?.getSettings())
-  // Fork: idle recovery and the Decision inbox, off unless switched on (FORK.md).
-  installForkIdleRecoveryBridge()
-  setIdleRecoveryDesktopNotifier((title, body) => {
-    if (Notification.isSupported()) {
-      new Notification({ title, body }).show()
-    }
-  })
-  // Fork (BAD-1374): the owner notice of a pairing link reads the inbox's notify targets.
-  setForkPairingPersonSettings(() => state.store?.getSettings())
-  startForkIdleRecovery(() => state.store?.getSettings(), {
-    store: () => state.store,
-    runtime: () => state.core.runtime
-  })
-  // Fork: boundary compaction, off unless switched on (FORK.md).
-  startForkBoundaryCompaction(() => state.store?.getSettings(), { store: () => state.store })
-  // Fork (SLRM-2267): endpoint failover between a saved server's routes (FORK.md).
-  void app.whenReady().then(() => startForkEndpointFailover(() => state.store?.getSettings()))
+  // Fork: the restart guard, chat bridges, idle recovery and the other app hooks (FORK.md).
+  installForkMainApp()
   void app.whenReady().then(async () => {
     try {
       await wslHostsGateReady

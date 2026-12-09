@@ -56,3 +56,24 @@ export function useMobileBotItemOwnerSteps({
     inAsk: place === 'ask' ? panel : null
   }
 }
+
+/** The same, positionally, for MobileBotItemPage.tsx at the 400-line limit (BAD-1640): steps are
+ *  ticked only while the host answers and the item's read did not fail. */
+export function useOwnerStepsOf(
+  client: RpcClient | null,
+  view: { item: BotItem | null; events: readonly BotItemEvent[]; failed: boolean },
+  online: boolean,
+  hostName: string,
+  showToast: (message: string) => void,
+  center: (y: number, height: number, animated: boolean) => void
+): { line: ReactNode; above: ReactNode; inAsk: ReactNode } {
+  return useMobileBotItemOwnerSteps({
+    client,
+    item: view.item,
+    events: view.events,
+    online: online && !view.failed,
+    hostName,
+    showToast,
+    center
+  })
+}

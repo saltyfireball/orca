@@ -1,5 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-914: upstream v1.4.281 sits near the 400-line limit; the fork's composer hooks (FORK.md) need the extra lines. */
-import { dismissVisibleSparsePresetEditor } from '@/components/sparse/sparse-preset-draft'
 import { hasComposerModalUnsavedDraft, type ComposerModalData } from './composer-modal-data'
 import { toast } from 'sonner'
 import {
@@ -31,9 +29,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import NewWorkspaceComposerCard from '@/components/new-workspace/composer/NewWorkspaceComposerCard'
-import { restoreAgentSettingsInvoker } from '@/components/agent/restore-agent-settings-invoker'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
-import { useComposerHostedAddProject } from '../project-selection/use-composer-hosted-add-project'
 import { useComposerState } from '@/hooks/useComposerState'
 import {
   composerAgentSetupAvailable,
@@ -48,21 +44,13 @@ import {
 } from '../../../../../shared/agent-launch/catalog/quick-workspace-agent-selection'
 import { useAgentsOfferedForLaunch } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
 import { shouldAllowComposerEnterSubmitTarget } from '@/lib/workspace/creation/new-workspace-enter-guard'
-import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { getWorkspaceComposerInitialFocusTarget } from '@/lib/workspace/creation/workspace-composer-initial-focus'
 import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
-import { getFolderWorkspacePrimaryActionLabel } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
-import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
-import { ForkBatchStartBox } from '@/fork/batch-start/ForkBatchStartBox'
-import {
-  ForkBatchStartModeSwitch,
-  forkBatchStartBoxProps,
-  useForkBatchStartMode
-} from '@/fork/batch-start/ForkBatchStartModeSwitch'
+import * as Fork from '@/fork/batch-start/composer-modal-hooks'
 
 export default function NewWorkspaceComposerModal(): React.JSX.Element | null {
   const visible = useAppStore((s) => s.activeModal === 'new-workspace-composer')
@@ -104,7 +92,7 @@ function ComposerModalBody({
         ref={dialogRef}
         className="flex max-h-[min(85vh,720px)] flex-col overflow-hidden sm:max-w-lg"
         onEscapeKeyDown={(event) => {
-          if (dismissVisibleSparsePresetEditor(dialogRef.current)) {
+          if (Fork.dismissVisibleSparsePresetEditor(dialogRef.current)) {
             event.preventDefault()
           }
         }}
@@ -140,7 +128,7 @@ function QuickTabBody({
   const t = useTranslate()
   const settings = useAppStore((s) => s.settings)
   // Fork (SLRM-2395): batch start replaces the form while its switch is on (FORK.md).
-  const forkBatch = useForkBatchStartMode()
+  const forkBatch = Fork.useForkBatchStartMode()
   const {
     cardProps,
     composerRef,
@@ -186,7 +174,7 @@ function QuickTabBody({
   const detected = cardProps.detectedAgentIds ? [...cardProps.detectedAgentIds] : null
   const choicePending = (agent: TuiAgent): boolean =>
     agentChoicePending(useAppStore.getState(), agent, launchWorkspace, detected)
-  const observation = useAgentMenuObservation(
+  const observation = Fork.useAgentMenuObservation(
     cardProps.agentRows?.target ?? null,
     active && Boolean(cardProps.agentRows),
     cardProps.agentRows?.detectionTarget,
@@ -300,18 +288,17 @@ function QuickTabBody({
     modalData,
     cardProps
   ])
-  const addProject = useComposerHostedAddProject({
+  const addProject = Fork.useComposerHostedAddProject({
     nameInputRef,
     selectAddedProjectRepo,
     selectAddedProjectGroup
   })
-  const selectedProjectOption = cardProps.projectOptions.find(
-    (option) => option.id === cardProps.selectedProjectId
-  )
-  const isFolderWorkspaceTarget = selectedProjectOption?.kind === 'project-group'
+  const isFolderWorkspaceTarget =
+    cardProps.projectOptions.find((option) => option.id === cardProps.selectedProjectId)?.kind ===
+    'project-group'
   const forkBatchOn = forkBatch.on && !isFolderWorkspaceTarget
   const primaryActionLabel = isFolderWorkspaceTarget
-    ? getFolderWorkspacePrimaryActionLabel(t)
+    ? Fork.getFolderWorkspacePrimaryActionLabel(t)
     : cardProps.selectedRepoIsGit
       ? t('auto.components.NewWorkspaceComposerModal.createWorktree', 'Create worktree')
       : t('auto.components.NewWorkspaceComposerModal.createWorkspace', 'Create workspace')
@@ -327,7 +314,7 @@ function QuickTabBody({
     const onKeyDown = (event: KeyboardEvent): void => {
       // Creation uses the screen submit chord, outside configurable app commands.
       if (
-        !isScreenSubmitShortcut(event) ||
+        !Fork.isScreenSubmitShortcut(event) ||
         !(event.target instanceof HTMLElement) ||
         !shouldAllowComposerEnterSubmitTarget(event.target, composerRef.current) ||
         createDisabled ||
@@ -361,7 +348,7 @@ function QuickTabBody({
               )
             : primaryActionLabel}
         </DialogTitle>
-        {isFolderWorkspaceTarget ? null : <ForkBatchStartModeSwitch mode={forkBatch} />}
+        {isFolderWorkspaceTarget ? null : <Fork.ForkBatchStartModeSwitch mode={forkBatch} />}
         <DialogDescription className="sr-only">
           {t(
             'components.newWorkspace.createDescription',
@@ -369,9 +356,7 @@ function QuickTabBody({
           )}
         </DialogDescription>
       </DialogHeader>
-      {forkBatchOn ? (
-        <ForkBatchStartBox {...forkBatchStartBoxProps(cardProps, quickAgent, onClose)} />
-      ) : null}
+      <Fork.ForkBatchStartIn on={forkBatchOn} card={cardProps} agent={quickAgent} close={onClose} />
       <NewWorkspaceComposerCard
         contextualTourSource={modalData.contextualTourSource}
         // Keep focus rings inside the scroll padding while aligning content edges to the dialog's 24px inset.
@@ -428,7 +413,7 @@ function QuickTabBody({
             onCloseAutoFocus={(event) => {
               const invoker = agentSettingsInvoker.current
               agentSettingsInvoker.current = null
-              restoreAgentSettingsInvoker(event, invoker)
+              Fork.restoreAgentSettingsInvoker(event, invoker)
             }}
           />
         </Suspense>

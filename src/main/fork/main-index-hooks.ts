@@ -1,0 +1,57 @@
+// The fork's desktop app hooks, installed by src/main/index.ts right after upstream's quit handlers.
+// That upstream file sits at max-lines, so they are one call there (BAD-1640), in the order they
+// ran there. Each reads the main process state when it runs, not when it is installed.
+import { app, Notification } from 'electron'
+import { mainProcessState as state } from '../startup/main-process-state'
+import { installForkRestartGuard } from './restart-guard/restart-guard'
+import { startForkBoundaryCompaction } from './boundary-compaction/boundary-compaction-bridge'
+import { startForkEndpointFailover } from './endpoint-failover/endpoint-failover-install'
+import { installForkChatSleepBridge } from './chat-sleep/chat-sleep-bridge'
+import { installForkMemoryWatch } from './memory-truth/memory-watch'
+import { installForkAgentQueueApp } from './agent-queue/agent-queue-ipc'
+import { installForkProjectApps } from './projects-app-hooks'
+import { installForkChatBridges } from './chat-bridges-app-hooks'
+import { installForkMcpProfilesApp } from './mcp-profiles/mcp-profiles-ipc'
+import { installForkUsageLedger, forkUsageLedgerStoreReader } from './usage-ledger/usage-ledger-ipc'
+import { installForkSyncStatusBridge } from './sync-status/sync-status-bridge'
+import { installForkApfsCloneSettingsReader } from './apfs-clone/apfs-clone-settings-reader'
+import { installForkIdleRecoveryBridge } from './idle-recovery/idle-recovery-bridge'
+import { setIdleRecoveryDesktopNotifier } from './idle-recovery/idle-recovery-notify'
+import { setForkPairingPersonSettings } from './pairing-person/pairing-person-gate'
+import { startForkIdleRecovery } from './idle-recovery/idle-recovery-service'
+
+export function installForkMainApp(): void {
+  installForkRestartGuard()
+  installForkChatSleepBridge()
+  // SLRM-2099: memory warning, notification and the opt-in launch pause.
+  installForkMemoryWatch(() => state.store?.getSettings())
+  // SLRM-2098: the agent launch queue, off unless switched on.
+  installForkAgentQueueApp(() => state.store?.getSettings())
+  installForkChatBridges() // Chat stall, limit resume, guards, worker cleanup (FORK.md).
+  // MCP profiles; every chat loads every server until profiles are set.
+  installForkMcpProfilesApp(() => state.store?.getSettings())
+  // SLRM-2270: APFS clones for new worktrees on macOS.
+  installForkApfsCloneSettingsReader(() => state.store?.getSettings())
+  // SLRM-2103/2104: the usage ledger behind the cache-cold cue and the usage report.
+  installForkUsageLedger(() => forkUsageLedgerStoreReader(state.store))
+  installForkSyncStatusBridge()
+  // SLRM-2269, SLRM-2394: snoozed workspaces and chats, and branch clashes (FORK.md).
+  installForkProjectApps(() => state.store?.getSettings())
+  // Idle recovery and the Decision inbox, off unless switched on (FORK.md).
+  installForkIdleRecoveryBridge()
+  setIdleRecoveryDesktopNotifier((title, body) => {
+    if (Notification.isSupported()) {
+      new Notification({ title, body }).show()
+    }
+  })
+  // BAD-1374: the owner notice of a pairing link reads the inbox's notify targets.
+  setForkPairingPersonSettings(() => state.store?.getSettings())
+  startForkIdleRecovery(() => state.store?.getSettings(), {
+    store: () => state.store,
+    runtime: () => state.core.runtime
+  })
+  // Boundary compaction, off unless switched on (FORK.md).
+  startForkBoundaryCompaction(() => state.store?.getSettings(), { store: () => state.store })
+  // SLRM-2267: endpoint failover between a saved server's routes (FORK.md).
+  void app.whenReady().then(() => startForkEndpointFailover(() => state.store?.getSettings()))
+}

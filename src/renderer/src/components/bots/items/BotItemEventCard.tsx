@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1472: upstream v1.4.291 brought this file to the 400-line limit; the fork's owner step events (FORK.md, BAD-747) needs the extra lines. */
 // One event in an item's Activity as its card: the sentence, its actor first, heads it (each locale's
 // words are written around the actor); a status note and an edit's before and after go in its body.
 // Orca's own events stay one muted line on the rail, with no card.
@@ -20,20 +19,12 @@ import {
   botItemEventAssignee,
   isSameBotItemActorAssignee
 } from '../../../../../shared/bots/bot-item-schema'
-import {
-  BOT_ITEM_STATUSES,
-  type BotItem,
-  type BotItemEvent
-} from '../../../../../shared/bots/bot-items'
+import * as fork from '../../../fork/bot-owner-steps/event-card-hooks'
 import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
 import { itemWaitEnded, linkedWaitsOnly } from '../../../../../shared/automations/item-wait-events'
 import { BotItemBotNamesContext, botItemOwnerAssigneeLabel } from './BotItemAssigneeMenu'
-import { botItemStatusName } from './bot-item-status-name'
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
-import { BotItemLinkedRefs } from './BotItemLinkedRefs'
-import { ItemWaitEndedLine, ItemWaitSetLine } from './ItemWaitLines'
-import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 
 export const BOT_ITEM_ACTOR = 'font-medium text-foreground/80'
@@ -45,8 +36,8 @@ function str(value: unknown): string {
 }
 
 function statusWord(value: unknown, t: Translate): string {
-  const status = BOT_ITEM_STATUSES.find((entry) => entry === value)
-  return status ? botItemStatusName(status, t) : str(value)
+  const status = fork.BOT_ITEM_STATUSES.find((entry) => entry === value)
+  return status ? fork.botItemStatusName(status, t) : str(value)
 }
 
 function fieldName(field: string, t: Translate): string {
@@ -95,7 +86,7 @@ function FieldChange({
   )
 }
 
-function editedFields(data: BotItemEvent['data']): [string, unknown][] {
+function editedFields(data: fork.BotItemEvent['data']): [string, unknown][] {
   return Object.entries(typeof data.fields === 'object' && data.fields !== null ? data.fields : {})
 }
 
@@ -116,8 +107,8 @@ function assigneeLabel(
 }
 
 function eventActorName(
-  e: BotItemEvent,
-  item: BotItem,
+  e: fork.BotItemEvent,
+  item: fork.BotItem,
   names: ReadonlyMap<string, string>,
   t: Translate,
   bot: Bot
@@ -142,12 +133,10 @@ function EventBody({
   openFields,
   onToggleField,
   statusGlyph = true
-}: {
+}: fork.ForkEventBodyProps & {
   bot: Bot
   actorName: string
-  event: BotItemEvent
-  /** Fork (BAD-747): which steps set is the item's current one. */
-  item: BotItem
+  event: fork.BotItemEvent
   openFields: ReadonlySet<string>
   onToggleField: (field: string) => void
   /** Off where the row's own icon already shows the destination. */
@@ -177,7 +166,7 @@ function EventBody({
     case 'status': {
       const closed = (value: unknown) => value === 'done' || value === 'canceled'
       const reopened = closed(data.from) && !closed(data.to)
-      const status = BOT_ITEM_STATUSES.find((entry) => entry === data.to)
+      const status = fork.BOT_ITEM_STATUSES.find((entry) => entry === data.to)
       // The destination's glyph: before its name, or after a close's words, which name it.
       const glyph = (className: string) =>
         status && statusGlyph ? (
@@ -217,7 +206,7 @@ function EventBody({
     case 'linked': {
       const waits = linkedWaitsOnly(data)
       if (waits) {
-        return <ItemWaitSetLine by={by} automations={waits} />
+        return <fork.ItemWaitSetLine by={by} automations={waits} />
       }
       const words = Array.isArray(data.links) ? data.links.map(String) : []
       // The sentence is translated around its refs, which render with their own break points.
@@ -227,7 +216,7 @@ function EventBody({
       return (
         <>
           {by} {before}
-          <BotItemLinkedRefs links={words} />
+          <fork.BotItemLinkedRefs links={words} />
           {after}
         </>
       )
@@ -251,51 +240,20 @@ function EventBody({
           {by}{' '}
           {typeof data.until === 'number'
             ? t('bots.items.activity.snoozed', 'snoozed this until {{when}}', {
-                when: formatBotItemSnoozeTime(data.until, event.at)
+                when: fork.formatBotItemSnoozeTime(data.until, event.at)
               })
             : t('bots.items.activity.snoozedBare', 'snoozed this')}
         </>
       )
     // Fork (FORK.md, item steps): the owner steps a bot set, and each tick.
-    case 'steps': {
-      const count = Array.isArray(data.steps) ? data.steps.length : 0
-      // An older set shows as replaced: its commands are no longer live, so none is shown.
-      return event.id === item.steps?.eventId ? (
-        <>
-          {by} {t('fork.botItems.activity.steps', 'set {{count}} steps for you', { count })}
-        </>
-      ) : (
-        <span className="opacity-70">
-          {by}{' '}
-          {t('fork.botItems.activity.stepsReplaced', 'set {{count}} steps for you (replaced)', {
-            count
-          })}
-        </span>
-      )
-    }
-    case 'step': {
-      const number = typeof data.index === 'number' ? data.index + 1 : 0
-      return (
-        <>
-          {by}{' '}
-          {data.state === 'failed'
-            ? t('fork.botItems.activity.stepFailed', 'said step {{n}} did not work', { n: number })
-            : data.state === 'done'
-              ? t('fork.botItems.activity.stepDone', 'ticked step {{n}}', { n: number })
-              : t('fork.botItems.activity.stepUndone', 'unticked step {{n}}', { n: number })}
-        </>
-      )
-    }
+    case 'steps':
+    case 'step':
     case 'steps_done':
-      return (
-        <>
-          {by} {t('fork.botItems.activity.stepsDone', 'ticked every step')}
-        </>
-      )
+      return <fork.ForkStepEventText by={by} event={event} item={item} t={t} />
     case 'wait_ended': {
       // The Activity list leaves out one it can't read.
       const ended = itemWaitEnded(data)
-      return ended ? <ItemWaitEndedLine bot={bot} ended={ended} /> : null
+      return ended ? <fork.ItemWaitEndedLine bot={bot} ended={ended} /> : null
     }
     case 'unsnoozed':
       // Ended early by a new question, a close or the owner's own move: the next line says which.
@@ -309,7 +267,7 @@ function EventBody({
   }
 }
 
-function EventIcon({ event }: { event: BotItemEvent }): React.JSX.Element | null {
+function EventIcon({ event }: { event: fork.BotItemEvent }): React.JSX.Element | null {
   switch (event.kind) {
     case 'made':
       return <Plus className="size-3" />
@@ -326,7 +284,7 @@ function EventIcon({ event }: { event: BotItemEvent }): React.JSX.Element | null
     case 'reassigned':
       return <UserRoundPen className="size-3" />
     case 'status': {
-      const status = BOT_ITEM_STATUSES.find((entry) => entry === event.data.to)
+      const status = fork.BOT_ITEM_STATUSES.find((entry) => entry === event.data.to)
       return status ? <BotItemStatusIcon status={status} /> : null
     }
     // Fork (BAD-747): owner steps, like a comment, draw no icon.
@@ -342,7 +300,7 @@ function EditDiffs({
   event,
   openFields
 }: {
-  event: BotItemEvent
+  event: fork.BotItemEvent
   openFields: ReadonlySet<string>
 }): React.JSX.Element[] {
   const t = useTranslate()
@@ -371,7 +329,7 @@ function OrcaEventRow({
   sentence,
   openFields
 }: {
-  event: BotItemEvent
+  event: fork.BotItemEvent
   sentence: React.ReactNode
   openFields: ReadonlySet<string>
 }): React.JSX.Element {
@@ -412,8 +370,8 @@ export function BotItemEventCard({
   event
 }: {
   bot: Bot
-  item: BotItem
-  event: BotItemEvent
+  item: fork.BotItem
+  event: fork.BotItemEvent
 }): React.JSX.Element | null {
   const t = useTranslate()
   const botNames = useContext(BotItemBotNamesContext)

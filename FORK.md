@@ -1149,7 +1149,9 @@ ones `SLRM-123 `).
     followed. `claude-terminal-route-wsl.test.ts`: the WSL router's two guest pointers for the same
     three cases, with the guest behind a stand-in share.
   - **Code.** `src/main/fork/claude-terminal-route/`. Upstream hooks: `claude-profile-router.ts`
-    (`terminalPointerPath`, `terminalProfile`, `writePointer` writes both, `terminalEnv`),
+    (`terminal`, a `ForkTerminalRoute` from `src/main/fork/claude-token-accounts/profile-router-hooks.ts`
+    since BAD-1640: `pointerPath`, `profile`, `writePointer` returns through `terminal.write` so
+    both are written, `terminalEnv`),
     `claude-profile-wsl-router.ts` (`writeTerminalPointer` on publish and launch, both removed when
     the distro has no account).
 
@@ -2474,7 +2476,8 @@ ones `SLRM-123 `).
     account folders with a stubbed CLI answer, one with made-up extra models, through the real
     picker rows). Upstream hooks: `NativeChatModelCombobox.tsx` (the typed row after the legacy
     toggle) and `agent-launch-setup-option-rows.ts` (`agentLaunchSetupModelRows` appends the typed
-    row). Fork file `pooled-limits-machine.ts` and its test.
+    row through `forkPushTypedModelRow` in `src/renderer/src/fork/model-catalog/launch-option-rows-hooks.ts`
+    since BAD-1640). Fork file `pooled-limits-machine.ts` and its test.
   - **Not covered.** Whether a given account's CLI lists its extra models in `-p` mode is the
     CLI's answer; if it does not, the typed id is the way to pick one.
   - **On a paired server (BAD-1189).** A bot, worker, automation or chat whose workspace is on a
@@ -2798,7 +2801,8 @@ ones `SLRM-123 `).
     `src/main/runtime/rpc/methods/fork/fork-claude-token-accounts.ts`, `src/cli/fork/claude-token-account-*.ts`,
     `src/renderer/src/fork/claude-token-accounts/`. Upstream hooks: `environment.ts` (`ClaudeEnvPatch`,
     `applyClaudeEnvPatch`), `claude-profile-router.ts` (`coveredBySystemDefault`, `prepareLaunch`,
-    `preparation`, `runTokenCommand`, `tokenEnvPatch`), `claude-account-selection.ts` (`summarize`, `select`),
+    `preparation`, `runTokenCommand`, `tokenEnvPatch`; since BAD-1640 each is one line into
+    `src/main/fork/claude-token-accounts/profile-router-hooks.ts`), `claude-account-selection.ts` (`summarize`, `select`),
     `claude-account-usage-preparation.ts`, ``service.ts`
     (`addTokenAccount`, `checkTokenAccounts`, `tokenAccountDeps`), `remote-selection-scope.ts`
     (`ignoresRemoteSelection`takes the flags) and`src/cli/cli-main.ts`(passes them; was `src/cli/index.ts` before v1.4.290),`managed-account-types.ts`, the pinned launch and pane pin
@@ -5014,7 +5018,9 @@ ones `SLRM-123 `).
     an upstream import the file already has is re-exported from a fork `*-hooks.ts` module beside
     the fork's hook, so both come through one import line; a hook takes the upstream call's own
     arguments in one call; or the fork call is folded into an existing upstream line. Behaviour
-    is unchanged.
+    is unchanged. `src/main/index.ts` installs the fork's desktop app hooks with one call,
+    `installForkMainApp` (`src/main/fork/main-index-hooks.ts`, same order, same place): where an
+    entry below says `src/main/index.ts` calls an install or start function, it is called there.
   - **Fork tables off the main thread (BAD-1645).** `check:main-blocking-helper-ratchet` charged
     every caller of a fork store that ran synchronous SQL on the orchestration database. Each such
     fork table now lives in memory: loaded once at the runtime's start (`installForkStartState`,
@@ -10466,7 +10472,8 @@ Upstream files only get short hooks, which keeps merges small:
   to `modelMenuRequestContext` and subscribes to it in `subscribeModelMenuInvalidation`;
   `runtime-provider-account-selection.ts` calls `forgetServerClaudeModelCatalog` after a remote
   `accounts.selectClaude`; `agent-launch-setup-option-rows.ts` (`agentLaunchSetupCatalogState`)
-  adds the unread-host line and its Retry.
+  adds the unread-host line (`forkUnreadCatalogMessage` in `launch-option-rows-hooks.ts` since
+  BAD-1640) and its Retry.
   `clientCapabilitiesFor` (`src/cli/runtime/connection/websocket-transport.ts`, now exported) sends
   the `agent read` capabilities and the coherent-catalog one for `agentSession.modelCatalog`.
   BAD-1441: `clientCapabilitiesFor` reads one table, `CLI_CHAT_AUDIENCE_METHODS`, for every
@@ -11046,7 +11053,9 @@ Upstream files only get short hooks, which keeps merges small:
   - `ForkGlobalSettings` gains `ForkWorktreeSnapshotSettings`; the settings catalog is regenerated.
   - BAD-1544: `project-worktree-companion-cleanup.ts` (`cleanupCompanionMembersForWorktree`) awaits
     `forkSnapshotBeforeCompanionRemoval` before each companion's `git worktree remove` and adds
-    `forkCompanionSnapshotStopReason` to its error; `cleanupStoredWorktreeCompanions` passes
+    `forkCompanionSnapshotStopReason` to its error (since BAD-1640 through the one-cleanup helper
+    `forkCompanionSnapshots` in `src/main/fork/worktree-snapshots/companion-cleanup-hooks.ts`:
+    `before`, `failed` and `stops`); `cleanupStoredWorktreeCompanions` passes
     `forkPersonForce` through. The window's removal files (`execute-worktree-removal.ts`,
     `registered-local-worktree-purge.ts`, `remove-unregistered-worktree.ts`,
     `remove-folder-workspace.ts`) pass `forkPersonForce: true`. A merge that drops the call fails
@@ -11163,7 +11172,9 @@ Upstream files only get short hooks, which keeps merges small:
     regenerated with it. `fork-auto-placement.ts` exports `forkPlacementDeps` for its pick.
   - `NewWorkspaceComposerModal.tsx` calls `useForkBatchStartMode`, renders
     `ForkBatchStartModeSwitch` under the title and `ForkBatchStartBox` while it is on (the stock
-    card stays mounted, hidden), and skips its Cmd+Enter handler then.
+    card stays mounted, hidden), and skips its Cmd+Enter handler then. Since BAD-1640 these come
+    through one namespace import, `src/renderer/src/fork/batch-start/composer-modal-hooks.ts`
+    (with six of the file's one-name imports), and the box is `ForkBatchStartIn`.
   - Mobile: `NewWorktreeModal.tsx` calls `useMobileForkBatchStart`; `NewWorktreeFormSheet.tsx`
     takes `forkBatchToggle` and `forkBatchBody` and shows the body in place of the form.
   - SLRM-2406: `fork-batch-start.ts` sets a picked server up through `forkServerSetupRunDeps`
@@ -11993,8 +12004,11 @@ Upstream files only get short hooks, which keeps merges small:
   is in `runtime-rpc-mobile-bot-methods.ts`'s phone list; since BAD-1640 `bot-items-reads.ts` adds
   them to the view rows through one call, `forkWithItemSteps` in
   `src/main/fork/bot-items/item-open-steps.ts`, whose `forkOpenSteps` the owner's step marks read);
-  `BotItemView.tsx`,
-  `BotItemEventCard.tsx` (the `steps`, `step` and `steps_done` events; `BotItemActivityList.tsx` before
+  `BotItemView.tsx` (through one namespace import, `src/renderer/src/fork/bot-owner-steps/item-view-hooks.ts`,
+  since BAD-1640, which also carries five of its one-name component imports),
+  `BotItemEventCard.tsx` (the `steps`, `step` and `steps_done` events, whose sentence is
+  `ForkStepEventText` in `src/renderer/src/fork/bot-owner-steps/StepEventText.tsx` since BAD-1640,
+  through `event-card-hooks.ts`; `BotItemActivityList.tsx` before
   v1.4.290) and `BotItemMarkdown.tsx` render them; `bot-items.ts` and
   `specs/bot-items.ts` in the CLI add `--steps-file`; `MobileBotItemPage.tsx` and
   `bot-item-operations.ts` show and mark them on the phone; `bot-preamble.ts` adds the rule;
@@ -12298,7 +12312,8 @@ Upstream files only get short hooks, which keeps merges small:
   `initialize` advertises `embeddedContext`. `NativeChatPromptEditor.tsx` (`insertFileReferences`),
   `native-chat-composer-image-references.ts` (`insertImageReferences`) and
   `use-native-chat-resolved-path-attachments.ts` (the no-editor fallback) place the insertion with
-  `attachmentInsertionPoint`.
+  `attachmentInsertionPoint` (the editor through one spread, `forkFileReferencesAt` in
+  `src/renderer/src/fork/attachment-insert/file-reference-insert.ts`, since BAD-1640).
 - Idle repositories (BAD-1203): `repo-worktree-admin-fingerprint.ts` imports `STATE_CACHE_MS` from
   `src/main/fork/worktree-read-cache.ts` and uses it as `createLocalAdminFingerprintVerifier`'s
   `ceilingMs` (upstream's `WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS`, 5 minutes). On a conflict,
@@ -13627,9 +13642,9 @@ Merged as `07c688a2075`, whose message lists no resolutions. Sixteen files were 
   imports sit beside upstream's in `bot-group-delivery.ts` (owner post marks),
   `agent-account-restart-startup.ts` (Claude pane
   account) and `codex-structured-session-start.ts`.
-- Line limits: `project-worktree-companion-cleanup.ts` carries a `max-lines` note naming
-  BAD-1544; `worktree-add.ts` and `chat-worker-error-escalation.ts` are under the limit again
-  through fork hook modules (BAD-1640).
+- Line limits: `project-worktree-companion-cleanup.ts` carried a `max-lines` note naming
+  BAD-1544 (gone since BAD-1640); `worktree-add.ts` and `chat-worker-error-escalation.ts` are
+  under the limit again through fork hook modules (BAD-1640).
 - Fork tests follow upstream (`9b09937d611`, `a62d7b4ee26`): row status imports `ReviewIcon` from
   its new home, the continue tests' store mock has `clearUsageLimitContinueCancel`, the 30-day
   wait test marks its wait owner-made, and the server attempt report test gives the local retry a

@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file near the 400-line limit, and the fork's owner steps (BAD-747) add a hook and three slots. */
 // One item's page inside the bot panel, in the desktop's order: title, description (three lines, Show
 // more), the close note, Status (what it waits on under it) and Snoozed while it is, Chat, Done means,
 // Links, Activity, and the comment box docked at the bottom. The agent's question docks chat's answer
@@ -46,7 +45,7 @@ import {
 import { botItemAskCardKey } from './bot-item-ask-card-drafts'
 import { MobileNativeChatOpenFileContext } from '../../session/native-chat/links/mobile-native-chat-open-file-context'
 import { useMobileBotItemLinks } from './MobileBotItemLinks'
-import { useMobileBotItemOwnerSteps } from './use-mobile-bot-item-owner-steps'
+import { useOwnerStepsOf } from './use-mobile-bot-item-owner-steps'
 import { botItemChatName, type BotItemSheet } from './MobileBotItemSheets'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
 import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
@@ -131,15 +130,8 @@ export function MobileBotItemPage({
     scopeKey: itemKey,
     hasItems: view.events.length + pending.shown.length > 0
   })
-  const ownerSteps = useMobileBotItemOwnerSteps({
-    client,
-    item: view.item,
-    events: view.events,
-    online: online && !view.failed,
-    hostName,
-    showToast,
-    center: jump.center
-  })
+  // Fork (BAD-747): the item's owner steps; ticked only while the host answers.
+  const place = useOwnerStepsOf(client, view, online, hostName, showToast, jump.center)
   const sendComment: BotItemQuestionStepsSend = (text, paths = [], ...rest) => {
     pending.send(text, paths, lastEventId || null, ...rest)
     jump.jumpToTail()
@@ -212,7 +204,7 @@ export function MobileBotItemPage({
     <MobileNativeChatOpenFileContext value={onOpenFile}>
       <View style={styles.page}>
         {back}
-        {ownerSteps.line}
+        {place.line}
         <MobileNativeChatComposerMenuHost style={styles.scroll}>
           <View style={styles.scroll}>
             <ScrollView
@@ -312,7 +304,7 @@ export function MobileBotItemPage({
                   <Text style={styles.doneMeansText}>{item.doneMeans}</Text>
                 </View>
               ) : null}
-              {ownerSteps.above}
+              {place.above}
               {links.section}
               <SectionHeader title={t('bots.items.view.activity', 'Activity')} />
               {view.hasEarlier ? (
@@ -333,7 +325,7 @@ export function MobileBotItemPage({
                   onReveal={jump.center}
                   sent={sent}
                   asking={askOpen}
-                  steps={ownerSteps.inAsk}
+                  steps={place.inAsk}
                 />
               </ItemWaitChatOpener>
             </ScrollView>

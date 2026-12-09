@@ -1,0 +1,47 @@
+// Fork hooks for project-worktree-companion-cleanup.ts (BAD-1544, FORK.md "Worktree snapshots").
+// That upstream file sits at max-lines, so each companion's snapshot before its removal, and the
+// reason a failed one stopped it, are one call each there (BAD-1640), and three of its own
+// imports come through here.
+import {
+  forkCompanionSnapshotStopReason,
+  forkSnapshotBeforeCompanionRemoval
+} from './worktree-snapshot-service'
+
+export { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+export { readWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
+export {
+  preserveStagedWorktreeDetachedHead,
+  removeMissingWorktreeRegistration
+} from '../../git/worktrees/removal/missing-worktree-registration-removal'
+
+export type ForkPersonForce = {
+  /** BAD-1544: the window's delete; a failed companion snapshot then warns instead of stopping. */
+  forkPersonForce?: boolean
+}
+
+/** One cleanup's snapshots: `before` each companion's removal, `failed` in its catch, and `stops`
+ *  for the error message (each stop followed by a space, or nothing). */
+export function forkCompanionSnapshots(
+  args: ForkPersonForce & { force?: boolean; forceBranchDelete?: boolean }
+): {
+  before: (member: { sourcePath: string; checkoutPath: string }) => Promise<void>
+  failed: (error: unknown) => void
+  stops: () => string
+} {
+  const stops: string[] = []
+  return {
+    before: (member) =>
+      forkSnapshotBeforeCompanionRemoval(member.sourcePath, member.checkoutPath, {
+        force: args.force === true,
+        personForce: args.forkPersonForce === true,
+        forceBranchDelete: args.forceBranchDelete
+      }),
+    failed: (error) => {
+      const stopped = forkCompanionSnapshotStopReason(error)
+      if (stopped) {
+        stops.push(stopped)
+      }
+    },
+    stops: () => stops.map((stop) => `${stop} `).join('')
+  }
+}

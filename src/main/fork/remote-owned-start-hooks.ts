@@ -71,7 +71,7 @@ export async function forkStartCarry(
   runtime: OrcaRuntimeService,
   coordinator: Parameters<typeof forkStartedByBotCarry>[1],
   params: Params,
-  ctx: { orchestrationCaller: Caller }
+  ctx: { orchestrationCaller?: Caller }
 ) {
   return {
     ...contractWire,

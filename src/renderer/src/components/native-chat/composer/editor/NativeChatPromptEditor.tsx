@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1472: upstream v1.4.291 brought this file to the 400-line limit; the fork's attachment reference placement (FORK.md, BAD-1470) needs the extra lines. */
 import { nativeChatCaretOnVisualEdge } from './native-chat-prompt-caret-edge'
 import { insertAgentReferences } from './native-chat-agent-reference'
 import {
@@ -27,7 +26,6 @@ import {
 import Placeholder from '@tiptap/extension-placeholder'
 import {
   applyPromptTextChanges,
-  fileReferenceContent,
   insertPromptMention,
   NativeChatFileReference,
   NativeChatImageReference,
@@ -57,7 +55,7 @@ import { useNativeChatComposerMount } from '../focus/native-chat-composer-mount'
 import { useNativeChatComposerMarkdown } from './markdown/use-native-chat-composer-markdown'
 import { useNativeChatPromptEditorHandle } from '../../native-chat-prompt-editor-handle'
 import { useAppStore } from '@/store'
-import { attachmentInsertionPoint } from '../../../../../../shared/fork/attachment-insert-boundary'
+import { forkFileReferencesAt } from '../../../../fork/attachment-insert/file-reference-insert'
 import {
   nativeChatAddedSliceProps,
   stripNativeChatAddedText
@@ -392,22 +390,8 @@ function NativePromptEditor({
               editor.view.dispatch(closeHistory(editor.state.tr))
             },
             insertFileReferences: (paths) => {
-              // BAD-1470: never inside a word or URL; at its end, after a space.
-              const { doc, selection } = editor.state
-              const caret = promptTextOffset(doc, selection.from)
-              const at = attachmentInsertionPoint(promptText(doc), caret)
-              editor.commands.insertContentAt(
-                at.offset === caret ? selection.from : promptTextPosition(doc, at.offset, 'after'),
-                [
-                  ...(at.space ? [{ type: 'text', text: ' ' }] : []),
-                  ...paths.flatMap((path, index) => [
-                    fileReferenceContent(path),
-                    ...(index < paths.length - 1 || at.spaceAfter
-                      ? [{ type: 'text', text: ' ' }]
-                      : [])
-                  ])
-                ]
-              )
+              // Fork (BAD-1470): never inside a word or URL; at its end, after a space.
+              editor.commands.insertContentAt(...forkFileReferencesAt(editor.state, paths))
             }
           }
         : null,

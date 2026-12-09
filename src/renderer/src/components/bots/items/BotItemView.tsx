@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file near the 400-line limit, and the fork's owner steps (BAD-747) add three slots. */
 // One item, in the list's place: a frozen header (title, status, links), then the description
 // (clamped), chat, done means and activity scrolling under it, and a comment box that wakes its chat.
 // BotItemPane holds it under the back row and sends typing from anywhere in it to the comment box.
@@ -43,18 +42,13 @@ import { setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing } from './BotItemSnooze'
 import { useBotItemView, type BotItemViewRead } from './use-bot-item-view'
 import { useBotItemPendingComments } from './use-bot-item-pending-comments'
-import { BotItemsReadFailed } from './BotItemsReadFailed'
-import { BotItemNavRow } from './BotItemStepper'
-import { BotItemLoading } from './BotItemLoading'
-import { useBotItemStepsPlace } from './use-bot-item-steps-place'
-import { BotItemCloseNote } from './BotItemCloseNote'
+import * as Steps from '../../../fork/bot-owner-steps/item-view-hooks'
 import {
   BotItemAssigneeRow,
   BotItemBotNamesContext,
   useBotItemHostOwnership,
   useFollowReassignedItem
 } from './BotItemAssigneeMenu'
-import { BotItemChatLink } from './BotItemChatLink'
 import { botItemChatTarget } from './bot-item-chat-target'
 import { BOT_ITEM_GUTTER as GUTTER } from './bot-item-gutter'
 
@@ -105,8 +99,8 @@ export function BotItemView({
     return (
       <BotItemUnread takeFocus={takeFocus} failed={view.failed} deleted={deleted} nav={nav}>
         {deleted ? <BotItemDeletedNotice /> : null}
-        {view.failed ? <BotItemsReadFailed onRetry={view.retry} /> : null}
-        {!view.failed && !deleted ? <BotItemLoading /> : null}
+        {view.failed ? <Steps.BotItemsReadFailed onRetry={view.retry} /> : null}
+        {!view.failed && !deleted ? <Steps.BotItemLoading /> : null}
       </BotItemUnread>
     )
   }
@@ -153,7 +147,7 @@ function BotItemUnread({
       className="flex min-h-0 flex-1 flex-col outline-none"
     >
       {children}
-      {nav ? <BotItemNavRow nav={nav} /> : null}
+      {nav ? <Steps.BotItemNavRow nav={nav} /> : null}
     </div>
   )
 }
@@ -225,7 +219,8 @@ export function BotItemBody({
     preserveReaderOnViewportResize: true
   })
   const { scrollRef, contentRef, scrollerProps, showJump, jumpToLatest, leaveEnd } = follow
-  const ownerSteps = useBotItemStepsPlace(bot, item, view, deleted, activityMounted, scrollRef)
+  // Fork (BAD-762): where the item's open steps are drawn (FORK.md "Owner steps").
+  const place = Steps.useBotItemStepsPlace(bot, item, view, deleted, activityMounted, scrollRef)
   // From the comment box or a quick reply: shown at once, then sent to the host.
   const sendComment: Parameters<typeof useBotItemQuestionSteps>[3] = (
     text,
@@ -311,7 +306,7 @@ export function BotItemBody({
       className="flex min-h-0 flex-1 flex-col outline-none"
     >
       {notice}
-      {view.failed ? <BotItemsReadFailed onRetry={view.retry} /> : null}
+      {view.failed ? <Steps.BotItemsReadFailed onRetry={view.retry} /> : null}
       {/* Pasted-text and file pills open their preview from the bot's host; files drop anywhere here. */}
       <NativeChatMarkdownImageOwnerContext value={imageOwner}>
         <NativeChatTextAttachmentScope enabled>
@@ -338,7 +333,7 @@ export function BotItemBody({
                         onStatus={(to) => notes.move([item], to)}
                         snoozing={snoozing}
                         scrollRef={scrollRef}
-                        stepsLine={ownerSteps.line}
+                        stepsLine={place.line}
                       />
                       <div ref={contentRef} className={`flex flex-col gap-4 pt-2 ${GUTTER}`}>
                         {item.description ? (
@@ -350,7 +345,7 @@ export function BotItemBody({
                           />
                         ) : null}
                         {item.status === 'canceled' || item.status === 'done' ? (
-                          <BotItemCloseNote item={item} />
+                          <Steps.BotItemCloseNote item={item} />
                         ) : null}
                         <dl className="grid grid-cols-[84px_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-xs @max-[284px]:grid-cols-[72px_minmax(0,1fr)]">
                           <BotItemAssigneeRow bot={bot} item={item} disabled={deleted} />
@@ -358,7 +353,7 @@ export function BotItemBody({
                             {t('bots.items.field.chat', 'Chat')}
                           </dt>
                           <dd className="flex h-6 items-center">
-                            <BotItemChatLink bot={bot} chat={chat} title={chatTitle} />
+                            <Steps.BotItemChatLink bot={bot} chat={chat} title={chatTitle} />
                           </dd>
                           {item.doneMeans ? (
                             <>
@@ -371,7 +366,7 @@ export function BotItemBody({
                             </>
                           ) : null}
                         </dl>
-                        {ownerSteps.above}
+                        {place.above}
                         <section className="pb-2">
                           <h3 className="mb-1.5 text-xs text-muted-foreground">
                             {t('bots.items.view.activity', 'Activity')}
@@ -390,7 +385,7 @@ export function BotItemBody({
                                 events={view.events}
                                 pending={pending}
                                 quickReplies={quickReplies}
-                                steps={ownerSteps.inAsk}
+                                steps={place.inAsk}
                               />
                             </BotItemBotNamesContext>
                           ) : null}
@@ -410,7 +405,7 @@ export function BotItemBody({
             <LinkActionPopover request={links.linkActionRequest} onClose={links.closeLinkActions} />
             <NativeChatSelectionQuote rootRef={pane} composerRef={comment} enabled={!deleted} />
             {deleted ? (
-              nav && <BotItemNavRow nav={nav} />
+              nav && <Steps.BotItemNavRow nav={nav} />
             ) : (
               <BotItemCommentBox
                 ref={comment}

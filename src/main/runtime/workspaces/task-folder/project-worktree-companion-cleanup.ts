@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream v1.4.297 brought this file to the 300-line limit; the fork's companion snapshot hook (FORK.md, BAD-1544) needs the extra lines. */
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import {
@@ -11,13 +10,7 @@ import {
 } from '../../../../shared/worktree/host-qualified-identity'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { deleteBranchAfterWorktreeRemoval } from '../../../git/worktrees/removal/worktree-branch-removal'
-import {
-  preserveStagedWorktreeDetachedHead,
-  removeMissingWorktreeRegistration
-} from '../../../git/worktrees/removal/missing-worktree-registration-removal'
-import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { isTaskFolderGitDirty, runTaskFolderGit } from './task-folder-git'
 import {
   assertPathContainedWithoutIntermediateSymlinks,
@@ -30,10 +23,7 @@ import {
   verifyGitMemberCheckoutDir,
   writeRealManifestFile
 } from './task-folder-symlink'
-import {
-  forkCompanionSnapshotStopReason,
-  forkSnapshotBeforeCompanionRemoval
-} from '../../../fork/worktree-snapshots/worktree-snapshot-service'
+import * as fork from '../../../fork/worktree-snapshots/companion-cleanup-hooks'
 
 type WorktreeMetaStore = {
   getWorktreeMetaForHost?: (
@@ -59,7 +49,7 @@ export async function assertStoredWorktreeCompanionsClean(
   if (!store) {
     return
   }
-  const meta = readWorktreeMetaForHost(store, worktreeId, hostId)
+  const meta = fork.readWorktreeMetaForHost(store, worktreeId, hostId)
   if (!meta?.taskFolderMembers) {
     return
   }
@@ -79,15 +69,13 @@ export async function cleanupStoredWorktreeCompanions(
     deleteBranch?: boolean
     hostId?: ExecutionHostId
     isRetry?: boolean
-    /** BAD-1544: the window's delete; a failed companion snapshot then warns instead of stopping. */
-    forkPersonForce?: boolean
-  }
+  } & fork.ForkPersonForce
 ): Promise<void> {
   if (!store) {
     return
   }
   const hostId = options?.hostId ?? LOCAL_EXECUTION_HOST_ID
-  const meta = readWorktreeMetaForHost(store, worktreeId, hostId)
+  const meta = fork.readWorktreeMetaForHost(store, worktreeId, hostId)
   if (!meta?.taskFolderRoot || !meta.taskFolderMembers) {
     return
   }
@@ -175,7 +163,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
   )
   const remainingMembers: TaskFolderMemberCheckout[] = []
   const failedMembers: string[] = []
-  const snapshotStops: string[] = []
+  const snapshots = fork.forkCompanionSnapshots(args) // Fork (BAD-1544)
 
   for (const member of targetMembers) {
     if (normalizedAnchor !== null && path.resolve(member.checkoutPath) === normalizedAnchor) {
@@ -233,23 +221,19 @@ export async function cleanupCompanionMembersForWorktree(args: {
                 'HEAD'
               ]).catch(() => '')
             ).trim() || null
-          await forkSnapshotBeforeCompanionRemoval(member.sourcePath, member.checkoutPath, {
-            force: args.force === true,
-            personForce: args.forkPersonForce === true,
-            forceBranchDelete: args.forceBranchDelete
-          })
+          await snapshots.before(member)
           const removeArgs = args.force
             ? ['worktree', 'remove', '--force', '--', member.checkoutPath]
             : ['worktree', 'remove', '--', member.checkoutPath]
           await runTaskFolderGit(member.sourcePath, removeArgs)
         } else if (await pathExists(member.sourcePath)) {
-          const wslDistro = parseWslUncPath(member.sourcePath)?.distro
+          const wslDistro = fork.parseWslUncPath(member.sourcePath)?.distro
           const companionGitOptions = wslDistro ? { wslDistro } : {}
-          await removeMissingWorktreeRegistration(member.sourcePath, member.checkoutPath, {
+          await fork.removeMissingWorktreeRegistration(member.sourcePath, member.checkoutPath, {
             ...companionGitOptions,
             force: args.force,
             beforeDisposeStaged: async (stagedDir) => {
-              await preserveStagedWorktreeDetachedHead(
+              await fork.preserveStagedWorktreeDetachedHead(
                 stagedDir,
                 member.sourcePath,
                 member.checkoutPath,
@@ -267,7 +251,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
           member.branchCreatedByOrca === true &&
           checkedOutBranch === member.branch
         ) {
-          const wslDistro = parseWslUncPath(member.sourcePath)?.distro
+          const wslDistro = fork.parseWslUncPath(member.sourcePath)?.distro
           const controller = new AbortController()
           const timer = setTimeout(() => controller.abort(), COMPANION_BRANCH_DELETE_TIMEOUT_MS)
           try {
@@ -284,10 +268,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
     } catch (error) {
       remainingMembers.push(member)
       failedMembers.push(member.displayName)
-      const stopped = forkCompanionSnapshotStopReason(error)
-      if (stopped) {
-        snapshotStops.push(stopped)
-      }
+      snapshots.failed(error)
     }
   }
 
@@ -317,7 +298,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
       }
     }
     throw new Error(
-      `Failed to remove companion checkouts: ${failedMembers.join(', ')}. ${snapshotStops.map((stop) => `${stop} `).join('')}Retry removal to clean up remaining members.`
+      `Failed to remove companion checkouts: ${failedMembers.join(', ')}. ${snapshots.stops()}Retry removal to clean up remaining members.`
     )
   }
 

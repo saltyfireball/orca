@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1472: upstream v1.4.291 brought this file to the 300-line limit; the fork's typed model id and unread catalog note (FORK.md, BAD-964, BAD-1189) needs the extra lines. */
 import { nativeChatModelDuplicateNameDetails } from '../../../../shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import {
   agentPickerModelMenu,
@@ -9,7 +8,7 @@ import {
   textActionArgumentsOwnEffort
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-text-action'
 import { withLaunchEffortDefault } from './agent-launch-setup-default-effort'
-import { typedModelId } from '../../../../shared/native-chat/input/session-options/native-chat-typed-model-id'
+import * as fork from '../../fork/model-catalog/launch-option-rows-hooks'
 import { translate } from '@/i18n/i18n'
 import { sayAgentSessionFailureTranslated } from '../native-chat/messages/notices/agent-session-failure-words-text'
 import type { Translate } from '@/i18n/use-translate'
@@ -237,18 +236,7 @@ export function agentLaunchSetupCatalogState(
                 })
               : null
   // BAD-1189: a host whose listing failed or never came shows the built-in list; say so.
-  const seedOnly =
-    hasModels &&
-    entry.catalog.origin === 'unknown' &&
-    !entry.catalog.listingInProgress &&
-    (entry.catalogRead === 'failed' || entry.catalogRead === 'settled')
-  const unread = seedOnly
-    ? t(
-        'fork.modelCatalog.unread',
-        "Could not read this host's {{agent}} models; these are the usual ones. Type a model id to use another.",
-        { agent: entry.label }
-      )
-    : null
+  const unread = fork.forkUnreadCatalogMessage(entry, hasModels, t)
   const commandRefused =
     surface === 'chat' && entry.catalog.unavailable?.reason === 'agentCommandNotRunnable'
   const catalogMessage = catalogPending
@@ -294,16 +282,7 @@ export function agentLaunchSetupModelRows(
     rows.push({ id: currentModel, label: currentModel, unlisted: true })
   }
   // BAD-964: a search no listed model matches offers its text as a model id; the agent checks it.
-  const typed = typedModelId(
-    query,
-    [...rows, ...legacyRows].map((row) => [row.id, row.label])
-  )
-  if (typed) {
-    rows.push({
-      id: typed,
-      label: translate('fork.typedModel.use', 'Use model {{id}}', { id: typed })
-    })
-  }
+  fork.forkPushTypedModelRow(rows, query, legacyRows)
   // An Arguments-owned text action has no current model row, so it starts on its default as before.
   const start =
     !modelInArguments && [...rows, ...shownLegacy].some((row) => row.id === currentModel)

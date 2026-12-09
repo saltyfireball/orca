@@ -250,7 +250,7 @@ describe.skipIf(process.platform === 'win32')(
       signIn(home)
       // The pointer follows once the login check the launch started has answered.
       await router.prepareLaunch()
-      await vi.waitFor(() => expect(readFileSync(router.terminalPointerPath, 'utf8')).toBe(home))
+      await vi.waitFor(() => expect(readFileSync(router.terminal.pointerPath, 'utf8')).toBe(home))
       const runtime = await headlessRuntime(router)
 
       await typedClaude(runtime)
