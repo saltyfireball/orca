@@ -17,7 +17,11 @@ import {
   forkAgentProfileLaunchOfTask,
   runInForkAgentProfileLaunch
 } from './agent-profile-launch-scope'
-import { forkContinuedTaskId, forkReadTaskLaunch } from './agent-profile-task-store'
+import {
+  forkContinuedTaskId,
+  forkReadTaskLaunch,
+  forkTaskLaunchesSaved
+} from './agent-profile-task-store'
 import { forkWithCoordinatorMcpProfile } from '../mcp-profiles/mcp-coordinator-profile'
 import type { OrchestrationEntryCaller } from '../../runtime/orchestration/addressing/orchestration-caller-identity'
 
@@ -40,12 +44,21 @@ export function forkTaskProfileStart<
   F extends { of: string },
   R
 >(start: (params: P, ctx: C, followUp?: F) => Promise<R>) {
-  return (params: P, ctx: C, followUp?: F): Promise<R> =>
-    forkWithTaskProfileLaunch(ctx.runtime.getOrchestrationDb(), params, followUp?.of, () =>
-      forkWithCoordinatorMcpProfile(ctx.orchestrationCaller, params, () =>
-        start(params, ctx, followUp)
-      )
+  return async (params: P, ctx: C, followUp?: F): Promise<R> => {
+    const started = await forkWithTaskProfileLaunch(
+      ctx.runtime.getOrchestrationDb(),
+      params,
+      followUp?.of,
+      () =>
+        forkWithCoordinatorMcpProfile(ctx.orchestrationCaller, params, () =>
+          start(params, ctx, followUp)
+        )
     )
+    // BAD-1645: the start answers once its Task's launch is on disk, so a follow-up or retry after
+    // a restart starts the same way and never wider.
+    await forkTaskLaunchesSaved()
+    return started
+  }
 }
 
 export function forkWithTaskProfileLaunch<T>(

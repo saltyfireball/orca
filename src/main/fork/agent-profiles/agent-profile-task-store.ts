@@ -3,14 +3,15 @@
 // automatic retry start the same way: the preamble, the agent, the permission mode, the account
 // (its id or the profile's own name for it, never a credential) and the MCP profile name. One
 // fork-owned table of the orchestration database, created on first use; upstream never reads it.
-import type Database from '../../sqlite/sync-database'
+// The table lives in memory and is written through the fork tables queue (BAD-1645).
 import {
   FORK_AGENT_PROFILE_PERMISSION_MODES,
   type ForkAgentProfilePermissionMode
 } from '../../../shared/fork/agent-profiles/agent-profiles-types'
+import { ForkKeyedTable, loadedRows } from '../fork-tables/fork-keyed-table'
+import { forkTableWrite } from '../fork-tables/fork-tables-client'
 
 type Handle = {
-  db: Database.Database
   getDispatchContextById: (id: string) => { task_id: string } | undefined | null
 }
 
@@ -24,37 +25,48 @@ export type ForkTaskLaunch = {
   mcpProfile?: string
 }
 
-const ready = new WeakSet<Database.Database>()
 // The worker preamble is built right after the start stores this, in the same start.
 const recent = new Map<string, string>()
 const RECENT_MAX = 500
-const COLUMNS = ['agent', 'permission_mode', 'account', 'mcp_profile'] as const
+/** Saves still landing, by Task: a start answers after its Task's launch is on disk. */
+const saving = new Map<string, Promise<boolean>>()
 
-function ensureTable(db: Database.Database): Database.Database {
-  if (!ready.has(db)) {
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS fork_task_agent_profiles (
-        task_id TEXT PRIMARY KEY,
-        profile TEXT NOT NULL,
-        preamble TEXT NOT NULL
-      );
-    `)
-    // Tables made before the mode and account were kept get the columns here.
-    const have = new Set(
-      db
-        .prepare('PRAGMA table_info(fork_task_agent_profiles)')
-        .all()
-        .map((column) => Object.fromEntries(Object.entries(column ?? {})).name)
-    )
-    for (const column of COLUMNS) {
-      if (!have.has(column)) {
-        db.exec(`ALTER TABLE fork_task_agent_profiles ADD COLUMN ${column} TEXT`)
-      }
-    }
-    ready.add(db)
-  }
-  return db
+function text(row: Record<string, unknown>, key: string): string | undefined {
+  const value = row[key]
+  return typeof value === 'string' && value !== '' ? value : undefined
 }
+
+/** Tasks started under one profile share its preamble: keep one copy of each text. */
+const texts = new Map<string, string>()
+function shared(value: string): string {
+  const known = texts.get(value)
+  if (known !== undefined) {
+    return known
+  }
+  texts.set(value, value)
+  return value
+}
+
+function launchOf(fields: Record<string, unknown>): ForkTaskLaunch {
+  const mode = FORK_AGENT_PROFILE_PERMISSION_MODES.find(
+    (entry) => entry === text(fields, 'permission_mode')
+  )
+  const agent = text(fields, 'agent')
+  const account = text(fields, 'account')
+  const mcpProfile = text(fields, 'mcp_profile')
+  return {
+    profile: text(fields, 'profile') ?? '',
+    preamble: shared(text(fields, 'preamble') ?? ''),
+    ...(agent ? { agent } : {}),
+    ...(mode ? { permissionMode: mode } : {}),
+    ...(account ? { account } : {}),
+    ...(mcpProfile ? { mcpProfile } : {})
+  }
+}
+
+const launches = new ForkKeyedTable<ForkTaskLaunch>('taskLaunches.load', (rows) =>
+  loadedRows(rows).map((row) => [String(row.task_id), launchOf(row)] as const)
+)
 
 function remember(taskId: string, preamble: string): void {
   recent.delete(taskId)
@@ -70,57 +82,25 @@ function remember(taskId: string, preamble: string): void {
   }
 }
 
-function text(row: Record<string, unknown>, key: string): string | undefined {
-  const value = row[key]
-  return typeof value === 'string' && value !== '' ? value : undefined
+function read(taskId: string): ForkTaskLaunch | null {
+  return launches.get(taskId) ?? null
 }
 
-function read(db: Database.Database, taskId: string): ForkTaskLaunch | null {
-  const row: unknown = ensureTable(db)
-    .prepare(
-      'SELECT profile, preamble, agent, permission_mode, account, mcp_profile FROM fork_task_agent_profiles WHERE task_id = ?'
-    )
-    .get(taskId)
-  if (!row || typeof row !== 'object') {
-    return null
-  }
-  const fields: Record<string, unknown> = Object.fromEntries(Object.entries(row))
-  const mode = FORK_AGENT_PROFILE_PERMISSION_MODES.find(
-    (entry) => entry === text(fields, 'permission_mode')
-  )
-  const agent = text(fields, 'agent')
-  const account = text(fields, 'account')
-  const mcpProfile = text(fields, 'mcp_profile')
-  return {
-    profile: text(fields, 'profile') ?? '',
-    preamble: text(fields, 'preamble') ?? '',
-    ...(agent ? { agent } : {}),
-    ...(mode ? { permissionMode: mode } : {}),
-    ...(account ? { account } : {}),
-    ...(mcpProfile ? { mcpProfile } : {})
-  }
-}
-
-function save(db: Database.Database, taskId: string, launch: ForkTaskLaunch): void {
-  ensureTable(db)
-    .prepare(
-      `INSERT INTO fork_task_agent_profiles
-         (task_id, profile, preamble, agent, permission_mode, account, mcp_profile)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(task_id) DO UPDATE SET profile = excluded.profile, preamble = excluded.preamble,
-         agent = excluded.agent, permission_mode = excluded.permission_mode,
-         account = excluded.account, mcp_profile = excluded.mcp_profile`
-    )
-    .run(
-      taskId,
-      launch.profile,
-      launch.preamble,
-      launch.agent ?? null,
-      launch.permissionMode ?? null,
-      launch.account ?? null,
-      launch.mcpProfile ?? null
-    )
+function save(taskId: string, launch: ForkTaskLaunch): void {
+  launches.set(taskId, { ...launch, preamble: shared(launch.preamble) })
   remember(taskId, launch.preamble)
+  const write = forkTableWrite('taskLaunches.save', [taskId, launch])
+  saving.set(taskId, write)
+  void write.then(() => {
+    if (saving.get(taskId) === write) {
+      saving.delete(taskId)
+    }
+  })
+}
+
+/** Resolves once every Task launch saved so far is on disk, or failed (logged by the queue). */
+export async function forkTaskLaunchesSaved(): Promise<void> {
+  await Promise.all(saving.values())
 }
 
 function keeps(launch: ForkTaskLaunch): boolean {
@@ -140,8 +120,8 @@ export function forkContinuedTaskId(
   )
 }
 
-export function forkReadTaskLaunch(handle: Handle, taskId: string): ForkTaskLaunch | null {
-  return read(handle.db, taskId)
+export function forkReadTaskLaunch(_handle: Handle, taskId: string): ForkTaskLaunch | null {
+  return read(taskId)
 }
 
 /**
@@ -156,13 +136,13 @@ export function forkStoreTaskProfilePreamble(
   continuesDispatchId: string | undefined
 ): void {
   if (started && keeps(started)) {
-    save(handle.db, taskId, started)
+    save(taskId, started)
     return
   }
   if (started) {
     return
   }
-  const own = read(handle.db, taskId)
+  const own = read(taskId)
   if (own) {
     remember(taskId, own.preamble)
     return
@@ -170,9 +150,9 @@ export function forkStoreTaskProfilePreamble(
   const from = continuesDispatchId
     ? handle.getDispatchContextById(continuesDispatchId)?.task_id
     : undefined
-  const carried = from && from !== taskId ? read(handle.db, from) : null
+  const carried = from && from !== taskId ? read(from) : null
   if (carried) {
-    save(handle.db, taskId, carried)
+    save(taskId, carried)
   }
 }
 
@@ -182,4 +162,5 @@ export function forkTaskProfilePreamble(taskId: string): string | undefined {
 
 export function resetForkTaskProfilePreamblesForTests(): void {
   recent.clear()
+  saving.clear()
 }

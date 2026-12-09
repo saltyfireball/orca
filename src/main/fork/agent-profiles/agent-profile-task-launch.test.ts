@@ -36,6 +36,8 @@ import {
 } from '../mcp-profiles/mcp-profiles-service'
 import { installForkAgentProfileLaunch } from './agent-profile-launch-scope'
 import { forkWithTaskProfileLaunch } from './agent-profile-task-launch'
+import { forkReadTaskLaunch } from './agent-profile-task-store'
+import { resetForkTablesForTests } from '../fork-tables/fork-tables-client'
 import { ORCHESTRATION_WORKER_START_METHODS } from '../../runtime/rpc/methods/orchestration/worker/worker-start-method'
 import {
   planWorkerFollowUp,
@@ -225,6 +227,7 @@ let savedConfigDir: string | undefined
 
 beforeEach(async () => {
   vi.useFakeTimers()
+  resetForkTablesForTests()
   placed.seen = []
   placed.inScope = launchInScope
   settings = {
@@ -296,18 +299,14 @@ describe('an automatic retry of a worker started with --profile', () => {
 
   it('launches a chat worker with the same mode, account and MCP profile', async () => {
     const { db, task, kill } = rig(true)
-    const row = db.db
-      .prepare('SELECT * FROM fork_task_agent_profiles WHERE task_id = ?')
-      .get(task.id)
-    // The stored row names the account by its id, never a credential.
-    expect(row).toEqual({
-      task_id: task.id,
+    // The stored launch names the account by its id, never a credential.
+    expect(forkReadTaskLaunch(db, task.id)).toEqual({
       profile: 'reviewer',
       preamble: 'You review code.',
       agent: 'claude',
-      permission_mode: 'accept-edits',
+      permissionMode: 'accept-edits',
       account: 'acct-1',
-      mcp_profile: 'review-tools'
+      mcpProfile: 'review-tools'
     })
     kill()
     await vi.advanceTimersByTimeAsync(31_000)
@@ -330,9 +329,8 @@ describe('an automatic retry of a worker started with --profile', () => {
     })
     expect(seen.mcp).toBe('review-tools')
     // The retried Task keeps the row as first stored, so a later start is capped from it again.
-    const retried = db.db
-      .prepare('SELECT task_id FROM fork_task_agent_profiles WHERE task_id != ?')
-      .all(task.id)
+    const others = db.db.prepare('SELECT id FROM tasks WHERE id != ?').all(task.id)
+    const retried = others.filter((row) => forkReadTaskLaunch(db, String(row.id)))
     expect(retried).toHaveLength(1)
   })
 
