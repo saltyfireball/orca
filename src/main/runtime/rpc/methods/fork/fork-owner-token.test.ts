@@ -28,14 +28,14 @@ const held = vi.hoisted(() => ({
   writes: 0,
   rms: 0
 }))
-vi.mock(import('../../../../../shared/secure-storage/secure-file-async-write'), async (real) => {
+vi.mock(import('../../../../fork/secure-write/fork-secure-write'), async (real) => {
   const actual = await real()
   return {
     ...actual,
-    writeSecureFileAsync: async (...args: Parameters<typeof actual.writeSecureFileAsync>) => {
+    writeForkSecureFile: async (...args: Parameters<typeof actual.writeForkSecureFile>) => {
       held.writes += 1
       await held.write
-      return actual.writeSecureFileAsync(...args)
+      return actual.writeForkSecureFile(...args)
     }
   }
 })
