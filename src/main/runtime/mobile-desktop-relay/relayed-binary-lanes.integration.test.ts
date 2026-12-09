@@ -32,6 +32,13 @@ import type { MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
 import { connectPhone, pair, TARGET } from './mobile-desktop-relay-phone.test-fixture'
 
 // The host is this desktop's own WSL orcad, so it mints the client's runtime child.
+// Fork (FORK.md "Device approval", SLRM-2271): these devices stand in for approved ones. A runtime
+// with no settings store keeps approval on, which would hold them before relay admission is reached;
+// device-approval-service.test.ts covers approval itself.
+vi.mock('../../fork/device-approval/device-approval-service', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  forkDeviceApprovalRefusal: () => null
+}))
 vi.mock('../rpc/server/pairing/wsl-orcad-runtime-children', () => ({
   hostsRuntimeChildren: () => true
 }))

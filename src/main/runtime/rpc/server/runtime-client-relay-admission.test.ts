@@ -18,6 +18,14 @@ import type { DeviceEntry } from './pairing/device-entry'
 import { OrcaRuntimeRpcServer } from './runtime-rpc'
 import { admitRuntimeClientRelay } from './runtime-client-relay-admission'
 
+// Fork (FORK.md "Device approval", SLRM-2271): these devices stand in for approved ones. A runtime
+// with no settings store keeps approval on, which would hold them before relay admission is reached;
+// device-approval-service.test.ts covers approval itself.
+vi.mock('../../../fork/device-approval/device-approval-service', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  forkDeviceApprovalRefusal: () => null
+}))
+
 const method = (name: string, permission: 'workspace' | 'pairing-admin' | 'desktop-control') =>
   defineMethod({
     name,

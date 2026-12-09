@@ -12,7 +12,11 @@ describe('agent launcher order', () => {
       'codex',
       'antigravity'
     ])
-    expect([...TUI_AGENT_AUTO_PICK_ORDER].sort()).toEqual([...ALL_TUI_AGENTS].sort())
+    // Fork (FORK.md "Custom ACP agents"): custom-acp is a saved agent's chat, never a launcher row,
+    // so it stays outside the launch order (custom-acp-agent-types.test.ts holds the menus to that).
+    expect([...TUI_AGENT_AUTO_PICK_ORDER].sort()).toEqual(
+      ALL_TUI_AGENTS.filter((agent) => agent !== 'custom-acp').sort()
+    )
     expect(buildAgentCatalogEntries().map((entry) => entry.id)).toEqual([
       ...TUI_AGENT_AUTO_PICK_ORDER
     ])
