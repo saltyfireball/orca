@@ -1151,7 +1151,9 @@ ones `SLRM-123 `).
   - **Code.** `src/main/fork/claude-terminal-route/`. Upstream hooks: `claude-profile-router.ts`
     (`terminal`, a `ForkTerminalRoute` from `src/main/fork/claude-token-accounts/profile-router-hooks.ts`
     since BAD-1640: `pointerPath`, `profile`, `writePointer` returns through `terminal.write` so
-    both are written, `terminalEnv`),
+    both are written, `terminalEnv`; the terminal pointer's four sync fs calls are counted in
+    `config/main-sync-fs-baseline.txt` under the hooks file, while the router keeps the stock
+    pointer's own),
     `claude-profile-wsl-router.ts` (`writeTerminalPointer` on publish and launch, both removed when
     the distro has no account).
 
