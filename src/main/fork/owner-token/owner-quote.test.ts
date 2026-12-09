@@ -608,3 +608,94 @@ it('finds the owner message by id beyond the newest page, and orca agent read gi
     quote: { id: owner, words }
   })
 }, 120_000)
+
+// BAD-1624: a run taken from beside a negation or a condition is not the owner's answer, and a bare
+// number does not name an ask.
+it('refuses a run lifted from a negated or conditioned sentence, and names an ask only in its written form', () => {
+  expect(ownerWordsRefusal('do not delete it', 'delete it')).toBe('negated')
+  expect(ownerWordsRefusal("Don't delete it", 'delete it')).toBe('negated')
+  expect(ownerWordsRefusal('yes, after the backup finishes', 'yes')).toBe('conditioned')
+  expect(ownerWordsRefusal('Delete it unless the copy failed', 'Delete it')).toBe('conditioned')
+  // The whole message, or a whole sentence of it, is what the owner said.
+  expect(ownerWordsRefusal('do not delete it', 'do not delete it')).toBeNull()
+  expect(
+    ownerWordsRefusal('yes, after the backup finishes', 'yes after the backup finishes')
+  ).toBeNull()
+  expect(ownerWordsRefusal('Not the logs. Yes, delete it.', 'Yes, delete it')).toBeNull()
+  expect(ownerWordsRefusal('Yes, delete it. Not the logs.', 'Yes, delete it')).toBeNull()
+  expect(ownerWordsRefusal('Yes, delete them all', 'Yes, delete them')).toBeNull()
+  const long =
+    'Yes I looked through the whole list this morning and the remaining rows all seem ready to go out'
+  expect(ownerWordsRefusal(`${long} with 41 rows`, 'yes', { ids: ['41'] })).toBe('long')
+  expect(ownerWordsRefusal(`${long} with 12 rows`, 'yes', { item: 12 })).toBe('long')
+  expect(ownerWordsRefusal(`${long} for e41`, 'yes', { ids: ['e41'] })).toBeNull()
+  expect(ownerWordsRefusal(`${long} for #12`, 'yes', { item: 12 })).toBeNull()
+})
+
+it('refuses delete it quoted from do not delete it, and lets one owner message release one hard-gated ask, through relayAnswer', async () => {
+  const { dispatcher, token, items: host } = await start()
+  const actor = { kind: 'bot' as const, botId: 'ranger', chatId: 'ranger-chat' }
+  const ask = async (title: string) => {
+    const item = await host.store().add(
+      {
+        ownerBotId: 'ranger',
+        chatId: 'ranger-chat',
+        source: { kind: 'home' as const, title: 'Home Chat' },
+        title,
+        status: 'working',
+        links: []
+      },
+      actor
+    )
+    await host.store().set(item.uid, { status: 'needs_you', comment: 'Delete it?' }, actor)
+    return item.uid
+  }
+  const first = await ask('Clean up the bucket')
+  const second = await ask('Clean up the cache')
+  tick()
+  const relay = async (uid: string, id: string, text: string, questionId?: string) =>
+    call(dispatcher, 'fork.botItems.relayAnswer', {
+      ownerToken: token,
+      item: await numberOf(host, uid),
+      text,
+      relayedBy: 'Concierge',
+      botId: 'ranger',
+      ownerMessage: { session: CHAT, id },
+      ...(questionId !== undefined ? { questionId } : {})
+    })
+  const negated = await chatMessage('do not delete it', { typedBy: { by: 'host' } })
+  const conditioned = await chatMessage('yes, after the backup finishes', {
+    typedBy: { by: 'host' }
+  })
+  await expect(relay(first, negated, 'delete it')).rejects.toThrow(/beside a negation/)
+  await expect(relay(first, conditioned, 'yes')).rejects.toThrow(/beside a condition/)
+  expect((await host.store().get(first))?.status).toBe('needs_you')
+
+  const yes = await chatMessage('yes', { typedBy: { by: 'host' } })
+  expect(await relay(first, yes, 'yes')).toMatchObject({
+    quoted: true,
+    item: { status: 'working' }
+  })
+  await expect(relay(second, yes, 'yes')).rejects.toThrow(
+    /already released another hard-gated ask \(item #\d+ question e\d+\).*names item #\d+/
+  )
+  expect((await host.store().get(second))?.status).toBe('needs_you')
+  // A bare question number inside a long message names nothing; the written item number does.
+  const event = (await host.store().get(second))!.questionEvent!
+  const long = await chatMessage(
+    `yes, those ${event} rows and the rest of the cache files look stale to me, so clear them out today`,
+    { typedBy: { by: 'host' } }
+  )
+  await expect(relay(second, long, 'yes', String(event))).rejects.toThrow(/does not name/)
+  const named = await chatMessage(
+    `yes for #${await numberOf(host, second)}, and yes for #${await numberOf(host, first)} as well`,
+    { typedBy: { by: 'host' } }
+  )
+  expect(await relay(second, named, 'yes')).toMatchObject({ item: { status: 'working' } })
+  // A new ask on the same item needs a newer message too.
+  await host.store().set(second, { status: 'needs_you', comment: 'Delete the rest too?' }, actor)
+  tick()
+  await expect(relay(second, named, 'yes')).rejects.toThrow(/older than the ask/)
+  const newer = await chatMessage('yes', { typedBy: { by: 'host' } })
+  expect(await relay(second, newer, 'yes')).toMatchObject({ item: { status: 'working' } })
+})

@@ -36,7 +36,7 @@ import {
 import { ownerOnly } from '../bots-caller-gates'
 import { ownerItemComment } from '../bots-items-owner-comment'
 import { resolveItem } from '../bots-items-write-support'
-import { botItemEventId } from '../../../../../shared/bots/bot-items'
+import { botItemEventId, parseBotItemEventId } from '../../../../../shared/bots/bot-items'
 
 const REFUSAL = 'Only your owner mints or revokes the owner token, in Settings > Blackfish.'
 const BAD_TOKEN = 'The owner token is missing, wrong or revoked. Nothing was posted.'
@@ -139,6 +139,12 @@ function heldPlainLine(gates: readonly OwnerHardGate[]): string {
   return `A plain comment: it answers nothing, and the hard-gated ask (${gates.join(', ')}) is still open for the owner to answer.`
 }
 
+/** BAD-1624: the question id in its written form (`e41`), never a bare number a message may hold. */
+function askQuestionId(given: string | undefined, open: number | null): string | null {
+  const event = given !== undefined ? parseBotItemEventId(given) : open
+  return event !== null ? botItemEventId(event) : (given ?? null)
+}
+
 /** BAD-1545: a hard gate needs the owner's message, read here; the flag alone passes nothing. */
 async function ownerQuoteFor(
   params: TokenAnswer,
@@ -148,6 +154,7 @@ async function ownerQuoteFor(
     askedAt: () => Promise<number>
     relayedBy?: string
     number: number
+    uid: string
     questionId: string | null
   }
 ): Promise<OwnerQuote | null> {
@@ -165,7 +172,11 @@ async function ownerQuoteFor(
       ...(ask.relayedBy !== undefined ? { relayedBy: ask.relayedBy } : {}),
       askedAt: await ask.askedAt(),
       text: params.text,
-      names: { item: ask.number, ids: ask.questionId ? [ask.questionId] : [] }
+      names: { item: ask.number, ids: ask.questionId ? [ask.questionId] : [] },
+      ask: {
+        key: `item ${ask.uid} ${ask.questionId ?? ''}`,
+        label: `item #${ask.number}${ask.questionId ? ` question ${ask.questionId}` : ''}`
+      }
     })
   } catch (error) {
     if (error instanceof OwnerQuoteError) {
@@ -219,9 +230,8 @@ async function answerByOwnerToken(
     : await ownerQuoteFor(params, context, hardGates, {
         askedAt: () => itemAskedAt(items, item, params.questionId),
         number: item.number,
-        questionId:
-          params.questionId ??
-          (item.questionEvent !== null ? botItemEventId(item.questionEvent) : null),
+        uid: item.uid,
+        questionId: askQuestionId(params.questionId, item.questionEvent),
         ...(how.relayedBy !== undefined ? { relayedBy: how.relayedBy } : {})
       })
   const { eventId } = await ownerItemComment(
