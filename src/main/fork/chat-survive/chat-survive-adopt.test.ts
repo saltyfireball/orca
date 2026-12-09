@@ -611,9 +611,12 @@ describe.runIf(process.platform === 'darwin')('chat-survive adoption', () => {
     reads.resolve()
     await waitFor(() => second.out().includes('"echo":"hello"'))
     expect(readFileSync(kept.marker, 'utf8')).toBe('hello\n')
-    // The pending prompt replays first, then what this start sent, as without the check.
-    expect(second.out().startsWith('{"type":"control_request","request_id":"r1"')).toBe(true)
-    expect(second.out().indexOf('"r1"')).toBeLessThan(second.out().indexOf('"echo":"hello"'))
+    // Nothing was consumed before the quit: all of it replays, in the order the provider said
+    // it, then the answer to what this start sent.
+    const out = second.out()
+    expect(out.startsWith('{"type":"system"')).toBe(true)
+    expect(out.indexOf('"type":"system"')).toBeLessThan(out.indexOf('"r1"'))
+    expect(out.indexOf('"r1"')).toBeLessThan(out.indexOf('"echo":"hello"'))
     expect(alive(kept.brokerPid)).toBe(true)
   }, 45_000)
 
