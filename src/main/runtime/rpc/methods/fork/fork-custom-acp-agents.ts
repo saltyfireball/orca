@@ -1,6 +1,7 @@
 // FORK.md "Custom ACP agents": `orca agent custom ...` and the new-chat menu's custom agents. Each
 // host answers from its own settings and env store, so a paired server runs its own agents.
 import { defineMethod, InvalidArgumentError } from '../../core'
+import { callerTabPerson } from '../../../../bots/team-share/teammate-rules'
 import {
   ForkCustomAcpAgentAddParams,
   ForkCustomAcpAgentEnvSetParams,
@@ -76,7 +77,12 @@ export const FORK_CUSTOM_ACP_AGENT_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: ForkCustomAcpAgentStartChatParams,
-    handler: (params, { runtime }) =>
-      plainly(() => startForkCustomAcpChat(runtime, params, CALLER_KEY))
+    handler: (params, { runtime, callerScope }) =>
+      plainly(() =>
+        startForkCustomAcpChat(runtime, params, {
+          callerKey: CALLER_KEY,
+          person: callerTabPerson(callerScope)
+        })
+      )
   })
 ] as const

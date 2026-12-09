@@ -13783,3 +13783,31 @@ files conflicted:
   `src/shared/shell/wsl/wsl-exec-args.ts` (still re-exported from `wsl-login-shell-command.ts`), and
   the four WSL discovery and filesystem modules the lightweight workers share import it from there,
   so those workers no longer load the agent shell functions.
+
+## Upstream tests the fork had fallen out of step with (BAD-1655)
+
+Upstream tests merged after the fork's features failed on fork main. The fork's side of each:
+
+- `orchestration send --help`: `--result` and `--result-file` (BAD-816) have option lines in
+  `fork-flag-help-orchestration.ts`, as upstream's #58940 requires of every send flag.
+- CLI handler groups: `withoutForkSharedHandlerKeys` drops `webhooks list` from upstream's webhooks
+  group's loaded handlers too, not just its keys, so each group exports exactly what it declares.
+  The fork's own `webhooks list` imports upstream's handler directly.
+- Free text an agent fills in sits in single quotes. This covers `linear comment add --body 'PR: <url>'`
+  in the card routing line and the card route brief, and `--subject`/`--body` and
+  `--name`/`--purpose` in the quick task brief (upstream's #56953 rule; `bot-command-quoting.test.ts`).
+- The launcher order test (`agent-catalog-entries.test.ts`) leaves out `custom-acp`, which is never
+  a launcher row (see Custom ACP agents).
+- The relay admission tests (`runtime-client-relay-admission.test.ts`,
+  `relayed-binary-lanes.integration.test.ts`) mock `forkDeviceApprovalRefusal` to let devices
+  through. Their runtimes have no settings store, so device approval stays on and would hold every
+  test device before relay admission. Approval has its own tests.
+- Teammates: every fork RPC method is listed in `teammate-method-classes.json`. They are `refused`,
+  which is what an unlisted method already got. The one exception is `bots.items.owner.step`
+  (BAD-747), which shares by bot like its siblings `mark` and `comment` and takes their classes:
+  `scoped`, `hostWindow.none` and `sharedAgentOnly`.
+- Home tab person (teammate rule 4):
+  - `fork.customAcpAgents.startChat` names `callerTabPerson(callerScope)`, as upstream's create does.
+  - The quick task box opens its chat through upstream's `showBotSessionTab`, which uses the chat's
+    own stamp.
+  - The chat hand-off's create still names 'owner' (BAD-1657).

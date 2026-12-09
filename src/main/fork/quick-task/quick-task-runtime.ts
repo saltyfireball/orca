@@ -5,11 +5,11 @@ import { randomUUID } from 'node:crypto'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { startBotSession } from '../../bots/bot-chat-session'
 import { botOfSession } from '../../bots/bot-session-tabs'
+import { showBotSessionTab } from '../../bots/bot-session-tab-show'
 import { BOT_ORCA_CLI } from '../../bots/bot-preamble'
 import { BotLaunchSchema } from '../../../shared/bots/bot-launch'
 import { BOT_AGENTS, type Bot, type BotAgent } from '../../../shared/bot-types'
 import { OWNER_ACTS_FOR } from '../../../shared/bots/bot-acts-for'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { QuickTaskSubmitResult } from '../../../shared/fork/quick-task-contract'
 import { readForkQuickTaskConfig } from '../../../shared/fork/quick-task'
 import { shortHostName } from '../card-routing/card-route-start'
@@ -85,12 +85,7 @@ export async function openQuickTaskChat(
   if (!bot || botOfSession(runtime.bots, chatId)?.id !== bot.id) {
     return false
   }
-  await runtime.publishStructuredAgentSessionTab({
-    workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
-    sessionId: chatId,
-    agent: bot.agent,
-    activate: true,
-    person: 'owner'
-  })
+  // In the list of whom the chat was created for: the owner, who submitted the task here.
+  await showBotSessionTab(runtime, bot, chatId, { activate: true })
   return true
 }

@@ -24,6 +24,7 @@ import type {
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { TabPerson } from '../../bots/team-share/teammate-rules'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { createStructuredAgentSessionForWorktree } from '../../runtime/rpc/methods/structured-sessions/creation/structured-agent-session-create'
 import {
@@ -202,11 +203,12 @@ async function requireHost(runtime: OrcaRuntimeService): Promise<StructuredAgent
   return host
 }
 
-/** A new chat on the agent `params.name`, like a chat from the new-chat menu: a person's start. */
+/** A new chat on the agent `params.name`, like a chat from the new-chat menu: a person's start,
+ *  in `caller.person`'s tab list (the RPC caller's, as upstream's create names it). */
 export async function startForkCustomAcpChat(
   runtime: OrcaRuntimeService,
   params: z.infer<typeof ForkCustomAcpAgentStartChatParams>,
-  callerKey: string
+  caller: { callerKey: string; person: TabPerson }
 ): Promise<ForkCustomAcpAgentStartChatResult> {
   const nameProblem = customAcpAgentNameProblem(params.name)
   if (nameProblem) {
@@ -215,10 +217,9 @@ export async function startForkCustomAcpChat(
   const prompt = params.prompt?.trim()
   const created = await createStructuredAgentSessionForWorktree({
     runtime,
-    // A person's own start on this computer: the owner's tab.
-    person: 'owner',
+    person: caller.person,
     ensureHost: () => requireHost(runtime),
-    caller: { callerKey },
+    caller: { callerKey: caller.callerKey },
     envelope: {
       sessionId: createOrcaSessionId(randomUUID),
       clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
