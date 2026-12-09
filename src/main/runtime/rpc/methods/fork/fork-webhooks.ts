@@ -30,7 +30,7 @@ async function makerRule(
     // No such hook: the service says so.
     return
   }
-  const caller = forkAutomationMakerOfCaller(context, undefined, undefined, ownerTokenStore)
+  const caller = await forkAutomationMakerOfCaller(context, undefined, undefined, ownerTokenStore)
   await forkRequireAutomationChangeRight(context, caller, automationId, action)
 }
 

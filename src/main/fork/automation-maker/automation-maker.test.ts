@@ -310,7 +310,7 @@ describe('automation makers', () => {
   it('names each maker on every view of a run, adds the source of an event, and leaves the owner as before', async () => {
     const h = await host()
     h.store.saveBot({ ...h.bot, id: 'bot-heron', name: 'Heron' })
-    const token = ownerTokenStore().mint().token
+    const token = (await ownerTokenStore().mint()).token
     const cases: [string, RpcDispatchStreamingOptions, Record<string, unknown>, string, string?][] =
       [
         ['Owner job', DESKTOP, {}, `Your owner's automation "Owner job"`],

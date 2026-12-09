@@ -28,13 +28,13 @@ import { setForkBotGroupRowColor } from '../../../../fork/bot-row-colors/bot-gro
 
 const BAD_TOKEN = 'The owner token is missing, wrong or revoked. Nothing was read or posted.'
 
-function admit(
+async function admit(
   tokens: () => OwnerTokenStore,
   params: { ownerToken: string },
   context: RpcContext,
   what: string
 ) {
-  if (!tokens().verify(params.ownerToken)) {
+  if (!(await tokens().verify(params.ownerToken))) {
     console.warn(`[owner-token] refused a room ${what}: the token did not match`)
     throw new InvalidArgumentError(BAD_TOKEN)
   }
@@ -74,7 +74,7 @@ export const forkBotRoomMethods = (tokens: () => OwnerTokenStore = ownerTokenSto
     share: 'not-shared',
     params: ForkBotRoomReadParams,
     handler: async (params, context): Promise<ForkBotRoomReadResult> => {
-      const groups = admit(tokens, params, context, 'read')
+      const groups = await admit(tokens, params, context, 'read')
       requireRoom(groups, params.groupId, params.threadId)
       return readBotRoom(groups, params)
     }
@@ -85,7 +85,7 @@ export const forkBotRoomMethods = (tokens: () => OwnerTokenStore = ownerTokenSto
     share: 'not-shared',
     params: ForkBotRoomPostParams,
     handler: async (params, context): Promise<ForkBotRoomPostResult> => {
-      const groups = admit(tokens, params, context, 'post')
+      const groups = await admit(tokens, params, context, 'post')
       const room = requireRoom(groups, params.groupId, params.threadId)
       if (params.asBotId !== undefined) {
         const { message, woke } = await postAsRoomBot(groups, {
@@ -133,7 +133,7 @@ export const forkBotRoomMethods = (tokens: () => OwnerTokenStore = ownerTokenSto
     share: 'not-shared',
     params: ForkBotRoomStopParams,
     handler: async (params, context): Promise<ForkBotRoomStopResult> => {
-      const groups = admit(tokens, params, context, 'stop')
+      const groups = await admit(tokens, params, context, 'stop')
       const room = requireRoom(groups, params.groupId, params.threadId)
       if (params.botId && !room.members.some((member) => member.botId === params.botId)) {
         throw new InvalidArgumentError(
@@ -179,7 +179,7 @@ export const forkBotRoomMethods = (tokens: () => OwnerTokenStore = ownerTokenSto
       const groups =
         params.ownerToken === undefined
           ? runtimeBotGroups(context.runtime)
-          : admit(tokens, { ownerToken: params.ownerToken }, context, 'color')
+          : await admit(tokens, { ownerToken: params.ownerToken }, context, 'color')
       context.runtime.bots.assertEnabled()
       requireRoom(groups, params.groupId, undefined)
       setForkBotGroupRowColor(params.groupId, params.color)

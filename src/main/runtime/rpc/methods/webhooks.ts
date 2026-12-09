@@ -35,13 +35,13 @@ function webhooks(runtime: OrcaRuntimeService): WebhookHostService {
 
 /** Fork (BAD-1131): a pause or a dropped rule is an automation edit, stamped with its caller like
  *  one. BAD-1592: an agent's on another maker's automation waits for a person (BAD-1542's rule). */
-function asCaller<T>(
+async function asCaller<T>(
   context: RpcContext,
   automationId: string,
   action: AutomationChangeAction,
   run: () => T
 ): Promise<Awaited<T>> {
-  const maker = forkAutomationMakerOfCaller(context, undefined, undefined, ownerTokenStore)
+  const maker = await forkAutomationMakerOfCaller(context, undefined, undefined, ownerTokenStore)
   return forkAutomationChangeAs(context, maker, automationId, action, run)
 }
 
@@ -53,7 +53,7 @@ async function keyRight(
   action: Parameters<typeof forkRequireWebhookKeyRight>[3]
 ): Promise<void> {
   const automation = webhooks(context.runtime).automationOf(hookId)
-  const maker = forkAutomationMakerOfCaller(context, undefined, undefined, ownerTokenStore)
+  const maker = await forkAutomationMakerOfCaller(context, undefined, undefined, ownerTokenStore)
   await forkRequireWebhookKeyRight(context, maker, automation.id, action)
 }
 

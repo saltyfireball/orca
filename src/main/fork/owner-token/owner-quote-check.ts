@@ -256,7 +256,7 @@ export async function readOwnerQuote(input: {
       `The answer is ${OWNER_SHORT_ANSWER_WORDS} words or fewer, and the owner's message ${ref.id.slice(0, 120)} is longer than ${OWNER_SHORT_MESSAGE_WORDS} words and does not name ${askName(input.names)}, so it may be about something else. ${ANSWER_ELSEWHERE}`
     )
   }
-  const usedFor = ownerQuoteUses().claim(
+  const usedFor = await ownerQuoteUses().claim(
     `${ref.session} ${ref.id}`,
     input.ask,
     namesAsk(words, input.names ?? {})

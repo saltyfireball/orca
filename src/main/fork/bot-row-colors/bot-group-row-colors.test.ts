@@ -55,7 +55,7 @@ function host(file: string, tokens: OwnerTokenStore) {
 it("keeps a group's color beside its record: set by the owner or the owner token, listed by another runtime, dropped with the group", async () => {
   const file = join(dir, 'rooms.db')
   const tokens = new OwnerTokenStore(dir)
-  const token = tokens.mint().token
+  const token = (await tokens.mint()).token
   const first = host(file, tokens)
   tables = await installForkTablesForTest(file)
   const color = (params: Record<string, unknown>, caller?: { kind: 'desktop' | 'local-cli' }) =>

@@ -13,6 +13,20 @@ vi.mock('../../orca-profiles/profile-storage-paths', () => ({
   getProfileUserDataPath: () => paths.userData
 }))
 
+// BAD-1647: a held claim write stands for a crash before it lands; null lets it through.
+const held = vi.hoisted(() => ({ write: null as Promise<void> | null, writes: 0 }))
+vi.mock(import('../../../shared/secure-storage/secure-file-async-write'), async (real) => {
+  const actual = await real()
+  return {
+    ...actual,
+    writeSecureFileAsync: async (...args: Parameters<typeof actual.writeSecureFileAsync>) => {
+      held.writes += 1
+      await held.write
+      return actual.writeSecureFileAsync(...args)
+    }
+  }
+})
+
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { makeTestBot } from '../../bots/bot.test-fixture'
@@ -38,6 +52,7 @@ import { readChatJournalTail } from '../chat-journal-tail'
 import { OwnerTokenStore } from './owner-token-store'
 import { forkRelayedReplyGate } from './relayed-reply-gate'
 import { ownerWordsRefusal } from './owner-quote-check'
+import { resetOwnerQuoteUsesForTests } from './owner-quote-uses'
 import { relayedAnswerText } from '../../../shared/fork/owner-relay'
 import { FORK_FLEET_HANDLERS } from '../../../cli/fork/fleet-handlers'
 import { FORK_BOT_ITEM_ANSWER_HANDLERS } from '../../../cli/fork/bot-item-answer'
@@ -57,6 +72,8 @@ let rig: QueuedMessageTestRig | undefined
 let items: BotItemsHost | undefined
 
 beforeEach(() => {
+  Object.assign(held, { write: null, writes: 0 })
+  resetOwnerQuoteUsesForTests()
   paths.userData = mkdtempSync(join(tmpdir(), 'owner-quote-'))
   // One clock for the chat host and the items store, so "newer than the ask" is read on one line.
   vi.useFakeTimers({ toFake: ['Date'], now: HOST_TEST_NOW })
@@ -118,7 +135,7 @@ async function start() {
       ...FORK_CHAT_HANDOFF_METHODS
     ]
   })
-  return { dispatcher, token: tokens.mint().token, items }
+  return { dispatcher, token: (await tokens.mint()).token, items }
 }
 
 /** A message in Concierge's chat; returns its row id. */
@@ -698,4 +715,61 @@ it('refuses delete it quoted from do not delete it, and lets one owner message r
   await expect(relay(second, named, 'yes')).rejects.toThrow(/older than the ask/)
   const newer = await chatMessage('yes', { typedBy: { by: 'host' } })
   expect(await relay(second, newer, 'yes')).toMatchObject({ item: { status: 'working' } })
+})
+
+it('passes one owner message for one ask only once its claim is on disk, across a crash before the write lands', async () => {
+  const { dispatcher, token, items: host } = await start()
+  const actor = { kind: 'bot' as const, botId: 'ranger', chatId: 'ranger-chat' }
+  const ask = async (title: string) => {
+    const item = await host.store().add(
+      {
+        ownerBotId: 'ranger',
+        chatId: 'ranger-chat',
+        source: { kind: 'home' as const, title: 'Home Chat' },
+        title,
+        status: 'working',
+        links: []
+      },
+      actor
+    )
+    await host.store().set(item.uid, { status: 'needs_you', comment: 'Delete it?' }, actor)
+    return item.uid
+  }
+  const first = await ask('Clean up the bucket')
+  const second = await ask('Clean up the cache')
+  tick()
+  const yes = await chatMessage('yes', { typedBy: { by: 'host' } })
+  const relay = async (uid: string) =>
+    call(dispatcher, 'fork.botItems.relayAnswer', {
+      ownerToken: token,
+      item: await numberOf(host, uid),
+      text: 'yes',
+      relayedBy: 'Concierge',
+      botId: 'ranger',
+      ownerMessage: { session: CHAT, id: yes }
+    })
+  // The first answer's claim never lands (the app dies before the write): nothing was answered.
+  let die = (_error: Error) => {}
+  held.write = new Promise((_resolve, reject) => (die = reject))
+  const lost = relay(first)
+  const settled = { done: false }
+  void lost.then(
+    () => (settled.done = true),
+    () => (settled.done = true)
+  )
+  await vi.waitFor(() => expect(held.writes).toBe(1))
+  // Two answers racing on one message: the second is refused before any write lands.
+  await expect(relay(second)).rejects.toThrow(/already released another hard-gated ask/)
+  expect(settled.done).toBe(false)
+  die(new Error('the app quit before the write'))
+  await expect(lost).rejects.toThrow(/the app quit before the write/)
+  expect((await host.store().get(first))?.status).toBe('needs_you')
+
+  // After the restart the message released nothing, so it releases one ask, once.
+  held.write = null
+  resetOwnerQuoteUsesForTests()
+  expect(await relay(second)).toMatchObject({ item: { status: 'working' } })
+  resetOwnerQuoteUsesForTests()
+  await expect(relay(first)).rejects.toThrow(/already released another hard-gated ask/)
+  expect((await host.store().get(first))?.status).toBe('needs_you')
 })

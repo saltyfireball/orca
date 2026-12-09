@@ -35,10 +35,10 @@ const call = (method: string, params: Record<string, unknown> = {}): RpcRequest 
   params
 })
 
-function setup(settings: Record<string, unknown> = {}) {
+async function setup(settings: Record<string, unknown> = {}) {
   const r = room(settings)
   const tokens = new OwnerTokenStore(dir)
-  const token = tokens.mint().token
+  const token = (await tokens.mint()).token
   const dispatcher = new RpcDispatcher({
     runtime: r.runtime,
     methods: [...BOT_GROUP_METHODS, ...forkBotRoomMethods(() => tokens)]
@@ -49,7 +49,7 @@ function setup(settings: Record<string, unknown> = {}) {
 
 describe('rooms by owner token', () => {
   it('reads nothing with a wrong token, and with it names each line, its turns and the reply mode', async () => {
-    const { dispatcher, token, post, group, reply } = setup()
+    const { dispatcher, token, post, group, reply } = await setup()
     post('post-1', ['bot-a'])
     await reply('post-1', 'bot-a', 'Plan drafted.')
     const wrong = await dispatcher.dispatch(
@@ -79,7 +79,7 @@ describe('rooms by owner token', () => {
   })
 
   it("posts as a member bot: the bot's line, quoted to the others, and its @Name hands off", async () => {
-    const { dispatcher, token, groups, group } = setup()
+    const { dispatcher, token, groups, group } = await setup()
     const posted = await dispatcher.dispatch(
       call('fork.botRooms.post', {
         ownerToken: token,
@@ -136,7 +136,7 @@ describe('rooms by owner token', () => {
   })
 
   it('refuses a bot that is not a member of the room, and posts nothing', async () => {
-    const { dispatcher, token, groups, group } = setup()
+    const { dispatcher, token, groups, group } = await setup()
     groups.store.put({ ...group, members: group.members.filter((m) => m.botId !== 'bot-d') })
     const refused = await dispatcher.dispatch(
       call('fork.botRooms.post', {
@@ -152,7 +152,9 @@ describe('rooms by owner token', () => {
   })
 
   it("is counted by the hop limit like a member's line: past it, its @Name wakes nobody", async () => {
-    const { dispatcher, token, groups, group, post, reply } = setup({ forkBotRoomHopLimit: 1 })
+    const { dispatcher, token, groups, group, post, reply } = await setup({
+      forkBotRoomHopLimit: 1
+    })
     post('post-1', ['bot-a'])
     expect(await reply('post-1', 'bot-a', '@Bo over to you.')).toHaveLength(1)
     const posted = await dispatcher.dispatch(
@@ -183,7 +185,7 @@ describe("the owner's post through the owner token (BAD-1123)", () => {
     )
 
   it('is marked on its line, labeled for the members it wakes and their hand-offs, and read as such', async () => {
-    const { dispatcher, token, groups, group, reply, settled, as } = setup()
+    const { dispatcher, token, groups, group, reply, settled, as } = await setup()
     const posted = await dispatcher.dispatch(
       call('fork.botRooms.post', {
         ownerToken: token,

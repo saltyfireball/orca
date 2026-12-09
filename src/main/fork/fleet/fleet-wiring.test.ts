@@ -67,7 +67,7 @@ let host: BotItemsHost | null = null
 let db: OrchestrationDb | null = null
 let dir = ''
 
-function serverHost() {
+async function serverHost() {
   const bots = [makeTestBot({ id: 'ranger', name: 'Ranger' })]
   const orchestration = {
     db: { prepare: () => ({ get: () => undefined }) },
@@ -101,7 +101,7 @@ function serverHost() {
     } as unknown as OrcaRuntimeService,
     methods: [...BOT_ITEMS_METHODS, ...forkOwnerTokenMethods(() => tokens)]
   })
-  return { items: host, dispatcher, token: tokens.mint().token }
+  return { items: host, dispatcher, token: (await tokens.mint()).token }
 }
 
 function localHost() {
@@ -325,7 +325,7 @@ afterEach(() => {
 
 describe('orca fleet across this computer and a paired server', () => {
   it("lists what waits on the owner, and refuses a server bot's hard gate without the owner's own message there", async () => {
-    const remote = serverHost()
+    const remote = await serverHost()
     const local = localHost()
     server.call = (method, params) => {
       if (method === FORK_FLEET_OWNER_ASKS_METHOD) {
