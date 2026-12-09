@@ -3,8 +3,7 @@
 // Commands may hold secrets typed into a command line: they are cut to 400 characters and the
 // file is private to the user. Keep electron out of this file.
 import { randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { rename, writeFile } from 'node:fs/promises'
+import { readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   COMMAND_GUARD_SURFACES,
@@ -20,6 +19,8 @@ const MAX_FIELD = 600
 let entries: CommandGuardAuditEntry[] = []
 let path: string | null = null
 let saving: Promise<void> = Promise.resolve()
+/** The saved list's read (BAD-1647); a write waits for it, so it never drops what it has not seen. */
+let loading: Promise<void> = Promise.resolve()
 
 function readEntry(value: unknown): CommandGuardAuditEntry | null {
   if (typeof value !== 'object' || value === null) {
@@ -71,19 +72,25 @@ function readRemoval(value: unknown): CommandGuardRemovalAudit | null {
 }
 
 /** Loads the saved list once the data folder is known; entries added before then are kept. */
-export function openCommandGuardAudit(dataDirectory: string): void {
+export function openCommandGuardAudit(dataDirectory: string): Promise<void> {
   const next = join(dataDirectory, COMMAND_GUARD_AUDIT_FILE)
   if (next === path) {
-    return
+    return loading
   }
   path = next
-  try {
-    const saved: unknown = JSON.parse(readFileSync(path, 'utf8'))
-    const loaded = (Array.isArray(saved) ? saved : []).flatMap((value) => readEntry(value) ?? [])
-    entries = [...entries, ...loaded].sort((a, b) => b.at - a.at)
-  } catch {
-    // A missing or unreadable file is an empty list.
-  }
+  const opened = next
+  loading = readFile(next, 'utf8')
+    .then((text) => {
+      const saved: unknown = JSON.parse(text)
+      const loaded = (Array.isArray(saved) ? saved : []).flatMap((value) => readEntry(value) ?? [])
+      if (path === opened) {
+        entries = [...entries, ...loaded].sort((a, b) => b.at - a.at)
+      }
+    })
+    .catch(() => {
+      // A missing or unreadable file is an empty list.
+    })
+  return loading
 }
 
 function save(): void {
@@ -91,11 +98,14 @@ function save(): void {
     return
   }
   const target = path
-  const text = JSON.stringify(entries)
   saving = saving
+    .then(() => loading)
     .then(async () => {
+      if (path !== target) {
+        return
+      }
       const temp = `${target}.${randomUUID()}.tmp`
-      await writeFile(temp, text, { mode: 0o600 })
+      await writeFile(temp, JSON.stringify(entries), { mode: 0o600 })
       await rename(temp, target)
     })
     .catch((error: unknown) => console.warn('[fork-command-guards] could not save', error))

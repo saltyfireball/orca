@@ -3,7 +3,7 @@
 // breaks a rule gets a `deny` with the reason (which Claude shows in the chat) and a line in the
 // audit list. Everything else gets null and goes on as before. Nothing is ever run: the command
 // is read as text. Not a sandbox. Keep electron out of this file.
-import { realpathSync } from 'node:fs'
+import { realpath } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { basename } from 'node:path'
 import {
@@ -37,7 +37,7 @@ import {
   openCommandGuardAudit,
   recordCommandGuardBlock
 } from './command-guards-audit'
-import { readCommandGuardGit } from './command-guards-git-state'
+import { evaluateWithGitState } from './command-guards-git-state'
 import { answerOwnRemoval, type OwnRemovalRuntimeSeam } from './command-guards-own-removal-live'
 import {
   resetCommandGuardStart,
@@ -88,22 +88,20 @@ export function startForkCommandGuards(next: ForkCommandGuardsRuntime): void {
     return
   }
   try {
-    openCommandGuardAudit(getProfileUserDataPath())
+    void openCommandGuardAudit(getProfileUserDataPath())
   } catch (error) {
     console.warn('[fork-command-guards] could not open audit', error)
   }
 }
 
-function tempRoots(): string[] {
-  const roots = new Set(['/tmp', '/private/tmp', '/var/tmp', tmpdir()])
-  for (const root of roots) {
-    try {
-      roots.add(realpathSync(root))
-    } catch {
-      // A folder that is not there needs no entry.
-    }
+async function tempRoots(): Promise<string[]> {
+  if (process.platform === 'win32') {
+    return [tmpdir()]
   }
-  return process.platform === 'win32' ? [tmpdir()] : [...roots]
+  const named = ['/tmp', '/private/tmp', '/var/tmp', tmpdir()]
+  // A folder that is not there needs no entry.
+  const real = await Promise.all(named.map((root) => realpath(root).catch(() => null)))
+  return [...new Set([...named, ...real.filter((root): root is string => root !== null)])]
 }
 
 function denyAnswer(reason: string): string {
@@ -139,14 +137,17 @@ export async function guardShellCommand(call: GuardedShellCall): Promise<string 
     if (!settled.enabled) {
       return null
     }
-    const verdict = evaluateCommandGuard(call.command, {
-      workspaceRoot: call.root,
-      home: homedir() || null,
-      deleteRoots: [...settled.deleteRoots, ...(settled.allowTempDeletes ? tempRoots() : [])],
-      protectedBranches: settled.protectedBranches,
-      gitState: readCommandGuardGit,
-      off: commandGuardOffRules(settled, getRepoIdFromWorktreeId(call.workspaceId))
-    })
+    const temp = settled.allowTempDeletes ? await tempRoots() : []
+    const verdict = await evaluateWithGitState((gitState) =>
+      evaluateCommandGuard(call.command, {
+        workspaceRoot: call.root,
+        home: homedir() || null,
+        deleteRoots: [...settled.deleteRoots, ...temp],
+        protectedBranches: settled.protectedBranches,
+        gitState,
+        off: commandGuardOffRules(settled, getRepoIdFromWorktreeId(call.workspaceId))
+      })
+    )
     if (verdict.allowed) {
       return null
     }

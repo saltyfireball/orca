@@ -141,3 +141,43 @@ describe('command guard proof: terminal in a folder workspace', () => {
     })
   })
 })
+
+// BAD-1647: the git state is read with fs/promises, and the verdict is still decided before the
+// hook answers: a linked worktree's HEAD and its shared origin/HEAD, and a folder `-C` names.
+describe('command guard git state through the terminal hook', () => {
+  it("denies a history rewrite on the default branch a linked worktree's shared refs name, here and through -C", async () => {
+    const common = join(root, 'shared.git')
+    const linked = join(common, 'worktrees', 'side')
+    mkdirSync(join(common, 'refs', 'remotes', 'origin'), { recursive: true })
+    mkdirSync(linked, { recursive: true })
+    writeFileSync(
+      join(common, 'refs', 'remotes', 'origin', 'HEAD'),
+      'ref: refs/remotes/origin/trunk\n'
+    )
+    writeFileSync(join(linked, 'commondir'), '../..\n')
+    const checkout = (folder: string, branch: string) => {
+      mkdirSync(folder, { recursive: true })
+      writeFileSync(join(folder, '.git'), `gitdir: ${linked}\n`)
+      writeFileSync(join(linked, 'HEAD'), `ref: refs/heads/${branch}\n`)
+    }
+    const side = join(root, 'side')
+    checkout(side, 'trunk')
+    mkdirSync(join(side, 'src'))
+    const ask = (worktree: string, command: string): Promise<string | null> =>
+      forkCommandGuardAnswer(
+        'claude',
+        body(command),
+        { paneKey: 'tab:4', worktreeId: `repo1::${worktree}`, hookEventName: 'PreToolUse' },
+        true
+      )
+    expect(await ask(join(side, 'src'), 'git reset --hard HEAD~1')).toContain(
+      'default-branch-rewrite'
+    )
+    expect(await ask(root, `git -C ${join(side, 'src')} rebase main`)).toContain(
+      'default-branch-rewrite'
+    )
+    checkout(side, 'feature')
+    expect(await ask(join(side, 'src'), 'git reset --hard HEAD~1')).toBeNull()
+    expect(await ask(root, `git -C ${join(side, 'src')} rebase main`)).toBeNull()
+  })
+})

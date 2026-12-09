@@ -93,7 +93,7 @@ export async function branchIsMerged(
   branch: string,
   protectedBranches: readonly string[]
 ): Promise<boolean | null> {
-  const known = readCommandGuardGit(path).defaultBranch
+  const known = (await readCommandGuardGit(path)).defaultBranch
   const names = known ? [known] : ['main', 'master']
   if (names.includes(branch) || protectedBranches.includes(branch)) {
     return false
