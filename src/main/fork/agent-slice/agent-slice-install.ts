@@ -1,7 +1,11 @@
 // Agent slice limits (BAD-684, FORK.md): the daemon's one hook, called once after the terminal
 // scopes resolve. Logs `agent-slice` once, whether the limits applied or why they did not.
-import { runProcessSync } from '@orca/process-host'
-import { userManagerEnv } from '../../daemon/process-scopes/daemon-cgroup-scope'
+// BAD-1652: the limits are read and applied off the daemon's main thread; the hook does not wait
+// (a slice's limits hold for every scope in it, whenever they land).
+import { stat } from 'node:fs/promises'
+import { join } from 'node:path'
+import { runProcess } from '@orca/process-host'
+import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromium-session-bus-env'
 import type { TerminalScopeResolution } from '../../daemon/process-scopes/terminal-scopes'
 import {
   applyAgentSliceLimits,
@@ -18,17 +22,44 @@ export const AGENT_SLICE_NOT_COVERED = 'native chat providers'
 
 type DaemonLog = (event: string, details?: Record<string, unknown>) => void
 
-export function forkApplyAgentSlice(
+async function hasBusSocket(runtimeDir: string): Promise<boolean> {
+  try {
+    return (await stat(join(runtimeDir, 'bus'))).isSocket()
+  } catch {
+    return false
+  }
+}
+
+/** Upstream's userManagerEnv (daemon-cgroup-scope.ts) without its synchronous stat: the per-UID
+ *  runtime folder first, then XDG_RUNTIME_DIR, whichever holds the user bus socket. */
+export async function agentSliceManagerEnv(
+  env: NodeJS.ProcessEnv,
+  canonicalRuntimeDir: string | null = typeof process.getuid === 'function'
+    ? `/run/user/${process.getuid()}`
+    : null
+): Promise<NodeJS.ProcessEnv> {
+  let runtimeDir: string | null = null
+  if (canonicalRuntimeDir && (await hasBusSocket(canonicalRuntimeDir))) {
+    runtimeDir = canonicalRuntimeDir
+  } else if (env.XDG_RUNTIME_DIR && (await hasBusSocket(env.XDG_RUNTIME_DIR))) {
+    runtimeDir = env.XDG_RUNTIME_DIR
+  }
+  const next: NodeJS.ProcessEnv = runtimeDir ? { ...env, XDG_RUNTIME_DIR: runtimeDir } : { ...env }
+  removeChromiumDisabledSessionBus(next)
+  return next
+}
+
+export async function forkApplyAgentSlice(
   resolved: TerminalScopeResolution,
   log: DaemonLog,
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform
-): void {
+): Promise<void> {
   if (platform !== 'linux') {
     return
   }
   try {
-    const request = requestedAgentSliceLimits(env, readAgentSliceFacts())
+    const request = requestedAgentSliceLimits(env, await readAgentSliceFacts())
     if (!request) {
       return
     }
@@ -40,13 +71,12 @@ export function forkApplyAgentSlice(
       })
       return
     }
-    const managerEnv = userManagerEnv(env)
-    const report = applyAgentSliceLimits({
+    const managerEnv = await agentSliceManagerEnv(env)
+    const report = await applyAgentSliceLimits({
       slice: resolved.scopes.on.slice,
       sliceCgroupPath: resolved.scopes.on.sliceCgroupPath,
       request,
-      run: (args) =>
-        runProcessSync({ program: 'systemctl', args, env: managerEnv, timeoutMs: 1_500 })
+      run: (args) => runProcess({ program: 'systemctl', args, env: managerEnv, timeoutMs: 1_500 })
     })
     log('agent-slice', {
       slice: resolved.scopes.on.slice,

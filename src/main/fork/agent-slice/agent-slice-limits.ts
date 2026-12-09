@@ -1,8 +1,9 @@
 // Agent slice limits (BAD-684, FORK.md): the terminal host's per-daemon systemd slice holds every
 // terminal scope, so limits on the slice cap all agents together and keep the server, Tailscale
 // and SSH responsive. Linux only, opt-in, best effort: a property the host does not enforce is
-// skipped and logged, and nothing here can fail a launch.
-import { readFileSync } from 'node:fs'
+// skipped and logged, and nothing here can fail a launch. BAD-1652: read and applied off the
+// daemon's main thread.
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseMemorySize } from '../../daemon/process-scopes/terminal-memory-limits'
 
@@ -105,23 +106,25 @@ const ENFORCEMENT: Record<
   }
 }
 
-export type AgentSliceRunner = (args: string[]) => { code: number | null; timedOut: boolean }
+export type AgentSliceRunner = (
+  args: string[]
+) => Promise<{ code: number | null; timedOut: boolean }>
 
 export type AgentSliceReport = { applied: string[]; refused: string[] }
 
 /** Applies each property alone so one the host refuses cannot drop the others. */
-export function applyAgentSliceLimits(input: {
+export async function applyAgentSliceLimits(input: {
   slice: string
   sliceCgroupPath: string
   request: AgentSliceRequest
   run: AgentSliceRunner
-  readCgroupFile?: (path: string) => string | null
-}): AgentSliceReport {
+  readCgroupFile?: (path: string) => Promise<string | null>
+}): Promise<AgentSliceReport> {
   const read =
     input.readCgroupFile ??
-    ((path: string) => {
+    (async (path: string) => {
       try {
-        return readFileSync(path, 'utf8').trim()
+        return (await readFile(path, 'utf8')).trim()
       } catch {
         return null
       }
@@ -129,9 +132,9 @@ export function applyAgentSliceLimits(input: {
   const report: AgentSliceReport = { applied: [], refused: [...input.request.invalid] }
   for (const property of input.request.properties) {
     const [name, value] = property.split('=')
-    const result = input.run(['--user', 'set-property', '--runtime', input.slice, property])
+    const result = await input.run(['--user', 'set-property', '--runtime', input.slice, property])
     const rule = ENFORCEMENT[name]
-    const shown = rule ? read(join(input.sliceCgroupPath, rule.file)) : null
+    const shown = rule ? await read(join(input.sliceCgroupPath, rule.file)) : null
     const enforced = result.code === 0 && !result.timedOut && shown !== null && rule !== undefined
     if (enforced && shown.split('\n').some((line) => rule.matches(line, value))) {
       report.applied.push(property)
@@ -142,7 +145,7 @@ export function applyAgentSliceLimits(input: {
   return report
 }
 
-export function readAgentSliceFacts(): AgentSliceFacts {
+export async function readAgentSliceFacts(): Promise<AgentSliceFacts> {
   const kib = (label: string, meminfo: string): number => {
     const match = new RegExp(`^${label}:\\s+(\\d+) kB`, 'm').exec(meminfo)
     return match ? Number(match[1]) * 1024 : 0
@@ -150,8 +153,8 @@ export function readAgentSliceFacts(): AgentSliceFacts {
   let meminfo = ''
   let pidMax = 32_768
   try {
-    meminfo = readFileSync('/proc/meminfo', 'utf8')
-    pidMax = Number(readFileSync('/proc/sys/kernel/pid_max', 'utf8').trim()) || pidMax
+    meminfo = await readFile('/proc/meminfo', 'utf8')
+    pidMax = Number((await readFile('/proc/sys/kernel/pid_max', 'utf8')).trim()) || pidMax
   } catch {
     // Missing /proc: the minimums apply.
   }
