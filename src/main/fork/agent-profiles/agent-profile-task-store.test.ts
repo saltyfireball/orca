@@ -4,7 +4,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import {
   installForkTablesForTest,
@@ -71,7 +71,8 @@ it('a start does not answer before its launch lands, and a crash then keeps none
   void forkTaskLaunchesSaved().then(() => (saved = true))
   // The start reads its own launch at once.
   expect(forkReadTaskLaunch(handle, 'task-b')).toEqual(LAUNCH)
-  await new Promise((resolve) => setTimeout(resolve, 20))
+  // The save is in the worker's hands and will never land: nothing behind it has answered.
+  await vi.waitFor(() => expect(tables.hung).toContain('taskLaunches.save'))
   expect(saved).toBe(false)
   await tables.crash()
   expect(forkReadTaskLaunch(handle, 'task-b')).toBeNull()

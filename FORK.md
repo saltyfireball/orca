@@ -5069,6 +5069,9 @@ ones `SLRM-123 `).
     table is what moved.
     Tests run the worker's real handler on its own connection to a file
     (`fork-tables.test-fixture.ts`), with a restart and a crash that drops writes still queued.
+    A write held by `hangOn` is listed in `hung` once the worker has it, so a test that checks
+    nothing acted before the write landed waits for that (`vi.waitFor`) instead of a real-time
+    sleep (`lint:ast-grep-gates`).
   - **Sync file I/O in the remaining fork files (BAD-1647).** `check:main-sync-fs-ratchet` charged 14
     fork files after BAD-1643. Each store keeps its guarantee; what each file does now:
     - **Owner token** (`owner-token-store.ts`): `status`, `mint`, `revoke` and `verify` are async.

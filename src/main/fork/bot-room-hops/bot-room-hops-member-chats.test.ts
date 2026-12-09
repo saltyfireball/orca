@@ -4,7 +4,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BotGroupMessage } from '../../../shared/bots/bot-group'
 import SyncDatabase from '../../sqlite/sync-database'
 import { noteBotGroupMemberReply } from '../../bots/bot-group-latest'
@@ -201,7 +201,7 @@ describe('bot room hop limit, through member chats', () => {
       (outcome) => outcome,
       () => 'failed'
     )
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await vi.waitFor(() => expect(tables!.hung).toContain('hopHolds.settle'))
     // Claimed in memory, not yet on disk: the turn keeps its marker and nobody is woken.
     expect(first.turnOn(line!).handedOff).toEqual([])
     expect(first.wokenBy(held.operationId)).toEqual([])

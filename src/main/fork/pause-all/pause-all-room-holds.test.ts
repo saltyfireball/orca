@@ -141,7 +141,7 @@ describe('pause all room holds written off the main thread (BAD-1645)', () => {
     tables!.hangOn.add('pauseAllRoomHolds.settle')
     await writeForkPauseAll(false, { by: 'cli' })
     // The claim is decided but not on disk: nobody is woken before it is.
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await vi.waitFor(() => expect(tables!.hung).toContain('pauseAllRoomHolds.settle'))
     expect(first.wokenBy(first.turnOn('post-1').operationId)).toEqual([])
     await releasedWhileDown(true)
     expect(countPauseAllRoomHolds()).toBe(1)
@@ -161,7 +161,7 @@ describe('pause all room holds written off the main thread (BAD-1645)', () => {
       () => 'answered',
       () => 'failed'
     )
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await vi.waitFor(() => expect(tables!.hung).toContain('pauseAllRoomHolds.hold'))
     expect(first.turnOn('post-1').handedOff).toBeUndefined()
     await tables!.crash()
     // The dying process's hand-off never answers as done.
