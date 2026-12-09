@@ -7,7 +7,7 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { gitRunnerWithCause } from '../../git/repository-git-cause'
 import { listCleanupGitWorktrees } from '../../ipc/workspace-cleanup/workspace-cleanup-worktree-listing'
-import { loadHooks } from '../../workspace-hooks/hooks'
+import { loadHooksAsync } from '../../workspace-hooks/hooks'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import {
   getRepoExecutionHostId,
@@ -60,9 +60,10 @@ function repoName(repo: Repo): string {
   return repo.displayName || repo.path
 }
 
-/** A project's own list (orca.yaml worktree.reclaim) replaces the setting's list. */
-function globsFor(repo: Repo, settingPaths: string[]): string[] {
-  const own = normalizeReclaimGlobs(loadHooks(repo.path)?.worktree?.reclaim)
+/** A project's own list (orca.yaml worktree.reclaim) replaces the setting's list. BAD-1652: read
+ *  with upstream's async loader. */
+async function globsFor(repo: Repo, settingPaths: string[]): Promise<string[]> {
+  const own = normalizeReclaimGlobs((await loadHooksAsync(repo.path))?.worktree?.reclaim)
   return own.length > 0 ? own : settingPaths
 }
 
@@ -103,7 +104,7 @@ export async function runForkWorktreeReclaim(
     }
     try {
       const { gitWorktrees } = await listCleanupGitWorktrees(store, repo, false, signal)
-      const globs = globsFor(repo, config.paths)
+      const globs = await globsFor(repo, config.paths)
       for (const wt of gitWorktrees) {
         const worktreeId = composeWorktreeId(repo.id, wt.path)
         if (params.workspace && params.workspace !== worktreeId && params.workspace !== wt.path) {
