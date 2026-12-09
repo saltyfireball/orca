@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file near the 400-line limit, and the fork adds batch start and server setup here (FORK.md, SLRM-2395, SLRM-2406). */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Keyboard } from 'react-native'
 import { getComposerRepoWorktreeBranches } from '../../../../../src/shared/new-workspace/composer-branch-selection'
@@ -32,12 +31,9 @@ import {
   buildNewWorkspaceRunTargetOptions,
   getNewWorkspaceRunTarget
 } from '../../source-selection/presentation/new-workspace-project-targets'
-import { NewWorktreeFormSheet } from '../forms/NewWorktreeFormSheet'
-import { NewWorktreeModalDrawers } from './NewWorktreeModalDrawers'
 import { useNewWorkspaceAgentSelection } from '../runtime/use-new-workspace-agent-selection'
 import { useNewWorkspaceCreateSubmit } from '../runtime/use-new-workspace-create-submit'
 import { useNewWorkspaceExecutionTarget } from '../runtime/use-new-workspace-execution-target'
-import { useNewWorkspaceRepositories } from '../runtime/use-new-workspace-repositories'
 import { useNewWorkspaceRuntimeContext } from '../runtime/use-new-workspace-runtime-context'
 import { useNewWorkspaceSetupScript } from '../runtime/use-new-workspace-setup-script'
 import {
@@ -47,11 +43,8 @@ import {
 import { useNewWorkspaceAddProject } from './use-new-workspace-add-project'
 import { groupRunTarget, useGroupWorkspaceCreate } from './use-new-workspace-group-target'
 import { resolveFormHost, serverOf } from './new-workspace-form-host'
-import { useMobileForkBatchStart } from '../../../components/fork/batch-start/MobileForkBatchStart'
-import {
-  useMobileForkServerRefresh,
-  useMobileForkServerSetup
-} from '../../../components/fork/server-setup/MobileForkServerSetup'
+// Fork (BAD-1650): batch start and server setup; the repositories hook, form sheet and drawers carry them.
+import * as Fork from '../../../components/fork/new-workspace/new-worktree-modal-hooks'
 
 export function NewWorktreeModal(props: NewWorktreeModalProps) {
   // Remount fresh form before paint per committed opening. Use state, not render-mutated ref counter: react-freeze may discard opening renders.
@@ -82,7 +75,6 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     onClose,
     folderLaunch
   } = props
-  const forkServerRefresh = useMobileForkServerRefresh()
   const {
     repos,
     allRepos,
@@ -93,13 +85,12 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     retryLoad,
     admitRepo,
     relist,
-    serverRepos
-  } = useNewWorkspaceRepositories({
+    forkRepos
+  } = Fork.useNewWorkspaceRepositories({
     client: desktopClient,
     serverClients,
     hostId,
     visible,
-    serverGeneration: forkServerRefresh.generation,
     ...(folderLaunch
       ? {
           initialRepo: { id: folderLaunch.repoId, executionHostId: folderLaunch.executionHostId }
@@ -249,16 +240,8 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
       : {})
   })
 
-  // Fork (SLRM-2395): batch start's switch, and its box in place of the form while on (FORK.md).
-  const forkBatch = useMobileForkBatchStart({
-    hostClient: desktopClient,
-    repoClient: client,
-    selectedRepo,
-    runtimeSettings: runtime.runtimeSettings,
-    agentOptions: agentSelection.pickerAgentOptions,
-    selectedAgent: agentSelection.selectedAgent,
-    onClose
-  })
+  // Fork (SLRM-2395, SLRM-2406): batch start, and the "Set up on SERVER..." run targets (FORK.md).
+  const fork = Fork.useModalFork(props, forkRepos, client, runtime, agentSelection, selectRepo)
 
   const groupCreate = useGroupWorkspaceCreate({
     group,
@@ -300,18 +283,6 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
       buildNewWorkspaceRunTargetOptions(repos, selectedProjectId, t, hostPlatform, hostLabelById),
     [hostLabelById, hostPlatform, repos, selectedProjectId, t]
   )
-  // Fork (SLRM-2406): "Set up on SERVER..." rows after the run targets, and their progress (FORK.md).
-  const forkServerSetup = useMobileForkServerSetup({
-    desktopClient,
-    serverClients,
-    listedServers: serverRepos,
-    hostLabelById,
-    repos: allRepos,
-    selectedProjectId,
-    runtimeSettings: runtime.runtimeSettings,
-    refreshServers: forkServerRefresh.refresh,
-    onSetUp: (repo) => selectRepo(repo, false)
-  })
   const selectedRunTarget = selectedRepo
     ? getNewWorkspaceRunTarget(selectedRepo, t, hostPlatform, hostLabelById)
     : null
@@ -354,7 +325,8 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
 
   return (
     <BottomDrawerModalHost visible={visible} onRequestClose={requestClose}>
-      <NewWorktreeFormSheet
+      <Fork.NewWorktreeFormSheet
+        fork={fork}
         visible={navigation.formSheetVisible}
         interactive={navigation.formSheetInteractive}
         loading={loading}
@@ -409,16 +381,10 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         onRunSetupChange={setupScript.setRunSetup}
         onWaitForSetupChange={setupScript.setWaitForSetup}
         onCreate={() => void (group ? groupCreate.create() : createSubmit.create())}
-        forkBatchToggle={
-          <>
-            {forkServerSetup.status}
-            {forkBatch.toggle}
-          </>
-        }
-        forkBatchBody={folderLaunch ? null : forkBatch.body}
       />
 
-      <NewWorktreeModalDrawers
+      <Fork.NewWorktreeModalDrawers
+        fork={fork}
         visible={visible}
         drawerView={navigation.drawerView}
         client={client}
@@ -433,8 +399,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         projectPickerItems={projectPickerItems}
         groupPickerItems={groupPick.options}
         selectedProjectId={groupPick.selectedOptionId ?? selectedProjectId}
-        runTargetPickerItems={[...runTargetPickerItems, ...forkServerSetup.items]}
-        onForkServerSetup={forkServerSetup.start}
+        runTargetPickerItems={runTargetPickerItems}
         pickerAgentOptions={agentSelection.pickerAgentOptions}
         selectedAgent={agentSelection.selectedAgent}
         setupTrustPrompt={createSubmit.setupTrustPrompt}

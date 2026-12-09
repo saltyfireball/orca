@@ -11017,9 +11017,14 @@ Upstream files only get short hooks, which keeps merges small:
   - The auto placement files carry `--setup-missing`: `withForkAutoPlacementNotes` also adds the
     flag to `worktree create`'s allowed flags, and `fork.placement.load` and `.pick` take
     `setupMissing`.
-  - Phone (SLRM-2406), from `mobile/src/components/fork/server-setup/`: `NewWorktreeModal.tsx` calls
-    `useMobileForkServerRefresh` and `useMobileForkServerSetup`, appends its rows to the run-target
-    items and renders its status before the batch toggle in the `forkBatchToggle` slot;
+  - Phone (SLRM-2406), from `mobile/src/components/fork/server-setup/`: `NewWorktreeModal.tsx` takes
+    it through `mobile/src/components/fork/new-workspace/new-worktree-modal-hooks.tsx` (BAD-1650,
+    one namespace import, `Fork`): `Fork.useNewWorkspaceRepositories` runs
+    `useMobileForkServerRefresh` before upstream's repositories hook (keep that order) and returns
+    `forkRepos`; `Fork.useModalFork` calls `useMobileForkServerSetup`; `Fork.NewWorktreeModalDrawers`
+    (upstream's drawers plus a `fork` prop) appends its rows to the run-target items, and
+    `Fork.NewWorktreeFormSheet` renders its status before the batch toggle in the `forkBatchToggle`
+    slot;
     `NewWorktreeModalDrawers.tsx` takes the rows in its run-target items and sends a picked one to
     `onForkServerSetup`; `use-new-workspace-repositories.ts` takes `serverGeneration` (added to
     upstream's own relist generation for `useServerRepos`) and returns `serverRepos`.
@@ -11180,8 +11185,10 @@ Upstream files only get short hooks, which keeps merges small:
     card stays mounted, hidden), and skips its Cmd+Enter handler then. Since BAD-1640 these come
     through one namespace import, `src/renderer/src/fork/batch-start/composer-modal-hooks.ts`
     (with six of the file's one-name imports), and the box is `ForkBatchStartIn`.
-  - Mobile: `NewWorktreeModal.tsx` calls `useMobileForkBatchStart`; `NewWorktreeFormSheet.tsx`
-    takes `forkBatchToggle` and `forkBatchBody` and shows the body in place of the form.
+  - Mobile: `NewWorktreeModal.tsx` calls `Fork.useModalFork`, which calls `useMobileForkBatchStart`
+    (no body on a folder's form), and renders `Fork.NewWorktreeFormSheet` (BAD-1650, see Server
+    setup); `NewWorktreeFormSheet.tsx` takes `forkBatchToggle` and `forkBatchBody` and shows the
+    body in place of the form. `new-worktree-modal-hooks.test.tsx` holds the wiring.
   - SLRM-2406: `fork-batch-start.ts` sets a picked server up through `forkServerSetupRunDeps`
     (exported from `fork-server-setup.ts`) and `runForkServerSetupOnEnvironment`.
   - The settings are in `src/shared/fork/fork-global-settings.ts` and
