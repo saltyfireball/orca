@@ -44,13 +44,18 @@ function state(turnId: string, phase: 'running' | 'success'): StructuredAgentSes
 }
 
 let dir = ''
+const NOW = Date.UTC(2026, 0, 15, 12)
 
 beforeEach(() => {
+  // Only Date is fixed: the waits below still run on real timers.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
   dir = mkdtempSync(join(tmpdir(), 'orca-agent-event-feed-test-'))
 })
 afterEach(() => {
   setActiveAgentEventFeed(null)
   vi.restoreAllMocks()
+  vi.useRealTimers()
   removeTreeSync(dir)
 })
 
@@ -220,25 +225,27 @@ describe('orca agent events', () => {
   it('--wait answers as soon as an entry lands', async () => {
     const { finish, cli } = setup()
     const { next } = await cli()
-    const started = Date.now()
+    const waits = vi.spyOn(AgentEventFeed.prototype, 'wait')
     const waiting = cli([
       ['since', next],
       ['wait', '60']
     ])
-    await new Promise((resolve) => setTimeout(resolve, 100))
+    // The feed's wait parks its listener before it returns, so one call means one waiter.
+    await vi.waitFor(() => expect(waits).toHaveBeenCalledTimes(1))
     finish('t1')
+    // A 60 s wait that missed the entry would outlast the test's timeout.
     const result = await waiting
     expect(result.entries.map((entry) => entry.turnId)).toEqual(['t1'])
-    expect(Date.now() - started).toBeLessThan(5_000)
   })
 
   it('holds 32 waits open at once and refuses the 33rd as unavailable', async () => {
     const { finish, cli, rpc } = setup()
     const { next } = await cli()
+    const waits = vi.spyOn(AgentEventFeed.prototype, 'wait')
     const held = Array.from({ length: AGENT_EVENTS_MAX_WAITERS }, () =>
       rpc({ since: next, waitSeconds: 60 })
     )
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await vi.waitFor(() => expect(waits).toHaveBeenCalledTimes(AGENT_EVENTS_MAX_WAITERS))
     expect(await rpc({ since: next, waitSeconds: 60 })).toMatchObject({
       ok: false,
       error: { code: 'agent_unavailable' }

@@ -19,6 +19,9 @@ const PANE = 'tab-1:pane-1'
 let dir: string
 
 beforeEach(() => {
+  // Only Date is fixed: the transcript rows are a second after it; the engine's timers stay real.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(Date.UTC(2026, 0, 15, 12))
   dir = mkdtempSync(join(tmpdir(), 'orca-goal-budget-'))
   state.dataDir = dir
   vi.resetModules()
@@ -26,6 +29,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
+  vi.useRealTimers()
   vi.unstubAllEnvs()
   rmSync(dir, { recursive: true, force: true })
 })
@@ -81,6 +86,10 @@ async function boot() {
     getWorktreePs: async () => ({ worktrees: [] }),
     getTerminalHandleForPaneKey: () => null
   }
+  // The engine starts asynchronously and lists its entries once it is up.
+  const { AgentGuardEngine } = await import('./agent-guards-engine')
+  const engineEntries = vi.spyOn(AgentGuardEngine.prototype, 'entries')
+  const spendReads = vi.spyOn(AgentGuardEngine.prototype, 'observeTerminalSpend')
   guards.startForkAgentGuards(runtime as never)
   let saved = new Map()
   const goals = createGoalService({
@@ -123,7 +132,14 @@ async function boot() {
     changed: () => undefined
   })
   watch.setForkGoalBudgetWatch(() => goals.watchesSpend())
-  return { guards, scopes, goals, saved: () => saved }
+  return {
+    guards,
+    scopes,
+    goals,
+    saved: () => saved,
+    engineUp: () => engineEntries.mock.calls.length > 0,
+    spendReads
+  }
 }
 
 /** A hook post of a terminal agent that finished a tool call and names its transcript. */
@@ -162,7 +178,6 @@ describe.each([
     await vi.waitFor(
       async () => {
         post(guards, source, transcript)
-        await new Promise((resolve) => setTimeout(resolve, 30))
         expect((await goals.list()).goals[0]?.spentUsd).toBeGreaterThan(0.01)
       },
       { timeout: 3000 }
@@ -176,21 +191,22 @@ describe.each([
   })
 
   it('reads no transcript when no goal has a budget', async () => {
-    const { guards, scopes, goals } = await boot()
+    const { guards, scopes, goals, engineUp, spendReads } = await boot()
     const transcript = join(dir, file)
     writeFileSync(transcript, `${rows()}\n`)
     await goals.set({ id: PANE, untilCmd: 'false' })
+    await vi.waitFor(() => expect(engineUp()).toBe(true))
+    // With no budget a post returns before it starts any read.
     for (let index = 0; index < 10; index += 1) {
       post(guards, source, transcript)
-      await new Promise((resolve) => setTimeout(resolve, 30))
     }
+    expect(spendReads).not.toHaveBeenCalled()
     expect(scopes.agentGuardSpendOf(PANE).totalUsd).toBeNull()
     // The same posts read it once a goal has a budget: the service was up, it only had no reason.
     await goals.set({ id: PANE, untilCmd: 'false', budgetUsd: 5 })
     await vi.waitFor(
       async () => {
         post(guards, source, transcript)
-        await new Promise((resolve) => setTimeout(resolve, 30))
         expect(scopes.agentGuardSpendOf(PANE).totalUsd).toBeGreaterThan(0)
       },
       { timeout: 3000 }
