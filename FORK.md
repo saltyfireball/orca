@@ -5015,6 +5015,50 @@ ones `SLRM-123 `).
     the fork's hook, so both come through one import line; a hook takes the upstream call's own
     arguments in one call; or the fork call is folded into an existing upstream line. Behaviour
     is unchanged.
+  - **Sync file I/O in the remaining fork files (BAD-1647).** `check:main-sync-fs-ratchet` charged 14
+    fork files after BAD-1643. Each store keeps its guarantee; what each file does now:
+    - **Owner token** (`owner-token-store.ts`): `status`, `mint`, `revoke` and `verify` are async.
+      Mint and revoke run one at a time and answer only once the file is written durably or removed
+      (with a directory fsync), so a crash before then hands out no token and confirms no revoke. A
+      check waits for every mint or revoke queued before it and reads again when one started during
+      its read: it never passes a token a revoke or newer mint already started replaced. Callers
+      await it (the owner token and room methods, `forkAutomationMakerOfCaller`).
+    - **Quote claims** (`owner-quote-uses.ts`): read once into memory; `claim` decides there in one
+      turn after the load, so two answers cannot both pass, and passes only once a durable write
+      queued after its decision has landed. A failed write refuses. A crash before the write has
+      released nothing, so the message can release one ask after the restart, once.
+    - **Relay grants** (`persisted-relay-grants.ts`): read once at start (after the chat survive
+      setting is known) and before the relay first listens; each change is written after it through
+      one ordered queue, fsynced. A revoke or host MCP drop takes effect in memory at once, and
+      a bot's delete and a host MCP drop (`bots.update`, the host MCP tools method) await the
+      write before they answer. A revoke made
+      before the file was read holds for its rows. Quit waits for the last write.
+    - **Command guards** (`command-guards-git-state.ts`, `-live.ts`, `-audit.ts`): git state, the
+      temp roots' realpath and the audit list are read with `fs/promises`. The rules stay
+      synchronous: `evaluateWithGitState` runs them once to learn which folders they ask about (set
+      by the command, not by what is read), reads those, and runs them again, so the verdict is
+      still decided before the hook answers. An audit write waits for the audit read.
+    - **Agent event feed and ledger**: memory is the truth; each keeps its one read when the
+      automation service starts it (baselined), and every write goes through one ordered queue.
+      The ledger's admit resolves once its write landed and the start awaits it before the run is
+      created. Quit waits for both.
+    - **Ended waits** (`ended-wait-archive.ts`): read on first use, written through one queue; the
+      two `automations.ts` handlers await the reads.
+    - **Small files**: `card-route-claims.ts` and `release-orcad-template.ts` use `access()`.
+      `agent-slice-limits.ts` is baselined: its reads run once at daemon start, beside its
+      baselined `systemctl` call.
+    - **Left as they are**, each still charged by the step:
+      - `device-rows-record.ts` (1): it runs inside upstream's synchronous device registry load,
+        save and adopt (whose own reads are baselined), and the record is shared by every process
+        on the data folder, so it is re-read before it is trusted. An async read would leave a row
+        added from outside unheld between an adopted edit and the read, a door past the person.
+      - `mac-command-path.ts` (3): upstream's `CliInstaller` resolves its command path in its
+        synchronous constructor (its own calls there are baselined). A cached async probe would
+        answer the user path on a folder's first look; making it async means changing upstream's
+        installer API.
+    - **Still charged by `check:main-blocking-helper-ratchet`**: the owner token and quote stores
+      write through upstream's `writeSecureFileAsync`, which keeps a synchronous rename (the
+      publish fence) and a Windows synchronous fallback, so their callers stay charged there.
 - **Fork strings outside the fork folders (BAD-1639).** Fork copy in a fork file beside upstream's
   (the bot item steps, mobile `src/fork`) or in a fork hook in an upstream file uses a key under
   `fork.`, which no catalog has, so its inline English renders. Upstream's localization verifiers
@@ -10027,6 +10071,7 @@ Apply these in this order. Each one is a single commit.
 475. `BAD-1642 Import cycles through fork hooks broken: the MCP dispatcher hook, the chat host's agent start and the worker retry stop hook each moved to a module the upstream caller imports, and the custom ACP final answer loads the reply writer on first use`
 476. `BAD-1646 Tests: a direct vitest run builds orca-provider-exec first (a fresh worktree failed every real chat spawn with ENOENT, on any OS), and the test setup clears the agent shell markers such as CLAUDECODE`
 477. `BAD-1640 Upstream files the fork pushed past max-lines are back under it: fork lines sit behind fork hook modules (one import line, one call) and the eslint-disable max-lines comments are gone`
+478. `BAD-1647 Remaining fork stores without synchronous fs: owner token, quote claims, relay grants, command guards, agent events and ended waits read and write through ordered async queues and keep their guarantees; two files left with reasons`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -11642,6 +11687,14 @@ Upstream files only get short hooks, which keeps merges small:
   awaits `installForkPauseAllState()` (`src/main/fork/pause-all/pause-all-state.ts`, through
   `core-activation-hooks.ts` since BAD-1640) after its event loop probe starts, before the profile
   and any restore.
+- Fork stores without sync fs (BAD-1647), awaits in stock files: `automations.ts` and
+  `webhooks.ts` await `forkAutomationMakerOfCaller` (the owner token check is async), and
+  `automations.ts`'s `automation.show` and `automation.runs` handlers are async and await
+  `forkEndedWaitShow` and `forkEndedWaitRunsRead`; `bot-tool-relay-kept-grants.ts` awaits
+  `forkRelayGrantsSaved` at the end of `revoke`, and `bots-update.ts` and
+  `bots-tools-host-mcp.ts` await `forkRelayGrantsSettled()` (`relay-grants-wiring.ts`) after
+  `revokeHostMcp` (`bot-tool-relay.ts` is at max-lines); `bot-waits.ts` calls
+  `void forkKeepEndedWait`.
 - Worker done escalated (BAD-816), one hook in a stock file: `orchestration-worker-settlement.ts`
   (`requireWorkerDoneSettlement`) calls `forkRefuseEscalatedWorkerDone` before its
   post-verification read (`src/cli/fork/worker-done-escalated.ts`).
