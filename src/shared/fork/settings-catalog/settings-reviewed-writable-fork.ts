@@ -134,7 +134,7 @@ export const FORK_REVIEWED_FORK: readonly ReviewedGroup[] = [
   },
   {
     reason:
-      'what happens to finished, idle or lost workers and chats: archive keeps unmerged work, retries are bounded and go to the coordinator, closing keeps history',
+      'what happens to finished, idle or lost workers and chats: archive keeps unmerged work, retries are bounded and go to the coordinator, closing keeps history. BAD-1625: the idle sweep mode, the chats a person paused and the usage-limit resume switch wait for a person (settings-access.ts); the timings and caps here only change when the sweep or a resume runs',
     keys: [
       'forkAutomationRunAutoClose',
       'forkAutomationRunAutoCloseGraceMinutes',
@@ -156,11 +156,8 @@ export const FORK_REVIEWED_FORK: readonly ReviewedGroup[] = [
       'forkIdleSweepClassifierTimeoutSeconds',
       'forkIdleSweepIdleSeconds',
       'forkIdleSweepMaxWakes',
-      'forkIdleSweepMode',
-      'forkIdleSweepPaused',
       'forkIdleSweepRecheckMaxMinutes',
       'forkIdleSweepWorkers',
-      'forkLimitResume',
       'forkLimitResumeBackoffMinutes',
       'forkLimitResumeCodexSwitchPrompt',
       'forkLimitResumeDelaySeconds',

@@ -49,7 +49,6 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
     reason: 'how chats look and behave for the person reading them',
     keys: [
       'nativeChatAppearance',
-      'nativeChatAutoContinueAfterUsageLimit',
       'nativeChatAutoName',
       'nativeChatCiResultLines',
       'nativeChatComposerDetails',
