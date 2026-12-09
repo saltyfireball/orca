@@ -190,6 +190,9 @@ export const FORK_ORCHESTRATION_FLAG_HELP: ForkFlagHelp = {
       'With --as-service: the name the chat shows (a bot name shows that bot)'
     ],
     'reply-to': ['bot:<name>', 'With --as-service: the bot whose chat gets the answer'],
-    'reply-chat': ['<id>', "With --reply-to: which of that bot's chats (default its Home Chat)"]
+    'reply-chat': ['<id>', "With --reply-to: which of that bot's chats (default its Home Chat)"],
+    // BAD-816: the result a Task with a result schema needs, on --type worker_done only.
+    result: ['<json>', "With --type worker_done: the JSON result the Task's result schema checks"],
+    'result-file': ['<path>', 'Read that result from a file']
   }
 }
