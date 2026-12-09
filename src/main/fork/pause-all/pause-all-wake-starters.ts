@@ -193,5 +193,13 @@ export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
     answer: 'allowed',
     reason: 'Inert: it accepts pull request events and drops them.',
     gates: []
+  },
+  {
+    id: 'remote-worker-import',
+    starter: "A paired server's worker mail and state imported into this Orca (upstream v1.4.302)",
+    answer: 'allowed',
+    reason:
+      "Its notify is the worker list's crew change, which wakes no agent; the imported mail reaches the coordinator through the peer mail relay, as before.",
+    gates: []
   }
 ]

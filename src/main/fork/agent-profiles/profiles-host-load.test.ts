@@ -141,7 +141,7 @@ describe('profiles on a host', () => {
         getAppEnvironment: () => stand({ getPath: () => userData })
       },
       '../orcad/diagnostics/orcad-startup-timing': {
-        createOrcadStartupTiming: () => ({
+        createOrcadStartupTimingForHost: () => ({
           time: (_name: string, run: () => unknown) => run(),
           report: () => undefined
         })

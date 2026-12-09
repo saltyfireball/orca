@@ -13894,3 +13894,7 @@ Every file git merged by itself matches a merge from v1.4.301. The rest:
   line in `orcad-artifacts.ts`.
 - Fork tests follow upstream: the letter ledger fixture sets `launchSendsCustomAuthHeader`, and the
   BAD-1591 test's items store has upstream's `chatsHoldingItems`.
+- Fork tests after the merge (their own commit): the profiles host-load test mocks upstream's
+  renamed `createOrcadStartupTimingForHost`, and the Pause all census lists upstream's
+  `remote-owned-import.ts`, whose new notify is the worker list's crew change (wakes no agent), as
+  the allowed `remote-worker-import` row.
