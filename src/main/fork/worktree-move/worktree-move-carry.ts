@@ -1,7 +1,8 @@
 // BAD-1550 (FORK.md "Worktree move"): what a move carries from the source: the staged diff, the
 // carried lists, and the submodules and nested repositories of a workspace, which
 // a move's patch carries as one link each, never their files, and what each holds.
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { NO_DIFF_PROGRAM_ARGS } from '../../../shared/fork/git-checkout-filters'
 import { worktreeMoveStatusLists } from '../../../shared/fork/worktree-move/worktree-move-carried'
 import {
   WORKTREE_MOVE_LISTED_UNMERGED,
@@ -77,6 +78,44 @@ type CarryDeps = {
   gitBuffer(args: string[], options: { cwd: string }): Promise<Buffer>
 }
 
+type PatchDeps = {
+  git(args: string[], options: { cwd: string; env?: NodeJS.ProcessEnv }): Promise<string>
+  gitBuffer(args: string[], options: { cwd: string; env?: NodeJS.ProcessEnv }): Promise<Buffer>
+  fs: {
+    tempDir(): Promise<string>
+    exists(path: string): Promise<boolean>
+    copy(from: string, to: string): Promise<void>
+    remove(path: string): Promise<void>
+  }
+}
+
+/**
+ * A diff of everything uncommitted, built in a scratch index so the user's index is untouched.
+ * Its git add starts no fsmonitor (BAD-1586); the service's git starts no filter the checkout's
+ * own config names, and the diff no external diff or textconv program (BAD-1628).
+ */
+export async function buildWorktreeMovePatch(deps: PatchDeps, cwd: string): Promise<Buffer> {
+  const dir = await deps.fs.tempDir()
+  try {
+    const indexPath = resolve(
+      cwd,
+      (await deps.git(['rev-parse', '--git-path', 'index'], { cwd })).trim()
+    )
+    const scratch = join(dir, 'index')
+    if (await deps.fs.exists(indexPath)) {
+      await deps.fs.copy(indexPath, scratch)
+    }
+    const env = { ...process.env, GIT_INDEX_FILE: scratch }
+    await deps.git(['-c', 'core.fsmonitor=false', 'add', '-A'], { cwd, env })
+    return await deps.gitBuffer(['diff', ...NO_DIFF_PROGRAM_ARGS, '--binary', '--cached', 'HEAD'], {
+      cwd,
+      env
+    })
+  } finally {
+    await deps.fs.remove(dir)
+  }
+}
+
 /**
  * The real index's own diff, so what was staged is staged on the target too, and what the move
  * carries: commits on no remote, and the uncommitted files only when the patch travels.
@@ -88,7 +127,9 @@ export async function readWorktreeMoveCarry(
 ): Promise<{ staged: Buffer | null; carried: WorktreeMoveCarried }> {
   const optional = (args: string[]) => deps.git(args, { cwd }).catch(() => null)
   const staged = patch
-    ? await deps.gitBuffer(['diff', '--binary', '--cached', 'HEAD'], { cwd })
+    ? await deps.gitBuffer(['diff', ...NO_DIFF_PROGRAM_ARGS, '--binary', '--cached', 'HEAD'], {
+        cwd
+      })
     : null
   const status = patch
     ? await optional(['status', '--porcelain=v1', '-z', '--untracked-files=all'])

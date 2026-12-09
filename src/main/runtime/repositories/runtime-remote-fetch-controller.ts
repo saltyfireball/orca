@@ -123,7 +123,8 @@ export class RuntimeRemoteFetchController {
         gitOptions,
         { family: 'fetch', reason: 'remote-fetch', cache: 'miss' },
         () =>
-          gitExecFileAsync(['fetch', remote], {
+          // BAD-1628: no submodule fetch, whose own config the scoped probe never reads.
+          gitExecFileAsync(['fetch', '--no-recurse-submodules', remote], {
             cwd: repoPath,
             ...gitOptions,
             // A fetch nobody asked for (BAD-1477).

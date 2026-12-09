@@ -9297,6 +9297,34 @@ ones `SLRM-123 `).
     `core.gitProxy` and an `ext::` remote the checkout allows are not run; a repository uploadpack
     refuses the automatic fetch; a person's fetch runs each of them.
   - **Code.** `src/shared/fork/git-repo-local-programs.ts`. Upstream hooks below.
+  - **Filters, diff programs and submodule fetches (BAD-1628).** `git add` runs the clean or process
+    filter of every path whose attributes name one, and the program comes from `filter.NAME.clean` or
+    `.process` in the checkout's config; any command that writes an index back (`read-tree`,
+    `write-tree`, `status`) does the same for racily clean files. The removal snapshot's git and the
+    move service's git (inspect, export, the carried patch, the staged diff) now read the checkout's
+    config once per folder (`git config --show-scope --null --list`) and put back, with `-c`, every
+    filter key the repository or worktree config sets: the system, global or command value, else an
+    empty one (`withCheckoutFiltersOff` in `src/shared/fork/git-checkout-filters.ts`). Only the keys
+    the checkout sets are put back, because git skips a clean program whenever the process key is set
+    at all; when nothing from outside the checkout would run, `required=false` lets git store the file
+    as written. So git-lfs, which installs its filter into the global config, still runs, even when
+    the checkout writes its own `filter.lfs.*` (the snapshot then holds the pointer, as a commit
+    would); a filter only the checkout names stores the file as it is on disk. A filter name `-c`
+    cannot express (with `=`) refuses the git command and names the filter. The move's two diffs pass
+    `--no-ext-diff --no-textconv`. The runtime's background fetch and main sync pass
+    `--no-recurse-submodules`, as the tracking-base fetch did, so a submodule's own config (which the
+    scoped probe does not read) never starts a fetch program.
+    - **Not covered:** upstream's own `git status` (the source-control panel) and `git worktree
+      remove` still run a checkout's filter on racily clean files; a person's add or commit keeps it.
+    - **Test.** `worktree-snapshot-git.test.ts`, real git: a clean and a process filter in the
+      checkout's config write no marker and the files are stored as written; a global filter still
+      runs (its marker, upper-cased content) when the checkout points the same name at its own
+      program. `worktree-move-index-nested.test.ts`: a move through the real service and runner
+      runs none of a clean filter, process filter, `diff.external` or textconv the source names.
+      `unattended-fetch-submodules.test.ts`: a populated submodule whose own config names an
+      `uploadpack` marker, with `fetch.recurseSubmodules=true` (a plain fetch runs it), is not
+      fetched by `syncMainSyncRepo` or `RuntimeRemoteFetchController`. `git-checkout-filters.test.ts`
+      pins the overrides.
 
 ## Patch list
 
@@ -9766,6 +9794,7 @@ Apply these in this order. Each one is a single commit.
 461. `BAD-1635 package.json: the fork scripts the v1.4.299 merge dropped (check:private-names, check:injected-context-ratchet, generate:fork-settings-catalog, notices:generate) are back, and a fork test fails when one or a pnpm lint step's script is missing`
 462. `BAD-1620 A workspace takes a carried review base only from a move its host began: the runner asks the target for a one-use ticket (fork.worktreeMove.begin) before the create, and the import keeps the base only with that ticket, on a workspace created after it and within ten minutes`
 463. `BAD-1631 The source of a workspace move refuses a checkout mid-operation in its own export (an older mover or a hand-made fork.worktreeMove.export gets the planner's text), and a cherry-pick or revert of several commits stopped between commits (only .git/sequencer left) counts as one`
+464. `BAD-1628 The removal snapshot and a workspace move run no clean or process filter the checkout's own config names (a global one such as git-lfs still runs), the move's diffs no external diff or textconv, and the background fetch and main sync pass --no-recurse-submodules`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -11954,6 +11983,8 @@ Upstream files only get short hooks, which keeps merges small:
   `repo-local-programs.test.ts`. Upstream's fsmonitor overrides in the cat-file pool and chat
   checkpoints stay as they are. BAD-1586 adds no new hook: the extra config and the uploadpack
   refusal live in `buildNetworkSshPolicyEnv` (`withUnattendedFetchConfig`).
+  BAD-1628 adds `--no-recurse-submodules` to the background fetch in
+  `runtime-remote-fetch-controller.ts`; the filter overrides are in fork files only.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

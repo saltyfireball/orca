@@ -173,3 +173,55 @@ describe('snapshotWorkspaceName', () => {
     expect(snapshotWorkspaceName('/')).toBe('workspace')
   })
 })
+
+// BAD-1628: the snapshot's git add runs no clean or process filter the checkout's own config names;
+// a filter set up outside the checkout (git-lfs installs into the global config) still runs.
+describe('createWorktreeSnapshot and filters', () => {
+  /** A filter program that leaves a marker file and upper-cases what it stores. */
+  async function markingFilter(name: string): Promise<{ command: string; marker: string }> {
+    const marker = join(sandbox.root, `${name}.ran`)
+    const script = join(sandbox.root, `${name}.sh`)
+    await writeFile(script, `#!/bin/sh\ntouch '${marker}'\ntr a-z A-Z\n`)
+    return { command: `sh '${script}'`, marker }
+  }
+
+  it("does not run a clean or process filter the checkout's config names", async () => {
+    const path = await addWorktree('filtered')
+    const clean = await markingFilter('worker-clean')
+    const proc = await markingFilter('worker-process')
+    await sandbox.run(path, 'config', 'filter.m.clean', clean.command)
+    await sandbox.run(path, 'config', 'filter.p.process', proc.command)
+    await sandbox.run(path, 'config', 'filter.p.required', 'true')
+    await writeFile(join(path, '.gitattributes'), 'new.txt filter=m\nother.txt filter=p\n')
+    await writeFile(join(path, 'new.txt'), 'kept as written\n')
+    await writeFile(join(path, 'other.txt'), 'also as written\n')
+
+    const created = await createWorktreeSnapshot(git, path, 7_000)
+
+    expect(created).not.toBeNull()
+    expect(existsSync(clean.marker)).toBe(false)
+    expect(existsSync(proc.marker)).toBe(false)
+    expect(await sandbox.run(repoPath, 'show', `${created!.commit}:new.txt`)).toBe(
+      'kept as written'
+    )
+    expect(await sandbox.run(repoPath, 'show', `${created!.commit}:other.txt`)).toBe(
+      'also as written'
+    )
+  })
+
+  it('still runs a filter set up outside the checkout, even when the checkout renames its program', async () => {
+    const path = await addWorktree('lfs-like')
+    const global = await markingFilter('global-clean')
+    const worker = await markingFilter('worker-override')
+    await writeFile(sandbox.emptyConfig, `[filter "big"]\n\tclean = ${global.command}\n`)
+    await sandbox.run(path, 'config', 'filter.big.clean', worker.command)
+    await writeFile(join(path, '.gitattributes'), 'big.bin filter=big\n')
+    await writeFile(join(path, 'big.bin'), 'large content\n')
+
+    const created = await createWorktreeSnapshot(git, path, 8_000)
+
+    expect(existsSync(worker.marker)).toBe(false)
+    expect(existsSync(global.marker)).toBe(true)
+    expect(await sandbox.run(repoPath, 'show', `${created!.commit}:big.bin`)).toBe('LARGE CONTENT')
+  })
+})

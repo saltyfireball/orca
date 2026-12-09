@@ -16,6 +16,7 @@ import {
   tryGit
 } from '../lost-work/lost-work-git'
 import { withFsmonitorOff } from '../../../shared/fork/git-repo-local-programs'
+import { withCheckoutFiltersOff } from '../../../shared/fork/git-checkout-filters'
 
 export type SnapshotGitOptions = { cwd: string; env?: Record<string, string>; stdin?: string }
 /** Runs git and resolves its stdout; rejects on a non-zero exit. */
@@ -90,10 +91,12 @@ export type CreatedSnapshot = { id: string; ref: string; commit: string; files: 
  * fully pushed or merged). Throws when it needed a snapshot and could not write it.
  */
 export async function createWorktreeSnapshot(
-  git: SnapshotGit,
+  plainGit: SnapshotGit,
   worktreePath: string,
   now: number
 ): Promise<CreatedSnapshot | null> {
+  // BAD-1628: no clean or process filter the checkout's own config names, in any of these commands.
+  const git = withCheckoutFiltersOff(plainGit, (args, cwd) => plainGit(args, { cwd }))
   if (!(await worktreeHoldsWork(git, worktreePath))) {
     return null
   }

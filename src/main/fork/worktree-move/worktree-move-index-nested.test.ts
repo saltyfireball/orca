@@ -2,6 +2,7 @@
 // work it would leave behind, and says what it carried. Two clones of one bare remote stand in for
 // the two hosts; each side runs the real move service over real git, and the real runner moves.
 import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { copyFile, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -380,5 +381,34 @@ describe.skipIf(!posix)('the source refusing a workspace mid-operation', () => {
     const exported = await exportDirectly()
     expect(exported.patch).toBeNull()
     expect(exported.head).toBe(git(source, ['rev-parse', 'HEAD']).trim())
+  })
+})
+
+// BAD-1628: the move's git (inspect, the carried patch and the staged diff) runs no clean or
+// process filter and no external diff or textconv program the source checkout's config names.
+describe.skipIf(!posix)('moving a workspace whose config names programs', () => {
+  it('runs none of them and carries the files as written', async () => {
+    const marker = join(root, 'program.ran')
+    const script = join(root, 'program.sh')
+    await writeFile(script, `#!/bin/sh\ntouch '${marker}'\ncat\n`)
+    git(source, ['config', 'filter.m.clean', `sh '${script}'`])
+    git(source, ['config', 'filter.p.process', `sh '${script}'`])
+    git(source, ['config', 'diff.external', `sh '${script}'`])
+    git(source, ['config', 'diff.t.textconv', `sh '${script}'`])
+    await writeFile(join(source, '.gitattributes'), '*.txt filter=m diff=t\n*.dat filter=p\n')
+    git(source, ['-c', `filter.m.clean=cat`, '-c', 'diff.t.textconv=cat', 'add', '.gitattributes'])
+    git(source, ['-c', `filter.m.clean=cat`, 'commit', '-q', '-m', 'attributes'])
+    await writeFile(join(source, 'a.txt'), 'a2 staged\n')
+    git(source, ['-c', `filter.m.clean=cat`, 'add', 'a.txt'])
+    await writeFile(join(source, 'b.txt'), 'b3 unstaged\n')
+    await writeFile(join(source, 'c.dat'), 'c untracked\n')
+
+    const result = await move()
+
+    expect(result.kind).toBe('moved')
+    expect(existsSync(marker)).toBe(false)
+    expect(await readFile(join(target, 'b.txt'), 'utf8')).toBe('b3 unstaged\n')
+    expect(await readFile(join(target, 'c.dat'), 'utf8')).toBe('c untracked\n')
+    expect(git(target, ['-c', 'filter.m.clean=cat', 'show', ':a.txt'])).toBe('a2 staged\n')
   })
 })

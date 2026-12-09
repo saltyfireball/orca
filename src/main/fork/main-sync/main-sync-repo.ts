@@ -233,7 +233,16 @@ export async function syncMainSyncRepo(
   try {
     // Only this branch, no tags, FETCH_HEAD untouched; the configured refspec updates remoteRef.
     await deps.git(
-      ['fetch', '--quiet', '--no-tags', '--no-write-fetch-head', remote, remoteBranch],
+      // BAD-1628: no submodule fetch, whose own config the scoped probe never reads.
+      [
+        'fetch',
+        '--quiet',
+        '--no-tags',
+        '--no-write-fetch-head',
+        '--no-recurse-submodules',
+        remote,
+        remoteBranch
+      ],
       { cwd: repo.path, network: true, signal }
     )
   } catch (error) {
