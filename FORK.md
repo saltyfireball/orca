@@ -5013,16 +5013,22 @@ ones `SLRM-123 `).
     the fork's SQL as its `fork` store (`fork-tables-worker.ts`, its own connection to the same
     file; each store's SQL is in a `*-sql.ts` module only the worker imports). A read sees this
     process's own writes at once. A change another step must find on disk after a crash awaits its
-    write before it answers: a service's mail route (`send` answers after it lands). A clean quit
+    write before it answers: a service's mail route (`send` answers after it lands, and fails when
+    it cannot be written). A clean quit
     or host stop lands every queued write and closes the worker's connection before the
     orchestration database's quit maintenance (`settleForkTablesForQuit`). A load that fails reads
     empty until the next start and logs why. Converted: group row colors, the coordinator chat,
     the service mail route, the bot that started a worker (its workspace is read from the dispatch
     row by the worker, at load, when the record lands, and on a read that finds one missing), and
     the paired bot homes with their claims and refusals. A bot homes claim is decided in memory,
-    so two announces cannot both take it; the announce and the owner's reset answer only once the
-    write landed, and a write that fails is undone and the call fails. A removed paired device's
-    claim and homes leave memory at once and the file through the queue.
+    so two announces cannot both take it, and only after the claims on disk have loaded (until a
+    load succeeds, announces and resets are refused). The announce and the owner's reset answer
+    only once the write landed; a write that fails or times out reads the installation back from
+    the file (keeping the new claim when that read fails too, so only its own device can claim it)
+    and the call fails. A removed paired device's claim and homes leave memory at once and the file
+    through the queue, tried up to three times; a crash before that lands brings the removed
+    device's claim back after a restart, which the owner clears with `reset-bot-homes` (the removed
+    device itself can no longer call).
     Tests run the worker's real handler on its own connection to a file
     (`fork-tables.test-fixture.ts`), with a restart and a crash that drops writes still queued.
 - **Fork strings outside the fork folders (BAD-1639).** Fork copy in a fork file beside upstream's

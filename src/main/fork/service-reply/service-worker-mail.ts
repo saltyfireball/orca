@@ -19,19 +19,41 @@ const routes = new ForkKeyedTable<string>('serviceMailRoutes.load', (rows) =>
   loadedRows(rows).map((row) => [String(row.message_id), String(row.reply_to)] as const)
 )
 
+/** Route writes still landing, by message id. */
+const saving = new Map<string, Promise<boolean>>()
+
 /** Hook (send-methods.ts): keeps where the answer to a service's mail to a worker goes. The send
- *  answers after the route is on disk, so an answer that comes after a restart still finds it. */
+ *  answers after the route is on disk, so an answer that comes after a restart still finds it; a
+ *  route that could not be written fails the send. */
 export async function forkRecordServiceMailRoute(
   receipt: unknown,
   replyTo: ServiceReplyTo | undefined
 ): Promise<void> {
   const id = sentMessageId(receipt)
-  if (!replyTo || !id || routes.has(id)) {
+  if (!replyTo || !id) {
     return
   }
-  const saved = JSON.stringify(replyTo)
-  routes.set(id, saved)
-  await forkTableWrite('serviceMailRoutes.record', [id, saved])
+  let write = saving.get(id)
+  if (!write) {
+    if (routes.has(id)) {
+      return
+    }
+    const saved = JSON.stringify(replyTo)
+    routes.set(id, saved)
+    write = forkTableWrite('serviceMailRoutes.record', [id, saved]).then((landed) => {
+      saving.delete(id)
+      if (!landed && routes.get(id) === saved) {
+        routes.delete(id)
+      }
+      return landed
+    })
+    saving.set(id, write)
+  }
+  if (!(await write)) {
+    throw new Error(
+      `Where the answer to ${id} goes could not be saved, so a reply to it would be lost. Send it again.`
+    )
+  }
 }
 
 /** The reply-to bot chat a service named for its mail to a worker; null for any other mail. */
