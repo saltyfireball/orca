@@ -2,10 +2,9 @@
 // outranks the global selection for that one chat only, so moving one chat leaves the others on
 // whatever account they follow. Kept on the host that runs the chat (each runtime has its own).
 import { readFileSync } from 'node:fs'
-import { mkdir } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
-import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
+import { join } from 'node:path'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { writeForkSecureFile } from '../secure-write/fork-secure-write'
 
 /** An account id, or `null` for System default. */
 export type ClaudeSessionPin = string | null
@@ -90,9 +89,8 @@ export class ClaudeSessionAccountPins {
       for (const [sessionId, pin] of pins) {
         file.pins[sessionId] = { accountId: pin ?? SYSTEM_DEFAULT }
       }
-      await mkdir(dirname(this.path), { recursive: true, mode: 0o700 })
-      // Upstream's writer keeps its Windows ACL repair and rename retry for this small file.
-      writeFileAtomically(this.path, `${JSON.stringify(file, null, 2)}\n`, { mode: 0o600 })
+      // BAD-1652: written off the main thread, user-only, renamed into place.
+      await writeForkSecureFile(this.path, `${JSON.stringify(file, null, 2)}\n`)
     }
     const run = this.writes.then(save, save)
     this.writes = run.catch(() => undefined)
