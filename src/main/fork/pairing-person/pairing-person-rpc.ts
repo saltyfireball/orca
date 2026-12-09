@@ -66,7 +66,7 @@ export async function forkApproveDevicePerson<T extends { name: string }>(
   >,
   target: string,
   evidence: PairingCallerEvidence,
-  approve: () => T
+  approve: () => T | Promise<T>
 ): Promise<T> {
   const verdict = await forkRequirePairingPerson(
     ctx,
@@ -74,7 +74,7 @@ export async function forkApproveDevicePerson<T extends { name: string }>(
     evidence,
     `Device: ${target}.`
   )
-  const result = approve()
+  const result = await approve()
   notifyForkPairingGranted('approve-device', verdict, `Device: ${result.name}.`)
   return result
 }

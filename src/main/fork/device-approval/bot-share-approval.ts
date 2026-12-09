@@ -75,7 +75,8 @@ export function forkApproveHeldShare(
   held: HeldShare
 ): ForkDeviceActionResult {
   forkApproveBotShareRow(held.shares, held.row)
-  approvals.forget(held.row.deviceId)
+  // Only its waiting code goes; the row itself is approved by the line above.
+  void approvals.forget(held.row.deviceId)
   return { deviceId: held.row.deviceId, name: forkBotShareRowName(held.row) }
 }
 
@@ -86,7 +87,7 @@ export async function forkDenyHeldShare(
 ): Promise<ForkDeviceActionResult> {
   for (const row of held.shares.withChildren([held.row])) {
     await held.shares.remove(row.deviceId)
-    approvals.forget(row.deviceId)
+    await approvals.forget(row.deviceId)
   }
   return { deviceId: held.row.deviceId, name: forkBotShareRowName(held.row) }
 }
