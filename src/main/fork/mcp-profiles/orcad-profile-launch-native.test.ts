@@ -241,6 +241,7 @@ describe.skipIf(!enabled)('orcad loads agent and MCP profiles (release build)', 
     }
   }, 60_000)
 
+  // Starts the built orcad and runs the built CLI against it over a real WebSocket.
   it('automations create --profile keeps the MCP profile, and a run loads only its servers in the capped mode', async () => {
     const created = result([
       'automations',
@@ -267,6 +268,7 @@ describe.skipIf(!enabled)('orcad loads agent and MCP profiles (release build)', 
     expect(keptServers(run.argv)).toEqual(['alpha-notes'])
   }, 120_000)
 
+  // Starts the built orcad and runs the built CLI against it over a real WebSocket.
   it('agent launch --profile narrows a Claude terminal and applies the mode', async () => {
     result([
       'agent',
@@ -287,6 +289,7 @@ describe.skipIf(!enabled)('orcad loads agent and MCP profiles (release build)', 
     expect(keptServers(run.argv)).toEqual(['alpha-notes'])
   }, 120_000)
 
+  // Starts the built orcad and runs the built CLI against it over a real WebSocket.
   it('worktree create --profile starts the new workspace agent in the profile mode, not full access', async () => {
     result([
       'worktree',
@@ -306,6 +309,7 @@ describe.skipIf(!enabled)('orcad loads agent and MCP profiles (release build)', 
     expect(run.argv).not.toContain('--strict-mcp-config')
   }, 120_000)
 
+  // Starts the built orcad and runs the built CLI against it over a real WebSocket.
   it("BAD-815: worktree create --profile pins the new workspace agent to the profile's account", async () => {
     result([
       'worktree',
@@ -324,6 +328,7 @@ describe.skipIf(!enabled)('orcad loads agent and MCP profiles (release build)', 
     expect((await startIn('try-mode')).pointer).not.toContain('fork-pane-pins')
   }, 120_000)
 
+  // Starts the built orcad and runs the built CLI against it over a real WebSocket.
   it('orchestration worker-start --profile narrows the worker and applies the mode', async () => {
     const shell = result(['terminal', 'create', '--worktree', `path:${repo}`]) as {
       handle?: string
@@ -355,6 +360,7 @@ describe.skipIf(!enabled)('orcad loads agent and MCP profiles (release build)', 
     expect(keptServers(run.argv)).toEqual(['alpha-notes'])
   }, 120_000)
 
+  // Starts the built orcad and runs the built CLI against it over a real WebSocket.
   it('a deleted agent profile is refused on every start, and nothing is made', () => {
     result(['profiles', 'remove', 'narrow'])
     const before = counts()
@@ -421,6 +427,7 @@ describe.skipIf(!enabled)('orcad loads agent and MCP profiles (release build)', 
     expect(starts().length).toBe(startsBefore)
   }, 120_000)
 
+  // Starts the built orcad and runs the built CLI against it over a real WebSocket.
   it('a run whose MCP profile is gone is refused with the reason', async () => {
     result(['settings', 'set', 'forkMcpProfiles', '[]'])
     const id = (result(['automations', 'list']).automations as { id: string }[])[0]!.id

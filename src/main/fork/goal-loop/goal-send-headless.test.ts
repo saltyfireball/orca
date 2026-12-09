@@ -119,6 +119,7 @@ function portsFor(runtime: Awaited<ReturnType<typeof headlessRuntime>>): IdleRec
 }
 
 describe('the goal loop sends to a terminal agent on a headless runtime', () => {
+  // Starts the real headless runtime and a stand-in agent in a real PTY.
   it('types the continue text into an idle agent whose status was never seen change live', async () => {
     const runtime = await headlessRuntime()
     const agent = await openTerminal(
@@ -139,6 +140,7 @@ describe('the goal loop sends to a terminal agent on a headless runtime', () => 
     )
   }, 60_000)
 
+  // Starts the real headless runtime and a stand-in agent in a real PTY.
   it('still types nothing into a terminal where a shell, not the agent, is in front', async () => {
     const runtime = await headlessRuntime()
     const shell = await openTerminal(runtime)

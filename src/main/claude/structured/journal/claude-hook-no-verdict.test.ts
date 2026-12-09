@@ -12,6 +12,7 @@ const enabled = process.env.ORCA_COMMAND_GUARDS_E2E === '1'
 const claude = process.env.ORCA_COMMAND_GUARDS_E2E_CLAUDE ?? join(homedir(), '.local/bin/claude')
 
 describe.skipIf(!enabled)('a PreToolUse hook that dies, on the real Claude Code', () => {
+  // Real Claude Code turns over the network, start to end.
   it('shows a plain warning that keeps Orca guard out of it', async () => {
     const cwd = mkdtempSync(join(tmpdir(), 'no-verdict-'))
     try {

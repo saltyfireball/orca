@@ -63,6 +63,7 @@ function build() {
   return { service, getSettings: () => settings }
 }
 
+// Shorter than the default: before the fix the add never ended, so a hang fails fast.
 it('adds a token account and selects it, and a later remove still runs', async () => {
   const { service, getSettings } = build()
   const state = await service.addTokenAccount({

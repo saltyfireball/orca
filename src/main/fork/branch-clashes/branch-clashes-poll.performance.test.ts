@@ -120,6 +120,7 @@ afterEach(async () => {
 })
 
 describe('branch clashes poll', () => {
+  // Real git in throwaway worktrees at every tick of two fake hours.
   it('runs no git status in idle worktrees, and still finds clashes when they move', async () => {
     await poll(2 * 60 * 60_000)
     // 24 checks over two idle hours: one status per worktree at the first, none after (48 before).

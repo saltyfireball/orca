@@ -118,6 +118,7 @@ describe.runIf(enabled)('agent slice against a real systemd user manager', () =>
     name = `orcatest684-${process.pid}-${Date.now().toString(36)}`
   })
 
+  // Real systemd units and processes; the throttle and the cleanup take real seconds.
   it('throttles a process allocating past MemoryHigh while an outside process stays responsive', async () => {
     const fixture = await startFixture(`${name}-a`)
     const idle = startInSlice(fixture, `${name.replace(/-/g, '_')}_a_idle`, [], ['sleep', '100'])
@@ -174,6 +175,7 @@ describe.runIf(enabled)('agent slice against a real systemd user manager', () =>
     idle.kill('SIGKILL')
   }, 90_000)
 
+  // Real systemd units and processes; the throttle and the cleanup take real seconds.
   it('removes the slice and its terminals when the daemon is killed with SIGKILL', async () => {
     const fixture = await startFixture(`${name}-b`)
     const terminalUnit = `${name.replace(/-/g, '_')}_b_term`

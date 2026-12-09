@@ -86,6 +86,7 @@ function countOf(counts: string, key: string): number {
 }
 
 describe('first capture of a partial clone (BAD-1208)', () => {
+  // Real git: a partial clone of a local promisor remote, captured and packed.
   it('packs only what the store reaches, with no promisor pack, and stands alone', async () => {
     const project = await partialCloneProject()
     expect(await sandbox.run(project, 'config', 'remote.origin.promisor')).toBe('true')
@@ -143,6 +144,7 @@ describe('first capture of a partial clone (BAD-1208)', () => {
     await sandbox.run(shadow.gitDir, 'fsck', '--no-dangling')
   }, 60_000)
 
+  // Real git: a partial clone of a local promisor remote, captured and packed.
   it('gc drops a promisor pack an earlier build copied in, and waits while a borrow is open', async () => {
     const project = await partialCloneProject()
     const service = createTurnCheckpointService({

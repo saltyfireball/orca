@@ -210,6 +210,7 @@ describe('restarting a chat agent', () => {
 
 // BAD-1541: an agent restarts its own chat's agent; another chat's asks a person; Pause all holds it.
 describe("an agent's restart", () => {
+  // Starts the real agent program several times under the real chat host.
   it("restarts only the agent's own chat, asks a person for another's, and starts nothing under Pause all", async () => {
     const { runtime } = await customAcpRuntime(appRoot, work)
     await savePebble(runtime, report, { args: [program] })

@@ -458,6 +458,7 @@ describe('retention', () => {
 })
 
 describe('perf contract', () => {
+  // Builds the large tree with real git first; the two-second contract is asserted inside.
   it('re-snapshots a large tree incrementally in under two seconds', async () => {
     const service = makeService()
     const path = await folder()

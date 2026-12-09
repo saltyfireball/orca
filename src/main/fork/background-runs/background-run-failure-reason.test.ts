@@ -120,6 +120,7 @@ async function signedOutHost() {
 }
 
 describe('a background run whose agent refused to start', () => {
+  // A real host session starts and is refused; slow on a loaded CI runner.
   it(
     'records the reason on a look and shows it on Up next',
     async () => {
@@ -141,6 +142,7 @@ describe('a background run whose agent refused to start', () => {
     TEST_TIMEOUT
   )
 
+  // A real host session starts and is refused; slow on a loaded CI runner.
   it(
     'records the reason on a tidy-up',
     async () => {

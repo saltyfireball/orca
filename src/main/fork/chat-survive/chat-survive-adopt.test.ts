@@ -479,6 +479,7 @@ describe.runIf(process.platform === 'darwin')('chat-survive adoption', () => {
     await exited
   }, 45_000)
 
+  // Starts and adopts real provider processes.
   it('BAD-946: a chat an account move pinned is still not adopted into another account', async () => {
     const pins = new ClaudeSessionAccountPins(join(tempDir(), 'pins.json'))
     await pins.set('sess', 'account-b')

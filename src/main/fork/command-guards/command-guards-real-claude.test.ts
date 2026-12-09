@@ -113,6 +113,7 @@ const answering =
 describe.skipIf(!enabled || process.platform !== 'darwin')(
   'command guard proof: native chat against the real Claude Code',
   () => {
+    // Real Claude Code turns over the network, and some restart an app instance between them.
     it('denies a force push to the default branch in Full access and audits it', async () => {
       const said = await runReal(guarded(BYPASS), run('git push --force origin main'))
       expect(said).toContain("Blocked by Orca's command guard (force-push)")
@@ -123,6 +124,7 @@ describe.skipIf(!enabled || process.platform !== 'darwin')(
       })
     }, 150_000)
 
+    // Real Claude Code turns over the network, and some restart an app instance between them.
     it("another hook's allow does not lift a guard denial, in either order", async () => {
       const allows = [{ hooks: [answering('allow')] }]
       const after = guarded({ ...BYPASS, hooks: { PreToolUse: allows } })
@@ -135,6 +137,7 @@ describe.skipIf(!enabled || process.platform !== 'darwin')(
       }
     }, 300_000)
 
+    // Real Claude Code turns over the network, and some restart an app instance between them.
     it("the guard's silence does not lift another hook's denial, in either order", async () => {
       const denies = [{ hooks: [answering('deny')] }]
       const after = guarded({ ...BYPASS, hooks: { PreToolUse: denies } })
@@ -147,6 +150,7 @@ describe.skipIf(!enabled || process.platform !== 'darwin')(
       }
     }, 300_000)
 
+    // Real Claude Code turns over the network, and some restart an app instance between them.
     it('a look-around reads, and stays denied, even in Full access', async () => {
       const options = guarded({ ...BYPASS, ...(await readOnly('look-around')) })
       expect(await runReal(options, run('orca bot list'))).toContain('orca ran: bot list')
@@ -158,6 +162,7 @@ describe.skipIf(!enabled || process.platform !== 'darwin')(
       expect(pushed).toContain("Blocked by Orca's command guard (force-push)")
     }, 450_000)
 
+    // Real Claude Code turns over the network, and some restart an app instance between them.
     it('a look-around in its own permission mode reads with no prompt', async () => {
       const prompted = vi.fn<CanUseTool>(async () => ({ behavior: 'deny', message: 'PROMPTED' }))
       const options = guarded({
@@ -170,6 +175,7 @@ describe.skipIf(!enabled || process.platform !== 'darwin')(
       expect(prompted).not.toHaveBeenCalled()
     }, 150_000)
 
+    // Real Claude Code turns over the network, and some restart an app instance between them.
     it('a look-around prompt that still comes (an ask rule of the user) is refused at once', async () => {
       const emit = vi.fn()
       const { canUseTool } = buildClaudePermissionCallbacks({
@@ -192,6 +198,7 @@ describe.skipIf(!enabled || process.platform !== 'darwin')(
       expect(emit).not.toHaveBeenCalled()
     }, 150_000)
 
+    // Real Claude Code turns over the network, and some restart an app instance between them.
     it('a tidy-up runs no tool', async () => {
       const options = guarded({ ...BYPASS, ...(await readOnly('reply-only')) })
       const said = await runReal(options, run('touch made-it'))
@@ -205,6 +212,7 @@ describe.skipIf(!enabled || process.platform !== 'darwin')(
 describe.skipIf(!enabled || process.platform !== 'darwin')(
   'a guarded chat adopted after an app restart, on the real Claude Code',
   () => {
+    // Real Claude Code turns over the network, and some restart an app instance between them.
     it('is denied a force push by the app that adopted it', async () => {
       const app = await adopted({})
       expect((await app.ask('status', 'status')).chats).toMatchObject([{ guarded: true }])
@@ -214,6 +222,7 @@ describe.skipIf(!enabled || process.platform !== 'darwin')(
       )
     }, 200_000)
 
+    // Real Claude Code turns over the network, and some restart an app instance between them.
     it('is denied a force push although it was adopted before the guards started', async () => {
       const app = await adopted({ startGuards: false })
       expect((await app.ask('status', 'status')).chats).toMatchObject([{ guarded: false }])
@@ -229,6 +238,7 @@ describe.skipIf(!enabled || process.platform !== 'darwin')(
       expect((await app.ask('status', 'status')).chats).toMatchObject([{ guarded: true }])
     }, 200_000)
 
+    // Real Claude Code turns over the network, and some restart an app instance between them.
     it('a look-around stays read-only', async () => {
       const app = await adopted({ readOnly: true })
       await app.ask(`say ${run('touch made-it')}`, 'result')
@@ -238,6 +248,7 @@ describe.skipIf(!enabled || process.platform !== 'darwin')(
       expect(existsSync(join(scratch, 'made-it'))).toBe(false)
     }, 200_000)
 
+    // Real Claude Code turns over the network, and some restart an app instance between them.
     it('a call the restart cut off does not run', async () => {
       const command = 'git push --force origin main || touch made-it'
       const app = await adopted({}, { hang: run(command) })

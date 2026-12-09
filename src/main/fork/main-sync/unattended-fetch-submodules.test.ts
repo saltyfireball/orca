@@ -56,6 +56,7 @@ afterEach(async () => {
   await sandbox.dispose()
 })
 
+// Real git clones and fetches with submodules in throwaway folders.
 describe('unattended fetches and submodules', { timeout: 30_000 }, () => {
   it("main sync's fetch does not recurse into the submodule", async () => {
     const result = await syncMainSyncRepo(
