@@ -16,14 +16,14 @@ import {
 const BAD_TOKEN = 'The owner token is missing, wrong or revoked. Nothing was saved.'
 const MAX_NAME = 200
 
-export function forkAutomationMakerOfCaller(
+export async function forkAutomationMakerOfCaller(
   context: RpcContext,
   /** The chat the params claim; only says an agent called, never which one. A paired computer's
    *  claim names a chat there, recorded as its report. */
   claimedChat: string | undefined,
   ownerToken: string | undefined,
   tokens: () => Pick<OwnerTokenStore, 'verify'>
-): AutomationMaker {
+): Promise<AutomationMaker> {
   // BAD-1499: every maker says which computer its call came from.
   const machine = machineOf(context)
   if (context.plugin) {
@@ -38,7 +38,7 @@ export function forkAutomationMakerOfCaller(
     return { kind: 'owner', machine }
   }
   if (ownerToken !== undefined) {
-    if (!tokens().verify(ownerToken)) {
+    if (!(await tokens().verify(ownerToken))) {
       console.warn('[owner-token] refused an automation save: the token did not match')
       throw new InvalidArgumentError(BAD_TOKEN)
     }

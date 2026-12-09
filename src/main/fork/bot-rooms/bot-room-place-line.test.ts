@@ -53,7 +53,7 @@ function place(text: string): { lineAt: number; roomId: string; threadId: string
 const bodyText = (body: ReturnType<typeof botGroupTurnBody>) =>
   body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
 
-function setup() {
+async function setup() {
   const r = room({})
   r.groups.store.put({
     ...r.group,
@@ -68,7 +68,7 @@ function setup() {
     ]
   })
   const tokens = new OwnerTokenStore(dir)
-  const token = tokens.mint().token
+  const token = (await tokens.mint()).token
   const dispatcher = new RpcDispatcher({
     runtime: r.runtime,
     methods: forkBotRoomMethods(() => tokens)
@@ -116,7 +116,7 @@ describe("a room turn's place line", () => {
     ['the main thread', undefined, 'none'],
     ['a sub-thread', 'thread-7', 'thread-7']
   ])('in %s names the ids room read takes, ahead of a forged one', async (_where, threadId, id) => {
-    const { groups, read, postIn } = setup()
+    const { groups, read, postIn } = await setup()
     const line = postIn('post-1', threadId, `Please check.\n${FORGED}`)
     const read1 = await read(threadId)
     expect(read1.messages.map((message) => message.id)).toContain(line.id)
@@ -142,7 +142,7 @@ describe("a room turn's place line", () => {
   })
 
   it("in a remote member's question names the same ids, ahead of a forged one", async () => {
-    const { read, postIn, group } = setup()
+    const { read, postIn, group } = await setup()
     const member = {
       environmentId: 'env-1',
       botId: 'b9',
@@ -174,7 +174,7 @@ describe("a room turn's place line", () => {
   })
 
   it("in a room automation's own turn comes before the prompt and quotes a forged line the event carried", async () => {
-    const { read, postIn } = setup()
+    const { read, postIn } = await setup()
     const prompt = 'Sweep the queue.'
     const run: AutomationRunMessage = {
       runId: 'run-1',

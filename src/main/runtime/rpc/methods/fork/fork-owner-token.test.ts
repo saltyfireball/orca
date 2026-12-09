@@ -1,5 +1,5 @@
 import '../../dispatch/testing/unused-default-rpc-methods.test-fixture'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,7 +13,7 @@ import type { BotItemMail } from '../../../../bots/bot-items-schema'
 import { BotsDbWorkerClient } from '../../../../bots/db-worker/bots-db-worker-client'
 import { closeBotsDbStores } from '../../../../bots/db-worker/bots-db-worker-entry'
 import { inProcessBotsDbWorker } from '../../../../bots/db-worker/bots-db-worker.test-fixture'
-import { OwnerTokenStore } from '../../../../fork/owner-token/owner-token-store'
+import { OWNER_TOKEN_FILE, OwnerTokenStore } from '../../../../fork/owner-token/owner-token-store'
 import { BOT_ITEMS_METHODS } from '../bots-items'
 import { forkOwnerTokenMethods } from './fork-owner-token'
 
@@ -21,6 +21,35 @@ const paths = vi.hoisted(() => ({ userData: '' }))
 vi.mock('../../../../orca-profiles/profile-storage-paths', () => ({
   getProfileUserDataPath: () => paths.userData
 }))
+// BAD-1647: a held write or removal stands for a crash before it lands; null lets it through.
+const held = vi.hoisted(() => ({
+  write: null as Promise<void> | null,
+  rm: null as Promise<void> | null,
+  writes: 0,
+  rms: 0
+}))
+vi.mock(import('../../../../../shared/secure-storage/secure-file-async-write'), async (real) => {
+  const actual = await real()
+  return {
+    ...actual,
+    writeSecureFileAsync: async (...args: Parameters<typeof actual.writeSecureFileAsync>) => {
+      held.writes += 1
+      await held.write
+      return actual.writeSecureFileAsync(...args)
+    }
+  }
+})
+vi.mock(import('node:fs/promises'), async (real) => {
+  const actual = await real()
+  return {
+    ...actual,
+    rm: async (...args: Parameters<typeof actual.rm>) => {
+      held.rms += 1
+      await held.rm
+      return actual.rm(...args)
+    }
+  }
+})
 vi.mock(import('../bots-chats'), async (importOriginal) => ({
   ...(await importOriginal()),
   botChatTakingMail: vi.fn(async () => null)
@@ -79,7 +108,7 @@ function setup() {
     runtime: runtime as unknown as OrcaRuntimeService,
     methods: [...BOT_ITEMS_METHODS, ...forkOwnerTokenMethods(() => tokens)]
   })
-  return { dispatcher, host }
+  return { dispatcher, host, tokens }
 }
 
 /** Ranger's item 1, waiting on the owner's answer. */
@@ -101,6 +130,7 @@ async function askingItem(items: BotItemsHost): Promise<string> {
 }
 
 beforeEach(() => {
+  Object.assign(held, { write: null, rm: null, writes: 0, rms: 0 })
   paths.userData = mkdtempSync(join(tmpdir(), 'owner-token-rpc-'))
   mailed.length = 0
 })
@@ -195,5 +225,53 @@ describe('owner token over RPC', () => {
         shell('fork.botItems.ownerAnswer', { ownerToken: token, item: '1', text: 'Again' })
       )
     ).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+  })
+
+  it('answers a mint or revoke only once it is on disk, and never passes a token one already started replaced', async () => {
+    const { dispatcher, tokens } = setup()
+    const desktop = { caller: DESKTOP_RPC_CALLER }
+    const settled = <T>(promise: Promise<T>) => {
+      const state = { done: false }
+      void promise.then(() => (state.done = true))
+      return state
+    }
+    const tokenOf = async (call: ReturnType<typeof dispatcher.dispatch>) => {
+      const response = await call
+      return response.ok ? (response.result as { token: string }).token : ''
+    }
+    // A crash before the hash lands hands out no token, and a restart finds none.
+    let release = () => {}
+    held.write = new Promise((resolve) => (release = resolve))
+    const minting = dispatcher.dispatch(shell('fork.ownerToken.mint'), desktop)
+    const mint = settled(minting)
+    await vi.waitFor(() => expect(held.writes).toBe(1))
+    expect(mint.done).toBe(false)
+    expect(await new OwnerTokenStore(paths.userData).status()).toMatchObject({ exists: false })
+    release()
+    const first = await tokenOf(minting)
+    expect(await new OwnerTokenStore(paths.userData).verify(first)).toBe(true)
+
+    // A check started while a newer mint is writing waits for it, and then refuses the old token.
+    held.write = new Promise((resolve) => (release = resolve))
+    const second = tokenOf(dispatcher.dispatch(shell('fork.ownerToken.mint'), desktop))
+    await vi.waitFor(() => expect(held.writes).toBe(2))
+    const oldDuringMint = tokens.verify(first)
+    release()
+    expect(await oldDuringMint).toBe(false)
+    const current = await second
+    expect(await tokens.verify(current)).toBe(true)
+
+    // A revoke answers once the file is gone; a check started during it refuses the token.
+    held.rm = new Promise((resolve) => (release = resolve))
+    const revoking = dispatcher.dispatch(shell('fork.ownerToken.revoke'), desktop)
+    const revoke = settled(revoking)
+    await vi.waitFor(() => expect(held.rms).toBe(1))
+    const duringRevoke = tokens.verify(current)
+    expect(revoke.done).toBe(false)
+    release()
+    expect(await revoking).toMatchObject({ ok: true, result: { revoked: true } })
+    expect(existsSync(join(paths.userData, OWNER_TOKEN_FILE))).toBe(false)
+    expect(await duringRevoke).toBe(false)
+    expect(await new OwnerTokenStore(paths.userData).verify(current)).toBe(false)
   })
 })

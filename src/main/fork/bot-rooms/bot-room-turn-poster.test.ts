@@ -46,10 +46,10 @@ const call = (method: string, params: Record<string, unknown>): RpcRequest => ({
 
 const DESKTOP: RpcCallerIdentity = { kind: 'desktop' }
 
-function setup() {
+async function setup() {
   const r = room({})
   const tokens = new OwnerTokenStore(dir)
-  const token = tokens.mint().token
+  const token = (await tokens.mint()).token
   const registry = new DeviceRegistry(dir)
   const phone = registry.addDevice('Pocket phone', 'mobile')
   attachForkDeviceApproval(
@@ -123,7 +123,7 @@ const RUN: AutomationRunMessage = {
 
 describe('the poster of a room turn', () => {
   it('reads each kind of post from the host record', async () => {
-    const h = setup()
+    const h = await setup()
     const room = { kind: 'room', roomId: 'room-1' }
     expect(authorOf(await h.typed(DESKTOP))).toEqual({ ...room, poster: 'owner' })
     // A paired device the owner has not marked, and the owner token's post, are not the owner.
@@ -168,7 +168,7 @@ describe('the poster of a room turn', () => {
   })
 
   it('takes the least trusted post a hand-off serves', async () => {
-    const h = setup()
+    const h = await setup()
     const owner = await h.typed(DESKTOP)
     const [woken] = await h.reply(owner.id, owner.turns[0]!.botId, '@Di have a look.')
     expect(woken).toMatchObject({ mentioned: true })
@@ -193,7 +193,7 @@ describe('the poster of a room turn', () => {
   // Invariant (FORK.md "Room poster"): a custom agent may treat poster owner as a turn no member's
   // @mention woke. Changing this needs the agent side told first.
   it('never reads owner on a turn a mention woke', async () => {
-    const h = setup()
+    const h = await setup()
     await h.markPhone(true)
     const owners = [
       await h.typed(DESKTOP),

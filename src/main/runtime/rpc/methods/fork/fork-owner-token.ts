@@ -57,7 +57,7 @@ export const forkOwnerTokenMethods = (tokens: () => OwnerTokenStore = ownerToken
     params: ForkOwnerTokenEmptyParams,
     handler: async (_params, context) => {
       ownerOnly(context, REFUSAL)
-      return tokens().status()
+      return await tokens().status()
     }
   }),
   defineMethod({
@@ -67,7 +67,7 @@ export const forkOwnerTokenMethods = (tokens: () => OwnerTokenStore = ownerToken
     params: ForkOwnerTokenEmptyParams,
     handler: async (_params, context) => {
       ownerOnly(context, REFUSAL)
-      const minted = tokens().mint()
+      const minted = await tokens().mint()
       console.info('[owner-token] minted a new owner token; any earlier one stops working')
       return minted
     }
@@ -79,7 +79,7 @@ export const forkOwnerTokenMethods = (tokens: () => OwnerTokenStore = ownerToken
     params: ForkOwnerTokenEmptyParams,
     handler: async (_params, context) => {
       ownerOnly(context, REFUSAL)
-      const revoked = tokens().revoke()
+      const revoked = await tokens().revoke()
       console.info('[owner-token] revoked the owner token')
       return { revoked }
     }
@@ -204,7 +204,7 @@ async function answerByOwnerToken(
   hardGates: OwnerHardGate[]
   quote: OwnerQuote | null
 }> {
-  if (!store.verify(params.ownerToken)) {
+  if (!(await store.verify(params.ownerToken))) {
     console.warn('[owner-token] refused an item answer: the token did not match')
     throw new InvalidArgumentError(BAD_TOKEN)
   }

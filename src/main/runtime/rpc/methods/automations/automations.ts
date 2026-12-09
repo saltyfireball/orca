@@ -87,7 +87,7 @@ async function forkAutomationChangeGate(
   params: { id: string; callerSessionId?: string },
   action: AutomationChangeAction
 ): Promise<void> {
-  const caller = forkAutomationMakerOfCaller(
+  const caller = await forkAutomationMakerOfCaller(
     context,
     params.callerSessionId,
     undefined,
@@ -158,7 +158,7 @@ export const AUTOMATION_METHODS = [
       refuseFromLookAround(callerSessionId, context)
       const caller = chatOfCaller(callerSessionId, context)
       // Fork (BAD-1129): who made it, recorded on the automation for every run's label.
-      const maker = forkAutomationMakerOfCaller(
+      const maker = await forkAutomationMakerOfCaller(
         context,
         callerSessionId,
         ownerToken,
@@ -197,7 +197,7 @@ export const AUTOMATION_METHODS = [
       refuseFromLookAround(params.callerSessionId, context)
       const caller = chatOfCaller(params.callerSessionId, context)
       // Fork (BAD-1129, BAD-1131): an edit of how it behaves records its caller as the maker.
-      const maker = forkAutomationMakerOfCaller(
+      const maker = await forkAutomationMakerOfCaller(
         context,
         params.callerSessionId,
         params.ownerToken,

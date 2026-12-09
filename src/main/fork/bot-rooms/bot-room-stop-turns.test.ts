@@ -58,7 +58,7 @@ afterEach(async () => {
 })
 
 /** A room of Ada and Bo whose member chats are the rig's two chats. */
-function setup() {
+async function setup() {
   const r = room({})
   r.groups.store.put({
     ...r.group,
@@ -68,7 +68,7 @@ function setup() {
     ]
   })
   const tokens = new OwnerTokenStore(dir)
-  const token = tokens.mint().token
+  const token = (await tokens.mint()).token
   const dispatcher = new RpcDispatcher({
     runtime: r.runtime,
     methods: [...forkBotRoomMethods(() => tokens)]
@@ -108,7 +108,7 @@ async function adaTurnRunning() {
 
 describe('room Stop counts running turns (BAD-1306)', () => {
   it('stops nothing in a room where nothing runs, though it asked both members', async () => {
-    const { stop } = setup()
+    const { stop } = await setup()
     const result = await stop()
     expect(result).toEqual({
       stopped: 0,
@@ -125,7 +125,7 @@ describe('room Stop counts running turns (BAD-1306)', () => {
   })
 
   it('stops the one member whose turn runs, and names it', async () => {
-    const { stop } = setup()
+    const { stop } = await setup()
     await adaTurnRunning()
     const result = await stop()
     expect(result).toEqual({
