@@ -182,7 +182,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     }
     // Fork (BAD-1222): a worker answers a service's mail as its recipient; only the route is the bot chat's.
     const recipient =
-      serviceReply && readServiceMailRoute(db, original.id)
+      serviceReply && readServiceMailRoute(original.id)
         ? resolveReplyRecipient({
             runtime,
             db,

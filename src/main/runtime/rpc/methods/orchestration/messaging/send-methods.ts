@@ -337,7 +337,10 @@ export const ORCHESTRATION_SEND_METHODS = [
           withSendWarnings: (s) => finished?.receipt(withSendReceipt(s)) ?? withSendReceipt(s)
         })
         // Fork (BAD-1222): a service's mail to a worker keeps where its answer goes.
-        forkRecordServiceMailRoute(db, sent.receipt, noSenderSnapshot ? serviceReplyTo : undefined)
+        await forkRecordServiceMailRoute(
+          sent.receipt,
+          noSenderSnapshot ? serviceReplyTo : undefined
+        )
         return finishPointToPointReceipt(runtime, to, sent, takenByWaiter, fed, params.type)
       }
       return sendGroupMessage({
