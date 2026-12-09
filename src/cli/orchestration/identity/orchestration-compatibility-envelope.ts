@@ -53,6 +53,11 @@ const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
   // Fork (BAD-1131): webhook edits stamp their caller as the automation's maker.
   'webhooks.pause',
   'webhooks.delete',
+  // Fork (BAD-1630): the key methods follow the maker rule.
+  'webhooks.reveal',
+  'webhooks.rotate',
+  'webhooks.secret',
+  'webhooks.sample',
   // Fork (BAD-1505): the owner's deputy is the bot of the session the host verifies.
   ...FORK_DEPUTY_SESSION_METHODS,
   ...BOT_ITEM_WRITE_METHOD_NAMES,

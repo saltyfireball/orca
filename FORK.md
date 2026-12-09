@@ -642,6 +642,20 @@ ones `SLRM-123 `).
     (`forkEditedBy`), `bot-automation-launch.ts` and `automation-run-message-capture.ts`
     (`automationVoiceOf`), `orchestration-session-caller.ts` and
     `orchestration-compatibility-envelope.ts` (four methods).
+  - **The webhook key methods (BAD-1630).** Upstream's `webhooks.reveal` (the hook's key and URL),
+    `webhooks.rotate` (a new key), `webhooks.secret` (the signing secret) and `webhooks.sample` (a
+    sample call) follow the same rule (`webhook-key-caller.ts`): an agent goes at once only on a
+    hook of an automation its own bot or chat made; another's waits for a person and returns no
+    key or URL when refused. No orca CLI command calls these four, so the CLI's transport with no
+    session evidence (an agent speaking the RPC by hand) is read as an agent of no known maker and
+    waits for a person too. The window and the phone go as before. Nothing is stamped on the
+    automation: these change the hook, not the automation. The four join `SESSION_CALLER_METHODS`
+    and the CLI's `SESSION_EVIDENCE_METHODS`. Test: `automation-change-doors.test.ts` (each of the
+    four from an agent on the owner's hook asks, returns nothing when refused and goes when
+    allowed; an agent reveals and rotates its own with no question; the window's calls go with no
+    question; the RPC spoken by hand from a shell asks). Upstream hooks: `webhooks.ts` (`keyRight`
+    before the four handlers), `orchestration-session-caller.ts` and
+    `orchestration-compatibility-envelope.ts` (the four methods).
 - **The owner's deputy (BAD-1505).** The owner can name one bot, in Settings, that manages every
   automation and creates bots for them, on this computer and on its paired servers, with no Create
   bot card. Before this an agent's chat could only offer a bot (`orca bot create --offer`), its
@@ -9808,6 +9822,7 @@ Apply these in this order. Each one is a single commit.
 463. `BAD-1631 The source of a workspace move refuses a checkout mid-operation in its own export (an older mover or a hand-made fork.worktreeMove.export gets the planner's text), and a cherry-pick or revert of several commits stopped between commits (only .git/sequencer left) counts as one`
 464. `BAD-1628 The removal snapshot and a workspace move run no clean or process filter the checkout's own config names (a global one such as git-lfs still runs), the move's diffs no external diff or textconv, and the background fetch and main sync pass --no-recurse-submodules`
 465. `BAD-1621 The side chat closers (the fork's auto-close and upstream's finished side chat closer) keep a chat the owner typed into within the idle window when mail or an automation turn came after the owner's message: the owner's last message is read from the chat's journal, not from its last turn`
+466. `BAD-1630 Upstream's webhooks.reveal, rotate, secret and sample follow the maker rule: an agent reads or replaces only the keys of hooks on automations it made, another's waits for a person, and the RPC spoken by hand from a shell waits too`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

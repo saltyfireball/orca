@@ -6,6 +6,7 @@
 // BAD-1592: the same rule covers the webhook doors (`orca webhooks add`, rotate and remove, upstream's
 // `webhooks.pause` and `webhooks.delete`) and `automation.cancelRun`; an edit a person allowed keeps
 // the maker and records the editor (`runAsForkAutomationEditor`).
+// BAD-1630: and upstream's webhooks.reveal, rotate, secret and sample (`webhook-key-caller.ts`).
 // The caller is read as BAD-1129's maker is: the transport and the session the dispatcher verified.
 import type { Automation } from '../../../shared/automations/automation-definition'
 import {
@@ -29,6 +30,9 @@ export type AutomationChangeAction =
   | 'webhook-rotate'
   | 'webhook-remove'
   | 'webhook-pause'
+  | 'webhook-reveal'
+  | 'webhook-secret'
+  | 'webhook-sample'
 
 const VERB: Record<AutomationChangeAction, string> = {
   edit: 'Edit',
@@ -38,7 +42,10 @@ const VERB: Record<AutomationChangeAction, string> = {
   'webhook-add': 'Add a webhook that starts',
   'webhook-rotate': 'Rotate the secret of a webhook that starts',
   'webhook-remove': 'Remove the webhook of',
-  'webhook-pause': 'Pause or resume the webhook of'
+  'webhook-pause': 'Pause or resume the webhook of',
+  'webhook-reveal': 'Read the key and URL of the webhook of',
+  'webhook-secret': 'Set the signing secret of the webhook of',
+  'webhook-sample': 'Send a sample call to the webhook of'
 }
 
 /** How the change went through: a person allowed it for an agent, or it needed no one. */

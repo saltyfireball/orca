@@ -91,8 +91,9 @@ async function host() {
   const call = async (
     method: string,
     params: Record<string, unknown>,
-    from: 'agent' | 'window' = 'agent'
+    from: 'agent' | 'window' | 'shell' = 'agent'
   ) => {
+    // 'shell': the CLI's transport with no session evidence, an agent speaking the RPC by hand.
     sessionHost.current = from === 'agent' ? fakeSessionHost() : null
     try {
       return await dispatcher.dispatch(
@@ -105,7 +106,7 @@ async function host() {
             : {}),
           params
         },
-        from === 'agent' ? CLI : DESKTOP
+        from === 'window' ? DESKTOP : CLI
       )
     } finally {
       sessionHost.current = null
@@ -195,5 +196,99 @@ describe("the maker rule's other doors (BAD-1592)", () => {
       'Pause or resume the webhook of automation "Owner job", made by the owner.',
       'Cancel a run of automation "Owner job", made by the owner.'
     ])
+  })
+
+  // BAD-1630: upstream's key methods hand out or replace what starts the automation from outside.
+  describe('the webhook key methods (BAD-1630)', () => {
+    const OWNER_HOOK = 'wh_OwnerHookAbCdEfG'
+    const OWN_HOOK = 'wh_PelicanHookAbCdE'
+    const KEY_CALLS = [
+      ['webhooks.reveal', 'reveal', {}, 'Read the key and URL of the webhook of'],
+      [
+        'webhooks.rotate',
+        'rotate',
+        { operationId: 'op-1', stopNow: false },
+        'Rotate the secret of a webhook that starts'
+      ],
+      [
+        'webhooks.secret',
+        'setSecret',
+        { operationId: 'op-1', adapter: 'standard', generate: true },
+        'Set the signing secret of the webhook of'
+      ],
+      ['webhooks.sample', 'sample', { operationId: 'op-1' }, 'Send a sample call to the webhook of']
+    ] as const
+
+    async function keyHost() {
+      const h = await host()
+      const owners = await h.create('Owner job', 'window')
+      const own = await h.create('Pelican job', 'agent')
+      const service = {
+        automationOf: (hookId: string) =>
+          h.store.listAutomations().find((a) => a.id === (hookId === OWN_HOOK ? own.id : owners.id))!,
+        reveal: vi.fn(async () => ({ key: 'whk_secret', url: 'https://hooks.example/wh' })),
+        rotate: vi.fn(async () => ({ cancelledCalls: 0 })),
+        setSecret: vi.fn(async () => ({ secret: 'whsec_new' })),
+        sample: vi.fn(async () => ({ callId: 'call-1' }))
+      }
+      vi.spyOn(h.runtime, 'getWebhooks').mockReturnValue(service as never)
+      return { ...h, service }
+    }
+
+    for (const [method, serviceMethod, params, verb] of KEY_CALLS) {
+      it(`asks a person before an agent's ${method} on the owner's hook, and returns nothing when refused`, async () => {
+        const h = await keyHost()
+        const asked = person(false)
+        const refused = await h.call(method, { hookId: OWNER_HOOK, ...params })
+        expect(refused.ok).toBe(false)
+        expect(JSON.stringify(refused)).toContain('was made by the owner')
+        expect(JSON.stringify(refused)).not.toMatch(/whk_secret|whsec_new|hooks\.example/)
+        expect(h.service[serviceMethod]).not.toHaveBeenCalled()
+        expect(asked).toEqual([`${verb} automation "Owner job", made by the owner.`])
+
+        person(true)
+        const allowed = await h.call(method, { hookId: OWNER_HOOK, ...params })
+        expect(allowed.ok, JSON.stringify(allowed)).toBe(true)
+        expect(h.service[serviceMethod]).toHaveBeenCalledTimes(1)
+      })
+    }
+
+    it('lets an agent reveal and rotate the hook of an automation it made, with no question', async () => {
+      const h = await keyHost()
+      const asked = person(false)
+      const reveal = await h.call('webhooks.reveal', { hookId: OWN_HOOK })
+      expect(reveal.ok, JSON.stringify(reveal)).toBe(true)
+      expect(JSON.stringify(reveal)).toContain('whk_secret')
+      const rotate = await h.call('webhooks.rotate', {
+        hookId: OWN_HOOK,
+        operationId: 'op-1',
+        stopNow: false
+      })
+      expect(rotate.ok, JSON.stringify(rotate)).toBe(true)
+      expect(asked).toEqual([])
+    })
+
+    it("answers the app's own calls as before, with no question", async () => {
+      const h = await keyHost()
+      const asked = person(false)
+      for (const [method, serviceMethod, params] of KEY_CALLS) {
+        const reply = await h.call(method, { hookId: OWNER_HOOK, ...params }, 'window')
+        expect(reply.ok, JSON.stringify(reply)).toBe(true)
+        expect(h.service[serviceMethod]).toHaveBeenCalledTimes(1)
+      }
+      expect(asked).toEqual([])
+    })
+
+    it("asks a person before the RPC spoken by hand from a shell reveals any hook's key", async () => {
+      const h = await keyHost()
+      const asked = person(false)
+      const reply = await h.call('webhooks.reveal', { hookId: OWNER_HOOK }, 'shell')
+      expect(reply.ok).toBe(false)
+      expect(JSON.stringify(reply)).not.toContain('whk_secret')
+      expect(h.service.reveal).not.toHaveBeenCalled()
+      expect(asked).toEqual([
+        'Read the key and URL of the webhook of automation "Owner job", made by the owner.'
+      ])
+    })
   })
 })

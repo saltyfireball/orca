@@ -23,6 +23,7 @@ import {
   type AutomationChangeAction
 } from '../../../fork/automation-maker/automation-change-caller'
 import { ownerTokenStore } from './fork/fork-owner-token'
+import { forkRequireWebhookKeyRight } from '../../../fork/automation-maker/webhook-key-caller'
 
 function webhooks(runtime: OrcaRuntimeService): WebhookHostService {
   const service = runtime.getWebhooks()
@@ -44,8 +45,20 @@ function asCaller<T>(
   return forkAutomationChangeAs(context, maker, automationId, action, run)
 }
 
+/** Fork (BAD-1630): the key methods follow the maker rule; the CLI's transport with no session
+ *  evidence (no CLI command calls them) waits for a person too. */
+async function keyRight(
+  context: RpcContext,
+  hookId: string,
+  action: Parameters<typeof forkRequireWebhookKeyRight>[3]
+): Promise<void> {
+  const automation = webhooks(context.runtime).automationOf(hookId)
+  const maker = forkAutomationMakerOfCaller(context, undefined, undefined, ownerTokenStore)
+  await forkRequireWebhookKeyRight(context, maker, automation.id, action)
+}
+
 // No CLI command or agent tool calls reveal, rotate or secret: keys stay out of transcripts. Owner
-// scope can still reach them, as it can everything on this host.
+// scope can still reach them, as it can everything on this host; an agent only its own (BAD-1630).
 export const WEBHOOK_METHODS = [
   defineMethod({
     name: 'webhooks.list',
@@ -87,8 +100,10 @@ export const WEBHOOK_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: WebhookSample,
-    handler: async ({ hookId, operationId }, { runtime }) =>
-      webhooks(runtime).sample(hookId, operationId)
+    handler: async ({ hookId, operationId }, context) => {
+      await keyRight(context, hookId, 'webhook-sample')
+      return webhooks(context.runtime).sample(hookId, operationId)
+    }
   }),
   defineMethod({
     name: 'webhooks.pause',
@@ -128,20 +143,29 @@ export const WEBHOOK_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: WebhookReveal,
-    handler: async ({ hookId }, { runtime }) => webhooks(runtime).reveal(hookId)
+    handler: async ({ hookId }, context) => {
+      await keyRight(context, hookId, 'webhook-reveal')
+      return webhooks(context.runtime).reveal(hookId)
+    }
   }),
   defineMethod({
     name: 'webhooks.rotate',
     permission: 'workspace',
     share: 'not-shared',
     params: WebhookRotate,
-    handler: async ({ hookId, ...body }, { runtime }) => webhooks(runtime).rotate(hookId, body)
+    handler: async ({ hookId, ...body }, context) => {
+      await keyRight(context, hookId, 'webhook-rotate')
+      return webhooks(context.runtime).rotate(hookId, body)
+    }
   }),
   defineMethod({
     name: 'webhooks.secret',
     permission: 'workspace',
     share: 'not-shared',
     params: WebhookSecret,
-    handler: async (params, { runtime }) => webhooks(runtime).setSecret(params)
+    handler: async (params, context) => {
+      await keyRight(context, params.hookId, 'webhook-secret')
+      return webhooks(context.runtime).setSecret(params)
+    }
   })
 ]
