@@ -17,7 +17,12 @@ import { BotItemError } from './bot-item-error'
 import { BotItemsWrites } from './bot-items-writes'
 import type { BotItemOwnerActor } from './bot-items-input'
 import { eventRecordOf } from './bot-items-rows'
-import { forkOpenSteps } from '../fork/bot-items/item-open-steps'
+import {
+  forkOpenSteps,
+  forkWithItemSteps,
+  type ForkItemSteps
+} from '../fork/bot-items/item-open-steps'
+import type { BotItemsReads } from './bot-items-reads'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 
 /** The owner marks one step of the item's current set: ticks it, unticks it, or says it did not work. */
@@ -42,6 +47,14 @@ export type BotItemOwnerStepOutcome = {
 }
 
 export class BotItemsOwnerWrites extends BotItemsWrites {
+  /** Fork BAD-747: upstream's view rows with each open item's steps (bot-items-reads.ts is at
+   *  max-lines, BAD-1640). */
+  override viewRows(
+    ...args: Parameters<BotItemsReads['viewRows']>
+  ): ReturnType<BotItemsReads['viewRows']> & ForkItemSteps {
+    return forkWithItemSteps(this.db, super.viewRows(...args))
+  }
+
   /** Fork BAD-747. A tick is recorded and mails nobody; the tick of the last step mails the chat once for
    *  all of them (and answers the ask as done when `autoAnswer` and one option plainly says so); a step
    *  that did not work mails at once with its number and the pasted error, and hands the item back. */

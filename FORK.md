@@ -12001,8 +12001,8 @@ Upstream files only get short hooks, which keeps merges small:
   `bots-items-params.ts`, `bot-items-ops.ts`, `bot-items-edits.ts`, `bot-items-owner.ts`,
   `bot-items-reads.ts`, `bot-item-views.ts`, `bot-items-mail-text.ts`, `bots-items-add.ts`,
   `bots-items-write-methods.ts` and `bots-items-owner-methods.ts` carry the steps (the owner method
-  is in `runtime-rpc-mobile-bot-methods.ts`'s phone list; since BAD-1640 `bot-items-reads.ts` adds
-  them to the view rows through one call, `forkWithItemSteps` in
+  is in `runtime-rpc-mobile-bot-methods.ts`'s phone list; since BAD-1640 `bot-items-reads.ts` is upstream's
+  again: the fork's `BotItemsOwnerWrites` overrides `viewRows` to add them, through `forkWithItemSteps` in
   `src/main/fork/bot-items/item-open-steps.ts`, whose `forkOpenSteps` the owner's step marks read);
   `BotItemView.tsx` (through one namespace import, `src/renderer/src/fork/bot-owner-steps/item-view-hooks.ts`,
   since BAD-1640, which also carries five of its one-name component imports),

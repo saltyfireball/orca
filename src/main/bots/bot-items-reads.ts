@@ -21,7 +21,6 @@ import {
 } from './bot-items-cleanup-holds-read'
 import { readNextWaitingCheckBackAt } from './bot-item-waiting-check-back-sql'
 import { readOpenChatBotItems } from './bot-items-open-chat-read'
-import * as fork from '../fork/bot-items/item-open-steps'
 
 export type BotItemListQuery = {
   botId: string
@@ -323,10 +322,13 @@ export class BotItemsReads extends BotItemsTables {
     withWaitingAsks = false,
     /** Whose unseen marks `othersLast` holds: the owner's (kept on each row), or a teammate's. */
     viewer = BOT_ITEM_OWNER_VIEWER
-  ): BotItemViewRows & fork.ForkItemSteps {
-    return fork.forkWithItemSteps(
+  ): BotItemViewRows {
+    return readBotItemViewRows(
       this.db,
-      readBotItemViewRows(this.db, uids, (item) => this.waitingAsk(item), withWaitingAsks, viewer)
+      uids,
+      (item) => this.waitingAsk(item),
+      withWaitingAsks,
+      viewer
     )
   }
 
