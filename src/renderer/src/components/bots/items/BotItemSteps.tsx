@@ -38,22 +38,25 @@ function whyNoTerminal(why: Extract<BotStepTerminal, { canOpen: false }>['why'],
   switch (why) {
     case 'multiline':
       return t(
-        'bots.items.steps.terminalMultiline',
+        'fork.botItems.steps.terminalMultiline',
         'This command has several lines: copy it and paste it yourself.'
       )
     case 'unsafe':
       return t(
-        'bots.items.steps.terminalUnsafe',
+        'fork.botItems.steps.terminalUnsafe',
         'This command has a hidden or control character, so Orca will not type it: copy it instead.'
       )
     case 'unknown-host':
       return t(
-        'bots.items.steps.terminalUnknownHost',
+        'fork.botItems.steps.terminalUnknownHost',
         "Orca doesn't know this computer: copy the command and run it there."
       )
     case 'none':
     case 'off':
-      return t('bots.items.steps.terminalOff', 'Open in terminal is not available for this step.')
+      return t(
+        'fork.botItems.steps.terminalOff',
+        'Open in terminal is not available for this step.'
+      )
   }
 }
 
@@ -74,17 +77,17 @@ function StepFailure({
         rows={3}
         spellCheck={false}
         value={error}
-        placeholder={t('bots.items.steps.errorPlaceholder', 'Paste the error you got')}
-        aria-label={t('bots.items.steps.errorLabel', 'The error you got')}
+        placeholder={t('fork.botItems.steps.errorPlaceholder', 'Paste the error you got')}
+        aria-label={t('fork.botItems.steps.errorLabel', 'The error you got')}
         className="max-h-40 resize-none [overflow-wrap:anywhere]"
         onChange={(event) => setError(event.target.value)}
       />
       <div className="flex justify-end gap-1.5">
         <Button type="button" size="xs" variant="ghost" onClick={onCancel}>
-          {t('bots.items.steps.cancel', 'Cancel')}
+          {t('fork.botItems.steps.cancel', 'Cancel')}
         </Button>
         <Button type="button" size="xs" disabled={!error.trim()} onClick={() => onSend(error)}>
-          {t('bots.items.steps.sendError', 'Tell the bot')}
+          {t('fork.botItems.steps.sendError', 'Tell the bot')}
         </Button>
       </div>
     </div>
@@ -140,7 +143,7 @@ function StepRow({
           type="button"
           role="checkbox"
           aria-checked={done}
-          aria-label={t('bots.items.steps.done', 'Done: step {{n}}', {
+          aria-label={t('fork.botItems.steps.done', 'Done: step {{n}}', {
             n: number
           })}
           disabled={busy}
@@ -167,18 +170,18 @@ function StepRow({
             <span className={cn(done && 'text-muted-foreground line-through')}>{step.title}</span>
             {step.host && step.command ? (
               <span className="ml-1.5 inline-block rounded bg-muted px-1.5 align-baseline text-2xs leading-4 text-muted-foreground">
-                {t('bots.items.steps.host', 'on {{host}}', { host: step.host })}
+                {t('fork.botItems.steps.host', 'on {{host}}', { host: step.host })}
               </span>
             ) : null}
             {isBotItemManualStep(step) ? (
               <span className="ml-1.5 text-2xs text-muted-foreground">
-                {t('bots.items.steps.manual', 'do this yourself')}
+                {t('fork.botItems.steps.manual', 'do this yourself')}
               </span>
             ) : null}
             {step.state === 'failed' ? (
               <span className="ml-1.5 inline-flex items-center gap-0.5 text-2xs text-destructive">
                 <TriangleAlert className="size-3" />
-                {t('bots.items.steps.failed', 'Did not work')}
+                {t('fork.botItems.steps.failed', 'Did not work')}
               </span>
             ) : null}
           </span>
@@ -225,7 +228,7 @@ function StepRow({
                               'error' in result
                                 ? result.error
                                 : t(
-                                    'bots.items.steps.openedTerminal',
+                                    'fork.botItems.steps.openedTerminal',
                                     'Opened a terminal with the command typed in.'
                                   )
                             )
@@ -239,7 +242,7 @@ function StepRow({
                           setOpenFailed(false)
                           setOpenNote(
                             t(
-                              'bots.items.steps.openingHostTerminal',
+                              'fork.botItems.steps.openingHostTerminal',
                               'Opening the terminal on that computer...'
                             )
                           )
@@ -249,7 +252,7 @@ function StepRow({
                   }
                 >
                   <SquareTerminal className="size-3" />
-                  {t('bots.items.steps.openTerminal', 'Open in terminal')}
+                  {t('fork.botItems.steps.openTerminal', 'Open in terminal')}
                 </Button>
               ) : null}
               {terminal && step.command && !step.text ? (
@@ -266,7 +269,7 @@ function StepRow({
                   title={
                     terminal.canOpen
                       ? t(
-                          'bots.items.steps.runTitle',
+                          'fork.botItems.steps.runTitle',
                           'Opens a terminal, types the command and presses Enter.'
                         )
                       : whyNoTerminal(terminal.why, t)
@@ -276,7 +279,7 @@ function StepRow({
                   }
                 >
                   <Play className="size-3" />
-                  {t('bots.items.steps.run', 'Run')}
+                  {t('fork.botItems.steps.run', 'Run')}
                 </Button>
               ) : null}
               <Button
@@ -286,13 +289,13 @@ function StepRow({
                 disabled={busy}
                 onClick={() => setFailing(true)}
               >
-                {t('bots.items.steps.didNotWork', 'Did not work')}
+                {t('fork.botItems.steps.didNotWork', 'Did not work')}
               </Button>
             </div>
           )}
           {run.status ? (
             <p role="status" data-bot-item-step-run className="text-2xs text-muted-foreground">
-              {t('bots.items.steps.runStatus', 'Run: {{status}}', {
+              {t('fork.botItems.steps.runStatus', 'Run: {{status}}', {
                 status: botStepRunStatusLabel(run.status)
               })}
             </p>
@@ -317,7 +320,7 @@ function StepRow({
           {terminal?.canOpen ? (
             <p className="text-2xs text-muted-foreground">
               {t(
-                'bots.items.steps.terminalHint',
+                'fork.botItems.steps.terminalHint',
                 'Opens a terminal with the command typed in. Press Enter to run it.'
               )}
             </p>
@@ -344,11 +347,11 @@ export function BotItemSteps({
   const t = useTranslate()
   const current = botItemCurrentStepIndex(view)
   return (
-    <section aria-label={t('bots.items.steps.title', 'Steps for you')} data-bot-item-steps>
+    <section aria-label={t('fork.botItems.steps.title', 'Steps for you')} data-bot-item-steps>
       <h3 className="mb-1.5 flex items-baseline justify-between text-xs text-muted-foreground">
-        <span>{t('bots.items.steps.title', 'Steps for you')}</span>
+        <span>{t('fork.botItems.steps.title', 'Steps for you')}</span>
         <span aria-live="polite">
-          {t('bots.items.steps.progress', '{{done}} of {{total}} done', {
+          {t('fork.botItems.steps.progress', '{{done}} of {{total}} done', {
             done: botItemStepsDoneCount(view),
             total: view.steps.length
           })}

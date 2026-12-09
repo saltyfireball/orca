@@ -23,7 +23,7 @@ export function MobileBotItemStepsLine({
   return (
     <Pressable accessibilityRole="button" onPress={onPress} hitSlop={6} style={styles.line}>
       <Text style={styles.text}>
-        {t('bots.items.steps.line', 'Steps {{at}} of {{total}}', { at, total })}
+        {t('fork.botItems.steps.line', 'Steps {{at}} of {{total}}', { at, total })}
       </Text>
     </Pressable>
   )

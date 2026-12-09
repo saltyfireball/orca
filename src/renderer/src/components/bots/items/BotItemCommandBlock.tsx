@@ -32,8 +32,8 @@ export function BotItemCommandBlock({
         text={command}
         label={
           kind === 'text'
-            ? t('bots.items.steps.copyText', 'Copy text')
-            : t('bots.items.steps.copy', 'Copy command')
+            ? t('fork.botItems.steps.copyText', 'Copy text')
+            : t('fork.botItems.steps.copy', 'Copy command')
         }
         className="absolute right-1 top-1"
       />

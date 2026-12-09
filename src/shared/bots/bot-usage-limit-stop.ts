@@ -57,7 +57,7 @@ export function usageLimitStops(
 export function usageLimitStopText(t: Translate, stop: UsageLimitStop): string {
   const time = formatUsageLimitResetClock(stop.at)
   return stop.auto
-    ? t('bots.usageLimit.continuesAt', 'Paused: usage limit, continues at {{time}}', { time })
+    ? t('fork.usageLimit.continuesAt', 'Paused: usage limit, continues at {{time}}', { time })
     : t('bots.usageLimit.hitLimit', 'Hit limit · resets {{time}}', { time })
 }
 

@@ -8,7 +8,9 @@ import {
 import {
   FORK_LOCALIZED_IGNORE_GLOBS,
   FORK_LOCALIZED_SOURCE_DIRS,
+  UPSTREAM_KEYS_REPLACED_BY_FORK,
   UPSTREAM_SOURCES_IN_FORK_DIRS,
+  isForkLocalizationKey,
   isForkLocalizedSource
 } from './fork-localization.mjs'
 
@@ -98,6 +100,28 @@ describe('fork localization', () => {
       }
     })
   }
+
+  // The verifiers skip `fork.` keys, so only this keeps one out of a catalog, where it would
+  // replace the inline English in that language (or, in English, in the shipped runtime catalog).
+  it('keeps every fork. key out of every catalog', () => {
+    const catalogs = ['src/renderer/src/i18n', 'mobile/src/i18n'].flatMap((dir) => [
+      `${dir}/en-runtime-required.json`,
+      ...readdirSync(join(repoRoot, dir, 'locales')).map((name) => `${dir}/locales/${name}`)
+    ])
+    for (const catalog of catalogs) {
+      const keys = [...flatten(JSON.parse(readFileSync(join(repoRoot, catalog), 'utf8')))]
+      expect(keys.filter(isForkLocalizationKey), catalog).toEqual([])
+    }
+  })
+
+  it('lists only upstream keys the desktop catalog still has', () => {
+    const upstreamKeys = flatten(
+      JSON.parse(readFileSync(join(repoRoot, 'src/renderer/src/i18n/locales/en.json'), 'utf8'))
+    )
+    for (const key of UPSTREAM_KEYS_REPLACED_BY_FORK) {
+      expect(upstreamKeys.has(key), key).toBe(true)
+    }
+  })
 
   it('still finds the Run button strings', () => {
     const files = forkSourceFiles('mobile/src/components/fork')

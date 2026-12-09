@@ -5,6 +5,10 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 
 import { collectSourceFiles } from '../catalog-validation/verify-localization-catalog.mjs'
+import {
+  UPSTREAM_KEYS_REPLACED_BY_FORK,
+  isForkLocalizationKey
+} from '../../fork/fork-localization.mjs'
 
 const EN_CATALOG_PATH = path.join('src', 'renderer', 'src', 'i18n', 'locales', 'en.json')
 const PLACEHOLDER_RE = /\{\{[^}]+\}\}/g
@@ -65,6 +69,10 @@ function collapseCountOnlyKeys(extracted, english) {
 export function compareExtraction(extractedCatalog, englishCatalog) {
   const english = flattenCatalog(englishCatalog)
   const extracted = collapseCountOnlyKeys(flattenCatalog(extractedCatalog), english)
+  // Fork hook (BAD-1639): fork keys live only as inline defaults.
+  for (const key of [...extracted.keys()].filter(isForkLocalizationKey)) {
+    extracted.delete(key)
+  }
   const dynamicDefaults = [...extracted.entries()]
     .filter(([, value]) => value.length === 0)
     .map(([key]) => key)
@@ -123,7 +131,7 @@ export function findUnreferencedKeys(orphans, extracted, { literals, dynamicPref
     literals.has(key) ||
     [...dynamicPrefixes].some((prefix) => key.startsWith(prefix))
   return orphans.filter((key) => {
-    if (isNamed(key)) {
+    if (isNamed(key) || UPSTREAM_KEYS_REPLACED_BY_FORK.includes(key)) {
       return false
     }
     const base = key.replace(PLURAL_SUFFIX_RE, '')

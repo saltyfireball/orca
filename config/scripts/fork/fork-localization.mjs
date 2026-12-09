@@ -29,6 +29,19 @@ export function isForkLocalizedSource(relativePath) {
   )
 }
 
+// Fork strings outside the fork folders (fork files beside upstream's, fork hooks in upstream
+// files) use keys under `fork.`, which no upstream catalog has. The verifiers skip them by key.
+const FORK_KEY_PREFIX = 'fork.'
+
+/** True for a localization key the fork owns (inline English only, never in en.json). */
+export function isForkLocalizationKey(key) {
+  return key.startsWith(FORK_KEY_PREFIX)
+}
+
+// Upstream keys whose call the fork moved to a `fork.` key for its own copy. They stay in
+// upstream's catalogs (deleting them would conflict on each merge), so no verifier calls them unused.
+export const UPSTREAM_KEYS_REPLACED_BY_FORK = ['bots.usageLimit.continuesAt']
+
 /** i18next-cli ignore globs: every fork folder, but only the fork's own files in native-chat/fork. */
 export const FORK_LOCALIZED_IGNORE_GLOBS = FORK_LOCALIZED_SOURCE_DIRS.flatMap((dir) =>
   dir === NATIVE_CHAT_FORK_DIR

@@ -25,7 +25,7 @@ export function BotItemStepsLine({
       onClick={onShow}
     >
       <ListChecks className="size-3 shrink-0" />
-      {t('bots.items.steps.line', 'Steps {{at}} of {{total}}', { at, total })}
+      {t('fork.botItems.steps.line', 'Steps {{at}} of {{total}}', { at, total })}
     </button>
   )
 }

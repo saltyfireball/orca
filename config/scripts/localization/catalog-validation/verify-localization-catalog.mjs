@@ -18,7 +18,7 @@ import {
   resolveLocaleSourceKey,
   syncLocalePluralForms
 } from '../../locale-catalog/locale-plural-forms.mjs'
-import { isForkLocalizedSource } from '../../fork/fork-localization.mjs'
+import { isForkLocalizationKey, isForkLocalizedSource } from '../../fork/fork-localization.mjs'
 
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts'])
 const SKIP_PATH_PARTS = new Set(['.git', 'dist', 'node_modules', 'out', '__snapshots__', 'assets'])
@@ -504,7 +504,7 @@ export async function collectLocalizationReferences(root, roots = LOCALIZATION_S
     }
   }
 
-  return references
+  return references.filter((reference) => !isForkLocalizationKey(reference.key))
 }
 
 export async function main(

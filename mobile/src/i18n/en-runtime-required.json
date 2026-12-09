@@ -419,6 +419,7 @@
       "toolValuesUnmoved": "A tool still holds its saved values. Reopen the bot’s tools to move them."
     },
     "groups": {
+      "composerPlaceholder": "Message, @ for a bot",
       "items": {
         "needsYouCount_one": "{{count}} needs you",
         "needsYouCount_other": "{{count}} needs you",
@@ -494,6 +495,9 @@
       "moved_other": "Moved {{count}} old lines to the archive",
       "readChats_one": "read {{count}} chat",
       "readChats_other": "read {{count}} chats"
+    },
+    "usageLimit": {
+      "continuesAt": "Continues at {{time}}"
     },
     "webhooks": {
       "hookCount_one": "{{count}} hook",
@@ -785,11 +789,7 @@
   "host": {
     "updates": {
       "terminals_one": "{{count}} terminal",
-      "terminals_other": "{{count}} terminals",
-      "waitChats_one": "{{count}} chat",
-      "waitChats_other": "{{count}} chats",
-      "waitTerminals_one": "{{count}} terminal agent",
-      "waitTerminals_other": "{{count}} terminal agents"
+      "terminals_other": "{{count}} terminals"
     }
   },
   "hostScreen": {

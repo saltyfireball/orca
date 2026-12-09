@@ -120,11 +120,11 @@ export function eventLabel(trigger: AutomationEventKind): string {
     case 'automation':
       return trigger.event === 'run_failed'
         ? translate(
-            'bots.automations.on.automationRunFailed',
+            'fork.botAutomations.on.automationRunFailed',
             "When another automation's run fails"
           )
         : translate(
-            'bots.automations.on.automationRunSucceeded',
+            'fork.botAutomations.on.automationRunSucceeded',
             "When another automation's run finishes"
           )
     case 'agent':
@@ -136,11 +136,11 @@ export function eventLabel(trigger: AutomationEventKind): string {
 function agentLabel(event: AgentEvent): string {
   switch (event) {
     case 'finished':
-      return translate('bots.automations.on.agentFinished', 'When an agent finishes a turn')
+      return translate('fork.botAutomations.on.agentFinished', 'When an agent finishes a turn')
     case 'question':
-      return translate('bots.automations.on.agentQuestion', 'When an agent asks a question')
+      return translate('fork.botAutomations.on.agentQuestion', 'When an agent asks a question')
     case 'error':
-      return translate('bots.automations.on.agentError', 'When an agent turn errors')
+      return translate('fork.botAutomations.on.agentError', 'When an agent turn errors')
   }
 }
 

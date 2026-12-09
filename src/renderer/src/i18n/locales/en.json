@@ -33528,15 +33528,6 @@
     "rowCount_one": "{{count}} item",
     "rowCount_other": "{{count}} items"
   },
-  "host": {
-    "updates": {
-      "waitChats_one": "{{count}} chat",
-      "waitChats_other": "{{count}} chats",
-      "waitTerminals_one": "{{count}} terminal agent",
-      "waitTerminals_other": "{{count}} terminal agents",
-      "installWaiting": "Waiting for {{what}}{{names}} to finish. Orca restarts by itself once they do."
-    }
-  },
   "orchestration": {
     "progressNote": {
       "earlierSuffix": "(earlier note)",

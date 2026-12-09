@@ -262,12 +262,12 @@ function EventBody({
       // An older set shows as replaced: its commands are no longer live, so none is shown.
       return event.id === item.steps?.eventId ? (
         <>
-          {by} {t('bots.items.activity.steps', 'set {{count}} steps for you', { count })}
+          {by} {t('fork.botItems.activity.steps', 'set {{count}} steps for you', { count })}
         </>
       ) : (
         <span className="opacity-70">
           {by}{' '}
-          {t('bots.items.activity.stepsReplaced', 'set {{count}} steps for you (replaced)', {
+          {t('fork.botItems.activity.stepsReplaced', 'set {{count}} steps for you (replaced)', {
             count
           })}
         </span>
@@ -279,17 +279,17 @@ function EventBody({
         <>
           {by}{' '}
           {data.state === 'failed'
-            ? t('bots.items.activity.stepFailed', 'said step {{n}} did not work', { n: number })
+            ? t('fork.botItems.activity.stepFailed', 'said step {{n}} did not work', { n: number })
             : data.state === 'done'
-              ? t('bots.items.activity.stepDone', 'ticked step {{n}}', { n: number })
-              : t('bots.items.activity.stepUndone', 'unticked step {{n}}', { n: number })}
+              ? t('fork.botItems.activity.stepDone', 'ticked step {{n}}', { n: number })
+              : t('fork.botItems.activity.stepUndone', 'unticked step {{n}}', { n: number })}
         </>
       )
     }
     case 'steps_done':
       return (
         <>
-          {by} {t('bots.items.activity.stepsDone', 'ticked every step')}
+          {by} {t('fork.botItems.activity.stepsDone', 'ticked every step')}
         </>
       )
     case 'wait_ended': {

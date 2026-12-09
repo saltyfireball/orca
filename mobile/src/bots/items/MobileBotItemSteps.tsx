@@ -69,7 +69,7 @@ function Step({
         <Pressable
           accessibilityRole="checkbox"
           accessibilityState={{ checked: done, disabled: !online || busy }}
-          accessibilityLabel={t('bots.items.steps.done', 'Done: step {{n}}', { n: number })}
+          accessibilityLabel={t('fork.botItems.steps.done', 'Done: step {{n}}', { n: number })}
           disabled={!online || busy}
           hitSlop={8}
           style={[styles.check, done && styles.checkOn]}
@@ -93,16 +93,18 @@ function Step({
           <View style={styles.badges}>
             {step.host && step.command ? (
               <Text style={styles.badge}>
-                {t('bots.items.steps.host', 'on {{host}}', { host: step.host })}
+                {t('fork.botItems.steps.host', 'on {{host}}', { host: step.host })}
               </Text>
             ) : null}
             {isBotItemManualStep(step) ? (
               <Text style={styles.badgeMuted}>
-                {t('bots.items.steps.manual', 'do this yourself')}
+                {t('fork.botItems.steps.manual', 'do this yourself')}
               </Text>
             ) : null}
             {step.state === 'failed' ? (
-              <Text style={styles.badgeError}>{t('bots.items.steps.failed', 'Did not work')}</Text>
+              <Text style={styles.badgeError}>
+                {t('fork.botItems.steps.failed', 'Did not work')}
+              </Text>
             ) : null}
           </View>
         </Pressable>
@@ -119,7 +121,7 @@ function Step({
               <View style={styles.copy}>
                 <MobileSourceCopyButton
                   text={step.command}
-                  accessibilityLabel={t('bots.items.steps.copy', 'Copy command')}
+                  accessibilityLabel={t('fork.botItems.steps.copy', 'Copy command')}
                 />
               </View>
             </View>
@@ -132,7 +134,7 @@ function Step({
               <View style={styles.copy}>
                 <MobileSourceCopyButton
                   text={step.text}
-                  accessibilityLabel={t('bots.items.steps.copyText', 'Copy text')}
+                  accessibilityLabel={t('fork.botItems.steps.copyText', 'Copy text')}
                 />
               </View>
             </View>
@@ -150,13 +152,13 @@ function Step({
                 onChangeText={setError}
                 autoCapitalize="none"
                 autoCorrect={false}
-                placeholder={t('bots.items.steps.errorPlaceholder', 'Paste the error you got')}
+                placeholder={t('fork.botItems.steps.errorPlaceholder', 'Paste the error you got')}
                 placeholderTextColor={colors.textMuted}
                 style={styles.errorInput}
               />
               <View style={styles.failActions}>
                 <Pressable onPress={() => setFailing(false)} hitSlop={8}>
-                  <Text style={styles.link}>{t('bots.items.steps.cancel', 'Cancel')}</Text>
+                  <Text style={styles.link}>{t('fork.botItems.steps.cancel', 'Cancel')}</Text>
                 </Pressable>
                 <Pressable
                   disabled={!error.trim() || !online || busy}
@@ -164,7 +166,7 @@ function Step({
                   hitSlop={8}
                 >
                   <Text style={[styles.link, !error.trim() && styles.linkOff]}>
-                    {t('bots.items.steps.sendError', 'Tell the bot')}
+                    {t('fork.botItems.steps.sendError', 'Tell the bot')}
                   </Text>
                 </Pressable>
               </View>
@@ -176,7 +178,7 @@ function Step({
               hitSlop={8}
               accessibilityRole="button"
             >
-              <Text style={styles.link}>{t('bots.items.steps.didNotWork', 'Did not work')}</Text>
+              <Text style={styles.link}>{t('fork.botItems.steps.didNotWork', 'Did not work')}</Text>
             </Pressable>
           )}
         </View>
@@ -202,9 +204,9 @@ export function MobileBotItemSteps({
   return (
     <View style={styles.wrap}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>{t('bots.items.steps.title', 'Steps for you')}</Text>
+        <Text style={styles.headerTitle}>{t('fork.botItems.steps.title', 'Steps for you')}</Text>
         <Text style={styles.headerCount}>
-          {t('bots.items.steps.progress', '{{done}} of {{total}} done', {
+          {t('fork.botItems.steps.progress', '{{done}} of {{total}} done', {
             done: botItemStepsDoneCount(view),
             total: view.steps.length
           })}
@@ -329,10 +331,10 @@ export function MobileBotItemStepsPanel({
           outcome.kind === 'refused'
             ? outcome.message
             : outcome.kind === 'unknown'
-              ? t('bots.items.steps.unknown', '{{host}} may not have taken that.', {
+              ? t('fork.botItems.steps.unknown', '{{host}} may not have taken that.', {
                   host: hostName
                 })
-              : t('bots.items.steps.notSent', 'Not sent. Check your connection.')
+              : t('fork.botItems.steps.notSent', 'Not sent. Check your connection.')
         )
         return false
       }}

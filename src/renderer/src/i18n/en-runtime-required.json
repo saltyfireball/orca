@@ -3646,14 +3646,6 @@
       "textMatchCount_other": "{{count}} text matches"
     }
   },
-  "host": {
-    "updates": {
-      "waitChats_one": "{{count}} chat",
-      "waitChats_other": "{{count}} chats",
-      "waitTerminals_one": "{{count}} terminal agent",
-      "waitTerminals_other": "{{count}} terminal agents"
-    }
-  },
   "hosts": {
     "relayedWsl": {
       "label": "{{distro}} on {{machine}}"

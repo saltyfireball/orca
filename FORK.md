@@ -4984,6 +4984,22 @@ ones `SLRM-123 `).
   - **Small fixes.** The owner token's date formats for the UI language; the pairing marker list
     keeps `CLAUDE_CODE_ENTRYPOINT` with an `ast-grep-ignore` (it only reads the name to tell an
     agent's shell from a person's).
+- **Fork strings outside the fork folders (BAD-1639).** Fork copy in a fork file beside upstream's
+  (the bot item steps, mobile `src/fork`) or in a fork hook in an upstream file uses a key under
+  `fork.`, which no catalog has, so its inline English renders. Upstream's localization verifiers
+  skip every `fork.` key (`isForkLocalizationKey` in `config/scripts/fork/fork-localization.mjs`),
+  as they skip the fork folders. Keys the fork had put elsewhere moved under `fork.` (no locale
+  had them, so nothing on screen changed): the bot item steps and their activity lines, the
+  agent and automation-run automation triggers, the Needs you shortcut title, the automation-run
+  `automation` words, and the host update wait line, whose five entries came out of both
+  `en.json` files. The bot row's "Paused: usage limit, continues at {{time}}" (BAD-707) is
+  `fork.usageLimit.continuesAt`: BAD-707 had edited upstream's `en.json` value, an upstream merge
+  put "Continues at" back, and the shipped English catalog wins over an inline default, so the
+  row showed upstream's words. It now says the fork's in English and in every language (the
+  other languages had a translated "Continues at"). `UPSTREAM_KEYS_REPLACED_BY_FORK` keeps the
+  upstream key in the catalogs without the verifiers calling it unused. Tests:
+  `fork-localization.test.mjs` (no `fork.` key in any catalog) and
+  `bot-usage-limit-stop.fork.test.ts` (the row's words through the shipped English catalog).
 - **Idle recovery and the Decision inbox (SLRM-2196).** Off by default (`forkIdleSweepMode`
   `off`, Settings > Blackfish). An agent's turn can end with a question to you, or with work it
   offered or promised and never started. With the mode on, a sweep in the main process reads how
@@ -9931,6 +9947,7 @@ Apply these in this order. Each one is a single commit.
 468. `BAD-1638 Fork main passes pnpm lint: fork code fixed step by step (process host, switch cases, typed reads, localization, renderer and timer ratchets), with the steps left as their own cards listed under the feature`
 469. `BAD-1629 Which builds this host installs waits for a person: an agent's orca settings write of forkUpdateChannel, automaticUpdateMode, automaticUpdates or updateDelayDays asks in the app (refused with no window or from a paired computer's agent); the window and a person's shell change them as before`
 470. `BAD-1619 A row written into bot-share-devices.json from outside the app is held: the app records each share row it writes (fork-bot-share-device-rows.json), a row read at start that the record does not match signs in as nothing until a person approves it in Device approval (deny removes it), one notice names the teammate, the device and the bot, and the record is a guarded pairing file`
+471. `BAD-1639 Three localization lint steps pass on fork main (extraction, catalogs, mobile): fork keys sit under fork. and the verifiers skip them, the bot row's usage-limit continue says Paused: usage limit, continues at HH:MM again`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -10083,6 +10100,13 @@ Upstream files only get short hooks, which keeps merges small:
   listed in `config/scripts/fork/fork-localization.mjs`, except the upstream files it lists in
   `UPSTREAM_SOURCES_IN_FORK_DIRS` (in `native-chat/fork`, which i18next sees through
   `FORK_LOCALIZED_IGNORE_GLOBS`).
+- Fork keys outside the fork folders (BAD-1639): one hook each in
+  `verify-localization-extraction.mjs` (`compareExtraction` drops `fork.` keys,
+  `findUnreferencedKeys` keeps `UPSTREAM_KEYS_REPLACED_BY_FORK`) and
+  `verify-localization-catalog.mjs` (`collectLocalizationReferences` drops `fork.` keys, which
+  also covers the mobile verifier and the runtime catalogs). Fork hooks in upstream files use
+  `fork.` keys: `bot-automation-when.ts`, `BotItemEventCard.tsx`, `keybinding-title-copy.ts`,
+  `automation-run-wording.ts` and `bot-usage-limit-stop.ts` (`fork.usageLimit.continuesAt`).
 - Fork bundle ids (SLRM-1337). `build-mac-fork.mjs` builds the computer-use helper as
   `com.saltyfireball.orca.computer-use` and passes `--bundle-id com.saltyfireball.orca` to the
   notification-status helper and `--bundle-id com.saltyfireball.orca.menu-bar` to the menu bar
