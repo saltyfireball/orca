@@ -2,24 +2,65 @@
 // starts its automation as a manual run, which a person's Run now is; it is not a person. While Pause
 // all is engaged or past the automation's daily or weekly cap it is skipped as a scheduled run is,
 // recorded in run history with the hook's name, and nothing is caught up after release.
+// BAD-1627: a delivery whose run is refused for any reason drops its payload, so no later run of the
+// automation carries it.
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { forkAutomationCapRefusalAny } from '../agent-guards/agent-guards-scopes'
 import { forkPauseAllRefusal } from '../pause-all/pause-all-state'
 
-const delivery = new AsyncLocalStorage<string>()
+type Delivery = {
+  hookName: string
+  automationId: string
+  /** Called once when the dispatch refuses the run this delivery asked for. */
+  onRefused: () => void
+}
+
+const delivery = new AsyncLocalStorage<Delivery>()
 
 /** Runs `run` (the run a delivery starts) as the delivery of hook `hookName`. */
-export function runAsForkWebhookDelivery<T>(hookName: string, run: () => T): T {
-  return delivery.run(hookName, run)
+export function runAsForkWebhookDelivery<T>(input: Delivery, run: () => T): T {
+  let refused = false
+  return delivery.run(
+    {
+      ...input,
+      onRefused: () => {
+        if (!refused) {
+          refused = true
+          input.onRefused()
+        }
+      }
+    },
+    run
+  )
+}
+
+/** BAD-1627: why a delivery for this automation is held now, as its sender is told (no spend
+ *  figures leave the host), or null. */
+export function forkWebhookDeliveryHoldReason(automationId: string): string | null {
+  if (forkAutomationCapRefusalAny(automationId)) {
+    return 'the automation is past its spend cap'
+  }
+  return forkPauseAllRefusal() ? 'Pause all is engaged' : null
 }
 
 /** Dispatch hook: why a run a webhook delivery started must not start (its automation's cap, then
  *  Pause all), or null outside a delivery. */
 export function forkWebhookRunRefusal(automationId: string): string | null {
-  const hook = delivery.getStore()
-  if (hook === undefined) {
+  const current = delivery.getStore()
+  if (current === undefined) {
     return null
   }
   const held = forkAutomationCapRefusalAny(automationId) ?? forkPauseAllRefusal()
-  return held ? `${held} Webhook ${JSON.stringify(hook.slice(0, 80))} asked for this run.` : null
+  return held
+    ? `${held} Webhook ${JSON.stringify(current.hookName.slice(0, 80))} asked for this run.`
+    : null
+}
+
+/** Dispatch hook (BAD-1627): the run of `automationId` was refused; inside a delivery for that
+ *  automation its payload is dropped. */
+export function forkWebhookRunRefused(automationId: string): void {
+  const current = delivery.getStore()
+  if (current?.automationId === automationId) {
+    current.onRefused()
+  }
 }

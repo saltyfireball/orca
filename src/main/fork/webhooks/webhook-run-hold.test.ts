@@ -76,7 +76,7 @@ async function freePort(): Promise<number> {
   return port
 }
 
-async function setup() {
+async function setup(beforeRun?: () => void) {
   const store = createStore()
   const bot = seedBot(store, { name: 'Ledger' })
   const automation = seedBotAutomation(store, bot, {}, { name: 'Deploy check' })
@@ -98,7 +98,10 @@ async function setup() {
         getSettings: () => ({ forkWebhooks: { enabled: true, bindHost: '127.0.0.1', port } }),
         listAutomations: () => store.listAutomations()
       }),
-      runAutomationNow: (id) => service.runNow(id),
+      runAutomationNow: (id) => {
+        beforeRun?.()
+        return service.runNow(id)
+      },
       automationOwnerPrecondition: () => null
     }
   })
@@ -107,9 +110,9 @@ async function setup() {
     expect((await listForkWebhooks()).listening).toBe(`127.0.0.1:${port}`)
   )
 
-  /** One signed delivery; the run it recorded once its dispatch settles. */
-  const deliver = async () => {
-    const body = JSON.stringify({ action: 'completed' })
+  /** One signed delivery and its answer, with the run it recorded once its dispatch settles. */
+  const send = async (payload: unknown = { action: 'completed' }) => {
+    const body = JSON.stringify(payload)
     const signature = `sha256=${createHmac('sha256', hook.secret).update(body).digest('hex')}`
     const response = await fetch(`http://127.0.0.1:${port}/hooks/${hook.id}`, {
       method: 'POST',
@@ -117,12 +120,23 @@ async function setup() {
       body
     })
     expect(response.status).toBe(202)
-    const { runId } = (await response.json()) as { runId: string }
+    const answer = (await response.json()) as { runId: string; skipped?: string }
+    const run = await settled(answer.runId)
+    return { answer, run }
+  }
+  const settled = async (runId: string) => {
     await vi.waitFor(() => {
       const run = store.listAutomationRuns(automation.id).find((entry) => entry.id === runId)
       expect(run?.status).not.toMatch(/^(pending|dispatching)$/)
     })
     return store.listAutomationRuns(automation.id).find((entry) => entry.id === runId)!
+  }
+  const deliver = async (payload?: unknown) => (await send(payload)).run
+  /** A person's Run now, and the prompt its chat opened with. */
+  const runByHand = async () => {
+    const run = await settled((await service.runNow(automation.id)).id)
+    expect(run.status).not.toBe('skipped_unavailable')
+    return sessions.startConversation.mock.calls.at(-1)![1].text
   }
 
   /** Sets a $5 daily cap and spends $15 in one finished run's chat. */
@@ -151,7 +165,7 @@ async function setup() {
     })
   }
   const runs = () => store.listAutomationRuns(automation.id)
-  return { service, sessions, deliver, spendPastTheCap, runs }
+  return { service, sessions, send, deliver, runByHand, spendPastTheCap, runs }
 }
 
 describe('a webhook delivery (BAD-1592)', () => {
@@ -184,6 +198,75 @@ describe('a webhook delivery (BAD-1592)', () => {
     expect(held.error).toMatch(/daily spend cap of \$5\.00/)
     expect(held.error).toContain('Webhook "release-hook"')
     expect(sessions.startConversation).not.toHaveBeenCalled()
+    service.stop()
+  })
+
+  // BAD-1627: the skipped delivery's payload is dropped, so no later run carries it.
+  it('under Pause all answers skipped and leaves no payload for a later run', async () => {
+    const { service, send, runByHand } = await setup()
+    writeForkPauseAll(true, { by: 'test' })
+    const { answer, run } = await send({ marker: 'held-delivery-alpha' })
+    expect(run.status).toBe('skipped_unavailable')
+    expect(run.error).toContain('Webhook "release-hook" asked for this run.')
+    expect(answer.skipped).toBe('Pause all is engaged')
+    expect(answer.runId).toBe(run.id)
+    writeForkPauseAll(false, { by: 'test' })
+
+    expect(await runByHand()).not.toContain('held-delivery-alpha')
+    expect(await runByHand()).not.toContain('<webhook-payload')
+    service.stop()
+  })
+
+  it('under Pause all leaves nothing for the first delivery after release', async () => {
+    const { service, sessions, send } = await setup()
+    writeForkPauseAll(true, { by: 'test' })
+    await send({ marker: 'held-delivery-alpha' })
+    writeForkPauseAll(false, { by: 'test' })
+    const { answer } = await send({ marker: 'live-delivery-beta' })
+    expect(answer.skipped).toBeUndefined()
+    const prompt = sessions.startConversation.mock.calls.at(-1)![1].text
+    expect(prompt).toContain('live-delivery-beta')
+    expect(prompt).not.toContain('held-delivery-alpha')
+    service.stop()
+  })
+
+  it('past the cap answers skipped and leaves no payload for a later run', async () => {
+    const { service, send, runByHand, spendPastTheCap } = await setup()
+    await spendPastTheCap()
+    const { answer, run } = await send({ marker: 'capped-delivery-gamma' })
+    expect(run.status).toBe('skipped_unavailable')
+    expect(answer.skipped).toBe('the automation is past its spend cap')
+
+    expect(await runByHand()).not.toContain('capped-delivery-gamma')
+    service.stop()
+  })
+
+  it('drops the payload when Pause all is engaged after the delivery was taken', async () => {
+    let engage = false
+    const { service, send, runByHand } = await setup(() => {
+      if (engage) {
+        writeForkPauseAll(true, { by: 'test' })
+      }
+    })
+    engage = true
+    const { run } = await send({ marker: 'late-held-delta' })
+    engage = false
+    expect(run.status).toBe('skipped_unavailable')
+    expect(run.error).toContain('Webhook "release-hook" asked for this run.')
+    writeForkPauseAll(false, { by: 'test' })
+
+    expect(await runByHand()).not.toContain('late-held-delta')
+    service.stop()
+  })
+
+  it('carries the payload of a delivery that starts a run', async () => {
+    const { service, sessions, send } = await setup()
+    const { answer, run } = await send({ marker: 'started-delivery-epsilon' })
+    expect(answer.skipped).toBeUndefined()
+    expect(run.status).not.toBe('skipped_unavailable')
+    expect(sessions.startConversation.mock.calls.at(-1)![1].text).toContain(
+      'started-delivery-epsilon'
+    )
     service.stop()
   })
 })

@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { describe, expect, it, vi } from 'vitest'
 import { resolveForkWebhookSettings } from '../../../shared/fork/webhooks'
 import { conditionsHold, eventAccepted, signatureMatches } from './webhook-checks'
-import { createWebhookRequestHandler } from './webhook-listener'
+import { createWebhookRequestHandler, type WebhookRunStart } from './webhook-listener'
 import {
   formatWebhookPayloadBlock,
   queueWebhookPayload,
@@ -78,7 +78,7 @@ function response(): StubResponse {
   return result as unknown as StubResponse
 }
 
-function handler(startRun = vi.fn(async () => 'run-1')) {
+function handler(startRun = vi.fn(async (): Promise<WebhookRunStart> => ({ runId: 'run-1' }))) {
   const recordDelivery = vi.fn()
   const handle = createWebhookRequestHandler({
     settings: () => resolveForkWebhookSettings({ enabled: true, maxBodyKb: 1 }),
@@ -225,11 +225,11 @@ describe('webhook listener', () => {
   })
 
   it('lets a retry through after a run failed to start', async () => {
-    const startRun = vi.fn(async () => {
+    const startRun = vi.fn(async (): Promise<WebhookRunStart> => {
       if (startRun.mock.calls.length === 1) {
         throw new Error('stub failure')
       }
-      return 'run-2'
+      return { runId: 'run-2' }
     })
     const { handle } = handler(startRun)
     const headers = {
@@ -239,5 +239,19 @@ describe('webhook listener', () => {
     }
     expect((await deliver(handle, { body: FAILURE, headers })).status).toBe(500)
     expect((await deliver(handle, { body: FAILURE, headers })).status).toBe(202)
+  })
+
+  // BAD-1627: a held delivery is answered as skipped, with why, and recorded so.
+  it('answers skipped, with why, for a run that was held', async () => {
+    const { handle, recordDelivery } = handler(
+      vi.fn(async () => ({ runId: 'run-3', skipped: 'Pause all is engaged' }))
+    )
+    const res = await deliver(handle, {
+      body: FAILURE,
+      headers: { 'x-hub-signature-256': sign(FAILURE), 'x-github-event': 'workflow_run' }
+    })
+    expect(res.status).toBe(202)
+    expect(res.json).toEqual({ ok: true, runId: 'run-3', skipped: 'Pause all is engaged' })
+    expect(recordDelivery).toHaveBeenCalledWith(HOOK.id, 'skipped run run-3: Pause all is engaged')
   })
 })

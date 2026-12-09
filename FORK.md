@@ -5677,6 +5677,12 @@ ones `SLRM-123 `).
     weekly cap starts nothing: run history says skipped, with the hook's name, and nothing is
     caught up. An agent's `orca webhooks add`, `rotate` or `remove` on an automation it did not
     make waits for a person (see "An agent changes only its own automations").
+  - **Skipped deliveries keep nothing (BAD-1627).** A held delivery queues no payload, and a
+    delivery whose run the dispatch refuses for any reason (Pause all or the cap engaged after it
+    was taken, the account, the target) drops its queued payload, so no later run of the
+    automation carries it. The sender gets `202` with `skipped` (`Pause all is engaged` or `the
+    automation is past its spend cap`; no spend figures), and the hook's last delivery reads
+    `skipped run ID: why`.
 
 - **Settings from the CLI (SLRM-2160).** `orca settings` reads and writes the app's whole
   global settings object from a terminal or through one file, so no setting needs the Settings
@@ -8437,6 +8443,15 @@ ones `SLRM-123 `).
     to the real listener, the real webhook service and store, AutomationService and dispatch, the
     real switch and cap scopes with the usage ledger). Upstream hook:
     `automation-dispatch-request.ts` (one `forkWebhookRunRefusal` call beside BAD-1543's).
+    BAD-1627: the held delivery's payload stayed queued and went to the automation's next manual
+    run (the first delivery after resume-all, or a person's Run now), and the sender was told
+    `started run`. Now a delivery held at the listener queues no payload and is answered
+    `skipped` with why, and `refuse` in the dispatch calls `forkWebhookRunRefused`, which drops
+    the payload of a delivery whose run is refused later. Test: `webhook-run-hold.test.ts` (held
+    under Pause all and past the cap, then a Run now and the next delivery carry none of it; Pause
+    all engaged after the delivery was taken; a started delivery keeps its payload),
+    `webhook-listener.test.ts` (the skipped answer). Upstream hook: `automation-dispatch-request.ts`
+    (one `forkWebhookRunRefused` call in `refuse`).
   - **Terminal workers (BAD-799).** A restart's resume of a terminal worker (upstream's, under
     Resume work on restart) sends no continue prompt: the worker becomes a restart offer whose line
     says "Paused by pause-all at restart: `orca resume-all` resumes it", and the held Dispatch ids
@@ -9667,6 +9682,7 @@ Apply these in this order. Each one is a single commit.
 454. `BAD-1602 On the dev update channel a Mac checks for updates at least every 10 minutes (stock checks once a day), so a published dev build reaches it within minutes; the release channel keeps the daily check`
 455. `BAD-1623 Fork sync's runner retry also starts when build-mac or a Linux server lane is the job that got no runner (a cancelled need counts, not only a failed one, and the Linux lanes are needed); a Linux lane alone after build-mac published gets no retry run but a summary line saying the tarballs are missing; pinned by fork-unacquired-retry.test.mjs`
 456. `BAD-1624 A hard-gated owner's answer is refused when its words are lifted from beside a negation or a condition in the owner's sentence, one owner's message releases one hard-gated ask unless it names the next, and an ask is named only as item 12, #12 or its written id, never a bare number`
+457. `BAD-1627 A webhook delivery skipped under Pause all, past its cap or refused by the dispatch drops its payload, so no later run carries it, and the sender is answered skipped with why`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

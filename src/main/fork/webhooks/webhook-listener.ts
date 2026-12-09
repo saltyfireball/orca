@@ -20,11 +20,13 @@ const MAX_IN_FLIGHT_PER_SOURCE = 4
 const EVENT_HEADERS = ['x-github-event', 'x-gitlab-event', 'x-blackfish-event'] as const
 const DELIVERY_HEADERS = ['x-github-delivery', 'x-blackfish-delivery'] as const
 
+export type WebhookRunStart = { runId: string; skipped?: string }
+
 export type WebhookListenerDeps = {
   settings: () => ResolvedForkWebhookSettings
   hook: (id: string) => StoredWebhook | undefined
-  /** Starts the run; resolves to its id. */
-  startRun: (hook: StoredWebhook, event: string | undefined, body: string) => Promise<string>
+  /** Asks for the run; resolves to its id, and why it was skipped when it was (BAD-1627). */
+  startRun: (hook: StoredWebhook, event: string | undefined, body: string) => Promise<WebhookRunStart>
   recordDelivery: (hookId: string, result: string) => void
 }
 
@@ -159,9 +161,14 @@ export function createWebhookRequestHandler(
         return
       }
       try {
-        const runId = await deps.startRun(hook, event, text)
-        deps.recordDelivery(hook.id, `started run ${runId}`)
-        send(response, 202, { ok: true, runId })
+        const { runId, skipped } = await deps.startRun(hook, event, text)
+        if (skipped) {
+          deps.recordDelivery(hook.id, `skipped run ${runId}: ${skipped}`)
+          send(response, 202, { ok: true, runId, skipped })
+        } else {
+          deps.recordDelivery(hook.id, `started run ${runId}`)
+          send(response, 202, { ok: true, runId })
+        }
       } catch (error) {
         console.error('[webhooks] Could not start the automation run:', error)
         if (deliveryKey) {

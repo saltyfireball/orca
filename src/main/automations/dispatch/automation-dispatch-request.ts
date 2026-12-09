@@ -37,7 +37,7 @@ import { AutomationDispatchCancelledError } from './automation-dispatch-cancelle
 import { forkPauseAllRefusal } from '../../fork/pause-all/pause-all-state'
 import { forkAutomationCapRefusal } from '../../fork/agent-guards/agent-guards-scopes'
 import { forkAgentManualRunRefusal } from '../../fork/automation-run-caller/manual-run-caller'
-import { forkWebhookRunRefusal } from '../../fork/webhooks/webhook-run-hold'
+import { forkWebhookRunRefusal, forkWebhookRunRefused } from '../../fork/webhooks/webhook-run-hold'
 import {
   forkAutomationAccountRecorded,
   forkAutomationAccountRefusal
@@ -126,6 +126,7 @@ export async function requestAutomationDispatch(
   }
   const refuse = (failure: AutomationRunFailure) => {
     ctx.onRunRefused?.(automation, failure.error)
+    forkWebhookRunRefused(automation.id) // Fork BAD-1627: a refused delivery drops its payload.
     return ctx.runs.updateRun({
       runId: run.id,
       status: 'skipped_unavailable',

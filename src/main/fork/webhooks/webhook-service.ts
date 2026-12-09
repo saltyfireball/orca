@@ -13,13 +13,13 @@ import {
 } from '../../../shared/fork/webhooks'
 import type { AutomationOwnerPrecondition } from '../../../shared/automations/ownership/automation-owner-precondition'
 import { WebhookStore, type StoredWebhook } from './webhook-store'
-import { startWebhookListener } from './webhook-listener'
+import { startWebhookListener, type WebhookRunStart } from './webhook-listener'
 import {
   dropWebhookPayload,
   formatWebhookPayloadBlock,
   queueWebhookPayload
 } from './webhook-payload'
-import { runAsForkWebhookDelivery } from './webhook-run-hold'
+import { forkWebhookDeliveryHoldReason, runAsForkWebhookDelivery } from './webhook-run-hold'
 
 const SETTINGS_POLL_MS = 5_000
 
@@ -78,7 +78,7 @@ async function startRun(
   hook: StoredWebhook,
   event: string | undefined,
   body: string
-): Promise<string> {
+): Promise<WebhookRunStart> {
   const settings = readSettings(host.runtime) ?? resolveForkWebhookSettings(undefined)
   const block = formatWebhookPayloadBlock({
     hookName: hook.name,
@@ -86,16 +86,24 @@ async function startRun(
     body,
     maxChars: settings.payloadMaxChars
   })
-  queueWebhookPayload(hook.automationId, block, Date.now())
+  // BAD-1627: a delivery held now queues no payload; its run is still asked for, so run history
+  // records it as skipped with the hook's name, and the sender is told why.
+  const held = forkWebhookDeliveryHoldReason(hook.automationId)
+  if (!held) {
+    queueWebhookPayload(hook.automationId, block, Date.now())
+  }
+  const drop = () => dropWebhookPayload(hook.automationId, block)
   try {
     const owner = host.runtime.automationOwnerPrecondition(hook.automationId) ?? undefined
     // BAD-1592: a delivery is no person's Run now; Pause all and the caps skip it.
-    const run = await runAsForkWebhookDelivery(hook.name, () =>
-      host.runtime.runAutomationNow(hook.automationId, owner)
+    // BAD-1627: a run the dispatch refuses later (the state changed since) drops the payload too.
+    const run = await runAsForkWebhookDelivery(
+      { hookName: hook.name, automationId: hook.automationId, onRefused: drop },
+      () => host.runtime.runAutomationNow(hook.automationId, owner)
     )
-    return run.id
+    return held ? { runId: run.id, skipped: held } : { runId: run.id }
   } catch (error) {
-    dropWebhookPayload(hook.automationId, block)
+    drop()
     throw error
   }
 }
