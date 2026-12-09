@@ -6,6 +6,8 @@
 export const DEVICE_REGISTRY_FILE = 'orca-devices.json'
 /** The fork's record of the rows the app itself wrote there. */
 export const DEVICE_ROWS_RECORD_FILE = 'fork-device-rows.json'
+/** BAD-1619: the fork's record of the rows the app itself wrote into bot-share-devices.json. */
+export const BOT_SHARE_ROWS_RECORD_FILE = 'fork-bot-share-device-rows.json'
 
 export const PAIRING_FILES = [
   DEVICE_REGISTRY_FILE,
@@ -15,5 +17,6 @@ export const PAIRING_FILES = [
   // The fork's device approval (SLRM-2271), the owner's own devices (BAD-1150), and the record.
   'fork-device-approvals.json',
   'fork-owner-devices.json',
-  DEVICE_ROWS_RECORD_FILE
+  DEVICE_ROWS_RECORD_FILE,
+  BOT_SHARE_ROWS_RECORD_FILE
 ] as const

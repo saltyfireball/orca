@@ -344,6 +344,37 @@ ones `SLRM-123 `).
   - **Code.** `src/main/fork/device-approval/device-rows-record.ts`, the held checks in
     `device-approval-service.ts`, the notice in `pairing-person-gate.ts`. Upstream hook below.
 
+- **Teammates' share devices from outside wait too (BAD-1619).** The bot share device store
+  (`bot-share-devices.json`, the devices of teammates a bot is shared with) reads its file once at
+  start and lets in any row whose bot and account match a share on the bot's list, and its sockets
+  return before the device approval gate. So a row a script wrote there (a share's bot and account
+  and its own fresh key) signed in after the next restart as that teammate on that bot.
+  - **A row from outside waits.** As BAD-1579 does for the device file, the app records each share
+    row it writes in `fork-bot-share-device-rows.json` (mode 0600; id and a fingerprint of the key,
+    bot, account, scope, parent, share and Relay binding), before the file is written. A row read
+    at start that the record does not match (added, or its key or grant swapped while the app was
+    closed) is held: it signs in as nothing (the client is refused, not told to forget its key), its
+    held message is not delivered, and Settings > Blackfish > Device approval and `orca devices
+    list` show it waiting with a code, named by the teammate, the kind of device and the bot.
+    Approve (an agent's waits for a person, BAD-1374) makes it the app's own; deny removes it and
+    any phone provisioned under it, and leaves the teammate's share. One notice names it (desktop,
+    and the inbox's webhook and command targets, `event` `bot-share-file-row-held`). The first start
+    after the update records the rows on disk as the app's own. The store writes its whole file from
+    memory, so the record mirrors what it saves.
+  - **Command guard.** `bot-share-devices.json` was already a guarded file (BAD-1579); the record
+    joins `PAIRING_FILES`.
+  - **Limits.** BAD-1579's: the record is an unkeyed file in the same data folder, so a script that
+    is not a guarded command can write both, and deleting the record makes the next start take every
+    row as the app's own (the guard refuses the delete in a guarded chat).
+  - **Test.** `bot-share-rows-outside.test.ts`: the real share device store in a temporary data
+    folder, the real keyed sign-in (`MobileSocketWiring`, E2EE v2) and the Device approval actions.
+    A row written from outside is refused after a restart, listed waiting with the teammate and the
+    bot, named in the notice, signs in after Approve and across the next restart; an app-written
+    row signs in across a restart with no notice; a key swapped on disk is held and Deny removes the
+    row. It fails without the store hooks.
+  - **Code.** `src/main/fork/device-approval/bot-share-rows-record.ts`, the share rows in
+    `device-approval-service.ts`, the notice in `pairing-person-gate.ts`. Upstream hook below.
+
 - **Owner-only actions need a person (BAD-1393).** BAD-1374's question covers the owner's other
   controls too. Every agent on the host holds the owner's runtime token, so before this an agent's
   shell could release Pause all, raise its own spend cap, switch command guards off for every
@@ -9899,6 +9930,7 @@ Apply these in this order. Each one is a single commit.
 467. `BAD-1636 Injected-context baseline raised for the 28 artifacts that grew while the ratchet script was missing (upstream growth and small fork additions), and the fork's bots.md worker-cleanup row shortened so it no longer widens every row of the table`
 468. `BAD-1638 Fork main passes pnpm lint: fork code fixed step by step (process host, switch cases, typed reads, localization, renderer and timer ratchets), with the steps left as their own cards listed under the feature`
 469. `BAD-1629 Which builds this host installs waits for a person: an agent's orca settings write of forkUpdateChannel, automaticUpdateMode, automaticUpdates or updateDelayDays asks in the app (refused with no window or from a paired computer's agent); the window and a person's shell change them as before`
+470. `BAD-1619 A row written into bot-share-devices.json from outside the app is held: the app records each share row it writes (fork-bot-share-device-rows.json), a row read at start that the record does not match signs in as nothing until a person approves it in Device approval (deny removes it), one notice names the teammate, the device and the bot, and the record is a guarded pairing file`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -12064,6 +12096,11 @@ Upstream files only get short hooks, which keeps merges small:
   `device-registry-store.ts` calls `forkDeviceRowsLoaded` in `load`, `forkDeviceRowsSaving` before
   and `forkDeviceRowsMerged` after the write in `save`, and `forkDeviceRowsMerged` in
   `adoptExternalEdits`. A merge that drops one fails `device-rows-outside.test.ts`.
+
+- Bot share rows record (BAD-1619), three one-line calls in a stock file:
+  `bot-share-device-store.ts` calls `forkBotShareRowsLoaded` in the constructor after `load`,
+  `forkBotShareRowsSaving` in `save` before the write, and `signsIn` adds
+  `!forkBotShareRowHeld(...)`. A merge that drops one fails `bot-share-rows-outside.test.ts`.
 
 - Packaging import scan (BAD-1389), one edit in a stock file: `runtimeImportSpecifiers` in
   `config/scripts/runtime-verification/skills-cli/verify-skills-cli-runtime.cjs` walks with a work

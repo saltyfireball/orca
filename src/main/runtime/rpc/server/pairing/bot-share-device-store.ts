@@ -17,6 +17,11 @@ import { isMissingFileError, quarantineCorruptRegistry } from './device-registry
 import { validRelayBinding } from './device-registry-row-validation'
 import { BOT_SHARE_DEVICES_FILENAME } from './mobile-pairing-files'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import {
+  forkBotShareRowHeld,
+  forkBotShareRowsLoaded,
+  forkBotShareRowsSaving
+} from '../../../../fork/device-approval/bot-share-rows-record'
 
 // The teammate's name is their share row's (botSharePersonName), never read from here. Each row is
 // still written with it as `name`, which older builds require to read the row at all.
@@ -100,6 +105,8 @@ export class BotShareDeviceStore {
   ) {
     this.path = join(userDataPath, BOT_SHARE_DEVICES_FILENAME)
     this.load()
+    // Fork BAD-1619 (FORK.md): a row from outside the app waits for a person.
+    forkBotShareRowsLoaded(this, this.path, this.devices, !this.unreadable)
   }
 
   list(): readonly BotShareDevice[] {
@@ -206,7 +213,8 @@ export class BotShareDeviceStore {
   private signsIn(device: BotShareDevice): boolean {
     return (
       (device.parentDeviceId === undefined || this.get(device.parentDeviceId) !== null) &&
-      this.granted(device)
+      this.granted(device) &&
+      !forkBotShareRowHeld(this, device.deviceId)
     )
   }
 
@@ -269,6 +277,7 @@ export class BotShareDeviceStore {
       if (!next) {
         return
       }
+      forkBotShareRowsSaving(this, next) // Fork BAD-1619: before the write.
       const named = next.map((device) => ({ ...device, name: this.legacyNameOf(device) }))
       const devices = [...named, ...this.unparsedRows]
       await writeSecureFileAsync(this.path, JSON.stringify({ v: 1, devices }, null, 2), {
