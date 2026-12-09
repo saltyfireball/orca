@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork's hooks (FORK.md) add a few lines to the one federated call path. */
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { waitForWorkerAgentReady } from '../../terminal/wait/launched-agent-composer-readiness'
 import { agentStartupBlockedMessage } from '../../terminal/wait/agent-startup-blocked-message'
@@ -15,7 +14,6 @@ import {
 } from '../../rpc/methods/orchestration/worker/start/worker-start-selector-refusal'
 import type { FederationEffect } from './federation-effects'
 import { launchFederatedWorkerAgent } from './federated-worker-agent-launch'
-import { forkRefuseTerminalWorkerWhilePaused } from '../../../fork/pause-all/pause-all-terminal-worker-start'
 import type { WorkerSetupReceipt } from '../../rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
 import {
   monitorFederatedSetup,
@@ -24,9 +22,8 @@ import {
   persistFederatedSetupWaitOutcome
 } from './federation-setup'
 import { FederationAttachStartParams } from '../../../../shared/rpc-contract/orchestration/orchestration-federation-start-params'
-import { failFederatedAttachmentWithReceipt } from './federation-start-receipt'
 import { prepareFederationWorkerLaunchOnHost } from '../../rpc/methods/orchestration/worker/start/launch/worker-opencode-model-preflight'
-import { reusedWorkerLaunchReceipt } from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
+import * as fork from '../../../fork/federation-attach-hooks'
 import {
   isWorkerStartTimeoutWithinTimerLimit,
   resolveWorkerStartReadinessTimeoutMs
@@ -34,8 +31,6 @@ import {
 import { assertWorkerStartTaskSpecWithinPromptBudget } from '../../rpc/methods/orchestration/worker/start/admission/worker-start-prompt-budget'
 import { prepareFederatedAttachmentAuthority } from './federation-attachment-authority'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../rpc/callers/workspace-creator-context'
-import { forkStoreDoneContract } from '../../../fork/completion-contract/completion-gate-live'
-import { forkPinAttachedReviewer } from '../../../fork/reviewer-gate/reviewer-gate-live'
 import { claimTerminalForRemoteAttach } from '../db/worker-dispatch/worker-terminal-claim'
 import { refuseUninstalledWorkerAgent } from '../../rpc/methods/orchestration/worker/start/launch/worker-agent-host-preflight'
 
@@ -72,17 +67,13 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           'A remote worker requires an exact existing worktree or new-top-level.'
         )
       }
-      const createsWorktree = params.worktree === 'new-top-level'
+      // Fork (BAD-818): a start that would launch a terminal agent is refused while paused.
+      const createsWorktree = fork.forkPausedAttach(params.worktree === 'new-top-level', params)
       const targetLabel = workerStartTargetLabel({
         ...params,
         createsWorktree,
         requestedWorktree: params.worktree
       })
-      // Fork (BAD-818): a start that would launch a terminal agent is refused while paused, before
-      // any effect; `--terminal` reusing a running agent is a message, not a launch.
-      if (createsWorktree || !params.terminal) {
-        forkRefuseTerminalWorkerWhilePaused(false)
-      }
       const { agent, launch } = await refuseUnmatchedWorkerSelector(targetLabel, () =>
         prepareFederationWorkerLaunchOnHost({ params, createsWorktree, runtime })
       )
@@ -122,8 +113,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           mutationReceipt: orchestrationMutation
         })
         // Fork (BAD-763): the Task's done checks and review come with it, so this host gates the done.
-        forkStoreDoneContract(db, params.taskId, params)
-        forkPinAttachedReviewer(db, params.taskId, agent)
+        fork.forkKeepAttachedContract(db, params, agent)
       } catch (error) {
         releaseTerminalClaim()
         throw error
@@ -188,7 +178,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
                 `Terminal ${terminalHandle} is not running a recognized agent.`
               )
             }
-            launch.receipt = reusedWorkerLaunchReceipt(runtime, launch.receipt, {
+            launch.receipt = fork.reusedWorkerLaunchReceipt(runtime, launch.receipt, {
               address: terminalHandle,
               terminalHandle,
               orcaSessionId: null
@@ -299,7 +289,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           residualResources: []
         }
       } catch (error) {
-        return failFederatedAttachmentWithReceipt({
+        return fork.failFederatedAttachmentWithReceipt({
           db,
           dispatchId: params.dispatchId,
           runtimeEpoch: runtime.getRuntimeId(),

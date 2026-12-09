@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork's chained-run hook (FORK.md, BAD-689) and the limit hold's fire and signed-out count (BAD-1332) add lines to where a run starts and ends. */
 import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
 import type { Store } from '../persistence/loading-store/store'
@@ -47,8 +46,7 @@ import {
   type EventRunOptions
 } from './automation-trigger-runs'
 import { runDueAutomations } from './automation-due-runs'
-import { startChainedRuns } from './automation-chain-start'
-import { forkAutomationRunSettled } from '../fork/automation-limit-hold/automation-limit-hold'
+import { forkAutomationRunEnded } from '../fork/automation-limit-hold/automation-service-hooks'
 import type { AutomationServiceOptions } from './automation-service-options'
 
 const DEFAULT_TICK_MS = 60 * 1000
@@ -175,18 +173,6 @@ export class AutomationService {
       )
   }
 
-  /** Fork (BAD-1332): the one run a usage-limit hold fires at its reset, checked as a scheduled run is. */
-  async forkFireHeldRun(automationId: string, event?: AutomationRunEvent): Promise<AutomationRun> {
-    const listed = this.store.listAutomations().find((entry) => entry.id === automationId)
-    if (!listed) {
-      throw new Error('Automation not found.')
-    }
-    const automation = captureLegacyRunTarget(this.store, listed, this.allowRemoteHostScheduling)
-    const run = await this.runs.createRun(automation, Date.now(), 'scheduled', event)
-    this.launchInLane(automation, run, this.resolveTarget(automation), this.dispatchGeneration)
-    return run
-  }
-
   /** Only an unlaunched run of this generation fails; a flush error after launch is not a launch failure. */
   private async recordFailedLaunch(run: AutomationRun, generation: number, error: unknown) {
     const current = this.store.listAutomationRuns(run.automationId).find((r) => r.id === run.id)
@@ -237,9 +223,8 @@ export class AutomationService {
       return run
     }
     this.completionWatcher?.forget(run.id)
-    // Fork (BAD-689): automations that start on this run ending; detached so a launch never holds the result.
-    void startChainedRuns(this.triggerRunContext(), this.store.getSettings(), run)
-    forkAutomationRunSettled(run) // Fork (BAD-1332): a signed-out run counts toward the switch-off.
+    // Fork (BAD-689, BAD-1332): chained automations start, detached; a signed-out run counts.
+    forkAutomationRunEnded(this.triggerRunContext(), this.store.getSettings(), run)
     // Duplicate completion effects must not recalculate usage with a later attribution window.
     if (run.usage) {
       return run

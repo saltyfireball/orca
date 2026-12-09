@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1569: upstream v1.4.299 brought this file to the 300-line limit; the fork's lines (FORK.md) need the extra lines. */
 // What item mail tells the bot (Orca's voice, workflow only). The owner's and other chats' words are
 // fenced, so a comment can't pose as Orca's instructions; each mail names its event for `show --after`.
 import { fenceQuotedText, inlineUntrusted } from '../../shared/quoted-text-fence'
@@ -20,6 +19,7 @@ import {
 import { statusOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 import { BOT_ITEM_WAITING_CHECK_BACK_WHY } from './bot-item-waiting-check-back'
+import * as fork from '../fork/bot-item-steps-mail'
 
 const STATUS_WORDS: Record<BotItemStatus, string> = {
   planned: 'Planned',
@@ -96,11 +96,7 @@ export function botItemChangeMail(
       return `- ${waited} Check it, then set a wait, move it, or close it. (event ${botItemEventId(event.id)})`
     }
     const said =
-      event.kind === 'commented'
-        ? commentWords(event, imagesBefore)
-        : event.kind === 'step' && event.data.state === 'failed'
-          ? `:\n${fenceQuotedText(str(event.data.error) ?? '')}`
-          : ''
+      event.kind === 'commented' ? commentWords(event, imagesBefore) : fork.forkSaid(event)
     imagesBefore += event.kind === 'commented' ? botItemCommentImages(event.data).length : 0
     return `- ${itemName(item)}: ${what} (event ${botItemEventId(event.id)})${said}`
   })
@@ -141,12 +137,7 @@ export function botItemChangeMail(
     replied
       ? `${who} replied on the item, so it moved to In progress. A new set of questions replaces any earlier ones still unanswered, so include an earlier question again only if it still matters.`
       : null,
-    lines.some(({ event }) => event.kind === 'step' && event.data.state === 'failed')
-      ? 'A step did not work: fix it, then set Needs you again with a new set of steps (only the current version, one command per step).'
-      : null,
-    lines.some(({ event }) => event.kind === 'steps_done') && !answered
-      ? 'Your owner ticked every step: carry on from there.'
-      : null,
+    ...fork.forkStepNext(lines, answered), // Fork (BAD-747): owner steps
     tos.some(isClosed)
       ? 'If something linked to a closed item is still running, stop or redirect it.'
       : null,
@@ -269,21 +260,9 @@ function changeWords(event: BotItemEventRecord): string | null {
       const words = statusWords(statusOf(event.data.from), statusOf(event.data.to))
       return `${words}${note ? `: "${inlineUntrusted(note, 400)}"` : ''}`
     }
-    case 'step': {
-      // Only a step that did not work is mailed: a tick is recorded, and the last one mails once as steps_done.
-      const number = typeof event.data.index === 'number' ? event.data.index + 1 : 0
-      const title = inlineUntrusted(str(event.data.title) ?? '', 120)
-      return event.data.state === 'failed'
-        ? `says step ${number}${title ? ` ("${title}")` : ''} did not work, with this error`
-        : null
-    }
-    case 'steps_done': {
-      const titles = Array.isArray(event.data.titles) ? event.data.titles.map(String) : []
-      const named = titles
-        .map((title, at) => `${at + 1}. ${inlineUntrusted(title, 120)}`)
-        .join('; ')
-      return `finished every step you gave them (${named || 'all of them'})`
-    }
+    case 'step': // Fork (BAD-747): owner steps
+    case 'steps_done':
+      return fork.forkStepChangeWords(event)
     case 'edited':
       return 'edited it'
     case 'linked':

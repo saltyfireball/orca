@@ -2853,7 +2853,8 @@ ones `SLRM-123 `).
     - **Files and tests.** `src/main/fork/claude-usage-renewal/` (`claude-login-renewal.ts` and its test),
       `command-guards-rules.ts` / `command-guards.ts` (rule), `claude-token-usage.ts`,
       `claude-token-signin-usage.test.ts` (429 case), `command-guards.test.ts`. Upstream hooks:
-      `service-inactive-accounts.ts` (calls the renewing read), `usage-error-copy.ts` (wording).
+      `service-inactive-accounts.ts` (calls the renewing read), `usage-error-copy.ts` (wording; one case group per switch calling
+      `src/shared/fork/usage-copy-hooks.ts`, BAD-1640).
 
 - **Third-party notices (BAD-897).** The desktop and iOS apps ship a notices file:
   `THIRD_PARTY_NOTICES.txt` at the repo root for the desktop and `mobile/THIRD_PARTY_NOTICES.txt`
@@ -10248,7 +10249,9 @@ Upstream files only get short hooks, which keeps merges small:
   (so do wait progress and the app or a window coming to the front; there is no timed refresh,
   SLRM-2138).
   `app:relaunch` passes a third, deferred callback (cleanup, `relaunchApp`, `quitProcess`) for a
-  relaunch that runs after a wait. These come from the import-light
+  relaunch that runs after a wait; since BAD-1640 `app.ts` registers that handler through
+  `forkHandleRelaunch` (`src/main/fork/restart-guard/app-ipc-hooks.ts`, which holds the deferred
+  callback), so the file stays under max-lines. These come from the import-light
   `src/main/fork/restart-guard/restart-guard-hooks.ts`, which passes through until the guard
   installs, so upstream tests of those files are unchanged. A held restart resolves
   `ForkRestartHeld` (`src/shared/fork/restart-guard-held.ts`), not an error: `app-bridge.ts`
@@ -11251,9 +11254,12 @@ Upstream files only get short hooks, which keeps merges small:
     generated settings rows list it.
 
 - Reopened server workers (BAD-1210), from `src/main/fork/remote-follow-ups/remote-follow-up-hooks.ts`:
-  - `remote-owned-route.ts` (one `max-lines` waiver line, as `remote-owned-start.ts` has):
-    `remoteSubject` asks `forkRemoteFollowUps.mailSender` after `getRemoteOwnedQuestion`, and
-    `forwardToLink` calls `forkRemoteFollowUps.forwarded` after `seedNamedDispatches`.
+  - `remote-owned-route.ts`: `remoteSubject` asks `forkRemoteFollowUps.mailSender` after
+    `getRemoteOwnedQuestion` (`forkQuestion`), and `forwardToLink` calls
+    `forkRemoteFollowUps.forwarded` after `seedNamedDispatches` (`forkForwarded`, which returns the
+    answer). Since BAD-1640 both, the service mail hook and the file's remote dispatch record and
+    item-mail imports come through `src/main/fork/remote-owned-route-hooks.ts`, so the file is
+    under max-lines without a waiver.
   - `remote-owned-import.ts`: `importWorkerState` calls `forkRemoteFollowUps.imported` after
     `adoptRemoteAttempt`.
   - `bot-work-server-owned-worker.ts`: `readServerOwnedWorker` reads `newestRemoteFollowUp` and
@@ -11475,8 +11481,10 @@ Upstream files only get short hooks, which keeps merges small:
 
 - Worker retry policy (BAD-681), small edits in stock files: `worker-turn-stop-report.ts` calls
   `forkWorkerRetryOnStop` in `mailWorkerReport` and mails a scheduled retry as a notice instead of
-  an escalation; `runtime-orchestration-database-access.ts` calls `installForkWorkerRetry` where
-  the database's services start. `src/cli/specs/index.ts` adds `FORK_WORKER_RETRY_COMMAND_SPECS`;
+  an escalation (since BAD-1640 through `forkRetryMail` in `worker-retry/turn-stop-report-hooks.ts`,
+  which wraps upstream's escalation, and the stop's `exitKind` is `ForkWorkerTurnStopFields`);
+  `runtime-orchestration-database-access.ts` calls `installForkWorkerRetry` where the database's
+  services start (through `installForkOrchestrationDb` since BAD-1640). `src/cli/specs/index.ts` adds `FORK_WORKER_RETRY_COMMAND_SPECS`;
   `fork-handler-groups.ts` adds the `fork-worker-retry` group and `cli-command-names.ts` lists
   `retry`. `fork.workerRetry.policy` and `.show` are spread into `FORK_BRANCH_CLASHES_METHODS`,
   so `rpc-method-registry.ts` is untouched. The four settings are intersected in
@@ -11526,7 +11534,8 @@ Upstream files only get short hooks, which keeps merges small:
   `forkRemoteOwnedContractPreflight` right after the server resolves (BAD-798: refuses a server
   without the capability) and `forkRemoteOwnedContractWire` once its placement is reserved, which
   stores the start's contract at home and returns the Task's stored one, spread into the start it
-  sends. `federation.ts` also calls `forkPinAttachedReviewer` with the agent the attach starts.
+  sends. `federation.ts` also calls `forkPinAttachedReviewer` with the agent the attach starts
+  (both through `forkKeepAttachedContract` in `federation-attach-hooks.ts` since BAD-1640).
   BAD-820: both `remote-owned-start.ts` calls also pass `runtime` (the home's reviewer settings),
   and `federated-worker-start.ts` calls `forkFederatedStartCarry(args, ...)`, which passes it to
   `forkFederatedCarry`. BAD-1640: that file reaches it through `src/main/fork/federated-start-hooks.ts`
@@ -11593,7 +11602,9 @@ Upstream files only get short hooks, which keeps merges small:
   (`pause-all-bot-mail.ts`), which falls back to upstream's `heldChatSentNext`;
   `bots-items-mail.ts` notes an owner's held item change in its chat;
   `external-conversation-bots.ts` (`botChatFor`) asks `forkPauseAllRefusesConnectorTurn`;
-  `federation.ts` calls `forkRefuseTerminalWorkerWhilePaused` before the attachment;
+  `federation.ts` calls `forkRefuseTerminalWorkerWhilePaused` before the attachment (through
+  `forkPausedAttach` in `src/main/fork/federation-attach-hooks.ts` since BAD-1640, the gate file
+  the starters table names);
   `chat-handoff-on-limit.ts` moves its loop into `limitHandoffHandler`;
   `fork-pause-all.ts` adds `held` to the status and `formatPauseAll` prints it. Code is in
   `src/main/fork/pause-all/` (`pause-all-starters.ts` the table and `pause-all-start-sites.ts` its
@@ -11767,7 +11778,8 @@ Upstream files only get short hooks, which keeps merges small:
   adds the `automation` source to `AUTOMATION_EVENT_KINDS`, `AutomationEventTrigger`,
   `ConnectorEventSource` (excluded), `AutomationRunEvent.chain` and the validation, which calls
   `assertedChainTrigger` and `assertThreadSources` from `automation-chain-triggers.ts`;
-  `automation-service.ts` (`markDispatchResult` calls `startChainedRuns` once a run is final);
+  `automation-service.ts` (`markDispatchResult` calls `startChainedRuns` once a run is final,
+  through `forkAutomationRunEnded` since BAD-1640);
   `connector-triggers.ts` keeps `automation.*` rules out of the cloud's list;
   `automation-event-trigger-spec.ts` parses, formats and describes them;
   `bot-event-sources.ts`, `bot-automation-rows.ts`, `bot-automation-when.ts`,
@@ -12165,8 +12177,11 @@ Upstream files only get short hooks, which keeps merges small:
 - Automation limit hold (BAD-1332): `automation-dispatch-request.ts` asks
   `forkAutomationAccountRefusal` after Pause all and records it with `forkAutomationAccountRecorded`;
   `automation-trigger-runs.ts` adds `forkAutomationHeldSlot` after `describeRefusal` in
-  `runScheduledOccurrence` and `admitEvent`; `automation-service.ts` adds `forkFireHeldRun` and calls
-  `forkAutomationRunSettled` beside `startChainedRuns`; `runtime-automation-service.ts` calls
+  `runScheduledOccurrence` and `admitEvent`; `automation-service.ts` calls `forkAutomationRunEnded`
+  (`automation-limit-hold/automation-service-hooks.ts`: `startChainedRuns`, then
+  `forkAutomationRunSettled`), and the held run fires from `automation-limit-hold-host.ts`, which
+  reads the service's own store, run writer and lane by name (BAD-1640; it was the service's
+  `forkFireHeldRun`); `runtime-automation-service.ts` calls
   `bindForkAutomationLimitHold`; `run-completion-watcher.ts` lets an observation be
   `skipped_unavailable`; `automation-chat-run-observation.ts` returns the signed-out skip for a
   `notSignedIn` rejection; `runtime-chat-run-observer.ts` asks `followForkAutomationRunLimit` before
@@ -12959,8 +12974,8 @@ Choices where both sides changed:
 - Gemini was removed upstream: its hook source, setting (`geminiCliOAuthEnabled`) and agent are gone from the
   fork catalogs and tests.
 
-Line limits: `send-methods.ts` and `federation.ts` carry a `max-lines` disable naming the fork
-hooks that need it; `local-worker-start.ts`, `federated-worker-start.ts` and
+Line limits: `send-methods.ts` carries a `max-lines` disable naming the fork hooks that need it;
+`federation.ts`, `local-worker-start.ts`, `federated-worker-start.ts` and
 `task-page-github-landing-refresh-run.tsx` are back under the limit (BAD-1640).
 
 ## Merge notes: upstream v1.4.280 (BAD-845)

@@ -106,6 +106,7 @@ export async function callComputerSidecarAction(
   const forkParams = forkComputerActionParams(params)
   return rejectContradictedComputerAction(
     normalizeComputerActionResult(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: upstream's cast of the sidecar's reply, unchanged; normalizeComputerActionResult checks its shape.
       (await getComputerSidecar().call(method, forkParams)) as ComputerActionResult
     )
   )

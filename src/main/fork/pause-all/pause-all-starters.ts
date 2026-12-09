@@ -275,7 +275,7 @@ export const PAUSE_ALL_STARTERS: readonly PauseAllStarter[] = [
     starter: 'Terminal worker start on the legacy attach path (federation)',
     answer: 'refused',
     reason: 'Refused with the pause reason before the attachment is written.',
-    gates: [{ file: 'src/main/runtime/orchestration/legacy-remote/federation.ts', calls: 1 }],
+    gates: [{ file: 'src/main/fork/federation-attach-hooks.ts', calls: 1 }],
     orcad: {
       from: 'src/main/runtime/rpc/methods/orchestration/federation/federation-methods.ts',
       call: 'ORCHESTRATION_FEDERATION_ATTACH_METHODS'

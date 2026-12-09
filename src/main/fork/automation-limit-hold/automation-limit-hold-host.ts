@@ -6,6 +6,8 @@ import type { AutomationRunEvent } from '../../../shared/automation-event-trigge
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { AutomationService } from '../../automations/automation-service'
+import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import { captureLegacyRunTarget } from '../../automations/ownership/run-target-resolution'
 import { botHomeMailSession } from '../../bots/bot-mail-chat'
 import { automationAccountState } from './automation-account-state'
 import { setForkAutomationLimitHoldPorts } from './automation-limit-hold'
@@ -47,6 +49,25 @@ async function tellOwner(
   )
 }
 
+/** The one run a usage-limit hold fires at its reset, checked as a scheduled run is. It reads the
+ *  service's own parts by name (type-checked), as automation-service.ts sits at max-lines (BAD-1640). */
+async function fireHeldRun(
+  service: AutomationService,
+  automationId: string,
+  event: AutomationRunEvent | undefined
+): Promise<AutomationRun> {
+  const store = service['store']
+  const listed = store.listAutomations().find((entry) => entry.id === automationId)
+  if (!listed) {
+    throw new Error('Automation not found.')
+  }
+  const automation = captureLegacyRunTarget(store, listed, service['allowRemoteHostScheduling'])
+  const run = await service['runs'].createRun(automation, Date.now(), 'scheduled', event)
+  const target = service['resolveTarget'](automation)
+  service['launchInLane'](automation, run, target, service['dispatchGeneration'])
+  return run
+}
+
 export function bindForkAutomationLimitHold(
   service: AutomationService,
   store: Store,
@@ -56,7 +77,7 @@ export function bindForkAutomationLimitHold(
     account: async (provider) =>
       automationAccountState(await runtime.getAccountsSnapshot(), provider),
     fire: (automationId: string, event: AutomationRunEvent | undefined) =>
-      service.forkFireHeldRun(automationId, event),
+      fireHeldRun(service, automationId, event),
     switchOff: (automationId) => {
       store.updateAutomation(automationId, { enabled: false })
       service.publishAutomationsChanged()

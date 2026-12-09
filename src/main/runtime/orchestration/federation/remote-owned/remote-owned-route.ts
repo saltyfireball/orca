@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork's reopened-worker hooks (FORK.md, BAD-1210) and service mail to a paired server's worker (BAD-1222) add lines to the one route. */
 import { randomUUID } from 'node:crypto'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext, RpcMethod, RpcRequest } from '../../../rpc/core'
@@ -13,11 +12,6 @@ import { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestrat
 import { isOrchestrationMutation } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
-import {
-  getRemoteDispatch,
-  getRemoteOwnedQuestion,
-  recordRemoteAskAnswered
-} from '../../db/remote-owned/remote-dispatch-records'
 import { adoptRemoteAttempt } from '../../db/remote-owned/remote-placements'
 import {
   getOpenRemoteRunLink,
@@ -33,7 +27,6 @@ import {
   serverNeverAnswered
 } from './remote-owned-answers'
 import { remoteWorkerShow, remoteServerName } from './remote-owned-reads'
-import { refuseRemoteItemMail } from './remote-owned-item-mail'
 import { OrchestrationError } from '../../orchestration-error'
 import { nameRefusingComputer } from '../../../rpc/methods/orchestration/worker/start/launch/worker-agent-host-preflight'
 import { refuseReplayOnly } from '../../db/mutation-receipts/replay-only-request'
@@ -45,8 +38,7 @@ import {
   withQuestionLink
 } from '../../../rpc/methods/orchestration/worker/start/worker-question-link'
 import { settleUnansweredAbandon, stopRemoteWorker } from './remote-owned-stop'
-import { forkRemoteFollowUps } from '../../../../fork/remote-follow-ups/remote-follow-up-hooks'
-import { forkServiceMailToRemoteWorker } from '../../../../fork/service-reply/service-worker-remote'
+import * as fork from '../../../../fork/remote-owned-route-hooks'
 
 type Routed = { handled: false } | { handled: true; result: unknown }
 
@@ -94,12 +86,12 @@ export async function routeRemoteOwnedCall(
   // The forward carries the ordinary contract, so the server would run a missing receipt anew.
   refuseReplayOnly(request)
   // Fork (BAD-1222): a service's mail goes to the worker as --on mail, answered to its reply-to bot.
-  const forked = await forkServiceMailToRemoteWorker(runtime, request, subject, values, ctx)
+  const forked = await fork.forkServiceMailToRemoteWorker(runtime, request, subject, values, ctx)
   if (forked) {
     return forked
   }
-  await refuseRemoteItemMail(runtime, request, subject, values)
-  const record = subject.dispatchId ? getRemoteDispatch(db, subject.dispatchId) : undefined
+  await fork.refuseRemoteItemMail(runtime, request, subject, values)
+  const record = subject.dispatchId ? fork.getRemoteDispatch(db, subject.dispatchId) : undefined
   if (request.method === 'orchestration.workerShow' && record) {
     // A status read is this Orca's record, never a call there: instant whatever the server is doing.
     return { handled: true, result: await remoteWorkerShow(runtime, record) }
@@ -135,7 +127,7 @@ export async function routeRemoteOwnedCall(
   const result = await forwardToLink(runtime, subject, request.method, access, values, forward)
   if (request.method === 'orchestration.reply' && subject.questionId) {
     // The answer never runs this Orca's reply, so its question's ending is recorded here.
-    recordRemoteAskAnswered(db, subject.questionId)
+    fork.recordRemoteAskAnswered(db, subject.questionId)
   }
   const forQuestion =
     request.method === 'orchestration.send' ? stringField(values, 'forQuestion') : undefined
@@ -260,12 +252,9 @@ function remoteSubject(
         : kind === 'party' && value?.startsWith('dispatch:')
           ? value.slice('dispatch:'.length)
           : undefined
-    const record = dispatchId ? getRemoteDispatch(db, dispatchId) : undefined
+    const record = dispatchId ? fork.getRemoteDispatch(db, dispatchId) : undefined
     // Fork (BAD-1210): a reply to any mail a server's worker sent, not only a question, goes there.
-    const question =
-      kind === 'message' && value
-        ? (getRemoteOwnedQuestion(db, value) ?? forkRemoteFollowUps.mailSender(db, field, value))
-        : undefined
+    const question = kind === 'message' && value ? fork.forkQuestion(db, field, value) : undefined
     const conversationId = record?.conversation_id ?? question?.conversation_id
     const link = conversationId ? getRemoteRunLink(db, conversationId) : undefined
     if (link) {
@@ -296,8 +285,8 @@ async function forwardToLink(
       whileLink: ['open']
     })
     seedNamedDispatches(db, subject, answer)
-    forkRemoteFollowUps.forwarded(db, answer, values)
-    return inServerTerms(answer, { server, forward, link })
+    // Fork (BAD-1210): the follow-ups it started are noted before the answer is put in our terms.
+    return inServerTerms(fork.forkForwarded(db, answer, values), { server, forward, link })
   } catch (error) {
     const explained = explainRemoteServerFailure(error, { server, method, params, dispatchId })
     throw nameRefusingComputer(inServerTerms(explained, { server, forward, link }), server)

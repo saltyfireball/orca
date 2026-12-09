@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file near the 300-line limit, and the fork's worker retry hook (BAD-681) adds a few lines. */
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { hasOutboundCoordinatorReport } from '../../db/messages/dispatch-outbound-coordinator-report'
@@ -14,8 +13,7 @@ import type { WorkerApprovalPayload } from '../../../../../shared/orchestration/
 import { stringifyRedactedPayload } from '../../terminal-authority/views/worker-terminal-redaction'
 import { describeApprovalClosed } from './worker-approval-text'
 import { describeStop, describeStopSubject } from './worker-turn-stop-wording'
-import { forkWorkerRetryOnStop } from '../../../../fork/worker-retry/worker-retry-stop-hook'
-import type { WorkerExitKind } from '../../../../../shared/fork/worker-retry'
+import * as fork from '../../../../fork/worker-retry/turn-stop-report-hooks'
 import type { AgentBackgroundWait } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
 import type { UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
 import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
@@ -35,7 +33,7 @@ export type WorkerTurnStopReason =
   /** The turn ended while background tasks the worker started still run: passive presence, not a stop alert. */
   | 'background-wait'
 
-export type WorkerTurnStop = {
+export type WorkerTurnStop = fork.ForkWorkerTurnStopFields & {
   /** The worker's own mailbox identity: terminal handle, chat address or structured worker handle. */
   from: string
   reason: WorkerTurnStopReason
@@ -54,8 +52,6 @@ export type WorkerTurnStop = {
   turnStartedAfterSequence?: number
   /** Why the worker went away, for an `exited`, `lost` or `start-failed` stop. */
   cause?: string
-  /** How it went away, structured (BAD-765): the worker retry decides on this, never on `cause`. */
-  exitKind?: WorkerExitKind
   /** An exited chat: mail starts it again, keeping its history. */
   restartsOnMail?: true
   /** What the worker left behind, such as the workspace of a start that failed. */
@@ -238,39 +234,28 @@ function mailWorkerReport(
   deps: WorkerTurnStopReportDeps,
   woken: [string, string][]
 ): boolean {
-  // Fork (BAD-681): a retry the policy scheduled is news, not a request to act.
-  const retry = forkWorkerRetryOnStop(db, dispatch, {
-    reason: stop.reason,
-    cause: stop.cause,
-    exitKind: stop.exitKind,
-    requestErrorKind: stop.requestError?.kind,
-    neverStarted: stop.neverStarted,
-    settled: stop.settled
-  })
   escalateWorkerFailure(
     db,
     dispatch,
-    {
+    // Fork (BAD-681): a retry the policy scheduled is news, not a request to act.
+    fork.forkRetryMail(db, dispatch, stop, {
       id,
       from: stop.from,
       mailbox: () => dispatchReportMailbox(db, dispatch),
-      ...(retry || stop.requestError?.autoContinued ? { notice: true as const } : {}),
-      describe: (task) =>
-        retry
-          ? { subject: retry.subject, body: retry.body(task) }
-          : {
-              subject,
-              body: describeStop(stop, {
-                task,
-                taskId: dispatch.task_id,
-                dispatchId: dispatch.id,
-                chatCoordinator: deps.isChatMailbox?.(dispatchReportMailbox(db, dispatch)) === true,
-                taskReady: db.getTask(dispatch.task_id)?.status === 'ready',
-                coordinatorApprovals: deps.coordinatorApprovals?.() === true
-              })
-            },
-      payload: { taskId: dispatch.task_id, ...payload, ...(retry ? { retrying: true } : {}) }
-    },
+      describe: (task) => ({
+        subject,
+        body: describeStop(stop, {
+          task,
+          taskId: dispatch.task_id,
+          dispatchId: dispatch.id,
+          chatCoordinator: deps.isChatMailbox?.(dispatchReportMailbox(db, dispatch)) === true,
+          taskReady: db.getTask(dispatch.task_id)?.status === 'ready',
+          coordinatorApprovals: deps.coordinatorApprovals?.() === true
+        })
+      }),
+      payload: { taskId: dispatch.task_id, ...payload },
+      ...(stop.requestError?.autoContinued ? { notice: true as const } : {})
+    }),
     (handle, type) => woken.push([handle, type])
   )
   return db.getMessageById(id) !== undefined

@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1448: upstream v1.4.290 brought this file to the 300-line limit; the fork's token and API key usage copy, BAD-940 (FORK.md) needs the extra lines. */
 import type { ProviderRateLimits, UsageRateLimitMetadata } from '../rate-limits/rate-limit-types'
 import { getProviderDisplayName } from '../display/usage-provider-windows'
 import { describeOwnerNotSetUp, getOwnerNotSetUpLabel } from './owner-not-set-up-copy'
@@ -6,10 +5,7 @@ import {
   formatRateLimitUserFacingError,
   getKnownRateLimitErrorKey
 } from './rate-limit-user-facing-error'
-import {
-  isCodexUsageSignInRequired,
-  isCodexUsageUnavailable
-} from '../../agent-accounts/codex/codex-auth-errors'
+import * as fork from '../../fork/usage-copy-hooks'
 import type { UsageCopyTranslate } from './usage-copy-translate'
 import {
   isClaudeUsageWaitingForClaude,
@@ -105,7 +101,7 @@ export function getProviderUsageStatusLabel(
     return getOwnerNotSetUpLabel(p.usageMetadata.ownerNotSetUp, t)
   }
   // Why: no refresh fixes an unverifiable owner or a login with no usage to read, so never say "Refresh failed".
-  if (p.usageMetadata?.unverifiableOwner || isCodexUsageUnavailable(p)) {
+  if (p.usageMetadata?.unverifiableOwner || fork.isCodexUsageUnavailable(p)) {
     return t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')
   }
   const delegatedCliProvider = getDelegatedCliRefreshProvider(p)
@@ -139,9 +135,8 @@ export function getProviderUsageStatusLabel(
         return t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')
       // Fork (BAD-940): token and key sign-ins say what they are, not "unavailable".
       case 'api-key-billing':
-        return t('fork.claudeToken.apiKeyBilling', 'API key, billed per use')
       case 'token-no-usage':
-        return t('fork.claudeToken.noUsage', 'Usage not shown for token accounts')
+        return fork.forkTokenUsageLabel(p.usageMetadata.failureKind, t)
       // Why: the host reports this only for a selected account whose own profile has no login.
       case 'missing-credentials':
         return t('accounts.claude.usageSignInLabel', 'Sign in again')
@@ -160,7 +155,7 @@ export function getProviderUsageStatusLabel(
     return t('auto.components.status.bar.tooltip.f8f0f9d8cc', 'Network issue')
   }
   // Why before the rate-limit check: Codex wraps a revoked login as "failed to fetch codex rate limits".
-  if (isCodexUsageSignInRequired(p)) {
+  if (fork.isCodexUsageSignInRequired(p)) {
     return t('accounts.codex.usageSignInLabel', 'Signed out')
   }
   // MiniMax and DeepSeek signal invalid/expired keys; generic refresh-failure copy is misleading.
@@ -199,7 +194,7 @@ export function isUsageStatusNotice(p: UsageStatusCopySource): boolean {
   return (
     Boolean(p.usageMetadata?.ownerNotSetUp || p.usageMetadata?.unverifiableOwner) ||
     kind === 'no-subscription' ||
-    isCodexUsageUnavailable(p) ||
+    fork.isCodexUsageUnavailable(p) ||
     (p.provider === 'claude' && kind !== undefined && CLAUDE_NOTICE_FAILURE_KINDS.has(kind))
   )
 }
@@ -288,16 +283,10 @@ export function getProviderUsageErrorMessage(
           'auto.components.status.bar.tooltip.a7517cccb6',
           'Claude usage is unavailable right now.'
         )
+      // Fork (BAD-940): token and key sign-ins.
       case 'api-key-billing':
-        return t(
-          'fork.claudeToken.apiKeyBillingMessage',
-          'This account uses an API key, which has no plan limit. It is billed per use.'
-        )
       case 'token-no-usage':
-        return t(
-          'fork.claudeToken.noUsageMessage',
-          'Usage is not shown for token accounts. Plan usage is read from a browser sign-in.'
-        )
+        return fork.forkTokenUsageMessage(p.usageMetadata.failureKind, t)
       case 'no-subscription':
       case 'rate-limited':
       case 'unknown':
@@ -305,7 +294,7 @@ export function getProviderUsageErrorMessage(
         break
     }
   }
-  if (isCodexUsageSignInRequired(p) || isCodexUsageUnavailable(p)) {
+  if (fork.isCodexUsageSignInRequired(p) || fork.isCodexUsageUnavailable(p)) {
     return getProviderUsageStatusLabel(p, t)
   }
   if (isUsageRateLimitError(p)) {

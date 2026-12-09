@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream v1.4.301 brought this file to the 300-line limit; the fork's restart guard (FORK.md "Restart guard") wraps its relaunch and restart handlers. */
 import { getSystemLanguageDetection } from '../i18n/system-language'
 import { setMainUiLanguage } from '../i18n/main-i18n'
 import { rebuildAppMenu } from '../menu/register-app-menu'
@@ -25,8 +24,7 @@ import {
   isOrcaAppWindowRenderer,
   routeAppRestartRequest
 } from './renderer-requests/app-restart-request'
-import { quitProcess } from '../startup/quit/process-quit-request'
-import { guardForkRestart } from '../fork/restart-guard/restart-guard-hooks'
+import * as fork from '../fork/restart-guard/app-ipc-hooks'
 import type { Store } from '../persistence/loading-store/store'
 import { getDevInstanceIdentity } from '../startup/profile-startup/dev-instance-identity'
 import { setUnreadDockBadgeCount } from '../dock/unread-badge'
@@ -264,30 +262,19 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
     }
   })
 
-  ipcMain.handle('app:relaunch', () =>
-    guardForkRestart(
-      'restart',
-      async () => {
-        // Delay teardown so the renderer can paint Restarting after cleanup.
-        await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
-        await announceRuntimeRelaunch()
-        await runBeforeRelaunchCleanup(options.onBeforeRelaunchExit)
-        setTimeout(() => {
-          // app.exit skips before-quit; remove the Windows tray to avoid a stale icon.
-          destroySystemTray()
-          relaunchApp('renderer-request')
-          app.exit(0)
-        }, 150)
-      },
-      async () => {
-        // A restart run after the restart guard's wait takes the normal quit, so will-quit flushes.
-        await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
-        await announceRuntimeRelaunch()
-        relaunchApp('renderer-request')
-        quitProcess()
-      }
-    )
-  )
+  // Fork (FORK.md "Restart guard"): registered through the guard.
+  fork.forkHandleRelaunch('app:relaunch', options, async () => {
+    // Delay teardown so the renderer can paint Restarting after cleanup.
+    await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
+    await announceRuntimeRelaunch()
+    await runBeforeRelaunchCleanup(options.onBeforeRelaunchExit)
+    setTimeout(() => {
+      // app.exit skips before-quit; remove the Windows tray to avoid a stale icon.
+      destroySystemTray()
+      relaunchApp('renderer-request')
+      app.exit(0)
+    }, 150)
+  })
 
   ipcMain.handle(
     'app:isInstalledBundleReplaced',
@@ -300,13 +287,13 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
     if (routeAppRestartRequest(event.sender) === 'handed-to-main-window') {
       return
     }
-    return guardForkRestart('restart', async () => {
+    return fork.guardForkRestart('restart', async () => {
       // Normal quit flushes daemon checkpoints and telemetry.
       await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
       await announceRuntimeRelaunch()
       setTimeout(() => {
         relaunchApp('admin-restart')
-        quitProcess()
+        fork.quitProcess()
       }, 150)
     })
   })
@@ -319,7 +306,7 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
     await announceRuntimeRelaunch()
     setTimeout(() => {
       relaunchApp('windows-administrator', undefined, relaunchOptions)
-      quitProcess()
+      fork.quitProcess()
     }, 150)
   })
 
