@@ -5192,8 +5192,12 @@ ones `SLRM-123 `).
     `build-mac-fork.mjs`, about 1 s): requires every module build:cli emitted under `out/cli`,
     `out/main` and `out/shared` once in a child node, and runs `out/cli/index.js --help`. A module
     that throws on load (a late import or an import cycle) fails the build. Test fixtures and
-    worker entries are left out (`LOAD_EXEMPT`, with reasons). The electron-vite bundles for main
-    and preload are not loaded: they need Electron, and the bundler orders hoisted imports itself.
+    process and worker entries (`*-entry.js`, which run their program when required: the native
+    host supervisor exits off Windows) are left out (`LOAD_EXEMPT`, with reasons). The
+    electron-vite bundles in `out/main` (its top-level files and `chunks/`) are not loaded: they
+    need Electron or a page, and the bundler orders hoisted imports itself. A module that calls
+    `process.exit` while loading is named as a failure (`ExitOnLoad`) instead of ending the loader
+    with no list; the first release with the check failed that way on the supervisor entry.
 - **Fork strings outside the fork folders (BAD-1639).** Fork copy in a fork file beside upstream's
   (the bot item steps, mobile `src/fork`) or in a fork hook in an upstream file uses a key under
   `fork.`, which no catalog has, so its inline English renders. Upstream's localization verifiers
@@ -10219,6 +10223,7 @@ Apply these in this order. Each one is a single commit.
 481. `BAD-1659 The built CLI starts again: reviewer-gate's lazyZodSchema import back above its use, a source check for imports below a load-time use, and a build check that loads every emitted CLI module and runs --help`
 482. `BAD-1656 Memory truth: a teammate's terminals and chats stay out of the owner's workspaces (claimed, then left to upstream's teammates section), and the grand total adds that section's total, so a teammate's chat counts as upstream counts it; teammate-resource-usage.test mocks the fork's process source`
 483. `BAD-1657 Chat handoff: the new chat lands in the tab list of the person its start names, the RPC caller's (callerTabPerson) or, for an automatic hand-off at a usage limit, the source chat's (a background chat's goes to the owner); ChatHandoffPorts.create takes the person`
+484. `BAD-1659 The built-module load check leaves out process entries and electron-vite's bundles in out/main, and names a module that exits while loading`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

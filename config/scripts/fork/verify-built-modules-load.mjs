@@ -10,7 +10,7 @@ import path from 'node:path'
 
 export const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..')
 const LOADER = path.join(import.meta.dirname, 'built-module-loader.cjs')
-/** The tsc CommonJS output of build:cli; out/main/index.js and the preload are bundles beside it. */
+/** The tsc CommonJS output of build:cli; electron-vite's bundles beside it in out/main are exempt. */
 const EMITTED_DIRS = ['cli', 'main', 'shared']
 /** Entry files that run a program when required; each is checked by running it instead. */
 const RUNS_ON_REQUIRE = new Set(['cli/index.js'])
@@ -21,8 +21,12 @@ export const LOAD_EXEMPT = [
   { pattern: /(?:^|\/)__fixtures__\//, reason: 'test fixture' },
   { pattern: /-test-fixture\.js$/, reason: 'test fixture' },
   { pattern: /(?:^|\/)testing\/[^/]*fixture[^/]*\.js$/, reason: 'test fixture' },
-  // Worker entries refuse to start outside their worker thread or parent.
-  { pattern: /-worker-entry\.js$/, reason: 'worker entry' }
+  // electron-vite's bundles (out/main's top-level entries, preloads and workers, and chunks/) load
+  // only in Electron or a page; tsc's own output for src/main sits in subfolders.
+  { pattern: /^main\/(?:[^/]+|chunks\/.+)\.js$/, reason: 'electron-vite bundle' },
+  // Process and worker entries run their program when required (the native host supervisor exits
+  // off Windows, orcad and the daemon start serving); the modules they import load on their own.
+  { pattern: /-entry\.js$/, reason: 'process or worker entry' }
 ]
 
 /** Repo-relative-to-OUT_DIR paths of the emitted modules to require, sorted. */

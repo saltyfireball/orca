@@ -56,16 +56,32 @@ describe('built module load check', () => {
     ])
   })
 
-  it('leaves out the CLI entry, tests, fixtures and worker entries', () => {
+  it('names a module that exits while loading, and still lists the rest', () => {
+    const root = outDir({
+      'main/x/exits.js': 'process.exit(1)',
+      'shared/shape.js': LATE_REQUIRE,
+      'shared/lazy.js': 'exports.lazy = (make) => make;'
+    })
+    expect(loadFailures(root).map(({ file, name }) => [file, name])).toEqual([
+      ['main/x/exits.js', 'ExitOnLoad'],
+      ['shared/shape.js', 'ReferenceError']
+    ])
+  })
+
+  it('leaves out the CLI entry, tests, fixtures and process and worker entries', () => {
     const root = outDir({
       'cli/index.js': 'process.exit(3)',
       'cli/x.test.js': 'throw new Error()',
       'shared/__fixtures__/f.js': 'throw new Error()',
       'main/a/b-test-fixture.js': 'throw new Error()',
       'main/store-worker-entry.js': 'throw new Error()',
-      'main/kept.js': ''
+      'main/a/host-supervisor-entry.js': 'process.exit(1)',
+      'main/index.js': 'throw new Error()',
+      'main/chunks/main-lazy-x.js': 'throw new Error()',
+      'main/b/kept.js': '',
+      'shared/kept.js': ''
     })
-    expect(emittedModules(root)).toEqual(['main/kept.js'])
+    expect(emittedModules(root)).toEqual(['main/b/kept.js', 'shared/kept.js'])
   })
 
   it('runs the built CLI and reports a failing start', () => {
