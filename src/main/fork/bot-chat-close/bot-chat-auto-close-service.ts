@@ -4,8 +4,9 @@
 // with the same rule. `fork.botChat.cleanup` runs the same pass by hand, as a dry run or for real.
 import {
   forkBotChatAutoCloseEnabled,
+  forkBotChatAutoCloseIdleMs,
   forkCardStateOf,
-  forkOwnerTypedAt,
+  forkOwnerTypedAtFrom,
   type ForkBotChatCardState
 } from '../../../shared/fork/bot-chat-auto-close'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
@@ -18,6 +19,7 @@ import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/li
 import { startForkBackoffTimer } from '../fork-backoff-timer'
 import { closeForkBotChat } from './bot-chat-close'
 import { rememberAutoClosedChat } from './bot-chat-auto-closed-registry'
+import { readForkOwnerTypedAt } from './upstream-finished-chat-close'
 import {
   runBotChatAutoClosePass,
   type AutoCloseChatReads,
@@ -158,12 +160,17 @@ export function runtimeBotChatAutoCloseDeps(
         itemChats.set(bot.id, items)
       }
       const open = await items
+      // BAD-1621: the owner's last message from the journal, so mail after it does not hide it.
+      const journalAt = await readForkOwnerTypedAt(
+        chat.chatId,
+        Date.now() - forkBotChatAutoCloseIdleMs(settings)
+      )
       const unreadAt = messageTimeMs(times.unread)
       return {
         autoStarted: chat.origin !== 'side' || times.handoff > 0,
         queued: unreadAt !== null && unreadAt > chat.lastActiveAt,
         openItem: open.has(chat.chatId) || open.has('*'),
-        ownerTypedAt: forkOwnerTypedAt(record?.lastTurn, record?.createdAt),
+        ownerTypedAt: forkOwnerTypedAtFrom(journalAt, record?.lastTurn, record?.createdAt),
         lastInboundAt: messageTimeMs(times.inbound),
         reportedBackAt: messageTimeMs(times.reported),
         ...(record?.lastTurn?.reply ? { reply: record.lastTurn.reply } : {})

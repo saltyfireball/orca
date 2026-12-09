@@ -10,6 +10,7 @@ import {
   forkBotChatClosedNote,
   forkBotChatOutcome,
   forkOwnerTypedAt,
+  forkOwnerTypedAtFrom,
   type ForkBotChatCloseFacts
 } from './bot-chat-auto-close'
 
@@ -200,6 +201,20 @@ describe('what counts as the owner typing', () => {
 
   it('counts a typed turn well after creation', () => {
     expect(forkOwnerTypedAt({ at: 9_000_000, prompt: 'actually, also...' }, 1_000_000)).toBe(
+      9_000_000
+    )
+  })
+
+  it("reads the owner's last message from the journal, not the last turn (BAD-1621)", () => {
+    const mailTurn = { at: 9_500_000, prompt: `${'─'.repeat(60)}\nFrom: x` }
+    // The owner typed at 9_000_000; a mail turn followed and is the chat's last turn.
+    expect(forkOwnerTypedAtFrom(9_000_000, mailTurn, 1_000_000)).toBe(9_000_000)
+    // No owner message in the window: none, whatever the last turn says.
+    expect(forkOwnerTypedAtFrom(null, { at: 9_500_000, prompt: 'typed' }, 1_000_000)).toBeNull()
+    // The message that started the chat is not the owner typing into it.
+    expect(forkOwnerTypedAtFrom(1_030_000, mailTurn, 1_000_000)).toBeNull()
+    // The journal could not be read: the last turn decides, as before.
+    expect(forkOwnerTypedAtFrom(undefined, { at: 9_000_000, prompt: 'typed' }, 1_000_000)).toBe(
       9_000_000
     )
   })

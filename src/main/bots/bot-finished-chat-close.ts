@@ -152,7 +152,7 @@ export async function closeFinishedBotChat(
   }
   // Fork (BAD-1591): the fork's auto-close switch, grace and owner-typed rule hold it.
   if (
-    forkHoldsFinishedChatClose(runtime, sessionId, record, () =>
+    await forkHoldsFinishedChatClose(runtime, sessionId, record, () =>
       closeFinishedBotChat(runtime, botId, chatId, why)
     )
   ) {
