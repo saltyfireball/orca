@@ -98,11 +98,9 @@ export function noticeAgentGuardFileChanged(
   const { text } = notice
   console.warn(`[fork-agent-guards] ${text}`)
   if (notice.unrecoverable) {
-    try {
-      writeForkPauseAll(true, { by: 'agent-guards', note: text })
-    } catch (error) {
+    writeForkPauseAll(true, { by: 'agent-guards', note: text }).catch((error: unknown) => {
       console.warn('[fork-agent-guards] could not engage Pause all', error)
-    }
+    })
   }
   const targets = readIdleRecoverySettings(settings)
   void sendForkNotifyTargets({

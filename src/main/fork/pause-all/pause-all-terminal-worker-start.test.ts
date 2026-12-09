@@ -69,6 +69,7 @@ import { startWorker } from '../../runtime/rpc/methods/orchestration/worker/work
 import { WorkerStartParams } from '../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import {
   PAUSE_ALL_STATE_FILE_NAME,
+  refreshForkPauseAll,
   resetForkPauseAllCacheForTests,
   writeForkPauseAll
 } from './pause-all-state'
@@ -123,7 +124,7 @@ const start = (worktree?: string) =>
 function engageAsTheDispatchIsWritten(): void {
   const write = db.createStartingWorkerDispatch.bind(db)
   vi.spyOn(db, 'createStartingWorkerDispatch').mockImplementation((...args) => {
-    writeForkPauseAll(true, { by: 'cli' })
+    void writeForkPauseAll(true, { by: 'cli' })
     return write(...args)
   })
 }
@@ -136,7 +137,7 @@ const taskCount = (): unknown => db.db.prepare('SELECT COUNT(*) AS n FROM tasks'
 
 describe('a terminal worker-start under Pause all', () => {
   it('is refused with the pause reason while engaged, writing nothing', async () => {
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     await expect(start()).rejects.toMatchObject({
       code: PAUSE_ALL_WORKER_START_CODE,
       message: expect.stringContaining('Paused by pause-all')
@@ -148,6 +149,7 @@ describe('a terminal worker-start under Pause all', () => {
 
   it('is refused while the switch cannot be read', async () => {
     writeFileSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME), 'not json')
+    await refreshForkPauseAll()
     await expect(start()).rejects.toThrow('counts as engaged')
     expect(placed.modes).toEqual([])
   })

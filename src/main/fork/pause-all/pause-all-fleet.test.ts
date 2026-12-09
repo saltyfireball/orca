@@ -13,7 +13,7 @@ function rig(answers: Record<string, 'ok' | 'down' | 'old' | 'forbidden'>) {
   const calls: { id: string; method: string; params: unknown }[] = []
   const deps: ForkPauseAllFleetDeps = {
     readLocal: () => local,
-    setLocal: (engaged, note) => {
+    setLocal: async (engaged, note) => {
       local = engaged ? { engaged: true, since: 1, by: 'cli', note, corrupt: false } : PAUSE_ALL_OFF
       return local
     },

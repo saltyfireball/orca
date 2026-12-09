@@ -43,7 +43,7 @@ it('hands off a held stop once resume-all releases the switch', async () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every reader of the runtime is faked.
   startForkChatHandoffOnLimit({} as never)
   vi.unstubAllEnvs()
-  writeForkPauseAll(true, { by: 'cli' })
+  await writeForkPauseAll(true, { by: 'cli' })
   faked.changed!([
     {
       id: 'chat:s1',
@@ -63,7 +63,7 @@ it('hands off a held stop once resume-all releases the switch', async () => {
   ])
   await new Promise((resolve) => setTimeout(resolve, 5))
   expect(faked.start).not.toHaveBeenCalled()
-  writeForkPauseAll(false, { by: 'cli' })
+  await writeForkPauseAll(false, { by: 'cli' })
   await vi.waitFor(() => expect(faked.start).toHaveBeenCalledTimes(1))
   expect(faked.start).toHaveBeenCalledWith({ sessionId: 's1', to: 'codex' })
 })

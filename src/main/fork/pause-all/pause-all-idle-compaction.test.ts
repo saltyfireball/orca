@@ -139,7 +139,7 @@ it('compacts a long idle chat when nothing is paused, as upstream does', async (
 })
 
 it('sends no compact under Pause all, logs it for the chat, and compacts the next idle period after release', async () => {
-  writeForkPauseAll(true, { by: 'test' })
+  await writeForkPauseAll(true, { by: 'test' })
   await idleFor54Minutes()
   expect(conversationCommand).not.toHaveBeenCalled()
   expect(warn).toHaveBeenCalledWith(
@@ -147,7 +147,7 @@ it('sends no compact under Pause all, logs it for the chat, and compacts the nex
     expect.objectContaining({ scope: 'idle-compaction', sessionId: SESSION })
   )
 
-  writeForkPauseAll(false, { by: 'test' })
+  await writeForkPauseAll(false, { by: 'test' })
   turnId = 'turn-2'
   await idleFor54Minutes()
   expect(conversationCommand).toHaveBeenCalledTimes(1)

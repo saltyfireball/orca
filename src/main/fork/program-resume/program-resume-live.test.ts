@@ -120,6 +120,8 @@ async function appStart(serve: boolean) {
   installForkRestartGuard()
   const live = await import('./program-resume-live')
   const pauseAll = await import('../pause-all/pause-all-state')
+  // A start loads the switch before anything gated runs (BAD-1643).
+  await pauseAll.refreshForkPauseAll()
   const write = vi.fn(async () => true)
   live.startForkProgramResume({ requireStore: () => store, writeTerminalPreviewInput: write })
   live.stampForkProgramResumeToken({}, PANE)
@@ -141,7 +143,7 @@ async function savedRecord() {
 describe('Program Resume through its wiring', () => {
   it('keeps a command over restarts under Pause all and offers it, naming the pane, once released', async () => {
     const { writeForkPauseAll } = await import('../pause-all/pause-all-state')
-    writeForkPauseAll(true, { by: 'test' })
+    await writeForkPauseAll(true, { by: 'test' })
     let run = await appStart(false)
     await vi.waitFor(() =>
       expect(fakes.trace).toHaveBeenCalledWith('program_resume_skip', { skip: 'paused' })

@@ -72,7 +72,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   setForkPairingPersonConfirm(null)
-  writeForkPauseAll(false, { by: 'test' })
+  await writeForkPauseAll(false, { by: 'test' })
   resetForkPauseAllCacheForTests()
   await stopStructuredAgentSessionRuntime()
   await closeTestStores()
@@ -252,7 +252,7 @@ describe("an agent's restart", () => {
     expect(starts()).toBe(before)
 
     // Pause all: the agent's own chat starts nothing and says so; a person's restart goes.
-    writeForkPauseAll(true, { by: 'test' })
+    await writeForkPauseAll(true, { by: 'test' })
     const held = await restart(agentIn(sessionId))
     expect(held).toMatchObject({ restarted: false, sessionId, reason: 'paused' })
     expect(held.restarted ? '' : held.message).toMatch(
@@ -261,7 +261,7 @@ describe("an agent's restart", () => {
     expect(starts()).toBe(before)
     expect(await restart({})).toMatchObject({ restarted: true, sessionId })
     await settled(before, "the person's restart")
-    writeForkPauseAll(false, { by: 'test' })
+    await writeForkPauseAll(false, { by: 'test' })
 
     // Its own chat, idle: restarts as BAD-1508 built it.
     const mid = starts()

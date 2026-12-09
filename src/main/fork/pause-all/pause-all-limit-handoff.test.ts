@@ -18,6 +18,7 @@ import { limitHandoffHandler } from '../chat-handoff/chat-handoff-on-limit'
 import {
   onForkPauseAllChanged,
   PAUSE_ALL_STATE_FILE_NAME,
+  refreshForkPauseAll,
   resetForkPauseAllCacheForTests,
   writeForkPauseAll
 } from './pause-all-state'
@@ -61,13 +62,13 @@ function rig() {
 }
 
 describe('pause all over the automatic chat handoff', () => {
-  it('holds a parked chat while paused and hands it off once at resume-all', () => {
+  it('holds a parked chat while paused and hands it off once at resume-all', async () => {
     const r = rig()
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     r.handler.entriesChanged([parked('s1')])
     expect(r.start).not.toHaveBeenCalled()
 
-    writeForkPauseAll(false, { by: 'cli' })
+    await writeForkPauseAll(false, { by: 'cli' })
     expect(r.start).toHaveBeenCalledTimes(1)
     expect(r.start).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 's1', to: 'codex' }))
     r.handler.entriesChanged([parked('s1')])
@@ -75,14 +76,15 @@ describe('pause all over the automatic chat handoff', () => {
     expect(r.start).toHaveBeenCalledTimes(1)
   })
 
-  it('holds with an unreadable switch, drops a stop that ended meanwhile, and hands off when not paused', () => {
+  it('holds with an unreadable switch, drops a stop that ended meanwhile, and hands off when not paused', async () => {
     const r = rig()
     writeFileSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME), '{}')
+    await refreshForkPauseAll()
     r.handler.entriesChanged([parked('s1'), parked('s2')])
     // s1 was continued by hand while paused: only s2 is still parked at resume.
     r.handler.entriesChanged([parked('s2')])
     expect(r.start).not.toHaveBeenCalled()
-    writeForkPauseAll(false, { by: 'cli' })
+    await writeForkPauseAll(false, { by: 'cli' })
     expect(r.start.mock.calls.map(([due]) => due.sessionId)).toEqual(['s2'])
 
     r.handler.entriesChanged([parked('s2'), parked('s3')])

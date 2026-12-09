@@ -103,7 +103,7 @@ async function run(
 
 beforeEach(async () => {
   resetForkPauseAllCacheForTests()
-  writeForkPauseAll(false, { by: 'cli' })
+  await writeForkPauseAll(false, { by: 'cli' })
   db = new OrchestrationDb(':memory:')
   // A chat here sends as the second terminal agent.
   vi.stubEnv('ORCA_AGENT_SESSION_ID', '')
@@ -124,7 +124,7 @@ afterAll(() => {
 
 describe('the sender and pause-status while paused', () => {
   it("says in the sender's receipt that pause-all holds the letter, from a paired device and from a chat here", async () => {
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     for (const paired of [true, false]) {
       const receipt = await run(send, { to: 'tab-1:1', text: 'hello' }, { paired })
       expect(receipt).toMatch(/^Letter [0-9a-f]{12} to Builder \(tab-1:1\): /)
@@ -138,13 +138,13 @@ describe('the sender and pause-status while paused', () => {
       expect(json.result.receipt).toContain(HELD_RECEIPT)
     }
 
-    writeForkPauseAll(false, { by: 'cli' })
+    await writeForkPauseAll(false, { by: 'cli' })
     const running = await run(send, { to: 'tab-1:1', text: 'hello' }, { paired: true })
     expect(running.endsWith(': queued: delivered when the chat ends its turn.')).toBe(true)
   })
 
   it('counts the held letters in pause-status and prints its held line while paused, also when nothing is held', async () => {
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     const line = (letters: string) =>
       `Held for resume-all: 0 bot mail, 0 room hand-offs, 0 worker launches (orca agent queue list), ${letters} (orca letter list).`
     expect((await run(status, {})).split('\n')).toContain(line('0 letters'))
@@ -159,7 +159,7 @@ describe('the sender and pause-status while paused', () => {
       heldLine: line('2 letters')
     })
 
-    writeForkPauseAll(false, { by: 'cli' })
+    await writeForkPauseAll(false, { by: 'cli' })
     expect(await run(status, {})).toBe('Not paused.')
   })
 })

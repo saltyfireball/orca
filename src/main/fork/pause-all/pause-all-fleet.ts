@@ -16,7 +16,7 @@ const SERVER_CONCURRENCY = 4
 
 export type ForkPauseAllFleetDeps = {
   readLocal: () => ForkPauseAllState
-  setLocal: (engaged: boolean, note: string | null) => ForkPauseAllState
+  setLocal: (engaged: boolean, note: string | null) => Promise<ForkPauseAllState>
   listEnvironments: () =>
     | readonly { id: string; name: string }[]
     | Promise<readonly { id: string; name: string }[]>
@@ -81,7 +81,7 @@ export async function setPauseAllEverywhere(
   deps: ForkPauseAllFleetDeps,
   input: { engaged: boolean; note: string | null; localOnly: boolean }
 ): Promise<ForkPauseAllResult> {
-  const state = deps.setLocal(input.engaged, input.note)
+  const state = await deps.setLocal(input.engaged, input.note)
   if (input.localOnly) {
     return { state, hosts: [] }
   }

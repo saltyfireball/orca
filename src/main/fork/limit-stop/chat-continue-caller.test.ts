@@ -175,7 +175,7 @@ it("lifts the loop guard's pause for a person's continue, as before", async () =
 
 it("refuses an agent's continue while Pause all is on and sends nothing; a person's still goes", async () => {
   const { continueFrom, hostSend } = await start()
-  writeForkPauseAll(true, { by: 'test' })
+  await writeForkPauseAll(true, { by: 'test' })
 
   const refused = await continueFrom(AGENT_SHELL)
   expect(refused).toMatchObject({ continued: false, reason: 'paused' })
@@ -214,7 +214,7 @@ it("refuses an agent's continue of a paused bot's own chat, naming the pause; a 
 
 it("refuses an agent's limits resume-now while Pause all is on", async () => {
   const { resumeNowFrom } = await start()
-  writeForkPauseAll(true, { by: 'test' })
+  await writeForkPauseAll(true, { by: 'test' })
 
   const refused = await resumeNowFrom(AGENT_SHELL)
   expect(refused.ok).toBe(false)

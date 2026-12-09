@@ -8627,6 +8627,20 @@ ones `SLRM-123 `).
     scheduled and is looked at again every 30 seconds; worker launches wait in the agent launch
     queue even when the queue is off ("paused by pause-all" shows as the held reason); a card
     routed to a bot (`fork.cardRoute.start`) is refused.
+  - **How gates read it (BAD-1643).** From memory, not the file: a gate ran a synchronous stat
+    on every check, which `check:main-blocking-helper-ratchet` charged to every caller. Each
+    runtime loads the switch at start (`installForkPauseAllState`: the desktop's
+    `installForkReady`, the backend's and orcad's runtime activation, before any restore), and
+    gates read engaged until that first read lands. A write here (`writeForkPauseAll`, now async)
+    takes effect in memory and for listeners at once; the files follow through one ordered queue,
+    and a release the files refuse is undone and rejects. Another process's change (the desktop's
+    main and backend processes share the data folder) arrives through a watch of the folder and a
+    1 s backstop reread (`pause-all-state-watch.ts`), so it takes up to about 1 s across processes
+    where it was immediate before; the latch's write-back of a moved or deleted file runs on that
+    reread too. A watch that fails reads engaged until the next reread succeeds; a new watch that
+    cannot open leaves the reread to it. Tests: `pause-all-state.test.ts`,
+    `pause-all-state-install.test.ts` (a second process's engage refused here within the
+    backstop with the watch dropping events, and a broken watch).
   - **Upstream's idle compaction (BAD-1546).** Upstream v1.4.292 compacts a Claude chat on the
     one-hour prompt cache that holds 200,000 or more context tokens once it has been idle for 90%
     of the cache's life (about 54 minutes), on by default (`nativeChatIdleCompaction`), and starts
@@ -9948,6 +9962,7 @@ Apply these in this order. Each one is a single commit.
 469. `BAD-1629 Which builds this host installs waits for a person: an agent's orca settings write of forkUpdateChannel, automaticUpdateMode, automaticUpdates or updateDelayDays asks in the app (refused with no window or from a paired computer's agent); the window and a person's shell change them as before`
 470. `BAD-1619 A row written into bot-share-devices.json from outside the app is held: the app records each share row it writes (fork-bot-share-device-rows.json), a row read at start that the record does not match signs in as nothing until a person approves it in Device approval (deny removes it), one notice names the teammate, the device and the bot, and the record is a guarded pairing file`
 471. `BAD-1639 Three localization lint steps pass on fork main (extraction, catalogs, mobile): fork keys sit under fork. and the verifiers skip them, the bot row's usage-limit continue says Paused: usage limit, continues at HH:MM again`
+472. `BAD-1643 Pause all gates read the switch from memory: loaded at each runtime's start, written through an ordered async queue, and kept current across processes by a folder watch and a 1 s backstop reread`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -11528,6 +11543,9 @@ Upstream files only get short hooks, which keeps merges small:
   takes its opening point from `pause-all-open-before-unsent.ts`, which reads the now exported
   `recoverableSubmissions` (`journal-domain-input-recovery.ts`). The
   fork's `agent-queue-ipc.ts` passes the same runtime terminals on the desktop.
+- Pause all read from memory (BAD-1643), one hook in a stock file: `core-runtime-activation.ts`
+  awaits `installForkPauseAllState()` (`src/main/fork/pause-all/pause-all-state.ts`) after its
+  event loop probe starts, before the profile and any restore.
 - Worker done escalated (BAD-816), one hook in a stock file: `orchestration-worker-settlement.ts`
   (`requireWorkerDoneSettlement`) calls `forkRefuseEscalatedWorkerDone` before its
   post-verification read (`src/cli/fork/worker-done-escalated.ts`).

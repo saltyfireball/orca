@@ -21,6 +21,7 @@ import { releaseForkPauseAllRoomHolds } from './pause-all-room-release'
 import {
   PAUSE_ALL_LATCH_FILE_NAME,
   PAUSE_ALL_STATE_FILE_NAME,
+  refreshForkPauseAll,
   resetForkPauseAllCacheForTests,
   writeForkPauseAll
 } from './pause-all-state'
@@ -38,14 +39,14 @@ describe('pause all over bot room hand-offs', () => {
   it('holds a hand-off while paused and lets it go on once at resume-all', async () => {
     const r = room({})
     r.post('post-1', ['bot-a'])
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     expect(await r.reply('post-1', 'bot-a', '@Bo take the next step.')).toEqual([])
     expect(r.turnOn('post-1').handedOff).toEqual([])
     expect(countPauseAllRoomHolds(r.db)).toBe(1)
     // A replayed end of the same turn wakes no one either.
     expect(await r.reply('post-1', 'bot-a', '@Bo take the next step.')).toEqual([])
 
-    writeForkPauseAll(false, { by: 'cli' })
+    await writeForkPauseAll(false, { by: 'cli' })
     await vi.waitFor(() => expect(r.wokenBy(r.turnOn('post-1').operationId)).toHaveLength(1))
     await r.settled()
     expect(r.wokenBy(r.turnOn('post-1').operationId)[0]!.turns[0]!.botId).toBe('bot-b')
@@ -59,6 +60,7 @@ describe('pause all over bot room hand-offs', () => {
     const first = room({})
     first.post('post-1', ['bot-a'])
     writeFileSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME), 'not json')
+    await refreshForkPauseAll()
     expect(await first.reply('post-1', 'bot-a', '@Cy have a look.')).toEqual([])
     expect(countPauseAllRoomHolds(first.db)).toBe(1)
 
@@ -67,6 +69,7 @@ describe('pause all over bot room hand-offs', () => {
     // Released by hand while the app was down: both files go (BAD-1445).
     rmSync(join(paths.userData, PAUSE_ALL_LATCH_FILE_NAME), { force: true })
     resetForkPauseAllCacheForTests()
+    await refreshForkPauseAll()
     const again = room({}, first.db)
     expect(await releaseForkPauseAllRoomHolds(again.groups)).toBe(1)
     await again.settled()
@@ -78,12 +81,13 @@ describe('pause all over bot room hand-offs', () => {
   it('releases a kept hold through the real start', async () => {
     const first = room({})
     first.post('post-1', ['bot-a'])
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     expect(await first.reply('post-1', 'bot-a', '@Bo have a look.')).toEqual([])
     rmSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME))
     // Released by hand while the app was down: both files go (BAD-1445).
     rmSync(join(paths.userData, PAUSE_ALL_LATCH_FILE_NAME), { force: true })
     resetForkPauseAllCacheForTests()
+    await refreshForkPauseAll()
     const again = room({}, first.db)
     startBotGroupsSoon(again.runtime, () => true)
     await vi.waitFor(() =>
@@ -98,7 +102,7 @@ describe('pause all over bot room hand-offs', () => {
     expect(await r.reply('post-1', 'bot-a', '@Bo over to you.')).toHaveLength(1)
     expect(countPauseAllRoomHolds(r.db)).toBe(0)
 
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     const post = r.post('post-2', ['bot-b'])
     // The post's own turn is stored to deliver: nothing holds a person's post.
     expect(r.groups.store.message(post.id)!.turns.map((turn) => turn.botId)).toEqual(['bot-b'])

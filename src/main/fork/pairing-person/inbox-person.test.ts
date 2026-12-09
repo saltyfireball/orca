@@ -183,7 +183,7 @@ describe("orca inbox on a guard's row needs a person (BAD-1484)", () => {
   })
 
   it("starts no turn from an agent's answer under Pause all", async () => {
-    writeForkPauseAll(true, { by: 'test' })
+    await writeForkPauseAll(true, { by: 'test' })
     vi.stubEnv('CLAUDECODE', '1')
     const confirm = vi.fn(async () => true)
     setForkPairingPersonConfirm(confirm)

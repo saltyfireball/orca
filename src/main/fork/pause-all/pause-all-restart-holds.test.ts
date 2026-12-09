@@ -23,6 +23,7 @@ import { TerminalWorkerRestartOffers } from '../../runtime/orchestration/workers
 import {
   PAUSE_ALL_LATCH_FILE_NAME,
   PAUSE_ALL_STATE_FILE_NAME,
+  refreshForkPauseAll,
   resetForkPauseAllCacheForTests,
   writeForkPauseAll
 } from './pause-all-state'
@@ -154,7 +155,7 @@ function appStart(
 describe('a restart while Pause all is engaged', () => {
   it('offers the worker with the reason, sends nothing, and resume-all resumes it once', async () => {
     const dispatchId = lostWorker()
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     const start = appStart()
     start.recover(dispatchId)
 
@@ -164,14 +165,14 @@ describe('a restart while Pause all is engaged', () => {
       { sessionId: dispatchId, surface: 'terminal', heldReason: PAUSE_ALL_RESTART_HELD_REASON }
     ])
 
-    writeForkPauseAll(false, { by: 'cli' })
+    await writeForkPauseAll(false, { by: 'cli' })
     await vi.waitFor(() => expect(start.sendPrompt).toHaveBeenCalledTimes(1))
     expect(db.getDispatchContextById(dispatchId)?.assignee_handle).toBe('term_resumed')
     expect(start.offers.list()).toEqual([])
     // A second release, by the listener or by hand, resumes nothing again.
     expect(await start.holds.release()).toEqual([])
-    writeForkPauseAll(true, { by: 'cli' })
-    writeForkPauseAll(false, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(false, { by: 'cli' })
     await start.holds.release()
     expect(start.reopen).toHaveBeenCalledTimes(1)
     expect(start.sendPrompt).toHaveBeenCalledTimes(1)
@@ -181,13 +182,14 @@ describe('a restart while Pause all is engaged', () => {
   it('counts an unreadable switch as engaged', async () => {
     const dispatchId = lostWorker()
     writeFileSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME), '{ broken')
+    await refreshForkPauseAll()
     const start = appStart()
     start.recover(dispatchId)
     expect(start.reopen).not.toHaveBeenCalled()
     expect(start.sendPrompt).not.toHaveBeenCalled()
     expect(start.offers.list()).toMatchObject([{ heldReason: PAUSE_ALL_RESTART_HELD_REASON }])
     // resume-all clears the damaged switch and releases the held worker.
-    writeForkPauseAll(false, { by: 'cli' })
+    await writeForkPauseAll(false, { by: 'cli' })
     await vi.waitFor(() => expect(start.sendPrompt).toHaveBeenCalledTimes(1))
   })
 
@@ -202,21 +204,23 @@ describe('a restart while Pause all is engaged', () => {
 
   it('keeps it held across another restart while paused, then resumes it once', async () => {
     const dispatchId = lostWorker()
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     appStart().recover(dispatchId)
     await heldNoteSaved()
     // The next start, still paused: a new runtime over the same database and data folder.
     resetForkPauseAllCacheForTests()
+    await refreshForkPauseAll()
     const second = appStart()
     second.recover(dispatchId)
     expect(second.reopen).not.toHaveBeenCalled()
     await vi.waitFor(() =>
       expect(second.offers.list()).toMatchObject([{ heldReason: PAUSE_ALL_RESTART_HELD_REASON }])
     )
-    writeForkPauseAll(false, { by: 'cli' })
+    await writeForkPauseAll(false, { by: 'cli' })
     await vi.waitFor(() => expect(second.sendPrompt).toHaveBeenCalledTimes(1))
     // A third start after the release finds nothing to resume again.
     resetForkPauseAllCacheForTests()
+    await refreshForkPauseAll()
     const third = appStart()
     expect(third.offers.list()).toEqual([])
     expect(await third.holds.release()).toEqual([])
@@ -225,7 +229,7 @@ describe('a restart while Pause all is engaged', () => {
 
   it('resumes the held worker at the next start when the switch was released while this host was down', async () => {
     const dispatchId = lostWorker()
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     appStart().recover(dispatchId)
     await heldNoteSaved()
     // Released with no runtime here to hear it (another process removed the file).
@@ -233,6 +237,7 @@ describe('a restart while Pause all is engaged', () => {
     // Released by hand while the app was down: both files go (BAD-1445).
     rmSync(join(paths.userData, PAUSE_ALL_LATCH_FILE_NAME), { force: true })
     resetForkPauseAllCacheForTests()
+    await refreshForkPauseAll()
     const next = appStart()
     next.recover(dispatchId)
     await vi.waitFor(() => expect(next.sendPrompt).toHaveBeenCalledTimes(1))
@@ -243,13 +248,14 @@ describe('a restart while Pause all is engaged', () => {
     const dispatchId = lostWorker()
     // Offered at a start with Resume work on restart off, before any pause.
     appStart(false).recover(dispatchId)
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     resetForkPauseAllCacheForTests()
+    await refreshForkPauseAll()
     const next = appStart()
     next.recover(dispatchId)
     expect(next.offers.list()).toHaveLength(1)
     expect(next.offers.list()[0]?.heldReason).toBeUndefined()
-    writeForkPauseAll(false, { by: 'cli' })
+    await writeForkPauseAll(false, { by: 'cli' })
     await next.holds.release()
     expect(next.reopen).not.toHaveBeenCalled()
     expect(isWorkerRestartOffered(db, dispatchId)).toBe(true)
@@ -257,13 +263,14 @@ describe('a restart while Pause all is engaged', () => {
 
   it('resumes held workers only once this start has placed its restored terminals, each once', async () => {
     const heldBefore = lostWorker(0)
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     appStart().recover(heldBefore)
     await heldNoteSaved()
     resetForkPauseAllCacheForTests()
+    await refreshForkPauseAll()
     // The next start: released while it is still restoring terminals, and another lost worker judged.
     const next = appStart()
-    writeForkPauseAll(false, { by: 'cli' })
+    await writeForkPauseAll(false, { by: 'cli' })
     const lostNow = lostWorker(1)
     next.judgeLost(heldBefore, lostNow)
     await next.holds.release()
@@ -283,13 +290,13 @@ describe('a restart while Pause all is engaged', () => {
 
   it('leaves a held worker offered to its person when its released resume fails', async () => {
     const dispatchId = lostWorker()
-    writeForkPauseAll(true, { by: 'cli' })
+    await writeForkPauseAll(true, { by: 'cli' })
     const start = appStart(
       true,
       vi.fn(async () => null)
     )
     start.recover(dispatchId)
-    writeForkPauseAll(false, { by: 'cli' })
+    await writeForkPauseAll(false, { by: 'cli' })
     await vi.waitFor(() => expect(start.reopen).toHaveBeenCalledTimes(1))
     await vi.waitFor(() => expect(isWorkerRestartOffered(db, dispatchId)).toBe(true))
     expect(start.failLost).not.toHaveBeenCalled()

@@ -53,7 +53,7 @@ afterEach(async () => {
   for (const flush of flushes.splice(0)) {
     flush()
   }
-  writeForkPauseAll(false, { by: 'test' })
+  await writeForkPauseAll(false, { by: 'test' })
   resetForkPauseAllCacheForTests()
   await closeTestStores()
   removeTreeSync(testState.dir)
@@ -162,7 +162,7 @@ async function setup() {
 describe("an agent's Run now under Pause all (BAD-1543)", () => {
   it.each(AGENTS)('starts no turn when %s asks, and says why', async (_who, ask, named) => {
     const { service, sessions, runNow } = await setup()
-    writeForkPauseAll(true, { by: 'test' })
+    await writeForkPauseAll(true, { by: 'test' })
     const run = await runNow(ask)
     expect(run.status).toBe('skipped_unavailable')
     expect(run.error).toMatch(/^Paused by pause-all: nothing unattended starts/)
@@ -173,7 +173,7 @@ describe("an agent's Run now under Pause all (BAD-1543)", () => {
 
   it.each(PERSONS)('starts as before when %s asks', async (_who, ask) => {
     const { service, sessions, runNow } = await setup()
-    writeForkPauseAll(true, { by: 'test' })
+    await writeForkPauseAll(true, { by: 'test' })
     const run = await runNow(ask)
     expect(run.status).not.toBe('skipped_unavailable')
     expect(sessions.startConversation).toHaveBeenCalledTimes(1)
