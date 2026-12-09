@@ -3397,6 +3397,9 @@ ones `SLRM-123 `).
   tool lists come from user configuration, so they are not measured. The check is a fork-only
   file under `config/scripts/static-analysis/ratchets/source-budget/`, so `run-ratchets.mjs`
   finds it by name; `package.json` and `run-lint.mjs` each add one line for it.
+  - **Fork rows in upstream tables (BAD-1636).** A markdown table pads every row to its widest
+    one, so a fork row wider than upstream's widest grows the whole table (bots.md's
+    worker-cleanup row cost about 3.5k that way). Keep a fork row inside upstream's widest.
 - **Run button on chat shell code blocks.** In a chat transcript, fenced blocks tagged `sh`,
   `bash`, `zsh`, `shell` or `console` get a Run button next to Copy.
   - The button flattens the fence to the one-line command that quick commands run.
@@ -9764,6 +9767,7 @@ Apply these in this order. Each one is a single commit.
 459. `BAD-1622 Command guards read Homebrew's g-prefixed GNU tools (grm, gfind, gsed, gmv, gcp, gtee and the rest) by their plain names, and read through unshare, nsenter, chroot, runuser, sg, sandbox-exec, npx and npm exec, bunx and bun x, and pnpm exec and dlx; a runner that shows the command other paths is unread and refused, one that moves its folder leaves its relative paths unknown`
 460. `BAD-1626 An agent's orca inbox answer or pause on another feature's Decision inbox row (a bot room chain held at its hop limit, a completion contract, the PR babysitter, a PR nudge, a goal loop or a PR loop) waits for a person (inbox-source), refused with no window; an answer to a chat's own question goes as before`
 461. `BAD-1635 package.json: the fork scripts the v1.4.299 merge dropped (check:private-names, check:injected-context-ratchet, generate:fork-settings-catalog, notices:generate) are back, and a fork test fails when one or a pnpm lint step's script is missing`
+462. `BAD-1636 Injected-context baseline raised for the 28 artifacts that grew while the ratchet script was missing (upstream growth and small fork additions), and the fork's bots.md worker-cleanup row shortened so it no longer widens every row of the table`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
