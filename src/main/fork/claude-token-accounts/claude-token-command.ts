@@ -1,6 +1,7 @@
 // BAD-906: run the command a token account names and return what it prints as the value. The value
 // goes to the caller and nowhere else: not to a log, an error message or a saved setting.
-import { execFile } from 'node:child_process'
+import { runProcess } from '@orca/process-host'
+import type { ProcessResult } from '@orca/process-host/process-spec'
 
 const COMMAND_TIMEOUT_MS = 20_000
 const MAX_OUTPUT_BYTES = 16 * 1024
@@ -39,37 +40,41 @@ export function runClaudeTokenCommand(
   options: { allowJsonObject?: boolean } = {}
 ): Promise<ClaudeTokenCommandResult> {
   const { program, args } = shellInvocation(command)
-  return new Promise((resolve) => {
-    execFile(
-      program,
-      args,
-      {
-        env,
-        timeout: COMMAND_TIMEOUT_MS,
-        maxBuffer: MAX_OUTPUT_BYTES,
-        windowsHide: true,
-        encoding: 'utf8'
-      },
-      (error, stdout, stderr) => {
-        const value = typeof stdout === 'string' ? stdout.trim() : ''
-        if (error) {
-          const code = (error as NodeJS.ErrnoException & { killed?: boolean }).killed
-            ? `did not answer within ${COMMAND_TIMEOUT_MS / 1000} seconds`
-            : `exited with an error${typeof error.code === 'number' ? ` (code ${error.code})` : ''}`
-          resolve(failure(`The command ${code}`, typeof stderr === 'string' ? stderr : '', value))
-          return
-        }
-        if (!value) {
-          resolve({ ok: false, message: 'The command printed nothing' })
-          return
-        }
-        const jsonObject = options.allowJsonObject === true && value.startsWith('{')
-        if (!jsonObject && /\s/.test(value)) {
-          resolve({ ok: false, message: 'The command printed more than one value' })
-          return
-        }
-        resolve({ ok: true, value })
-      }
+  return runProcess({
+    program,
+    args,
+    env,
+    timeoutMs: COMMAND_TIMEOUT_MS,
+    maxOutputBytes: MAX_OUTPUT_BYTES,
+    killOnOutputLimit: true
+  }).then(
+    (result) => readCommandResult(result, options),
+    () => failure('The command exited with an error', '', '')
+  )
+}
+
+function readCommandResult(
+  result: ProcessResult,
+  options: { allowJsonObject?: boolean }
+): ClaudeTokenCommandResult {
+  const value = result.stdout.trim()
+  if (result.timedOut || result.outputTruncated) {
+    return failure(
+      `The command did not answer within ${COMMAND_TIMEOUT_MS / 1000} seconds`,
+      result.stderr,
+      value
     )
-  })
+  }
+  if (result.code !== 0 || result.signal) {
+    const code = typeof result.code === 'number' ? ` (code ${result.code})` : ''
+    return failure(`The command exited with an error${code}`, result.stderr, value)
+  }
+  if (!value) {
+    return { ok: false, message: 'The command printed nothing' }
+  }
+  const jsonObject = options.allowJsonObject === true && value.startsWith('{')
+  if (!jsonObject && /\s/.test(value)) {
+    return { ok: false, message: 'The command printed more than one value' }
+  }
+  return { ok: true, value }
 }

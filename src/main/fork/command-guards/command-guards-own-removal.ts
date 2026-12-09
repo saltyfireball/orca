@@ -2,9 +2,8 @@
 // read from Orca's own state (the same rows `orca worktree ps` shows, the bot chat index) and from
 // git in the workspace itself, never from the command text beyond the selector it names. Fails
 // closed: a fact that cannot be read refuses the removal. Keep electron out of this file.
-import { execFile } from 'node:child_process'
+import { runProcess } from '@orca/process-host'
 import { relative, isAbsolute, resolve } from 'node:path'
-import { promisify } from 'node:util'
 import type { OwnWorktreeRemovalRequest } from '../../../shared/fork/command-guards-rules'
 import {
   decideOwnWorktreeRemoval,
@@ -15,8 +14,9 @@ import {
 import { readCommandGuardGit } from './command-guards-git-state'
 import type { OwnRemovalWorkerFacts } from './command-guards-own-worker-slot'
 
-const run = promisify(execFile)
 const GIT_TIMEOUT_MS = 15_000
+// execFile's default cap: more output than this reads as unreadable.
+const GIT_MAX_OUTPUT_BYTES = 1024 * 1024
 /** The hook script gives up after 8 s; a check not done by then refuses. */
 const DEADLINE_MS = 6_000
 
@@ -64,11 +64,20 @@ export type OwnRemovalOutcome = {
 
 async function git(cwd: string, args: string[]): Promise<{ code: number; out: string } | null> {
   try {
-    const { stdout } = await run('git', args, { cwd, timeout: GIT_TIMEOUT_MS, windowsHide: true })
-    return { code: 0, out: stdout }
-  } catch (error) {
-    const code = typeof error === 'object' && error !== null ? Reflect.get(error, 'code') : null
-    return typeof code === 'number' ? { code, out: '' } : null
+    const result = await runProcess({
+      program: 'git',
+      args,
+      cwd,
+      timeoutMs: GIT_TIMEOUT_MS,
+      maxOutputBytes: GIT_MAX_OUTPUT_BYTES,
+      killOnOutputLimit: true
+    })
+    if (result.timedOut || result.outputTruncated || result.signal || result.code === null) {
+      return null
+    }
+    return result.code === 0 ? { code: 0, out: result.stdout } : { code: result.code, out: '' }
+  } catch {
+    return null
   }
 }
 

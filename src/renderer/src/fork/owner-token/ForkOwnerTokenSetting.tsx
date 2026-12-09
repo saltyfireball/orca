@@ -2,6 +2,7 @@
 // such as an MCP server, answer a bot's items as you. The token shows here once, after a mint.
 import React, { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { getIntlLocale } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
@@ -73,7 +74,7 @@ export function ForkOwnerTokenSetting(): React.JSX.Element {
   const since =
     exists && status?.createdAt
       ? t('fork.ownerToken.since', 'A token exists, minted {{when}}.', {
-          when: new Date(status.createdAt).toLocaleString()
+          when: new Date(status.createdAt).toLocaleString(getIntlLocale())
         })
       : t('fork.ownerToken.none', 'No token exists. Nothing outside Orca can answer as you.')
 

@@ -8,7 +8,9 @@
 // The command is one shell line (`shell: true`), the way automation prechecks run theirs, so
 // a pipe or a quoted argument works as it does in a terminal. Stdin and stdout hold chat text:
 // neither is logged, and a failure is reported only as a short fixed reason in the verdict.
-import { spawn, type ChildProcess } from 'node:child_process'
+import { spawnProcess } from '@orca/process-host'
+import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
+import type { ChildProcess } from 'node:child_process'
 import { homedir } from 'node:os'
 import {
   parseIdleRecoveryVerdict,
@@ -18,6 +20,7 @@ import {
 } from '../../../shared/fork/idle-recovery'
 import type { IdleRecoverySettings } from '../../../shared/fork/idle-recovery-settings'
 import { classifyIdleRecoveryBuiltin } from './idle-recovery-builtin'
+import { shellLineSpec } from '../shell-line-spec'
 
 /** A verdict is a few short fields; anything past this is not one. */
 export const IDLE_RECOVERY_CLASSIFIER_MAX_STDOUT_BYTES = 64 * 1024
@@ -40,9 +43,10 @@ export function stopClassifier(child: ChildProcess, hasExited: () => boolean): v
   }
   if (process.platform === 'win32') {
     try {
-      const killer = spawn('taskkill', ['/pid', String(pid), '/t', '/f'], {
-        stdio: 'ignore',
-        windowsHide: true
+      const killer = spawnProcess({
+        program: windowsSystem32Binary('taskkill.exe'),
+        args: ['/pid', String(pid), '/t', '/f'],
+        stdio: 'ignore'
       })
       killer.on('error', () => child.kill())
       killer.unref()
@@ -82,13 +86,12 @@ function runClassifierCommand(
     }
     let child: ChildProcess
     try {
-      child = spawn(command, {
+      child = spawnProcess({
+        ...shellLineSpec(command),
         cwd: homedir(),
         detached: process.platform !== 'win32',
         env: process.env,
-        shell: true,
-        stdio: ['pipe', 'pipe', 'ignore'],
-        windowsHide: true
+        stdio: ['pipe', 'pipe', 'ignore']
       })
     } catch {
       resolve(finished('classifier command could not be started'))

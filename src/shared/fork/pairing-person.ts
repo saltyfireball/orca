@@ -13,6 +13,7 @@ export const FORK_PAIRING_REVOKE_PERSON_RUNTIME_CAPABILITY =
  *  them from the panes it starts (stripInheritedAgentSessionEnv) and sets its own only for agents. */
 export const PAIRING_AGENT_ENV_MARKERS = [
   'CLAUDECODE',
+  // ast-grep-ignore: claude-chat-entrypoint-owner -- read only, to tell an agent's shell from a person's; never set
   'CLAUDE_CODE_ENTRYPOINT',
   'CODEX_THREAD_ID',
   'CODEX_SESSION_ID',

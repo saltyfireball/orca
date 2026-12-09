@@ -4,6 +4,7 @@
 // RPC method, CLI command or paired client can start it, and none can set the command
 // (`forkSnoozeSettleCommand` is a runs-command setting that `orca settings` refuses to write).
 import { runProcess } from '@orca/process-host'
+import { shellLineSpec } from '../shell-line-spec'
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute } from 'node:path'
@@ -66,28 +67,13 @@ export function forkSnoozeSettleEnv(
   }
 }
 
-/** The user's command through the system shell, as Node's `shell: true` would run it. */
-function shellSpec(command: string): {
-  program: string
-  args: string[]
-  windowsVerbatimArguments?: boolean
-} {
-  return process.platform === 'win32'
-    ? {
-        program: process.env.ComSpec || 'cmd.exe',
-        args: ['/d', '/s', '/c', `"${command}"`],
-        windowsVerbatimArguments: true
-      }
-    : { program: '/bin/sh', args: ['-c', command] }
-}
-
 export async function runForkSnoozeCommand(
   command: string,
   options: { cwd: string; env: Record<string, string>; payload: string; timeoutMs: number }
 ): Promise<CommandOutcome> {
   try {
     const result = await runProcess({
-      ...shellSpec(command),
+      ...shellLineSpec(command),
       cwd: options.cwd,
       env: { ...process.env, ...options.env },
       input: options.payload,

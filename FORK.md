@@ -4883,6 +4883,23 @@ ones `SLRM-123 `).
       `fork.customAppTheme.preview.*` keys.
     - Lost work pull request links open through `openAppHttpLink`, so they follow the app's
       link setting.
+- **Fork main passes `pnpm lint` (BAD-1638).** BAD-1636 brought back the last missing lint
+  script, so every step of `pnpm lint` ran on fork code again and 20 of 55 failed. Each fix keeps
+  what the code does; what each step changed:
+  - **Process host.** Fork code starts processes through `@orca/process-host`, not
+    `node:child_process`: the token account command, the auto placement `vm_stat` read and the
+    own-removal git reads through `runProcess` (same timeout, output cap and failure readings),
+    and the done check, idle recovery classifier and notify command, and goal judge through
+    `spawnProcess`. A user's one-line command goes through `shellLineSpec`
+    (`src/main/fork/shell-line-spec.ts`), the arguments Node's `shell: true` uses, shared with
+    the snooze command. The Windows tree kill spawns `System32\taskkill.exe`, not a bare
+    `taskkill` from PATH.
+  - **Baselined in `config/main-sync-spawn-baseline.txt`:** `agent-slice-install.ts` (1), the
+    daemon's one `systemctl` call once after the terminal scopes resolve, like upstream's
+    `terminal-scopes.ts` beside it.
+  - **Small fixes.** The owner token's date formats for the UI language; the pairing marker list
+    keeps `CLAUDE_CODE_ENTRYPOINT` with an `ast-grep-ignore` (it only reads the name to tell an
+    agent's shell from a person's).
 - **Idle recovery and the Decision inbox (SLRM-2196).** Off by default (`forkIdleSweepMode`
   `off`, Settings > Blackfish). An agent's turn can end with a question to you, or with work it
   offered or promised and never started. With the mode on, a sweep in the main process reads how
@@ -9827,6 +9844,7 @@ Apply these in this order. Each one is a single commit.
 465. `BAD-1621 The side chat closers (the fork's auto-close and upstream's finished side chat closer) keep a chat the owner typed into within the idle window when mail or an automation turn came after the owner's message: the owner's last message is read from the chat's journal, not from its last turn`
 466. `BAD-1630 Upstream's webhooks.reveal, rotate, secret and sample follow the maker rule: an agent reads or replaces only the keys of hooks on automations it made, another's waits for a person, and the RPC spoken by hand from a shell waits too`
 467. `BAD-1636 Injected-context baseline raised for the 28 artifacts that grew while the ratchet script was missing (upstream growth and small fork additions), and the fork's bots.md worker-cleanup row shortened so it no longer widens every row of the table`
+468. `BAD-1638 Fork main passes pnpm lint: fork code fixed step by step (process host, switch cases, typed reads, localization, renderer and timer ratchets), with the steps left as their own cards listed under the feature`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -1,7 +1,9 @@
 // Completion contract (BAD-676, FORK.md): runs one done check in the worker's workspace, on the
 // host that workspace lives on. The command is only ever text the coordinator put in the Task's
 // spec; nothing a worker wrote reaches a shell. Output is merged, capped and kept as a tail.
-import { spawn, type ChildProcess } from 'node:child_process'
+import { spawnProcess } from '@orca/process-host'
+import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
+import type { ChildProcess } from 'node:child_process'
 import type { ForkDoneCheckResult } from '../../../shared/fork/completion-contract'
 import { tailLines } from '../../../shared/fork/completion-contract'
 
@@ -65,9 +67,10 @@ export function killCheckTree(child: ChildProcess, hasExited: () => boolean): vo
   }
   if (process.platform === 'win32') {
     try {
-      const killer = spawn('taskkill', ['/pid', String(pid), '/t', '/f'], {
-        stdio: 'ignore',
-        windowsHide: true
+      const killer = spawnProcess({
+        program: windowsSystem32Binary('taskkill.exe'),
+        args: ['/pid', String(pid), '/t', '/f'],
+        stdio: 'ignore'
       })
       killer.on('error', () => child.kill('SIGKILL'))
       killer.unref()
@@ -98,15 +101,16 @@ export const localCheckRunner: CheckRunner = (target, command, timeoutMs) =>
       clearTimeout(timer)
       resolve({ exitCode, output, timedOut })
     }
-    let child: ReturnType<typeof spawn>
+    let child: ChildProcess
     try {
-      child = spawn(file, args, {
+      child = spawnProcess({
+        program: file,
+        args,
         cwd,
         env: { ...process.env, CI: process.env.CI ?? '1' },
         stdio: ['ignore', 'pipe', 'pipe'],
         // Its own process group off Windows, so the deadline can end the whole command.
-        detached: process.platform !== 'win32',
-        windowsHide: true
+        detached: process.platform !== 'win32'
       })
     } catch (error) {
       output = error instanceof Error ? error.message : String(error)

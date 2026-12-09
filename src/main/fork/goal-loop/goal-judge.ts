@@ -2,7 +2,8 @@
 // shell line that reads a JSON object on stdin (the criteria, and the agent's last message fenced
 // as untrusted data) and prints a verdict. The command is the user's own setting, never agent
 // text. A failed start, a non-zero exit, a timeout or too much output is a verdict of not met.
-import { spawn, type ChildProcess } from 'node:child_process'
+import { spawnProcess } from '@orca/process-host'
+import type { ChildProcess } from 'node:child_process'
 import { homedir } from 'node:os'
 import {
   judgeInput,
@@ -11,6 +12,7 @@ import {
   type GoalLoopSettings
 } from '../../../shared/fork/goal-loop'
 import { stopClassifier } from '../idle-recovery/idle-recovery-classifier'
+import { shellLineSpec } from '../shell-line-spec'
 
 const MAX_STDOUT_BYTES = 64 * 1024
 
@@ -27,13 +29,12 @@ export function runGoalJudge(
   return new Promise((resolve) => {
     let child: ChildProcess
     try {
-      child = spawn(command, {
+      child = spawnProcess({
+        ...shellLineSpec(command),
         cwd: homedir(),
         detached: process.platform !== 'win32',
         env: process.env,
-        shell: true,
-        stdio: ['pipe', 'pipe', 'ignore'],
-        windowsHide: true
+        stdio: ['pipe', 'pipe', 'ignore']
       })
     } catch {
       resolve(notMet('The judge command could not be started.'))

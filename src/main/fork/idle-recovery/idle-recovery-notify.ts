@@ -4,8 +4,9 @@
 // JSON (`notifyWebhookUrl`), and a command given the same JSON on stdin (`notifyCommand`). A
 // failing target is logged without its address or output and never stops the others or the
 // sweep. Never throws.
-import { spawn } from 'node:child_process'
+import { spawnProcess } from '@orca/process-host'
 import { killCheckTree } from '../completion-contract/check-runner'
+import { shellLineSpec } from '../shell-line-spec'
 import type { IdleRecoverySettings } from '../../../shared/fork/idle-recovery-settings'
 import type { ForkIdleRecoveryInboxItem } from '../../../shared/fork/idle-recovery-wire'
 
@@ -123,8 +124,8 @@ function runCommand(command: string, payload: string, timeoutMs: number): Promis
     }
     try {
       // Its own process group off Windows, so the deadline ends what the shell line started too.
-      const child = spawn(command, {
-        shell: true,
+      const child = spawnProcess({
+        ...shellLineSpec(command),
         detached: process.platform !== 'win32',
         stdio: ['pipe', 'ignore', 'ignore']
       })
@@ -139,8 +140,8 @@ function runCommand(command: string, payload: string, timeoutMs: number): Promis
       }, timeoutMs)
       child.on('error', () => finish('failed'))
       child.on('close', (code) => finish(code === 0 ? 'ok' : 'failed'))
-      child.stdin.on('error', () => undefined)
-      child.stdin.end(payload)
+      child.stdin?.on('error', () => undefined)
+      child.stdin?.end(payload)
     } catch {
       finish('failed')
     }

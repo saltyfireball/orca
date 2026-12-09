@@ -2,7 +2,7 @@
 // own, and rank them. The RPC methods in fork-auto-placement.ts wire the real runtime in; tests
 // pass fakes.
 import os from 'node:os'
-import { execFile } from 'node:child_process'
+import { runProcess } from '@orca/process-host'
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import {
   FORK_PLACEMENT_LOCAL_KEY,
@@ -42,11 +42,10 @@ export function parseDarwinVmStat(text: string): number | null {
 }
 
 function readDarwinFreeMemory(): Promise<number | null> {
-  return new Promise((resolve) => {
-    execFile('/usr/bin/vm_stat', [], { timeout: 1_000 }, (error, stdout) => {
-      resolve(error ? null : parseDarwinVmStat(String(stdout)))
-    })
-  })
+  return runProcess({ program: '/usr/bin/vm_stat', timeoutMs: 1_000 }).then(
+    (result) => (result.code === 0 && !result.timedOut ? parseDarwinVmStat(result.stdout) : null),
+    () => null
+  )
 }
 
 /** This machine's cores, one-minute load average and free memory. */
