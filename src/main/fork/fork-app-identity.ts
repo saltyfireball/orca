@@ -12,8 +12,6 @@ export const FORK_COMPUTER_USE_BUNDLE_ID = `${FORK_APP_BUNDLE_ID}.computer-use`
 // electron-builder names the Electron helper apps `<appId>.helper`.
 const FORK_HELPER_BUNDLE_ID = `${FORK_APP_BUNDLE_ID}.helper`
 
-const bundleIdByExecPath = new Map<string, string | null>()
-
 /** CFBundleIdentifier of the .app whose Contents/MacOS holds execPath, or null. */
 export function readExecutableBundleId(execPath: string): string | null {
   try {
@@ -25,24 +23,25 @@ export function readExecutableBundleId(execPath: string): string | null {
   }
 }
 
-/** The fork's bundle id when this process runs inside the packaged fork app, else null. */
-export function runningForkBundleId(execPath: string = process.execPath): string | null {
-  // Only a macOS app bundle has Contents/Info.plist beside Contents/MacOS, so other platforms get null.
-  let bundleId = bundleIdByExecPath.get(execPath)
-  if (bundleId === undefined) {
-    bundleId = readExecutableBundleId(execPath)
-    bundleIdByExecPath.set(execPath, bundleId)
-  }
+// BAD-1652: this process's own bundle id, read once as the module loads (one small file inside
+// the app bundle, which cannot change while the app runs). Every answer below reads it from memory.
+// Only a macOS app bundle has Contents/Info.plist beside Contents/MacOS, so other platforms get null.
+const RUNNING_BUNDLE_ID = readExecutableBundleId(process.execPath)
+
+/** The fork's bundle id when this process (or the app `bundleId` names) is the packaged fork. */
+export function runningForkBundleId(
+  bundleId: string | null = RUNNING_BUNDLE_ID
+): typeof FORK_APP_BUNDLE_ID | null {
   return bundleId === FORK_APP_BUNDLE_ID ? FORK_APP_BUNDLE_ID : null
 }
 
 /** TCC names the fork or its Electron helper as responsible for prompts the fork caused. */
 export function isForkTccResponsibleIdentifier(
   identifier: string,
-  execPath: string = process.execPath
+  bundleId: string | null = RUNNING_BUNDLE_ID
 ): boolean {
   return (
-    runningForkBundleId(execPath) !== null &&
+    runningForkBundleId(bundleId) !== null &&
     (identifier === FORK_APP_BUNDLE_ID || identifier === FORK_HELPER_BUNDLE_ID)
   )
 }
