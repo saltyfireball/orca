@@ -181,6 +181,7 @@ describe('automations chained on a run ending', () => {
     return { store, service, sessions, make }
   }
 
+  // ast-grep-ignore: test-no-real-time-wait -- a chained run would start after the result; nothing signals none.
   const flush = () => new Promise((resolve) => setTimeout(resolve, 60))
   // A person's own start, not a chained one: a Slack mention.
   const SEED: AutomationEventTrigger = { id: 'seed', source: 'slack', event: 'mentioned' }

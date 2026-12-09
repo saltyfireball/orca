@@ -3,7 +3,7 @@
 // default), tells the coordinator, and wakes a chat that mail waits behind. A limit that names no
 // reset is continued after the backoff, and a send to a limited chat is delivered. BAD-1585: an
 // account the owner paused is never a target, read from the real accounts snapshot and settings.
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { setForkLimitCutObserver } from '../../../../fork/limit-resume/limit-resume-native'
 import { limitSwitchCandidates } from '../../../../fork/limit-resume/limit-carry-on-accounts'
 import type { PooledLimitsSnapshot } from '../../../../fork/pooled-limits/pooled-limits-machine'
@@ -27,6 +27,8 @@ afterEach(() => {
 
 const RESET = HOST_TEST_NOW + 3 * 3_600_000
 let clock = HOST_TEST_NOW
+// The carry-on service's handling of each cut the sweep reports.
+const observed: Promise<void>[] = []
 
 type Cut = { turnItemId: string; resetsAt?: number; turnEndedAt: number; chain: number }
 
@@ -105,15 +107,14 @@ function carryOn(
     chatName: () => 'Worker one',
     ...ports
   })
-  setForkLimitCutObserver((id, cut) => void service.observe(id, cut))
+  setForkLimitCutObserver((id, cut) => void observed.push(service.observe(id, cut)))
   return { moves, told, woke, service }
 }
 
 const tick = async (cut: Cut | null, sent: string[] = [], now = HOST_TEST_NOW) => {
   clock = now
   await sweepOver(cut, sent, now).tick()
-  await vi.waitFor(() => undefined)
-  await new Promise((resolve) => setTimeout(resolve, 5))
+  await Promise.all(observed.splice(0))
 }
 
 const limited: Cut = {

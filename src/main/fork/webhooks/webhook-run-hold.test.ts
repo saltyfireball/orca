@@ -180,6 +180,7 @@ describe('a webhook delivery (BAD-1592)', () => {
 
     const before = runs().length
     await writeForkPauseAll(false, { by: 'test' })
+    // ast-grep-ignore: test-no-real-time-wait -- a catch-up would start after the release; nothing signals none.
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(runs()).toHaveLength(before)
     expect(sessions.startConversation).not.toHaveBeenCalled()

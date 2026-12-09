@@ -70,7 +70,7 @@ function newChatStart(name: string) {
 }
 
 /** The 2 s queue poll and memory samples, run as the app's timers would. */
-async function wait(ms: number): Promise<void> {
+async function advance(ms: number): Promise<void> {
   const step = 5_000
   for (let passed = 0; passed < ms; passed += step) {
     await vi.advanceTimersByTimeAsync(Math.min(step, ms - passed))
@@ -126,7 +126,7 @@ describe('a new chat while memory reads low (BAD-1523)', () => {
         sessionId: chat.sessionId,
         heldReason: 'memory is low'
       })
-      await wait(FORK_MEMORY_WARN_HOLD_MS + 5_000)
+      await advance(FORK_MEMORY_WARN_HOLD_MS + 5_000)
       expect(chat.started).toHaveBeenCalledTimes(1)
       await expect(chat.outcome).resolves.toEqual({ ok: true })
       expect(agentQueueGate().entries()).toEqual([])
@@ -147,16 +147,16 @@ describe('a new chat while memory reads low (BAD-1523)', () => {
     const chat = newChatStart('swap-growing')
     await vi.advanceTimersByTimeAsync(0)
     expect(chat.started).not.toHaveBeenCalled()
-    await wait(FORK_MEMORY_WARN_HOLD_MS + 5_000)
+    await advance(FORK_MEMORY_WARN_HOLD_MS + 5_000)
     expect(chat.started).not.toHaveBeenCalled()
-    await wait(FORK_MEMORY_SWAP_GROWTH_HOLD_MS)
+    await advance(FORK_MEMORY_SWAP_GROWTH_HOLD_MS)
     expect(chat.started).toHaveBeenCalledTimes(1)
   })
 
   it('critical pressure still holds past every limit, and the start goes once it eases', async () => {
     await sample({ pressure: 'critical' })
     const chat = newChatStart('critical')
-    await wait(FORK_MEMORY_SWAP_GROWTH_HOLD_MS + 10_000)
+    await advance(FORK_MEMORY_SWAP_GROWTH_HOLD_MS + 10_000)
     expect(chat.started).not.toHaveBeenCalled()
     await sample({ pressure: 'normal' })
     await vi.advanceTimersByTimeAsync(2_000)

@@ -61,6 +61,7 @@ it('hands off a held stop once resume-all releases the switch', async () => {
       line: 'usage limit'
     }
   ])
+  // ast-grep-ignore: test-no-real-time-wait -- a hand-off would start after the change; nothing signals none.
   await new Promise((resolve) => setTimeout(resolve, 5))
   expect(faked.start).not.toHaveBeenCalled()
   await writeForkPauseAll(false, { by: 'cli' })

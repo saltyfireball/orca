@@ -202,6 +202,7 @@ describe('pause all over bot mail', () => {
     setStructuredAgentSessionHost(null)
     const after = runtime()
     startBotGroupsSoon(after.service, () => true)
+    // ast-grep-ignore: test-no-real-time-wait -- the start runs on its own timer; nothing signals it did nothing.
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(after.redrive).not.toHaveBeenCalled()
     expect(existsSync(join(paths.userData, PAUSE_ALL_HELD_MAIL_FILE_NAME))).toBe(true)
@@ -261,6 +262,7 @@ describe('pause all over bot mail', () => {
         ]
       }) as never
     expect(await sendBotItemMail(service, owed(1))).toBe(true)
+    // ast-grep-ignore: test-no-real-time-wait -- a chat line would be written after the send; nothing signals none.
     await new Promise((resolve) => setTimeout(resolve, 5))
     expect(chatLine).not.toHaveBeenCalled()
     await writeForkPauseAll(true, { by: 'cli' })

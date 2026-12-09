@@ -2,7 +2,7 @@
 // (OrcaRuntimeService builds the holds, the resume and its offers), the real recovery plan that finds
 // a lost worker, the real startup hook and the real `fork.pauseAll.set` method a paired client calls.
 // Only the terminal itself is stood in for: the reopened agent, its readiness and the prompt send.
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,7 +14,10 @@ import {
   resetForkPauseAllCacheForTests,
   writeForkPauseAll
 } from './pause-all-state'
-import { PAUSE_ALL_RESTART_HELD_REASON } from './pause-all-restart-holds'
+import {
+  PAUSE_ALL_RESTART_HELD_REASON,
+  PAUSE_ALL_RESTART_HOLDS_FILE_NAME
+} from './pause-all-restart-holds'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -166,7 +169,8 @@ describe('Pause all over the real runtime restart resume', () => {
     first.settle()
     await vi.waitFor(() => expect(first.runtime.terminalWorkerRestartOffers.list()).toHaveLength(1))
     // The note reaches disk before the app quits.
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    const note = join(testState.dir, PAUSE_ALL_RESTART_HOLDS_FILE_NAME)
+    await vi.waitFor(() => expect(readFileSync(note, 'utf8')).toContain(dispatchId))
     first.db.close()
     await closeTestStores()
 

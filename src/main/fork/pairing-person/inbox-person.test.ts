@@ -285,7 +285,7 @@ describe('orca inbox pause on a chat a person paused (BAD-1584)', () => {
     })
   })
 
-  const pause = (resume: boolean) =>
+  const inboxPause = (resume: boolean) =>
     FORK_INBOX_HANDLERS['inbox pause'](
       cli([['id', PERSON_ROW], ...(resume ? [['resume', true] as [string, boolean]] : [])])
     )
@@ -293,7 +293,7 @@ describe('orca inbox pause on a chat a person paused (BAD-1584)', () => {
 
   it("refuses an agent's resume with no window, and asks when one can", async () => {
     vi.stubEnv('CLAUDECODE', '1')
-    await expect(pause(true)).rejects.toThrow(
+    await expect(inboxPause(true)).rejects.toThrow(
       /resuming a chat a person paused in the Decision inbox needs a person/
     )
     expect(pausedIds()).toEqual([PERSON_ROW])
@@ -302,9 +302,9 @@ describe('orca inbox pause on a chat a person paused (BAD-1584)', () => {
       asks.push(ask)
       return asks.length > 1
     })
-    await expect(pause(true)).rejects.toThrow(/needs a person/)
+    await expect(inboxPause(true)).rejects.toThrow(/needs a person/)
     expect(pausedIds()).toEqual([PERSON_ROW])
-    await pause(true)
+    await inboxPause(true)
     expect(pausedIds()).toEqual([])
     expect(asks.map((ask) => ask.action)).toEqual(['inbox-resume', 'inbox-resume'])
     expect(asks.map((ask) => ask.detail)).toEqual([
@@ -318,10 +318,10 @@ describe('orca inbox pause on a chat a person paused (BAD-1584)', () => {
     const confirm = vi.fn(async () => false)
     setForkPairingPersonConfirm(confirm)
     vi.stubEnv('CLAUDECODE', '1')
-    await pause(false)
+    await inboxPause(false)
     expect(pausedIds()).toEqual([PERSON_ROW])
     vi.stubEnv('CLAUDECODE', '')
-    await pause(true)
+    await inboxPause(true)
     expect(pausedIds()).toEqual([])
     expect(confirm).not.toHaveBeenCalled()
   })

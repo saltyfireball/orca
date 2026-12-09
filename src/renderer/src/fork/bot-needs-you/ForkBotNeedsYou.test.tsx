@@ -72,6 +72,7 @@ const listed = (): string[] =>
   )
 const settle = (): Promise<void> =>
   act(async () => {
+    // ast-grep-ignore: test-no-real-time-wait-tsx -- gives the host reads and effects room to change the count; the tests check it does not.
     await new Promise((resolve) => setTimeout(resolve, 30))
   })
 

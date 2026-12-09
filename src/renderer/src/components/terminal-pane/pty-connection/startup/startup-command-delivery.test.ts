@@ -22,6 +22,7 @@ vi.mock('../../input/paste/terminal-startup-command-paste', () => ({
   }) => {
     pastes.push(command)
     transport.sendInput(command, 'launch')
+    // ast-grep-ignore: test-no-real-time-wait -- 200 ms of the fake clock each test installs, not real time.
     await new Promise((resolve) => setTimeout(resolve, 200))
     return { status: 'pasted' }
   }
