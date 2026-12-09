@@ -2535,7 +2535,8 @@ ones `SLRM-123 `).
     the prompt.
   - **Files.** `src/main/fork/serve-keychain/serve-keychain-team-id.ts` and its test (real
     ad-hoc signed bundle). Upstream hooks: `serve-keychain-guard.ts` (three optional deps and one
-    block before the reachability probe) and `main-process-ready-foundation.ts` (passes `packaged`).
+    block before the reachability probe) and `main-process-ready-foundation.ts`, which loads the
+    guard through `src/main/fork/serve-keychain-ready.ts` (passes `packaged`; BAD-1640).
 
 - **No admin password prompt for the `orca` command (BAD-949).** On a Mac that runs unattended
   (a server), a macOS administrator dialog blocks until someone logs in and answers it, so no
@@ -10292,8 +10293,9 @@ Upstream files only get short hooks, which keeps merges small:
   child's stdin, which the wrapper keeps;
   `main-process-ready-foundation.ts` awaits `installForkReady(store)` in one line (chat survive's
   install and first readiness check, plus the usage ledger's retention watch), imported
-  with `forkPostReadyAppName` from `src/main/fork/fork-ready-foundation-hooks.ts` (one import line,
-  so the file stays at max-lines);
+  with `forkPostReadyAppName` from `src/main/fork/fork-ready-foundation-hooks.ts` through the
+  namespace import `src/main/fork/ready-foundation-hooks.ts`, which also re-exports two of the
+  file's own one-name imports so it stays under max-lines (BAD-1640);
   `forkChatSurvive` is in `src/shared/fork/fork-global-settings.ts`; `AdvancedPane.tsx` renders
   `src/renderer/src/fork/ForkChatSurviveSetting.tsx`.
 - Chat survive quit hook (SLRM-1394): `createClaudeCodeProcessSpawn` wraps the managed process in
@@ -10585,8 +10587,11 @@ Upstream files only get short hooks, which keeps merges small:
   - `NativeChatUserMessageRow.tsx` renders `ForkBoundaryCompactionMark` under the message, which
     gives nothing for any row the feature did not send.
   - orcad's `src/main/backend/core-runtime-activation.ts` calls `installForkHeadlessHost(...)`
-    (`src/main/fork/headless-host.ts`) before its RPC server is made (one import, one call, with
-    the call's result registered as a cleanup). Since BAD-800 (209) the call is awaited and passes
+    (`src/main/fork/headless-host.ts`) before its RPC server is made (one call, with the call's
+    result registered as a cleanup). Since BAD-1640 every fork hook there (this one, the settle
+    services, the two settings sources and Pause all's state) comes through the namespace import
+    `src/main/fork/core-activation-hooks.ts`, which also re-exports the file's orcad-lifecycle and
+    orcad-schedulers imports; `profiles-host-load.test.ts` keeps `installForkHeadlessHost` real in its stand-in. Since BAD-800 (209) the call is awaited and passes
     orcad's user data path, so agent and MCP profiles are loaded before the RPC server starts. It starts the same sweep with `windowless` set
     and marks the host for `orca settings` writes (SLRM-2307).
   - Since upstream 1.4.261 stores chats in SQLite, it and idle recovery read a chat's newest
@@ -10733,9 +10738,10 @@ Upstream files only get short hooks, which keeps merges small:
   `src/renderer/src/fork/device-approval/`, `src/renderer/src/fork/webhooks/`:
   - The `OrcaRuntimeRpcServer` constructor (`runtime-rpc.ts`) calls
     `attachForkDeviceApproval(this, options)` and `attachForkWebhooks(options)`.
-  - `runtime-rpc-websocket-dispatch.ts` asks `forkDeviceApprovalRefusal(...)` (wrapping
-    `forkDeviceApprovalWait`) once a request's device is known and replies `device_approval_pending`
-    when it returns a reply. BAD-804: `relayMobileRequest` there also uses one local `refuse(code,
+  - `runtime-rpc-websocket-dispatch.ts` asks `forkRefusedUnapprovedDevice(...)`
+    (`device-approval/websocket-dispatch-hooks.ts`, BAD-1640; it calls `forkDeviceApprovalRefusal`,
+    which wraps `forkDeviceApprovalWait`) once a request's device is known, which replies
+    `device_approval_pending` and returns true when the device waits for approval. BAD-804: `relayMobileRequest` there also uses one local `refuse(code,
     message)` helper, which keeps the file at its line limit.
   - `automation-dispatch-request.ts` passes the automation through `withForkWebhookPayload`
     in upstream's `launchInMain`, so bot and repo targets both get it.
@@ -11261,7 +11267,9 @@ Upstream files only get short hooks, which keeps merges small:
   `src/renderer/src/fork/bot-server-worker/`:
   - `BotWorkWorker` (`bot-work-types.ts`) gains `serverOwned?: true`, which
     `readServerOwnedWorker` sets; `BotItemLinkJoin.linkView` adds `server: { environmentId }` to
-    such a worker's dispatch link, typed in `bot-items.ts` (`server?: ForkBotItemServerWorker`).
+    such a worker's dispatch link, typed in `bot-items.ts` (`server?: ForkBotItemServerWorker`,
+    joined as `ForkBotItemDispatchFields` from `src/shared/fork/bot-items-hooks.ts` since BAD-1640,
+    which also holds the item's `steps` field and the three step event kinds).
   - `BotChatTreeWorker` (`bot-chat-tree.ts`) gains `forkServer?`; `botItemWorkerRow` spreads
     `forkServerWorkerRow(link)` last, and `botChatTreeWorkerOpen` returns
     `forkServerWorkerOpen(bot, worker)` first when it gives one.
@@ -11420,7 +11428,10 @@ Upstream files only get short hooks, which keeps merges small:
   `local-worker-start-dispatch.ts` call `forkStoreDoneContract` after they create the Task;
   `orchestration-params.ts` (`TaskCreateParams`) and `orchestration-worker-start-params.ts` spread
   `ForkDoneContractShape`; `runtime-orchestration-database-access.ts` calls
-  `installForkContractInboxSource` where the database's services start (`getOrchestrationDb`); `idle-recovery-wire.ts`,
+  `installForkContractInboxSource` where the database's services start (`getOrchestrationDb`;
+  since BAD-1640 that file makes one call, `installForkOrchestrationDb` in
+  `src/main/fork/orchestration-db-installs.ts`, which runs this install, the later-push watch,
+  worker retry and review resume in their old order); `idle-recovery-wire.ts`,
   `idle-recovery-sources.ts`, `inbox-format.ts`, `inbox-handlers.ts` and `ForkDecisionInboxRow.tsx`
   learn a `contract` row source. `src/cli/specs/index.ts` wraps the spec list in
   `withForkDoneContractFlags` and adds `FORK_COMPLETION_CONTRACT_COMMAND_SPECS`;
@@ -11518,7 +11529,10 @@ Upstream files only get short hooks, which keeps merges small:
   sends. `federation.ts` also calls `forkPinAttachedReviewer` with the agent the attach starts.
   BAD-820: both `remote-owned-start.ts` calls also pass `runtime` (the home's reviewer settings),
   and `federated-worker-start.ts` calls `forkFederatedStartCarry(args, ...)`, which passes it to
-  `forkFederatedCarry`.
+  `forkFederatedCarry`. BAD-1640: that file reaches it through `src/main/fork/federated-start-hooks.ts`
+  in two existing lines: `forkCarryCheckedServerName` runs the refusal where the launch plan reads
+  the server name (still before anything is created) and keeps the carry for the start, and
+  `forkAttachFields` spreads it beside upstream's child-parent fields.
 - Result schema (BAD-816), small edits in stock files: `send-params.ts` spreads
   `ForkResultSendShape` (`forkResult`); `remote-owned-import.ts` passes each imported worker mail
   through `forkTakeRemoteResult`; `worker-dispatch-preamble.ts` wraps the task text in
@@ -11614,8 +11628,9 @@ Upstream files only get short hooks, which keeps merges small:
   `recoverableSubmissions` (`journal-domain-input-recovery.ts`). The
   fork's `agent-queue-ipc.ts` passes the same runtime terminals on the desktop.
 - Pause all read from memory (BAD-1643), one hook in a stock file: `core-runtime-activation.ts`
-  awaits `installForkPauseAllState()` (`src/main/fork/pause-all/pause-all-state.ts`) after its
-  event loop probe starts, before the profile and any restore.
+  awaits `installForkPauseAllState()` (`src/main/fork/pause-all/pause-all-state.ts`, through
+  `core-activation-hooks.ts` since BAD-1640) after its event loop probe starts, before the profile
+  and any restore.
 - Worker done escalated (BAD-816), one hook in a stock file: `orchestration-worker-settlement.ts`
   (`requireWorkerDoneSettlement`) calls `forkRefuseEscalatedWorkerDone` before its
   post-verification read (`src/cli/fork/worker-done-escalated.ts`).
@@ -11735,7 +11750,9 @@ Upstream files only get short hooks, which keeps merges small:
   BAD-1038: `orchestration-worker-start-params.ts` spreads `ForkStartedByBotShape`;
   `local-worker-start-dispatch.ts` calls `forkRecordStartedByBot` after `forkStoreDoneContract`;
   `remote-owned-start.ts` spreads `forkStartedByBotCarry` into the server start;
-  `runtime-worktree-ps-summaries.ts` takes `recordedBots` as a last-resort bot of a workspace and
+  `runtime-worktree-ps-summaries.ts` takes `recordedBots` as a last-resort bot of a workspace
+  (wrapping upstream's lookup with `withRecordedBots`, `worker-archive/recorded-bot-owner.ts`,
+  BAD-1640) and
   `workspace-process-listing.ts` passes it.
   BAD-1303: `workspace-process-listing.ts` passes `this.store` as the second argument of
   `forkRecordedBotsOfWorktrees`, which adds the bot of a workspace under a bot home.
@@ -12050,7 +12067,7 @@ Upstream files only get short hooks, which keeps merges small:
 
 - Custom ACP agents (BAD-873), small edits in stock files:
   - **The agent id.** `custom-acp` is added to `tui-agent.ts`, `tui-agent-config.ts` (detection
-    off on every runtime), `tui-agent-display-names.ts`, `agent-kind.ts`,
+    off on every runtime; `CUSTOM_ACP_TUI` in `src/shared/fork/tui-agent-hooks.ts`, BAD-1640), `tui-agent-display-names.ts`, `agent-kind.ts`,
     `agent-type-icon-agent.ts`, `agent-chat-permission-support.ts` (ACP modes),
     `skills-cli-agent-keys.ts`, `native-chat-agent-profiles.ts`, `telemetry-property-schemas.ts`
     and `BOT_AGENTS` in `bot-record-schemas.ts`. These are one entry each in exhaustive maps, and
@@ -12105,7 +12122,9 @@ Upstream files only get short hooks, which keeps merges small:
     takes a `typedBy` send option, as the client send handler sets it (the body built by the
     provider fixture's `rigSendBody`, which keeps the rig file under its line cap).
   - **Create.** `structured-agent-session-create.ts` calls `forkCustomAcpCreate` (strip the option,
-    pin the home). `structured-agent-session-precommit-refusal.ts` keeps the reason of its refusal
+    pin the home) through `custom-acp-create-hooks.ts` (BAD-1640): `forkCustomAcpArgs` strips the
+    option in one line and keeps the pin for those args, and `forkResolveCreateIntent` makes
+    upstream's resolve call and puts the pin on its result. `structured-agent-session-precommit-refusal.ts` keeps the reason of its refusal
     (`forkCustomAcpRefusalMessage`).
   - **Bots.**
     - `BotSchema` gains `customAcpAgent` and `BotUpdate` a nullable one (`bots-lifecycle-params.ts`).
@@ -12113,7 +12132,9 @@ Upstream files only get short hooks, which keeps merges small:
     - `bot-chat-session.ts` replaces a Home chat on another custom agent and adds
       `forkCustomAcpBotOption` to a start's options.
     - `bot-structured-session-wiring.ts` (`resolveSessionInstructions`) returns
-      `forkCustomAcpBotInstructions` first.
+      `forkCustomAcpBotInstructions` first, through `forkBotSessionInstructions` in
+      `src/main/fork/bot-session-wiring-hooks.ts`, which makes upstream's instructions call
+      otherwise (BAD-1640).
   - **Answering requests (BAD-904).** `bot-request-outcome.ts` (`settleBotRequests`) calls
     `forkCustomAcpAnswerFromFinal` when a turn ends. `reply-method.ts` moves the store of a reply
     to plain mail into the exported `storeMailReply`, which the handler and the fork call; the
@@ -12938,8 +12959,9 @@ Choices where both sides changed:
 - Gemini was removed upstream: its hook source, setting (`geminiCliOAuthEnabled`) and agent are gone from the
   fork catalogs and tests.
 
-Line limits: `send-methods.ts`, `local-worker-start.ts`, `federation.ts`, `federated-worker-start.ts` and
-`task-page-github-landing-refresh-run.tsx` carry a `max-lines` disable naming the fork hooks that need it.
+Line limits: `send-methods.ts` and `federation.ts` carry a `max-lines` disable naming the fork
+hooks that need it; `local-worker-start.ts`, `federated-worker-start.ts` and
+`task-page-github-landing-refresh-run.tsx` are back under the limit (BAD-1640).
 
 ## Merge notes: upstream v1.4.280 (BAD-845)
 

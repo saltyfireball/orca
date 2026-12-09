@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream v1.4.296 brought this file near the 300-line limit; the fork's custom ACP persona hook (FORK.md "Custom ACP agents") needs the extra lines. */
 // A host's structured-session wiring for bots: preambles, own tools, the turn context, and look-around turns.
 import type { Bot } from '../../shared/bot-types'
 import { BoundedMap } from '../../shared/collections/bounded-map'
@@ -8,7 +7,6 @@ import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
 import type { BotChatRow } from '../../shared/bots/bot-chat-row'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import type { BotLookAroundStore } from './bot-look-around-store'
-import { forkNoteBackgroundRuns } from '../fork/background-runs/background-run-status'
 import type { BotTurnNoteRead } from './bot-active-work'
 import {
   createSessionLaunchedToolsStore,
@@ -24,7 +22,7 @@ import type { BotChatJournal } from './bot-turn-rows'
 import type { BotRecentChatsSection } from './bot-recent-chats'
 import { BOT_FIRST_RUN_RULES, botSessionAgent } from './bot-preamble'
 import { botOwnSkillFolders, linkBotOwnSkills } from './bot-own-skills'
-import { botSessionInstructions } from './bot-session-instructions'
+import * as fork from '../fork/bot-session-wiring-hooks'
 import { createBotSessionMentions } from './bot-session-mentions'
 import type { BotController } from './bot-controller'
 import type { BotWorkRecord } from './bot-work-record'
@@ -36,7 +34,6 @@ import {
 import { linkedSkillsSection, NO_LINKED_SKILLS } from '../native-chat/native-chat-skill-roots'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
-import { forkCustomAcpBotInstructions } from '../fork/custom-acp-agents/custom-acp-bot-session'
 import {
   getBotProjectDisabledSkills,
   mergeBotEffectiveSkillRepoIds,
@@ -211,18 +208,14 @@ export function botStructuredSessionWiring(deps: {
   return {
     resolveSessionInstructions: async (record, launchDirectory, linkedSkills, eachStart) => {
       const bot = botOfRecord(record)
-      // Fork (FORK.md "Custom ACP agents"): an agent that keeps its own persona gets the rules only
-      // (plus upstream's bound-project block, which is not persona).
-      const owned = forkCustomAcpBotInstructions(bot, record)
-      const base = owned
-        ? await owned
-        : await botSessionInstructions(
-            turnContext,
-            bot ? [bot] : [],
-            { ...record, instructionsEachStart: eachStart },
-            launchDirectory,
-            linkedSkills
-          )
+      // Fork (FORK.md "Custom ACP agents"): an agent that keeps its own persona gets the rules only.
+      const base = await fork.forkBotSessionInstructions(
+        turnContext,
+        bot ? [bot] : [],
+        { ...record, instructionsEachStart: eachStart },
+        launchDirectory,
+        linkedSkills
+      )
       return appendBotBoundProjectInstructions(base, bot, deps.store())
     },
     resolveSessionEnv: (record) => resolveBotSessionEnv(botOfRecord(record), deps.store()),
@@ -297,10 +290,7 @@ export function botStructuredSessionWiring(deps: {
       }
       try {
         const { linked, ids, disabled } = await syncLinkedSkills(bot)
-        launchScans.set(record.sessionId, {
-          ids: ids.length > 0 ? ids : null,
-          disabled
-        })
+        launchScans.set(record.sessionId, { ids: ids.length > 0 ? ids : null, disabled })
         if (LIVE_SKILLS_PROVIDERS.has(record.provider)) {
           liveSkills.add(record.sessionId)
         } else {
@@ -330,7 +320,7 @@ export function botStructuredSessionWiring(deps: {
       turnReplied: deps.turnReplied
     },
     // A look reads through its allow-list; a tidy-up only replies, its new memory in its reply.
-    readOnlySession: forkNoteBackgroundRuns((sessionId: string) =>
+    readOnlySession: fork.forkNoteBackgroundRuns((sessionId: string) =>
       deps.lookAround.botOfLook(sessionId) !== null
         ? 'look-around'
         : deps.lookAround.botOfTidyUp(sessionId) !== null

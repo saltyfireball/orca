@@ -1,11 +1,9 @@
-/* eslint-disable max-lines -- Why: BAD-1342: upstream v1.4.286 brought this file to the 300-line limit; the fork's custom-acp entry (FORK.md "Custom ACP agents") needs the extra lines. */
-import type { TuiAgent } from './tui-agent'
+import { CUSTOM_ACP_TUI, MINIMAX_CODE_SUBCOMMANDS, type TuiAgent } from '../../fork/tui-agent-hooks'
 import {
   getOrcaCliCommandNameForPlatform,
   skipsLinuxOrcaCliRename
 } from '../../cli/orca-cli-command-name'
 import type { TuiAgentConfig, TuiAgentConfigSource } from './tui-agent-config-types'
-import { MINIMAX_CODE_SUBCOMMANDS } from '../../agent-status/process/minimax-code-non-interactive-command'
 
 function resolveTuiAgentConfig(source: TuiAgentConfigSource): TuiAgentConfig {
   return {
@@ -341,11 +339,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   // prettier-ignore
   jcode: { detectCmd: 'jcode', launchCmd: 'jcode', expectedProcess: 'jcode', promptInjectionMode: 'stdin-after-start', suppressOscColorQueryReplies: true },
   // Fork (FORK.md "Custom ACP agents"): chat only, never detected or launched in a terminal.
-  'custom-acp': {
-    detectCmd: 'orca-custom-acp-agent',
-    detectUnsupportedRuntimes: ['darwin', 'linux', 'win32', 'wsl', 'freebsd', 'openbsd'],
-    promptInjectionMode: 'stdin-after-start'
-  },
+  'custom-acp': CUSTOM_ACP_TUI,
   // Bare `reasonix` opens its interactive TUI; `-p`/`run` are headless one-shots.
   // prettier-ignore
   reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' }

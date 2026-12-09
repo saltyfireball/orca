@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork's ready hooks (FORK.md, SLRM-1394) add two lines. */
 import { app, session } from 'electron'
 import { configureMacMenuDeadKeyGuard } from '../menu/macos-menu-dead-key'
 import * as activation from '../window/activation/foreground-activation-policy'
@@ -24,10 +23,8 @@ import { createProfileStateStoreForStartup } from '../persistence/profile-state/
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import { scheduleSecretProtectionGapReport } from '../host/deferred-secret-protection-report'
-import { initSshHostKeyStoreFile } from '../ssh/host-keys/ssh-host-key-store'
-import { initOrcadHeldFenceTokenFile } from '../managed-server/activation/orcad-held-fence-tokens'
 import { neutralizeLegacyTerminalShimDir } from '../pty/shell-startup/legacy-terminal-shim-dir'
-import { forkPostReadyAppName, installForkReady } from '../fork/fork-ready-foundation-hooks'
+import * as fork from '../fork/ready-foundation-hooks'
 import { configureWindowsHostGitEnvironmentReadiness } from '../git/command-runner/host-routing/windows-host-git-environment'
 import { setDefaultWslDistroOverride } from '../git/command-runner/host-routing/wsl-command-resolution'
 import * as LazyWslHookRelay from '../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
@@ -97,7 +94,7 @@ export async function initializeReadyFoundation(): Promise<void> {
     app.setAppUserModelId(app.isPackaged ? identity.appUserModelId : process.execPath)
   }
   // Post-ready naming preserves packaged Keychain identity; dev already renamed before ready.
-  app.setName(forkPostReadyAppName(identity))
+  app.setName(fork.forkPostReadyAppName(identity))
   // Older builds put an unread count on the dock icon; clear any that is still showing.
   if (process.platform === 'darwin') {
     app.dock?.setBadge('')
@@ -105,10 +102,9 @@ export async function initializeReadyFoundation(): Promise<void> {
   updateGpuAccelerationAboutPanel()
   if (state.isServeMode) {
     // Profile loading can decrypt and hang; fence unreachable keychains first.
-    const { withholdUnreachableKeychainForServe } = await import('../host/serve-keychain-guard')
+    const { withholdUnreachableKeychainForServe } = await import('../fork/serve-keychain-ready')
     await withholdUnreachableKeychainForServe({
-      usesMockKeychain: app.commandLine.hasSwitch('use-mock-keychain'),
-      packaged: app.isPackaged
+      usesMockKeychain: app.commandLine.hasSwitch('use-mock-keychain')
     })
   }
   // Managed WSL launchers live outside the bundle; reconcile launcher/bridge compatibility after app updates.
@@ -197,7 +193,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   setNodeDistMirrorSettingReader(() => store.getSettings().nodeDistMirrorUrl)
   // Fork (SLRM-1394, SLRM-2138): chat survive (off unless switched on) checks its disk needs
   // before any session is restored; the usage ledger prunes when its retention changes.
-  await installForkReady(store)
+  await fork.installForkReady(store)
   // Main-process-ready waits on interrupted moves being reset or finished, bounded.
   state.wslMoveStartupRewriteReady = wslHostsServing()
     ? import('../persistence/moving-wsl-projects/startup/wsl-move-startup').then(
@@ -235,8 +231,8 @@ export async function initializeReadyFoundation(): Promise<void> {
     skipInDevelopment: !app.isPackaged
   })
   // Bind the profile host-key sidecar before connects or accepted trust records silently vanish each launch.
-  initSshHostKeyStoreFile(profile.dataFile)
-  initOrcadHeldFenceTokenFile(profile.dataFile)
+  fork.initSshHostKeyStoreFile(profile.dataFile)
+  fork.initOrcadHeldFenceTokenFile(profile.dataFile)
   // Neutralize legacy shims before PTY handlers, including headless serve which never opens a main window.
   neutralizeLegacyTerminalShimDir(app.getPath('userData'))
   const applyWindowsShellPath = (settings: ReturnType<typeof store.getSettings>): void => {

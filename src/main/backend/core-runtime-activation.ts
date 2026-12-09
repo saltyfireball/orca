@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1448: upstream v1.4.290 brought this file to the 300-line limit; the fork's headless host and settle services (FORK.md) needs the extra lines. */
 import type { BackendCoreHost } from './core-runtime'
 import type { OrcadHandle } from '../orcad/serve-startup/orcad-start-contract'
 import type { BackendCoreProfileShutdown } from './core-profile-shutdown'
@@ -10,18 +9,11 @@ import {
   describeOrcadBindExposure,
   resolveOrcadBindHost
 } from '../../shared/remote-runtime/orcad-lifecycle/orcad-bind-address'
-import {
-  startOrcadAgentSessionRecordStoreOpen,
-  stopOrcadStructuredAgentSessions
-} from '../orcad/host-lifecycle/orcad-lifecycle'
+import * as fork from '../fork/core-activation-hooks'
 import type { BackendServiceCleanup } from './service-composition'
 import { closeRemoteServerUpdater } from '../runtime/hosts/management/remote-server-updater'
 import { bindOrcadStopTerminalAdmission } from '../orcad/host-lifecycle/managed-stop/orcad-stop-terminal-admission'
 import { beginOrcadIdleExit } from '../orcad/host-lifecycle/idle-exit/orcad-managed-idle-exit-host'
-import {
-  orcadSchedulersKeepHostBusy,
-  startOrcadSchedulers
-} from '../orcad/host-runtime/orcad-schedulers'
 import {
   changedAiVaultSearchSettings,
   type AiVaultSearchSettings
@@ -45,11 +37,6 @@ import {
   startOrcadHostSearchAndModels,
   startOrcadManagedRuntimeReleases
 } from '../orcad/host-runtime/orcad-runtime-attachments'
-import { startForkRuntimeSettleServices } from '../fork/runtime-settle-hooks'
-import { installForkHeadlessHost } from '../fork/headless-host'
-import { installForkPauseAllState } from '../fork/pause-all/pause-all-state'
-import { installForkStablyCloudSource } from '../fork/stably-cloud/stably-cloud-source'
-import { installForkLinearTokenCommandSource } from '../fork/linear-token-command/linear-token-command-source'
 
 export async function activateBackendRuntime(
   host: BackendCoreHost,
@@ -107,7 +94,7 @@ export async function activateBackendRuntime(
   registerCleanup(() => uninstallHookStatusRepublish())
   registerCleanup(() => uninstallObservedStatusIdentity())
   registerCleanup(profileShutdown.finalize)
-  registerCleanup(stopOrcadStructuredAgentSessions)
+  registerCleanup(fork.stopOrcadStructuredAgentSessions)
   registerCleanup(() => disposeWatcherProcessAndWait())
   // An update's download, staging and collection must not outlive the host that started them.
   registerCleanup(closeRemoteServerUpdater)
@@ -116,7 +103,7 @@ export async function activateBackendRuntime(
   const runtimeUserDataPath = getAppEnvironment().getPath('userData')
   const { startEventLoopDelayProbe } = await import('../diagnostics/event-loop-delay-probe')
   startEventLoopDelayProbe('orcad', runtimeUserDataPath)
-  await installForkPauseAllState() // Fork (BAD-1643): gates read the switch from memory, loaded before any restore
+  await fork.installForkPauseAllState() // Fork (BAD-1643): gates read the switch from memory, loaded before any restore
   await timed('cli-launcher', () => host.prepareCliLauncher()).catch((error: unknown) => {
     console.warn('[orcad] Could not prepare the profile CLI launcher', error)
   })
@@ -130,8 +117,7 @@ export async function activateBackendRuntime(
     createOrcadProfileStateStartup(runtimeUserDataPath)
   )
   profileShutdown.store = profileStore
-  installForkStablyCloudSource(() => profileStore.getSettings()) // Fork (BAD-896): before any cloud install below
-  installForkLinearTokenCommandSource(() => profileStore.getSettings()) // Fork (BAD-1387)
+  fork.installForkSettingsSources(profileStore) // Fork (BAD-896, BAD-1387): before any cloud install below
   installOrcadDaemonProviderRelayRoute(daemonStartup, profileStore)
   const { installOrcadUsageService } = await import('../orcad/host-runtime/orcad-usage-service')
   const usageClients = installOrcadUsageService(profileStore, runtimeUserDataPath, registerCleanup)
@@ -165,7 +151,7 @@ export async function activateBackendRuntime(
   const { installLegacyJournalRetirementRelay } =
     await import('../native-chat/agent-session-journal/journal-legacy-retirement-relay')
   registerCleanup(installLegacyJournalRetirementRelay())
-  const chatJournal = await startOrcadAgentSessionRecordStoreOpen(profileStore)
+  const chatJournal = await fork.startOrcadAgentSessionRecordStoreOpen(profileStore)
 
   // Install the daemon provider before PTY handlers can route their first call.
   await daemonStartup
@@ -289,7 +275,7 @@ export async function activateBackendRuntime(
 
   const connector = await installOrcadConnectorHost(runtime, profileStore, registerCleanup)
   // Fork (SLRM-2307, BAD-800): `orca settings`, boundary compaction and profiles run on this host.
-  registerCleanup(await installForkHeadlessHost(profileStore, runtimeUserDataPath, runtime))
+  registerCleanup(await fork.installForkHeadlessHost(profileStore, runtimeUserDataPath, runtime))
   const bindHost = resolveOrcadBindHost(options.bind)
   const rpc = createOrcadRuntimeRpcServer(runtime, runtimeUserDataPath, options, bindHost)
   pairedEnvironments.bindRpc(rpc)
@@ -315,7 +301,7 @@ export async function activateBackendRuntime(
   await agentHookServer.openHeldIngress()
   worktreeRemovalLifetime.resume(() => runtime.finishInterruptedWorktreeRemovals())
   // Fork (SLRM-2268, SLRM-2309): unattended and limit resume; the desktop and serve call it at settle.
-  startForkRuntimeSettleServices(runtime)
+  fork.startForkRuntimeSettleServices(runtime)
   void import('../workspaces/removal/worktree-trash')
     .then(async ({ collectWorktreeTrashSweepRoots, sweepStaleWorktreeTrash }) =>
       sweepStaleWorktreeTrash(
@@ -328,7 +314,7 @@ export async function activateBackendRuntime(
     .catch((error) => {
       console.warn('[worktrees] Failed to sweep leftover worktree directories:', error)
     })
-  startOrcadSchedulers(runtime, profileStore, usageClients, registerCleanup)
+  fork.startOrcadSchedulers(runtime, profileStore, usageClients, registerCleanup)
   connector.connect()
   relay.start(rpc)
   startOrcadDesktopPushService(runtime, rpc)
@@ -352,7 +338,7 @@ export async function activateBackendRuntime(
     rpc,
     agentStates: () => agentHookServer.getStatusSnapshot(),
     hasStagedMigration: () => profileStore.hasStagedOrcadMigrationCatalog(),
-    automationsBusy: () => orcadSchedulersKeepHostBusy(runtime, profileStore),
+    automationsBusy: () => fork.orcadSchedulersKeepHostBusy(runtime, profileStore),
     emulatorsBusy: async () =>
       (await runtime.getEmulatorBridge()?.hasLiveManagedSessions()) ?? false,
     registerCleanup

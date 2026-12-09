@@ -124,10 +124,7 @@ export const PAUSE_ALL_STARTERS: readonly PauseAllStarter[] = [
     answer: 'held',
     reason: 'A due retry stays scheduled and is looked at again every 30 seconds.',
     gates: [{ file: 'src/main/fork/worker-retry/worker-retry-stop-hook.ts', calls: 1 }],
-    orcad: {
-      from: 'src/main/runtime/orchestration/db/runtime-orchestration-database-access.ts',
-      call: 'installForkWorkerRetry'
-    }
+    orcad: { from: 'src/main/fork/orchestration-db-installs.ts', call: 'installForkWorkerRetry' }
   },
   {
     id: 'chat-worker-launch',

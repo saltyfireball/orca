@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1386: upstream v1.4.287 brought this file to the 300-line limit; the fork's custom ACP agent hook (FORK.md "Custom ACP agents") needs the extra lines. */
 import { computeAgentSessionPayloadFingerprint } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { NewChatTabPerson } from '../../../../../bots/team-share/teammate-rules'
 import { withCreateTabPerson, type ChatAuthor } from './structured-agent-session-create-tab-person'
@@ -36,11 +35,10 @@ import {
   type StructuredAgentCliSourceEvidence
 } from '../../../../../native-chat/conversation-adoption/structured-agent-cli-source'
 import type { StructuredAgentId } from '../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { structuredAgentSessionClosedBeforeCreate } from './structured-agent-session-close-before-create'
 import type { ChatTabPlacement } from '../../../../session-tabs/chat/agent-session-tab-layout'
-import { forkCustomAcpCreate } from '../../../../../fork/custom-acp-agents/custom-acp-create'
+import * as forkAcp from '../../../../../fork/custom-acp-agents/custom-acp-create-hooks'
 
 export type PreparedStructuredAgentSessionCreate = {
   host: StructuredAgentSessionHost
@@ -80,8 +78,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   beforeDelivery?: () => boolean
 }): Promise<PreparedStructuredAgentSessionCreate> {
   // Fork (FORK.md "Custom ACP agents"): the picked custom agent pins the chat; it is no option.
-  const custom = forkCustomAcpCreate(args)
-  args = { ...args, options: custom.options }
+  args = forkAcp.forkCustomAcpArgs(args)
   const fork = args.forkFrom
   if (fork && (args.resumeFrom || args.options || args.optionsMode || args.atRest !== true)) {
     throw agentSessionRefusalError('agent_session_operation_invalid', {
@@ -99,17 +96,15 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
       : undefined)
   // Adoption replay may need the record loaded from disk before source discovery can be skipped.
   let host = args.resumeFrom || args.forkFrom ? await args.ensureHost() : null
-  const resolved = custom.pin(
-    await args.runtime.resolveStructuredAgentSessionCreateIntent({
-      envelope: args.envelope,
-      worktree: args.worktree,
-      agent: args.agent,
-      callerKey: args.caller.callerKey,
-      structuredAgentCliSourceEvidence,
-      ...(args.resumeFrom ? { resumeFrom: args.resumeFrom } : {}),
-      ...(args.forkFrom ? { forkFrom: args.forkFrom } : {})
-    })
-  )
+  const resolved = await forkAcp.forkResolveCreateIntent(args, {
+    envelope: args.envelope,
+    worktree: args.worktree,
+    agent: args.agent,
+    callerKey: args.caller.callerKey,
+    structuredAgentCliSourceEvidence,
+    ...(args.resumeFrom ? { resumeFrom: args.resumeFrom } : {}),
+    ...(args.forkFrom ? { forkFrom: args.forkFrom } : {})
+  })
   const attachFingerprint = computeAgentSessionPayloadFingerprint({
     method: 'agentSession.attach',
     sessionId: args.envelope.sessionId,
@@ -320,7 +315,7 @@ export async function createStructuredAgentSessionForWorktree(args: {
   const deliverable = signal
     ? () => !signal.aborted && (beforeDelivery?.() ?? true)
     : beforeDelivery
-  const prepared = await resolveUncommittedStructuredCreate(
+  const prepared = await forkAcp.resolveUncommittedStructuredCreate(
     () =>
       prepareStructuredAgentSessionCreateForWorktree({
         ...args,

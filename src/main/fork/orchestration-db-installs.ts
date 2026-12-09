@@ -1,0 +1,20 @@
+// The fork's installs once the orchestration database's services start, in
+// runtime-orchestration-database-access.ts. That upstream file sits at max-lines, so they are one
+// call (BAD-1640), in the order they ran there.
+import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { installForkContractInboxSource } from './completion-contract/contract-inbox'
+import { installForkLaterPushWatch } from './completion-contract/later-push-live'
+import { installForkWorkerRetry } from './worker-retry/worker-retry-live'
+import { installForkReviewResume } from './reviewer-gate/reviewer-resume'
+
+export function installForkOrchestrationDb(runtime: OrcaRuntimeService, db: OrchestrationDb): void {
+  // BAD-676: done-check escalations list in the Decision inbox.
+  installForkContractInboxSource(db)
+  // BAD-676: a push after a --require-pr-checks Task settled is checked again.
+  installForkLaterPushWatch(runtime, db)
+  // BAD-681: restarts a worker that exited, was lost or hit a provider error.
+  installForkWorkerRetry(runtime, db)
+  // BAD-1530: a review the app closed during is run again, or its worker is told.
+  void installForkReviewResume(runtime, db)
+}

@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1472: upstream v1.4.291 brought this file to the 300-line limit; the fork's bot owner fallback (FORK.md, BAD-1038) needs the extra lines. */
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { DEFAULT_WORKSPACE_STATUS_ID } from '../../../../shared/workspace/status/workspace-statuses'
@@ -11,6 +10,7 @@ import { readWorkspaceReviewPR } from '../../../../shared/sidebar-list/feed-fact
 import { withOwnerRepos } from '../../../../shared/sidebar-list/feed-facts/workspace-rows'
 import { UNCACHED_LINKED_PR_STATE } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { withRecordedBots } from '../../../fork/worker-archive/recorded-bot-owner'
 import type { WorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   folderWorkspaceKey,
@@ -52,7 +52,7 @@ export function buildRuntimeWorktreePsSummaries(args: {
   recordedBots?: ReadonlyMap<string, string>
 }): Map<string, RuntimeWorktreePsSummary> {
   const summaries = new Map<string, RuntimeWorktreePsSummary>()
-  const botOf = botOwnerLookup(args.store, args.resolvedWorktrees, args.recordedBots)
+  const botOf = withRecordedBots(botOwnerLookup(args.store, args.resolvedWorktrees), args)
   const metaByHost = new Map<ExecutionHostId, Record<string, WorktreeMeta>>()
   // A same-id twin on another host has its own metadata; an unhosted row keeps the id-keyed read.
   const readMeta = (worktree: ResolvedWorktree): WorktreeMeta | undefined => {
@@ -247,13 +247,9 @@ export function buildRuntimeWorktreePsSummaries(args: {
 type BotLookupRow = Worktree & Partial<Pick<ResolvedWorktree, 'parentWorktreeId' | 'lineage'>>
 
 /** The bot a workspace is under, resolved through the host's single `botOwnerOf` resolver. */
-function botOwnerLookup(
-  store: RuntimeStore | null,
-  worktrees: readonly ResolvedWorktree[],
-  recordedBots?: ReadonlyMap<string, string>
-) {
+function botOwnerLookup(store: RuntimeStore | null, worktrees: readonly ResolvedWorktree[]) {
   const bots = store?.getBots?.() ?? []
-  if (bots.length === 0 && !recordedBots?.size) {
+  if (bots.length === 0) {
     return (): { bot?: string; botHome?: true } => ({})
   }
   const botByHome = new Map(bots.map((b) => [folderWorkspaceKey(b.folderWorkspaceId), b.name]))
@@ -261,12 +257,7 @@ function botOwnerLookup(
   return (key: WorkspaceKey, worktree: BotLookupRow): { bot?: string; botHome?: true } => {
     const home = homeOf(key, worktree)
     const bot = home ? botByHome.get(home) : undefined
-    if (bot) {
-      return home === key ? { bot, botHome: true } : { bot }
-    }
-    // Fork (BAD-1038): the bot that started its worker, when no bot home is above it.
-    const recorded = recordedBots?.get(worktree.id)
-    return recorded ? { bot: recorded } : {}
+    return bot ? (home === key ? { bot, botHome: true } : { bot }) : {}
   }
 }
 

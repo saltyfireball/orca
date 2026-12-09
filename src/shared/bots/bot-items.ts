@@ -1,10 +1,8 @@
-/* eslint-disable max-lines -- Why: BAD-1472: upstream v1.4.291 brought this file to the 300-line limit; the fork's owner steps (FORK.md, BAD-747) and window actor (BAD-1152) needs the extra lines. */
 // Bot items: what a bot is doing for its owner and what it needs from them. One list per host; each
 // item belongs to one bot and one of its chats. The host's store is the truth; this is the wire shape.
 import type { AutomationLabelTrigger } from '../automations/automation-wait-label'
 import type { BotItemDecision } from './bot-item-ask'
-import type { ForkBotItemServerWorker } from '../fork/bot-server-worker'
-import type { BotItemStepsView } from './bot-item-steps'
+import * as fork from '../fork/bot-items-hooks'
 import type { BotChatPerson } from './bot-chat-tree'
 
 /** Waiting: its work waits on something outside the bot and its owner; Needs you waits on the owner. */
@@ -146,7 +144,7 @@ export type BotItemPullRequest =
 export type BotItemIssue = { title: string; state: 'open' | 'closed' }
 
 export type BotItemLinkView =
-  | {
+  | (fork.ForkBotItemDispatchFields & {
       kind: 'dispatch'
       ref: string
       /** The lineage's newest Dispatch, when a follow-up continued the linked one. */
@@ -166,9 +164,7 @@ export type BotItemLinkView =
       /** Why it ended, as the chat's worker strip shows it. Absent from older hosts. */
       reason?: string | null
       pr: BotItemPullRequest | null
-      /** BAD-642 (fork): a paired server runs it as its own; absent for every other worker. */
-      server?: ForkBotItemServerWorker
-    }
+    })
   | { kind: 'pr'; ref: string; pr: BotItemPullRequest | null }
   /** `issue`: a GitHub issue link the host's issue cache has read. */
   | { kind: 'url'; ref: string; issue?: BotItemIssue }
@@ -217,7 +213,7 @@ export function botItemAssignee(item: Pick<BotItem, 'owner' | 'assignee'>): BotI
   return item.assignee ?? { kind: 'bot', botId: item.owner.botId, name: item.owner.name }
 }
 
-export const BOT_ITEM_EVENT_KINDS = [
+export const BOT_ITEM_EVENT_KINDS = fork.withForkStepKinds([
   'made',
   'edited',
   'status',
@@ -226,13 +222,9 @@ export const BOT_ITEM_EVENT_KINDS = [
   'reassigned',
   'snoozed',
   'unsnoozed',
-  // Fork BAD-747: an agent's owner steps, and the owner's marks on them.
-  'steps',
-  'step',
-  'steps_done',
   /** A linked automation ended: ran on its event or deadline, expired, or was cancelled. */
   'wait_ended'
-] as const
+] as const)
 export type BotItemEventKind = (typeof BOT_ITEM_EVENT_KINDS)[number]
 
 /** Files besides images on one comment, as `bot reply --file` takes. */
@@ -285,7 +277,7 @@ export type BotItemEvent = {
   at: number
 }
 
-export type BotItem = {
+export type BotItem = fork.ForkBotItemFields & {
   uid: string
   number: number
   owner: { botId: string; name: string | null }
@@ -308,8 +300,6 @@ export type BotItem = {
    *  Absent from older hosts and from lists. */
   waitingAsk?: string
   closeNote: string | null
-  /** Fork BAD-747: the steps the owner is asked to do, while the item is open; absent from hosts before. */
-  steps?: BotItemStepsView | null
   /** Waiting: what it waits on, and when that was set. */
   wait: { text: string; at: number } | null
   links: BotItemLinkView[]

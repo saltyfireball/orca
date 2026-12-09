@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1522: upstream v1.4.292 brought this file to the 300-line limit; the fork's device approval check (FORK.md "Device approval", SLRM-2271) needs the extra lines. */
 import type { WebSocket } from 'ws'
 import {
   botShareCallerScopeOf,
@@ -21,8 +20,7 @@ import {
   relayRuntimeClientCall,
   runtimeClientRelayCapabilities
 } from './runtime-client-relay-dispatch'
-import { WorktreeRemove } from '../../../../shared/rpc-contract/workspaces/worktree-params'
-import { forkDeviceApprovalRefusal } from '../../../fork/device-approval/device-approval-service'
+import * as fork from '../../../fork/device-approval/websocket-dispatch-hooks'
 import {
   routeOwnerDeviceViewRequest,
   routePeerViewRequest
@@ -50,7 +48,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
       return request
     }
     if (target?.kind === 'runtime' && request.method === 'worktree.rm') {
-      const params = WorktreeRemove.safeParse({
+      const params = fork.WorktreeRemove.safeParse({
         ...(typeof request.params === 'object' && request.params !== null ? request.params : {}),
         hostId: target.id
       })
@@ -204,14 +202,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
       return
     }
     // Fork SLRM-2271 (FORK.md "Device approval"): a device waiting for approval gets no access.
-    const approvalRefusal = forkDeviceApprovalRefusal(
-      this,
-      device,
-      request,
-      this.runtime.getRuntimeId()
-    )
-    if (approvalRefusal) {
-      reply(approvalRefusal)
+    if (fork.forkRefusedUnapprovedDevice(this, device, request, this.runtime, reply)) {
       return
     }
     const principal = devicePrincipalOf(device, token ?? authenticatedSocket?.device.deviceToken)

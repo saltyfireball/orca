@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: BAD-1560: upstream v1.4.295 brought this file to the 300-line limit; the fork's done-check, later-push, worker-retry and review-resume installs (FORK.md, BAD-676, BAD-681, BAD-1530) need a few more lines. */
 import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
 import { getWorkerTerminalAutoReleaseScheduler } from '../terminal-authority/release/worker-terminal-auto-release-scheduler'
 import { OrchestrationDb } from './orchestration-db'
@@ -20,10 +19,7 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/id
 import { committedHandBackTypes, type MailHandBack } from './messages/helper-mailbox-hand-back'
 import { RunCoordinatorBindRedrive } from '../mailbox/notifications/run-coordinator-bind-redrive'
 import { existsSync } from 'node:fs'
-import { installForkContractInboxSource } from '../../../fork/completion-contract/contract-inbox'
-import { installForkLaterPushWatch } from '../../../fork/completion-contract/later-push-live'
-import { installForkWorkerRetry } from '../../../fork/worker-retry/worker-retry-live'
-import { installForkReviewResume } from '../../../fork/reviewer-gate/reviewer-resume'
+import { installForkOrchestrationDb } from '../../../fork/orchestration-db-installs'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { structuredMailboxCustody } from '../mailbox/routing/structured-session-mail-target'
 import { disposeStrandedWorkerMailMonitor } from '../workers/reports/unread-worker-mail-bounce'
@@ -127,14 +123,8 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
         throw error
       }
       this.orchestrationDbServicesStarted = true
-      // Fork (BAD-676): done-check escalations list in the Decision inbox.
-      installForkContractInboxSource(db)
-      // Fork (BAD-676): a push after a --require-pr-checks Task settled is checked again.
-      installForkLaterPushWatch(this as unknown as OrcaRuntimeService, db)
-      // Fork (BAD-681): restarts a worker that exited, was lost or hit a provider error.
-      installForkWorkerRetry(this as unknown as OrcaRuntimeService, db)
-      // Fork (BAD-1530): a review the app closed during is run again, or its worker is told.
-      void installForkReviewResume(this as unknown as OrcaRuntimeService, db)
+      // Fork (BAD-676, BAD-681, BAD-1530): done checks, later pushes, worker retry, review resume.
+      installForkOrchestrationDb(this as unknown as OrcaRuntimeService, db)
       this.bindMailHandBack(db)
       this.bindCrewChanges(db)
       this.ensureOrchestrationFederationRelay()

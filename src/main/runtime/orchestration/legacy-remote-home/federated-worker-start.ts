@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: upstream keeps this file at the 300-line limit, and the fork's hooks (FORK.md) add a few lines to the one federated start. */
 import type { FederatedWorkerStartRequest } from './federated-worker-start-request'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
@@ -12,7 +11,6 @@ import {
 } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { orchestrationMigrationData } from '../../../../shared/orchestration/orchestration-rpc-contract'
 import { OrchestrationError } from '../orchestration-error'
-import { forkFederatedStartCarry } from '../../../fork/completion-contract/contract-carry-start'
 import {
   assertWorkerLaunchPreferencesCreateTerminal,
   joinWorkerStartWarnings,
@@ -37,7 +35,7 @@ import {
 import { releaseRetriedWorkerTerminal } from '../../rpc/methods/orchestration/worker/release/retried-worker-terminal-release'
 import { withWorkerStartNext } from '../../rpc/methods/orchestration/receipt-next'
 import { recordReadyFederatedDispatch } from './federated-worker-ready-record'
-import { federatedAttachParent, resolveFederatedChildParent } from './federated-worker-child-parent'
+import * as fork from '../../../fork/federated-start-hooks'
 import { reportFailedWorkerStart } from '../workers/turn-stops/failed-worker-start-report'
 import { dispatchWorkerStarted, prepareWorkerStartCard } from '../workers/launch/worker-start-card'
 import {
@@ -95,16 +93,15 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
       `Connected server ${server.name} does not support orchestration federation.`
     )
   }
-  const carryContract = forkFederatedStartCarry(args, server.name, status.capabilities)
   const launchPlan = resolveFederatedWorkerLaunchPreferences({
     params,
     createsWorktree,
     capabilities: status.capabilities,
-    serverName: server.name
+    serverName: fork.forkCarryCheckedServerName(args, server.name, status.capabilities)
   })
   const { requestedLaunch } = launchPlan
   const childParent = createMode
-    ? await resolveFederatedChildParent({
+    ? await fork.resolveFederatedChildParent({
         runtime,
         worktree: createMode,
         from: params.from,
@@ -201,7 +198,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
             protocolVersion: federationProtocolVersion,
             // A server creates new-child as top-level plus this parent, so older servers parse it too.
             worktree: createsWorktree ? 'new-top-level' : worktree,
-            ...federatedAttachParent(childParent),
+            ...fork.forkAttachFields(args, childParent, taskForRemote.id),
             name: params.name,
             repo: params.repo,
             baseBranch: params.baseBranch,
@@ -215,8 +212,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
             model,
             effort,
             timeoutMs: budgets.readinessTimeoutMs,
-            devMode: params.devMode,
-            ...carryContract(taskForRemote.id)
+            devMode: params.devMode
           },
           budgets.attachDeadlineMs,
           { orchestrationRequestId: orchestrationMutation.requestId },

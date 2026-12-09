@@ -135,6 +135,8 @@ describe('profiles on a host', () => {
       ...readFileSync(ACTIVATION, 'utf8').matchAll(/(?:from|import\()\s*'(\.[^']+)'/g)
     ].map((match) => match[1])
     const overrides: Record<string, Record<string, unknown>> = {
+      // The headless install is the one real hook (BAD-1640: reached through this module).
+      '../fork/core-activation-hooks': { installForkHeadlessHost },
       '../../shared/app-lifecycle/app-environment': {
         getAppEnvironment: () => stand({ getPath: () => userData })
       },
@@ -167,10 +169,7 @@ describe('profiles on a host', () => {
     }
     for (const specifier of imports) {
       // Shared modules are plain values and helpers; only the app environment says where data goes.
-      if (
-        specifier === '../fork/headless-host' ||
-        (specifier.startsWith('../../shared/') && !overrides[specifier])
-      ) {
+      if (specifier.startsWith('../../shared/') && !overrides[specifier]) {
         continue
       }
       const path = resolve(dirname(ACTIVATION), specifier)
