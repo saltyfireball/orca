@@ -9764,6 +9764,7 @@ Apply these in this order. Each one is a single commit.
 459. `BAD-1622 Command guards read Homebrew's g-prefixed GNU tools (grm, gfind, gsed, gmv, gcp, gtee and the rest) by their plain names, and read through unshare, nsenter, chroot, runuser, sg, sandbox-exec, npx and npm exec, bunx and bun x, and pnpm exec and dlx; a runner that shows the command other paths is unread and refused, one that moves its folder leaves its relative paths unknown`
 460. `BAD-1626 An agent's orca inbox answer or pause on another feature's Decision inbox row (a bot room chain held at its hop limit, a completion contract, the PR babysitter, a PR nudge, a goal loop or a PR loop) waits for a person (inbox-source), refused with no window; an answer to a chat's own question goes as before`
 461. `BAD-1635 package.json: the fork scripts the v1.4.299 merge dropped (check:private-names, check:injected-context-ratchet, generate:fork-settings-catalog, notices:generate) are back, and a fork test fails when one or a pnpm lint step's script is missing`
+462. `BAD-1620 A workspace takes a carried review base only from a move its host began: the runner asks the target for a one-use ticket (fork.worktreeMove.begin) before the create, and the import keeps the base only with that ticket, on a workspace created after it and within ten minutes`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
