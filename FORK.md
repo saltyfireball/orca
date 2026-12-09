@@ -4978,12 +4978,18 @@ ones `SLRM-123 `).
     module load. The proxy forwards every schema member, so parsing and types are unchanged.
   - **Left as their own cards** (each needs a design change, not a lint fix): the four
     localization steps (BAD-1639), the 63 upstream files whose fork max-lines exemption is still
-    needed (BAD-1640), the ast-grep flaky-test rules over fork tests (BAD-1641), the import
-    cycles in `audit:code-quality:native` (BAD-1642), and the main-sync-fs and
+    needed (BAD-1640), the import cycles in `audit:code-quality:native` (BAD-1642), and the main-sync-fs and
     main-blocking-helper ratchets (BAD-1643).
   - **Small fixes.** The owner token's date formats for the UI language; the pairing marker list
     keeps `CLAUDE_CODE_ENTRYPOINT` with an `ast-grep-ignore` (it only reads the name to tell an
     agent's shell from a person's).
+  - **Flaky-test rules (BAD-1641).** `lint:ast-grep-gates` passes over fork tests. A test timeout
+    has a reason comment above it. A test waits on the work it started (a spied `wait` or lane, a
+    chat event's handling promise, a note on disk, `vi.waitFor`) instead of sleeping or polling, and
+    fixes Date (fake timers for Date only, or a fixed time) instead of reading the wall clock. Where
+    real time is the point (a real process deadline, a real file mtime the app compares with its
+    own clock, the spend cap's day window, an absence check nothing signals) the line keeps it
+    with an `ast-grep-ignore` and the reason.
 - **Fork strings outside the fork folders (BAD-1639).** Fork copy in a fork file beside upstream's
   (the bot item steps, mobile `src/fork`) or in a fork hook in an upstream file uses a key under
   `fork.`, which no catalog has, so its inline English renders. Upstream's localization verifiers
@@ -9972,6 +9978,7 @@ Apply these in this order. Each one is a single commit.
 471. `BAD-1639 Three localization lint steps pass on fork main (extraction, catalogs, mobile): fork keys sit under fork. and the verifiers skip them, the bot row's usage-limit continue says Paused: usage limit, continues at HH:MM again`
 472. `BAD-1643 Pause all gates read the switch from memory: loaded at each runtime's start, written through an ordered async queue, and kept current across processes by a folder watch and a 1 s backstop reread`
 473. `BAD-1639 verify:localization-coverage passes on fork main: the fork's Settings search keywords, guard cap labels, terminal errors and token placeholders are localized under fork. keys, and the two agent- and CLI-facing steps parsers are on a fork allowlist`
+474. `BAD-1641 Fork tests pass the ast-grep flaky-test rules: timeouts carry their reason, waits are on the work and not the clock, and Date is fixed; real time stays only where it is the point, with an ast-grep-ignore and the reason`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
