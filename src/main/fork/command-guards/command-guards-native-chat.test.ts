@@ -173,7 +173,13 @@ describe('heredocs in a native chat (BAD-785)', () => {
     ['taskset -c 0 git push --force origin main', 'force-push'],
     ['arch -arm64 git push --force origin main', 'force-push'],
     ['gtimeout 5 git push --force origin main', 'force-push'],
-    ['taskset --frobnicate 0 git push --force origin main', 'unreadable-command']
+    ['taskset --frobnicate 0 git push --force origin main', 'unreadable-command'],
+    // BAD-1622: g-prefixed GNU tools, namespace runners and package runners.
+    ['grm -rf /opt/data', 'delete-outside-workspace'],
+    ['unshare -r rm -rf /opt/data', 'delete-outside-workspace'],
+    ['npx rimraf /opt/data', 'delete-outside-workspace'],
+    ['pnpm exec git push --force origin main', 'force-push'],
+    ['chroot /srv/root rm -rf /opt/data', 'unreadable-command']
   ])('denies %s as %s', async (command, rule) => {
     const reply = await forceTheHook(`chat-${randomUUID()}`, undefined, command)
     expect(child(reply, 'hookSpecificOutput').permissionDecision).toBe('deny')

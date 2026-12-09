@@ -378,3 +378,125 @@ describe('command runners (BAD-1578)', () => {
     expect(rule(c)).toBe('allow')
   })
 })
+
+// BAD-1622: Homebrew's g-prefixed GNU tools, the namespace and user runners and the package runners
+// were read as commands of their own name, so the delete and file rules never matched. Each refusal
+// row was allowed before the fix, except the wrapper rows BAD-1578 already read (gtimeout, genv,
+// gnice, gstdbuf), here so each g-prefixed name has a row.
+describe('g-prefixed tools, namespace runners and package runners (BAD-1622)', () => {
+  it.each([
+    ['gnohup {}'],
+    ['gtime -p {}'],
+    ['gtimeout 5 {}'],
+    ['genv -i {}'],
+    ['gnice -n 5 {}'],
+    ['gstdbuf -oL {}'],
+    ['gchroot / {}'],
+    ['unshare -r {}'],
+    ['unshare --map-root-user --mount --fork {}'],
+    ['unshare --mount=/tmp/ns -U {}'],
+    ['nsenter -t 1 -n {}'],
+    ['nsenter --target=1 --net -S 0 {}'],
+    ['runuser -u builder {}'],
+    ["runuser -u builder -c '{}'"],
+    ["runuser builder -c '{}'"],
+    ["sg staff '{}'"],
+    ["sg staff -c '{}'"],
+    ['chroot / {}'],
+    ['chroot --userspec=1000:1000 / {}'],
+    ['sandbox-exec -n no-network {}'],
+    ["sandbox-exec -p '(version 1)' -D A=1 {}"],
+    ['npx --yes -p tool {}'],
+    ["npx -c '{}'"],
+    ['npm exec -- {}'],
+    ["pnpm exec -c '{}'"],
+    ['pnpm exec {}'],
+    ['bun x {}']
+  ])('%s is read through to the command', (form) => {
+    expect(rule(form.replace('{}', DELETE))).toBe('delete-outside-workspace')
+    expect(rule(form.replace('{}', FORCE))).toBe('force-push')
+  })
+
+  it.each([
+    ['grm -rf /opt/data'],
+    ['grmdir /opt/data'],
+    ['gunlink /opt/data/file'],
+    ['gshred -u /opt/data/file'],
+    ['gfind /opt/data -delete'],
+    ['find /opt/data -exec grm {} +'],
+    ['echo /opt/data | gxargs grm -rf'],
+    ['/opt/homebrew/bin/grm -rf /opt/data'],
+    ['npx rimraf /opt/data'],
+    ['npx rimraf@5 /opt/data'],
+    ['npx --package=rimraf -- rimraf /opt/data'],
+    ['npm x rimraf /opt/data'],
+    ['bunx rimraf /opt/data'],
+    ['bunx --bun rimraf@latest /opt/data'],
+    ['pnpm exec rimraf /opt/data'],
+    ['pnpm dlx rimraf /opt/data'],
+    ['pnpm -r exec rimraf dist'],
+    ['pnpm --filter app exec rm -rf build'],
+    ['npx -w app rimraf dist'],
+    ['runuser -l builder -c "rm -rf build"'],
+    ['runuser - builder -c "rm -rf build"'],
+    ['unshare -w /srv rm -rf build'],
+    ["sg - staff 'rm -rf build'"]
+  ])('%s is refused as a delete', (command) => {
+    expect(rule(command)).toBe('delete-outside-workspace')
+  })
+
+  it.each([
+    ['chroot /srv/root rm -rf /work/repo-a/build'],
+    ['nsenter -t 1 -m rm -rf /work/repo-a/build'],
+    ['nsenter -a -t 1 rm -rf build'],
+    ['unshare -R /srv/root rm -rf /work/repo-a/build'],
+    ['unshare --frobnicate rm -rf build'],
+    ['nsenter --frobnicate rm -rf build'],
+    ['runuser --frobnicate -u builder ls'],
+    ['sg --frobnicate staff ls'],
+    ['npx --frobnicate rimraf build'],
+    ['bunx --frobnicate rimraf build'],
+    ['pnpm exec --frobnicate rimraf build'],
+    ['npm --prefix app exec rimraf build'],
+    ['sandbox-exec -Z rm -rf build'],
+    ['echo "oops; grm -rf build'],
+    ['chroot /srv/root ls']
+  ])('%s, a form the reader does not read, is unread and refused', (command) => {
+    expect(rule(command)).toBe('unreadable-command')
+  })
+
+  it.each([
+    ['grm -rf build'],
+    ['gfind . -name "*.log"'],
+    ['gsed -n p notes.txt'],
+    ['gcp a.txt b.txt'],
+    ['unshare -r ls'],
+    ['unshare -r rm -rf build'],
+    ['nsenter -t 1 -n ip addr'],
+    ['runuser -u builder make'],
+    ["sg staff 'make test'"],
+    ['chroot /srv/root'],
+    ['sandbox-exec -n no-network make'],
+    ['npx --yes vitest run'],
+    ['npx rimraf build'],
+    ['npm exec -- rimraf build'],
+    ['npm install'],
+    ['npm run build'],
+    ['pnpm install'],
+    ['pnpm -r build'],
+    ['pnpm exec tsc'],
+    ['pnpm -r exec tsc'],
+    ['pnpm dlx create-vite app'],
+    ['bun install'],
+    ['bunx vitest'],
+    ['runuser -l builder -c "rm -rf /tmp/scratch"']
+  ])('%s is still allowed', (command) => {
+    expect(rule(command)).toBe('allow')
+  })
+
+  it('a runner that moves the working directory leaves the next command where the shell is', () => {
+    const read = readShellCommands('pnpm -r exec rm -rf dist; rm -rf dist', '/work/repo-a', null)
+    expect(read.commands.map((call) => call.cwd)).toEqual([null, '/work/repo-a'])
+    expect(read.commands.map((call) => call.name)).toEqual(['rm', 'rm'])
+  })
+})

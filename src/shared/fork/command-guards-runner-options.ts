@@ -99,16 +99,61 @@ export const RUNNER_OPTIONS: Record<string, WrapperOptions> = {
     longValues:
       'jobs max-procs arg-file max-args max-lines delimiter eof colsep halt timeout delay ' +
       'retries results joblog memfree load sshlogin tagstring env workdir wd tmpdir block'
+  },
+  // BAD-1622: util-linux unshare, nsenter and runuser, coreutils chroot, macOS sandbox-exec, and
+  // the package runners npx (npm exec), bunx and pnpm (command-guards-more-runners.ts).
+  unshare: {
+    flags: 'fhVmuinpCTUrc',
+    values: 'RwSGl',
+    long:
+      'mount uts ipc net pid user cgroup time fork map-root-user map-current-user map-auto ' +
+      `kill-child mount-proc keep-caps ${GNU}`,
+    longValues:
+      'map-user map-group map-users map-groups propagation setgroups root wd setuid setgid ' +
+      'monotonic boottime load-interp'
+  },
+  nsenter: {
+    flags: 'ahVeFZ',
+    values: 'tSGW',
+    optional: 'muinpCUTrw',
+    long:
+      'all mount uts ipc net pid cgroup user time preserve-credentials root wd env no-fork ' +
+      `follow-context ${GNU}`,
+    longValues: 'target setuid setgid wdns'
+  },
+  runuser: {
+    flags: 'fhlmpPV',
+    values: 'cgGsuw',
+    long: `fast login preserve-environment pty ${GNU}`,
+    longValues: 'command session-command group supp-group shell user whitelist-environment'
+  },
+  chroot: { long: `skip-chdir ${GNU}`, longValues: 'groups userspec' },
+  'sandbox-exec': { values: 'fnpD' },
+  // npm exec's own options and the npm config flags most often given to it.
+  npx: {
+    flags: 'yqs',
+    values: 'cpw',
+    long:
+      'yes no no-install ignore-existing prefer-offline prefer-online offline quiet silent ' +
+      'workspaces include-workspace-root legacy-peer-deps foreground-scripts no-audit no-fund ' +
+      `${GNU}`,
+    longValues: 'call package workspace loglevel registry cache userconfig prefix'
+  },
+  bunx: {
+    values: 'p',
+    long: `bun no-install verbose silent ${GNU}`,
+    longValues: 'package'
+  },
+  // pnpm's options before `exec` or `dlx` and their own.
+  pnpm: {
+    flags: 'rwcs',
+    values: 'FC',
+    long:
+      'recursive workspace-root parallel stream sequential reverse shell-mode silent ' +
+      'report-summary reporter-hide-prefix no-reporter-hide-prefix aggregate-output bail ' +
+      `no-bail if-present include-workspace-root ${GNU}`,
+    longValues:
+      'filter filter-prod dir resume-from workspace-concurrency reporter loglevel package ' +
+      'allow-build'
   }
-}
-
-/** Homebrew's GNU coreutils, findutils and time install their tools with a `g` prefix on macOS. */
-export const GNU_PREFIXED: Record<string, string> = {
-  gtimeout: 'timeout',
-  genv: 'env',
-  gnice: 'nice',
-  gstdbuf: 'stdbuf',
-  gnohup: 'nohup',
-  gxargs: 'xargs',
-  gtime: 'time'
 }

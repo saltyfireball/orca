@@ -3,8 +3,29 @@
 // Commands that delete the paths they name (the delete rule), and the verbs that make an unreadable
 // command a refusal (command-guards-rules.ts).
 export const DELETERS = new Set(['rm', 'rmdir', 'unlink', 'shred', 'rimraf'])
+// BAD-1622: Homebrew's g-prefixed names (grm, gfind, gxargs) are watched as well.
 export const RISKY_WORD =
-  /(^|[^A-Za-z0-9_-])(rm|rmdir|unlink|shred|rimraf|git|orca|find|xargs)([^A-Za-z0-9_-]|$)/
+  /(^|[^A-Za-z0-9_-])(g?rm|g?rmdir|g?unlink|g?shred|rimraf|git|orca|g?find|g?xargs)([^A-Za-z0-9_-]|$)/
+
+// BAD-1578, BAD-1622: Homebrew installs GNU coreutils, findutils, sed and time on macOS with a `g`
+// prefix (grm, gfind, gsed, gtimeout). Each is the GNU tool under another name, so the reader and
+// the rules see the plain name.
+const GNU_TOOLS = (
+  'b2sum base32 base64 basename basenc cat chcon chgrp chmod chown chroot cksum comm cp csplit ' +
+  'cut date dd df dir dircolors dirname du echo env expand expr factor false fmt fold groups ' +
+  'head hostid id install join kill link ln logname ls md5sum mkdir mkfifo mknod mktemp mv nice ' +
+  'nl nohup nproc numfmt od paste pathchk pinky pr printenv printf ptx pwd readlink realpath rm ' +
+  'rmdir runcon seq sha1sum sha224sum sha256sum sha384sum sha512sum shred shuf sleep sort split ' +
+  'stat stdbuf stty sum sync tac tail tee test timeout touch tr true truncate tsort tty uname ' +
+  'unexpand uniq unlink uptime users vdir wc who whoami yes ' +
+  'find xargs locate updatedb frcode sed time'
+).split(' ')
+export const GNU_PREFIXED: ReadonlyMap<string, string> = new Map(
+  GNU_TOOLS.map((tool) => [`g${tool}`, tool])
+)
+
+/** The plain name of a command's base name: `grm` is `rm`. */
+export const plainName = (base: string): string => GNU_PREFIXED.get(base) ?? base
 
 // Shells that run a -c script (command-guards-wrappers.ts reads it, BAD-1391): POSIX shells run the
 // first operand when -c is among their options; fish, csh and tcsh take the word after -c.

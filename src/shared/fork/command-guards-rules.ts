@@ -11,7 +11,7 @@ import {
 } from './command-guards-own-removal-request'
 import { GUARD_SETTING_ARG, ownerCommandVerdict } from './command-guards-guards-cli'
 import { pauseAllVerdicts } from './command-guards-pause-all-file'
-import { DELETERS } from './command-guards-words'
+import { DELETERS, baseName, plainName } from './command-guards-words'
 import { unreadableVerdict } from './command-guards-unreadable'
 
 export { readOwnWorktreeRemoval }
@@ -101,7 +101,7 @@ function findTargets(args: readonly string[]): string[] | null {
     args.some(
       (arg, i) =>
         /^-(exec|execdir|ok|okdir)$/.test(arg) &&
-        DELETERS.has((args[i + 1] ?? '').slice((args[i + 1] ?? '').lastIndexOf('/') + 1))
+        DELETERS.has(plainName(baseName(args[i + 1] ?? '')))
     )
   if (!deletes) {
     return null
