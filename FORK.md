@@ -5015,6 +5015,26 @@ ones `SLRM-123 `).
     the fork's hook, so both come through one import line; a hook takes the upstream call's own
     arguments in one call; or the fork call is folded into an existing upstream line. Behaviour
     is unchanged.
+  - **Fork tables off the main thread (BAD-1645).** `check:main-blocking-helper-ratchet` charged
+    every caller of a fork store that ran synchronous SQL on the orchestration database. Each such
+    fork table now lives in memory: loaded once at the runtime's start (`installForkStartState`,
+    beside the Pause all switch, before any restore), read from memory, and each change written
+    after it through one ordered queue (`fork-tables-client.ts`) to the bots DB worker, which hosts
+    the fork's SQL as its `fork` store (`fork-tables-worker.ts`, its own connection to the same
+    file; each store's SQL is in a `*-sql.ts` module only the worker imports). A read sees this
+    process's own writes at once. A change another step must find on disk after a crash awaits its
+    write before it answers: a service's mail route (`send` answers after it lands). A clean quit
+    or host stop lands every queued write and closes the worker's connection before the
+    orchestration database's quit maintenance (`settleForkTablesForQuit`). A load that fails reads
+    empty until the next start and logs why. Converted: group row colors, the coordinator chat,
+    the service mail route, the bot that started a worker (its workspace is read from the dispatch
+    row by the worker, at load, when the record lands, and on a read that finds one missing), and
+    the paired bot homes with their claims and refusals. A bot homes claim is decided in memory,
+    so two announces cannot both take it; the announce and the owner's reset answer only once the
+    write landed, and a write that fails is undone and the call fails. A removed paired device's
+    claim and homes leave memory at once and the file through the queue.
+    Tests run the worker's real handler on its own connection to a file
+    (`fork-tables.test-fixture.ts`), with a restart and a crash that drops writes still queued.
 - **Fork strings outside the fork folders (BAD-1639).** Fork copy in a fork file beside upstream's
   (the bot item steps, mobile `src/fork`) or in a fork hook in an upstream file uses a key under
   `fork.`, which no catalog has, so its inline English renders. Upstream's localization verifiers
@@ -10027,6 +10047,7 @@ Apply these in this order. Each one is a single commit.
 475. `BAD-1642 Import cycles through fork hooks broken: the MCP dispatcher hook, the chat host's agent start and the worker retry stop hook each moved to a module the upstream caller imports, and the custom ACP final answer loads the reply writer on first use`
 476. `BAD-1646 Tests: a direct vitest run builds orca-provider-exec first (a fresh worktree failed every real chat spawn with ENOENT, on any OS), and the test setup clears the agent shell markers such as CLAUDECODE`
 477. `BAD-1640 Upstream files the fork pushed past max-lines are back under it: fork lines sit behind fork hook modules (one import line, one call) and the eslint-disable max-lines comments are gone`
+478. `BAD-1645 Fork tables of the orchestration database live in memory: loaded at the start, written through one ordered queue to the bots DB worker's fork store, settled at quit (row colors, coordinator chat, service mail route, started-by-bot, paired bot homes)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -11639,9 +11660,18 @@ Upstream files only get short hooks, which keeps merges small:
   `recoverableSubmissions` (`journal-domain-input-recovery.ts`). The
   fork's `agent-queue-ipc.ts` passes the same runtime terminals on the desktop.
 - Pause all read from memory (BAD-1643), one hook in a stock file: `core-runtime-activation.ts`
-  awaits `installForkPauseAllState()` (`src/main/fork/pause-all/pause-all-state.ts`, through
-  `core-activation-hooks.ts` since BAD-1640) after its event loop probe starts, before the profile
-  and any restore.
+  awaits `installForkStartState()` (`src/main/fork/fork-start-state.ts`, BAD-1645: the switch and
+  the fork tables; through `core-activation-hooks.ts` since BAD-1640) after its event loop probe
+  starts, before the profile and any restore.
+- Fork tables off the main thread (BAD-1645), small edits in stock files: `bots-db-worker-protocol.ts`
+  adds `fork` to `BOTS_DB_STORES` and `bots-db-worker-entry.ts` maps it to `openForkTables`;
+  `orchestration-db-incremental-conversion.ts` (`maintainOrchestrationDbAtQuit`) awaits
+  `settleForkTablesForQuit()` first (`runtime-orchestration-database-access.ts` is at max-lines). The store hooks lost their database argument:
+  `bot-groups.ts` (`withForkBotGroupRowColors`), `send-methods.ts` (awaits
+  `forkRecordServiceMailRoute`), `reply-method.ts` (`readServiceMailRoute`) and
+  `local-worker-start-dispatch.ts` (`forkRecordStartedByBot`) and `runtime-rpc-mobile-devices.ts`
+  (`forkForgetRemovedDeviceBotHomes`). A merge that drops the `fork` store fails
+  `bot-group-row-colors.test.ts`.
 - Worker done escalated (BAD-816), one hook in a stock file: `orchestration-worker-settlement.ts`
   (`requireWorkerDoneSettlement`) calls `forkRefuseEscalatedWorkerDone` before its
   post-verification read (`src/cli/fork/worker-done-escalated.ts`).

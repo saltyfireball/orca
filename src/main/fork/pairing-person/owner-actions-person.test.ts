@@ -69,7 +69,7 @@ const botHomeResets = vi.hoisted(() => {
 })
 vi.mock('../worker-archive/worker-archive-parent-bot', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  forkResetBotHomesClaim: (_db: unknown, installationId: string) => {
+  forkResetBotHomesClaim: (installationId: string) => {
     botHomeResets.push(installationId)
     return { reset: true }
   }
