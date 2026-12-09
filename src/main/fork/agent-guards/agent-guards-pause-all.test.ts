@@ -24,6 +24,7 @@ import { resetForkPauseAllCacheForTests, writeForkPauseAll } from '../pause-all/
 import { liveAgentGuardActPorts } from './agent-guards-act'
 import { AgentGuardEngine } from './agent-guards-engine'
 import type { AgentGuardRecords } from './agent-guards-state'
+import { AgentGuardLanes } from './agent-guards-types'
 
 const CHAT = { kind: 'chat' as const, agent: 'claude', title: 'Worker', worktreeId: 'wt' }
 const TERMINAL = { kind: 'terminal' as const, agent: 'codex', title: 'Codex', worktreeId: 'wt' }
@@ -105,6 +106,11 @@ function engineWith(runtime: unknown = null) {
   })
 }
 
+/** Every guard step queued so far, a held warning's release among them, has run. */
+async function guardStepsDone(lanes: ReturnType<typeof vi.spyOn>): Promise<void> {
+  await Promise.all(lanes.mock.results.map((result) => result.value))
+}
+
 async function loop(engine: AgentGuardEngine, id: string, meta: typeof CHAT | typeof TERMINAL) {
   for (let index = 0; index < 3; index += 1) {
     await engine.observe(id, meta, fail())
@@ -116,6 +122,7 @@ beforeEach(() => {
   resetForkPauseAllCacheForTests()
 })
 afterEach(() => {
+  vi.restoreAllMocks()
   setStructuredAgentSessionHost(null)
   resetForkPauseAllCacheForTests()
   rmSync(paths.userData, { recursive: true, force: true })
@@ -126,6 +133,7 @@ describe('agent guard warnings while paused', () => {
     const status = { value: 'idle' }
     const sent = installChat(status)
     const engine = engineWith()
+    const lanes = vi.spyOn(AgentGuardLanes.prototype, 'run')
     await writeForkPauseAll(true, { by: 'cli' })
     await loop(engine, 's1', CHAT)
     expect(sent).toEqual([])
@@ -136,7 +144,7 @@ describe('agent guard warnings while paused', () => {
     await vi.waitFor(() => expect(engine.entries()[0]).toMatchObject({ id: 's1', state: 'warned' }))
     await writeForkPauseAll(true, { by: 'cli' })
     await writeForkPauseAll(false, { by: 'cli' })
-    await new Promise((resolve) => setTimeout(resolve, 10))
+    await guardStepsDone(lanes)
     expect(sent).toHaveLength(1)
   })
 
@@ -164,11 +172,12 @@ describe('agent guard warnings while paused', () => {
   it('drops a held warning whose loop ended before resume-all', async () => {
     const sent = installChat({ value: 'idle' })
     const engine = engineWith()
+    const lanes = vi.spyOn(AgentGuardLanes.prototype, 'run')
     await writeForkPauseAll(true, { by: 'cli' })
     await loop(engine, 's1', CHAT)
     await engine.observe('s1', CHAT, progress())
     await writeForkPauseAll(false, { by: 'cli' })
-    await new Promise((resolve) => setTimeout(resolve, 10))
+    await guardStepsDone(lanes)
     expect(sent).toEqual([])
   })
 

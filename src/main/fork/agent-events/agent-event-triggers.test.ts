@@ -176,11 +176,15 @@ describe('agent.* automation triggers', () => {
       })
     }
     let source = newSource()
+    // Each chat event's handling, so a test can wait for every event so far to be done with.
+    const handling: Promise<void>[] = []
     feed.subscribe({
       id: 'fork-agent-event-triggers',
       includePrompts: true,
-      emit: (event) => void source.chatEvent(host, event)
+      emit: (event) => void handling.push(source.chatEvent(host, event))
     })
+    const settled = (): Promise<unknown> =>
+      handling.length ? Promise.all(handling.splice(0)).then(settled) : Promise.resolve()
     // Orca restarting: a new service and source on the same store and ledger file.
     const restart = () => {
       source.ledger.flush()
@@ -251,7 +255,8 @@ describe('agent.* automation triggers', () => {
       titles,
       restart,
       runNowAs,
-      notices
+      notices,
+      settled
     }
   }
 
@@ -323,7 +328,7 @@ describe('agent.* automation triggers', () => {
   })
 
   it("filters by bot and contains, defaults to the bot's home, and skips the automation's own run chat", async () => {
-    const { store, service, observe, make } = await setup()
+    const { store, service, observe, make, settled } = await setup()
     const byBot = make('agent.finished bot=tessera')
     const byText = make('agent.finished workspace=* contains="parser chat-1"')
     const homeOnly = make('agent.finished')
@@ -350,7 +355,7 @@ describe('agent.* automation triggers', () => {
       chatSessionId: 'chat-2'
     })
     finish(observe, 'chat-2', 't2')
-    await new Promise((resolve) => setTimeout(resolve, 80))
+    await settled()
     expect(store.listAutomationRuns(byBot.id)).toHaveLength(1)
     // No workspace= or bot=: chat-1, outside the bot's home, never started it.
     const homeTexts = store.listAutomationRuns(homeOnly.id).map((run) => run.event?.text ?? '')
@@ -370,20 +375,19 @@ describe('agent.* automation triggers', () => {
   })
 
   it('a --once wait takes its first agent event only', async () => {
-    const { store, observe, make } = await setup()
+    const { store, observe, make, settled } = await setup()
     const wait = make('agent.finished workspace=*', { once: {} })
     observe('chat-1', state('t0', 'success'))
     finish(observe, 'chat-1', 't1')
     finish(observe, 'chat-1', 't2')
     await vi.waitFor(() => expect(store.listAutomationRuns(wait.id)).toHaveLength(1))
-    await new Promise((resolve) => setTimeout(resolve, 80))
+    await settled()
     expect(store.listAutomationRuns(wait.id)).toHaveLength(1)
   })
 
   // Finishes every run chat not yet finished, until none is left or the steps run out.
   async function finishRunChats(
-    store: Awaited<ReturnType<typeof setup>>['store'],
-    observe: (id: string, s: StructuredAgentSessionStatusState) => void,
+    { store, observe, settled }: Awaited<ReturnType<typeof setup>>,
     automationIds: string[],
     steps: number,
     finisherOf: (runChat: string) => string,
@@ -391,7 +395,7 @@ describe('agent.* automation triggers', () => {
   ) {
     const done = new Set<string>()
     for (let step = 0; step < steps; step += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 60))
+      await settled()
       vi.setSystemTime(Date.now() + stepMs)
       const chats = automationIds
         .flatMap((id) => store.listAutomationRuns(id))
@@ -423,10 +427,8 @@ describe('agent.* automation triggers', () => {
       stepMs?: number
     } = {}
   ) {
-    const { store, observe, make, startWorker, source } = await setup(
-      options.perMinute ?? 6,
-      options.lineage ?? true
-    )
+    const ctx = await setup(options.perMinute ?? 6, options.lineage ?? true)
+    const { store, observe, make, startWorker, source } = ctx
     const automations = cycle.map((name, index) =>
       make(`agent.finished contains="${cycle.at(index - 1)} run"`, { name })
     )
@@ -434,8 +436,7 @@ describe('agent.* automation triggers', () => {
     finish(observe, kickoff, 't1')
     const ids = automations.map((automation) => automation.id)
     await finishRunChats(
-      store,
-      observe,
+      ctx,
       ids,
       options.steps ?? 12,
       (chat) => (options.worker ? startWorker(chat) : chat),
