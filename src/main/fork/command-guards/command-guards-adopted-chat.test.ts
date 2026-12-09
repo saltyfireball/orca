@@ -82,6 +82,7 @@ async function acrossARestart(input: {
 }
 
 describe.runIf(process.platform === 'darwin')('a guarded chat across an app restart', () => {
+  // Two real app instance processes, one after the other, each starting the session host.
   it('is guarded by the app that adopts it', async () => {
     const { second, session } = await acrossARestart({
       second: { startGuards: true }
@@ -96,6 +97,7 @@ describe.runIf(process.platform === 'darwin')('a guarded chat across an app rest
     expect((await second.run('git status')).decision).toBeNull()
   }, 90_000)
 
+  // Two real app instance processes, one after the other, each starting the session host.
   it('is guarded when it is adopted before the guards start', async () => {
     const { second } = await acrossARestart({
       second: { startGuards: false }
@@ -111,6 +113,7 @@ describe.runIf(process.platform === 'darwin')('a guarded chat across an app rest
     })
   }, 90_000)
 
+  // Two real app instance processes, one after the other, each starting the session host.
   it('a look-around keeps its own limit and gets the guard', async () => {
     const { second } = await acrossARestart({
       second: { startGuards: true },
@@ -124,6 +127,7 @@ describe.runIf(process.platform === 'darwin')('a guarded chat across an app rest
     })
   }, 90_000)
 
+  // Two real app instance processes, one after the other, each starting the session host.
   it('shows unguarded while Claude Code has not confirmed the hook, and guarded once it is called', async () => {
     const { second, session } = await acrossARestart({
       second: { startGuards: true },

@@ -237,6 +237,7 @@ async function orcaOnServer<T>(...args: string[]): Promise<T> {
 const listOnServer = () =>
   orcaOnServer<ClaudeRateLimitAccountsState>('account', 'list', '--agent', 'claude')
 
+// Pairs a real server over E2EE WebSocket and runs the real CLI entry against it.
 it("selects a paired server's Claude account from the app, and the CLI reads it there", async () => {
   const { hostSelectedClaudeAccountId, selectServerClaudeAccount } =
     await import('../../../../../src/renderer/src/fork/server-claude-accounts/server-claude-account-select')
@@ -253,6 +254,7 @@ it("selects a paired server's Claude account from the app, and the CLI reads it 
   expect(hostSelectedClaudeAccountId(await listOnServer())).toBeNull()
 }, 60_000)
 
+// Pairs a real server over E2EE WebSocket and runs the real CLI entry against it.
 it('account which and move with --environment act on the server', async () => {
   type Which = { host: string; sessions: { sessionId: string; accountId: string | null }[] }
   const which = await orcaOnServer<Which>('account', 'which', '--session', CHAT)

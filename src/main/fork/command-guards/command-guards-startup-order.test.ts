@@ -97,6 +97,7 @@ const nativeChat = () =>
 const GUARDED = { guarded: true, chats: { guarded: 1, unguarded: 0 } }
 
 describe('command guards before the runtime settles', () => {
+  // Starts real chats on the stand-in CLI through the real session host and Agent SDK.
   it('the desktop: a chat started right after installForkReady is guarded, by the live settings', async () => {
     const store = createStore()
     await installForkReady(store)
@@ -117,6 +118,7 @@ describe('command guards before the runtime settles', () => {
     expect(decisionOf(await chat.ask()).decision).toBeNull()
   }, 60_000)
 
+  // Starts real chats on the stand-in CLI through the real session host and Agent SDK.
   it('a chat started with the guards off is guarded once they are turned on', async () => {
     const store = createStore()
     store.updateSettings({ forkCommandGuards: false })
@@ -127,6 +129,7 @@ describe('command guards before the runtime settles', () => {
     expect(decisionOf(await chat.ask()).decision).toBe('deny')
   }, 60_000)
 
+  // Starts real chats on the stand-in CLI through the real session host and Agent SDK.
   it('the headless server: a chat started right after installForkHeadlessHost is guarded', async () => {
     stops.push(await installForkHeadlessHost(createStore(), testState.dir))
     const chat = await startChat()
@@ -134,6 +137,7 @@ describe('command guards before the runtime settles', () => {
     expect(nativeChat()).toMatchObject(GUARDED)
   }, 60_000)
 
+  // Starts real chats on the stand-in CLI through the real session host and Agent SDK.
   it('a call made before the guards start waits for them, and the chat shows unguarded until then', async () => {
     const chat = await startChat()
     expect(nativeChat()).toMatchObject({ guarded: false, chats: { guarded: 0, unguarded: 1 } })
@@ -150,6 +154,7 @@ describe('command guards before the runtime settles', () => {
     expect(nativeChat()).toMatchObject(GUARDED)
   }, 60_000)
 
+  // Starts real chats on the stand-in CLI through the real session host and Agent SDK.
   it('a call made before the guards start goes through when they start turned off', async () => {
     const chat = await startChat()
     const answer = await chat.send()
@@ -159,6 +164,7 @@ describe('command guards before the runtime settles', () => {
     expect(decisionOf(await answer()).decision).toBeNull()
   }, 60_000)
 
+  // Starts real chats on the stand-in CLI through the real session host and Agent SDK.
   it('holds up a host that never starts them once, not at every call', async () => {
     stopForkCommandGuards(700)
     const chat = await startChat()

@@ -102,6 +102,7 @@ describe.skipIf(!builtOrcadTestEnabled)(
       await lab?.close()
     }, 60_000)
 
+    // Two built orcads paired over a real WebSocket, one of them restarted.
     it('a chat worker-start --on a paused server waits in its launch queue with the reason', async () => {
       lab.result(['pause-all', '--hosts', 'local'], 'lab')
       const shell = lab.result(['terminal', 'create', '--worktree', `path:${repo}`]) as {
@@ -136,6 +137,7 @@ describe.skipIf(!builtOrcadTestEnabled)(
       expect(lab.cli(['pause-status', '--hosts', 'local'], 'lab').text).toContain('"launches": 1')
     }, 180_000)
 
+    // Two built orcads paired over a real WebSocket, one of them restarted.
     it('the held launch is still held after the server restarts, and starts once at resume-all with its Task', async () => {
       await lab.stop('lab')
       await lab.start('lab')

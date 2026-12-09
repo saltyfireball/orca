@@ -128,6 +128,7 @@ describe.skipIf(!builtOrcadTestEnabled)(
       await lab?.close()
     }, 60_000)
 
+    // The bug showed about 50 s after a real orcad restart, so the goal must run past that.
     it('waits while the agent cannot be seen at rest after the restart, then goes on, and is not stopped as not reachable', async () => {
       const created = lab.result(
         ['terminal', 'create', '--worktree', `path:${repo}`, '--command', 'claude'],

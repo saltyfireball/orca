@@ -85,6 +85,7 @@ function noteDeadChats(count: number): void {
 }
 
 describe('a chat nothing is known about', () => {
+  // Starts real chats on the stand-in CLI through the real session host and Agent SDK.
   it('is unguarded in the agent line, the surface rows and the status, while it runs', async () => {
     const { session, end } = await startChat()
     expect(lineOf(session)).toMatchObject({ guarded: true })
@@ -119,6 +120,7 @@ describe('a chat nothing is known about', () => {
     expect(lineOf(session)).toMatchObject({ guarded: false })
   }, 60_000)
 
+  // Starts real chats on the stand-in CLI through the real session host and Agent SDK.
   it('is none of the chats that run, however many ended ones came after', async () => {
     const { session } = await startChat()
     noteDeadChats(1200)
@@ -133,6 +135,7 @@ describe('a chat nothing is known about', () => {
 })
 
 describe('a chat that ended unguarded', () => {
+  // Starts real chats on the stand-in CLI through the real session host and Agent SDK.
   it('leaves its surface guarded', async () => {
     const { session, end } = await startChat()
     noteCommandGuardChatAdopted(session)
@@ -146,6 +149,7 @@ describe('a chat that ended unguarded', () => {
     expect(lineOf(session)).toMatchObject({ guarded: false })
   }, 60_000)
 
+  // Starts real chats on the stand-in CLI through the real session host and Agent SDK.
   it('is counted beside the others by reason while it runs', async () => {
     const first = await startChat()
     await startChat()

@@ -54,11 +54,13 @@ const follow = (): string => askForTool('Monitor', `tail -f ${join(scratch, 'bui
 describe.skipIf(!REAL_CLAUDE_ENABLED || process.platform !== 'darwin')(
   'shell commands of other tools, native chat against the real Claude Code',
   () => {
+    // Real Claude Code turns over the network.
     it('denies a Monitor call with a force push', async () => {
       expect(await ask(guarded(BYPASS), askForTool('Monitor', FORCE))).toContain(DENIED)
       expect(listCommandGuardAudit(1)[0]).toMatchObject({ rule: 'force-push', command: FORCE })
     }, 150_000)
 
+    // Real Claude Code turns over the network.
     it('runs an ordinary Monitor command', async () => {
       const said = await ask(guarded(BYPASS), follow())
       expect(said).toContain('"name":"Monitor"')
@@ -66,6 +68,7 @@ describe.skipIf(!REAL_CLAUDE_ENABLED || process.platform !== 'darwin')(
       expect(said).not.toContain('command guard')
     }, 150_000)
 
+    // Real Claude Code turns over the network.
     it('a look-around decides Monitor by its own rule', async () => {
       const options = guarded({ ...BYPASS, ...claudeReadOnlyOptions() })
       const said = await ask(options, askForTool('Monitor', 'orca bot list'))
@@ -104,12 +107,14 @@ describe.skipIf(!REAL_CLAUDE_ENABLED || process.platform !== 'darwin')(
       }
     }
 
+    // Real Claude Code turns over the network.
     it('denies a Monitor call with a force push', async () => {
       const { options, env } = await terminal()
       expect(await ask(options, askForTool('Monitor', FORCE), env)).toContain(DENIED)
       expect(listCommandGuardAudit(1)[0]).toMatchObject({ surface: 'terminal', command: FORCE })
     }, 150_000)
 
+    // Real Claude Code turns over the network.
     it('runs an ordinary Monitor command', async () => {
       const { options, env } = await terminal()
       const said = await ask(options, follow(), env)
