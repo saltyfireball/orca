@@ -5073,7 +5073,8 @@ ones `SLRM-123 `).
     - **Small files**: `card-route-claims.ts` and `release-orcad-template.ts` use `access()`.
       `agent-slice-limits.ts` is baselined: its reads run once at daemon start, beside its
       baselined `systemctl` call.
-    - **Left as they are**, each still charged by the step:
+    - **Baselined where the sync call is right** (upstream calls them synchronously; a fork row in
+      `config/main-sync-fs-baseline.txt` with the reason, so the step passes):
       - `device-rows-record.ts` (1): it runs inside upstream's synchronous device registry load,
         save and adopt (whose own reads are baselined), and the record is shared by every process
         on the data folder, so it is re-read before it is trusted. An async read would leave a row
