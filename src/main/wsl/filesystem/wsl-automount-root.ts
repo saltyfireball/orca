@@ -9,7 +9,7 @@
 import { runProcess } from '@orca/process-host'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { buildPosixStdoutFence } from '../../../shared/shell/launch/posix-stdout-fence'
-import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
+import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-exec-args'
 import {
   onWslDistroGateNote,
   wasWslDistroLastSeenRunningSettled

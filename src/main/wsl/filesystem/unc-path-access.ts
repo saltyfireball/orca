@@ -3,7 +3,7 @@ import {
   parseWslUncPath,
   type WslUncPathInfo as WslPathInfo
 } from '../../../shared/file-access/wsl-paths'
-import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
+import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-exec-args'
 import { WSL_PROBE_TIMEOUT_MS, runWslExe, wslExeProcessSpec } from '../execution/wsl-exe-process'
 import {
   getWslDirectoryProbeArgs,

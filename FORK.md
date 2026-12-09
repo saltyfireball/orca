@@ -13095,3 +13095,9 @@ files conflicted:
 - Took upstream: the idle CPU benchmark's agent row count (upstream's #60715 fixed the same map
   count the fork fixed in BAD-1206); `package.json`'s version.
 - `src/main/ipc/app.ts` carries a `max-lines` note naming the restart guard.
+- Chunk budget: the merge put the `workspace-space-scan-worker-entry` closure 1,741 bytes over its
+  256 KiB budget (upstream's new blocking-call diagnostics plus the fork's Claude launch auth,
+  BAD-1192, in `claude-shell-function.ts`). `buildWslExecArgs` moved into
+  `src/shared/shell/wsl/wsl-exec-args.ts` (still re-exported from `wsl-login-shell-command.ts`), and
+  the four WSL discovery and filesystem modules the lightweight workers share import it from there,
+  so those workers no longer load the agent shell functions.

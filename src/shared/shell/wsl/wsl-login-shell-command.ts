@@ -4,19 +4,8 @@ import { FISH_CWD_REPORT_BLOCK } from '../fish-cwd-report'
 import { buildPosixStdoutFence, type PosixStdoutFence } from '../launch/posix-stdout-fence'
 import { quotePosixShell } from '../launch/shell-argument-quoting'
 
-/** Use --exec to preserve guest argv. WSL’s -- expands $name even without a shell, corrupting scripts such as awk field references; host escaping cannot reliably prevent it. */
-export function buildWslExecArgs(
-  distro: string | undefined,
-  shellArgs: readonly string[],
-  options: { user?: string } = {}
-): string[] {
-  return [
-    ...(distro ? ['-d', distro] : []),
-    ...(options.user ? ['-u', options.user] : []),
-    '--exec',
-    ...shellArgs
-  ]
-}
+// Fork (BAD-1617): moved so lightweight workers that only build exec args skip the agent shell functions.
+export { buildWslExecArgs } from './wsl-exec-args'
 
 export function buildWslLoginShellCommand(command: string): string {
   const quotedCommand = quotePosixShell(command)
