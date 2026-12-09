@@ -112,6 +112,7 @@ describe('runWorktreeMove', () => {
       'target projectHostSetup.list',
       'source fork.worktreeMove.export',
       'source git.push',
+      'target fork.worktreeMove.begin',
       'target worktree.create',
       'target fork.worktreeMove.import',
       'target agentSession.create',

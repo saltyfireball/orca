@@ -5879,6 +5879,22 @@ ones `SLRM-123 `).
     conflicted stash pop) refuse too. An older source sends no `inProgress` and moves as before.
     Test: `worktree-move-index-nested.test.ts` stops a real merge, rebase, cherry-pick and revert
     on a conflict and checks each refuses by name and that nothing reached the remote.
+  - **The carried review base needs the target's move ticket (BAD-1620).** The import kept the
+    source's review base (BAD-1589) on any workspace Orca created in the last ten minutes, so a
+    worker in a new worktree could call `fork.worktreeMove.import` by hand with its own head as the
+    base and be reviewed against an empty change. Now the runner first asks the target for a
+    one-use ticket (`fork.worktreeMove.begin`, 32 random bytes kept in the target's memory for ten
+    minutes), then creates the workspace, and the import sends it as `moveTicket`. The import keeps
+    a carried base only with a ticket that host issued and nobody used, on a workspace created
+    after the ticket and within ten minutes; any import uses the ticket up. A hand-made import has
+    no ticket, and one a worker asks for itself is newer than its workspace, so the record from
+    creation stays. An older mover sends no ticket and an older target has no `begin`: the target
+    then reads its own base and the move says so in a warning. Code: `worktree-move-base.ts`
+    (`issueWorktreeMoveTicket`, `withCarriedBase`), `fork-worktree-move.ts`,
+    `worktree-move-carried.ts` (`beginMoveOnTarget`). Test: `reviewer-review-base.test.ts`, the
+    real runner, the real `begin` method and the target's real move service: a move keeps the base
+    and a replay of its import keeps nothing; an import by hand on a workspace a minute old, with
+    no ticket, a ticket of its own or an unknown one, leaves the record.
 
 - **Auto placement (SLRM-2266).** `orchestration worker-start --on auto` and
   `worktree create --host auto` start the work on the machine (this one or a paired server)

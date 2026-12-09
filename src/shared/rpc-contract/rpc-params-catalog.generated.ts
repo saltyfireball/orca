@@ -220,6 +220,7 @@ import {
 } from '../fork/worker-archive'
 import { ForkWorkerRetryPolicyParams, ForkWorkerRetryShowParams } from '../fork/worker-retry'
 import {
+  ForkWorktreeMoveBeginParams,
   ForkWorktreeMoveExportParams,
   ForkWorktreeMoveImportParams,
   ForkWorktreeMoveInspectParams
@@ -2137,6 +2138,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.workerCleanup.status': ForkWorkerArchiveStatusParams,
   'fork.workerRetry.policy': ForkWorkerRetryPolicyParams,
   'fork.workerRetry.show': ForkWorkerRetryShowParams,
+  'fork.worktreeMove.begin': ForkWorktreeMoveBeginParams,
   'fork.worktreeMove.export': ForkWorktreeMoveExportParams,
   'fork.worktreeMove.import': ForkWorktreeMoveImportParams,
   'fork.worktreeMove.inspect': ForkWorktreeMoveInspectParams,

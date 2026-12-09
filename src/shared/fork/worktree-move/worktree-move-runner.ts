@@ -166,6 +166,7 @@ export async function runWorktreeMove(args: WorktreeMoveRunArgs): Promise<Worktr
     )
     done.push(`pushed ${plan.branch}`)
   }
+  const moveTicket = await moveCarried.beginMoveOnTarget(args.call)
   const created = await step(
     'create',
     async () =>
@@ -199,7 +200,7 @@ export async function runWorktreeMove(args: WorktreeMoveRunArgs): Promise<Worktr
         maxTotalBytes: args.settings.maxTotalMb * 1024 * 1024,
         transcripts: exported.transcripts,
         // BAD-1589: the source's review base, so the moved workspace is reviewed from the same commit.
-        ...moveCarried.carriedBaseParam(exported)
+        ...moveCarried.carriedBaseParam(exported, moveTicket)
       })) as WorktreeMoveImportResult
   )
   const chats = await reopenChats(args, plan, exported, imported, targetSelector, step)
@@ -217,15 +218,11 @@ export async function runWorktreeMove(args: WorktreeMoveRunArgs): Promise<Worktr
     )
     marked = true
   }
-  const warnings = [...plan.warnings, ...moveCarried.carriedBaseWarnings(exported, imported)]
-  const staged = imported.staged
-  if (exported.staged && imported.patch.kind === 'applied' && staged?.kind !== 'applied') {
-    warnings.push(
-      staged?.kind === 'failed'
-        ? `What was staged on the source is unstaged on the target (${clean(staged.error)}).`
-        : 'The target is older and does not restage: what was staged on the source is unstaged there.'
-    )
-  }
+  const warnings = [
+    ...plan.warnings,
+    ...moveCarried.carriedBaseWarnings(exported, imported),
+    ...moveCarried.stagedWarnings(exported, imported)
+  ]
   if (imported.patch.kind === 'failed') {
     warnings.push(
       `The uncommitted changes did not apply on the target (${clean(imported.patch.error)}); the patch is saved at ${clean(imported.patch.savedTo)} and the changes are still on the source.`

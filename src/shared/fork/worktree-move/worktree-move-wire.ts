@@ -28,6 +28,12 @@ const Base64 = z
 
 export const ForkWorktreeMoveInspectParams = z.object({ worktree: Selector })
 
+/** BAD-1620: the target issues a one-use move ticket before it creates the moved workspace. */
+export const ForkWorktreeMoveBeginParams = z.object({})
+
+/** BAD-1620: 32 random bytes in hex, issued by the target's `fork.worktreeMove.begin`. */
+export const WorktreeMoveTicket = z.string().regex(/^[0-9a-f]{64}$/u)
+
 export const ForkWorktreeMoveExportParams = z.object({
   worktree: Selector,
   /** Stop running turns of the carried chats first; without it a busy chat refuses. */
@@ -61,6 +67,8 @@ export const ForkWorktreeMoveImportParams = z.object({
   transcripts: z.array(WorktreeMoveTranscript).max(WORKTREE_MOVE_MAX_TRANSCRIPTS).optional(),
   /** Total decoded bytes of the patch and transcripts to accept; the default is 256 MB. */
   maxTotalBytes: z.number().int().positive().max(WORKTREE_MOVE_HARD_MAX_TOTAL_BYTES).optional(),
+  /** BAD-1620: the ticket the target issued when this move began; without it no base is kept. */
+  moveTicket: WorktreeMoveTicket.optional(),
   /** BAD-1589: the source's review base, kept by a target the move just created. */
   creationBase: z
     .object({

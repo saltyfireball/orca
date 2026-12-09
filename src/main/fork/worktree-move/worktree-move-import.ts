@@ -40,6 +40,8 @@ export type WorktreeMoveImportParams = {
   maxTotalBytes?: number
   /** BAD-1589: the source's review base, kept by the service on a target the move just created. */
   creationBase?: { ref: string; sha: string }
+  /** BAD-1620: the ticket this host issued when the move began; without it no base is kept. */
+  moveTicket?: string
 }
 
 type RunGit = (args: string[], cwd: string) => Promise<string>

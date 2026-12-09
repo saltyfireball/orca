@@ -5,6 +5,7 @@
 import Database from '../../sqlite/sync-database'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFile, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -18,10 +19,14 @@ import { localCheckRunner, type CheckRunner } from '../completion-contract/check
 import { resolveGateWorkspace } from '../completion-contract/gate-workspace'
 import {
   exportedCreationBase,
+  issueWorktreeMoveTicket,
   withCarriedBase,
   worktreeMoveBaseDeps,
   WORKTREE_MOVE_CARRIED_BASE_WINDOW_MS
 } from '../worktree-move/worktree-move-base'
+import { WorktreeMoveService } from '../worktree-move/worktree-move-service'
+import { gitExecFileAsync, gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
+import { FORK_WORKTREE_MOVE_METHODS } from '../../runtime/rpc/methods/fork/fork-worktree-move'
 import { runReviewGate } from './reviewer-gate'
 import { NO_REVIEW_BASE_PROBLEM, readReviewBase } from './reviewer-run'
 import { listReviewRuns, saveReviewGate } from './reviewer-store'
@@ -184,18 +189,8 @@ describe.skipIf(process.platform === 'win32')(
       const target = project({ remoteHead: true })
       const targetStore = memoryStore(target.repoPath)
       const targetId = `repo_1::${target.path}`
-      const now = 1_000_000
-      // The target's create (an existing branch) read a base of its own there.
-      targetStore.setWorktreeMeta(
-        { id: targetId },
-        { orcaCreatedAt: now - 5_000, forkCreationBase: { ref: 'origin/main', sha: target.base } }
-      )
-      const runtimeOf = (store: ReturnType<typeof memoryStore>) => ({
-        resolveRuntimeFileTarget: async () => ({ executionHostId: 'local' as const }),
-        requireStore: () => store as never
-      })
-      const sourceBase = worktreeMoveBaseDeps(runtimeOf(sourceStore), () => now)
-      const targetBase = worktreeMoveBaseDeps(runtimeOf(targetStore), () => now)
+      const importService = targetService(targetStore, targetId, target.path)
+      const imports: Record<string, unknown>[] = []
       const result = await runWorktreeMove({
         call: async (side, method, params) => {
           switch (`${side} ${method}`) {
@@ -232,22 +227,29 @@ describe.skipIf(process.platform === 'win32')(
                 head: source.head,
                 patch: null,
                 patchBytes: 0,
-                creationBase: await exportedCreationBase(sourceBase, 'src'),
+                creationBase: await exportedCreationBase(
+                  worktreeMoveBaseDeps(runtimeOf(sourceStore)),
+                  'src'
+                ),
                 transcripts: [],
                 skipped: [],
                 stopped: []
               }
+            case 'target fork.worktreeMove.begin':
+              return callMethod('fork.worktreeMove.begin', params)
             case 'target worktree.create':
-              return { worktree: { id: targetId, git: { path: target.path, branch: 'team/task' } } }
-            case 'target fork.worktreeMove.import': {
-              const parsed = ForkWorktreeMoveImportParams.parse(params)
-              return withCarriedBase(
-                { patch: { kind: 'none' }, transcripts: [] },
-                targetId,
-                parsed.creationBase,
-                targetBase
+              // The target's create (an existing branch) reads a base of its own there.
+              targetStore.setWorktreeMeta(
+                { id: targetId },
+                {
+                  orcaCreatedAt: Date.now(),
+                  forkCreationBase: { ref: 'origin/main', sha: target.base }
+                }
               )
-            }
+              return { worktree: { id: targetId, git: { path: target.path, branch: 'team/task' } } }
+            case 'target fork.worktreeMove.import':
+              imports.push(params)
+              return importService.import(ForkWorktreeMoveImportParams.parse(params))
             default:
               return {}
           }
@@ -264,22 +266,121 @@ describe.skipIf(process.platform === 'win32')(
       expect(result.kind === 'moved' ? result.warnings : []).toEqual([])
       expect(targetStore.metas.get(targetId)?.forkCreationBase).toEqual(recorded)
       expect((await lookup(targetStore, target.path))?.creationBase).toEqual(recorded)
+
+      // BAD-1620: the ticket is used up; the same import sent again keeps nothing.
+      targetStore.setWorktreeMeta({ id: targetId }, { forkCreationBase: { ...recorded } })
+      const replay = await importService.import(
+        ForkWorktreeMoveImportParams.parse({
+          ...imports[0],
+          creationBase: { ref: 'origin/main', sha: target.head }
+        })
+      )
+      expect(replay.creationBase).toBe('not-kept')
+      expect(targetStore.metas.get(targetId)?.forkCreationBase).toEqual(recorded)
+    })
+
+    // BAD-1620: a worker in a workspace Orca created a minute ago calls the import by hand with
+    // its own head as the base, so its review would compare almost nothing.
+    it('is not changed by an import a worker makes by hand on its new workspace', async () => {
+      const { repoPath, path, base, head } = project({ remoteHead: true })
+      const store = memoryStore(repoPath)
+      const id = `repo_1::${path}`
+      const own = { ref: 'origin/main', sha: base }
+      store.setWorktreeMeta({ id }, { orcaCreatedAt: Date.now() - 60_000, forkCreationBase: own })
+      const service = targetService(store, id, path)
+      const handMade = {
+        worktree: `id:${id}`,
+        sourcePath: '/elsewhere/work',
+        sourceHome: '/home/someone',
+        creationBase: { ref: 'origin/main', sha: head }
+      }
+
+      expect(
+        (await service.import(ForkWorktreeMoveImportParams.parse(handMade))).creationBase
+      ).toBe('not-kept')
+      // A ticket the worker asks for itself is newer than its workspace, so it is no move's.
+      const { moveTicket } = (await callMethod('fork.worktreeMove.begin', {})) as {
+        moveTicket: string
+      }
+      expect(
+        (await service.import(ForkWorktreeMoveImportParams.parse({ ...handMade, moveTicket })))
+          .creationBase
+      ).toBe('not-kept')
+      // A ticket this host never issued is the same as none.
+      expect(
+        (
+          await service.import(
+            ForkWorktreeMoveImportParams.parse({ ...handMade, moveTicket: 'c'.repeat(64) })
+          )
+        ).creationBase
+      ).toBe('not-kept')
+      expect(store.metas.get(id)?.forkCreationBase).toEqual(own)
+      expect((await reviewBaseOf(store, path, head)).base).toEqual(own)
     })
 
     it('is not handed to a workspace Orca did not just create', async () => {
       const store = memoryStore('/nowhere')
       const own = { ref: 'origin/main', sha: 'a'.repeat(40) }
       store.setWorktreeMeta({ id: 'old' }, { orcaCreatedAt: 0, forkCreationBase: own })
+      const { moveTicket } = issueWorktreeMoveTicket(() => 0)
       const deps = worktreeMoveBaseDeps(
-        {
-          resolveRuntimeFileTarget: async () => ({ executionHostId: 'local' as const }),
-          requireStore: () => store as never
-        },
+        runtimeOf(store),
         () => WORKTREE_MOVE_CARRIED_BASE_WINDOW_MS + 1
       )
       const carried = { ref: 'origin/main', sha: 'b'.repeat(40) }
-      expect(await withCarriedBase({}, 'old', carried, deps)).toEqual({ creationBase: 'not-kept' })
+      expect(await withCarriedBase({}, 'old', { creationBase: carried, moveTicket }, deps)).toEqual(
+        {
+          creationBase: 'not-kept'
+        }
+      )
       expect(store.metas.get('old')?.forkCreationBase).toEqual(own)
     })
   }
 )
+
+function runtimeOf(store: ReturnType<typeof memoryStore>) {
+  return {
+    resolveRuntimeFileTarget: async () => ({ executionHostId: 'local' as const }),
+    requireStore: () => store as never
+  }
+}
+
+/** The target host's real move service for one workspace, with its real base handover. */
+function targetService(store: ReturnType<typeof memoryStore>, id: string, path: string) {
+  const home = mkdtempSync(join(tmpdir(), 'review-base-home-'))
+  folders.push(home)
+  return new WorktreeMoveService({
+    fs: {
+      size: async (file) => (await stat(file).catch(() => null))?.size ?? null,
+      read: (file) => readFile(file),
+      write: (file, data) => writeFile(file, data),
+      exists: async (file) => (await stat(file).catch(() => null)) !== null,
+      rename: (from, to) => rename(from, to),
+      copy: (from, to) => copyFile(from, to),
+      tempDir: () => mkdtemp(join(home, 'tmp-')),
+      remove: (file) => rm(file, { recursive: true, force: true })
+    },
+    home: () => home,
+    claudeHome: () => join(home, '.claude'),
+    codexHome: () => join(home, '.codex'),
+    now: () => new Date(),
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the import reads only these fields.
+    showWorktree: async () => ({ id, git: { path } }) as never,
+    git: async (args, options) => (await gitExecFileAsync(args, options)).stdout,
+    gitBuffer: async (args, options) => (await gitExecFileAsyncBuffer(args, options)).stdout,
+    records: () => [],
+    summary: () => undefined,
+    stopTurn: async () => true,
+    findTranscript: async () => null,
+    isWslPath: () => false,
+    sleep: async () => undefined,
+    moveBase: worktreeMoveBaseDeps(runtimeOf(store))
+  })
+}
+
+/** A fork.worktreeMove method as the runtime registers it. */
+async function callMethod(name: string, params: unknown): Promise<unknown> {
+  const method = FORK_WORKTREE_MOVE_METHODS.find((entry) => entry.name === name)!
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: begin reads no context.
+  return method.handler(method.params.parse(params) as never, {} as never)
+}
