@@ -9650,6 +9650,7 @@ Apply these in this order. Each one is a single commit.
 452. `BAD-1578 Command guards read through taskset, chrt, numactl, setpriv, strace (and its -o pipe), ltrace, systemd-run, watch, script, GNU parallel and macOS arch, and Homebrew's gtimeout, genv, gnice, gstdbuf, gnohup, gxargs and gtime; a runner option outside its table makes the command unread and refused`
 453. `BAD-1601 A release run whose job GitHub never gave a hosted runner (macOS arm64 capacity: cancelled after about 15 minutes with no runner and no steps) dispatches one retry run with the same inputs, so the release no longer waits for a manual rerun; pinned by fork-unacquired-retry.test.mjs`
 454. `BAD-1602 On the dev update channel a Mac checks for updates at least every 10 minutes (stock checks once a day), so a published dev build reaches it within minutes; the release channel keeps the daily check`
+455. `BAD-1623 Fork sync's runner retry also starts when build-mac or a Linux server lane is the job that got no runner (a cancelled need counts, not only a failed one, and the Linux lanes are needed); a Linux lane alone after build-mac published gets no retry run but a summary line saying the tarballs are missing; pinned by fork-unacquired-retry.test.mjs`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -12238,6 +12239,15 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
    `force_build` and `skip_upstream` and `unacquired_retry=true`. A run with that input dispatches
    nothing, so there is at most one retry. The red first run stays red; the retry queues behind it
    (the `fork-sync` concurrency group) and releases `main` when it has no release yet.
+   BAD-1623: a needed job GitHub cancelled for want of a runner ends `cancelled`, not `failure`,
+   so the job runs when any need is failed or cancelled (`!cancelled()` stays false only for a run
+   that was itself cancelled, as by a person, which dispatches nothing), and it also needs
+   orca-server-linux and publish-orca-server-linux so a Linux lane with no runner is seen. A
+   retry run rebuilds only what has no release yet, so when build-mac published and only Linux
+   lanes got no runner no retry is dispatched; the run summary (Runner retry) instead says the
+   Linux server tarballs are missing and gives the `gh run rerun ID --failed` that attaches them.
+   The summary always names the lanes that got no runner and whether a retry was dispatched; a
+   retry run's job still runs, to write that summary, and dispatches nothing.
 
 ### Base detection
 

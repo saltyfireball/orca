@@ -844,12 +844,27 @@ jobs:
 
   # BAD-1601: GitHub cancels a job it cannot find a hosted runner for (macOS arm64 capacity) after
   # about 15 minutes, with no runner and no steps, and that fails the release. One retry run, with
-  # the same inputs, replaces the manual rerun. A run that is itself the retry dispatches no more.
+  # the same inputs, replaces the manual rerun. A run that is itself the retry dispatches no more,
+  # but still says in its summary which lanes got no runner.
+  # BAD-1623: a needed job with no runner ends cancelled, not failed, so a cancelled need counts too
+  # (`!cancelled()` is false only when the run itself was cancelled, as by a person), and the Linux
+  # server lanes are needed so their no-runner cancel is seen. The script dispatches no retry when
+  # build-mac published and only Linux lanes got no runner (the retry would build nothing); the
+  # summary then says the tarballs are missing.
   retry-unacquired:
-    needs: [sync, orcad-template, orcad-template-fork, build-mac, status]
+    needs:
+      [
+        sync,
+        orcad-template,
+        orcad-template-fork,
+        build-mac,
+        orca-server-linux,
+        publish-orca-server-linux,
+        status
+      ]
     if: >-
       ${{ !cancelled() && github.repository != 'stablyai/orca' && inputs.release &&
-      !inputs.unacquired_retry && contains(needs.*.result, 'failure') }}
+      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -865,6 +880,8 @@ jobs:
           FORCE_BUILD: ${{ inputs.force_build && 'true' || 'false' }}
           SKIP_UPSTREAM: ${{ inputs.skip_upstream && 'true' || 'false' }}
           UNACQUIRED_RETRY: ${{ inputs.unacquired_retry && 'true' || 'false' }}
+          BUILD_MAC_RESULT: ${{ needs.build-mac.result }}
+          FORK_VERSION: ${{ needs.sync.outputs.version }}
         run: node config/scripts/fork/fork-unacquired-retry.mjs
 
   # The run of a conflict ends red, whatever was released from main meanwhile: the merge is still
