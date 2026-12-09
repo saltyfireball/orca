@@ -13,11 +13,19 @@ import {
 } from '../../native-chat/agent-session-wire/observations/chat-turn-running'
 import { liveLineageSession } from '../../runtime/orchestration/mailbox/questions/question-party-facts'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { groupAnswerTurn } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
-import { storeMailReply } from '../../runtime/rpc/methods/orchestration/messaging/reply-method'
 import { resolveReplyRecipient } from '../../runtime/rpc/methods/orchestration/messaging/recipient-routing'
 import { serviceReplyAddress } from '../service-reply/service-reply-route'
 import { resolveTerminalAgentRecipient } from '../../runtime/rpc/methods/orchestration/messaging/session-recipient'
+
+// Loaded on first use: both modules call this one's hooks, so a static import would be a cycle
+// (BAD-1642). By the time a turn ends both are loaded, as they serve the reply method.
+async function replyWriter() {
+  const [{ groupAnswerTurn }, { storeMailReply }] = await Promise.all([
+    import('../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'),
+    import('../../runtime/rpc/methods/orchestration/messaging/reply-method')
+  ])
+  return { groupAnswerTurn, storeMailReply }
+}
 
 /** Requests the turn took that still wait on an answer, to a plain local mailbox: a paired
  *  computer's or a remote Run's request keeps its own reply route. */
@@ -78,6 +86,7 @@ export async function forkCustomAcpAnswerFromFinal(
       return
     }
     const db = runtime.getOrchestrationDb()
+    const { groupAnswerTurn, storeMailReply } = await replyWriter()
     for (const id of openRequests(runtime, open)) {
       const original = db.getMessageById(id)
       if (!original) {

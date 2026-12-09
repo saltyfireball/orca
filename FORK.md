@@ -4990,6 +4990,21 @@ ones `SLRM-123 `).
     real time is the point (a real process deadline, a real file mtime the app compares with its
     own clock, the spend cap's day window, an absence check nothing signals) the line keeps it
     with an `ast-grep-ignore` and the reason.
+  - **Import cycles (BAD-1642).** `audit:code-quality:native` passes: its 41 `import/no-cycle`
+    warnings came from four loops a fork hook closed, each broken so no fork module imports back
+    the upstream code that calls it. Behaviour is unchanged.
+    - The dispatcher's launch hook `withForkMcpLaunchScope` moved out of `mcp-launch-scope.ts`
+      into `mcp-dispatch-scope.ts`, as it calls the automation and agent-profile hooks that read
+      that scope.
+    - `host-agent-start.ts` only holds the chat host's agent start; `host-agent-start-install.ts`
+      builds it, called from `structured-agent-session-entry-delegates.ts` (in place of Pause
+      all's `forkPauseAllHeldLaunchHost`), so the launch queue no longer reaches the chat start.
+    - Worker retry: the stop report's hook and its timers are `worker-retry-stop-hook.ts`; the
+      restart, which reaches the worker start code, stays in `worker-retry-live.ts` and is handed
+      to the hook by `installForkWorkerRetry`.
+    - The custom ACP final answer loads `storeMailReply` and `groupAnswerTurn` with `import()` on
+      first use, as the reply and request-outcome modules call its hooks (the same lazy load as
+      `auto-continue-chats.ts`).
 - **Fork strings outside the fork folders (BAD-1639).** Fork copy in a fork file beside upstream's
   (the bot item steps, mobile `src/fork`) or in a fork hook in an upstream file uses a key under
   `fork.`, which no catalog has, so its inline English renders. Upstream's localization verifiers
@@ -8446,7 +8461,8 @@ ones `SLRM-123 `).
     `BotChatTreeWorkerRow`) and `MobileBotWorkerRow.retry.test.tsx` (the phone's row).
   - **Not done.** Moving the retry to another host (placement) or to the other provider (chat
     handoff) is not part of this change: a retry stays in its own workspace.
-  - Code is in `src/main/fork/worker-retry/` (`worker-retry-live.ts` the hooks and the timers,
+  - Code is in `src/main/fork/worker-retry/` (`worker-retry-stop-hook.ts` the stop report's hook
+    and the timers, `worker-retry-live.ts` the install and the restart,
     `retry-store.ts`, `retry-digest.ts`), `src/shared/fork/worker-retry.ts`,
     `src/cli/fork/worker-retry-*.ts`,
     `src/main/runtime/rpc/methods/fork/fork-worker-retry.ts`, `retry-crew.ts` (the retry of a
@@ -9979,6 +9995,7 @@ Apply these in this order. Each one is a single commit.
 472. `BAD-1643 Pause all gates read the switch from memory: loaded at each runtime's start, written through an ordered async queue, and kept current across processes by a folder watch and a 1 s backstop reread`
 473. `BAD-1639 verify:localization-coverage passes on fork main: the fork's Settings search keywords, guard cap labels, terminal errors and token placeholders are localized under fork. keys, and the two agent- and CLI-facing steps parsers are on a fork allowlist`
 474. `BAD-1641 Fork tests pass the ast-grep flaky-test rules: timeouts carry their reason, waits are on the work and not the clock, and Date is fixed; real time stays only where it is the point, with an ast-grep-ignore and the reason`
+475. `BAD-1642 Import cycles through fork hooks broken: the MCP dispatcher hook, the chat host's agent start and the worker retry stop hook each moved to a module the upstream caller imports, and the custom ACP final answer loads the reply writer on first use`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -10740,7 +10757,8 @@ Upstream files only get short hooks, which keeps merges small:
     narrowed to the profile, BAD-1377) to `deliverHostMcpServers`, and spreads its `args` last in
     the launch's `extraArgs`; both are unchanged unless a profile other than "all" applies.
   - `dispatcher.ts` runs unary calls through `withForkMcpLaunchScope` (imported through a
-    re-export in `rpc-active-caller.ts`, as `dispatcher.ts` is at max-lines). It passes through
+    re-export in `callers/active-call.ts` from `mcp-dispatch-scope.ts`, as `dispatcher.ts` is at
+    max-lines). It passes through
     every method but `agent.launch`, `agent.launchReplay`, `worktree.create` and
     `orchestration.workerStart`, which run in an AsyncLocalStorage scope holding the launch kind
     and the raw `forkMcpProfile` param (the methods' own schemas drop it).
@@ -11493,7 +11511,7 @@ Upstream files only get short hooks, which keeps merges small:
   `forkPauseAllRefusal` after the spend cap check and refuses a scheduled or event run as
   `skipped_unavailable`; `idle-recovery-sweep.ts`, `idle-recovery-wake.ts`, `pr-babysit-core.ts`,
   `pr-nudge-service.ts`, `limit-resume-native.ts` (`forkUsageLimitHeld`), `limit-resume-service.ts`,
-  `auto-continue-chats.ts`, `goal-service.ts`, `worker-retry-live.ts`, `card-route-start.ts` and
+  `auto-continue-chats.ts`, `goal-service.ts`, `worker-retry-stop-hook.ts`, `card-route-start.ts` and
   `agent-launch-gate.ts` / `agent-queue-service.ts` ask `isForkPauseAllEngaged`;
   `StatusBarSurface.tsx` renders `ForkPauseAllStatusSegment` after the Caffeinate segment. The
   digest section gains an optional `paused` (`digest.ts`, `digest-schema.ts`, `digest-format.ts`,
@@ -11552,8 +11570,9 @@ Upstream files only get short hooks, which keeps merges small:
 - Pause all on a server (BAD-818), one hook per stock file: orcad's `core-runtime-activation.ts`
   passes `runtime` as the third argument of `installForkHeadlessHost`, which installs the launch
   queue (`forkAgentQueueRuntimeTerminals`, `src/main/fork/agent-queue/agent-queue-runtime.ts`);
-  `structured-agent-session-entry-delegates.ts` calls `forkPauseAllHeldLaunchHost(context)`, so
-  resume-all can start a held launch (`src/main/fork/pause-all/pause-all-held-launches.ts`, its
+  `structured-agent-session-entry-delegates.ts` calls `installForkHostAgentStart(context)`
+  (`src/main/fork/agent-restart/host-agent-start-install.ts`), so resume-all can start a held
+  launch (`src/main/fork/pause-all/pause-all-held-launches.ts`, its
   note in `pause-all-held-notes.ts`); `structured-agent-session-conversation-open.ts` passes
   `forkKeepUnsent` in `recover` (type `JournalOpenRecover` in `journal-store-contracts.ts`, through
   `journal-sql-database.ts` and `journal-writer-command.ts`) and `journal-sql-open-command.ts` then

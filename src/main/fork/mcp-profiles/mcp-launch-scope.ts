@@ -10,8 +10,6 @@ import {
   FORK_MCP_PROFILE_PARAM,
   type ForkMcpLaunchKind
 } from '../../../shared/fork/mcp-profiles'
-import { withForkAgentProfileLaunchScope } from '../agent-profiles/agent-profile-launch-scope'
-import { withForkAutomationMcpProfile } from './mcp-automation-profiles'
 
 export type ForkMcpLaunchScope = { kind: ForkMcpLaunchKind; profile?: string }
 
@@ -63,14 +61,6 @@ let profileCheck: ((name: string) => boolean) | null = null
 /** Set by the service at install; without it a named profile is refused (BAD-741). */
 export function setForkMcpProfileCheck(check: ((name: string) => boolean) | null): void {
   profileCheck = check
-}
-
-/** The request field naming the agent each launch method starts. */
-const AGENT_FIELDS: Readonly<Record<string, string>> = {
-  'agent.launch': 'agent',
-  'agent.launchReplay': 'agent',
-  'worktree.create': 'startupAgent',
-  'orchestration.workerStart': 'agent'
 }
 
 /** Where a launch runs: a chat, a terminal (TUI), or not known yet at the call. */
@@ -139,55 +129,4 @@ export function assertForkMcpProfileKnown(profile: string, refusedBecause = ''):
       `${refusedBecause}Unknown MCP profile "${profile}". See \`orca mcp-profile list\` for this host's profiles.`
     )
   }
-}
-
-/**
- * Dispatcher hook: runs a launch method inside its launch scope. An unknown profile name
- * refuses the launch before anything starts. Other methods run untouched.
- */
-export function withForkMcpLaunchScope<T>(
-  call: { request: { method: string; params?: unknown }; params?: unknown },
-  run: () => T
-): T {
-  if (call.request.method === 'automation.create') {
-    // BAD-800: an automation keeps a --profile's MCP profile on its record for every run. Its
-    // result is the handler's promise either way, which the dispatcher awaits.
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dispatcher's `run` is the async method handler, so T is already a promise of the same result.
-    return withForkAutomationMcpProfile(call, run) as T
-  }
-  // BAD-741: a --profile launch's own scope (FORK.md "Agent profiles") rides the same hook.
-  return withForkAgentProfileLaunchScope(call, () => mcpLaunchScope(call, run))
-}
-
-function mcpLaunchScope<T>(
-  call: { request: { method: string; params?: unknown } },
-  run: () => T
-): T {
-  const kind = forkMcpLaunchKindOfMethod(call.request.method)
-  if (!kind) {
-    return run()
-  }
-  const profile = forkMcpProfileParamOf(call.request.params)
-  if (profile) {
-    const params: Record<string, unknown> = Object.fromEntries(
-      Object.entries(call.request.params ?? {})
-    )
-    const text = (name: string | undefined): string | undefined => {
-      const value = name ? params[name] : undefined
-      return typeof value === 'string' && value.trim() ? value.trim() : undefined
-    }
-    if (call.request.method === 'orchestration.workerStart') {
-      assertForkMcpProfileNotForExistingTerminal(profile, text('terminal'))
-    }
-    // A start placed on a paired server is checked against that server's profiles.
-    if (call.request.method !== 'orchestration.workerStart' || !text('on')) {
-      assertForkMcpProfileKnown(profile)
-    }
-    assertForkMcpProfileApplies(profile, {
-      agent: text(AGENT_FIELDS[call.request.method]),
-      // A new workspace's startup agent is always a terminal.
-      ...(call.request.method === 'worktree.create' ? { surface: 'terminal' as const } : {})
-    })
-  }
-  return runInForkMcpLaunchScope({ kind, ...(profile ? { profile } : {}) }, run)
 }

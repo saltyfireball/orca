@@ -4,9 +4,9 @@ import {
   forkMcpLaunchKindOfMethod,
   forkMcpProfileParamOf,
   runInForkMcpLaunchScope,
-  setForkMcpProfileCheck,
-  withForkMcpLaunchScope
+  setForkMcpProfileCheck
 } from './mcp-launch-scope'
+import { withForkMcpLaunchScope } from './mcp-dispatch-scope'
 
 afterEach(() => setForkMcpProfileCheck(null))
 

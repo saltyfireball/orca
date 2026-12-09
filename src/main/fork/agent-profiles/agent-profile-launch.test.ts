@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resolveAgentTerminalCreateOptions } from '../../runtime/terminal/launch/runtime-agent-terminal-startup'
 import { buildDispatchPreamble } from '../../runtime/orchestration/workers/launch/worker-dispatch-preamble'
-import { withForkMcpLaunchScope } from '../mcp-profiles/mcp-launch-scope'
+import { withForkMcpLaunchScope } from '../mcp-profiles/mcp-dispatch-scope'
 import { forkFederatedCarry } from '../completion-contract/contract-carry-start'
 import {
   ClaudeSessionAccountPins,

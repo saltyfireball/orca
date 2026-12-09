@@ -5,11 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { forkTaskProfileStart } from '../agent-profiles/agent-profile-task-launch'
-import {
-  currentForkMcpLaunchScope,
-  runInForkMcpLaunchScope,
-  withForkMcpLaunchScope
-} from './mcp-launch-scope'
+import { currentForkMcpLaunchScope, runInForkMcpLaunchScope } from './mcp-launch-scope'
+import { withForkMcpLaunchScope } from './mcp-dispatch-scope'
 import {
   installForkMcpProfiles,
   noteForkMcpNewChat,

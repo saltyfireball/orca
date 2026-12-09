@@ -18,7 +18,7 @@ import {
   ClaudeSessionAccountPins,
   setClaudeSessionAccountPinsForTests
 } from '../claude-account-move/claude-session-account-pins'
-import { withForkMcpLaunchScope } from '../mcp-profiles/mcp-launch-scope'
+import { withForkMcpLaunchScope } from '../mcp-profiles/mcp-dispatch-scope'
 import { installForkAgentProfileLaunch } from './agent-profile-launch-scope'
 
 const settings = {

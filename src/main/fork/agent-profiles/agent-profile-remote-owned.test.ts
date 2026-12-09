@@ -7,7 +7,8 @@ import {
   ORCHESTRATION_FORK_MCP_PROFILE_LAUNCH_RUNTIME_CAPABILITY,
   ORCHESTRATION_RUNTIME_CAPABILITIES
 } from '../../../shared/orchestration/orchestration-runtime-capabilities'
-import { setForkMcpProfileCheck, withForkMcpLaunchScope } from '../mcp-profiles/mcp-launch-scope'
+import { setForkMcpProfileCheck } from '../mcp-profiles/mcp-launch-scope'
+import { withForkMcpLaunchScope } from '../mcp-profiles/mcp-dispatch-scope'
 import { forkFederatedCarry } from '../completion-contract/contract-carry-start'
 import { installForkAgentProfileLaunch } from './agent-profile-launch-scope'
 

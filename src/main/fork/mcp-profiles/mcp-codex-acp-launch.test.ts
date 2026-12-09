@@ -19,7 +19,8 @@ import {
   type ForkMcpProfileSettings
 } from '../../../shared/fork/mcp-profiles'
 import { forkMcpCodexProfileOff } from './mcp-codex-acp-launch'
-import { runInForkMcpLaunchScope, withForkMcpLaunchScope } from './mcp-launch-scope'
+import { runInForkMcpLaunchScope } from './mcp-launch-scope'
+import { withForkMcpLaunchScope } from './mcp-dispatch-scope'
 import {
   forkMcpChat,
   installForkMcpProfiles,

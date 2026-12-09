@@ -9,8 +9,7 @@ import {
   getStructuredAgentSessionHost,
   onStructuredAgentSessionHostChanged
 } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { StructuredAgentSessionAttachContext } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach-context'
-import { forkHostAgentStart, setForkHostAgentStart } from '../agent-restart/host-agent-start'
+import { forkHostAgentStart } from '../agent-restart/host-agent-start'
 import {
   readForkPauseAllHeldNotes,
   resetForkPauseAllHeldNotesForTests,
@@ -21,13 +20,6 @@ import { onForkPauseAllChanged } from './pause-all-state'
 export type ForkPauseAllHeldLaunchDeps = {
   /** Whether the chat is still a worker whose Dispatch is active; unknown keeps it for later. */
   workerState: (sessionId: string) => 'active' | 'gone' | 'unknown'
-}
-
-/** The chat host's own agent start (the funnel the launch queue gates), set as each host is built. */
-export function forkPauseAllHeldLaunchHost(
-  context: () => StructuredAgentSessionAttachContext
-): void {
-  setForkHostAgentStart(context)
 }
 
 /** Starts each held chat's agent once through the launch queue: it waits again while paused, or

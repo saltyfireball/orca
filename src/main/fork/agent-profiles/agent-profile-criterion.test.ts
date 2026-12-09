@@ -11,7 +11,7 @@ import { applyForkAgentProfile } from '../../../cli/fork/agent-profile-flag'
 import { readForkMcpProfileFlag } from '../../../cli/fork/mcp-profile-flag'
 import { FORK_AGENT_PROFILE_METHODS } from '../../runtime/rpc/methods/fork/fork-agent-profiles'
 import { resolveAgentTerminalCreateOptions } from '../../runtime/terminal/launch/runtime-agent-terminal-startup'
-import { withForkMcpLaunchScope } from '../mcp-profiles/mcp-launch-scope'
+import { withForkMcpLaunchScope } from '../mcp-profiles/mcp-dispatch-scope'
 import {
   forkMcpChat,
   installForkMcpProfiles,

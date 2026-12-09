@@ -23,7 +23,8 @@ import { agentSessionRecordIdentityFields } from '../../runtime/agent-session/re
 import { installForkWorkerRetry } from '../worker-retry/worker-retry-live'
 import { listRetries } from '../worker-retry/retry-store'
 import { forkStoreDoneContract } from '../completion-contract/completion-gate-live'
-import { currentForkMcpLaunchScope, withForkMcpLaunchScope } from '../mcp-profiles/mcp-launch-scope'
+import { currentForkMcpLaunchScope } from '../mcp-profiles/mcp-launch-scope'
+import { withForkMcpLaunchScope } from '../mcp-profiles/mcp-dispatch-scope'
 import {
   ClaudeSessionAccountPins,
   setClaudeSessionAccountPinsForTests

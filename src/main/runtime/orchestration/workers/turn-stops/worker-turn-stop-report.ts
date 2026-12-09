@@ -14,7 +14,7 @@ import type { WorkerApprovalPayload } from '../../../../../shared/orchestration/
 import { stringifyRedactedPayload } from '../../terminal-authority/views/worker-terminal-redaction'
 import { describeApprovalClosed } from './worker-approval-text'
 import { describeStop, describeStopSubject } from './worker-turn-stop-wording'
-import { forkWorkerRetryOnStop } from '../../../../fork/worker-retry/worker-retry-live'
+import { forkWorkerRetryOnStop } from '../../../../fork/worker-retry/worker-retry-stop-hook'
 import type { WorkerExitKind } from '../../../../../shared/fork/worker-retry'
 import type { AgentBackgroundWait } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
 import type { UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
