@@ -3,7 +3,7 @@
 // transcripts; as the target it applies that patch and files the transcripts where its own
 // provider stores look, so a create with `resumeFrom` adopts them. It never commits, resets or
 // deletes anything on the source.
-import { basename, join, resolve } from 'node:path'
+import { basename } from 'node:path'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionStatusSummary } from '../../../shared/agent-session/agent-session-wire'
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -22,7 +22,8 @@ import {
 import { readBusyChat } from '../restart-guard/busy-chats'
 import { worktreeMoveImport, type WorktreeMoveImportDeps } from './worktree-move-import'
 import * as moveBase from './worktree-move-base'
-import { readWorktreeMoveCarry } from './worktree-move-carry'
+import * as moveFilters from '../../../shared/fork/git-checkout-filters'
+import { buildWorktreeMovePatch, readWorktreeMoveCarry } from './worktree-move-carry'
 import * as moveCarry from './worktree-move-carry'
 
 export type WorktreeMoveGitOptions = { cwd: string; env?: NodeJS.ProcessEnv }
@@ -89,7 +90,18 @@ export function transcriptRelPath(agent: WorktreeMoveTranscriptAgent, path: stri
 }
 
 export class WorktreeMoveService {
-  constructor(private readonly deps: WorktreeMoveDeps) {}
+  private readonly deps: WorktreeMoveDeps
+
+  constructor(deps: WorktreeMoveDeps) {
+    // BAD-1628: no git here starts a clean or process filter the checkout's own config names.
+    const read = (args: string[], cwd: string) => deps.git(args, { cwd })
+    const git = moveFilters.withCheckoutFiltersOff(deps.git, read)
+    this.deps = {
+      ...deps,
+      git,
+      gitBuffer: moveFilters.withCheckoutFiltersOff(deps.gitBuffer, read)
+    }
+  }
 
   private async optionalGit(args: string[], cwd: string): Promise<string | null> {
     try {
@@ -210,26 +222,6 @@ export class WorktreeMoveService {
     return busy
   }
 
-  /** A diff of everything uncommitted, built in a scratch index so the user's index is untouched. */
-  private async buildPatch(cwd: string): Promise<Buffer> {
-    const dir = await this.deps.fs.tempDir()
-    try {
-      const indexPath = resolve(
-        cwd,
-        (await this.deps.git(['rev-parse', '--git-path', 'index'], { cwd })).trim()
-      )
-      const scratch = join(dir, 'index')
-      if (await this.deps.fs.exists(indexPath)) {
-        await this.deps.fs.copy(indexPath, scratch)
-      }
-      const env = { ...process.env, GIT_INDEX_FILE: scratch }
-      await this.deps.git(['-c', 'core.fsmonitor=false', 'add', '-A'], { cwd, env })
-      return await this.deps.gitBuffer(['diff', '--binary', '--cached', 'HEAD'], { cwd, env })
-    } finally {
-      await this.deps.fs.remove(dir)
-    }
-  }
-
   async export(params: {
     worktree: string
     stopTurns?: boolean
@@ -248,7 +240,7 @@ export class WorktreeMoveService {
     if (busy.length > 0) {
       throw new Error(`A chat is mid-turn: ${busy.map((record) => this.name(record)).join(', ')}.`)
     }
-    const patch = params.patch ? await this.buildPatch(cwd) : null
+    const patch = params.patch ? await buildWorktreeMovePatch(this.deps, cwd) : null
     const { staged, carried } = await readWorktreeMoveCarry(this.deps, cwd, params.patch === true)
     if (
       (patch && patch.length > WORKTREE_MOVE_MAX_PATCH_BYTES) ||
