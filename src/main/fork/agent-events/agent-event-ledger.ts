@@ -4,8 +4,12 @@
 // host's admitted start times (last two hours), each automation's agent-event streak, the
 // occurrences already started or refused (last 24 hours), the refusals counted per automation, and
 // when each automation's bot was last told a limit tripped (BAD-1126).
+// BAD-1647: memory is the truth. The file is read once when the ledger is made (at start, a
+// baseline row); every write goes through one ordered async queue, an admitted start's before its
+// run is created, and quit waits for the last.
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { AGENT_EVENT_HOST_RUNS_PER_HOUR } from './agent-event-limits'
@@ -132,6 +136,7 @@ function trim(entries: Record<string, number>, since: number, max: number): void
 export class AgentEventLedger {
   private readonly data: LedgerData
   private saveTimer: ReturnType<typeof setTimeout> | null = null
+  private writing: Promise<void> = Promise.resolve()
 
   /** `path` null keeps it in memory only (no app data folder). */
   constructor(
@@ -161,22 +166,24 @@ export class AgentEventLedger {
    * aside and the host window starts full, so no agent-event start is admitted for an hour.
    */
   private failClosed(now: number, corrupt: boolean): void {
-    let movedTo: string | null = null
-    if (corrupt && this.path) {
-      const aside = `${this.path}.corrupt-${now}`
-      try {
-        renameSync(this.path, aside)
-        movedTo = aside
-      } catch (error) {
-        console.error('[automations] could not move the corrupt agent event ledger aside:', error)
-      }
-    }
+    const path = this.path
+    const aside = corrupt && path ? `${path}.corrupt-${now}` : null
     console.error(
-      `[automations] the agent event ledger ${this.path} is ${corrupt ? 'corrupt' : 'unreadable'}${movedTo ? `; moved it to ${movedTo}` : ''}. Refusing every agent-event start for the next hour (host cap filled) so its streaks and counts cannot be skipped.`
+      `[automations] the agent event ledger ${path} is ${corrupt ? 'corrupt' : 'unreadable'}${aside ? `; moving it to ${aside}` : ''}. Refusing every agent-event start for the next hour (host cap filled) so its streaks and counts cannot be skipped.`
     )
     this.data.starts = Array.from({ length: AGENT_EVENT_HOST_RUNS_PER_HOUR }, () => now)
-    if (movedTo) {
-      this.saveNow()
+    if (path && aside) {
+      // Why one task: the new ledger is written only once the corrupt one is aside.
+      this.writing = this.writing.then(() =>
+        rename(path, aside).then(
+          () => this.write(path, JSON.stringify(this.data)),
+          (error: unknown) =>
+            console.error(
+              '[automations] could not move the corrupt agent event ledger aside:',
+              error
+            )
+        )
+      )
     }
   }
 
@@ -200,13 +207,14 @@ export class AgentEventLedger {
     return counts ? { ...counts } : { host: 0, streak: 0, depth: 0 }
   }
 
-  /** One more agent-event start of this automation, written before its run is created. */
-  admit(automationId: string, key: string, now: number): void {
+  /** One more agent-event start of this automation, counted here at once; resolves once it is
+   *  written, which the start awaits before its run is created. */
+  admit(automationId: string, key: string, now: number): Promise<void> {
     this.prune(now)
     this.data.starts.push(now)
     this.data.streaks[automationId] = this.streak(automationId) + 1
     this.data.admitted[keyOf(automationId, key)] = now
-    this.saveNow()
+    return this.saveNow()
   }
 
   refuse(automationId: string, key: string, kind: AgentEventRefusalKind, now: number): void {
@@ -232,7 +240,7 @@ export class AgentEventLedger {
 
   noteTripNotice(automationId: string, kind: AgentEventTripKind, now: number): void {
     this.data.noticed[automationId] = { ...this.data.noticed[automationId], [kind]: now }
-    this.saveNow()
+    void this.saveNow()
   }
 
   /** A person ran the automation from their window or phone: count again. */
@@ -245,15 +253,16 @@ export class AgentEventLedger {
       return false
     }
     delete this.data.streaks[automationId]
-    this.saveNow()
+    void this.saveNow()
     return true
   }
 
-  /** Writes any pending refusal counts now. */
-  flush(): void {
+  /** Writes any pending refusal counts now; resolves once every write so far has landed or failed. */
+  flush(): Promise<void> {
     if (this.saveTimer) {
-      this.saveNow()
+      void this.saveNow()
     }
+    return this.writing
   }
 
   private prune(now: number): void {
@@ -276,27 +285,39 @@ export class AgentEventLedger {
     this.saveTimer.unref?.()
   }
 
-  private saveNow(): void {
+  private saveNow(): Promise<void> {
     if (this.saveTimer) {
       clearTimeout(this.saveTimer)
       this.saveTimer = null
     }
-    if (!this.path) {
-      return
+    const path = this.path
+    if (!path) {
+      return this.writing
     }
-    const temp = `${this.path}.${randomUUID()}.tmp`
+    const text = JSON.stringify(this.data)
+    this.writing = this.writing.then(() => this.write(path, text))
+    return this.writing
+  }
+
+  private async write(path: string, text: string): Promise<void> {
+    const temp = `${path}.${randomUUID()}.tmp`
     try {
-      mkdirSync(dirname(this.path), { recursive: true })
-      writeFileSync(temp, JSON.stringify(this.data), { mode: 0o600 })
-      renameSync(temp, this.path)
+      await mkdir(dirname(path), { recursive: true })
+      await writeFile(temp, text, { mode: 0o600 })
+      await rename(temp, path)
     } catch (error) {
-      rmSync(temp, { force: true })
+      await rm(temp, { force: true }).catch(() => {})
       console.warn('[automations] could not save the agent event ledger:', error)
     }
   }
 }
 
 let active: AgentEventLedger | null = null
+
+/** BAD-1647: quit waits until the active ledger's writes have landed. */
+export function agentEventLedgerSettled(): Promise<void> {
+  return active?.flush() ?? Promise.resolve()
+}
 
 export function setActiveAgentEventLedger(ledger: AgentEventLedger | null): void {
   active = ledger
