@@ -8668,7 +8668,10 @@ ones `SLRM-123 `).
     1 s backstop reread (`pause-all-state-watch.ts`), so it takes up to about 1 s across processes
     where it was immediate before; the latch's write-back of a moved or deleted file runs on that
     reread too. A watch that fails reads engaged until the next reread succeeds; a new watch that
-    cannot open leaves the reread to it. Tests: `pause-all-state.test.ts`,
+    cannot open leaves the reread to it. The same start also reads the held launch note
+    (`pause-all-held-notes.ts`) and the held mail marker (`pause-all-held-mail-marker.ts`) into
+    memory, before any chat is restored; their changes are written after through their own
+    ordered queues. Tests: `pause-all-state.test.ts`,
     `pause-all-state-install.test.ts` (a second process's engage refused here within the
     backstop with the watch dropping events, and a broken watch).
   - **Upstream's idle compaction (BAD-1546).** Upstream v1.4.292 compacts a Claude chat on the

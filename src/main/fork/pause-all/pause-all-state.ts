@@ -31,6 +31,8 @@ import {
   PAUSE_ALL_STATE_FILE_NAME
 } from '../../../shared/fork/pause-all-files'
 import { startPauseAllWatch, type PauseAllWatch } from './pause-all-state-watch'
+import { loadForkPauseAllHeldMailMarker } from './pause-all-held-mail-marker'
+import { loadForkPauseAllHeldNotes } from './pause-all-held-notes'
 
 export { PAUSE_ALL_LATCH_FILE_NAME, PAUSE_ALL_STATE_FILE_NAME }
 
@@ -209,7 +211,8 @@ export function refreshForkPauseAll(): Promise<void> {
 /**
  * Loads the switch and keeps it current: once per process, at each runtime's start (the desktop's
  * `installForkReady`, the backend's and orcad's runtime activation). Gates read engaged until it
- * resolves.
+ * resolves. Also reads the held launch note and the held mail marker, so a restored chat and the
+ * start's release see them.
  */
 export function installForkPauseAllState(): Promise<void> {
   if (!hasAppEnvironment()) {
@@ -219,7 +222,8 @@ export function installForkPauseAllState(): Promise<void> {
     return installed
   }
   loading = true
-  installed = refreshForkPauseAll().finally(() => {
+  const notes = Promise.all([loadForkPauseAllHeldNotes(), loadForkPauseAllHeldMailMarker()])
+  const read = refreshForkPauseAll().finally(() => {
     loading = false
     watch = startPauseAllWatch(getAppEnvironment().getPath('userData'), {
       changed: () => void refreshForkPauseAll(),
@@ -228,6 +232,7 @@ export function installForkPauseAllState(): Promise<void> {
       }
     })
   })
+  installed = Promise.all([read, notes]).then(() => undefined)
   return installed
 }
 

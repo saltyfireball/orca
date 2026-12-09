@@ -11,6 +11,7 @@ import {
 } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { forkHostAgentStart } from '../agent-restart/host-agent-start'
 import {
+  loadForkPauseAllHeldNotes,
   readForkPauseAllHeldNotes,
   resetForkPauseAllHeldNotesForTests,
   writeForkPauseAllHeldNotes
@@ -44,11 +45,13 @@ export function wakeForkPauseAllHeldLaunches(deps: ForkPauseAllHeldLaunchDeps): 
       console.warn('[fork-pause-all] starting a held worker launch failed', sessionId, error)
     )
   }
-  writeForkPauseAllHeldNotes(held)
+  void writeForkPauseAllHeldNotes(held)
   return woken
 }
 
 const uninstalls = new Set<() => void>()
+/** Bumped by each install and reset: a wake an earlier install scheduled does nothing. */
+let installs = 0
 
 /** Wakes held launches when the chat host is (re)installed and when the switch is released. */
 export function installForkPauseAllHeldLaunches(
@@ -59,9 +62,13 @@ export function installForkPauseAllHeldLaunches(
     stop()
   }
   uninstalls.clear()
+  const mine = ++installs
   // After the install that told us has finished, as the bot mail release does.
   const soon = (): void => {
     setTimeout(() => {
+      if (mine !== installs) {
+        return
+      }
       try {
         wakeForkPauseAllHeldLaunches(deps)
       } catch (error) {
@@ -77,13 +84,17 @@ export function installForkPauseAllHeldLaunches(
       }
     })
   )
-  if (readForkPauseAllHeldNotes().size > 0) {
-    soon()
-  }
+  // Read at start with the switch; a host that never loaded it reads it now.
+  void loadForkPauseAllHeldNotes().then(() => {
+    if (readForkPauseAllHeldNotes().size > 0) {
+      soon()
+    }
+  })
 }
 
 /** Tests. */
 export function resetForkPauseAllHeldLaunchesForTests(): void {
+  installs += 1
   resetForkPauseAllHeldNotesForTests()
   for (const stop of uninstalls) {
     stop()

@@ -29,7 +29,9 @@ import {
 import { resetForkPauseAllHeldLaunchesForTests } from './pause-all-held-launches'
 import {
   forgetForkPauseAllHeldLaunch,
+  forkPauseAllHeldNotesSaved,
   forkPauseAllKeepsHeldText,
+  loadForkPauseAllHeldNotes,
   noteForkPauseAllHeldLaunch,
   PAUSE_ALL_HELD_LAUNCHES_FILE_NAME
 } from './pause-all-held-notes'
@@ -91,7 +93,9 @@ describe('a chat worker launch while paused', () => {
     const held = launch('s1')
     void held.settled.catch(() => undefined)
     expect(held.start).not.toHaveBeenCalled()
-    expect(JSON.parse(readFileSync(note(), 'utf8'))).toMatchObject({ sessions: ['s1'] })
+    await vi.waitFor(() =>
+      expect(JSON.parse(readFileSync(note(), 'utf8'))).toMatchObject({ sessions: ['s1'] })
+    )
 
     // The host restarts: the note is read again, and the switch was released meanwhile.
     rmSync(join(faked.userData, PAUSE_ALL_STATE_FILE_NAME))
@@ -127,10 +131,13 @@ describe('a chat worker launch while paused', () => {
 })
 
 describe('the text a held chat never sent', () => {
-  it('is kept by each opening while held, by the one its start makes, and by none after', () => {
+  it('is kept by each opening while held, by the one its start makes, and by none after', async () => {
     expect(forkPauseAllKeepsHeldText('s1')).toBe(false)
     noteForkPauseAllHeldLaunch('s1')
+    await forkPauseAllHeldNotesSaved()
     resetForkPauseAllHeldLaunchesForTests()
+    // The next start reads the note before any chat opens.
+    await loadForkPauseAllHeldNotes()
     expect(forkPauseAllKeepsHeldText('s1')).toBe(true)
     expect(forkPauseAllKeepsHeldText('s1')).toBe(true)
     forgetForkPauseAllHeldLaunch('s1')
