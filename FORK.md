@@ -5044,9 +5044,14 @@ ones `SLRM-123 `).
     same way, never wider), the Pause all room holds and the bot room hop holds. A held hand-off
     (Pause all or the hop limit) is on disk before its turn is marked handed off; one that cannot
     be written fails the hand-off with the turn unmarked, as a failed insert did. Both checks and
-    the release, Continue and inbox wait for the tables to load, so a replayed turn finds its hold.
+    the release, Continue and inbox wait for the tables to load, so a replayed turn finds its hold;
+    while a hold table cannot be read (its load failed and a retry fails too) a hand-off fails with
+    its turn unmarked and nothing is released or continued. A start refuses the same way while the
+    Task launches cannot be read, and a launch write that fails is tried up to three times.
     A resume-all release and a Continue claim their hold in memory (two cannot both take it) and
-    wake only once the claim is on disk; a claim that fails is given back. The worker retry rows
+    wake only once the claim is on disk and moved the row there; a claim that fails is given back,
+    as is a release's claim that lands after the switch was engaged again. A dismissed, moot or
+    settled hold whose write fails comes back after a restart (nobody is woken by it). The worker retry rows
     the worker island, the crew read model and the bot chat tree show are read from memory:
     `retry-store.ts` still writes `fork_worker_retries` itself and notes each row it wrote in the
     same call (a settle made before the load landed is applied to the row the load reads).
