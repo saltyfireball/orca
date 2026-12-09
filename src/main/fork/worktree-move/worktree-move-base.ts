@@ -1,6 +1,10 @@
 // Worktree move (BAD-1589, FORK.md): the review base travels with a moved workspace. The source
-// hands over its record; the target keeps it only on a workspace Orca created moments ago, so an
-// agent calling the import on its own older workspace cannot choose what its review compares with.
+// hands over its record; the target keeps it only for a move it began itself (BAD-1620): the runner
+// asks the target for a one-use move ticket before the target creates the workspace, and the import
+// keeps the base only with that ticket, on a workspace created after it was issued and within ten
+// minutes. A worker that calls the import by hand on its own workspace, however new, has no ticket
+// older than its workspace, so it cannot choose what its review compares with.
+import { randomBytes } from 'node:crypto'
 import {
   readForkCreationBase,
   type ForkCreationBase
@@ -14,6 +18,37 @@ import {
 
 /** How long after Orca created the target a move may still hand it the source's base. */
 export const WORKTREE_MOVE_CARRIED_BASE_WINDOW_MS = 10 * 60 * 1000
+/** Tickets kept at once; the oldest goes first (a move uses one within minutes). */
+const MAX_OPEN_TICKETS = 64
+
+/** BAD-1620: move tickets this process issued and not yet used, with when each was issued. */
+const openTickets = new Map<string, number>()
+
+/** BAD-1620: a one-use ticket for a move this host's runtime begins as its target. */
+export function issueWorktreeMoveTicket(now: () => number = Date.now): { moveTicket: string } {
+  const at = now()
+  for (const [ticket, issued] of openTickets) {
+    if (
+      at - issued > WORKTREE_MOVE_CARRIED_BASE_WINDOW_MS ||
+      openTickets.size >= MAX_OPEN_TICKETS
+    ) {
+      openTickets.delete(ticket)
+    }
+  }
+  const moveTicket = randomBytes(32).toString('hex')
+  openTickets.set(moveTicket, at)
+  return { moveTicket }
+}
+
+/** Uses a ticket up: when it was issued, or null for one this process never issued (or used). */
+function takeTicket(ticket: string | undefined): number | null {
+  if (!ticket) {
+    return null
+  }
+  const issued = openTickets.get(ticket)
+  openTickets.delete(ticket)
+  return issued ?? null
+}
 
 export type WorktreeMoveBaseRuntime = {
   resolveRuntimeFileTarget(selector: string): Promise<{ executionHostId: ExecutionHostId }>
@@ -40,13 +75,18 @@ export async function exportedCreationBase(
 export async function withCarriedBase<R extends object>(
   result: R,
   worktreeId: string,
-  carried: ForkCreationBase | undefined,
+  params: { creationBase?: ForkCreationBase; moveTicket?: string },
   deps: WorktreeMoveBaseDeps | undefined
 ): Promise<R & { creationBase?: 'kept' | 'not-kept' }> {
+  // The ticket is used up by any import, so it never outlives the move it was issued for.
+  const issued = takeTicket(params.moveTicket)
+  const carried = params.creationBase
   if (!carried) {
     return result
   }
-  const kept = (await deps?.keepCarriedBase(worktreeId, carried).catch(() => false)) === true
+  const kept =
+    issued !== null &&
+    (await deps?.keepCarriedBase(worktreeId, carried, issued).catch(() => false)) === true
   return { ...result, creationBase: kept ? 'kept' : 'not-kept' }
 }
 
@@ -55,7 +95,12 @@ export function worktreeMoveBaseDeps(
   now: () => number = Date.now
 ): {
   creationBase(worktreeId: string): Promise<ForkCreationBase | null>
-  keepCarriedBase(worktreeId: string, base: ForkCreationBase): Promise<boolean>
+  /** `ticketIssuedAt`: when the target issued the move's ticket; the workspace must be newer. */
+  keepCarriedBase(
+    worktreeId: string,
+    base: ForkCreationBase,
+    ticketIssuedAt: number
+  ): Promise<boolean>
 } {
   const metaOf = async (worktreeId: string) => {
     const { executionHostId } = await runtime.resolveRuntimeFileTarget(`id:${worktreeId}`)
@@ -69,15 +114,23 @@ export function worktreeMoveBaseDeps(
   return {
     creationBase: async (worktreeId) =>
       readForkCreationBase((await metaOf(worktreeId)).meta?.forkCreationBase),
-    keepCarriedBase: async (worktreeId, carried) => {
+    keepCarriedBase: async (worktreeId, carried, ticketIssuedAt) => {
       const base = readForkCreationBase(carried)
       if (!base) {
         return false
       }
       const { store, target, meta } = await metaOf(worktreeId)
       const created = meta?.orcaCreatedAt
-      const age = typeof created === 'number' ? now() - created : Number.NaN
+      const at = now()
+      const age = typeof created === 'number' ? at - created : Number.NaN
       if (!(age >= 0 && age <= WORKTREE_MOVE_CARRIED_BASE_WINDOW_MS)) {
+        return false
+      }
+      // Created by this move: after its ticket, so never a workspace that was there before it began.
+      if (!(typeof created === 'number' && created >= ticketIssuedAt)) {
+        return false
+      }
+      if (at - ticketIssuedAt > WORKTREE_MOVE_CARRIED_BASE_WINDOW_MS) {
         return false
       }
       store.setWorktreeMeta(target, { forkCreationBase: base })

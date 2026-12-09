@@ -76,11 +76,34 @@ export function worktreeMoveCarriedSummary(carried: WorktreeMoveCarried): string
   return `Carried: ${carried.commits} commit(s) on no remote, ${carried.counts.staged} staged, ${carried.counts.unstaged} unstaged, ${carried.counts.untracked} untracked file(s).`
 }
 
-/** BAD-1589: the source's review base for the target's import; nothing when it has none. */
-export function carriedBaseParam(exported: WorktreeMoveExportResult): {
+/** BAD-1589: the source's review base for the target's import, with the target's move ticket
+ * (BAD-1620); nothing when the source has no base. */
+export function carriedBaseParam(
+  exported: WorktreeMoveExportResult,
+  moveTicket: string | null
+): {
   creationBase?: { ref: string; sha: string }
+  moveTicket?: string
 } {
-  return exported.creationBase ? { creationBase: exported.creationBase } : {}
+  if (!exported.creationBase) {
+    return {}
+  }
+  return { creationBase: exported.creationBase, ...(moveTicket ? { moveTicket } : {}) }
+}
+
+/** BAD-1620: the target's ticket for this move, asked before its create so the ticket is older
+ * than the workspace; null from an older target, which keeps no ticket. */
+export async function beginMoveOnTarget(
+  call: (side: 'target', method: string, params: Record<string, unknown>) => Promise<unknown>
+): Promise<string | null> {
+  try {
+    const reply = (await call('target', 'fork.worktreeMove.begin', {})) as {
+      moveTicket?: unknown
+    } | null
+    return typeof reply?.moveTicket === 'string' ? reply.moveTicket : null
+  } catch {
+    return null
+  }
 }
 
 /** BAD-1589: a warning when the target did not keep the source's review base. */
@@ -95,5 +118,21 @@ export function carriedBaseWarnings(
     imported.creationBase === 'not-kept'
       ? "The target did not keep the source's review base; the target read its own."
       : "The target is older and does not keep the source's review base; the target read its own."
+  ]
+}
+
+/** BAD-1550: a warning when what was staged on the source arrived unstaged. */
+export function stagedWarnings(
+  exported: WorktreeMoveExportResult,
+  imported: WorktreeMoveImportResult
+): string[] {
+  const staged = imported.staged
+  if (!exported.staged || imported.patch.kind !== 'applied' || staged?.kind === 'applied') {
+    return []
+  }
+  return [
+    staged?.kind === 'failed'
+      ? `What was staged on the source is unstaged on the target (${clean(staged.error)}).`
+      : 'The target is older and does not restage: what was staged on the source is unstaged there.'
   ]
 }

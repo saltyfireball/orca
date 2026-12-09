@@ -4,11 +4,13 @@
 // rest, so nothing here reaches another machine.
 import { defineMethod, type RpcContext } from '../../core'
 import {
+  ForkWorktreeMoveBeginParams,
   ForkWorktreeMoveExportParams,
   ForkWorktreeMoveImportParams,
   ForkWorktreeMoveInspectParams
 } from '../../../../../shared/fork/worktree-move/worktree-move-wire'
 import { worktreeMoveService } from '../../../../fork/worktree-move/worktree-move-host'
+import { issueWorktreeMoveTicket } from '../../../../fork/worktree-move/worktree-move-base'
 import { ensureStructuredHostInstalled } from '../structured-sessions/creation/structured-agent-session-gate'
 
 /** Chats at rest after a restart live in a host that builds lazily, like the agentSession reads. */
@@ -31,6 +33,14 @@ export const FORK_WORKTREE_MOVE_METHODS = [
     share: 'not-shared',
     params: ForkWorktreeMoveExportParams,
     handler: async (params, ctx) => (await service(ctx)).export(params)
+  }),
+  defineMethod({
+    // BAD-1620: the target's ticket for this move, which its import must bring for a carried base.
+    name: 'fork.worktreeMove.begin',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ForkWorktreeMoveBeginParams,
+    handler: async () => issueWorktreeMoveTicket()
   }),
   defineMethod({
     name: 'fork.worktreeMove.import',
