@@ -296,10 +296,5 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
       }
     })
   }
-  return forkAugmentMemorySnapshot(
-    snapshot,
-    processIndex,
-    [...registered.owner, ...registered.teammates],
-    store
-  )
+  return forkAugmentMemorySnapshot(snapshot, processIndex, registered, store)
 }

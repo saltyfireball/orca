@@ -14,6 +14,7 @@ import {
 } from '../../../shared/fork/memory-truth'
 import type { ProcIndex } from '../../memory/process-index'
 import type { PtyRegistration } from '../../memory/pty-registry'
+import { isTeammateChat } from '../../memory/teammate-resource-usage'
 import { getLocalDaemonPid } from '../../memory/local-daemon-pid'
 import {
   resolveWorktreeMemoryNames,
@@ -133,12 +134,23 @@ function safeNames(
   }
 }
 
+/** Upstream's teammates section, summed: what the grand total counts for them. */
+function teammateUsage(snapshot: MemorySnapshot): { memory: number; cpu: number } {
+  const usage = { memory: 0, cpu: 0 }
+  for (const teammate of snapshot.teammates ?? []) {
+    usage.memory += teammate.memory
+    usage.cpu += teammate.cpu
+  }
+  return usage
+}
+
 /** Write the whole-tree numbers back into upstream's rows, totals and app buckets. */
 function upgradeSnapshot(
   snapshot: MemorySnapshot,
   sessions: readonly ForkAttributedSession[],
   truth: ForkMemoryTruth,
-  appCpu: number
+  appCpu: number,
+  teammateCpu: number
 ): void {
   const terminals = new Map<string, ForkAttributedSession>()
   for (const session of sessions) {
@@ -175,7 +187,7 @@ function upgradeSnapshot(
   app.cpu = app.main.cpu + app.renderer.cpu + other.cpu
   snapshot.totalMemory = truth.grandTotal
   snapshot.totalCpu =
-    app.cpu + browser.cpu + sessions.reduce((sum, session) => sum + session.cpu, 0)
+    app.cpu + browser.cpu + sessions.reduce((sum, session) => sum + session.cpu, 0) + teammateCpu
 }
 
 export type ForkAugmentDeps = {
@@ -196,19 +208,34 @@ function electronPidsNow(): Set<number> {
   )
 }
 
+/** The owner's terminals, and teammates' own (BAD-1656): theirs are claimed so no process of theirs
+ *  counts as another's, then left to upstream's teammates section, which names them. */
+export type ForkAugmentPtys = {
+  owner: readonly PtyRegistration[]
+  teammates: readonly PtyRegistration[]
+}
+
 export async function forkAugmentMemorySnapshot(
   snapshot: MemorySnapshot,
   index: ProcIndex,
-  ptys: readonly PtyRegistration[],
+  ptys: ForkAugmentPtys,
   store: MemorySnapshotStore,
   deps: ForkAugmentDeps = {}
 ): Promise<MemorySnapshot> {
   const systemSample = (deps.sampleSystem ?? sampleForkSystemMemory)().catch(() => null)
   const windows = index.hasPrivateMemory
+  const teammateTerminals = terminalRootsFromPtys(ptys.teammates)
+  const chatRoots = (deps.chatRoots ?? readForkChatRoots)()
+  const teammateKeys = new Set([
+    ...teammateTerminals.map((root) => root.key),
+    ...chatRoots
+      .filter((root) => root.worktreeId && isTeammateChat(root.sessionId, root.worktreeId))
+      .map((root) => root.key)
+  ])
   const input: ForkAttributionInput = {
     byPid: index.byPid as ReadonlyMap<number, ForkProcRow>,
     childrenOf: index.childrenOf,
-    roots: [...terminalRootsFromPtys(ptys), ...(deps.chatRoots ?? readForkChatRoots)()],
+    roots: [...terminalRootsFromPtys(ptys.owner), ...teammateTerminals, ...chatRoots],
     electronPids: (deps.electronPids ?? electronPidsNow)(),
     appPid: deps.appPid ?? process.pid,
     daemonPid: (deps.daemonPid ?? getLocalDaemonPid)(),
@@ -233,17 +260,19 @@ export async function forkAugmentMemorySnapshot(
   sticky = result.sticky
   await systemSample
 
-  const { workspaces, unattributed } = groupForkWorkspaces(result.sessions, safeNames(store))
-  const sessionTotal = result.sessions.reduce((sum, session) => sum + session.memory, 0)
+  const sessions = result.sessions.filter((session) => !teammateKeys.has(session.key))
+  const { workspaces, unattributed } = groupForkWorkspaces(sessions, safeNames(store))
+  const sessionTotal = sessions.reduce((sum, session) => sum + session.memory, 0)
+  const teammates = teammateUsage(snapshot)
   const truth: ForkMemoryTruth = {
     metric: forkMetric(index, pssUsed),
-    grandTotal: result.app.total + sessionTotal,
+    grandTotal: result.app.total + sessionTotal + teammates.memory,
     app: result.app,
     workspaces,
     unattributed,
     status: forkMemoryStatus()
   }
-  upgradeSnapshot(snapshot, result.sessions, truth, result.appCpu)
+  upgradeSnapshot(snapshot, sessions, truth, result.appCpu, teammates.cpu)
   snapshot.forkTruth = truth
   return snapshot
 }

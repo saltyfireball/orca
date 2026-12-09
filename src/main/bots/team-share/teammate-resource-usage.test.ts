@@ -39,8 +39,8 @@ import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
 withTeamSharingOn()
 
 const rows: ProcRow[] = []
-vi.mock('../../memory/host-process-index', () => ({
-  enumerateHostProcesses: async () => buildProcessIndex([...rows], null, 'rss')
+vi.mock('../../fork/memory-truth/process-source', () => ({
+  forkEnumerateProcesses: async () => buildProcessIndex([...rows], null, 'rss')
 }))
 vi.mock('../../memory/host-memory', () => ({
   collectHostMemory: async () => ({
