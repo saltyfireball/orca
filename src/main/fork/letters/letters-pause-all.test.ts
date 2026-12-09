@@ -100,7 +100,8 @@ describe('letters while paused', () => {
       const fake = fakeLetters()
       fake.facts.set('bbbb2222', idle)
       const ports = fake.deps.ports()
-      const engage = () => writeForkPauseAll(true, { by: 'cli' })
+      // Engaged in memory at once; the test may end before the file write lands.
+      const engage = () => void writeForkPauseAll(true, { by: 'cli' }).catch(() => undefined)
       fake.deps.ports = () => ({
         chat: { ...ports.chat, send: (...args) => (engage(), ports.chat.send(...args)) },
         terminal: {
