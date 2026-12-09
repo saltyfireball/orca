@@ -22,7 +22,8 @@ import {
 import { readBusyChat } from '../restart-guard/busy-chats'
 import { worktreeMoveImport, type WorktreeMoveImportDeps } from './worktree-move-import'
 import * as moveBase from './worktree-move-base'
-import { readWorktreeMoveCarry, readWorktreeMoveTreeFacts } from './worktree-move-carry'
+import { readWorktreeMoveCarry } from './worktree-move-carry'
+import * as moveCarry from './worktree-move-carry'
 
 export type WorktreeMoveGitOptions = { cwd: string; env?: NodeJS.ProcessEnv }
 
@@ -106,6 +107,12 @@ export class WorktreeMoveService {
     }
   }
 
+  private treeDeps() {
+    return moveCarry.worktreeMoveTreeDeps(this.deps.fs, (args, dir) =>
+      this.optionalGitRaw(args, dir)
+    )
+  }
+
   private chatsOf(worktreeId: string): AgentSessionRecord[] {
     return this.deps.records().filter((record) => record.location.workspaceId === worktreeId)
   }
@@ -183,14 +190,7 @@ export class WorktreeMoveService {
       comment: worktree.comment,
       wsl: this.deps.isWslPath(cwd),
       chats,
-      ...(await readWorktreeMoveTreeFacts(
-        {
-          exists: (path) => this.deps.fs.exists(path),
-          git: (args, dir) => this.optionalGitRaw(args, dir)
-        },
-        cwd,
-        untrackedAll
-      ))
+      ...(await moveCarry.readWorktreeMoveTreeFacts(this.treeDeps(), cwd, untrackedAll))
     }
   }
 
@@ -239,6 +239,7 @@ export class WorktreeMoveService {
   }): Promise<WorktreeMoveExportResult> {
     const worktree = await this.deps.showWorktree(params.worktree)
     const cwd = worktree.git.path
+    await moveCarry.refuseWorktreeMoveInProgress(this.treeDeps(), cwd)
     const wanted = new Set(params.sessionIds ?? [])
     const records = this.chatsOf(worktree.id).filter((record) => wanted.has(record.sessionId))
     const ids = records.map((record) => record.sessionId)

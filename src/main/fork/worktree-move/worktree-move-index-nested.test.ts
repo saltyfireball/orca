@@ -296,3 +296,89 @@ describe.skipIf(!posix)('moving a workspace mid-operation', () => {
     expect(result.kind === 'refuse' && result.plan.message).toContain('A revert is in progress')
   })
 })
+
+// BAD-1631: the source refuses in its own export, and a pick or revert of several commits stopped
+// between two of them (only the sequencer folder left) is an operation in progress too.
+describe.skipIf(!posix)('the source refusing a workspace mid-operation', () => {
+  const exportDirectly = () =>
+    service('repo-app::source', () => source).export({
+      worktree: 'id:repo-app::source',
+      patch: true
+    })
+
+  function stopped(args: string[]): void {
+    try {
+      git(source, args)
+    } catch {
+      return
+    }
+    throw new Error(`expected git ${args.join(' ')} to stop on a conflict`)
+  }
+
+  /** Resolves the stopped step and commits it by hand, so only the rest of the sequence is left. */
+  async function commitStoppedStep(): Promise<void> {
+    await writeFile(join(source, 'b.txt'), 'resolved\n')
+    git(source, ['add', 'b.txt'])
+    git(source, ['-c', 'core.editor=true', 'commit', '-q', '--no-edit'])
+  }
+
+  it('refuses an export called without the planner on a merge in progress', async () => {
+    git(source, ['switch', '-q', 'main'])
+    await writeFile(join(source, 'b.txt'), 'b on main\n')
+    git(source, ['commit', '-q', '-am', 'main work'])
+    git(source, ['switch', '-q', 'feature'])
+    stopped(['merge', '-q', 'main'])
+
+    await expect(exportDirectly()).rejects.toThrow(/A merge is in progress.*git merge --abort/su)
+  })
+
+  it('refuses a multi-commit cherry-pick stopped between commits, in the planner and the export', async () => {
+    git(source, ['switch', '-q', '-c', 'side', 'main'])
+    await writeFile(join(source, 'b.txt'), 'b on side\n')
+    git(source, ['commit', '-q', '-am', 'side one'])
+    for (const name of ['s2.txt', 's3.txt']) {
+      await writeFile(join(source, name), `${name}\n`)
+      git(source, ['add', name])
+      git(source, ['commit', '-q', '-m', name])
+    }
+    git(source, ['switch', '-q', 'feature'])
+    stopped(['cherry-pick', 'main..side'])
+    await commitStoppedStep()
+    expect(git(source, ['ls-files', '--unmerged'])).toBe('')
+    const remoteFeature = git(root, ['ls-remote', remote, 'refs/heads/feature']).trim()
+
+    const result = await move()
+
+    expect(result.kind).toBe('refuse')
+    expect(result.kind === 'refuse' && result.plan.code).toBe('in-progress')
+    expect(result.kind === 'refuse' && result.plan.message).toContain(
+      'A cherry-pick is in progress'
+    )
+    expect(result.kind === 'refuse' && result.plan.message).toContain('git cherry-pick --abort')
+    await expect(exportDirectly()).rejects.toThrow('A cherry-pick is in progress')
+    expect(git(root, ['ls-remote', remote, 'refs/heads/feature']).trim()).toBe(remoteFeature)
+  })
+
+  it('names a multi-commit revert stopped between commits as a revert', async () => {
+    for (const [content, message] of [
+      ['b3\n', 'r1'],
+      ['b4\n', 'r2']
+    ]) {
+      await writeFile(join(source, 'b.txt'), content)
+      git(source, ['commit', '-q', '-am', message])
+    }
+    stopped(['revert', '--no-edit', 'HEAD~1', 'HEAD~2'])
+    await commitStoppedStep()
+
+    const result = await move()
+
+    expect(result.kind === 'refuse' && result.plan.message).toContain('A revert is in progress')
+    await expect(exportDirectly()).rejects.toThrow('A revert is in progress')
+  })
+
+  it('exports a clean checkout as before', async () => {
+    const exported = await exportDirectly()
+    expect(exported.patch).toBeNull()
+    expect(exported.head).toBe(git(source, ['rev-parse', 'HEAD']).trim())
+  })
+})
