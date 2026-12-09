@@ -480,7 +480,6 @@
 2 src/main/foreign-sqlite-readers/foreign-sqlite-reader-spawn.ts # +1: readOpenCodeGoCredential; +1: readForeignBrowserHistory moves browser history SQLite reads off main; only sync step is the entry stat at worker spawn
 1 src/main/fork/claude-token-accounts/profile-router-hooks.ts # BAD-1640: the terminal pointer's writeFileAtomically, moved unchanged out of claude-profile-router.ts's writePointer (which keeps its own stock pointer write), so that upstream file stays under max-lines
 1 src/main/fork/remote-owned-start-hooks.ts # BAD-1640: re-exports openRemoteRunLink (already counted in remote-owned-start.ts's baseline) beside the fork's start hooks, so that upstream file stays under max-lines
-1 src/main/fork/service-reply/send-methods-hooks.ts # BAD-1640: forkRecordServiceMail wraps forkRecordServiceMailRoute, moved unchanged out of send-methods.ts, so that upstream file stays under max-lines
 6 src/main/gemini/hook-service.ts
 1 src/main/git/command-runner/git-exec-file-sync.ts
 4 src/main/git/command-runner/host-routing/git-command-resolution.ts
