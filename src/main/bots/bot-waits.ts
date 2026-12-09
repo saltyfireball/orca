@@ -64,7 +64,7 @@ export function waitEndEffects(
       const result = await runtime.deleteAutomation(automation.id)
       if (result.removed) {
         // Fork (BAD-1499): kept readable for 7 days.
-        forkKeepEndedWait(automation, [])
+        void forkKeepEndedWait(automation, [])
         await runtime.botItems.waitEnded({
           ...itemWaitFacts(automation),
           ending: { kind: 'expired', at: Date.now() }
@@ -78,7 +78,7 @@ export function waitEndEffects(
       const result = await runtime.deleteAutomation(automationId)
       if (kept && result.removed) {
         // Fork (BAD-1499): its record and runs stay readable for 7 days.
-        forkKeepEndedWait(kept.automation, kept.runs)
+        void forkKeepEndedWait(kept.automation, kept.runs)
       }
       if (ended && result.removed) {
         await runtime.botItems.waitEnded(ended)

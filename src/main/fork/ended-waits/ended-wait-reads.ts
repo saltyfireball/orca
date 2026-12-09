@@ -37,14 +37,16 @@ function storeHas(runtime: Pick<Runtime, 'showAutomation'>, id: string): boolean
 }
 
 /** The runs a query reads when an ended wait is part of it; null for the store's own answer. */
-export function forkEndedWaitRunsRead(
+export async function forkEndedWaitRunsRead(
   runtime: Runtime,
   query: RunsQuery,
   preview: (page: AutomationRunsPage) => AutomationRunsPage
-): RunsRead | null {
+): Promise<RunsRead | null> {
   let runs: readonly ReadonlyAutomationRun[]
   if (query.automationId) {
-    const wait = storeHas(runtime, query.automationId) ? null : forkEndedWait(query.automationId)
+    const wait = storeHas(runtime, query.automationId)
+      ? null
+      : await forkEndedWait(query.automationId)
     if (!wait) {
       return null
     }
@@ -57,7 +59,7 @@ export function forkEndedWaitRunsRead(
     }
     runs = [...wait.runs].sort(compareAutomationRunsNewestFirst)
   } else {
-    const kept = forkEndedWaitRuns()
+    const kept = await forkEndedWaitRuns()
     if (kept.length === 0) {
       return null
     }
@@ -72,11 +74,14 @@ export function forkEndedWaitRunsRead(
 }
 
 /** `automation.show` for an ended wait the store no longer has: the record, and when it ended. */
-export function forkEndedWaitShow(
+export async function forkEndedWaitShow(
   runtime: Pick<Runtime, 'showAutomation'>,
   id: string
-): { automation: Automation; forkEndedWait: { endedAt: number; keptUntil: number } } | null {
-  const wait = storeHas(runtime, id) ? null : forkEndedWait(id)
+): Promise<{
+  automation: Automation
+  forkEndedWait: { endedAt: number; keptUntil: number }
+} | null> {
+  const wait = storeHas(runtime, id) ? null : await forkEndedWait(id)
   return wait
     ? {
         automation: wait.automation,
