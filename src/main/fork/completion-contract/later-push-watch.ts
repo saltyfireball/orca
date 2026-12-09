@@ -279,7 +279,9 @@ export class LaterPushWatcher {
       case 'unreadable':
         this.later(watch, false)
         return
-      default:
+      case 'fail':
+      case 'pass':
+      case 'pending':
         break
     }
     const moved = read.head !== watch.seenHead

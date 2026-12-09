@@ -110,7 +110,11 @@ function makerKindOf(
       return { maker: 'plugin', makerName: labelName(maker.name) }
     case 'service':
       return { maker: maker.machine ? 'command' : 'unknown' }
-    default:
+    case 'legacy':
+    case 'orca':
+    case 'owner':
+    case 'owner-token':
+    case 'unknown':
       return { maker: maker.kind }
   }
 }

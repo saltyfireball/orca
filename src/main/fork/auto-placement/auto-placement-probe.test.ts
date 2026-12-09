@@ -19,7 +19,7 @@ function codeError(code: string): Error {
 
 function deps(
   settings: ForkAutoPlacementSettings,
-  remote: Record<string, unknown | Error>,
+  remote: Record<string, unknown>,
   local: ForkMachineLoad = load(8, 6, 4)
 ): ForkPlacementDeps & { callEnvironment: ReturnType<typeof vi.fn> } {
   const callEnvironment = vi.fn(async (environmentId: string) => {

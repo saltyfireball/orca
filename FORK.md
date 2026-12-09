@@ -4897,6 +4897,10 @@ ones `SLRM-123 `).
   - **Baselined in `config/main-sync-spawn-baseline.txt`:** `agent-slice-install.ts` (1), the
     daemon's one `systemctl` call once after the terminal scopes resolve, like upstream's
     `terminal-scopes.ts` beside it.
+  - **Switches name every case.** `audit:code-quality:type-aware` wants each case of a union
+    named, with no `default`; the cases a `default` covered are listed, with the same result. A
+    worker archive reason parameter is a plain `string` (a newer host may send one this build
+    does not know).
   - **Small fixes.** The owner token's date formats for the UI language; the pairing marker list
     keeps `CLAUDE_CODE_ENTRYPOINT` with an `ast-grep-ignore` (it only reads the name to tell an
     agent's shell from a person's).

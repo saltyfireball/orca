@@ -119,7 +119,7 @@ export function orcadLab(prefix: string) {
       })
       orcad.stderr!.on('data', (chunk: Buffer) => {
         if (process.env.ORCAD_TEST_LOG) {
-          process.stderr.write(`[${name}] ${chunk}`)
+          process.stderr.write(`[${name}] ${chunk.toString()}`)
         }
       })
       orcad.once('exit', (code) => fail(new Error(`${name} orcad exited ${code} before ready`)))

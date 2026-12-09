@@ -1,9 +1,10 @@
 // Worker archive (FORK.md, BAD-669): the plain-English reason a finished worker's workspace is
 // still there, shared by the CLI table. The app words the same reasons through its own i18n.
-import type { ForkWorkerArchiveReason, ForkWorkerCleanupRow } from './worker-archive'
+import type { ForkWorkerCleanupRow } from './worker-archive'
 
 export function workerArchiveReasonText(
-  reason: ForkWorkerArchiveReason | string,
+  // A worker archive reason, or a newer host's reason this build does not know.
+  reason: string,
   row: Pick<ForkWorkerCleanupRow, 'dirtyFiles' | 'unlandedCommits'> = {}
 ): string {
   switch (reason) {

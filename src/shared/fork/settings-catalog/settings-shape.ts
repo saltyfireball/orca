@@ -39,7 +39,9 @@ function fullTypeText(shape: ForkSettingShape): string {
         return shape.of.map(fullTypeText).join(' | ')
       case 'unknown':
         return 'any'
-      default:
+      case 'boolean':
+      case 'number':
+      case 'string':
         return shape.k
     }
   })()

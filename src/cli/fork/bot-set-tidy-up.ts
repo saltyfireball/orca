@@ -38,6 +38,7 @@ export function readBotTidyUpFlag(
     case 'night':
     case 'week':
       return { on: true, every: value }
+    case undefined:
     default:
       throw invalid(`--tidy-up takes ${BOT_TIDY_UP_VALUES.join(', ')}.`)
   }

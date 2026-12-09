@@ -70,7 +70,7 @@ describe('renderForkSettingsFile', () => {
     expect(file).toContain(
       [
         '  // Font size of terminal text.',
-        `  // type: number   default: ${defaults.terminalFontSize}`,
+        `  // type: number   default: ${String(defaults.terminalFontSize)}`,
         '  "terminalFontSize": 17,'
       ].join('\n')
     )

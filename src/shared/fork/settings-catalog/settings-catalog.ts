@@ -6,7 +6,6 @@ import { FORK_SETTINGS_AREA_ROWS } from './settings-catalog-rows.generated'
 import { forkSettingReadOnlyReason, isForkSettingSecret } from './settings-access'
 import { describeForkSettingShape, type ForkSettingShape } from './settings-shape'
 
-type CatalogKey = keyof (typeof FORK_SETTINGS_AREA_ROWS)[number]['rows']
 type AllKeys<T> = T extends unknown ? keyof T : never
 type NamedKey = AllKeys<(typeof FORK_SETTINGS_AREA_ROWS)[number]['rows']>
 
@@ -44,7 +43,7 @@ export const FORK_SETTINGS_AREAS: readonly ForkSettingsArea[] = FORK_SETTINGS_AR
 
 function readEntries(): ForkSettingEntry[] {
   return FORK_SETTINGS_AREA_ROWS.flatMap((area) =>
-    Object.entries(area.rows as Record<CatalogKey | string, string>).map(([key, json]) => {
+    Object.entries(area.rows as Record<string, string>).map(([key, json]) => {
       const row = JSON.parse(json) as Row
       return {
         key,

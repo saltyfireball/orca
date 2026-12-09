@@ -41,7 +41,7 @@ function preferenceLabel(preference: ForkPlacementPreference, t: Translate = tra
       return t('fork.autoPlacement.less', 'Less often')
     case 'manual':
       return t('fork.autoPlacement.manual', 'Manual only')
-    default:
+    case 'normal':
       return t('fork.autoPlacement.normal', 'Normal')
   }
 }

@@ -99,7 +99,7 @@ describe('orca settings list and get', () => {
     expect(out).toContain('Terminal')
     expect(out).toMatch(
       new RegExp(
-        `^\\* terminalFontSize = 17  \\[default ${defaults.terminalFontSize}\\]  <number>  `,
+        `^\\* terminalFontSize = 17  \\[default ${String(defaults.terminalFontSize)}\\]  <number>  `,
         'm'
       )
     )

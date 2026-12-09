@@ -34,6 +34,7 @@ export function accountFormActsOnServer(sub: string | undefined, flags: Flags): 
     case 'which':
     case 'move':
       return true
+    case undefined:
     default:
       return false
   }

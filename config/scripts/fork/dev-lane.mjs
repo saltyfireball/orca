@@ -103,7 +103,7 @@ export function parseArgs(argv, env = process.env) {
   for (const target of options.installs) {
     // A host alias goes to ssh as an argument: no leading dash, no odd characters.
     if (target !== 'self' && !/^[A-Za-z0-9._@][A-Za-z0-9._@-]*$/.test(target)) {
-      throw new Error(`Bad install target: ${target}`)
+      throw new Error(`Bad install target: ${String(target)}`)
     }
   }
   if (!Number.isFinite(options.retryMinutes) || options.retryMinutes < 0) {

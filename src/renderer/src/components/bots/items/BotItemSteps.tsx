@@ -51,7 +51,8 @@ function whyNoTerminal(why: Extract<BotStepTerminal, { canOpen: false }>['why'],
         'bots.items.steps.terminalUnknownHost',
         "Orca doesn't know this computer: copy the command and run it there."
       )
-    default:
+    case 'none':
+    case 'off':
       return t('bots.items.steps.terminalOff', 'Open in terminal is not available for this step.')
   }
 }

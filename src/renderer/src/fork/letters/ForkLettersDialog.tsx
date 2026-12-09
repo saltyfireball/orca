@@ -44,7 +44,7 @@ function stateLabel(state: ForkLetterState, t: Translate): string {
       return t('fork.letters.state.pickup', 'waiting for the other host')
     case 'expired':
       return t('fork.letters.state.expired', 'expired')
-    default:
+    case 'failed':
       return t('fork.letters.state.failed', 'not sent')
   }
 }

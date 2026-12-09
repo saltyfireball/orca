@@ -85,7 +85,8 @@ export function automationMakerWords(made: AutomationMaker): string {
     case 'service':
     case 'unknown':
       return 'an unknown maker'
-    default: {
+    case 'agent':
+    case 'plugin': {
       const note = automationMakerMemoryNote(made) ?? ''
       return note.startsWith('made by ') ? note.slice('made by '.length) : note || 'someone else'
     }

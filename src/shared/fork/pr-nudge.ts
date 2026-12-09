@@ -180,7 +180,7 @@ export function prNudgeReasonText(entry: Pick<PrNudgeEntry, 'reason'>): string {
       return 'the pull request still conflicts after the rebase requests'
     case 'no-chat':
       return 'no chat on this host owns the pull request'
-    default:
+    case null:
       return 'stopped'
   }
 }

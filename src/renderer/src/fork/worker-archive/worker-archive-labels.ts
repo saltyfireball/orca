@@ -1,14 +1,12 @@
 // Worker archive (FORK.md, BAD-669): the words for why a finished worker's workspace is still there.
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type {
-  ForkWorkerArchiveReason,
-  ForkWorkerCleanupRow
-} from '../../../../shared/fork/worker-archive'
+import type { ForkWorkerCleanupRow } from '../../../../shared/fork/worker-archive'
 
 /** A few words for the sidebar row. */
 export function workerArchiveShortLabel(
-  reason: ForkWorkerArchiveReason | string,
+  // A worker archive reason, or a newer host's reason this build does not know.
+  reason: string,
   t: Translate = translate
 ): string {
   switch (reason) {
@@ -100,7 +98,7 @@ export function workerArchiveReasonSentence(
       return t('fork.workerArchive.reason.remote', 'Its project runs on another host.')
     case 'not-a-git-workspace':
       return t('fork.workerArchive.reason.notGit', 'It is not a git workspace.')
-    default:
+    case undefined:
       return ''
   }
 }

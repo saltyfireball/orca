@@ -71,7 +71,9 @@ function buildFiles() {
   const keys = readSettingsKeys(repoRoot)
   const stale = Object.keys(DESCRIPTIONS).filter((name) => !keys.some((key) => key.key === name))
   if (stale.length > 0) {
-    throw new Error(`settings-catalog-rules.mjs describes keys that no longer exist: ${stale}`)
+    throw new Error(
+      `settings-catalog-rules.mjs describes keys that no longer exist: ${stale.join(',')}`
+    )
   }
   const files = new Map()
   const used = []
