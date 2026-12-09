@@ -88,7 +88,7 @@ function Row({
     <li className="flex flex-col gap-1 border-b border-border/50 py-2 text-sm last:border-b-0">
       <div className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
         <Party party={letter.from} t={t} onPick={onPick} />
-        <span aria-hidden>-&gt;</span>
+        <span aria-hidden>{'->'}</span>
         <Party party={letter.to} t={t} onPick={onPick} />
         <span className="ml-auto shrink-0">
           {stateLabel(letter.state, t)} - {sleeperAge(now - letter.at, t)}

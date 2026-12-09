@@ -7,6 +7,7 @@ import process from 'node:process'
 import ts from 'typescript-api'
 import { isTestOnlySourcePath } from '../../static-analysis/process-boundaries/test-only-source-path.mjs'
 import { isVisibleObjectKey } from './localization-visible-object-keys.mjs'
+import { FORK_COVERAGE_ALLOWLIST } from '../../fork/fork-localization.mjs'
 import {
   COPY_PRESERVING_BINARY_OPERATORS,
   expressionNameText,
@@ -601,7 +602,11 @@ export async function main(root = process.cwd(), argv = process.argv.slice(2)) {
   }
 
   if (options.check) {
-    const allowlist = await readAllowlist(root, options.allowlistPath)
+    // Fork hook (BAD-1639): the fork's agent- and CLI-facing files.
+    const allowlist = [
+      ...(await readAllowlist(root, options.allowlistPath)),
+      ...FORK_COVERAGE_ALLOWLIST
+    ]
     const newCandidates = findNewCandidates(reports, allowlist)
     if (newCandidates.length > 0) {
       console.error('New unlocalized UI strings were found.')

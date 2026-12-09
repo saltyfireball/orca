@@ -14,7 +14,7 @@ import {
   SettingsSubsectionHeader,
   SettingsSwitchRow
 } from '../../components/settings/form-controls/SettingsFormControls'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { ForkNumberInput } from '../cache-cold/ForkNumberInput'
 
 const SETTING_KEYS = {
@@ -29,26 +29,45 @@ const RUN_AND_AUTOMATION_CAPS = [
   {
     key: 'runCap',
     field: 'runCapUsd',
-    label: 'Spend cap per Run (USD)',
-    help: '0 is off. A coordinator and its workers together; at the cap every agent in the Run is paused. orca guards cap --run sets one Run its own.'
+    label: (t: Translate) => t('fork.agentGuards.runCap', 'Spend cap per Run (USD)'),
+    help: (t: Translate) =>
+      t(
+        'fork.agentGuards.runCapHelp',
+        '0 is off. A coordinator and its workers together; at the cap every agent in the Run is paused. orca guards cap --run sets one Run its own.'
+      )
   },
   {
     key: 'automationRunCap',
     field: 'automationRunCapUsd',
-    label: 'Automation spend cap per run (USD)',
-    help: '0 is off. One run of an automation; its agent is paused at the end of the turn that passes it. orca guards automation-cap sets one automation its own.'
+    label: (t: Translate) =>
+      t('fork.agentGuards.automationRunCap', 'Automation spend cap per run (USD)'),
+    help: (t: Translate) =>
+      t(
+        'fork.agentGuards.automationRunCapHelp',
+        '0 is off. One run of an automation; its agent is paused at the end of the turn that passes it. orca guards automation-cap sets one automation its own.'
+      )
   },
   {
     key: 'automationDayCap',
     field: 'automationDayCapUsd',
-    label: 'Automation spend cap per day (USD)',
-    help: '0 is off. What an automation spent today (local time); past it further runs are skipped and run history says why.'
+    label: (t: Translate) =>
+      t('fork.agentGuards.automationDayCap', 'Automation spend cap per day (USD)'),
+    help: (t: Translate) =>
+      t(
+        'fork.agentGuards.automationDayCapHelp',
+        '0 is off. What an automation spent today (local time); past it further runs are skipped and run history says why.'
+      )
   },
   {
     key: 'automationWeekCap',
     field: 'automationWeekCapUsd',
-    label: 'Automation spend cap per 7 days (USD)',
-    help: '0 is off. What an automation spent over the last 7 days; past it further runs are skipped until older spend ages out.'
+    label: (t: Translate) =>
+      t('fork.agentGuards.automationWeekCap', 'Automation spend cap per 7 days (USD)'),
+    help: (t: Translate) =>
+      t(
+        'fork.agentGuards.automationWeekCapHelp',
+        '0 is off. What an automation spent over the last 7 days; past it further runs are skipped until older spend ages out.'
+      )
   }
 ] as const
 
@@ -142,12 +161,12 @@ export function ForkAgentGuardsSetting({ settings, updateSettings }: Props): Rea
       {RUN_AND_AUTOMATION_CAPS.map(({ key, field, label, help }) => (
         <SettingsRow
           key={key}
-          label={t(`fork.agentGuards.${key}`, label)}
-          description={t(`fork.agentGuards.${key}Help`, help)}
+          label={label(t)}
+          description={help(t)}
           control={
             <ForkNumberInput
               value={config[field]}
-              label={t(`fork.agentGuards.${key}`, label)}
+              label={label(t)}
               min={0}
               max={AGENT_GUARD_MAX_CAP_USD}
               decimal

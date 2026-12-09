@@ -4,6 +4,7 @@
 // Run hands it the command (the server types it and presses Enter once its own shell is ready); type-only
 // opens a plain terminal and, once its prompt is up, types the text through the server with no Enter.
 import { useAppStore } from '@/store'
+import { translate } from '@/i18n/i18n'
 import { createWebRuntimeSessionTerminal } from '@/runtime/hosted-terminals/creation/web-runtime-terminal-creation'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
 import { resolveTerminalWorktreeRoute } from '@/lib/workspace/ownership/terminal-worktree-route'
@@ -63,20 +64,20 @@ export async function openHostTerminalCommand(args: {
       { userAct: true, ...(args.quiet ? { notifyFailure: false } : {}) }
     )
     if (outcome.status === 'failed') {
-      return { error: `No terminal opened on that computer: ${outcome.message}` }
+      return { error: notOpened(outcome.message) }
     }
     const tabId = outcome.mirroredTabId ?? null
     if (!args.typeOnly) {
       return { tabId }
     }
     if (!tabId) {
-      return { error: 'A terminal opened on that computer, but the command could not be typed.' }
+      return { error: notTyped() }
     }
     const refused = await typeIntoHostTerminal(tabId, args.command)
     return refused ? { error: refused } : { tabId }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    return { error: `No terminal opened on that computer: ${message}` }
+    return { error: notOpened(message) }
   }
 }
 
@@ -86,7 +87,7 @@ async function typeIntoHostTerminal(tabId: string, text: string): Promise<string
   const ptyId = await waitForTabPty(tabId, deadline)
   const owner = ptyId ? getRemoteRuntimePtyOwner(ptyId) : null
   if (!owner) {
-    return 'A terminal opened on that computer, but the command could not be typed.'
+    return notTyped()
   }
   await waitForSteadyPrompt(owner, deadline)
   const result = await callRuntimeRpc<{ send: RuntimeTerminalSend }>(
@@ -97,7 +98,27 @@ async function typeIntoHostTerminal(tabId: string, text: string): Promise<string
   )
   return result.send.accepted
     ? null
-    : 'A terminal opened on that computer, but it did not take the command.'
+    : translate(
+        'fork.hostTerminal.notTaken',
+        'A terminal opened on that computer, but it did not take the command.'
+      )
+}
+
+function notOpened(reason: string): string {
+  return translate(
+    'fork.hostTerminal.notOpened',
+    'No terminal opened on that computer: {{reason}}',
+    {
+      reason
+    }
+  )
+}
+
+function notTyped(): string {
+  return translate(
+    'fork.hostTerminal.notTyped',
+    'A terminal opened on that computer, but the command could not be typed.'
+  )
 }
 
 function readTabPty(tabId: string): string | null {

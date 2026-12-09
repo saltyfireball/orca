@@ -110,7 +110,7 @@ export function ForkClaudeTokenAccountAdd({
               id="fork-claude-token-name"
               value={name}
               onChange={(event) => setName(event.target.value)}
-              placeholder="Work"
+              placeholder={t('fork.claudeToken.namePlaceholder', 'Work')}
             />
           </div>
           <div className="flex items-center gap-1.5">
@@ -133,7 +133,10 @@ export function ForkClaudeTokenAccountAdd({
               id="fork-claude-token-command"
               value={command}
               onChange={(event) => setCommand(event.target.value)}
-              placeholder="secret get CLAUDE_OAUTH_TOKEN"
+              placeholder={t(
+                'fork.claudeToken.commandPlaceholder',
+                'secret get CLAUDE_OAUTH_TOKEN'
+              )}
               spellCheck={false}
             />
           </div>

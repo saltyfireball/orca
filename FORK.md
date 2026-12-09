@@ -5000,6 +5000,14 @@ ones `SLRM-123 `).
   upstream key in the catalogs without the verifiers calling it unused. Tests:
   `fork-localization.test.mjs` (no `fork.` key in any catalog) and
   `bot-usage-limit-stop.fork.test.ts` (the row's words through the shipped English catalog).
+  - **Coverage.** `verify:localization-coverage` passes on the fork's files: each fork Settings
+    search keyword goes through `translateSearchKeyword` with a `fork.` key as upstream's do
+    (a setting key such as `forkPlacement` with `englishOnly`), the agent guard cap labels and
+    help, the host terminal and bot step errors and the Claude token placeholders through `t()`
+    or `translate()`. The English is unchanged. The bot item steps parsers' errors
+    (`bot-item-steps.ts`, `bot-item-steps-text.ts`) are only for agents and the CLI, so
+    `FORK_COVERAGE_ALLOWLIST` in `fork-localization.mjs` allowlists the two files, beside
+    upstream's own allowlist file, which the fork leaves alone.
 - **Idle recovery and the Decision inbox (SLRM-2196).** Off by default (`forkIdleSweepMode`
   `off`, Settings > Blackfish). An agent's turn can end with a question to you, or with work it
   offered or promised and never started. With the mode on, a sweep in the main process reads how
@@ -9963,6 +9971,7 @@ Apply these in this order. Each one is a single commit.
 470. `BAD-1619 A row written into bot-share-devices.json from outside the app is held: the app records each share row it writes (fork-bot-share-device-rows.json), a row read at start that the record does not match signs in as nothing until a person approves it in Device approval (deny removes it), one notice names the teammate, the device and the bot, and the record is a guarded pairing file`
 471. `BAD-1639 Three localization lint steps pass on fork main (extraction, catalogs, mobile): fork keys sit under fork. and the verifiers skip them, the bot row's usage-limit continue says Paused: usage limit, continues at HH:MM again`
 472. `BAD-1643 Pause all gates read the switch from memory: loaded at each runtime's start, written through an ordered async queue, and kept current across processes by a folder watch and a 1 s backstop reread`
+473. `BAD-1639 verify:localization-coverage passes on fork main: the fork's Settings search keywords, guard cap labels, terminal errors and token placeholders are localized under fork. keys, and the two agent- and CLI-facing steps parsers are on a fork allowlist`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -10122,6 +10131,7 @@ Upstream files only get short hooks, which keeps merges small:
   also covers the mobile verifier and the runtime catalogs). Fork hooks in upstream files use
   `fork.` keys: `bot-automation-when.ts`, `BotItemEventCard.tsx`, `keybinding-title-copy.ts`,
   `automation-run-wording.ts` and `bot-usage-limit-stop.ts` (`fork.usageLimit.continuesAt`).
+  `audit-localization-coverage.mjs` adds `FORK_COVERAGE_ALLOWLIST` to the allowlist it reads.
 - Fork bundle ids (SLRM-1337). `build-mac-fork.mjs` builds the computer-use helper as
   `com.saltyfireball.orca.computer-use` and passes `--bundle-id com.saltyfireball.orca` to the
   notification-status helper and `--bundle-id com.saltyfireball.orca.menu-bar` to the menu bar

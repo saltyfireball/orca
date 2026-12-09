@@ -42,6 +42,19 @@ export function isForkLocalizationKey(key) {
 // upstream's catalogs (deleting them would conflict on each merge), so no verifier calls them unused.
 export const UPSTREAM_KEYS_REPLACED_BY_FORK = ['bots.usageLimit.continuesAt']
 
+// Fork files whose text only agents and the CLI read, allowlisted whole for the coverage audit the
+// way upstream's config/localization-coverage-allowlist.json does its own, so a merge never conflicts there.
+export const FORK_COVERAGE_ALLOWLIST = [
+  {
+    filePath: 'src/shared/bots/bot-item-steps.ts',
+    reason: 'Agent-facing: the bots.items steps error an agent reads back from the RPC.'
+  },
+  {
+    filePath: 'src/shared/bots/bot-item-steps-text.ts',
+    reason: 'CLI text: the --steps-file and --steps parse errors.'
+  }
+]
+
 /** i18next-cli ignore globs: every fork folder, but only the fork's own files in native-chat/fork. */
 export const FORK_LOCALIZED_IGNORE_GLOBS = FORK_LOCALIZED_SOURCE_DIRS.flatMap((dir) =>
   dir === NATIVE_CHAT_FORK_DIR

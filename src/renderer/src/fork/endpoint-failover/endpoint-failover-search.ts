@@ -6,10 +6,12 @@ import type { Translate } from '@/i18n/use-translate'
 import { stablyCloudSearchEntry } from '../stably-cloud/stably-cloud-search-entry'
 import { feedbackEndpointSearchEntry } from '../feedback-endpoint/feedback-endpoint-search-entry'
 import { linearTokenCommandSearchEntry } from '../linear-token-command/linear-token-command-search-entry'
+import { searchKeywordTranslator } from '@/components/settings/search/settings-search-keywords'
 
 export function getForkRemoteSettingsSectionParts(
   t: Translate
 ): [title: string, description: string, entries: SettingsSearchEntry[]] {
+  const translateSearchKeyword = searchKeywordTranslator(t)
   return [
     t('fork.settingsPane.remote.title', 'Remote servers'),
     t(
@@ -24,15 +26,19 @@ export function getForkRemoteSettingsSectionParts(
           'Use another address of a remote server when one stops answering, and move back.'
         ),
         keywords: [
-          'remote',
-          'server',
-          'failover',
-          'fallback',
-          'lan',
-          'tailscale',
-          'address',
-          'endpoint',
-          'forkEndpointFailover'
+          ...translateSearchKeyword('fork.endpointFailover.keyword.remote', 'remote'),
+          ...translateSearchKeyword('fork.endpointFailover.keyword.server', 'server'),
+          ...translateSearchKeyword('fork.endpointFailover.keyword.failover', 'failover'),
+          ...translateSearchKeyword('fork.endpointFailover.keyword.fallback', 'fallback'),
+          ...translateSearchKeyword('fork.endpointFailover.keyword.lan', 'lan'),
+          ...translateSearchKeyword('fork.endpointFailover.keyword.tailscale', 'tailscale'),
+          ...translateSearchKeyword('fork.endpointFailover.keyword.address', 'address'),
+          ...translateSearchKeyword('fork.endpointFailover.keyword.endpoint', 'endpoint'),
+          ...translateSearchKeyword(
+            'fork.endpointFailover.keyword.forkEndpointFailover',
+            'forkEndpointFailover',
+            { englishOnly: true }
+          )
         ]
       },
       // SLRM-2311: the Server health and Heartbeat cards (their headings).
@@ -42,7 +48,18 @@ export function getForkRemoteSettingsSectionParts(
           'fork.settingsPane.search.serverHealth',
           'Alert when a paired server stops answering and when it is back.'
         ),
-        keywords: ['offline', 'down', 'outage', 'alert', 'monitor', 'forkServerHealth']
+        keywords: [
+          ...translateSearchKeyword('fork.serverHealth.keyword.offline', 'offline'),
+          ...translateSearchKeyword('fork.serverHealth.keyword.down', 'down'),
+          ...translateSearchKeyword('fork.serverHealth.keyword.outage', 'outage'),
+          ...translateSearchKeyword('fork.serverHealth.keyword.alert', 'alert'),
+          ...translateSearchKeyword('fork.serverHealth.keyword.monitor', 'monitor'),
+          ...translateSearchKeyword(
+            'fork.serverHealth.keyword.forkServerHealth',
+            'forkServerHealth',
+            { englishOnly: true }
+          )
+        ]
       },
       {
         title: t('fork.serverHeartbeat.title', 'Heartbeat'),
@@ -50,7 +67,17 @@ export function getForkRemoteSettingsSectionParts(
           'fork.settingsPane.search.serverHeartbeat',
           'Call a monitor address every few seconds so it notices when this host stops.'
         ),
-        keywords: ['heartbeat', 'healthchecks', 'uptime', 'ping', 'forkServerHeartbeatUrl']
+        keywords: [
+          ...translateSearchKeyword('fork.serverHeartbeat.keyword.heartbeat', 'heartbeat'),
+          ...translateSearchKeyword('fork.serverHeartbeat.keyword.healthchecks', 'healthchecks'),
+          ...translateSearchKeyword('fork.serverHeartbeat.keyword.uptime', 'uptime'),
+          ...translateSearchKeyword('fork.serverHeartbeat.keyword.ping', 'ping'),
+          ...translateSearchKeyword(
+            'fork.serverHeartbeat.keyword.forkServerHeartbeatUrl',
+            'forkServerHeartbeatUrl',
+            { englishOnly: true }
+          )
+        ]
       },
       // SLRM-2271: the Device approval and Webhooks cards (their headings).
       {
@@ -59,7 +86,19 @@ export function getForkRemoteSettingsSectionParts(
           'fork.settingsPane.search.deviceApproval',
           'A newly paired device waits until an approved device or this host approves it.'
         ),
-        keywords: ['pairing', 'pair', 'approve', 'device', 'phone', 'revoke', 'forkDeviceApproval']
+        keywords: [
+          ...translateSearchKeyword('fork.deviceApproval.keyword.pairing', 'pairing'),
+          ...translateSearchKeyword('fork.deviceApproval.keyword.pair', 'pair'),
+          ...translateSearchKeyword('fork.deviceApproval.keyword.approve', 'approve'),
+          ...translateSearchKeyword('fork.deviceApproval.keyword.device', 'device'),
+          ...translateSearchKeyword('fork.deviceApproval.keyword.phone', 'phone'),
+          ...translateSearchKeyword('fork.deviceApproval.keyword.revoke', 'revoke'),
+          ...translateSearchKeyword(
+            'fork.deviceApproval.keyword.forkDeviceApproval',
+            'forkDeviceApproval',
+            { englishOnly: true }
+          )
+        ]
       },
       // BAD-737: the Owner token card.
       {
@@ -68,7 +107,15 @@ export function getForkRemoteSettingsSectionParts(
           'fork.settingsPane.search.ownerToken',
           'Let a tool outside Orca, such as an MCP server, answer bot items as you.'
         ),
-        keywords: ['owner', 'token', 'mcp', 'answer', 'item', 'revoke', 'rotate']
+        keywords: [
+          ...translateSearchKeyword('fork.ownerToken.keyword.owner', 'owner'),
+          ...translateSearchKeyword('fork.ownerToken.keyword.token', 'token'),
+          ...translateSearchKeyword('fork.ownerToken.keyword.mcp', 'mcp'),
+          ...translateSearchKeyword('fork.ownerToken.keyword.answer', 'answer'),
+          ...translateSearchKeyword('fork.ownerToken.keyword.item', 'item'),
+          ...translateSearchKeyword('fork.ownerToken.keyword.revoke', 'revoke'),
+          ...translateSearchKeyword('fork.ownerToken.keyword.rotate', 'rotate')
+        ]
       },
       {
         title: t('fork.webhooks.title', 'Webhooks'),
@@ -76,7 +123,16 @@ export function getForkRemoteSettingsSectionParts(
           'fork.settingsPane.search.webhooks',
           'Start an automation when a signed webhook arrives, such as a failed CI run.'
         ),
-        keywords: ['webhook', 'automation', 'ci', 'github', 'trigger', 'forkWebhooks']
+        keywords: [
+          ...translateSearchKeyword('fork.webhooks.keyword.webhook', 'webhook'),
+          ...translateSearchKeyword('fork.webhooks.keyword.automation', 'automation'),
+          ...translateSearchKeyword('fork.webhooks.keyword.ci', 'ci'),
+          ...translateSearchKeyword('fork.webhooks.keyword.github', 'github'),
+          ...translateSearchKeyword('fork.webhooks.keyword.trigger', 'trigger'),
+          ...translateSearchKeyword('fork.webhooks.keyword.forkWebhooks', 'forkWebhooks', {
+            englishOnly: true
+          })
+        ]
       },
       // BAD-895: the Feedback address card.
       feedbackEndpointSearchEntry(t),

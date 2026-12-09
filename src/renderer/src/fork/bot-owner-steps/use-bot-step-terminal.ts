@@ -4,6 +4,7 @@
 // opens the same terminal and presses Enter too; on a paired server the server opens it (BAD-1068, BAD-1069).
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store'
+import { translate } from '@/i18n/i18n'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { buildSidebarHostOptions } from '@/components/sidebar/worktree-list/controls/sidebar-host-options'
 import { translateHostDisplayLabel } from '@/runtime/hosts/display/execution-host-label'
@@ -184,7 +185,12 @@ export function useBotStepTerminal(bot: Bot): (step: BotItemStep) => BotStepTerm
           quietHostFailure: true
         })
         if (!opened) {
-          return { error: 'No terminal opened. Copy the command instead.' }
+          return {
+            error: translate(
+              'fork.botSteps.terminalNotOpened',
+              'No terminal opened. Copy the command instead.'
+            )
+          }
         }
         // BAD-1068/BAD-1069: on a paired server the server makes the terminal and answers later.
         return 'host' in opened
