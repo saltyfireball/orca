@@ -602,4 +602,54 @@ describe('a claim written off the main thread (BAD-1645)', () => {
       dispatchOnServer(FORK_WORKER_CLEANUP_BOT_HOMES_METHOD, homes('Wren'), pairedAs(HOME_DEVICE))
     ).rejects.toThrow(/Another paired computer/)
   })
+
+  it('undoes a claim whose write failed even when another device was refused meanwhile', async () => {
+    tables.crashOn.add('pairedBotHomes.record')
+    const first = dispatchOnServer(
+      FORK_WORKER_CLEANUP_BOT_HOMES_METHOD,
+      homes('Wren'),
+      pairedAs(HOME_DEVICE)
+    )
+    const second = dispatchOnServer(
+      FORK_WORKER_CLEANUP_BOT_HOMES_METHOD,
+      homes('Moss'),
+      pairedAs('device-other')
+    )
+    await expect(first).rejects.toThrow(/could not be saved/)
+    await expect(second).rejects.toThrow(/Another paired computer/)
+    tables.crashOn.clear()
+    await dispatchOnServer(
+      FORK_WORKER_CLEANUP_BOT_HOMES_METHOD,
+      homes('Moss'),
+      pairedAs('device-third')
+    )
+    expect(serverPsBot()).toBe('Moss')
+  })
+
+  it('refuses announces and resets while the claims on disk cannot be read, then takes them', async () => {
+    await dispatchOnServer(
+      FORK_WORKER_CLEANUP_BOT_HOMES_METHOD,
+      homes('Wren'),
+      pairedAs(HOME_DEVICE)
+    )
+    await tables.crash(['pairedBotHomes.load'])
+    await expect(
+      dispatchOnServer(
+        FORK_WORKER_CLEANUP_BOT_HOMES_METHOD,
+        homes('Moss'),
+        pairedAs('device-other')
+      )
+    ).rejects.toThrow(/cannot be read/)
+    await expect(
+      dispatchOnServer('fork.workerCleanup.resetBotHomes', { installationId }, undefined)
+    ).rejects.toThrow(/cannot be read/)
+    tables.crashOn.clear()
+    await expect(
+      dispatchOnServer(
+        FORK_WORKER_CLEANUP_BOT_HOMES_METHOD,
+        homes('Moss'),
+        pairedAs('device-other')
+      )
+    ).rejects.toThrow(/Another paired computer/)
+  })
 })

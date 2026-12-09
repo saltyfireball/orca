@@ -19,7 +19,7 @@ import {
   pairedBotHomeClaims,
   type PairedBotHomesInstallation
 } from './worker-archive-paired-homes-table'
-import { forkTableWrite } from '../fork-tables/fork-tables-client'
+import { forkTableRead, forkTableWrite } from '../fork-tables/fork-tables-client'
 
 export type ParentOwnedWorkspace = { worktreeId: string; botName: string }
 
@@ -67,22 +67,46 @@ function sqliteNow(): string {
   return new Date().toISOString().replace('T', ' ').slice(0, 19)
 }
 
-/** Applies `next` for `installationId` in memory, then awaits its write; a write that fails is undone
- *  (unless a later change replaced it) and rejects, so no caller acts on a claim the file lacks. */
+/** A claim is decided only once the claims on disk are in memory: before then one could be missed. */
+async function claimsLoaded(): Promise<void> {
+  if (pairedBotHomeClaims.loaded) {
+    return
+  }
+  try {
+    pairedBotHomeClaims.load(await forkTableRead('pairedBotHomes.load', []))
+  } catch (error) {
+    console.warn('[worker-archive] reading the bot homes claims failed', error)
+    throw new Error(
+      'The bot homes claims cannot be read right now. Nothing was recorded; try again.'
+    )
+  }
+}
+
+/**
+ * Applies `next` for `installationId` in memory, then awaits its write. A write that failed or timed
+ * out may still have landed, so the installation is read back from the file; when that read fails
+ * too, `next` stays (fail closed: only its own device may claim it). Then the call rejects, so no
+ * caller acts on a claim it was not told it has.
+ */
 async function claimChange(
   installationId: string,
   next: PairedBotHomesInstallation,
   op: string,
   args: readonly unknown[]
 ): Promise<void> {
-  const before = pairedBotHomeClaims.get(installationId)
   pairedBotHomeClaims.set(installationId, next)
-  if (!(await forkTableWrite(op, args))) {
-    if (pairedBotHomeClaims.get(installationId) === next) {
-      pairedBotHomeClaims.restore(installationId, before)
-    }
-    throw new Error('The bot homes could not be saved. Nothing was recorded; try again.')
+  if (await forkTableWrite(op, args)) {
+    return
   }
+  try {
+    const onDisk = await forkTableRead('pairedBotHomes.loadOne', [installationId])
+    if (pairedBotHomeClaims.get(installationId) === next) {
+      pairedBotHomeClaims.loadOne(installationId, onDisk)
+    }
+  } catch (error) {
+    console.warn('[worker-archive] reading a bot homes claim back failed', error)
+  }
+  throw new Error('The bot homes could not be saved. Nothing was recorded; try again.')
 }
 
 /**
@@ -94,16 +118,18 @@ export async function forkRecordPairedBotHomes(
   announced: ForkPairedBotHomes,
   deviceId: string
 ): Promise<void> {
+  await claimsLoaded()
   const id = announced.installationId
-  const current = pairedBotHomeClaims.get(id)
-  if (current?.owner && current.owner !== deviceId) {
+  const owner = pairedBotHomeClaims.get(id)?.owner
+  if (owner && owner !== deviceId) {
     const refusal = { deviceId, refusedAt: sqliteNow() }
-    pairedBotHomeClaims.set(id, { ...current, refusal })
+    pairedBotHomeClaims.refusals.set(id, refusal)
     void forkTableWrite('pairedBotHomes.refuse', [id, deviceId, refusal.refusedAt])
     throw new ForkBotHomesClaimedError(id, deviceId)
   }
   const homes = new Map(announced.homes.map((home) => [home.workspaceKey, home.name]))
-  await claimChange(id, { owner: deviceId, homes, refusal: null }, 'pairedBotHomes.record', [
+  pairedBotHomeClaims.refusals.delete(id)
+  await claimChange(id, { owner: deviceId, homes }, 'pairedBotHomes.record', [
     id,
     deviceId,
     announced.homes
@@ -115,37 +141,51 @@ export async function forkRecordPairedBotHomes(
  * stays listed). The stored homes stay for cleanup; the next paired device to announce is taken.
  */
 export async function forkResetBotHomesClaim(installationId: string): Promise<{ reset: boolean }> {
+  await claimsLoaded()
   const current = pairedBotHomeClaims.get(installationId)
-  if (!current) {
-    return { reset: false }
-  }
+  pairedBotHomeClaims.refusals.delete(installationId)
   await claimChange(
     installationId,
-    { owner: null, homes: current.homes, refusal: null },
+    { owner: null, homes: current?.homes ?? new Map() },
     'pairedBotHomes.reset',
     [installationId]
   )
-  return { reset: current.owner !== null }
+  return { reset: Boolean(current?.owner) }
 }
 
 /** BAD-1375: each claimed installation, how many homes it holds and the announce last refused. */
 export function forkReadBotHomesClaims(): ForkBotHomesClaim[] {
   return [...pairedBotHomeClaims.entries()]
-    .flatMap(([installationId, claim]) =>
-      claim.owner
+    .flatMap(([installationId, claim]) => {
+      const refusal = pairedBotHomeClaims.refusals.get(installationId)
+      return claim.owner
         ? [
             {
               installationId,
               ownerDeviceId: claim.owner,
               homes: claim.homes.size,
-              ...(claim.refusal
-                ? { refusedDeviceId: claim.refusal.deviceId, refusedAt: claim.refusal.refusedAt }
+              ...(refusal
+                ? { refusedDeviceId: refusal.deviceId, refusedAt: refusal.refusedAt }
                 : {})
             }
           ]
         : []
-    )
+    })
     .sort((a, b) => (a.installationId < b.installationId ? -1 : 1))
+}
+
+const FORGET_TRIES = 3
+
+/** Writes a removed device's forget, again after a failure, so its claim does not come back. */
+async function writeForget(deviceId: string): Promise<void> {
+  for (let attempt = 1; attempt <= FORGET_TRIES; attempt++) {
+    if (await forkTableWrite('pairedBotHomes.forgetDevice', [deviceId])) {
+      return
+    }
+  }
+  console.warn(
+    `[worker-archive] A removed paired computer's bot homes are gone here but not from the file after ${FORGET_TRIES} tries; after a restart its claim needs reset-bot-homes.`
+  )
 }
 
 /** A paired device was removed: the bot homes it announced go at once here, so a new pairing can
@@ -154,11 +194,15 @@ export function forkForgetPairedBotHomesOf(deviceId: string): void {
   for (const [installationId, claim] of pairedBotHomeClaims.entries()) {
     if (claim.owner === deviceId) {
       pairedBotHomeClaims.restore(installationId, undefined)
-    } else if (claim.refusal?.deviceId === deviceId) {
-      pairedBotHomeClaims.set(installationId, { ...claim, refusal: null })
+      pairedBotHomeClaims.refusals.delete(installationId)
     }
   }
-  void forkTableWrite('pairedBotHomes.forgetDevice', [deviceId])
+  for (const [installationId, refusal] of pairedBotHomeClaims.refusals) {
+    if (refusal.deviceId === deviceId) {
+      pairedBotHomeClaims.refusals.delete(installationId)
+    }
+  }
+  void writeForget(deviceId)
 }
 
 /** `<installationId>\n<workspaceKey>` to the bot name; empty when none was ever told. */
