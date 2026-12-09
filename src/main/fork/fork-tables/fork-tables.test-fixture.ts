@@ -18,8 +18,9 @@ export type ForkTablesTestHost = {
   crashOn: Set<string>
   /** A clean restart: every queued write lands, then memory is dropped and loaded from the file. */
   restart: () => Promise<void>
-  /** A crash: memory is dropped with writes still queued, then loaded from the file. */
-  crash: () => Promise<void>
+  /** A crash: memory is dropped with writes still queued, then loaded from the file; `failing`
+   *  calls fail in the new process too (a load that cannot read). */
+  crash: (failing?: readonly string[]) => Promise<void>
   /** afterEach: drops memory and closes the worker's connection. */
   close: () => void
 }
@@ -43,11 +44,14 @@ export async function installForkTablesForTest(path: string): Promise<ForkTables
       closeBotsDbStores()
       await start()
     },
-    crash: async () => {
+    crash: async (failing = []) => {
       resetForkTablesForTests()
       closeBotsDbStores()
       hangOn.clear()
       crashOn.clear()
+      for (const op of failing) {
+        crashOn.add(op)
+      }
       await start()
     },
     close: () => {

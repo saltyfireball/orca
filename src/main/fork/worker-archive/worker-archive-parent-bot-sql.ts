@@ -45,7 +45,21 @@ function homesOf(value: unknown): { workspaceKey: string; name: string }[] {
     : []
 }
 
+/** One installation's rows of the three tables, as the load reads them all. */
+function loadOne(db: Database, installationId: string): unknown {
+  const rows = (table: string, columns: string) =>
+    forkTableExists(db, table)
+      ? db.prepare(`SELECT ${columns} FROM ${table} WHERE installation_id = ?`).all(installationId)
+      : []
+  return {
+    homes: rows('fork_paired_bot_homes', 'installation_id, workspace_key, bot_name'),
+    owners: rows('fork_paired_bot_home_owners', 'installation_id, device_id'),
+    refusals: rows('fork_paired_bot_home_refusals', 'installation_id, device_id, refused_at')
+  }
+}
+
 export const PAIRED_BOT_HOMES_SQL: Record<string, ForkTableSql> = {
+  'pairedBotHomes.loadOne': (db, [installationId]) => loadOne(db, String(installationId)),
   'pairedBotHomes.load': (db) => ({
     homes: forkTableExists(db, 'fork_paired_bot_homes')
       ? db
