@@ -159,8 +159,10 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: 'packed-workers-startup', priority: 28 },
   { name: 'packed-workers', priority: 25 },
   { name: 'packed-backend-bootstrap', priority: 24.6 },
+  // Fork (BAD-1700): startup before usage, so a usage module startup imports (the fork's spend-cap
+  // cost estimate) is taken by startup's recursive capture rather than pulling the usage chunk in.
+  { name: 'packed-backend-startup', priority: 24.5 },
   { name: 'packed-backend-usage', priority: 24.4 },
-  { name: 'packed-backend-startup', priority: 24 },
   { name: 'packed-backend', priority: 23 },
   { name: 'main-startup', priority: 20 },
   ...MAIN_LAZY_DOMAIN_RULES.map((rule, index) => ({

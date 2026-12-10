@@ -14481,3 +14481,10 @@ Every file git merged by itself matches a merge from v1.4.301. The rest:
   - `pairing.pairedDesktop.createMobileOffer|listMobile|revokeMobile` (new) are reviewed: each
     needs a paired desktop's own context, which the owner's CLI has no access to.
   - Teammate item mail is headed by who changed it (`Mate changed item 1`).
+- Main chunk budget: upstream split the backend's usage role into a lazy `packed-backend-usage`
+  chunk (#61558). The fork's spend-cap ledger (`usage-report.ts`) prices Codex with
+  `codex-usage-cost-estimate.ts` at startup, and the usage group, ranked above startup, took that
+  module through its recursive capture, so the whole usage chunk (and `packed-workers` behind it)
+  loaded before whenReady: 25 chunks against a budget of 23. `packed-backend-startup` now ranks
+  just above `packed-backend-usage` (`main-chunk-entry-groups.ts`), so startup's capture takes
+  the modules startup imports, and the count is back to upstream's 23.
