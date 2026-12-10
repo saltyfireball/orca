@@ -95,7 +95,9 @@ it('records a teammate’s last tick as theirs, without answering the ask as the
     person: { accountId: TEAMMATE.accountId }
   })
   const text = botItemChangeMail(mail?.changes ?? [])
-  expect(text?.body).toContain("Your owner's teammate Mate")
+  // Since v1.4.304 upstream names the acting person at the head of the mail.
+  expect(text?.body).toContain('Mate changed item 1')
+  expect(text?.body).toContain("Your owner's teammate ticked every step, not your owner")
   expect(text?.body).not.toContain('Your owner ticked every step')
   expect(text?.body).toContain('Your owner has not answered')
 })

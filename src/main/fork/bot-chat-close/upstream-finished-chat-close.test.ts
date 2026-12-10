@@ -116,7 +116,8 @@ async function setup(settings: Record<string, unknown>) {
   await eventually(() =>
     expect(r.host.collaboratorsForTests().sessions.get(SIDE)?.child?.phase).toBe('ready')
   )
-  await r.host.setSessionTabVisibility(SIDE, true)
+  // Upstream 1.4.304's closer never closes a chat in a tab: this one's tab was closed to the background.
+  await r.host.setSessionTabVisibility(SIDE, false, undefined, { background: true })
   const home = await r.host.attach(
     QUEUED_RIG_CALLER,
     hostTestAttachParams(null, {
@@ -186,7 +187,7 @@ describe("upstream's finished side chat closer under the fork's rule (BAD-1591)"
     const { runtime, createdAt, place } = await setup({ forkBotChatAutoClose: false })
     setForkFinishedChatCloseClockForTests(() => createdAt + 48 * 60 * MINUTE)
     expect(await closeFinishedBotChat(runtime, bot.id, SIDE, 'task')).toBe(false)
-    expect(place()).toBe('tab')
+    expect(place()).toBe('background')
     expect(homeRows).toEqual([])
   })
 
@@ -194,7 +195,7 @@ describe("upstream's finished side chat closer under the fork's rule (BAD-1591)"
     const { runtime, createdAt, place } = await setup({ forkBotChatAutoCloseGraceMinutes: 10 })
     setForkFinishedChatCloseClockForTests(() => createdAt + 2 * MINUTE)
     expect(await closeFinishedBotChat(runtime, bot.id, SIDE, 'task')).toBe(false)
-    expect(place()).toBe('tab')
+    expect(place()).toBe('background')
 
     setForkFinishedChatCloseClockForTests(() => createdAt + 11 * MINUTE)
     expect(await closeFinishedBotChat(runtime, bot.id, SIDE, 'task')).toBe(true)
@@ -261,7 +262,7 @@ describe('owner message, then mail, then the closer (BAD-1621)', () => {
 
     setForkFinishedChatCloseClockForTests(() => createdAt + 60 * MINUTE)
     expect(await closeFinishedBotChat(runtime, bot.id, SIDE, 'task')).toBe(false)
-    expect(place()).toBe('tab')
+    expect(place()).toBe('background')
     expect(homeRows).toEqual([])
 
     setForkFinishedChatCloseClockForTests(() => createdAt + 25 * 60 * MINUTE)

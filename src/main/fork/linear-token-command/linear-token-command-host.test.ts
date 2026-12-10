@@ -52,20 +52,22 @@ beforeAll(async () => {
       const query = String((JSON.parse(body) as { query?: string }).query ?? '')
       response.end(
         JSON.stringify({
-          data: query.includes('organization')
+          // Upstream 1.4.304's client reads the organization inside the viewer query.
+          data: query.includes('viewer')
             ? {
+                viewer: {
+                  id: 'user-1',
+                  displayName: 'Pat Example',
+                  email: 'pat@example.test',
+                  organization: { id: 'org-1', name: 'Example Org', urlKey: 'example' }
+                }
+              }
+            : {
                 organization: {
                   id: 'org-1',
                   name: 'Example Org',
                   urlKey: 'example',
                   projectStatuses: []
-                }
-              }
-            : {
-                viewer: {
-                  id: 'user-1',
-                  displayName: 'Pat Example',
-                  email: 'pat@example.test'
                 }
               }
         })

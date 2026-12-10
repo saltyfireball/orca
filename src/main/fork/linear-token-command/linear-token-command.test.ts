@@ -45,30 +45,28 @@ function acceptedAuthorization(key: string): 'user' | 'app' | null {
   return key.startsWith('Bearer ') && issuedTokens.has(key.slice('Bearer '.length)) ? 'app' : null
 }
 
+const ORG = { id: 'org-1', name: 'Example Org', urlKey: 'example' }
+
 function graphqlAnswer(query: string, who: 'user' | 'app'): unknown {
-  if (query.includes('organization')) {
-    return {
-      organization: {
-        id: 'org-1',
-        name: 'Example Org',
-        urlKey: 'example',
-        projectStatuses: []
-      }
-    }
+  // Upstream 1.4.304's client reads the organization inside the viewer query.
+  if (!query.includes('viewer')) {
+    return { organization: { ...ORG, projectStatuses: [] } }
   }
   return who === 'app'
     ? {
         viewer: {
           id: 'app-1',
           displayName: 'Example Helper App',
-          email: 'helper@example.test'
+          email: 'helper@example.test',
+          organization: ORG
         }
       }
     : {
         viewer: {
           id: 'user-1',
           displayName: 'Pat Example',
-          email: 'pat@example.test'
+          email: 'pat@example.test',
+          organization: ORG
         }
       }
 }

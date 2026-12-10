@@ -14413,3 +14413,23 @@ Every file git merged by itself matches a merge from v1.4.301. The rest:
 - Fork code that follows upstream's APIs: the limit stop rig passes the reading time to
   `ClaudeUsageLimits.assistant`, the repo-local programs test passes `readStatusPorcelain`'s shared
   links, and the bot row color setting wraps its swatches as a `button` end.
+- Fork tests after the merge (a separate commit):
+  - `orca bot set`: upstream added its own (--model and --effort for one bot). The fork's
+    (BAD-635) does that and more, so upstream's spec and handler step aside for it, as for
+    `webhooks list` (`FORK_SHARED_HANDLER_KEYS`). Upstream's `bots.update` now hands a new model
+    and effort to the bot's open chats on their next turn; the fork's note says so.
+  - Upstream never auto-closes a chat held in a tab (#62410): an admitted close of one is refused
+    unless the caller passes `closesHeldTab`. The fork's worker cleanup release (the tab stays,
+    only the agent stops) passes it. The fork's tests of upstream's side chat closer
+    (BAD-1591/1621) and deleted-bot sweep (BAD-1675) start from a backgrounded chat.
+  - The BAD-1316 repeat guard lets a second `options-reset` replacement through: after a bot's
+    launch is cleared, upstream replaces the agent once for the sends queued before the clear and
+    once more after them, and each re-arm uses one of those sends up.
+  - A typed `claude` routed to an account folder runs without the shell's token (upstream above);
+    `claude-terminal-route.test.ts` expects that.
+  - Upstream's Linear client reads the organization inside the viewer query; the token command
+    tests answer that query. Upstream's System default read asks the router
+    `copiedLoginIntoSystemDefaultAsync`; the login renewal test's router answers it.
+  - `pairing.pairedDesktop.createMobileOffer|listMobile|revokeMobile` (new) are reviewed: each
+    needs a paired desktop's own context, which the owner's CLI has no access to.
+  - Teammate item mail is headed by who changed it (`Mate changed item 1`).

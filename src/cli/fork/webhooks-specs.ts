@@ -1,14 +1,20 @@
 // SLRM-2271 (FORK.md "Webhook automations"): `orca webhooks`.
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import type { CommandSpec } from '../discovery/command-spec'
+import { FORK_BOT_SET_COMMAND_SPECS } from './bot-set-specs'
+import { FORK_SHARED_HANDLER_KEYS } from './fork-shared-handler-keys'
 
 const HOST_NOTE =
   'Webhooks belong to the host that runs the automation; --environment <name> manages a paired server.'
 
-/** Upstream's specs without the `webhooks list` the fork's spec covers (SLRM-2445). */
+/** Upstream's specs without the commands the fork's specs cover: `webhooks list` (SLRM-2445) and
+ *  `bot set` (BAD-635). */
 export function withForkWebhookList(specs: CommandSpec[]): CommandSpec[] {
   return specs.filter(
-    (spec) => spec.path.join(' ') !== 'webhooks list' || FORK_WEBHOOK_COMMAND_SPECS.includes(spec)
+    (spec) =>
+      !FORK_SHARED_HANDLER_KEYS.has(spec.path.join(' ')) ||
+      FORK_WEBHOOK_COMMAND_SPECS.includes(spec) ||
+      FORK_BOT_SET_COMMAND_SPECS.includes(spec)
   )
 }
 

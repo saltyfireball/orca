@@ -254,9 +254,9 @@ describe.skipIf(process.platform === 'win32')(
       const runtime = await headlessRuntime(router)
 
       await typedClaude(runtime)
-      expect(await claudeRuns(1)).toEqual([
-        [`CLAUDE_CODE_OAUTH_TOKEN=${SHELL_TOKEN}`, `CLAUDE_CONFIG_DIR=${home}`]
-      ])
+      // Upstream 1.4.304: a claude routed into an account folder drops the shell's token, so the
+      // folder's login is the one it runs on.
+      expect(await claudeRuns(1)).toEqual([[`CLAUDE_CONFIG_DIR=${home}`]])
     }, 60_000)
 
     // Real login shells in real PTYs, started by the real runtime, take seconds.
@@ -267,9 +267,9 @@ describe.skipIf(process.platform === 'win32')(
       const runtime = await headlessRuntime(router)
 
       await typedClaude(runtime)
-      expect(await claudeRuns(1)).toEqual([
-        [`CLAUDE_CODE_OAUTH_TOKEN=${SHELL_TOKEN}`, `CLAUDE_CONFIG_DIR=${home}`]
-      ])
+      // Upstream 1.4.304: a claude routed into an account folder drops the shell's token, so the
+      // folder's login is the one it runs on.
+      expect(await claudeRuns(1)).toEqual([[`CLAUDE_CONFIG_DIR=${home}`]])
     }, 60_000)
   }
 )

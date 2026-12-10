@@ -245,6 +245,11 @@ type SessionKey = WeakKey
 const lastReplaced = new WeakMap<SessionKey, { reason: string; at: number }>()
 
 function replacedForSameReasonJustNow(session: SessionKey, reason: string, at: number): boolean {
+  // Upstream 1.4.304: a launch clear replaces the agent once more after the sends queued before it,
+  // and each re-arm uses one of those sends up, so it cannot loop.
+  if (reason === 'options-reset') {
+    return false
+  }
   const last = lastReplaced.get(session)
   if (last && last.reason === reason && at - last.at < REPLACED_AGAIN_WINDOW_MS) {
     return true

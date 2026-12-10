@@ -492,7 +492,13 @@ describe("upstream's orca pair revoke needs a person when an agent asks (BAD-148
     'pairing.delegatedMobileDevice.sync':
       "a paired desktop's own phones, within its caller scope; the owner's CLI has no such context",
     'pairing.delegatedMobileDevice.createOffer':
-      'a relayed phone asks for its own server link; grants nothing new'
+      'a relayed phone asks for its own server link; grants nothing new',
+    'pairing.pairedDesktop.createMobileOffer':
+      "a paired desktop's link for its own phone, no runtime link or pairing-admin; the owner's CLI has no such context",
+    'pairing.pairedDesktop.listMobile':
+      "reads a paired desktop's own phones; the owner's CLI has no such context",
+    'pairing.pairedDesktop.revokeMobile':
+      "a paired desktop drops its own phone; the owner's CLI has no such context"
   }
 
   it('every pairing.* method that changes devices asks an agent for a person', async () => {

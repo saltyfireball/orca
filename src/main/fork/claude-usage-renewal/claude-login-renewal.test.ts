@@ -28,7 +28,9 @@ function installRouter(provenance: string, tokenUsage?: Record<string, unknown>)
       envPatch: {},
       provenance,
       ...(tokenUsage ? { tokenUsage } : {})
-    })
+    }),
+    // Upstream 1.4.304's System default read asks whether a managed login was copied into it.
+    copiedLoginIntoSystemDefaultAsync: async () => false
   } as unknown as ClaudeProfileRouter)
 }
 

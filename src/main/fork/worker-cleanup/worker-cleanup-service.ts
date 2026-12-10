@@ -163,6 +163,8 @@ export async function sweepForkWorkerCleanup(): Promise<boolean> {
           const outcome = await closeStructuredAgentSessionChild(sessionId, {
             // No surface: the tab stays, only the agent stops.
             surface: null,
+            // Upstream 1.4.304 refuses an admitted close of a chat in a tab; this one keeps the tab.
+            closesHeldTab: true,
             admitClose: () =>
               !runtime.isWorkerAgentInTurn({
                 pane_key: candidate.paneKey,

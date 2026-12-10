@@ -81,7 +81,8 @@ async function setup(settings: Record<string, unknown>) {
   await eventually(() =>
     expect(r.host.collaboratorsForTests().sessions.get(CHAT)?.child?.phase).toBe('ready')
   )
-  await r.host.setSessionTabVisibility(CHAT, true)
+  // Upstream 1.4.304's sweep never closes a chat in a tab: this one's tab was closed to the background.
+  await r.host.setSessionTabVisibility(CHAT, false, undefined, { background: true })
   await r.store.pinLaunchDirectory(CHAT, join(botsRoot, 'removed-bot'))
   const runtime = asStub<OrcaRuntimeService>({
     ensureStructuredAgentSessionHost: async () => {},
@@ -135,7 +136,7 @@ describe("upstream's deleted-bot chat sweep under the fork's rule (BAD-1675)", (
   it('closes nothing at start or in the daily pass with forkBotChatAutoClose off', async () => {
     const { place, sweepBoth } = await setup({ forkBotChatAutoClose: false })
     expect(await sweepBoth()).toBe(0)
-    expect(place()).toBe('tab')
+    expect(place()).toBe('background')
     expect(await isAutoClosedChat(CHAT)).toBe(false)
   })
 
@@ -150,7 +151,7 @@ describe("upstream's deleted-bot chat sweep under the fork's rule (BAD-1675)", (
     })
     await ownerTyped(r, createdAt + 60_000)
     expect(await sweepBoth()).toBe(0)
-    expect(place()).toBe('tab')
+    expect(place()).toBe('background')
   })
 
   it('closes it with the switch on into the reopen record, and mail for it reopens it', async () => {

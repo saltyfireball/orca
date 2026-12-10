@@ -22,7 +22,7 @@ export const FORK_BOT_SET_COMMAND_SPECS: CommandSpec[] = [
       ...BOT_PROFILE_FLAGS
     ],
     notes: [
-      "The same choice as the model and effort in a bot's settings: saved on the bot (bots.update), used by every new chat it starts. Chats already open keep theirs.",
+      "The same choice as the model and effort in a bot's settings: saved on the bot (bots.update), used by every new chat it starts. Its open chats that use its defaults switch on their next turn.",
       '--bot takes a name (any case) or id; --all sets every bot on the host, and --agent limits it to bots of one agent. A model belongs to its agent, so --all --model needs every chosen bot on one agent.',
       '--effort alone keeps the bot model; a new --model without --effort drops the old effort. --clear removes the choice, so its chats start on the native chat defaults (the last model picked in any chat).',
       'With --environment it sets the bots of that paired server. New bots start on the "bot" row of Settings > Blackfish > Launch defaults when it is set.',
