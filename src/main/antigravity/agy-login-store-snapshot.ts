@@ -121,7 +121,6 @@ export async function readAgyLoginStoreSnapshot(
     if (!file) {
       return null
     }
-    const contents = `${file.ino}:${file.size}:${file.mtimeMs}`
     let raw: string | null
     try {
       raw = await readAntigravityCredentialFile(path)
@@ -132,6 +131,9 @@ export async function readAgyLoginStoreSnapshot(
       return null
     }
     const grantId = fileStoreGrantId(raw)
+    // The digest too: a same-size write inside one coarse mtime tick (Linux stamps files from a
+    // 4 ms clock) keeps the inode, size and mtime.
+    const contents = `${file.ino}:${file.size}:${file.mtimeMs}:${createHash('sha256').update(raw).digest('hex')}`
     return grantId === null
       ? { contents: 'unreadable', grantId: null, readable: false, uncertain: false }
       : { contents, grantId, readable: true, uncertain: false }

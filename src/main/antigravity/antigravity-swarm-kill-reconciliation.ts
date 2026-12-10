@@ -226,6 +226,9 @@ export async function syncAntigravitySwarmMembers(
     await stopAndDrainVanishedSwarmMembers(ctx, EMPTY_SWARM_MEMBER_IDS)
     return
   }
+  if (next.kind === 'confirmed') {
+    state.stat = next.stat
+  }
   if (next.kind !== 'snapshot') {
     await stopKilledSwarmChildren(ctx)
     return

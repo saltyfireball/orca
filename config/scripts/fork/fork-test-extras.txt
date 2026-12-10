@@ -76,6 +76,13 @@ src/main/native-chat/checkpoints/git-checkpoint-safety.test.ts
 src/main/native-chat/checkpoints/git-checkpoint-core-attributes.test.ts
 src/main/git/worktrees/removal/worktree-removal-real-git.test.ts
 
+# BAD-1693: upstream Antigravity tests that flaked on Linux, fixed in upstream files the fork changed;
+# recorded in fork-test-records.txt.
+src/main/antigravity/agy-login-change-watch.test.ts
+src/main/antigravity/antigravity-swarm-members.test.ts
+src/main/antigravity/antigravity-child-session-backpressure.test.ts
+src/main/providers/accounts/automatic-antigravity-account-switch.test.ts
+
 # BAD-1482: the phone's fork tests outside MOBILE_FORK_TEST_FOLDERS. Fork sync's Mobile fork tests
 # step runs these with mobile's own vitest, from mobile/.
 mobile/src/bots/MobileBotWorkerRow.retry.test.tsx

@@ -31,6 +31,13 @@ import {
   type HostAutomaticAccountSwitchRequest
 } from './automatic-antigravity-account-switch'
 
+// A switch reads agy's launch HOME through the host login shell. A real capture started by one
+// test can finish inside a later test's switch, and its revision bump abandons that switch.
+vi.mock('../../startup/shell-environment/login-shell-environment', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  resolveLoginShellEnvironment: () => Promise.resolve({ ...process.env })
+}))
+
 const RESET = NOW + 60_000
 const FENCE = 1
 const SOURCE = credential('a', 1)

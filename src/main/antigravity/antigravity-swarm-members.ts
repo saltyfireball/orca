@@ -1,5 +1,6 @@
 // Read and classify Swarm worker state from Antigravity's local members.json snapshot.
 
+import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
@@ -34,17 +35,27 @@ export type SwarmMemberSnapshot = {
   state: NativeChatSubagentState
 }
 
+/** `confirmed: false` marks a snapshot whose file may still be rewritten within the same timestamp
+ *  tick at the same size, which its stat alone cannot show. */
+export type SwarmMembersStat = {
+  mtimeMs: number
+  size: number
+  digest?: string
+  confirmed?: boolean
+}
+
 export type SwarmMembersReadResult =
   | { kind: 'unchanged' | 'missing' | 'invalid' | 'error' }
+  | { kind: 'confirmed'; stat: SwarmMembersStat }
   | {
       kind: 'snapshot'
-      stat: { mtimeMs: number; size: number }
+      stat: SwarmMembersStat
       members: SwarmMemberSnapshot[]
     }
 
 export async function readSwarmMembersFile(
   membersPath: string,
-  prevStat: { mtimeMs: number; size: number },
+  prevStat: SwarmMembersStat,
   forceRead = false
 ): Promise<SwarmMembersReadResult> {
   let st
@@ -56,7 +67,8 @@ export async function readSwarmMembersFile(
   if (!st.isFile()) {
     return { kind: 'missing' }
   }
-  if (!forceRead && st.mtimeMs === prevStat.mtimeMs && st.size === prevStat.size) {
+  const sameStat = st.mtimeMs === prevStat.mtimeMs && st.size === prevStat.size
+  if (!forceRead && sameStat && prevStat.confirmed !== false) {
     return { kind: 'unchanged' }
   }
   if (st.size > MAX_MEMBERS_BYTES) {
@@ -67,6 +79,13 @@ export async function readSwarmMembersFile(
     text = await readFile(membersPath, 'utf8')
   } catch {
     return { kind: 'error' }
+  }
+  const digest = createHash('sha256').update(text).digest('hex')
+  const stamp = { mtimeMs: st.mtimeMs, size: st.size, digest }
+  // The read after a snapshot settles it: a same-size rewrite inside one coarse mtime tick (Linux
+  // stamps files from a 4 ms clock) keeps the stat, so only the contents show it.
+  if (!forceRead && sameStat && digest === prevStat.digest) {
+    return { kind: 'confirmed', stat: { ...stamp, confirmed: true } }
   }
   let raw: unknown
   try {
@@ -106,5 +125,5 @@ export async function readSwarmMembersFile(
     const model = member.applied_model || member.model || member.desired_model
     members.push({ id, label: model ? `${name} (${model})` : name, state })
   }
-  return { kind: 'snapshot', stat: { mtimeMs: st.mtimeMs, size: st.size }, members }
+  return { kind: 'snapshot', stat: { ...stamp, confirmed: false }, members }
 }

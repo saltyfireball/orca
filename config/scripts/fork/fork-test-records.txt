@@ -20,7 +20,8 @@ src/main/claude-accounts/sign-in/claude-account-folder.test.ts | host | fine-mti
 src/main/browser/guest-lifecycle/manager/downloads/browser-download-copy-offers.test.ts | host | fine-mtime | a file swapped in within one mtime tick looks unchanged (ext4 on Linux)
 
 # Flaky.
-src/main/antigravity/agy-login-change-watch.test.ts | flaky | none | the external-write case sometimes sees no revision within 3 s (1 of 4 runs on Linux, 2026-12-10); needs its own card
+src/main/antigravity/agy-login-change-watch.test.ts | flaky | none | fixed in BAD-1693: the token file's snapshot was its inode, size and mtime, so a same-size account switch inside one 4 ms mtime tick read as unchanged (4 of 20 runs on Linux); it now carries the file's digest; Fork tests runs it
 src/main/native-chat/checkpoints/git-checkpoint-safety.test.ts | flaky | none | fixed in BAD-1682: vitest-git-signing-env.test.mjs deleted the shared test git config, so later real-git tests read the developer's ignore file; Fork tests runs it
 src/main/native-chat/checkpoints/git-checkpoint-core-attributes.test.ts | flaky | none | fixed in BAD-1682: vitest-git-signing-env.test.mjs deleted the shared test git config, so later real-git tests read the developer's ignore file; Fork tests runs it
-src/main/providers/accounts/automatic-antigravity-account-switch.test.ts | flaky | none | failed once in a full run (BAD-1655), passed 4 of 4 alone on Linux (2026-12-10); needs its own card if it fails again
+src/main/providers/accounts/automatic-antigravity-account-switch.test.ts | flaky | none | fixed in BAD-1693: the first switch started a real login shell capture whose revision bump, landing in a later test's switch, abandoned it (3 of 80 runs under load); the test answers the capture itself; Fork tests runs it
+src/main/antigravity/antigravity-child-session-backpressure.test.ts | flaky | none | fixed in BAD-1693: members.json was compared by mtime and size, so a same-size roster rewrite inside one 4 ms mtime tick read as unchanged (2 of 20 runs on Linux); the read after a snapshot now compares its digest; Fork tests runs it

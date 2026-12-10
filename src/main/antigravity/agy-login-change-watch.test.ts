@@ -1,4 +1,4 @@
-import { chmod, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, mkdir, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -552,4 +552,27 @@ it('does not bump directLoginRevision for external writes while an Orca saved ac
   } finally {
     follow.release()
   }
+})
+
+it('reads a same-size account switch that keeps the token file mtime as a change', async () => {
+  const [fileStore] = agyLoginStores(tempHome)
+  const tokenPath = join(fileStore!.dir, fileStore!.file)
+  // Both writes land in one timestamp tick, as they can on a coarse file system clock.
+  const write = async (account: string): Promise<void> => {
+    await writePrivateToken(
+      tokenPath,
+      tokenPayload({
+        accessToken: `tok-${account}`,
+        refreshToken: `ref-${account}`,
+        subject: account
+      })
+    )
+    await utimes(tokenPath, 1_700_000_000, 1_700_000_000)
+  }
+  await write('a')
+  const before = await readAgyLoginStoreSnapshot(fileStore!)
+  await write('b')
+  const after = await readAgyLoginStoreSnapshot(fileStore!)
+  expect(after.grantId).not.toBe(before.grantId)
+  expect(after.contents).not.toBe(before.contents)
 })

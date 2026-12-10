@@ -10612,6 +10612,7 @@ Apply these in this order. Each one is a single commit.
 503. `BAD-1687 Upstream's worker auto-continue (an Antigravity worker's NOT_FOUND turn) sends no turn while Pause all is engaged: held once per Dispatch with a note on the worker's row and sent once at resume-all; the reviewer gate's rerun at start starts no reviewer until resume-all (starter rows worker-auto-continue, reviewer-gate-resume)`
 504. `BAD-1678 Memory truth counts a teammate's terminals and chats as the whole trees the fork claimed for them (not upstream's section total in its own metric, which counted shared pages twice), and orca diagnostics memory and the popover's section show a teammates line with a row per teammate, so the lines under the total add up to it`
 505. `BAD-1689 A workspace move's ticket names the workspace the move creates (the target's repo and the branch) and the import keeps a carried review base only there; an agent's fork.worktreeMove.begin waits for a person`
+506. `BAD-1693 Three Antigravity tests stop flaking: agy's token file snapshot carries the file's digest and a members.json snapshot is confirmed by its digest on the next read, so a same-size rewrite inside one mtime tick is seen; the account-switch test answers the host login shell capture itself`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -14275,6 +14276,28 @@ Upstream tests merged after the fork's features failed on fork main. The fork's 
   - The quick task box opens its chat through upstream's `showBotSessionTab`, which uses the chat's
     own stamp.
   - The chat hand-off's create names the person its start was given (BAD-1657, see Chat handoff).
+
+## Upstream Antigravity tests that flaked (BAD-1693)
+
+Three upstream tests flaked on Linux. Two were real misses in upstream code, one a race in the test:
+
+- agy's login watch (`agy-login-store-snapshot.ts`): the token file's snapshot was its inode, size
+  and mtime. Linux stamps files from a coarse clock (about 4 ms), so an account switch to a token of
+  the same size written in the same tick as the last read looked unchanged and was not reported.
+  The snapshot now also carries the sha256 of the file it read.
+- Swarm members (`antigravity-swarm-members.ts`): `readSwarmMembersFile` skipped a members.json whose
+  mtime and size were unchanged, so a same-size roster rewrite in the same tick was missed until the
+  next write. A snapshot it reads is marked unconfirmed with the file's digest; the next read with
+  the same stat reads the file again and returns `confirmed` (the caller keeps the new stat) when the
+  digest matches, a new snapshot when it does not. After that one read an unchanged stat is
+  `unchanged` again.
+- Automatic account switch (`automatic-antigravity-account-switch.test.ts`): the first switch reads
+  agy's launch HOME through a real host login shell capture. When that capture finished inside a later
+  test's switch, its revision bump made the switch give up, as it should in the app. The test mocks
+  `resolveLoginShellEnvironment` to answer with the process environment.
+
+The four test files are in `fork-test-extras.txt`, so the Fork tests step runs them, and in
+`fork-test-records.txt` as fixed flaky tests.
 
 ## Merge notes: upstream v1.4.302
 
