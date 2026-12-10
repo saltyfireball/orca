@@ -51,6 +51,7 @@ import {
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
 import { placedWorkerParty, type WorkerFollowUp } from '../follow-up/worker-follow-up-placement'
 import { assertForkPauseAllAllowsTerminalWorkerStart } from '../../../../../../fork/pause-all/pause-all-terminal-worker-start'
+import { forkRetryWorkerStartWhileBusy } from '../../../../../../fork/write-lock/busy-worker-start'
 
 export async function startLocalWorker(args: {
   params: WorkerStartInput
@@ -182,25 +183,28 @@ export async function startLocalWorker(args: {
     })
   }
   try {
-    placed = await placeWorkerAgent({
-      runtime,
-      db,
-      dispatchId: started.dispatch.id,
-      taskId: task.id,
-      params,
-      requestedWorktree,
-      creationTarget,
-      orchestrationRunId: run.id,
-      resolvedWorktree,
-      mode,
-      parentPermission: args.parentPermission,
-      agent,
-      launch,
-      effects,
-      onStage,
-      followUp:
-        retained && followUp && !terminal ? { ...followUp, reopen: retained.publish } : followUp
-    })
+    // Fork (BAD-1691): a locked database before anything was made is tried again here.
+    placed = await forkRetryWorkerStartWhileBusy(effects, () =>
+      placeWorkerAgent({
+        runtime,
+        db,
+        dispatchId: started.dispatch.id,
+        taskId: task.id,
+        params,
+        requestedWorktree,
+        creationTarget,
+        orchestrationRunId: run.id,
+        resolvedWorktree,
+        mode,
+        parentPermission: args.parentPermission,
+        agent,
+        launch,
+        effects,
+        onStage,
+        followUp:
+          retained && followUp && !terminal ? { ...followUp, reopen: retained.publish } : followUp
+      })
+    )
     // New worktrees resolve host support after creation, so the final mode receipt may differ from preflight.
     mode = placed.mode
     terminalHandle = placed.terminalHandle

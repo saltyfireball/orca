@@ -37,6 +37,8 @@ let runner: Runner | null = null
 let installed: Promise<void> | null = null
 /** Settles after every write queued so far. */
 let tail: Promise<void> = Promise.resolve()
+/** Each queued write's call name until it lands or fails (BAD-1691: a lock error names them). */
+const writesInFlight: string[] = []
 
 function spawnForkTablesWorker(): ReturnType<WorkerThreadFactory> {
   return spawnWorkerThread(
@@ -147,16 +149,25 @@ export function forkTableWrite(
   if (!to) {
     return Promise.resolve(true)
   }
-  const landed = to.call(op, args).then(
-    (value) => {
-      onLanded?.(value)
-      return true
-    },
-    (error: unknown) => {
-      console.warn(`[fork-tables] ${op} was not written`, error)
-      return false
-    }
-  )
+  writesInFlight.push(op)
+  const landed = to
+    .call(op, args)
+    .then(
+      (value) => {
+        onLanded?.(value)
+        return true
+      },
+      (error: unknown) => {
+        console.warn(`[fork-tables] ${op} was not written`, error)
+        return false
+      }
+    )
+    .finally(() => {
+      const at = writesInFlight.indexOf(op)
+      if (at !== -1) {
+        writesInFlight.splice(at, 1)
+      }
+    })
   tail = tail.then(() => landed.then(() => undefined))
   return landed
 }
@@ -177,6 +188,11 @@ export function forkTablesConnection(): object | null {
   return runner
 }
 
+/** The call names of the writes queued and not yet landed or failed, oldest first. */
+export function forkTableWritesInFlight(): readonly string[] {
+  return [...writesInFlight]
+}
+
 /** Resolves once every write queued so far has landed or failed. */
 export function forkTableWritesSettled(): Promise<void> {
   return tail
@@ -195,6 +211,7 @@ export function resetForkTablesForTests(): void {
   runner = null
   installed = null
   tail = Promise.resolve()
+  writesInFlight.length = 0
   loadedOk = new WeakSet()
   for (const mirror of mirrors) {
     mirror.reset()

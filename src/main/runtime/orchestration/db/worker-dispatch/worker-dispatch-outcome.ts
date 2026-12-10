@@ -7,6 +7,7 @@ import { DISPATCH_CIRCUIT_BREAK_FAILURES } from '../dispatch-context/dispatch-ci
 import { mergeWorkerLaunchObservation } from '../../workers/launch/worker-launch-observation'
 import { WORKER_DISPATCH_COLUMN_LIST } from '../row-column-lists'
 import { resumeTaskBlockedByUnknownStart } from '../dispatch-context/task-dispatch-reconciliation'
+import { forkStartFailureCost } from '../../../../fork/write-lock/busy-worker-start'
 
 export function retainWorkerLaunchObservation(
   this: OrchestrationDb,
@@ -90,7 +91,7 @@ export function failWorkerStart(
     }
     const now = new Date().toISOString()
     // A start that never ran counts toward the breaker, or a retry loop of failed starts never ends.
-    const failureCount = dispatch.failure_count + 1
+    const failureCount = dispatch.failure_count + forkStartFailureCost(reason) // Fork (BAD-1691)
     transitionLifecycleWithDb(this.db, {
       entity: 'dispatch',
       id: dispatchId,

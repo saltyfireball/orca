@@ -1,5 +1,5 @@
 import { CrewChanges } from '../crew/crew-changes'
-import Database from '../../../sqlite/sync-database'
+import { Database, lockAtSavepoints } from '../../../fork/write-lock/orchestration-db-hooks'
 import { SqliteIdleShrinkTimer } from '../../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { attachOrchestrationDbMethods } from './attach-orchestration-db-methods'
 import type { MailHandBack } from './messages/helper-mailbox-hand-back'
@@ -86,7 +86,7 @@ class OrchestrationDbCore {
   readonly briefFetchedListeners = new Map<string, Set<(fetchedAt: string) => void>>()
 
   constructor(dbPath: (string & {}) | ':memory:') {
-    this.db = new Database(dbPath)
+    this.db = lockAtSavepoints(new Database(dbPath), 'orchestration.db') // Fork (BAD-1691)
     // First, so opening beside another connection's checkpoint waits rather than failing.
     // auto_vacuum before WAL and any table so a new file returns free pages in bounded steps.
     // Truncate WAL back to 8 MiB after checkpoint; temp_store=MEMORY avoids temp-dir failures (#38123).

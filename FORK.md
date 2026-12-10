@@ -5087,6 +5087,28 @@ ones `SLRM-123 `).
     A write held by `hangOn` is listed in `hung` once the worker has it, so a test that checks
     nothing acted before the write landed waits for that (`vi.waitFor`) instead of a real-time
     sleep (`lint:ast-grep-gates`).
+  - **Orchestration writes wait for the write lock (BAD-1691).** Since BAD-1645 the fork tables
+    worker writes to the orchestration database on its own connection, beside the runtime's. Most
+    upstream writes open with a top-level `SAVEPOINT`, a deferred transaction that reads before it
+    writes, and SQLite runs the busy handler only for a connection with no read transaction open:
+    such a write failed at once with "database is locked" while the other connection wrote, its
+    5 s busy timeout unused. A worker start from a paired machine queues its coordinator chat (and
+    started-by-bot) write just before its `worktree_creating` stage write, so starts onto a server
+    already running workers failed at `worktree_create` with that error. Now:
+    - The runtime's orchestration connection takes the write lock as a top-level `SAVEPOINT`
+      opens, with a write that changes no row (`savepoint-write-lock.ts`), so a brief lock waits
+      as `BEGIN IMMEDIATE` does. `orchestration_presentation_source` stays deferred: it reads the
+      main database only and pins a snapshot other connections commit past. A lock that outlasts the wait ends the transaction and fails with
+      `database is locked: orchestration.db stayed locked past its busy wait ...`, naming the
+      fork tables writes still in flight (`forkTableWritesInFlight`), or saying none was.
+    - A worker start that fails on a locked database before it made anything (no effects yet) is
+      placed again by the server, after 0.5 s and then 2 s, before it reports `start_failed`
+      (`busy-worker-start.ts`).
+    - A start that still fails on a locked database fails without adding to the Dispatch's
+      `failure_count`, on the server and on the coordinator's machine, so it neither trips the
+      circuit breaker nor spends the Task's retries.
+    Tests (`savepoint-write-lock.test.ts`) run the real database file and the real stage writes
+    with a second thread holding the write lock: two workers start, then a third waits it out.
   - **Sync file I/O in the remaining fork files (BAD-1647).** `check:main-sync-fs-ratchet` charged 14
     fork files after BAD-1643. Each store keeps its guarantee; what each file does now:
     - **Owner token** (`owner-token-store.ts`): `status`, `mint`, `revoke` and `verify` are async.
@@ -10295,6 +10317,7 @@ Apply these in this order. Each one is a single commit.
 486. `BAD-1672 The built-module load check runs each process and worker entry alone (named in PROCESS_ENTRIES) instead of exempting every *-entry.js, and Fork sync's Linux template job runs it on the server's 30 child bundles and its CLI before the tarballs pack them`
 487. `BAD-1686 Upstream's webhooks.pause and webhooks.delete spoken by hand from a shell with no session evidence wait for a person, as the webhook key methods do; the window is unchanged`
 488. `BAD-1670 Upstream's automatic account-switch restart of a limit-stopped terminal agent asks the fork first: held under Pause all and restarted once at resume-all (or left for the owner), never onto a paused account or for a guard-paused pane, and its continue capped at forkLimitResumeMaxTries`
+489. `BAD-1691 Orchestration writes wait for the write lock beside the fork tables worker's connection: top-level SAVEPOINTs take it as they open, a lock past the wait names the fork tables writes in flight, a worker start that found the database locked before it made anything is placed again, and a lock failure spends no retries`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -11944,6 +11967,11 @@ Upstream files only get short hooks, which keeps merges small:
   (`forkForgetRemovedDeviceBotHomes`). `bot-group-mention-handoffs.ts` awaits
   `forkPauseAllHoldsRoomHandOff` and `forkHoldsBotRoomHandOff`, which wait for the hold to be on
   disk. A merge that drops the `fork` store fails `bot-group-row-colors.test.ts`.
+- Orchestration write lock (BAD-1691), one call each in three stock files: `orchestration-db.ts`
+  wraps its connection in `lockAtSavepoints` (`fork/write-lock/`),
+  `local-worker-start.ts` runs `placeWorkerAgent` through `forkRetryWorkerStartWhileBusy`, and
+  `worker-dispatch-outcome.ts` (`failWorkerStart`) adds `forkStartFailureCost(reason)` to
+  `failure_count` instead of 1. A merge that drops the first fails `savepoint-write-lock.test.ts`.
 - Fork stores without sync fs (BAD-1647), awaits in stock files: `automations.ts` and
   `webhooks.ts` await `forkAutomationMakerOfCaller` (the owner token check is async), and
   `automations.ts`'s `automation.show` and `automation.runs` handlers are async and await
