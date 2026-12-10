@@ -5400,6 +5400,14 @@ ones `SLRM-123 `).
     or while the repo list is set. An answer goes to the chat as your message and babysits it again
     with fresh rounds; Stop babysitting turns it off. `orca inbox list` and `orca inbox answer`
     show and answer these rows too.
+  - **Starting over a stuck one (BAD-1671).** `orca babysit <pr>` resets a pull request's rounds
+    and puts it back to watching, and `orca babysit stop <pr>` turns it off, which takes its row
+    off the inbox: what the row's answer and Stop do. So when the pull request is stuck (its row is
+    in the Decision inbox) an agent's start or stop waits for a person's yes (`inbox-source`,
+    BAD-1626's rule, `pr-babysit-caller.ts`), refused with no window or from a paired computer's
+    agent, and changes nothing until then. The CLI sends its caller report on both. A pull request
+    with no stuck entry, and the window, a phone and a person's plain terminal, go at once. Test:
+    `pr-babysit-person.test.ts`.
   - **Shown.** A line under the pull request in the workspace card's linked items ("Babysitter:
     fix 1 of 3 sent, waiting for CI", "checks green", "merged", "stopped: ..."), in the row's own
     muted text.
@@ -10264,6 +10272,7 @@ Apply these in this order. Each one is a single commit.
 485. `BAD-1685 A webhook delivery to a switched-off automation starts nothing, queues no payload and is answered skipped; a person's Run now is unchanged`
 486. `BAD-1672 The built-module load check runs each process and worker entry alone (named in PROCESS_ENTRIES) instead of exempting every *-entry.js, and Fork sync's Linux template job runs it on the server's 30 child bundles and its CLI before the tarballs pack them`
 487. `BAD-1686 Upstream's webhooks.pause and webhooks.delete spoken by hand from a shell with no session evidence wait for a person, as the webhook key methods do; the window is unchanged`
+488. `BAD-1671 An agent's orca babysit or orca babysit stop on a pull request whose babysit stopped at its round limit (its row in the Decision inbox) waits for a person (inbox-source), refused with no window; a pull request with no stuck entry and a person's own call go as before`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

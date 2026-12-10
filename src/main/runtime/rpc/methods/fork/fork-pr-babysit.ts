@@ -12,6 +12,7 @@ import {
   startForkPrBabysit,
   stopForkPrBabysit
 } from '../../../../fork/pr-babysit/pr-babysit-hooks'
+import { forkPrBabysitStuckPerson } from '../../../../fork/pr-babysit/pr-babysit-caller'
 
 export const FORK_PR_BABYSIT_RPC_METHODS = [
   defineMethod({
@@ -26,13 +27,20 @@ export const FORK_PR_BABYSIT_RPC_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: ForkPrBabysitStartParams,
-    handler: async (params) => startForkPrBabysit(params.pr)
+    // BAD-1671: on a stuck pull request an agent's start waits for a person.
+    handler: async (params, context) => {
+      await forkPrBabysitStuckPerson(context, params, 'orca babysit')
+      return startForkPrBabysit(params.pr)
+    }
   }),
   defineMethod({
     name: NAMES.stop,
     permission: 'workspace',
     share: 'not-shared',
     params: ForkPrBabysitStopParams,
-    handler: async (params) => stopForkPrBabysit(params.pr)
+    handler: async (params, context) => {
+      await forkPrBabysitStuckPerson(context, params, 'orca babysit stop')
+      return stopForkPrBabysit(params.pr)
+    }
   })
 ] as const

@@ -98,13 +98,28 @@ export function createPrBabysitService(deps: PrBabysitServiceDeps) {
       }
     },
 
+    /** BAD-1671: the key of `target` when its babysit stopped and its row is in the Decision inbox. */
+    async stuckKey(target: string): Promise<string | null> {
+      const pr = parsePrBabysitTarget(target)
+      if (!pr) {
+        return null
+      }
+      const prKey = prBabysitKey(pr)
+      const state = await loaded()
+      return state.entries[prKey]?.phase === 'stuck' ? prKey : null
+    },
+
     async start(target: string): Promise<ForkPrBabysitChangeResult> {
       const pr = parsePrBabysitTarget(target)
       if (!pr) {
         return { prKey: null, result: 'invalid', entry: null }
       }
       const prKey = prBabysitKey(pr)
-      let result: ForkPrBabysitChangeResult = { prKey, result: 'started', entry: null }
+      let result: ForkPrBabysitChangeResult = {
+        prKey,
+        result: 'started',
+        entry: null
+      }
       await serial(prKey, async () => {
         const state = await loaded()
         const entry = state.entries[prKey] ?? newPrBabysitEntry(prKey, 'cli', deps.now())
@@ -135,7 +150,11 @@ export function createPrBabysitService(deps: PrBabysitServiceDeps) {
         return { prKey: null, result: 'invalid', entry: null }
       }
       const prKey = prBabysitKey(pr)
-      let result: ForkPrBabysitChangeResult = { prKey, result: 'not-babysat', entry: null }
+      let result: ForkPrBabysitChangeResult = {
+        prKey,
+        result: 'not-babysat',
+        entry: null
+      }
       await serial(prKey, async () => {
         const state = await loaded()
         let entry = state.entries[prKey]

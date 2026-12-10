@@ -3,6 +3,7 @@
 import { z } from 'zod'
 import type { PrBabysitEntry } from './pr-babysit'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { pairingCallerReportParams } from './pairing-caller-report-params'
 
 export const FORK_PR_BABYSIT_METHODS = {
   /** Every babysat pull request on this host with its state. */
@@ -17,8 +18,13 @@ export const FORK_PR_BABYSIT_METHODS = {
 const Target = lazyZodSchema(() => z.string().min(3).max(500))
 
 export const ForkPrBabysitListParams = lazyZodSchema(() => z.object({}))
-export const ForkPrBabysitStartParams = lazyZodSchema(() => z.object({ pr: Target }))
-export const ForkPrBabysitStopParams = lazyZodSchema(() => z.object({ pr: Target }))
+// BAD-1671: start and stop carry the CLI's caller report (pairingCallerReport); an older host strips it.
+export const ForkPrBabysitStartParams = lazyZodSchema(() =>
+  z.object({ pr: Target, ...pairingCallerReportParams() })
+)
+export const ForkPrBabysitStopParams = lazyZodSchema(() =>
+  z.object({ pr: Target, ...pairingCallerReportParams() })
+)
 
 export type ForkPrBabysitListResult = {
   now: number

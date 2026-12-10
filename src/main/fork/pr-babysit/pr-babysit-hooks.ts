@@ -99,3 +99,7 @@ export function startForkPrBabysit(pr: string): Promise<ForkPrBabysitChangeResul
 export function stopForkPrBabysit(pr: string): Promise<ForkPrBabysitChangeResult> {
   return liveService().stop(pr)
 }
+
+export function forkPrBabysitStuckKey(pr: string): Promise<string | null> {
+  return liveService().stuckKey(pr)
+}

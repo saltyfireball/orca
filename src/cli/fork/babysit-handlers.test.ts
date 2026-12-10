@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { PrBabysitEntry } from '../../shared/fork/pr-babysit'
+import { PAIRING_AGENT_ENV_MARKERS } from '../../shared/fork/pairing-person'
 import { FORK_BABYSIT_HANDLERS, formatBabysitList } from './babysit-handlers'
 
 const entry: PrBabysitEntry = {
@@ -44,10 +45,21 @@ async function run(key: string, flags: Record<string, string>, result: unknown):
   return printed.join('\n')
 }
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+})
+
+// The test itself may run inside an agent: start from a person's plain shell.
+function plainShell(): void {
+  for (const name of [...PAIRING_AGENT_ENV_MARKERS, 'ORCA_TERMINAL_HANDLE']) {
+    vi.stubEnv(name, '')
+  }
+}
 
 describe('orca babysit', () => {
   it('starts and stops through the host', async () => {
+    plainShell()
     const out = await run(
       'babysit',
       { pr: 'acme/api#12' },
@@ -61,6 +73,25 @@ describe('orca babysit', () => {
       { prKey: entry.prKey, result: 'stopped', entry }
     )
     expect(calls[0]?.method).toBe('fork.prBabysit.stop')
+  })
+
+  // BAD-1671: the host asks a person when an agent starts or stops a stuck pull request.
+  it("sends an agent's caller report on start and stop", async () => {
+    plainShell()
+    vi.stubEnv('CLAUDECODE', '1')
+    vi.stubEnv('ORCA_TERMINAL_HANDLE', 'term-1')
+    const report = {
+      callerAgentMarker: 'CLAUDECODE',
+      callerTerminalHandle: 'term-1'
+    }
+    await run('babysit', { pr: 'acme/api#12' }, { prKey: entry.prKey, result: 'started', entry })
+    expect(calls[0]?.params).toEqual({ pr: 'acme/api#12', ...report })
+    await run(
+      'babysit stop',
+      { pr: 'acme/api#12' },
+      { prKey: entry.prKey, result: 'stopped', entry }
+    )
+    expect(calls[0]?.params).toEqual({ pr: 'acme/api#12', ...report })
   })
 
   it('refuses a missing or unreadable pull request', async () => {
