@@ -101,7 +101,7 @@ export class ClaudeAccountSelection {
     const accounts = settings.claudeManagedAccounts
       .map((account): ClaudeManagedAccountSummary => {
         try {
-          return fork.summarize(this, account) // Fork (BAD-906): token accounts.
+          return fork.summarize(this, account, this.summarize) // Fork (BAD-906)
         } catch (error) {
           console.warn('[claude-accounts] Could not read account folder:', error)
           return { ...this.savedSummary(account), needsSignIn: true }

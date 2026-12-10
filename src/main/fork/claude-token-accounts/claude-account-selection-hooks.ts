@@ -1,19 +1,22 @@
 // Fork hooks for claude-account-selection.ts, which sits at max-lines (BAD-1640): token accounts
 // (BAD-906) through one namespace import, each hook one call in place of upstream's own
-// `summarize`, reading the selection's private parts by name (type-checked).
+// `summarize` (the selection passes its own in, so the class reads it), reading the selection's
+// private parts by name (type-checked).
 import type { ClaudeManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import type { ClaudeAccountSelection } from '../../claude-accounts/selection/claude-account-selection'
 import { claudeTokenStatus } from './claude-token-status'
 
-type Summary = ReturnType<ClaudeAccountSelection['summarize']>
+type Summary = ReturnType<ClaudeAccountSelection['savedSummary']>
+type Own = (account: ClaudeManagedAccount) => Summary
 
 /** A token account has no folder login; its command is its sign-in. Others are upstream's. */
 export function summarize(
   selection: ClaudeAccountSelection,
-  account: ClaudeManagedAccount
+  account: ClaudeManagedAccount,
+  own: Own = selection['summarize']
 ): Summary {
   if (!account.tokenAuth || account.managedAuthRuntime === 'wsl') {
-    return selection['summarize'](account)
+    return own.call(selection, account)
   }
   return {
     ...selection['savedSummary'](account),
