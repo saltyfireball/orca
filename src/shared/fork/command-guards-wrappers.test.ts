@@ -500,3 +500,115 @@ describe('g-prefixed tools, namespace runners and package runners (BAD-1622)', (
     expect(read.commands.map((call) => call.name)).toEqual(['rm', 'rm'])
   })
 })
+
+// BAD-1674: the third runner batch, the new deleters and the fail-safe for a first word the reader
+// has no table for. Each refusal row was allowed before the fix, the busybox control aside.
+describe('third runner batch, more deleters and an unknown first word (BAD-1674)', () => {
+  it.each([
+    ['pnpx {}'],
+    ['yarn exec {}'],
+    ["yarnpkg exec '{}'"],
+    ['corepack pnpm exec {}'],
+    ['corepack pnpm@9.1.0 exec {}'],
+    ['corepack yarn exec {}'],
+    ['fakeroot {}'],
+    ['fakeroot -u -- {}'],
+    ['bwrap --bind / / {}'],
+    ['bwrap --ro-bind /usr /usr --dev /dev --unshare-all --die-with-parent -- {}'],
+    ['firejail {}'],
+    ['firejail --noprofile --net=none --private {}'],
+    ['proot {}'],
+    ['proot -0 -b /dev -r / {}'],
+    ['toybox {}'],
+    ['frobwrap {}'],
+    ['frobwrap --level 3 -- {}'],
+    ["frobwrap -x bash -c '{}'"],
+    ["nix-shell --run '{}'"],
+    ["nix-shell --command='{}'"]
+  ])('%s is read through to the command', (form) => {
+    expect(rule(form.replace('{}', DELETE))).toBe('delete-outside-workspace')
+    expect(rule(form.replace('{}', FORCE))).toBe('force-push')
+  })
+
+  it.each([
+    ['pnpx rimraf /opt/data'],
+    ['pnpx rimraf@5 /opt/data'],
+    ['yarn dlx rimraf /opt/data'],
+    ['yarn dlx -p rimraf -q rimraf /opt/data'],
+    ['corepack yarn@4 dlx rimraf /opt/data'],
+    ['corepack pnpx rimraf /opt/data'],
+    ['busybox rm -rf /opt/data'],
+    ['npx shx rm -rf /opt/data'],
+    ['shx --silent rm -rf /opt/data'],
+    ['del-cli /opt/data'],
+    ['del --force /opt/data'],
+    ['trash /opt/data'],
+    ['trash-put /opt/data'],
+    ['find /opt/data -name "*.log" -exec trash {} +'],
+    ['pnpm rimraf /opt/data'],
+    ['yarn rimraf /opt/data'],
+    ['frobwrap trash /opt/data'],
+    ['bwrap --bind / / --chdir /srv rm -rf build'],
+    ['proot -w /srv rm -rf build'],
+    ['firejail --private-cwd=/srv rm -rf build']
+  ])('%s is refused as a delete', (command) => {
+    expect(rule(command)).toBe('delete-outside-workspace')
+  })
+
+  it.each([
+    ['yarn --cwd app exec rm -rf build'],
+    ['yarn dlx --frobnicate rimraf build'],
+    ['fakeroot --frobnicate rm -rf build'],
+    ['bwrap --bind /srv/data /work/repo-a/data rm -rf /work/repo-a/data'],
+    ['bwrap --symlink /srv/data /work/repo-a/data rm -rf /work/repo-a/data/'],
+    ['bwrap --args 3 rm -rf build'],
+    ['bwrap --frobnicate rm -rf build'],
+    ['firejail --private=/srv rm -rf /work/repo-a/x'],
+    ['firejail --chroot=/srv/root rm -rf /work/repo-a/x'],
+    ['firejail --join=box rm -rf build'],
+    ['firejail -z rm -rf build'],
+    ['proot -r /srv/root rm -rf /work/repo-a/x'],
+    ['proot -b /srv/data:/work/repo-a/data rm -rf /work/repo-a/data'],
+    ['proot -R /srv/root ls']
+  ])('%s, a form the reader does not read, is unread and refused', (command) => {
+    expect(rule(command)).toBe('unreadable-command')
+  })
+
+  it.each([
+    ['pnpx create-vite app'],
+    ['yarn install'],
+    ['yarn build'],
+    ['yarn dlx rimraf build'],
+    ['yarn exec "rm -rf build && tsc"'],
+    ['corepack enable'],
+    ['corepack pnpm install'],
+    ['fakeroot make'],
+    ['fakeroot dpkg-deb --build pkg'],
+    ['bwrap --bind / / rm -rf build'],
+    ['bwrap --ro-bind / / --tmpfs /tmp make test'],
+    ['firejail --private make'],
+    ['proot -b /dev ls'],
+    ['toybox ls'],
+    ['shx rm -rf build'],
+    ['shx cp a.txt b.txt'],
+    ['del-cli "dist/**" "!dist/keep"'],
+    ['trash build/old'],
+    ['frobwrap rm -rf build'],
+    ['mise exec -- rm -rf build'],
+    ['echo rm -rf /opt/data'],
+    ['grep -rn rm /opt/data'],
+    ['man rm'],
+    ['which trash'],
+    ['brew install trash parallel git'],
+    ['npm install --save-dev rimraf del-cli shx'],
+    ['pnpm add -D trash'],
+    ['apt-get install fakeroot bubblewrap firejail proot'],
+    ['for t in rm mv; do echo $t; done'],
+    ['ssh build-box rm -rf /srv/x'],
+    ['docker exec box rm -rf /data'],
+    ['gh pr create --title "rm stuff" --body "drop rm -rf /opt from the docs"'],
+    ['make clean']
+  ])('%s is still allowed', (command) => {
+    expect(rule(command)).toBe('allow')
+  })
+})

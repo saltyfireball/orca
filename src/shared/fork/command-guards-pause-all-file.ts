@@ -13,7 +13,8 @@ import {
 } from './agent-guards-files'
 import type { CommandGuardVerdict } from './command-guards-rules'
 import type { SimpleCommand } from './command-guards-shell'
-import { DELETERS } from './command-guards-words'
+import { isUnknownCommand } from './command-guards-unknown'
+import { FILE_WRITERS as WRITERS } from './command-guards-words'
 import { PAUSE_ALL_LATCH_FILE_NAME, PAUSE_ALL_STATE_FILE_NAME } from './pause-all-files'
 import { PAIRING_FILES } from './pairing-files'
 
@@ -24,25 +25,6 @@ const GUARD_FILES = [
   AUTOMATION_CAPS_FILE,
   AUTOMATION_CAPS_LATCH_FILE
 ]
-
-/** Commands that move, remove, replace or change a file named among their arguments. */
-const WRITERS = new Set([
-  ...DELETERS,
-  'mv',
-  'cp',
-  'ln',
-  'install',
-  'rsync',
-  'truncate',
-  'tee',
-  'dd',
-  'chmod',
-  'chown',
-  'chflags',
-  'find',
-  // BAD-1622: moreutils' sponge writes its standard input over the file it names.
-  'sponge'
-])
 
 const REFUSAL: CommandGuardVerdict = {
   allowed: false,
@@ -115,8 +97,11 @@ const editsInPlace = (call: SimpleCommand): boolean =>
   (call.name === 'sed' || call.name === 'perl') &&
   call.args.some((arg) => /^-[A-Za-z]*i/.test(arg) || arg.startsWith('--in-place'))
 
+// BAD-1674: a command the guard has no reading for may write the file it names, so it counts too.
 const writes = (call: SimpleCommand): boolean =>
-  editsInPlace(call) || (WRITERS.has(call.name) && (call.name !== 'find' || findWrites(call.args)))
+  editsInPlace(call) ||
+  (WRITERS.has(call.name) && (call.name !== 'find' || findWrites(call.args))) ||
+  isUnknownCommand(call.name)
 
 /** The refusal for one command that writes a switch, guards or pairing file, or null. */
 export function pauseAllFileVerdict(call: SimpleCommand): CommandGuardVerdict | null {

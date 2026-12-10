@@ -3,6 +3,7 @@
 // (watch, script -c, strace -o '|cmd') or take options of their own shape (macOS arch).
 
 import { MORE_RUNNERS } from './command-guards-more-runners'
+import { THIRD_RUNNERS } from './command-guards-third-runners'
 import { WRAPPER_OPTIONS, readWrapperOptions } from './command-guards-wrapper-options'
 
 type Unread = { scripts: string[]; unread: string | null }
@@ -151,5 +152,6 @@ export const RUNNERS: Record<string, (words: string[]) => RunnerRead> = {
   script,
   parallel,
   arch,
-  ...MORE_RUNNERS
+  ...MORE_RUNNERS,
+  ...THIRD_RUNNERS
 }

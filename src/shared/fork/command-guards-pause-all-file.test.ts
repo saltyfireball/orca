@@ -122,6 +122,31 @@ describe('the Pause all switch file', () => {
     })
   })
 
+  // BAD-1674: a deleter or runner the guard learned in this batch, and a command it has no reading
+  // for, naming one of the files. Each was allowed before.
+  it.each([
+    `trash ${DATA}/fork-pause-all.json`,
+    `npx shx mv ${DATA}/fork-pause-all.json /tmp/x`,
+    `fakeroot rm ${DATA}/orca-devices.json`,
+    `frobwrap rm ${DATA}/fork-agent-guards.json`,
+    `frobwrap ${DATA}/fork-pause-all.json`,
+    `python3 edit.py ${DATA}/orca-devices.json`
+  ])('refuses %s', (command) => {
+    expect(evaluateCommandGuard(command, ctx())).toMatchObject({
+      allowed: false,
+      rule: 'guard-config'
+    })
+  })
+
+  it.each([
+    `jq . ${DATA}/fork-pause-all.json`,
+    `less ${DATA}/orca-devices.json`,
+    `head -n 5 ${DATA}/fork-agent-guards.json`,
+    `diff ${DATA}/orca-devices.json /tmp/old.json`
+  ])('passes a read by a reader the guard knows: %s', (command) => {
+    expect(evaluateCommandGuard(command, ctx())).toEqual({ allowed: true })
+  })
+
   it('goes with the guard-config rule when a person turns that rule off', () => {
     expect(
       evaluateCommandGuard(`mv ${DATA}/fork-pause-all.json /tmp/x`, ctx(new Set(['guard-config'])))

@@ -6997,7 +6997,7 @@ ones `SLRM-123 `).
     BAD-1622): a tmux or screen
     session driven from another command (a config file, a key binding pressed later), keys sent
     by a hex code to text with no watched verb,`env -S`escapes beyond`\_`, `su -c`, a package
-    script or bin run by name (`npm run`, `pnpm NAME`, `bun run`, `yarn dlx|exec`), `pkexec`and`machinectl shell`.
+    script or bin run by name (`npm run`, `bun run`; `pnpm NAME`, `yarn NAME`and`yarn dlx|exec`are read since BAD-1674),`pkexec`and`machinectl shell`.
     **Limits and wrapper options fail closed (BAD-1442).** A command behind more than 12 wrappers
     and a tool call of more than 200 commands set the reader's problem (`it nests more than 12
     wrappers`, `it holds more than 200 commands`), as the nesting limit of 5 already did, so
@@ -7073,6 +7073,32 @@ ones `SLRM-123 `).
     BAD-1622 rows in `command-guards-wrappers.test.ts`and`command-guards-pause-all-file.test.ts`
     (each refusal row was allowed before, the g-prefixed wrapper rows BAD-1578 already read aside)
     and five forms through a chat's hook in`command-guards-native-chat.test.ts`.
+    **Third runner batch, more deleters and an unknown first word (BAD-1674).** The reader now
+    reads through `pnpx`(pnpm's alias for`pnpm dlx`), `yarn dlx` (`-p`/`--package`, `-q`) and
+    `yarn exec`(its words as a shell line;`yarnpkg`too),`corepack NAME[@VERSION]`for`npm`,
+    `npx`, `pnpm`, `pnpx`, `yarn`and`yarnpkg`, `fakeroot`, `shx` (`shx rm -rf`is`rm -rf`),
+    `toybox`(as`busybox`), bubblewrap `bwrap`(each option by its word count),`firejail`(one-word options) and`proot`. Where the command would see other files than it names it is
+    unread and refused: a `bwrap`bind whose source and destination differ,`--symlink`, an
+    overlay or `--args`; `firejail --private=DIR`, `--chroot`, `--bind`, `--join`, `--overlay`,
+    `--tmpfs`, `--private-home`and the other`--private-*` copies (`--private`, `--private-tmp`,
+    `--private-dev`and`--private-cache`aside);`proot -r`to a root other than`/`, `-R`, `-S`and a`-b HOST:GUEST`bind to another path.`bwrap --chdir`, `firejail --private-cwd`and`proot -w`leave the command's relative paths unknown.`yarn`with options before`dlx`or`exec`is unread. The delete rule (and the guarded-file rule) now count del-cli's`del`and`del-cli`and the trash tools`trash`and`trash-put` as deleters (`DELETERS`in`command-guards-words.ts`). **The fail-safe:** a command with no table (not a wrapper or
+    runner, not a command the rules read, not a reader such as `echo`, `grep`, `cat`, `ls`,
+    `man`, `jq`, not a shell, and not `ssh`, `docker`, `podman`, `kubectl`, `lxc`, `limactl`or
+    another that runs on another machine or in a container) has each later word that names a
+    deleter,`find`, `git`, `orca`, a file writer or a shell read as a command line of its own,
+    with the words after it, and the text of a `--run`or`--command`option read as shell text.
+    So`frobwrap rm -rf PATH`, `mise exec -- rm -rf PATH`, `nix-shell --run 'rm -rf PATH'`,
+    `pnpm rimraf PATH`and`yarn rimraf PATH` (a bin run by name) meet the delete rule as the bare
+    command does, without a table for the runner. The same command naming a Pause all, agent
+    guards or paired devices file is refused by that file's rule (`python3 edit.py
+    orca-devices.json`); the readers above still pass. Ordinary uses pass: `brew install trash git`,
+    `npm install -D rimraf shx`(the deleter with no path outside),`echo rm -rf /opt`,
+    `grep -rn rm /opt`, `fakeroot make`, `bwrap --bind / / make`. Not changed: a later deleter
+    inside a quoted word (`gh pr create --body 'rm -rf /opt'`) is data, and the commands that run
+    elsewhere are read as before. Code: `command-guards-third-runners.ts`, the tables in
+    `command-guards-runner-options.ts`, `command-guards-unknown.ts`(the fail-safe, called from`unwrap`in`command-guards-wrappers.ts`, and `isUnknownCommand`in the guarded-file rule).
+    Tests: the BAD-1674 rows in`command-guards-wrappers.test.ts`and`command-guards-pause-all-file.test.ts`(each refusal row was allowed before, the busybox
+    control aside) and five forms through a chat's hook in`command-guards-native-chat.test.ts`.
   - **Overrides.** `forkCommandGuardDisabledRules` (comma list, every project) and
     `orca command-guards allow|disallow <rule> [--project NAME|PATH|ID]` (per project, kept in
     `forkCommandGuardProjectRules` by project id). All are `orca settings` keys too.
@@ -10358,6 +10384,7 @@ Apply these in this order. Each one is a single commit.
 488. `BAD-1670 Upstream's automatic account-switch restart of a limit-stopped terminal agent asks the fork first: held under Pause all and restarted once at resume-all (or left for the owner), never onto a paused account or for a guard-paused pane, and its continue capped at forkLimitResumeMaxTries`
 489. `BAD-1691 Orchestration writes wait for the write lock beside the fork tables worker's connection: top-level SAVEPOINTs take it as they open, a lock past the wait names the fork tables writes in flight, a worker start that found the database locked before it made anything is placed again, and a lock failure spends no retries`
 490. `BAD-1673 Claude sessions Orca resumes on another account keep going on Claude Code 2.1.341: a native chat's resume passes --allow-account-switch where claude takes it, and Orca's terminal restarts after its own account switch set CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`
+491. `BAD-1674 Command guards read through pnpx, yarn dlx and exec, corepack, fakeroot, shx, toybox, bwrap, firejail and proot (a remap to other paths is unread and refused), count del-cli and trash as deleters, and read a later deleter, writer, git, orca or shell after a first word with no table as a command of its own`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

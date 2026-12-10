@@ -155,5 +155,21 @@ export const RUNNER_OPTIONS: Record<string, WrapperOptions> = {
     longValues:
       'filter filter-prod dir resume-from workspace-concurrency reporter loglevel package ' +
       'allow-build'
+  },
+  // BAD-1674: yarn dlx's own options, fakeroot, shx (shelljs's config flags) and proot
+  // (command-guards-third-runners.ts; bwrap and firejail read their options there).
+  yarn: { flags: 'q', values: 'p', long: 'quiet', longValues: 'package' },
+  fakeroot: {
+    flags: 'uvh',
+    values: 'lfisb',
+    long: `unknown-is-fake unknown-is-real ${GNU}`,
+    longValues: 'lib faked fd-base'
+  },
+  shx: { long: `silent verbose fatal noglob ${GNU}` },
+  proot: {
+    flags: '0Vhln',
+    values: 'rbmqwvkiRSp',
+    long: `root-id usage link2symlink netcoop kill-on-exit ${GNU}`,
+    longValues: 'rootfs bind mount qemu pwd cwd verbose kernel-release change-id port'
   }
 }
