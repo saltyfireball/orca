@@ -15,8 +15,9 @@ import {
   type ForkOwnerTokenMintResult,
   type ForkOwnerTokenStatus
 } from '../../../shared/fork/owner-token'
+import { OWNER_TOKEN_FILE } from '../../../shared/fork/owner-answer-files'
 
-export const OWNER_TOKEN_FILE = 'fork-owner-token.json'
+export { OWNER_TOKEN_FILE }
 
 type TokenFile = { version: 1; sha256: string; createdAt: number }
 

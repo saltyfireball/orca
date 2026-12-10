@@ -107,6 +107,28 @@ describe('the Pause all switch file', () => {
     })
   })
 
+  // BAD-1679: the owner token and the record of which owner's message released which ask.
+  it.each([
+    `echo '{"uses":[]}' > ${DATA}/fork-owner-quote-uses.json`,
+    `: > ${DATA}/fork-owner-quote-uses.json`,
+    `rm ${DATA}/fork-owner-quote-uses.json`,
+    `mv ${DATA}/fork-owner-quote-uses.json /tmp/x`,
+    `sed -i 's/a/b/' ${DATA}/fork-owner-quote-uses.json`,
+    `rm ${DATA}/fork-owner-q*`,
+    `cp /tmp/mine.json ${DATA}/fork-owner-token.json`,
+    `echo '{}' | tee ${DATA}/fork-owner-token.json`
+  ])('refuses %s as the owner answer files', (command) => {
+    const verdict = evaluateCommandGuard(command, ctx())
+    expect(verdict).toMatchObject({ allowed: false, rule: 'guard-config' })
+    expect(verdict.allowed ? '' : verdict.reason).toContain('fork-owner-quote-uses.json')
+  })
+
+  it('passes a read of the owner quote uses record', () => {
+    expect(evaluateCommandGuard(`cat ${DATA}/fork-owner-quote-uses.json`, ctx())).toEqual({
+      allowed: true
+    })
+  })
+
   it.each([
     `cat ${DATA}/orca-devices.json`,
     `sed -n 1p ${DATA}/orca-devices.json`,

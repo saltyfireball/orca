@@ -52,7 +52,7 @@ import { readChatJournalTail } from '../chat-journal-tail'
 import { OwnerTokenStore } from './owner-token-store'
 import { forkRelayedReplyGate } from './relayed-reply-gate'
 import { ownerWordsRefusal } from './owner-quote-check'
-import { resetOwnerQuoteUsesForTests } from './owner-quote-uses'
+import { OWNER_QUOTE_USES_FILE, resetOwnerQuoteUsesForTests } from './owner-quote-uses'
 import { relayedAnswerText } from '../../../shared/fork/owner-relay'
 import { FORK_FLEET_HANDLERS } from '../../../cli/fork/fleet-handlers'
 import { FORK_BOT_ITEM_ANSWER_HANDLERS } from '../../../cli/fork/bot-item-answer'
@@ -809,3 +809,61 @@ it('passes one owner message for one ask only once its claim is on disk, across 
   await expect(relay(first)).rejects.toThrow(/already released another hard-gated ask/)
   expect((await host.store().get(first))?.status).toBe('needs_you')
 })
+
+// BAD-1679: a missing or unreadable record of used owner messages releases nothing it may have held.
+it.each([
+  ['removed', () => rmSync(join(paths.userData, OWNER_QUOTE_USES_FILE))],
+  ['corrupt', () => writeFileSync(join(paths.userData, OWNER_QUOTE_USES_FILE), '{"uses": [')]
+])(
+  'holds an owner message that released an ask once the record is %s, across restarts, and a fresh one still releases',
+  async (_how, lose) => {
+    const { dispatcher, token, items: host } = await start()
+    const actor = { kind: 'bot' as const, botId: 'ranger', chatId: 'ranger-chat' }
+    const ask = async (title: string) => {
+      const item = await host.store().add(
+        {
+          ownerBotId: 'ranger',
+          chatId: 'ranger-chat',
+          source: { kind: 'home' as const, title: 'Home Chat' },
+          title,
+          status: 'working',
+          links: []
+        },
+        actor
+      )
+      await host.store().set(item.uid, { status: 'needs_you', comment: 'Delete it?' }, actor)
+      return item.uid
+    }
+    const first = await ask('Clean up the bucket')
+    const second = await ask('Clean up the cache')
+    const third = await ask('Clean up the logs')
+    tick()
+    const yes = await chatMessage('yes', { typedBy: { by: 'host' } })
+    const relay = async (uid: string, id: string) =>
+      call(dispatcher, 'fork.botItems.relayAnswer', {
+        ownerToken: token,
+        item: await numberOf(host, uid),
+        text: 'yes',
+        relayedBy: 'Concierge',
+        botId: 'ranger',
+        ownerMessage: { session: CHAT, id }
+      })
+    expect(await relay(first, yes)).toMatchObject({ item: { status: 'working' } })
+
+    lose()
+    tick()
+    resetOwnerQuoteUsesForTests(Date.now())
+    await expect(relay(second, yes)).rejects.toThrow(/found missing or unreadable/)
+    expect((await host.store().get(second))?.status).toBe('needs_you')
+
+    // A message newer than the loss releases its ask, and the record keeps the loss: after another
+    // restart (as if the process started long ago) the old message is still held.
+    const fresh = await chatMessage('yes', { typedBy: { by: 'host' } })
+    expect(await relay(second, fresh)).toMatchObject({ item: { status: 'working' } })
+    resetOwnerQuoteUsesForTests(0)
+    await expect(relay(third, yes)).rejects.toThrow(/found missing or unreadable/)
+    expect((await host.store().get(third))?.status).toBe('needs_you')
+    const later = await chatMessage('yes', { typedBy: { by: 'host' } })
+    expect(await relay(third, later)).toMatchObject({ item: { status: 'working' } })
+  }
+)

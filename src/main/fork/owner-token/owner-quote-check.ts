@@ -319,14 +319,20 @@ export async function readOwnerQuote(input: {
       `The answer is ${OWNER_SHORT_ANSWER_WORDS} words or fewer, and the owner's message ${ref.id.slice(0, 120)} is longer than ${OWNER_SHORT_MESSAGE_WORDS} words and does not name ${askName(input.names)}, so it may be about something else. ${ANSWER_ELSEWHERE}`
     )
   }
-  const usedFor = await ownerQuoteUses().claim(
+  const held = await ownerQuoteUses().claim(
     `${ref.session} ${ref.id}`,
     input.ask,
-    namesAsk(words, input.names ?? {})
+    namesAsk(words, input.names ?? {}),
+    row.observedAt
   )
-  if (usedFor !== null) {
+  if (held && 'used' in held) {
     throw new OwnerQuoteError(
-      `The owner's message ${ref.id.slice(0, 120)} already released another hard-gated ask (${usedFor.slice(0, 120)}); one owner's message releases one ask. Ask the owner again: a newer message, or one that names ${askName(input.names)}. ${ANSWER_ELSEWHERE}`
+      `The owner's message ${ref.id.slice(0, 120)} already released another hard-gated ask (${held.used.slice(0, 120)}); one owner's message releases one ask. Ask the owner again: a newer message, or one that names ${askName(input.names)}. ${ANSWER_ELSEWHERE}`
+    )
+  }
+  if (held) {
+    throw new OwnerQuoteError(
+      `The owner's message ${ref.id.slice(0, 120)} is older than ${new Date(held.lostAt).toISOString()}, when the record of which owner's message released which ask was found missing or unreadable, so it may already have released another ask. Ask the owner again: a newer message, or one that names ${askName(input.names)}. ${ANSWER_ELSEWHERE}`
     )
   }
   return { ...ref, words }

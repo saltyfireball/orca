@@ -9730,6 +9730,19 @@ ones `SLRM-123 `).
       does not hold it ("Not the logs. Yes, delete it." passes). The refusal names the rule
       (`question`, `negated`, `restricted`, `conditioned`, `taken-back`). Test: the
       next-sentence case and the relayAnswer case of `owner-quote.test.ts`.
+    - **The used-messages record is guarded and fails closed (BAD-1679).** `fork-owner-quote-uses.json`
+      was in no command guard file group, and a missing or unreadable record loaded as empty, so an
+      agent that emptied it and waited for a restart could pass a used owner's message for a second,
+      older ask. Now the command guard refuses a move, delete, overwrite, redirect or in-place edit
+      of it and of `fork-owner-token.json` (the owner token's hash; `OWNER_ANSWER_FILES`,
+      `owner-answer-files.ts`), and a missing or unreadable record counts every owner's message older
+      than this process's start as used (`since`, written into the record from then on): only a
+      newer message, or one that names its ask, releases one, and the refusal says the record was
+      found missing or unreadable. The first start after the update on a host that never wrote the
+      record holds messages from before that start the same way. Not covered: a script that
+      rewrites the file as valid JSON. Tests: the removed and corrupt record cases of
+      `owner-quote.test.ts`, and the owner answer files case of
+      `command-guards-pause-all-file.test.ts`.
     - **Limits.** The owner's message is read on the host that answers, so a gated ask of a bot
       on a paired server, relayed from a bot on this computer, is refused: the owner answers it in
       the app or on the phone. An outside tool with the owner token (no bot chat) cannot answer a
@@ -10369,6 +10382,7 @@ Apply these in this order. Each one is a single commit.
 489. `BAD-1691 Orchestration writes wait for the write lock beside the fork tables worker's connection: top-level SAVEPOINTs take it as they open, a lock past the wait names the fork tables writes in flight, a worker start that found the database locked before it made anything is placed again, and a lock failure spends no retries`
 490. `BAD-1673 Claude sessions Orca resumes on another account keep going on Claude Code 2.1.341: a native chat's resume passes --allow-account-switch where claude takes it, and Orca's terminal restarts after its own account switch set CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`
 491. `BAD-1677 A hard-gated owner's answer is refused when it is a question, when a restricting or deferring word (only, but, wait, later, first, ...) stands beside it, or when a later sentence of the owner's message takes it back (Delete it? No.), and the refusal names the rule that held`
+492. `BAD-1679 The command guard refuses an agent's move, delete, overwrite or redirect of the record of used owner messages and the owner token file, and a missing or unreadable record counts every owner message older than the start as used, so only a newer message (or one naming its ask) releases a hard-gated ask`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

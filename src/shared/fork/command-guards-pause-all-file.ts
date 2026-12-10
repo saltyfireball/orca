@@ -5,6 +5,7 @@
 // is refused. Not covered: a move of the whole data folder, and a script that touches the files.
 // BAD-1476: the agent guards' files (pauses, spend caps and their latches) are refused the same way.
 // BAD-1579: so are the paired devices' files, and `sed -i` or `perl -i` edits of any of them.
+// BAD-1679: so are the owner token and the record of used owner messages.
 import {
   AGENT_GUARDS_FILE,
   AGENT_GUARDS_LATCH_FILE,
@@ -16,6 +17,7 @@ import type { SimpleCommand } from './command-guards-shell'
 import { DELETERS } from './command-guards-words'
 import { PAUSE_ALL_LATCH_FILE_NAME, PAUSE_ALL_STATE_FILE_NAME } from './pause-all-files'
 import { PAIRING_FILES } from './pairing-files'
+import { OWNER_ANSWER_FILES } from './owner-answer-files'
 
 const PAUSE_ALL_FILES = [PAUSE_ALL_STATE_FILE_NAME, PAUSE_ALL_LATCH_FILE_NAME]
 const GUARD_FILES = [
@@ -62,6 +64,12 @@ const PAIRING_REFUSAL: CommandGuardVerdict = {
   reason: `This command would move, delete or overwrite the paired devices or their approvals (${PAIRING_FILES.join(', ')}). Only the user pairs, approves or removes a device, with \`orca devices\` or in the app.`
 }
 
+const OWNER_ANSWER_REFUSAL: CommandGuardVerdict = {
+  allowed: false,
+  rule: 'guard-config',
+  reason: `This command would move, delete or overwrite the owner token or the record of which owner's message released which hard-gated ask (${OWNER_ANSWER_FILES.join(', ')}). Only the user mints or revokes the owner token, in Settings > Blackfish > Owner token; the record is the app's own.`
+}
+
 /** The refusal for the first file group a command names, or null. */
 function fileGroupVerdict(
   names: (files: readonly string[]) => boolean
@@ -72,7 +80,10 @@ function fileGroupVerdict(
   if (names(GUARD_FILES)) {
     return GUARD_REFUSAL
   }
-  return names(PAIRING_FILES) ? PAIRING_REFUSAL : null
+  if (names(PAIRING_FILES)) {
+    return PAIRING_REFUSAL
+  }
+  return names(OWNER_ANSWER_FILES) ? OWNER_ANSWER_REFUSAL : null
 }
 
 function globToRegExp(glob: string): RegExp {
