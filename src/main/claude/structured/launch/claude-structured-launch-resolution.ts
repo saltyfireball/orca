@@ -49,6 +49,7 @@ import {
 } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import { forkMcpClaudeExtraArgs } from '../../../fork/mcp-profiles/mcp-claude-launch'
 import { forkPauseAllClaudeHooks } from '../../../fork/pause-all/pause-all-claude-self-wake'
+import { forkClaudeAllowAccountSwitchArgs } from '../../../fork/claude-account-move/claude-account-switch-resume'
 
 import type {
   ClaudeStructuredInvocation,
@@ -246,6 +247,8 @@ export function claudeStructuredLaunchPart(
     const launchEnv = { ...baseEnv, ...claudeConfigDirEnvPatch(launchHome, { env: baseEnv }) }
     const chromeArgs = await claudeInChromeDefaultArgs(launchEnv, [...prefixArgs, ...launchArgs])
     const resumesTranscript = resumedWithoutRouter ?? (await resumes(launchHome))
+    // Fork (BAD-1673): Orca's resume after Orca's account switch keeps going on claude 2.1.341+.
+    const allowSwitch = await forkClaudeAllowAccountSwitchArgs(resumesTranscript, deps, probeLaunch)
     if (fork?.throughEntryId && !resumesTranscript) {
       // Fork sources must pass the same account-history check as resumes.
       await claudeLaunchResumesTranscript({
@@ -292,7 +295,8 @@ export function claudeStructuredLaunchPart(
             ...permission.extraArgs,
             ...thinkingDisplayArgs,
             ...chromeArgs,
-            ...forkMcp.args
+            ...forkMcp.args,
+            ...allowSwitch
           },
           // Claude owns where a resumed conversation continues; the stored leaf is Orca's bookkeeping.
           ...(resumesTranscript

@@ -5107,8 +5107,8 @@ ones `SLRM-123 `).
     - A start that still fails on a locked database fails without adding to the Dispatch's
       `failure_count`, on the server and on the coordinator's machine, so it neither trips the
       circuit breaker nor spends the Task's retries.
-    Tests (`savepoint-write-lock.test.ts`) run the real database file and the real stage writes
-    with a second thread holding the write lock: two workers start, then a third waits it out.
+      Tests (`savepoint-write-lock.test.ts`) run the real database file and the real stage writes
+      with a second thread holding the write lock: two workers start, then a third waits it out.
   - **Sync file I/O in the remaining fork files (BAD-1647).** `check:main-sync-fs-ratchet` charged 14
     fork files after BAD-1643. Each store keeps its guarantee; what each file does now:
     - **Owner token** (`owner-token-store.ts`): `status`, `mint`, `revoke` and `verify` are async.
@@ -9341,6 +9341,45 @@ ones `SLRM-123 `).
     and 1.5.24, for both Antigravity launch specs), `NativeChatHostStatusLine.fork.test.tsx` and
     the phone's `native-chat-notice-copy.fork.test.ts`.
 
+- **Claude sessions Orca resumes on another account keep going on Claude Code 2.1.341
+  (BAD-1673).** Claude Code 2.1.341 (2026-12-09, npm `latest` and `next` on 2026-12-10, `stable`
+  still 2.1.332) stops `claude --print --resume` of a session another account or an API key
+  started unless `--allow-account-switch` is passed ("only works with --print", its help says),
+  and an interactive `claude --resume` of one shows "This session belongs to another account" and
+  sends nothing ("This session belongs to another account, so nothing was sent. Send a message to
+  choose which account to use.", from the binary's strings); `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`
+  turns that dialog off. Orca moves sessions between accounts by design (the limit carry-on, the
+  person's account move, upstream's automatic switching), so those resumes would stop unattended.
+  - **Native chats.** A Claude chat's launch that resumes its transcript passes
+    `--allow-account-switch` when the installed claude is 2.1.341 or newer
+    (`CLAUDE_ALLOW_ACCOUNT_SWITCH_FLAG`, the same version probe as the other version-gated flags,
+    with the full probe time). A native chat's account is Orca's routing at every launch (the
+    host's selection, the chat's pin, an automatic switch, the carry-on), and its print-mode stop
+    reaches no person, so every Orca resume says so; the flag changes nothing where the account is
+    the same. A fresh start, an older claude and a version not learned in time get nothing.
+  - **Terminals.** Orca's own restarts on another account after its own switch (upstream's
+    automatic pane move, `restartPane`, and the host's move of running Claude terminals,
+    `moveRunningClaudePanes`) set `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` for that launch (the flag
+    does not work there). An older claude does not read the variable. A terminal a person starts,
+    and any other restart, is launched as before.
+  - **Checked.** The 2.1.341 linux-x64 package was read (its `--help` and strings); the stop itself
+    was not run: the host had claude 2.1.333 and no second signed-in account a worker may use, so
+    what happens without the flag is from the release notes and the binary's own text. The
+    variable's effect on an interactive resume is from the release notes.
+  - **Also in 2.1.341.** Background sessions (`claude --bg`) ask for folder trust: Orca starts none
+    (its chats are print-mode SDK launches and its terminals interactive), and it already writes
+    `hasTrustDialogAccepted` for its worktrees (`claude-folder-trust-file.ts`). Sandboxed commands
+    no longer see SSH and cloud logins, so a sandboxed `git push` over SSH fails until the path is
+    allowed in the sandbox settings.
+  - **Code.** `src/main/fork/claude-account-move/claude-account-switch-resume.ts`. Upstream hooks:
+    `claude-structured-launch-resolution.ts` (one `forkClaudeAllowAccountSwitchArgs` call, spread
+    into `extraArgs`), `restart-agent-pane-in-place.ts` (an optional `env` the restart adds),
+    `automatic-pane-move.ts` (passes `forkClaudeAccountSwitchRestartEnv`) and
+    `claude-running-pane-account-move.ts` (passes `FORK_CLAUDE_SWITCH_RESTART_ENV`). Tests: `claude-account-switch-resume.test.ts` (the real
+    launch resolution and flag support at 2.1.340, 2.1.341 and 2.2.0),
+    `claude-account-switch-restart-env.fork.test.ts` (the real runtime's restart through the real
+    `AutomaticPaneMover` and `moveRunningClaudePanes`, the terminal create recorded).
+
 - **An agy older than 1.5.26 is flagged for saving the MCP headers and tokens Orca hands it
   (BAD-1575).** agy 1.5.26 (2026-12-08) fixed `agy acp` persisting client-provided MCP server
   environment variables, HTTP headers and tokens into saved conversations and forks. Orca is such
@@ -10318,6 +10357,7 @@ Apply these in this order. Each one is a single commit.
 487. `BAD-1686 Upstream's webhooks.pause and webhooks.delete spoken by hand from a shell with no session evidence wait for a person, as the webhook key methods do; the window is unchanged`
 488. `BAD-1670 Upstream's automatic account-switch restart of a limit-stopped terminal agent asks the fork first: held under Pause all and restarted once at resume-all (or left for the owner), never onto a paused account or for a guard-paused pane, and its continue capped at forkLimitResumeMaxTries`
 489. `BAD-1691 Orchestration writes wait for the write lock beside the fork tables worker's connection: top-level SAVEPOINTs take it as they open, a lock past the wait names the fork tables writes in flight, a worker start that found the database locked before it made anything is placed again, and a lock failure spends no retries`
+490. `BAD-1673 Claude sessions Orca resumes on another account keep going on Claude Code 2.1.341: a native chat's resume passes --allow-account-switch where claude takes it, and Orca's terminal restarts after its own account switch set CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

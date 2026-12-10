@@ -11,6 +11,7 @@ import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-te
 import type { AgentPaneRestartResult } from './restart-agent-pane-in-place'
 import { AutomaticPaneHolderStore } from './automatic-pane-holders'
 import type { ForkPaneMoveGate } from '../../../fork/limit-resume/account-switch-restart'
+import { forkClaudeAccountSwitchRestartEnv } from '../../../fork/claude-account-move/claude-account-switch-resume'
 
 export type AutomaticPaneMoveDeps = {
   isSwitchingEnabled: () => boolean
@@ -27,6 +28,7 @@ export type AutomaticPaneMoveDeps = {
       providerSession: AgentProviderSessionMetadata | null
       followupPrompt?: string
       alreadyAtRest?: boolean
+      env?: Readonly<Record<string, string>>
     },
     stillCurrent: () => boolean | Promise<boolean>,
     beforeStop: (current: RuntimePtyWorktreeRecord) => boolean
@@ -259,6 +261,7 @@ export class AutomaticPaneMover {
           agent: pane.agent,
           providerSession: pane.session,
           alreadyAtRest: true,
+          env: forkClaudeAccountSwitchRestartEnv(pane.agent),
           ...(followupPrompt && { followupPrompt })
         },
         async () => canMoveNow() && ((await terminal.paneStillMoves?.(pane)) ?? true),

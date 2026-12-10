@@ -11,6 +11,7 @@ import {
   type ClaudeHostSelectionChange
 } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import { readAgentPaneForeground } from './agent-pane-foreground-read'
+import { FORK_CLAUDE_SWITCH_RESTART_ENV } from '../../../fork/claude-account-move/claude-account-switch-resume'
 import {
   answeredClaudeMove,
   buildClaudeHostMoveSummary,
@@ -302,7 +303,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
       const restarting = ptyId
       const result = await this.restartAgentPaneInPlace(
         restarting,
-        { agent: 'claude', providerSession: session },
+        { agent: 'claude', providerSession: session, env: FORK_CLAUDE_SWITCH_RESTART_ENV },
         () => this.claudePaneStillMoves(restarting, session, attempt > 0)
       )
       if (!result.ok) {
