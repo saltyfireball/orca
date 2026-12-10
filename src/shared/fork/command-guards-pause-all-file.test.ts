@@ -82,7 +82,9 @@ describe('the Pause all switch file', () => {
     `rm ${DATA}/fork-device-rows.json`,
     // BAD-1676: the key the records are signed with.
     `rm ${DATA}/fork-device-rows-key.sealed`,
-    `cp /tmp/mine.txt ${DATA}/fork-device-rows-key.json`
+    `cp /tmp/mine.txt ${DATA}/fork-device-rows-key.json`,
+    // BAD-1713: its copy under orcad's host key.
+    `rm ${DATA}/fork-device-rows-key.host.sealed`
   ])('refuses %s as the paired devices', (command) => {
     const verdict = evaluateCommandGuard(command, ctx())
     expect(verdict).toMatchObject({ allowed: false, rule: 'guard-config' })

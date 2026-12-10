@@ -2,9 +2,10 @@
 // rows sign their entries with (HMAC-SHA256), so a script that writes a row and its record entry
 // cannot vouch for it without the key. 32 random bytes, sealed by the OS keychain (or orcad's host
 // key) through the app's secret store where one seals; where nothing seals, a plain owner-only file,
-// which a script that reads it can still use (said in FORK.md). A key file that cannot be read or
-// unsealed this run gives no key: every row is held and no record is written. Read once per start
-// for each data folder. Keep electron out of this file: orcad loads it.
+// which a script that reads it can still use (said in FORK.md). BAD-1713: where orcad's host key is
+// on the host, a keychain-sealed key also gets a copy under it, so Electron and orcad serving the
+// same data folder read one key. A key that cannot be read or unsealed this run gives no key: every
+// row is held and no record is written. Read once per start for each data folder. Keep electron out of this file: orcad loads it.
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { linkSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,9 +15,11 @@ import {
   type SecretStore
 } from '../../../shared/secure-storage/secret-store'
 import {
+  ROWS_RECORD_HOST_SEALED_KEY_FILE,
   ROWS_RECORD_PLAIN_KEY_FILE,
   ROWS_RECORD_SEALED_KEY_FILE
 } from '../../../shared/fork/pairing-files'
+import { orcadHostKeySealer, type HostKeySealer } from './rows-record-host-key'
 
 const KEY_HEX = /^[0-9a-f]{64}$/
 
@@ -40,47 +43,82 @@ function sealingStore(): SecretStore | null {
   }
 }
 
+/** One way this run opens a sealed copy; `host` when orcad's host key is what opens it. */
+type Opener = { open: (sealed: Buffer) => string; host: boolean }
+
+/** What seals the key in this run: the app's store, and orcad's host key beside it (BAD-1713). */
+type Sealing = { store: SecretStore | null; host: HostKeySealer | null; openers: Opener[] }
+
+function sealing(dir: string): Sealing {
+  const store = sealingStore()
+  const storeIsHost = store?.describeSealing?.().kind === 'host-key'
+  // Why: orcad's own store is the host key, so it needs no second copy of it.
+  const host = storeIsHost ? null : orcadHostKeySealer(dir)
+  const openers: Opener[] = []
+  if (store) {
+    openers.push({ open: (sealed) => store.decryptString(sealed), host: storeIsHost })
+  }
+  if (host) {
+    openers.push({ open: host.open, host: true })
+  }
+  return { store, host, openers }
+}
+
 const missing = (error: unknown): boolean => (error as NodeJS.ErrnoException)?.code === 'ENOENT'
 
-/** The key in `path`, null when the file is not there; throws when it is there but unusable. */
-function readKeyFile(path: string, unseal: ((sealed: Buffer) => string) | null): Buffer | null {
-  let raw: Buffer
+function readOptional(path: string): Buffer | null {
   try {
-    raw = readFileSync(path)
+    return readFileSync(path)
   } catch (error) {
     if (missing(error)) {
       return null
     }
     throw error
   }
-  if (!unseal) {
-    throw new Error('the key is sealed and nothing can unseal it in this run')
-  }
-  const hex = unseal(raw).trim()
+}
+
+function parseKey(text: string): Buffer {
+  const hex = text.trim()
   if (!KEY_HEX.test(hex)) {
     throw new Error('the key file is malformed')
   }
   return Buffer.from(hex, 'hex')
 }
 
-function readKey(dir: string): Buffer | null {
-  const store = sealingStore()
-  return (
-    readKeyFile(
-      join(dir, ROWS_RECORD_SEALED_KEY_FILE),
-      store ? (sealed) => store.decryptString(sealed) : null
-    ) ?? readKeyFile(join(dir, ROWS_RECORD_PLAIN_KEY_FILE), (plain) => plain.toString('utf8'))
-  )
+type KeptKey = { key: Buffer; hostCopy: boolean }
+
+/** The kept key, null when no copy is there; throws when a copy is there but none opens this run. */
+function readKey(dir: string, { openers }: Sealing): KeptKey | null {
+  let unusable: Error | null = null
+  for (const name of [ROWS_RECORD_SEALED_KEY_FILE, ROWS_RECORD_HOST_SEALED_KEY_FILE]) {
+    const raw = readOptional(join(dir, name))
+    if (!raw) {
+      continue
+    }
+    for (const opener of openers) {
+      try {
+        return { key: parseKey(opener.open(raw)), hostCopy: opener.host }
+      } catch (error) {
+        unusable ??= error as Error
+      }
+    }
+    unusable = new Error(
+      `${name} is sealed by a store this run cannot open (the OS keychain of the desktop runtime, ` +
+        `or a host key not on this host)${unusable ? `: ${unusable.message}` : ''}`
+    )
+  }
+  if (unusable) {
+    throw unusable
+  }
+  const plain = readOptional(join(dir, ROWS_RECORD_PLAIN_KEY_FILE))
+  return plain ? { key: parseKey(plain.toString('utf8')), hostCopy: true } : null
 }
 
-/** Writes a new key whole, then links it in, so no reader sees half of it and the first wins. */
-function createKey(dir: string): boolean {
-  const store = sealingStore()
-  const fresh = randomBytes(32).toString('hex')
-  const path = join(dir, store ? ROWS_RECORD_SEALED_KEY_FILE : ROWS_RECORD_PLAIN_KEY_FILE)
+/** Writes `content` whole, then links it in, so no reader sees half of it and the first wins. */
+function writeOnce(path: string, content: string | Buffer): boolean {
   const staging = `${path}.${process.pid}.${randomBytes(4).toString('hex')}.staging`
   try {
-    writeFileSync(staging, store ? store.encryptString(fresh) : fresh, { mode: 0o600 })
+    writeFileSync(staging, content, { mode: 0o600 })
     linkSync(staging, path)
     return true
   } catch (error) {
@@ -93,14 +131,39 @@ function createKey(dir: string): boolean {
   }
 }
 
+function createKey(dir: string, { store }: Sealing): boolean {
+  const fresh = randomBytes(32).toString('hex')
+  return store
+    ? writeOnce(join(dir, ROWS_RECORD_SEALED_KEY_FILE), store.encryptString(fresh))
+    : writeOnce(join(dir, ROWS_RECORD_PLAIN_KEY_FILE), fresh)
+}
+
+/** BAD-1713: a key only the OS keychain opens gets a copy under orcad's host key, for orcad. */
+function shareWithHost(dir: string, { host }: Sealing, kept: KeptKey): void {
+  if (!host || kept.hostCopy) {
+    return
+  }
+  try {
+    writeOnce(join(dir, ROWS_RECORD_HOST_SEALED_KEY_FILE), host.seal(kept.key.toString('hex')))
+  } catch (error) {
+    console.error('[device-rows] Could not share the key of the device rows records:', error)
+  }
+}
+
 function loadKey(dir: string): RowsRecordKey {
   try {
-    const kept = readKey(dir)
+    const seal = sealing(dir)
+    const kept = readKey(dir, seal)
     if (kept) {
-      return { key: kept, created: false }
+      shareWithHost(dir, seal, kept)
+      return { key: kept.key, created: false }
     }
-    const created = createKey(dir)
-    return { key: readKey(dir), created }
+    const created = createKey(dir, seal)
+    const made = readKey(dir, seal)
+    if (made) {
+      shareWithHost(dir, seal, made)
+    }
+    return { key: made?.key ?? null, created }
   } catch (error) {
     console.error('[device-rows] Could not read the key of the device rows records:', error)
     return { key: null, created: false }

@@ -400,6 +400,23 @@ ones `SLRM-123 `).
     an entry. A script that deletes the key and writes an unkeyed record makes the next start adopt
     its rows, with the `adopted` notice naming them. A sealed key that cannot be unsealed in a run
     (a keychain withheld from `orca serve` started over SSH) holds every row for that run.
+  - **One key for both runtimes (BAD-1713).** `orca serve` runs orcad (host key in `~/.orca`) or,
+    when the install carries no orcad template, Electron (the OS keychain), on the same data folder.
+    Each sealed the key its own way and could not open the other's, so after a start in one runtime
+    the other held every paired device (a paired desktop read the server as not answering). Now a
+    run that is not orcad also reads orcad's host key where its record is already on the host
+    (`rows-record-host-key.ts`; it never makes or migrates one): it opens a key orcad sealed, and
+    gives a key only the keychain opens a copy under the host key in
+    `fork-device-rows-key.host.sealed` (joins `PAIRING_FILES`), which orcad opens. orcad reads the
+    `.sealed` file first, then the copy. A key sealed before this by the keychain alone reaches
+    orcad after one start of the Electron runtime with this change. Limit: on a host that runs
+    orcad, the copy is as safe as orcad's host key file (owner-only), not the keychain. The key is
+    read once per start per data folder inside upstream's synchronous device registry load, so
+    `rows-record-key.ts` and its two callers carry sync fs and blocking helper baseline rows.
+    Test: `rows-record-runtimes.test.ts` (the real registry, approval gate and orcad host-key store
+    in temporary folders, a stand-in keychain): a desktop added under the keychain is let in under
+    orcad and back; a keychain-only key from before is held under orcad until one keychain start;
+    a key orcad sealed opens under the keychain; a key nothing on the host opens still holds.
   - **Test.** `device-rows-outside.test.ts` (keyed record cases): an entry rewritten as the old
     sha256 is held; with the record removed every row is held and the notice says so; the first
     start with the key adopts the old record's rows once and says so, and an unkeyed record written
@@ -10665,6 +10682,7 @@ Apply these in this order. Each one is a single commit.
 507. `BAD-1701 Fork main builds a release again: the built-module check runs the profile-state backup worker entry as electron-vite's bundle in out/main (build:electron-vite empties tsc's out/main after build:cli), and a test fails when a process entry names a path the full build does not leave`
 508. `BAD-1704 The status bar's usage and Claude picker are this computer's whatever workspace has focus (a focused WSL host still owns them), the picker's heading names the computer, and System default's row shows the email it is logged in as`
 509. `BAD-1711 Fork sync's orcad-template-fork job downloads the Windows registry addons the qualification lanes upload, as upstream's assembly does, so a release packs the win32 templates again since v1.4.304 made the addon required; a test fails when upstream's assembly downloads a named artifact the fork job does not`
+510. `BAD-1713 The device rows records' key opens in both of the app's runtimes on one data folder: where orcad's host key is on the host, a key the OS keychain sealed in the Electron runtime gets a copy under it (fork-device-rows-key.host.sealed) and Electron opens a key orcad sealed, so a start in the other runtime no longer holds every paired device`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
