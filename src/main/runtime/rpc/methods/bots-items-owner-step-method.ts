@@ -12,7 +12,9 @@ import { assertItemsOfBot, ownerActor } from './bots-items-owner-person'
 import { resolveItem } from './bots-items-write-support'
 
 // Fork BAD-747: the owner's marks on an item's steps. Only the owner's panel, desktop or phone: the
-// same check as quick replies, so an agent's CLI is refused.
+// same check as quick replies, so an agent's CLI is refused. A teammate on the shared agent may tick
+// them too, as they may comment and answer (BAD-1680, FORK.md Owner steps): the step records them as
+// the actor, and their last tick never answers the ask as the owner's done.
 export const STEP = defineMethod({
   name: 'bots.items.owner.step',
   permission: 'workspace',
@@ -35,9 +37,12 @@ export const STEP = defineMethod({
         index: params.index,
         state: params.state,
         ...(params.error !== undefined ? { error: params.error } : {}),
-        autoAnswer: readForkBotOwnerStepsAutoAnswer(
-          context.runtime.requireStore().getSettings() as ForkBotOwnerStepsSettings
-        )
+        // BAD-1680: a teammate's tick is theirs; only the owner's last tick answers the ask as done.
+        autoAnswer:
+          actor.person === undefined &&
+          readForkBotOwnerStepsAutoAnswer(
+            context.runtime.requireStore().getSettings() as ForkBotOwnerStepsSettings
+          )
       },
       actor
     )

@@ -3327,6 +3327,15 @@ ones `SLRM-123 `).
   - **Stored as events.** No migration: a `steps` event holds a set, the owner's `step` events mark
     it (done, open, failed with the pasted error), and `steps_done` records the last tick. Only an
     open item shows steps; the mark names the set it saw and a newer set refuses it (`item_changed`).
+  - **A teammate's tick (BAD-1680).** A teammate on a shared agent calls `bots.items.owner.step` as
+    they call its siblings `comment` and `mark` (a chats-only teammate by its `SHARE_BY_BOT` share
+    rule since BAD-747, a workspace teammate by its `scoped` class since BAD-1655): a trusted
+    teammate has the owner's powers over the agent's items. The tick is theirs: the step and
+    `steps_done` events carry them as the actor's `person`, the mail names them ("Your owner's
+    teammate ..."), and their last tick never answers the ask as done (`forkBotOwnerStepsAutoAnswer`
+    is the owner's own tick only). The mail's closing line then tells the agent that the owner has
+    not answered. `teammate-owner-step.fork.test.ts` pins the class to the siblings' and runs both
+    ticks through the dispatcher.
   - **Item panel.** One numbered checklist, drawn once. With an open ask it is inside the Needs you
     card it was set with: the comment, then the steps, then the question and its options, so reading
     down is doing (BAD-762). A slim "Steps 1 of 3" line pinned at the top of the item scrolls to the
@@ -10541,6 +10550,7 @@ Apply these in this order. Each one is a single commit.
 499. `BAD-1684 orca worktree restore and a move's import run no smudge filter the repository's own config names (a global one such as git-lfs still runs), and the worker cleanup's base fetch passes --no-recurse-submodules`
 500. `BAD-1676 The records that vouch for device and share rows sign each entry with a key sealed by the OS keychain or the host key (a plain owner-only file where nothing seals), a missing or unkeyed record holds every row for a person, the first start after the update adopts the old record's rows once and tells the owner, and a device file notice also reaches the paired phones and desktops`
 501. `BAD-1688 The source of a workspace move refuses a submodule, nested repository or linked worktree holding work in its own export (the planner's text), and the export stops the named chats' turns before it reads the checkout`
+502. `BAD-1680 A teammate's tick of the owner's steps (bots.items.owner.step, teammate-callable on purpose like its siblings) is recorded as theirs and never answers the ask as done; the mail names the teammate and says the owner has not answered`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -14189,7 +14199,8 @@ Upstream tests merged after the fork's features failed on fork main. The fork's 
 - Teammates: every fork RPC method is listed in `teammate-method-classes.json`. They are `refused`,
   which is what an unlisted method already got. The one exception is `bots.items.owner.step`
   (BAD-747), which shares by bot like its siblings `mark` and `comment` and takes their classes:
-  `scoped`, `hostWindow.none` and `sharedAgentOnly`.
+  `scoped`, `hostWindow.none` and `sharedAgentOnly`. BAD-1680 decided it on purpose: a teammate's tick is
+  recorded as theirs and never answers the owner's ask (see Owner steps).
 - Memory truth (`teammate-resource-usage.test.ts`): the test mocks the fork's
   `forkEnumerateProcesses`, which the collector reads, and teammates' sessions stay out of the fork's
   workspaces with the grand total counting upstream's teammates section (BAD-1656, see Truthful memory).
