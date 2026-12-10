@@ -88,6 +88,10 @@ describe('messages and params', () => {
     expect(after({ state: paused, hosts: [], held })).toEqual([
       'Held for resume-all: 0 bot mail, 0 room hand-offs, 0 worker launches (orca agent queue list), 1 letter (orca letter list).'
     ])
+    // Held account-switch restarts show only when there are some (BAD-1670).
+    expect(after({ state: paused, hosts: [], held: { ...held, restarts: 2 } })).toEqual([
+      'Held for resume-all: 0 bot mail, 0 room hand-offs, 0 worker launches (orca agent queue list), 1 letter (orca letter list), 2 account-switch restarts.'
+    ])
     // An older host counts no letters.
     expect(after({ state: paused, hosts: [], held: { mail: 0, handOffs: 0 } })).toEqual([
       'Held for resume-all: 0 bot mail, 0 room hand-offs, 0 worker launches (orca agent queue list).'

@@ -10,6 +10,7 @@ import type {
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { AgentPaneRestartResult } from './restart-agent-pane-in-place'
 import { AutomaticPaneHolderStore } from './automatic-pane-holders'
+import type { ForkPaneMoveGate } from '../../../fork/limit-resume/account-switch-restart'
 
 export type AutomaticPaneMoveDeps = {
   isSwitchingEnabled: () => boolean
@@ -17,6 +18,8 @@ export type AutomaticPaneMoveDeps = {
   beforeIdleMove?: (paneKey: string) => Promise<void>
   phaseOf: (paneKey: string) => AgentPhase
   restartRefusalBeforeStop: (pty: RuntimePtyWorktreeRecord) => string | null
+  /** Fork (BAD-1670): Pause all, agent guards, paused accounts and the limit-resume tries. */
+  forkPaneMoveGate?: ForkPaneMoveGate
   restartAgentPaneInPlace: (
     ptyId: string,
     session: {
@@ -225,6 +228,20 @@ export class AutomaticPaneMover {
     continueAfterLimit: boolean
   ): Promise<boolean> {
     try {
+      const fork = this.deps.forkPaneMoveGate?.({
+        provider,
+        paneKey: pane.paneKey,
+        targetAccount,
+        continueAfterLimit,
+        retry: () => {
+          const current = terminal.paneForKey?.(pane.paneKey) ?? pane
+          void this.movePane(provider, terminal, current, { continueAfterLimit })
+        }
+      }) ?? { restart: true, continueAfterLimit }
+      if (!fork.restart) {
+        return false
+      }
+      continueAfterLimit = fork.continueAfterLimit
       const canMoveNow = () =>
         this.deps.isSwitchingEnabled() &&
         terminal.hostAccount() === targetAccount &&

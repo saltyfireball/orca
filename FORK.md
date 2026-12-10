@@ -8930,6 +8930,36 @@ ones `SLRM-123 `).
     after resume-all compacts as upstream does, so the first turn after the pause may start
     cache-cold, which the cache-cold cue shows. Row `idle-compaction` of the starter table. Test:
     `pause-all-idle-compaction.test.ts` (the real timer and switch, a host and chat in memory).
+  - **Upstream's automatic account switching (BAD-1670).** With `automaticAccountSwitching` on
+    (person-only, off by default), upstream v1.4.302 restarts a local terminal agent whose turn ended
+    on a usage limit on the next account, resuming its session with a continue prompt
+    (`TerminalUsageLimit`, `AutomaticPaneMover.movePane`), and restarts the other idle terminals of
+    the spent account after any automatic switch (`runPass`). Both reach `restartPane`, which now
+    asks the fork's gate first (`forkAutomaticPaneMoveGate`, `account-switch-restart.ts`):
+    - **Pause all.** The restart is held, one per pane (the latest hold of a pane replaces the
+      earlier one); `orca pause-status` counts it (`N account-switch restarts` in the held line)
+      and the log has `[fork-pause-all] an automatic account-switch restart is held`. At
+      resume-all each held pane is asked of upstream's mover once more (its own checks run again)
+      when limit resume for terminals is on (`forkLimitResume` and `forkLimitResumeTerminals`);
+      otherwise it is left on its account for the owner. The holds are in memory: a restart while
+      paused drops them and the panes stay where they are. The account switch itself (the host's
+      selected account) still happens; it starts no work.
+    - **Agent guards.** A pane a loop or spend-cap guard paused is not restarted.
+    - **Paused accounts (BAD-1585).** A pane is never restarted onto an account the owner paused
+      (System default counts as paused when its usage key is).
+    - **Continue.** The continue prompt goes only while the pane's streak of automatic continues
+      is under `forkLimitResumeMaxTries` (and stock's 5); past it the pane restarts with no prompt.
+      A turn of that pane that ends without a limit ends the streak.
+    - **Not covered.** A typed draft in the terminal does not hold the continue (no draft reading
+      on this path). Upstream's host account move of running Claude terminals
+      (`claude-running-pane-account-move.ts`), the Antigravity move and the MCP stale-terminal
+      restart call `restartAgentPaneInPlace` without this gate; `restartAgentPaneInPlace` is not a
+      start primitive of the table.
+    - Row `account-switch-restart` of the starter table. Test:
+      `automatic-pane-move-holds.fork.test.ts` (the real `TerminalUsageLimit`, `AutomaticPaneMover`,
+      Claude terminal adapter and switch file). Upstream hooks: `automatic-pane-move.ts` (the
+      `forkPaneMoveGate` dep, one call in `restartPane`), `runtime-structured-agent-host.ts` (wires
+      it), `terminal-usage-limit.ts` (one `forkAccountSwitchStreakEnd` call).
   - **An agent's Run now (BAD-1543).** A manual run skipped both Pause all and the automation's
     daily and weekly caps, on the reading that Run now is a person's; but `automation.runNow` took
     no caller, so `orca automations run` from an agent's shell (here or over a pairing) and the
@@ -10264,6 +10294,7 @@ Apply these in this order. Each one is a single commit.
 485. `BAD-1685 A webhook delivery to a switched-off automation starts nothing, queues no payload and is answered skipped; a person's Run now is unchanged`
 486. `BAD-1672 The built-module load check runs each process and worker entry alone (named in PROCESS_ENTRIES) instead of exempting every *-entry.js, and Fork sync's Linux template job runs it on the server's 30 child bundles and its CLI before the tarballs pack them`
 487. `BAD-1686 Upstream's webhooks.pause and webhooks.delete spoken by hand from a shell with no session evidence wait for a person, as the webhook key methods do; the window is unchanged`
+488. `BAD-1670 Upstream's automatic account-switch restart of a limit-stopped terminal agent asks the fork first: held under Pause all and restarted once at resume-all (or left for the owner), never onto a paused account or for a guard-paused pane, and its continue capped at forkLimitResumeMaxTries`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

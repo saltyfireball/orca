@@ -39,6 +39,7 @@ import {
   withSavedAccounts
 } from './usage-limit-account-usage'
 import { forkUsageLimitAutoContinueOn } from '../../../fork/limit-resume/limit-resume-native'
+import { forkAutomaticPaneMoveGate } from '../../../fork/limit-resume/account-switch-restart'
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings/host-owned-settings'
 import { continuesAfterUsageLimit } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
@@ -167,6 +168,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       beforeIdleMove: (paneKey) => this.terminalWorkerTurnStops.reportRestingPane(paneKey, true),
       phaseOf: (paneKey) => this.agentTransitions.phaseOf(paneKey),
       restartRefusalBeforeStop: (pty) => this.restartRefusalBeforeStop(pty),
+      forkPaneMoveGate: forkAutomaticPaneMoveGate(settings),
       restartAgentPaneInPlace: (...args) => this.restartAgentPaneInPlace(...args)
     }
     const paneMover = new AutomaticPaneMover(paneMove)
