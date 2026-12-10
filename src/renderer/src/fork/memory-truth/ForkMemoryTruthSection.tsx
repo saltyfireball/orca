@@ -129,6 +129,18 @@ function WorkspaceBlock({
   )
 }
 
+function sumBreakdowns(sessions: readonly ForkSessionMemory[]): ForkMemoryBreakdown {
+  return sessions.reduce(
+    (sum, session) => ({
+      agent: sum.agent + session.breakdown.agent,
+      tools: sum.tools + session.breakdown.tools,
+      shells: sum.shells + session.breakdown.shells,
+      other: sum.other + session.breakdown.other
+    }),
+    { agent: 0, tools: 0, shells: 0, other: 0 }
+  )
+}
+
 export function ForkMemoryTruthSection({
   truth,
   t
@@ -180,6 +192,24 @@ export function ForkMemoryTruthSection({
       {truth.workspaces.map((workspace) => (
         <WorkspaceBlock key={workspace.worktreeId} workspace={workspace} t={t} />
       ))}
+      {(truth.teammates ?? []).map((teammate) => (
+        // BAD-1678: a teammate's terminals and chats, counted in the total and in no workspace.
+        <WorkspaceBlock
+          key={`teammate:${teammate.teammateId}`}
+          workspace={{
+            worktreeId: `teammate:${teammate.teammateId}`,
+            worktreeName: t('fork.memory.teammate', 'Teammate {{name}}', {
+              name: teammate.name || '?'
+            }),
+            repoName: '',
+            memory: teammate.memory,
+            cpu: teammate.cpu,
+            breakdown: sumBreakdowns(teammate.sessions),
+            sessions: teammate.sessions
+          }}
+          t={t}
+        />
+      ))}
       {truth.unattributed.length > 0 && (
         <WorkspaceBlock
           workspace={{
@@ -188,15 +218,7 @@ export function ForkMemoryTruthSection({
             repoName: '',
             memory: truth.unattributed.reduce((sum, session) => sum + session.memory, 0),
             cpu: 0,
-            breakdown: truth.unattributed.reduce(
-              (sum, session) => ({
-                agent: sum.agent + session.breakdown.agent,
-                tools: sum.tools + session.breakdown.tools,
-                shells: sum.shells + session.breakdown.shells,
-                other: sum.other + session.breakdown.other
-              }),
-              { agent: 0, tools: 0, shells: 0, other: 0 }
-            ),
+            breakdown: sumBreakdowns(truth.unattributed),
             sessions: truth.unattributed
           }}
           t={t}

@@ -31,6 +31,7 @@ import { forkAgentProcessNames, readForkChatRoots } from './chat-roots'
 import type { ForkProcRow } from './process-table'
 import { forkMemoryStatus, sampleForkSystemMemory } from './pressure-state'
 import { readLinuxPss } from './system-memory'
+import { groupForkTeammates, toSessionMemory, upgradeTeammateRows } from './teammate-trees'
 
 let sticky: ReadonlyMap<number, ForkStickyEntry> = new Map()
 
@@ -54,20 +55,6 @@ export function terminalRootsFromPtys(ptys: readonly PtyRegistration[]): ForkSes
     }
   }
   return roots
-}
-
-function toSessionMemory(session: ForkAttributedSession): ForkSessionMemory {
-  return {
-    kind: session.kind,
-    sessionId: session.sessionId,
-    provider: session.provider,
-    pid: session.pid,
-    memory: session.memory,
-    cpu: session.cpu,
-    processCount: session.processCount,
-    orphanCount: session.orphanCount,
-    breakdown: session.breakdown
-  }
 }
 
 export function groupForkWorkspaces(
@@ -132,16 +119,6 @@ function safeNames(
       return { worktreeName: worktreeId, repoName: '' }
     }
   }
-}
-
-/** Upstream's teammates section, summed: what the grand total counts for them. */
-function teammateUsage(snapshot: MemorySnapshot): { memory: number; cpu: number } {
-  const usage = { memory: 0, cpu: 0 }
-  for (const teammate of snapshot.teammates ?? []) {
-    usage.memory += teammate.memory
-    usage.cpu += teammate.cpu
-  }
-  return usage
 }
 
 /** Write the whole-tree numbers back into upstream's rows, totals and app buckets. */
@@ -263,16 +240,23 @@ export async function forkAugmentMemorySnapshot(
   const sessions = result.sessions.filter((session) => !teammateKeys.has(session.key))
   const { workspaces, unattributed } = groupForkWorkspaces(sessions, safeNames(store))
   const sessionTotal = sessions.reduce((sum, session) => sum + session.memory, 0)
-  const teammates = teammateUsage(snapshot)
+  const teammates = groupForkTeammates(
+    result.sessions.filter((session) => teammateKeys.has(session.key)),
+    snapshot.teammates
+  )
+  const teammateTotal = teammates.reduce((sum, teammate) => sum + teammate.memory, 0)
+  const teammateCpu = teammates.reduce((sum, teammate) => sum + teammate.cpu, 0)
   const truth: ForkMemoryTruth = {
     metric: forkMetric(index, pssUsed),
-    grandTotal: result.app.total + sessionTotal + teammates.memory,
+    grandTotal: result.app.total + sessionTotal + teammateTotal,
     app: result.app,
     workspaces,
     unattributed,
+    teammates,
     status: forkMemoryStatus()
   }
-  upgradeSnapshot(snapshot, sessions, truth, result.appCpu, teammates.cpu)
+  upgradeTeammateRows(snapshot, teammates)
+  upgradeSnapshot(snapshot, sessions, truth, result.appCpu, teammateCpu)
   snapshot.forkTruth = truth
   return snapshot
 }

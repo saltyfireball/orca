@@ -62,6 +62,36 @@ describe('formatForkMemoryTruth', () => {
     ])
   })
 
+  // BAD-1678: a teammate's trees are in orcaTotal and in no workspace; the report names them.
+  it('prints a teammates line whose sessions make the lines under orcaTotal add up', () => {
+    const session = truth.workspaces[0].sessions[0]
+    const withMate = {
+      ...truth,
+      grandTotal: 4 * GB,
+      teammates: [
+        {
+          teammateId: 'usr_mate',
+          name: 'Mate',
+          memory: GB,
+          cpu: 0,
+          sessions: [{ ...session, sessionId: 'c9', pid: 900, memory: GB, orphanCount: 0 }]
+        }
+      ]
+    }
+    const lines = formatForkMemoryTruth(withMate).split('\n')
+    expect(lines.slice(lines.indexOf('teammates: 1.0 GB'))).toEqual([
+      'teammates: 1.0 GB',
+      '  Mate: 1.0 GB',
+      '    chat claude c9 pid 900: 1.0 GB in 5 processes (agent 1.0 GB, tools 1.0 GB, shells 0 B, other 0 B)'
+    ])
+    // app 1 GB + demo / feature 2 GB + teammates 1 GB = orcaTotal 4 GB.
+    expect(lines[1]).toBe('orcaTotal: 4.0 GB (footprint, whole process trees)')
+    // With no teammate (or an older host that sends none) the report is unchanged.
+    const without = formatForkMemoryTruth(truth)
+    expect(formatForkMemoryTruth({ ...truth, teammates: [] })).toBe(without)
+    expect(without).not.toContain('teammates')
+  })
+
   it('leaves upstream text alone when the runtime sent no fork section', () => {
     const format = withForkMemoryTruth(() => 'upstream')
     expect(format({} as MemorySnapshot)).toBe('upstream')

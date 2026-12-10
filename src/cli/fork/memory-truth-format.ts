@@ -4,11 +4,30 @@ import type { MemorySnapshot } from '../../shared/diagnostics/process-stats-type
 import {
   formatForkBytes as bytes,
   type ForkMemoryBreakdown,
-  type ForkMemoryTruth
+  type ForkMemoryTruth,
+  type ForkSessionMemory
 } from '../../shared/fork/memory-truth'
 
 function breakdown(b: ForkMemoryBreakdown): string {
   return `agent ${bytes(b.agent)}, tools ${bytes(b.tools)}, shells ${bytes(b.shells)}, other ${bytes(b.other)}`
+}
+
+type SessionGroup = {
+  title: string
+  memory: number
+  breakdown: ForkMemoryBreakdown | null
+  sessions: readonly ForkSessionMemory[]
+}
+
+function groupLines(group: SessionGroup): string[] {
+  return [
+    `  ${group.title}: ${bytes(group.memory)}${group.breakdown ? ` (${breakdown(group.breakdown)})` : ''}`,
+    ...group.sessions.map((x) => {
+      const label = x.kind === 'chat' ? `chat ${x.provider ?? ''}`.trim() : 'terminal'
+      const detached = x.orphanCount > 0 ? `, ${x.orphanCount} detached` : ''
+      return `    ${label} ${x.sessionId} pid ${x.pid}: ${bytes(x.memory)} in ${x.processCount} processes${detached} (${breakdown(x.breakdown)})`
+    })
+  ]
 }
 
 export function formatForkMemoryTruth(truth: ForkMemoryTruth): string {
@@ -37,7 +56,7 @@ export function formatForkMemoryTruth(truth: ForkMemoryTruth): string {
   lines.push(
     `warning: ${status.over ? `over (${status.reasons.join(', ')})` : 'no'}; threshold ${thresholds.join(' or ') || 'off'}; new agents ${status.launchesPaused ? 'paused' : status.launchesHeld ? 'queued' : 'allowed'}`
   )
-  const sessions = [
+  const sessions: SessionGroup[] = [
     ...truth.workspaces.map((w) => ({
       title: w.repoName ? `${w.repoName} / ${w.worktreeName}` : w.worktreeName,
       memory: w.memory,
@@ -58,17 +77,22 @@ export function formatForkMemoryTruth(truth: ForkMemoryTruth): string {
   if (sessions.length > 0) {
     lines.push('workspaces:')
   }
-  for (const group of sessions) {
+  lines.push(...sessions.flatMap(groupLines))
+  // BAD-1678: a teammate's terminals and chats are in orcaTotal and in no workspace above.
+  const teammates = truth.teammates ?? []
+  if (teammates.length > 0) {
+    const total = teammates.reduce((sum, teammate) => sum + teammate.memory, 0)
+    lines.push(`teammates: ${bytes(total)}`)
     lines.push(
-      `  ${group.title}: ${bytes(group.memory)}${group.breakdown ? ` (${breakdown(group.breakdown)})` : ''}`
-    )
-    for (const x of group.sessions) {
-      const label = x.kind === 'chat' ? `chat ${x.provider ?? ''}`.trim() : 'terminal'
-      const detached = x.orphanCount > 0 ? `, ${x.orphanCount} detached` : ''
-      lines.push(
-        `    ${label} ${x.sessionId} pid ${x.pid}: ${bytes(x.memory)} in ${x.processCount} processes${detached} (${breakdown(x.breakdown)})`
+      ...teammates.flatMap((teammate) =>
+        groupLines({
+          title: teammate.name || '(teammate)',
+          memory: teammate.memory,
+          breakdown: null,
+          sessions: teammate.sessions
+        })
       )
-    }
+    )
   }
   return lines.join('\n')
 }

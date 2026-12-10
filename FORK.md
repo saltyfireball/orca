@@ -4570,8 +4570,18 @@ ones `SLRM-123 `).
   8, 0 is off), pause new agents (default off) and poll seconds (default 15). A teammate's
   terminals and chats in a shared agent's Home (BAD-1656) stay out of the workspaces: their trees
   are still claimed, so no process of theirs counts as the owner's or the app's, and they show in
-  upstream's teammates section under the teammate's name. The grand total adds that section's
-  total, so it agrees with upstream's (a teammate's chat counts). Code is in
+  upstream's teammates section under the teammate's name. Since BAD-1678 the grand total counts
+  those claimed trees as the fork measures them, not upstream's section total: upstream sums each
+  live subtree in its own metric (RSS where the fork reads PSS, no reparented processes), so adding
+  it to the whole-tree figures counted shared pages twice. The fork's truth carries `teammates`
+  (each teammate's whole-tree memory and sessions, named as upstream's section names them: a chat
+  by its session, a terminal by its shell's pid), upstream's teammates rows take those numbers as
+  its worktree rows do, and `orca diagnostics memory` prints a `teammates:` line with a row per
+  teammate under `orcaTotal`, while the popover's section shows a Teammate row each: app,
+  workspaces, no workspace and teammates add up to the total. With no teammate the report is as
+  before. Tests: `augment.test.ts` (a teammate's chat and terminal with a detached server: the
+  lines sum to the total, upstream's rows agree), `memory-truth-format.test.ts` and
+  `ForkMemoryTruthSection.test.tsx`. Code is in
   `src/main/fork/memory-truth/`, `src/renderer/src/fork/memory-truth/`,
   `src/shared/fork/memory-truth.ts` and `src/cli/fork/memory-truth-format.ts`.
 - **Agent launch queue (SLRM-2098).** A limit on how many agents run at once, with a queue for
@@ -10573,6 +10583,7 @@ Apply these in this order. Each one is a single commit.
 501. `BAD-1688 The source of a workspace move refuses a submodule, nested repository or linked worktree holding work in its own export (the planner's text), and the export stops the named chats' turns before it reads the checkout`
 502. `BAD-1680 A teammate's tick of the owner's steps (bots.items.owner.step, teammate-callable on purpose like its siblings) is recorded as theirs and never answers the ask as done; the mail names the teammate and says the owner has not answered`
 503. `BAD-1687 Upstream's worker auto-continue (an Antigravity worker's NOT_FOUND turn) sends no turn while Pause all is engaged: held once per Dispatch with a note on the worker's row and sent once at resume-all; the reviewer gate's rerun at start starts no reviewer until resume-all (starter rows worker-auto-continue, reviewer-gate-resume)`
+504. `BAD-1678 Memory truth counts a teammate's terminals and chats as the whole trees the fork claimed for them (not upstream's section total in its own metric, which counted shared pages twice), and orca diagnostics memory and the popover's section show a teammates line with a row per teammate, so the lines under the total add up to it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

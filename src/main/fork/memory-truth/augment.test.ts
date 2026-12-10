@@ -141,7 +141,9 @@ describe('forkAugmentMemorySnapshot', () => {
       setTeammateResourceReader({ chatTeammate: () => null, terminalLabel: () => null })
     )
 
-    it('leaves their terminal and chat to the teammates section and counts that in the total', async () => {
+    // BAD-1678: the teammates' trees are the fork's own whole trees, in the fork's metric, named as
+    // upstream's section names them; the lines under the total sum to it.
+    it('keeps their terminal and chat out of the workspaces and counts their whole trees as teammates', async () => {
       setTeammateResourceReader({
         chatTeammate: (sessionId) =>
           sessionId === 'c1' ? { botId: 'bot-1', accountId: 'usr_mate' } : null,
@@ -155,7 +157,10 @@ describe('forkAugmentMemorySnapshot', () => {
           name: 'Mate',
           cpu: 3,
           memory: 700 * MB,
-          sessions: [],
+          sessions: [
+            { sessionId: 'teammate-terminal:1', paneKey: null, pid: 300, cpu: 1, memory: 5 * MB }
+          ],
+          chats: [{ agentSessionId: 'c1', agent: 'claude', name: null, cpu: 2, memory: 695 * MB }],
           history: []
         }
       ]
@@ -179,9 +184,31 @@ describe('forkAugmentMemorySnapshot', () => {
       expect(truth.workspaces).toEqual([])
       expect(truth.unattributed).toEqual([])
       expect(JSON.stringify(truth)).not.toContain('person:')
-      // The app (450) and the teammates section (700); the chat's and terminal's own trees stay out.
-      expect(truth.grandTotal).toBe(1150 * MB)
+      // The app (450) and Mate's chat (1000) and terminal with its detached server (205), not
+      // upstream's live-subtree sum (700).
+      expect(truth.teammates).toMatchObject([
+        {
+          teammateId: 'usr_mate',
+          name: 'Mate',
+          memory: 1205 * MB,
+          sessions: [
+            { kind: 'chat', sessionId: 'c1', memory: 1000 * MB },
+            { kind: 'terminal', pid: 300, memory: 205 * MB, orphanCount: 1 }
+          ]
+        }
+      ])
+      expect(truth.grandTotal).toBe(1655 * MB)
+      const lines =
+        truth.app.total +
+        truth.workspaces.reduce((sum, w) => sum + w.memory, 0) +
+        truth.unattributed.reduce((sum, x) => sum + x.memory, 0) +
+        (truth.teammates ?? []).reduce((sum, x) => sum + x.memory, 0)
+      expect(lines).toBe(truth.grandTotal)
       expect(snapshot.totalMemory).toBe(truth.grandTotal)
+      // Upstream's teammates rows agree with the total.
+      expect(snapshot.teammates?.[0]).toMatchObject({ memory: 1205 * MB })
+      expect(snapshot.teammates?.[0].sessions[0].memory).toBe(205 * MB)
+      expect(snapshot.teammates?.[0].chats?.[0].memory).toBe(1000 * MB)
     })
   })
 

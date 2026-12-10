@@ -97,15 +97,30 @@ export const FORK_MEMORY_SWAP_GROWTH_HOLD_MS = 10 * 60_000
 export const FORK_MEMORY_SWAP_GROWTH_BYTES = 1024 ** 3
 export const FORK_MEMORY_SWAP_GROWTH_WINDOW_MS = 5 * 60_000
 
+/** A teammate's own terminals and chats on this computer (BAD-1678), measured as whole trees like
+ *  the owner's, named as upstream's teammates section names them. */
+export type ForkTeammateMemory = {
+  /** The teammate's Orca account; empty when upstream's section did not list the session. */
+  teammateId: string
+  /** As their share row names them; empty when unknown. */
+  name: string
+  memory: number
+  cpu: number
+  sessions: ForkSessionMemory[]
+}
+
 export type ForkMemoryTruth = {
   metric: ForkProcessMemoryMetric
-  /** App plus every session tree plus unattributed terminals, plus upstream's teammates section
-   *  total (BAD-1656; teammates' sessions are not in `workspaces`): what Orca really holds. */
+  /** App plus every session tree plus unattributed terminals plus teammates' trees (BAD-1656,
+   *  BAD-1678; teammates' sessions are not in `workspaces`): what Orca really holds, and the sum of
+   *  the lines under it. */
   grandTotal: number
   app: ForkAppMemory
   workspaces: ForkWorkspaceMemory[]
   /** Sessions with no workspace (terminals the host could not place). */
   unattributed: ForkSessionMemory[]
+  /** Teammates' trees (BAD-1678); absent from an older host, and empty with no teammate here. */
+  teammates?: ForkTeammateMemory[]
   status: ForkMemoryStatus
 }
 
