@@ -4,6 +4,8 @@
 // keeps the base only with that ticket, on a workspace created after it was issued and within ten
 // minutes. A worker that calls the import by hand on its own workspace, however new, has no ticket
 // older than its workspace, so it cannot choose what its review compares with.
+// BAD-1689: the ticket names the workspace the move creates (the target's repo and the branch), and
+// an agent asks for one only with a person's yes, so a ticket cannot set another workspace's base.
 import { randomBytes } from 'node:crypto'
 import {
   readForkCreationBase,
@@ -21,33 +23,59 @@ export const WORKTREE_MOVE_CARRIED_BASE_WINDOW_MS = 10 * 60 * 1000
 /** Tickets kept at once; the oldest goes first (a move uses one within minutes). */
 const MAX_OPEN_TICKETS = 64
 
+/** BAD-1689: the workspace a move will create: the target's repo selector and the branch. */
+export type WorktreeMoveTicketTarget = { repo: string; branch: string }
+
+type OpenTicket = WorktreeMoveTicketTarget & { issued: number }
+
 /** BAD-1620: move tickets this process issued and not yet used, with when each was issued. */
-const openTickets = new Map<string, number>()
+const openTickets = new Map<string, OpenTicket>()
 
 /** BAD-1620: a one-use ticket for a move this host's runtime begins as its target. */
-export function issueWorktreeMoveTicket(now: () => number = Date.now): { moveTicket: string } {
+export function issueWorktreeMoveTicket(
+  target: WorktreeMoveTicketTarget,
+  now: () => number = Date.now
+): { moveTicket: string } {
   const at = now()
-  for (const [ticket, issued] of openTickets) {
+  for (const [ticket, open] of openTickets) {
     if (
-      at - issued > WORKTREE_MOVE_CARRIED_BASE_WINDOW_MS ||
+      at - open.issued > WORKTREE_MOVE_CARRIED_BASE_WINDOW_MS ||
       openTickets.size >= MAX_OPEN_TICKETS
     ) {
       openTickets.delete(ticket)
     }
   }
   const moveTicket = randomBytes(32).toString('hex')
-  openTickets.set(moveTicket, at)
+  openTickets.set(moveTicket, { repo: target.repo, branch: target.branch, issued: at })
   return { moveTicket }
 }
 
-/** Uses a ticket up: when it was issued, or null for one this process never issued (or used). */
-function takeTicket(ticket: string | undefined): number | null {
+/** Uses a ticket up: the ticket, or null for one this process never issued (or used). */
+function takeTicket(ticket: string | undefined): OpenTicket | null {
   if (!ticket) {
     return null
   }
-  const issued = openTickets.get(ticket)
+  const open = openTickets.get(ticket)
   openTickets.delete(ticket)
-  return issued ?? null
+  return open ?? null
+}
+
+const shortBranch = (branch: string | null | undefined) =>
+  (branch ?? '').trim().replace(/^refs\/heads\//u, '')
+
+/** BAD-1689: the ticket was issued for this workspace: its repo and its branch. */
+function ticketNamesWorkspace(
+  ticket: OpenTicket,
+  workspace: { repoId?: string | null; branch?: string | null }
+): boolean {
+  const repoId = workspace.repoId?.trim()
+  const branch = shortBranch(workspace.branch)
+  return (
+    Boolean(repoId) &&
+    ticket.repo === `id:${repoId}` &&
+    branch !== '' &&
+    branch === shortBranch(ticket.branch)
+  )
 }
 
 export type WorktreeMoveBaseRuntime = {
@@ -74,19 +102,20 @@ export async function exportedCreationBase(
 /** The import's result, saying whether the target kept the base the move handed over. */
 export async function withCarriedBase<R extends object>(
   result: R,
-  worktreeId: string,
+  workspace: { id: string; repoId?: string | null; branch?: string | null },
   params: { creationBase?: ForkCreationBase; moveTicket?: string },
   deps: WorktreeMoveBaseDeps | undefined
 ): Promise<R & { creationBase?: 'kept' | 'not-kept' }> {
   // The ticket is used up by any import, so it never outlives the move it was issued for.
-  const issued = takeTicket(params.moveTicket)
+  const ticket = takeTicket(params.moveTicket)
   const carried = params.creationBase
   if (!carried) {
     return result
   }
   const kept =
-    issued !== null &&
-    (await deps?.keepCarriedBase(worktreeId, carried, issued).catch(() => false)) === true
+    ticket !== null &&
+    ticketNamesWorkspace(ticket, workspace) &&
+    (await deps?.keepCarriedBase(workspace.id, carried, ticket.issued).catch(() => false)) === true
   return { ...result, creationBase: kept ? 'kept' : 'not-kept' }
 }
 

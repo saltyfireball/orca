@@ -94,10 +94,12 @@ export function carriedBaseParam(
 /** BAD-1620: the target's ticket for this move, asked before its create so the ticket is older
  * than the workspace; null from an older target, which keeps no ticket. */
 export async function beginMoveOnTarget(
-  call: (side: 'target', method: string, params: Record<string, unknown>) => Promise<unknown>
+  call: (side: 'target', method: string, params: Record<string, unknown>) => Promise<unknown>,
+  workspace: { repo: string; branch: string }
 ): Promise<string | null> {
   try {
-    const reply = (await call('target', 'fork.worktreeMove.begin', {})) as {
+    // BAD-1689: the ticket names the workspace the create makes; an agent's call waits for a person.
+    const reply = (await call('target', 'fork.worktreeMove.begin', workspace)) as {
       moveTicket?: unknown
     } | null
     return typeof reply?.moveTicket === 'string' ? reply.moveTicket : null

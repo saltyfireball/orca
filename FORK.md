@@ -6442,6 +6442,33 @@ ones `SLRM-123 `).
     real runner, the real `begin` method and the target's real move service: a move keeps the base
     and a replay of its import keeps nothing; an import by hand on a workspace a minute old, with
     no ticket, a ticket of its own or an unknown one, leaves the record.
+  - **The ticket is a person's and names the workspace (BAD-1689).** `fork.worktreeMove.begin` gave a
+    ticket to any caller, and the import kept the carried base on any workspace created after it, so
+    an agent (a coordinator, or one that then starts a worker in a new worktree) could take a ticket,
+    create a workspace and import with a base of its choosing, such as the branch's own head. Now:
+    - `begin` takes the workspace the move will create, `repo` (the target's repo selector, `id:`
+      form) and `branch`, and both are required, so an older mover gets no ticket (the move then
+      warns that the target read its own base). The ticket keeps them; the import keeps the carried
+      base only when the workspace it names is in that repo and on that branch (with or without
+      `refs/heads/`), on top of BAD-1620's rules. A workspace that existed before the ticket
+      (any workspace with a base already recorded other than by this move's own create) never takes
+      one, since it is older than the ticket.
+    - An agent's `begin` waits for a person (`worktree-move-begin`, the owner-only path of BAD-1393:
+      `forkRequireOwnerPerson`), refused with no window and from a paired computer's agent. The CLI's
+      `orca worktree move` sends its caller report on `begin` only. The Orca window's Move dialog, a
+      paired window and a person's own terminal get the ticket at once. An agent's `orca worktree
+      move` asks the person on the target; if refused, the move goes on without the carried base and
+      says so in a warning.
+    - **Limit.** The agent test is the caller report's marker or terminal, as in BAD-1393: a client
+      that speaks the RPC by hand and sends neither reads as a person's shell. The binding still
+      limits what such a ticket can do to the one workspace it names.
+    - **Test.** `worktree-move-ticket.test.ts`, through the real dispatcher and `begin`, the person
+      gate and the target's real move service: an agent's `begin` from this host's shell and a paired
+      computer is refused with no window, issued after a person's yes (the question names the branch
+      and repo), and issued at once to the window, a paired window and a person's terminal; a `begin`
+      naming no workspace is refused; a ticket keeps the base on the workspace it names and nothing on
+      a new workspace on another branch or in another repo. `reviewer-review-base.test.ts` runs the
+      real runner end to end as before.
 
 - **Auto placement (SLRM-2266).** `orchestration worker-start --on auto` and
   `worktree create --host auto` start the work on the machine (this one or a paired server)
@@ -10541,6 +10568,7 @@ Apply these in this order. Each one is a single commit.
 499. `BAD-1684 orca worktree restore and a move's import run no smudge filter the repository's own config names (a global one such as git-lfs still runs), and the worker cleanup's base fetch passes --no-recurse-submodules`
 500. `BAD-1676 The records that vouch for device and share rows sign each entry with a key sealed by the OS keychain or the host key (a plain owner-only file where nothing seals), a missing or unkeyed record holds every row for a person, the first start after the update adopts the old record's rows once and tells the owner, and a device file notice also reaches the paired phones and desktops`
 501. `BAD-1688 The source of a workspace move refuses a submodule, nested repository or linked worktree holding work in its own export (the planner's text), and the export stops the named chats' turns before it reads the checkout`
+502. `BAD-1689 A workspace move's ticket names the workspace the move creates (the target's repo and the branch) and the import keeps a carried review base only there; an agent's fork.worktreeMove.begin waits for a person`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

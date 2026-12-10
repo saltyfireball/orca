@@ -308,7 +308,10 @@ describe.skipIf(process.platform === 'win32')(
         (await service.import(ForkWorktreeMoveImportParams.parse(handMade))).creationBase
       ).toBe('not-kept')
       // A ticket the worker asks for itself is newer than its workspace, so it is no move's.
-      const { moveTicket } = (await callMethod('fork.worktreeMove.begin', {})) as {
+      const { moveTicket } = (await callMethod('fork.worktreeMove.begin', {
+        repo: 'id:repo_1',
+        branch: 'team/task'
+      })) as {
         moveTicket: string
       }
       expect(
@@ -331,17 +334,19 @@ describe.skipIf(process.platform === 'win32')(
       const store = memoryStore('/nowhere')
       const own = { ref: 'origin/main', sha: 'a'.repeat(40) }
       store.setWorktreeMeta({ id: 'old' }, { orcaCreatedAt: 0, forkCreationBase: own })
-      const { moveTicket } = issueWorktreeMoveTicket(() => 0)
+      const { moveTicket } = issueWorktreeMoveTicket(
+        { repo: 'id:repo_1', branch: 'team/task' },
+        () => 0
+      )
       const deps = worktreeMoveBaseDeps(
         runtimeOf(store),
         () => WORKTREE_MOVE_CARRIED_BASE_WINDOW_MS + 1
       )
       const carried = { ref: 'origin/main', sha: 'b'.repeat(40) }
-      expect(await withCarriedBase({}, 'old', { creationBase: carried, moveTicket }, deps)).toEqual(
-        {
-          creationBase: 'not-kept'
-        }
-      )
+      const old = { id: 'old', repoId: 'repo_1', branch: 'refs/heads/team/task' }
+      expect(await withCarriedBase({}, old, { creationBase: carried, moveTicket }, deps)).toEqual({
+        creationBase: 'not-kept'
+      })
       expect(store.metas.get('old')?.forkCreationBase).toEqual(own)
     })
   }
@@ -374,7 +379,8 @@ function targetService(store: ReturnType<typeof memoryStore>, id: string, path: 
     codexHome: () => join(home, '.codex'),
     now: () => new Date(),
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the import reads only these fields.
-    showWorktree: async () => ({ id, git: { path } }) as never,
+    showWorktree: async () =>
+      ({ id, repoId: 'repo_1', git: { path, branch: 'refs/heads/team/task' } }) as never,
     git: async (args, options) => (await gitExecFileAsync(args, options)).stdout,
     gitBuffer: async (args, options) => (await gitExecFileAsyncBuffer(args, options)).stdout,
     records: () => [],

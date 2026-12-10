@@ -3,6 +3,7 @@
 import type { WorktreeMoveInProgress } from './worktree-move-in-progress'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { pairingCallerReportParams } from '../pairing-caller-report-params'
 
 /** Agents whose transcripts a move carries; each host adopts them by provider session id. */
 export const WORKTREE_MOVE_TRANSCRIPT_AGENTS = ['claude', 'codex'] as const
@@ -31,8 +32,18 @@ const Base64 = lazyZodSchema(() =>
 
 export const ForkWorktreeMoveInspectParams = lazyZodSchema(() => z.object({ worktree: Selector }))
 
-/** BAD-1620: the target issues a one-use move ticket before it creates the moved workspace. */
-export const ForkWorktreeMoveBeginParams = lazyZodSchema(() => z.object({}))
+/**
+ * BAD-1620: the target issues a one-use move ticket before it creates the moved workspace.
+ * BAD-1689: the ticket names the workspace the move will create (the target's repo and the branch),
+ * and an agent's call waits for a person; an older mover sends neither and gets no ticket.
+ */
+export const ForkWorktreeMoveBeginParams = lazyZodSchema(() =>
+  z.object({
+    repo: Selector,
+    branch: z.string().trim().min(1).max(1024),
+    ...pairingCallerReportParams()
+  })
+)
 
 /** BAD-1620: 32 random bytes in hex, issued by the target's `fork.worktreeMove.begin`. */
 export const WorktreeMoveTicket = lazyZodSchema(() => z.string().regex(/^[0-9a-f]{64}$/u))

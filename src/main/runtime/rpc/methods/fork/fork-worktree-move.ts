@@ -12,6 +12,7 @@ import {
 import { worktreeMoveService } from '../../../../fork/worktree-move/worktree-move-host'
 import { issueWorktreeMoveTicket } from '../../../../fork/worktree-move/worktree-move-base'
 import { ensureStructuredHostInstalled } from '../structured-sessions/creation/structured-agent-session-gate'
+import { forkRequireOwnerPerson } from '../../../../fork/pairing-person/pairing-person-rpc'
 
 /** Chats at rest after a restart live in a host that builds lazily, like the agentSession reads. */
 async function service(ctx: RpcContext) {
@@ -36,11 +37,20 @@ export const FORK_WORKTREE_MOVE_METHODS = [
   }),
   defineMethod({
     // BAD-1620: the target's ticket for this move, which its import must bring for a carried base.
+    // BAD-1689: bound to the workspace the move creates; an agent's call waits for a person.
     name: 'fork.worktreeMove.begin',
     permission: 'workspace',
     share: 'not-shared',
     params: ForkWorktreeMoveBeginParams,
-    handler: async () => issueWorktreeMoveTicket()
+    handler: async (params, ctx) => {
+      await forkRequireOwnerPerson(
+        ctx,
+        'worktree-move-begin',
+        params,
+        `Branch ${params.branch} into ${params.repo}.`
+      )
+      return issueWorktreeMoveTicket({ repo: params.repo, branch: params.branch })
+    }
   }),
   defineMethod({
     name: 'fork.worktreeMove.import',

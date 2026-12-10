@@ -81,6 +81,8 @@ export type OwnerControlAction =
   | 'inbox-source'
   // BAD-1683: `orca servers update` and `rollback`, and a server's own fork.serverUpdate.apply and rollback.
   | 'server-update'
+  // BAD-1689: the target's ticket for a workspace move, which lets the move set the new workspace's review base.
+  | 'worktree-move-begin'
 
 export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
@@ -108,7 +110,9 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'inbox-source':
     'answering or taking off a Decision inbox row a cap on agents raised (a bot room at its hop limit, a completion contract, the PR babysitter)',
   'server-update':
-    'installing a build of Orca on a server, or rolling one back (which build it runs)'
+    'installing a build of Orca on a server, or rolling one back (which build it runs)',
+  'worktree-move-begin':
+    'moving a workspace onto this host with its review base (the commit its work is reviewed against)'
 }
 
 export function isPairingAccessAction(action: PairingPersonAction): boolean {
