@@ -67,6 +67,8 @@ export const WRAPPER_OPTIONS: Record<string, WrapperOptions> = {
   caffeinate: { flags: 'dimsu', values: 'tw' },
   unbuffer: { flags: 'p' },
   busybox: { long: 'list list-full install help' },
+  // BAD-1674: toybox runs its applets as busybox does (toybox rm -rf PATH).
+  toybox: { long: GNU },
   // BAD-1480: GNU coreutils 9.x env and BSD env; -S/--split-string is read as a command line.
   env: {
     flags: '0iv',
