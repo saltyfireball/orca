@@ -3,6 +3,7 @@
 // asks its paired servers one at a time. No call carries an address, a checksum or a signer: the
 // server reads those from its own settings.
 import { z } from 'zod'
+import { pairingCallerReportParams } from './pairing-caller-report-params'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 const Version = lazyZodSchema(() =>
@@ -31,14 +32,18 @@ export const ForkServerUpdateApplyParams = lazyZodSchema(() =>
     /** Restart without waiting for running turns. */
     now: z.boolean().optional(),
     /** Minutes to wait for running turns; the server's setting when left out. */
-    waitMinutes: WaitMinutes.optional()
+    waitMinutes: WaitMinutes.optional(),
+    // BAD-1683: an agent's call waits for a person; an older host strips these.
+    ...pairingCallerReportParams()
   })
 )
 
 export const ForkServerUpdateRollbackParams = lazyZodSchema(() =>
   z.object({
     now: z.boolean().optional(),
-    waitMinutes: WaitMinutes.optional()
+    waitMinutes: WaitMinutes.optional(),
+    // BAD-1683: an agent's call waits for a person; an older host strips these.
+    ...pairingCallerReportParams()
   })
 )
 
@@ -97,7 +102,9 @@ export const ForkServersUpdateParams = lazyZodSchema(() =>
     version: Version.optional(),
     allowDowngrade: z.boolean().optional(),
     now: z.boolean().optional(),
-    waitMinutes: WaitMinutes.optional()
+    waitMinutes: WaitMinutes.optional(),
+    // BAD-1683: an agent's call waits for a person; an older host strips these.
+    ...pairingCallerReportParams()
   })
 )
 
@@ -105,7 +112,9 @@ export const ForkServersRollbackParams = lazyZodSchema(() =>
   z.object({
     server: ServerName,
     now: z.boolean().optional(),
-    waitMinutes: WaitMinutes.optional()
+    waitMinutes: WaitMinutes.optional(),
+    // BAD-1683: an agent's call waits for a person; an older host strips these.
+    ...pairingCallerReportParams()
   })
 )
 

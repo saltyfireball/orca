@@ -5997,6 +5997,19 @@ ones `SLRM-123 `).
     server that fails or does not answer is reported and the next one goes. The CLI and the card
     follow the run with `fork.servers.run`; text from a server is stripped of control characters
     before it prints.
+  - **An agent's update waits for a person (BAD-1683).** Which build a server runs is the owner's
+    choice: an agent's `orca servers update` (any server or `--all`, any `--version`, with
+    `--allow-downgrade` or `--now`) and `orca servers rollback`, and a server's own
+    `fork.serverUpdate.apply` and `rollback` asked by an agent, wait for a person's yes in the app
+    (`server-update`, `server-update-person.ts`), refused on a host with no window and from a
+    paired computer's agent, and start nothing until then. The question names the servers, the
+    version, a downgrade and `--now`. The CLI sends its caller report on update and rollback. A
+    downgrade to a release from before a guard landed would take that guard off the server.
+    `forkServerUpdateAuto` (this desktop updates its servers by itself) moved from a reviewed group
+    to the person-only settings, beside BAD-1629's update keys. The window, a phone, a person's
+    plain shell, a paired desktop's own update run (it calls apply with no caller report) and the
+    automatic update the owner switched on (no RPC) go as before. Tests:
+    `server-update-person.test.ts`, the last describe of `owner-settings-person.test.ts`.
   - **Settings:** `forkServerUpdateAccept` (on), `forkServerUpdateReleasesUrl`,
     `forkServerUpdateMacCertSha1`, `forkServerUpdateMacTeamId`, `forkServerUpdateTurnWaitMinutes`
     (30), `forkServerUpdateInstallCapMinutes` (120, BAD-1261), `forkServerUpdateReadySeconds` (180), `forkServerUpdateAutoRollback` (on),
@@ -10393,6 +10406,7 @@ Apply these in this order. Each one is a single commit.
 492. `BAD-1679 The command guard refuses an agent's move, delete, overwrite or redirect of the record of used owner messages and the owner token file, and a missing or unreadable record counts every owner message older than the start as used, so only a newer message (or one naming its ask) releases a hard-gated ask`
 493. `BAD-1682 Tests: fork-test-records.txt lists the test files known to fail on some hosts or to flake, with their need and reason; fork-tests.mjs check names the ones no step runs, the Fork tests step runs the checkpoint and real-git worktree removal tests, and fork-tests.mjs needs stops it on a runner whose git is too old; vitest-git-signing-env.test no longer deletes the shared test git config, which had made the checkpoint tests flake`
 494. `BAD-1671 An agent's orca babysit or orca babysit stop on a pull request whose babysit stopped at its round limit (its row in the Decision inbox) waits for a person (inbox-source), refused with no window; a pull request with no stuck entry and a person's own call go as before`
+495. `BAD-1683 An agent's orca servers update and rollback, and a server's own fork.serverUpdate.apply and rollback asked by an agent, wait for a person (server-update), refused with no window; forkServerUpdateAuto moves to the person-only settings; the window, a person's shell, a paired desktop's update run and the automatic update go as before`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

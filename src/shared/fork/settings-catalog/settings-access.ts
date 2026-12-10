@@ -291,7 +291,9 @@ const NEEDS_PERSON: SettingsKey[] = [
   'forkUpdateChannel',
   'automaticUpdateMode',
   'automaticUpdates',
-  'updateDelayDays'
+  'updateDelayDays',
+  // BAD-1683: whether this desktop installs its own version on every paired server by itself.
+  'forkServerUpdateAuto'
 ]
 const NEEDS_PERSON_SET: ReadonlySet<string> = new Set(NEEDS_PERSON)
 

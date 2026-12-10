@@ -109,7 +109,7 @@ export const FORK_REVIEWED_FORK: readonly ReviewedGroup[] = [
   },
   {
     reason:
-      'upkeep of paired servers and their routes; the addresses, signatures, and whether this host takes update requests are held',
+      'upkeep of paired servers and their routes; the addresses, signatures, whether this host takes update requests and whether this desktop updates its servers by itself (BAD-1683) are held',
     keys: [
       'forkEndpointFailover',
       'forkEndpointFailoverRetrySeconds',
@@ -122,7 +122,6 @@ export const FORK_REVIEWED_FORK: readonly ReviewedGroup[] = [
       'forkServerSetupOffer',
       'forkServerSetupParent',
       'forkServerSetupReadiness',
-      'forkServerUpdateAuto',
       'forkServerUpdateAutoRollback',
       'forkServerUpdateInstallCapMinutes',
       'forkServerUpdateReadySeconds',

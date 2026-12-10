@@ -455,3 +455,31 @@ describe('the update channel and the update keys need a person (BAD-1629)', () =
     expect(settings.updateDelayDays).toBe(3)
   })
 })
+
+// BAD-1683: with forkServerUpdateAuto on, this desktop installs its own version on every paired
+// server by itself; which build the servers run is the owner's, as `orca servers update` is.
+const SERVER_UPDATE_KEYS: KeyTable = [['forkServerUpdateAuto', 'true', true]]
+
+describe('the automatic server update switch needs a person (BAD-1683)', () => {
+  it("refuses an agent's set, reset and apply on a host with no window, writing nothing", () =>
+    expectAgentShellRefused(SERVER_UPDATE_KEYS))
+
+  it("refuses a paired computer's agent CLI (--environment) like a local agent's shell", () =>
+    expectPairedAgentRefused(SERVER_UPDATE_KEYS))
+
+  it("writes once a person allows it, and a person's own shell writes at once", async () => {
+    vi.stubEnv('CLAUDECODE', '1')
+    const asks: PairingPersonAsk[] = []
+    setForkPairingPersonConfirm(async (ask) => {
+      asks.push(ask)
+      return true
+    })
+    await set('forkServerUpdateAuto', 'true')
+    expect(asks.map((ask) => ask.detail)).toEqual(['Settings: forkServerUpdateAuto.'])
+    expect(settings.forkServerUpdateAuto).toBe(true)
+    vi.stubEnv('CLAUDECODE', '')
+    await set('forkServerUpdateAuto', 'false')
+    expect(asks).toHaveLength(1)
+    expect(settings.forkServerUpdateAuto).toBe(false)
+  })
+})

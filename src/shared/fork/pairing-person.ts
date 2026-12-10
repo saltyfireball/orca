@@ -79,6 +79,8 @@ export type OwnerControlAction =
   | 'inbox-resume'
   // BAD-1626: `orca inbox answer` or `orca inbox pause` on another feature's Decision inbox row.
   | 'inbox-source'
+  // BAD-1683: `orca servers update` and `rollback`, and a server's own fork.serverUpdate.apply and rollback.
+  | 'server-update'
 
 export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
@@ -104,7 +106,9 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'spend-usage-reset': "spending one of an account's usage resets, which does not come back",
   'inbox-resume': 'resuming a chat a person paused in the Decision inbox',
   'inbox-source':
-    'answering or taking off a Decision inbox row a cap on agents raised (a bot room at its hop limit, a completion contract, the PR babysitter)'
+    'answering or taking off a Decision inbox row a cap on agents raised (a bot room at its hop limit, a completion contract, the PR babysitter)',
+  'server-update':
+    'installing a build of Orca on a server, or rolling one back (which build it runs)'
 }
 
 export function isPairingAccessAction(action: PairingPersonAction): boolean {

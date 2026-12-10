@@ -39,6 +39,7 @@ import {
   liveForkServerUpdater
 } from '../../../../fork/server-update/server-update-live'
 import { listForkServers } from '../../../../fork/server-update/servers-fleet'
+import { forkServerUpdatePerson } from '../../../../fork/server-update/server-update-person'
 import { forkServersDeps, liveForkServersRuns } from '../../../../fork/server-update/servers-live'
 
 function settings(ctx: RpcContext): ForkServerUpdateSettings | null {
@@ -63,16 +64,21 @@ export const FORK_SERVER_UPDATE_METHODS = [
     permission: 'host-admin',
     share: 'not-shared',
     params: ForkServerUpdateApplyParams,
-    handler: async (params, ctx): Promise<ForkServerUpdateStartResult> =>
-      liveForkServerUpdater().apply(settings(ctx), params)
+    // BAD-1683: an agent's install on this server waits for a person.
+    handler: async (params, ctx): Promise<ForkServerUpdateStartResult> => {
+      await forkServerUpdatePerson(ctx, params, 'This server', params, 'fork.serverUpdate.apply')
+      return liveForkServerUpdater().apply(settings(ctx), params)
+    }
   }),
   defineMethod({
     name: 'fork.serverUpdate.rollback',
     permission: 'host-admin',
     share: 'not-shared',
     params: ForkServerUpdateRollbackParams,
-    handler: async (params, ctx): Promise<ForkServerUpdateStartResult> =>
-      liveForkServerUpdater().rollback(settings(ctx), params)
+    handler: async (params, ctx): Promise<ForkServerUpdateStartResult> => {
+      await forkServerUpdatePerson(ctx, params, 'This server', params, 'fork.serverUpdate.rollback')
+      return liveForkServerUpdater().rollback(settings(ctx), params)
+    }
   }),
   defineMethod({
     // BAD-1211: an outside install (dotfiles orca-server) asks before it restarts this server.
@@ -129,6 +135,14 @@ export const FORK_SERVER_UPDATE_METHODS = [
           `${version} is not a release version (this desktop may be a local build); name one to install`
         )
       }
+      // BAD-1683: an agent's update of any server, to any version, waits for a person.
+      await forkServerUpdatePerson(
+        ctx,
+        params,
+        params.all ? 'Every paired server' : `Servers ${params.servers!.join(', ')}`,
+        { ...params, version },
+        'orca servers update'
+      )
       return liveForkServersRuns(ctx.runtime).start(
         {
           kind: 'update',
@@ -147,8 +161,15 @@ export const FORK_SERVER_UPDATE_METHODS = [
     permission: 'host-admin',
     share: 'not-shared',
     params: ForkServersRollbackParams,
-    handler: async (params, ctx): Promise<ForkServersRunResult> =>
-      liveForkServersRuns(ctx.runtime).start(
+    handler: async (params, ctx): Promise<ForkServersRunResult> => {
+      await forkServerUpdatePerson(
+        ctx,
+        params,
+        `Server ${params.server}`,
+        { now: params.now },
+        'orca servers rollback'
+      )
+      return liveForkServersRuns(ctx.runtime).start(
         {
           kind: 'rollback',
           servers: [params.server],
@@ -157,6 +178,7 @@ export const FORK_SERVER_UPDATE_METHODS = [
         },
         ''
       )
+    }
   }),
   defineMethod({
     name: 'fork.servers.run',
