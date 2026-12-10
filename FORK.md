@@ -4084,6 +4084,17 @@ ones `SLRM-123 `).
     before. Test: `upstream-finished-chat-close.test.ts` (owner message, then mail as the last turn,
     through upstream's real closer and the fork pass's real `readFacts`: kept inside the window,
     closed past it; only mail, automation and agent-typed messages: closed as before).
+  - **The deleted-bot chat sweep follows it too (BAD-1675).** Upstream v1.4.302 added a closer for
+    chats left in the home of a local bot that was deleted (`createDeletedBotOrphanSweeper`,
+    `bot-finished-chat-eligibility.ts`), run by the host-start pass and the daily quiet pass after
+    7 quiet days. It closed the chat itself, so with `forkBotChatAutoClose` off those chats still
+    closed. It now asks `forkHoldsFinishedChatClose` before it closes (switch off: nothing closes;
+    the owner-typed rule and the grace hold as above), and a chat it closed joins
+    `fork-bot-chats-auto-closed.json` (`forkDeletedBotChatClosed`), so mail for it reopens it. It
+    writes no Home Chat row: the bot and its Home Chat are gone. Test:
+    `deleted-bot-chat-close.test.ts` (upstream's real start and daily passes on the chat host rig and
+    journal: switch off, nothing closes; an owner message inside the idle window keeps it; on, it
+    closes into the record and mail reopens it).
 - **Auto-close finished automation run chats (BAD-848).** An automation that runs with a fresh
   session opens a new chat tab every run, and nothing closed it: bot chat auto-close (BAD-734) and
   worker cleanup cover neither, so the tabs of runs from days ago piled up in the workspace. A
@@ -10384,6 +10395,7 @@ Apply these in this order. Each one is a single commit.
 491. `BAD-1677 A hard-gated owner's answer is refused when it is a question, when a restricting or deferring word (only, but, wait, later, first, ...) stands beside it, or when a later sentence of the owner's message takes it back (Delete it? No.), and the refusal names the rule that held`
 492. `BAD-1679 The command guard refuses an agent's move, delete, overwrite or redirect of the record of used owner messages and the owner token file, and a missing or unreadable record counts every owner message older than the start as used, so only a newer message (or one naming its ask) releases a hard-gated ask`
 493. `BAD-1682 Tests: fork-test-records.txt lists the test files known to fail on some hosts or to flake, with their need and reason; fork-tests.mjs check names the ones no step runs, the Fork tests step runs the checkpoint and real-git worktree removal tests, and fork-tests.mjs needs stops it on a runner whose git is too old; vitest-git-signing-env.test no longer deletes the shared test git config, which had made the checkpoint tests flake`
+494. `BAD-1675 Upstream's sweep of a deleted bot's chats follows the fork's auto-close rule: with forkBotChatAutoClose off it closes nothing at start or in the daily pass, a chat the owner typed into within the idle window is kept, and a chat it closes joins the reopen record`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -11768,6 +11780,10 @@ Upstream files only get short hooks, which keeps merges small:
     the owner's last message from the journal). The journal reader gains one fork read,
     `fork-owner-typed-at` (`JournalConsumerRead` in `journal-domain-consumer-reads.ts`, its case in
     `journal-sql-point-read.ts`), which `readForkOwnerTypedAt` asks the host's journal readers for.
+  - BAD-1675: `bot-finished-chat-eligibility.ts` (`createDeletedBotOrphanSweeper`'s close) asks
+    `forkHoldsFinishedChatClose` before `closeStructuredAgentSessionChild` and calls
+    `forkDeletedBotChatClosed` after a close; the returned object is named `sweeper` so the grace
+    retry can call its own close.
   - `bots-chat-tree.ts` serves `forkOpenBotChatTree` for a read with no `chatId`; `BotChatTreeRead`
     (`bot-chat-tree.ts`) gains an optional `closedTotal`.
   - `session-recipient.ts` (`prepareSessionRecipient`) and `bots-chat-reach.ts` (`botChatMailReach`,
