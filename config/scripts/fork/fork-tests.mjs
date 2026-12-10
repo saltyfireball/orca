@@ -10,6 +10,13 @@
 //   node config/scripts/fork/fork-tests.mjs list          the Fork tests step's vitest filters
 //   node config/scripts/fork/fork-tests.mjs list-mobile   the Mobile fork tests step's filters,
 //                                                         relative to mobile/
+// BAD-1682: fork-test-records.txt lists the test files known to fail on some hosts or to flake.
+// `check` also fails on a record whose file is gone or whose line it cannot read, and names each
+// recorded file no step runs; `needs` fails when this host lacks the git a recorded file the Fork
+// tests step runs needs.
+//
+//   node config/scripts/fork/fork-tests.mjs needs         exits 1 naming each unmet need
+import { execFileSync } from 'node:child_process'
 import { existsSync, globSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -17,6 +24,7 @@ import { discoverUnitFiles } from '../ci/unit-selection/dependency-graph/ci-unit
 
 export const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..')
 export const EXTRAS_FILE = 'config/scripts/fork/fork-test-extras.txt'
+export const RECORDS_FILE = 'config/scripts/fork/fork-test-records.txt'
 
 /** Folders the fork owns whole; vitest runs every test under each. */
 export const FORK_TEST_FOLDERS = [
@@ -74,6 +82,64 @@ export function parseExtras(text) {
 
 const inFolders = (file, folders) => folders.some((folder) => file.startsWith(folder))
 
+const RECORD_KINDS = new Set(['host', 'flaky'])
+
+/**
+ * The records list: `path | host or flaky | what it needs | why` per line; `#` starts a comment.
+ * A line it cannot read comes back as `{ line, problem }` in `bad`.
+ */
+export function parseRecords(text) {
+  const records = []
+  const bad = []
+  for (const line of text.split('\n')) {
+    const body = line.trim()
+    if (!body || body.startsWith('#')) {
+      continue
+    }
+    const [file, kind, needs, why] = body.split('|').map((part) => part.trim())
+    if (!file || !needs || !why) {
+      bad.push({ line: body, problem: 'needs four fields: path | host or flaky | needs | why' })
+    } else if (!RECORD_KINDS.has(kind)) {
+      bad.push({ line: body, problem: `kind is ${kind}, not host or flaky` })
+    } else {
+      records.push({ file, kind, needs, why })
+    }
+  }
+  return { records, bad }
+}
+
+/** Recorded files no step runs, and records naming a file that is gone. */
+export function checkRecords({ records, runs, exists }) {
+  return {
+    unrun: records.filter(({ file }) => !runs(file)),
+    goneRecords: records.filter(({ file }) => !exists(file)).map(({ file }) => file)
+  }
+}
+
+const GIT_NEED = /^git>=(\d+)\.(\d+)$/
+
+/** Each recorded file the step runs whose `git>=X.Y` need this host's git (`major.minor`) misses. */
+export function unmetNeeds({ records, runs, gitVersion }) {
+  const [major, minor] = gitVersion
+  return records.filter(({ file, needs }) => {
+    const need = GIT_NEED.exec(needs)
+    if (!need || !runs(file)) {
+      return false
+    }
+    const [wantMajor, wantMinor] = [Number(need[1]), Number(need[2])]
+    return major < wantMajor || (major === wantMajor && minor < wantMinor)
+  })
+}
+
+function hostGitVersion() {
+  const text = execFileSync('git', ['--version'], { encoding: 'utf8' })
+  const match = /(\d+)\.(\d+)/.exec(text)
+  if (!match) {
+    throw new Error(`cannot read a version from: ${text}`)
+  }
+  return [Number(match[1]), Number(match[2])]
+}
+
 /**
  * What is wrong with the step's list: fork tests it misses, extras that are gone, and extras a
  * folder already runs. `read` returns a file's text; `exists` says whether an extra is still there.
@@ -103,6 +169,18 @@ function readExtras(root) {
 
 const isMobile = (file) => file.startsWith(MOBILE_DIR)
 
+function readRecords(root) {
+  const file = path.join(root, RECORDS_FILE)
+  return existsSync(file) ? parseRecords(readFileSync(file, 'utf8')) : { records: [], bad: [] }
+}
+
+/** Whether a Fork sync step (Fork tests or Mobile fork tests) runs the file. */
+function runByStep(root) {
+  const extras = new Set(readExtras(root))
+  const folders = [...FORK_TEST_FOLDERS, ...MOBILE_FORK_TEST_FOLDERS]
+  return (file) => inFolders(file, folders) || extras.has(file)
+}
+
 /** The Fork tests step's filters (the root vitest): everything but mobile/. */
 export function forkTestFilters(root = REPO_ROOT) {
   return [...FORK_TEST_FOLDERS, ...readExtras(root).filter((file) => !isMobile(file))]
@@ -116,13 +194,35 @@ export function mobileForkTestFilters(root = REPO_ROOT) {
 }
 
 export function checkRepo(root = REPO_ROOT) {
-  return checkForkTests({
-    testFiles: [...discoverUnitFiles(root), ...discoverMobileUnitFiles(root)],
-    folders: [...FORK_TEST_FOLDERS, ...MOBILE_FORK_TEST_FOLDERS],
-    extras: readExtras(root),
-    read: (file) => readFileSync(path.join(root, file), 'utf8'),
-    exists: (file) => existsSync(path.join(root, file))
-  })
+  const exists = (file) => existsSync(path.join(root, file))
+  const { records, bad } = readRecords(root)
+  return {
+    ...checkForkTests({
+      testFiles: [...discoverUnitFiles(root), ...discoverMobileUnitFiles(root)],
+      folders: [...FORK_TEST_FOLDERS, ...MOBILE_FORK_TEST_FOLDERS],
+      extras: readExtras(root),
+      read: (file) => readFileSync(path.join(root, file), 'utf8'),
+      exists
+    }),
+    ...checkRecords({ records, runs: runByStep(root), exists }),
+    badRecords: bad
+  }
+}
+
+function needsMain(root = REPO_ROOT) {
+  const { records } = readRecords(root)
+  const gitVersion = hostGitVersion()
+  const unmet = unmetNeeds({ records, runs: runByStep(root), gitVersion })
+  for (const { file, needs, why } of unmet) {
+    process.stderr.write(
+      `${file}: needs ${needs}, this host has git ${gitVersion.join('.')} (${why})\n`
+    )
+  }
+  if (unmet.length > 0) {
+    return 1
+  }
+  process.stdout.write('fork tests: this host meets the needs of every recorded file a step runs\n')
+  return 0
 }
 
 function main(command) {
@@ -134,11 +234,14 @@ function main(command) {
     process.stdout.write(`${mobileForkTestFilters().join('\n')}\n`)
     return 0
   }
+  if (command === 'needs') {
+    return needsMain()
+  }
   if (command !== 'check') {
-    process.stderr.write('usage: fork-tests.mjs check|list|list-mobile\n')
+    process.stderr.write('usage: fork-tests.mjs check|list|list-mobile|needs\n')
     return 2
   }
-  const { missing, gone, redundant } = checkRepo()
+  const { missing, gone, redundant, unrun, goneRecords, badRecords } = checkRepo()
   const problems = [
     ...missing.map(
       ({ file, marker }) =>
@@ -149,8 +252,19 @@ function main(command) {
     ),
     ...redundant.map(
       (file) => `${file}: listed in ${EXTRAS_FILE} but a fork folder runs it already`
-    )
+    ),
+    ...goneRecords.map(
+      (file) => `${file}: recorded in ${RECORDS_FILE} but not there; remove or fix the path`
+    ),
+    ...badRecords.map(({ line, problem }) => `${RECORDS_FILE}: ${problem}: ${line}`)
   ]
+  if (unrun.length > 0) {
+    process.stdout.write(
+      `Recorded in ${RECORDS_FILE} and run by no Fork sync step:\n${unrun
+        .map(({ file, kind, needs }) => `  ${file} (${kind}, needs ${needs})`)
+        .join('\n')}\n`
+    )
+  }
   if (problems.length > 0) {
     process.stderr.write(`${problems.join('\n')}\n`)
     return 1

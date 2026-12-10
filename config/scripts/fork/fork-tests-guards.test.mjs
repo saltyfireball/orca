@@ -5,6 +5,8 @@
 // fails while a fork test is in neither.
 // BAD-1482: the phone's fork tests (mobile/, its own vitest) ran in no job; the Mobile fork tests
 // step runs them, the check covers mobile/, and the commit counts as tested only after both steps.
+// BAD-1682: the files known to fail on some hosts or to flake are listed in fork-test-records.txt,
+// the checkpoint and worktree removal ones run in Fork tests, and check names the ones no step runs.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -12,6 +14,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   EXTRAS_FILE,
   FORK_TEST_FOLDERS,
+  RECORDS_FILE,
   MOBILE_FORK_TEST_FOLDERS,
   MOBILE_UNIT_INCLUDE,
   checkForkTests,
@@ -20,7 +23,9 @@ import {
   forkTestFilters,
   forkTestMarker,
   mobileForkTestFilters,
-  parseExtras
+  parseExtras,
+  parseRecords,
+  unmetNeeds
 } from './fork-tests.mjs'
 
 const root = path.resolve(import.meta.dirname, '..', '..', '..')
@@ -120,7 +125,7 @@ describe('fork-sync Fork tests step', () => {
   })
 
   it('misses no fork test in this checkout, and lists no extra that is gone or redundant', () => {
-    expect(checkRepo(root)).toEqual({ missing: [], gone: [], redundant: [] })
+    expect(checkRepo(root)).toMatchObject({ missing: [], gone: [], redundant: [] })
   })
 })
 
@@ -205,7 +210,7 @@ describe('checkRepo on a fixture checkout', () => {
       { file: 'src/main/elsewhere/outside.test.ts', marker: 'BAD-2' }
     ])
     writeFileSync(path.join(dir, EXTRAS_FILE), 'src/main/elsewhere/outside.test.ts\n')
-    expect(checkRepo(dir)).toEqual({ missing: [], gone: [], redundant: [] })
+    expect(checkRepo(dir)).toMatchObject({ missing: [], gone: [], redundant: [] })
   })
 
   it('reads the phone tests too, and sends a listed one to the mobile step', () => {
@@ -225,7 +230,7 @@ describe('checkRepo on a fixture checkout', () => {
       path.join(dir, EXTRAS_FILE),
       'mobile/src/chat/notice.fork.test.ts\nmobile/src/chat/retry.test.tsx\nmobile/src/fork/inside.test.ts\n'
     )
-    expect(checkRepo(dir)).toEqual({
+    expect(checkRepo(dir)).toMatchObject({
       missing: [],
       gone: [],
       redundant: ['mobile/src/fork/inside.test.ts']
@@ -252,5 +257,112 @@ describe('the extras list', () => {
   it('keeps folder filters ending in a slash, so a sibling folder is not swept in', () => {
     expect(FORK_TEST_FOLDERS.every((folder) => folder.endsWith('/'))).toBe(true)
     expect(MOBILE_FORK_TEST_FOLDERS.every((folder) => folder.endsWith('/'))).toBe(true)
+  })
+})
+
+/** The recorded tests the fork's turn checkpoints and worktree removal snapshot lean on. */
+const RECORDED_IN_LANE = [
+  'src/main/native-chat/checkpoints/git-checkpoint-safety.test.ts',
+  'src/main/native-chat/checkpoints/git-checkpoint-core-attributes.test.ts',
+  'src/main/git/worktrees/removal/worktree-removal-real-git.test.ts'
+]
+
+describe('the recorded host and flaky tests', () => {
+  it('are each listed with a reason and a need, and none is gone', () => {
+    const { records, bad } = parseRecords(readFileSync(path.join(root, RECORDS_FILE), 'utf8'))
+    expect(bad).toEqual([])
+    expect(records.length).toBeGreaterThanOrEqual(12)
+    const result = checkRepo(root)
+    expect(result.goneRecords).toEqual([])
+    expect(result.badRecords).toEqual([])
+  })
+
+  it.each(RECORDED_IN_LANE)('the Fork tests step runs %s', (file) => {
+    const { records } = parseRecords(readFileSync(path.join(root, RECORDS_FILE), 'utf8'))
+    expect(records.map((record) => record.file)).toContain(file)
+    expect(forkTestFilters(root)).toContain(file)
+    expect(checkRepo(root).unrun.map((record) => record.file)).not.toContain(file)
+  })
+
+  it('the step checks the runner meets their needs before it runs them', () => {
+    const step = forkTestsStep()
+    const needs = step.indexOf('node config/scripts/fork/fork-tests.mjs needs')
+    expect(needs).toBeGreaterThan(step.indexOf('node config/scripts/fork/fork-tests.mjs check'))
+    expect(step.indexOf('pnpm test $filters')).toBeGreaterThan(needs)
+  })
+
+  it('reads a record line and refuses one it cannot read', () => {
+    expect(
+      parseRecords(
+        [
+          '# a comment',
+          'a.test.ts | host | git>=2.48 | needs relative worktree paths',
+          'b.test.ts | sometimes | none | why',
+          'c.test.ts | flaky'
+        ].join('\n')
+      )
+    ).toEqual({
+      records: [
+        {
+          file: 'a.test.ts',
+          kind: 'host',
+          needs: 'git>=2.48',
+          why: 'needs relative worktree paths'
+        }
+      ],
+      bad: [
+        {
+          line: 'b.test.ts | sometimes | none | why',
+          problem: 'kind is sometimes, not host or flaky'
+        },
+        {
+          line: 'c.test.ts | flaky',
+          problem: 'needs four fields: path | host or flaky | needs | why'
+        }
+      ]
+    })
+  })
+
+  it('names an unmet git need only for a file a step runs', () => {
+    const records = [
+      { file: 'run.test.ts', kind: 'host', needs: 'git>=2.48', why: 'x' },
+      { file: 'unrun.test.ts', kind: 'host', needs: 'git>=2.48', why: 'x' },
+      { file: 'display.test.ts', kind: 'host', needs: 'display', why: 'x' }
+    ]
+    const runs = (file) => file !== 'unrun.test.ts'
+    expect(unmetNeeds({ records, runs, gitVersion: [2, 43] }).map((r) => r.file)).toEqual([
+      'run.test.ts'
+    ])
+    expect(unmetNeeds({ records, runs, gitVersion: [2, 48] })).toEqual([])
+    expect(unmetNeeds({ records, runs, gitVersion: [3, 0] })).toEqual([])
+  })
+})
+
+describe('checkRepo with records', () => {
+  it('names a record whose file is gone, and a recorded file no step runs', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'fork-records-'))
+    try {
+      for (const [file, text] of Object.entries({
+        [EXTRAS_FILE]: 'src/a/run.test.ts\n',
+        [RECORDS_FILE]: [
+          'src/a/run.test.ts | flaky | none | x',
+          'src/a/unrun.test.ts | host | display | y',
+          'src/a/gone.test.ts | flaky | none | z'
+        ].join('\n'),
+        'src/a/run.test.ts': "it('a', () => {})\n",
+        'src/a/unrun.test.ts': "it('b', () => {})\n"
+      })) {
+        mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
+        writeFileSync(path.join(dir, file), text)
+      }
+      const result = checkRepo(dir)
+      expect(result.goneRecords).toEqual(['src/a/gone.test.ts'])
+      expect(result.unrun.map((record) => record.file)).toEqual([
+        'src/a/unrun.test.ts',
+        'src/a/gone.test.ts'
+      ])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

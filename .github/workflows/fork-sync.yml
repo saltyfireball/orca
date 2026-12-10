@@ -224,6 +224,8 @@ jobs:
         if: steps.merge.outputs.changed == 'true' || (inputs.release && steps.plan.outputs.released == 'false') || steps.due.outputs.due == 'true'
         run: |
           node config/scripts/fork/fork-tests.mjs check
+          # BAD-1682: a runner whose git is older than a recorded file the step runs needs fails here, by name.
+          node config/scripts/fork/fork-tests.mjs needs
           filters=$(node config/scripts/fork/fork-tests.mjs list)
           # shellcheck disable=SC2086 # one vitest filter per word; no path holds a space
           pnpm test $filters --maxWorkers=2

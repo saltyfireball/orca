@@ -1,11 +1,15 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { gitSigningOffEnv } from '../test-runtime/environment/vitest-git-signing-env.mjs'
 
 const cleanup = []
+// BAD-1682: the global config every test process points GIT_CONFIG_GLOBAL at. This file once
+// deleted it in cleanup, so real-git tests that ran after it in any worker read the developer's
+// own config and ignore file (a `lib/` or `target/` there failed the checkpoint tests).
+let sharedConfig
 
 afterEach(() => {
   for (const path of cleanup.splice(0)) {
@@ -28,7 +32,7 @@ it('ignores the developer global config: unsigned, no merge.ff, no hooks', () =>
   )
   const inherited = { ...process.env, GIT_CONFIG_GLOBAL: globalConfig }
   const env = { ...inherited, ...gitSigningOffEnv() }
-  cleanup.push(env.GIT_CONFIG_GLOBAL)
+  sharedConfig = env.GIT_CONFIG_GLOBAL
 
   const git = (...args) =>
     execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=t@example.invalid', ...args], {
@@ -49,4 +53,10 @@ it('ignores the developer global config: unsigned, no merge.ff, no hooks', () =>
 
   expect(git('cat-file', '-t', 'v1.0.0')).toBe('commit')
   expect(git('log', '-1', '--format=%an %G?')).toBe('Test N')
+})
+
+it('leaves the shared global config in place for the tests after it', () => {
+  // Before gitSigningOffEnv() again, which writes the file when it is missing.
+  expect(existsSync(sharedConfig)).toBe(true)
+  expect(sharedConfig).toBe(gitSigningOffEnv().GIT_CONFIG_GLOBAL)
 })
