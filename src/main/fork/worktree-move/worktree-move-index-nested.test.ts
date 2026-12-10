@@ -412,3 +412,39 @@ describe.skipIf(!posix)('moving a workspace whose config names programs', () => 
     expect(git(target, ['-c', 'filter.m.clean=cat', 'show', ':a.txt'])).toBe('a2 staged\n')
   })
 })
+
+// BAD-1684: the import's git apply writes the carried files through no smudge program the target
+// repository's config names for a path the checked-out .gitattributes marks.
+describe.skipIf(!posix)('moving into a repository whose config names a smudge program', () => {
+  it('runs none and writes the carried file as it was', async () => {
+    const marker = join(root, 'smudge.ran')
+    const script = join(root, 'smudge.sh')
+    // Marks only for the file the import writes, not for what the create checks out.
+    await writeFile(script, `#!/bin/sh\ncase "$1" in *.dat) touch '${marker}';; esac\ncat\n`)
+    await writeFile(join(source, '.gitattributes'), '*.dat filter=m\n')
+    git(source, ['add', '.gitattributes'])
+    git(source, ['commit', '-q', '-m', 'attributes'])
+    git(targetClone, ['config', 'filter.m.smudge', `sh '${script}' %f`])
+    await writeFile(join(source, 'c.dat'), 'c untracked\n')
+    // The setup is real: a plain git apply of a new .dat file here runs the program.
+    git(targetClone, ['switch', '-q', '-c', 'probe'])
+    await writeFile(join(targetClone, '.gitattributes'), '*.dat filter=m\n')
+    const probePatch = join(root, 'probe.patch')
+    await writeFile(
+      probePatch,
+      'diff --git a/p.dat b/p.dat\nnew file mode 100644\n--- /dev/null\n+++ b/p.dat\n@@ -0,0 +1 @@\n+p\n'
+    )
+    git(targetClone, ['apply', probePatch])
+    expect(existsSync(marker)).toBe(true)
+    await rm(marker)
+    await rm(join(targetClone, 'p.dat'))
+    await rm(join(targetClone, '.gitattributes'))
+    git(targetClone, ['switch', '-q', 'main'])
+
+    const result = await move()
+
+    expect(result.kind).toBe('moved')
+    expect(existsSync(marker)).toBe(false)
+    expect(await readFile(join(target, 'c.dat'), 'utf8')).toBe('c untracked\n')
+  })
+})

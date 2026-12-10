@@ -168,6 +168,8 @@ export async function fetchWorkerArchiveBases(
         '--quiet',
         '--no-tags',
         '--no-write-fetch-head',
+        // BAD-1684: a submodule's own config (which nothing here reads) never starts a fetch program.
+        '--no-recurse-submodules',
         remote,
         `+refs/heads/${branch}:refs/remotes/${remote}/${branch}`
       ],

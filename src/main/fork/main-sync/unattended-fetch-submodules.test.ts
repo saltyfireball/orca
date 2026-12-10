@@ -1,7 +1,7 @@
-// BAD-1628: the fetches Orca runs by itself (main sync, the runtime's background fetch) never
-// recurse into a submodule, whose own config the unattended fetch's scoped probe never reads. The
-// submodule's config names an upload-pack program that leaves a marker, and the checkout asks for
-// recursion with fetch.recurseSubmodules=true.
+// BAD-1628, BAD-1684: the fetches Orca runs by itself (main sync, the runtime's background fetch,
+// the worker cleanup's base fetch) never recurse into a submodule, whose own config the unattended
+// fetch's scoped probe never reads. The submodule's config names an upload-pack program that leaves
+// a marker, and the checkout asks for recursion with fetch.recurseSubmodules=true.
 import { existsSync } from 'node:fs'
 import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -15,6 +15,7 @@ import {
 import type { LostWorkRepo } from '../lost-work/lost-work-scan'
 import { syncMainSyncRepo } from './main-sync-repo'
 import { RuntimeRemoteFetchController } from '../../runtime/repositories/runtime-remote-fetch-controller'
+import { fetchWorkerArchiveBases } from '../worker-archive/worker-archive-git'
 
 let sandbox: LostWorkSandbox
 let repo: LostWorkRepo
@@ -73,6 +74,12 @@ describe('unattended fetches and submodules', { timeout: 30_000 }, () => {
       'origin'
     )
     expect(result).toEqual({ ok: true })
+    expect(existsSync(marker)).toBe(false)
+  })
+
+  it("the worker cleanup's base fetch does not recurse into the submodule (BAD-1684)", async () => {
+    await sandbox.run(repo.path, 'remote', 'set-head', 'origin', 'main')
+    expect(await fetchWorkerArchiveBases(sandbox.git, repo.path)).toBe(true)
     expect(existsSync(marker)).toBe(false)
   })
 })
