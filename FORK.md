@@ -1421,6 +1421,36 @@ ones `SLRM-123 `).
   - **Code.** `src/renderer/src/fork/server-claude-accounts/`, `src/cli/fork/server-account-routing.ts`.
     Upstream hooks are listed under the patch list.
 
+- **The status bar's usage is this computer's (BAD-1704).** Upstream's status bar usage follows the
+  focused workspace's host (`useOwnerUsageRateLimits` reads `useActiveAccountOwner`). With a paired
+  server's workspace or tab in focus, the chips, the popover and its Claude picker showed that
+  server's accounts under a plain "Accounts" heading. Only the trigger's hover title named the
+  server. Seen 2026-12-10 with desktop 1.4.302001: the picker listed the server's System default and
+  its two token accounts, with its selection ticked. The browser login, the API key accounts and
+  their usage were missing, and the tick was not the account `orca account list` calls active on
+  this computer. The code was the same in 1.4.299002, so the difference was which workspace had focus.
+  - **Owner.** `forkStatusBarAccountOwner` keeps the whole usage area (every provider) on this
+    computer. A focused WSL host still owns it, since its distro's accounts are this computer's.
+    Each paired server's Claude account stays in the menu's Servers section (BAD-1154). A server's
+    Codex and Antigravity accounts are in Settings > Accounts with the host picker. A chat's
+    account menu still lists the chat's host.
+  - **Heading.** The Claude picker's heading reads `Accounts on <this computer>` (its host name,
+    without `.local`), or `Accounts on <server>` in a chat's menu on a server. A web client has no
+    host name and keeps "Accounts".
+  - **System default.** Its row shows the email System default's folder is logged in as
+    (`systemDefaultEmail` from the account list; host rows only).
+  - **Test.** `tests/e2e/remote/paired-runtime/accounts/status-bar-claude-picker.unit.test.ts`: the
+    real main-process account service over real folders (a browser login, two API keys, two
+    subscription tokens, a System default login; made-up emails), read through the renderer's real
+    owner hook and Claude menu with a paired server's workspace in focus. Every account the service
+    lists shows with the service's active one ticked and this computer's usage on it. The server's
+    account shows only in its Servers row, the heading names this computer, and System default shows
+    its email. Undoing either the owner or the System default change fails it.
+    `use-owner-usage-rate-limits.test.tsx` passes the owner through, so it keeps covering
+    upstream's per-owner machinery, which chats and WSL hosts still use.
+  - **Code.** `src/renderer/src/fork/claude-account-picker/`. Upstream hooks are listed under the
+    patch list.
+
 - **Remote room questions carry the room's labels (BAD-1130).** A room with a member on another
   computer sends that member its question as mail, and labeled every post "Original human
   instruction", the owner token's post (BAD-1123) included. `remoteAsksFor` now takes the post's
@@ -10633,6 +10663,7 @@ Apply these in this order. Each one is a single commit.
 505. `BAD-1689 A workspace move's ticket names the workspace the move creates (the target's repo and the branch) and the import keeps a carried review base only there; an agent's fork.worktreeMove.begin waits for a person`
 506. `BAD-1693 Three Antigravity tests stop flaking: agy's token file snapshot carries the file's digest and a members.json snapshot is confirmed by its digest on the next read, so a same-size rewrite inside one mtime tick is seen; the account-switch test answers the host login shell capture itself`
 507. `BAD-1701 Fork main builds a release again: the built-module check runs the profile-state backup worker entry as electron-vite's bundle in out/main (build:electron-vite empties tsc's out/main after build:cli), and a test fails when a process entry names a path the full build does not leave`
+508. `BAD-1704 The status bar's usage and Claude picker are this computer's whatever workspace has focus (a focused WSL host still owns them), the picker's heading names the computer, and System default's row shows the email it is logged in as`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -10978,6 +11009,12 @@ Upstream files only get short hooks, which keeps merges small:
   "rosterKnown" JSX comment became a line comment above the `return`.
   `accounts-pane-claude-section.tsx` renders `ForkClaudeAccountHostPicker` where it rendered
   `remoteAccountScopeNotice` (the Codex section keeps the notice).
+- Status bar owner (BAD-1704): `use-owner-usage-rate-limits.ts` wraps `useActiveAccountOwner` in
+  `forkStatusBarAccountOwner`; its test mocks that hook to pass the owner through.
+  `ClaudeSwitcherForOwner.tsx` takes its list heading from `forkAccountsHeading` (falling back to the
+  stock key) with `useLocalComputerName`; `status-bar-claude-accounts.ts` spreads
+  `forkSystemDefaultRowDetail` into the System default target. All three come from
+  `src/renderer/src/fork/claude-account-picker/`.
 - Server model catalog (BAD-1189): `model-menu-invalidation.ts` adds the server's account epoch
   to `modelMenuRequestContext` and subscribes to it in `subscribeModelMenuInvalidation`;
   `runtime-provider-account-selection.ts` calls `forgetServerClaudeModelCatalog` after a remote

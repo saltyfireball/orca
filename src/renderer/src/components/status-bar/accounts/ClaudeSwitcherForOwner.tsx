@@ -53,6 +53,8 @@ import {
   useOpenClaudeAccountSettings
 } from './claude-account-card-sign-in'
 import { useClaudeResetSlots } from './claude-reset-slots'
+import { forkAccountsHeading } from '@/fork/claude-account-picker/accounts-heading'
+import { useLocalComputerName } from '@/fork/claude-account-picker/use-local-computer-name'
 
 const EMPTY_CLAUDE_ACCOUNTS = emptyClaudeAccountsState()
 
@@ -86,6 +88,8 @@ export function ClaudeSwitcherForOwner({
     chatAction,
     activeRuntimeEnvironmentId
   )
+  // Fork (BAD-1704): the heading names this computer.
+  const localComputerName = useLocalComputerName(!hasActiveRuntimeEnvironment && !wslHostDistro)
   const providerAccountHostLabel = hasActiveRuntimeEnvironment
     ? (ownHostName ?? t('auto.components.status.bar.StatusBar.remoteServerLabel', 'Remote server'))
     : undefined
@@ -392,7 +396,12 @@ export function ClaudeSwitcherForOwner({
     >
       {rosterKnown ? (
         <AccountSwitchSection
-          heading={t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
+          heading={
+            forkAccountsHeading(
+              t,
+              hasActiveRuntimeEnvironment ? providerAccountHostLabel : localComputerName
+            ) ?? t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')
+          }
           targets={selectedGroup?.targets ?? []}
           panelShowsActiveAccount={panelShowsActiveAccount}
           onOpenSettings={openAccountSettings}

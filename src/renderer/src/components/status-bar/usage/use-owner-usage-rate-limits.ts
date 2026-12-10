@@ -13,6 +13,7 @@ import {
   subscribeOwnerAccounts
 } from '@/runtime/provider-accounts/observations/owner-accounts-stream'
 import { useActiveAccountOwner } from '@/runtime/provider-accounts/ownership/use-active-account-owner'
+import { forkStatusBarAccountOwner } from '@/fork/claude-account-picker/status-bar-owner'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import type {
   ProviderRateLimits,
@@ -118,8 +119,8 @@ export type OwnerUsageRateLimits = {
 
 /** Read provider usage from the focused workspace’s account owner, including that host’s own remote snapshot. */
 export function useOwnerUsageRateLimits(local: RateLimitState): OwnerUsageRateLimits {
-  // Why: route by the focused workspace's owner, never by the Active Server setting.
-  const owner = useActiveAccountOwner(LOCAL_TARGET)
+  // Fork (BAD-1704): this computer's accounts (or a focused WSL host's), not a server's.
+  const owner = forkStatusBarAccountOwner(useActiveAccountOwner(LOCAL_TARGET))
   const visibleHostLabel = useAppStore((s) => {
     const host = visibleAccountHostId(s)
     return host ? selectExecutionHostDisplayLabel(s, host) : null
