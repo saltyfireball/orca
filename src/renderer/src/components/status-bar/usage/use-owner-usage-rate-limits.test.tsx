@@ -37,6 +37,10 @@ vi.mock('@/runtime/provider-accounts/ownership/use-active-account-owner', () => 
   useActiveAccountOwner: () =>
     mocks.owner ? { target: mocks.owner, wslHostDistro: mocks.distro } : null
 }))
+// Fork (BAD-1704): the bar keeps this computer's owner; these cover upstream's per-owner machinery.
+vi.mock('@/fork/claude-account-picker/status-bar-owner', () => ({
+  forkStatusBarAccountOwner: (owner: unknown) => owner
+}))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: mocks.callRuntimeRpc
 }))

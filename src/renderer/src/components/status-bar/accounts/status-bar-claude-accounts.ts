@@ -10,6 +10,7 @@ import {
 } from '../../../../../shared/claude-account-identity'
 import type { ClaudeRateLimitAccountsState } from '../../../../../shared/agent-accounts/managed-account-types'
 import { translate } from '@/i18n/i18n'
+import { forkSystemDefaultRowDetail } from '@/fork/claude-account-picker/system-default-row'
 import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
 import {
   getCodexStatusRuntimeKey,
@@ -132,7 +133,8 @@ export function buildClaudeStatusSwitchGroups(
           id: null,
           label: translate('auto.components.status.bar.StatusBar.c676918adc', 'System default'),
           active: activeId === null,
-          runtimeTarget: target
+          runtimeTarget: target,
+          ...forkSystemDefaultRowDetail(state, target)
         },
         ...identities.map(({ selected, representative, usable }) => {
           const account = selected ?? usable ?? representative

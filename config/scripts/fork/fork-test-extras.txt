@@ -48,6 +48,7 @@ src/shared/keybindings/needs-you-keybinding.test.ts
 src/shared/native-chat/visuals/native-chat-visual-directive.fork.test.ts
 src/shared/remote-runtime/host-updates/remote-server-install-waiting.test.ts
 tests/e2e/remote/paired-runtime/accounts/server-claude-account-ui.unit.test.ts
+tests/e2e/remote/paired-runtime/accounts/status-bar-claude-picker.unit.test.ts
 
 # Upstream test files that carry a fork case; they run whole and must pass anyway.
 src/main/acp/turns/acp-structured-turns-steering.test.ts
@@ -64,6 +65,7 @@ src/shared/bots/bot-connectors-view.test.ts
 src/renderer/src/components/native-chat/composer/editor/native-chat-attachment-insert-boundary.test.tsx
 src/main/memory/collector.test.ts
 src/renderer/src/components/sidebar/chrome/SidebarToolbar.availability.test.tsx
+src/renderer/src/components/status-bar/usage/use-owner-usage-rate-limits.test.tsx
 src/main/git/command-runner/repo-local-programs.test.ts
 src/main/automations/bot-automation-launch.test.ts
 src/main/bots/bot-finished-chat-close.test.ts
