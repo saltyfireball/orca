@@ -22,6 +22,7 @@ import {
   type WorktreeMoveRunResult
 } from '../../shared/fork/worktree-move/worktree-move-runner'
 import type { ForkSettingsGetResult } from '../../shared/fork/settings-wire'
+import { pairingCallerReport } from '../../shared/fork/pairing-person'
 import { formatWorktreeMoveResult } from './worktree-move-format'
 
 /** A move creates a worktree and copies transcripts; give each call room. */
@@ -89,9 +90,14 @@ export const FORK_WORKTREE_MOVE_HANDLERS: Record<string, CommandHandler> = {
     let runtimeId = ''
     const result: WorktreeMoveRunResult = await runWorktreeMove({
       call: async (side, method, params) => {
+        // BAD-1689: the target's move ticket sets the new workspace's review base; an agent's waits.
+        const sent =
+          method === 'fork.worktreeMove.begin'
+            ? { ...params, ...pairingCallerReport(process.env) }
+            : params
         const reply = await (side === 'source' ? client : targetClient).call<unknown>(
           method,
-          params,
+          sent,
           { timeoutMs: MOVE_CALL_TIMEOUT_MS }
         )
         runtimeId ||= side === 'source' ? reply._meta.runtimeId : ''

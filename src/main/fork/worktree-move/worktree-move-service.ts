@@ -319,6 +319,11 @@ export class WorktreeMoveService {
     const result = await worktreeMoveImport(this.deps, params, worktree.git.path, (args, cwd) =>
       this.deps.git(args, { cwd })
     )
-    return moveBase.withCarriedBase(result, worktree.id, params, this.deps.moveBase)
+    return moveBase.withCarriedBase(
+      result,
+      { id: worktree.id, repoId: worktree.repoId, branch: worktree.git.branch },
+      params,
+      this.deps.moveBase
+    )
   }
 }
