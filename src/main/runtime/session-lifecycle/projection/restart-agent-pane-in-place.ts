@@ -47,6 +47,8 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       providerSession: AgentProviderSessionMetadata | null
       followupPrompt?: string
       alreadyAtRest?: boolean
+      /** Fork (BAD-1673): added to the resume's environment. */
+      env?: Readonly<Record<string, string>>
     },
     stillCurrent: () => boolean | Promise<boolean> = () => true,
     beforeStop: (current: RuntimePtyWorktreeRecord) => boolean = () => true
@@ -223,7 +225,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
           undefined,
           {
             command: resume.command,
-            env: resume.env,
+            env: session.env ? { ...resume.env, ...session.env } : resume.env,
             startupCommandDelivery: resume.startupCommandDelivery,
             ...(session.followupPrompt
               ? {
