@@ -431,6 +431,10 @@ jobs:
             exit 1
           fi
           echo "orcad template version $got"
+      # BAD-1672: the Linux tarballs pack these bytes. Each child bundle runs alone and the server
+      # CLI starts, so one that throws while loading (an import cycle) stops the tarballs here.
+      - name: Check the server bundles load
+        run: node config/scripts/fork/verify-built-modules-load.mjs --orcad-template out/orcad-template
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: orcad-template-fork

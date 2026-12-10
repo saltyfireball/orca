@@ -5191,13 +5191,28 @@ ones `SLRM-123 `).
   - `config/scripts/fork/verify-built-modules-load.mjs` (after the prerequisite steps of
     `build-mac-fork.mjs`, about 1 s): requires every module build:cli emitted under `out/cli`,
     `out/main` and `out/shared` once in a child node, and runs `out/cli/index.js --help`. A module
-    that throws on load (a late import or an import cycle) fails the build. Test fixtures and
-    process and worker entries (`*-entry.js`, which run their program when required: the native
-    host supervisor exits off Windows) are left out (`LOAD_EXEMPT`, with reasons). The
-    electron-vite bundles in `out/main` (its top-level files and `chunks/`) are not loaded: they
-    need Electron or a page, and the bundler orders hoisted imports itself. A module that calls
-    `process.exit` while loading is named as a failure (`ExitOnLoad`) instead of ending the loader
-    with no list; the first release with the check failed that way on the supervisor entry.
+    that throws on load (a late import or an import cycle) fails the build. Test fixtures are left
+    out (`LOAD_EXEMPT`, with reasons). The electron-vite bundles in `out/main` (its top-level
+    files, which hold its process and worker entries such as the native host supervisor that exits
+    off Windows, and `chunks/`) are not loaded: they need Electron or a page, and the bundler
+    orders hoisted imports itself. A module that calls `process.exit` while loading is named as a
+    failure (`ExitOnLoad`) instead of ending the loader with no list; the first release with the
+    check failed that way on the supervisor entry.
+  - **Process and worker entries, and the Linux server bundles (BAD-1672).** A name ending in
+    `-entry.js` is no longer an exemption (it had kept 11 plain modules such as
+    `directory-entry.js` out of the check). The tsc-emitted worker entries are listed by name in
+    `PROCESS_ENTRIES`, with what starts each, and each runs alone (`built-entry-runner.cjs`, a
+    child node with a throwaway home that exits as soon as the require returns): it passes when it
+    loads, exits, or throws its own guard (a plain `Error` from the entry's own code, as "must run
+    on a worker thread"), and fails on a ReferenceError or TypeError, a missing module, or an error
+    from a module it imports. A new worker entry fails the loader with its guard's message until
+    it is added. `--orcad-template DIR` runs the same per-entry check on the server template's 30
+    child bundles (`ORCAD_CHILD_ENTRY_POINTS`) and runs its CLI's `--help`; the
+    `orcad-template-fork` job of Fork sync runs it on Linux after `pnpm build:orcad-template` and
+    before the upload that the Linux tarballs pack and the Mac app ships. The server bundles are
+    esbuild's, which hoists imports, so the late-import fault cannot occur there; an import cycle
+    can (`ReferenceError: Cannot access 'x' before initialization`). One child that reads
+    `workerData.kind` before any guard passes on exactly that fault (`ENTRY_EXPECTED_FAULTS`).
 - **Fork strings outside the fork folders (BAD-1639).** Fork copy in a fork file beside upstream's
   (the bot item steps, mobile `src/fork`) or in a fork hook in an upstream file uses a key under
   `fork.`, which no catalog has, so its inline English renders. Upstream's localization verifiers
@@ -10236,6 +10251,7 @@ Apply these in this order. Each one is a single commit.
 483. `BAD-1657 Chat handoff: the new chat lands in the tab list of the person its start names, the RPC caller's (callerTabPerson) or, for an automatic hand-off at a usage limit, the source chat's (a background chat's goes to the owner); ChatHandoffPorts.create takes the person`
 484. `BAD-1659 The built-module load check leaves out process entries and electron-vite's bundles in out/main, and names a module that exits while loading`
 485. `BAD-1685 A webhook delivery to a switched-off automation starts nothing, queues no payload and is answered skipped; a person's Run now is unchanged`
+486. `BAD-1672 The built-module load check runs each process and worker entry alone (named in PROCESS_ENTRIES) instead of exempting every *-entry.js, and Fork sync's Linux template job runs it on the server's 30 child bundles and its CLI before the tarballs pack them`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

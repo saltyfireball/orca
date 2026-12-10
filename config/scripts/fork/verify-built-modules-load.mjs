@@ -2,32 +2,59 @@
 // --help, so an import that runs before it is initialised (a late import or an import cycle in
 // the CommonJS output) fails the build instead of every installed `orca` command. The release ran
 // into it as `Cannot access 'lazy_zod_schema_1' before initialization` in build:desktop.
+// BAD-1672: process and worker entries are run one by one (PROCESS_ENTRIES), and the Linux server
+// template's child bundles and CLI get the same check (--orcad-template), before a tarball packs them.
 //
 //   node config/scripts/fork/verify-built-modules-load.mjs [OUT_DIR]   exits 1 naming each failure
+//   node config/scripts/fork/verify-built-modules-load.mjs --orcad-template TEMPLATE_DIR
 import { spawnSync } from 'node:child_process'
-import { existsSync, globSync } from 'node:fs'
+import { existsSync, globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 export const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..')
 const LOADER = path.join(import.meta.dirname, 'built-module-loader.cjs')
+const ENTRY_RUNNER = path.join(import.meta.dirname, 'built-entry-runner.cjs')
 /** The tsc CommonJS output of build:cli; electron-vite's bundles beside it in out/main are exempt. */
 const EMITTED_DIRS = ['cli', 'main', 'shared']
 /** Entry files that run a program when required; each is checked by running it instead. */
 const RUNS_ON_REQUIRE = new Set(['cli/index.js'])
+
+/**
+ * The process and worker entries tsc emits: each refuses to run outside its worker or parent, so
+ * the loader would report its guard. Each runs alone instead (runEntry). A new one fails the loader
+ * with its own guard's message: add it here with what starts it.
+ */
+export const PROCESS_ENTRIES = [
+  {
+    file: 'main/persistence/profile-state/backup/profile-state-backup-worker-entry.js',
+    reason: 'worker thread the CLI build starts by path (tsconfig.cli.json)'
+  },
+  {
+    file: 'shared/remote-runtime/host-store/runtime-environment-store-worker-entry.js',
+    reason: 'worker thread of the runtime environment store'
+  }
+]
 
 /** Files that may throw on a plain require, each with the reason. */
 export const LOAD_EXEMPT = [
   // Test fixtures import vitest, which refuses require(), or a `?raw` asset only vite resolves.
   { pattern: /(?:^|\/)__fixtures__\//, reason: 'test fixture' },
   { pattern: /-test-fixture\.js$/, reason: 'test fixture' },
-  { pattern: /(?:^|\/)testing\/[^/]*fixture[^/]*\.js$/, reason: 'test fixture' },
+  {
+    pattern: /(?:^|\/)testing\/[^/]*fixture[^/]*\.js$/,
+    reason: 'test fixture'
+  },
   // electron-vite's bundles (out/main's top-level entries, preloads and workers, and chunks/) load
   // only in Electron or a page; tsc's own output for src/main sits in subfolders.
-  { pattern: /^main\/(?:[^/]+|chunks\/.+)\.js$/, reason: 'electron-vite bundle' },
-  // Process and worker entries run their program when required (the native host supervisor exits
-  // off Windows, orcad and the daemon start serving); the modules they import load on their own.
-  { pattern: /-entry\.js$/, reason: 'process or worker entry' }
+  // Its process and worker entries (the native host supervisor exits off Windows) are bundles too.
+  {
+    pattern: /^main\/(?:[^/]+|chunks\/.+)\.js$/,
+    reason: 'electron-vite bundle'
+  }
 ]
+
+const isProcessEntry = (file) => PROCESS_ENTRIES.some((entry) => entry.file === file)
 
 /** Repo-relative-to-OUT_DIR paths of the emitted modules to require, sorted. */
 export function emittedModules(outDir) {
@@ -36,7 +63,8 @@ export function emittedModules(outDir) {
     { cwd: outDir }
   )
     .map((file) => file.replaceAll('\\', '/'))
-    .filter((file) => !RUNS_ON_REQUIRE.has(file) && !file.endsWith('.test.js'))
+    .filter((file) => !RUNS_ON_REQUIRE.has(file) && !isProcessEntry(file))
+    .filter((file) => !file.endsWith('.test.js'))
     .filter((file) => !LOAD_EXEMPT.some(({ pattern }) => pattern.test(file)))
     .sort()
 }
@@ -62,9 +90,8 @@ export function loadFailures(outDir, files = emittedModules(outDir)) {
   }))
 }
 
-/** The built CLI's --help: null when it exits 0, else what it printed. */
-export function cliHelpFailure(outDir) {
-  const entry = path.join(outDir, 'cli', 'index.js')
+/** A built CLI's --help: null when it exits 0, else what it printed. */
+export function cliHelpFailure(outDir, entry = path.join(outDir, 'cli', 'index.js')) {
   if (!existsSync(entry)) {
     return `${entry} is missing`
   }
@@ -77,25 +104,140 @@ export function cliHelpFailure(outDir) {
     : `exit ${result.status ?? result.signal}: ${result.stderr.slice(-2000)}`
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename)) {
-  const outDir = path.resolve(process.argv[2] ?? path.join(REPO_ROOT, 'out'))
+/**
+ * Runs one process or worker entry as its program starts, alone in a child node with a throwaway
+ * home: null when it loads, exits, or throws its own guard (a plain Error from the entry's own
+ * code, as "must run on a worker thread" does), else why it failed. A ReferenceError or TypeError,
+ * a missing module, or an error from a module it imports is a load fault.
+ */
+export function runEntry(file, expectedFault = null) {
+  if (!existsSync(file)) {
+    return 'missing'
+  }
+  const home = mkdtempSync(path.join(tmpdir(), 'built-entry-home-'))
+  try {
+    const resultFile = path.join(home, 'entry-result.json')
+    const result = spawnSync(process.execPath, [ENTRY_RUNNER, resultFile, file], {
+      cwd: home,
+      env: {
+        ...process.env,
+        HOME: home,
+        USERPROFILE: home,
+        XDG_CONFIG_HOME: home
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      encoding: 'utf8',
+      maxBuffer: 16 * 1024 * 1024,
+      timeout: 60_000
+    })
+    if (!existsSync(resultFile)) {
+      return `ended ${result.status ?? result.signal} before it finished loading: ${String(result.stderr).slice(-2000)}`
+    }
+    const line = readFileSync(resultFile, 'utf8').trim()
+    const outcome = JSON.parse(line)
+    if (outcome.outcome !== 'threw') {
+      return null
+    }
+    const fault = `${outcome.name}: ${outcome.message}`
+    const guard = outcome.name === 'Error' && outcome.code === null && outcome.ownFrame
+    return guard || fault === expectedFault ? null : fault
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+}
+
+/** Each of PROCESS_ENTRIES under outDir that fails runEntry, as `{ file, message }`. */
+export function entryFailures(outDir, entries = PROCESS_ENTRIES) {
+  return entries
+    .map(({ file }) => ({ file, message: runEntry(path.join(outDir, file)) }))
+    .filter(({ message }) => message !== null)
+}
+
+/**
+ * Server child bundles that read their worker's data before any guard, so outside a worker they
+ * fail on it once every import has loaded. Each passes on exactly that fault, named here.
+ */
+export const ENTRY_EXPECTED_FAULTS = [
+  {
+    file: 'claude-conversation-fork-worker-entry.js',
+    fault: "TypeError: Cannot read properties of null (reading 'kind')",
+    reason: 'reads workerData.kind at load; outside a worker workerData is null'
+  }
+]
+
+/** The Linux server template's child bundles, from the list build-orcad.mjs builds them by. */
+export async function orcadTemplateChildren() {
+  const { ORCAD_CHILD_ENTRY_POINTS, orcadChildOutputFilename } =
+    await import('../orcad-distribution/server-bundle/orcad-entry-build.mjs')
+  return Object.values(ORCAD_CHILD_ENTRY_POINTS).map(orcadChildOutputFilename).sort()
+}
+
+/**
+ * The server template's own bytes (what the Linux tarballs pack): each child bundle runs alone as
+ * runEntry does, and its CLI starts with --help. Failures as `{ file, message }`.
+ */
+export function orcadTemplateFailures(templateDir, children) {
+  const expected = (file) => ENTRY_EXPECTED_FAULTS.find((entry) => entry.file === file)?.fault
+  const failures = children
+    .map((file) => ({
+      file,
+      message: runEntry(path.join(templateDir, file), expected(file))
+    }))
+    .filter(({ message }) => message !== null)
+  const help = cliHelpFailure(templateDir, path.join(templateDir, 'out', 'cli', 'index.js'))
+  return help ? [...failures, { file: 'out/cli/index.js --help', message: help }] : failures
+}
+
+async function main(args) {
+  if (args[0] === '--orcad-template') {
+    const templateDir = path.resolve(args[1] ?? path.join(REPO_ROOT, 'out', 'orcad-template'))
+    const children = await orcadTemplateChildren()
+    const failures = orcadTemplateFailures(templateDir, children)
+    for (const { file, message } of failures) {
+      console.error(`${file}: ${message}`)
+    }
+    if (failures.length > 0) {
+      return 1
+    }
+    console.log(
+      `verify-built-modules-load: ${children.length} server child bundles load and the server CLI starts`
+    )
+    return 0
+  }
+  const outDir = path.resolve(args[0] ?? path.join(REPO_ROOT, 'out'))
   const files = emittedModules(outDir)
   if (files.length === 0) {
     console.error(
       `verify-built-modules-load: no emitted modules under ${outDir}; run build:cli first`
     )
-    process.exit(1)
+    return 1
   }
   const failures = loadFailures(outDir, files)
+  const entries = entryFailures(outDir)
   const help = cliHelpFailure(outDir)
   for (const { file, name, message } of failures) {
     console.error(`${file}: ${name}: ${message}`)
   }
+  if (failures.some(({ name }) => name === 'Error')) {
+    console.error(
+      'A process or worker entry that refuses to load outside its worker goes in PROCESS_ENTRIES.'
+    )
+  }
+  for (const { file, message } of entries) {
+    console.error(`${file} (process entry): ${message}`)
+  }
   if (help) {
     console.error(`cli/index.js --help: ${help}`)
   }
-  if (failures.length > 0 || help) {
-    process.exit(1)
+  if (failures.length > 0 || entries.length > 0 || help) {
+    return 1
   }
-  console.log(`verify-built-modules-load: ${files.length} modules load and the CLI starts`)
+  console.log(
+    `verify-built-modules-load: ${files.length} modules and ${PROCESS_ENTRIES.length} process entries load and the CLI starts`
+  )
+  return 0
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename)) {
+  process.exitCode = await main(process.argv.slice(2))
 }
