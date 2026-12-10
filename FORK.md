@@ -6085,6 +6085,11 @@ ones `SLRM-123 `).
     automation carries it. The sender gets `202` with `skipped` (`Pause all is engaged` or `the
     automation is past its spend cap`; no spend figures), and the hook's last delivery reads
     `skipped run ID: why`.
+  - **Off means off (BAD-1685).** A delivery to a hook whose automation is switched off starts
+    nothing and queues no payload, as a held delivery: the sender gets `skipped` (`the automation
+    is switched off`), the hook's last delivery says so, and run history records the run skipped
+    with the hook's name. Switching the automation back on lets the next delivery run. A person's
+    own Run now on a switched-off automation is unchanged. Test: `webhook-run-hold.test.ts`.
 
 - **Settings from the CLI (SLRM-2160).** `orca settings` reads and writes the app's whole
   global settings object from a terminal or through one file, so no setting needs the Settings
@@ -8938,6 +8943,12 @@ ones `SLRM-123 `).
     all engaged after the delivery was taken; a started delivery keeps its payload),
     `webhook-listener.test.ts` (the skipped answer). Upstream hook: `automation-dispatch-request.ts`
     (one `forkWebhookRunRefused` call in `refuse`).
+    BAD-1685: a delivery to a switched-off automation started a run, since a manual run never reads
+    `enabled`. `forkWebhookDeliveryHoldReason` and `forkWebhookRunRefusal` now take the
+    automation's switch, so the delivery is held at the listener and refused in the dispatch
+    (`The automation is switched off; a webhook delivery does not start it.`). Upstream hook:
+    `automation-dispatch-request.ts` (the same `forkWebhookRunRefusal` call passes
+    `automation.enabled`).
   - **Terminal workers (BAD-799).** A restart's resume of a terminal worker (upstream's, under
     Resume work on restart) sends no continue prompt: the worker becomes a restart offer whose line
     says "Paused by pause-all at restart: `orca resume-all` resumes it", and the held Dispatch ids
@@ -10224,6 +10235,7 @@ Apply these in this order. Each one is a single commit.
 482. `BAD-1656 Memory truth: a teammate's terminals and chats stay out of the owner's workspaces (claimed, then left to upstream's teammates section), and the grand total adds that section's total, so a teammate's chat counts as upstream counts it; teammate-resource-usage.test mocks the fork's process source`
 483. `BAD-1657 Chat handoff: the new chat lands in the tab list of the person its start names, the RPC caller's (callerTabPerson) or, for an automatic hand-off at a usage limit, the source chat's (a background chat's goes to the owner); ChatHandoffPorts.create takes the person`
 484. `BAD-1659 The built-module load check leaves out process entries and electron-vite's bundles in out/main, and names a module that exits while loading`
+485. `BAD-1685 A webhook delivery to a switched-off automation starts nothing, queues no payload and is answered skipped; a person's Run now is unchanged`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

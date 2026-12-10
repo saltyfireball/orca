@@ -26,7 +26,7 @@ const SETTINGS_POLL_MS = 5_000
 export type WebhookRuntime = {
   requireStore(): {
     getSettings(): unknown
-    listAutomations?(): readonly { id: string; name: string }[]
+    listAutomations?(): readonly { id: string; name: string; enabled?: boolean }[]
   }
   runAutomationNow(id: string, expectedOwner?: AutomationOwnerPrecondition): Promise<{ id: string }>
   automationOwnerPrecondition(id: string): AutomationOwnerPrecondition | null
@@ -88,7 +88,11 @@ async function startRun(
   })
   // BAD-1627: a delivery held now queues no payload; its run is still asked for, so run history
   // records it as skipped with the hook's name, and the sender is told why.
-  const held = forkWebhookDeliveryHoldReason(hook.automationId)
+  // BAD-1685: a switched-off automation holds its hooks' deliveries.
+  const held = forkWebhookDeliveryHoldReason(
+    hook.automationId,
+    automationEntry(host, hook.automationId)?.enabled !== false
+  )
   if (!held) {
     queueWebhookPayload(hook.automationId, block, Date.now())
   }
@@ -182,17 +186,24 @@ function requireHost(): WebhookHost {
   return active
 }
 
-function automationName(host: WebhookHost, automationId: string): string | null {
+function automationEntry(
+  host: WebhookHost,
+  automationId: string
+): { name: string; enabled?: boolean } | null {
   try {
     return (
       host.runtime
         .requireStore()
         .listAutomations?.()
-        ?.find((entry) => entry.id === automationId)?.name ?? null
+        ?.find((entry) => entry.id === automationId) ?? null
     )
   } catch {
     return null
   }
+}
+
+function automationName(host: WebhookHost, automationId: string): string | null {
+  return automationEntry(host, automationId)?.name ?? null
 }
 
 export async function listForkWebhooks(): Promise<ForkWebhookListResult> {

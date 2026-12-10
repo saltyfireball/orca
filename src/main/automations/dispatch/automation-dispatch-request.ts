@@ -166,10 +166,12 @@ export async function requestAutomationDispatch(
   // Fork (BAD-679, FORK.md "Spend caps for every agent"): past its daily or weekly spend cap an
   // automation skips scheduled and event runs, and says why in run history.
   // Fork (BAD-1543): an agent's Run now is held by the cap and Pause all as a scheduled run is.
-  // Fork (BAD-1592): a webhook delivery's run is held by them too.
+  // Fork (BAD-1592): a webhook delivery's run is held by them too; BAD-1685: and by the
+  // automation's own switch, which a person's Run now ignores.
   const agentRun =
     run.trigger === 'manual'
-      ? (forkWebhookRunRefusal(automation.id) ?? forkAgentManualRunRefusal(automation.id))
+      ? (forkWebhookRunRefusal(automation.id, automation.enabled) ??
+        forkAgentManualRunRefusal(automation.id))
       : null
   if (agentRun) {
     return refuse({ error: agentRun })

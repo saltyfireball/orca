@@ -171,7 +171,8 @@ async function setup(beforeRun?: () => void) {
     })
   }
   const runs = () => store.listAutomationRuns(automation.id)
-  return { service, sessions, send, deliver, runByHand, spendPastTheCap, runs }
+  const switchAutomation = (enabled: boolean) => store.updateAutomation(automation.id, { enabled })
+  return { service, sessions, send, deliver, runByHand, spendPastTheCap, runs, switchAutomation }
 }
 
 describe('a webhook delivery (BAD-1592)', () => {
@@ -275,6 +276,31 @@ describe('a webhook delivery (BAD-1592)', () => {
     expect(sessions.startConversation.mock.calls.at(-1)![1].text).toContain(
       'started-delivery-epsilon'
     )
+    service.stop()
+  })
+
+  // BAD-1685: off means off; a switched-off automation's hook starts nothing.
+  it('starts nothing for a switched-off automation and leaves no payload', async () => {
+    const { service, sessions, send, runByHand, switchAutomation } = await setup()
+    switchAutomation(false)
+    const { answer, run } = await send({ marker: 'off-delivery-zeta' })
+    expect(answer.skipped).toBe('the automation is switched off')
+    expect(run.status).toBe('skipped_unavailable')
+    expect(run.error).toContain('switched off')
+    expect(run.error).toContain('Webhook "release-hook" asked for this run.')
+    expect(sessions.startConversation).not.toHaveBeenCalled()
+    expect((await listForkWebhooks()).hooks[0]!.lastDelivery?.result).toBe(
+      `skipped run ${run.id}: the automation is switched off`
+    )
+
+    // A person's own Run now on the switched-off automation is unchanged, and carries no payload.
+    expect(await runByHand()).not.toContain('off-delivery-zeta')
+
+    switchAutomation(true)
+    const after = await send({ marker: 'on-delivery-eta' })
+    expect(after.answer.skipped).toBeUndefined()
+    expect(after.run.status).not.toBe('skipped_unavailable')
+    expect(sessions.startConversation.mock.calls.at(-1)![1].text).toContain('on-delivery-eta')
     service.stop()
   })
 })
