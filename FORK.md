@@ -10369,6 +10369,7 @@ Apply these in this order. Each one is a single commit.
 489. `BAD-1691 Orchestration writes wait for the write lock beside the fork tables worker's connection: top-level SAVEPOINTs take it as they open, a lock past the wait names the fork tables writes in flight, a worker start that found the database locked before it made anything is placed again, and a lock failure spends no retries`
 490. `BAD-1673 Claude sessions Orca resumes on another account keep going on Claude Code 2.1.341: a native chat's resume passes --allow-account-switch where claude takes it, and Orca's terminal restarts after its own account switch set CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`
 491. `BAD-1677 A hard-gated owner's answer is refused when it is a question, when a restricting or deferring word (only, but, wait, later, first, ...) stands beside it, or when a later sentence of the owner's message takes it back (Delete it? No.), and the refusal names the rule that held`
+492. `BAD-1682 Tests: fork-test-records.txt lists the test files known to fail on some hosts or to flake, with their need and reason; fork-tests.mjs check names the ones no step runs, the Fork tests step runs the checkpoint and real-git worktree removal tests, and fork-tests.mjs needs stops it on a runner whose git is too old; vitest-git-signing-env.test no longer deletes the shared test git config, which had made the checkpoint tests flake`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -12975,6 +12976,23 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
        a fork case and run whole). The check fails the step while a fork test is in neither, or an
        extra is gone or already in a folder, so a fork test added anywhere fails the sync until it
        is listed, and no workflow edit is needed.
+     - the recorded host and flaky tests (BAD-1682): `config/scripts/fork/fork-test-records.txt`
+       lists each test file known to fail on some hosts or to flake (first recorded on BAD-1655),
+       one line each: `path | host or flaky | what it needs | why` (needs: `none`, `git>=X.Y`, or a
+       host word such as `display`, `macos-or-windows`, `fine-mtime`). `fork-tests.mjs check` fails
+       on a record whose file is gone or a line it cannot read, and prints each recorded file no
+       step runs with its need. The upstream tests the fork's turn checkpoints and worktree
+       removal snapshot lean on (`git-checkpoint-safety`, `git-checkpoint-core-attributes`,
+       `worktree-removal-real-git`) are in `fork-test-extras.txt`, so the Fork tests step runs
+       them and a failure fails the sync. Before the tests, `fork-tests.mjs needs` fails the step,
+       by name, when the runner's git is older than a recorded file it runs needs
+       (`worktree-removal-real-git` needs 2.48 for `worktree.useRelativePaths`).
+       The two checkpoint files had flaked because `vitest-git-signing-env.test.mjs` put the shared
+       test git config (`node_modules/.cache/orca-vitest-unsigned-*.gitconfig`, which every test
+       process's `GIT_CONFIG_GLOBAL` names) in its cleanup and deleted it. Real-git tests that ran
+       after it in any worker then read the developer's own config and ignore file, and a `lib/`
+       or `target/` line there broke the checkpoint fixtures. It keeps the file now, and a second
+       case checks that the file is still there.
      - mobile install and typecheck
      - the mobile fork tests (BAD-1482): the phone's fork tests, by the same three marks, run in
        the **Mobile fork tests** step with mobile's own vitest from `mobile/` (`pnpm test` over

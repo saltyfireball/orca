@@ -1,0 +1,26 @@
+# BAD-1682: test files known to fail on some hosts, or known to flake, so a red run there is not
+# read as a new break (first recorded on BAD-1655). One line per file:
+#
+#   path | host or flaky | what it needs | why
+#
+# "what it needs" is `none`, `git>=X.Y` (checked by `fork-tests.mjs needs` on the Fork tests
+# runner for each recorded file that step runs), or a word for a host condition (display,
+# macos-or-windows, fine-mtime). `fork-tests.mjs check` fails on a line naming a file that is gone
+# or a line it cannot read, and names each recorded file no Fork sync step runs. A flaky file names
+# its fix or its card in "why".
+
+# Host: they pass where their condition holds.
+src/main/browser/element-grab/grab-capture-clean.electron.test.ts | host | display | launches real Electron; Linux needs xvfb-run
+src/main/browser/element-grab/grab-offscreen-page.electron.test.ts | host | display | launches real Electron; Linux needs xvfb-run
+src/main/browser/element-grab/grab-page-keys.electron.test.ts | host | display | launches real Electron; Linux needs xvfb-run
+src/main/git/worktrees/removal/worktree-removal-real-git.test.ts | host | git>=2.48 | the relative backlink case sets worktree.useRelativePaths, new in git 2.48
+src/main/codex/history/shared-store/codex-account-copies.test.ts | host | macos-or-windows | the copy moves follow the macOS and Windows file rules
+src/main/codex/history/shared-store/codex-account-copies-limits.test.ts | host | macos-or-windows | the copy moves follow the macOS and Windows file rules
+src/main/claude-accounts/sign-in/claude-account-folder.test.ts | host | fine-mtime | two writes inside one mtime tick of the file system look unchanged (ext4 on Linux)
+src/main/browser/guest-lifecycle/manager/downloads/browser-download-copy-offers.test.ts | host | fine-mtime | a file swapped in within one mtime tick looks unchanged (ext4 on Linux)
+
+# Flaky.
+src/main/antigravity/agy-login-change-watch.test.ts | flaky | none | the external-write case sometimes sees no revision within 3 s (1 of 4 runs on Linux, 2026-12-10); needs its own card
+src/main/native-chat/checkpoints/git-checkpoint-safety.test.ts | flaky | none | fixed in BAD-1682: vitest-git-signing-env.test.mjs deleted the shared test git config, so later real-git tests read the developer's ignore file; Fork tests runs it
+src/main/native-chat/checkpoints/git-checkpoint-core-attributes.test.ts | flaky | none | fixed in BAD-1682: vitest-git-signing-env.test.mjs deleted the shared test git config, so later real-git tests read the developer's ignore file; Fork tests runs it
+src/main/providers/accounts/automatic-antigravity-account-switch.test.ts | flaky | none | failed once in a full run (BAD-1655), passed 4 of 4 alone on Linux (2026-12-10); needs its own card if it fails again
