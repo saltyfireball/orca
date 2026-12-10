@@ -5422,6 +5422,14 @@ ones `SLRM-123 `).
     or while the repo list is set. An answer goes to the chat as your message and babysits it again
     with fresh rounds; Stop babysitting turns it off. `orca inbox list` and `orca inbox answer`
     show and answer these rows too.
+  - **Starting over a stuck one (BAD-1671).** `orca babysit <pr>` resets a pull request's rounds
+    and puts it back to watching, and `orca babysit stop <pr>` turns it off, which takes its row
+    off the inbox: what the row's answer and Stop do. So when the pull request is stuck (its row is
+    in the Decision inbox) an agent's start or stop waits for a person's yes (`inbox-source`,
+    BAD-1626's rule, `pr-babysit-caller.ts`), refused with no window or from a paired computer's
+    agent, and changes nothing until then. The CLI sends its caller report on both. A pull request
+    with no stuck entry, and the window, a phone and a person's plain terminal, go at once. Test:
+    `pr-babysit-person.test.ts`.
   - **Shown.** A line under the pull request in the workspace card's linked items ("Babysitter:
     fix 1 of 3 sent, waiting for CI", "checks green", "merged", "stopped: ..."), in the row's own
     muted text.
@@ -10384,6 +10392,7 @@ Apply these in this order. Each one is a single commit.
 491. `BAD-1677 A hard-gated owner's answer is refused when it is a question, when a restricting or deferring word (only, but, wait, later, first, ...) stands beside it, or when a later sentence of the owner's message takes it back (Delete it? No.), and the refusal names the rule that held`
 492. `BAD-1679 The command guard refuses an agent's move, delete, overwrite or redirect of the record of used owner messages and the owner token file, and a missing or unreadable record counts every owner message older than the start as used, so only a newer message (or one naming its ask) releases a hard-gated ask`
 493. `BAD-1682 Tests: fork-test-records.txt lists the test files known to fail on some hosts or to flake, with their need and reason; fork-tests.mjs check names the ones no step runs, the Fork tests step runs the checkpoint and real-git worktree removal tests, and fork-tests.mjs needs stops it on a runner whose git is too old; vitest-git-signing-env.test no longer deletes the shared test git config, which had made the checkpoint tests flake`
+494. `BAD-1671 An agent's orca babysit or orca babysit stop on a pull request whose babysit stopped at its round limit (its row in the Decision inbox) waits for a person (inbox-source), refused with no window; a pull request with no stuck entry and a person's own call go as before`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
