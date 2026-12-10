@@ -3,7 +3,8 @@
 // database opens, the Tasks whose worker was never told are read; a moment later each worker still
 // waiting gets its review again on the same head, through the ordinary gate (which escalates once
 // the head has used its error runs, so a host that keeps closing cannot loop), or the letter it was
-// owed. Every path ends in a message to the worker.
+// owed. Every path ends in a message to the worker. Under Pause all (BAD-1687) no review is run
+// again: the Task waits, and resume-all resumes it once (a restart while paused reads it again).
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { getActiveDispatchForTask } from '../../runtime/orchestration/db/dispatch-context/task-dispatch-reconciliation'
@@ -17,6 +18,7 @@ import {
   type GateSubject
 } from '../completion-contract/gate-subject'
 import { forkReviewerGateSettings, liveReviewDeps } from './reviewer-gate-live'
+import { forkPauseAllHoldsWorkerWake } from '../pause-all/pause-all-worker-wakes'
 import { runReviewGate, type ReviewGateDeps, type ReviewGateOutcome } from './reviewer-gate'
 import { letterFor, tellWorker } from './reviewer-run'
 import {
@@ -102,6 +104,16 @@ async function resumeOne(
       readReviewGate(db, untold.taskId)?.gate.maxRounds ??
       forkReviewerGateSettings(runtime).maxRounds
     await tellWorker(deps, request, letterFor(untold, maxRounds))
+    return
+  }
+  if (
+    forkPauseAllHoldsWorkerWake(`review-resume:${untold.taskId}`, () => {
+      void resumeOne(runtime, db, untold).catch((error: unknown) =>
+        console.warn(`[reviewer-gate] the review of Task ${untold.taskId} was not resumed`, error)
+      )
+    })
+  ) {
+    console.info(`[reviewer-gate] Pause all holds the review of Task ${untold.taskId}`)
     return
   }
   const outcome = await runReviewGate(deps, request)

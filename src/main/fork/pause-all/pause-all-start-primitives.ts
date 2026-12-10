@@ -15,7 +15,8 @@ export const PAUSE_ALL_GATE_FUNCTIONS = [
   'forkPauseAllHoldsLimitHandoff',
   'forkPauseAllHoldsIdleCompaction',
   'forkPauseAllHoldsWorkerWake',
-  'forkPauseAllHoldsAccountSwitchRestart'
+  'forkPauseAllHoldsAccountSwitchRestart',
+  'forkPauseAllHoldsWorkerAutoContinue'
 ] as const
 
 /** Calls that start agent work: a conversation, a launch, a room turn, an event run, a hand-off,

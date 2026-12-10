@@ -9098,6 +9098,27 @@ ones `SLRM-123 `).
       Claude terminal adapter and switch file). Upstream hooks: `automatic-pane-move.ts` (the
       `forkPaneMoveGate` dep, one call in `restartPane`), `runtime-structured-agent-host.ts` (wires
       it), `terminal-usage-limit.ts` (one `forkAccountSwitchStreakEnd` call).
+  - **Upstream's worker auto-continue and the reviewer gate's rerun at start (BAD-1687).** When an
+    Antigravity worker's turn fails with the NOT_FOUND warning, upstream sends its chat one continue
+    turn per Dispatch (`runAntigravityNotFoundContinue`, caller `trusted-local:worker-auto-continue`),
+    and the reviewer gate runs a review Orca closed during again a moment after start (BAD-1530,
+    `reviewer-resume.ts`). Neither read the switch. While it is engaged:
+    - The continue is held, once per Dispatch, while its one continue is unspent
+      (`forkPauseAllHoldsWorkerAutoContinue`, `pause-all-worker-auto-continue.ts`): no turn is
+      sent, the worker's row (its progress note) says Pause all holds it, and the log has
+      `[fork-pause-all] a worker auto-continue is held`. At resume-all upstream's continue is asked
+      once more with its own checks, so it goes if the Dispatch is still open and the worker did not
+      move on; when it does not go, the row says the worker waits for its coordinator. A spent
+      continue is not held: the second NOT_FOUND escalates to the coordinator as before. The hold
+      is in memory: a restart while paused drops it and the worker waits for its coordinator.
+    - The rerun starts no reviewer: the Task keeps waiting and its review is resumed once at
+      resume-all; a restart while paused reads the untold review again. A finished result the
+      worker was never told is still sent (a letter, no reviewer).
+    - Rows `worker-auto-continue` and `reviewer-gate-resume` of the starter table, and the Paused
+      line of `orca pause-status` names both. Tests: `pause-all-worker-auto-continue.test.ts`
+      (upstream's real failure handling and chat host rig: held with the row note, sent once at
+      release; a spent continue escalates) and `reviewer-restart-resume.test.ts` (the real gate and
+      reviewer command: no run while paused, a clean review and the worker told after release).
   - **An agent's Run now (BAD-1543).** A manual run skipped both Pause all and the automation's
     daily and weekly caps, on the reading that Run now is a person's; but `automation.runNow` took
     no caller, so `orca automations run` from an agent's shell (here or over a pairing) and the
@@ -10551,6 +10572,7 @@ Apply these in this order. Each one is a single commit.
 500. `BAD-1676 The records that vouch for device and share rows sign each entry with a key sealed by the OS keychain or the host key (a plain owner-only file where nothing seals), a missing or unkeyed record holds every row for a person, the first start after the update adopts the old record's rows once and tells the owner, and a device file notice also reaches the paired phones and desktops`
 501. `BAD-1688 The source of a workspace move refuses a submodule, nested repository or linked worktree holding work in its own export (the planner's text), and the export stops the named chats' turns before it reads the checkout`
 502. `BAD-1680 A teammate's tick of the owner's steps (bots.items.owner.step, teammate-callable on purpose like its siblings) is recorded as theirs and never answers the ask as done; the mail names the teammate and says the owner has not answered`
+503. `BAD-1687 Upstream's worker auto-continue (an Antigravity worker's NOT_FOUND turn) sends no turn while Pause all is engaged: held once per Dispatch with a note on the worker's row and sent once at resume-all; the reviewer gate's rerun at start starts no reviewer until resume-all (starter rows worker-auto-continue, reviewer-gate-resume)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -12174,6 +12196,11 @@ Upstream files only get short hooks, which keeps merges small:
   `agent-read-journal-page.ts` (`entryOf`) passes each entry through `forkAgentReadRowId`
   (`src/main/fork/owner-token/agent-read-row-id.ts`); `agent-conversation-contracts.ts` adds the
   optional `id` to a message entry.
+- Pause all over the worker auto-continue (BAD-1687), one hook in a stock file:
+  `chat-worker-not-found-continue.ts` (`runAntigravityNotFoundContinue`) asks
+  `forkPauseAllHoldsWorkerAutoContinue` (`src/main/fork/pause-all/pause-all-worker-auto-continue.ts`)
+  just before the send and returns `superseded` when it holds, so the escalation reports nothing
+  (`chat-worker-error-escalation.ts` is at its line limit and is not touched).
 - Pause all over idle compaction (BAD-1546), one hook in a stock file:
   `structured-agent-session-idle-compaction.ts` asks `forkPauseAllHoldsIdleCompaction`
   (`src/main/fork/pause-all/pause-all-idle-compaction.ts`) in `fire`, after its own last idle

@@ -3,6 +3,7 @@
 // the real reviewer command, which is still running when Orca "closes": the server's database file
 // is opened anew, as the next start opens it, and the start hook `getOrchestrationDb` installs is
 // run on it. The old reviewer is then killed by its pid, as the quit would have ended it.
+// BAD-1687: under Pause all (the real switch file) that rerun starts no reviewer until resume-all.
 import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -20,9 +21,14 @@ import {
   rig
 } from '../completion-contract/remote-owned-contract-rig.test-fixture'
 import { CLEAN_REVIEWER_COMMAND } from './reviewer-proof.test-fixture'
+import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import { resetForkPauseAllCacheForTests, writeForkPauseAll } from '../pause-all/pause-all-state'
+import { resetForkPauseAllWorkerWakesForTests } from '../pause-all/pause-all-worker-wakes'
 
 const pidDirs: string[] = []
 afterEach(() => {
+  resetForkPauseAllWorkerWakesForTests()
+  resetForkPauseAllCacheForTests()
   removeRigFolders()
   for (const dir of pidDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
@@ -151,5 +157,25 @@ describe('a review Orca closed during (BAD-1530)', () => {
     expect(listReviewRuns(r.serverDb, taskId).map((run) => run.status)).toEqual(['error'])
     expect(readReviewWorkerTold(r.serverDb, taskId)).toBeNull()
     expect(mailTo(r, dispatchId)).toEqual([])
+  })
+
+  it('starts no reviewer under Pause all, and resumes the review once at resume-all (BAD-1687)', async () => {
+    const { r, taskId, dispatchId, pidFile } = await reviewRunningOnServer()
+    const data = mkdtempSync(join(tmpdir(), 'review-pause-'))
+    pidDirs.push(data)
+    installFakeAppEnvironment({ getPath: () => data })
+    resetForkPauseAllCacheForTests()
+    await writeForkPauseAll(true, { by: 'test' })
+
+    await closeAndStart(r, pidFile, CLEAN)
+
+    expect(listReviewRuns(r.serverDb, taskId).map((run) => run.status)).toEqual(['error'])
+    expect(readReviewWorkerTold(r.serverDb, taskId)).toBeNull()
+    expect(mailTo(r, dispatchId)).toEqual([])
+
+    await writeForkPauseAll(false, { by: 'test' })
+    await expect.poll(() => readReviewWorkerTold(r.serverDb, taskId)).toBe('mailed')
+    expect(listReviewRuns(r.serverDb, taskId).map((run) => run.status)).toEqual(['error', 'clean'])
+    expect(mailTo(r, dispatchId)).toHaveLength(1)
   })
 })

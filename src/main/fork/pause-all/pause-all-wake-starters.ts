@@ -2,7 +2,8 @@
 // mail, and the report paths that only tell a coordinator, with the inert pull request waker moved here to keep
 // the main table under the file length limit; and an agent's `orca agent send` (BAD-1390), `orca chat
 // continue` and `orca limits resume-now` (BAD-1439), upstream's idle compaction (BAD-1546) and
-// upstream's automatic account-switch restart (BAD-1670). Part of `PAUSE_ALL_STARTERS`.
+// upstream's automatic account-switch restart (BAD-1670), and upstream's worker auto-continue and the
+// reviewer gate's rerun at start (BAD-1687). Part of `PAUSE_ALL_STARTERS`.
 import type { PauseAllStarter } from './pause-all-starters'
 
 export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
@@ -126,6 +127,34 @@ export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
       from: 'src/main/runtime/agent-session/installation/runtime-structured-agent-host.ts',
       call: 'forkAutomaticPaneMoveGate'
     }
+  },
+  {
+    id: 'worker-auto-continue',
+    starter:
+      "Upstream's worker auto-continue: the one continue turn (trusted-local:worker-auto-continue) an Antigravity worker gets when its turn fails with the NOT_FOUND warning (BAD-1687)",
+    answer: 'held',
+    reason:
+      "One hold per Dispatch, shown on the worker's row; at resume-all the failure is handled once more and the continue goes if the Dispatch is still open and its continue unspent.",
+    gates: [
+      {
+        file: 'src/main/runtime/orchestration/workers/turn-stops/chat-worker-not-found-continue.ts',
+        calls: 1
+      }
+    ],
+    orcad: {
+      from: 'src/main/runtime/orchestration/workers/turn-stops/chat-worker-runtime-events.ts',
+      call: 'escalateChatWorkerError'
+    }
+  },
+  {
+    id: 'reviewer-gate-resume',
+    starter:
+      "The reviewer gate's rerun at start of a review Orca closed during (BAD-1530): a new reviewer on the same head (BAD-1687)",
+    answer: 'held',
+    reason:
+      'No reviewer starts while paused; the Task keeps waiting and its review is resumed once at resume-all (a restart while paused reads it again).',
+    gates: [{ file: 'src/main/fork/reviewer-gate/reviewer-resume.ts', calls: 1 }],
+    orcad: { from: 'src/main/fork/orchestration-db-installs.ts', call: 'installForkReviewResume' }
   },
   {
     id: 'chat-worker-background-wake',

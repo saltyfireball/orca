@@ -12,6 +12,7 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import type { ChatRequestError } from './chat-worker-error-words'
 import { stopReportId } from './worker-turn-stop-report'
+import { forkPauseAllHoldsWorkerAutoContinue } from '../../../../fork/pause-all/pause-all-worker-auto-continue'
 
 // Keep ASCII in source bundles.
 export const ANTIGRAVITY_NOT_FOUND_WARNING =
@@ -135,6 +136,14 @@ export async function runAntigravityNotFoundContinue(
     return (await isUserStoppedForTurn(host, request)) || !input.isDispatchCurrent()
       ? 'superseded'
       : 'budget-spent'
+  }
+  // Fork (BAD-1687): under Pause all the continue waits (the caller reports nothing); resume-all asks again once.
+  if (
+    forkPauseAllHoldsWorkerAutoContinue(db, dispatch.id, () =>
+      runAntigravityNotFoundContinue(input)
+    )
+  ) {
+    return 'superseded'
   }
   const record = host.deps.store.getRecord(request.sessionId)
   if (!record) {
