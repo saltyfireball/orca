@@ -8899,6 +8899,36 @@ ones `SLRM-123 `).
     after resume-all compacts as upstream does, so the first turn after the pause may start
     cache-cold, which the cache-cold cue shows. Row `idle-compaction` of the starter table. Test:
     `pause-all-idle-compaction.test.ts` (the real timer and switch, a host and chat in memory).
+  - **Upstream's automatic account switching (BAD-1670).** With `automaticAccountSwitching` on
+    (person-only, off by default), upstream v1.4.302 restarts a local terminal agent whose turn ended
+    on a usage limit on the next account, resuming its session with a continue prompt
+    (`TerminalUsageLimit`, `AutomaticPaneMover.movePane`), and restarts the other idle terminals of
+    the spent account after any automatic switch (`runPass`). Both reach `restartPane`, which now
+    asks the fork's gate first (`forkAutomaticPaneMoveGate`, `account-switch-restart.ts`):
+    - **Pause all.** The restart is held, one per pane (the latest hold of a pane replaces the
+      earlier one); `orca pause-status` counts it (`N account-switch restarts` in the held line)
+      and the log has `[fork-pause-all] an automatic account-switch restart is held`. At
+      resume-all each held pane is asked of upstream's mover once more (its own checks run again)
+      when limit resume for terminals is on (`forkLimitResume` and `forkLimitResumeTerminals`);
+      otherwise it is left on its account for the owner. The holds are in memory: a restart while
+      paused drops them and the panes stay where they are. The account switch itself (the host's
+      selected account) still happens; it starts no work.
+    - **Agent guards.** A pane a loop or spend-cap guard paused is not restarted.
+    - **Paused accounts (BAD-1585).** A pane is never restarted onto an account the owner paused
+      (System default counts as paused when its usage key is).
+    - **Continue.** The continue prompt goes only while the pane's streak of automatic continues
+      is under `forkLimitResumeMaxTries` (and stock's 5); past it the pane restarts with no prompt.
+      A turn of that pane that ends without a limit ends the streak.
+    - **Not covered.** A typed draft in the terminal does not hold the continue (no draft reading
+      on this path). Upstream's host account move of running Claude terminals
+      (`claude-running-pane-account-move.ts`), the Antigravity move and the MCP stale-terminal
+      restart call `restartAgentPaneInPlace` without this gate; `restartAgentPaneInPlace` is not a
+      start primitive of the table.
+    - Row `account-switch-restart` of the starter table. Test:
+      `automatic-pane-move-holds.fork.test.ts` (the real `TerminalUsageLimit`, `AutomaticPaneMover`,
+      Claude terminal adapter and switch file). Upstream hooks: `automatic-pane-move.ts` (the
+      `forkPaneMoveGate` dep, one call in `restartPane`), `runtime-structured-agent-host.ts` (wires
+      it), `terminal-usage-limit.ts` (one `forkAccountSwitchStreakEnd` call).
   - **An agent's Run now (BAD-1543).** A manual run skipped both Pause all and the automation's
     daily and weekly caps, on the reading that Run now is a person's; but `automation.runNow` took
     no caller, so `orca automations run` from an agent's shell (here or over a pairing) and the
@@ -10224,6 +10254,7 @@ Apply these in this order. Each one is a single commit.
 482. `BAD-1656 Memory truth: a teammate's terminals and chats stay out of the owner's workspaces (claimed, then left to upstream's teammates section), and the grand total adds that section's total, so a teammate's chat counts as upstream counts it; teammate-resource-usage.test mocks the fork's process source`
 483. `BAD-1657 Chat handoff: the new chat lands in the tab list of the person its start names, the RPC caller's (callerTabPerson) or, for an automatic hand-off at a usage limit, the source chat's (a background chat's goes to the owner); ChatHandoffPorts.create takes the person`
 484. `BAD-1659 The built-module load check leaves out process entries and electron-vite's bundles in out/main, and names a module that exits while loading`
+485. `BAD-1670 Upstream's automatic account-switch restart of a limit-stopped terminal agent asks the fork first: held under Pause all and restarted once at resume-all (or left for the owner), never onto a paused account or for a guard-paused pane, and its continue capped at forkLimitResumeMaxTries`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

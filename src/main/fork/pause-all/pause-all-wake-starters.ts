@@ -1,8 +1,8 @@
 // Pause all (BAD-1378, FORK.md "Pause all"): the starter rows for the wakes Orca gives an agent by
 // mail, and the report paths that only tell a coordinator, with the inert pull request waker moved here to keep
 // the main table under the file length limit; and an agent's `orca agent send` (BAD-1390), `orca chat
-// continue` and `orca limits resume-now` (BAD-1439), and upstream's idle compaction (BAD-1546). Part of
-// `PAUSE_ALL_STARTERS`.
+// continue` and `orca limits resume-now` (BAD-1439), upstream's idle compaction (BAD-1546) and
+// upstream's automatic account-switch restart (BAD-1670). Part of `PAUSE_ALL_STARTERS`.
 import type { PauseAllStarter } from './pause-all-starters'
 
 export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
@@ -112,6 +112,19 @@ export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
     orcad: {
       from: 'src/main/native-chat/agent-session-wire/host/structured-agent-session-host.ts',
       call: 'startIdleCompaction'
+    }
+  },
+  {
+    id: 'account-switch-restart',
+    starter:
+      "Upstream's automatic account switching: a terminal agent stopped by a usage limit, and the other idle terminals of the spent account, restarted on the next account with a continue prompt (BAD-1670)",
+    answer: 'held',
+    reason:
+      'One hold per pane, shown by orca pause-status; at resume-all it is restarted once when limit resume for terminals is on, else left for the owner.',
+    gates: [{ file: 'src/main/fork/limit-resume/account-switch-restart.ts', calls: 1 }],
+    orcad: {
+      from: 'src/main/runtime/agent-session/installation/runtime-structured-agent-host.ts',
+      call: 'forkAutomaticPaneMoveGate'
     }
   },
   {

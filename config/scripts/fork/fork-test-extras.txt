@@ -79,3 +79,4 @@ mobile/src/session/native-chat/transcript/notices/MobileNativeChatHostStatusRow.
 mobile/src/session/native-chat/transcript/notices/native-chat-notice-copy.fork.test.ts
 src/main/runtime/rpc/methods/orchestration/worker/start/worker-chat-permission.test.ts
 src/main/bots/team-share/teammate-limit-handoff.test.ts
+src/main/runtime/session-lifecycle/projection/automatic-pane-move-holds.fork.test.ts

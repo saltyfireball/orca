@@ -12,6 +12,7 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { automaticAccountSwitchReasonText } from '../../../providers/accounts/automatic-switch-reason'
 import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
+import { forkAccountSwitchStreakEnd } from '../../../fork/limit-resume/account-switch-restart'
 import {
   isAgentPaneIdlePhase,
   type AutomaticPaneMover
@@ -85,6 +86,9 @@ export class TerminalUsageLimit {
         : undefined
     const now = this.deps.now()
     const limit = row && adapter?.terminal ? (adapter.terminal.limit?.(row, now) ?? null) : null
+    if (isTurnEnd && adapter?.terminal && !limit) {
+      forkAccountSwitchStreakEnd(change.paneKey)
+    }
     const cooldowns = adapter ? this.deps.readCooldowns(adapter.provider) : undefined
     const hasCooling =
       cooldowns !== undefined && Object.values(cooldowns).some((u) => Number.isFinite(u) && u > now)
