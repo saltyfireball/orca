@@ -14,7 +14,11 @@ import {
   type WorktreeMoveRunResult
 } from '../../../shared/fork/worktree-move/worktree-move-runner'
 import { WORKTREE_MOVE_DEFAULTS } from '../../../shared/fork/worktree-move/worktree-move-settings'
-import { WorktreeMoveService, type WorktreeMoveFs } from './worktree-move-service'
+import {
+  WorktreeMoveService,
+  type WorktreeMoveDeps,
+  type WorktreeMoveFs
+} from './worktree-move-service'
 
 const posix = process.platform !== 'win32'
 let root: string
@@ -66,7 +70,11 @@ function record(id: string, path: string): RuntimeWorktreeRecord {
   } as unknown as RuntimeWorktreeRecord
 }
 
-function service(id: string, path: () => string): WorktreeMoveService {
+function service(
+  id: string,
+  path: () => string,
+  overrides: Partial<WorktreeMoveDeps> = {}
+): WorktreeMoveService {
   return new WorktreeMoveService({
     fs,
     home: () => root,
@@ -81,7 +89,8 @@ function service(id: string, path: () => string): WorktreeMoveService {
     stopTurn: async () => true,
     findTranscript: async () => null,
     isWslPath: () => false,
-    sleep: async () => undefined
+    sleep: async () => undefined,
+    ...overrides
   })
 }
 
@@ -446,5 +455,108 @@ describe.skipIf(!posix)('moving into a repository whose config names a smudge pr
     expect(result.kind).toBe('moved')
     expect(existsSync(marker)).toBe(false)
     expect(await readFile(join(target, 'c.dat'), 'utf8')).toBe('c untracked\n')
+  })
+})
+
+// BAD-1688: the source's export refuses nested work itself (the planner's text), and stops the named
+// chats' turns before it reads the checkout, so an operation a turn starts meanwhile is refused.
+describe.skipIf(!posix)('the source export and nested work', () => {
+  const exportDirectly = (patch?: boolean) =>
+    service('repo-app::source', () => source).export({ worktree: 'id:repo-app::source', patch })
+
+  async function nestedWithCommit(path: string): Promise<void> {
+    await mkdir(path, { recursive: true })
+    git(path, ['init', '-q', '-b', 'main'])
+    identity(path)
+    await writeFile(join(path, 'helper.txt'), 'work\n')
+    git(path, ['add', '.'])
+    git(path, ['commit', '-q', '-m', 'unpushed work'])
+  }
+
+  it('refuses a direct export of a nested repository holding a commit, with the planner text', async () => {
+    await nestedWithCommit(join(source, 'tools', 'helper'))
+
+    const planned = await move()
+    expect(planned.kind === 'refuse' && planned.plan.code).toBe('nested-work')
+    const message = planned.kind === 'refuse' ? planned.plan.message : ''
+    expect(message).toContain('tools/helper (commits on no remote)')
+
+    await expect(exportDirectly(true)).rejects.toThrow(message)
+    await expect(exportDirectly()).rejects.toThrow(message)
+  })
+
+  it('refuses a direct export of a linked worktree inside the workspace with a commit', async () => {
+    const inner = join(source, 'inner')
+    git(source, ['worktree', 'add', '-q', '-b', 'inner', inner])
+    await writeFile(join(inner, 'inner.txt'), 'inner work\n')
+    git(inner, ['add', '.'])
+    git(inner, ['commit', '-q', '-m', 'inner work'])
+
+    await expect(exportDirectly(true)).rejects.toThrow(
+      'A submodule or nested repository has work a move would leave behind: inner (commits on no remote)'
+    )
+  })
+
+  it('counts uncommitted nested changes only when the patch travels, as the planner does', async () => {
+    const nested = join(source, 'tools', 'helper')
+    await mkdir(nested, { recursive: true })
+    git(nested, ['init', '-q', '-b', 'main'])
+    await writeFile(join(nested, 'helper.txt'), 'draft\n')
+
+    await expect(exportDirectly(true)).rejects.toThrow('tools/helper (uncommitted changes)')
+    const left = await exportDirectly(false)
+    expect(left.head).toBe(git(source, ['rev-parse', 'HEAD']).trim())
+  })
+
+  it('stops the named turns before it reads the checkout, so a merge the turn began is refused', async () => {
+    git(source, ['switch', '-q', 'main'])
+    await writeFile(join(source, 'm.txt'), 'main side\n')
+    git(source, ['add', 'm.txt'])
+    git(source, ['commit', '-q', '-m', 'main side'])
+    git(source, ['switch', '-q', 'feature'])
+    const events: string[] = []
+    let working = true
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the export reads only these fields.
+    const chat = {
+      sessionId: 'chat-1',
+      provider: 'claude',
+      providerHandleChain: [],
+      conversationName: 'helper chat',
+      location: { workspaceId: 'repo-app::source' }
+    } as unknown as ReturnType<WorktreeMoveDeps['records']>[number]
+    const sourceService = service('repo-app::source', () => source, {
+      records: () => [chat],
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readBusyChat reads only these fields.
+      summary: (sessionId) =>
+        ({
+          sessionId,
+          workspaceId: 'repo-app::source',
+          hostExecutionOwned: true,
+          latestPrompt: '',
+          conversationName: 'helper chat',
+          status: working ? 'working' : 'idle'
+        }) as unknown as ReturnType<WorktreeMoveDeps['summary']>,
+      git: async (args, options) => {
+        events.push('git')
+        return (await gitExecFileAsync(args, options)).stdout
+      },
+      // The turn had begun a merge when it was stopped: MERGE_HEAD is left in the source.
+      stopTurn: async () => {
+        events.push('stop')
+        git(source, ['merge', '--no-commit', '--no-ff', '-q', 'main'])
+        working = false
+        return true
+      }
+    })
+
+    await expect(
+      sourceService.export({
+        worktree: 'id:repo-app::source',
+        stopTurns: true,
+        sessionIds: ['chat-1'],
+        patch: true
+      })
+    ).rejects.toThrow(/A merge is in progress/u)
+    expect(events[0]).toBe('stop')
   })
 })

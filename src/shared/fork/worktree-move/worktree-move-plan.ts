@@ -11,7 +11,8 @@ import {
   WORKTREE_MOVE_MAX_TRANSCRIPTS,
   WORKTREE_MOVE_TRANSCRIPT_AGENTS,
   type WorktreeMoveChat,
-  type WorktreeMoveInspectResult
+  type WorktreeMoveInspectResult,
+  type WorktreeMoveNestedRepo
 } from './worktree-move-wire'
 
 export type WorktreeMoveStep =
@@ -64,6 +65,24 @@ export type WorktreeMovePlanInput = {
   settings: ResolvedWorktreeMoveSettings
   /** The user agreed to stop running turns (the CLI's --stop-turns, the dialog's confirm). */
   stopTurns: boolean
+}
+
+/**
+ * BAD-1550: a patch carries a submodule or nested repository as one link, never its files, so one
+ * with work refuses the move. Uncommitted changes there count unless they are left behind anyway.
+ * BAD-1688: the source's export gives the same text, for a caller that skipped the planner.
+ */
+export function worktreeMoveNestedWorkMessage(
+  nestedRepos: readonly WorktreeMoveNestedRepo[],
+  leaveUncommitted: boolean
+): string | null {
+  const leftBehind = nestedRepos.flatMap((repo) => {
+    const work = repo.work.filter((item) => !leaveUncommitted || item !== 'uncommitted changes')
+    return work.length > 0 ? [`${repo.path} (${work.join(', ')})`] : []
+  })
+  return leftBehind.length > 0
+    ? `A submodule or nested repository has work a move would leave behind: ${leftBehind.join('; ')}. Commit and push it in that repository first.`
+    : null
 }
 
 function refuse(code: WorktreeMoveRefusalCode, message: string): WorktreeMovePlan {
@@ -129,18 +148,12 @@ export function planWorktreeMove(input: WorktreeMovePlanInput): WorktreeMovePlan
       'The workspace has uncommitted changes. Commit or stash them first.'
     )
   }
-  // BAD-1550: a patch carries a submodule or nested repository as one link, never its files.
-  const leftBehind = (facts.nestedRepos ?? []).flatMap((repo) => {
-    const work = repo.work.filter(
-      (item) => settings.uncommitted !== 'leave' || item !== 'uncommitted changes'
-    )
-    return work.length > 0 ? [`${repo.path} (${work.join(', ')})`] : []
-  })
-  if (leftBehind.length > 0) {
-    return refuse(
-      'nested-work',
-      `A submodule or nested repository has work a move would leave behind: ${leftBehind.join('; ')}. Commit and push it in that repository first.`
-    )
+  const nestedWork = worktreeMoveNestedWorkMessage(
+    facts.nestedRepos ?? [],
+    settings.uncommitted === 'leave'
+  )
+  if (nestedWork) {
+    return refuse('nested-work', nestedWork)
   }
   const carried = settings.chats ? facts.chats : []
   const busy = carried.filter((chat) => chat.busy)

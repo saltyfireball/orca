@@ -6410,6 +6410,22 @@ ones `SLRM-123 `).
     `revert`, else a cherry-pick. Test: `worktree-move-index-nested.test.ts` calls the real export
     directly on a merge in progress, stops a three-commit cherry-pick and a two-commit revert
     between commits (the planner and the export each refuse by name), and exports a clean checkout.
+  - **The source refuses nested work too, after it stops the turns (BAD-1688).** Only the planner
+    refused a submodule or nested repository holding work the move would leave behind, so a
+    hand-made or older `fork.worktreeMove.export` carried a workspace whose nested checkout (or a
+    linked worktree inside it) held unpushed commits, and that work stayed on a source the move then
+    removes. The export now reads the nested repositories itself and refuses with the planner's text
+    (`refuseWorktreeMoveNestedWork` in `worktree-move-carry.ts`, the text from
+    `worktreeMoveNestedWorkMessage` in `worktree-move-plan.ts`); uncommitted changes there count
+    only when the patch travels (`patch: true`), as the planner counts them only outside `leave`.
+    And the export stops the named chats' turns first, then runs its first git (the in-progress
+    read, which is also when the filter probe runs), then the nested read, then the patch, so a
+    merge or rebase a turn starts before it is stopped is refused rather than carried as edits.
+    Test: `worktree-move-index-nested.test.ts` calls the real export directly on a nested repository
+    with a commit (both with and without the patch; the planner gives the same text), on a linked
+    worktree inside the workspace with a commit, and on uncommitted nested changes (refused with the
+    patch, exported without); a chat whose stopped turn had begun a merge is refused, and the stop
+    comes before the first git.
   - **The carried review base needs the target's move ticket (BAD-1620).** The import kept the
     source's review base (BAD-1589) on any workspace Orca created in the last ten minutes, so a
     worker in a new worktree could call `fork.worktreeMove.import` by hand with its own head as the
@@ -10524,6 +10540,7 @@ Apply these in this order. Each one is a single commit.
 498. `BAD-1681 A paired coordinator's carried coordinatorApprovalsEnabled flag no longer replaces this host's own setting: an agent's Allow of a worker's permission prompt needs this host's setting on, and a paired coordinator's call needs the flag with it`
 499. `BAD-1684 orca worktree restore and a move's import run no smudge filter the repository's own config names (a global one such as git-lfs still runs), and the worker cleanup's base fetch passes --no-recurse-submodules`
 500. `BAD-1676 The records that vouch for device and share rows sign each entry with a key sealed by the OS keychain or the host key (a plain owner-only file where nothing seals), a missing or unkeyed record holds every row for a person, the first start after the update adopts the old record's rows once and tells the owner, and a device file notice also reaches the paired phones and desktops`
+501. `BAD-1688 The source of a workspace move refuses a submodule, nested repository or linked worktree holding work in its own export (the planner's text), and the export stops the named chats' turns before it reads the checkout`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -10,6 +10,7 @@ import {
   type WorktreeMoveInProgress,
   type WorktreeMoveOperation
 } from '../../../shared/fork/worktree-move/worktree-move-in-progress'
+import { worktreeMoveNestedWorkMessage } from '../../../shared/fork/worktree-move/worktree-move-plan'
 import type {
   WorktreeMoveCarried,
   WorktreeMoveNestedRepo
@@ -216,5 +217,25 @@ export async function refuseWorktreeMoveInProgress(deps: NestedDeps, cwd: string
   const inProgress = await readWorktreeMoveInProgress(deps, cwd)
   if (inProgress) {
     throw new Error(worktreeMoveInProgressMessage(inProgress))
+  }
+}
+
+/**
+ * BAD-1688: the planner's nested-work refusal, in the export itself, so a hand-made or older caller
+ * never carries a workspace whose submodule or nested repository (a linked worktree inside it too)
+ * holds work the move would leave behind on a source it then removes. Uncommitted changes there
+ * count only when the patch travels; without it the mover leaves them on the source.
+ */
+export async function refuseWorktreeMoveNestedWork(
+  deps: NestedDeps,
+  cwd: string,
+  patch: boolean
+): Promise<void> {
+  const untracked =
+    (await deps.git(['ls-files', '--others', '--exclude-standard', '-z'], cwd)) ?? ''
+  const nested = await readWorktreeMoveNestedRepos(deps, cwd, untracked.split('\0').filter(Boolean))
+  const message = worktreeMoveNestedWorkMessage(nested, !patch)
+  if (message) {
+    throw new Error(message)
   }
 }
