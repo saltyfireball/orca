@@ -9,6 +9,11 @@ export const DEVICE_ROWS_RECORD_FILE = 'fork-device-rows.json'
 /** BAD-1619: the fork's record of the rows the app itself wrote into bot-share-devices.json. */
 export const BOT_SHARE_ROWS_RECORD_FILE = 'fork-bot-share-device-rows.json'
 
+/** BAD-1676: the key the records' entries are signed with: sealed by the OS keychain or the host's
+ *  key where one seals, else a plain owner-only file. */
+export const ROWS_RECORD_SEALED_KEY_FILE = 'fork-device-rows-key.sealed'
+export const ROWS_RECORD_PLAIN_KEY_FILE = 'fork-device-rows-key.json'
+
 export const PAIRING_FILES = [
   DEVICE_REGISTRY_FILE,
   // Upstream: the host's E2EE key pair, and the phones a bot was shared with.
@@ -18,5 +23,7 @@ export const PAIRING_FILES = [
   'fork-device-approvals.json',
   'fork-owner-devices.json',
   DEVICE_ROWS_RECORD_FILE,
-  BOT_SHARE_ROWS_RECORD_FILE
+  BOT_SHARE_ROWS_RECORD_FILE,
+  ROWS_RECORD_SEALED_KEY_FILE,
+  ROWS_RECORD_PLAIN_KEY_FILE
 ] as const

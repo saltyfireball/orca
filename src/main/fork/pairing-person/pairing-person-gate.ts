@@ -16,6 +16,8 @@ import {
   type PairingPersonAction
 } from '../../../shared/fork/pairing-person'
 import { sendForkNotifyTargets } from '../idle-recovery/idle-recovery-notify'
+import type { DeviceFileNotice, DeviceFileNoticeKind } from '../device-approval/device-rows-record'
+import type { RuntimeMobileNotificationController } from '../../runtime/push/notifications/runtime-mobile-notification-controller'
 
 export type PairingPersonAsk = {
   action: PairingPersonAction
@@ -183,38 +185,78 @@ export function notifyForkPairingGranted(
   })
 }
 
-/** BAD-1579: orca-devices.json changed outside the app: a row appeared (held) or one was removed. */
+/** BAD-1579: orca-devices.json changed outside the app: a row appeared (held) or one was removed.
+ *  BAD-1676: or the record was missing or failed its key (every row held), or the first start with
+ *  the keyed record kept the rows the old record vouched for. Returns the notice it sent. */
 export function notifyForkDeviceFileEdit(
-  kind: 'appeared' | 'removed',
+  kind: DeviceFileNoticeKind,
   names: readonly string[],
   // BAD-1619: bot-share-devices.json, the devices of teammates a bot is shared with.
   file: 'devices' | 'bot-share' = 'devices'
-): void {
+): { title: string; body: string } {
   const listed = names.join(', ').slice(0, 200)
   const fileName = file === 'bot-share' ? 'the shared bot device file' : 'the device file'
-  const body =
-    kind === 'appeared'
-      ? `Added to ${fileName} from outside the app: ${listed}. It waits for your approval in Settings > Blackfish > Device approval.`
-      : `Removed from ${fileName} outside the app: ${listed}. The removal stands; pair it again to bring it back.`
+  const wait = 'It waits for your approval in Settings > Blackfish > Device approval.'
+  const body = {
+    appeared: `Added to ${fileName} from outside the app: ${listed}. ${wait}`,
+    unvouched: `The app's record of the rows it wrote in ${fileName} was missing or did not check against its key, so every row there waits for your approval in Settings > Blackfish > Device approval: ${listed}.`,
+    adopted: `The record of the rows the app wrote in ${fileName} is now signed with a key; the rows the old record named were kept as paired: ${listed}. Remove any you do not know in Settings > Blackfish > Device approval.`,
+    removed: `Removed from ${fileName} outside the app: ${listed}. The removal stands; pair it again to bring it back.`
+  }[kind]
+  const title = {
+    appeared: 'A device waits for approval',
+    unvouched: 'Paired devices wait for approval',
+    adopted: 'Paired devices kept with a signed record',
+    removed: 'A paired device was removed'
+  }[kind]
   const targets = readIdleRecoverySettings(settingsSlot?.())
   void sendForkNotifyTargets({
     logTag: 'pairing-person',
-    desktop: {
-      title: kind === 'appeared' ? 'A device waits for approval' : 'A paired device was removed',
-      body
-    },
+    desktop: { title, body },
     webhookUrl: targets.notifyWebhookUrl,
     command: targets.notifyCommand,
     payload: () =>
       JSON.stringify({
-        event:
-          kind === 'removed'
-            ? 'device-file-row-removed'
-            : file === 'bot-share'
-              ? 'bot-share-file-row-held'
-              : 'device-file-row-held',
+        event: {
+          removed: 'device-file-row-removed',
+          adopted:
+            file === 'bot-share' ? 'bot-share-file-rows-adopted' : 'device-file-rows-adopted',
+          appeared: file === 'bot-share' ? 'bot-share-file-row-held' : 'device-file-row-held',
+          unvouched: file === 'bot-share' ? 'bot-share-file-row-held' : 'device-file-row-held'
+        }[kind],
         devices: names,
         at: new Date().toISOString()
       })
   })
+  return { title, body }
+}
+
+export type NoticeRuntime = {
+  requireStore(): { getSettings(): unknown }
+  dispatchOwnerNotice?: RuntimeMobileNotificationController['dispatchOwnerNotice']
+}
+
+/** BAD-1676: a device file notice goes to the inbox's targets and this host's desktop, and also to
+ *  the paired phones and desktop clients, so a held row on a host with no window is seen. */
+export function forkDeviceFileNotice(runtime: NoticeRuntime): DeviceFileNotice {
+  return (kind, names, file = 'devices') => {
+    const { title, body } = notifyForkDeviceFileEdit(kind, names, file)
+    try {
+      const settings = runtime.requireStore().getSettings() as {
+        notifications?: Parameters<RuntimeMobileNotificationController['dispatchOwnerNotice']>[1]
+      }
+      runtime.dispatchOwnerNotice?.(
+        {
+          id: `fork-device-file:${file}:${kind}:${names.join(',')}`.slice(0, 300),
+          title,
+          body,
+          // This host's own window already showed it through the desktop target above.
+          desktop: false
+        },
+        settings.notifications
+      )
+    } catch (error) {
+      console.error('[device-rows] Could not tell the paired devices of a device file edit:', error)
+    }
+  }
 }

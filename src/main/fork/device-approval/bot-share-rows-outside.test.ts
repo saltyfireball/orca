@@ -3,6 +3,7 @@
 // the bot. Through the real share device store in a temporary data folder, the real keyed-socket
 // sign-in (MobileSocketWiring, E2EE v2) and the Device approval actions; only the desktop notifier is
 // a recorder.
+import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -26,6 +27,7 @@ import {
 import { PAIRING_FILES, BOT_SHARE_ROWS_RECORD_FILE } from '../../../shared/fork/pairing-files'
 import { setIdleRecoveryDesktopNotifier } from '../idle-recovery/idle-recovery-notify'
 import { forkBotShareRowsRead } from './bot-share-rows-record'
+import { resetForkRowsRecordKeysForTests } from './rows-record-key'
 import {
   approveForkDevice,
   attachForkDeviceApproval,
@@ -93,6 +95,8 @@ afterEach(() => {
 
 /** One start of the app: the approval hook, then the stores as the server makes them. */
 function start() {
+  // Each call is a start of the app: the records' key is read again.
+  resetForkRowsRecordKeysForTests()
   let shares: BotShareDeviceStore | null = null
   const registry = new DeviceRegistry(dir)
   attachForkDeviceApproval(
@@ -258,5 +262,57 @@ describe('bot-share-devices.json written from outside the app (BAD-1619)', () =>
   it('the command guard names the share rows record', () => {
     expect(PAIRING_FILES).toContain(BOT_SHARE_ROWS_RECORD_FILE)
     expect(PAIRING_FILES).toContain(BOT_SHARE_DEVICES_FILENAME)
+  })
+
+  // BAD-1676: the record is keyed, and no record vouches for nobody.
+  it('holds every share row, the app-written one too, when the record was removed', async () => {
+    const first = start()
+    await forkBotShareRowsRead(first.shares)
+    const own = nacl.sign.keyPair()
+    const device = await first.shares.add({
+      botId: 'bot-1',
+      accountId: 'acct-alice',
+      scope: 'runtime',
+      devicePublicKeyB64: Buffer.from(own.publicKey).toString('base64')
+    })
+    const outside = nacl.sign.keyPair()
+    writeRowOutside('outside-share-2', outside)
+    rmSync(join(dir, BOT_SHARE_ROWS_RECORD_FILE))
+
+    const app = start()
+    await forkBotShareRowsRead(app.shares)
+    expect(signIn(app, 'outside-share-2', outside).type).toBe('e2ee_error')
+    expect(signIn(app, device.deviceId, own).type).toBe('e2ee_error')
+    await flush()
+    expect(notices.map((notice) => notice.body)).toEqual([
+      expect.stringMatching(/record .* was missing/)
+    ])
+  })
+
+  it('holds a share row whose record entry was written from outside without the key', async () => {
+    await forkBotShareRowsRead(start().shares)
+    const outside = nacl.sign.keyPair()
+    writeRowOutside('outside-share-3', outside)
+    const recordPath = join(dir, BOT_SHARE_ROWS_RECORD_FILE)
+    const record = JSON.parse(readFileSync(recordPath, 'utf8')) as { rows: Record<string, unknown> }
+    const fields = [
+      'outside-share-3',
+      'bot-1',
+      'acct-alice',
+      'runtime',
+      Buffer.from(outside.publicKey).toString('base64'),
+      null,
+      null,
+      null
+    ]
+    record.rows['outside-share-3'] = {
+      name: 'outside-share-3',
+      fingerprint: createHash('sha256').update(JSON.stringify(fields)).digest('hex')
+    }
+    writeFileSync(recordPath, JSON.stringify(record))
+
+    const app = start()
+    await forkBotShareRowsRead(app.shares)
+    expect(signIn(app, 'outside-share-3', outside).type).toBe('e2ee_error')
   })
 })

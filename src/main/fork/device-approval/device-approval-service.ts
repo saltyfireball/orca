@@ -22,7 +22,7 @@ import {
   forkDeviceRowHeld,
   setForkDeviceFileNotice
 } from './device-rows-record'
-import { notifyForkDeviceFileEdit } from '../pairing-person/pairing-person-gate'
+import { forkDeviceFileNotice, type NoticeRuntime } from '../pairing-person/pairing-person-gate'
 import type { BotShareDeviceStore } from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import {
   attachForkBotShareRowNotice,
@@ -64,10 +64,7 @@ export function attachForkDeviceApproval(
   server: DeviceApprovalServer,
   options: {
     userDataPath: string
-    runtime: {
-      requireStore(): { getSettings(): unknown }
-      bots?: BotShareBots
-    }
+    runtime: NoticeRuntime & { bots?: BotShareBots }
   }
 ): void {
   // Why: until settings can be read, assume approval is on, so an unknown device is never let in.
@@ -88,8 +85,9 @@ export function attachForkDeviceApproval(
   }
   hosts.set(server, host)
   activeHost = host
-  setForkDeviceFileNotice(notifyForkDeviceFileEdit) // BAD-1579
-  attachForkBotShareRowNotice(options.runtime.bots) // BAD-1619
+  const notice = forkDeviceFileNotice(options.runtime)
+  setForkDeviceFileNotice(notice) // BAD-1579
+  attachForkBotShareRowNotice(options.runtime.bots, notice) // BAD-1619
   // Fork BAD-1150: the owner's own devices, beside approval (FORK.md "Owner's own devices").
   attachForkOwnerDeviceMarks(server, options.userDataPath)
 }

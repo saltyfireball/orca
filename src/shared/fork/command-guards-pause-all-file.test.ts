@@ -79,7 +79,10 @@ describe('the Pause all switch file', () => {
     `rm ${DATA}/bot-share-devices.json`,
     `cp /tmp/x.json ${DATA}/fork-device-approvals.json`,
     `rm ${DATA}/fork-owner-devices.json`,
-    `rm ${DATA}/fork-device-rows.json`
+    `rm ${DATA}/fork-device-rows.json`,
+    // BAD-1676: the key the records are signed with.
+    `rm ${DATA}/fork-device-rows-key.sealed`,
+    `cp /tmp/mine.txt ${DATA}/fork-device-rows-key.json`
   ])('refuses %s as the paired devices', (command) => {
     const verdict = evaluateCommandGuard(command, ctx())
     expect(verdict).toMatchObject({ allowed: false, rule: 'guard-config' })

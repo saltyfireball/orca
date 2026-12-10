@@ -5,17 +5,29 @@
 // (fork-bot-share-device-rows.json); a row read at start that the record does not match is held:
 // it signs in as nothing until a person approves it in Device approval, and one notice names it.
 // The store alone writes its file (whole, from memory), so the record mirrors the rows it saves.
+// BAD-1676: keyed as the device record is (checkRowsAtStart): a missing record or one that fails its
+// key holds every row, and the first start with the key adopts what the old record vouched for once.
 // Keep electron out of this file: orcad loads the store.
-import { createHash } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import type {
   BotShareDevice,
   BotShareDeviceStore
 } from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import { BOT_SHARE_ROWS_RECORD_FILE } from '../../../shared/fork/pairing-files'
-import { readRowsRecordAsync, updateRowsRecordAsync, type RecordedRow } from './device-rows-record'
+import { readRowsRecordAsync, updateRowsRecordAsync } from './device-rows-record'
+import {
+  checkRowsAtStart,
+  forkRowsRecordKey,
+  keyedFingerprint,
+  type RecordedRow,
+  type RowsRecordKey
+} from './rows-record-key'
 
-type HeldNotice = (rows: readonly BotShareDevice[]) => void
+/** `unvouched`: the record was missing or failed its key; `adopted`: kept once from the old record. */
+type HeldNotice = (
+  rows: readonly BotShareDevice[],
+  kind: 'appeared' | 'unvouched' | 'adopted'
+) => void
 // Set by attachForkDeviceApproval, which knows the bots' names.
 let notifyHeld: HeldNotice = () => {}
 let nameOf: (row: BotShareDevice) => string = (row) => `a teammate's device on bot ${row.botId}`
@@ -34,25 +46,17 @@ export function forkBotShareRowName(row: BotShareDevice): string {
 }
 
 /** What lets a row in: a swapped key, grant, parent or Relay binding is not the row the app wrote. */
-function fingerprint(row: BotShareDevice): string {
-  return createHash('sha256')
-    .update(
-      JSON.stringify([
-        row.deviceId,
-        row.botId,
-        row.accountId,
-        row.scope,
-        row.devicePublicKeyB64,
-        row.parentDeviceId ?? null,
-        row.shareId ?? null,
-        row.relayBinding ?? null
-      ])
-    )
-    .digest('hex')
-}
-
-function recorded(row: BotShareDevice): RecordedRow {
-  return { name: row.deviceId, fingerprint: fingerprint(row) }
+function fieldsOf(row: BotShareDevice): unknown[] {
+  return [
+    row.deviceId,
+    row.botId,
+    row.accountId,
+    row.scope,
+    row.devicePublicKeyB64,
+    row.parentDeviceId ?? null,
+    row.shareId ?? null,
+    row.relayBinding ?? null
+  ]
 }
 
 class BotShareRowsRecord {
@@ -61,7 +65,15 @@ class BotShareRowsRecord {
    *  held, so none from outside the app passes before it is checked. */
   private reading: Promise<void> | null = null
 
-  constructor(private readonly path: string) {}
+  private readonly key: RowsRecordKey
+
+  constructor(private readonly path: string) {
+    this.key = forkRowsRecordKey(dirname(path))
+  }
+
+  private recorded(row: BotShareDevice): RecordedRow {
+    return { name: row.deviceId, fingerprint: keyedFingerprint(this.key.key!, fieldsOf(row)) }
+  }
 
   /** Resolves once the start's read of the record is done. */
   async read(): Promise<void> {
@@ -90,22 +102,20 @@ class BotShareRowsRecord {
   }
 
   private async check(devices: readonly BotShareDevice[]): Promise<void> {
-    const rows = await readRowsRecordAsync(this.path)
-    if (rows === null) {
-      await updateRowsRecordAsync(
-        this.path,
-        () => new Map(devices.map((row) => [row.deviceId, recorded(row)]))
-      )
-      return
-    }
-    const strangers = devices.filter(
-      (row) => rows.get(row.deviceId)?.fingerprint !== fingerprint(row)
-    )
-    for (const row of strangers) {
+    const read = await readRowsRecordAsync(this.path)
+    const check = checkRowsAtStart(read, devices, this.key, fieldsOf, (row) => row.deviceId)
+    for (const row of check.held) {
       this.held.add(row.deviceId)
     }
-    if (strangers.length > 0) {
-      notifyHeld(strangers)
+    if (check.held.length > 0) {
+      notifyHeld(check.held, check.unvouched ? 'unvouched' : 'appeared')
+    }
+    if (check.adopted.length > 0) {
+      notifyHeld(check.adopted, 'adopted')
+    }
+    if (check.write) {
+      const write = check.write
+      await updateRowsRecordAsync(this.path, this.key, () => write)
     }
   }
 
@@ -121,11 +131,12 @@ class BotShareRowsRecord {
     }
     await updateRowsRecordAsync(
       this.path,
+      this.key,
       () =>
         new Map(
           next
             .filter((row) => !this.held.has(row.deviceId))
-            .map((row) => [row.deviceId, recorded(row)])
+            .map((row) => [row.deviceId, this.recorded(row)])
         )
     )
   }
@@ -136,7 +147,9 @@ class BotShareRowsRecord {
   async approve(row: BotShareDevice): Promise<boolean> {
     await this.reading
     this.held.delete(row.deviceId)
-    return updateRowsRecordAsync(this.path, (current) => current.set(row.deviceId, recorded(row)))
+    return updateRowsRecordAsync(this.path, this.key, (current) =>
+      current.set(row.deviceId, this.recorded(row))
+    )
   }
 }
 

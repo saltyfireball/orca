@@ -333,8 +333,8 @@ ones `SLRM-123 `).
   - **What the file door cannot do now:** add a device that gets in without a person, or remove one
     without a notice. **What it still can:** remove a device (with the notice); a script that is not
     a guarded command (an agent's own Python, a harness the guard does not read) still writes the
-    files; and deleting the record makes the next start record every row on disk as the app's own,
-    as on the first start after the update (the guard refuses the delete in a guarded chat). Other
+    files; and deleting the record made the next start record every row on disk as the app's own
+    (until BAD-1676, below: now it holds every row). Other
     processes of this app on the same data folder share the record, so their rows are not held.
   - **Test.** `device-rows-outside.test.ts`: the real device registry in a temporary data folder,
     its disk merge and the approval gate: an outside row is held with approval off, shown waiting
@@ -365,7 +365,7 @@ ones `SLRM-123 `).
     joins `PAIRING_FILES`.
   - **Limits.** BAD-1579's: the record is an unkeyed file in the same data folder, so a script that
     is not a guarded command can write both, and deleting the record makes the next start take every
-    row as the app's own (the guard refuses the delete in a guarded chat).
+    row as the app's own (until BAD-1676, below: the record is keyed and a missing one holds).
   - **Test.** `bot-share-rows-outside.test.ts`: the real share device store in a temporary data
     folder, the real keyed sign-in (`MobileSocketWiring`, E2EE v2) and the Device approval actions.
     A row written from outside is refused after a restart, listed waiting with the teammate and the
@@ -374,6 +374,39 @@ ones `SLRM-123 `).
     row. It fails without the store hooks.
   - **Code.** `src/main/fork/device-approval/bot-share-rows-record.ts`, the share rows in
     `device-approval-service.ts`, the notice in `pairing-person-gate.ts`. Upstream hook below.
+
+- **The device and share row records are keyed (BAD-1676).** The two records above held a plain
+  sha256 of each row's fields, so a script could write a row and its record entry; and a missing
+  record made the next start take every row as the app's own.
+  - **A key the row's writer does not hold.** Each entry is now an HMAC-SHA256 of the row's fields
+    under a 32-byte key (`rows-record-key.ts`): sealed by the OS keychain (or orcad's host key)
+    through the app's secret store in `fork-device-rows-key.sealed`, or, where nothing seals (no
+    keychain, a mock keychain, a keyring-less Linux desktop), a plain owner-only
+    `fork-device-rows-key.json`. Both join `PAIRING_FILES`. A record is version 2; an entry that
+    fails the key holds its row.
+  - **A missing record holds every row.** With no record, one that cannot be read, an unkeyed one
+    beside an existing key, or a key that cannot be read or unsealed this run, every row waits for
+    a person in Device approval, with one notice (`unvouched`: the record was missing or did not
+    check). With no key nothing is written, so the record keeps what it vouched for.
+  - **The first start after the update** (an unkeyed version 1 record and no key yet) makes the key
+    and keeps the rows the old record vouched for, once, and tells the owner which (`adopted`,
+    `event` `device-file-rows-adopted` or `bot-share-file-rows-adopted`); rows it did not vouch for
+    wait as before.
+  - **A host with no window is told.** Every device file notice also goes to the paired phones and
+    desktop clients through the runtime's owner notice (`dispatchOwnerNotice`, `desktop: false`,
+    as this host's own window already shows it), so on `orca serve` or orcad a held row is seen
+    without an inbox webhook (`forkDeviceFileNotice`, `pairing-person-gate.ts`).
+  - **Limits.** Where nothing seals the key, a script that reads the plain key file can still sign
+    an entry. A script that deletes the key and writes an unkeyed record makes the next start adopt
+    its rows, with the `adopted` notice naming them. A sealed key that cannot be unsealed in a run
+    (a keychain withheld from `orca serve` started over SSH) holds every row for that run.
+  - **Test.** `device-rows-outside.test.ts` (keyed record cases): an entry rewritten as the old
+    sha256 is held; with the record removed every row is held and the notice says so; the first
+    start with the key adopts the old record's rows once and says so, and an unkeyed record written
+    later vouches for none; a held row on a host with no window or webhook reaches the paired
+    devices through a real `RuntimeMobileNotificationController`. `bot-share-rows-outside.test.ts`:
+    a removed record holds the app's own share row too, and a forged entry holds its row. They fail
+    without the change.
 
 - **Owner-only actions need a person (BAD-1393).** BAD-1374's question covers the owner's other
   controls too. Every agent on the host holds the owner's runtime token, so before this an agent's
@@ -10490,6 +10523,7 @@ Apply these in this order. Each one is a single commit.
 497. `BAD-1675 Upstream's sweep of a deleted bot's chats follows the fork's auto-close rule: with forkBotChatAutoClose off it closes nothing at start or in the daily pass, a chat the owner typed into within the idle window is kept, and a chat it closes joins the reopen record`
 498. `BAD-1681 A paired coordinator's carried coordinatorApprovalsEnabled flag no longer replaces this host's own setting: an agent's Allow of a worker's permission prompt needs this host's setting on, and a paired coordinator's call needs the flag with it`
 499. `BAD-1684 orca worktree restore and a move's import run no smudge filter the repository's own config names (a global one such as git-lfs still runs), and the worker cleanup's base fetch passes --no-recurse-submodules`
+500. `BAD-1676 The records that vouch for device and share rows sign each entry with a key sealed by the OS keychain or the host key (a plain owner-only file where nothing seals), a missing or unkeyed record holds every row for a person, the first start after the update adopts the old record's rows once and tells the owner, and a device file notice also reaches the paired phones and desktops`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

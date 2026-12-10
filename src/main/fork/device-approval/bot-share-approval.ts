@@ -8,7 +8,7 @@ import type { Bot } from '../../../shared/bot-types'
 import { botShareGivenName } from '../../../shared/bots/bot-home-of'
 import type { ForkDeviceActionResult, ForkPairedDevice } from '../../../shared/fork/device-approval'
 import type { DeviceApprovalStore } from './device-approval-store'
-import { notifyForkDeviceFileEdit } from '../pairing-person/pairing-person-gate'
+import type { DeviceFileNotice } from './device-rows-record'
 import {
   forkApproveBotShareRow,
   forkBotShareRowHeld,
@@ -19,17 +19,17 @@ import {
 export type BotShareBots = { list(): readonly Pick<Bot, 'id' | 'name' | 'shares'>[] }
 
 /** A held row is named by its teammate, its kind of device and its bot, in the list and the notice. */
-export function attachForkBotShareRowNotice(bots: BotShareBots | undefined): void {
+export function attachForkBotShareRowNotice(
+  bots: BotShareBots | undefined,
+  notice: DeviceFileNotice
+): void {
   const name = (row: BotShareDevice): string => {
     const bot = bots?.list().find((entry) => entry.id === row.botId)
     const device = row.scope === 'mobile' ? 'phone' : 'computer'
     const person = botShareGivenName(bot ?? {}, row.accountId)
     return `${person}'s ${device} on the shared bot ${bot?.name ?? row.botId}`
   }
-  setForkBotShareRowsNotice(
-    (rows) => notifyForkDeviceFileEdit('appeared', rows.map(name), 'bot-share'),
-    name
-  )
+  setForkBotShareRowsNotice((rows, kind) => notice(kind, rows.map(name), 'bot-share'), name)
 }
 
 /** Share rows written from outside the app, each waiting with its code. */
