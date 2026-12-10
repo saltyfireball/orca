@@ -48,7 +48,7 @@ export async function beginStructuredAgentSessionInputHandover(
   // a mode and still reading as another cannot be fixed by launching it again, and each launch
   // adds a provider handle until the chain is full and the chat dies.
   let restartedForMode: string | undefined
-  let recorder = deps.recordRanOptions?.(sessionId, binding.fence)
+  let recorder = deps.recordRanOptions?.(sessionId, binding.fence, next)
   const ownsInput = () => deps.sessions.get(sessionId) === session
   const isBound = () => deps.sessions.get(sessionId) === session && session.child === binding
   const isCurrent = () => isBound() && !binding.close
@@ -251,7 +251,7 @@ export async function beginStructuredAgentSessionInputHandover(
                 )
               }
               binding = current
-              recorder = deps.recordRanOptions?.(sessionId, binding.fence)
+              recorder = deps.recordRanOptions?.(sessionId, binding.fence, next)
               await rebind(current.fence)
               await validate(signal)
               return null

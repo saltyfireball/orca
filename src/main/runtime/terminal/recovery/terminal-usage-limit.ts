@@ -2,6 +2,7 @@ import type { AgentSessionAccountHome } from '../../../../shared/agent-session/l
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { cutCooldownResetAt } from '../../../../shared/settings/host-owned-settings'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type {
@@ -15,12 +16,14 @@ import { hostCooldownAccountKey } from '../../../providers/accounts/next-account
 import { forkAccountSwitchStreakEnd } from '../../../fork/limit-resume/account-switch-restart'
 import {
   isAgentPaneIdlePhase,
+  TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS,
   type AutomaticPaneMover
 } from '../../session-lifecycle/projection/automatic-pane-move'
 
 export type TerminalLimitSwitchOutcome =
   | { outcome: 'moved'; continued: boolean }
   | { outcome: 'unmoved'; reasonText?: string }
+  | { outcome: 'superseded' }
 
 export type TerminalUsageLimitDeps = {
   isSwitchingEnabled: () => boolean
@@ -46,11 +49,11 @@ const isAccountSpent = (
     : (adapter.provider === 'claude' || adapter.provider === 'codex') &&
       (cooldowns?.[hostCooldownAccountKey(adapter.provider, accountId)] ?? 0) > now
 
-/** Event-driven terminal usage-limit trigger and spent-account turn-end mover. Zero timers. */
+/** Event-driven terminal usage-limit trigger and spent-account turn-end mover. */
 export class TerminalUsageLimit {
   private readonly outcomeByPane = new Map<
     string,
-    { stateStartedAt: number; promise: Promise<TerminalLimitSwitchOutcome> }
+    { stateStartedAt: number; promise: Promise<TerminalLimitSwitchOutcome>; superseded?: true }
   >()
   private readonly settledOutcomeKeys = new Set<string>()
   private readonly inFlightSwitchByProvider = new Map<
@@ -61,6 +64,14 @@ export class TerminalUsageLimit {
   constructor(private readonly deps: TerminalUsageLimitDeps) {}
 
   observe(change: AgentPaneChange): void {
+    const beganWorking =
+      (change.kind === 'moved' && change.to === 'working') ||
+      (change.kind === 'seeded' && change.fromTitle && change.phase === 'working')
+    const previousStop = beganWorking ? this.outcomeByPane.get(change.paneKey) : undefined
+    // A working title can arrive before the replacement's hook row.
+    if (previousStop && !this.deps.readHookRow(change.paneKey)) {
+      previousStop.superseded = true
+    }
     const isTurnEnd =
       change.kind === 'moved' &&
       isAgentPaneIdlePhase(change.to) &&
@@ -127,9 +138,14 @@ export class TerminalUsageLimit {
     void promise
   }
 
-  awaitLimitSwitch(paneKey: string, stateStartedAt: number) {
+  awaitLimitSwitch(
+    paneKey: string,
+    stateStartedAt: number
+  ): Promise<TerminalLimitSwitchOutcome> | null {
     const entry = this.outcomeByPane.get(paneKey)
-    return entry?.stateStartedAt === stateStartedAt ? entry.promise : null
+    return entry?.stateStartedAt === stateStartedAt
+      ? entry.promise.then((outcome) => (entry.superseded ? { outcome: 'superseded' } : outcome))
+      : null
   }
   classifyLimit(row: AgentStatusIpcPayload, now: number) {
     const adapter = row.agentType ? this.adapterForAgent(row.agentType) : undefined
@@ -173,16 +189,30 @@ export class TerminalUsageLimit {
     const onSpentAccount = () =>
       terminal.hostAccount() !== account &&
       isAccountSpent(adapter, account, this.deps.readCooldowns(adapter.provider), this.deps.now())
-    const moveIfSpent = async (continueAfterLimit: boolean): Promise<TerminalLimitSwitchOutcome> =>
-      paneMoved() ||
-      (onSpentAccount() &&
-        (await mover.movePane(adapter.provider, terminal, pane, { continueAfterLimit })))
-        ? { outcome: 'moved', continued: continueAfterLimit && mover.continuesAfterLimit() }
-        : UNMOVED
+    let limitMove: ReturnType<AutomaticPaneMover['noteLimitedPane']> | undefined
+    const moveIfSpent = async (
+      continueAfterLimit: boolean
+    ): Promise<TerminalLimitSwitchOutcome> => {
+      const moved =
+        paneMoved() ||
+        (onSpentAccount() &&
+          (await mover.movePane(adapter.provider, terminal, pane, { continueAfterLimit })))
+      if (!moved) {
+        return UNMOVED
+      }
+      const ptyId = continueAfterLimit ? terminal.paneForKey?.(paneKey)?.pty.ptyId : undefined
+      const followup = continueAfterLimit
+        ? (limitMove?.followupAccepted ?? (ptyId ? mover.followupAccepted(ptyId) : null))
+        : null
+      const accepted = followup
+        ? await withTimeoutResult(followup, TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS)
+        : null
+      return { outcome: 'moved', continued: accepted?.ok === true && accepted.value }
+    }
     if (limit === null) {
       return moveIfSpent(false)
     }
-    mover.noteLimitedPane(adapter.provider, paneKey)
+    limitMove = mover.noteLimitedPane(adapter.provider, paneKey)
     try {
       const turnEndedAt = row.mainAgent?.stateStartedAt ?? row.stateStartedAt
       const after = adapter.after()
@@ -270,7 +300,7 @@ export class TerminalUsageLimit {
       await mover.whenIdle(adapter.provider)
       return await moveIfSpent(true)
     } finally {
-      mover.unnoteLimitedPane(adapter.provider, paneKey)
+      mover.unnoteLimitedPane(adapter.provider, paneKey, limitMove)
     }
   }
 }

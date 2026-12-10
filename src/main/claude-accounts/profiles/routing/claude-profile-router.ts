@@ -1,4 +1,8 @@
-import { claudeAccountUsagePreparation } from './claude-account-usage-preparation'
+import {
+  claudeAccountUsagePreparation,
+  claudeHostLaunchEnv
+} from './claude-account-usage-preparation'
+import { claudeSystemDefaultRunsAnotherAccount } from './claude-profile-routed-home'
 import { claudeProfileSelectionHomes } from './claude-profile-selection-homes'
 import { prepareClaudeProfileForLaunch } from './claude-profile-launch-preparation'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
@@ -7,7 +11,6 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
-  CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV,
   CLAUDE_PROFILE_SETUP_FAILED_MESSAGE,
   CLAUDE_USER_CONFIG_DIR_ENV
@@ -31,13 +34,15 @@ import {
   type ClaudeAccountSelectionTarget
 } from '../../selection/runtime-selection'
 import {
+  ClaudeProfileHomesCache,
   isDirectory,
-  listClaudeProfileHomes,
-  listClaudeProfileHomesAsync
+  listClaudeProfileHomes
 } from '../claude-profile-homes'
 import {
   claudeStateFile,
+  claudeStateFileAsync,
   readClaudeFolderLogin,
+  readClaudeFolderLoginAsync,
   removeClaudeAccountFolder,
   isSameClaudeLogin,
   type ClaudeFolderLogin
@@ -64,6 +69,7 @@ export class ClaudeProfileRouter {
   readonly tokenEnvPatch = (accountId: string) => fork.forkTokenEnvPatch(this, accountId)
   readonly tokenEnvPatchForHome = (home: string) => fork.forkTokenEnvPatchForHome(this, home)
   private readonly setups = new Map<string, Promise<ClaudeProfileSetupReport>>()
+  private readonly homesCache: ClaudeProfileHomesCache
   private env: NodeJS.ProcessEnv
   private readonly envReady: Promise<unknown>
   private envResolved: boolean
@@ -77,6 +83,7 @@ export class ClaudeProfileRouter {
       refreshWaitMs?: number
     }
   ) {
+    this.homesCache = new ClaudeProfileHomesCache(args.dataRoot)
     this.pointerPath = join(args.dataRoot, 'claude-profiles', 'selected-host')
     this.env = args.env ?? process.env
     // Dock launches lack CLAUDE_CONFIG_DIR exported by shell startup files.
@@ -115,6 +122,11 @@ export class ClaudeProfileRouter {
 
   systemDefaultLogin(maxAgeMs = 0): ClaudeFolderLogin | null {
     return readClaudeFolderLogin(claudeStateFile(this.userConfigDir(), this.userHome), maxAgeMs)
+  }
+
+  async systemDefaultLoginAsync(): Promise<ClaudeFolderLogin | null> {
+    const stateFile = await claudeStateFileAsync(this.userConfigDir(), this.userHome)
+    return readClaudeFolderLoginAsync(stateFile)
   }
 
   /** Reuse a matching System default login until a legacy account signs in separately. */
@@ -216,12 +228,24 @@ export class ClaudeProfileRouter {
   /** Wait for setup before deleting so it cannot recreate the folder. */
   async removeAccount(accountId: string): Promise<void> {
     await this.setups.get(accountId)?.catch(() => {})
-    await removeClaudeAccountFolder(this.args.dataRoot, accountId)
+    try {
+      await removeClaudeAccountFolder(this.args.dataRoot, accountId)
+    } finally {
+      this.homesCache.invalidateAccountHomes()
+    }
   }
 
   /** A legacy snapshot records copy-based account switching. */
   copiedLoginIntoSystemDefault(): boolean {
-    return existsSync(join(this.args.dataRoot, 'claude-runtime-auth', 'system-default-auth.json'))
+    return (
+      !this.homesCache.copiedLoginMarkerKnownAbsent &&
+      existsSync(this.homesCache.copiedLoginMarkerPath())
+    )
+  }
+
+  /** Non-blocking marker check for usage polling; caches definitive absence on this host. */
+  copiedLoginIntoSystemDefaultAsync(): Promise<boolean> {
+    return this.homesCache.copiedLoginIntoSystemDefaultAsync()
   }
 
   userConfigDir(): string | undefined {
@@ -250,30 +274,29 @@ export class ClaudeProfileRouter {
     await this.envReady
     const hooks = isAgentStatusHooksEnabledForAgent(this.args.getSettings(), 'claude')
     const claudeVersion = hooks ? await probeRecentClaudeCliVersion(resolveClaudeCommand()) : null
-    const report = await (this.args.runSetup ?? runClaudeProfileSetupInWorker)({
-      dataRoot: this.args.dataRoot,
-      profile,
-      userHome: this.userHome,
-      userConfigDir: this.userConfigDir(),
-      hooks,
-      claudeVersion: claudeVersion ?? undefined
-    })
-    if (report.outcome === 'prepared') {
-      await getClaudeAgentViewService(this.args.dataRoot).prepareProfile(profile.home)
+    try {
+      const report = await (this.args.runSetup ?? runClaudeProfileSetupInWorker)({
+        dataRoot: this.args.dataRoot,
+        profile,
+        userHome: this.userHome,
+        userConfigDir: this.userConfigDir(),
+        hooks,
+        claudeVersion: claudeVersion ?? undefined
+      })
+      if (report.outcome === 'prepared') {
+        await getClaudeAgentViewService(this.args.dataRoot).prepareProfile(profile.home)
+      }
+      if (report.outcome === 'refused' || report.warnings.length > 0) {
+        console.warn('[claude-profile] Account setup was incomplete:', report)
+      }
+      return report
+    } finally {
+      this.homesCache.invalidateAccountHomes()
     }
-    if (report.outcome === 'refused' || report.warnings.length > 0) {
-      console.warn('[claude-profile] Account setup was incomplete:', report)
-    }
-    return report
   }
 
   launchEnv(): fork.ClaudeEnvPatch {
-    const home = this.routedHome()
-    return {
-      [CLAUDE_PROFILE_POINTER_ENV]: this.pointerPath,
-      // Preserve the user's inherited CLAUDE_CONFIG_DIR for System default.
-      ...(home ? { CLAUDE_CONFIG_DIR: home, [CLAUDE_INJECTED_CONFIG_DIR_ENV]: home } : {})
-    }
+    return claudeHostLaunchEnv(this.pointerPath, this.routedHome())
   }
 
   /** A broken account selection must not prevent opening a terminal. */
@@ -307,35 +330,13 @@ export class ClaudeProfileRouter {
   }
 
   preparation(): fork.ClaudeRuntimeAuthPreparation {
-    const profile = this.routedProfile()
-    const home = this.routedHome()
-    // Fork (BAD-906): a token account's launch carries its usage marker.
-    return fork.forkWithUsageMarker(this, profile, {
-      configDir: home ?? this.systemDefaultHome(),
-      runtime: 'host',
-      wslDistro: null,
-      wslLinuxConfigDir: null,
-      envPatch: this.launchEnv(),
-      provenance: home ? `profile:${profile?.accountId}` : 'system',
-      readingAccount: {
-        accountId: home && profile ? profile.accountId : null,
-        runtime: 'host',
-        wslDistro: null
-      }
-    })
+    // Fork (BAD-906): upstream's host preparation, and a token account's usage marker.
+    return fork.forkHostLaunchPreparation(this)
   }
 
   /** Compare pre-routing terminals against the selection; null means no account is selected. */
   systemDefaultRunsAnotherAccount(): boolean | null {
-    const profile = this.selectedProfile()
-    if (!profile) {
-      return null
-    }
-    const selected =
-      this.accountLogin(profile.accountId) ??
-      findClaudeAccount(this.args.getSettings(), profile.accountId)
-    const systemDefault = this.systemDefaultLogin(5_000)
-    return !selected || !systemDefault || !isSameClaudeLogin(selected, systemDefault)
+    return claudeSystemDefaultRunsAnotherAccount(this)
   }
 
   routesToAccount(): boolean {
@@ -356,8 +357,8 @@ export class ClaudeProfileRouter {
     return listClaudeProfileHomes(this.args.dataRoot)
   }
 
-  /** Async listing of every account folder on this host, for non-blocking fallback probes. */
-  async accountHomesAsync(): Promise<string[]> {
-    return listClaudeProfileHomesAsync(this.args.dataRoot)
+  /** Async listing of every account folder on this host, cached by claude-profiles dir stat. */
+  accountHomesAsync(): Promise<string[]> {
+    return this.homesCache.accountHomesAsync()
   }
 }

@@ -39,17 +39,22 @@ import {
   withSavedAccounts
 } from './usage-limit-account-usage'
 import { forkUsageLimitAutoContinueOn } from '../../../fork/limit-resume/limit-resume-native'
-import { forkAutomaticPaneMoveGate } from '../../../fork/limit-resume/account-switch-restart'
+import {
+  ForkAutomaticPaneMover,
+  forkAutomaticPaneMoveGate
+} from '../../../fork/limit-resume/fork-automatic-pane-mover'
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings/host-owned-settings'
 import { continuesAfterUsageLimit } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import { hostSleepKey } from '../../terminal/stop/worktree-terminal-sleep-key'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import type { AutomaticSwitchProvider } from '../../../providers/accounts/automatic-switch-adapter'
+import type { AutomaticPaneMoveDeps } from '../../session-lifecycle/projection/automatic-pane-move'
 import {
-  AutomaticPaneMover,
-  type AutomaticPaneMoveDeps
-} from '../../session-lifecycle/projection/automatic-pane-move'
+  isCodexPaneAccountsWarm,
+  peekCodexPaneAccount,
+  warmCodexPaneAccounts
+} from '../../../codex/configuration/homes/codex-pane-account-registry'
 import { createHostAutomaticSwitchAdapters } from './automatic-switch-host-adapters'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 
@@ -140,12 +145,13 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
 
   private buildAutomaticSwitchRuntime() {
     const settings = (): AccountSwitchSettings => this.requireStore().getSettings()
-    let agyHost = process.platform !== 'linux'
-    if (process.platform === 'linux') {
-      void isWslGuestProcessAsync().then((wsl) => {
-        agyHost = !wsl
-      })
-    }
+    let agyHost =
+      process.platform !== 'linux' ||
+      !(process.env.WSL_DISTRO_NAME?.trim() || process.env.WSL_INTEROP?.trim())
+    const agyHostReady =
+      process.platform === 'linux' && agyHost
+        ? isWslGuestProcessAsync().then((wsl) => (agyHost = !wsl))
+        : Promise.resolve(agyHost)
     const sources = usageLimitAccountSources({
       rateLimits: () => this.accounts.usageRateLimits(),
       settings,
@@ -168,10 +174,10 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       beforeIdleMove: (paneKey) => this.terminalWorkerTurnStops.reportRestingPane(paneKey, true),
       phaseOf: (paneKey) => this.agentTransitions.phaseOf(paneKey),
       restartRefusalBeforeStop: (pty) => this.restartRefusalBeforeStop(pty),
-      forkPaneMoveGate: forkAutomaticPaneMoveGate(settings),
       restartAgentPaneInPlace: (...args) => this.restartAgentPaneInPlace(...args)
     }
-    const paneMover = new AutomaticPaneMover(paneMove)
+    // Fork (BAD-1670): the fork's gate in front of each restart.
+    const paneMover = new ForkAutomaticPaneMover(paneMove, forkAutomaticPaneMoveGate(settings))
     this.requireStore().onSettingsChanged?.((updates) => {
       if ('automaticAccountSwitching' in updates && updates.automaticAccountSwitching !== true) {
         paneMover.clearHolderSnapshots()
@@ -180,6 +186,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     const adapters = createHostAutomaticSwitchAdapters({
       settings,
       isAgyHost: () => agyHost,
+      isAgyHostReady: () => agyHostReady,
       stateKey,
       launchAccountId: accountSources.launchAccountId,
       hostAccountSelection: (provider) => this.accounts.hostAccountSelection(provider),
@@ -213,6 +220,13 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         listClaudePanes: () => this.listClaudePanes(),
         snapshotAgyHostPtys: () => this.snapshotAgyHostPtys(),
         claudePaneOf: (pty) => this.claudePaneOf(pty),
+        codexPaneAccount: (ptyId) => peekCodexPaneAccount(ptyId),
+        isCodexPaneAccountsWarm,
+        warmCodexPaneAccounts,
+        sleepingAgentSessionForPane: (worktreeId, paneKey) =>
+          this.getWorkspaceSessionForWorktree(worktreeId)?.sleepingAgentSessionsByPaneKey?.[
+            paneKey
+          ],
         getAgentStatusRowsForPane: (paneKey) => this.getAgentStatusRowsForPane(paneKey),
         getAgentStatusRowsForSessionId: (sessionId) =>
           agentHookServer.getProviderSessionSourceRowsForSessionId(sessionId),

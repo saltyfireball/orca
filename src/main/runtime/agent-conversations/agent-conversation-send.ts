@@ -10,6 +10,8 @@ import {
 } from '../../../shared/agent-conversations/agent-send-receipt-schema'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { isBareStructuredAgentSessionCompactCommand } from '../../../shared/agent-session/view/structured-agent-session-composer'
+import { structuredAgentSessionCompactBody } from '../../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
 import type { RpcContext } from '../rpc/core'
 import {
   requireInstalledStructuredHost,
@@ -22,7 +24,10 @@ import { OrchestrationError } from '../orchestration/orchestration-error'
 import { resolveAgentConversation } from './agent-conversation-address'
 import { AgentConversationRefusal } from './agent-conversation-refusal'
 import type { ForkAgentSendCallerParams } from '../../../shared/fork/agent-send-caller'
-import { forkAgentSendCaller } from '../../fork/agent-send-caller/agent-send-caller'
+import {
+  forkAgentSendCaller,
+  type ForkAgentSend
+} from '../../fork/agent-send-caller/agent-send-caller'
 
 type SendRequest = { id: string; text: string; now?: boolean } & ForkAgentSendCallerParams
 
@@ -46,21 +51,21 @@ export async function sendToAgentConversation(
   const fork = await forkAgentSendCaller(ctx, request, {
     resuming: ctx.pendingMutationCheckpoint !== undefined
   })
-  const body: AgentJournalMessageItem = fork.body(request.text)
   // A restart's pending send resumes its saved operation, so the chat replays it, never takes it twice.
   const resumed = readCheckpoint(ctx.pendingMutationCheckpoint)
   if (ctx.pendingMutationCheckpoint !== undefined && !resumed) {
     // A checkpoint this host can't read may name an admitted operation; minting anew could send twice.
     throw unknownOutcome(mutation.requestId)
   }
-  const target = resumed ?? (await admitTarget(ctx, request.id, body, fork.admit))
+  const { target, body } = resumed
+    ? { target: resumed, body: resumedBody(resumed.chat, request.text, fork) }
+    : await admitTarget(ctx, request, fork)
   const { sessionId } = target.chat
   const host = await requireInstalledStructuredHost(ctx, sessionId)
-  if (resumed) {
-    if (agentSessionSendBodyFingerprint(sessionId, body) !== resumed.chat.fingerprint) {
-      throw unknownOutcome(mutation.requestId)
-    }
-  } else {
+  if (!body) {
+    throw unknownOutcome(mutation.requestId)
+  }
+  if (!resumed) {
     checkpoint(target)
   }
   ctx.markMutationEffectPossible?.()
@@ -121,13 +126,41 @@ function unknownOutcome(requestId: string): OrchestrationError {
   )
 }
 
+/** A lone `/compact` runs the chat's compaction, as the composer's does; `--now` still steers it in as text.
+ *  Fork (BAD-1390): only the person's; an agent's message is always its labeled text. */
+function agentSendBody(
+  canCompact: boolean,
+  request: SendRequest,
+  fork: ForkAgentSend
+): AgentJournalMessageItem {
+  return canCompact &&
+    fork.turn.personsMessage === true &&
+    !request.now &&
+    isBareStructuredAgentSessionCompactCommand(request.text)
+    ? structuredAgentSessionCompactBody()
+    : fork.body(request.text)
+}
+
+/** The body the checkpoint's fingerprint names, so a `/compact` admitted as text replays as text. */
+function resumedBody(
+  chat: AgentSendCheckpoint['chat'],
+  text: string,
+  fork: ForkAgentSend
+): AgentJournalMessageItem | undefined {
+  const bodies = isBareStructuredAgentSessionCompactCommand(text)
+    ? [fork.body(text), structuredAgentSessionCompactBody()]
+    : [fork.body(text)]
+  return bodies.find(
+    (body) => agentSessionSendBodyFingerprint(chat.sessionId, body) === chat.fingerprint
+  )
+}
+
 async function admitTarget(
   ctx: RpcContext,
-  id: string,
-  body: AgentJournalMessageItem,
-  forkAdmit: (sessionId: string) => void
-): Promise<AgentSendCheckpoint> {
-  const resolved = await resolveAgentConversation(ctx.runtime, id)
+  request: SendRequest,
+  fork: ForkAgentSend
+): Promise<{ target: AgentSendCheckpoint; body: AgentJournalMessageItem }> {
+  const resolved = await resolveAgentConversation(ctx.runtime, request.id)
   if (resolved.kind === 'terminal') {
     throw new AgentConversationRefusal(
       CODES.terminalUnsupported,
@@ -159,22 +192,31 @@ async function admitTarget(
     )
   }
   // Fork (BAD-1439): an agent's send into a paused bot's own chat is refused, as its mail waits.
-  forkAdmit(sessionId)
+  fork.admit(sessionId)
   const host = await requireInstalledStructuredHost(ctx, sessionId)
   // Minted here on this host's clock: the chat admits only its own `<ms>-<hex>` operation shape.
   const operationId = mintAgentSessionOperationId(Date.now())
   const cursor = await (await host.journalReads(sessionId)).cursor()
+  const writable = host.deps.store.requireWritableRecord(sessionId)
+  const body = agentSendBody(
+    host.deps.agents.capabilities(writable.provider)?.compact === true,
+    request,
+    fork
+  )
   return {
-    v: 1,
-    kind: 'chat',
-    orcaSessionId,
-    chat: {
-      sessionId,
-      operationId,
-      fingerprint: agentSessionSendBodyFingerprint(sessionId, body),
-      epoch: cursor.epoch,
-      fence: host.deps.store.requireWritableRecord(sessionId).lease.runtimeFence
-    }
+    target: {
+      v: 1,
+      kind: 'chat',
+      orcaSessionId,
+      chat: {
+        sessionId,
+        operationId,
+        fingerprint: agentSessionSendBodyFingerprint(sessionId, body),
+        epoch: cursor.epoch,
+        fence: writable.lease.runtimeFence
+      }
+    },
+    body
   }
 }
 

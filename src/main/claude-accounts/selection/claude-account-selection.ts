@@ -10,6 +10,7 @@ import {
 } from '../../../shared/agent-accounts/managed-account-display-names'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { claudeStateFile, readClaudeFolderLogin } from '../sign-in/claude-account-folder'
+import { invalidateClaudeLoginRenewalChecks } from '../runtime-auth/claude-login-renewal-due'
 import { savedWslClaudeAccountHome } from '../profiles/wsl/claude-profile-wsl-paths'
 import type { ClaudeRuntimeAuthService } from '../runtime-auth-service'
 import {
@@ -23,7 +24,7 @@ import {
   setSelectedClaudeAccountIdForTarget,
   type ClaudeAccountSelectionTarget
 } from './runtime-selection'
-import { claudeTokenStatus } from '../../fork/claude-token-accounts/claude-token-status'
+import * as fork from '../../fork/claude-token-accounts/claude-account-selection-hooks'
 import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
 import {
   accountHoldsNoLogin,
@@ -100,7 +101,7 @@ export class ClaudeAccountSelection {
     const accounts = settings.claudeManagedAccounts
       .map((account): ClaudeManagedAccountSummary => {
         try {
-          return this.summarize(account)
+          return fork.summarize(this, account) // Fork (BAD-906): token accounts.
         } catch (error) {
           console.warn('[claude-accounts] Could not read account folder:', error)
           return { ...this.savedSummary(account), needsSignIn: true }
@@ -133,14 +134,6 @@ export class ClaudeAccountSelection {
       return savedWslClaudeAccountHome(account) ? summary : { ...summary, needsSignIn: true }
     }
     const home = this.runtimeAuth.router.accountHome(account.id)
-    // BAD-906: a token account has no folder login; its command is its sign-in.
-    if (account.tokenAuth) {
-      return {
-        ...summary,
-        home,
-        tokenAuth: { ...account.tokenAuth, status: claudeTokenStatus(account.id) }
-      }
-    }
     const login = readClaudeFolderLogin(claudeStateFile(home))
     if (login) {
       const settings = this.store.getSettings()
@@ -246,11 +239,8 @@ export class ClaudeAccountSelection {
       ) {
         throw new Error('That Claude account belongs to a different runtime.')
       }
-      const { needsSignIn, home, runsOnSystemDefault, tokenAuth } = this.summarize(account)
-      if (
-        needsSignIn ||
-        (!tokenAuth && home && !runsOnSystemDefault && (await accountHoldsNoLogin(home)))
-      ) {
+      const { needsSignIn, home, runsOnSystemDefault } = fork.summarizeToSelect(this, account)
+      if (needsSignIn || (home && !runsOnSystemDefault && (await accountHoldsNoLogin(home)))) {
         throw new Error(CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE)
       }
       effectiveTarget = accountTarget
@@ -301,6 +291,13 @@ export class ClaudeAccountSelection {
   }
 
   saveSettings(patch: Partial<ClaudeAccountSettings>): void {
+    if (
+      patch.claudeManagedAccounts ||
+      patch.activeClaudeManagedAccountId !== undefined ||
+      patch.activeClaudeManagedAccountIdsByRuntime
+    ) {
+      invalidateClaudeLoginRenewalChecks()
+    }
     this.store.updateSettings(patch, { notifyListeners: true })
   }
 
@@ -312,10 +309,14 @@ export class ClaudeAccountSelection {
       next.host !== settings.activeClaudeManagedAccountId ||
       JSON.stringify(next) !== JSON.stringify(current)
     ) {
-      this.store.updateSettings({
-        activeClaudeManagedAccountId: next.host,
-        activeClaudeManagedAccountIdsByRuntime: next
-      })
+      try {
+        this.saveSettings({
+          activeClaudeManagedAccountId: next.host,
+          activeClaudeManagedAccountIdsByRuntime: next
+        })
+      } catch (error) {
+        console.warn('[claude-accounts] Could not save pruned selection:', error)
+      }
     }
   }
 }

@@ -20,6 +20,9 @@ import {
   useMobileForkServerSetup
 } from '../server-setup/MobileForkServerSetup'
 
+// Upstream's own, through this import so the modal (at max-lines) keeps one import line for the fork.
+export { useDesktopDefaultWorktreeHost } from '../../../new-workspace/creation/runtime/use-desktop-default-worktree-host'
+
 type StockRepositories = ReturnType<typeof useStockRepositories>
 
 /** What the fork's server setup needs from the repositories hook, and its reread. */
@@ -53,7 +56,7 @@ export type ModalFork = {
  *  progress, for the form sheet and the drawers below. */
 export function useModalFork(
   props: NewWorktreeModalProps,
-  repos: ForkRepos,
+  { forkRepos: repos }: { forkRepos: ForkRepos },
   client: RpcClient | null,
   runtime: { runtimeSettings: unknown },
   agentSelection: AgentSelection,

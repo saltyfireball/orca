@@ -3,11 +3,7 @@ import type {
   AutomationBotResultsTo
 } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
-import { onceDueAt } from '../../shared/automation-once'
-import { automationRunMemoryLabel } from '../bots/bot-turn-source'
-import { automationRunText } from '../../shared/fork/automation-maker'
-import { automationVoiceOf } from '../fork/automation-maker/automation-maker-scope'
-import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
+import * as fork from '../fork/automation-maker/automation-run-framing'
 import { automationRunOperationId } from './launch/automation-run-operation'
 import { LINEAR_ISSUE_KEY_PATTERN } from '../../shared/connector-bot-linear-contract'
 import type { LinkableChat } from '../external-conversations/external-conversation-chat-delivery'
@@ -18,12 +14,7 @@ import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-req
 import type { AutomationBotLauncher, AutomationLaunch } from './launch/automation-launch'
 import type { BotRunCompletion, BotRunResult } from '../bots/bot-run-results'
 import type { BotRunSend, BotTurnWatch } from '../bots/bot-run-turn-watch'
-import {
-  automationDeadlineBlock,
-  automationEventAsker,
-  automationRunEventBlock
-} from './automation-event-prompt'
-import { captureAutomationRunMessage } from './automation-run-message-capture'
+import { automationEventAsker } from './automation-event-prompt'
 import type { BotRunFields } from '../bots/bot-run-message-body'
 import type { AgentJournalAutomationRunNotStartedItem } from '../../shared/agent-journal-orca-card-items'
 import { BotSessionRefusedError } from '../bots/bot-session-refused-error'
@@ -60,7 +51,10 @@ export type BotAutomationSessions = {
   sendToSession(bot: Bot, sessionId: string, text: string, run?: BotRunFields): Promise<BotRunSend>
   /** Stops the agent of a finished run's own conversation now, unless someone watches it or it owes
    *  work; replying later resumes it. Never rejects. */
-  release(sessionId: string): Promise<void>
+  release(
+    sessionId: string,
+    reconcile?: { automationId: string; bot: Bot; scheduledFor: number; succeeded: boolean }
+  ): Promise<void>
   /** That person's Home Chat, created on first use. */
   sendToChat(bot: Bot, home: BotHomeOf, text: string, run?: BotRunFields): Promise<BotRunSend>
   /** Whose Home an automation's "chat" runs use. */
@@ -167,8 +161,6 @@ export function createBotAutomationDispatcher(
   return async ({ automation, run, target, gate }) => {
     const turns = await results.watch()
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null
-    const maker = automationVoiceOf(automation) // Fork BAD-1592: an allowed editor's words.
-    const onceDue = onceDueAt(automation)
     const { runsIn } = target
     const chosenChat = automation.bot?.chat?.sessionId
     // A teammate's automation acts for them in every mode; the event stays content.
@@ -217,8 +209,9 @@ export function createBotAutomationDispatcher(
           return completion
         }
       }
-      const watch = () =>
-        turns
+      const watch = () => {
+        let endedSucceeded: boolean | undefined
+        return turns
           .next(send)
           .then((ended) => {
             // A run that timed out before its prompt landed has already failed; nothing posts for it.
@@ -227,6 +220,9 @@ export function createBotAutomationDispatcher(
                 status: 'dispatch_failed' as const,
                 error: new AutomationLaunchWithdrawnError().message
               }
+            }
+            if ('outcome' in ended) {
+              endedSucceeded = ended.outcome === 'success'
             }
             return results.deliver({
               automation,
@@ -245,9 +241,22 @@ export function createBotAutomationDispatcher(
           .finally(() => {
             // Only a conversation the run started is its own to release.
             if (route.kind === 'take' && runsIn === 'new') {
-              void sessions.release(send.sessionId)
+              const reconcile =
+                resultsTo !== 'thread' &&
+                run.trigger !== 'event' &&
+                !automation.on?.length &&
+                endedSucceeded !== undefined
+                  ? {
+                      automationId: automation.id,
+                      bot: target.bot,
+                      scheduledFor: run.scheduledFor,
+                      succeeded: endedSucceeded
+                    }
+                  : undefined
+              void sessions.release(send.sessionId, reconcile)
             }
           })
+      }
       return launch
     }
     // A new conversation that never opened has no chat to show why: the bot's Chat does.
@@ -257,37 +266,11 @@ export function createBotAutomationDispatcher(
         : runsIn === 'chat' && chosenChat
           ? { kind: 'bot-chat', chatId: chosenChat }
           : { kind: 'chat' }
-    // Fork (BAD-1129, BAD-1146): a run of an automation its owner didn't make says who did. A room
-    // member session takes the prompt first (the room's frame quotes it); the bot's own chat leads
-    // with Orca's label and fences the prompt. Built from the parts, never by matching the text.
-    const room = isBotGroupMemberSession(
-      destination.kind === 'session'
-        ? destination.sessionId
-        : destination.kind === 'bot-chat'
-          ? destination.chatId
-          : null
-    )
-    const framed = automationRunText(
-      automation.prompt,
-      onceDue !== null && run.trigger === 'scheduled'
-        ? automationDeadlineBlock(
-            onceDue,
-            Boolean(automation.on?.length),
-            automation.once?.by === undefined
-          )
-        : automationRunEventBlock(run.event, asker),
-      {
-        name: automation.name,
-        maker,
-        readerBotId: target.bot.id,
-        ...(run.trigger === 'event' && run.event ? { startedBy: run.event.source } : {})
-      },
-      room
-    )
-    const { text } = framed
-    const automationRun = captureAutomationRunMessage(automation, run, asker, framed.span)
+    // Fork (BAD-1129, BAD-1146, BAD-1592): the run's text says who made it, framed for where it goes.
+    const message = fork.runMessage(automation, run, asker, destination, target)
+    const { text, automationRun } = message
     const fields: BotRunFields = {
-      memorySource: automationRunMemoryLabel(automation.name, run.event, maker),
+      memorySource: message.memorySource,
       ...(run.triggeredBy ? { triggeredBy: run.triggeredBy } : {}),
       automationRun,
       messageId: automationRunOperationId(run, 'run-message'),

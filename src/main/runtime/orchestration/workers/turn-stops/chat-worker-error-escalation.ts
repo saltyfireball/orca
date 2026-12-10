@@ -35,7 +35,7 @@ import {
   isAntigravityNotFoundTurn,
   runAntigravityNotFoundContinue
 } from './chat-worker-not-found-continue'
-import { readChatWorkerUsageLimit } from './chat-worker-usage-limit-read'
+import { readChatWorkerUsageLimitAfterSwitch } from './chat-worker-usage-limit-read'
 import { parsePayload } from './chat-worker-usage-limit-stall-report'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
@@ -173,8 +173,11 @@ export async function escalateChatWorkerError(
     const notFoundCandidate = isAntigravityNotFoundTurn(request, error)
     const limit =
       kind === 'usageLimitReached' && request.kind === 'turn'
-        ? await readChatWorkerUsageLimit(request.sessionId, request.id)
+        ? await readChatWorkerUsageLimitAfterSwitch(request.sessionId, request.id)
         : null
+    if (limit === 'moved') {
+      return
+    }
     const baseRequestError = buildChatWorkerRequestError(request, { text, detail, kind }, limit)
     const turnFailure =
       request.kind === 'turn' &&
@@ -276,11 +279,7 @@ export async function escalateChatWorkerError(
               deps
             )
         })
-        if (
-          outcome === 'continued' ||
-          outcome === 'already-continued-this-turn' ||
-          outcome === 'superseded'
-        ) {
+        if (['continued', 'already-continued-this-turn', 'superseded'].includes(outcome)) {
           continue
         }
         if (outcome === 'budget-spent') {

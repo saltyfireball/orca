@@ -31,6 +31,8 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"boolean"},"d":"Bots (Settings Bots), on unless turned off. Off hides every bot surface and skips bot runs; bot folders stay on disk. The first-bot card\'s Skip turns this off too, so Enable bots is the one switch that brings them back.","o":true}',
   checkAgentCliUpdates:
     '{"t":{"k":"boolean"},"d":"Whether Orca checks for updates to installed agent CLIs; absent/true enables checks.","o":true}',
+  defaultWorktreeHostId:
+    '{"t":{"k":"string","nullable":true},"d":"Default execution host pre-selected in the New Worktree sheet; null follows the active workspace.","o":true}',
   deleteAgentTranscriptsWithWorkspace:
     '{"t":{"k":"boolean"},"d":"Claude Code and Codex transcripts.","o":true}',
   deleteChatHistoryWithWorkspace:

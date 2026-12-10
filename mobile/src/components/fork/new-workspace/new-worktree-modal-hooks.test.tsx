@@ -100,12 +100,12 @@ afterEach(() => {
 function renderModal(props: NewWorktreeModalProps, selectRepo = vi.fn()): Fork.ModalFork {
   let fork: Fork.ModalFork | null = null
   function Probe() {
-    const { forkRepos } = Fork.useNewWorkspaceRepositories({
+    const repos = Fork.useNewWorkspaceRepositories({
       client: null,
       hostId: 'host-1',
       visible: true
     })
-    fork = Fork.useModalFork(props, forkRepos, stub(repoClient), RUNTIME, AGENTS, selectRepo)
+    fork = Fork.useModalFork(props, repos, stub(repoClient), RUNTIME, AGENTS, selectRepo)
     return null
   }
   act(() => {

@@ -76,7 +76,7 @@ describe.skipIf(!posix)('core.fsmonitor in a checkout', () => {
     const { script, marker } = markerScript('fsmonitor')
     git(['config', 'core.fsmonitor', script])
 
-    const read = await readStatusPorcelain(dir, {}, 1000)
+    const read = await readStatusPorcelain(dir, {}, 1000, [])
     expect(read.error).toBeUndefined()
     expect(read.parser).toBeDefined()
     await gitExecFileAsync(['status', '--porcelain=v2'], { cwd: dir, env })

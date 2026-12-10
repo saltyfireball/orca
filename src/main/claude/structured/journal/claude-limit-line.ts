@@ -5,9 +5,9 @@ import {
 
 // The CLI's own limit line when it sends no typed api_error: older builds' "Claude AI usage limit
 // reached|<epoch s>", and "You've hit your session limit · resets 3pm (America/New_York)", whose
-// reset is "3pm" or "3:30pm" within a day, else "Nov 20, 3pm" (a year when not this one). Fork
-// (BAD-1266): also "Dec 4 at 6pm", and a limit named by a model ("your Fable limit") is that
-// model's own weekly limit.
+// reset is "3pm" or "3:30pm" within a day, else "Nov 20, 3pm" or "Nov 20 at 3pm" (a year when not
+// this one). Fork (BAD-1266): a limit named by a model ("your Fable limit") is that model's own
+// weekly limit.
 const LEGACY_LIMIT = /^Claude AI usage limit reached\|(\d{9,11})\s*$/i
 const HIT_LIMIT = /^You(?:'|\u2019)ve hit your (?:[\w-]+ )*limit\b/i
 const RESET =

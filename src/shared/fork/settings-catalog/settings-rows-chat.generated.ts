@@ -78,7 +78,7 @@ export const FORK_SETTINGS_ROWS_CHAT = {
   nativeChatProviders:
     '{"t":{"k":"record","of":{"k":"boolean"}},"d":"Explicit per-agent overrides of the default surface.","o":true}',
   nativeChatQueueFollowUps:
-    '{"t":{"k":"boolean"},"d":"Queue follow-ups while the agent works on capable hosts; absent means on.","o":true}',
+    '{"t":{"k":"boolean"},"d":"Queue follow-ups while the agent works on capable hosts; off for new profiles, on for older ones.","o":true}',
   nativeChatResumeWorkOnRestart:
     '{"t":{"k":"boolean"},"d":"Resume working structured chats after restart; on for new profiles, off for profiles that predate the default. Off still lists them for review before token spending.","o":true}',
   nativeChatScrollToLatestOnSend:

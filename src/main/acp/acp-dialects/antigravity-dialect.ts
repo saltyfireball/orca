@@ -209,6 +209,9 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   usageEndsModelStep: true,
   // agy 1.5.10+ keeps session/prompt open while backgrounded run_command calls keep running (#54642).
   inTurnBackgroundExecute: true,
+  // Schedules and workflows start asynchronously in agy and survive non-cancel turn errors;
+  // backgrounded run_command calls are already tracked by inTurnBackgroundExecute.
+  canOutliveFailedTurn: (call) => call.name === 'schedule' || call.name === 'run_workflow',
   // Fork (BAD-1575): before 1.5.26 agy acp saved the MCP headers and tokens Orca hands it into
   // conversations and forks. BAD-1440: before 1.5.24 its default and accept-edits modes skipped
   // protected paths, Ask rules and force_ask hooks. Before 1.5.15 the turn ended while subagents ran.

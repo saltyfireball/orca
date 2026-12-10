@@ -23,6 +23,7 @@ import { claudeTokenEnvPatch } from './claude-token-env'
 import { runClaudeTokenCommand, type ClaudeTokenCommandResult } from './claude-token-command'
 
 import { claudeTokenUsageMarker } from './claude-token-usage'
+import { claudeHostLaunchPreparation } from '../../claude-accounts/profiles/routing/claude-account-usage-preparation'
 
 export type { ClaudeManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 export type { ClaudeEnvPatch } from '../../claude-accounts/runtime-auth/environment'
@@ -86,6 +87,15 @@ export function forkWithUsageMarker(
     ...preparation,
     ...(profile ? claudeTokenUsageMarker(router.savedAccount(profile.accountId)) : {})
   }
+}
+
+/** BAD-906: upstream's host launch preparation (`claudeHostLaunchPreparation`, v1.4.304) for the
+ *  routed account, then a token account's usage marker. */
+export function forkHostLaunchPreparation(
+  router: ClaudeProfileRouter
+): ClaudeRuntimeAuthPreparation {
+  const profile = router['routedProfile']()
+  return forkWithUsageMarker(router, profile, claudeHostLaunchPreparation(router, profile))
 }
 
 /** BAD-1372: the terminal pointer, its login cache and the account it routes to. */

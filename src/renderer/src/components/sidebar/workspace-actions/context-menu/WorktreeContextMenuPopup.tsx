@@ -18,7 +18,10 @@ import { WorktreeStatusMenuItems } from '../../workspace-status/presentation/Wor
 import { WorktreeWslHostStartMenuItem } from '../../workspace-card/host/WorktreeWslHostStartMenuItem'
 import { WorktreeContextMenuOverlays } from './WorktreeContextMenuOverlays'
 import { WorktreeNotificationMuteMenuItem } from './WorktreeNotificationMuteMenuItem'
-import { WslMoveFolderWorkspaceMenuItem } from '@/components/wsl-move/WslMoveProjectMenuItem'
+import {
+  WslMoveFolderWorkspaceMenuItem,
+  WslMoveProjectMenuItem
+} from '@/components/wsl-move/WslMoveProjectMenuItem'
 import { WorktreeContextMenuDeleteItems } from './WorktreeContextMenuDeleteItems'
 import { ForkMoveWorktreeMenuItem } from '@/fork/worktree-move/ForkMoveWorktreeMenuItem'
 import { ForkSnoozeWorktreeMenuItem } from '@/fork/snooze/ForkSnoozeWorktreeMenuItem'
@@ -209,6 +212,9 @@ export function WorktreeContextMenuPopup({
               <WorktreeProjectGroupSubMenu model={model} />
               {folderWorkspaceId ? (
                 <WslMoveFolderWorkspaceMenuItem folderWorkspaceId={folderWorkspaceId} />
+              ) : repo ? (
+                // Why: the repo header's menu shows only when grouped by project (#53572).
+                <WslMoveProjectMenuItem repo={repo} />
               ) : null}
               {/* SLRM-2265: fork hook (FORK.md "Worktree move") */}
               <ForkMoveWorktreeMenuItem worktreeId={worktree.id} disabled={isDeleting} />

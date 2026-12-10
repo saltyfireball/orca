@@ -8,10 +8,10 @@ import {
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
   newChatPermissionMode
 } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import type { Bot, BotAgent } from '../../shared/bot-types'
-import { botOnSetup } from '../../shared/bots/bot-agent-setup'
+import type { Bot } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { botHomeRootOf, type BotHomeHost } from './bot-home-chat-name'
+import { botHomeOfChat } from './bot-conversation-acts-for'
 import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '../../shared/bots/bot-home-of'
 import { botHomeLifecycle } from './bot-home-lifecycle'
 export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
@@ -31,27 +31,24 @@ import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/st
 import { createStructuredAgentSessionForWorktree } from '../runtime/rpc/methods/structured-sessions/creation/structured-agent-session-create'
 import { createBackgroundStructuredAgentSession } from '../runtime/rpc/methods/structured-agent-session-create-background'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
-import {
-  closeStructuredAgentSessionChild,
-  type StructuredAgentSessionCloseOutcome
-} from '../runtime/agent-session/lifecycle/structured-agent-session-close'
+import type { StructuredAgentSessionCloseOutcome } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import type { BotController } from './bot-controller'
 import {
+  botWorkspaceSelector,
   closeReplacedBotChat,
   dropReplacedChatMail,
-  handOverReplacedBotChatRuns
+  handOverReplacedBotChatRuns,
+  isBotSessionThreadLinked
 } from './bot-chat-replacement'
+export { botOnAgent, botWorkspaceSelector, closeBotSession } from './bot-chat-replacement'
 import type { QueuedCarryHost } from './bot-chat-queued-carry'
-import { botStartOptions } from './bot-start-options'
-import { forkCustomAcpBotOption } from '../../shared/fork/custom-acp-agents/custom-acp-bot'
+import * as fork from '../fork/bot-chat-session-hooks'
 import { BotSessionRefusedError } from './bot-session-refused-error'
-import { refusingBotRoomMemberSends as roomSafe } from '../fork/bot-rooms/bot-room-member-send'
 import {
   showBotSessionTab,
   syncBotSessionTabSnapshot,
   type BotSessionTabHost
 } from './bot-session-tab-show'
-import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 
 export type BotChatHost = StructuredAgentTurnHost &
   BotHomeHost &
@@ -86,6 +83,10 @@ export type BotChatDependencies = {
   ) => Promise<void>
   /** Ends the mail a replaced Chat never read; its senders hear the bot started a new Chat. */
   dropUnreadMail: (bot: Bot, replacedSessionId: string | null) => Promise<void>
+  /** True when the chat is linked to an external conversation thread. */
+  isThreadLinked?: (sessionId: string) => boolean
+  /** Whose Home the chat acts for, so a teammate's side chat never becomes the owner's Home. */
+  homeOfChat?: (bot: Bot, sessionId: string) => BotHomeOf
 }
 
 // One change per Home at a time, so two first messages cannot each create one; two people's Homes
@@ -103,7 +104,7 @@ export function botChatSessions(deps: BotChatDependencies) {
     return bot
   }
 
-  const { replace, open } = botHomeLifecycle(deps)
+  const { replace, adopt, open } = botHomeLifecycle(deps)
 
   type Locked<T> = (host: BotChatHost, bot: Bot) => Promise<T> | T
   const underLock = <T>(key: string, botId: string, work: Locked<T>): Promise<T> =>
@@ -153,6 +154,18 @@ export function botChatSessions(deps: BotChatDependencies) {
       const key = sessionLockKey(botId, retiring ? botHomeRootOf(host)(retiring) : '')
       const sessionId = await runKeyedSerializedOperation(queues, key, () => replace(host, bot, of))
       return shown(host, bot, of, sessionId)
+    })
+
+  const adoptContinuedHome = (botId: string, of: BotHomeOf, replaced: string, next: string) =>
+    underLock(homeLockKey(botId, of), botId, async (host, bot) => {
+      const key = sessionLockKey(botId, botHomeRootOf(host)(replaced))
+      const saved = await runKeyedSerializedOperation(queues, key, () =>
+        adopt(host, bot, of, replaced, next)
+      )
+      if (saved) {
+        await shown(host, saved, of, next)
+      }
+      return saved !== null
     })
 
   /** Holds `key` through admission only: the agent's start and the dispatch settle after it, so
@@ -230,16 +243,12 @@ export function botChatSessions(deps: BotChatDependencies) {
   return {
     ensure,
     reset,
+    adoptContinuedHome,
     withChat,
     sendToChat: send,
-    sendToSession: roomSafe(sendToSession),
+    sendToSession: fork.roomSafe(sendToSession),
     sendCardAnswer
   }
-}
-
-/** The selector native chat resolves a bot's home folder workspace by. */
-export function botWorkspaceSelector(bot: Pick<Bot, 'folderWorkspaceId'>): string {
-  return `id:${folderWorkspaceKey(bot.folderWorkspaceId)}`
 }
 
 /** A new native chat in the bot's home, through native chat's own create, on the bot's agent (and its
@@ -258,8 +267,8 @@ export async function startBotSession(
   const permissionMode = bot.permissionMode && newChatPermissionMode(bot.agent, bot.permissionMode)
   // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.
   const settings = () => runtime.requireStore().getSettings()
-  const saved = botStartOptions(settings, bot, input.background === true)
-  const launch = supportedStructuredSeedOptions(bot.agent, saved)
+  const saved = fork.botStartOptions(settings, bot, input.background === true)
+  const launch = fork.supportedStructuredSeedOptions(bot.agent, saved)
   const dropped = Object.keys(saved).filter((key) => !(key in launch))
   if (dropped.length) {
     console.warn(
@@ -270,7 +279,7 @@ export async function startBotSession(
     ...launch,
     ...(permissionMode ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode } : {}),
     // Fork (FORK.md "Custom ACP agents"): which saved agent a custom-acp bot runs.
-    ...forkCustomAcpBotOption(bot)
+    ...fork.forkCustomAcpBotOption(bot)
   }
   const host = botStructuredHost(runtime, input.refuseDuringShutdown)
   // A chat the owner made in a teammate's workspace is listed there, as theirs are: no host tab.
@@ -322,16 +331,6 @@ export async function startBotSession(
   return sessionId
 }
 
-/** Stops a bot's conversation and removes its tab; its history stays. */
-export const closeBotSession = (runtime: OrcaRuntimeService, sessionId: string) =>
-  closeStructuredAgentSessionChild(sessionId, { runtime })
-
-/** The bot as a chat on `agent` runs it: another agent starts on its own defaults, since the bot's
- *  launch belongs to its agent. */
-export function botOnAgent(bot: Bot, agent: BotAgent | undefined): Bot {
-  return agent && agent !== bot.agent ? botOnSetup(bot, { agent }) : bot
-}
-
 export function runtimeBotChats(runtime: OrcaRuntimeService) {
   return botChatSessions({
     bots: runtime.bots,
@@ -359,6 +358,8 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
     closeChat: (sessionId) => closeReplacedBotChat(runtime, sessionId),
     handOverRuns: (bot, of, replaced, next) =>
       handOverReplacedBotChatRuns(runtime, bot, replaced, next, of),
-    dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced)
+    dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced),
+    isThreadLinked: (sessionId) => isBotSessionThreadLinked(runtime, sessionId),
+    homeOfChat: (bot, sessionId) => botHomeOfChat(runtime, bot, sessionId)
   })
 }

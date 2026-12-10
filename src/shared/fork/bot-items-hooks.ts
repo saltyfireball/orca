@@ -4,6 +4,9 @@
 import type { BotItemStepsView } from '../bots/bot-item-steps'
 import type { ForkBotItemServerWorker } from './bot-server-worker'
 
+// bot-items.ts (at max-lines) takes upstream's own BotChatPerson through this import.
+export type { BotChatPerson } from '../bots/bot-chat-tree'
+
 /** BAD-642: a paired server runs the linked worker as its own; absent for every other worker. */
 export type ForkBotItemDispatchFields = { server?: ForkBotItemServerWorker }
 

@@ -255,7 +255,7 @@ export function ForkBotRowColorSetting({ bot }: { bot: Bot }): React.JSX.Element
     <SettingsInsetRow
       icon={<Palette />}
       title={t('fork.botRowBadges.sidebarColor', 'Sidebar color')}
-      wrapEnd
+      wrapEnd="button"
       end={<ForkRowColorSwatches current={current} onPick={pick} />}
     />
   )

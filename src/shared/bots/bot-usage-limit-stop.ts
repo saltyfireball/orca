@@ -18,10 +18,10 @@ export function usageLimitStopOf(
   if (!cut) {
     return null
   }
-  const stop =
-    cut.state === 'scheduled'
-      ? { at: cut.continueAt ?? cut.resetsAt, auto: true }
-      : { at: cut.resetsAt, auto: false }
+  const stop = {
+    at: cut.continueAt ?? cut.resetsAt,
+    auto: cut.state === 'scheduled'
+  }
   return stop.auto || stop.at > now ? stop : null
 }
 

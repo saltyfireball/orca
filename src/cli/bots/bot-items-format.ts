@@ -215,7 +215,12 @@ function shownLinkLines(links: readonly BotItemLinkView[]): string[] {
 }
 
 function eventLine(event: BotItemEvent, currentSet: string | undefined): string | null {
-  const who = event.actor.kind === 'bot' ? '' : event.actor.kind === 'owner' ? 'Owner: ' : 'Orca: '
+  const who =
+    event.actor.kind === 'bot'
+      ? ''
+      : event.actor.kind === 'owner'
+        ? `${event.actor.person?.name.replace(/\s+/g, ' ').trim() || 'Owner'}: `
+        : 'Orca: '
   const data = event.data
   const words = (() => {
     switch (event.kind) {

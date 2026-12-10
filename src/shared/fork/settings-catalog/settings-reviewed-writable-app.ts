@@ -165,6 +165,7 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
       'defaultRepoSelection',
       'defaultTaskSource',
       'defaultTaskViewPreset',
+      'defaultWorktreeHostId',
       'electronHttp1CompatibilityMode',
       'floatingWorkspaceInSettings',
       'generatedAvatarDescriptions',

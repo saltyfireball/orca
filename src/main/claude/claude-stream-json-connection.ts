@@ -26,7 +26,6 @@ import { claudeStreamJsonExitError } from './sdk-transport/claude-stream-json-ex
 import * as fork from '../fork/claude-stream-hooks'
 import { withObservedProviderExit } from '../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import type { ProviderProcessCloseOptions } from '../provider-process/provider-process-close'
-import { withLostProviderOutcome } from '../provider-process/provider-process-exit-status'
 
 /** Bound output draining after proven exit so inherited pipes cannot hold close open. */
 export const CLAUDE_READER_DRAIN_AFTER_EXIT_MS = 2_000
@@ -80,6 +79,7 @@ export type ClaudeChildExitVerdict = {
   tree: DescendantTreeVerdict
   processless?: boolean
   killDelivered?: true
+  outcomeLost?: true
 }
 
 export type ClaudeStreamJsonConnection = ClaudeControlSurface & {
@@ -183,7 +183,7 @@ export async function openClaudeStreamJsonConnection(
       const error = claudeStreamJsonExitError(managed.stderrTail(), managed.exitStatus, cause)
       terminalError = withProviderSpawnAbsence(error, managed.spawnAbsence)
     }
-    withLostProviderOutcome(terminalError, child)
+    fork.withLostProviderOutcome(terminalError, child)
     // Drained EOF can reach the SDK before the same child's exit/close publishes its proof.
     if (child.outcomeLost && !managed.exitStatus && !settled) {
       return
@@ -330,12 +330,13 @@ export async function openClaudeStreamJsonConnection(
       return isHandedOff()
     },
     get exitVerdict() {
+      const killDelivered = Boolean(tree.killDelivered || managed.lastCloseResult?.killDelivered)
+      const outcomeLost = Boolean(managed.exitStatus?.outcomeLost || child.outcomeLost)
       return {
         root: managed.rootVerdict,
         tree: tree.treeVerdict,
-        ...(tree.killDelivered || managed.lastCloseResult?.killDelivered
-          ? { killDelivered: true as const }
-          : {}),
+        ...(killDelivered ? { killDelivered: true as const } : {}),
+        ...(outcomeLost ? { outcomeLost: true as const } : {}),
         ...(managed.processless ? { processless: true } : {})
       } as const
     },

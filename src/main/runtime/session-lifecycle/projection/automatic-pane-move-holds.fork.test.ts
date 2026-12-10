@@ -29,10 +29,11 @@ import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/cont
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import { setForkAgentGuardHeld } from '../../../fork/agent-guards/agent-guards-holds'
+import { resetForkAccountSwitchStreaksForTests } from '../../../fork/limit-resume/account-switch-restart'
 import {
-  forkAutomaticPaneMoveGate,
-  resetForkAccountSwitchStreaksForTests
-} from '../../../fork/limit-resume/account-switch-restart'
+  ForkAutomaticPaneMover,
+  forkAutomaticPaneMoveGate
+} from '../../../fork/limit-resume/fork-automatic-pane-mover'
 import {
   forkPauseAllHeldAccountSwitchRestarts,
   resetForkPauseAllAccountSwitchRestartsForTests
@@ -49,7 +50,6 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { TerminalUsageLimit } from '../../terminal/recovery/terminal-usage-limit'
-import { AutomaticPaneMover } from './automatic-pane-move'
 import {
   createClaudeAutomaticTerminalAdapter,
   type AutomaticTerminalRuntime
@@ -147,21 +147,23 @@ function harness() {
     getAgentStatusRowsForPane: () => [row],
     agyTerminalOf: () => null
   } as unknown as AutomaticTerminalRuntime
-  const mover = new AutomaticPaneMover({
-    isSwitchingEnabled: () => true,
-    continuesAfterUsageLimit: () => true,
-    phaseOf: () => 'done',
-    restartRefusalBeforeStop: () => null,
-    forkPaneMoveGate: forkAutomaticPaneMoveGate(() => settings),
-    restartAgentPaneInPlace: async (ptyId, s, stillCurrent) => {
-      if (!(await stillCurrent())) {
-        return { ok: false, reason: 'busy' }
+  const mover = new ForkAutomaticPaneMover(
+    {
+      isSwitchingEnabled: () => true,
+      continuesAfterUsageLimit: () => true,
+      phaseOf: () => 'done',
+      restartRefusalBeforeStop: () => null,
+      restartAgentPaneInPlace: async (ptyId, s, stillCurrent) => {
+        if (!(await stillCurrent())) {
+          return { ok: false, reason: 'busy' }
+        }
+        restarted.push({ ptyId, followupPrompt: s.followupPrompt })
+        pty = makePty(`${ptyId}+`)
+        return { ok: true, ptyId: pty.ptyId }
       }
-      restarted.push({ ptyId, followupPrompt: s.followupPrompt })
-      pty = makePty(`${ptyId}+`)
-      return { ok: true, ptyId: pty.ptyId }
-    }
-  })
+    },
+    forkAutomaticPaneMoveGate(() => settings)
+  )
   const terminal = {
     ...createClaudeAutomaticTerminalAdapter(runtime),
     panes: async () => [pane()],

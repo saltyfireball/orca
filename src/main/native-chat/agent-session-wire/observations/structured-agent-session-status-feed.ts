@@ -1,5 +1,5 @@
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
-import { forkPublishedStatusSummary } from '../../../fork/background-runs/background-run-status'
+import { forkStructuredStatusSummary } from '../../../fork/background-runs/background-run-status'
 import { createSavedStructuredStatusGroup } from './structured-agent-session-saved-status'
 import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
@@ -19,8 +19,7 @@ import {
 import {
   renamedStructuredStatusSummary,
   releasedStructuredStatusSummary,
-  retainedStructuredStatusSummaries,
-  structuredAgentSessionStatusSummary
+  retainedStructuredStatusSummaries
 } from './structured-agent-session-status-summary'
 import { structuredStatusChildWorkFields } from './structured-agent-session-status-child-work'
 import type { StructuredAgentSessionJournalProjection } from './structured-agent-session-status-journal-projection'
@@ -189,22 +188,36 @@ export class StructuredAgentSessionStatusFeed {
   ): void {
     const record = this.deps.getConversation(sessionId)
     this.retireSettledChildrenOnNewTurn(sessionId, session, projection.acceptedSendKey)
-    const summary = forkPublishedStatusSummary(
-      structuredAgentSessionStatusSummary({
-        sessionId,
-        session,
-        starting: this.deps.starting?.(sessionId),
-        lastActivityAt: projection.lastActivityAt,
-        record,
-        state: projection.state,
-        stopping: projection.stopping,
-        usageLimitContinue: this.deps.readUsageLimitContinue?.(sessionId, projection.usageLimitCut),
-        runningPermissionMode: this.deps.runningPermissionMode?.(sessionId),
-        childWork: this.childWorkFields(sessionId, session.params.provider),
-        namingFailure: this.deps.namingFailure?.(sessionId),
-        now: this.deps.now
-      })
-    )
+    const switchHold = this.deps.switchHoldsEnd?.(sessionId, projection.usageLimitCut) ?? false
+    const pendingSwitch = switchHold === 'pending' || switchHold === true
+    const usageLimitContinue = pendingSwitch
+      ? undefined
+      : this.deps.readUsageLimitContinue?.(sessionId, projection.usageLimitCut)
+    const switchHeld =
+      pendingSwitch ||
+      (switchHold === 'moved' &&
+        usageLimitContinue?.state === 'scheduled' &&
+        usageLimitContinue.limitedAccount === undefined &&
+        (usageLimitContinue.continueAt ?? usageLimitContinue.resetsAt) <= this.deps.now())
+    // Fork (BAD-795): a background run never waits on the owner.
+    const rawSummary = forkStructuredStatusSummary({
+      sessionId,
+      session,
+      starting: this.deps.starting?.(sessionId),
+      lastActivityAt: projection.lastActivityAt,
+      record,
+      state: projection.state,
+      stopping: projection.stopping,
+      usageLimitContinue: switchHeld ? undefined : usageLimitContinue,
+      runningPermissionMode: this.deps.runningPermissionMode?.(sessionId),
+      childWork: this.childWorkFields(sessionId, session.params.provider),
+      namingFailure: this.deps.namingFailure?.(sessionId),
+      now: this.deps.now
+    })
+    const summary =
+      switchHeld && rawSummary.status === 'idle'
+        ? { ...rawSummary, status: 'working' as const, turnOutcome: undefined }
+        : rawSummary
     notifyStructuredStatusPublication(this.deps, summary)
     const publication = this.published.get(sessionId)
     const previous = publication?.summary

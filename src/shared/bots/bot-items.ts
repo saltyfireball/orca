@@ -3,7 +3,6 @@
 import type { AutomationLabelTrigger } from '../automations/automation-wait-label'
 import type { BotItemDecision } from './bot-item-ask'
 import * as fork from '../fork/bot-items-hooks'
-import type { BotChatPerson } from './bot-chat-tree'
 
 /** Waiting: its work waits on something outside the bot and its owner; Needs you waits on the owner. */
 export const BOT_ITEM_STATUSES = [
@@ -178,6 +177,8 @@ export type BotItemLinkView =
       active: boolean
       /** Its triggers while it exists, for its label; absent from older hosts. */
       on?: AutomationLabelTrigger[]
+      /** When an active wait's deadline or schedule next wakes the bot; absent from older hosts or event-only waits with no deadline. */
+      wakesAt?: number
     }
 
 /** One link per worker: a bot can link several steps of one follow-up chain, and each step reads as the
@@ -202,7 +203,7 @@ export type BotItemActor =
   /** The owner, or with `person` a teammate on a shared agent acting from their own panel as the owner
    *  does. Events from before teammates name no one: the owner's. Fork (BAD-1152): `window` is this
    *  computer's own window. */
-  | { kind: 'owner'; device?: string; window?: true; person?: BotChatPerson }
+  | { kind: 'owner'; device?: string; window?: true; person?: fork.BotChatPerson }
   | { kind: 'orca'; why: string }
 
 /** Who acts on an item: its owning bot or the human owner; never an ephemeral worker. */
@@ -291,7 +292,7 @@ export type BotItem = fork.ForkBotItemFields & {
   chat: { id: string; kind: BotItemChatKind; title: string | null; gone?: true }
   madeBy: { botId: string; name: string | null; chatId: string } | null
   /** The teammates it is for, on the owner's list; absent for the owner's own and from older hosts. */
-  people?: BotChatPerson[]
+  people?: fork.BotChatPerson[]
   /** Needs you: the agent's comment asking the owner. `gist`: its body's first line; `decisions`: its
    *  question lines (`--ask`) and their quick replies (`--option`). */
   question: { eventId: string; text: string; gist?: string; decisions?: BotItemDecision[] } | null

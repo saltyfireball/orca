@@ -1,4 +1,5 @@
-// The fork Settings pane's place on the Settings page: one call in settings-page-renderer.tsx.
+// The fork Settings pane's place on the Settings page: re-exported by settings-advanced-section-renderers.tsx
+// and called in the Advanced group of settings-lazy-section-groups.tsx.
 // Desktop only, as the Advanced pane its settings used to sit in.
 import { SettingsSection } from '@/components/settings/section-layout/SettingsSection'
 import type { SettingsRenderContext } from '@/components/settings/page/settings-render-context'

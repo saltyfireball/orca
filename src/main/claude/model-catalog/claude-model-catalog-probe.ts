@@ -17,16 +17,14 @@ import { readClaudeCatalogObservation } from './claude-model-catalog-observation
 import { readClaudeControlResponses } from '../sdk-transport/claude-control-responses'
 import { claudeStructuredLaunchArgs } from '../structured/launch/claude-structured-launch-args'
 import { AgentModelCatalogUnavailableError } from '../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
-import { claudeListingEnvForHome } from '../../fork/claude-token-accounts/claude-token-probe-env'
-import { restoreShellClaudeAuthForHome } from '../../fork/claude-launch-auth/claude-system-shell-auth'
+import { AgentModelCatalogListingStoppedError } from '../../native-chat/agent-model-catalog/agent-model-catalog-failures'
+import { claudeLoginRenewalDue } from '../../claude-accounts/runtime-auth/claude-login-renewal-due'
+import { forkClaudeListingInvocation } from '../../fork/claude-launch-auth/claude-listing-invocation'
 import {
   envWithPathRelativeTo,
   catalogListingDirectory
 } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
-import {
-  resolveClaudeStructuredInvocation,
-  type ClaudeStructuredLaunchPartDeps
-} from '../structured/launch/claude-structured-launch-resolution'
+import type { ClaudeStructuredLaunchPartDeps } from '../structured/launch/claude-structured-launch-resolution'
 import { CLAUDE_DEFAULT_SETTING_SOURCES } from '../structured/launch/claude-discovery-options'
 import {
   resolveClaudeChildEnvSources,
@@ -53,6 +51,16 @@ export type ClaudeModelCatalogProbeDeps = ClaudeEnvDeps &
     runListing?: typeof runAgentModelCatalogListing
   }
 
+// Keep the saved list instead: a listing renewing the login can exit before saving it.
+async function skipWhileLoginRenewalDue(
+  env: NodeJS.ProcessEnv,
+  signal?: AbortSignal
+): Promise<void> {
+  if (await claudeLoginRenewalDue(env, undefined, signal)) {
+    throw new AgentModelCatalogListingStoppedError('Claude login renewal is due')
+  }
+}
+
 // Use the session's binary, environment and account for one-shot control requests.
 export async function runClaudeListing(
   deps: ClaudeModelCatalogProbeDeps,
@@ -68,23 +76,18 @@ export async function runClaudeListing(
   }
 ): Promise<string> {
   // Explicitly pinning the default directory changes the CLI's Keychain identity.
-  const sources = await resolveClaudeChildEnvSources({ ...deps, signal: request.signal })
+  // Fork (BAD-906, BAD-1202): the account folder's listing environment.
   const { command, prefixArgs, env } = await waitForPromiseWithSignal(
-    resolveClaudeStructuredInvocation(
-      { ...deps, signal: request.signal },
-      await claudeListingEnvForHome(request.accountHomePath),
-      sources
-    ),
+    forkClaudeListingInvocation({ ...deps, signal: request.signal }, request.accountHomePath),
     request.signal
   )
-  // BAD-1202: System default with no login of its own lists on the shell's token (FORK.md).
-  await restoreShellClaudeAuthForHome(env, sources, request.accountHomePath)
   const discoveryArgs = request.discovery
     ? await waitForPromiseWithSignal(
         request.discovery({ command, prefixArgs, cwd: request.cwd ?? process.cwd(), env }),
         request.signal
       )
     : []
+  await skipWhileLoginRenewalDue(env, request.signal)
   const run = (args: readonly string[]) => {
     request.signal?.throwIfAborted()
     if (request.isCurrent && !request.isCurrent()) {
@@ -164,16 +167,13 @@ export function createClaudeModelCatalogProbe(
     }
     const sources = await resolveClaudeChildEnvSources(launchDeps)
     assertStructuredAgentResolutionCurrent(operation)
-    const homePath = requireLegacyAgentSessionAccountHome(accountHome).path
-    const decorate = await claudeListingEnvForHome(homePath)
-    assertStructuredAgentResolutionCurrent(operation)
-    const { command, prefixArgs, env, account } = await resolveClaudeStructuredInvocation(
+    const configDir = requireLegacyAgentSessionAccountHome(accountHome).path
+    // Fork (BAD-906, BAD-1202): the account folder's listing environment.
+    const { command, prefixArgs, env, account } = await forkClaudeListingInvocation(
       launchDeps,
-      decorate,
+      configDir,
       sources
     )
-    // BAD-1202: System default with no login of its own lists on the shell's token (FORK.md).
-    await restoreShellClaudeAuthForHome(env, sources, homePath)
     assertStructuredAgentResolutionCurrent(operation)
     // A command line that may name files relative to the chat's folder runs there, reading only
     // user settings so the project's settings never narrow the account's list.
@@ -191,7 +191,7 @@ export function createClaudeModelCatalogProbe(
         prefixArgs,
         cwd: listIn ?? process.cwd(),
         env: launchDirectory ? envWithPathRelativeTo(env, launchDirectory) : env,
-        configDir: homePath,
+        configDir,
         settings: configuredArgs.extraArgs.settings
       }),
       identity: {
@@ -209,6 +209,7 @@ export function createClaudeModelCatalogProbe(
       ): Promise<AgentModelCatalogSuccess> => {
         assertStructuredAgentResolutionCurrent(runOperation)
         signal?.throwIfAborted()
+        await skipWhileLoginRenewalDue(env, signal)
         const outcome = await runClaudeBackgroundAttempts({
           agentId: 'claude',
           run: (strictMcp) => {

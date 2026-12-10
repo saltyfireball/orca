@@ -25,6 +25,8 @@ export type AcpTurnSend = {
   adopted?: true
   /** `_meta` Orca adds to this prompt's session/prompt and steering call (fork BAD-1146). */
   meta?: Record<string, unknown>
+  /** Synchronous pre-release guard for queued steers whose preconditions can drift while waiting. */
+  rejectBeforeStart?: () => SubmissionRejectionFact | null
 }
 export type AcpSteerMode = 'mail' | 'steer' | 'cancel'
 

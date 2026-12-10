@@ -9,9 +9,10 @@ export {
   startOrcadAgentSessionRecordStoreOpen,
   stopOrcadStructuredAgentSessions
 } from '../orcad/host-lifecycle/orcad-lifecycle'
+// `schedulers`: upstream's startOrcadSchedulers under a short name, so its call stays on one line.
 export {
   orcadSchedulersKeepHostBusy,
-  startOrcadSchedulers
+  startOrcadSchedulers as schedulers
 } from '../orcad/host-runtime/orcad-schedulers'
 export { installForkHeadlessHost } from './headless-host'
 export { installForkStartState } from './fork-start-state'

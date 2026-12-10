@@ -96,7 +96,8 @@ export async function runAcpCompactTurn(
   deps: Pick<AcpStructuredTurnsDeps, 'agentName' | 'compactCommand' | 'dialect' | 'lane' | 'now'>,
   command: StructuredAgentSessionCommandRun,
   isBusy: () => boolean,
-  begin: (send: AcpTurnSend, promptId: string) => void
+  begin: (send: AcpTurnSend, promptId: string) => void,
+  beforeSend?: () => void
 ): Promise<void> {
   if (isBusy()) {
     throw new Error(`${deps.agentName} is still working`)
@@ -110,6 +111,7 @@ export async function runAcpCompactTurn(
       throw new Error(`${deps.agentName} is still working`)
     }
   }
+  beforeSend?.()
   const send: AcpTurnSend = {
     clientMessageId: command.clientMessageId,
     prompt: acpCompactPrompt(
@@ -180,13 +182,13 @@ export function settleAcpUnexpectedError(
 export function settleAcpEndedTurns(
   deps: Pick<AcpStructuredTurnsDeps, 'dialect' | 'lane' | 'modelRefusal' | 'now'>,
   sink: AcpTurnSettlementSink,
-  inFlight: { active: AcpInFlightTurn | null; steering: AcpInFlightTurn | null },
+  inFlight: { active: AcpInFlightTurn | null; steering: readonly AcpInFlightTurn[] },
   reason: string,
   cause: Error | undefined
 ): void {
   const entries = [
     ...(inFlight.active ? [{ entry: inFlight.active, opened: true }] : []),
-    ...(inFlight.steering ? [{ entry: inFlight.steering, opened: false }] : [])
+    ...inFlight.steering.map((entry) => ({ entry, opened: false }))
   ]
   for (const { entry, opened } of entries) {
     const { send } = entry

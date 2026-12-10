@@ -81,6 +81,8 @@ export const ORCAD_COMMONJS_MODULE_OPTIONS = {
   define: {
     'import.meta.url': '__orcadModuleUrl',
     'import.meta.env.MODE': JSON.stringify(ORCAD_BUILD_MODE),
+    // Slot-only natives (the registry binding) fail closed instead of searching parent node_modules.
+    'process.env.ORCA_ORCAD_SLOT_BUNDLE': JSON.stringify('1'),
     // Define every dark switch explicitly so shipped orcad builds fold ORCA_LAYOUT_OWNER_IS_MAIN to false.
     ...darkBuildDefines(),
     // Fork (BAD-1381): the server's build default for upstream's cloud services, as the app has.

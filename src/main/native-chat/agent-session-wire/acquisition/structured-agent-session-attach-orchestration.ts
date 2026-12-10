@@ -147,7 +147,6 @@ async function runAttachUnderAbort(
   lock: StructuredAgentSessionAttachLock
 ): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   const sessionId = params.envelope.sessionId
-  const recordPhase = options.recordPhase
   const telemetryCaller = await readAttachTelemetryCaller(context, sessionId, options, lock)
   const prepared = await prepareStructuredAgentSessionAttach(context, params, options, lock)
   if (!prepared.ok) {
@@ -174,6 +173,7 @@ async function runAttachUnderAbort(
       adapter: context.deps.adapter,
       agents: context.deps.agents,
       logger: context.deps.logger,
+      stateDirectory: context.deps.journalDatabase.stateDirectory,
       eventSink: attemptSink.sink,
       // Drain superseded writes before starting a new child.
       onAcquiring: async () => {
@@ -211,7 +211,7 @@ async function runAttachUnderAbort(
       telemetryCaller: () => telemetryCaller,
       params,
       now: () => context.now(),
-      recordPhase,
+      recordPhase: options.recordPhase,
       acquireSignal: lock.signal,
       lock,
       ...attachStartupAttemptFields(options),

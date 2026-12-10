@@ -1148,7 +1148,9 @@ ones `SLRM-123 `).
     `claude-structured-launch-resolution.ts` (notes the launch's auth),
     `commit-message-agent-environment.ts` (strips), `structured-agent-session-outgrown-child.ts`
     (`launchedOnStrayAuth`, reason `stray-auth`), `structured-agent-session-outgrown-retirement.ts`
-    (wires it), `claude-shell-function.ts` (the pane step in all three shells). Fork files:
+    (wires it), `claude-shell-function.ts` (the pane step in all three shells; since v1.4.304, whose
+    wrapper drops `CLAUDE_CODE_OAUTH_TOKEN` when it routes to an account folder, the token the pane
+    step put back for a token account is remembered in the shell and kept). Fork files:
     `claude-terminal-account-pin.ts`, `claude-account-move-service.ts` and `-host.ts`,
     `claude-account-move.ts` (`strayAuth`, `relaunch`), `account-move-handlers.ts`, and the account
     chip (`claude-chip-host-cache.ts`, `claude-chip-resolve.ts`, `claude-account-identity.ts`,
@@ -2900,10 +2902,15 @@ ones `SLRM-123 `).
       no prompt, 30 s, at most once an hour per account, never for token accounts, System default or
       WSL), re-reads its own OAuth usage (5-hour, weekly, per-model windows) and falls back to the
       usual "Updates when Claude runs" text only when renewal does not help.
+    - **Upstream's renewal hold (v1.4.304).** Upstream's `claudeLoginRenewalDue` (#61542) now stops
+      every helper Claude run, `runClaudeListing` included, while the account's saved login is due
+      for renewal, because a helper run can exit before saving the rotated single-use refresh token.
+      The renewal above runs through `runClaudeListing`, so for a lapsed login it now stops there
+      and the row keeps the "Updates when Claude runs" text; the merge keeps upstream's hold.
     - **Files and tests.** `src/main/fork/claude-usage-renewal/` (`claude-login-renewal.ts` and its test),
       `command-guards-rules.ts` / `command-guards.ts` (rule), `claude-token-usage.ts`,
       `claude-token-signin-usage.test.ts` (429 case), `command-guards.test.ts`. Upstream hooks:
-      `service-inactive-accounts.ts` (calls the renewing read), `usage-error-copy.ts` (wording; one case group per switch calling
+      `service-inactive-claude-fetch.ts` (calls the renewing read; upstream moved the loop there from `service-inactive-accounts.ts` in v1.4.304), `usage-error-copy.ts` (wording; one case group per switch calling
       `src/shared/fork/usage-copy-hooks.ts`, BAD-1640).
 
 - **Third-party notices (BAD-897).** The desktop and iOS apps ship a notices file:
@@ -9132,9 +9139,10 @@ ones `SLRM-123 `).
       start primitive of the table.
     - Row `account-switch-restart` of the starter table. Test:
       `automatic-pane-move-holds.fork.test.ts` (the real `TerminalUsageLimit`, `AutomaticPaneMover`,
-      Claude terminal adapter and switch file). Upstream hooks: `automatic-pane-move.ts` (the
-      `forkPaneMoveGate` dep, one call in `restartPane`), `runtime-structured-agent-host.ts` (wires
-      it), `terminal-usage-limit.ts` (one `forkAccountSwitchStreakEnd` call).
+      Claude terminal adapter and switch file). Upstream hooks: `automatic-pane-move.ts`
+      (`restartPane` is `protected`; `ForkAutomaticPaneMover` in
+      `src/main/fork/limit-resume/fork-automatic-pane-mover.ts` puts the gate in front of it),
+      `runtime-structured-agent-host.ts` (makes the fork's mover with the gate), `terminal-usage-limit.ts` (one `forkAccountSwitchStreakEnd` call).
   - **Upstream's worker auto-continue and the reviewer gate's rerun at start (BAD-1687).** When an
     Antigravity worker's turn fails with the NOT_FOUND warning, upstream sends its chat one continue
     turn per Dispatch (`runAntigravityNotFoundContinue`, caller `trusted-local:worker-auto-continue`),
@@ -9547,8 +9555,9 @@ ones `SLRM-123 `).
     allowed in the sandbox settings.
   - **Code.** `src/main/fork/claude-account-move/claude-account-switch-resume.ts`. Upstream hooks:
     `claude-structured-launch-resolution.ts` (one `forkClaudeAllowAccountSwitchArgs` call, spread
-    into `extraArgs`), `restart-agent-pane-in-place.ts` (an optional `env` the restart adds),
-    `automatic-pane-move.ts` (passes `forkClaudeAccountSwitchRestartEnv`) and
+    into `extraArgs`), `restart-agent-pane-in-place.ts` (an optional `env` the restart adds and,
+    through `forkPaneRestartEnv` since v1.4.304, the variable for the Claude restart upstream's
+    automatic pane move marks `useSelectedAccount`) and
     `claude-running-pane-account-move.ts` (passes `FORK_CLAUDE_SWITCH_RESTART_ENV`). Tests: `claude-account-switch-resume.test.ts` (the real
     launch resolution and flag support at 2.1.340, 2.1.341 and 2.2.0),
     `claude-account-switch-restart-env.fork.test.ts` (the real runtime's restart through the real
@@ -10616,8 +10625,10 @@ Apply these in this order. Each one is a single commit.
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
-spreads `buildForkSettingsNavSections` and `settings-page-renderer.tsx` calls
-`renderForkSettingsSection` (all three from `src/renderer/src/fork/settings-pane/`).
+spreads `buildForkSettingsNavSections` and `settings-advanced-section-renderers.tsx` re-exports
+`renderForkSettingsSection`, which the Advanced group of `settings-lazy-section-groups.tsx` calls
+between Advanced and Dev (since v1.4.304, whose Settings page mounts its sections in lazy groups;
+all from `src/renderer/src/fork/settings-pane/`).
 `AdvancedPane.tsx` no longer renders any fork setting. Where a section below says
 `AdvancedPane.tsx` renders a fork setting, `ForkSettingsPane.tsx` renders it.
 
@@ -10781,7 +10792,8 @@ Upstream files only get short hooks, which keeps merges small:
   `Orca Menu Bar.app` never shares stock's id. One hook in `TrustedOrcaApplication.swift` makes the
   notification-status helper trust the fork app. At runtime `src/main/fork/fork-app-identity.ts` reads the app's own
   bundle id, used by one call each in `macos-tcc-prompt-watch.ts`,
-  `macos-press-and-hold-default.ts`, `notification-system-settings-link.ts`,
+  `macos-press-and-hold-default.ts`, `macos-notification-bundle-id.ts` (upstream's one reader of the
+  notification bundle id since v1.4.304, for the settings link and Focus state),
   `shipit-leftover-recovery.ts` (so the fork never clears stock's ShipIt cache) and
   `macos-daemon-launchd.ts`. Left shared on purpose: the `orca://` scheme (macOS picks one
   app), the serve launchd label prefix and the daemon job label (keyed by data folder, so
@@ -10900,10 +10912,10 @@ Upstream files only get short hooks, which keeps merges small:
   (`src/main/fork/chat-survive/chat-survive-adopt.ts`). That file is at max-lines, so
   `forkChatSurviveRecover` and upstream's `createStartupRecovery` come in one import from
   `src/main/fork/session-host-hooks.ts` (SLRM-2138).
-- Limit carry-on (BAD-1059): the stock usage-limit sweep (`structured-agent-session-usage-limit-continue.ts`)
+- Limit carry-on (BAD-1059): the stock usage-limit sweep (`runUsageLimitContinueSweep` in
+  `structured-agent-session-usage-limit-sweep.ts`, where upstream moved the pass's loop in v1.4.304)
   calls `forkUsageLimitCutSeen` (`src/main/fork/limit-resume/limit-resume-native.ts`) with each
-  open chat's cut, or null, through `this.holds.seen(id, read)` inside its `noteLimitedCut` line
-  (`ForkUsageLimitAccountHolds`, so the file stays at max-lines, BAD-1640).
+  open chat's cut, or null, on the line before its `noteLimitedCut` call.
 - Refused continuation retry (BAD-996): `continueColdChats`
   (`structured-agent-session-launch-continuation.ts`) wraps its automatic `continueAfterRestart` in
   `retryRefusedContinuations` (`src/main/fork/restart-resume/refused-continuation-retry.ts`), one
@@ -12499,8 +12511,9 @@ Upstream files only get short hooks, which keeps merges small:
   (the bot row's list click). `forkBotRowAskJump` becomes `boolean | 'list' | 'item' | 'off'`; the
   settings catalog is regenerated.
 - One Needs you count per bot (BAD-795), small edits in stock files:
-  `structured-agent-session-status-feed.ts` passes its summary through `forkPublishedStatusSummary`
-  (one import, one wrapper); `bot-structured-session-wiring.ts` wraps `readOnlySession` in
+  `structured-agent-session-status-feed.ts` builds its summary with `forkStructuredStatusSummary`
+  (upstream's `structuredAgentSessionStatusSummary` through `forkPublishedStatusSummary`; one
+  import, one renamed call; since v1.4.304 the fork's pass comes before upstream's switch hold); `bot-structured-session-wiring.ts` wraps `readOnlySession` in
   `forkNoteBackgroundRuns`, which hands it back unchanged; `use-bot-now.ts` adds
   `useForkBotWaitingChats` to what `botNow` reads and publishes null while its reads are under way;
   `bot-needs-you-published.ts` takes that null; `use-bot-activity.ts` and `use-bot-chat-tree.ts`
@@ -14351,3 +14364,52 @@ Every file git merged by itself matches a merge from v1.4.301. The rest:
   renamed `createOrcadStartupTimingForHost`, and the Pause all census lists upstream's
   `remote-owned-import.ts`, whose new notify is the worker list's crew change (wakes no agent), as
   the allowed `remote-worker-import` row.
+
+## Merge notes: upstream v1.4.304 (BAD-1700)
+
+71 files conflicted (78 hunks). The ones that needed more than keeping both sides:
+
+- Claude terminal launch (`claude-shell-function.ts`): upstream drops `CLAUDE_CODE_OAUTH_TOKEN`
+  when the wrapper routes `claude` to an account folder, so a shell token cannot outrank the
+  account's own login. The fork's pane step (BAD-1192) puts back a token account's own value
+  (BAD-906); each shell now remembers that value (`__orca_claude_own_token`,
+  `$global:OrcaClaudeOwnToken`) and keeps the token only while it is still that value, so a token
+  account's launch keeps its token and a token from the user's startup files is still dropped.
+- Claude login renewal: upstream's `claudeLoginRenewalDue` (#61542) stops helper Claude runs while
+  a login is due for renewal. The fork's inactive account renewal (BAD-1060) runs one through
+  `runClaudeListing`, so it now stops there for a lapsed login; the merge keeps upstream's hold
+  (see the BAD-1060 entry). The renewing read moved with upstream's loop into
+  `service-inactive-claude-fetch.ts`.
+- `orca agent send` (BAD-1390): upstream builds the body in `admitTarget` (a lone `/compact` runs
+  compaction). The fork's caller builds the text body there and on a resumed send; an agent's
+  message is always its labeled text, never a compaction.
+- Usage-limit continue: upstream moved the sweep's loop into `structured-agent-session-usage-limit-sweep.ts`;
+  the limit resume observer call (SLRM-2309) moved with it, and `ForkUsageLimitAccountHolds.seen`
+  is gone. A scheduled stop still never lapses (BAD-707) with upstream's new `at`.
+- Outgrown child: upstream's new `permission-mode` and `account` reasons come first, then the fork's
+  `stray-auth`.
+- Settings page: upstream mounts sections in lazy groups; the fork pane renders in the Advanced
+  group, between Advanced and Dev.
+- macOS notification bundle id: upstream's `getMacosNotificationBundleId` reads
+  `runningForkBundleId()` (settings link and Focus state).
+- Event loop probe: upstream moved the stall summary into `event-loop-stall-summary.ts`; its
+  `LONG_GAP_MS` is `STALL_MS` there (BAD-1190).
+- Build: upstream replaced `shiki-wasm-asset.ts` (which the fork had taken early) with
+  `inlined-wasm-assets.ts`; the fork copy and its test are gone.
+- New setting: `defaultWorktreeHostId` (the New Worktree sheet's pre-selected host) is
+  reviewed-writable; the settings catalog is regenerated.
+- Line limits: 15 upstream files went past max-lines, now back under through fork hooks:
+  the BAD-1670 gate is `ForkAutomaticPaneMover` (`fork/limit-resume/fork-automatic-pane-mover.ts`,
+  upstream's `restartPane` is `protected`), and the BAD-1673 restart variable is added by
+  `forkPaneRestartEnv` in `restart-agent-pane-in-place.ts` for the restart upstream marks
+  `useSelectedAccount`; `forkClaudeListingInvocation` (catalog probe);
+  `forkHostLaunchPreparation` (profile router); `claude-account-selection-hooks.ts`
+  (`summarize`, `summarizeToSelect`); `automation-run-framing.ts` (`runMessage`, bot automation
+  launch); `bot-chat-session-hooks.ts`; `forkStructuredStatusSummary` (status feed);
+  `automation-detail-properties.ts`; the phone's `MobileBotTint.tsx`; and upstream imports
+  re-exported beside a fork hook (`newBotRecord`, `withLostProviderOutcome`, `BotChatPerson`,
+  `lazyZodSchema`, `journalDomainQueueRow`, `useDesktopDefaultWorktreeHost`, and
+  `startOrcadSchedulers` as `schedulers`).
+- Fork code that follows upstream's APIs: the limit stop rig passes the reading time to
+  `ClaudeUsageLimits.assistant`, the repo-local programs test passes `readStatusPorcelain`'s shared
+  links, and the bot row color setting wraps its swatches as a `button` end.

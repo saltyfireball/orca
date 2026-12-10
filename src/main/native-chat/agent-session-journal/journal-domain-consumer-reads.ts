@@ -9,7 +9,6 @@ import { firstStructuredChatNamingPrompt } from '../../../shared/native-chat/tra
 import { firstStructuredAgentSessionPrompt } from '../../../shared/agent-session/requests/structured-agent-session-first-prompt'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { journalDomainSubmission, journalDomainInputForItem } from './journal-domain-status-inputs'
-import { journalDomainQueueRow } from './journal-domain-queue-rows'
 import { automationResultNoteOf } from '../../../shared/bots/bot-automation-result-note'
 import type { BotMemorySources } from '../../../shared/bots/bot-memory-source'
 import { readJournalDomainBotMemorySources } from './journal-domain-bot-memory-sources'
@@ -23,6 +22,7 @@ import {
 import {
   readJournalDomainAcceptedSendOfRow,
   readJournalDomainEndedTurnCount,
+  readJournalDomainLatestPersonAcceptedAt,
   readJournalDomainOperationSent,
   readJournalDomainPromptItem,
   readJournalDomainRunMentions,
@@ -33,7 +33,7 @@ import {
   readJournalDomainFirstSubmittedPrompt,
   type JournalFirstSubmittedPrompt
 } from './journal-domain-first-submitted-prompt'
-import { readForkJournalOwnerTypedAt } from '../../fork/bot-chat-close/journal-owner-typed-at'
+import * as fork from '../../fork/bot-chat-close/journal-owner-typed-at'
 
 import {
   readJournalDomainTurnAttribution,
@@ -52,6 +52,7 @@ export type JournalConsumerRead =
   | { kind: 'latest-task-list' }
   | { kind: 'run-mentions'; runId: string }
   | { kind: 'turn-ran-since'; openedAt: number | null }
+  | { kind: 'latest-person-accepted-at' }
   | { kind: 'ended-turn-count' }
   | { kind: 'send-fingerprints' }
   /** Whether a send carries this id as its own or as the queued card it took. */
@@ -76,6 +77,7 @@ export type JournalConsumerReadResult =
       sent: AgentJournalRenderItem[]
     }
   | { kind: 'turn-ran-since'; ran: boolean }
+  | { kind: 'latest-person-accepted-at'; at: number | null }
   | { kind: 'ended-turn-count'; count: number }
   | { kind: 'send-fingerprints'; sends: { clientMessageId: string; fingerprint: string }[] }
   | { kind: 'operation-sent'; sent: boolean }
@@ -95,7 +97,7 @@ export function readJournalDomainConsumer(
     }
   }
   if (operation.kind === 'fork-owner-typed-at') {
-    return { kind: operation.kind, at: readForkJournalOwnerTypedAt(scope, operation.sinceMs) }
+    return { kind: operation.kind, at: fork.readForkJournalOwnerTypedAt(scope, operation.sinceMs) }
   }
   if (operation.kind === 'first-submitted-prompt') {
     return {
@@ -135,6 +137,8 @@ export function readJournalDomainConsumer(
       return { kind: operation.kind, ...readJournalDomainRunMentions(scope, operation.runId) }
     case 'turn-ran-since':
       return { kind: operation.kind, ran: readJournalDomainTurnRanSince(scope, operation.openedAt) }
+    case 'latest-person-accepted-at':
+      return { kind: operation.kind, at: readJournalDomainLatestPersonAcceptedAt(scope) }
     case 'ended-turn-count':
       return { kind: operation.kind, count: readJournalDomainEndedTurnCount(scope) }
     case 'send-fingerprints':
@@ -152,7 +156,7 @@ export function readJournalDomainConsumer(
     case 'automation-run':
       break
   }
-  const card = journalDomainQueueRow(scope.db, scope, operation.messageId)?.card
+  const card = fork.journalDomainQueueRow(scope.db, scope, operation.messageId)?.card
   const ids = [
     ...new Set([
       ...operation.inputIds,

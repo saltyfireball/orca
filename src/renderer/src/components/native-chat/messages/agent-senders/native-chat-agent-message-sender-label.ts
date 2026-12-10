@@ -31,6 +31,7 @@ import type { AgentMessageSender } from '../../../../../../shared/agent-session/
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useBotForWorkspace, useBotNamed } from '@/components/bots/bot-workspace'
 import type { Bot } from '../../../../../../shared/bot-types'
+import { normalizeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 export function unnamedSenderLabel(t: Translate = translate): string {
   return t('components.native-chat.agentMessage.unnamedSender', 'an agent')
@@ -180,6 +181,11 @@ function useAgentMessageSenderChat(
   return useLeasedSenderSelector(NO_ROWS, select)
 }
 
+function useSenderChatBot(chat: LabelSource): Bot | null {
+  const hostId = normalizeExecutionHostId(chat.host)
+  return useBotForWorkspace(hostId ? chat.worktreeId : null, hostId ?? undefined)
+}
+
 /** The bot whose home the sender's chat is in, else the bot its saved name says it was on this
  *  chat's host (a chat since closed, or a service sending as it); null for any other sender. */
 export function useAgentMessageSenderBot(
@@ -189,7 +195,7 @@ export function useAgentMessageSenderBot(
   dispatchId?: string
 ): Bot | null {
   const chat = useAgentMessageSenderChat(sender, chatWorktreeId, target, dispatchId)
-  const live = useBotForWorkspace(chat.worktreeId)
+  const live = useSenderChatBot(chat)
   // A paired computer's bot is not in this catalog; its card carries what its Orca sent.
   const saved = useBotNamed(
     !live && sender?.bot && !sender.host ? agentMessageSavedName(sender) : null,
@@ -206,14 +212,14 @@ export function useAgentMessageSenderName(
   dispatchId?: string
 ): string | null {
   const chat = useAgentMessageSenderChat(sender, chatWorktreeId, target, dispatchId)
-  const bot = useBotForWorkspace(chat.worktreeId)
+  const bot = useSenderChatBot(chat)
   const chatNaming = useStructuredChatNaming(chat.host, chat.sessionId)
   if (!sender) {
     return null
   }
   return resolveAgentMessageSenderName({
     localChat: Boolean(chat.sessionId),
-    // A paired server's bot is not in this computer's catalog; its host's saved name says so.
+    // Keep the sender's saved name when its host's catalog has no matching bot.
     botName:
       agentMessageSavedName(bot ?? undefined) ??
       (sender.bot ? agentMessageSavedName(sender) : null),

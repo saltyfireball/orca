@@ -14,12 +14,15 @@ export function limitStopJournal(rig: QueuedMessageTestRig, chat: string) {
 
 /** The turn the CLI's rate_limit assistant message ended, its row as the real parser words it. */
 export async function fableLimitedTurn(rig: QueuedMessageTestRig, chat: string): Promise<void> {
-  const row = new ClaudeUsageLimits(() => NOW).assistant({
-    type: 'assistant',
-    error: 'rate_limit',
-    parent_tool_use_id: null,
-    message: { content: [{ type: 'text', text: LIMIT_LINE }] }
-  })
+  const row = new ClaudeUsageLimits().assistant(
+    {
+      type: 'assistant',
+      error: 'rate_limit',
+      parent_tool_use_id: null,
+      message: { content: [{ type: 'text', text: LIMIT_LINE }] }
+    },
+    NOW
+  )
   if (!row) {
     throw new Error('the limit line was not read as a usage limit')
   }

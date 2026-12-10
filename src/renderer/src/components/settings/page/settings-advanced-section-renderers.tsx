@@ -6,6 +6,8 @@ import { SettingsSection } from '../section-layout/SettingsSection'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { getSettingsHostServerName, type SettingsRenderContext } from './settings-render-context'
+// Fork: the fork Settings pane sits in this group, between Advanced and Dev.
+export { renderForkSettingsSection } from '@/fork/settings-pane/fork-settings-section-renderer'
 
 const DevToolsPane = import.meta.env.DEV
   ? lazy(() =>

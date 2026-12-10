@@ -8,6 +8,10 @@
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlScope } from '../../native-chat/agent-session-journal/journal-sql-scope'
 
+// journal-domain-consumer-reads.ts (at max-lines) takes upstream's own journalDomainQueueRow through
+// this import.
+export { journalDomainQueueRow } from '../../native-chat/agent-session-journal/journal-domain-queue-rows'
+
 /** User messages read before giving up: older than this many, the owner's line is long past. */
 export const FORK_OWNER_TYPED_SCAN_LIMIT = 256
 const PAGE = 32

@@ -54,6 +54,23 @@ export function forkClaudeAccountSwitchRestartEnv(
   return agent === 'claude' ? { [CLAUDE_ACCOUNT_DIALOG_ENV]: '1' } : undefined
 }
 
+/** Hook: `restart-agent-pane-in-place.ts` builds the resume's environment here: a caller's `env`
+ *  on top, and the variable above for a Claude pane upstream's automatic pane move restarts (the one
+ *  restart that passes `useSelectedAccount`, since v1.4.304). */
+export function forkPaneRestartEnv<E extends Readonly<Record<string, string>> | undefined>(
+  session: {
+    agent: TuiAgent
+    env?: Readonly<Record<string, string>>
+    useSelectedAccount?: true
+  },
+  env: E
+): E | Record<string, string> {
+  const switched = session.useSelectedAccount
+    ? forkClaudeAccountSwitchRestartEnv(session.agent)
+    : undefined
+  return switched || session.env ? { ...env, ...switched, ...session.env } : env
+}
+
 /** The same for the host's move of its running Claude terminals, which are all Claude. */
 export const FORK_CLAUDE_SWITCH_RESTART_ENV: Readonly<Record<string, string>> = {
   [CLAUDE_ACCOUNT_DIALOG_ENV]: '1'
