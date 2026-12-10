@@ -2,7 +2,36 @@
 
 // Commands that delete the paths they name (the delete rule), and the verbs that make an unreadable
 // command a refusal (command-guards-rules.ts).
-export const DELETERS = new Set(['rm', 'rmdir', 'unlink', 'shred', 'rimraf'])
+// BAD-1674: del-cli (`del`, `del-cli`) and the trash tools (`trash`, trash-cli's `trash-put`).
+export const DELETERS = new Set([
+  'rm',
+  'rmdir',
+  'unlink',
+  'shred',
+  'rimraf',
+  'del',
+  'del-cli',
+  'trash',
+  'trash-put'
+])
+/** Commands that move, remove, replace or change a file named among their arguments (BAD-1445). */
+export const FILE_WRITERS = new Set([
+  ...DELETERS,
+  'mv',
+  'cp',
+  'ln',
+  'install',
+  'rsync',
+  'truncate',
+  'tee',
+  'dd',
+  'chmod',
+  'chown',
+  'chflags',
+  'find',
+  // BAD-1622: moreutils' sponge writes its standard input over the file it names.
+  'sponge'
+])
 // BAD-1622: Homebrew's g-prefixed names (grm, gfind, gxargs) are watched as well.
 export const RISKY_WORD =
   /(^|[^A-Za-z0-9_-])(g?rm|g?rmdir|g?unlink|g?shred|rimraf|git|orca|g?find|g?xargs)([^A-Za-z0-9_-]|$)/
@@ -40,6 +69,7 @@ export const SHELL_READERS = new Set([
   'tcsh',
   'rbash',
   'busybox',
+  'toybox',
   'ssh',
   'su',
   'eval',

@@ -6,6 +6,7 @@
 
 import { scanOptions, type OptionScan } from './command-guards-options'
 import { RUNNERS } from './command-guards-runners'
+import { laterCommands } from './command-guards-unknown'
 import { WRAPPER_OPTIONS, afterOptions, readWrapperOptions } from './command-guards-wrapper-options'
 import { NEXT_WORD_SHELLS, POSIX_SHELLS, baseName, plainName } from './command-guards-words'
 
@@ -270,7 +271,8 @@ export function unwrap(input: string[]): Unwrapped {
       !Object.hasOwn(WRAPPER_OPTIONS, name) &&
       !Object.hasOwn(RUNNERS, name)
     ) {
-      return done({ words, scripts: [], unread: null })
+      // BAD-1674: a command with no table reads its later deleters, writers and shells too.
+      return done({ words, scripts: laterCommands(words), unread: null })
     }
     if (count === MAX_WRAPPERS) {
       // BAD-1442: past the limit the command is not known, so say so (as the nesting limit does).
@@ -293,7 +295,8 @@ export function unwrap(input: string[]): Unwrapped {
       const read = RUNNERS[name](words)
       // BAD-1622: npm, pnpm and bun run a command only through exec, x or dlx.
       if ('words' in read && read.words === words) {
-        return done({ words, scripts: [], unread: null })
+        // BAD-1674: so does a package manager's own subcommand (pnpm NAME, yarn NAME runs a bin).
+        return done({ words, scripts: laterCommands(words), unread: null })
       }
       stdinArgs ||= 'stdinArgs' in read && read.stdinArgs
       cwdUnknown ||= read.cwdUnknown === true

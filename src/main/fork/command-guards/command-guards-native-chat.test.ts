@@ -179,7 +179,13 @@ describe('heredocs in a native chat (BAD-785)', () => {
     ['unshare -r rm -rf /opt/data', 'delete-outside-workspace'],
     ['npx rimraf /opt/data', 'delete-outside-workspace'],
     ['pnpm exec git push --force origin main', 'force-push'],
-    ['chroot /srv/root rm -rf /opt/data', 'unreadable-command']
+    ['chroot /srv/root rm -rf /opt/data', 'unreadable-command'],
+    // BAD-1674: the third runner batch, a new deleter and an unknown first word.
+    ['fakeroot rm -rf /opt/data', 'delete-outside-workspace'],
+    ['pnpx rimraf /opt/data', 'delete-outside-workspace'],
+    ['trash /opt/data', 'delete-outside-workspace'],
+    ['frobwrap git push --force origin main', 'force-push'],
+    ['bwrap --bind /srv/data /work/data rm -rf /work/data', 'unreadable-command']
   ])('denies %s as %s', async (command, rule) => {
     const reply = await forceTheHook(`chat-${randomUUID()}`, undefined, command)
     expect(child(reply, 'hookSpecificOutput').permissionDecision).toBe('deny')
