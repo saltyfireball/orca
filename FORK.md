@@ -5316,6 +5316,16 @@ ones `SLRM-123 `).
     esbuild's, which hoists imports, so the late-import fault cannot occur there; an import cycle
     can (`ReferenceError: Cannot access 'x' before initialization`). One child that reads
     `workerData.kind` before any guard passes on exactly that fault (`ENTRY_EXPECTED_FAULTS`).
+  - **Where each process entry ships (BAD-1701).** The first release with BAD-1672 failed with
+    `main/persistence/profile-state/backup/profile-state-backup-worker-entry.js (process entry):
+    missing`: build:electron-vite runs after build:cli and empties `out/main`, so tsc's copy of a
+    `src/main` worker entry never reaches the package; electron-vite's bundle
+    (`out/main/profile-state-backup-worker-entry.js`) is the one the CLI's
+    `resolveProfileStateBackupWorkerPath` finds. Each `PROCESS_ENTRIES` row carries its `source`,
+    and a `src/main` entry is checked as its `MAIN_BUILD_ENTRY_POINTS` bundle. The test fails when
+    a row names a path the full build does not leave (a `src/main` entry not at `main/NAME.js` for
+    its bundle, a `src/shared` entry not at tsc's path) or when a `src/main` `*-entry.ts` that
+    `tsconfig.cli.json` emits by path has no row, so the fork test set catches it before a release.
 - **Fork strings outside the fork folders (BAD-1639).** Fork copy in a fork file beside upstream's
   (the bot item steps, mobile `src/fork`) or in a fork hook in an upstream file uses a key under
   `fork.`, which no catalog has, so its inline English renders. Upstream's localization verifiers
@@ -10622,6 +10632,7 @@ Apply these in this order. Each one is a single commit.
 504. `BAD-1678 Memory truth counts a teammate's terminals and chats as the whole trees the fork claimed for them (not upstream's section total in its own metric, which counted shared pages twice), and orca diagnostics memory and the popover's section show a teammates line with a row per teammate, so the lines under the total add up to it`
 505. `BAD-1689 A workspace move's ticket names the workspace the move creates (the target's repo and the branch) and the import keeps a carried review base only there; an agent's fork.worktreeMove.begin waits for a person`
 506. `BAD-1693 Three Antigravity tests stop flaking: agy's token file snapshot carries the file's digest and a members.json snapshot is confirmed by its digest on the next read, so a same-size rewrite inside one mtime tick is seen; the account-switch test answers the host login shell capture itself`
+507. `BAD-1701 Fork main builds a release again: the built-module check runs the profile-state backup worker entry as electron-vite's bundle in out/main (build:electron-vite empties tsc's out/main after build:cli), and a test fails when a process entry names a path the full build does not leave`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

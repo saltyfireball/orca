@@ -21,17 +21,22 @@ const EMITTED_DIRS = ['cli', 'main', 'shared']
 const RUNS_ON_REQUIRE = new Set(['cli/index.js'])
 
 /**
- * The process and worker entries tsc emits: each refuses to run outside its worker or parent, so
- * the loader would report its guard. Each runs alone instead (runEntry). A new one fails the loader
- * with its own guard's message: add it here with what starts it.
+ * The process and worker entries the CLI starts by path, where the full build leaves them: each
+ * refuses to run outside its worker or parent, so the loader would report its guard. Each runs
+ * alone instead (runEntry). A new one fails the loader with its own guard's message: add it here
+ * with its source and what starts it.
+ * BAD-1701: build:electron-vite runs after build:cli and empties out/main, so an entry from
+ * src/main is checked as electron-vite's bundle (out/main/NAME.js), not where tsc wrote it.
  */
 export const PROCESS_ENTRIES = [
   {
-    file: 'main/persistence/profile-state/backup/profile-state-backup-worker-entry.js',
-    reason: 'worker thread the CLI build starts by path (tsconfig.cli.json)'
+    file: 'main/profile-state-backup-worker-entry.js',
+    source: 'src/main/persistence/profile-state/backup/profile-state-backup-worker-entry.ts',
+    reason: 'worker thread the CLI starts by path (tsconfig.cli.json), shipped as the main bundle'
   },
   {
     file: 'shared/remote-runtime/host-store/runtime-environment-store-worker-entry.js',
+    source: 'src/shared/remote-runtime/host-store/runtime-environment-store-worker-entry.ts',
     reason: 'worker thread of the runtime environment store'
   }
 ]

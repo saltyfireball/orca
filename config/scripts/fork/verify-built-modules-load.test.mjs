@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { MAIN_BUILD_ENTRY_POINTS } from '../../build-plugins/main-build-entry-points'
 import {
   cliHelpFailure,
   emittedModules,
@@ -192,8 +193,39 @@ describe('built module load check', () => {
   })
 
   it('names process entries that are still in the source', () => {
-    for (const { file } of PROCESS_ENTRIES) {
-      expect(existsSync(path.join(REPO_ROOT, 'src', file.replace(/\.js$/, '.ts'))), file).toBe(true)
+    for (const { source } of PROCESS_ENTRIES) {
+      expect(existsSync(path.join(REPO_ROOT, source)), source).toBe(true)
+    }
+  })
+
+  // BAD-1701: the release failed with "(process entry): missing" because the list named tsc's
+  // out/main path, which build:electron-vite empties after build:cli. Each entry must sit where
+  // the last build step that writes its folder puts it.
+  it('names each process entry where the full build leaves it', () => {
+    const bundleSources = new Map(
+      Object.entries(MAIN_BUILD_ENTRY_POINTS).map(([name, source]) => [
+        `main/${name}.js`,
+        path.relative(REPO_ROOT, source).replaceAll('\\', '/')
+      ])
+    )
+    for (const { file, source } of PROCESS_ENTRIES) {
+      if (source.startsWith('src/main/')) {
+        expect(bundleSources.get(file), file).toBe(source)
+      } else {
+        expect(file).toBe(source.replace(/^src\//, '').replace(/\.ts$/, '.js'))
+      }
+    }
+  })
+
+  it('lists every src/main entry the CLI build emits by path', () => {
+    const cliConfig = readFileSync(path.join(REPO_ROOT, 'config/tsconfig.cli.json'), 'utf8')
+    const cliMainEntries = [...cliConfig.matchAll(/"\.\.\/(src\/main\/[^"*]+-entry\.ts)"/g)].map(
+      (found) => found[1]
+    )
+    expect(cliMainEntries.length).toBeGreaterThan(0)
+    const sources = PROCESS_ENTRIES.map(({ source }) => source)
+    for (const entry of cliMainEntries) {
+      expect(sources, entry).toContain(entry)
     }
   })
 
