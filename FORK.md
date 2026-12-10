@@ -699,6 +699,17 @@ ones `SLRM-123 `).
     question; the RPC spoken by hand from a shell asks). Upstream hooks: `webhooks.ts` (`keyRight`
     before the four handlers), `orchestration-session-caller.ts` and
     `orchestration-compatibility-envelope.ts` (the four methods).
+  - **Upstream's pause and delete by hand (BAD-1686).** No orca CLI command calls upstream's
+    `webhooks.pause` or `webhooks.delete` either (the app's webhook card does), so they read their
+    caller through the key methods' `forkWebhookCallerOf`: the CLI's transport with no session
+    evidence is an agent of no known maker and waits for a person, so a shell with the session
+    variables unset can no longer turn on the owner's switched-off automation or drop its hook.
+    The window's calls are unchanged. The fork's `orca webhooks add`, `rotate` and `remove` stay as
+    they are: a person runs them from a plain shell, which the maker rule reads as a person, as it
+    does an edit (BAD-1132's standing limit). Test: `automation-change-doors.test.ts` (pause and
+    delete spoken by hand from a shell ask and change nothing when refused; the window's go with no
+    question). Upstream hook: `webhooks.ts` (`asCaller` passes the caller through
+    `forkWebhookCallerOf`).
 - **The owner's deputy (BAD-1505).** The owner can name one bot, in Settings, that manages every
   automation and creates bots for them, on this computer and on its paired servers, with no Create
   bot card. Before this an agent's chat could only offer a bot (`orca bot create --offer`), its
@@ -10236,6 +10247,7 @@ Apply these in this order. Each one is a single commit.
 483. `BAD-1657 Chat handoff: the new chat lands in the tab list of the person its start names, the RPC caller's (callerTabPerson) or, for an automatic hand-off at a usage limit, the source chat's (a background chat's goes to the owner); ChatHandoffPorts.create takes the person`
 484. `BAD-1659 The built-module load check leaves out process entries and electron-vite's bundles in out/main, and names a module that exits while loading`
 485. `BAD-1685 A webhook delivery to a switched-off automation starts nothing, queues no payload and is answered skipped; a person's Run now is unchanged`
+486. `BAD-1686 Upstream's webhooks.pause and webhooks.delete spoken by hand from a shell with no session evidence wait for a person, as the webhook key methods do; the window is unchanged`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

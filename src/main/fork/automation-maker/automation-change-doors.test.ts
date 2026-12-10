@@ -303,4 +303,68 @@ describe("the maker rule's other doors (BAD-1592)", () => {
       ])
     })
   })
+
+  // BAD-1686: no orca CLI command calls upstream's pause or delete, so the CLI's transport with no
+  // session evidence is an agent speaking the RPC by hand, as for the key methods.
+  describe('upstream pause and delete spoken by hand from a shell (BAD-1686)', () => {
+    async function shellHost() {
+      const h = await host()
+      const owners = await h.create('Owner job', 'window')
+      await h.runtime.updateAutomation(owners.id, { enabled: false })
+      const automation = () => h.store.listAutomations().find((a) => a.id === owners.id)
+      vi.spyOn(h.runtime, 'getWebhooks').mockReturnValue({
+        automationOf: () => automation()!,
+        lifecyclePending: async () => false
+      } as never)
+      return { ...h, automation }
+    }
+
+    it("asks a person before a shell's pause turns on the owner's switched-off automation", async () => {
+      const h = await shellHost()
+      const asked = person(false)
+      const reply = await h.call(
+        'webhooks.pause',
+        { hookId: 'wh_AbCdEfGhIjKlMnOp', paused: false },
+        'shell'
+      )
+      expect(reply.ok).toBe(false)
+      expect(JSON.stringify(reply)).toContain('was made by the owner')
+      expect(h.automation()!.enabled).toBe(false)
+      expect(asked).toEqual([
+        'Pause or resume the webhook of automation "Owner job", made by the owner.'
+      ])
+      person(true)
+      const allowed = await h.call(
+        'webhooks.pause',
+        { hookId: 'wh_AbCdEfGhIjKlMnOp', paused: false },
+        'shell'
+      )
+      expect(allowed.ok, JSON.stringify(allowed)).toBe(true)
+      expect(h.automation()!.enabled).toBe(true)
+    })
+
+    it("asks a person before a shell's delete drops the owner's hook", async () => {
+      const h = await shellHost()
+      const asked = person(false)
+      const reply = await h.call('webhooks.delete', { hookId: 'wh_AbCdEfGhIjKlMnOp' }, 'shell')
+      expect(reply.ok).toBe(false)
+      expect(h.automation()).toBeDefined()
+      expect(asked).toEqual(['Remove the webhook of automation "Owner job", made by the owner.'])
+    })
+
+    it("answers the app's own pause and delete as before, with no question", async () => {
+      const h = await shellHost()
+      const asked = person(false)
+      const pause = await h.call(
+        'webhooks.pause',
+        { hookId: 'wh_AbCdEfGhIjKlMnOp', paused: false },
+        'window'
+      )
+      expect(pause.ok, JSON.stringify(pause)).toBe(true)
+      expect(h.automation()!.enabled).toBe(true)
+      const removed = await h.call('webhooks.delete', { hookId: 'wh_AbCdEfGhIjKlMnOp' }, 'window')
+      expect(removed.ok, JSON.stringify(removed)).toBe(true)
+      expect(asked).toEqual([])
+    })
+  })
 })

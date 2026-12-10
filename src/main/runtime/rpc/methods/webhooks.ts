@@ -23,7 +23,10 @@ import {
   type AutomationChangeAction
 } from '../../../fork/automation-maker/automation-change-caller'
 import { ownerTokenStore } from './fork/fork-owner-token'
-import { forkRequireWebhookKeyRight } from '../../../fork/automation-maker/webhook-key-caller'
+import {
+  forkRequireWebhookKeyRight,
+  forkWebhookCallerOf
+} from '../../../fork/automation-maker/webhook-key-caller'
 
 function webhooks(runtime: OrcaRuntimeService): WebhookHostService {
   const service = runtime.getWebhooks()
@@ -34,7 +37,9 @@ function webhooks(runtime: OrcaRuntimeService): WebhookHostService {
 }
 
 /** Fork (BAD-1131): a pause or a dropped rule is an automation edit, stamped with its caller like
- *  one. BAD-1592: an agent's on another maker's automation waits for a person (BAD-1542's rule). */
+ *  one. BAD-1592: an agent's on another maker's automation waits for a person (BAD-1542's rule).
+ *  BAD-1686: no CLI command calls pause or delete, so the CLI's transport with no session evidence
+ *  is read as an agent, as for the key methods. */
 async function asCaller<T>(
   context: RpcContext,
   automationId: string,
@@ -42,7 +47,13 @@ async function asCaller<T>(
   run: () => T
 ): Promise<Awaited<T>> {
   const maker = await forkAutomationMakerOfCaller(context, undefined, undefined, ownerTokenStore)
-  return forkAutomationChangeAs(context, maker, automationId, action, run)
+  return forkAutomationChangeAs(
+    context,
+    forkWebhookCallerOf(context, maker),
+    automationId,
+    action,
+    run
+  )
 }
 
 /** Fork (BAD-1630): the key methods follow the maker rule; the CLI's transport with no session

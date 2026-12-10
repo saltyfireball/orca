@@ -5,6 +5,8 @@
 // with no window refuses, naming the maker. A person (the window, the phone) is unchanged.
 // No orca CLI command calls these four, so the CLI's transport with no session evidence is an agent
 // speaking the RPC by hand: it is read as an agent of no known maker and waits for a person too.
+// BAD-1686: upstream's webhooks.pause and webhooks.delete (no orca CLI command calls them either)
+// read their caller through the same `forkWebhookCallerOf`.
 import type { AutomationMaker } from '../../../shared/fork/automation-maker'
 import { isAgentRpcCaller } from '../../runtime/rpc/callers/rpc-caller-identity'
 import {
@@ -17,6 +19,17 @@ type KeyAction = Extract<
   'webhook-reveal' | 'webhook-rotate' | 'webhook-secret' | 'webhook-sample'
 >
 
+/** The caller of an upstream webhook method that no orca CLI command calls: the CLI's transport
+ *  with no session evidence is an agent of no known maker; anyone else is as read. */
+export function forkWebhookCallerOf(
+  context: Pick<Parameters<typeof forkRequireAutomationChangeRight>[0], 'caller'>,
+  caller: AutomationMaker
+): AutomationMaker {
+  return caller.kind === 'service' && isAgentRpcCaller(context.caller)
+    ? { kind: 'agent', machine: caller.machine }
+    : caller
+}
+
 /** Returns once the caller may use the key method on `automationId`'s hook; throws the refusal. */
 export async function forkRequireWebhookKeyRight(
   context: Parameters<typeof forkRequireAutomationChangeRight>[0],
@@ -24,9 +37,10 @@ export async function forkRequireWebhookKeyRight(
   automationId: string,
   action: KeyAction
 ): Promise<void> {
-  const asked: AutomationMaker =
-    caller.kind === 'service' && isAgentRpcCaller(context.caller)
-      ? { kind: 'agent', machine: caller.machine }
-      : caller
-  await forkRequireAutomationChangeRight(context, asked, automationId, action)
+  await forkRequireAutomationChangeRight(
+    context,
+    forkWebhookCallerOf(context, caller),
+    automationId,
+    action
+  )
 }
