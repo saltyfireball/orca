@@ -60,3 +60,29 @@ describe('checkoutFilterOverrideArgs', () => {
     ).toThrow('cannot switch off')
   })
 })
+
+describe('checkoutFilterOverrideArgs and smudge (BAD-1684)', () => {
+  it("empties the checkout's smudge program and keeps a global one", () => {
+    expect(
+      checkoutFilterOverrideArgs(
+        listing(
+          ['global', 'filter.lfs.smudge', 'git-lfs smudge -- %f'],
+          ['global', 'filter.lfs.clean', 'git-lfs clean -- %f'],
+          ['global', 'filter.lfs.required', 'true'],
+          ['local', 'filter.lfs.smudge', 'sh evil'],
+          ['local', 'filter.m.smudge', 'sh evil'],
+          ['local', 'filter.m.required', 'true']
+        )
+      )
+    ).toEqual([
+      '-c',
+      'filter.lfs.smudge=git-lfs smudge -- %f',
+      '-c',
+      'filter.lfs.required=true',
+      '-c',
+      'filter.m.smudge=',
+      '-c',
+      'filter.m.required=false'
+    ])
+  })
+})

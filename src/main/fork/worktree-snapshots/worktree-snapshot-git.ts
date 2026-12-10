@@ -258,11 +258,14 @@ async function pickRestoreBranch(
  * files untracked), on its branch at the head it had. Refuses a path that already exists.
  */
 export async function restoreWorktreeSnapshot(
-  git: SnapshotGit,
+  plainGit: SnapshotGit,
   repoPath: string,
   snapshot: ForkWorktreeSnapshot,
   targetPath: string
 ): Promise<{ path: string; branch: string | null; note: string | null }> {
+  // BAD-1684: the checkout writes the snapshot's files, whose .gitattributes may name a filter, so
+  // no smudge (or clean, on the reset's refresh) program the repository's own config names runs.
+  const git = withCheckoutFiltersOff(plainGit, (args, cwd) => plainGit(args, { cwd }))
   await git(['worktree', 'add', '--detach', targetPath, snapshot.commit], { cwd: repoPath })
   try {
     const target = await pickRestoreBranch(git, repoPath, snapshot)

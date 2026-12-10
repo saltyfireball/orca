@@ -4,14 +4,16 @@
 // attribute (.gitattributes, .git/info/attributes) and the program (.git/config) are files an agent
 // in the checkout can write. A filter set up outside the checkout (git-lfs installs into the global
 // config) still runs: its system or global value is replayed over the checkout's.
+// BAD-1684: the smudge program too, for the checkouts Orca makes by itself (a snapshot restore's
+// git worktree add, a move import's git apply), which write files through it.
 
 /** Lists every config value with its scope, NUL-separated; exits 0 even when nothing is set. */
 export const GIT_CONFIG_SCOPED_LIST_ARGS = ['config', '--show-scope', '--null', '--list']
 
 const REPOSITORY_SCOPES = new Set(['local', 'worktree'])
-const FILTER_KEY = /^filter\.(.+)\.(clean|process|required)$/isu
+const FILTER_KEY = /^filter\.(.+)\.(clean|smudge|process|required)$/isu
 
-type FilterValues = { clean?: string; process?: string; required?: string }
+type FilterValues = { clean?: string; smudge?: string; process?: string; required?: string }
 
 /**
  * The `-c` arguments that put back, for each filter the checkout's config sets anything for, the
@@ -51,10 +53,13 @@ export function checkoutFilterOverrideArgs(scopedList: string): string[] {
     }
     const values = outside.get(name) ?? {}
     const clean = keys.has('clean') ? (values.clean ?? '') : values.clean
+    const smudge = keys.has('smudge') ? (values.smudge ?? '') : values.smudge
     const process = keys.has('process') ? (values.process ?? '') : values.process
-    const runs = process !== undefined ? process !== '' : Boolean(clean)
+    // required covers both ways, so it is kept only when an outside program runs in each.
+    const runs = process !== undefined ? process !== '' : Boolean(clean) && Boolean(smudge)
     for (const [key, value] of [
       ['clean', keys.has('clean') ? clean : undefined],
+      ['smudge', keys.has('smudge') ? smudge : undefined],
       ['process', keys.has('process') ? process : undefined],
       ['required', runs ? (values.required ?? 'false') : 'false']
     ] as const) {

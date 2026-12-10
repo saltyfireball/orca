@@ -225,3 +225,53 @@ describe('createWorktreeSnapshot and filters', () => {
     expect(await sandbox.run(repoPath, 'show', `${created!.commit}:big.bin`)).toBe('LARGE CONTENT')
   })
 })
+
+// BAD-1684: the restore's checkout of a snapshot (git worktree add) runs no smudge program the
+// repository's config names for a path the snapshot's .gitattributes marks; a global one still runs.
+describe('restoreWorktreeSnapshot and smudge filters', () => {
+  async function markingSmudge(name: string): Promise<{ command: string; marker: string }> {
+    const marker = join(sandbox.root, `${name}.ran`)
+    const script = join(sandbox.root, `${name}.sh`)
+    await writeFile(script, `#!/bin/sh\ntouch '${marker}'\ntr a-z A-Z\n`)
+    return { command: `sh '${script}'`, marker }
+  }
+
+  async function snapshotAndRemove(branch: string, now: number): Promise<string> {
+    const path = await addWorktree(branch)
+    await writeFile(join(path, '.gitattributes'), '*.txt filter=m\n')
+    await writeFile(join(path, 'new.txt'), 'kept as written\n')
+    expect(await createWorktreeSnapshot(git, path, now)).not.toBeNull()
+    await sandbox.run(repoPath, 'worktree', 'remove', '--force', path)
+    await sandbox.run(repoPath, 'branch', '-D', branch)
+    return path
+  }
+
+  it("does not run a smudge filter the repository's config names", async () => {
+    const path = await snapshotAndRemove('smudged', 9_000)
+    // What the worker wrote into the repository's shared config, which outlives its workspace.
+    const worker = await markingSmudge('worker-smudge')
+    await sandbox.run(repoPath, 'config', 'filter.m.smudge', worker.command)
+    await sandbox.run(repoPath, 'config', 'filter.m.required', 'true')
+    const [snapshot] = await listWorktreeSnapshots(git, repo(), 14)
+
+    await restoreWorktreeSnapshot(git, repoPath, snapshot, path)
+
+    expect(existsSync(worker.marker)).toBe(false)
+    expect(await readFile(join(path, 'new.txt'), 'utf8')).toBe('kept as written\n')
+  })
+
+  it('still runs a smudge filter set up outside the checkout', async () => {
+    const path = await snapshotAndRemove('global-smudge', 10_000)
+    const global = await markingSmudge('global-smudge')
+    const worker = await markingSmudge('worker-smudge')
+    await writeFile(sandbox.emptyConfig, `[filter "m"]\n\tsmudge = ${global.command}\n`)
+    await sandbox.run(repoPath, 'config', 'filter.m.smudge', worker.command)
+    const [snapshot] = await listWorktreeSnapshots(git, repo(), 14)
+
+    await restoreWorktreeSnapshot(git, repoPath, snapshot, path)
+
+    expect(existsSync(worker.marker)).toBe(false)
+    expect(existsSync(global.marker)).toBe(true)
+    expect(await readFile(join(path, 'new.txt'), 'utf8')).toBe('KEPT AS WRITTEN\n')
+  })
+})

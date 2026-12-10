@@ -9965,6 +9965,26 @@ ones `SLRM-123 `).
       `uploadpack` marker, with `fetch.recurseSubmodules=true` (a plain fetch runs it), is not
       fetched by `syncMainSyncRepo` or `RuntimeRemoteFetchController`. `git-checkout-filters.test.ts`
       pins the overrides.
+  - **Smudge filters on Orca's own checkouts, and the cleanup fetch (BAD-1684).** The override
+    above covered `clean`, `process` and `required` only, so a `filter.NAME.smudge` the repository's
+    config names still ran when Orca wrote files itself: `orca worktree restore` checks the snapshot
+    out with `git worktree add` (the snapshot holds the worker's `.gitattributes`, and the program
+    lives in the shared config, which outlives the removed workspace), and a move's import writes the
+    carried patch with `git apply`. The override now puts back `filter.NAME.smudge` the same way
+    (the system or global value, else empty), and `restoreWorktreeSnapshot` runs its git through
+    `withCheckoutFiltersOff`; the import already did through the move service. `required` is kept
+    only when a program from outside the checkout runs both ways, else `false`, so the file is
+    written as stored. A global filter (git-lfs) still runs. The worker cleanup's base fetch
+    (`fetchWorkerArchiveBases`, an unattended fetch from the finished workspace) passes
+    `--no-recurse-submodules`, as the other unattended fetches do.
+    - **Test.** `worktree-snapshot-git.test.ts`, real git: a restore runs no smudge marker from the
+      repository's config and writes the file as stored; a global smudge still runs (upper-cased
+      content) when the repository points the same name at its own program.
+      `worktree-move-index-nested.test.ts`: a move through the real service and runner into a
+      repository whose config names a smudge marker for `*.dat` (a plain `git apply` there runs it)
+      writes the carried file as it was and runs nothing. `unattended-fetch-submodules.test.ts`:
+      `fetchWorkerArchiveBases` does not fetch the submodule. `git-checkout-filters.test.ts` pins
+      the smudge overrides.
 
 ## Patch list
 
@@ -10469,6 +10489,7 @@ Apply these in this order. Each one is a single commit.
 496. `BAD-1674 Command guards read through pnpx, yarn dlx and exec, corepack, fakeroot, shx, toybox, bwrap, firejail and proot (a remap to other paths is unread and refused), count del-cli and trash as deleters, and read a later deleter, writer, git, orca or shell after a first word with no table as a command of its own`
 497. `BAD-1675 Upstream's sweep of a deleted bot's chats follows the fork's auto-close rule: with forkBotChatAutoClose off it closes nothing at start or in the daily pass, a chat the owner typed into within the idle window is kept, and a chat it closes joins the reopen record`
 498. `BAD-1681 A paired coordinator's carried coordinatorApprovalsEnabled flag no longer replaces this host's own setting: an agent's Allow of a worker's permission prompt needs this host's setting on, and a paired coordinator's call needs the flag with it`
+499. `BAD-1684 orca worktree restore and a move's import run no smudge filter the repository's own config names (a global one such as git-lfs still runs), and the worker cleanup's base fetch passes --no-recurse-submodules`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
