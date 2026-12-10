@@ -433,7 +433,7 @@ it('matches the owner message by whole words, and a short answer only from a sho
   expect(ownerWordsRefusal('Yes, delete them all', 'Yes, delete them')).toBeNull()
   expect(ownerWordsRefusal('Delete them yes', 'yes delete')).toBe('missing')
   const long =
-    'Yes I saw the report this morning, but the dashboard numbers still look off to me and need a second look'
+    'Yes I saw the report this morning, and the dashboard numbers look right to me on a second look'
   expect(ownerWordsRefusal(long, 'yes')).toBe('long')
   expect(ownerWordsRefusal(`${long} on #12`, 'yes', { item: 12 })).toBeNull()
   expect(ownerWordsRefusal(`${long} on item 12`, 'yes', { item: 12 })).toBeNull()
@@ -469,7 +469,7 @@ it('refuses a yes lifted from yesterday, and a short yes from a long message tha
     typedBy: { by: 'host' }
   })
   const long = await chatMessage(
-    'Yes the new color scheme looks right to me, ship that one to the staging site later today',
+    'Yes the new color scheme looks right to me, ship that one to the staging site this afternoon',
     { typedBy: { by: 'host' } }
   )
   const named = await chatMessage(
@@ -639,7 +639,6 @@ it('refuses a run lifted from a negated or conditioned sentence, and names an as
     ownerWordsRefusal('yes, after the backup finishes', 'yes after the backup finishes')
   ).toBeNull()
   expect(ownerWordsRefusal('Not the logs. Yes, delete it.', 'Yes, delete it')).toBeNull()
-  expect(ownerWordsRefusal('Yes, delete it. Not the logs.', 'Yes, delete it')).toBeNull()
   expect(ownerWordsRefusal('Yes, delete them all', 'Yes, delete them')).toBeNull()
   const long =
     'Yes I looked through the whole list this morning and the remaining rows all seem ready to go out'
@@ -647,6 +646,29 @@ it('refuses a run lifted from a negated or conditioned sentence, and names an as
   expect(ownerWordsRefusal(`${long} with 12 rows`, 'yes', { item: 12 })).toBe('long')
   expect(ownerWordsRefusal(`${long} for e41`, 'yes', { ids: ['e41'] })).toBeNull()
   expect(ownerWordsRefusal(`${long} for #12`, 'yes', { item: 12 })).toBeNull()
+})
+
+// BAD-1677: the owner's next sentence can take the answer back, a restricting or deferring word
+// beside it narrows it, and a question is no answer.
+it('refuses a run taken back by the next sentence, restricted by a word beside it, or asked as a question', () => {
+  expect(ownerWordsRefusal('Delete it? No.', 'delete it')).toBe('question')
+  expect(ownerWordsRefusal('Delete it. No.', 'delete it')).toBe('taken-back')
+  expect(ownerWordsRefusal('Delete it. Actually wait.', 'delete it')).toBe('taken-back')
+  expect(ownerWordsRefusal('Yes, delete it. Not the logs.', 'Yes, delete it')).toBe('taken-back')
+  expect(ownerWordsRefusal('why would you delete it?', 'delete it')).toBe('question')
+  expect(ownerWordsRefusal('delete it?', 'delete it')).toBe('question')
+  expect(ownerWordsRefusal('yes but only on staging', 'yes')).toBe('restricted')
+  expect(ownerWordsRefusal('yes, wait until the backup is done', 'yes')).toBe('restricted')
+  expect(ownerWordsRefusal('yes, later', 'yes')).toBe('restricted')
+  expect(ownerWordsRefusal('delete it first', 'delete it')).toBe('restricted')
+  expect(ownerWordsRefusal('maybe delete it', 'delete it')).toBe('restricted')
+  // The whole message, a plain yes, and an earlier sentence that the answer follows still pass.
+  expect(ownerWordsRefusal('yes', 'yes')).toBeNull()
+  expect(ownerWordsRefusal('Delete it', 'delete it')).toBeNull()
+  expect(ownerWordsRefusal('Delete it.', 'delete it')).toBeNull()
+  expect(ownerWordsRefusal('yes but only on staging', 'yes but only on staging')).toBeNull()
+  expect(ownerWordsRefusal('Not the logs. Yes, delete it.', 'Yes, delete it')).toBeNull()
+  expect(ownerWordsRefusal('Hmm, ok. Yes, delete it!', 'Yes, delete it')).toBeNull()
 })
 
 it('refuses delete it quoted from do not delete it, and lets one owner message release one hard-gated ask, through relayAnswer', async () => {
@@ -686,6 +708,13 @@ it('refuses delete it quoted from do not delete it, and lets one owner message r
   })
   await expect(relay(first, negated, 'delete it')).rejects.toThrow(/beside a negation/)
   await expect(relay(first, conditioned, 'yes')).rejects.toThrow(/beside a condition/)
+  // BAD-1677: the next sentence, a restricting word and a question each hold, and say which rule.
+  const askedBack = await chatMessage('Delete it? No.', { typedBy: { by: 'host' } })
+  const takenBack = await chatMessage('Delete it. No.', { typedBy: { by: 'host' } })
+  const restricted = await chatMessage('yes but only on staging', { typedBy: { by: 'host' } })
+  await expect(relay(first, askedBack, 'delete it')).rejects.toThrow(/are a question/)
+  await expect(relay(first, takenBack, 'delete it')).rejects.toThrow(/takes them back/)
+  await expect(relay(first, restricted, 'yes')).rejects.toThrow(/restricts or puts them off/)
   expect((await host.store().get(first))?.status).toBe('needs_you')
 
   const yes = await chatMessage('yes', { typedBy: { by: 'host' } })

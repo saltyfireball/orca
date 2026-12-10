@@ -83,39 +83,84 @@ const CONDITION = new Set([
   'once',
   'provided'
 ])
-const SENTENCE_END = /[.!?;\n]+/u
+/** BAD-1677: words that narrow or put off what stands beside them (yes but only..., delete it first). */
+const RESTRICTION = new Set([
+  'only',
+  'but',
+  'wait',
+  'hold',
+  'later',
+  'first',
+  'instead',
+  'maybe',
+  'perhaps',
+  'yet',
+  'however',
+  'though',
+  'although'
+])
+/** One sentence and its closing marks; a sentence the owner closed with `?` is a question. */
+const SENTENCE = /[^.!?;\n]*[.!?;\n]*/gu
 
-function guardOf(word: string): 'negated' | 'conditioned' | null {
+type Guard = 'negated' | 'restricted' | 'conditioned'
+type Sentence = { words: string[]; question: boolean }
+
+function guardOf(word: string): Guard | null {
   if (NEGATION.has(word) || word.endsWith("n't")) {
     return 'negated'
+  }
+  if (RESTRICTION.has(word)) {
+    return 'restricted'
   }
   return CONDITION.has(word) ? 'conditioned' : null
 }
 
-/** BAD-1624: why the run at `start` is not the owner's answer: a negation or condition word in a
- *  sentence it stands in, outside the run. The whole message is always the owner's answer. */
-function sentenceRefusal(
-  sentences: readonly (readonly string[])[],
+function sentencesOf(message: string): Sentence[] {
+  return (message.match(SENTENCE) ?? [])
+    .map((text) => ({ words: wordsOf(text), question: /\?[.!?;\n]*$/u.test(text) }))
+    .filter((sentence) => sentence.words.length > 0)
+}
+
+const GUARD_ORDER: readonly Guard[] = ['negated', 'restricted', 'conditioned']
+
+/** BAD-1624, BAD-1677: why the run at `start` is not the owner's answer: a sentence it stands in is a
+ *  question, a negation, restriction or condition word stands beside it in its sentences, or a later
+ *  sentence holds one (the owner took it back or narrowed it). */
+function runRefusal(
+  sentences: readonly Sentence[],
   start: number,
   length: number
-): 'negated' | 'conditioned' | null {
+): Exclude<OwnerWordsRefusal, 'missing' | 'long'> | null {
   let offset = 0
-  let found: 'conditioned' | null = null
+  let question = false
+  let after = false
+  let takenBack = false
+  const beside = new Set<Guard>()
   for (const sentence of sentences) {
-    const end = offset + sentence.length
+    const end = offset + sentence.words.length
     if (end > start && offset < start + length) {
+      question ||= sentence.question
       for (let at = offset; at < end; at++) {
-        const guard = at < start || at >= start + length ? guardOf(sentence[at - offset]!) : null
-        if (guard === 'negated') {
-          return guard
+        const guard =
+          at < start || at >= start + length ? guardOf(sentence.words[at - offset]!) : null
+        if (guard) {
+          beside.add(guard)
         }
-        found = guard === 'conditioned' ? guard : found
       }
+      after = true
+    } else if (after && sentence.words.some((word) => guardOf(word) !== null)) {
+      takenBack = true
     }
     offset = end
   }
-  return found
+  if (question) {
+    return 'question'
+  }
+  const guard = GUARD_ORDER.find((g) => beside.has(g))
+  return guard ?? (takenBack ? 'taken-back' : null)
 }
+
+const REFUSAL_ORDER = ['question', 'negated', 'restricted', 'conditioned', 'taken-back'] as const
 
 /** What the owner's message may name to show a short answer is about this ask. */
 export type OwnerAskNames = { item?: number; ids?: readonly string[] }
@@ -136,11 +181,19 @@ export function namesAsk(message: string, names: OwnerAskNames): boolean {
   })
 }
 
-export type OwnerWordsRefusal = 'missing' | 'negated' | 'conditioned' | 'long'
+export type OwnerWordsRefusal =
+  | 'missing'
+  | 'question'
+  | 'negated'
+  | 'restricted'
+  | 'conditioned'
+  | 'taken-back'
+  | 'long'
 
 /** Why the answer's words do not answer from `message`, or null when they do (BAD-1583): its words
  *  in order on word boundaries, and a short answer only from a short message or one naming the ask.
- *  BAD-1624: the whole message, or a run with no negation or condition word beside it in its sentence. */
+ *  BAD-1624: the whole message, or a run with no negation or condition word beside it in its sentence.
+ *  BAD-1677: never a question, no restricting word beside it, and no such word in a later sentence. */
 export function ownerWordsRefusal(
   message: string,
   answer: string,
@@ -152,12 +205,10 @@ export function ownerWordsRefusal(
   if (starts.length === 0) {
     return 'missing'
   }
-  if (run.length < said.length) {
-    const sentences = message.split(SENTENCE_END).map(wordsOf)
-    const refusals = starts.map((start) => sentenceRefusal(sentences, start, run.length))
-    if (!refusals.includes(null)) {
-      return refusals.includes('negated') ? 'negated' : 'conditioned'
-    }
+  const sentences = sentencesOf(message)
+  const refusals = starts.map((start) => runRefusal(sentences, start, run.length))
+  if (!refusals.includes(null)) {
+    return REFUSAL_ORDER.find((kind) => refusals.includes(kind))!
   }
   if (
     run.length > OWNER_SHORT_ANSWER_WORDS ||
@@ -167,6 +218,18 @@ export function ownerWordsRefusal(
     return null
   }
   return 'long'
+}
+
+/** BAD-1677: the rule that held, named in the refusal. */
+const RULE_HELD: Record<Exclude<OwnerWordsRefusal, 'missing' | 'long'>, string> = {
+  question: "The answer's words are a question (a sentence ending in ?), not an answer,",
+  negated: "The answer's words stand beside a negation (not, no, never, ...) in the same sentence",
+  restricted:
+    "The answer's words stand beside a word that restricts or puts them off (only, but, wait, hold, later, first, ...) in the same sentence",
+  conditioned:
+    "The answer's words stand beside a condition (unless, until, after, if, when, before, ...) in the same sentence",
+  'taken-back':
+    "The answer's words are followed by a sentence that takes them back or narrows them (no, not, but, only, wait, ...)"
 }
 
 function textOf(blocks: readonly NativeChatBlock[]): string {
@@ -246,9 +309,9 @@ export async function readOwnerQuote(input: {
       `The answer's words are not in the owner's message ${ref.id.slice(0, 120)} as whole words; pass them unchanged. ${ANSWER_ELSEWHERE}`
     )
   }
-  if (refusal === 'negated' || refusal === 'conditioned') {
+  if (refusal !== null && refusal !== 'long') {
     throw new OwnerQuoteError(
-      `The answer's words stand in the owner's message ${ref.id.slice(0, 120)} beside a ${refusal === 'negated' ? 'negation (not, no, never, ...)' : 'condition (unless, until, after, if, when, before, ...)'} in the same sentence, so taken alone they may say the opposite of what the owner meant. Pass the owner's whole message or one whole sentence of it, or ask the owner again. ${ANSWER_ELSEWHERE}`
+      `${RULE_HELD[refusal]} in the owner's message ${ref.id.slice(0, 120)}, so taken alone they may say the opposite of what the owner meant. Pass the owner's whole message or one whole sentence of it, or ask the owner again. ${ANSWER_ELSEWHERE}`
     )
   }
   if (refusal === 'long') {

@@ -9720,6 +9720,16 @@ ones `SLRM-123 `).
       hard-gated ask". An ask is named only in a written form (`item 12`, `#12`, `e41`, a message
       id): `fork-owner-token.ts` turns a bare `--question-id 41` into `e41`, and `namesAsk` skips an
       id of digits alone. Test: the last two cases of `owner-quote.test.ts`.
+    - **The next sentence, restricting words and questions (BAD-1677).** The check read only the
+      sentences the run stands in, so `delete it` passed against "Delete it? No." and `yes`
+      against "yes but only on staging". Now a run is refused when a sentence it stands in ends in
+      `?` (a question is no answer, the whole message too), when a restricting or deferring word
+      (only, but, wait, hold, later, first, instead, maybe, perhaps, yet, however, though,
+      although) stands beside it in its sentence, or when any later sentence holds a negation,
+      restricting or condition word (the owner took it back or narrowed it). An earlier sentence
+      does not hold it ("Not the logs. Yes, delete it." passes). The refusal names the rule
+      (`question`, `negated`, `restricted`, `conditioned`, `taken-back`). Test: the
+      next-sentence case and the relayAnswer case of `owner-quote.test.ts`.
     - **Limits.** The owner's message is read on the host that answers, so a gated ask of a bot
       on a paired server, relayed from a bot on this computer, is refused: the owner answers it in
       the app or on the phone. An outside tool with the owner token (no bot chat) cannot answer a
@@ -10358,6 +10368,7 @@ Apply these in this order. Each one is a single commit.
 488. `BAD-1670 Upstream's automatic account-switch restart of a limit-stopped terminal agent asks the fork first: held under Pause all and restarted once at resume-all (or left for the owner), never onto a paused account or for a guard-paused pane, and its continue capped at forkLimitResumeMaxTries`
 489. `BAD-1691 Orchestration writes wait for the write lock beside the fork tables worker's connection: top-level SAVEPOINTs take it as they open, a lock past the wait names the fork tables writes in flight, a worker start that found the database locked before it made anything is placed again, and a lock failure spends no retries`
 490. `BAD-1673 Claude sessions Orca resumes on another account keep going on Claude Code 2.1.341: a native chat's resume passes --allow-account-switch where claude takes it, and Orca's terminal restarts after its own account switch set CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`
+491. `BAD-1677 A hard-gated owner's answer is refused when it is a question, when a restricting or deferring word (only, but, wait, later, first, ...) stands beside it, or when a later sentence of the owner's message takes it back (Delete it? No.), and the refusal names the rule that held`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
