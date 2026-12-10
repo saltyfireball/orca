@@ -30,6 +30,10 @@ import {
 import type { LookAroundRun } from './bot-background-run-history'
 import { isBotBackgroundRun, type BotBackgroundRuns } from './bot-background-run-records'
 import type { BotLookState } from './bot-look-around-state'
+import {
+  forkDeletedBotChatClosed,
+  forkHoldsFinishedChatClose
+} from '../fork/bot-chat-close/upstream-finished-chat-close'
 
 export type BotBackgroundRunLookup = BotBackgroundRuns & {
   get?: (botId: string) => BotLookState
@@ -181,7 +185,7 @@ export function createDeletedBotOrphanSweeper(
     }
     return liveFolderIds
   }
-  return {
+  const sweeper = {
     isCandidate: (record: OrphanCandidateRecord) =>
       isDeletedBotOrphanChat(runtime, liveBotWorkspaceIds, record, botsRoot, getLiveFolderIds()),
     close: async (chatId: string): Promise<boolean> => {
@@ -218,10 +222,15 @@ export function createDeletedBotOrphanSweeper(
         host.reads.subscriberCount(sessionId) === 0 &&
         !guards.isThreadLinked(chatIds) &&
         guards.owesNothing(fromIds, matchIds)
-      if (!eligible(record) || (await hasQueuedRecoverableSubmission(host, sessionId))) {
+      if (
+        !eligible(record) ||
+        (await hasQueuedRecoverableSubmission(host, sessionId)) ||
+        // Fork (BAD-1675): the fork's auto-close switch, grace and owner-typed rule hold it.
+        (await forkHoldsFinishedChatClose(runtime, sessionId, record, () => sweeper.close(chatId)))
+      ) {
         return false
       }
-      return (
+      const stopped = (
         await closeStructuredAgentSessionChild(sessionId, {
           runtime,
           admitClose: (work) => {
@@ -236,6 +245,11 @@ export function createDeletedBotOrphanSweeper(
           }
         })
       ).stopped
+      if (stopped) {
+        await forkDeletedBotChatClosed(rootId, record) // Fork (BAD-1675): the reopen record.
+      }
+      return stopped
     }
   }
+  return sweeper
 }

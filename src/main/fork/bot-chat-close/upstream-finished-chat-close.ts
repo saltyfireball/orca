@@ -4,7 +4,7 @@
 // activity (and asks again once the grace is over), leaves a chat the owner typed into within the
 // idle window open (BAD-1621: by the owner's last message in its journal, so mail after it does not
 // hide it), and a chat it closed leaves its Home Chat row and joins the record mail
-// reopens a closed chat from.
+// reopens a closed chat from. BAD-1675: the sweep of a deleted bot's chats goes through the same hold.
 import {
   forkBotChatAutoCloseEnabled,
   forkBotChatAutoCloseGraceMs,
@@ -154,6 +154,12 @@ export async function forkFinishedChatClosed(
     },
     'chat-closed'
   )
+}
+
+/** Hook (bot-finished-chat-eligibility.ts, BAD-1675): a deleted bot's chat the sweep closed joins the
+ *  auto-closed record, so mail for it reopens it. No Home Chat row: the bot and its Home Chat are gone. */
+export async function forkDeletedBotChatClosed(chatId: string, record: ChatRecord): Promise<void> {
+  await forkFinishedChatClosed({ id: '', chatSessionId: null }, chatId, record)
 }
 
 export function resetForkFinishedChatCloseForTests(): void {
