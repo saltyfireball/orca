@@ -9868,6 +9868,28 @@ ones `SLRM-123 `).
   - **Code.** `src/main/fork/paired-start-permission/`, `src/shared/fork/paired-start-permission.ts`.
     Upstream hooks below.
 
+- **A paired coordinator's approvals flag needs this host's setting (BAD-1681).** Upstream v1.4.302
+  (#61204) let a coordinator agent allow a worker's permission prompt on a paired server when the
+  coordinating computer's own "Let coordinators approve worker permission prompts" was on: the
+  coordinating Orca sends `coordinatorApprovalsEnabled` with its forwarded `orchestration.approvalAnswer`,
+  and the server took it in place of its own setting (an or). The flag is the caller's own report,
+  and an approval an agent gives is a permission grant on the host that runs the command.
+  - **The rule.** An agent's Allow (with a reason) needs this host's own
+    `orchestrationCoordinatorApprovalsEnabled` on. A paired coordinator's call must also carry the
+    flag (its owner switched it on too); an older Orca that sends none leaves the prompt for a
+    person. With this host's setting off the prompt stays open for a person whatever the peer says.
+    A person's Allow (the window, a phone, a paired window) and any Deny with a reason are unchanged.
+  - **Setting it up.** To let a coordinator on one computer approve its workers on a server, switch
+    the setting on on both.
+  - **Test.** `coordinator-approvals-peer.test.ts` (upstream's access rule with a peer caller: the
+    flag with this host off is refused, both on allows, the peer's flag off or missing is refused, a
+    person is unchanged) and upstream's `remote-owned-approval.test.ts` over a real E2EE pairing,
+    changed for the fork: the coordinating computer on and the server off leaves the card open, both
+    on allows, and an older coordinator with no flag is refused with the server on.
+  - **Code.** `src/main/fork/pairing-person/coordinator-approvals-peer.ts`. Upstream hook:
+    `worker-approval-access.ts` computes `coordinatorAllowed` with one `forkCoordinatorApprovalsAllowed(ctx)`
+    call; a merge that brings back upstream's or fails `coordinator-approvals-peer.test.ts`.
+
 - **Git Orca runs by itself starts no program a checkout's own config names (BAD-1477).** A
   checkout's `.git/config` can be written by the agent working in it, and Orca polls status in every
   workspace. Git runs the program `core.fsmonitor` names on each status, and a fetch runs the one
@@ -10446,6 +10468,7 @@ Apply these in this order. Each one is a single commit.
 495. `BAD-1683 An agent's orca servers update and rollback, and a server's own fork.serverUpdate.apply and rollback asked by an agent, wait for a person (server-update), refused with no window; forkServerUpdateAuto moves to the person-only settings; the window, a person's shell, a paired desktop's update run and the automatic update go as before`
 496. `BAD-1674 Command guards read through pnpx, yarn dlx and exec, corepack, fakeroot, shx, toybox, bwrap, firejail and proot (a remap to other paths is unread and refused), count del-cli and trash as deleters, and read a later deleter, writer, git, orca or shell after a first word with no table as a command of its own`
 497. `BAD-1675 Upstream's sweep of a deleted bot's chats follows the fork's auto-close rule: with forkBotChatAutoClose off it closes nothing at start or in the daily pass, a chat the owner typed into within the idle window is kept, and a chat it closes joins the reopen record`
+498. `BAD-1681 A paired coordinator's carried coordinatorApprovalsEnabled flag no longer replaces this host's own setting: an agent's Allow of a worker's permission prompt needs this host's setting on, and a paired coordinator's call needs the flag with it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -12758,6 +12781,11 @@ Upstream files only get short hooks, which keeps merges small:
   and strips a caller-supplied field in `serverStartOptions`; `WorkerStartParams` spreads
   `ForkPairedStartPermissionShape`; `orchestration-runtime-capabilities.ts` adds the capability. A
   merge that drops a hook fails `worker-chat-permission.test.ts`.
+- Coordinator approvals on this host (BAD-1681), one line in a stock file: `workerApprovalAccess`
+  in `worker-approval-access.ts` sets `coordinatorAllowed` from `forkCoordinatorApprovalsAllowed(ctx)`.
+  Upstream's `worker-approval-access.test.ts` passes this host's setting on for its peer flag case,
+  and `remote-owned-approval.test.ts` expects the fork's rule. A merge that drops the hook fails
+  `coordinator-approvals-peer.test.ts`.
 - Changed-lines base (BAD-1638), a small edit in a stock file: `resolveBase` in
   `check-changed-code-quality.mjs` spreads `FORK_CODE_QUALITY_BASES` before `'origin/main'`. A merge
   that drops it fails `fork-code-quality-base.test.mjs`.

@@ -512,18 +512,43 @@ describe('remote-owned worker approval cards across real E2EE pairing', () => {
     ])
   })
 
-  it('lets a coordinator Allow a remote worker when only the coordinating computer switch is on', async () => {
+  // Fork (BAD-1681): the worker's host decides. A coordinator's Allow needs this host's switch on
+  // and the coordinating computer's flag with it; the flag alone no longer opens the prompt.
+  it('lets a coordinator Allow a remote worker only when both computers switch it on', async () => {
     const rig = await createPairedApprovalRig()
     const localSwitch = vi.spyOn(rig.localRuntime, 'coordinatorApprovalsEnabled')
     const remoteSwitch = vi.spyOn(rig.remoteRuntime, 'coordinatorApprovalsEnabled')
 
-    // 1. A's switch ON, B's switch OFF -> coordinator Allow with reason succeeds and delivers reason.
+    // 0. A's switch ON, B's switch OFF -> the carried flag does not open B's prompt; it stays open
+    //    for a person.
     localSwitch.mockReturnValue(true)
     remoteSwitch.mockReturnValue(false)
     const first = await rig.triggerRemoteApproval('toolu_coord_allow_1', 'pnpm check')
     await rig.waitForCard(
       (c) => c.approval.approvalId === first.approvalId && c.approval.state === 'open'
     )
+    const flagOnly = await rig.localDispatcher.dispatch(
+      {
+        id: 'rpc_coord_flag_only_1',
+        authToken: '',
+        method: 'orchestration.approvalAnswer',
+        orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+        params: {
+          dispatch: rig.remoteDispatch.id,
+          prompt: first.approvalId,
+          decision: 'allow',
+          reason: 'Only the coordinating computer is on.'
+        }
+      },
+      { caller: LOCAL_CLI_RPC_CALLER }
+    )
+    expect(flagOnly).toMatchObject({ ok: false, error: { code: 'approval_requires_person' } })
+    await rig.waitForCard(
+      (c) => c.approval.approvalId === first.approvalId && c.approval.state === 'open'
+    )
+
+    // 1. Both switches ON -> coordinator Allow with reason succeeds and delivers reason.
+    remoteSwitch.mockReturnValue(true)
     const coordAllow = await rig.localDispatcher.dispatch(
       {
         id: 'rpc_coord_allow_1',
@@ -613,7 +638,8 @@ describe('remote-owned worker approval cards across real E2EE pairing', () => {
     )
     expect(closedSecond.approval.outcome).toMatchObject({ by: 'person', decision: 'allow' })
 
-    // 3. Old A sends no coordinatorApprovalsEnabled flag -> new B falls back to B's own switch.
+    // 3. Old A sends no coordinatorApprovalsEnabled flag -> refused with B's switch off, and (fork,
+    //    BAD-1681) with it on too: the coordinating computer did not say its switch is on.
     const third = await rig.triggerRemoteApproval('toolu_old_a_1', 'pnpm lint')
     await rig.waitForCard(
       (c) => c.approval.approvalId === third.approvalId && c.approval.state === 'open'
@@ -665,10 +691,14 @@ describe('remote-owned worker approval cards across real E2EE pairing', () => {
       undefined,
       ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
     )
-    expect(oldAccepted).toMatchObject({ ok: true, result: { decision: 'allow' } })
-    expect(await third.answered).toEqual({ behavior: 'allow' })
+    expect(oldAccepted).toMatchObject({ ok: false, error: { code: 'approval_requires_person' } })
 
     expect(rig.sentApprovalEnvelopes).toEqual([
+      {
+        method: 'orchestration.approvalAnswer',
+        hasPeerRun: true,
+        coordinatorApprovalsEnabled: true
+      },
       {
         method: 'orchestration.approvalAnswer',
         hasPeerRun: true,

@@ -10,7 +10,8 @@ const allow = (
   clientCapabilities: readonly string[] = PERSON_CLIENT,
   orchestrationCaller?: RpcContext['orchestrationCaller'],
   clientKind: RpcContext['clientKind'] = 'runtime',
-  reason?: string
+  reason?: string,
+  hostSetting = false
 ) =>
   workerApprovalAccess({
     params: { dispatch: 'ctx_1', prompt: 'apr_1', decision: 'allow', reason },
@@ -20,7 +21,7 @@ const allow = (
       clientCapabilities,
       clientKind,
       orchestrationCaller,
-      runtime: { coordinatorApprovalsEnabled: () => false }
+      runtime: { coordinatorApprovalsEnabled: () => hostSetting }
     } as unknown as RpcContext,
     caller: undefined
   })
@@ -53,7 +54,8 @@ describe('worker approval access', () => {
     ).toThrow(/Only a person can allow apr_1/)
   })
 
-  it('honors a paired runtime coordinator-approvals flag with a reason', () => {
+  // Fork (BAD-1681): the flag counts only with this host's own setting on.
+  it('honors a paired runtime coordinator-approvals flag with a reason and this host on', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only `kind` and `coordinatorApprovalsEnabled` are read.
     const peerWithFlag = {
       kind: 'peer',
@@ -65,7 +67,8 @@ describe('worker approval access', () => {
         PERSON_CLIENT,
         peerWithFlag,
         'runtime',
-        'Matches plan.'
+        'Matches plan.',
+        true
       )
     ).toEqual({ answeredBy: 'coordinator', reason: 'Matches plan.' })
     // Still requires a reason and a non-agent paired runtime transport.
