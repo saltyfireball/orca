@@ -231,7 +231,8 @@ export class WorktreeMoveService {
   }): Promise<WorktreeMoveExportResult> {
     const worktree = await this.deps.showWorktree(params.worktree)
     const cwd = worktree.git.path
-    await moveCarry.refuseWorktreeMoveInProgress(this.treeDeps(), cwd)
+    // BAD-1688: the named chats' turns stop before any git runs here, so nothing they start can
+    // slip between the checks (and the filter probe, at the first git command) and the patch.
     const wanted = new Set(params.sessionIds ?? [])
     const records = this.chatsOf(worktree.id).filter((record) => wanted.has(record.sessionId))
     const ids = records.map((record) => record.sessionId)
@@ -240,6 +241,8 @@ export class WorktreeMoveService {
     if (busy.length > 0) {
       throw new Error(`A chat is mid-turn: ${busy.map((record) => this.name(record)).join(', ')}.`)
     }
+    await moveCarry.refuseWorktreeMoveInProgress(this.treeDeps(), cwd)
+    await moveCarry.refuseWorktreeMoveNestedWork(this.treeDeps(), cwd, params.patch === true)
     const patch = params.patch ? await buildWorktreeMovePatch(this.deps, cwd) : null
     const { staged, carried } = await readWorktreeMoveCarry(this.deps, cwd, params.patch === true)
     if (
