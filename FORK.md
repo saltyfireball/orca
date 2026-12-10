@@ -10664,6 +10664,7 @@ Apply these in this order. Each one is a single commit.
 506. `BAD-1693 Three Antigravity tests stop flaking: agy's token file snapshot carries the file's digest and a members.json snapshot is confirmed by its digest on the next read, so a same-size rewrite inside one mtime tick is seen; the account-switch test answers the host login shell capture itself`
 507. `BAD-1701 Fork main builds a release again: the built-module check runs the profile-state backup worker entry as electron-vite's bundle in out/main (build:electron-vite empties tsc's out/main after build:cli), and a test fails when a process entry names a path the full build does not leave`
 508. `BAD-1704 The status bar's usage and Claude picker are this computer's whatever workspace has focus (a focused WSL host still owns them), the picker's heading names the computer, and System default's row shows the email it is logged in as`
+509. `BAD-1711 Fork sync's orcad-template-fork job downloads the Windows registry addons the qualification lanes upload, as upstream's assembly does, so a release packs the win32 templates again since v1.4.304 made the addon required; a test fails when upstream's assembly downloads a named artifact the fork job does not`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -13371,6 +13372,12 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
    orcad-template, in the same three cases, installs while the lanes run, then waits in a step
    (`fork-run-gate.mjs lanes`) until upstream's `desktop_template` job reports that every lane
    passed. It fails as soon as a lane fails.
+   - It downloads every named artifact upstream's assembly job downloads (the lane slots, the
+     mobile page, and the Windows process-table, CLI launcher, security and registry addons), so
+     `build-orcad.mjs` finds each Windows addon a win32 target needs without a Windows runner
+     (BAD-1711: upstream v1.4.304 made the registry addon required and the fork job lacked its
+     download, which failed the release). `config/scripts/fork/orcad-template-fork-artifacts.test.mjs`
+     fails when upstream's assembly gains a named download the fork job does not have.
    - A failed API call does not end a wait (BAD-780). The gate retries a network error, HTTP 429 or
      any 5xx, pausing 5s, 10s, 20s, then 30s, until its own 45-minute deadline, which a run of errors
      never extends or shortens. A failed lane, a 401, 403, 404 or other 4xx still fails at once.
