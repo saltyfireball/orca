@@ -87,3 +87,5 @@ src/main/runtime/rpc/methods/orchestration/worker/start/worker-chat-permission.t
 src/main/bots/team-share/teammate-limit-handoff.test.ts
 src/main/runtime/session-lifecycle/projection/automatic-pane-move-holds.fork.test.ts
 src/main/runtime/session-lifecycle/projection/claude-account-switch-restart-env.fork.test.ts
+src/main/runtime/orchestration/federation/remote-owned/remote-owned-approval.test.ts
+src/main/runtime/rpc/methods/orchestration/access/worker-approval-access.test.ts

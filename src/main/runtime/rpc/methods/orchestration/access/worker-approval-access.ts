@@ -5,6 +5,7 @@ import { isAgentRpcCaller } from '../../../callers/rpc-caller-identity'
 import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { OrchestrationAccessRuleInput } from './orchestration-method-access'
 import type { RpcContext } from '../../../core'
+import { forkCoordinatorApprovalsAllowed } from '../../../../../fork/pairing-person/coordinator-approvals-peer'
 
 /** A person, proven by the transport: the desktop app's own IPC, a phone's pairing, or a paired
  *  window that says so; never the orca CLI, an agent session, or a paired Orca's forwarded call. */
@@ -36,11 +37,8 @@ export function workerApprovalAccess({
 }: OrchestrationAccessRuleInput<z.infer<typeof ApprovalAnswerParams>>): WorkerApprovalAccess {
   const person = isPersonCaller(ctx)
   const reason = params.reason?.trim() || null
-  const coordinatorAllowed =
-    ctx.runtime.coordinatorApprovalsEnabled() ||
-    (!isAgentRpcCaller(ctx.caller) &&
-      ctx.orchestrationCaller?.kind === 'peer' &&
-      ctx.orchestrationCaller.coordinatorApprovalsEnabled === true)
+  // Fork (BAD-1681): this host's setting decides; a paired peer's carried flag only narrows it.
+  const coordinatorAllowed = forkCoordinatorApprovalsAllowed(ctx)
   // Without a reason it is not a coordinator's approve.
   if (params.decision === 'allow' && !person && !(reason && coordinatorAllowed)) {
     throw new OrchestrationError(
