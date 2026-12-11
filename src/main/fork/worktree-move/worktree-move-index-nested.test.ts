@@ -124,6 +124,8 @@ async function move(): Promise<WorktreeMoveRunResult> {
         return { setups: [{ repoId: 'repo-app', hostId: 'local', setupState: 'ready' }] }
       }
       if (side === 'target' && method === 'worktree.create') {
+        // BAD-1720: the target checks out with the repository's programs off unless it trusts the project.
+        expect(params).toMatchObject({ forkRepoProgramsOff: true })
         git(targetClone, ['fetch', '-q', 'origin'])
         git(targetClone, ['worktree', 'add', '-q', '-b', 'feature', target, 'origin/feature'])
         return { worktree: { id: 'repo-app::target', git: { path: target, branch: 'feature' } } }

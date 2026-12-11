@@ -45,6 +45,7 @@ import { trackGitRefMutation } from './git-ref-mutation-state'
 import { routeLocalGitOptions, runAdmittedWslGit } from './host-routing/local-git-runtime-route'
 import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
 import { gitRunsIn } from './host-routing/git-runs-in'
+import { forkGitWithRepoProgramsOff } from '../../fork/repo-programs-off/repo-programs-off'
 
 async function gitExecFileAsyncUnlocked(
   args: string[],
@@ -266,6 +267,11 @@ async function gitExecFileAsyncUnlocked(
 }
 
 export function gitExecFileAsync(args: string[], callerOptions: GitExecOptions) {
+  // Fork (BAD-1720): in an untrusted agent create, git runs no hook or filter the repository names.
+  return forkGitWithRepoProgramsOff(args, callerOptions, gitExecFileAsyncRouted)
+}
+
+function gitExecFileAsyncRouted(args: string[], callerOptions: GitExecOptions) {
   const options = routeLocalGitOptions(callerOptions)
   const releaseMutation = trackGitWorktreeMutation(args, options)
   const releaseRefMutation = trackGitRefMutation(args, options.stdin)

@@ -166,10 +166,7 @@ export async function runWorktreeMove(args: WorktreeMoveRunArgs): Promise<Worktr
     )
     done.push(`pushed ${plan.branch}`)
   }
-  const moveTicket = await moveCarried.beginMoveOnTarget(args.call, {
-    repo: targetRepo.repo,
-    branch: plan.branch
-  })
+  const moveTicket = await moveCarried.beginMoveOnTarget(args.call, targetRepo.repo, plan.branch)
   const created = await step(
     'create',
     async () =>
@@ -180,7 +177,8 @@ export async function runWorktreeMove(args: WorktreeMoveRunArgs): Promise<Worktr
         displayNameKind: 'user',
         baseBranch: `${plan.remote}/${plan.branch}`,
         branchNameOverride: plan.branch,
-        branchIntent: 'open-existing-v2'
+        branchIntent: 'open-existing-v2',
+        forkRepoProgramsOff: true
       })) as RuntimeWorktreeCreateResult
   )
   const target = {
