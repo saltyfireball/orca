@@ -6244,6 +6244,25 @@ ones `SLRM-123 `).
     plain shell, a paired desktop's own update run (it calls apply with no caller report) and the
     automatic update the owner switched on (no RPC) go as before. Tests:
     `server-update-person.test.ts`, the last describe of `owner-settings-person.test.ts`.
+  - **Upstream's updater methods spoken by hand (BAD-1735).** Upstream's `updater.check` (which may
+    name any release with `targetTag`), `updater.download` and `updater.install` (`host-admin`)
+    pick, fetch and install the build this host runs, after only the team or OS update policy.
+    The app's update card calls them over a paired window's pairing, and the phone's Restart Orca
+    calls `updater.install`. No orca command calls them, so the orca CLI calling one is an agent
+    speaking the RPC by hand. It waits for Allow in the desktop app (`host-update`). The question
+    names the method, the release and prereleases, or the version to install. It is refused on a
+    host with no window, as a server is, and from a paired computer's agent CLI. A check with no
+    target is held too. `updater.getStatus` and `updater.restartImpact` only read and stay open.
+    The window, a paired window and a phone go as before. Calls relayed to a WSL host through
+    another computer stay refused, as upstream has them. Code:
+    `src/main/fork/server-update/host-updater-person.ts` (`FORK_HOST_UPDATER_HOLDS`, through
+    `forkHoldByHandMethods`); upstream hook: `updater.ts` (`UPDATER_METHODS` is wrapped in
+    `forkHoldHostUpdaterMethods`). Test: `host-updater-person.test.ts` covers each of the three
+    over the runtime socket against a stand-in updater:
+    - refused with no window, and nothing reaches the updater;
+    - asked with a window, going only after Allow;
+    - refused from a paired computer's agent;
+    - going at once from the window, a paired window and a phone.
   - **Settings:** `forkServerUpdateAccept` (on), `forkServerUpdateReleasesUrl`,
     `forkServerUpdateMacCertSha1`, `forkServerUpdateMacTeamId`, `forkServerUpdateTurnWaitMinutes`
     (30), `forkServerUpdateInstallCapMinutes` (120, BAD-1261), `forkServerUpdateReadySeconds` (180), `forkServerUpdateAutoRollback` (on),
@@ -10878,6 +10897,7 @@ Apply these in this order. Each one is a single commit.
 520. `BAD-1731 The person check reads the orca CLI's process tree on this host (its process id rides the runtime socket's request envelope): an agent program above the CLI, a call with no process id, a gone or unreadable one, or a detached CLI is an agent's, so clearing the agent markers no longer passes forkRequireOwnerPerson, pairing or agent send as the person`
 521. `BAD-1733 A phone that reaches a paired server through the owner's desktop can carry the owner mark there: the server's window marks its delegated row, and the desktop that relays it sends the phones its owner marked on it after each sync and on each mark change, refused to an agent's CLI and to another account's desktop`
 522. `BAD-1724 The device rows records' key resists a script of the same user: its copy under orcad's host key (a file any process of the user reads) is kept only on a data folder orcad serves (fork-device-rows-key.orcad-serves, or orcad's own instance lock), elsewhere it is removed and the key replaced with the rows signed again; an unkeyed record is never adopted, every row waits`
+523. `BAD-1735 Upstream's updater.check, updater.download and updater.install, which no orca command calls, wait for a person when the orca CLI calls them (host-update, refused with no window as on a server, and from a paired computer's agent); the window, a paired window (the update card) and a phone (Restart Orca) go as before`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
