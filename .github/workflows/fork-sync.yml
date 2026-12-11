@@ -81,6 +81,7 @@ jobs:
       merge_error: ${{ steps.merge.outputs.merge_error }}
       sha: ${{ steps.result.outputs.sha }}
       version: ${{ steps.version.outputs.version }}
+      fork_tested: ${{ steps.fork-tests.outputs.sha }}
     env:
       NODE_OPTIONS: --max-old-space-size=4096
     steps:
@@ -329,6 +330,41 @@ jobs:
           SHA: ${{ steps.result.outputs.sha }}
         shell: bash
         run: bash config/scripts/fork/fork-sync.sh released
+
+  # BAD-1726: the files fork-test-records.txt records as host-only (a display for real Electron, the
+  # macOS file rules, a fine mtime) fail or cannot run on the Linux Fork tests runner. They run here
+  # on the commit the Fork tests step passed on, after it. `fork-tests.mjs check` fails while a
+  # recorded file runs in neither. Mirrors unit-tests.yml's install and Electron binary steps.
+  fork-host-tests:
+    needs: sync
+    if: github.repository != 'stablyai/orca' && needs.sync.outputs.fork_tested != ''
+    runs-on: macos-15
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.sync.outputs.fork_tested }}
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          cache-electron-package: 'true'
+      - name: Install Electron package binary for tests
+        run: node config/scripts/electron-installation/platform-layout/install-electron-package-binary.mjs
+      - name: Fork host tests
+        env:
+          ORCA_BACKGROUND_LAUNCH: '1'
+        run: |
+          filters=$(node config/scripts/fork/fork-tests.mjs list-host)
+          if [ -z "$filters" ]; then
+            echo 'fork host tests: no recorded host file'
+            exit 0
+          fi
+          # shellcheck disable=SC2086 # one vitest filter per word; no path holds a space
+          pnpm test $filters --maxWorkers=2
 
   # As upstream's daily build does: every SSH host runs orcad, deployed from the template the app
   # ships. Without it the app has no server to install on an SSH host (SLRM-1758). This qualifies

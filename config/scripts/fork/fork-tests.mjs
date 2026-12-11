@@ -16,6 +16,12 @@
 // tests step runs needs.
 //
 //   node config/scripts/fork/fork-tests.mjs needs         exits 1 naming each unmet need
+// BAD-1726: the host records whose need is a host condition (HOST_LANE_NEEDS) run in the Fork host
+// tests job on a macOS runner, which has a display, the macOS file rules and a fine mtime. `check`
+// now fails on a recorded file no step or lane runs (a new need word, or a flaky file left out of
+// the extras), instead of only printing it.
+//
+//   node config/scripts/fork/fork-tests.mjs list-host     the Fork host tests job's vitest filters
 import { execFileSync } from 'node:child_process'
 import { existsSync, globSync, readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -116,6 +122,17 @@ export function checkRecords({ records, runs, exists }) {
   }
 }
 
+/**
+ * Host conditions the Fork host tests job (macos-15) meets: Electron opens windows there, the
+ * file moves follow the macOS rules, and APFS keeps nanosecond mtimes.
+ */
+export const HOST_LANE_NEEDS = ['display', 'macos-or-windows', 'fine-mtime']
+
+/** The host records the Fork host tests job runs: those whose need is one HOST_LANE_NEEDS names. */
+export function hostLaneRecords(records) {
+  return records.filter(({ kind, needs }) => kind === 'host' && HOST_LANE_NEEDS.includes(needs))
+}
+
 const GIT_NEED = /^git>=(\d+)\.(\d+)$/
 
 /** Each recorded file the step runs whose `git>=X.Y` need this host's git (`major.minor`) misses. */
@@ -181,6 +198,21 @@ function runByStep(root) {
   return (file) => inFolders(file, folders) || extras.has(file)
 }
 
+/** Whether a Fork sync step or the Fork host tests job runs the file. */
+function runByStepOrLane(root, records) {
+  const byStep = runByStep(root)
+  const lane = new Set(hostLaneRecords(records).map(({ file }) => file))
+  return (file) => byStep(file) || lane.has(file)
+}
+
+/** The Fork host tests job's filters: the host-lane records the Fork tests step does not run. */
+export function hostLaneFilters(root = REPO_ROOT) {
+  const byStep = runByStep(root)
+  return hostLaneRecords(readRecords(root).records)
+    .map(({ file }) => file)
+    .filter((file) => !byStep(file))
+}
+
 /** The Fork tests step's filters (the root vitest): everything but mobile/. */
 export function forkTestFilters(root = REPO_ROOT) {
   return [...FORK_TEST_FOLDERS, ...readExtras(root).filter((file) => !isMobile(file))]
@@ -204,7 +236,7 @@ export function checkRepo(root = REPO_ROOT) {
       read: (file) => readFileSync(path.join(root, file), 'utf8'),
       exists
     }),
-    ...checkRecords({ records, runs: runByStep(root), exists }),
+    ...checkRecords({ records, runs: runByStepOrLane(root, records), exists }),
     badRecords: bad
   }
 }
@@ -225,23 +257,28 @@ function needsMain(root = REPO_ROOT) {
   return 0
 }
 
-function main(command) {
+/** The CLI; `root` is the checkout it reads (a test passes a fixture). */
+export function main(command, root = REPO_ROOT) {
   if (command === 'list') {
-    process.stdout.write(`${forkTestFilters().join('\n')}\n`)
+    process.stdout.write(`${forkTestFilters(root).join('\n')}\n`)
     return 0
   }
   if (command === 'list-mobile') {
-    process.stdout.write(`${mobileForkTestFilters().join('\n')}\n`)
+    process.stdout.write(`${mobileForkTestFilters(root).join('\n')}\n`)
+    return 0
+  }
+  if (command === 'list-host') {
+    process.stdout.write(`${hostLaneFilters(root).join('\n')}\n`)
     return 0
   }
   if (command === 'needs') {
-    return needsMain()
+    return needsMain(root)
   }
   if (command !== 'check') {
-    process.stderr.write('usage: fork-tests.mjs check|list|list-mobile|needs\n')
+    process.stderr.write('usage: fork-tests.mjs check|list|list-mobile|list-host|needs\n')
     return 2
   }
-  const { missing, gone, redundant, unrun, goneRecords, badRecords } = checkRepo()
+  const { missing, gone, redundant, unrun, goneRecords, badRecords } = checkRepo(root)
   const problems = [
     ...missing.map(
       ({ file, marker }) =>
@@ -256,15 +293,12 @@ function main(command) {
     ...goneRecords.map(
       (file) => `${file}: recorded in ${RECORDS_FILE} but not there; remove or fix the path`
     ),
-    ...badRecords.map(({ line, problem }) => `${RECORDS_FILE}: ${problem}: ${line}`)
-  ]
-  if (unrun.length > 0) {
-    process.stdout.write(
-      `Recorded in ${RECORDS_FILE} and run by no Fork sync step:\n${unrun
-        .map(({ file, kind, needs }) => `  ${file} (${kind}, needs ${needs})`)
-        .join('\n')}\n`
+    ...badRecords.map(({ line, problem }) => `${RECORDS_FILE}: ${problem}: ${line}`),
+    ...unrun.map(
+      ({ file, kind, needs }) =>
+        `${file}: recorded in ${RECORDS_FILE} (${kind}, needs ${needs}) but run by no Fork sync step or lane; list it in ${EXTRAS_FILE}, or give it a need the Fork host tests job meets (${HOST_LANE_NEEDS.join(', ')})`
     )
-  }
+  ]
   if (problems.length > 0) {
     process.stderr.write(`${problems.join('\n')}\n`)
     return 1

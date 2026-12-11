@@ -10709,6 +10709,7 @@ Apply these in this order. Each one is a single commit.
 510. `BAD-1713 The device rows records' key opens in both of the app's runtimes on one data folder: where orcad's host key is on the host, a key the OS keychain sealed in the Electron runtime gets a copy under it (fork-device-rows-key.host.sealed) and Electron opens a key orcad sealed, so a start in the other runtime no longer holds every paired device`
 511. `BAD-1502 A phone the owner marked keeps the mark when upstream's device-key migration moves it to a new row: the key row (forkedFrom the marked one) reads marked while its source is marked and paired, so its turns reach custom ACP agents as the owner again; the Device approval list shows the phone once; each custom ACP turn logs its device and why its author reads as it does to fork-custom-acp-author.log`
 512. `BAD-1715 Merge upstream v1.4.305: conflicts keep upstream's change plus the fork's (restart guard relaunch registers first, custom-acp in bot-agents.ts); seven upstream files the fork touches that upstream grew past max-lines take their fork lines through fork hook modules, upstream's split of structured-agent-session-child-exit.ts is taken in, and the settings catalog is regenerated`
+513. `BAD-1726 Tests: the host-recorded test files (real Electron, the macOS file rules, a fine mtime) run in Fork sync's fork-host-tests job on macos-15 over fork-tests.mjs list-host, and fork-tests.mjs check fails on a recorded file no step or lane runs instead of only printing it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -13347,13 +13348,23 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
        lists each test file known to fail on some hosts or to flake (first recorded on BAD-1655),
        one line each: `path | host or flaky | what it needs | why` (needs: `none`, `git>=X.Y`, or a
        host word such as `display`, `macos-or-windows`, `fine-mtime`). `fork-tests.mjs check` fails
-       on a record whose file is gone or a line it cannot read, and prints each recorded file no
-       step runs with its need. The upstream tests the fork's turn checkpoints and worktree
+       on a record whose file is gone or a line it cannot read, and (BAD-1726) on each recorded
+       file no step or lane runs, by name and need. The upstream tests the fork's turn checkpoints and worktree
        removal snapshot lean on (`git-checkpoint-safety`, `git-checkpoint-core-attributes`,
        `worktree-removal-real-git`) are in `fork-test-extras.txt`, so the Fork tests step runs
        them and a failure fails the sync. Before the tests, `fork-tests.mjs needs` fails the step,
        by name, when the runner's git is older than a recorded file it runs needs
        (`worktree-removal-real-git` needs 2.48 for `worktree.useRelativePaths`).
+     - the host-recorded tests (BAD-1726): the recorded `host` files whose need is a host
+       condition (`HOST_LANE_NEEDS` in `fork-tests.mjs`: `display`, `macos-or-windows`,
+       `fine-mtime`; the three real-Electron grab tests, the two Codex account-copy tests and the
+       two mtime tests) run in the **fork-host-tests** job on `macos-15`, which has a display for
+       Electron, the macOS file rules and APFS's nanosecond mtimes. It starts after the sync job
+       when the Fork tests step passed (the sync job's `fork_tested` output) and checks out that
+       commit, installs as `unit-tests.yml` does (Node runtime, the Electron package binary), and
+       runs `pnpm test` over `fork-tests.mjs list-host`. A failure there fails the run. A record
+       with any other need word fails `check` until a step or lane runs it. Locally on a Mac:
+       `pnpm test $(node config/scripts/fork/fork-tests.mjs list-host)`.
        The two checkpoint files had flaked because `vitest-git-signing-env.test.mjs` put the shared
        test git config (`node_modules/.cache/orca-vitest-unsigned-*.gitconfig`, which every test
        process's `GIT_CONFIG_GLOBAL` names) in its cleanup and deleted it. Real-git tests that ran

@@ -7,6 +7,9 @@
 // step runs them, the check covers mobile/, and the commit counts as tested only after both steps.
 // BAD-1682: the files known to fail on some hosts or to flake are listed in fork-test-records.txt,
 // the checkpoint and worktree removal ones run in Fork tests, and check names the ones no step runs.
+// BAD-1726: the host-only ones (real Electron, the macOS file rules, a fine mtime) were recorded but
+// ran nowhere, and check only printed them. They run in the Fork host tests job on macos-15, and
+// check fails on a recorded file no step or lane runs.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -22,6 +25,9 @@ import {
   discoverMobileUnitFiles,
   forkTestFilters,
   forkTestMarker,
+  HOST_LANE_NEEDS,
+  hostLaneFilters,
+  main,
   mobileForkTestFilters,
   parseExtras,
   parseRecords,
@@ -346,7 +352,7 @@ describe('checkRepo with records', () => {
         [EXTRAS_FILE]: 'src/a/run.test.ts\n',
         [RECORDS_FILE]: [
           'src/a/run.test.ts | flaky | none | x',
-          'src/a/unrun.test.ts | host | display | y',
+          'src/a/unrun.test.ts | host | gpu | y',
           'src/a/gone.test.ts | flaky | none | z'
         ].join('\n'),
         'src/a/run.test.ts': "it('a', () => {})\n",
@@ -361,6 +367,113 @@ describe('checkRepo with records', () => {
         'src/a/unrun.test.ts',
         'src/a/gone.test.ts'
       ])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+function job(name) {
+  const workflow = readWorkflow()
+  const start = workflow.indexOf(`\n  ${name}:\n`)
+  if (start === -1) {
+    throw new Error(`fork-sync.yml has no ${name} job`)
+  }
+  const next = workflow.slice(start + 1).search(/\n  [a-z][a-z0-9-]*:\n/)
+  return workflow.slice(start, next === -1 ? undefined : start + 1 + next)
+}
+
+describe('the Fork host tests job', () => {
+  it('runs list-host with the repo vitest on macOS, on the commit the Fork tests step passed', () => {
+    const workflow = readWorkflow()
+    expect(workflow).toContain('fork_tested: ${{ steps.fork-tests.outputs.sha }}')
+    const lane = job('fork-host-tests')
+    expect(lane).toContain('runs-on: macos-15')
+    expect(lane).toContain("needs.sync.outputs.fork_tested != ''")
+    expect(lane).toContain('ref: ${{ needs.sync.outputs.fork_tested }}')
+    expect(lane).toContain('install-electron-package-binary.mjs')
+    const run = lane.indexOf('node config/scripts/fork/fork-tests.mjs list-host')
+    expect(run).toBeGreaterThan(-1)
+    expect(lane.indexOf('pnpm test $filters')).toBeGreaterThan(run)
+  })
+
+  it('runs every host record this checkout has, so check passes with none unrun', () => {
+    const { records } = parseRecords(readFileSync(path.join(root, RECORDS_FILE), 'utf8'))
+    const host = records.filter(({ kind }) => kind === 'host')
+    const lane = hostLaneFilters(root)
+    for (const { file, needs } of host) {
+      if (HOST_LANE_NEEDS.includes(needs)) {
+        expect(lane).toContain(file)
+      } else {
+        expect(forkTestFilters(root)).toContain(file)
+      }
+    }
+    expect(lane.length).toBeGreaterThanOrEqual(7)
+    expect(checkRepo(root).unrun).toEqual([])
+  })
+})
+
+describe('fork-tests.mjs check on a fixture checkout', () => {
+  function checkout(records) {
+    const dir = mkdtempSync(path.join(tmpdir(), 'fork-check-'))
+    for (const [file, text] of Object.entries({
+      [EXTRAS_FILE]: '# none\n',
+      [RECORDS_FILE]: records.join('\n'),
+      'src/a/electron.electron.test.ts': "it('a', () => {})\n",
+      'src/a/other.test.ts': "it('b', () => {})\n"
+    })) {
+      mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
+      writeFileSync(path.join(dir, file), text)
+    }
+    return dir
+  }
+
+  function runCheck(dir) {
+    const out = []
+    const write = (chunk) => (out.push(String(chunk)), true)
+    const [stdout, stderr] = [process.stdout.write, process.stderr.write]
+    process.stdout.write = write
+    process.stderr.write = write
+    try {
+      return { code: main('check', dir), out: out.join('') }
+    } finally {
+      process.stdout.write = stdout
+      process.stderr.write = stderr
+    }
+  }
+
+  it('passes when the host lane runs the recorded host file, and lists it for the lane', () => {
+    const dir = checkout(['src/a/electron.electron.test.ts | host | display | real Electron'])
+    try {
+      expect(runCheck(dir).code).toBe(0)
+      expect(hostLaneFilters(dir)).toEqual(['src/a/electron.electron.test.ts'])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('fails, naming the file, on a recorded file no step or lane runs', () => {
+    const dir = checkout([
+      'src/a/electron.electron.test.ts | host | display | real Electron',
+      'src/a/other.test.ts | host | gpu | needs a graphics card'
+    ])
+    try {
+      const { code, out } = runCheck(dir)
+      expect(code).toBe(1)
+      expect(out).toContain('src/a/other.test.ts: recorded in')
+      expect(out).toContain('run by no Fork sync step or lane')
+      expect(out).not.toContain('src/a/electron.electron.test.ts: recorded')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('fails on a flaky file left out of the extras', () => {
+    const dir = checkout(['src/a/other.test.ts | flaky | none | fixed elsewhere'])
+    try {
+      expect(runCheck(dir).code).toBe(1)
+      writeFileSync(path.join(dir, EXTRAS_FILE), 'src/a/other.test.ts\n')
+      expect(runCheck(dir).code).toBe(0)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

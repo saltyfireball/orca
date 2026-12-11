@@ -6,8 +6,9 @@
 # "what it needs" is `none`, `git>=X.Y` (checked by `fork-tests.mjs needs` on the Fork tests
 # runner for each recorded file that step runs), or a word for a host condition (display,
 # macos-or-windows, fine-mtime). `fork-tests.mjs check` fails on a line naming a file that is gone
-# or a line it cannot read, and names each recorded file no Fork sync step runs. A flaky file names
-# its fix or its card in "why".
+# or a line it cannot read, and on each recorded file no Fork sync step runs. BAD-1726: a host file
+# whose need is display, macos-or-windows or fine-mtime runs in the Fork host tests job (macos-15);
+# any other need word needs its own lane first. A flaky file names its fix or its card in "why".
 
 # Host: they pass where their condition holds.
 src/main/browser/element-grab/grab-capture-clean.electron.test.ts | host | display | launches real Electron; Linux needs xvfb-run
