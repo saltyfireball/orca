@@ -29,8 +29,8 @@ import {
 } from './rows-record-key'
 
 /** `appeared`: rows the record does not vouch for, held; `unvouched`: every row held, as the record
- *  was missing or failed its key; `adopted`: rows the old unkeyed record vouched for, kept once. */
-export type DeviceFileNoticeKind = 'appeared' | 'unvouched' | 'adopted' | 'removed'
+ *  was missing, unkeyed or failed its key. */
+export type DeviceFileNoticeKind = 'appeared' | 'unvouched' | 'removed'
 export type DeviceFileNotice = (
   kind: DeviceFileNoticeKind,
   names: readonly string[],
@@ -127,16 +127,9 @@ class DeviceRowsRecord {
     const read = readRowsRecord(this.path)
     const check = checkRowsAtStart(read, devices, this.key, fieldsOf, (row) => row.name)
     this.hold(check.held, check.unvouched ? 'unvouched' : 'appeared')
-    if (check.adopted.length > 0) {
-      notifyForkDeviceFileEdit(
-        'adopted',
-        check.adopted.map((row) => row.name)
-      )
-    }
     if (check.write) {
       const write = check.write
       this.update(() => write)
-      return
     }
     const rows = vouchedRows(read)
     const present = new Set(devices.map((row) => row.deviceId))
