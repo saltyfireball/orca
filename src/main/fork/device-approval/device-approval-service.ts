@@ -1,6 +1,9 @@
 // SLRM-2271 (FORK.md "Device approval"): the gate every paired device's request passes, and the
 // list, approve, deny and revoke actions behind `orca devices` and the Settings card.
-import type { DeviceEntry } from '../../runtime/rpc/server/pairing/device-entry'
+import {
+  isSupersededMobileTokenRow,
+  type DeviceEntry
+} from '../../runtime/rpc/server/pairing/device-entry'
 import type { DeviceRegistry } from '../../runtime/rpc/server/pairing/device-registry'
 import {
   FORK_DEVICE_APPROVAL_PENDING_CODE,
@@ -219,7 +222,9 @@ export function listForkPairedDevices(marked?: ReadonlySet<string>): ForkDeviceL
   const { host, registry } = requireHost()
   const shares = host.server.getBotShareDevices?.() ?? null
   host.store.prunePending((id) => registry.getDevice(id) !== null || shares?.get(id) != null)
-  const rows = registry.listDevices().filter((row) => !row.ephemeral)
+  const all = registry.listDevices()
+  // BAD-1502: a phone that moved to a device key is one row, its key's; the token row it left stays hidden.
+  const rows = all.filter((row) => !row.ephemeral && !isSupersededMobileTokenRow(row, all))
   const devices = rows.map((row) => {
     const { status, code } = statusOf(host, registry, row)
     const via = row.forkedFrom ?? row.parentDeviceId
@@ -301,7 +306,7 @@ async function removeRow(host: ApprovalHost, row: DeviceEntry): Promise<void> {
     throw new Error(`Could not remove ${row.name}; it may already be gone.`)
   }
   await host.store.forget(row.deviceId)
-  await forgetForkOwnerDevice(row.deviceId)
+  await forgetForkOwnerDevice(row)
 }
 
 /** Refuses a waiting device: its pairing is removed, so it has to pair again. */

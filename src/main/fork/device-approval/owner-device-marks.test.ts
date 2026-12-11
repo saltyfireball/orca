@@ -155,3 +155,67 @@ it('drops the mark with the pairing', async () => {
   await h.marks()
   expect(saved()).toEqual({ version: 1, devices: [] })
 })
+
+// BAD-1502: upstream's device-key migration moves a phone to a new row (`forkedFrom` its token row).
+const KEY = 'cGViYmxlLWtleS1vbmU='
+const savedMarks = (dir: string) =>
+  JSON.parse(readFileSync(join(dir, OWNER_DEVICES_FILE), 'utf8')) as { devices: string[] }
+
+it("passes a marked phone's mark to the device key it moves to, as one row", async () => {
+  const h = setup()
+  await h.mark(h.phone.deviceId, true)
+  const moved = h.registry.forkDeviceKey(h.phone.deviceId, KEY, 'Pocket phone')
+  expect(authorOf({ by: 'device', deviceId: moved.deviceId })).toEqual({
+    kind: 'owner',
+    device: 'Pocket phone'
+  })
+  // The token row it left is hidden: the list shows the phone once, marked.
+  const listed = await h.call('fork.devices.list', {}, { kind: 'desktop' })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fork.devices.list answers with a ForkDeviceListResult.
+  const rows = (listed as { result: ForkDeviceListResult }).result.devices
+  expect(rows.filter((row) => row.scope === 'mobile')).toEqual([
+    expect.objectContaining({
+      deviceId: moved.deviceId,
+      via: h.phone.deviceId,
+      ownerMarked: true
+    })
+  ])
+
+  // A restart reads the same from a file that lists only the old row.
+  expect(savedMarks(dir).devices).toEqual([h.phone.deviceId])
+  resetForkOwnerDeviceMarksForTests()
+  const restarted = setup()
+  await restarted.marks()
+  expect(authorOf({ by: 'device', deviceId: moved.deviceId })).toEqual({
+    kind: 'owner',
+    device: 'Pocket phone'
+  })
+
+  // Not mine on the key unmarks the row it inherits from too, so nothing re-marks it.
+  expect(await restarted.mark(moved.deviceId, false)).toMatchObject({ ok: true })
+  expect(authorOf({ by: 'device', deviceId: moved.deviceId })).toEqual({ kind: 'unknown' })
+  expect(savedMarks(dir).devices).toEqual([])
+})
+
+it('passes nothing from an unmarked or removed source, and drops the mark with a revoked key', async () => {
+  const h = setup()
+  const unmarked = h.registry.forkDeviceKey(h.phone.deviceId, KEY, 'Pocket phone')
+  expect(authorOf({ by: 'device', deviceId: unmarked.deviceId })).toEqual({ kind: 'unknown' })
+
+  // A source removed on its own (a disk edit) leaves its key nothing.
+  const spare = h.registry.addDevice('Spare phone', 'mobile')
+  await h.mark(spare.deviceId, true)
+  const spareKey = h.registry.forkDeviceKey(spare.deviceId, 'c3BhcmUta2V5', 'Spare phone')
+  h.registry.removeDevice(spare.deviceId)
+  expect(authorOf({ by: 'device', deviceId: spareKey.deviceId })).toEqual({ kind: 'unknown' })
+
+  // Revoking the key removes it and the row it moved from, and both marks.
+  await h.mark(h.phone.deviceId, true)
+  expect(authorOf({ by: 'device', deviceId: unmarked.deviceId })).toMatchObject({ kind: 'owner' })
+  expect(
+    await h.call('fork.devices.revoke', { target: unmarked.deviceId }, { kind: 'desktop' })
+  ).toMatchObject({ ok: true })
+  expect(authorOf({ by: 'device', deviceId: unmarked.deviceId })).toEqual({ kind: 'unknown' })
+  expect(authorOf({ by: 'device', deviceId: h.phone.deviceId })).toEqual({ kind: 'unknown' })
+  expect(savedMarks(dir).devices).toEqual([])
+})

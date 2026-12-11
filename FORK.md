@@ -4399,6 +4399,15 @@ ones `SLRM-123 `).
         quoted), recent chats, the unanswered-question note, active work. Orca's own text (bot
         rules, Orca rules, skills header) is unchanged. Stopped history is a person's own earlier
         words, unfenced; `carried` (BAD-1166) says whose.
+    - **Device origin log (BAD-1502).** Each custom ACP prompt the adapter dispatches writes one
+      line to `fork-custom-acp-author.log` in the data folder (mode 0600, two 1 MB files) and to
+      the main console, so a turn's device can be proved from the log alone:
+      `<ISO time> custom-acp author session=<orca session id> message=<client message id> kind=<author kind> device=<device id|desktop-window|none> reason=<reason>[ via=<source device id>]`.
+      `reason` is `desktop-window` (typed in this computer's window), `marked` (a device the
+      owner marked), `inherited` (a device key whose `via` row is marked), `unmarked` (any other
+      paired device), `agent-cli` (an agent's CLI, `device` its pairing or `none`) or `no-caller`
+      (no typist: Orca's own sends, mail, rooms, automations, a send with no caller). Ids and
+      fixed words only, never names, text, tokens or keys (`custom-acp-author-log.ts`).
     - Code: `custom-acp-turn-author.ts`; proof `custom-acp-turn-author.test.ts` runs an owner send
       through the client send handler, a bot's automation through the real launcher, mail, a room
       turn body and a host send on pebble and reads each prompt's `_meta`. BAD-1150 adds a marked
@@ -6235,8 +6244,23 @@ ones `SLRM-123 `).
     agent is a capability its own client declares, so an agent on it could leave that out and read
     as the owner. A relayed phone cannot be marked either, since its traffic passes through such a
     computer. A mark covers one pairing row, by its host-held device id. A re-keyed install
-    (`forkedFrom`) is a new row and starts unmarked. The mark is read when a turn is sent to the
-    agent, not when it was typed: marking or unmarking changes how a queued turn reads.
+    (`forkedFrom`) is a new row; see the next item for when it carries its source's mark. The mark
+    is read when a turn is sent to the agent, not when it was typed: marking or unmarking changes
+    how a queued turn reads.
+  - **A phone that moves to a device key (BAD-1502).** Upstream v1.4.291 moves a phone's pairing to
+    a device key: a new mobile row (`credentialKind: "device-key"`, `forkedFrom` the token row) that
+    every later send comes from. That row reads marked while the row it moved from is marked, still
+    paired and markable, read at each turn (`markedRow` in `owner-device-marks.ts`), so it holds
+    from the moment of the move and for keys that moved before this build, with no re-mark and no
+    change to the file (which keeps listing the old row). Only one step, only from a key fork, only
+    from a source marked in its own right: an unmarked, removed or revoked source passes nothing on.
+    Anyone holding the old row's token could already send as it, so the key adds no reach. Not mine
+    on the key unmarks it and the row it moved from; revoking either removes both rows (upstream's
+    cascade) and both marks (`forgetForkOwnerDevice` drops the row's and its `forkedFrom`'s).
+    Approval needed no change: it follows `forkedFrom` to the approved row (Lineage above). The
+    Device approval list hides the token row a key replaced (`isSupersededMobileTokenRow`, as
+    upstream's own phone list does), so the phone shows once, as its key's row with `via` the old
+    one.
   - **Removal.** Removing a pairing (or its parent) removes the row, and the mark goes with it: a
     read finds no row, drops the mark and saves. Unmarking works the same way.
   - **State.** `fork-owner-devices.json` in the data folder (mode 0600, `{version: 1, devices}`).
@@ -10683,6 +10707,7 @@ Apply these in this order. Each one is a single commit.
 508. `BAD-1704 The status bar's usage and Claude picker are this computer's whatever workspace has focus (a focused WSL host still owns them), the picker's heading names the computer, and System default's row shows the email it is logged in as`
 509. `BAD-1711 Fork sync's orcad-template-fork job downloads the Windows registry addons the qualification lanes upload, as upstream's assembly does, so a release packs the win32 templates again since v1.4.304 made the addon required; a test fails when upstream's assembly downloads a named artifact the fork job does not`
 510. `BAD-1713 The device rows records' key opens in both of the app's runtimes on one data folder: where orcad's host key is on the host, a key the OS keychain sealed in the Electron runtime gets a copy under it (fork-device-rows-key.host.sealed) and Electron opens a key orcad sealed, so a start in the other runtime no longer holds every paired device`
+511. `BAD-1502 A phone the owner marked keeps the mark when upstream's device-key migration moves it to a new row: the key row (forkedFrom the marked one) reads marked while its source is marked and paired, so its turns reach custom ACP agents as the owner again; the Device approval list shows the phone once; each custom ACP turn logs its device and why its author reads as it does to fork-custom-acp-author.log`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

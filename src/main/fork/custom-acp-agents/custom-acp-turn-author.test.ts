@@ -2,7 +2,7 @@
 // session/prompt, through the real runtime, bot store, automation launcher, room turn body, chat
 // host and ACP client, on the made-up agent pebble. Only Orca's record of the send decides it.
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
@@ -22,6 +22,8 @@ import { runAsForkAutomationMaker } from '../automation-maker/automation-maker-s
 import { resetForkCustomAcpEnvStoreForTests } from './custom-acp-agent-env-store'
 import { resetForkCustomAcpAgentsHostForTests } from './custom-acp-agents-host'
 import { forkCustomAcpTurnMeta } from './custom-acp-turn-author'
+import { CUSTOM_ACP_AUTHOR_LOG_FILE, flushAcpAuthorLogForTests } from './custom-acp-author-log'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
   automationResultNoteBody,
   makeAutomationResultNote
@@ -227,6 +229,57 @@ it("names each turn's author to a custom ACP agent from Orca's record, never its
   registry.removeDevice(phone.deviceId)
   await clientSend('revoked words', { kind: 'paired-device', deviceId: phone.deviceId }, 'mobile')
   expect(await authorOf(sessionId, 'revoked words')).toEqual({ kind: 'unknown' })
+
+  // BAD-1502: the phone app moving its pairing to a device key (upstream's migration, a new row
+  // `forkedFrom` the marked one) still reads owner, and the author log names the new row and why;
+  // an unmarked phone's key stays unknown; a removed source passes nothing on.
+  const moving = registry.addDevice('Moving phone', 'mobile')
+  await markForkOwnerDevice({ kind: 'desktop' }, moving.deviceId, true)
+  const movedKey = registry.forkDeviceKey(moving.deviceId, 'bW92aW5nLWtleQ==', 'Moving phone')
+  await clientSend('moved words', { kind: 'paired-device', deviceId: movedKey.deviceId }, 'mobile')
+  expect(await authorOf(sessionId, 'moved words')).toEqual({
+    kind: 'owner',
+    device: 'Moving phone'
+  })
+  const tabletKey = registry.forkDeviceKey(tablet.deviceId, 'dGFibGV0LWtleQ==', 'Shared tablet')
+  await clientSend(
+    'tablet key words',
+    { kind: 'paired-device', deviceId: tabletKey.deviceId },
+    'mobile'
+  )
+  expect(await authorOf(sessionId, 'tablet key words')).toEqual({ kind: 'unknown' })
+  registry.removeDevice(moving.deviceId)
+  await clientSend(
+    'orphan key words',
+    { kind: 'paired-device', deviceId: movedKey.deviceId },
+    'mobile'
+  )
+  expect(await authorOf(sessionId, 'orphan key words')).toEqual({ kind: 'unknown' })
+  await flushAcpAuthorLogForTests()
+  const logged = readFileSync(
+    join(getAppEnvironment().getPath('userData'), CUSTOM_ACP_AUTHOR_LOG_FILE),
+    'utf8'
+  ).split('\n')
+  const lineFor = (messageNumber: number) => logged.at(-1 - messageNumber) ?? ''
+  const fields = (line: string) =>
+    line.replace(/^\S+ custom-acp author session=\S+ message=\S+ /, '')
+  expect(lineFor(3)).toMatch(
+    /^\d{4}-\d\d-\d\dT\S+Z custom-acp author session=\S+ message=\S+ kind=owner /
+  )
+  expect([3, 2, 1].map((n) => fields(lineFor(n)))).toEqual([
+    `kind=owner device=${movedKey.deviceId} reason=inherited via=${moving.deviceId}`,
+    `kind=unknown device=${tabletKey.deviceId} reason=unmarked`,
+    `kind=unknown device=${movedKey.deviceId} reason=unmarked`
+  ])
+  expect(logged).toContainEqual(
+    expect.stringContaining(' kind=owner device=desktop-window reason=desktop-window')
+  )
+  expect(logged).toContainEqual(
+    expect.stringContaining(` kind=owner device=${phone.deviceId} reason=marked`)
+  )
+  expect(logged).toContainEqual(
+    expect.stringContaining(' kind=unknown device=none reason=no-caller')
+  )
 
   // BAD-1152: a words-only owner send with an unread automation result: the result rides as its
   // own block, fenced, its name cleaned; `typed` names only the block the owner typed.

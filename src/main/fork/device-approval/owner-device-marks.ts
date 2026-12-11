@@ -1,7 +1,8 @@
 // Fork (BAD-1150, FORK.md "Owner's own devices"): the paired devices the owner marked as theirs,
 // by the host's device id, kept in fork-owner-devices.json (owner-only file mode). Read only by a
 // custom ACP agent's `_meta.orca.author`. A mark lives as long as its pairing row: a removed row's
-// mark reads unmarked and is dropped. Set only from this computer's own window.
+// mark reads unmarked and is dropped. Set only from this computer's own window. (BAD-1502) The
+// device key a marked phone moves to (`forkedFrom`) reads marked while its source row is.
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -85,25 +86,46 @@ export function attachForkOwnerDeviceMarks(
 export const forkOwnerMarkable = (row: DeviceEntry | null): row is DeviceEntry =>
   row !== null && !row.ephemeral && row.scope === 'mobile' && row.parentDeviceId === undefined
 
+/** A mark on a device: its own, or (BAD-1502) its source's, when it is the device key the owner's
+ *  marked phone moved to (`forkedFrom`, the upstream device-key migration). */
+export type ForkOwnerDeviceMark = { row: DeviceEntry; inheritedFrom?: string }
+
 /** The live row of a marked device. A mark whose pairing is gone reads unmarked and is dropped
  *  in memory; the window's list or a mark saves the file without it. */
-function markedRow(host: MarksHost, deviceId: string): DeviceEntry | null {
-  if (!host.marked.has(deviceId)) {
+function markedRow(host: MarksHost, deviceId: string): ForkOwnerDeviceMark | null {
+  const row = host.registry()?.getDevice(deviceId) ?? null
+  if (host.marked.has(deviceId)) {
+    if (forkOwnerMarkable(row)) {
+      return { row }
+    }
+    host.marked.delete(deviceId)
+    host.pruned = true
     return null
   }
-  const row = host.registry()?.getDevice(deviceId) ?? null
-  if (forkOwnerMarkable(row)) {
-    return row
+  // Only a kept device-key fork of a source still paired and marked in its own right: a removed,
+  // revoked or unmarked source passes nothing on. The source's token holder had the mark already.
+  const sourceId = row?.forkedFrom
+  if (
+    !forkOwnerMarkable(row) ||
+    row.credentialKind !== 'device-key' ||
+    sourceId === undefined ||
+    !host.marked.has(sourceId)
+  ) {
+    return null
   }
-  host.marked.delete(deviceId)
-  host.pruned = true
-  return null
+  const source = markedRow(host, sourceId)
+  return source && source.inheritedFrom === undefined ? { row, inheritedFrom: sourceId } : null
+}
+
+/** The owner's mark on a paired device, read now; null for any other device. */
+export function forkOwnerDeviceMark(deviceId: string): ForkOwnerDeviceMark | null {
+  const host = activeHost
+  return host ? markedRow(host, deviceId) : null
 }
 
 /** The host's name for a paired device the owner marked as theirs; null for any other. */
 export function forkOwnerMarkedDeviceName(deviceId: string): string | null {
-  const host = activeHost
-  return host ? (markedRow(host, deviceId)?.name ?? null) : null
+  return forkOwnerDeviceMark(deviceId)?.row.name ?? null
 }
 
 /** The marked devices, for the desktop window's list; saves out removed pairings. */
@@ -121,17 +143,27 @@ export async function forkOwnerMarkedDevices(): Promise<ReadonlySet<string>> {
     host.pruned = false
     await persist(host, host.marked).catch(logSaveError)
   }
-  return new Set(host.marked)
+  // BAD-1502: a phone's device key shows its source's mark.
+  const inherited = (host.registry()?.listDevices() ?? []).filter(
+    (row) => !host.marked.has(row.deviceId) && markedRow(host, row.deviceId) !== null
+  )
+  return new Set([...host.marked, ...inherited.map((row) => row.deviceId)])
 }
 
-/** A removed pairing's mark, dropped with it (`orca devices revoke`, the Settings card). */
-export async function forgetForkOwnerDevice(deviceId: string): Promise<void> {
+/** A removed pairing's mark, dropped with it (`orca devices revoke`, the Settings card), and
+ *  (BAD-1502) the mark of the row it moved from, so no other key of it inherits one. */
+export async function forgetForkOwnerDevice(
+  row: Pick<DeviceEntry, 'deviceId' | 'forkedFrom'>
+): Promise<void> {
   const host = activeHost
   if (!host) {
     return
   }
   await host.loaded
-  if (host.marked.delete(deviceId)) {
+  const dropped = [row.deviceId, row.forkedFrom].filter(
+    (id) => id !== undefined && host.marked.delete(id)
+  )
+  if (dropped.length > 0) {
     await persist(host, host.marked).catch(logSaveError)
   }
 }
@@ -153,12 +185,16 @@ export async function markForkOwnerDevice(
     )
   }
   await host.loaded
-  if (own !== host.marked.has(deviceId)) {
+  // BAD-1502: Not mine on a device key also unmarks the row it moved from, which it inherits.
+  const unmark = [deviceId, row.forkedFrom].filter(
+    (id): id is string => id !== undefined && host.marked.has(id)
+  )
+  if (own ? !host.marked.has(deviceId) : unmark.length > 0) {
     const next = new Set(host.marked)
     if (own) {
       next.add(deviceId)
     } else {
-      next.delete(deviceId)
+      unmark.forEach((id) => next.delete(id))
     }
     // Saved first, so a failed write changes nothing.
     await persist(host, next)

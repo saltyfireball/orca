@@ -11,6 +11,7 @@ import {
   type BotRoomTurnPoster
 } from '../../../shared/fork/bot-room-turn-poster'
 import { forkOwnerMarkedDeviceName } from '../device-approval/owner-device-marks'
+import { acpAuthorOrigin, logAcpAuthorOrigin } from './custom-acp-author-log'
 import type { AgentJournalTypedBy } from '../../../shared/agent-session/journal/agent-journal-typed-by'
 import type {
   ForkCustomAcpTurn,
@@ -216,6 +217,8 @@ export function forkCustomAcpDispatch(
  *  adapter dispatches, which sits at max-lines (BAD-1640). */
 export function forkCustomAcpInput<
   T extends {
+    sessionId?: string
+    clientMessageId?: string
     body: AgentJournalMessageItem
     submittedAs?: AcpTurnSubmittedAs
     forkCustomAcpTurn?: ForkCustomAcpTurn
@@ -226,6 +229,13 @@ export function forkCustomAcpInput<
     return input
   }
   const { body, meta } = forkCustomAcpDispatch(agent, input)
+  // BAD-1502: the device the turn came from, and why its author reads as it does.
+  logAcpAuthorOrigin({
+    sessionId: input.sessionId,
+    clientMessageId: input.clientMessageId,
+    kind: meta?.orca.author.kind ?? 'unknown',
+    ...acpAuthorOrigin(body.typedBy)
+  })
   return { ...input, body, ...(meta ? { forkCustomAcpMeta: meta } : {}) }
 }
 
