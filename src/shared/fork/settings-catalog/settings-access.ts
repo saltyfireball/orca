@@ -293,7 +293,10 @@ const NEEDS_PERSON: SettingsKey[] = [
   'automaticUpdates',
   'updateDelayDays',
   // BAD-1683: whether this desktop installs its own version on every paired server by itself.
-  'forkServerUpdateAuto'
+  'forkServerUpdateAuto',
+  // v1.4.305 merge (BAD-1715): whether the app downloads a compiled runtime and runs its helper
+  // processes on it, code an agent must not choose for the owner.
+  'experimentalBunAotRuntime'
 ]
 const NEEDS_PERSON_SET: ReadonlySet<string> = new Set(NEEDS_PERSON)
 

@@ -179,6 +179,7 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
       'linuxTilingWindowMode',
       'localBaseRefSuggestionDismissed',
       'machineName',
+      'mobilePairingInterface',
       'nestWorkspaces',
       'newTabMenuLayout',
       'newWorkspaceSetupOnly',

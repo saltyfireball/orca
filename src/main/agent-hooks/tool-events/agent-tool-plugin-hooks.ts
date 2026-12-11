@@ -8,7 +8,7 @@ import {
   runPluginHook
 } from '../../plugins/hooks/plugin-hook-dispatch'
 import { readAgentToolCall, type AgentToolCallOwner } from './agent-tool-call-reader'
-import { forkCommandGuardAnswer } from '../../fork/command-guards/command-guards-live'
+import { forkCommandGuardAnswer } from '../../fork/command-guards/command-guards-answer-slot'
 
 /** Sent by hook scripts that print Orca's answer as Claude Code's PreToolUse decision. */
 export const AGENT_TOOL_DECISION_HEADER = 'x-orca-hook-decision'

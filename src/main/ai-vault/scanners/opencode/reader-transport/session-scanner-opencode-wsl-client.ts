@@ -3,7 +3,7 @@ import {
   waitForPromiseWithSignal,
   throwIfSignalAborted
 } from '../../../../../shared/concurrency/abort-signal-reason'
-import { buildWslExecArgs } from '../../../../../shared/shell/wsl/wsl-login-shell-command'
+import { buildWslExecArgs } from '../../../../../shared/shell/wsl/wsl-exec-args'
 import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import { resolveWslExecutablePathAsync } from '../../../../wsl/execution/wsl-executable-path'
 import { resolveWslInteropSpawnCwdAsync } from '../../../../wsl/execution/wsl-interop-spawn-directory'

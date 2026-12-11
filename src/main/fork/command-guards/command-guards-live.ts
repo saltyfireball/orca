@@ -20,6 +20,7 @@ import {
 import { shellCommandOfToolCall } from '../../../shared/fork/command-guards-shell-tools'
 import { evaluateCommandGuard } from '../../../shared/fork/command-guards-rules'
 import { startForkComputerOwnWindow } from '../computer-own-window/computer-own-window-live'
+import { installForkCommandGuardAnswer } from './command-guards-answer-slot'
 import type {
   ForkCommandGuardsAllowResult,
   ForkCommandGuardsListResult
@@ -328,3 +329,6 @@ export function forkCommandGuardSetAllow(
   store.updateSettings({ forkCommandGuardProjectRules: byProject }, { notifyListeners: true })
   return { rule, project: commandGuardRepoName(repo), allowed }
 }
+
+// The hook server asks through the slot (command-guards-answer-slot.ts), filled once this loads.
+installForkCommandGuardAnswer(forkCommandGuardAnswer)

@@ -114,6 +114,8 @@ export const FORK_REVIEWED_LOOK: readonly ReviewedGroup[] = [
       'terminalPaddingY',
       'terminalPaneOpacityTransitionMs',
       'terminalPluginPalettes',
+      'terminalRemotePredictiveEcho',
+      'terminalRemotePredictiveEchoStyle',
       'terminalRightClickToPaste',
       'terminalScopeHistoryByWorktree',
       'terminalScrollOnUserInput',

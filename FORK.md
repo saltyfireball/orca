@@ -12499,7 +12499,10 @@ Upstream files only get short hooks, which keeps merges small:
 
 - Command guards (BAD-686), one small edit in a stock file: `agent-tool-plugin-hooks.ts`
   (`respondAfterAgentToolPluginHooks`) asks `forkCommandGuardAnswer` before it reads the plugin
-  hooks and answers with its `deny` when a rule blocks. `startForkCommandGuards(runtime)` is one
+  hooks and answers with its `deny` when a rule blocks; since the v1.4.305 merge it imports the
+  answer from `command-guards-answer-slot.ts`, which `command-guards-live.ts` fills when it loads,
+  so the CLI's startup chunk (the CLI's hook controls reach this file) no longer carries the guard
+  engine. `startForkCommandGuards(runtime)` is one
   line in `runtime-settle-hooks.ts`; `fork.commandGuards.*` is spread into `FORK_AGENT_GUARDS_METHODS`
   (`fork-agent-guards.ts`), so `rpc-method-registry.ts` is untouched, and `FORK_COMMAND_GUARDS_COMMAND_SPECS` in `src/cli/specs/index.ts`; `fork-handler-groups.ts`
   adds the `fork-command-guards` group. The seven settings are intersected in
@@ -14581,3 +14584,16 @@ Every file git merged by itself matches a merge from v1.4.301. The rest:
 - Fork tests after the merge (a separate commit): the token account tests' router answers
   upstream's `userHome` and `systemDefaultLoginAsync`, and the steps placement test's item read
   has upstream's `refreshed`.
+- Found by the fork test set and the main build after the merge (a third commit):
+  - Upstream's new Telegram bridge starts and sends chat turns through the same
+    `ExternalConversationSeam`, so the Pause all connector gate (`botChatFor`) already refuses
+    them; its two calls are listed under `connector-turns` in `pause-all-start-sites.ts`.
+  - New settings classified: `terminalRemotePredictiveEcho` and its style (look),
+    `mobilePairingInterface` (an app preference, as `runtimePairingInterface`), and
+    `experimentalBunAotRuntime` (needs a person: it downloads a runtime and runs helpers on it).
+  - Chunk budgets: `codex-project-trust-worker-entry` was 3,210 bytes over 1 MiB and
+    `orca-profiles/profile-index-store` 9,762 bytes over 3000 KiB. The opencode WSL scanner
+    client imports `buildWslExecArgs` from `wsl-exec-args.ts` (as the v1.4.301 fix did for the
+    WSL discovery modules), so the trust worker no longer loads the agent shell functions; and
+    the hook server reads the command guard through `command-guards-answer-slot.ts`, so the
+    guard engine (about 100 KB) left the CLI startup chunk the profile index store loads.

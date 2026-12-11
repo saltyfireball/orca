@@ -69,6 +69,9 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
     'terminal-worker-start'
   ],
   [`${M}runtime/workspaces/persisted-surfaces/webhook-operations.ts`, 'runForEvent', 'automations'],
+  // v1.4.305: upstream's Telegram bridge reaches the same seam, so the connector gate refuses it too.
+  [`${M}telegram/telegram-bridge.ts`, 'seam.start', 'connector-turns'],
+  [`${M}telegram/telegram-bridge.ts`, 'seam.send', 'connector-turns'],
   [`${M}webhooks/webhook-call-runs.ts`, 'runForEvent', 'automations']
 ]
 
