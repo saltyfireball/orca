@@ -12,6 +12,7 @@ import { actingTeammateOf } from '../../../bots/team-share/bot-share-chats'
 import { isOwnersView } from '../../../bots/team-share/teammate-view-caller'
 import type { RpcContext } from '../core'
 import { ownerOnly } from './bots-caller-gates'
+import { forkPairedDeviceIsOwners } from '../../../fork/bot-items/owners-paired-device'
 
 const REFUSAL = 'Only your owner changes items this way, in Orca.'
 
@@ -27,7 +28,15 @@ function pairedPersonOf(context: RpcContext): BotChatPerson | null {
     return null
   }
   const hostAccountId = context.runtime.getConnectorCloud?.()?.signedInAccount() ?? null
-  if (hostAccountId && claim.id === hostAccountId) {
+  // Fork (BAD-1730): the owner's marked device, and on a host with no account the owner's own.
+  if (
+    forkPairedDeviceIsOwners(
+      caller.deviceId,
+      claim.id,
+      hostAccountId,
+      (id) => context.runtime.pairedDeviceAccount?.(id)?.id ?? null
+    )
+  ) {
     return null
   }
   return { accountId: claim.id, name: claim.name?.trim() || BOT_TEAMMATE_FALLBACK_NAME }
