@@ -3,6 +3,8 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   FORK_TEMPLATE_JOB,
+  FORK_TEMPLATE_WIN32_JOB,
+  FORK_TEMPLATE_WIN32_TARGETS,
   UPSTREAM_ASSEMBLER_JOB,
   UPSTREAM_LANE_GATE_STEP,
   UPSTREAM_TEMPLATE_JOB,
@@ -23,6 +25,10 @@ const lane = (name, status, conclusion) =>
   job(`${UPSTREAM_TEMPLATE_JOB} / ${name}`, status, conclusion)
 const assembler = (status, conclusion, steps) =>
   job(`${UPSTREAM_TEMPLATE_JOB} / ${UPSTREAM_ASSEMBLER_JOB}`, status, conclusion, steps)
+const win32Checks = (conclusion = 'success') =>
+  FORK_TEMPLATE_WIN32_TARGETS.map((target) =>
+    job(`${FORK_TEMPLATE_WIN32_JOB} ${target}`, 'completed', conclusion)
+  )
 const laneGateStep = (status, conclusion = null) => ({
   name: UPSTREAM_LANE_GATE_STEP,
   status,
@@ -117,11 +123,49 @@ describe('fork run gates', () => {
         ]).state
       ).toBe('wait')
       expect(
-        gateState('qualified', [passedLane, skippedLane, assembler('completed', 'success')])
+        gateState('qualified', [
+          passedLane,
+          skippedLane,
+          assembler('completed', 'success'),
+          ...win32Checks()
+        ])
       ).toEqual({
         state: 'ready',
-        reason: `all 3 ${UPSTREAM_TEMPLATE_JOB} jobs passed`
+        reason: `all 3 ${UPSTREAM_TEMPLATE_JOB} jobs and both ${FORK_TEMPLATE_WIN32_JOB} checks passed`
       })
+    })
+
+    // BAD-1736: the release waits for the Windows load check of the fork template's win32 slots.
+    it('waits for both win32 slot checks and fails on either one', () => {
+      const upstreamPassed = [
+        lane('persistence (ubuntu-latest)', 'completed', 'success'),
+        assembler('completed', 'success')
+      ]
+      const [x64, arm64] = win32Checks()
+      expect(gateState('qualified', upstreamPassed)).toEqual({
+        state: 'wait',
+        reason: `${FORK_TEMPLATE_WIN32_JOB} win32-x64 has not been listed yet`
+      })
+      expect(gateState('qualified', [...upstreamPassed, x64]).state).toBe('wait')
+      expect(
+        gateState('qualified', [...upstreamPassed, x64, job(arm64.name, 'in_progress')]).state
+      ).toBe('wait')
+      expect(
+        gateState('qualified', [...upstreamPassed, x64, job(arm64.name, 'completed', 'failure')])
+      ).toEqual({ state: 'failed', reason: `${arm64.name} ended with failure` })
+      // A failed slot check fails at once, while upstream jobs still run.
+      expect(
+        gateState('qualified', [assembler('in_progress'), ...win32Checks('failure')]).state
+      ).toBe('failed')
+    })
+
+    it('names the win32 check job and both targets fork-sync.yml runs', () => {
+      const workflow = read('.github/workflows/fork-sync.yml')
+      expect(workflow).toContain(`\n  ${FORK_TEMPLATE_WIN32_JOB}:\n`)
+      expect(workflow).toContain(`name: ${FORK_TEMPLATE_WIN32_JOB} \${{ matrix.target }}`)
+      for (const target of FORK_TEMPLATE_WIN32_TARGETS) {
+        expect(workflow).toContain(`target: ${target}\n`)
+      }
     })
 
     it('fails on any failed job and on a template that was never assembled', () => {

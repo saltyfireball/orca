@@ -410,6 +410,10 @@ jobs:
           ref: ${{ needs.sync.outputs.sha }}
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
+      # BAD-1736: the security and registry downloads below run only when hashFiles finds upstream's
+      # build script for them. A moved script would skip them with no word; this fails first, by name.
+      - name: Check the Windows addon download guards
+        run: node config/scripts/fork/fork-download-guards.mjs orcad-template-fork
       # Only this job's copy: build-orcad.mjs writes this version into the template's out/package.json.
       - name: Stamp the fork version
         env:
@@ -488,6 +492,51 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
+
+  # BAD-1736: the win32 slots of the template the fork job built (the Mac app and Windows hosts get
+  # these bytes) never ran anywhere: the x64 addons were loaded only where upstream built them, the
+  # arm64 ones never. Each Windows runner loads every addon its slot ships and starts the template
+  # CLI, with Node alone (no install). build-mac's `qualified` gate waits for both before publishing.
+  orcad-template-win32:
+    name: orcad-template-win32 ${{ matrix.target }}
+    needs: [sync, orcad-template-fork]
+    if: >-
+      github.repository != 'stablyai/orca' &&
+      inputs.release &&
+      (needs.sync.outputs.changed == 'true' || needs.sync.outputs.released != 'true' ||
+      (inputs.force_build && needs.sync.outputs.conflict != 'true'))
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            target: win32-x64
+          - os: windows-11-arm
+            target: win32-arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.sync.outputs.sha }}
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: package.json
+      - name: Download the fork's orcad template
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: orcad-template-fork
+          path: ${{ runner.temp }}/orcad-template
+      - name: Check the win32 slot loads
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: node config/scripts/fork/verify-built-modules-load.mjs --orcad-template-target "$RUNNER_TEMP/orcad-template" "$TARGET"
 
   # Starts beside the template lanes: everything up to packaging needs no template. It waits in
   # steps for the template it packages and, before publishing, for the whole qualification.
@@ -710,6 +759,7 @@ jobs:
 
       # The release goes out only after every job of the upstream template workflow has passed,
       # its own assembly included: what `needs: orcad-template` used to hold this job for.
+      # BAD-1736: and after both win32 slot checks (orcad-template-win32) have passed.
       - name: Require the template qualification
         env:
           GITHUB_TOKEN: ${{ github.token }}

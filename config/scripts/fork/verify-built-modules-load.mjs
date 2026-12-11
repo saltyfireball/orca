@@ -7,6 +7,10 @@
 //
 //   node config/scripts/fork/verify-built-modules-load.mjs [OUT_DIR]   exits 1 naming each failure
 //   node config/scripts/fork/verify-built-modules-load.mjs --orcad-template TEMPLATE_DIR
+// BAD-1736: a template target's native addons load on a host of that target (the win32 slots on
+// Fork sync's Windows runners), and the template CLI starts there. Needs no install.
+//
+//   node config/scripts/fork/verify-built-modules-load.mjs --orcad-template-target TEMPLATE_DIR TARGET
 import { spawnSync } from 'node:child_process'
 import { existsSync, globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -193,7 +197,97 @@ export function orcadTemplateFailures(templateDir, children) {
   return help ? [...failures, { file: 'out/cli/index.js --help', message: help }] : failures
 }
 
+/** Where build-orcad-template.mjs puts a target's own files (ORCAD_TEMPLATE_TARGETS_DIR). */
+export const TEMPLATE_TARGETS_DIR = 'targets'
+/** The addons build-orcad.mjs stages into every win32 slot (ORCAD_WINDOWS_*_FILENAME). */
+export const WINDOWS_TEMPLATE_ADDONS = [
+  'windows-process-tree.node',
+  'windows-registry.node',
+  'windows-security.node'
+]
+
+/** `win32-x64` for a Windows x64 host; a template target names its platform and arch first. */
+const hostTarget = (host) => `${host.platform}-${host.arch}`
+
+/** Each `.node` file under a template target's folder, relative to it, sorted. */
+export function templateTargetAddons(templateDir, target) {
+  return globSync('**/*.node', { cwd: path.join(templateDir, TEMPLATE_TARGETS_DIR, target) })
+    .map((file) => file.replaceAll('\\', '/'))
+    .sort()
+}
+
+/** Loads one addon in a child node: null when it loads, else the error it ended with. */
+export function addonLoadFailure(file) {
+  const result = spawnSync(
+    process.execPath,
+    ['-e', 'process.dlopen({ exports: {} }, process.argv[1])', file],
+    { encoding: 'utf8', timeout: 60_000 }
+  )
+  if (result.status === 0) {
+    return null
+  }
+  const why = String(result.stderr)
+    .split('\n')
+    .find((line) => /Error/.test(line))
+  return `exit ${result.status ?? result.signal}: ${(why ?? result.stderr).trim().slice(0, 2000)}`
+}
+
+/**
+ * A template target on a host of that target: each addon it ships loads, the win32 ones are all
+ * there, and the template CLI starts. A host of another platform or arch is refused, so the check
+ * never passes by loading nothing. Failures as `{ file, message }`.
+ */
+export function orcadTemplateTargetFailures(
+  templateDir,
+  target,
+  host = { platform: process.platform, arch: process.arch }
+) {
+  if (!target.startsWith(`${hostTarget(host)}`)) {
+    return [{ file: target, message: `needs a ${target} host; this is ${hostTarget(host)}` }]
+  }
+  const targetDir = path.join(TEMPLATE_TARGETS_DIR, target)
+  if (!existsSync(path.join(templateDir, targetDir))) {
+    return [{ file: targetDir, message: 'missing' }]
+  }
+  const addons = templateTargetAddons(templateDir, target)
+  const missing = target.startsWith('win32-')
+    ? WINDOWS_TEMPLATE_ADDONS.filter((name) => !addons.includes(name))
+    : []
+  const failures = [
+    ...missing.map((name) => ({ file: `${targetDir}/${name}`, message: 'missing' })),
+    ...addons
+      .map((file) => ({
+        file: `${targetDir}/${file}`,
+        message: addonLoadFailure(path.join(templateDir, targetDir, file))
+      }))
+      .filter(({ message }) => message !== null)
+  ]
+  if (addons.length === 0) {
+    failures.push({ file: targetDir, message: 'ships no native addon' })
+  }
+  const help = cliHelpFailure(templateDir, path.join(templateDir, 'out', 'cli', 'index.js'))
+  return help ? [...failures, { file: 'out/cli/index.js --help', message: help }] : failures
+}
+
 async function main(args) {
+  if (args[0] === '--orcad-template-target') {
+    const [templateDir, target] = [args[1], args[2]]
+    if (!templateDir || !target) {
+      console.error('usage: --orcad-template-target TEMPLATE_DIR TARGET')
+      return 2
+    }
+    const failures = orcadTemplateTargetFailures(path.resolve(templateDir), target)
+    for (const { file, message } of failures) {
+      console.error(`${file}: ${message}`)
+    }
+    if (failures.length > 0) {
+      return 1
+    }
+    console.log(
+      `verify-built-modules-load: ${templateTargetAddons(path.resolve(templateDir), target).length} ${target} addons load and the server CLI starts`
+    )
+    return 0
+  }
   if (args[0] === '--orcad-template') {
     const templateDir = path.resolve(args[1] ?? path.join(REPO_ROOT, 'out', 'orcad-template'))
     const children = await orcadTemplateChildren()

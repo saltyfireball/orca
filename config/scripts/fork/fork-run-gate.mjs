@@ -6,6 +6,10 @@ import { resolve } from 'node:path'
 // Job ids in fork-sync.yml; a reusable workflow's jobs are listed as "<caller job> / <job>".
 export const UPSTREAM_TEMPLATE_JOB = 'orcad-template'
 export const FORK_TEMPLATE_JOB = 'orcad-template-fork'
+// BAD-1736: the Windows runners' load check of the fork template's win32 slots, one job per
+// target, named `orcad-template-win32 <target>` in fork-sync.yml.
+export const FORK_TEMPLATE_WIN32_JOB = 'orcad-template-win32'
+export const FORK_TEMPLATE_WIN32_TARGETS = ['win32-x64', 'win32-arm64']
 // In upstream's node-server-tests.yml: the job that assembles the template, and its step that
 // passes once every qualification lane has succeeded.
 export const UPSTREAM_ASSEMBLER_JOB = 'desktop_template'
@@ -75,8 +79,33 @@ function forkTemplateGate(jobs) {
     : failed(describeFailure(job))
 }
 
-/** What `needs: orcad-template` with result success proved: every upstream template job passed. */
+/** Both win32 slot checks passed: null when they have, else the wait or failure. */
+function win32SlotsGate(jobs) {
+  for (const target of FORK_TEMPLATE_WIN32_TARGETS) {
+    const name = `${FORK_TEMPLATE_WIN32_JOB} ${target}`
+    const job = jobs.find((entry) => entry.name === name)
+    if (!job) {
+      return wait(`${name} has not been listed yet`)
+    }
+    if (job.status !== 'completed') {
+      return wait(`${name} is ${job.status}`)
+    }
+    if (job.conclusion !== 'success') {
+      return failed(describeFailure(job))
+    }
+  }
+  return null
+}
+
+/**
+ * What `needs: orcad-template` with result success proved: every upstream template job passed.
+ * BAD-1736: and the win32 slots of the fork's own template loaded on Windows.
+ */
 function qualifiedGate(jobs) {
+  const slots = win32SlotsGate(jobs)
+  if (slots?.state === 'failed') {
+    return slots
+  }
   const upstream = upstreamTemplateJobs(jobs)
   const failure = firstFailure(upstream)
   if (failure) {
@@ -91,9 +120,15 @@ function qualifiedGate(jobs) {
     return wait(`${pending.name} is ${pending.status}`)
   }
   // A skipped assembler built no template, so nothing was qualified.
-  return assembler.conclusion === 'success'
-    ? ready(`all ${upstream.length} ${UPSTREAM_TEMPLATE_JOB} jobs passed`)
-    : failed(describeFailure(assembler))
+  if (assembler.conclusion !== 'success') {
+    return failed(describeFailure(assembler))
+  }
+  return (
+    slots ??
+    ready(
+      `all ${upstream.length} ${UPSTREAM_TEMPLATE_JOB} jobs and both ${FORK_TEMPLATE_WIN32_JOB} checks passed`
+    )
+  )
 }
 
 const GATES = {
