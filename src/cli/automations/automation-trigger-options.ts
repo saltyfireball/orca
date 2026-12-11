@@ -23,7 +23,7 @@ import {
 } from './automation-event-words'
 import { WEBHOOK_TRIGGER_OPTIONS } from '../webhooks/webhook-trigger-spec'
 import { GOOGLE_TRIGGER_OPTIONS } from '../google/google-event-trigger-spec'
-import { GOOGLE_EVENT_SOURCES, isGoogleTrigger } from '../../shared/automation-google-triggers'
+import { GOOGLE_EVENT_SOURCES } from '../../shared/automation-google-triggers'
 import * as chainSpec from './automation-chain-trigger-spec'
 import * as agentSpec from './automation-agent-trigger-spec'
 
@@ -67,7 +67,7 @@ export function formatAutomationTriggerOptions(
     if (source === 'agent') {
       return agentSpec.AGENT_TRIGGER_OPTIONS
     }
-    if (isGoogleTrigger({ source })) {
+    if (source === 'gmail' || source === 'calendar') {
       return bot && !heard?.includes(source)
         ? `${source}: none of these start ${bot.name}: Google is off for it. Its owner can turn it on with \`orca google bot "${bot.name}" --on\`.`
         : GOOGLE_TRIGGER_OPTIONS[source]

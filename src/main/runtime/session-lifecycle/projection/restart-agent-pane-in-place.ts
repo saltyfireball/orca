@@ -13,6 +13,7 @@ import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/perso
 import { personWorkspacePartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { forkPaneRestartEnv } from '../../../fork/claude-account-move/claude-account-switch-resume'
+import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
 
 export type AgentPaneRestartRefusal =
   /** Not a live terminal of this host's own (an SSH relay or another server's pane). */
@@ -39,9 +40,10 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
   protected abstract readonly sleepResumeRecords: WorktreeSleepResumeRecorder
 
   /** Restarts a pane's agent conversation in a new terminal in the same tab and leaf; the spawn
-   *  applies whatever account is selected now. Refusals other than `stop_failed` and
-   *  `create_failed` stop nothing. `stillCurrent` confirms, last before the stop, that the pane still
-   *  runs `session` and should move. A null `providerSession` starts the agent afresh. */
+   *  applies whatever account is selected now, and `claudeResumeFolder` moves only the Claude
+   *  resume itself elsewhere. Refusals other than `stop_failed` and `create_failed` stop nothing.
+   *  `stillCurrent` confirms, last before the stop, that the pane still runs `session` and should
+   *  move. A null `providerSession` starts the agent afresh. */
   async restartAgentPaneInPlace(
     ptyId: string,
     session: {
@@ -52,6 +54,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       /** Fork (BAD-1673): added to the resume's environment. */
       env?: Readonly<Record<string, string>>
       useSelectedAccount?: true
+      claudeResumeFolder?: ClaudeResumeFolder
     },
     stillCurrent: () => boolean | Promise<boolean> = () => true,
     beforeStop: (current: RuntimePtyWorktreeRecord) => boolean = () => true

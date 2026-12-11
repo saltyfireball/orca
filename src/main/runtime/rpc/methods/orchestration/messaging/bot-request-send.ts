@@ -4,10 +4,7 @@ import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group
 import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
 import { randomUUID } from 'node:crypto'
 import { runtimeBotChats } from '../../../../../bots/bot-chat-session'
-import { failureHeldChat, type HeldChat } from '../../../../../bots/bot-held-chat-request'
-import { withForkNewChatWait } from '../../../../../fork/agent-queue/new-chat-wait'
-import { forkPauseAllSentNext } from '../../../../../fork/pause-all/pause-all-bot-mail'
-import type { ForkServiceSent } from '../../../../../fork/service-reply/service-reply-to'
+import * as fork from '../../../../../fork/pause-all/bot-request-send-hooks'
 import { admitInNewChat, sessionAddress } from './bot-request-conversation'
 import { ownerChatCard } from './bot-request-owner-card'
 import { botRequestPayload, type BotRequestRecord } from '../../../../../bots/bot-request-view'
@@ -58,7 +55,7 @@ export async function sendToBot(
     messageId?: string
     /** The recipient isn't woken until the caller runs `nudge`: an item it names is made first. */
     holdNudge?: boolean
-  } & ForkServiceSent &
+  } & fork.ForkServiceSent &
     Pick<
       SendBotRequestArgs,
       'senderSnapshot' | 'pairedSender' | 'images' | 'onAdmitted' | 'chatPicked' | 'homeOnceClosed'
@@ -126,14 +123,14 @@ async function admitBotRequestMail(
   const chain = botRequestChain(db, acting.sessionId, acting.turn)
   const inGroup = isBotGroupMemberSession(acting.sessionId)
   /** Checked now and again just before storing, after every wait, against the bot as it is then. */
-  const check = () => {
+  const check = (landsInOtherChat: boolean) => {
     const bot = runtime.bots.list().find((entry) => entry.id === receiving.bot.id)
     const refusal = bot
       ? botRequestRefusal({
           enabled: runtime.bots.enabled(),
           target: bot,
           senderBotId: acting.bot?.id ?? null,
-          toOtherChat: toOtherChat(receiving, acting.sessionId),
+          toOtherChat: landsInOtherChat,
           type: params.type,
           fromWorker: acting.worker !== undefined,
           inGroup
@@ -144,11 +141,17 @@ async function admitBotRequestMail(
     }
     return { bot, purpose: params.type }
   }
-  const { bot: target, purpose } = check()
+  const namesOtherChat = toOtherChat(receiving, acting.sessionId)
+  const { bot: target, purpose } = check(namesOtherChat)
   const groupScope = isBotGroupMemberSession(acting.sessionId)
     ? await runtimeBotGroups(runtime).peerScope(acting.sessionId, target.id, acting.turn)
     : null
   const landsIn = groupRequestChat(groupScope, args, target.name)
+  // In a group the request lands in the target's chat in the room: the sending chat when it names itself.
+  const landsInOtherChat = groupScope ? landsIn !== acting.sessionId : namesOtherChat
+  if (groupScope) {
+    check(landsInOtherChat)
+  }
   // Kept by uid: an item's number reads as a different item on a paired computer.
   const item = params.item ? await resolveItem(runtime.botItems.store(), params.item) : null
   const record: BotRequestRecord = {
@@ -229,7 +232,7 @@ async function admitBotRequestMail(
   /** `reserved`: the request's place is already held, so only its mail is stored. */
   /** `held`: the chat a failed turn holds that this request queues in, named to the sender. */
   /** `newChat`: the request opens the chat, so its first start may wait in the launch queue. */
-  const admit = (address: string, reserved = false, held?: HeldChat | null, newChat = false) => {
+  const admit = (address: string, reserved = false, held?: fork.MaybeHeldChat, newChat = false) => {
     const recipient =
       address.startsWith('run:') && receiving.via === 'address'
         ? { ok: true as const, to: address, runId: address.slice('run:'.length) }
@@ -244,7 +247,7 @@ async function admitBotRequestMail(
       throw new OrchestrationError(recipient.code, recipient.message)
     }
     // The bot may have been paused or removed while the Chat was found.
-    check()
+    check(landsInOtherChat)
     runtimeBotGroups(runtime).assertPeerScope(groupScope)
     const mail = {
       id: messageId,
@@ -269,12 +272,12 @@ async function admitBotRequestMail(
     const { message } = admission
     runtimeBotGroups(runtime).noteMailed(groupScope?.operationId, target.id)
     card.write({ messageId: message.id })
-    const next = forkPauseAllSentNext(runtime, address, receiving.chat, record, held)
+    const next = fork.forkPauseAllSentNext(runtime, address, receiving.chat, record, held)
     const sent = recordReceiptForPostCommitNudge(
       args.recordMutationReceipt,
       {
         message: exposeMessage(message),
-        next: newChat ? withForkNewChatWait(next, `${target.name}'s new chat`) : next
+        next: newChat ? fork.withForkNewChatWait(next, `${target.name}'s new chat`) : next
       },
       () => runtime.notifyMessageArrived(message.to_handle, message.type)
     )
@@ -307,7 +310,7 @@ async function admitBotRequestMail(
   // A chat whose last turn failed queues it like its owner's own follow-ups; the sender is told.
   if (receiving.via === 'address') {
     const home = receiving.chat !== null && receiving.chat === target.chatSessionId
-    const held = await failureHeldChat(runtime, receiving.chat, home)
+    const held = await fork.failureHeldChat(runtime, receiving.chat, home)
     const closedToHome =
       args.homeOnceClosed === true &&
       receiving.chat !== null &&
@@ -318,7 +321,7 @@ async function admitBotRequestMail(
   }
   // Held through the store, so a new Chat can't retire it before mailing; a teammate's goes to their Home.
   return runtimeBotChats(runtime).withChat(target.id, teammate ?? 'owner', async (sessionId) => {
-    const held = await failureHeldChat(runtime, sessionId, true)
+    const held = await fork.failureHeldChat(runtime, sessionId, true)
     return admit(sessionAddress(sessionId), false, held).receipt
   })
 }

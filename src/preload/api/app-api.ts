@@ -17,6 +17,7 @@ import type { KeyboardLayoutSnapshot } from '../../shared/keybindings/keyboard-l
 import type { KeyboardLayoutChangeEvent } from '../../shared/keybindings/keyboard-layout-events'
 import type { DesktopRelayWrite } from '../../shared/workspace-session/desktop-relay-write'
 import type { ForkRestartHeld } from '../../shared/fork/restart-guard-held'
+import type { BunAotRuntimeStatus } from '../../shared/runtime/bun-aot-runtime-contract'
 
 export type AppApi = {
   getSystemLanguageDetection?: (
@@ -41,6 +42,14 @@ export type AppApi = {
   relaunch: () => Promise<void | ForkRestartHeld>
   /** Uses normal quit handling so daemon terminals survive for reattachment. */
   restart: () => Promise<void | ForkRestartHeld>
+  /** On-demand Bun AOT helper runtime manager (desktop only; optional for web clients). */
+  bunAotRuntime?: {
+    getStatus: () => Promise<BunAotRuntimeStatus>
+    install: () => Promise<BunAotRuntimeStatus>
+    cancel: () => Promise<BunAotRuntimeStatus>
+    remove: () => Promise<BunAotRuntimeStatus>
+    onProgress: (callback: (status: BunAotRuntimeStatus) => void) => () => void
+  }
   /** Whether the installed app bundle differs from the one this process launched from. */
   isInstalledBundleReplaced: () => Promise<boolean>
   /** Main window only: a space or pop-out window asked to restart. */

@@ -6,6 +6,9 @@ import type { RpcContext } from '../../runtime/rpc/core'
 import { isAgentRpcCaller } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { forkRequirePairingPerson } from './pairing-person-gate'
 
+// One of accounts.ts's own imports, through this one line (v1.4.305 merge: that file is at max-lines).
+export { rpcCallerOperationKey } from '../../runtime/rpc/callers/rpc-caller-identity'
+
 type GateContext = Parameters<typeof forkRequirePairingPerson>[0]
 
 /** The accounts methods that spend a reset, and what the question in the app names. */
@@ -26,12 +29,14 @@ export async function forkResetSpendPerson(ctx: GateContext, detail: string): Pr
   await forkRequirePairingPerson(ctx, 'spend-usage-reset', { transportAgent }, detail)
 }
 
-/** Hook in accounts.ts: the methods that spend a reset ask `forkResetSpendPerson` first. */
-export function forkHoldResetSpends<T extends { readonly name: string }>(
-  methods: readonly T[]
-): T[] {
+/** Hook in accounts.ts: the methods that spend a reset ask `forkResetSpendPerson` first. It wraps
+ *  the method list's literal, so its constraint is plain `object`: a `name: string` one would widen
+ *  each `defineMethod` name to string and fail the RPC params parity check. */
+export function forkHoldResetSpends<M extends readonly object[]>(methods: M): M[number][] {
+  type T = M[number]
   return methods.map((method) => {
-    const detail = FORK_RESET_SPEND_METHODS[method.name]
+    const name = 'name' in method && typeof method.name === 'string' ? method.name : ''
+    const detail = FORK_RESET_SPEND_METHODS[name]
     if (!detail) {
       return method
     }

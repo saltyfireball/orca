@@ -17,8 +17,11 @@ import type {
   NativeChatSubagentState
 } from '../../../shared/native-chat/native-chat-types'
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
-import type { AcpAgentError } from '../transport/acp-errors'
-import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
+import type { AcpAgentError, ForkAcpDialectFields } from '../../fork/acp-dialect-hooks'
+import type {
+  StructuredAgentListedSelection,
+  StructuredAgentSwitchedEffort
+} from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
 import type {
   AvailableCommand,
@@ -44,9 +47,11 @@ export type AcpAdvertisedEfforts = {
   efforts: AgentSessionOptionChoice[]
   defaultEffort?: string
   declaredDefaultEffort?: string | null
+  levelVariants?: true
 }
 
-export type AcpListedModelChoice = { id: string; label: string; description?: string }
+type AcpListedModel = { id: string; label: string; description?: string }
+export type AcpListedModelChoice = AcpListedModel & { levelVariants?: true }
 
 export type AcpModelVariantFamilies = {
   collapseChoices(models: readonly AcpListedModelChoice[]): AcpListedModelChoice[]
@@ -217,7 +222,8 @@ export type AcpListedChatModel = {
 }
 
 /** Hooks interpret extensions; lifecycle and row identity stay shared. */
-export type AcpDialect = {
+// Fork: ForkAcpDialectFields (modelListNote, embedsAttachments).
+export type AcpDialect = ForkAcpDialectFields & {
   /** The session steering extension can join a prompt without cancelling it. */
   sessionSteering?: (initialized: InitializeResponse) => boolean
   /** Dedicated permission config selector when separate from `mode` (e.g. Copilot's `permissions`/`allow_all`). */
@@ -313,10 +319,9 @@ export type AcpDialect = {
   ): ReadonlyMap<string, AcpAdvertisedEfforts>
   /** Flat per-effort model ids on the ACP model select that collapse into a model family + effort. */
   modelVariantFamilies?: AcpModelVariantFamilies
-  /** Fork: why the listed models are fewer than the agent can offer, shown on the first row; null when not. */
-  modelListNote?(modelIds: readonly string[]): string | null
   /** A saved model id the chat lists as another row and effort, e.g. a family's level id. */
   listedSelection?: StructuredAgentListedSelection
+  switchedEffort?: StructuredAgentSwitchedEffort
   /** Native thinking choices remain valid across models; the agent clamps unsupported levels. */
   clampsUnlistedEffort?: true
   /** Opt-in because advertising forms changes agent behaviour; requests use the generic handlers. */
@@ -343,6 +348,8 @@ export type AcpDialect = {
     | Pick<AcpTurnEnding, 'stopReason' | 'usageLimit' | 'providerFailure' | 'failureFrame'>
     | undefined
   authenticationRequired?(error: AcpAgentError): boolean
+  /** The configured MCP server this start rejection names as why the session could not start. */
+  startupMcpServerFailure?(error: AcpAgentError): string | undefined
   /** The agent dropped this session; only a new child can reopen it. */
   sessionLost?(error: AcpAgentError, sessionId: string): boolean
   /** A mapped failure notice says the agent dropped this session, though its prompt ends normally. */
@@ -412,9 +419,6 @@ export type AcpDialect = {
   gluesTextBlocks?: true
   /** The agent advertises image prompts but drops image blocks, so images go as file references. */
   dropsPromptImages?: true
-  /** BAD-1470: attached files from the chat attachment store go as embedded resources too, when
-   *  the agent advertises `embeddedContext`; its program may work on another computer. */
-  embedsAttachments?: true
   /** Hide these commands and reject command-only prompts before dispatch. */
   withheldCommands?: readonly string[]
   /** Which sign-in a not-signed-in chat needs; absent is the agent's usual one. */

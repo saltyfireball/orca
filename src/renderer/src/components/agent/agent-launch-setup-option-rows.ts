@@ -1,3 +1,5 @@
+import { defaultFilter } from 'cmdk'
+import { modelPickerSections } from '../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
 import { nativeChatModelDuplicateNameDetails } from '../../../../shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import {
   agentPickerModelMenu,
@@ -270,21 +272,22 @@ export function agentLaunchSetupModelRows(
   legacyExpanded: boolean,
   modelInArguments: boolean
 ) {
-  type Row = { id: string; label: string; description?: string; unlisted?: true }
-  // A hidden row is listed by a matching search, or while it is the current choice.
-  const listed = models.filter((model) => !model.hidden || query || model.id === currentModel)
-  // Membership ignores the selection, so picking a model never moves rows in the open list.
-  const folded = (model: AgentPickerModel) => !query && Boolean(model.isLegacy)
-  const rows: Row[] = listed.filter((model) => !folded(model))
-  const legacyRows: Row[] = listed.filter(folded)
-  const shownLegacy = legacyExpanded ? legacyRows : []
+  type Row = { id: string; label: string; description?: string; legacy?: boolean; unlisted?: true }
+  const sections = modelPickerSections({
+    models,
+    current: currentModel,
+    query,
+    expanded: legacyExpanded
+  })
+  const rows: Row[] = [...sections.rows]
+  const shownLegacy: Row[] = sections.legacy?.rows ?? []
   // Why one keyed list: when the catalog later lists an unlisted current model, its row keeps
   // its identity, so the highlight stays on it instead of jumping to the first model.
   if (currentModel && !models.some((model) => model.id === currentModel)) {
     rows.push({ id: currentModel, label: currentModel, unlisted: true })
   }
   // BAD-964: a search no listed model matches offers its text as a model id; the agent checks it.
-  fork.forkPushTypedModelRow(rows, query, legacyRows)
+  fork.forkPushTypedModelRow(rows, query, shownLegacy)
   // An Arguments-owned text action has no current model row, so it starts on its default as before.
   const start =
     !modelInArguments && [...rows, ...shownLegacy].some((row) => row.id === currentModel)
@@ -299,11 +302,12 @@ export function agentLaunchSetupModelRows(
     })),
     (choice) => choice.label
   )
-  return {
-    rows,
-    legacyRows: shownLegacy,
-    legacyCount: legacyRows.length,
-    start,
-    details
-  }
+  return { rows, legacyRows: shownLegacy, legacyCount: sections.legacy?.count ?? 0, start, details }
 }
+
+/** Constant-score filter over cmdk's default matcher so local setup search preserves modelPickerSections order. */
+export const agentLaunchSetupModelFilter = (
+  value: string,
+  query: string,
+  keywords?: string[]
+): number => (defaultFilter(value, query, keywords) > 0 ? 1 : 0)

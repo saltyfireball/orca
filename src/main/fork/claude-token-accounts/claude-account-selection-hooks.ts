@@ -6,6 +6,9 @@ import type { ClaudeManagedAccount } from '../../../shared/agent-accounts/manage
 import type { ClaudeAccountSelection } from '../../claude-accounts/selection/claude-account-selection'
 import { claudeTokenStatus } from './claude-token-status'
 
+// One of the selection's own imports, through this one line (v1.4.305 merge: the file is at max-lines).
+export { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
+
 type Summary = ReturnType<ClaudeAccountSelection['savedSummary']>
 type Own = (account: ClaudeManagedAccount) => Summary
 

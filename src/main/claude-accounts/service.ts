@@ -4,6 +4,7 @@ import type {
   ClaudeSignInRequest
 } from '../../shared/agent-accounts/managed-account-types'
 import { ClaudeAccountRegistration } from './sign-in/claude-account-registration'
+import { claudeStateFileAsync, readClaudeFolderLoginAsync } from './sign-in/claude-account-folder'
 import {
   ClaudeAccountSelection,
   type ClaudeAccountRuntime,
@@ -17,14 +18,7 @@ import { runClaudePastedCodeLogin } from './sign-in/claude-pasted-code-login'
 import type { HostAccountSignInChannel } from '../../shared/agent-accounts/host-account-sign-in-types'
 import type { ClaudeRuntimeAuthService } from './runtime-auth-service'
 import type { ClaudeAccountSelectionTarget } from './selection/runtime-selection'
-import type { ForkClaudeTokenAddParamsValue } from '../../shared/fork/claude-token-accounts'
-import {
-  addClaudeTokenAccount,
-  checkClaudeTokenAccounts,
-  type ClaudeTokenAccountDeps
-} from '../fork/claude-token-accounts/claude-token-account-registration'
-import { installClaudeTokenAccountService } from '../fork/claude-token-accounts/claude-token-account-host'
-import { getClaudeProfileRouter } from './profiles/routing/claude-profile-installed-router'
+import * as fork from '../fork/claude-token-accounts/claude-account-service-hooks'
 import {
   HostAccountMutationQueue,
   markManagedAccountSignedOut
@@ -65,7 +59,9 @@ export class ClaudeAccountService {
     private readonly store: ClaudeAccountServiceStore,
     private readonly rateLimits: ClaudeAccountUsage,
     private readonly runtimeAuth: ClaudeAccountRuntime &
-      Pick<ClaudeRuntimeAuthService, 'getRuntimeConfigDir'>,
+      Pick<ClaudeRuntimeAuthService, 'getRuntimeConfigDir'> & {
+        router: Pick<ClaudeRuntimeAuthService['router'], 'userHome' | 'systemDefaultLoginAsync'>
+      },
     private readonly runLoginCommand = runClaudeCommandProcess
   ) {
     this.mutations = new HostAccountMutationQueue('claude', store)
@@ -78,38 +74,30 @@ export class ClaudeAccountService {
       runtimeAuth,
       selection: this.selection
     })
-    installClaudeTokenAccountService(this)
+    fork.installClaudeTokenAccountService(this)
   }
 
   /** BAD-906: the pieces a token account is added and checked with (FORK.md). */
-  private tokenAccountDeps(): ClaudeTokenAccountDeps {
-    const router = getClaudeProfileRouter()
-    if (!router) {
-      throw new Error('This host does not manage Claude accounts.')
-    }
-    return {
+  private tokenAccountDeps(): fork.ClaudeTokenAccountDeps {
+    return fork.tokenAccountDeps({
       selection: this.selection,
       settings: () => this.store.getSettings(),
       runtimeAuth: this.runtimeAuth,
-      router,
       // BAD-939: already inside the mutation queue, so this must not queue again (selectAccount
       // waits for the add that is waiting for it, and every later add or remove stops behind it).
       select: (accountId) => {
         this.supersedePendingLogin()
         return this.trackSelection(() => this.selection.select(accountId))
       }
-    }
+    })
   }
 
   /** Adds a host account that signs in from the token or key its command prints. */
-  addTokenAccount(params: ForkClaudeTokenAddParamsValue): Promise<ClaudeRateLimitAccountsState> {
-    return this.serializeMutation(() => addClaudeTokenAccount(this.tokenAccountDeps(), params))
-  }
+  readonly addTokenAccount = (params: fork.ForkClaudeTokenAddParamsValue) =>
+    this.serializeMutation(() => fork.addClaudeTokenAccount(this.tokenAccountDeps(), params))
 
   /** Runs each token account's command once, so the list says whether it answered. */
-  checkTokenAccounts(): Promise<ClaudeRateLimitAccountsState> {
-    return checkClaudeTokenAccounts(this.tokenAccountDeps())
-  }
+  readonly checkTokenAccounts = () => fork.checkClaudeTokenAccounts(this.tokenAccountDeps())
 
   private readonly runProxiedLoginCommand: typeof runClaudeCommandProcess = (
     args,
@@ -125,6 +113,25 @@ export class ClaudeAccountService {
   }
 
   listAccounts(): ClaudeRateLimitAccountsState {
+    return this.selection.list()
+  }
+
+  /** `listAccounts` after reading, off main's thread, the state files it reads for each host
+   *  account and System default: they share readClaudeFolderLogin's per-file cache, so its sync
+   *  reads only stat them. A file it reads that this misses is still read, synchronously. */
+  async listAccountsAsync(): Promise<ClaudeRateLimitAccountsState> {
+    const { router } = this.runtimeAuth
+    await Promise.allSettled([
+      ...this.store
+        .getSettings()
+        .claudeManagedAccounts.filter((account) => account.managedAuthRuntime !== 'wsl')
+        .map(async (account) =>
+          readClaudeFolderLoginAsync(
+            await claudeStateFileAsync(router.accountHome(account.id), router.userHome)
+          )
+        ),
+      router.systemDefaultLoginAsync()
+    ])
     return this.selection.list()
   }
 

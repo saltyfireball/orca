@@ -25,7 +25,6 @@ import {
   type ClaudeAccountSelectionTarget
 } from './runtime-selection'
 import * as fork from '../../fork/claude-token-accounts/claude-account-selection-hooks'
-import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
 import {
   accountHoldsNoLogin,
   claudeSelectionApplier,
@@ -76,7 +75,8 @@ export type ClaudeAccountRuntime = Pick<
 export type ClaudeAccountUsage = Pick<
   RateLimitService,
   'evictInactiveClaudeCache' | 'refreshForClaudeAccountChange'
->
+> &
+  Partial<Pick<RateLimitService, 'deleteAccountReadings'>>
 
 export class ClaudeAccountSelection {
   constructor(
@@ -193,6 +193,7 @@ export class ClaudeAccountSelection {
       accountId,
       null
     )
+    this.rateLimits.deleteAccountReadings?.('claude', accountId)
     this.saveSettings({
       claudeManagedAccounts: remaining.claudeManagedAccounts.filter(
         (entry) => entry.id !== accountId
@@ -202,6 +203,7 @@ export class ClaudeAccountSelection {
     await this.runtimeAuth.syncForCurrentSelection(target)
     this.rateLimits.evictInactiveClaudeCache(accountId)
     this.refreshUsage(wasSelected ? accountId : undefined, target)
+    this.rateLimits.deleteAccountReadings?.('claude', accountId)
     return this.list()
   }
 
@@ -260,7 +262,7 @@ export class ClaudeAccountSelection {
     })
     this.selectionApplied('moved')
     this.refreshUsage(
-      outgoingAccountId ?? hostSystemDefaultUsageId('claude', effectiveTarget),
+      outgoingAccountId ?? fork.hostSystemDefaultUsageId('claude', effectiveTarget),
       effectiveTarget
     )
     return this.list()

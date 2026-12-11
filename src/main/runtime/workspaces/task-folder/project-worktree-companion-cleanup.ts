@@ -11,6 +11,7 @@ import {
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { deleteBranchAfterWorktreeRemoval } from '../../../git/worktrees/removal/worktree-branch-removal'
+import { getGitCurrentBranchName } from '../../../../shared/git/refs/git-current-branch'
 import { isTaskFolderGitDirty, runTaskFolderGit } from './task-folder-git'
 import {
   assertPathContainedWithoutIntermediateSymlinks,
@@ -213,14 +214,9 @@ export async function cleanupCompanionMembersForWorktree(args: {
               `Checkout marker identity mismatch for companion "${member.displayName}"; preserving replacement checkout`
             )
           }
-          checkedOutBranch =
-            (
-              await runTaskFolderGit(member.checkoutPath, [
-                'rev-parse',
-                '--abbrev-ref',
-                'HEAD'
-              ]).catch(() => '')
-            ).trim() || null
+          checkedOutBranch = await getGitCurrentBranchName(async (gitArgs) => ({
+            stdout: await runTaskFolderGit(member.checkoutPath, gitArgs)
+          }))
           await snapshots.before(member)
           const removeArgs = args.force
             ? ['worktree', 'remove', '--force', '--', member.checkoutPath]

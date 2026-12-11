@@ -269,6 +269,8 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
 
   // Fork (FORK.md "Restart guard"): registered through the guard.
   fork.forkHandleRelaunch('app:relaunch', options, async () => {
+    // Register first: a failure rejects the renderer before cleanup closes anything.
+    relaunchApp('renderer-request')
     // Delay teardown so the renderer can paint Restarting after cleanup.
     await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
     await announceRuntimeRelaunch()
@@ -298,13 +300,10 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
   ipcMain.handle('app:restartAsAdministrator', async () => {
     const { prepareWindowsAdministratorRestart } =
       await import('../windows/windows-administrator-restart')
-    const relaunchOptions = prepareWindowsAdministratorRestart()
+    relaunchApp('windows-administrator', undefined, prepareWindowsAdministratorRestart())
     await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
     await announceRuntimeRelaunch()
-    setTimeout(() => {
-      relaunchApp('windows-administrator', undefined, relaunchOptions)
-      fork.quitProcess()
-    }, 150)
+    setTimeout(fork.quitProcess, 150)
   })
 
   registerMacSymbolicHotkeysProbeHandler(readCommandStdout)

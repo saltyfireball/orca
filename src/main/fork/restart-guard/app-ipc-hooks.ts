@@ -21,9 +21,10 @@ export function forkHandleRelaunch(
 ): void {
   ipcMain.handle(channel, () =>
     guardForkRestart('restart', relaunch, async () => {
+      // As upstream (v1.4.305): register first, so a failure rejects before cleanup closes anything.
+      relaunchApp('renderer-request')
       await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
       await announceRuntimeRelaunch()
-      relaunchApp('renderer-request')
       quitProcess()
     })
   )
@@ -35,11 +36,10 @@ export function forkAdminRestart(
   onBeforeRelaunch: Parameters<typeof runBeforeRelaunchCleanup>[0]
 ): ReturnType<typeof guardForkRestart> {
   return guardForkRestart('restart', async () => {
+    // As upstream (v1.4.305): register first, so a failure rejects before cleanup closes anything.
+    relaunchApp('admin-restart')
     await runBeforeRelaunchCleanup(onBeforeRelaunch)
     await announceRuntimeRelaunch()
-    setTimeout(() => {
-      relaunchApp('admin-restart')
-      quitProcess()
-    }, 150)
+    setTimeout(quitProcess, 150)
   })
 }

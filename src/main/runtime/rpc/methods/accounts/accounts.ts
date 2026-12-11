@@ -2,9 +2,8 @@ import { defineMethod, type RpcContext, notShared } from '../../core'
 import { ACCOUNT_SUBSCRIPTION_METHOD } from './account-subscription-method'
 import { ACCOUNT_RENAME_METHODS } from './account-rename-methods'
 import { CLAUDE_RESET_GRANT_METHOD } from './claude-reset-grant-method'
-import { forkHoldResetSpends } from '../../../../fork/pairing-person/reset-spend-person'
+import * as fork from '../../../../fork/pairing-person/reset-spend-person'
 import type { OrcadFeature } from '../../startup/orcad-readiness'
-import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
 import { HostAccountSignInFlows } from '../../../agent-session/environment/host-account-sign-in-flows'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RateLimitService } from '../../../../rate-limits/service/rate-limit-service'
@@ -52,7 +51,7 @@ function signInOwner({ caller }: Pick<RpcContext, 'caller'>): string {
   if (!caller) {
     throw new Error('This client cannot add accounts on this host.')
   }
-  return rpcCallerOperationKey(caller)
+  return fork.rpcCallerOperationKey(caller)
 }
 
 async function refreshExplicitProviderUsage(
@@ -81,7 +80,10 @@ async function refreshExplicitProviderUsage(
     Exclude<ExplicitUsageRefreshProvider, 'claude' | 'codex'>,
     () => Promise<unknown>
   > = {
-    antigravity: () => rateLimits.refreshAntigravity({ allowDisabled: false }),
+    antigravity: async () => {
+      await rateLimits.refreshAntigravity({ allowDisabled: false })
+      void rateLimits.fetchInactiveAntigravityAccountsOnOpen(true).catch(() => {})
+    },
     kimi: () => rateLimits.refreshKimi(),
     grok: () => rateLimits.refreshGrok(),
     cursor: () => rateLimits.refreshCursor(),
@@ -93,7 +95,8 @@ async function refreshExplicitProviderUsage(
   await byProvider[provider]()
 }
 
-const ACCOUNT_METHOD_DEFINITIONS = [
+// Fork (BAD-1577): the methods that spend a reset ask a person first.
+const ACCOUNT_METHOD_DEFINITIONS = fork.forkHoldResetSpends([
   // Only the owning desktop pushes this host's account launch environment, including WSL.
   defineMethod({
     name: 'accounts.setHostLaunchEnv',
@@ -299,7 +302,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
       return { unsubscribed: true }
     }
   })
-]
+])
 
 // The desktop's launch-env push and unsubscribes never touch the account services.
 const ACCOUNT_SERVICE_FREE_METHODS: ReadonlySet<string> = new Set([
@@ -307,7 +310,7 @@ const ACCOUNT_SERVICE_FREE_METHODS: ReadonlySet<string> = new Set([
   'accounts.unsubscribe'
 ])
 
-export const ACCOUNT_METHODS = forkHoldResetSpends(ACCOUNT_METHOD_DEFINITIONS).map((method) =>
+export const ACCOUNT_METHODS = ACCOUNT_METHOD_DEFINITIONS.map((method) =>
   ACCOUNT_SERVICE_FREE_METHODS.has(method.name)
     ? method
     : { ...method, requires: ['accounts'] satisfies OrcadFeature[] }

@@ -1,7 +1,7 @@
 import type { SpawnOptions } from 'node:child_process'
 import { execNativeFileSync } from '@orca/process-host/native-process-spawn'
 import { recordSubprocessSpawn } from '../../diagnostics/main-thread-churn-probe'
-import { untranslatedGitOutputEnv } from './git-environment/git-process-env'
+import { baseGitProcessEnv } from './git-environment/git-process-env'
 import { resolveCommand } from './host-routing/wsl-command-resolution'
 import { withFsmonitorOffForReads } from '../../../shared/fork/git-repo-local-programs'
 
@@ -37,7 +37,7 @@ export function gitExecFileSync(
     {
       cwd: resolved.cwd,
       encoding: options.encoding ?? 'utf-8',
-      env: untranslatedGitOutputEnv(),
+      env: baseGitProcessEnv(),
       stdio: options.stdio ?? ['pipe', 'pipe', 'pipe'],
       timeout: options.timeout ?? GIT_EXEC_SYNC_TIMEOUT_MS,
       windowsHide: true
