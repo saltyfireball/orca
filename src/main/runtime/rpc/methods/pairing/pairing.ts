@@ -4,6 +4,7 @@ import {
   forkPairingOfferPerson,
   forkRequireOwnerPerson
 } from '../../../../fork/pairing-person/pairing-person-rpc'
+import { forkPairedDesktopMobileOfferPerson } from '../../../../fork/pairing-person/mobile-pairing-person'
 import {
   DECLARE_ORCA_ACCOUNT_METHOD,
   DeclareOrcaAccountParamsSchema
@@ -239,6 +240,8 @@ export const PAIRING_METHODS = [
       if (!ctx.pairedDesktopMobileOffers) {
         throw new Error('runtime_device_required')
       }
+      // Fork (BAD-1727): the orca CLI on a paired computer asking for a phone link waits for a person.
+      await forkPairedDesktopMobileOfferPerson(ctx)
       return await ctx.pairedDesktopMobileOffers.create(params)
     }
   }),

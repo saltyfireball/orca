@@ -100,3 +100,4 @@ src/main/runtime/orchestration/federation/remote-owned/remote-owned-approval.tes
 src/main/runtime/rpc/methods/orchestration/access/worker-approval-access.test.ts
 src/main/bots/team-share/teammate-owner-step.fork.test.ts
 src/main/agent-hooks/server/testing/permissions/server-claude-command-guard.test.ts
+src/cli/server/pair-mobile-ui.test.ts

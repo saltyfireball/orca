@@ -1,11 +1,20 @@
 // Security boundary: `orca pair mobile` asks the desktop UI to open Settings > Mobile and show
 // the QR on screen; its output and RPC response must never include pairing codes, tokens, or QR data.
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { PAIRING_AGENT_ENV_MARKERS } from '../../shared/fork/pairing-person'
 import { PAIR_HANDLERS } from './pair'
 import type { RuntimeClient } from '../runtime/client'
 
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+
 describe('orca pair mobile CLI path', () => {
   it('opens Settings > Mobile on desktop and never returns or prints any pairing code or QR payload', async () => {
+    // A person's plain shell: an agent's would ask status.get first for the caller report (BAD-1727).
+    for (const name of [...PAIRING_AGENT_ENV_MARKERS, 'ORCA_TERMINAL_HANDLE']) {
+      vi.stubEnv(name, '')
+    }
     const writes: string[] = []
     const logSpy = vi.spyOn(console, 'log').mockImplementation((...args) => {
       writes.push(args.map(String).join(' '))

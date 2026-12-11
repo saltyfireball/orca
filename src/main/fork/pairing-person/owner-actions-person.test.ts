@@ -494,7 +494,7 @@ describe("upstream's orca pair revoke needs a person when an agent asks (BAD-148
     'pairing.delegatedMobileDevice.createOffer':
       'a relayed phone asks for its own server link; grants nothing new',
     'pairing.pairedDesktop.createMobileOffer':
-      "a paired desktop's link for its own phone, no runtime link or pairing-admin; the owner's CLI has no such context",
+      "a paired window's link for its own phone; a paired computer's orca CLI waits for a person (BAD-1727, mobile-pairing-person.test.ts); the owner's CLI has no such context",
     'pairing.pairedDesktop.listMobile':
       "reads a paired desktop's own phones; the owner's CLI has no such context",
     'pairing.pairedDesktop.revokeMobile':

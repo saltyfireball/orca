@@ -3,6 +3,7 @@ import {
   DesktopOpenMobilePairingParamsSchema
 } from '../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
 import { defineMethod } from '../../core'
+import { forkMobilePairingOpenPerson } from '../../../../fork/pairing-person/mobile-pairing-person'
 import {
   requestBackgroundWindowOpen,
   requestMobilePairingUiOpen
@@ -23,10 +24,12 @@ export const DESKTOP_WINDOW_METHODS = [
     permission: 'desktop-control',
     share: 'not-shared',
     params: DesktopOpenMobilePairingParamsSchema,
-    handler: ({ environmentId }, ctx) => {
+    handler: async ({ environmentId, ...report }, ctx) => {
       if (ctx.callerScope && ctx.callerScope.kind !== 'owner') {
         throw new Error('desktop_owner_required')
       }
+      // Fork (BAD-1727): Settings > Mobile mints a phone link on open; an agent's waits for a person.
+      await forkMobilePairingOpenPerson(ctx, environmentId, report)
       return {
         opened: requestMobilePairingUiOpen(environmentId),
         host: environmentId ?? 'local'

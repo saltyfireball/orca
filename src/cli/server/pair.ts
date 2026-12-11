@@ -8,6 +8,7 @@ import { PAIRING_OFFER_CREATOR_RUNTIME_CAPABILITY } from '../../shared/remote-ru
 import {
   FORK_PAIRING_PERSON_RUNTIME_CAPABILITY,
   FORK_PAIRING_REVOKE_PERSON_RUNTIME_CAPABILITY,
+  FORK_PAIR_MOBILE_PERSON_RUNTIME_CAPABILITY,
   pairingAgentMarker,
   pairingCallerReport,
   type PairingCallerReport
@@ -46,15 +47,18 @@ async function callerTerminal(
   }
 }
 
-/** Fork (BAD-1485): this shell's caller report, so an agent's revoke waits for a person; a host
- *  that predates it refuses unknown fields, so it gets none. */
-async function revokeCallerReport(client: RuntimeClient): Promise<PairingCallerReport> {
+/** Fork (BAD-1485, BAD-1727): this shell's caller report, so an agent's revoke or phone pairing open
+ *  waits for a person; a host that predates it refuses unknown fields, so it gets none. */
+async function forkCallerReportFor(
+  client: RuntimeClient,
+  capability: string = FORK_PAIRING_REVOKE_PERSON_RUNTIME_CAPABILITY
+): Promise<PairingCallerReport> {
   const report = pairingCallerReport(process.env)
   if (Object.keys(report).length === 0) {
     return {}
   }
   const capabilities = (await client.call<RuntimeStatus>('status.get')).result.capabilities ?? []
-  return capabilities.includes(FORK_PAIRING_REVOKE_PERSON_RUNTIME_CAPABILITY) ? report : {}
+  return capabilities.includes(capability) ? report : {}
 }
 
 export function formatPairingOffer(offer: PairingCreateOfferResult): string {
@@ -148,7 +152,11 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
     const targetHost = getOptionalStringFlag(flags, 'target-host')?.trim() || undefined
     const response = await client.call<{ opened: boolean; host: string }>(
       'desktop.openMobilePairing',
-      targetHost ? { environmentId: targetHost } : {}
+      {
+        ...(targetHost ? { environmentId: targetHost } : {}),
+        // Fork (BAD-1727): an agent's open waits for a person, as `orca pair --mobile` does.
+        ...(await forkCallerReportFor(client, FORK_PAIR_MOBILE_PERSON_RUNTIME_CAPABILITY))
+      }
     )
     printResult(response, json, ({ opened, host: openedHost }) =>
       opened
@@ -172,7 +180,7 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
     requirePairingOwner(client)
     const response = await client.call<PairingRevokeDeviceResult>(PAIRING_REVOKE_DEVICE_METHOD, {
       deviceId,
-      ...(await revokeCallerReport(client))
+      ...(await forkCallerReportFor(client))
     })
     if (response.result.status === 'not_found') {
       throw new RuntimeClientError(

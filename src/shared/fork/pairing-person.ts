@@ -8,6 +8,8 @@ export const FORK_PAIRING_PERSON_RUNTIME_CAPABILITY = 'fork.pairing.person.v1' a
 /** BAD-1485: the host takes the caller report on pairing.revokeDevice, whose params are strict. */
 export const FORK_PAIRING_REVOKE_PERSON_RUNTIME_CAPABILITY =
   'fork.pairing.revoke-person.v1' as const
+/** BAD-1727: the host takes the caller report on desktop.openMobilePairing, whose params are strict. */
+export const FORK_PAIR_MOBILE_PERSON_RUNTIME_CAPABILITY = 'fork.pairing.mobile-person.v1' as const
 
 /** Variables an agent's own shell carries and a person's plain terminal pane does not: Orca strips
  *  them from the panes it starts (stripInheritedAgentSessionEnv) and sets its own only for agents. */

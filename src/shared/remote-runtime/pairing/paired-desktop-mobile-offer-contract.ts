@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { MobileRelayMintFailure } from '../relay/mobile-relay-mint-failure'
 import type { MobilePairingConnectionMode } from './mobile-pairing-connection-mode'
+import { PAIRING_AGENT_MARKER_MAX_LENGTH } from '../../fork/pairing-person'
 
 // Why: a paired desktop asks a remote or headless host for a phone pairing offer on that host,
 // and lists/revokes phones it added there. Only a top-level runtime-paired desktop may call these.
@@ -15,7 +16,14 @@ export const PAIRED_DESKTOP_MOBILE_OFFER_RUNTIME_CAPABILITY =
   'pairing.paired-desktop-mobile-offers.v1' as const
 
 export const DesktopOpenMobilePairingParamsSchema = lazyZodSchema(() =>
-  z.object({ environmentId: z.string().min(1).max(256).optional() }).strict()
+  z
+    .object({
+      environmentId: z.string().min(1).max(256).optional(),
+      // Fork (BAD-1727): the caller report, so an agent's open waits for a person.
+      callerAgentMarker: z.string().min(1).max(PAIRING_AGENT_MARKER_MAX_LENGTH).optional(),
+      callerTerminalHandle: z.string().min(1).max(256).optional()
+    })
+    .strict()
 )
 
 export const PairedDesktopCreateMobileOfferParamsSchema = lazyZodSchema(() =>

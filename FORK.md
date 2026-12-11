@@ -287,6 +287,28 @@ ones `SLRM-123 `).
     Decision inbox's webhook and command targets (`forkInboxNotifyWebhookUrl`,
     `forkInboxNotifyCommand`, JSON with `event` `pairing-link-created` or `device-approved`), which
     is how a phone hears it.
+  - **`orca pair mobile` (BAD-1727).** Upstream's `orca pair mobile [--target-host H]` calls
+    `desktop.openMobilePairing`, which opens Settings > Mobile, and that pane generates the phone QR as
+    it opens: a live phone link, and the host opened to the network, with no question for an agent.
+    The method now asks the same question first (`pair-mobile`, `Phone pairing: Settings > Mobile
+    opens and shows a pairing QR [for H].`): an agent (its marker, an agent terminal, or the agent
+    program above the CLI, BAD-1731, so any harness) waits for Allow and nothing opens until then; with
+    no window it is refused. A person's plain shell opens it at once, as before. The CLI sends its
+    caller report only to a host with the status capability `fork.pairing.mobile-person.v1` (the
+    params are strict). With `--target-host` the window then asks the paired server for the phone link
+    through `pairing.pairedDesktop.createMobileOffer`; no orca command calls that method, so the orca
+    CLI on a paired computer calling it (a device pairing with the CLI's agent claim) waits for a
+    person on that server (`forkByHandPerson`), while the paired window goes at once. The owner notice
+    of BAD-1374 is not raised on this path (the window mints the link itself). Test:
+    `mobile-pairing-person.test.ts` (the real `pair mobile` handler over the runtime socket: a Codex
+    pane is refused with no window and opens nothing; an agent's open with `--target-host` opens only
+    after Allow; a person's opens at once; a Codex process with its markers cleared is refused by its
+    process tree; and through the dispatcher, the paired server refuses a paired computer's orca CLI
+    and lets its window through). Code: `src/main/fork/pairing-person/mobile-pairing-person.ts`.
+    Upstream hooks: `desktop-window.ts` (`forkMobilePairingOpenPerson` before the open),
+    `pairing.ts` (`forkPairedDesktopMobileOfferPerson` in `createMobileOffer`),
+    `paired-desktop-mobile-offer-contract.ts` (the caller report params), `protocol-version.ts` (the
+    capability), `src/cli/server/pair.ts` (sends the report).
   - **The process tree (BAD-1731).** The markers are the CLI's own environment, so `env -u
     CLAUDECODE ... orca devices deny x` from an agent's shell read as a person. Every orca CLI now
     sends its process id with each call over this host's runtime socket (`callerProcessId` in the
@@ -10941,6 +10963,7 @@ Apply these in this order. Each one is a single commit.
 523. `BAD-1735 Upstream's updater.check, updater.download and updater.install, which no orca command calls, wait for a person when the orca CLI calls them (host-update, refused with no window as on a server, and from a paired computer's agent); the window, a paired window (the update card) and a phone (Restart Orca) go as before`
 524. `BAD-1742 Upstream's bots.discord methods, which no orca command calls, wait for a person when the orca CLI calls them (discord-bot, refused with no window and from a paired computer's agent); the window, a paired window and a phone go as before`
 525. `BAD-1720 A worker start's new workspace and a move's target are checked out with no repository hook, fsmonitor or submodule recursion and no filter program the repository's own config names, unless the person trusts the project (Always trust of its hooks)`
+526. `BAD-1727 orca pair mobile from an agent (any harness) waits for a person before Settings > Mobile opens and generates the phone QR, refused with no window; with --target-host the paired server's phone link method holds a paired computer's orca CLI too`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
