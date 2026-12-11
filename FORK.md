@@ -6718,6 +6718,23 @@ ones `SLRM-123 `).
     worktree inside the workspace with a commit, and on uncommitted nested changes (refused with the
     patch, exported without); a chat whose stopped turn had begun a merge is refused, and the stop
     comes before the first git.
+  - **Every agent of the workspace, not only the carried chats (BAD-1737).** The export stopped
+    and checked only the chats it carries, so a chat the move left out (any chat with chats off) or
+    an agent in one of the workspace's terminals could start a merge or write a file between the
+    checks and the patch. Now the export stops every busy chat of the workspace when the move stops
+    turns (else it refuses with `A chat is mid-turn: ...`), refuses while an agent works in one of
+    its terminals (`An agent in a terminal of the workspace is mid-turn: ... Wait for it to finish,
+    then move again.`; read from the agent status rows, as the update install does, BAD-1136), and
+    checks again right before the patch and after it, with the in-progress read again after it. The
+    planner counts every busy chat of the workspace, so its question (`Stop the running turn of:
+    ...?`) or refusal names a left-out chat too. A terminal agent is not stopped: Esc could answer a
+    question it shows.
+    - **Test.** `worktree-move-index-nested.test.ts`, the real export over real git: a left-out
+      busy chat is stopped (and refuses with turns not stopped), a working terminal agent refuses,
+      and a left-out chat that starts a turn and a merge after the in-progress read is refused.
+      `worktree-move-plan.test.ts`: with chats off, a busy chat makes the planner ask.
+    - **Code.** `src/main/fork/worktree-move/worktree-move-hold.ts`, `worktree-move-service.ts`,
+      `worktree-move-host.ts` (the terminal rows), `worktree-move-plan.ts`. No upstream hooks.
   - **The carried review base needs the target's move ticket (BAD-1620).** The import kept the
     source's review base (BAD-1589) on any workspace Orca created in the last ten minutes, so a
     worker in a new worktree could call `fork.worktreeMove.import` by hand with its own head as the
@@ -10990,6 +11007,7 @@ Apply these in this order. Each one is a single commit.
 525. `BAD-1720 A worker start's new workspace and a move's target are checked out with no repository hook, fsmonitor or submodule recursion and no filter program the repository's own config names, unless the person trusts the project (Always trust of its hooks)`
 526. `BAD-1727 orca pair mobile from an agent (any harness) waits for a person before Settings > Mobile opens and generates the phone QR, refused with no window; with --target-host the paired server's phone link method holds a paired computer's orca CLI too`
 527. `BAD-1729 The owner token file and the record of used owner messages are signed with the device rows records' key: a rewritten record reads as lost and an overwritten token authorizes nobody; the token from before the update is signed once at the first start, and the sealed key carries the mark so a later unsigned file is never adopted`
+528. `BAD-1737 A workspace move's export stops every busy chat of the workspace (carried or not), refuses while an agent works in one of its terminals, and checks again right before and after the patch; the planner asks about or refuses a left-out busy chat too`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

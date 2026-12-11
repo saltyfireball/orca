@@ -156,7 +156,8 @@ export function planWorktreeMove(input: WorktreeMovePlanInput): WorktreeMovePlan
     return refuse('nested-work', nestedWork)
   }
   const carried = settings.chats ? facts.chats : []
-  const busy = carried.filter((chat) => chat.busy)
+  // BAD-1737: a chat the move leaves out is stopped too, so a turn there cannot race the patch.
+  const busy = facts.chats.filter((chat) => chat.busy)
   if (busy.length > 0 && !input.stopTurns) {
     const names = busy.map((chat) => chat.name).join(', ')
     return settings.whenBusy === 'refuse'

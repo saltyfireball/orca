@@ -25,6 +25,7 @@ import * as moveBase from './worktree-move-base'
 import * as moveFilters from '../../../shared/fork/git-checkout-filters'
 import { buildWorktreeMovePatch, readWorktreeMoveCarry } from './worktree-move-carry'
 import * as moveCarry from './worktree-move-carry'
+import * as moveHold from './worktree-move-hold'
 
 export type WorktreeMoveGitOptions = { cwd: string; env?: NodeJS.ProcessEnv }
 
@@ -53,14 +54,14 @@ export type WorktreeMoveDeps = WorktreeMoveImportDeps & {
   ): Promise<string | null>
   isWslPath(path: string): boolean
   sleep(ms: number): Promise<void>
+  /** BAD-1737: the agents working in the workspace's terminals, by name; absent where none are read. */
+  terminalAgents?(worktreeId: string): readonly { name: string }[]
   /** BAD-1589: reads and keeps the review base record a move hands over. */
   moveBase?: moveBase.WorktreeMoveBaseDeps
 }
 
 /** Untracked file names a dry run lists; the rest are counted. */
 const WORKTREE_MOVE_LISTED_UNTRACKED = 200
-const STOP_WAIT_MS = 15_000
-const STOP_POLL_MS = 250
 
 function isCarriedAgent(agent: string): agent is WorktreeMoveTranscriptAgent {
   return (WORKTREE_MOVE_TRANSCRIPT_AGENTS as readonly string[]).includes(agent)
@@ -206,20 +207,18 @@ export class WorktreeMoveService {
     }
   }
 
-  private async stopTurns(sessionIds: readonly string[]): Promise<string[]> {
-    const busy = sessionIds.filter((id) => this.busy(id))
-    for (const id of busy) {
-      if (!(await this.deps.stopTurn(id))) {
-        throw new Error(`The host would not stop the running turn of ${id}.`)
-      }
+  private hold(): moveHold.WorktreeMoveHold {
+    return {
+      chats: (worktreeId) =>
+        this.chatsOf(worktreeId).map((record) => ({
+          sessionId: record.sessionId,
+          name: this.name(record)
+        })),
+      busy: (sessionId) => this.busy(sessionId),
+      stopTurn: (sessionId) => this.deps.stopTurn(sessionId),
+      sleep: (ms) => this.deps.sleep(ms),
+      terminalAgents: (worktreeId) => this.deps.terminalAgents?.(worktreeId) ?? []
     }
-    for (let waited = 0; busy.some((id) => this.busy(id)); waited += STOP_POLL_MS) {
-      if (waited >= STOP_WAIT_MS) {
-        throw new Error('A stopped turn is still winding down. Try again in a moment.')
-      }
-      await this.deps.sleep(STOP_POLL_MS)
-    }
-    return busy
   }
 
   async export(params: {
@@ -231,20 +230,24 @@ export class WorktreeMoveService {
   }): Promise<WorktreeMoveExportResult> {
     const worktree = await this.deps.showWorktree(params.worktree)
     const cwd = worktree.git.path
-    // BAD-1688: the named chats' turns stop before any git runs here, so nothing they start can
-    // slip between the checks (and the filter probe, at the first git command) and the patch.
+    // BAD-1688: the turns stop before any git runs here, so nothing they start can slip between
+    // the checks (and the filter probe, at the first git command) and the patch. BAD-1737: every
+    // chat of the workspace, carried or not, and a terminal agent working there refuses the export.
+    const workspaceChats = this.chatsOf(worktree.id)
     const wanted = new Set(params.sessionIds ?? [])
-    const records = this.chatsOf(worktree.id).filter((record) => wanted.has(record.sessionId))
-    const ids = records.map((record) => record.sessionId)
-    const stopped = params.stopTurns ? await this.stopTurns(ids) : []
-    const busy = records.filter((record) => this.busy(record.sessionId))
-    if (busy.length > 0) {
-      throw new Error(`A chat is mid-turn: ${busy.map((record) => this.name(record)).join(', ')}.`)
-    }
+    const records = workspaceChats.filter((record) => wanted.has(record.sessionId))
+    const ids = workspaceChats.map((record) => record.sessionId)
+    const hold = this.hold()
+    const stopped = params.stopTurns ? await moveHold.stopWorktreeMoveTurns(hold, ids) : []
+    moveHold.refuseWorktreeMoveWorkingAgents(hold, worktree.id)
     await moveCarry.refuseWorktreeMoveInProgress(this.treeDeps(), cwd)
     await moveCarry.refuseWorktreeMoveNestedWork(this.treeDeps(), cwd, params.patch === true)
+    // Again right before the patch, and after it: a turn that began meanwhile, or what it started.
+    moveHold.refuseWorktreeMoveWorkingAgents(hold, worktree.id)
     const patch = params.patch ? await buildWorktreeMovePatch(this.deps, cwd) : null
     const { staged, carried } = await readWorktreeMoveCarry(this.deps, cwd, params.patch === true)
+    moveHold.refuseWorktreeMoveWorkingAgents(hold, worktree.id)
+    await moveCarry.refuseWorktreeMoveInProgress(this.treeDeps(), cwd)
     if (
       (patch && patch.length > WORKTREE_MOVE_MAX_PATCH_BYTES) ||
       (staged && staged.length > WORKTREE_MOVE_MAX_PATCH_BYTES)

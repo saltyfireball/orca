@@ -13,6 +13,8 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { forkStopChatTurn } from '../chat-host-turn-stop'
 import { WorktreeMoveService, type WorktreeMoveFs } from './worktree-move-service'
 import { worktreeMoveBaseDeps } from './worktree-move-base'
+import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
+import { listBusyTerminalAgents } from '../restart-guard/busy-chats'
 
 const CALLER_KEY = 'trusted-local:fork-worktree-move'
 /** Patches and transcripts can be large; git's default output cap is 10 MB. */
@@ -58,6 +60,10 @@ export function worktreeMoveService(runtime: OrcaRuntimeService): WorktreeMoveSe
       resolveSessionFilePath(agent, providerSessionId, agent === 'claude' ? { cwd } : {}),
     isWslPath,
     sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+    terminalAgents: (worktreeId) =>
+      listBusyTerminalAgents(
+        agentHookServer.getStatusSnapshot().filter((row) => row.worktreeId === worktreeId)
+      ).map((agent) => ({ name: agent.name || 'an agent' })),
     moveBase: worktreeMoveBaseDeps(runtime)
   })
 }

@@ -121,8 +121,14 @@ describe('planWorktreeMove', () => {
   it('skips chats, push and the mark when they are turned off', () => {
     const settings = resolveWorktreeMoveSettings({ chats: false, push: false, markSource: false })
     const facts = { ...input().facts, chats: [chat({ busy: true })] }
-    const plan = planWorktreeMove(input({ facts, settings }))
-    expect(plan).toMatchObject({ kind: 'move', steps: ['export', 'create'], chats: [] })
+    // BAD-1737: a chat the move leaves out is still stopped first, so its turn cannot race the patch.
+    expect(planWorktreeMove(input({ facts, settings })).kind).toBe('ask')
+    const plan = planWorktreeMove(input({ facts, settings, stopTurns: true }))
+    expect(plan).toMatchObject({
+      kind: 'move',
+      steps: ['stop-turns', 'export', 'create'],
+      chats: []
+    })
     expect(plan.kind === 'move' && plan.warnings.join(' ')).toMatch(/Push is off/)
   })
 

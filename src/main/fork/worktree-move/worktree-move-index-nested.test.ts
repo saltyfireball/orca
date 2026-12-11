@@ -562,3 +562,96 @@ describe.skipIf(!posix)('the source export and nested work', () => {
     expect(events[0]).toBe('stop')
   })
 })
+
+// BAD-1737: the export holds every agent of the workspace, not only the chats it carries: a chat it
+// leaves out is stopped (or refuses), a terminal agent working there refuses, and the check runs
+// again right before the patch, so a turn that starts after the first checks is refused.
+describe.skipIf(!posix)('the source export holds every agent of the workspace', () => {
+  type Chat = ReturnType<WorktreeMoveDeps['records']>[number]
+  const chatRecord = (sessionId: string, name: string): Chat =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the export reads only these fields.
+    ({
+      sessionId,
+      provider: 'claude',
+      providerHandleChain: [],
+      conversationName: name,
+      location: { workspaceId: 'repo-app::source' }
+    }) as unknown as Chat
+
+  function withChats(working: Set<string>, overrides: Partial<WorktreeMoveDeps> = {}) {
+    const chats = [chatRecord('chat-carried', 'carried chat'), chatRecord('chat-left', 'left chat')]
+    return service('repo-app::source', () => source, {
+      records: () => chats,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readBusyChat reads only these fields.
+      summary: (sessionId) =>
+        ({
+          sessionId,
+          workspaceId: 'repo-app::source',
+          hostExecutionOwned: true,
+          latestPrompt: '',
+          conversationName: chats.find((chat) => chat.sessionId === sessionId)?.conversationName,
+          status: working.has(sessionId) ? 'working' : 'idle'
+        }) as unknown as ReturnType<WorktreeMoveDeps['summary']>,
+      ...overrides
+    })
+  }
+  const exportCarried = (svc: WorktreeMoveService, stopTurns: boolean) =>
+    svc.export({
+      worktree: 'id:repo-app::source',
+      stopTurns,
+      sessionIds: ['chat-carried'],
+      patch: true
+    })
+
+  it('stops a chat the move leaves out, and refuses it when turns are not stopped', async () => {
+    const working = new Set(['chat-left'])
+    const stoppedIds: string[] = []
+    const svc = withChats(working, {
+      stopTurn: async (sessionId) => {
+        stoppedIds.push(sessionId)
+        working.delete(sessionId)
+        return true
+      }
+    })
+    await expect(exportCarried(svc, false)).rejects.toThrow('A chat is mid-turn: left chat.')
+    const exported = await exportCarried(svc, true)
+    expect(stoppedIds).toEqual(['chat-left'])
+    expect(exported.stopped).toEqual(['chat-left'])
+  })
+
+  it('refuses while an agent works in a terminal of the workspace', async () => {
+    const svc = withChats(new Set(), {
+      terminalAgents: (worktreeId) =>
+        worktreeId === 'repo-app::source' ? [{ name: 'Tidy the parser' }] : []
+    })
+    await expect(exportCarried(svc, true)).rejects.toThrow(
+      'An agent in a terminal of the workspace is mid-turn: Tidy the parser.'
+    )
+    const idle = withChats(new Set(), { terminalAgents: () => [] })
+    expect((await exportCarried(idle, true)).patch).toBeNull()
+  })
+
+  it('refuses a turn that starts after the first checks and begins a merge before the patch', async () => {
+    git(source, ['switch', '-q', 'main'])
+    await writeFile(join(source, 'm.txt'), 'main side\n')
+    git(source, ['add', 'm.txt'])
+    git(source, ['commit', '-q', '-m', 'main side'])
+    git(source, ['switch', '-q', 'feature'])
+    const working = new Set<string>()
+    let started = false
+    const svc = withChats(working, {
+      git: async (args, options) => {
+        const out = (await gitExecFileAsync(args, options)).stdout
+        // The in-progress read's last git has run: the left-out chat starts a turn that begins a merge.
+        if (!started && args.includes('--unmerged')) {
+          started = true
+          working.add('chat-left')
+          git(source, ['merge', '--no-commit', '--no-ff', '-q', 'main'])
+        }
+        return out
+      }
+    })
+    await expect(exportCarried(svc, true)).rejects.toThrow('A chat is mid-turn: left chat.')
+    expect(started).toBe(true)
+  })
+})
