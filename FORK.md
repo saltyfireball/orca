@@ -3390,6 +3390,23 @@ ones `SLRM-123 `).
     is the owner's own tick only). The mail's closing line then tells the agent that the owner has
     not answered. `teammate-owner-step.fork.test.ts` pins the class to the siblings' and runs both
     ticks through the dispatcher.
+  - **The owner's own paired devices (BAD-1730).** Upstream v1.4.304 (#61482) names a paired device
+    acting on an item by its account when that account differs from the host's Orca Cloud account,
+    and reads a host signed in to none (`orca serve`, a build without cloud auth) as differing from
+    every account, so the owner's own phone or Mac ticked as a teammate and never answered the ask.
+    `forkPairedDeviceIsOwners` decides first: a device the owner marked as theirs (BAD-1150, Device
+    approval's Mark as mine, set only in the host's own window) is the owner; otherwise the account is
+    compared with the host's, and on a host with no account with the accounts the owner's marked
+    devices claim (a phone's is the desktop's that minted its pairing), so the owner's desktop of the
+    same account is the owner too. With no account and no device marked, an account claim stays
+    another person's, as upstream reads it. It changes only `pairedPersonOf` (the step's actor, its
+    mail, the item comment author and the seen mark); a teammate on a share is unchanged.
+    `owners-paired-device.test.ts` ticks through the dispatcher on a host with no cloud: a marked
+    phone and a desktop of its account answer the ask, another account's desktop reads as a
+    teammate, and nothing is the owner's with no device marked. Code:
+    `src/main/fork/bot-items/owners-paired-device.ts`, `forkOwnerMarkedDeviceIdsNow` in
+    `owner-device-marks.ts`. Upstream hook: `bots-items-owner-person.ts` (one
+    `forkPairedDeviceIsOwners` call in `pairedPersonOf` replaces the host account comparison).
   - **Item panel.** One numbered checklist, drawn once. With an open ask it is inside the Needs you
     card it was set with: the comment, then the steps, then the question and its options, so reading
     down is doing (BAD-762). A slim "Steps 1 of 3" line pinned at the top of the item scrolls to the
@@ -6224,7 +6241,8 @@ ones `SLRM-123 `).
   approved device). Default: none marked.
   - **What it changes.** Only a custom ACP agent's `_meta.orca.author` reads it: a person's turn
     from a marked device reads `owner` with `device` (see "Custom ACP agents", Turn author), and so
-    does a room post typed there (`poster`). Nothing else reads the mark: the bot-typed-in-orca
+    does a room post typed there (`poster`). (BAD-1730) An item step, comment or seen mark from a
+    marked device is the owner's (Owner steps). Nothing else reads the mark: the bot-typed-in-orca
     owner rule, sender lines and every other use of `typedBy` are unchanged.
   - **Who can mark.** `fork.devices.markOwn {deviceId, own}` (host-admin) refuses every caller but
     this computer's own window (caller `desktop`): a paired desktop or phone, an agent's CLI over a
@@ -10710,6 +10728,7 @@ Apply these in this order. Each one is a single commit.
 511. `BAD-1502 A phone the owner marked keeps the mark when upstream's device-key migration moves it to a new row: the key row (forkedFrom the marked one) reads marked while its source is marked and paired, so its turns reach custom ACP agents as the owner again; the Device approval list shows the phone once; each custom ACP turn logs its device and why its author reads as it does to fork-custom-acp-author.log`
 512. `BAD-1715 Merge upstream v1.4.305: conflicts keep upstream's change plus the fork's (restart guard relaunch registers first, custom-acp in bot-agents.ts); seven upstream files the fork touches that upstream grew past max-lines take their fork lines through fork hook modules, upstream's split of structured-agent-session-child-exit.ts is taken in, and the settings catalog is regenerated`
 513. `BAD-1726 Tests: the host-recorded test files (real Electron, the macOS file rules, a fine mtime) run in Fork sync's fork-host-tests job on macos-15 over fork-tests.mjs list-host, and fork-tests.mjs check fails on a recorded file no step or lane runs instead of only printing it`
+514. `BAD-1730 The owner's own paired devices tick the owner's steps as the owner on a host signed in to no Orca Cloud account: a device marked as the owner's, or one claiming the account a marked device claims, answers the ask on its last tick; another account's device still ticks as a teammate`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

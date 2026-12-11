@@ -123,6 +123,12 @@ export function forkOwnerDeviceMark(deviceId: string): ForkOwnerDeviceMark | nul
   return host ? markedRow(host, deviceId) : null
 }
 
+/** The devices marked as the owner's, read now (BAD-1730); a removed pairing's mark is left out. */
+export function forkOwnerMarkedDeviceIdsNow(): string[] {
+  const host = activeHost
+  return host ? [...host.marked].filter((id) => markedRow(host, id) !== null) : []
+}
+
 /** The host's name for a paired device the owner marked as theirs; null for any other. */
 export function forkOwnerMarkedDeviceName(deviceId: string): string | null {
   return forkOwnerDeviceMark(deviceId)?.row.name ?? null
