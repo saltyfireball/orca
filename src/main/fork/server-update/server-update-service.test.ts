@@ -221,3 +221,33 @@ describe('fork server updater', () => {
     expect((await second.status(t.settings)).previousVersion).toBe('1.4.261002')
   })
 })
+
+// BAD-1728: a release before 1.4.304002 cannot read a server's paired device records, so going back
+// to one is refused before anything starts; a folder with no record (above) goes as before.
+describe('the release a server goes back to reads its paired device records', () => {
+  it('refuses a rollback to a release before the record format, naming why', async () => {
+    const t = setup()
+    const updater = createForkServerUpdater(t.deps)
+    await updater.apply(t.settings, { version: '1.4.261002' })
+    await settled(updater, t.settings)
+    const second = createForkServerUpdater({ ...t.deps, version: () => '1.4.261002' })
+    await settleForkServerUpdateAtStart(t.userData, '1.4.261002', 2_000)
+    writeFileSync(join(t.userData, 'fork-device-rows.json'), '{"version":2,"rows":{}}')
+
+    await expect(second.rollback(t.settings, { now: true })).rejects.toThrow(
+      /refusing to go back to 1\.4\.259010: releases before 1\.4\.304002 cannot read/
+    )
+    expect(installedVersion(t.install)).toBe('1.4.261002')
+    expect((await second.status(t.settings)).job).toMatchObject({ phase: 'done' })
+  })
+
+  it('refuses a downgrade to such a release even with --allow-downgrade', async () => {
+    const t = setup()
+    writeFileSync(join(t.userData, 'fork-device-rows.json'), '{"version":2,"rows":{}}')
+    const updater = createForkServerUpdater(t.deps)
+    await expect(
+      updater.apply(t.settings, { version: '1.4.250001', allowDowngrade: true })
+    ).rejects.toThrow(/releases before 1\.4\.304002/)
+    expect(t.fetched).toEqual([])
+  })
+})

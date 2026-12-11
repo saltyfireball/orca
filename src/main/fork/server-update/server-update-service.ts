@@ -47,6 +47,8 @@ import {
   writeForkServerUpdateState
 } from './server-update-state'
 
+import { forkAssertRowsRecordTarget } from './server-update-rows-floor'
+
 const TURN_POLL_MS = 2_000
 const ACTIVE = new Set(['downloading', 'verifying', 'waiting', 'restarting'])
 
@@ -271,6 +273,7 @@ export function createForkServerUpdater(deps: ForkServerUpdaterDeps) {
           `refusing to go from ${running} to ${request.version}: that is not newer (pass --allow-downgrade to do it anyway)`
         )
       }
+      await forkAssertRowsRecordTarget(deps.userDataPath(), request.version) // BAD-1728
       const { conf, install } = await admit(settings)
       const started = begin('update', running, request.version)
       const workDir = forkUpdateWorkDir(install.path)
@@ -311,6 +314,7 @@ export function createForkServerUpdater(deps: ForkServerUpdaterDeps) {
         admitting = false
         throw new Error('no earlier version is kept on this server')
       }
+      await forkAssertRowsRecordTarget(deps.userDataPath(), previous, () => (admitting = false)) // BAD-1728
       const started = begin('rollback', await releaseOf(install), previous)
       // The kept install is run again: check the folder is ours and, on macOS, its signer.
       const check = async (): Promise<void> => {

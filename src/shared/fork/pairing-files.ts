@@ -19,6 +19,10 @@ export const ROWS_RECORD_HOST_SEALED_KEY_FILE = 'fork-device-rows-key.host.seale
 /** BAD-1724: orcad's mark that it serves this data folder, so the copy above is kept for it. */
 export const ROWS_RECORD_ORCAD_SERVES_FILE = 'fork-device-rows-key.orcad-serves'
 
+/** BAD-1728: each record's keyed copy, which no build before it rewrites (keyedCopyPath). */
+export const DEVICE_ROWS_KEYED_COPY_FILE = 'fork-device-rows.keyed.json'
+export const BOT_SHARE_ROWS_KEYED_COPY_FILE = 'fork-bot-share-device-rows.keyed.json'
+
 export const PAIRING_FILES = [
   DEVICE_REGISTRY_FILE,
   // Upstream: the host's E2EE key pair, and the phones a bot was shared with.
@@ -29,6 +33,8 @@ export const PAIRING_FILES = [
   'fork-owner-devices.json',
   DEVICE_ROWS_RECORD_FILE,
   BOT_SHARE_ROWS_RECORD_FILE,
+  DEVICE_ROWS_KEYED_COPY_FILE,
+  BOT_SHARE_ROWS_KEYED_COPY_FILE,
   ROWS_RECORD_SEALED_KEY_FILE,
   ROWS_RECORD_HOST_SEALED_KEY_FILE,
   ROWS_RECORD_ORCAD_SERVES_FILE,

@@ -18,6 +18,7 @@ import {
 } from '../../../shared/secure-storage/secret-store'
 import {
   DEVICE_REGISTRY_FILE,
+  DEVICE_ROWS_KEYED_COPY_FILE,
   DEVICE_ROWS_RECORD_FILE,
   ROWS_RECORD_HOST_SEALED_KEY_FILE,
   ROWS_RECORD_SEALED_KEY_FILE
@@ -246,4 +247,24 @@ it('still holds every row when no store of this host opens the key', async () =>
   // Another keychain (another login), and no orcad record on this host: nothing opens it.
   setOrcadHostKeySourceForTests({ keyDir: join(keyDir, 'none'), machineIdentity: () => MACHINE })
   expect(start(keychain()).held(desktop.deviceId)).toMatch(/from outside/)
+})
+
+// BAD-1728: a roll-forward from a build before BAD-1676, which rewrote the record unkeyed beside the
+// key. The keyed copy (which that build never touches) keeps the rows it vouches for, once.
+it('keeps the rows of the keyed copy after an older build rewrote the record unkeyed', async () => {
+  const orcad = await orcadStore()
+  const desktop = start(orcad).registry.addDevice('Owner desktop', 'runtime')
+  expect(existsSync(join(dataDir, DEVICE_ROWS_KEYED_COPY_FILE))).toBe(true)
+  // The older build ran: its record is unkeyed, and a row came into the file from outside.
+  writeFileSync(join(dataDir, DEVICE_ROWS_RECORD_FILE), JSON.stringify({ rows: {} }))
+  const devicesFile = join(dataDir, DEVICE_REGISTRY_FILE)
+  const rows = JSON.parse(readFileSync(devicesFile, 'utf8')) as { deviceId: string }[]
+  writeFileSync(devicesFile, JSON.stringify([...rows, { ...rows[0], deviceId: 'planted' }]))
+
+  const after = start(orcad)
+  expect(after.held(desktop.deviceId)).toBeNull()
+  expect(after.held('planted')).toMatch(/from outside/)
+  // Once: the record is keyed again, so the next start reads it as it always does.
+  expect(JSON.parse(readFileSync(join(dataDir, DEVICE_ROWS_RECORD_FILE), 'utf8')).version).toBe(2)
+  expect(start(orcad).held(desktop.deviceId)).toBeNull()
 })

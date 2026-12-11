@@ -17,7 +17,12 @@ import { writeDurableSecureJsonFile } from '../../../shared/secure-storage/secur
 import { writeForkSecureJson } from '../secure-write/fork-secure-write'
 import { DEVICE_ROWS_RECORD_FILE } from '../../../shared/fork/pairing-files'
 import {
-  checkRowsAtStart,
+  checkRowsWithKeyedCopy,
+  forkTraceRolledForward,
+  keepKeyedCopy,
+  keyedCopyPath
+} from './rows-record-keyed-copy'
+import {
   forkRowsRecordKey,
   keyedFingerprint,
   RECORD_VERSION,
@@ -125,8 +130,13 @@ class DeviceRowsRecord {
   /** At start: rows the keyed record does not vouch for wait; with no record, every row waits. */
   loaded(devices: readonly DeviceEntry[]): void {
     const read = readRowsRecord(this.path)
-    const check = checkRowsAtStart(read, devices, this.key, fieldsOf, (row) => row.name)
+    const copy = readRowsRecord(keyedCopyPath(this.path))
+    const check = checkRowsWithKeyedCopy(read, devices, this.key, fieldsOf, (row) => row.name, copy)
     this.hold(check.held, check.unvouched ? 'unvouched' : 'appeared')
+    if (check.rolledForward !== undefined) {
+      forkTraceRolledForward('devices', check.rolledForward, check.held.length)
+    }
+    keepKeyedCopy(this.path, read, copy)
     if (check.write) {
       const write = check.write
       this.update(() => write)
@@ -243,6 +253,7 @@ export function updateRowsRecord(
   }
   try {
     writeDurableSecureJsonFile(path, recordFile(next))
+    writeDurableSecureJsonFile(keyedCopyPath(path), recordFile(next))
   } catch (error) {
     console.error('[device-rows] Could not save the record of paired device rows:', error)
   }
@@ -263,6 +274,7 @@ export async function updateRowsRecordAsync(
   }
   try {
     await writeForkSecureJson(path, recordFile(next))
+    await writeForkSecureJson(keyedCopyPath(path), recordFile(next))
     return true
   } catch (error) {
     console.error('[device-rows] Could not save the record of paired device rows:', error)

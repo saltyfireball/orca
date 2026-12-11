@@ -491,6 +491,34 @@ ones `SLRM-123 `).
     orcad serves keeps the copy, orcad opens the rows and keeps an approval made under it, also
     with only an old orcad lock; a folder orcad first serves later reaches the key after one desktop
     start) and the key-deleted case of `device-rows-outside.test.ts`.
+  - **A rollback and a roll-forward keep the rows (BAD-1728).** Two moves between builds held every
+    paired device:
+    - _A rollback_ to 1.4.304001 or older: those builds open only `.sealed` (no host copy) and the
+      oldest rewrite the record unkeyed. `fork.serverUpdate.rollback` and a `--allow-downgrade`
+      apply to a release before 1.4.304002 are refused before anything starts, naming why, on a
+      data folder with a device rows record (`server-update-rows-floor.ts`, see Server updates).
+    - _A roll-forward_ from a build before BAD-1676 (an automatic rollback after a failed update can
+      still return to one): that build rewrote the record unkeyed, so the next start held every
+      row. Each keyed record now keeps a copy, `fork-device-rows.keyed.json` and
+      `fork-bot-share-device-rows.keyed.json` (join `PAIRING_FILES`; written with the record and at
+      a start where it is missing or differs), which no older build reads or writes. A start that
+      finds an unkeyed record beside a keyed copy keeps only the rows the copy vouches for under
+      this start's key (a row the older build added or changed, or a planted one, waits for a
+      person), writes the record keyed again and writes one trace row (the
+      `fork_device_rows_roll_forward` breadcrumb with the counts, and a log line). This keeps
+      BAD-1724's rule: the unkeyed record vouches for nothing, and when the key was deleted (a new
+      key this start) no entry of the copy verifies, so every row is held with the `unvouched`
+      notice as before.
+    - _Not done: orcad's first start_ on a folder only the Electron runtime served still holds the
+      rows until one desktop start or a person's Approve. A copy before orcad's first start would
+      need the desktop to make orcad's host key record and a copy on every desktop folder, which
+      BAD-1724 decided against (the copy is readable by any script of the user). Decided by the
+      worker on BAD-1728, 2026-12-11, its coordinator not answering.
+      Tests: `rows-record-runtimes.test.ts` (after an unkeyed rewrite the keyed copy's row is kept, a
+      planted row waits, the next start reads the keyed record; fails with the adoption undone),
+      `server-update-service.test.ts` (a rollback and an `--allow-downgrade` apply to a release before
+      1.4.304002 are refused with the reason and fetch or swap nothing; a folder with no record rolls
+      back as before; both fail with the check undone). Upstream hooks: none (fork files only).
   - **Test.** `device-rows-outside.test.ts` (keyed record cases): an entry rewritten as the old
     sha256 is held; with the record removed every row is held and the notice says so; with the key
     deleted and an unkeyed record naming a planted row, every row is held (BAD-1724); a held row on a host with no window or webhook reaches the paired
@@ -6256,7 +6284,10 @@ ones `SLRM-123 `).
     so a rollback can itself be rolled back, after checking the work folder and `previous` are
     real folders this user owns and, on macOS, that `previous` still passes the signer pin. One
     version is kept.
-  - **Rules.** A version older than the running one is refused without `--allow-downgrade`; the
+  - **Rules.** A version older than the running one is refused without `--allow-downgrade`, and
+    (BAD-1728) a rollback or downgrade to a release before 1.4.304002 is refused on a server with a
+    paired device record, since that release cannot read it (see The device file needs a person
+    too). The
     same version does nothing. A local build (a version with a suffix) is not a release, so name
     one with `--version`. One update or rollback at a time per server, and one run at a time per
     desktop. `forkServerUpdateAccept` (on) lets a server refuse every request. The release
@@ -11008,6 +11039,7 @@ Apply these in this order. Each one is a single commit.
 526. `BAD-1727 orca pair mobile from an agent (any harness) waits for a person before Settings > Mobile opens and generates the phone QR, refused with no window; with --target-host the paired server's phone link method holds a paired computer's orca CLI too`
 527. `BAD-1729 The owner token file and the record of used owner messages are signed with the device rows records' key: a rewritten record reads as lost and an overwritten token authorizes nobody; the token from before the update is signed once at the first start, and the sealed key carries the mark so a later unsigned file is never adopted`
 528. `BAD-1737 A workspace move's export stops every busy chat of the workspace (carried or not), refuses while an agent works in one of its terminals, and checks again right before and after the patch; the planner asks about or refuses a left-out busy chat too`
+529. `BAD-1728 A rollback or downgrade to a release before 1.4.304002, which cannot read the paired device records, is refused naming why; each keyed rows record keeps a keyed copy that the next start adopts from, once and with one trace row, after an older build rewrote the record unkeyed; orcad's first start after only the Electron runtime is left to BAD-1724's next desktop start`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

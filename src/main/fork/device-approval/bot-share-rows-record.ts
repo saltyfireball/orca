@@ -16,7 +16,12 @@ import type {
 import { BOT_SHARE_ROWS_RECORD_FILE } from '../../../shared/fork/pairing-files'
 import { readRowsRecordAsync, updateRowsRecordAsync } from './device-rows-record'
 import {
-  checkRowsAtStart,
+  checkRowsWithKeyedCopy,
+  forkTraceRolledForward,
+  keepKeyedCopyAsync,
+  keyedCopyPath
+} from './rows-record-keyed-copy'
+import {
   forkRowsRecordKey,
   keyedFingerprint,
   type RecordedRow,
@@ -100,7 +105,19 @@ class BotShareRowsRecord {
 
   private async check(devices: readonly BotShareDevice[]): Promise<void> {
     const read = await readRowsRecordAsync(this.path)
-    const check = checkRowsAtStart(read, devices, this.key, fieldsOf, (row) => row.deviceId)
+    const copy = await readRowsRecordAsync(keyedCopyPath(this.path))
+    const check = checkRowsWithKeyedCopy(
+      read,
+      devices,
+      this.key,
+      fieldsOf,
+      (row) => row.deviceId,
+      copy
+    )
+    if (check.rolledForward !== undefined) {
+      forkTraceRolledForward('bot-share', check.rolledForward, check.held.length)
+    }
+    await keepKeyedCopyAsync(this.path, read, copy)
     for (const row of check.held) {
       this.held.add(row.deviceId)
     }
