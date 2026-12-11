@@ -5,7 +5,7 @@
 // only the OS keychain is a stand-in (an AES key of its own, in Electron's `v10` format).
 // BAD-1724: the copy under orcad's host key (a file any script of the user reads) is kept only where
 // orcad serves the data folder; on a desktop-only folder it goes and the key is replaced.
-import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto'
+import { createHmac } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -27,6 +27,7 @@ import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-l
 import { createOrcadSecretStore } from '../../orcad/credentials/orcad-secret-store'
 import { setIdleRecoveryDesktopNotifier } from '../idle-recovery/idle-recovery-notify'
 import { resetForkRowsRecordKeysForTests } from './rows-record-key'
+import { testKeychain } from './rows-record-keychain.test-fixture'
 import { orcadHostKeySealer, setOrcadHostKeySourceForTests } from './rows-record-host-key'
 import {
   approveForkDevice,
@@ -55,28 +56,7 @@ afterEach(() => {
   rmSync(keyDir, { recursive: true, force: true })
 })
 
-/** The OS keychain as Electron's safeStorage uses it: one key, never readable by orcad. */
-function keychain(): SecretStore {
-  const key = randomBytes(32)
-  const prefix = Buffer.from('v10')
-  return {
-    isEncryptionAvailable: () => true,
-    encryptString: (text) => {
-      const iv = randomBytes(16)
-      const cipher = createCipheriv('aes-256-cbc', key, iv)
-      return Buffer.concat([prefix, iv, cipher.update(text, 'utf8'), cipher.final()])
-    },
-    decryptString: (sealed) => {
-      if (!sealed.subarray(0, 3).equals(prefix)) {
-        throw new Error('not sealed by the keychain')
-      }
-      const decipher = createDecipheriv('aes-256-cbc', key, sealed.subarray(3, 19))
-      return Buffer.concat([decipher.update(sealed.subarray(19)), decipher.final()]).toString()
-    },
-    describeProtectionGap: () => null,
-    describeSealing: () => ({ kind: 'os-keychain' })
-  }
-}
+const keychain = testKeychain
 
 /** orcad's real headless store, its key record in `keyDir` as orcad keeps it in ~/.orca. */
 async function orcadStore(): Promise<SecretStore> {

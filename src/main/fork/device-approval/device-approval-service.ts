@@ -36,6 +36,7 @@ import {
   type BotShareBots
 } from './bot-share-approval'
 import { errorResponse } from '../../runtime/rpc/responses/rpc-response'
+import { ownerTokenStoreFor } from '../owner-token/owner-token-store'
 
 export type DeviceApprovalServer = {
   getDeviceRegistry(): DeviceRegistry | null
@@ -93,6 +94,8 @@ export function attachForkDeviceApproval(
   attachForkBotShareRowNotice(options.runtime.bots, notice) // BAD-1619
   // Fork BAD-1150: the owner's own devices, beside approval (FORK.md "Owner's own devices").
   attachForkOwnerDeviceMarks(server, options.userDataPath)
+  // BAD-1729: the owner token file from before its key is signed at the first start, not later.
+  void ownerTokenStoreFor(options.userDataPath).adopt()
 }
 
 /** The device, then whatever it was paired through, up to the row its pairing started from. */

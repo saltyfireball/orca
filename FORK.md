@@ -10219,9 +10219,34 @@ ones `SLRM-123 `).
       newer message, or one that names its ask, releases one, and the refusal says the record was
       found missing or unreadable. The first start after the update on a host that never wrote the
       record holds messages from before that start the same way. Not covered: a script that
-      rewrites the file as valid JSON. Tests: the removed and corrupt record cases of
-      `owner-quote.test.ts`, and the owner answer files case of
+      rewrites the file as valid JSON (until BAD-1729, below). Tests: the removed and corrupt
+      record cases of `owner-quote.test.ts`, and the owner answer files case of
       `command-guards-pause-all-file.test.ts`.
+    - **The owner token file and the used-messages record are keyed (BAD-1729).** A script could
+      still write `{"uses": []}` over the record (valid JSON, read as kept, so a used message
+      released a second ask after a restart) or the hash of its own token into
+      `fork-owner-token.json` (its token then answered as the owner). Both files now carry an
+      HMAC-SHA256 under the device rows records' key (`rows-record-key.ts`, sealed by the OS
+      keychain): a record without it, or with a wrong one, reads as lost (BAD-1679's cutoff), and a
+      token file without it authorizes nobody (status reports no token, so Settings offers Mint).
+      A key that cannot be opened this run refuses every token and mints none. **The token from
+      before the update keeps working:** the first start with this build (at the RPC server's start,
+      `attachForkDeviceApproval`) signs an unsigned token file once, and the sealed key text then
+      carries `owner-token-migrated`; a key made from now on carries it from the start. A script
+      cannot remove the word without the keychain, and deleting the key makes a new, marked one, so
+      an unsigned file written after the first start is never adopted. The mark lives in the
+      sealed key rather than as an entry of the rows record, because a script can delete a record
+      entry and the state would then look like a fresh update. A token signed with a key BAD-1724
+      replaced this start is signed again with the new one. Decision (coordinator, 2026-12-11):
+      adopt the existing token once rather than have the owner mint again, since it feeds services
+      that would break silently. Limits: where the key is a plain file or orcad's host key, a script
+      that reads it can sign either file (the plain-key limit); a signed file saved earlier can be
+      written back (a token revoked since, or a record from before a use). Tests:
+      `owner-token-keyed.test.ts` (a planted token, with or without a made-up signature, is
+      refused; the unsigned token from before the key is adopted once and a later unsigned one is
+      refused; with the key deleted nothing is adopted; a key this run cannot open refuses and
+      mints nothing) and the rewritten record case of `owner-quote.test.ts`. They fail without the
+      change.
     - **Limits.** The owner's message is read on the host that answers, so a gated ask of a bot
       on a paired server, relayed from a bot on this computer, is refused: the owner answers it in
       the app or on the phone. An outside tool with the owner token (no bot chat) cannot answer a
@@ -10964,6 +10989,7 @@ Apply these in this order. Each one is a single commit.
 524. `BAD-1742 Upstream's bots.discord methods, which no orca command calls, wait for a person when the orca CLI calls them (discord-bot, refused with no window and from a paired computer's agent); the window, a paired window and a phone go as before`
 525. `BAD-1720 A worker start's new workspace and a move's target are checked out with no repository hook, fsmonitor or submodule recursion and no filter program the repository's own config names, unless the person trusts the project (Always trust of its hooks)`
 526. `BAD-1727 orca pair mobile from an agent (any harness) waits for a person before Settings > Mobile opens and generates the phone QR, refused with no window; with --target-host the paired server's phone link method holds a paired computer's orca CLI too`
+527. `BAD-1729 The owner token file and the record of used owner messages are signed with the device rows records' key: a rewritten record reads as lost and an overwritten token authorizes nobody; the token from before the update is signed once at the first start, and the sealed key carries the mark so a later unsigned file is never adopted`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
