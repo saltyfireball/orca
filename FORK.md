@@ -418,17 +418,16 @@ ones `SLRM-123 `).
     beside an existing key, or a key that cannot be read or unsealed this run, every row waits for
     a person in Device approval, with one notice (`unvouched`: the record was missing or did not
     check). With no key nothing is written, so the record keeps what it vouched for.
-  - **The first start after the update** (an unkeyed version 1 record and no key yet) makes the key
-    and keeps the rows the old record vouched for, once, and tells the owner which (`adopted`,
-    `event` `device-file-rows-adopted` or `bot-share-file-rows-adopted`); rows it did not vouch for
-    wait as before.
+  - **The first start after the update** (an unkeyed version 1 record and no key yet) made the key
+    and kept the rows the old record vouched for, once, with an `adopted` notice. Since BAD-1724 an
+    unkeyed record is never adopted: it holds every row with the `unvouched` notice, as a script
+    that deleted the key and wrote one for a planted row got that row adopted.
   - **A host with no window is told.** Every device file notice also goes to the paired phones and
     desktop clients through the runtime's owner notice (`dispatchOwnerNotice`, `desktop: false`,
     as this host's own window already shows it), so on `orca serve` or orcad a held row is seen
     without an inbox webhook (`forkDeviceFileNotice`, `pairing-person-gate.ts`).
   - **Limits.** Where nothing seals the key, a script that reads the plain key file can still sign
-    an entry. A script that deletes the key and writes an unkeyed record makes the next start adopt
-    its rows, with the `adopted` notice naming them. A sealed key that cannot be unsealed in a run
+    an entry (and orcad's host key is such a file, BAD-1724 below). A sealed key that cannot be unsealed in a run
     (a keychain withheld from `orca serve` started over SSH) holds every row for that run.
   - **One key for both runtimes (BAD-1713).** `orca serve` runs orcad (host key in `~/.orca`) or,
     when the install carries no orcad template, Electron (the OS keychain), on the same data folder.
@@ -440,17 +439,39 @@ ones `SLRM-123 `).
     `fork-device-rows-key.host.sealed` (joins `PAIRING_FILES`), which orcad opens. orcad reads the
     `.sealed` file first, then the copy. A key sealed before this by the keychain alone reaches
     orcad after one start of the Electron runtime with this change. Limit: on a host that runs
-    orcad, the copy is as safe as orcad's host key file (owner-only), not the keychain. The key is
+    orcad, the copy is as safe as orcad's host key file (owner-only), not the keychain (narrowed by
+    BAD-1724 below to the data folders orcad serves). The key is
     read once per start per data folder inside upstream's synchronous device registry load, so
     `rows-record-key.ts` and its two callers carry sync fs and blocking helper baseline rows.
     Test: `rows-record-runtimes.test.ts` (the real registry, approval gate and orcad host-key store
     in temporary folders, a stand-in keychain): a desktop added under the keychain is let in under
     orcad and back; a keychain-only key from before is held under orcad until one keychain start;
     a key orcad sealed opens under the keychain; a key nothing on the host opens still holds.
+  - **No host copy where orcad does not serve, no unkeyed record adopted (BAD-1724).** orcad's host
+    key record (`~/.orca/orcad-secret-store-*.json`, backend `host-file`) holds its master key, so
+    any process of the user can derive the sealing key and open the copy. Now the copy is kept only
+    on a data folder orcad serves: orcad writes `fork-device-rows-key.orcad-serves` there at each
+    start (joins `PAIRING_FILES`), or the folder's `orcad.lock` is orcad's own (a start before the
+    marker). On any other folder a desktop start with a keychain key removes the copy and replaces
+    the key (the new key is sealed before the copy goes), signing again the device and share rows
+    the old key vouched for, so a key read through the copy before no longer signs anything. A
+    folder orcad first serves after this holds its rows for that one orcad start, and the next
+    desktop start gives it the copy. Limits: where orcad serves the folder, the rows key is as safe
+    as orcad's host key file, the plain-key limit of a host with no keychain for orcad (a key orcad
+    itself made there is sealed only by that file); a script that writes the marker, or an orcad
+    record of its own, on a desktop-only host gets a copy made at the next desktop start. An unkeyed
+    (version 1) record is never adopted now: it holds every row with the `unvouched` notice, so a
+    host updating straight from a build before BAD-1676 has its rows wait for one Approve each.
+    Decision (coordinator, 2026-12-11): keep the copy for hosts where orcad serves the folder so no
+    server needs a setting after an install; drop it everywhere else. Tests:
+    `rows-record-runtimes.test.ts` (a desktop-only folder loses the copy, opens its rows from the
+    keychain under a new key, and holds a row signed with the old key a script opened; a folder
+    orcad serves keeps the copy, orcad opens the rows and keeps an approval made under it, also
+    with only an old orcad lock; a folder orcad first serves later reaches the key after one desktop
+    start) and the key-deleted case of `device-rows-outside.test.ts`.
   - **Test.** `device-rows-outside.test.ts` (keyed record cases): an entry rewritten as the old
-    sha256 is held; with the record removed every row is held and the notice says so; the first
-    start with the key adopts the old record's rows once and says so, and an unkeyed record written
-    later vouches for none; a held row on a host with no window or webhook reaches the paired
+    sha256 is held; with the record removed every row is held and the notice says so; with the key
+    deleted and an unkeyed record naming a planted row, every row is held (BAD-1724); a held row on a host with no window or webhook reaches the paired
     devices through a real `RuntimeMobileNotificationController`. `bot-share-rows-outside.test.ts`:
     a removed record holds the app's own share row too, and a forged entry holds its row. They fail
     without the change.
@@ -10856,6 +10877,7 @@ Apply these in this order. Each one is a single commit.
 519. `BAD-1723 Command guards read docker, podman and nerdctl run and create when the container has a host folder in it (-v, --volume, --mount type=bind, --volumes-from, podman --rootfs): a delete inside it is taken back to the host folder it reaches and meets the delete rule; a container with no host folder in it, docker exec and a remote daemon run elsewhere as before`
 520. `BAD-1731 The person check reads the orca CLI's process tree on this host (its process id rides the runtime socket's request envelope): an agent program above the CLI, a call with no process id, a gone or unreadable one, or a detached CLI is an agent's, so clearing the agent markers no longer passes forkRequireOwnerPerson, pairing or agent send as the person`
 521. `BAD-1733 A phone that reaches a paired server through the owner's desktop can carry the owner mark there: the server's window marks its delegated row, and the desktop that relays it sends the phones its owner marked on it after each sync and on each mark change, refused to an agent's CLI and to another account's desktop`
+522. `BAD-1724 The device rows records' key resists a script of the same user: its copy under orcad's host key (a file any process of the user reads) is kept only on a data folder orcad serves (fork-device-rows-key.orcad-serves, or orcad's own instance lock), elsewhere it is removed and the key replaced with the rows signed again; an unkeyed record is never adopted, every row waits`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

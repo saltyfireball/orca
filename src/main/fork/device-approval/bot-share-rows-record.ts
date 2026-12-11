@@ -23,11 +23,8 @@ import {
   type RowsRecordKey
 } from './rows-record-key'
 
-/** `unvouched`: the record was missing or failed its key; `adopted`: kept once from the old record. */
-type HeldNotice = (
-  rows: readonly BotShareDevice[],
-  kind: 'appeared' | 'unvouched' | 'adopted'
-) => void
+/** `unvouched`: the record was missing or failed its key. */
+type HeldNotice = (rows: readonly BotShareDevice[], kind: 'appeared' | 'unvouched') => void
 // Set by attachForkDeviceApproval, which knows the bots' names.
 let notifyHeld: HeldNotice = () => {}
 let nameOf: (row: BotShareDevice) => string = (row) => `a teammate's device on bot ${row.botId}`
@@ -109,9 +106,6 @@ class BotShareRowsRecord {
     }
     if (check.held.length > 0) {
       notifyHeld(check.held, check.unvouched ? 'unvouched' : 'appeared')
-    }
-    if (check.adopted.length > 0) {
-      notifyHeld(check.adopted, 'adopted')
     }
     if (check.write) {
       const write = check.write

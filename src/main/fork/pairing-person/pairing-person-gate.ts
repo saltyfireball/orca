@@ -205,8 +205,7 @@ export function notifyForkPairingGranted(
 }
 
 /** BAD-1579: orca-devices.json changed outside the app: a row appeared (held) or one was removed.
- *  BAD-1676: or the record was missing or failed its key (every row held), or the first start with
- *  the keyed record kept the rows the old record vouched for. Returns the notice it sent. */
+ *  BAD-1676: or the record was missing or failed its key (every row held). Returns the notice. */
 export function notifyForkDeviceFileEdit(
   kind: DeviceFileNoticeKind,
   names: readonly string[],
@@ -219,13 +218,11 @@ export function notifyForkDeviceFileEdit(
   const body = {
     appeared: `Added to ${fileName} from outside the app: ${listed}. ${wait}`,
     unvouched: `The app's record of the rows it wrote in ${fileName} was missing or did not check against its key, so every row there waits for your approval in Settings > Blackfish > Device approval: ${listed}.`,
-    adopted: `The record of the rows the app wrote in ${fileName} is now signed with a key; the rows the old record named were kept as paired: ${listed}. Remove any you do not know in Settings > Blackfish > Device approval.`,
     removed: `Removed from ${fileName} outside the app: ${listed}. The removal stands; pair it again to bring it back.`
   }[kind]
   const title = {
     appeared: 'A device waits for approval',
     unvouched: 'Paired devices wait for approval',
-    adopted: 'Paired devices kept with a signed record',
     removed: 'A paired device was removed'
   }[kind]
   const targets = readIdleRecoverySettings(settingsSlot?.())
@@ -238,8 +235,6 @@ export function notifyForkDeviceFileEdit(
       JSON.stringify({
         event: {
           removed: 'device-file-row-removed',
-          adopted:
-            file === 'bot-share' ? 'bot-share-file-rows-adopted' : 'device-file-rows-adopted',
           appeared: file === 'bot-share' ? 'bot-share-file-row-held' : 'device-file-row-held',
           unvouched: file === 'bot-share' ? 'bot-share-file-row-held' : 'device-file-row-held'
         }[kind],

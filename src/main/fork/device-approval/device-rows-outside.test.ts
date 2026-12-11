@@ -277,54 +277,35 @@ describe('the record of device rows is keyed (BAD-1676)', () => {
     ])
   })
 
-  it('adopts the rows the unkeyed record vouched for once, on the first start with the key, and says so', async () => {
+  it('holds every row when the key is deleted and an unkeyed record vouches for a planted row (BAD-1724)', async () => {
     const first = app()
     const laptop = first.registry.addDevice('Owner laptop', 'runtime')
     first.registry.updateLastSeen(laptop.deviceId)
+    // What a script does: plant a row, delete the key, and write an unkeyed record naming it, which
+    // a build with BAD-1676 adopted on the next start as the first start after the update.
     writeFileSync(file(), JSON.stringify([...rows(), outsideRow]))
-    // The data folder as the build before the key left it: an unkeyed record and no key.
-    writeUnkeyedRecord([laptop.deviceId])
+    writeUnkeyedRecord([laptop.deviceId, outsideRow.deviceId])
     rmSync(join(dir, ROWS_RECORD_PLAIN_KEY_FILE))
     notices = []
 
     const { registry, server } = app()
     expect(
-      forkDeviceApprovalWait(server, registry.getDevice(laptop.deviceId)!, 'worktree.list')
-    ).toBeNull()
-    expect(
       forkDeviceApprovalWait(server, registry.validateToken(OUTSIDE_TOKEN)!, 'worktree.list')
+    ).toMatch(/from outside/)
+    expect(
+      forkDeviceApprovalWait(server, registry.getDevice(laptop.deviceId)!, 'worktree.list')
     ).toMatch(/from outside/)
     await flush()
     expect(notices.map((notice) => notice.body)).toEqual([
-      expect.stringContaining('Stranger laptop'),
-      expect.stringMatching(/now signed with a key.*Owner laptop/)
+      expect.stringMatching(/record .* was missing.*Owner laptop.*Stranger laptop/)
     ])
-    expect(JSON.parse(readFileSync(join(dir, DEVICE_ROWS_RECORD_FILE), 'utf8'))).toMatchObject({
-      version: 2
-    })
 
-    // Once: the next start reads the keyed record, and an unkeyed one written now vouches for none.
+    // The next start still holds both: the record written now vouches for none of them.
     const again = app()
     expect(
       forkDeviceApprovalWait(
         again.server,
-        again.registry.getDevice(laptop.deviceId)!,
-        'worktree.list'
-      )
-    ).toBeNull()
-    writeUnkeyedRecord([laptop.deviceId, outsideRow.deviceId])
-    const downgraded = app()
-    expect(
-      forkDeviceApprovalWait(
-        downgraded.server,
-        downgraded.registry.validateToken(OUTSIDE_TOKEN)!,
-        'worktree.list'
-      )
-    ).toMatch(/from outside/)
-    expect(
-      forkDeviceApprovalWait(
-        downgraded.server,
-        downgraded.registry.getDevice(laptop.deviceId)!,
+        again.registry.validateToken(OUTSIDE_TOKEN)!,
         'worktree.list'
       )
     ).toMatch(/from outside/)
