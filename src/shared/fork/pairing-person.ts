@@ -85,6 +85,8 @@ export type OwnerControlAction =
   | 'worktree-move-begin'
   // BAD-1734: upstream's bots.telegram methods, which no orca command calls, spoken by hand.
   | 'telegram-bot'
+  // BAD-1735: upstream's updater.check, updater.download and updater.install, spoken by hand.
+  | 'host-update'
 
 export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
@@ -116,7 +118,9 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'worktree-move-begin':
     'moving a workspace onto this host with its review base (the commit its work is reviewed against)',
   'telegram-bot':
-    "a bot's Telegram connection (connecting a Telegram bot to it, pairing, disconnecting, or reading its chats and people)"
+    "a bot's Telegram connection (connecting a Telegram bot to it, pairing, disconnecting, or reading its chats and people)",
+  'host-update':
+    'installing a build of Orca on this host through its updater (checking for a chosen release, downloading or installing it)'
 }
 
 export function isPairingAccessAction(action: PairingPersonAction): boolean {

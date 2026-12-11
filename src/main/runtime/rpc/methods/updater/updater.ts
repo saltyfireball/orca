@@ -10,8 +10,10 @@ import {
   UpdaterInstallParams
 } from '../../../../../shared/rpc-contract/updater/updater-params'
 import { readUpdateRestartImpact } from '../../../hosts/management/update-restart-impact'
+import { forkHoldHostUpdaterMethods } from '../../../../fork/server-update/host-updater-person'
 
-export const UPDATER_METHODS = [
+// Fork (BAD-1735): the orca CLI calling check, download or install by hand asks a person first.
+export const UPDATER_METHODS = forkHoldHostUpdaterMethods([
   defineMethod({
     name: 'updater.getStatus',
     permission: 'workspace',
@@ -48,4 +50,4 @@ export const UPDATER_METHODS = [
     params: null,
     handler: () => readUpdateRestartImpact()
   })
-]
+] as const)
