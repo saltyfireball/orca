@@ -112,6 +112,8 @@ export async function launchFederatedWorkerAgent(args: {
           comment: params.comment,
           // setupDecision runs setup without the legacy runHooks activation side effect.
           runHooks: false,
+          // Fork (BAD-1720): no repository hook or filter runs in the checkout unless the project is trusted.
+          forkRepoProgramsOff: true,
           setupDecision: setupLaunch.decision,
           ...(setupLaunch.approvedSetupHashes?.length
             ? { approvedSetupHashes: setupLaunch.approvedSetupHashes }

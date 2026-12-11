@@ -10384,6 +10384,32 @@ ones `SLRM-123 `).
       writes the carried file as it was and runs nothing. `unattended-fetch-submodules.test.ts`:
       `fetchWorkerArchiveBases` does not fetch the submodule. `git-checkout-filters.test.ts` pins
       the smudge overrides.
+  - **A worker's or a move's new workspace, unless the project is trusted (BAD-1720).** Creating
+    a workspace runs git checkouts Orca did not guard: `git worktree add` (and a prepared checkout's
+    `reset --hard` and `checkout -b`) runs the repository's `post-checkout` hook and every smudge
+    filter its config names, and a worker start or a move's target create has no person watching.
+    The hook (`.git/hooks`, or a `core.hooksPath` in the config) and the filter (`.git/config` plus
+    a `.gitattributes` on the base) are files an agent in the main checkout can write.
+    - **What changed.** `orca orchestration worker-start` (local and the legacy remote start) and
+      the move's target `worktree.create` (the runner sends `forkRepoProgramsOff: true`; an older
+      host strips it) ask for the create with the repository's programs off. Unless the person
+      trusts the project on that host (Always trust of its hooks, `canUseRepoWideTrust`, the trust
+      the worker's setup script already needs), every git the create runs carries
+      `-c core.hooksPath=<an empty folder of Orca's own>`, `-c core.fsmonitor=false`,
+      `-c submodule.recurse=false` and the BAD-1628/1684 filter overrides for the folder it runs in
+      (a global filter such as git-lfs still runs), and the create skips the prepared-checkout pool
+      (its checkout ran the programs, and its rearm would run them again). The file is written as
+      stored. A person's create (the app, a phone, a plain `orca worktree create`) and a trusted
+      project's are unchanged.
+    - **Limits.** A remote SSH project's create runs on the relay's git. A submodule's own config is
+      not probed (recursion is off instead). The project's `orca.yaml` setup keeps its own trust rule.
+    - **Test.** `repo-programs-off-create.test.ts`: the real runtime create and real git, with a
+      `post-checkout` marker and a repository-config smudge marker on a `.gitattributes` the base
+      commits. A worker start through `createWorkerWorktree` and a move's target params through
+      `WorktreeCreate` and `buildManagedWorktreeCreateArgs` run neither and write the file as stored;
+      a trusted project's worker start and a person's create in an untrusted one run both.
+      `worktree-move-index-nested.test.ts` checks the runner sends the flag.
+    - **Code.** `src/main/fork/repo-programs-off/repo-programs-off.ts`. Upstream hooks below.
 
 ## Patch list
 
@@ -10914,6 +10940,7 @@ Apply these in this order. Each one is a single commit.
 522. `BAD-1724 The device rows records' key resists a script of the same user: its copy under orcad's host key (a file any process of the user reads) is kept only on a data folder orcad serves (fork-device-rows-key.orcad-serves, or orcad's own instance lock), elsewhere it is removed and the key replaced with the rows signed again; an unkeyed record is never adopted, every row waits`
 523. `BAD-1735 Upstream's updater.check, updater.download and updater.install, which no orca command calls, wait for a person when the orca CLI calls them (host-update, refused with no window as on a server, and from a paired computer's agent); the window, a paired window (the update card) and a phone (Restart Orca) go as before`
 524. `BAD-1742 Upstream's bots.discord methods, which no orca command calls, wait for a person when the orca CLI calls them (discord-bot, refused with no window and from a paired computer's agent); the window, a paired window and a phone go as before`
+525. `BAD-1720 A worker start's new workspace and a move's target are checked out with no repository hook, fsmonitor or submodule recursion and no filter program the repository's own config names, unless the person trusts the project (Always trust of its hooks)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -13269,6 +13296,14 @@ Upstream files only get short hooks, which keeps merges small:
   refusal live in `buildNetworkSshPolicyEnv` (`withUnattendedFetchConfig`).
   BAD-1628 adds `--no-recurse-submodules` to the background fetch in
   `runtime-remote-fetch-controller.ts`; the filter overrides are in fork files only.
+- Agent creates with repository programs off (BAD-1720), small edits in stock files:
+  `gitExecFileAsync` in `git-exec-file.ts` runs through `forkGitWithRepoProgramsOff`;
+  `performManagedWorktreeCreate` in `workspace-creation.ts` calls `forkCreateWithRepoProgramsOff`
+  around `withProjectWorktreeCreate`; `runtime-local-git-worktree-create.ts` skips the prepared
+  checkout while `forkRepoProgramsOffActive()`; `forkRepoProgramsOff` is a field of
+  `RuntimeManagedWorktreeCreateArgs` and `WorktreeCreate` (mapped in `worktree-create-args.ts`), set
+  by `worker-worktree-creation.ts` and `federated-worker-agent-launch.ts`. A merge that drops one
+  (other than the legacy remote start's) fails `repo-programs-off-create.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

@@ -20,6 +20,7 @@ import { getRepoExecutionHostId } from '../../../../shared/execution-host/execut
 import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
 import { extendOrcaWorktreeSettle } from '../../../ipc/worktrees/listing/orca-worktree-mutation-echo'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
+import { forkCreateWithRepoProgramsOff } from '../../../fork/repo-programs-off/repo-programs-off'
 
 export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWithGroupFolderSetup {
   abstract resolveLineageForWorktreeCreate(
@@ -58,7 +59,8 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
     )
 
     const repo = await this.resolveRepoSelector(args.repoSelector)
-    return withProjectWorktreeCreate(repo, async () => {
+    // Fork (BAD-1720): a worker's or a move's create in an untrusted project runs no repository program.
+    return forkCreateWithRepoProgramsOff(args, this, repo, withProjectWorktreeCreate, async () => {
       const { applyWorkspaceCreatePluginHook } =
         await import('../../../plugins/hooks/workspace-create-plugin-hook')
       const request = await applyWorkspaceCreatePluginHook(args, repo)

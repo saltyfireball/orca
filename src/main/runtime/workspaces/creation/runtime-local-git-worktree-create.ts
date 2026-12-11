@@ -19,6 +19,7 @@ import type {
 } from '../../repositories/runtime-remote-fetch-controller'
 import { staleRemoteTrackingBaseWarning } from '../../repositories/runtime-remote-tracking-base-fetch'
 import type { RuntimeLocalWorktreeCreateBase } from './runtime-local-worktree-create-base'
+import { forkRepoProgramsOffActive } from '../../../fork/repo-programs-off/repo-programs-off'
 import { isGeneratedWorktreeCreateName } from '../../../../shared/new-workspace/worktree-create-retry-policy'
 import {
   consumePreparedWorktreeCreate,
@@ -151,7 +152,9 @@ export async function createRuntimeLocalGitWorktree(args: {
     addResult = await runOrcaWorktreeMutation(args.repo.id, () =>
       args.timing.time('git_worktree_add', async () => {
         // Exact mode skips prepared checkouts so the final write is a non-forcing `worktree add -b`.
-        if (
+        if (forkRepoProgramsOffActive()) {
+          // Fork (BAD-1720): a prepared checkout ran the repository's programs, and its rearm would again.
+        } else if (
           sparseDirectories.length > 0 ||
           args.checkoutExistingBranch ||
           args.request.branchIntent === 'open-existing-v2' ||

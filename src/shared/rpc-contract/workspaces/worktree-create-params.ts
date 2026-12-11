@@ -99,6 +99,8 @@ export const WorktreeCreate = lazyZodSchema(() =>
         })
         .optional(),
       runHooks: OptionalBoolean,
+      // Fork (BAD-1720): run no repository hook or filter unless the project is trusted; older hosts strip it.
+      forkRepoProgramsOff: z.literal(true).optional(),
       activate: OptionalBoolean,
       // Paired desktop/web defaults to caller navigation with no activation event; reveal from the result’s setup/startup/defaultTabs.
       // Explicit targets opt into all-surface reveal.
