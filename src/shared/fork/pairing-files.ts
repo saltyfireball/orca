@@ -16,6 +16,8 @@ export const ROWS_RECORD_PLAIN_KEY_FILE = 'fork-device-rows-key.json'
 /** BAD-1713: a copy of a keychain-sealed key under orcad's host key, so orcad on the same data
  *  folder reads the key the Electron runtime sealed. */
 export const ROWS_RECORD_HOST_SEALED_KEY_FILE = 'fork-device-rows-key.host.sealed'
+/** BAD-1724: orcad's mark that it serves this data folder, so the copy above is kept for it. */
+export const ROWS_RECORD_ORCAD_SERVES_FILE = 'fork-device-rows-key.orcad-serves'
 
 export const PAIRING_FILES = [
   DEVICE_REGISTRY_FILE,
@@ -29,5 +31,6 @@ export const PAIRING_FILES = [
   BOT_SHARE_ROWS_RECORD_FILE,
   ROWS_RECORD_SEALED_KEY_FILE,
   ROWS_RECORD_HOST_SEALED_KEY_FILE,
+  ROWS_RECORD_ORCAD_SERVES_FILE,
   ROWS_RECORD_PLAIN_KEY_FILE
 ] as const
