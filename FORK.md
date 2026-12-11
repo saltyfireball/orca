@@ -10014,6 +10014,16 @@ ones `SLRM-123 `).
       does not hold it ("Not the logs. Yes, delete it." passes). The refusal names the rule
       (`question`, `negated`, `restricted`, `conditioned`, `taken-back`). Test: the
       next-sentence case and the relayAnswer case of `owner-quote.test.ts`.
+    - **A deferred or narrowed short yes (BAD-1725).** "yes, tomorrow" released the ask now: no
+      word beside the yes was on a list, and the message was short. Now a deferral word
+      (tomorrow, tonight, soon, next, a weekday, weekend, lunch, ...; `DEFERRAL` in
+      `owner-quote-narrowing.ts`) counts as a restricting word, beside the run or in a later
+      sentence, at any message length. And a short answer (3 words or fewer) from a short message
+      (12 words or fewer) passes only when every word beside it, in its sentences and later ones, is
+      plain assent (go ahead, ok, please, thanks, ...) or points at the ask the message names (`for
+      #12`); otherwise it is refused as `narrowed` ("yes, on staging", "yes in prod", "yes, just the
+      docs"). Passing the owner's whole message still releases it, scope and all. Test:
+      `owner-quote-narrowing.test.ts`.
     - **The used-messages record is guarded and fails closed (BAD-1679).** `fork-owner-quote-uses.json`
       was in no command guard file group, and a missing or unreadable record loaded as empty, so an
       agent that emptied it and waited for a restart could pass a used owner's message for a second,
@@ -10732,6 +10742,7 @@ Apply these in this order. Each one is a single commit.
 513. `BAD-1726 Tests: the host-recorded test files (real Electron, the macOS file rules, a fine mtime) run in Fork sync's fork-host-tests job on macos-15 over fork-tests.mjs list-host, and fork-tests.mjs check fails on a recorded file no step or lane runs instead of only printing it`
 514. `BAD-1730 The owner's own paired devices tick the owner's steps as the owner on a host signed in to no Orca Cloud account: a device marked as the owner's, or one claiming the account a marked device claims, answers the ask on its last tick; another account's device still ticks as a teammate`
 515. `BAD-1736 Fork sync loads the fork orcad template's win32 slots on Windows (orcad-template-win32 on windows-2022 and windows-11-arm: every .node in the slot, the three Windows addons required, and the template CLI --help) before a release publishes, and orcad-template-fork fails by name when a hashFiles guard on its Windows addon downloads finds no upstream build script`
+516. `BAD-1725 A hard-gated owner's short yes is refused when a deferral word (tomorrow, tonight, next week, a weekday) stands beside it or after it, or when its short message adds more than assent beside it (yes, on staging), so a conditional yes never releases the ask now`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
