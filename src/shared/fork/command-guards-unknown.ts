@@ -22,7 +22,8 @@ const READERS = new Set(
   ).split(' ')
 )
 /** Commands that run their arguments on another machine or in a container, whose paths are not
- *  this machine's. */
+ *  this machine's. A docker, podman or nerdctl run with a host folder in it is read by its runner
+ *  (BAD-1723, command-guards-containers.ts). */
 const ELSEWHERE = new Set(
   'ssh mosh docker podman nerdctl kubectl lxc incus limactl multipass vagrant adb'.split(' ')
 )
