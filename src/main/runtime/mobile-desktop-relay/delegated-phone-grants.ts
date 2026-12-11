@@ -13,6 +13,7 @@ import type { MobileDesktopRelayHost, MobileDesktopRelayHosts } from './mobile-d
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { pairedDesktopInstanceId } from '../../ipc/runtime-environments/connections/paired-desktop-instance-id'
 import { relayedPhoneKey, unavailable, type RelayedPhone } from './mobile-desktop-relay-link'
+import { forkSendDelegatedOwnerMarks } from '../../fork/device-approval/delegated-owner-marks'
 
 const SyncResultSchema = lazyZodSchema(() =>
   z.object({
@@ -59,12 +60,15 @@ export async function syncDelegatedPhoneGrants(
   const runtimeDevices = capabilities.includes(DELEGATED_RUNTIME_DEVICES_RUNTIME_CAPABILITY)
   const sent = runtimeDevices ? phones : phones.filter((phone) => phone.scope !== 'runtime')
   await beforeSync()
+  const clientInstanceId = capabilities.includes(
+    DELEGATED_MOBILE_DEVICE_SYNC_ORIGIN_RUNTIME_CAPABILITY
+  )
+    ? await pairedDesktopInstanceId(getAppEnvironment().getPath('userData'))
+    : undefined
   const response = await hosts.call(host, DELEGATED_MOBILE_DEVICE_SYNC_METHOD, {
     phones: sent.slice(0, DELEGATED_MOBILE_DEVICE_SYNC_MAX_PHONES),
     // Names this installation, so the host drops only its phones on a row other desktops share.
-    ...(capabilities.includes(DELEGATED_MOBILE_DEVICE_SYNC_ORIGIN_RUNTIME_CAPABILITY)
-      ? { clientInstanceId: await pairedDesktopInstanceId(getAppEnvironment().getPath('userData')) }
-      : {})
+    ...(clientInstanceId ? { clientInstanceId } : {})
   })
   if (!response.ok) {
     throw new RemoteRuntimeClientError('remote_runtime_unavailable', response.error.message)
@@ -76,6 +80,8 @@ export async function syncDelegatedPhoneGrants(
       'Remote Orca runtime returned an invalid delegated device sync.'
     )
   }
+  // Fork (BAD-1733): the phones its owner marked here read as the owner's on that server too.
+  forkSendDelegatedOwnerMarks(hosts, host, capabilities, sent, clientInstanceId)
   return {
     kind: 'ready',
     fence: host.fence,

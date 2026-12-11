@@ -120,6 +120,7 @@ import {
 } from '../fork/custom-acp-agents/custom-acp-agents-wire'
 import { ForkDeputyActParams, ForkDeputyLogParams, ForkDeputyStatusParams } from '../fork/deputy'
 import {
+  ForkDelegatedOwnerMarksParams,
   ForkDeviceListParams,
   ForkDeviceMarkOwnParams,
   ForkDeviceTargetParams
@@ -2075,6 +2076,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.deputy.log': ForkDeputyLogParams,
   'fork.deputy.status': ForkDeputyStatusParams,
   'fork.devices.approve': ForkDeviceTargetParams,
+  'fork.devices.delegatedOwnerMarks': ForkDelegatedOwnerMarksParams,
   'fork.devices.deny': ForkDeviceTargetParams,
   'fork.devices.list': ForkDeviceListParams,
   'fork.devices.markOwn': ForkDeviceMarkOwnParams,

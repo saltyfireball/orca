@@ -57,3 +57,14 @@ export const ForkDeviceListParams = lazyZodSchema(() => z.object({}))
 export const ForkDeviceMarkOwnParams = lazyZodSchema(() =>
   z.object({ deviceId: z.string().trim().min(1).max(200), own: z.boolean() })
 )
+
+/** Fork BAD-1733: the relayed phones (by their key in the delegated device sync) the desktop's owner marked there. */
+export const ForkDelegatedOwnerMarksParams = lazyZodSchema(() =>
+  z
+    .object({
+      phoneKeys: z.array(z.string().min(1).max(128)).max(32),
+      clientInstanceId: z.string().min(1).max(128).optional()
+    })
+    .strict()
+)
+export type ForkDelegatedOwnerMarksParams = z.infer<typeof ForkDelegatedOwnerMarksParams>

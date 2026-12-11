@@ -1366,6 +1366,7 @@
     "fork.deputy.log",
     "fork.deputy.status",
     "fork.devices.approve",
+    "fork.devices.delegatedOwnerMarks",
     "fork.devices.deny",
     "fork.devices.list",
     "fork.devices.markOwn",

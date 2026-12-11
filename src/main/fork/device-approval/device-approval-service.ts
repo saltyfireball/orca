@@ -238,7 +238,9 @@ export function listForkPairedDevices(marked?: ReadonlySet<string>): ForkDeviceL
       lastSeenAt: row.lastSeenAt,
       ...(via ? { via } : {}),
       // BAD-1502: only a row that can be marked carries it, so the window offers the button there alone.
-      ...(marked && forkOwnerMarkable(row) ? { ownerMarked: marked.has(row.deviceId) } : {})
+      ...(marked && forkOwnerMarkable(row, (id) => registry.getDevice(id))
+        ? { ownerMarked: marked.has(row.deviceId) }
+        : {})
     }
   })
   return {

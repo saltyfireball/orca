@@ -2,6 +2,7 @@
 // owner and approved paired desktops can act; a waiting device is refused before it gets here.
 import { defineMethod } from '../../core'
 import {
+  ForkDelegatedOwnerMarksParams,
   ForkDeviceListParams,
   ForkDeviceMarkOwnParams,
   ForkDeviceTargetParams
@@ -20,6 +21,8 @@ import {
   forkApproveDevicePerson,
   forkRequireOwnerPerson
 } from '../../../../fork/pairing-person/pairing-person-rpc'
+import { forkTakeDelegatedOwnerMarks } from '../../../../fork/device-approval/delegated-owner-marks'
+import { FORK_DELEGATED_OWNER_MARKS_METHOD } from '../../../../../shared/fork/delegated-owner-marks-capability'
 
 export const FORK_DEVICE_APPROVAL_METHODS = [
   defineMethod({
@@ -40,6 +43,15 @@ export const FORK_DEVICE_APPROVAL_METHODS = [
     params: ForkDeviceMarkOwnParams,
     handler: async (params, context) =>
       markForkOwnerDevice(context.caller, params.deviceId, params.own)
+  }),
+  // BAD-1733: a desktop paired here names which phones it relays here its owner marked on it.
+  defineMethod({
+    name: FORK_DELEGATED_OWNER_MARKS_METHOD,
+    // As the delegated device sync it follows: paired desktops lack host-admin.
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ForkDelegatedOwnerMarksParams,
+    handler: (params, context) => forkTakeDelegatedOwnerMarks(params, context)
   }),
   defineMethod({
     name: 'fork.devices.approve',

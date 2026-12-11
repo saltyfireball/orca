@@ -6305,7 +6305,8 @@ ones `SLRM-123 `).
     marked device is the owner's (Owner steps). Nothing else reads the mark: the bot-typed-in-orca
     owner rule, sender lines and every other use of `typedBy` are unchanged.
   - **Who can mark.** `fork.devices.markOwn {deviceId, own}` (host-admin) refuses every caller but
-    this computer's own window (caller `desktop`): a paired desktop or phone, an agent's CLI over a
+    this computer's own window (caller `desktop`; BAD-1733 adds the relaying desktop for its own
+    phones, below): a paired desktop or phone, an agent's CLI over a
     pairing, the local CLI (the owner token's holder and agents) are all refused. `fork.devices.list`
     returns `ownerMarked` only to the window, so a server's list shows no button, and (BAD-1502)
     only on a row that can be marked, so a paired computer's row shows none either.
@@ -6318,10 +6319,11 @@ ones `SLRM-123 `).
     and that the same phone after its pairing is removed, an unmarked device and a send with no
     caller read `unknown`.
   - **What can be marked.** Only a phone paired straight to this computer (scope `mobile`, no
-    `parentDeviceId`). A paired computer cannot be marked: whether its caller is a person or an
-    agent is a capability its own client declares, so an agent on it could leave that out and read
-    as the owner. A relayed phone cannot be marked either, since its traffic passes through such a
-    computer. A mark covers one pairing row, by its host-held device id. A re-keyed install
+    `parentDeviceId`), or (BAD-1733) a phone a computer paired straight here relays (a delegated
+    mobile row whose parent may mint children, upstream's `mayMintDelegatedDevices`). A paired
+    computer cannot be marked: whether its caller is a person or an agent is a capability its own
+    client declares, so an agent on it could leave that out and read as the owner. A relayed
+    computer or browser session is a runtime row, so it cannot be marked either. A mark covers one pairing row, by its host-held device id. A re-keyed install
     (`forkedFrom`) is a new row; see the next item for when it carries its source's mark. The mark
     is read when a turn is sent to the agent, not when it was typed: marking or unmarking changes
     how a queued turn reads.
@@ -6339,6 +6341,34 @@ ones `SLRM-123 `).
     Device approval list hides the token row a key replaced (`isSupersededMobileTokenRow`, as
     upstream's own phone list does), so the phone shows once, as its key's row with `via` the old
     one.
+  - **A phone through the owner's desktop (BAD-1733).** Upstream relays a phone that reaches a paired
+    server through its desktop as a delegated mobile row on that server (`parentDeviceId` the
+    desktop's runtime pairing). Before, such a row could not be marked, so on a headless server its
+    turns reached custom ACP agents unattributed (`reason=unmarked`) and owner checks refused them.
+    It can be marked two ways now: by a person in that server's own window (Mark as mine, as for a phone
+    paired straight to it), or the desktop that relays it. After each delegated device sync to a
+    server that advertises `fork.devices.delegated-owner-marks.v1`, and again whenever a mark
+    changes on the desktop, the desktop sends `fork.devices.delegatedOwnerMarks {phoneKeys,
+    clientInstanceId}`: the sync keys of the phones its owner marked as theirs in the desktop's own
+    window. The server marks those of that desktop's children and unmarks its other ones (of its
+    installation, when it names one), so the desktop's Not mine reaches the server at once. The
+    server refuses the call unless it comes from a computer paired straight to it that may relay
+    phones (not an agent's CLI over its pairing, `isAgentRpcCaller`), and from a teammate's
+    computer: one whose Orca account claim is not the host's cloud account, or on a host with none,
+    not an account a device marked there claims. The mark lives as long as the row: the desktop
+    dropping the phone, or a revoke of the desktop, removes it. Limits: the agent split is the
+    desktop's own report, as for BAD-1390; a teammate's desktop on a host with no account and
+    nothing marked reads as the owner's. `delegated-owner-marks.test.ts` proves, through the
+    dispatcher and a real registry with delegated rows, that the desktop's list marks its phone (its
+    turns then read `marked`) and its empty list unmarks it, that the window marks a relayed phone
+    but not a relayed computer or browser session, that an agent's CLI and another account's
+    desktop are refused, and through the desktop's real delegated device sync that it sends the
+    marked phones after a sync and again on a new mark. Code:
+    `src/main/fork/device-approval/delegated-owner-marks.ts`, `setForkDelegatedOwnerMarks` and
+    `onForkOwnerMarksChanged` in `owner-device-marks.ts`,
+    `src/shared/fork/delegated-owner-marks-capability.ts`. Upstream hooks:
+    `delegated-phone-grants.ts` (one `forkSendDelegatedOwnerMarks` call after a sync answered),
+    `protocol-version.ts` (the capability in `RUNTIME_CAPABILITIES`).
   - **Removal.** Removing a pairing (or its parent) removes the row, and the mark goes with it: a
     read finds no row, drops the mark and saves. Unmarking works the same way.
   - **State.** `fork-owner-devices.json` in the data folder (mode 0600, `{version: 1, devices}`).
@@ -10825,6 +10855,7 @@ Apply these in this order. Each one is a single commit.
 518. `BAD-1732 The phone's Accounts screen names the login Claude's System default holds (systemDefaultEmail from the host's snapshot, host target only), as the desktop picker does`
 519. `BAD-1723 Command guards read docker, podman and nerdctl run and create when the container has a host folder in it (-v, --volume, --mount type=bind, --volumes-from, podman --rootfs): a delete inside it is taken back to the host folder it reaches and meets the delete rule; a container with no host folder in it, docker exec and a remote daemon run elsewhere as before`
 520. `BAD-1731 The person check reads the orca CLI's process tree on this host (its process id rides the runtime socket's request envelope): an agent program above the CLI, a call with no process id, a gone or unreadable one, or a detached CLI is an agent's, so clearing the agent markers no longer passes forkRequireOwnerPerson, pairing or agent send as the person`
+521. `BAD-1733 A phone that reaches a paired server through the owner's desktop can carry the owner mark there: the server's window marks its delegated row, and the desktop that relays it sends the phones its owner marked on it after each sync and on each mark change, refused to an agent's CLI and to another account's desktop`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
