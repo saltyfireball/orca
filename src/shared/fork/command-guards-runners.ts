@@ -2,14 +2,17 @@
 // (taskset's mask, chrt's priority, script's file, parallel's arguments), that run shell text
 // (watch, script -c, strace -o '|cmd') or take options of their own shape (macOS arch).
 
+import { CONTAINER_RUNNERS, type ContainerRead } from './command-guards-containers'
 import { MORE_RUNNERS } from './command-guards-more-runners'
 import { THIRD_RUNNERS } from './command-guards-third-runners'
 import { WRAPPER_OPTIONS, readWrapperOptions } from './command-guards-wrapper-options'
 
 type Unread = { scripts: string[]; unread: string | null }
-/** `cwdUnknown` (BAD-1622): the command runs in another folder, so its relative paths are unknown. */
+/** `cwdUnknown` (BAD-1622): the command runs in another folder, so its relative paths are unknown.
+ *  `container` (BAD-1723): the command runs in a container that sees these host folders. */
 export type RunnerRead = ({ words: string[]; stdinArgs: boolean } | Unread) & {
   cwdUnknown?: boolean
+  container?: ContainerRead
 }
 
 const quote = (word: string): string => `'${word.replace(/'/g, `'\\''`)}'`
@@ -153,5 +156,6 @@ export const RUNNERS: Record<string, (words: string[]) => RunnerRead> = {
   parallel,
   arch,
   ...MORE_RUNNERS,
-  ...THIRD_RUNNERS
+  ...THIRD_RUNNERS,
+  ...CONTAINER_RUNNERS
 }

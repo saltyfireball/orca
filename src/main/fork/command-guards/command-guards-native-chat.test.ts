@@ -185,7 +185,14 @@ describe('heredocs in a native chat (BAD-785)', () => {
     ['pnpx rimraf /opt/data', 'delete-outside-workspace'],
     ['trash /opt/data', 'delete-outside-workspace'],
     ['frobwrap git push --force origin main', 'force-push'],
-    ['bwrap --bind /srv/data /work/data rm -rf /work/data', 'unreadable-command']
+    ['bwrap --bind /srv/data /work/data rm -rf /work/data', 'unreadable-command'],
+    // BAD-1723: a container's host bind mounts.
+    ['docker run --rm -v /opt/data:/d alpine rm -rf /d', 'delete-outside-workspace'],
+    [
+      'podman run --mount type=bind,src=/opt/data,dst=/d alpine rm -rf /d',
+      'delete-outside-workspace'
+    ],
+    ['nerdctl run --volume /opt/data:/d alpine sh -c "rm -rf /d"', 'delete-outside-workspace']
   ])('denies %s as %s', async (command, rule) => {
     const reply = await forceTheHook(`chat-${randomUUID()}`, undefined, command)
     expect(child(reply, 'hookSpecificOutput').permissionDecision).toBe('deny')
