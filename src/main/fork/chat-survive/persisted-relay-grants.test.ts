@@ -235,6 +235,10 @@ describe('persisted relay grants (BAD-947)', () => {
     const crashed = relayOn(grants())
     await crashed.grant('bot-3', {})
     expect(crashed.botOf(other.token)).toBe('bot-2')
+    // The run after the crash ends before the held writes land: its own write of the file (still
+    // holding bot-2) must not land after them. Two runs never share one file in the app; only
+    // this test keeps the crashed run's writes alive to release them later.
+    await quit(crashed)
     release()
     await Promise.all([dropping, revoking])
     // Once answered, the next run never brings either back.
