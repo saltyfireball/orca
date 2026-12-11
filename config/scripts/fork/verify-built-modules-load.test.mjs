@@ -1,6 +1,16 @@
 // BAD-1659: every module the CLI build emits loads once, and the built CLI starts.
 // BAD-1672: process and worker entries, and the server template's child bundles, run one by one.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
+import { createRequire } from 'node:module'
+import { parse } from 'yaml'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -14,7 +24,9 @@ import {
   ENTRY_EXPECTED_FAULTS,
   orcadTemplateFailures,
   PROCESS_ENTRIES,
-  REPO_ROOT
+  REPO_ROOT,
+  orcadTemplateTargetFailures,
+  WINDOWS_TEMPLATE_ADDONS
 } from './verify-built-modules-load.mjs'
 
 const dirs = []
@@ -257,5 +269,108 @@ describe('fork sync runs the server bundle check', () => {
     expect(build).toBeGreaterThan(0)
     expect(check).toBeGreaterThan(build)
     expect(upload).toBeGreaterThan(check)
+  })
+})
+
+// BAD-1736: the template's win32 slots load on Windows. On another host the check refuses, so it
+// can never pass by loading nothing; on this host it loads the host's own slot the same way.
+describe('template target load check', () => {
+  const host = { platform: process.platform, arch: process.arch }
+  const hostTarget = `${host.platform}-${host.arch}`
+  /** A native addon built for this host, from the repo's own dependencies; none on some hosts. */
+  const hostAddon = (() => {
+    const require = createRequire(path.join(REPO_ROOT, 'package.json'))
+    for (const name of [`${hostTarget}`, `${hostTarget}-glibc`, `${hostTarget}-musl`]) {
+      try {
+        return require.resolve(`@parcel/watcher-${name}/watcher.node`)
+      } catch {}
+    }
+    return null
+  })()
+
+  function template(target, addons) {
+    const root = outDir({ 'out/cli/index.js': 'process.exit(0)' })
+    mkdirSync(path.join(root, 'targets', target), { recursive: true })
+    for (const [name, source] of Object.entries(addons)) {
+      const file = path.join(root, 'targets', target, name)
+      mkdirSync(path.dirname(file), { recursive: true })
+      if (source === null) {
+        writeFileSync(file, 'not a native module')
+      } else {
+        symlinkSync(source, file)
+      }
+    }
+    return root
+  }
+
+  it('refuses a target of another platform or arch instead of loading nothing', () => {
+    const root = template('win32-x64', {})
+    expect(
+      orcadTemplateTargetFailures(root, 'win32-x64', { platform: 'linux', arch: 'x64' })
+    ).toEqual([{ file: 'win32-x64', message: 'needs a win32-x64 host; this is linux-x64' }])
+  })
+
+  it.skipIf(!hostAddon)('loads each addon of the host slot and starts the CLI', () => {
+    const root = template(hostTarget, { 'watcher.node': hostAddon })
+    expect(orcadTemplateTargetFailures(root, hostTarget, host)).toEqual([])
+  })
+
+  it('names an addon that does not load, a slot with none, and a CLI that does not start', () => {
+    const broken = template(hostTarget, { 'prebuilds/pty.node': null })
+    const failures = orcadTemplateTargetFailures(broken, hostTarget, host)
+    expect(failures.map(({ file }) => file)).toEqual([`targets/${hostTarget}/prebuilds/pty.node`])
+    expect(failures[0].message).toMatch(/^exit 1: /)
+    const empty = template(hostTarget, {})
+    writeFileSync(path.join(empty, 'out/cli/index.js'), 'process.exit(4)')
+    expect(orcadTemplateTargetFailures(empty, hostTarget, host).map(({ file }) => file)).toEqual([
+      `targets/${hostTarget}`,
+      'out/cli/index.js --help'
+    ])
+  })
+
+  it('needs every Windows addon build-orcad.mjs stages in a win32 slot', () => {
+    const root = template('win32-x64', {})
+    const failures = orcadTemplateTargetFailures(root, 'win32-x64', {
+      platform: 'win32',
+      arch: 'x64'
+    })
+    expect(failures.filter(({ message }) => message === 'missing').map(({ file }) => file)).toEqual(
+      WINDOWS_TEMPLATE_ADDONS.map((name) => `targets/win32-x64/${name}`)
+    )
+    const artifacts = readFileSync(
+      path.join(REPO_ROOT, 'src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'),
+      'utf8'
+    )
+    for (const name of WINDOWS_TEMPLATE_ADDONS) {
+      expect(artifacts).toContain(`= '${name}'`)
+    }
+  })
+})
+
+describe('fork sync runs the win32 slot check', () => {
+  it('on a Windows runner per win32 target, over the template the fork job uploaded', () => {
+    const workflow = parse(
+      readFileSync(path.join(REPO_ROOT, '.github/workflows/fork-sync.yml'), 'utf8')
+    )
+    const job = workflow.jobs['orcad-template-win32']
+    expect(job.needs).toContain('orcad-template-fork')
+    expect(job.strategy.matrix.include).toEqual([
+      { os: 'windows-2022', target: 'win32-x64' },
+      { os: 'windows-11-arm', target: 'win32-arm64' }
+    ])
+    expect(job['runs-on']).toBe('${{ matrix.os }}')
+    const download = job.steps.find((step) => step.with?.name === 'orcad-template-fork')
+    expect(download.with.path).toBe('${{ runner.temp }}/orcad-template')
+    const check = job.steps.at(-1)
+    expect(check.run).toBe(
+      'node config/scripts/fork/verify-built-modules-load.mjs --orcad-template-target "$RUNNER_TEMP/orcad-template" "$TARGET"'
+    )
+    expect(check.env.TARGET).toBe('${{ matrix.target }}')
+    // The fork job uploads what build:orcad-template wrote, which the check reads.
+    const upload = workflow.jobs['orcad-template-fork'].steps.find(
+      (step) => step.with?.name === 'orcad-template-fork'
+    )
+    expect(upload.with.path).toBe('out/orcad-template/')
+    expect(job.if).toBe(workflow.jobs['orcad-template-fork'].if)
   })
 })

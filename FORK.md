@@ -5368,7 +5368,9 @@ ones `SLRM-123 `).
     it is added. `--orcad-template DIR` runs the same per-entry check on the server template's 30
     child bundles (`ORCAD_CHILD_ENTRY_POINTS`) and runs its CLI's `--help`; the
     `orcad-template-fork` job of Fork sync runs it on Linux after `pnpm build:orcad-template` and
-    before the upload that the Linux tarballs pack and the Mac app ships. The server bundles are
+    before the upload that the Linux tarballs pack and the Mac app ships. BAD-1736:
+    `--orcad-template-target DIR TARGET` loads a target slot's native addons on a host of that
+    target, and Fork sync runs it on Windows for both win32 slots. The server bundles are
     esbuild's, which hoists imports, so the late-import fault cannot occur there; an import cycle
     can (`ReferenceError: Cannot access 'x' before initialization`). One child that reads
     `workerData.kind` before any guard passes on exactly that fault (`ENTRY_EXPECTED_FAULTS`).
@@ -10710,6 +10712,7 @@ Apply these in this order. Each one is a single commit.
 511. `BAD-1502 A phone the owner marked keeps the mark when upstream's device-key migration moves it to a new row: the key row (forkedFrom the marked one) reads marked while its source is marked and paired, so its turns reach custom ACP agents as the owner again; the Device approval list shows the phone once; each custom ACP turn logs its device and why its author reads as it does to fork-custom-acp-author.log`
 512. `BAD-1715 Merge upstream v1.4.305: conflicts keep upstream's change plus the fork's (restart guard relaunch registers first, custom-acp in bot-agents.ts); seven upstream files the fork touches that upstream grew past max-lines take their fork lines through fork hook modules, upstream's split of structured-agent-session-child-exit.ts is taken in, and the settings catalog is regenerated`
 513. `BAD-1726 Tests: the host-recorded test files (real Electron, the macOS file rules, a fine mtime) run in Fork sync's fork-host-tests job on macos-15 over fork-tests.mjs list-host, and fork-tests.mjs check fails on a recorded file no step or lane runs instead of only printing it`
+514. `BAD-1736 Fork sync loads the fork orcad template's win32 slots on Windows (orcad-template-win32 on windows-2022 and windows-11-arm: every .node in the slot, the three Windows addons required, and the template CLI --help) before a release publishes, and orcad-template-fork fails by name when a hashFiles guard on its Windows addon downloads finds no upstream build script`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -13437,6 +13440,20 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
      (BAD-1711: upstream v1.4.304 made the registry addon required and the fork job lacked its
      download, which failed the release). `config/scripts/fork/orcad-template-fork-artifacts.test.mjs`
      fails when upstream's assembly gains a named download the fork job does not have.
+   - The security and registry downloads keep upstream's `if: hashFiles(...)` guard on the
+     upstream build script for each addon. Should upstream move that script, the step would be
+     skipped with no word. A step before the downloads (BAD-1736,
+     `config/scripts/fork/fork-download-guards.mjs orcad-template-fork`) fails the job with a
+     `::error::` naming the step and each path its guard looks for when none of them exists.
+   - **orcad-template-win32 (BAD-1736).** After orcad-template-fork, one job per win32 target
+     (`windows-2022` for `win32-x64`, `windows-11-arm` for `win32-arm64`) downloads the
+     `orcad-template-fork` artifact and runs `verify-built-modules-load.mjs
+     --orcad-template-target DIR TARGET` with Node alone (no install). It loads every `.node` file
+     under `targets/<target>/` in a child node (the three Windows addons must be there, with
+     node-pty's and the watcher's), and runs the template CLI's `--help` on Windows. A host of
+     another platform or arch is refused, so it never passes by loading nothing. Before this the
+     x64 addons were loaded only on the lane that built them, the arm64 ones never, and no step
+     ran a win32 template. build-mac's `qualified` gate waits for both checks.
    - A failed API call does not end a wait (BAD-780). The gate retries a network error, HTTP 429 or
      any 5xx, pausing 5s, 10s, 20s, then 30s, until its own 45-minute deadline, which a run of errors
      never extends or shortens. A failed lane, a 401, 403, 404 or other 4xx still fails at once.
@@ -13466,7 +13483,8 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
      as an update.
    - Checks that `latest-mac.yml` and the app both carry the fork version.
    - Waits until every job of orcad-template has passed, upstream's own template assembly
-     included (`fork-run-gate.mjs qualified`). Nothing is published before that.
+     included, and both `orcad-template-win32` checks (BAD-1736) (`fork-run-gate.mjs
+     qualified`). Nothing is published before that.
    - Publishes the arm64 dmg, the arm64 zip and `latest-mac.yml` as release `v<fork version>`.
      It pushes the tag `v<fork version>` at the built commit over SSH with the deploy key first,
      then creates the release on that tag (`--verify-tag`); a rerun whose tag already points at
