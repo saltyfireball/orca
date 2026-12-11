@@ -4,6 +4,7 @@
 // text so the rules can refuse a risky verb they cannot see into. Heredoc bodies are data unless
 // the command that reads them may run them (a shell, ssh, a pipe into one, a process substitution).
 
+import type { ContainerMount } from './command-guards-containers'
 import { tokenize, type Segment } from './command-guards-tokens'
 import {
   COMPOUND_ENDS,
@@ -30,7 +31,14 @@ export type SimpleCommand = {
   cwd: string | null
   /** The arguments also come from standard input (xargs), so the paths are unknown. */
   stdinArgs: boolean
+  /** BAD-1723: the command runs in a container with host folders in it; `cwd` is then the
+   *  container's. Absent: it runs on this machine. */
+  container?: CommandContainer
 }
+
+/** A container's host mounts (the host words with known variables put in) and the folder on this
+ *  machine its runner was started from, which a relative host word starts at. */
+export type CommandContainer = { mounts: ContainerMount[]; hostCwd: string | null }
 
 /** What could not be read: the part of the text and why, so the agent can reword it. */
 export type ShellProblem = {
@@ -69,13 +77,14 @@ function withoutRedirects(words: string[]): string[] {
 }
 
 function joinCwd(cwd: string | null, target: string | undefined): string | null {
-  if (cwd === null || target === undefined || /[$`*?[]/.test(target) || target === '-') {
+  if (target === undefined || /[$`*?[]/.test(target) || target === '-') {
     return null
   }
+  // BAD-1723: an absolute folder needs no known start (a container's unknown working directory).
   if (target.startsWith('/')) {
     return target
   }
-  return `${cwd.replace(/\/+$/, '')}/${target}`
+  return cwd === null ? null : `${cwd.replace(/\/+$/, '')}/${target}`
 }
 
 type ReadState = {
@@ -114,7 +123,8 @@ function read(
   state: ReadState,
   depth: number,
   exec: boolean,
-  inherited: Vars
+  inherited: Vars,
+  container: CommandContainer | null
 ): void {
   if (depth > MAX_DEPTH) {
     fail(state, 'it nests wrappers (bash -c, eval, $( )) too deeply', input, input)
@@ -171,6 +181,18 @@ function read(
     if (dynamic) {
       vars.clear()
     }
+    // BAD-1723: a container with host folders in it; one started inside another container sees
+    // that container's paths, so its host folders are unknown.
+    const started = unwrapped?.container
+    const view: CommandContainer | null = started
+      ? {
+          mounts: started.mounts.map((mount) => ({
+            guest: mount.guest,
+            host: container || mount.host === null ? null : expandKnown(mount.host, vars)
+          })),
+          hostCwd: unwrapped?.cwdUnknown ? null : cwd
+        }
+      : container
     const runs =
       exec ||
       seg.proc ||
@@ -180,13 +202,13 @@ function read(
       feedsShell(segments, index, vars)
     for (const doc of seg.docs) {
       if (runs || doc.unterminated) {
-        read(doc.body, cwd, state, depth + 1, true, new Map())
+        read(doc.body, cwd, state, depth + 1, true, new Map(), view)
       } else if (doc.kind === 'heredoc') {
         dataRanges.push(doc.range)
       }
       if (!runs && !doc.unterminated && doc.kind === 'heredoc' && !doc.quoted) {
         for (const match of doc.body.matchAll(SUBSTITUTION)) {
-          read(match[1] ?? match[2] ?? '', cwd, state, depth + 1, false, new Map())
+          read(match[1] ?? match[2] ?? '', cwd, state, depth + 1, false, new Map(), container)
         }
       }
     }
@@ -214,28 +236,39 @@ function read(
     const name = plainName(baseName(first))
     // BAD-1622: a runner moved the working directory (runuser -l, pnpm -r), so relative paths in
     // this command are unknown.
-    const at = unwrapped.cwdUnknown ? null : cwd
+    // BAD-1723: in a container it starts in the container's working directory, and its home
+    // is the container's, which the reader does not know.
+    const at = unwrapped.cwdUnknown ? null : started ? started.workdir : cwd
+    const home = view ? null : state.home
     if (name === 'cd' || name === 'pushd') {
       const target = args.find((arg) => !arg.startsWith('-'))
       cwd = unwrapped.cwdUnknown
         ? null
         : target === undefined || target === '~'
-          ? state.home
-          : target.startsWith('~/') && state.home
-            ? `${state.home}${target.slice(1)}`
-            : joinCwd(cwd, target)
+          ? home
+          : target.startsWith('~/') && home
+            ? `${home}${target.slice(1)}`
+            : view && target.startsWith('~')
+              ? null
+              : joinCwd(cwd, target)
       return
     }
     for (const script of [...unwrapped.scripts, ...shellScripts(name, args)]) {
-      read(script, at, state, depth + 1, true, vars)
+      read(script, at, state, depth + 1, true, vars, view)
     }
     if (name === 'eval') {
-      read(args.join(' '), at, state, depth + 1, true, vars)
+      read(args.join(' '), at, state, depth + 1, true, vars, view)
     }
     if (unwrapped.unread) {
       fail(state, unwrapped.unread, raw.join(' '), blank(input, dataRanges))
     }
-    state.out.push({ name, args, cwd: at, stdinArgs: unwrapped.stdinArgs })
+    state.out.push({
+      name,
+      args,
+      cwd: at,
+      stdinArgs: unwrapped.stdinArgs,
+      ...(view ? { container: view } : {})
+    })
   })
   const scope = blank(input, dataRanges)
   for (const { why, part } of trouble) {
@@ -245,7 +278,7 @@ function read(
   for (const match of input.matchAll(SUBSTITUTION)) {
     const at = match.index ?? 0
     if (!tokens.bodies.some(([from, to]) => at >= from && at < to)) {
-      read(match[1] ?? match[2] ?? '', startCwd, state, depth + 1, exec, new Map())
+      read(match[1] ?? match[2] ?? '', startCwd, state, depth + 1, exec, new Map(), container)
     }
   }
 }
@@ -264,7 +297,7 @@ export function readShellCommands(
     root: command,
     tooMany: false
   }
-  read(command, startCwd, state, 0, false, new Map())
+  read(command, startCwd, state, 0, false, new Map(), null)
   return {
     commands: state.out,
     readable: state.readable,

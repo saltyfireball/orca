@@ -12,6 +12,7 @@ import {
 import { GUARD_SETTING_ARG, ownerCommandVerdict } from './command-guards-guards-cli'
 import { pauseAllVerdicts } from './command-guards-pause-all-file'
 import { DELETERS, baseName, plainName } from './command-guards-words'
+import { containerTargets } from './command-guards-containers'
 import { unreadableVerdict } from './command-guards-unreadable'
 
 export { readOwnWorktreeRemoval }
@@ -128,23 +129,29 @@ function checkDelete(call: SimpleCommand, ctx: CommandGuardContext): CommandGuar
       `${call.name} would delete paths read from another command, so Orca cannot check they are inside the workspace.`
     )
   }
+  const where = call.container ? ' in a container that has host folders in it' : ''
   for (const target of targets) {
-    const resolved = resolveWord(target, call.cwd, ctx)
-    if (resolved === null) {
-      return deny(
-        'delete-outside-workspace',
-        `${call.name} ${target}: Orca cannot tell where this path points (a variable, ~user or an unknown directory).`
-      )
-    }
-    if (
-      ![ctx.workspaceRoot, ...ctx.deleteRoots].some((root) =>
-        isInside(resolved, api.normalize(root), api)
-      )
-    ) {
-      return deny(
-        'delete-outside-workspace',
-        `${call.name} would delete ${resolved}, which is outside the workspace ${ctx.workspaceRoot}.`
-      )
+    const place = (word: string, cwd: string | null): string | null => resolveWord(word, cwd, ctx)
+    const reached = call.container
+      ? containerTargets(target, call.cwd, call.container, api, place)
+      : [place(target, call.cwd)]
+    for (const resolved of reached) {
+      if (resolved === null) {
+        return deny(
+          'delete-outside-workspace',
+          `${call.name} ${target}${where}: Orca cannot tell where this path points (a variable, ~user or an unknown directory).`
+        )
+      }
+      if (
+        ![ctx.workspaceRoot, ...ctx.deleteRoots].some((root) =>
+          isInside(resolved, api.normalize(root), api)
+        )
+      ) {
+        return deny(
+          'delete-outside-workspace',
+          `${call.name} would delete ${resolved}${where ? ` (bind-mounted into a container as ${target})` : ''}, which is outside the workspace ${ctx.workspaceRoot}.`
+        )
+      }
     }
   }
   return null

@@ -7362,6 +7362,26 @@ ones `SLRM-123 `).
     `command-guards-runner-options.ts`, `command-guards-unknown.ts`(the fail-safe, called from`unwrap`in`command-guards-wrappers.ts`, and `isUnknownCommand`in the guarded-file rule).
     Tests: the BAD-1674 rows in`command-guards-wrappers.test.ts`and`command-guards-pause-all-file.test.ts`(each refusal row was allowed before, the busybox
     control aside) and five forms through a chat's hook in`command-guards-native-chat.test.ts`.
+    **Container bind mounts (BAD-1723).** `docker`, `podman`and`nerdctl` `run`and`create`(also`container run|create`, after the tool's own options) are read when the container has a
+    host folder in it: `-v HOST:GUEST`and`--volume`(a host word starts with`/`, `.`, `~`or`$`or holds a`/`; `name:/d`and`/d`alone are volumes),`--mount type=bind` (`source`/`src`,
+    `target`/`destination`/`dst`; podman's `type=glob`is a host folder the guard cannot place),`--volumes-from`(any path may be a host folder) and podman's`--rootfs`. The command after the
+    image (after `--entrypoint`when given) is then read as a command line, sudo, shells, heredocs
+    and`cd`included, starting at`-w`/`--workdir` (unknown without it, as is the container's
+    home). The delete rule takes each guest path back to the host: the mount that holds it (the
+    deepest one) with the part below it, and each mount below it (`rm -rf /`inside empties every
+    mount). A path in no mount is the container's own and passes; one the guard cannot place
+    inside the container (a variable,`~`, a relative path with no working directory) is refused.
+    So `docker run -v /data:/d alpine rm -rf /d`is refused as`rm -rf /data`is, and`docker run -v $PWD:/app -w /app node rm -rf node_modules` passes. A container with no host
+    folder in it (`docker run alpine rm -rf /data`, a named volume, `--tmpfs`), `docker exec` (its
+    mounts are not on the line) and a daemon on another machine (`docker -H tcp://|ssh://...`,
+    `podman --remote`/`--connection`/`--url`) run elsewhere as before. An option the guard does
+    not know on a line that binds a host folder, and a container started inside a container, are
+    unread and refused. The guarded-file rule (Pause all and the rest) reads the container's
+    command by file name as it reads any command. Also: `cd /abs`after a`cd`the reader could
+    not follow now knows its folder again. Code:`command-guards-containers.ts`(the runner and`containerTargets`), the `container`view carried by`unwrap` (`command-guards-wrappers.ts`) and
+    the reader (`command-guards-shell.ts`), and the delete rule in `command-guards-rules.ts`. Tests:
+    `command-guards-containers.test.ts`(each refusal row was allowed before), three forms through a
+    chat's hook in`command-guards-native-chat.test.ts`and one through the terminal hook server in`server-claude-command-guard.test.ts`.
   - **Overrides.** `forkCommandGuardDisabledRules` (comma list, every project) and
     `orca command-guards allow|disallow <rule> [--project NAME|PATH|ID]` (per project, kept in
     `forkCommandGuardProjectRules` by project id). All are `orca settings` keys too.
@@ -10773,6 +10793,7 @@ Apply these in this order. Each one is a single commit.
 516. `BAD-1734 Upstream's bots.telegram methods, which no orca command calls, wait for a person when the orca CLI calls them (telegram-bot, refused with no window and from a paired computer's agent); the window, a paired window and a phone go as before; forkHoldByHandMethods holds them and the usage resets`
 517. `BAD-1725 A hard-gated owner's short yes is refused when a deferral word (tomorrow, tonight, next week, a weekday) stands beside it or after it, or when its short message adds more than assent beside it (yes, on staging), so a conditional yes never releases the ask now`
 518. `BAD-1732 The phone's Accounts screen names the login Claude's System default holds (systemDefaultEmail from the host's snapshot, host target only), as the desktop picker does`
+519. `BAD-1723 Command guards read docker, podman and nerdctl run and create when the container has a host folder in it (-v, --volume, --mount type=bind, --volumes-from, podman --rootfs): a delete inside it is taken back to the host folder it reaches and meets the delete rule; a container with no host folder in it, docker exec and a remote daemon run elsewhere as before`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

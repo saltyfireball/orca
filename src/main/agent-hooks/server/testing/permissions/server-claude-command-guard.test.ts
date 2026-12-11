@@ -93,6 +93,17 @@ describe('command guards at the Claude PreToolUse hook', () => {
     expect((await bash('rm -rf build')).status).toBe(204)
   })
 
+  // BAD-1723: a delete through a container's host bind mount meets the delete rule; a container
+  // with no host folder in it runs elsewhere, as before.
+  it('denies a delete through a container bind mount and passes a container without one', async () => {
+    const reply = await bash('docker run --rm -v /opt/data:/d alpine rm -rf /d')
+    expect(reply.status).toBe(200)
+    const decision = JSON.parse(reply.body).hookSpecificOutput
+    expect(decision.permissionDecision).toBe('deny')
+    expect(decision.permissionDecisionReason).toContain('/opt/data')
+    expect((await bash('docker run --rm alpine rm -rf /data')).status).toBe(204)
+  })
+
   it('denies git push --force until the project allows the rule', async () => {
     expect((await bash('git push --force origin feature')).status).toBe(200)
     useSettings({ forkCommandGuardProjectRules: { 'repo-1': 'force-push' } })

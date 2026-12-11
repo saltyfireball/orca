@@ -80,6 +80,7 @@ export const SHELL_READERS = new Set([
 export const COMMAND_RUNNERS = new Set([
   'docker',
   'podman',
+  'nerdctl',
   'kubectl',
   'nsenter',
   'chroot',

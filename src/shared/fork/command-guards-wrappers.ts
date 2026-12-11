@@ -4,6 +4,7 @@
 // shell text the reader reads as a script; a wrapper whose inner command cannot be found says so
 // (`unread`), so the unreadable-command rule answers instead of an allow.
 
+import type { ContainerRead } from './command-guards-containers'
 import { scanOptions, type OptionScan } from './command-guards-options'
 import { RUNNERS } from './command-guards-runners'
 import { laterCommands } from './command-guards-unknown'
@@ -20,6 +21,8 @@ export type Unwrapped = {
   unread: string | null
   /** BAD-1622: a runner moved the working directory (runuser -l, pnpm -r), so it is unknown. */
   cwdUnknown?: boolean
+  /** BAD-1723: the command runs in a container that sees these host folders. */
+  container?: ContainerRead
 } | null
 
 const quote = (word: string): string => `'${word.replace(/'/g, `'\\''`)}'`
@@ -251,10 +254,14 @@ export function unwrap(input: string[]): Unwrapped {
   let words = input
   let stdinArgs = false
   let cwdUnknown = false
-  const done = (rest: Omit<NonNullable<Unwrapped>, 'stdinArgs' | 'cwdUnknown'>): Unwrapped => ({
+  let container: ContainerRead | undefined
+  const done = (
+    rest: Omit<NonNullable<Unwrapped>, 'stdinArgs' | 'cwdUnknown' | 'container'>
+  ): Unwrapped => ({
     ...rest,
     stdinArgs,
-    ...(cwdUnknown ? { cwdUnknown } : {})
+    ...(cwdUnknown ? { cwdUnknown } : {}),
+    ...(container ? { container } : {})
   })
   for (let count = 0; ; count += 1) {
     while (words.length > 0 && (ASSIGNMENT.test(words[0]) || KEYWORDS.has(words[0]))) {
@@ -300,6 +307,11 @@ export function unwrap(input: string[]): Unwrapped {
       }
       stdinArgs ||= 'stdinArgs' in read && read.stdinArgs
       cwdUnknown ||= read.cwdUnknown === true
+      if (read.container && container) {
+        // BAD-1723: the inner container's host folders are the outer container's paths.
+        return done({ words, scripts: [], unread: 'it starts a container inside a container' })
+      }
+      container ??= read.container
       next =
         'words' in read ? { words: read.words } : { scripts: read.scripts, unread: read.unread }
     } else {
