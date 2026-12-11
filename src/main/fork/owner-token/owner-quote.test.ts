@@ -811,9 +811,12 @@ it('passes one owner message for one ask only once its claim is on disk, across 
 })
 
 // BAD-1679: a missing or unreadable record of used owner messages releases nothing it may have held.
+// BAD-1729: nor does one rewritten without the key's signature.
 it.each([
   ['removed', () => rmSync(join(paths.userData, OWNER_QUOTE_USES_FILE))],
-  ['corrupt', () => writeFileSync(join(paths.userData, OWNER_QUOTE_USES_FILE), '{"uses": [')]
+  ['corrupt', () => writeFileSync(join(paths.userData, OWNER_QUOTE_USES_FILE), '{"uses": [')],
+  // BAD-1729: valid JSON a script wrote, with no signature of the key.
+  ['rewritten', () => writeFileSync(join(paths.userData, OWNER_QUOTE_USES_FILE), '{"uses": []}')]
 ])(
   'holds an owner message that released an ask once the record is %s, across restarts, and a fresh one still releases',
   async (_how, lose) => {

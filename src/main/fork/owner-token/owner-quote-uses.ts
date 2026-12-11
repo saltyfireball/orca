@@ -7,11 +7,18 @@
 // BAD-1679: a missing or unreadable record releases nothing it may have held: every owner's message
 // older than this start counts as used (`since`, kept in the record from then on), so only a newer
 // message, or one that names its ask, releases one. The command guards refuse a write of the file.
+// BAD-1729: the record is signed with the device rows records' key (keychain-sealed); one that is
+// not (a script's rewrite, valid JSON or not) counts as lost the same way.
 import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { writeForkSecureFile } from '../secure-write/fork-secure-write'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { OWNER_QUOTE_USES_FILE } from '../../../shared/fork/owner-answer-files'
+import {
+  forkRowsRecordKey,
+  keyedFingerprint,
+  type RowsRecordKey
+} from '../device-approval/rows-record-key'
 
 export { OWNER_QUOTE_USES_FILE }
 
@@ -29,13 +36,19 @@ type Loaded = { uses: Use[]; since: number }
 /** Why a claim is refused: the message released another ask, or it is older than a lost record. */
 export type OwnerQuoteClaimRefusal = { used: string } | { lostAt: number }
 
-function parse(text: string | null, startedAt: number): Loaded {
+const macOf = (key: Buffer, since: unknown, uses: unknown): string =>
+  keyedFingerprint(key, ['fork-owner-quote-uses', since, uses])
+
+function parse(text: string | null, startedAt: number, { key, previous }: RowsRecordKey): Loaded {
   if (text === null) {
     return { uses: [], since: startedAt }
   }
   try {
-    const raw = JSON.parse(text) as { uses?: unknown; since?: unknown }
-    if (!Array.isArray(raw?.uses)) {
+    const raw = JSON.parse(text) as { uses?: unknown; since?: unknown; mac?: unknown }
+    const signed = [key, previous].some(
+      (by) => by !== null && raw?.mac === macOf(by, raw.since, raw.uses)
+    )
+    if (!Array.isArray(raw?.uses) || !signed) {
       return { uses: [], since: startedAt }
     }
     return {
@@ -67,8 +80,8 @@ export class OwnerQuoteUses {
 
   private load(): Promise<Loaded> {
     this.loaded ??= readFile(this.path, 'utf8').then(
-      (text) => parse(text, this.startedAt),
-      () => parse(null, this.startedAt)
+      (text) => parse(text, this.startedAt, forkRowsRecordKey(dirname(this.path))),
+      () => parse(null, this.startedAt, forkRowsRecordKey(dirname(this.path)))
     )
     return this.loaded
   }
@@ -76,11 +89,12 @@ export class OwnerQuoteUses {
   private save({ uses, since }: Loaded): Promise<unknown> {
     const run = this.saving
       .catch(() => {})
-      .then(() =>
-        writeForkSecureFile(this.path, JSON.stringify({ version: 1, since, uses }, null, 2), {
-          durable: true
-        })
-      )
+      .then(() => {
+        const { key } = forkRowsRecordKey(dirname(this.path))
+        const mac = key ? macOf(key, since, uses) : undefined
+        const record = { version: 1, since, uses, mac }
+        return writeForkSecureFile(this.path, JSON.stringify(record, null, 2), { durable: true })
+      })
     this.saving = run
     return run
   }

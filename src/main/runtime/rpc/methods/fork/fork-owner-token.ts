@@ -12,7 +12,10 @@ import {
   ForkOwnerTokenEmptyParams,
   type ForkOwnerItemAnswerResult
 } from '../../../../../shared/fork/owner-token'
-import { OwnerTokenStore } from '../../../../fork/owner-token/owner-token-store'
+import {
+  ownerTokenStoreFor,
+  type OwnerTokenStore
+} from '../../../../fork/owner-token/owner-token-store'
 import { BotItemError } from '../../../../bots/bot-item-error'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 import {
@@ -41,12 +44,9 @@ import { botItemEventId, parseBotItemEventId } from '../../../../../shared/bots/
 const REFUSAL = 'Only your owner mints or revokes the owner token, in Settings > Blackfish.'
 const BAD_TOKEN = 'The owner token is missing, wrong or revoked. Nothing was posted.'
 
-let defaultStore: OwnerTokenStore | null = null
-
 /** The owner token's store in this app's data folder; BAD-1092's room methods check it too. */
 export function ownerTokenStore(): OwnerTokenStore {
-  defaultStore ??= new OwnerTokenStore(getAppEnvironment().getPath('userData'))
-  return defaultStore
+  return ownerTokenStoreFor(getAppEnvironment().getPath('userData'))
 }
 
 export const forkOwnerTokenMethods = (tokens: () => OwnerTokenStore = ownerTokenStore) => [

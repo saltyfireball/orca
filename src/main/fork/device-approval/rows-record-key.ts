@@ -10,6 +10,9 @@
 // orcad serves the data folder (its marker or its instance lock there); elsewhere a copy is removed
 // and the key replaced, the rows the old key vouched for signed again. An unkeyed (v1) record is
 // never adopted: a script that deletes the key and writes one gets every row held.
+// BAD-1729: the owner answer files are signed with the same key. Its sealed text also says whether
+// the owner token file from before the key was adopted (OWNER_TOKEN_MIGRATED): a script cannot
+// drop that word without the keychain, and a key made now carries it, so the adoption happens once.
 import { createHmac, randomBytes } from 'node:crypto'
 import { linkSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -29,9 +32,17 @@ import { parseOrcadInstanceLockRecord } from '../../orcad/instance-lock/orcad-in
 import { orcadHostKeySealer, type HostKeySealer } from './rows-record-host-key'
 
 const KEY_HEX = /^[0-9a-f]{64}$/
+const OWNER_TOKEN_MIGRATED = 'owner-token-migrated'
 
-/** This start's key, or null when it could not be read; `previous` the key it replaced this start. */
-export type RowsRecordKey = { key: Buffer | null; previous: Buffer | null }
+/** This start's key, or null when it could not be read; `previous` the key it replaced this start;
+ *  `ownerTokenMigrated` once the owner token file from before BAD-1729 was signed (or needs none). */
+export type RowsRecordKey = {
+  key: Buffer | null
+  previous: Buffer | null
+  ownerTokenMigrated: boolean
+}
+
+const NO_KEY: RowsRecordKey = { key: null, previous: null, ownerTokenMigrated: true }
 
 const keys = new Map<string, RowsRecordKey>()
 
@@ -50,8 +61,8 @@ function sealingStore(): SecretStore | null {
   }
 }
 
-/** One way this run opens a sealed copy; `host` when orcad's host key is what opens it. */
-type Opener = { open: (sealed: Buffer) => string; host: boolean }
+/** One way this run opens (and seals again) a sealed copy; `host` when orcad's host key opens it. */
+type Opener = { open: (sealed: Buffer) => string; seal: (text: string) => Buffer; host: boolean }
 
 /** What seals the key in this run: the app's store, and orcad's host key beside it (BAD-1713). */
 type Sealing = {
@@ -68,10 +79,14 @@ function sealing(dir: string): Sealing {
   const host = storeIsHost ? null : orcadHostKeySealer(dir)
   const openers: Opener[] = []
   if (store) {
-    openers.push({ open: (sealed) => store.decryptString(sealed), host: storeIsHost })
+    openers.push({
+      open: (sealed) => store.decryptString(sealed),
+      seal: (text) => store.encryptString(text),
+      host: storeIsHost
+    })
   }
   if (host) {
-    openers.push({ open: host.open, host: true })
+    openers.push({ open: host.open, seal: host.seal, host: true })
   }
   return { store, storeIsHost, host, openers }
 }
@@ -89,41 +104,70 @@ function readOptional(path: string): Buffer | null {
   }
 }
 
-function parseKey(text: string): Buffer {
-  const hex = text.trim()
+type KeyText = { key: Buffer; migrated: boolean }
+
+function parseKey(text: string): KeyText {
+  const [hex = '', ...words] = text.trim().split(/\s+/)
   if (!KEY_HEX.test(hex)) {
     throw new Error('the key file is malformed')
   }
-  return Buffer.from(hex, 'hex')
+  return { key: Buffer.from(hex, 'hex'), migrated: words.includes(OWNER_TOKEN_MIGRATED) }
 }
 
-type KeptKey = { key: Buffer; hostCopy: boolean }
+/** The key as its files hold it. */
+const keyText = (key: Buffer, migrated: boolean): string =>
+  migrated ? `${key.toString('hex')} ${OWNER_TOKEN_MIGRATED}` : key.toString('hex')
 
-/** The kept key, null when no copy is there; throws when a copy is there but none opens this run. */
-function readKey(dir: string, { openers }: Sealing): KeptKey | null {
+/** `migrated` when any copy this run opens says so: orcad marks only the copy it can seal. */
+type KeptKey = KeyText & { hostCopy: boolean }
+
+const SEALED_KEY_FILES = [ROWS_RECORD_SEALED_KEY_FILE, ROWS_RECORD_HOST_SEALED_KEY_FILE]
+
+/** Each sealed copy there and the opener that opens it, or the error of the first that none opens. */
+function sealedCopies(
+  dir: string,
+  { openers }: Sealing
+): { name: string; opener: Opener; text: KeyText }[] {
+  const copies: { name: string; opener: Opener; text: KeyText }[] = []
   let unusable: Error | null = null
-  for (const name of [ROWS_RECORD_SEALED_KEY_FILE, ROWS_RECORD_HOST_SEALED_KEY_FILE]) {
+  for (const name of SEALED_KEY_FILES) {
     const raw = readOptional(join(dir, name))
     if (!raw) {
       continue
     }
-    for (const opener of openers) {
+    let failed: Error | null = null
+    const opened = openers.some((opener) => {
       try {
-        return { key: parseKey(opener.open(raw)), hostCopy: opener.host }
+        copies.push({ name, opener, text: parseKey(opener.open(raw)) })
+        return true
       } catch (error) {
-        unusable ??= error as Error
+        failed ??= error as Error
+        return false
       }
+    })
+    if (!opened) {
+      unusable ??= new Error(
+        `${name} is sealed by a store this run cannot open (the OS keychain of the desktop runtime, ` +
+          `or a host key not on this host)${failed ? `: ${(failed as Error).message}` : ''}`
+      )
     }
-    unusable = new Error(
-      `${name} is sealed by a store this run cannot open (the OS keychain of the desktop runtime, ` +
-        `or a host key not on this host)${unusable ? `: ${unusable.message}` : ''}`
-    )
   }
-  if (unusable) {
+  if (copies.length === 0 && unusable) {
     throw unusable
   }
+  return copies
+}
+
+/** The kept key, null when no copy is there; throws when a copy is there but none opens this run. */
+function readKey(dir: string, seal: Sealing): KeptKey | null {
+  const copies = sealedCopies(dir, seal)
+  const first = copies[0]
+  if (first) {
+    const migrated = copies.some((copy) => copy.text.migrated)
+    return { key: first.text.key, migrated, hostCopy: first.opener.host }
+  }
   const plain = readOptional(join(dir, ROWS_RECORD_PLAIN_KEY_FILE))
-  return plain ? { key: parseKey(plain.toString('utf8')), hostCopy: true } : null
+  return plain ? { ...parseKey(plain.toString('utf8')), hostCopy: true } : null
 }
 
 /** Writes `content` whole, then links it in (the first wins) or, to `replace`, renames it over, so
@@ -147,7 +191,8 @@ function writeWhole(path: string, content: string | Buffer, replace = false): vo
 }
 
 function createKey(dir: string, { store }: Sealing): void {
-  const fresh = randomBytes(32).toString('hex')
+  // Why marked: no owner token file from before the key is adopted under a key made now.
+  const fresh = keyText(randomBytes(32), true)
   if (store) {
     writeWhole(join(dir, ROWS_RECORD_SEALED_KEY_FILE), store.encryptString(fresh))
   } else {
@@ -183,7 +228,10 @@ function shareWithHost(dir: string, { host }: Sealing, kept: KeptKey): void {
     return
   }
   try {
-    writeWhole(join(dir, ROWS_RECORD_HOST_SEALED_KEY_FILE), host.seal(kept.key.toString('hex')))
+    writeWhole(
+      join(dir, ROWS_RECORD_HOST_SEALED_KEY_FILE),
+      host.seal(keyText(kept.key, kept.migrated))
+    )
   } catch (error) {
     console.error('[device-rows] Could not share the key of the device rows records:', error)
   }
@@ -192,22 +240,23 @@ function shareWithHost(dir: string, { host }: Sealing, kept: KeptKey): void {
 /** BAD-1724: a keychain key with a host copy where orcad serves no more: anyone who read orcad's
  *  host key file could open the copy, so a new key replaces it and the copy goes. The new key is
  *  on disk before the copy is removed, so a crash between leaves rows held, not the old key. */
-function replaceKey(dir: string, store: SecretStore, old: Buffer): RowsRecordKey {
+function replaceKey(dir: string, store: SecretStore, old: KeptKey): RowsRecordKey {
   const fresh = randomBytes(32)
-  const sealed = store.encryptString(fresh.toString('hex'))
+  const sealed = store.encryptString(keyText(fresh, old.migrated))
   writeWhole(join(dir, ROWS_RECORD_SEALED_KEY_FILE), sealed, true)
   rmSync(join(dir, ROWS_RECORD_HOST_SEALED_KEY_FILE), { force: true })
-  return { key: fresh, previous: old }
+  return { key: fresh, previous: old.key, ownerTokenMigrated: old.migrated }
 }
 
 function keepKey(dir: string, seal: Sealing, kept: KeptKey): RowsRecordKey {
+  const same = { key: kept.key, previous: null, ownerTokenMigrated: kept.migrated }
   if (seal.store && !seal.storeIsHost && !kept.hostCopy && !orcadServes(dir)) {
     return readOptional(join(dir, ROWS_RECORD_HOST_SEALED_KEY_FILE))
-      ? replaceKey(dir, seal.store, kept.key)
-      : { key: kept.key, previous: null }
+      ? replaceKey(dir, seal.store, kept)
+      : same
   }
   shareWithHost(dir, seal, kept)
-  return { key: kept.key, previous: null }
+  return same
 }
 
 function loadKey(dir: string): RowsRecordKey {
@@ -222,10 +271,10 @@ function loadKey(dir: string): RowsRecordKey {
       createKey(dir, seal)
       kept = readKey(dir, seal)
     }
-    return kept ? keepKey(dir, seal, kept) : { key: null, previous: null }
+    return kept ? keepKey(dir, seal, kept) : NO_KEY
   } catch (error) {
     console.error('[device-rows] Could not read the key of the device rows records:', error)
-    return { key: null, previous: null }
+    return NO_KEY
   }
 }
 
@@ -237,6 +286,32 @@ export function forkRowsRecordKey(dir: string): RowsRecordKey {
     keys.set(dir, key)
   }
   return key
+}
+
+/** BAD-1729: the owner token file from before the key is signed: every copy of the key this run
+ *  can seal says so from now on. False when no copy could be marked. */
+export function markOwnerTokenMigrated(dir: string): boolean {
+  const current = forkRowsRecordKey(dir)
+  if (!current.key || current.ownerTokenMigrated) {
+    return Boolean(current.key)
+  }
+  try {
+    const seal = sealing(dir)
+    const copies = sealedCopies(dir, seal)
+    for (const { name, opener, text } of copies) {
+      writeWhole(join(dir, name), opener.seal(keyText(text.key, true)), true)
+    }
+    const plainPath = join(dir, ROWS_RECORD_PLAIN_KEY_FILE)
+    const plain = copies.length === 0 ? readOptional(plainPath) : null
+    if (plain) {
+      writeWhole(plainPath, keyText(parseKey(plain.toString('utf8')).key, true), true)
+    }
+    keys.set(dir, { ...current, ownerTokenMigrated: true })
+    return copies.length > 0 || plain !== null
+  } catch (error) {
+    console.error('[device-rows] Could not mark the owner token file as signed:', error)
+    return false
+  }
 }
 
 /** A record entry: the row's fields signed with the key. */
