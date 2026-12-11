@@ -81,9 +81,11 @@ export function openFramedSession(
 export function withCurrentOrchestrationContract(
   request: Record<string, unknown>
 ): Record<string, unknown> {
+  // Fork (BAD-1731): as the orca CLI does, unless the test names its own (undefined sends none).
+  const asCli = { callerProcessId: process.pid, ...request }
   return typeof request.method === 'string' && request.method.startsWith('orchestration.')
-    ? { ...request, orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION }
-    : request
+    ? { ...asCli, orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION }
+    : asCli
 }
 
 export function sleep(ms: number): Promise<void> {

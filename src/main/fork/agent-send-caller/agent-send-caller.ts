@@ -17,17 +17,13 @@ import {
 import { formatOrcaSessionAddress } from '../../../shared/agent-session/identity/orca-session-address'
 import { AGENT_CONVERSATION_REFUSAL_CODES as CODES } from '../../../shared/agent-conversations/agent-conversation-contracts'
 import type { ForkAgentSendCallerParams } from '../../../shared/fork/agent-send-caller'
-import type { RpcContext } from '../../runtime/rpc/core'
 import { resolveAgentConversation } from '../../runtime/agent-conversations/agent-conversation-address'
 import { AgentConversationRefusal } from '../../runtime/agent-conversations/agent-conversation-refusal'
-import { forkPairingAgentCaller } from '../pairing-person/pairing-person-gate'
+import { forkPairingAgentCaller, type GateContext } from '../pairing-person/pairing-person-gate'
 import { forkPauseAllRefusal } from '../pause-all/pause-all-state'
 import { pausedBotOfOwnChat } from '../../bots/bot-paused-mail'
 
-type CallerContext = Pick<
-  RpcContext,
-  'caller' | 'orchestrationCaller' | 'clientKind' | 'clientCapabilities' | 'runtime'
->
+type CallerContext = GateContext
 
 export type ForkAgentSend = {
   /** The message the chat takes: the person's as typed, an agent's with its sender and first line. */

@@ -1,5 +1,4 @@
 // BAD-1374: the hooks pairing.createOffer and fork.devices.approve call before they grant access.
-import type { RpcContext } from '../../runtime/rpc/core'
 import type {
   PairingCreateOfferParams,
   PairingCreateOfferResult
@@ -60,10 +59,7 @@ export async function forkPairingOfferPerson(
 
 /** Before an approval: waits for a person when an agent asks; the notice names the device. */
 export async function forkApproveDevicePerson<T extends { name: string }>(
-  ctx: Pick<
-    RpcContext,
-    'caller' | 'orchestrationCaller' | 'clientKind' | 'clientCapabilities' | 'runtime'
-  >,
+  ctx: GateContext,
   target: string,
   evidence: PairingCallerEvidence,
   approve: () => T | Promise<T>

@@ -89,8 +89,9 @@ ones `SLRM-123 `).
   - **The person.** The same command from the owner's own terminal, the window or a phone is
     unchanged: the person's message, as typed, delivered while paused, and it lifts a guard's pause.
   - **Limits.** The marker, the terminal handle and the session ID are the caller's own report, as
-    for BAD-1374: an agent that clears its environment and runs the CLI outside an agent's terminal
-    reads as a person. The host knows no terminal of a socket caller by itself. An older host drops
+    for BAD-1374; since BAD-1731 the host also reads the CLI's process tree, so an agent that clears
+    its environment still sends as an agent on Linux and macOS (the session ID is then unknown and
+    the sender is an unnamed agent). The host knows no terminal of a socket caller by itself. An older host drops
     the fields and treats every send as the person's; an older CLI sends none, so its sends read as
     the person's. Pause all is checked once,
     before admission, not again inside the chat's admission write.
@@ -286,9 +287,38 @@ ones `SLRM-123 `).
     Decision inbox's webhook and command targets (`forkInboxNotifyWebhookUrl`,
     `forkInboxNotifyCommand`, JSON with `event` `pairing-link-created` or `device-approved`), which
     is how a phone hears it.
-  - **Limits.** The marker and the terminal handle are the caller's own report: an agent that
-    clears its environment, or runs `orca pair` over SSH on another host, is not seen here. The
-    guard reads command text and is not a sandbox. A phone cannot answer the question yet; only the
+  - **The process tree (BAD-1731).** The markers are the CLI's own environment, so `env -u
+    CLAUDECODE ... orca devices deny x` from an agent's shell read as a person. Every orca CLI now
+    sends its process id with each call over this host's runtime socket (`callerProcessId` in the
+    request envelope, beside `authToken`; the paired-computer transport never carries it), and the
+    socket's admission hands it to the method as `forkSocketCallerPid`. When no marker or agent
+    terminal decides, `forkPairingAgentCaller` reads the processes that started the CLI, from the
+    CLI up to the shell of an Orca terminal or the host's own process, whichever comes first: a
+    process the runtime recognizes as an agent program (`recognizeAgentProcessFromCommandLine`, so
+    Claude Code, Codex, OpenCode, Gemini and the other harnesses alike) makes the call an agent's
+    (`an agent (the orca CLI runs under claude, process N)`). A socket call with no process id (the
+    socket spoken by hand), a process id of no running process, an unreadable one, and a CLI
+    detached from the shell that started it (its parent is init, `systemd` or `launchd`) are read
+    as an agent too. A person's plain pane, an SSH login and the window are unchanged. Linux reads
+    `/proc`, macOS runs `ps` once per step; Windows has no reader yet and keeps the markers alone.
+    This applies to every check built on `forkPairingAgentCaller`: `forkRequireOwnerPerson` (orca
+    babysit, worktree moves, devices, guards, settings and the rest), pairing, and `orca agent
+    send`'s sender (BAD-1390). Test: `caller-process-tree.test.ts` (the real runtime socket, its
+    admission, the dispatcher and `forkRequireOwnerPerson`: a stand-in CLI under a process named
+    `claude` (`exec -a`) with no markers is refused with no window and asked with one, under
+    `codex` it is asked, under a plain `bash` it goes at once; no process id, or a gone one, is
+    refused; the real `RuntimeClient` sends its own). The shared test harness's `sendRequest` sends
+    the test's own pid as the CLI would. Code: `caller-process-tree.ts` and `socket-caller-pid.ts`
+    in `src/main/fork/pairing-person/`. Upstream hooks: `src/cli/runtime/connection/transport.ts`
+    (sends `callerProcessId`), `runtime-rpc-request-admission.ts` (passes `forkSocketCallerPid`),
+    `core.ts` (the context field), `dispatcher-stream-options.ts` (copies it),
+    `runtime-rpc-test-harness.ts`.
+  - **Limits.** The marker and the terminal handle are the caller's own report; since BAD-1731 the
+    host also reads the CLI's process tree on Linux and macOS, so clearing the environment no longer
+    hides an agent there. Still not seen: an agent that starts the CLI through a process outside its
+    own tree that is no agent (a tmux or screen session the person started, a service), names
+    another live process's id while speaking the socket by hand, or runs `orca pair` over SSH on
+    another host. The guard reads command text and is not a sandbox. A phone cannot answer the question yet; only the
     desktop app asks. A paired desktop's own terminal handle names a terminal there, so for a paired
     computer's CLI only the marker counts.
   - **Test.** `pairing-person.test.ts`: the real CLI handlers over the runtime socket with the owner
@@ -10794,6 +10824,7 @@ Apply these in this order. Each one is a single commit.
 517. `BAD-1725 A hard-gated owner's short yes is refused when a deferral word (tomorrow, tonight, next week, a weekday) stands beside it or after it, or when its short message adds more than assent beside it (yes, on staging), so a conditional yes never releases the ask now`
 518. `BAD-1732 The phone's Accounts screen names the login Claude's System default holds (systemDefaultEmail from the host's snapshot, host target only), as the desktop picker does`
 519. `BAD-1723 Command guards read docker, podman and nerdctl run and create when the container has a host folder in it (-v, --volume, --mount type=bind, --volumes-from, podman --rootfs): a delete inside it is taken back to the host folder it reaches and meets the delete rule; a container with no host folder in it, docker exec and a remote daemon run elsewhere as before`
+520. `BAD-1731 The person check reads the orca CLI's process tree on this host (its process id rides the runtime socket's request envelope): an agent program above the CLI, a call with no process id, a gone or unreadable one, or a detached CLI is an agent's, so clearing the agent markers no longer passes forkRequireOwnerPerson, pairing or agent send as the person`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

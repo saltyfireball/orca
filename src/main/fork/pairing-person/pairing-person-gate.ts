@@ -1,7 +1,8 @@
 // BAD-1374 (FORK.md "Pairing and device approval need a person"): a pairing link and a device
 // approval asked by an agent wait for a person's yes in the app; a person's own call goes at once.
 // The agent is read from the CLI's environment marker and the caller's terminal, both reported by
-// the caller: an agent that strips them is not stopped here (the command guard is the other net).
+// the caller, and since BAD-1731 from the processes that started the orca CLI on this host, which an
+// agent that clears its environment cannot strip (the command guard is the other net).
 // Keep electron out of this file: orcad loads it; the desktop app sets the confirm.
 import type { RpcContext } from '../../runtime/rpc/core'
 import { isPersonCaller } from '../../runtime/rpc/methods/orchestration/access/worker-approval-access'
@@ -16,6 +17,7 @@ import {
   type PairingPersonAction
 } from '../../../shared/fork/pairing-person'
 import { sendForkNotifyTargets } from '../idle-recovery/idle-recovery-notify'
+import { forkCallerProcessAgent, forkCallerProcessTreeReadable } from './caller-process-tree'
 import type { DeviceFileNotice, DeviceFileNoticeKind } from '../device-approval/device-rows-record'
 import type { RuntimeMobileNotificationController } from '../../runtime/push/notifications/runtime-mobile-notification-controller'
 
@@ -53,9 +55,14 @@ export class PairingNeedsPersonError extends Error {
   readonly code = FORK_PAIRING_NEEDS_PERSON_CODE
 }
 
-type GateContext = Pick<
+export type GateContext = Pick<
   RpcContext,
-  'caller' | 'orchestrationCaller' | 'clientKind' | 'clientCapabilities' | 'runtime'
+  | 'caller'
+  | 'orchestrationCaller'
+  | 'clientKind'
+  | 'clientCapabilities'
+  | 'runtime'
+  | 'forkSocketCallerPid'
 >
 
 export type PairingCallerEvidence = {
@@ -94,7 +101,19 @@ export async function forkPairingAgentCaller(
   ) {
     return `the agent in terminal ${evidence.terminalHandle}`
   }
-  return evidence.transportAgent ?? null
+  return (await socketCallerAgent(ctx)) ?? evidence.transportAgent ?? null
+}
+
+/** BAD-1731: the orca CLI over this host's socket, read from the processes that started it. */
+async function socketCallerAgent(ctx: GateContext): Promise<string | null> {
+  const pid = ctx.forkSocketCallerPid
+  if (ctx.caller?.kind !== 'local-cli' || pid === undefined || !forkCallerProcessTreeReadable()) {
+    return null
+  }
+  // Every orca CLI sends its process id: a call without one was spoken to the socket by hand.
+  return pid === null
+    ? "a caller on this host that spoke the runtime socket without the orca CLI's process id"
+    : forkCallerProcessAgent(pid)
 }
 
 function personLabel(ctx: GateContext, evidence: PairingCallerEvidence): string {
