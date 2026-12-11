@@ -9,8 +9,10 @@ import {
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
 import { defineMethod } from '../core'
 import { withHostCloudClient } from './bots-slack'
+import { forkHoldDiscordBotMethods } from '../../../fork/pairing-person/discord-bot-person'
 
-export const BOT_DISCORD_METHODS = [
+// Fork (BAD-1742): the orca CLI calling any of these by hand asks a person first.
+export const BOT_DISCORD_METHODS = forkHoldDiscordBotMethods([
   defineMethod({
     name: 'bots.discord.state',
     permission: 'accounts-admin',
@@ -80,4 +82,4 @@ export const BOT_DISCORD_METHODS = [
     handler: async ({ userId }, context) =>
       withHostCloudClient(context, (client) => client.unlinkDiscord(userId))
   })
-]
+])

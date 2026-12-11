@@ -661,13 +661,28 @@ ones `SLRM-123 `).
     and from a paired computer's agent CLI. The Orca window, a paired window and a phone go at once.
     The same wrapper, `forkHoldByHandMethods` in
     `src/main/fork/pairing-person/rpc-by-hand-person.ts`, now holds the usage resets too.
-    Upstream's `bots.discord.*` methods are not covered (an open question). Code:
+    Upstream's `bots.discord.*` methods follow the same rule since BAD-1742 (below). Code:
     `src/main/fork/pairing-person/telegram-bot-person.ts` (`FORK_TELEGRAM_BOT_METHODS`, which must
     list every method upstream defines); upstream hook: `bots-telegram.ts` (`BOT_TELEGRAM_METHODS`
     is wrapped in `forkHoldTelegramBotMethods`). Test: `telegram-bot-person.test.ts` (each method
     over the runtime socket refused with no window and asked with one, going only after Allow;
     each refused from a paired computer's agent; each going at once from the window, a paired
     window and a phone; a new upstream method missing from the list fails it).
+  - **Upstream's Discord bot methods (BAD-1742).** Upstream's `bots.discord.*` methods
+    (`accounts-admin`) install Orca's Discord app (`install`), join or leave a Discord server
+    (`join`, `disconnect`), set the Orca bot that answers there (`setDefaultBot`), unlink a Discord
+    user (`unlink`), or read the state, servers and people. No orca command calls them (the app's
+    Discord setup does, over IPC or a paired window's pairing), so they follow the Telegram rule
+    above: when the orca CLI calls, each waits for Allow in the desktop app (`discord-bot`, the
+    question naming the method, the Orca bot, the Discord server or user) and is refused on a host
+    with no window and from a paired computer's agent CLI. The Orca window, a paired window and a
+    phone go at once. Code: `src/main/fork/pairing-person/discord-bot-person.ts`
+    (`FORK_DISCORD_BOT_METHODS`, which must list every method upstream defines); upstream hook:
+    `bots-discord.ts` (`BOT_DISCORD_METHODS` is wrapped in `forkHoldDiscordBotMethods`). Test:
+    `discord-bot-person.test.ts` (each method over the runtime socket refused with no window and
+    asked with one, going only after Allow; each refused from a paired computer's agent; each going
+    at once from the window, a paired window and a phone; a new upstream method missing from the
+    list fails it).
   - **Approval cards.** `agentSession.respondToApproval` refuses the orca CLI as a caller, on this
     host or over a device's pairing (`isAgentRpcCaller`), before it reaches the chat. No orca
     command answers a card, so only an agent speaking the RPC by hand was refused; the Orca window,
@@ -10898,6 +10913,7 @@ Apply these in this order. Each one is a single commit.
 521. `BAD-1733 A phone that reaches a paired server through the owner's desktop can carry the owner mark there: the server's window marks its delegated row, and the desktop that relays it sends the phones its owner marked on it after each sync and on each mark change, refused to an agent's CLI and to another account's desktop`
 522. `BAD-1724 The device rows records' key resists a script of the same user: its copy under orcad's host key (a file any process of the user reads) is kept only on a data folder orcad serves (fork-device-rows-key.orcad-serves, or orcad's own instance lock), elsewhere it is removed and the key replaced with the rows signed again; an unkeyed record is never adopted, every row waits`
 523. `BAD-1735 Upstream's updater.check, updater.download and updater.install, which no orca command calls, wait for a person when the orca CLI calls them (host-update, refused with no window as on a server, and from a paired computer's agent); the window, a paired window (the update card) and a phone (Restart Orca) go as before`
+524. `BAD-1742 Upstream's bots.discord methods, which no orca command calls, wait for a person when the orca CLI calls them (discord-bot, refused with no window and from a paired computer's agent); the window, a paired window and a phone go as before`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

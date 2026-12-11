@@ -1,5 +1,5 @@
-// BAD-1577, BAD-1734, BAD-1735 (FORK.md "Owner-only actions"): upstream methods that no orca CLI
-// command calls (the app's window calls them over IPC, a paired window and a phone over their
+// BAD-1577, BAD-1734, BAD-1735, BAD-1742 (FORK.md "Owner-only actions"): upstream methods that no
+// orca CLI command calls (the app's window calls them over IPC, a paired window and a phone over their
 // pairing). The orca CLI's transport calling one is an agent speaking the RPC by hand, on this host
 // or over a device's pairing (`--environment`): it waits for a person's yes in the app, and a host
 // with no window refuses. The window, a paired window and a phone go at once, as before.

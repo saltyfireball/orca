@@ -87,6 +87,8 @@ export type OwnerControlAction =
   | 'telegram-bot'
   // BAD-1735: upstream's updater.check, updater.download and updater.install, spoken by hand.
   | 'host-update'
+  // BAD-1742: upstream's bots.discord methods, which no orca command calls, spoken by hand.
+  | 'discord-bot'
 
 export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
@@ -120,7 +122,9 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'telegram-bot':
     "a bot's Telegram connection (connecting a Telegram bot to it, pairing, disconnecting, or reading its chats and people)",
   'host-update':
-    'installing a build of Orca on this host through its updater (checking for a chosen release, downloading or installing it)'
+    'installing a build of Orca on this host through its updater (checking for a chosen release, downloading or installing it)',
+  'discord-bot':
+    "a bot's Discord connection (installing Orca's Discord app, joining or leaving a Discord server, its default bot, unlinking a Discord user, or reading its servers and people)"
 }
 
 export function isPairingAccessAction(action: PairingPersonAction): boolean {
