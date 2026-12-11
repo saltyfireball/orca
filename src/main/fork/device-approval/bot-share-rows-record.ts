@@ -27,6 +27,7 @@ import {
   type RecordedRow,
   type RowsRecordKey
 } from './rows-record-key'
+import { logRowsHeldWithoutKey } from './rows-record-key-shared-folder'
 
 /** `unvouched`: the record was missing or failed its key. */
 type HeldNotice = (rows: readonly BotShareDevice[], kind: 'appeared' | 'unvouched') => void
@@ -124,6 +125,11 @@ class BotShareRowsRecord {
     if (check.held.length > 0) {
       notifyHeld(check.held, check.unvouched ? 'unvouched' : 'appeared')
     }
+    logRowsHeldWithoutKey(
+      this.key,
+      'the shared bot device file',
+      check.held.map((row) => row.deviceId)
+    )
     if (check.write) {
       const write = check.write
       await updateRowsRecordAsync(this.path, this.key, () => write)

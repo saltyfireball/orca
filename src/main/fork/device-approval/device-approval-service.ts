@@ -15,6 +15,7 @@ import {
 import { EXCHANGE_PAIRING_TICKET_METHOD } from '../../../shared/remote-runtime/pairing/ticket-exchange-capability'
 import { REGISTER_DEVICE_KEY_METHOD } from '../../../shared/remote-runtime/pairing/device-key-capability'
 import { DeviceApprovalStore } from './device-approval-store'
+import { heldWithoutKeyReason } from './rows-record-key-shared-folder'
 import {
   attachForkOwnerDeviceMarks,
   forgetForkOwnerDevice,
@@ -23,6 +24,7 @@ import {
 import {
   forkApproveDeviceRows,
   forkDeviceRowHeld,
+  forkDeviceRowsKeyProblem,
   setForkDeviceFileNotice
 } from './device-rows-record'
 import { forkDeviceFileNotice, type NoticeRuntime } from '../pairing-person/pairing-person-gate'
@@ -138,10 +140,10 @@ function heldPending(host: ApprovalHost, held: DeviceEntry) {
   return host.store.pendingFor(held.deviceId) ?? host.store.recordAttempt(held.deviceId, Date.now())
 }
 
-function waitingMessage(code: string, outside = false): string {
-  const why = outside
-    ? 'This device was added to the device file from outside the app, so it waits for approval.'
-    : 'This device is waiting for approval.'
+const OUTSIDE =
+  'This device was added to the device file from outside the app, so it waits for approval.'
+
+function waitingMessage(code: string, why = 'This device is waiting for approval.'): string {
   return `${why} Its approval code is ${code}. On the server run "orca devices approve ${code}", or approve it in Settings > Blackfish > Device approval on a device that is already approved.`
 }
 
@@ -161,7 +163,9 @@ export function forkDeviceApprovalWait(
   const held = heldRow(registry, chain)
   if (held) {
     const pending = host.store.recordAttempt(held.deviceId, Date.now())
-    return WAITING_DEVICE_METHODS.has(method) ? null : waitingMessage(pending.code, true)
+    // BAD-1752: a run that cannot read the rows key holds every row; say so, not "outside".
+    const why = heldWithoutKeyReason(forkDeviceRowsKeyProblem(registry)) ?? OUTSIDE
+    return WAITING_DEVICE_METHODS.has(method) ? null : waitingMessage(pending.code, why)
   }
   if (chain.some((row) => host.store.isTrusted(row.deviceId))) {
     return null

@@ -32,6 +32,7 @@ import {
   type RowsRead,
   type RowsRecordKey
 } from './rows-record-key'
+import { logRowsHeldWithoutKey } from './rows-record-key-shared-folder'
 
 /** `appeared`: rows the record does not vouch for, held; `unvouched`: every row held, as the record
  *  was missing, unkeyed or failed its key. */
@@ -127,12 +128,22 @@ class DeviceRowsRecord {
     return this.held.has(deviceId)
   }
 
+  /** BAD-1752: why every row is held when this run could not read the key, else null. */
+  keyProblem(): string | null {
+    return this.key.key ? null : (this.key.problem ?? 'unknown')
+  }
+
   /** At start: rows the keyed record does not vouch for wait; with no record, every row waits. */
   loaded(devices: readonly DeviceEntry[]): void {
     const read = readRowsRecord(this.path)
     const copy = readRowsRecord(keyedCopyPath(this.path))
     const check = checkRowsWithKeyedCopy(read, devices, this.key, fieldsOf, (row) => row.name, copy)
     this.hold(check.held, check.unvouched ? 'unvouched' : 'appeared')
+    logRowsHeldWithoutKey(
+      this.key,
+      'the device file',
+      check.held.map((row) => row.name)
+    )
     if (check.rolledForward !== undefined) {
       forkTraceRolledForward('devices', check.rolledForward, check.held.length)
     }
@@ -335,6 +346,11 @@ export function forkDeviceRowsMerged(
 /** True while the row came from outside the app and no person has approved it. */
 export function forkDeviceRowHeld(store: DeviceStoreKey, deviceId: string): boolean {
   return records.get(store)?.isHeld(deviceId) ?? false
+}
+
+/** BAD-1752: why every row of the store is held when its key could not be read, else null. */
+export function forkDeviceRowsKeyProblem(store: DeviceStoreKey): string | null {
+  return records.get(store)?.keyProblem() ?? null
 }
 
 export function forkApproveDeviceRows(store: DeviceStoreKey, rows: readonly DeviceEntry[]): void {

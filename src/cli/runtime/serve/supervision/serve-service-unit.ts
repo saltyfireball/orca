@@ -96,6 +96,34 @@ function xml(value: string): string {
     .replace(/"/g, '&quot;')
 }
 
+const launchdEnvEntry = (key: string, value: string): string =>
+  `    <key>${xml(key)}</key>\n    <string>${xml(value)}</string>`
+
+const systemdEnvEntry = (key: string, value: string): string =>
+  `Environment=${systemdQuote(`${key}=${value}`)}`
+
+/** Fork BAD-1752: where `orca serve service install` puts a unit serving `userDataPath` (the plain
+ *  name or the profile's), and the line naming that folder inside it. */
+export function serveServiceUnitsFor(
+  platform: NodeJS.Platform,
+  homeDir: string,
+  userDataPath: string
+): { unitPath: string; names: string }[] {
+  const manager = resolveServeServiceManager(platform)
+  if (!manager) {
+    return []
+  }
+  const names =
+    manager === 'launchd'
+      ? launchdEnvEntry('ORCA_USER_DATA_PATH', userDataPath)
+      : systemdEnvEntry('ORCA_USER_DATA_PATH', userDataPath)
+  const input = { platform, homeDir, command: '', userDataPath, path: '' }
+  return [userDataPath, ''].map((defaultUserDataPath) => ({
+    unitPath: renderServeService({ ...input, defaultUserDataPath }).unitPath,
+    names
+  }))
+}
+
 function renderLaunchAgent(
   label: string,
   argv: string[],
@@ -105,7 +133,7 @@ function renderLaunchAgent(
   const strings = (values: string[]): string =>
     values.map((value) => `    <string>${xml(value)}</string>`).join('\n')
   const envEntries = Object.entries(env)
-    .map(([key, value]) => `    <key>${xml(key)}</key>\n    <string>${xml(value)}</string>`)
+    .map(([key, value]) => launchdEnvEntry(key, value))
     .join('\n')
   // launchd has no start limit; a clean crash-brake exit must stop restarts.
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -152,7 +180,7 @@ export function systemdQuote(value: string): string {
 
 function renderSystemdUnit(argv: string[], env: Record<string, string>): string {
   const environment = Object.entries(env)
-    .map(([key, value]) => `Environment=${systemdQuote(`${key}=${value}`)}`)
+    .map(([key, value]) => systemdEnvEntry(key, value))
     .join('\n')
   // Kill only the supervisor: it stops its server while the terminal daemon survives.
   return `[Unit]

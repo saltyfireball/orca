@@ -13,6 +13,9 @@
 // BAD-1729: the owner answer files are signed with the same key. Its sealed text also says whether
 // the owner token file from before the key was adopted (OWNER_TOKEN_MIGRATED): a script cannot
 // drop that word without the keychain, and a key made now carries it, so the adoption happens once.
+// BAD-1752: the desktop and orcad never run at once on a folder (one instance lock, removed on
+// release), so an installed `orca serve` unit for the folder also says orcad serves it: the first
+// desktop start after an update no longer drops the copy orcad needs before orcad marks the folder.
 import { createHmac, randomBytes } from 'node:crypto'
 import { linkSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -30,19 +33,27 @@ import {
 import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
 import { parseOrcadInstanceLockRecord } from '../../orcad/instance-lock/orcad-instance-lock-record'
 import { orcadHostKeySealer, type HostKeySealer } from './rows-record-host-key'
+import { serveUnitServes } from './rows-record-key-shared-folder'
 
 const KEY_HEX = /^[0-9a-f]{64}$/
 const OWNER_TOKEN_MIGRATED = 'owner-token-migrated'
 
-/** This start's key, or null when it could not be read; `previous` the key it replaced this start;
- *  `ownerTokenMigrated` once the owner token file from before BAD-1729 was signed (or needs none). */
+/** This start's key, or null when it could not be read (`problem` says why, BAD-1752); `previous`
+ *  the key it replaced this start; `ownerTokenMigrated` once the owner token file from before
+ *  BAD-1729 was signed (or needs none). */
 export type RowsRecordKey = {
   key: Buffer | null
   previous: Buffer | null
   ownerTokenMigrated: boolean
+  problem?: string
 }
 
-const NO_KEY: RowsRecordKey = { key: null, previous: null, ownerTokenMigrated: true }
+const noKey = (problem: string): RowsRecordKey => ({
+  key: null,
+  previous: null,
+  ownerTokenMigrated: true,
+  problem
+})
 
 const keys = new Map<string, RowsRecordKey>()
 
@@ -201,9 +212,10 @@ function createKey(dir: string, { store }: Sealing): void {
 }
 
 /** BAD-1724: orcad says it serves `dir` (its marker, written at each of its starts), or its
- *  instance lock there is its own (a start from before the marker). */
+ *  instance lock there is its own (a start from before the marker), or (BAD-1752) a serve unit
+ *  installed for it runs orcad there whenever the desktop is closed. */
 function orcadServes(dir: string): boolean {
-  if (readOptional(join(dir, ROWS_RECORD_ORCAD_SERVES_FILE))) {
+  if (readOptional(join(dir, ROWS_RECORD_ORCAD_SERVES_FILE)) || serveUnitServes(dir)) {
     return true
   }
   const lock = parseOrcadInstanceLockRecord(
@@ -271,10 +283,10 @@ function loadKey(dir: string): RowsRecordKey {
       createKey(dir, seal)
       kept = readKey(dir, seal)
     }
-    return kept ? keepKey(dir, seal, kept) : NO_KEY
+    return kept ? keepKey(dir, seal, kept) : noKey('the key could not be made')
   } catch (error) {
     console.error('[device-rows] Could not read the key of the device rows records:', error)
-    return NO_KEY
+    return noKey(error instanceof Error ? error.message : String(error))
   }
 }
 

@@ -5,8 +5,11 @@
 // only the OS keychain is a stand-in (an AES key of its own, in Electron's `v10` format).
 // BAD-1724: the copy under orcad's host key (a file any script of the user reads) is kept only where
 // orcad serves the data folder; on a desktop-only folder it goes and the key is replaced.
+// BAD-1752: the desktop and orcad share one folder but never run at once, so an installed serve
+// unit for the folder counts as orcad serving it before orcad's first marked start.
 import { createHmac } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -21,13 +24,16 @@ import {
   DEVICE_ROWS_KEYED_COPY_FILE,
   DEVICE_ROWS_RECORD_FILE,
   ROWS_RECORD_HOST_SEALED_KEY_FILE,
+  ROWS_RECORD_ORCAD_SERVES_FILE,
   ROWS_RECORD_SEALED_KEY_FILE
 } from '../../../shared/fork/pairing-files'
+import { renderServeService } from '../../../cli/runtime/serve/supervision/serve-service-unit'
 import { hashPairingToken } from '../../runtime/rpc/server/pairing/device-token-hash'
 import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
 import { createOrcadSecretStore } from '../../orcad/credentials/orcad-secret-store'
 import { setIdleRecoveryDesktopNotifier } from '../idle-recovery/idle-recovery-notify'
 import { resetForkRowsRecordKeysForTests } from './rows-record-key'
+import { setServeUnitHomeForTests } from './rows-record-key-shared-folder'
 import { testKeychain } from './rows-record-keychain.test-fixture'
 import { orcadHostKeySealer, setOrcadHostKeySourceForTests } from './rows-record-host-key'
 import {
@@ -39,10 +45,13 @@ import {
 const MACHINE = '0123456789abcdef0123456789abcdef'
 let dataDir: string
 let keyDir: string
+let home: string
 
 beforeEach(() => {
   dataDir = mkdtempSync(join(tmpdir(), 'fork-rows-runtimes-data-'))
   keyDir = mkdtempSync(join(tmpdir(), 'fork-rows-runtimes-orcad-'))
+  home = mkdtempSync(join(tmpdir(), 'fork-rows-runtimes-home-'))
+  setServeUnitHomeForTests(home)
   setOrcadHostKeySourceForTests({ keyDir, machineIdentity: () => MACHINE })
   setIdleRecoveryDesktopNotifier(() => {})
   vi.useFakeTimers({ toFake: ['performance'] })
@@ -52,10 +61,27 @@ afterEach(() => {
   vi.useRealTimers()
   setIdleRecoveryDesktopNotifier(null)
   setOrcadHostKeySourceForTests(null)
+  setServeUnitHomeForTests(null)
   _resetSecretStoreForTests()
+  vi.restoreAllMocks()
   rmSync(dataDir, { recursive: true, force: true })
   rmSync(keyDir, { recursive: true, force: true })
+  rmSync(home, { recursive: true, force: true })
 })
+
+/** What `orca serve service install` writes on this host for the data folder `folder`. */
+function installServeUnit(folder: string): void {
+  const unit = renderServeService({
+    platform: process.platform,
+    homeDir: home,
+    command: '/opt/orca/bin/orca',
+    userDataPath: folder,
+    defaultUserDataPath: folder,
+    path: '/usr/bin:/bin'
+  })
+  mkdirSync(dirname(unit.unitPath), { recursive: true })
+  writeFileSync(unit.unitPath, unit.content)
+}
 
 const keychain = testKeychain
 
@@ -225,7 +251,7 @@ it('lets a folder orcad first serves after the desktop paired reach the key afte
   expect(existsSync(hostCopy())).toBe(false)
 
   // orcad alone cannot open the keychain, so the row waits and nothing is rewritten.
-  expect(start(orcad).held(desktop.deviceId)).toMatch(/from outside/)
+  expect(start(orcad).held(desktop.deviceId)).toMatch(/could not read the key/)
   expect(existsSync(hostCopy())).toBe(false)
 
   expect(start(electron).held(desktop.deviceId)).toBeNull()
@@ -246,7 +272,7 @@ it('still holds every row when no store of this host opens the key', async () =>
   const desktop = start(keychain()).registry.addDevice('Owner desktop', 'runtime')
   // Another keychain (another login), and no orcad record on this host: nothing opens it.
   setOrcadHostKeySourceForTests({ keyDir: join(keyDir, 'none'), machineIdentity: () => MACHINE })
-  expect(start(keychain()).held(desktop.deviceId)).toMatch(/from outside/)
+  expect(start(keychain()).held(desktop.deviceId)).toMatch(/could not read the key/)
 })
 
 // BAD-1728: a roll-forward from a build before BAD-1676, which rewrote the record unkeyed beside the
@@ -267,4 +293,52 @@ it('keeps the rows of the keyed copy after an older build rewrote the record unk
   // Once: the record is keyed again, so the next start reads it as it always does.
   expect(JSON.parse(readFileSync(join(dataDir, DEVICE_ROWS_RECORD_FILE), 'utf8')).version).toBe(2)
   expect(start(orcad).held(desktop.deviceId)).toBeNull()
+})
+
+// BAD-1752: the desktop sealed the key, then orcad started on the same folder for the first time
+// with the marker. Before, that desktop start saw no marker (the desktop's own lock is removed on
+// exit), dropped the copy, and orcad held every paired device as added from outside.
+it.skipIf(process.platform === 'win32')(
+  'lets orcad open a desktop-sealed key on a folder its installed serve unit serves, before orcad marked it',
+  async () => {
+    const orcad = await orcadStore()
+    const electron = keychain()
+    installServeUnit(dataDir)
+    const desktop = start(electron).registry.addDevice('Owner desktop', 'runtime')
+    expect(existsSync(join(dataDir, ROWS_RECORD_ORCAD_SERVES_FILE))).toBe(false)
+    expect(existsSync(hostCopy())).toBe(true)
+
+    // Another desktop start keeps the key and its copy (no replacement), then orcad opens it.
+    const sealed = readFileSync(join(dataDir, ROWS_RECORD_SEALED_KEY_FILE))
+    expect(start(electron).held(desktop.deviceId)).toBeNull()
+    expect(readFileSync(join(dataDir, ROWS_RECORD_SEALED_KEY_FILE))).toEqual(sealed)
+    expect(existsSync(hostCopy())).toBe(true)
+    expect(start(orcad).held(desktop.deviceId)).toBeNull()
+    expect(start(electron).held(desktop.deviceId)).toBeNull()
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'gives no copy for a serve unit of another data folder',
+  async () => {
+    await orcadStore()
+    installServeUnit(join(dataDir, 'other-profile'))
+    start(keychain()).registry.addDevice('Owner desktop', 'runtime')
+    expect(existsSync(hostCopy())).toBe(false)
+  }
+)
+
+it('says in the refusal and the log that the key could not be read, and how to recover', async () => {
+  const orcad = await orcadStore()
+  const desktop = start(keychain()).registry.addDevice('Owner desktop', 'runtime')
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+  const refusal = start(orcad).held(desktop.deviceId)
+  expect(refusal).toMatch(/could not read the key of its device rows records/)
+  expect(refusal).toMatch(/start the desktop app on this host once/)
+  expect(refusal).not.toMatch(/from outside the app/)
+  const logged = errors.mock.calls.map((call) => call.map(String).join(' ')).join('\n')
+  expect(logged).toMatch(
+    /Holding every row of the device file for approval \(Owner desktop\).*sealed by a store this run cannot open.*start the desktop app/
+  )
 })

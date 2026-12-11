@@ -519,6 +519,32 @@ ones `SLRM-123 `).
       `server-update-service.test.ts` (a rollback and an `--allow-downgrade` apply to a release before
       1.4.304002 are refused with the reason and fetch or swap nothing; a folder with no record rolls
       back as before; both fail with the check undone). Upstream hooks: none (fork files only).
+  - **A folder the desktop and orcad share (BAD-1752).** The desktop app and orcad never run at once
+    on one data folder (they share `orcad.lock`, removed on release), so a desktop start saw orcad
+    serving only through the marker, which orcad writes since BAD-1724. On a host updated desktop
+    first, that start found no marker, dropped the host copy and replaced the key under the
+    keychain alone; orcad's next start could not open it and held every paired device, and the
+    refusal said the device was added from outside the app. Now:
+    - _An installed serve unit counts._ A unit `orca serve service install` wrote for the folder
+      (the launchd agent or systemd user unit, plain or profile name, whose `ORCA_USER_DATA_PATH`
+      line names exactly this folder; `serveServiceUnitsFor`) also says orcad serves it, so the
+      desktop keeps or makes the copy before orcad's first marked start. A unit for another folder
+      (a subfolder too) does not count. Limit: as with the marker, a script that writes such a unit
+      on a desktop-only host gets a copy at the next desktop start.
+    - _A key this run cannot read says so._ The key carries why it could not be read
+      (`RowsRecordKey.problem`); every row then held is logged once per start with that reason
+      and how to recover (`logRowsHeldWithoutKey`, for the device file and the shared bot device
+      file), and a held device's refusal says the server could not read its rows key instead of
+      "added from outside the app". Recovery, in both: stop the server and start the desktop app
+      on the host once (it gives orcad the copy), then start the server; or approve each device.
+      No one-shot keychain step runs under the serve (decided by the coordinator, 2026-12-11: a
+      keychain prompt in a headless session would block).
+    - Tests: `rows-record-runtimes.test.ts` (with a real serve unit for the folder, a desktop
+      sealed key gets its copy with no marker, a second desktop start keeps the key, and orcad lets
+      the desktop in; a unit for a subfolder gives no copy; the refusal and the log name the key
+      problem and the recovery, not "outside"). They fail with the change undone. Upstream hook:
+      `serve-service-unit.ts` (its env lines come from two helpers, and `serveServiceUnitsFor`
+      is added).
   - **Test.** `device-rows-outside.test.ts` (keyed record cases): an entry rewritten as the old
     sha256 is held; with the record removed every row is held and the notice says so; with the key
     deleted and an unkeyed record naming a planted row, every row is held (BAD-1724); a held row on a host with no window or webhook reaches the paired
@@ -11083,6 +11109,7 @@ Apply these in this order. Each one is a single commit.
 528. `BAD-1737 A workspace move's export stops every busy chat of the workspace (carried or not), refuses while an agent works in one of its terminals, and checks again right before and after the patch; the planner asks about or refuses a left-out busy chat too`
 529. `BAD-1728 A rollback or downgrade to a release before 1.4.304002, which cannot read the paired device records, is refused naming why; each keyed rows record keeps a keyed copy that the next start adopts from, once and with one trace row, after an older build rewrote the record unkeyed; orcad's first start after only the Electron runtime is left to BAD-1724's next desktop start`
 530. `BAD-1746 Person-approval questions say who asks (the asking chat by its bot and title), what it touches by name (ids on a secondary line) and the agent's --reason as its own words, plain and capped, or that none was given; with no window focused the same words go to the phones and the notice targets`
+531. `BAD-1752 On a data folder the desktop and orcad share, an installed serve unit for the folder counts as orcad serving it, so the desktop keeps the rows key's host copy before orcad's first marked start; a rows key a run cannot read is logged with why and how to recover next to the rows it holds, and the refusal says so instead of "added from outside the app"`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
