@@ -21,6 +21,8 @@ import {
   accountOrderQuery,
   NO_ACCOUNT_ORDER_INPUT
 } from './mobile-provider-account-order'
+// BAD-1732: the Accounts screen's fork hook, here so the screen stays under its line cap.
+export { forkDefaultSubtitle } from '../fork/accounts/system-default-login'
 
 /**
  * One host's accounts: the last stored snapshot at once, then the desktop's stream, or `accounts.list` when the

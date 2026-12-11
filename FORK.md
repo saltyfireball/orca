@@ -1486,6 +1486,15 @@ ones `SLRM-123 `).
     upstream's per-owner machinery, which chats and WSL hosts still use.
   - **Code.** `src/renderer/src/fork/claude-account-picker/`. Upstream hooks are listed under the
     patch list.
+  - **Accounts on the phone (BAD-1732).** The phone's Accounts screen showed System default with the
+    fixed line "Use the agent's own login", though the host's accounts snapshot already carries
+    `systemDefaultEmail` (checked with `orca account list --json` on a host signed in to two token
+    accounts and a System default login). Now its Claude System default row shows that email when
+    the Claude target is the host, and keeps upstream's line for Codex, a WSL target or an older
+    host that sends none. The other rows already showed each account's email or label (a token
+    account's label, never key material) and ticked the one in use. Test:
+    `mobile/src/fork/accounts/system-default-login.test.ts` (a snapshot through the phone's own
+    decoder; undoing the screen hook fails it). Code: `mobile/src/fork/accounts/`.
 
 - **Remote room questions carry the room's labels (BAD-1130).** A room with a member on another
   computer sends that member its question as mail, and labeled every post "Original human
@@ -10763,6 +10772,7 @@ Apply these in this order. Each one is a single commit.
 515. `BAD-1736 Fork sync loads the fork orcad template's win32 slots on Windows (orcad-template-win32 on windows-2022 and windows-11-arm: every .node in the slot, the three Windows addons required, and the template CLI --help) before a release publishes, and orcad-template-fork fails by name when a hashFiles guard on its Windows addon downloads finds no upstream build script`
 516. `BAD-1734 Upstream's bots.telegram methods, which no orca command calls, wait for a person when the orca CLI calls them (telegram-bot, refused with no window and from a paired computer's agent); the window, a paired window and a phone go as before; forkHoldByHandMethods holds them and the usage resets`
 517. `BAD-1725 A hard-gated owner's short yes is refused when a deferral word (tomorrow, tonight, next week, a weekday) stands beside it or after it, or when its short message adds more than assent beside it (yes, on staging), so a conditional yes never releases the ask now`
+518. `BAD-1732 The phone's Accounts screen names the login Claude's System default holds (systemDefaultEmail from the host's snapshot, host target only), as the desktop picker does`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -11114,6 +11124,10 @@ Upstream files only get short hooks, which keeps merges small:
   stock key) with `useLocalComputerName`; `status-bar-claude-accounts.ts` spreads
   `forkSystemDefaultRowDetail` into the System default target. All three come from
   `src/renderer/src/fork/claude-account-picker/`.
+- Phone System default login (BAD-1732): `MobileAccountsScreen.tsx` (at its 400-line cap) takes the
+  System default row's subtitle from `forkDefaultSubtitle`, imported on the existing
+  `use-mobile-accounts-snapshot` line, which re-exports it from `mobile/src/fork/accounts/`. A merge
+  that drops it fails `system-default-login.test.ts`.
 - Server model catalog (BAD-1189): `model-menu-invalidation.ts` adds the server's account epoch
   to `modelMenuRequestContext` and subscribes to it in `subscribeModelMenuInvalidation`;
   `runtime-provider-account-selection.ts` calls `forgetServerClaudeModelCatalog` after a remote

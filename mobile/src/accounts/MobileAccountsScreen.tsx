@@ -42,7 +42,7 @@ import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton, NavBarButtonOnSheetContext } from '../components/nav-bar/NavBarButton'
 import { ListGroup, SectionHeader, ListRow } from '../components/list/ListGroup'
 import { useRouteHandoff } from '../navigation/route-handoff'
-import { useMobileAccountsSnapshot } from './use-mobile-accounts-snapshot'
+import { forkDefaultSubtitle, useMobileAccountsSnapshot } from './use-mobile-accounts-snapshot'
 import { ProviderAccountSections } from './provider-account-sections'
 import {
   getManagedAccountInlineLabel,
@@ -236,7 +236,7 @@ export function MobileAccountsScreen() {
           <ListRow
             key="default"
             title={t('accounts.screen.default', 'System default')}
-            subtitle={t('accounts.screen.agentLogin', "Use the agent's own login")}
+            subtitle={forkDefaultSubtitle(snapshot, provider, t)}
             detail={
               hasActiveProviderUsage(sysUsage.limits) ? (
                 <ProviderUsageWindows
