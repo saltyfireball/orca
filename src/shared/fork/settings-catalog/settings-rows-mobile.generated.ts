@@ -19,5 +19,7 @@ export const FORK_SETTINGS_ROWS_MOBILE = {
   mobilePairingCustomAddress:
     '{"t":{"k":"string","nullable":true},"d":"Explicit custom address restored when generating future mobile pairing codes.","o":true}',
   mobilePairingCustomAddresses:
-    '{"t":{"k":"array","of":{"k":"string"}},"d":"Saved custom addresses available in both mobile pairing pickers.","o":true}'
+    '{"t":{"k":"array","of":{"k":"string"}},"d":"Saved custom addresses available in both mobile pairing pickers.","o":true}',
+  mobilePairingInterface:
+    '{"t":{"k":"object","fields":{"name":{"k":"string"},"address":{"k":"string"}},"nullable":true},"d":"Mobile pairing: adapter picked in the address picker, restored once discovery lists it again (by name after a renumber).","o":true}'
 }

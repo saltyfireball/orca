@@ -118,6 +118,10 @@ export const FORK_SETTINGS_ROWS_TERMINAL = {
     '{"t":{"k":"array","of":{"k":"object","fields":{"id":{"k":"string"},"colors":{"k":"record","of":{"k":"string"}}}}},"d":"Palettes of the selected plugin terminal themes, so main, headless serve and relays resolve them without the plugin loaded. Only selected themes are kept.","o":true}',
   terminalQuickCommands:
     '{"t":{"k":"array","of":{"k":"union","of":[{"k":"object","fields":{"id":{"k":"string"},"label":{"k":"string"},"scope":{"k":"union","of":[{"k":"unknown"},{"k":"unknown"}],"optional":true},"action":{"k":"enum","values":["agent-prompt"]},"agent":{"k":"enum","values":["aider","amp","ante","antigravity","aug","autohand","claude","claude-agent-teams","cline","codebuddy","codebuff","codex","command-code","continue","copilot","crush","cursor","custom-acp","devin","droid","dsh","freebuff","gemini","goose","grok","hermes","jcode","kilo","kimi","kiro","mimo-code","minimax-code","mistral-vibe","muse","omp","openclaude","openclaw","opencode","opencode2","pi","prime-agent","qoder","qoder-cn","qwen-code","reasonix","rovo","trae","zcode"]},"prompt":{"k":"string"}}},{"k":"object","fields":{"id":{"k":"string"},"label":{"k":"string"},"scope":{"k":"union","of":[{"k":"unknown"},{"k":"unknown"}],"optional":true},"action":{"k":"enum","values":["terminal-command"],"optional":true},"command":{"k":"string"},"appendEnter":{"k":"boolean"}}}]}},"d":"Saved commands and prompts offered in the terminal quick menu.","o":true}',
+  terminalRemotePredictiveEcho:
+    '{"t":{"k":"enum","values":["always","auto","off"]},"d":"Remote terminal predictive local echo mode; unset defaults to \'off\'.","o":true}',
+  terminalRemotePredictiveEchoStyle:
+    '{"t":{"k":"enum","values":["dim","none","underline"]},"d":"Visual styling for unconfirmed predicted characters on remote terminals; unset defaults to \'underline\'.","o":true}',
   terminalRightClickToPaste:
     '{"t":{"k":"boolean"},"d":"Windows convention: right-click pastes; macOS/Linux keep the context menu."}',
   terminalRightClickToPasteDefaultedForPlatform:

@@ -96,7 +96,7 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
   wslDriveLegacyGitRepoIds:
     '{"t":{"k":"array","of":{"k":"string"}},"d":"Projects on a WSL drive from before WSL hosts, which keep the older Git handling.","o":true}',
   wslDriveRuntimeAsk:
-    '{"t":{"k":"object","fields":{"notNowUntil":{"k":"number","optional":true},"accountHold":{"k":"object","fields":{"distro":{"k":"string"},"previousWslDistro":{"k":"string","nullable":true}},"optional":true},"answeredProjectIds":{"k":"array","of":{"k":"string"},"optional":true}}},"d":"\\"Not now\\" on the ask to move WSL-runtime Windows-drive projects to Windows.","o":true}',
+    '{"t":{"k":"object","fields":{"notNowUntil":{"k":"number","optional":true},"accountHold":{"k":"object","fields":{"distro":{"k":"string"},"previousWslDistro":{"k":"string","nullable":true}},"optional":true},"answeredProjectIds":{"k":"array","of":{"k":"string"},"optional":true},"globalDefaultDeclined":{"k":"boolean","optional":true}}},"d":"\\"Not now\\" on the ask to move WSL-runtime Windows-drive projects to Windows.","o":true}',
   wslHostOfferDismissed:
     '{"t":{"k":"boolean"},"d":"Declined the add-project offer to run a `\\\\\\\\wsl.localhost` project\'s distro as a host.","o":true}'
 }

@@ -596,7 +596,7 @@ ones `SLRM-123 `).
     spends a reset by itself, the deputy included. None of the deputy's acts spends one, and a
     bot's own orca CLI call is held like any agent's. Code:
     `src/main/fork/pairing-person/reset-spend-person.ts` (`FORK_RESET_SPEND_METHODS` names the
-    methods); upstream hook: `accounts.ts` (`ACCOUNT_METHODS` passes through `forkHoldResetSpends`).
+    methods); upstream hook: `accounts.ts` (`ACCOUNT_METHOD_DEFINITIONS` is wrapped in `forkHoldResetSpends`, through a `fork` namespace import since the v1.4.305 merge).
     Tests: `reset-spend-person.test.ts`, `owner-settings-person.test.ts`.
   - **Approval cards.** `agentSession.respondToApproval` refuses the orca CLI as a caller, on this
     host or over a device's pairing (`isAgentRpcCaller`), before it reaches the chat. No orca
@@ -2899,7 +2899,7 @@ ones `SLRM-123 `).
     `preparation`, `runTokenCommand`, `tokenEnvPatch`; since BAD-1640 each is one line into
     `src/main/fork/claude-token-accounts/profile-router-hooks.ts`), `claude-account-selection.ts` (`summarize`, `select`),
     `claude-account-usage-preparation.ts`, ``service.ts`
-    (`addTokenAccount`, `checkTokenAccounts`, `tokenAccountDeps`), `remote-selection-scope.ts`
+    (`addTokenAccount`, `checkTokenAccounts`, `tokenAccountDeps`; since the v1.4.305 merge through `claude-account-service-hooks.ts`), `remote-selection-scope.ts`
     (`ignoresRemoteSelection`takes the flags) and`src/cli/cli-main.ts`(passes them; was `src/cli/index.ts` before v1.4.290),`managed-account-types.ts`, the pinned launch and pane pin
     `claude-token-probe-env.ts`, `claude-token-usage.ts`, `claude-model-catalog-probe.ts` (`runClaudeListing`, `resolve`), `claude-model-catalog-signed-out.ts`, `claude-active-usage-fetch.ts`, `runtime-auth-types.ts` (`tokenUsage`), `rate-limit-types.ts`and`usage-error-copy.ts`(two failure kinds).
     files of SLRM-1503,`fork-rpc-methods.ts`, `src/cli/specs/account.ts`, `account.ts`and`account-list-format.ts`, `accounts-pane-types.ts` (one action name), and the Claude row and section of Settings > Accounts. The RPC params
@@ -10708,6 +10708,7 @@ Apply these in this order. Each one is a single commit.
 509. `BAD-1711 Fork sync's orcad-template-fork job downloads the Windows registry addons the qualification lanes upload, as upstream's assembly does, so a release packs the win32 templates again since v1.4.304 made the addon required; a test fails when upstream's assembly downloads a named artifact the fork job does not`
 510. `BAD-1713 The device rows records' key opens in both of the app's runtimes on one data folder: where orcad's host key is on the host, a key the OS keychain sealed in the Electron runtime gets a copy under it (fork-device-rows-key.host.sealed) and Electron opens a key orcad sealed, so a start in the other runtime no longer holds every paired device`
 511. `BAD-1502 A phone the owner marked keeps the mark when upstream's device-key migration moves it to a new row: the key row (forkedFrom the marked one) reads marked while its source is marked and paired, so its turns reach custom ACP agents as the owner again; the Device approval list shows the phone once; each custom ACP turn logs its device and why its author reads as it does to fork-custom-acp-author.log`
+512. `BAD-1715 Merge upstream v1.4.305: conflicts keep upstream's change plus the fork's (restart guard relaunch registers first, custom-acp in bot-agents.ts); seven upstream files the fork touches that upstream grew past max-lines take their fork lines through fork hook modules, upstream's split of structured-agent-session-child-exit.ts is taken in, and the settings catalog is regenerated`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -10932,7 +10933,7 @@ Upstream files only get short hooks, which keeps merges small:
   after the status send in `src/main/updater/lifecycle/updater-status.ts` refreshes the menu row
   (so do wait progress and the app or a window coming to the front; there is no timed refresh,
   SLRM-2138).
-  `app:relaunch` passes a third, deferred callback (cleanup, `relaunchApp`, `quitProcess`) for a
+  `app:relaunch` passes a third, deferred callback (`relaunchApp` first, as upstream does since v1.4.305, then cleanup and `quitProcess`) for a
   relaunch that runs after a wait; since BAD-1640 `app.ts` registers that handler through
   `forkHandleRelaunch` (`src/main/fork/restart-guard/app-ipc-hooks.ts`, which holds the deferred
   callback), so the file stays under max-lines. These come from the import-light
@@ -12517,7 +12518,8 @@ Upstream files only get short hooks, which keeps merges small:
   `runtime-worktree-ps-summaries.ts` takes `recordedBots` as a last-resort bot of a workspace
   (wrapping upstream's lookup with `withRecordedBots`, `worker-archive/recorded-bot-owner.ts`,
   BAD-1640) and
-  `workspace-process-listing.ts` passes it.
+  `workspace-process-listing.ts` passes it (since the v1.4.305 merge as `forkWorktreePsArgs`,
+  `worker-archive/worktree-ps-listing-hooks.ts`, in place of upstream's `worktreeId` line).
   BAD-1303: `workspace-process-listing.ts` passes `this.store` as the second argument of
   `forkRecordedBotsOfWorktrees`, which adds the bot of a workspace under a bot home.
   BAD-1303 follow-up: `runtime-rpc-mobile-devices.ts` calls `forkForgetRemovedDeviceBotHomes` after
@@ -12844,7 +12846,7 @@ Upstream files only get short hooks, which keeps merges small:
     off on every runtime; `CUSTOM_ACP_TUI` in `src/shared/fork/tui-agent-hooks.ts`, BAD-1640), `tui-agent-display-names.ts`, `agent-kind.ts`,
     `agent-type-icon-agent.ts`, `agent-chat-permission-support.ts` (ACP modes),
     `skills-cli-agent-keys.ts`, `native-chat-agent-profiles.ts`, `telemetry-property-schemas.ts`
-    and `BOT_AGENTS` in `bot-record-schemas.ts`. These are one entry each in exhaustive maps, and
+    and `BOT_AGENTS` in `bot-agents.ts` (in `bot-record-schemas.ts` before v1.4.305). These are one entry each in exhaustive maps, and
     `bot-session-instructions-each-start.test.ts` lists it as sent on every start. It is not in
     `TUI_AGENT_AUTO_PICK_ORDER`, which keeps it out of every agent menu row, so
     `orderAgentLaunchPickerAgents` (`agent-launch-picker-rows.ts`) types its list as `TuiAgent[]`.
@@ -14538,3 +14540,44 @@ Every file git merged by itself matches a merge from v1.4.301. The rest:
   loaded before whenReady: 25 chunks against a budget of 23. `packed-backend-startup` now ranks
   just above `packed-backend-usage` (`main-chunk-entry-groups.ts`), so startup's capture takes
   the modules startup imports, and the count is back to upstream's 23.
+
+## Merge notes: upstream v1.4.305 (BAD-1715)
+
+22 files conflicted. The ones that needed more than keeping both sides:
+
+- Restart guard (`app.ts`): upstream registers the relaunch (`relaunchApp`) before cleanup, so a
+  failed registration rejects the renderer before anything closes. `app:relaunch` keeps the
+  guard and takes that order; `forkHandleRelaunch`'s deferred callback and `forkAdminRestart`
+  (`fork/restart-guard/app-ipc-hooks.ts`) register first too. `app:restartAsAdministrator` is
+  upstream's, with `quitProcess` through the fork import.
+- Bot Home (`bot-home-lifecycle.ts`): upstream keeps a Home whose recorded agent is the bot's and
+  records the agent on one it keeps; the custom ACP check (a bot moved to another custom agent gets
+  a new Home) runs first.
+- `BOT_AGENTS` moved to upstream's new `bot-agents.ts`; `custom-acp` moved with it.
+- `orca orchestration task-create`: upstream validates the flags before the caller lookup
+  (`params`); the fork's done-contract flags (BAD-676) are read there too.
+- Bot item header: upstream's `headerRef` replaces `scrollRef`; the steps line (`stepsLine`) stays.
+- Model pickers: upstream's `modelPickerSections` replaces the listed/legacy split; the typed
+  model row (BAD-964) checks the section rows (`agent-launch-setup-option-rows.ts` passes
+  `shownLegacy`, which holds every legacy row while searching).
+- Companion cleanup: upstream's `getGitCurrentBranchName`, then the fork's snapshot; upstream's
+  three new imports stay on the fork's hook module.
+- New setting: `experimentalBunAotRuntime`; the settings catalog is regenerated.
+- Line limits (the pre-commit hook): upstream grew seven files the fork touches past 300 code
+  lines. Each takes its fork lines through a hook module and one namespace import, with an
+  upstream import re-exported beside the hook where one more line was needed:
+  `claude-account-service-hooks.ts` (`service.ts`: `tokenAccountDeps` adds the router),
+  `claude-account-selection-hooks.ts` (`hostSystemDefaultUsageId`), `fork/acp-dialect-hooks.ts`
+  (`ForkAcpDialectFields`: `modelListNote`, `embedsAttachments`, and `AcpAgentError`),
+  `worker-archive/worktree-ps-listing-hooks.ts` (`forkWorktreePsArgs`, `worktreePsView`),
+  `reset-spend-person.ts` (`rpcCallerOperationKey`; `forkHoldResetSpends` wraps the method list's
+  literal and takes plain `object`s, since a `name: string` constraint widened each method name
+  and failed the RPC params parity check), `service-reply/bot-request-outcome-hooks.ts`
+  (`answerFromFinalIfEnded`, `serviceAnswerView`, `failureNamingHostCap`) and
+  `pause-all/bot-request-send-hooks.ts` (`forkPauseAllSentNext`, `withForkNewChatWait`,
+  `ForkServiceSent`, `failureHeldChat`). Upstream's own
+  `structured-agent-session-child-exit.ts` is over the limit at the tag; their pure-move split
+  (603986806b4, on upstream main after the tag) is taken in with the merge.
+- Fork tests after the merge (a separate commit): the token account tests' router answers
+  upstream's `userHome` and `systemDefaultLoginAsync`, and the steps placement test's item read
+  has upstream's `refreshed`.

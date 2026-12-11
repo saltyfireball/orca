@@ -93,6 +93,7 @@ function show(question: boolean): void {
     }),
     events,
     eventsRead: true,
+    refreshed: true,
     hasEarlier: false,
     failed: false,
     deleted: false,

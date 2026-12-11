@@ -19,6 +19,8 @@ export const FORK_SETTINGS_ROWS_EXPERIMENTAL = {
     '{"t":{"k":"boolean"},"d":"Experimental: automatically sleep completed, resumable background agent terminals.","o":true}',
   experimentalAppRail:
     '{"t":{"k":"boolean"},"d":"Experimental: icon-only app rail left of the workspace list for switching between Orca destinations; on for new profiles, off for profiles saved before this default.","o":true}',
+  experimentalBunAotRuntime:
+    '{"t":{"k":"boolean"},"d":"Experimental: download and run Desktop helper processes via the compiled Bun AOT runtime.","o":true}',
   experimentalCompactWorktreeCards:
     '{"t":{"k":"boolean"},"d":"Legacy persisted key from the Experimental rollout; new writes use compactWorktreeCards.","o":true}',
   experimentalEphemeralVms:

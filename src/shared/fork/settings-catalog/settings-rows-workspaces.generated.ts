@@ -8,7 +8,7 @@ export const FORK_SETTINGS_ROWS_WORKSPACES = {
   alwaysForceDeleteWorktrees:
     '{"t":{"k":"boolean"},"d":"Opt-in: workspace deletion discards changes and may waive terminal-stop verification.","o":true}',
   hostSettingOverrides:
-    '{"t":{"k":"object","fields":{"local":{"k":"object","fields":{"displayLabel":{"k":"string","optional":true},"defaultWorktreeLocation":{"k":"string","optional":true}},"optional":true}}},"d":"Per-host value is host override ?? client default, keyed by ExecutionHostId.","o":true}',
+    '{"t":{"k":"object","fields":{"local":{"k":"object","fields":{"displayLabel":{"k":"string","optional":true},"defaultWorktreeLocation":{"k":"string","optional":true},"terminalRemotePredictiveEcho":{"k":"enum","values":["always","auto","off"],"optional":true}},"optional":true}}},"d":"Per-host value is host override ?? client default, keyed by ExecutionHostId.","o":true}',
   machineName:
     '{"t":{"k":"string"},"d":"Name this runtime reports to paired clients; empty uses the host\'s detected name."}',
   nestWorkspaces:
