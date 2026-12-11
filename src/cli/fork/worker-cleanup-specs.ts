@@ -1,6 +1,7 @@
 // BAD-669 (FORK.md "Worker archive"): `orca orchestration worker-cleanup`.
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import type { CommandSpec } from '../discovery/command-spec'
+import { CALLER_REASON_FLAG } from './caller-reason'
 
 export const FORK_WORKER_CLEANUP_COMMAND_SPECS: CommandSpec[] = [
   {
@@ -84,17 +85,19 @@ export const FORK_WORKER_CLEANUP_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['agent', 'restart'],
     summary: "Restart a chat's agent process, keeping its tab and conversation",
-    usage: 'orca agent restart <id> [--environment <name>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'id'],
+    usage: 'orca agent restart <id> [--reason <text>] [--environment <name>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', CALLER_REASON_FLAG],
     positionalArgs: ['id'],
     notes: [
       "<id> is the chat's `orca_session_id:` ID from `orca agent list` or Copy Orca Session ID.",
       "Stops the chat's agent process and starts a new one that reopens the same conversation, as reopening the chat does. Use it after the agent's program changed: an agent kept running under the terminal daemon outlives an app restart and keeps its old code.",
       'A chat that is in a turn, starting, or waiting on you is refused and its agent is left running. A terminal agent is refused; restart it in its terminal.',
-      '--environment restarts a chat on that paired server.'
+      '--environment restarts a chat on that paired server.',
+      "An agent restarting another chat's agent waits for the person's yes in Orca; --reason says why in that question."
     ],
     examples: [
       'orca agent restart orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595',
+      "orca agent restart orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --reason 'load the new adapter code'",
       'orca agent restart orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --environment lab-server --json'
     ]
   }

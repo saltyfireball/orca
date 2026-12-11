@@ -85,7 +85,11 @@ export async function forkRequireOwnerPerson(
   await forkRequirePairingPerson(
     ctx,
     action,
-    { agentMarker: report.callerAgentMarker, terminalHandle: report.callerTerminalHandle },
+    {
+      agentMarker: report.callerAgentMarker,
+      terminalHandle: report.callerTerminalHandle,
+      reason: report.callerReason
+    },
     detail
   )
 }

@@ -1,6 +1,7 @@
 // SLRM-2271 (FORK.md "Device approval"): `orca devices`.
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import type { CommandSpec } from '../discovery/command-spec'
+import { CALLER_REASON_FLAG } from './caller-reason'
 
 const TARGET_NOTE =
   'A target is the approval code the waiting device shows, or a device id from `orca devices list` (a unique prefix of 6 or more characters is enough).'
@@ -23,8 +24,8 @@ export const FORK_DEVICE_APPROVAL_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['devices', 'approve'],
     summary: 'Approve a waiting device so it can use this host',
-    usage: 'orca devices approve <target> [--environment <name>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'target'],
+    usage: 'orca devices approve <target> [--environment <name>] [--reason <text>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, CALLER_REASON_FLAG, 'target'],
     positionalArgs: ['target'],
     notes: [
       'Check that the code matches the one the new device shows before approving it.',
@@ -36,8 +37,8 @@ export const FORK_DEVICE_APPROVAL_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['devices', 'deny'],
     summary: 'Refuse a waiting device and remove its pairing',
-    usage: 'orca devices deny <target> [--environment <name>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'target'],
+    usage: 'orca devices deny <target> [--environment <name>] [--reason <text>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, CALLER_REASON_FLAG, 'target'],
     positionalArgs: ['target'],
     notes: [
       'The pairing link it used stops working; it has to pair again.',
@@ -49,8 +50,8 @@ export const FORK_DEVICE_APPROVAL_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['devices', 'revoke'],
     summary: 'Remove a paired device, approved or not, and anything paired through it',
-    usage: 'orca devices revoke <target> [--environment <name>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'target'],
+    usage: 'orca devices revoke <target> [--environment <name>] [--reason <text>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, CALLER_REASON_FLAG, 'target'],
     positionalArgs: ['target'],
     notes: ['Its open connections close at once.', TARGET_NOTE, HOST_NOTE],
     examples: ['orca devices revoke 3f2a9c']
@@ -70,8 +71,9 @@ export const FORK_DEVICE_APPROVAL_COMMAND_SPECS: CommandSpec[] = [
     path: ['devices', 'reset-bot-homes'],
     summary:
       "Clear an installation's bot-home claim so the next paired computer to announce is taken",
-    usage: 'orca devices reset-bot-homes <installation> [--environment <name>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'installation'],
+    usage:
+      'orca devices reset-bot-homes <installation> [--environment <name>] [--reason <text>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, CALLER_REASON_FLAG, 'installation'],
     positionalArgs: ['installation'],
     notes: [
       'Owner only, run on that host (a paired computer is refused). Run it after a computer paired again while its old pairing is still listed. The stored homes stay for cleanup until the next announce replaces them.',

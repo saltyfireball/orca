@@ -1,11 +1,10 @@
 // BAD-1374: the desktop app's question when an agent asks for a pairing link or a device approval,
-// and (BAD-1393) to change one of the owner's controls.
+// and (BAD-1393) to change one of the owner's controls. BAD-1746: it says who asks by name, what it
+// touches by name, and the reason the agent gave, with the ids on a secondary line.
 // Don't allow is the default; the wait's end closes the box through its signal.
 import type { MessageBoxOptions, MessageBoxReturnValue } from 'electron'
-import {
-  isPairingAccessAction,
-  PAIRING_PERSON_ACTION_TEXT
-} from '../../../shared/fork/pairing-person'
+import { isPairingAccessAction } from '../../../shared/fork/pairing-person'
+import { forkPersonAskText } from '../../../shared/fork/pairing-person-ask-text'
 import type { PairingPersonAsk } from './pairing-person-gate'
 
 type ShowMessageBox = (options: MessageBoxOptions) => Promise<MessageBoxReturnValue>
@@ -13,12 +12,27 @@ type ShowMessageBox = (options: MessageBoxOptions) => Promise<MessageBoxReturnVa
 const ALLOW_BUTTON = 0
 const REFUSE_BUTTON = 1
 
+/** The dialog's words; the test reads them through the real gate. */
+export function pairingPersonDialogText(
+  ask: PairingPersonAsk
+): Pick<MessageBoxOptions, 'title' | 'message' | 'detail'> {
+  const access = isPairingAccessAction(ask.action)
+  const text = forkPersonAskText(ask)
+  const warning = access
+    ? 'Whoever holds a pairing link, or a device you approve, can use this computer. Allow only what you asked for yourself.'
+    : 'This is one of the controls you keep over agents and devices. Allow only what you asked for yourself.'
+  return {
+    title: access ? 'An agent asks for access' : 'An agent asks to change your controls',
+    message: text.message,
+    detail: `${text.reasonLine}\n\n${warning}\n\n${text.secondary}`
+  }
+}
+
 export async function askPairingPerson(
   showMessageBox: ShowMessageBox,
   ask: PairingPersonAsk,
   signal: AbortSignal
 ): Promise<boolean> {
-  const access = isPairingAccessAction(ask.action)
   const { response } = await showMessageBox({
     type: 'warning',
     buttons: ['Allow', "Don't Allow"],
@@ -26,11 +40,7 @@ export async function askPairingPerson(
     cancelId: REFUSE_BUTTON,
     noLink: true,
     signal,
-    title: access ? 'An agent asks for access' : 'An agent asks to change your controls',
-    message: `${ask.askedBy} asks for ${PAIRING_PERSON_ACTION_TEXT[ask.action]}.`,
-    detail: access
-      ? `${ask.detail}\n\nWhoever holds a pairing link, or a device you approve, can use this computer. Allow only what you asked for yourself.`
-      : `${ask.detail}\n\nThis is one of the controls you keep over agents and devices. Allow only what you asked for yourself.`
+    ...pairingPersonDialogText(ask)
   })
   return !signal.aborted && response === ALLOW_BUTTON
 }

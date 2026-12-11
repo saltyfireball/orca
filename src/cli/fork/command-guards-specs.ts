@@ -1,6 +1,7 @@
 // Command guards (FORK.md, BAD-686): `orca command-guards`.
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import type { CommandSpec } from '../discovery/command-spec'
+import { CALLER_REASON_FLAG } from './caller-reason'
 
 const HOST_NOTE =
   'Each host guards its own agents; add --environment to ask a paired server. The guard reads command text and never runs it. It is a safety net against mistakes, not a sandbox.'
@@ -33,8 +34,8 @@ export const FORK_COMMAND_GUARDS_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['command-guards', 'allow'],
     summary: 'Let one rule through for a project, or for every project',
-    usage: 'orca command-guards allow <rule> [--project <name|path|id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'rule', 'project'],
+    usage: 'orca command-guards allow <rule> [--project <name|path|id>] [--reason <text>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, CALLER_REASON_FLAG, 'rule', 'project'],
     positionalArgs: ['rule'],
     notes: [
       'Rules: delete-outside-workspace, force-push, default-branch-rewrite, remove-worktree, select-claude-account, pair-device, guard-config, unreadable-command.',
@@ -46,8 +47,9 @@ export const FORK_COMMAND_GUARDS_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['command-guards', 'disallow'],
     summary: 'Turn a rule back on for a project, or for every project',
-    usage: 'orca command-guards disallow <rule> [--project <name|path|id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'rule', 'project'],
+    usage:
+      'orca command-guards disallow <rule> [--project <name|path|id>] [--reason <text>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, CALLER_REASON_FLAG, 'rule', 'project'],
     positionalArgs: ['rule'],
     notes: [HOST_NOTE],
     examples: ['orca command-guards disallow force-push --project my-repo']

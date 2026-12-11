@@ -1,6 +1,7 @@
 // Settings from the CLI (FORK.md): `orca settings`.
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import type { CommandSpec } from '../discovery/command-spec'
+import { CALLER_REASON_FLAG } from './caller-reason'
 
 const WRITE_NOTE =
   'The change goes through the running app, which checks and normalizes it as the Settings screen does, and open windows update at once.'
@@ -35,8 +36,8 @@ export const FORK_SETTINGS_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['settings', 'set'],
     summary: 'Change one setting',
-    usage: 'orca settings set <key> <value> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'key', 'value'],
+    usage: 'orca settings set <key> <value> [--reason <text>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, CALLER_REASON_FLAG, 'key', 'value'],
     positionalArgs: ['key', 'value'],
     notes: [
       'The value is read as JSON (true, 14, "text", ["a"], {"a":1}); anything that is not JSON is taken as plain text.',
@@ -53,8 +54,8 @@ export const FORK_SETTINGS_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['settings', 'reset'],
     summary: 'Put one or more settings back to their default',
-    usage: 'orca settings reset <key>... [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'key'],
+    usage: 'orca settings reset <key>... [--reason <text>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, CALLER_REASON_FLAG, 'key'],
     positionalArgs: ['key'],
     variadicPositional: true,
     repeatableFlags: ['key'],
@@ -77,8 +78,8 @@ export const FORK_SETTINGS_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['settings', 'apply'],
     summary: 'Apply an edited settings file',
-    usage: 'orca settings apply --file <path> [--dry-run] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'file', 'dry-run'],
+    usage: 'orca settings apply --file <path> [--dry-run] [--reason <text>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, CALLER_REASON_FLAG, 'file', 'dry-run'],
     notes: [
       'Prints each change as key, old value and new value. --dry-run prints them and writes nothing.',
       'A setting that is not in the file is left as it is.',

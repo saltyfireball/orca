@@ -2,6 +2,7 @@
 // update IPC handlers, dock progress and the app menu rows.
 import {
   app,
+  BrowserWindow as ElectronBrowserWindow,
   dialog,
   ipcMain,
   powerMonitor,
@@ -211,7 +212,10 @@ export function installForkRestartGuard(): void {
   if (!mainProcessState.isServeMode) {
     setForkProgramResumeConfirm((offer) => askProgramResume(showMessageBox, offer))
     // BAD-1374: an agent's pairing link or device approval waits for the person here.
-    setForkPairingPersonConfirm((ask, signal) => askPairingPerson(showMessageBox, ask, signal))
+    // BAD-1746: with no focused window the question also goes to the phones as a notice.
+    setForkPairingPersonConfirm((ask, signal) => askPairingPerson(showMessageBox, ask, signal), {
+      windowFocused: () => ElectronBrowserWindow.getFocusedWindow() !== null
+    })
   }
   app.prependListener('before-quit', (event: Event) => {
     try {

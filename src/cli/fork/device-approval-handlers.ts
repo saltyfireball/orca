@@ -13,7 +13,7 @@ import type {
   ForkDeviceListResult,
   ForkPairedDevice
 } from '../../shared/fork/device-approval'
-import { pairingCallerReport } from '../../shared/fork/pairing-person'
+import { forkCliCallerReport } from './caller-reason'
 
 const STATUS_LABEL: Record<ForkPairedDevice['status'], string> = {
   approved: 'approved',
@@ -73,7 +73,7 @@ async function act(ctx: HandlerContext, method: string, verb: string): Promise<v
   // BAD-1374, BAD-1393: who asked; an agent's approve, deny or revoke waits for a person. An older
   // host drops the fields.
   const result = await ctx.client
-    .call<ForkDeviceActionResult>(method, { target, ...pairingCallerReport(process.env) })
+    .call<ForkDeviceActionResult>(method, { target, ...forkCliCallerReport(ctx.flags) })
     .catch(incompatible)
   printResult(result, ctx.json, (r) => `${r.name} (${r.deviceId.slice(0, 12)}): ${verb}`)
 }
@@ -109,7 +109,7 @@ export const FORK_DEVICE_APPROVAL_HANDLERS: Record<string, CommandHandler> = {
     const result = await ctx.client
       .call<{ reset: boolean }>(FORK_WORKER_CLEANUP_BOT_HOMES_RESET_METHOD, {
         installationId,
-        ...pairingCallerReport(process.env)
+        ...forkCliCallerReport(ctx.flags)
       })
       .catch(incompatible)
     printResult(result, ctx.json, (r) =>

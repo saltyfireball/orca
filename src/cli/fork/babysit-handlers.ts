@@ -4,7 +4,7 @@ import { getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { prBabysitStatusText } from '../../shared/fork/pr-babysit'
-import { pairingCallerReport } from '../../shared/fork/pairing-person'
+import { forkCliCallerReport } from './caller-reason'
 import {
   FORK_PR_BABYSIT_METHODS as METHODS,
   type ForkPrBabysitChangeResult,
@@ -68,7 +68,7 @@ async function change(ctx: HandlerContext, method: string): Promise<void> {
     // BAD-1671: on a stuck pull request an agent's start or stop waits for a person.
     .call<ForkPrBabysitChangeResult>(method, {
       pr: requirePr(ctx),
-      ...pairingCallerReport(process.env)
+      ...forkCliCallerReport(ctx.flags)
     })
     .catch(incompatible)
   if (reply.result.result === 'invalid') {

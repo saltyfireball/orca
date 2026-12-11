@@ -4,7 +4,7 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { pairingCallerReport } from '../../shared/fork/pairing-person'
+import { forkCliCallerReport } from './caller-reason'
 import type { CommandGuardAuditEntry } from '../../shared/fork/command-guards'
 import type { CommandGuardAgentLine } from '../../shared/fork/command-guards-agent-line'
 import type {
@@ -111,7 +111,7 @@ function setAllow(allowed: boolean): CommandHandler {
         ...(project ? { project } : {}),
         allowed,
         // BAD-1393: an agent's change waits for a person.
-        ...pairingCallerReport(process.env)
+        ...forkCliCallerReport(ctx.flags)
       })
       .catch(incompatible)
     printResult(

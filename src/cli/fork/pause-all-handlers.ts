@@ -4,7 +4,7 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { pairingCallerReport } from '../../shared/fork/pairing-person'
+import { forkCliCallerReport } from './caller-reason'
 import {
   FORK_PAUSE_ALL_SET_METHOD,
   FORK_PAUSE_ALL_STATUS_METHOD,
@@ -48,7 +48,7 @@ async function change(ctx: Parameters<CommandHandler>[0], engaged: boolean): Pro
     ...(hosts === 'local' ? { localOnly: true } : {}),
     ...(note ? { note } : {}),
     // BAD-1393: an agent's release waits for a person.
-    ...(engaged ? {} : pairingCallerReport(process.env))
+    ...(engaged ? {} : forkCliCallerReport(ctx.flags))
   })
   printResult(result, ctx.json, formatPauseAll)
 }

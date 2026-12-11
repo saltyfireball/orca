@@ -1,6 +1,7 @@
 // BAD-635 (FORK.md "Bot model from the CLI"): `orca bot set`.
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import type { CommandSpec } from '../discovery/command-spec'
+import { CALLER_REASON_FLAG } from './caller-reason'
 import { BOT_PROFILE_FLAGS } from './bot-set-profile'
 
 export const FORK_BOT_SET_COMMAND_SPECS: CommandSpec[] = [
@@ -9,9 +10,10 @@ export const FORK_BOT_SET_COMMAND_SPECS: CommandSpec[] = [
     summary:
       "Set the model and effort a bot's new chats start on, for one bot or all of them; rename, pause, resume, color, set the purpose or turn the nightly Tidy-up on or off for one",
     usage:
-      'orca bot set (--bot <name> [--agent <agent>] [--name <new>] [--pause [--yes] | --resume] [--purpose <text> | --purpose-file <path>] [--color <color>] [--tidy-up on|off|night|week] | --all [--agent <agent>]) [--model <id>] [--effort <level>] [--clear] [--json]',
+      'orca bot set (--bot <name> [--agent <agent>] [--name <new>] [--pause [--yes] | --resume] [--purpose <text> | --purpose-file <path>] [--color <color>] [--tidy-up on|off|night|week] | --all [--agent <agent>]) [--model <id>] [--effort <level>] [--clear] [--reason <text>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
+      CALLER_REASON_FLAG,
       'bot',
       'all',
       'agent',

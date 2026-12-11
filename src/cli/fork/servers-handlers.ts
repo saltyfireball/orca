@@ -15,7 +15,7 @@ import type {
   ForkServersListResult,
   ForkServersRunResult
 } from '../../shared/fork/server-update-wire'
-import { pairingCallerReport } from '../../shared/fork/pairing-person'
+import { forkCliCallerReport } from './caller-reason'
 import { formatInstallWait, formatRunRow, formatServersList } from './servers-format'
 
 const POLL_MS = 3_000
@@ -136,7 +136,7 @@ export const FORK_SERVERS_HANDLERS: Record<string, CommandHandler> = {
       ...(ctx.flags.get('allow-downgrade') === true ? { allowDowngrade: true } : {}),
       ...waitFlags(ctx),
       // BAD-1683: which build the servers run is the owner's; an agent's update waits for a person.
-      ...pairingCallerReport(process.env)
+      ...forkCliCallerReport(ctx.flags)
     })
     if (!ctx.json) {
       console.log(
@@ -153,7 +153,7 @@ export const FORK_SERVERS_HANDLERS: Record<string, CommandHandler> = {
     const reply = await call<ForkServersRunResult>(ctx, 'fork.servers.rollback', {
       server,
       ...waitFlags(ctx),
-      ...pairingCallerReport(process.env)
+      ...forkCliCallerReport(ctx.flags)
     })
     await follow(ctx, reply.result)
   },

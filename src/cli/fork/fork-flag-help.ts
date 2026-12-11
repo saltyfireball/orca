@@ -6,6 +6,11 @@ import type { ForkFlagHelp } from './fork-flag-help-line'
 import { FORK_ORCHESTRATION_FLAG_HELP } from './fork-flag-help-orchestration'
 import { FORK_WORKSPACE_FLAG_HELP } from './fork-flag-help-workspaces'
 import { FORK_FLEET_FLAG_HELP } from './fork-flag-help-fleet'
+import {
+  CALLER_REASON_COMMANDS,
+  CALLER_REASON_FLAG,
+  CALLER_REASON_FLAG_HELP
+} from './caller-reason'
 
 export const FORK_FLAG_HELP: ForkFlagHelp = {
   ...FORK_CHAT_FLAG_HELP,
@@ -21,10 +26,15 @@ const TEXT_COLUMN = 23
 export function forkFlagHelp(command: string, flag: string): string | undefined {
   const settings = forkSettingsFlagHelp(command, flag)
   const commandHelp = Object.hasOwn(FORK_FLAG_HELP, command) ? FORK_FLAG_HELP[command] : {}
-  if (settings !== undefined || !Object.hasOwn(commandHelp, flag)) {
+  // BAD-1746: one line for --reason on every command that can wait for a person.
+  const reason =
+    flag === CALLER_REASON_FLAG && CALLER_REASON_COMMANDS.has(command)
+      ? CALLER_REASON_FLAG_HELP
+      : undefined
+  if (settings !== undefined || (!reason && !Object.hasOwn(commandHelp, flag))) {
     return settings
   }
-  const [value, text] = commandHelp[flag]
+  const [value, text] = reason ?? commandHelp[flag]
   const head = `--${flag}${value ? ` ${value}` : ''}`
   return `${head} `.padEnd(TEXT_COLUMN) + text
 }

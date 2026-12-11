@@ -12,6 +12,7 @@ import type { RpcContext } from '../../runtime/rpc/core'
 import { resolveAgentConversation } from '../../runtime/agent-conversations/agent-conversation-address'
 import { forkAgentCaller } from '../agent-send-caller/agent-send-caller'
 import { forkRequirePairingPerson } from '../pairing-person/pairing-person-gate'
+import { forkChatLabel } from '../pairing-person/person-ask-names'
 import { forkPauseAllRefusal } from '../pause-all/pause-all-state'
 
 const COMMAND = 'orca agent restart'
@@ -69,9 +70,13 @@ export async function forkAgentRestartAdmit(
     {
       agentMarker: params.callerAgentMarker,
       terminalHandle: params.callerTerminalHandle,
-      transportAgent: agent
+      transportAgent: agent,
+      agentSessionId: params.callerAgentSessionId,
+      reason: params.callerReason
     },
-    `Chat: ${sessionId}.`
+    '',
+    // BAD-1746: the chat by its bot and title; its id on the question's secondary line.
+    { label: (await forkChatLabel(ctx.runtime, sessionId)) ?? 'a chat', id: sessionId }
   )
   return null
 }

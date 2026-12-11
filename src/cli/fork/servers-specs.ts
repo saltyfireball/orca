@@ -1,6 +1,7 @@
 // Server updates (FORK.md, SLRM-2310): `orca servers list|update|rollback`.
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import type { CommandSpec } from '../discovery/command-spec'
+import { CALLER_REASON_FLAG } from './caller-reason'
 
 const DESKTOP_NOTE =
   'It runs on this desktop, which asks each paired server over its own connection (no SSH); run it without --environment.'
@@ -19,8 +20,17 @@ export const FORK_SERVERS_COMMAND_SPECS: CommandSpec[] = [
     path: ['servers', 'update'],
     summary: "Update paired servers to this desktop's version, one at a time",
     usage:
-      'orca servers update (--all | <name>...) [--version <x.y.z>] [--now] [--wait <minutes>] [--allow-downgrade] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'server', 'all', 'version', 'now', 'wait', 'allow-downgrade'],
+      'orca servers update (--all | <name>...) [--version <x.y.z>] [--now] [--wait <minutes>] [--allow-downgrade] [--reason <text>] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      CALLER_REASON_FLAG,
+      'server',
+      'all',
+      'version',
+      'now',
+      'wait',
+      'allow-downgrade'
+    ],
     positionalArgs: ['server'],
     variadicPositional: true,
     repeatableFlags: ['server'],
@@ -41,8 +51,8 @@ export const FORK_SERVERS_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['servers', 'rollback'],
     summary: 'Put back the version a paired server ran before its last update',
-    usage: 'orca servers rollback <name> [--now] [--wait <minutes>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'server', 'now', 'wait'],
+    usage: 'orca servers rollback <name> [--now] [--wait <minutes>] [--reason <text>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, CALLER_REASON_FLAG, 'server', 'now', 'wait'],
     positionalArgs: ['server'],
     notes: [
       'The server swaps its install with the one it kept, waits for running turns unless --now, and restarts.',

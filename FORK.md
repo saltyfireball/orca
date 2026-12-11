@@ -804,6 +804,48 @@ ones `SLRM-123 `).
     the three methods in `fork-agent-guards.ts`, `guards-handlers.ts` (the report),
     `agent-guards-wire.ts` (the params), `command-guards-guards-cli.ts` (the rule).
 
+- **Person-approval questions say who, what and why (BAD-1746).** The Allow / Don't Allow
+  question an agent's request waits on (BAD-1374's and BAD-1393's, every action above) named the
+  caller by the environment marker it was told apart by ("an agent (its shell has CLAUDECODE
+  set)"), the target by a raw id, and had no place for why. A person could not tell which agent
+  asked, which chat the id was, or what for.
+  - **Who.** The asking chat by its bot and title (`The agent of Lantern's chat "Release notes"`)
+    when the caller's Orca session names a chat on this host, else its terminal by title and
+    workspace, else the marker as before. The marker (how the host knows it is an agent) moves to
+    the secondary line: `Asked by an agent (its shell has CLAUDECODE set).`
+  - **What.** The sentence reads as one: `... wants to restart the agent of another chat: chat
+    "Parser cleanup".` (`PAIRING_PERSON_ACTION_VERB`, one phrase per action). `orca agent restart`
+    names the target chat by its bot and title; its id and the request's other ids go on the
+    secondary line. Other actions keep their detail line (device, keys, flags) there.
+  - **Why.** `--reason <text>` on `orca agent restart` and on every CLI command that can wait for a
+    person (`CALLER_REASON_COMMANDS`: guards resume, cap and automation-cap, devices approve, deny,
+    revoke and reset-bot-homes, resume-all, command-guards allow and disallow, servers update and
+    rollback, worktree move, babysit and babysit stop, settings set, reset and apply, bot set),
+    sent as `callerReason` (`pairingCallerReportParams`, and `ForkAgentRestartParams`). The
+    question shows `Reason given (the agent's own words, not checked by Orca): "..."`, or `No
+    reason given.` It is folded to one plain line (control, zero-width and direction characters
+    become spaces) and capped at 300 characters (the wire takes 2000). It is shown only: the
+    person's answer decides, and a person's own call asks nothing, reason or not. The CLI sends
+    the field only with the flag, so a call without it is unchanged on an older host.
+  - **Away from the window.** When no Orca window is focused as the question opens, the same
+    sentence and reason go out as an owner notice: the paired phones and desktop clients
+    (`dispatchOwnerNotice`), this desktop's notification and the Decision inbox's webhook and
+    command (event `person-question`). The answer is still the window's: no phone approval card
+    answers these questions, and none was added.
+  - **Limits.** Names come from this host's records: a paired computer's session or terminal names
+    nothing here, so its question keeps the marker. Raw RPC callers held by
+    `forkHoldByHandMethods` send no reason.
+  - **Test.** `person-ask-text.test.ts`: `orca agent restart`'s params as the CLI builds them,
+    through the real RPC dispatcher, `fork.agent.restart` and the gate, with a real chat host whose
+    store holds the asking bot chat and the titled target. It reads the dialog's words
+    (`pairingPersonDialogText`): who, what, the reason and the ids on the secondary line; no reason;
+    a long reason with line breaks and direction marks capped and flattened; the answer decides and
+    a person's own restart asks nothing; with no focused window the phone notice and the desktop
+    notice carry the same words, and with one focused no notice goes.
+  - **Code.** `src/shared/fork/pairing-person-ask-text.ts` (the words),
+    `src/main/fork/pairing-person/person-ask-names.ts` (the names), `pairing-person-gate.ts` (the
+    ask and the notice), `pairing-person-dialog.ts`, `src/cli/fork/caller-reason.ts` (the flag).
+    `restart-guard.ts` hands the gate the window's focus.
 - **An agent changes only its own automations (BAD-1542).** `automation.update`, `.delete` and
   `.runNow` took an id and no caller check, so any agent that could run `orca automations` could
   edit (prompt, schedule, enable or disable), remove or run the owner's or another bot's
@@ -11040,6 +11082,7 @@ Apply these in this order. Each one is a single commit.
 527. `BAD-1729 The owner token file and the record of used owner messages are signed with the device rows records' key: a rewritten record reads as lost and an overwritten token authorizes nobody; the token from before the update is signed once at the first start, and the sealed key carries the mark so a later unsigned file is never adopted`
 528. `BAD-1737 A workspace move's export stops every busy chat of the workspace (carried or not), refuses while an agent works in one of its terminals, and checks again right before and after the patch; the planner asks about or refuses a left-out busy chat too`
 529. `BAD-1728 A rollback or downgrade to a release before 1.4.304002, which cannot read the paired device records, is refused naming why; each keyed rows record keeps a keyed copy that the next start adopts from, once and with one trace row, after an older build rewrote the record unkeyed; orcad's first start after only the Electron runtime is left to BAD-1724's next desktop start`
+530. `BAD-1746 Person-approval questions say who asks (the asking chat by its bot and title), what it touches by name (ids on a secondary line) and the agent's --reason as its own words, plain and capped, or that none was given; with no window focused the same words go to the phones and the notice targets`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

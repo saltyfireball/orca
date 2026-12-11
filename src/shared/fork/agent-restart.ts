@@ -3,6 +3,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { forkAgentSendCallerFields } from './agent-send-caller'
+import { PAIRING_PERSON_REASON_WIRE_MAX_LENGTH } from './pairing-person-ask-text'
 
 export const FORK_AGENT_RESTART_METHOD = 'fork.agent.restart'
 export const FORK_AGENT_PROGRAM_CHECK_METHOD = 'fork.agent.programCheck'
@@ -10,7 +11,12 @@ export const FORK_AGENT_PROGRAM_CHECK_METHOD = 'fork.agent.programCheck'
 /** `id`: an Orca session ID (the CLI) or the chat's own session ID (the chat menu). BAD-1541: the
  *  CLI's caller fields (BAD-1390's), so an agent restarts only its own chat; an older host drops them. */
 export const ForkAgentRestartParams = lazyZodSchema(() =>
-  z.object({ id: z.string().min(1).max(512), ...forkAgentSendCallerFields() })
+  z.object({
+    id: z.string().min(1).max(512),
+    ...forkAgentSendCallerFields(),
+    // BAD-1746: the reason the agent gives for another chat's restart; shown, never weighed.
+    callerReason: z.string().max(PAIRING_PERSON_REASON_WIRE_MAX_LENGTH).optional()
+  })
 )
 export type ForkAgentRestartParams = z.infer<typeof ForkAgentRestartParams>
 

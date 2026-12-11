@@ -5,7 +5,7 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getRepeatedStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { pairingCallerReport } from '../../shared/fork/pairing-person'
+import { forkCliCallerReport } from './caller-reason'
 import {
   forkSettingEntry,
   suggestForkSettingKey
@@ -81,7 +81,7 @@ async function update(
   // BAD-1393: an agent's change to a key that limits agents waits for a person.
   const reply = await call<ForkSettingsUpdateResult>(ctx, 'fork.settings.update', {
     ...params,
-    ...pairingCallerReport(process.env)
+    ...forkCliCallerReport(ctx.flags)
   })
   if (reply.result.rejected.length > 0) {
     throw invalid(formatSettingsRejection(reply.result))

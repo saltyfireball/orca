@@ -1,6 +1,7 @@
 // Agent guards (FORK.md, SLRM-2385): `orca guards`.
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import type { CommandSpec } from '../discovery/command-spec'
+import { CALLER_REASON_FLAG } from './caller-reason'
 
 const HOST_NOTE =
   'Each host guards its own chats and terminal agents; add --environment to ask a paired server.'
@@ -25,8 +26,8 @@ export const FORK_GUARDS_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['guards', 'resume'],
     summary: 'Lift a guard pause; a chat spends against its cap again from now',
-    usage: 'orca guards resume <id> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'id'],
+    usage: 'orca guards resume <id> [--reason <text>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, CALLER_REASON_FLAG, 'id'],
     positionalArgs: ['id'],
     notes: [
       ID_NOTE,
@@ -39,8 +40,8 @@ export const FORK_GUARDS_COMMAND_SPECS: CommandSpec[] = [
     path: ['guards', 'cap'],
     summary:
       'Set one chat its own spend cap in USD, or with --run its whole Run (0 goes back to the default)',
-    usage: 'orca guards cap <id> <usd> [--run] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'id', 'usd', 'run'],
+    usage: 'orca guards cap <id> <usd> [--run] [--reason <text>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, CALLER_REASON_FLAG, 'id', 'usd', 'run'],
     positionalArgs: ['id', 'usd'],
     notes: [
       'Per dispatch: a coordinator caps a worker with the session id worker-start printed.',
@@ -58,8 +59,8 @@ export const FORK_GUARDS_COMMAND_SPECS: CommandSpec[] = [
     path: ['guards', 'automation-cap'],
     summary: 'Set an automation its own spend caps in USD per run, per day and per 7 days',
     usage:
-      'orca guards automation-cap <automation id> [--per-run <usd|default>] [--day <usd|default>] [--week <usd|default>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'id', 'per-run', 'day', 'week'],
+      'orca guards automation-cap <automation id> [--per-run <usd|default>] [--day <usd|default>] [--week <usd|default>] [--reason <text>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, CALLER_REASON_FLAG, 'id', 'per-run', 'day', 'week'],
     positionalArgs: ['id'],
     notes: [
       'A run past --per-run has its agent paused at the end of its turn. Past --day (the local day) or --week (the last 7 days) further scheduled and event runs are skipped, with the reason in run history, and a run in progress is paused; Run now still goes.',

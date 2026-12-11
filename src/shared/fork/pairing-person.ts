@@ -39,6 +39,8 @@ export function pairingAgentMarker(
 export type PairingCallerReport = {
   callerAgentMarker?: string
   callerTerminalHandle?: string
+  /** BAD-1746: the agent's `--reason`, shown in the person's question as its own words. */
+  callerReason?: string
 }
 
 /** The CLI's own report: its first agent marker and the terminal it runs in. */

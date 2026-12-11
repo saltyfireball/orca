@@ -20,6 +20,12 @@ import { sendForkNotifyTargets } from '../idle-recovery/idle-recovery-notify'
 import { forkCallerProcessAgent, forkCallerProcessTreeReadable } from './caller-process-tree'
 import type { DeviceFileNotice, DeviceFileNoticeKind } from '../device-approval/device-rows-record'
 import type { RuntimeMobileNotificationController } from '../../runtime/push/notifications/runtime-mobile-notification-controller'
+import {
+  forkPersonAskNoticeBody,
+  forkPersonAskReason,
+  type PairingPersonTarget
+} from '../../../shared/fork/pairing-person-ask-text'
+import { forkAskerLabel } from './person-ask-names'
 
 export type PairingPersonAsk = {
   action: PairingPersonAction
@@ -27,6 +33,12 @@ export type PairingPersonAsk = {
   askedBy: string
   /** What is being granted or let in (the device name, the flags). */
   detail: string
+  /** BAD-1746: the asking chat or terminal by name, when this host knows it. */
+  asker?: string | null
+  /** BAD-1746: what the request touches, by name. */
+  target?: PairingPersonTarget | null
+  /** BAD-1746: the agent's reason, cleaned and capped; never read for the decision. */
+  reason?: string | null
 }
 
 export type PairingPersonConfirm = (ask: PairingPersonAsk, signal: AbortSignal) => Promise<boolean>
@@ -34,14 +46,17 @@ export type PairingPersonConfirm = (ask: PairingPersonAsk, signal: AbortSignal) 
 let confirmSlot: PairingPersonConfirm | null = null
 let waitMs = PAIRING_PERSON_CONFIRM_WAIT_MS
 let settingsSlot: (() => IdleRecoverySettingsSource) | null = null
+let windowFocused: (() => boolean) | null = null
 
 /** The desktop app's dialog; none under `orca serve` or orcad, where an agent's request is refused. */
 export function setForkPairingPersonConfirm(
   confirm: PairingPersonConfirm | null,
-  options: { waitMs?: number } = {}
+  // BAD-1746: with no focused window the question also goes out as a notice (phones, webhook).
+  options: { waitMs?: number; windowFocused?: () => boolean } = {}
 ): void {
   confirmSlot = confirm
   waitMs = options.waitMs ?? PAIRING_PERSON_CONFIRM_WAIT_MS
+  windowFocused = options.windowFocused ?? null
 }
 
 /** The settings the owner notice reads its webhook and command targets from. */
@@ -70,6 +85,10 @@ export type PairingCallerEvidence = {
   terminalHandle?: string
   /** BAD-1449: who asked, when the transport alone makes the caller an agent (the orca CLI). */
   transportAgent?: string
+  /** BAD-1746: the caller's Orca session, to name its chat in the question. */
+  agentSessionId?: string
+  /** BAD-1746: the reason the agent gave (`--reason`); shown, never weighed. */
+  reason?: string
 }
 
 async function terminalHostsAgent(ctx: GateContext, handle: string): Promise<boolean> {
@@ -148,12 +167,47 @@ async function askPerson(confirm: PairingPersonConfirm, ask: PairingPersonAsk): 
 
 export type PairingPersonVerdict = { askedBy: string; confirmedByPerson: boolean }
 
-/** Returns at once for a person; for an agent, after a person's yes. Throws the refusal. */
+/** BAD-1746: the question also reaches the paired phones and the inbox's notice targets when no
+ *  Orca window is focused, in the dialog's words. The answer is still the window's. */
+function noticeOfAsk(ctx: GateContext, ask: PairingPersonAsk): void {
+  if (windowFocused?.() !== false) {
+    return
+  }
+  const title = 'An agent waits for your yes in Orca'
+  const body = forkPersonAskNoticeBody(ask).slice(0, 600)
+  const targets = readIdleRecoverySettings(settingsSlot?.())
+  void sendForkNotifyTargets({
+    logTag: 'pairing-person',
+    desktop: { title, body },
+    webhookUrl: targets.notifyWebhookUrl,
+    command: targets.notifyCommand,
+    payload: () =>
+      JSON.stringify({
+        event: 'person-question',
+        action: ask.action,
+        asker: ask.asker ?? ask.askedBy,
+        askedBy: ask.askedBy,
+        target: ask.target ?? null,
+        reason: ask.reason ?? null,
+        detail: ask.detail,
+        at: new Date().toISOString()
+      })
+  })
+  ownerNoticeToPairedDevices(
+    ctx.runtime,
+    { id: `fork-person-question:${ask.action}:${Date.now()}`, title, body },
+    'a question'
+  )
+}
+
+/** Returns at once for a person; for an agent, after a person's yes. Throws the refusal. `target`
+ *  names what the request touches in the question (BAD-1746). */
 export async function forkRequirePairingPerson(
   ctx: GateContext,
   action: PairingPersonAction,
   evidence: PairingCallerEvidence,
-  detail: string
+  detail: string,
+  target?: PairingPersonTarget | null
 ): Promise<PairingPersonVerdict> {
   const agent = await forkPairingAgentCaller(ctx, evidence)
   if (!agent) {
@@ -166,7 +220,18 @@ export async function forkRequirePairingPerson(
       `Refused: ${what} needs a person, and ${agent} asked. This host has no Orca window to ask in. Ask the user to run the command in their own terminal.`
     )
   }
-  if (!(await askPerson(confirm, { action, askedBy: agent, detail }))) {
+  const asker = await forkAskerLabel(ctx, evidence)
+  const reason = forkPersonAskReason(evidence.reason)
+  const ask: PairingPersonAsk = {
+    action,
+    askedBy: agent,
+    detail,
+    ...(asker ? { asker } : {}),
+    ...(target ? { target } : {}),
+    ...(reason ? { reason } : {})
+  }
+  noticeOfAsk(ctx, ask)
+  if (!(await askPerson(confirm, ask))) {
     throw new PairingNeedsPersonError(
       `Refused: ${what} needs a person, and ${agent} asked. The user did not allow it in Orca within ${Math.round(waitMs / 1000)} seconds. Ask the user to run the command in their own terminal, or to allow it when Orca asks.`
     )
@@ -255,22 +320,27 @@ export type NoticeRuntime = {
 export function forkDeviceFileNotice(runtime: NoticeRuntime): DeviceFileNotice {
   return (kind, names, file = 'devices') => {
     const { title, body } = notifyForkDeviceFileEdit(kind, names, file)
-    try {
-      const settings = runtime.requireStore().getSettings() as {
-        notifications?: Parameters<RuntimeMobileNotificationController['dispatchOwnerNotice']>[1]
-      }
-      runtime.dispatchOwnerNotice?.(
-        {
-          id: `fork-device-file:${file}:${kind}:${names.join(',')}`.slice(0, 300),
-          title,
-          body,
-          // This host's own window already showed it through the desktop target above.
-          desktop: false
-        },
-        settings.notifications
-      )
-    } catch (error) {
-      console.error('[device-rows] Could not tell the paired devices of a device file edit:', error)
+    ownerNoticeToPairedDevices(
+      runtime,
+      { id: `fork-device-file:${file}:${kind}:${names.join(',')}`.slice(0, 300), title, body },
+      'a device file edit'
+    )
+  }
+}
+
+/** One owner notice to the paired phones and desktop clients; this host's own window already
+ *  showed it through the desktop target. */
+function ownerNoticeToPairedDevices(
+  runtime: NoticeRuntime,
+  notice: { id: string; title: string; body: string },
+  what: string
+): void {
+  try {
+    const settings = runtime.requireStore().getSettings() as {
+      notifications?: Parameters<RuntimeMobileNotificationController['dispatchOwnerNotice']>[1]
     }
+    runtime.dispatchOwnerNotice?.({ ...notice, desktop: false }, settings.notifications)
+  } catch (error) {
+    console.error(`[pairing-person] Could not tell the paired devices of ${what}:`, error)
   }
 }

@@ -2,6 +2,7 @@
 // are never read as the bare command's pull request.
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import type { CommandSpec } from '../discovery/command-spec'
+import { CALLER_REASON_FLAG } from './caller-reason'
 
 const HOST_NOTE =
   'Each host babysits the chats that run on it: use --environment for a chat on a paired server.'
@@ -21,8 +22,8 @@ export const FORK_BABYSIT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['babysit', 'stop'],
     summary: 'Stop babysitting one pull request',
-    usage: 'orca babysit stop <pr> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'pr'],
+    usage: 'orca babysit stop <pr> [--reason <text>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, CALLER_REASON_FLAG, 'pr'],
     positionalArgs: ['pr'],
     notes: ['It also overrides the Settings repo list for that pull request.', PR_NOTE, HOST_NOTE],
     examples: ['orca babysit stop acme/api#12']
@@ -31,8 +32,8 @@ export const FORK_BABYSIT_COMMAND_SPECS: CommandSpec[] = [
     path: ['babysit'],
     summary:
       'Babysit a pull request: send its chat fix requests when CI fails, merge on green when allowed',
-    usage: 'orca babysit <pr> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'pr'],
+    usage: 'orca babysit <pr> [--reason <text>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, CALLER_REASON_FLAG, 'pr'],
     positionalArgs: ['pr'],
     notes: [
       'When CI fails, the chat that opened or pushed to the pull request gets one fix request with the failing log excerpts, up to forkPrBabysitMaxRounds (3) in a row. It then waits for the next CI result.',

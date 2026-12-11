@@ -27,7 +27,7 @@ import {
   readBotTidyUpFlag
 } from './bot-set-tidy-up'
 import { botTidyUp, type BotTidyUp } from '../../shared/bots/bot-tidy-up'
-import { pairingCallerReport } from '../../shared/fork/pairing-person'
+import { forkCliCallerReport } from './caller-reason'
 
 export type BotSetRow = {
   id: string
@@ -201,7 +201,7 @@ export const FORK_BOT_SET_HANDLERS: Record<string, CommandHandler> = {
               botId: bot.id,
               updates,
               // BAD-1479: an agent's pause or resume waits for a person on the host.
-              ...(updates.paused !== undefined ? pairingCallerReport(process.env) : {})
+              ...(updates.paused !== undefined ? forkCliCallerReport(ctx.flags) : {})
             })
           : { result: { bot } }
       const written =
