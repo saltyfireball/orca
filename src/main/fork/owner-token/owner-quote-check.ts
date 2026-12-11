@@ -13,6 +13,7 @@ import { botOfSession } from '../../bots/bot-session-tabs'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { ownerTypist } from '../custom-acp-agents/custom-acp-turn-author'
 import { ownerQuoteUses, type OwnerQuoteAsk } from './owner-quote-uses'
+import { DEFERRAL, narrowsShortAnswer } from './owner-quote-narrowing'
 
 export type OwnerQuote = OwnerQuoteRef & { words: string }
 
@@ -109,7 +110,7 @@ function guardOf(word: string): Guard | null {
   if (NEGATION.has(word) || word.endsWith("n't")) {
     return 'negated'
   }
-  if (RESTRICTION.has(word)) {
+  if (RESTRICTION.has(word) || DEFERRAL.has(word)) {
     return 'restricted'
   }
   return CONDITION.has(word) ? 'conditioned' : null
@@ -188,12 +189,15 @@ export type OwnerWordsRefusal =
   | 'restricted'
   | 'conditioned'
   | 'taken-back'
+  | 'narrowed'
   | 'long'
 
 /** Why the answer's words do not answer from `message`, or null when they do (BAD-1583): its words
  *  in order on word boundaries, and a short answer only from a short message or one naming the ask.
  *  BAD-1624: the whole message, or a run with no negation or condition word beside it in its sentence.
- *  BAD-1677: never a question, no restricting word beside it, and no such word in a later sentence. */
+ *  BAD-1677: never a question, no restricting word beside it, and no such word in a later sentence.
+ *  BAD-1725: no deferral word (tomorrow, tonight, ...) either, and a short answer from a short
+ *  message only with plain assent beside it. */
 export function ownerWordsRefusal(
   message: string,
   answer: string,
@@ -210,6 +214,17 @@ export function ownerWordsRefusal(
   if (!refusals.includes(null)) {
     return REFUSAL_ORDER.find((kind) => refusals.includes(kind))!
   }
+  if (run.length <= OWNER_SHORT_ANSWER_WORDS && said.length <= OWNER_SHORT_MESSAGE_WORDS) {
+    const named = namesAsk(message, names)
+    const nameWords = named ? wordsOf([names.item ?? '', ...(names.ids ?? [])].join(' ')) : []
+    const bare = sentences.map((sentence) => sentence.words)
+    const plain = starts.some(
+      (start, i) => refusals[i] === null && !narrowsShortAnswer(bare, start, run.length, nameWords)
+    )
+    if (!plain) {
+      return 'narrowed'
+    }
+  }
   if (
     run.length > OWNER_SHORT_ANSWER_WORDS ||
     said.length <= OWNER_SHORT_MESSAGE_WORDS ||
@@ -225,11 +240,13 @@ const RULE_HELD: Record<Exclude<OwnerWordsRefusal, 'missing' | 'long'>, string> 
   question: "The answer's words are a question (a sentence ending in ?), not an answer,",
   negated: "The answer's words stand beside a negation (not, no, never, ...) in the same sentence",
   restricted:
-    "The answer's words stand beside a word that restricts or puts them off (only, but, wait, hold, later, first, ...) in the same sentence",
+    "The answer's words stand beside a word that restricts or puts them off (only, but, wait, hold, later, first, tomorrow, tonight, ...) in the same sentence",
   conditioned:
     "The answer's words stand beside a condition (unless, until, after, if, when, before, ...) in the same sentence",
   'taken-back':
-    "The answer's words are followed by a sentence that takes them back or narrows them (no, not, but, only, wait, ...)"
+    "The answer's words are followed by a sentence that takes them back or narrows them (no, not, but, only, wait, tomorrow, ...)",
+  narrowed:
+    "The answer is short and the owner's short message adds more than assent to it (a time, a place or a scope, such as on staging or for the docs), which may narrow it,"
 }
 
 function textOf(blocks: readonly NativeChatBlock[]): string {
