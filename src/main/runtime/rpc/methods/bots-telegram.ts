@@ -28,6 +28,7 @@ import {
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 import type { RpcContext } from '../core'
 import { defineMethod } from '../core'
+import { forkHoldTelegramBotMethods } from '../../../fork/pairing-person/telegram-bot-person'
 
 type TelegramRpcResult<T> = { ok: true; value: T } | { ok: false; error: string }
 const ok = <T>(value: T): TelegramRpcResult<T> => ({ ok: true, value })
@@ -57,7 +58,8 @@ async function withHost<T>(
   return host ? run(host) : fail(BOT_TELEGRAM_OFF)
 }
 
-export const BOT_TELEGRAM_METHODS = [
+// Fork (BAD-1734): the orca CLI calling any of these by hand asks a person first.
+export const BOT_TELEGRAM_METHODS = forkHoldTelegramBotMethods([
   defineMethod({
     name: 'bots.telegram.state',
     permission: 'accounts-admin',
@@ -206,4 +208,4 @@ export const BOT_TELEGRAM_METHODS = [
         return ok({ json: JSON.stringify(bundle, null, 2) })
       })
   })
-] as const
+] as const)

@@ -598,6 +598,25 @@ ones `SLRM-123 `).
     `src/main/fork/pairing-person/reset-spend-person.ts` (`FORK_RESET_SPEND_METHODS` names the
     methods); upstream hook: `accounts.ts` (`ACCOUNT_METHOD_DEFINITIONS` is wrapped in `forkHoldResetSpends`, through a `fork` namespace import since the v1.4.305 merge).
     Tests: `reset-spend-person.test.ts`, `owner-settings-person.test.ts`.
+  - **Upstream's Telegram bot methods (BAD-1734).** Upstream's `bots.telegram.*` methods
+    (`accounts-admin`, which the owner's token on the local socket and a paired desktop hold) bind
+    a Telegram bot to an Orca bot (`connectToken` with a pasted token, `startPairing`,
+    `pollPairing`, `clearWebhookAndConnect`), drop one (`disconnect`), or read its state, people
+    and diagnostics. No orca command calls them (the app's Telegram setup does, over IPC or a paired
+    window's pairing), so an agent speaking the RPC by hand could hand the owner's bot to another
+    Telegram bot or cut it off. Every one of the twelve now follows the usage-reset rule above:
+    when the orca CLI calls, it waits for Allow in the desktop app (`telegram-bot`, the question
+    naming the method and the bot, never the pasted token) and is refused on a host with no window
+    and from a paired computer's agent CLI. The Orca window, a paired window and a phone go at once.
+    The same wrapper, `forkHoldByHandMethods` in
+    `src/main/fork/pairing-person/rpc-by-hand-person.ts`, now holds the usage resets too.
+    Upstream's `bots.discord.*` methods are not covered (an open question). Code:
+    `src/main/fork/pairing-person/telegram-bot-person.ts` (`FORK_TELEGRAM_BOT_METHODS`, which must
+    list every method upstream defines); upstream hook: `bots-telegram.ts` (`BOT_TELEGRAM_METHODS`
+    is wrapped in `forkHoldTelegramBotMethods`). Test: `telegram-bot-person.test.ts` (each method
+    over the runtime socket refused with no window and asked with one, going only after Allow;
+    each refused from a paired computer's agent; each going at once from the window, a paired
+    window and a phone; a new upstream method missing from the list fails it).
   - **Approval cards.** `agentSession.respondToApproval` refuses the orca CLI as a caller, on this
     host or over a device's pairing (`isAgentRpcCaller`), before it reaches the chat. No orca
     command answers a card, so only an agent speaking the RPC by hand was refused; the Orca window,
@@ -10709,6 +10728,7 @@ Apply these in this order. Each one is a single commit.
 510. `BAD-1713 The device rows records' key opens in both of the app's runtimes on one data folder: where orcad's host key is on the host, a key the OS keychain sealed in the Electron runtime gets a copy under it (fork-device-rows-key.host.sealed) and Electron opens a key orcad sealed, so a start in the other runtime no longer holds every paired device`
 511. `BAD-1502 A phone the owner marked keeps the mark when upstream's device-key migration moves it to a new row: the key row (forkedFrom the marked one) reads marked while its source is marked and paired, so its turns reach custom ACP agents as the owner again; the Device approval list shows the phone once; each custom ACP turn logs its device and why its author reads as it does to fork-custom-acp-author.log`
 512. `BAD-1715 Merge upstream v1.4.305: conflicts keep upstream's change plus the fork's (restart guard relaunch registers first, custom-acp in bot-agents.ts); seven upstream files the fork touches that upstream grew past max-lines take their fork lines through fork hook modules, upstream's split of structured-agent-session-child-exit.ts is taken in, and the settings catalog is regenerated`
+513. `BAD-1734 Upstream's bots.telegram methods, which no orca command calls, wait for a person when the orca CLI calls them (telegram-bot, refused with no window and from a paired computer's agent); the window, a paired window and a phone go as before; forkHoldByHandMethods holds them and the usage resets`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
