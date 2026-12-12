@@ -101,3 +101,6 @@ src/main/runtime/rpc/methods/orchestration/access/worker-approval-access.test.ts
 src/main/bots/team-share/teammate-owner-step.fork.test.ts
 src/main/agent-hooks/server/testing/permissions/server-claude-command-guard.test.ts
 src/cli/server/pair-mobile-ui.test.ts
+# BAD-1766: upstream tests the v1.4.308 merge set to the fork's behaviour (rooms in --runs-in, the 30 minute ceiling).
+src/cli/automations/automation-bot-create.test.ts
+src/main/runtime/workspaces/catalog/worktree-scan-watched-reconcile-ceiling.performance.test.ts
