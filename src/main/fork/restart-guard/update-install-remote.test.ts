@@ -231,6 +231,9 @@ const DESKTOP_ROW =
 
 type DesktopUpdateState = {
   remoteServerUpdates: Map<string, RemoteServerUpdateEntry>
+  // Read by upstream's start (v1.4.308): pairing refusals and each server's pairing revision.
+  runtimeStatusByEnvironmentId: Map<string, unknown>
+  runtimeEnvironments: { id: string; createdAt: number; pairingRevision?: number }[]
   startRemoteServerUpdates: (environmentIds?: readonly string[]) => Promise<void>
 }
 type DesktopUpdateStore = Pick<StoreApi<DesktopUpdateState>, 'getState' | 'setState'>
@@ -274,6 +277,8 @@ describe("the desktop's server row while the server holds the install (BAD-1246)
     getRuntimeServerProblemLine = (await import(/* @vite-ignore */ DESKTOP_ROW))
       .getRuntimeServerProblemLine
     store.setState({
+      runtimeStatusByEnvironmentId: new Map(),
+      runtimeEnvironments: [{ id: ENV, createdAt: 1 }],
       remoteServerUpdates: new Map([
         [
           ENV,

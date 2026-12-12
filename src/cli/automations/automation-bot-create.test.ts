@@ -26,6 +26,7 @@ describe('getBotTargetFlags', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: getBotTargetFlags only calls client.call.
     const client = { call } as unknown as RuntimeClient
 
+    // Fork (BAD-1092): the --runs-in refusal names rooms too.
     await expect(
       getBotTargetFlags(
         new Map<string, string | boolean>([
@@ -36,7 +37,7 @@ describe('getBotTargetFlags', () => {
         undefined,
         { dtstart: 0 }
       )
-    ).rejects.toThrow('--runs-in must be new, chat or chat:<id>')
+    ).rejects.toThrow('--runs-in must be new, chat, chat:<id> or room:<roomId>[:<threadId>]')
 
     await expect(
       getBotTargetFlags(

@@ -5,6 +5,7 @@ import {
   isGitHubReleaseTransitionFailure,
   isMissingUpdateManifestFailure
 } from './releases/updater-fallback'
+import { FORK_RELEASES_URL } from '../../shared/fork/fork-release-repo'
 
 const { netRequestMock } = vi.hoisted(() => ({
   netRequestMock: vi.fn()
@@ -133,9 +134,10 @@ describe('Windows bridge updater feed and readiness', () => {
     await expect(
       probeRemoteServerTagReadiness('v1.4.306', { hostPlatform: 'win32' })
     ).resolves.toEqual({ readiness: 'ready', daemonProtocolVersion: null })
+    // Fork: the fork's own release repo (FORK.md).
     expect(probedUrls.sort()).toEqual([
-      'https://github.com/stablyai/orca/releases/download/v1.4.306/stable-arm64.yml',
-      'https://github.com/stablyai/orca/releases/download/v1.4.306/stable.yml'
+      `${FORK_RELEASES_URL}/download/v1.4.306/stable-arm64.yml`,
+      `${FORK_RELEASES_URL}/download/v1.4.306/stable.yml`
     ])
   })
 })

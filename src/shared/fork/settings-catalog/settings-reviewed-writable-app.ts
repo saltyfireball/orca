@@ -98,6 +98,8 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
       'browserSshWorkspaceRoutingDisabledTargetIds',
       'browserSshWorkspaceRoutingEnabled',
       'browserSshWorkspaceRoutingProbeSkippedTargetIds',
+      // Only whether a sign-in page offers the import; the import itself is a person's click.
+      'browserSuggestSignInImport',
       'desktopBrowserBridgeNoticedTargetIds',
       'openLinksInApp',
       'openLinksInAppInBackground',

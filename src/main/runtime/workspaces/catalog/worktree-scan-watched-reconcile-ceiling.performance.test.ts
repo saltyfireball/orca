@@ -205,16 +205,17 @@ describe('watched worktree reconcile ceiling performance contract', () => {
       await listDetectedGitWorktrees(store, watchedRepo)
     }
 
-    // Without watch coverage, the 3.75-5 min ceiling forces >= 3 rescans in 17 min.
-    expect(unwatchedScans).toBeGreaterThanOrEqual(4)
+    // Fork (BAD-1203): every repo keeps the 22.5-30 min ceiling, watched or not, so an idle repo
+    // without watch coverage is not re-listed every 5 minutes either (upstream: >= 3 rescans).
+    expect(unwatchedScans).toBe(1)
     // With live watch coverage, the 22.5-30 min ceiling runs 0 forced rescans in 17 min.
     expect(watchedScans).toBe(1)
 
-    // Dropping watch coverage mid-run immediately restores the 5-min ceiling on the next read.
+    // Fork (BAD-1203): dropping watch coverage keeps the 30 min ceiling (upstream restores 5 min).
     watchedLive = false
     vi.setSystemTime(1_000_000 + 18 * 60_000)
     await listDetectedGitWorktrees(store, watchedRepo)
-    expect(watchedScans).toBe(2)
+    expect(watchedScans).toBe(1)
   })
 
   it('drops isNativeLive when git-common watch enters polling fallback, errors, disposes, or runs on network/reftable repos', async () => {

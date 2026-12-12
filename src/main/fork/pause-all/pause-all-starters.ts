@@ -222,7 +222,7 @@ export const PAUSE_ALL_STARTERS: readonly PauseAllStarter[] = [
   {
     id: 'connector-turns',
     starter:
-      'Inbound connector messages to a bot (a mention, a DM, a comment addressed to it), Telegram too',
+      'Inbound connector messages to a bot (a mention, a DM, a comment addressed to it), Telegram and Lark too',
     answer: 'refused',
     reason:
       'The cloud cannot hold a delivery past its deadline, so it is refused as bot_paused, which the cloud tells the asker; its receipt keeps the refusal, so a resend never runs it. Events that only start an automation are skipped as automations.',
