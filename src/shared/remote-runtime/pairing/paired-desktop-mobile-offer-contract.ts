@@ -4,8 +4,8 @@ import type { MobileRelayMintFailure } from '../relay/mobile-relay-mint-failure'
 import type { MobilePairingConnectionMode } from './mobile-pairing-connection-mode'
 import { PAIRING_AGENT_MARKER_MAX_LENGTH } from '../../fork/pairing-person'
 
-// Why: a paired desktop asks a remote or headless host for a phone pairing offer on that host,
-// and lists/revokes phones it added there. Only a top-level runtime-paired desktop may call these.
+// Why: a paired desktop or browser asks a remote or headless host for a phone pairing offer on that
+// host, and lists/revokes phones it added there. Only a top-level runtime pairing may call these.
 export const PAIRED_DESKTOP_CREATE_MOBILE_OFFER_METHOD = 'pairing.pairedDesktop.createMobileOffer'
 export const PAIRED_DESKTOP_LIST_MOBILE_METHOD = 'pairing.pairedDesktop.listMobile'
 export const PAIRED_DESKTOP_REVOKE_MOBILE_METHOD = 'pairing.pairedDesktop.revokeMobile'

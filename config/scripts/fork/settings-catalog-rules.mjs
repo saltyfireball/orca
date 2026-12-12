@@ -70,6 +70,8 @@ export function areaOf(key) {
 
 /** Descriptions for keys whose type carries no doc comment. A key with neither fails the build. */
 export const DESCRIPTIONS = {
+  browserSuggestSignInImport:
+    "Offer to import a site's login from another browser on its sign-in page; on unless false.",
   automaticAccountSwitching:
     'Per provider, switch to another saved account when one hits its usage limit.',
   automaticAccountSwitchHistory:

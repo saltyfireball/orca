@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { PluginImageCache } from '../../plugins/media/plugin-image-cache'
+import type { CatalogImageLoader } from '../../plugins/catalog/plugin-catalog-image-on-demand'
 import { PLUGIN_IMAGE_SCHEME } from '../../../shared/plugins/images/plugin-image-url'
 import { getPluginDesktopFrameServices } from '../../plugins/panels/desktop-actions/plugin-frame-desktop-services'
 import { pluginHostVersion } from '../../../shared/plugins/installation/plugin-host-version'
@@ -31,6 +32,7 @@ import {
   watchPluginWorkspaceContext
 } from '../../plugins/runtime/plugin-runtime-binding'
 import { emitPluginWorktreeLifecycle } from '../pty-startup/main-process-pty-startup'
+import { withForkWorktreePorts } from '../../fork/worktree-ports/worktree-ports-service'
 import { mainProcessState as state } from '../main-process-state'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
@@ -169,12 +171,25 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     pluginAutoUpdater.sync(enabled, runNow)
   }
   let pluginImageHandler: ((request: Request) => Promise<Response>) | null = null
+  let catalogImages: CatalogImageLoader | null = null
   protocol.handle(PLUGIN_IMAGE_SCHEME, async (request) => {
     if (!pluginImageHandler) {
       const { createPluginImageRequestHandler } =
         await import('../../plugins/media/plugin-image-protocol')
       pluginImageHandler = createPluginImageRequestHandler({
         cache: pluginImageCache,
+        loadCatalogImage: async (sha256) => {
+          // Why only a loaded service: catalog images are shown by the marketplace, which loads it.
+          const marketplace = core.pluginMarketplaceService
+          if (!marketplace) {
+            return null
+          }
+          const { CatalogImageLoader } =
+            await import('../../plugins/catalog/plugin-catalog-image-on-demand')
+          // Why after the import: concurrent first misses must share one loader and its queues.
+          catalogImages ??= new CatalogImageLoader(pluginImageCache)
+          return catalogImages.loadListed(await marketplace.listCachedSnapshots(), sha256)
+        },
         findValidPlugin: (pluginKey) => core.pluginService?.findValidPlugin(pluginKey) ?? null,
         findApprovedPlugin: (pluginKey) =>
           core.pluginService?.findApprovedPlugin(pluginKey, true) ?? null
@@ -265,5 +280,6 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     onSessionWritten: (listener) => store.onWorkspaceSessionWritten(listener),
     onStateWritten: (listener) => store.onStateWritten(listener)
   })
-  runtime.onWorktreeLifecycle(emitPluginWorktreeLifecycle)
+  // Fork (SLRM-2383): reserve and release the workspace's port block (FORK.md).
+  runtime.onWorktreeLifecycle(withForkWorktreePorts(emitPluginWorktreeLifecycle))
 }

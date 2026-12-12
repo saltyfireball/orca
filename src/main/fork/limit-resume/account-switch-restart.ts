@@ -110,6 +110,13 @@ export function forkAccountSwitchStreakEnd(paneKey: string): void {
   streaks.delete(paneKey)
 }
 
+/** A terminal turn that ended without a usage limit ends its pane's switch streak. */
+export function forkAccountSwitchStreakEndOn(endedWithoutLimit: boolean, paneKey: string): void {
+  if (endedWithoutLimit) {
+    forkAccountSwitchStreakEnd(paneKey)
+  }
+}
+
 /** Tests: forget the streaks, as a restart does. */
 export function resetForkAccountSwitchStreaksForTests(): void {
   streaks.clear()

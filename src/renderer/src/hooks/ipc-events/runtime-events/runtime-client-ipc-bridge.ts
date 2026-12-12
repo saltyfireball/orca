@@ -2,8 +2,8 @@ import {
   registerLinearLinkedIssueRefresh,
   refreshDefaultLinkedLinearIssue
 } from '../../../lib/work-items/linear/linear-linked-issue-refresh'
-import { enqueueTerminalSideEffectBatch } from '@/components/terminal-pane/pty-transport/output/terminal-side-effect-facts-handler'
-import { noteHostTerminalSideEffects } from '@/fork/host-terminal-command/host-terminal-command-finish'
+// Fork: the batch's finished commands reach the host terminal command listeners too.
+import { enqueueTerminalSideEffectBatch } from '@/fork/host-terminal-command/host-terminal-side-effects'
 import { emitPairedBotsChanged, emitPairedBotsStreamCameBack } from '@/lib/bot-host-listing'
 import { readBotChangeScopeWithItems } from '../../../../../shared/bots/bot-change-scope'
 import { emitRuntimeClientWindowEvent } from './runtime-client-window-events'
@@ -104,7 +104,6 @@ export function registerRuntimeClientIpcBridge(
       return
     }
     if (event.type === 'terminalSideEffects') {
-      noteHostTerminalSideEffects(event.batch)
       enqueueTerminalSideEffectBatch({
         ...event.batch,
         ptyId: toRemoteRuntimePtyId(event.batch.ptyId, environmentId)
@@ -222,7 +221,10 @@ export function registerRuntimeClientIpcBridge(
   unsubs.push(() => setRuntimeEnvironmentCatalogSource(null))
   // `orca environment add/rm` edits the registry without any renderer request (#25251).
   const stopCatalogChanged = window.api.runtimeEnvironments?.onCatalogChanged?.(() => {
-    void refreshRuntimeEnvironmentCatalog()
+    // A newly added host has no status, so it is never subscribed until probed (#55586).
+    void refreshRuntimeEnvironmentCatalog().then(
+      () => stopped || useAppStore.getState().probeUnprobedRuntimeEnvironments()
+    )
   })
   if (stopCatalogChanged) {
     unsubs.push(stopCatalogChanged)

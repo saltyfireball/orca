@@ -12,9 +12,6 @@ import type { ClaudeStreamJsonConnection } from '../../claude-stream-json-connec
 import { ClaudeSlashCommandCatalog } from '../../command-catalog/claude-slash-command-catalog'
 import {
   claudeAuthDiagnostic,
-  claudeInitializationAuthError,
-  claudeNoLoginStartFailure,
-  claudeSendsCustomAuthHeader,
   readClaudeCapabilities,
   readClaudeReportedPermissionMode,
   readClaudeModels,
@@ -39,6 +36,11 @@ import {
   claudeExitForReport,
   claudeStartupAnswerAfterExit
 } from './claude-structured-session-startup-exit'
+import {
+  syncClaudeExternalAuth,
+  verifyClaudeStartupAuth,
+  type ClaudeExternalAuthSettingsSnapshot
+} from './claude-external-auth'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import { noteCommandGuardChatInitialized } from '../../../fork/command-guards/command-guards-chat-registry'
 import {
@@ -60,6 +62,7 @@ export type ClaudeInitializeFacts = {
   init: ClaudeInitObservation | null
   initProof: ClaudeInitProof
   initialization: unknown
+  settingsAuthSnapshot?: ClaudeExternalAuthSettingsSnapshot | null
   resumesTranscript: boolean
   requestTimeoutMs: number | undefined
 }
@@ -80,17 +83,15 @@ export async function readClaudeStartupFacts(input: {
   requestTimeoutMs: number | undefined
   emit: (event: ClaudeStructuredSessionEvent) => void
 }): Promise<ClaudeInitializeFacts> {
+  let settingsAuthSnapshot: ClaudeExternalAuthSettingsSnapshot | null | undefined
   const control = input.connection.initializationResult().then(async (result) => {
-    const authError = claudeInitializationAuthError(result, input.account)
-    if (
-      authError &&
-      !claudeSendsCustomAuthHeader(
-        await readClaudeStructuredSessionSettings(input.connection, input.requestTimeoutMs),
-        input.launchSendsCustomAuthHeader
-      )
-    ) {
-      throw claudeNoLoginStartFailure(authError)
-    }
+    settingsAuthSnapshot = await verifyClaudeStartupAuth({
+      result,
+      account: input.account,
+      launchSendsCustomAuthHeader: input.launchSendsCustomAuthHeader,
+      readSettings: () =>
+        readClaudeStructuredSessionSettings(input.connection, input.requestTimeoutMs)
+    })
     return result
   })
   const initialization = await Promise.race([
@@ -140,6 +141,7 @@ export async function readClaudeStartupFacts(input: {
     init: input.initProof.seen(),
     initProof: input.initProof,
     initialization,
+    ...(settingsAuthSnapshot !== undefined ? { settingsAuthSnapshot } : {}),
     resumesTranscript: input.resumesTranscript,
     requestTimeoutMs: input.requestTimeoutMs
   }
@@ -171,6 +173,7 @@ function applyClaudeInitializeFacts(session: ClaudeSession, facts: ClaudeInitial
   } else {
     session.commands.adoptInitialization(initialization)
   }
+  syncClaudeExternalAuth(session, facts)
   session.events?.publish()
 }
 
@@ -290,6 +293,7 @@ async function settleClaudeStartupSettings(
       session.autoDisabled,
       readClaudeSettingsAutoDisabled(settings)
     )
+    syncClaudeExternalAuth(session, initialized, settings)
   }
   if (!input.isCurrent() || token.pending || session.settingsObservation !== token) {
     return

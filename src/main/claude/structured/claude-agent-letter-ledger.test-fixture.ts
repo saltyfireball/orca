@@ -49,6 +49,7 @@ export function sessionFor(send: Mock = vi.fn().mockResolvedValue(undefined)): C
       proof: createClaudeInitProof(),
       account: undefined,
       launchSendsCustomAuthHeader: false,
+      launchExternalAuth: {},
       resumesTranscript: false,
       claudeConfigDir: '/claude-home',
       cwd: '/work',

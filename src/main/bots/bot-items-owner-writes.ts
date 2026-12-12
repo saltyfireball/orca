@@ -22,6 +22,7 @@ import {
   forkWithItemSteps,
   type ForkItemSteps
 } from '../fork/bot-items/item-open-steps'
+import { chatQuestionsAnswered } from './bot-item-chat-questions'
 import type { BotItemsReads } from './bot-items-reads'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 
@@ -194,7 +195,8 @@ export class BotItemsOwnerWrites extends BotItemsWrites {
       ...(plain ? { plain: true } : {}),
       ...(skills.length > 0 ? { skills } : {}),
       ...(askedInConversation === undefined ? {} : { askedInConversation }),
-      ...(skipped.length > 0 ? { skipped } : {})
+      ...(skipped.length > 0 ? { skipped } : {}),
+      ...chatQuestionsAnswered(this.db, item.uid, answers)
     }
     return this.appendEvent(item.uid, 'commented', actor, data, true, now)
   }

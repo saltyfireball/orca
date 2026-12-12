@@ -9,7 +9,13 @@ import {
 import { forkAutomationShowLines } from './automation-show-fork-lines'
 
 export { forkAutomationRunNotes } from '../../shared/fork/automation-run-auto-close'
-export { automationWithCreatedBy } from '../../shared/fork/automation-maker'
+import { automationWithCreatedBy } from '../../shared/fork/automation-maker'
+
+/** automationJson with the fork's `createdBy`; an event-only automation shows no schedule. */
+export function forkAutomationJson(stored: Automation, scheduled: boolean) {
+  const automation = automationWithCreatedBy(stored)
+  return scheduled ? automation : { ...automation, rrule: null, dtstart: null, nextRunAt: null }
+}
 
 /** The list row's model line (with its leading newline), or nothing. */
 export function forkModelLine(automation: Automation): string {

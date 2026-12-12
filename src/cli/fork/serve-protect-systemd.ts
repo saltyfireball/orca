@@ -70,6 +70,8 @@ export function serveProtectUnitName(deps: ServeProtectDeps): string {
   return renderServeService({
     platform: 'linux',
     homeDir: deps.homeDir,
+    // Only the name is read; it does not depend on the folder.
+    systemdUnitDir: '',
     command: 'orca',
     userDataPath: resolveLaunchUserDataPath(deps.env),
     defaultUserDataPath: getPlatformUserDataPath('linux', deps.homeDir),

@@ -9,6 +9,7 @@ import {
   handleCodexHomePtySpawned,
   handlePtyExit
 } from '../pty-startup/main-process-pty-startup'
+import { withForkWorktreePorts } from '../../fork/worktree-ports/worktree-ports-service'
 import { prepareCodexRuntimeHomeForLaunch } from '../agent-accounts/codex-launch-preparation'
 import { resolveHostAgentBaseEnvironment } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { isRecoveryReloadInFlight } from './main-window-lifecycle-flags'
@@ -182,7 +183,8 @@ async function installMainWindowCoreServices(
       },
       onBeforeUpdateQuitFailure: 'abort',
       isServeMode: state.isServeMode,
-      onWorktreeLifecycle: emitPluginWorktreeLifecycle
+      // Fork (SLRM-2383): reserve and release the workspace's port block (FORK.md).
+      onWorktreeLifecycle: withForkWorktreePorts(emitPluginWorktreeLifecycle)
     }
   )
   if (window.isDestroyed() || state.mainWindow !== window || state.isQuitting) {

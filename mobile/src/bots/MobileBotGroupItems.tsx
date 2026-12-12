@@ -31,7 +31,8 @@ import { MobileBotFaceStack } from './MobileBotFaceStack'
 import { openBotItemFile } from './items/bot-item-file-open'
 import { MobileBotItemPage } from './items/MobileBotItemPage'
 import { MobileBotGroupItemsAllClear } from './items/MobileBotItemsAllClear'
-import { forkGroupItemWork, MobileBotItemRow } from './items/MobileBotItemRow'
+import { MobileBotItemRow } from './items/MobileBotItemRow'
+import { forkGroupItemWork } from '../fork/work-place/MobileForkItemWorkLine'
 import { MobileBotItemSheets, type BotItemSheet } from './items/MobileBotItemSheets'
 import { ItemGroup, ReadFailed } from './items/MobileBotItemsTab'
 import { MobileBotNeedsYouGroup } from './items/MobileBotNeedsYouGroup'
@@ -200,6 +201,7 @@ export function MobileBotGroupItems({
       />
     )
   } else {
+    const work = forkGroupItemWork(hostName, open.worker, showing) // Fork (BAD-747)
     const row = (item: BotItem, id: BotItemGroupId, answers?: (open: () => void) => ReactNode) => {
       const owner = ownerOf.get(item.uid)
       return (
@@ -218,7 +220,9 @@ export function MobileBotGroupItems({
           }
           onLongPress={(anchor) => setSheet({ kind: 'row', item, anchor })}
           answers={answers}
-          work={forkGroupItemWork(hostName, open.worker, showing)}
+          work={work}
+          client={client}
+          listVisible={visible && pager.page === null}
         />
       )
     }
@@ -251,11 +255,8 @@ export function MobileBotGroupItems({
                 openPhoneAsk(ask, {
                   chat: (chat) => open.chat(bot, chat.chatId, chat.origin === 'home'),
                   // Opening an item or closing the drawer meanwhile drops a late lookup.
-                  worker: (worker) =>
-                    open.worker(
-                      worker,
-                      () => showing.current.visible && showing.current.item === null
-                    ),
+                  // Fork (BAD-747): the same opener the rows' work lines use.
+                  worker: work.onOpenWorker,
                   // The group lists no access requests.
                   access: () => {}
                 })
@@ -306,7 +307,7 @@ export function MobileBotGroupItems({
         title={group?.name ?? t('bots.groups.group', 'Group')}
         titleLeading={
           faces.length > 0 ? (
-            <MobileBotFaceStack faces={faces} slot={TITLE_FACES} ringColor={colors.sheetSurface} />
+            <MobileBotFaceStack faces={faces} slot={24} ringColor={colors.sheetSurface} />
           ) : undefined
         }
         {...(summary ? { subtitle: summary } : {})}
@@ -411,9 +412,6 @@ export function MobileBotGroupItems({
     </>
   )
 }
-// The room's NavBar faces.
-const TITLE_FACES = 24
-
 const stylesSheet = themedStyleSheet(() => ({
   root: { flex: 1 },
   scrollContent: { paddingBottom: spacing.lg }

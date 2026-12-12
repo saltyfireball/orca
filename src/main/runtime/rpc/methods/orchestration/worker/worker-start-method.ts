@@ -4,7 +4,7 @@ import type { z } from 'zod'
 import { notShared, type RpcContext } from '../../../core'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { startFederatedWorker } from '../../../../orchestration/legacy-remote-home/federated-worker-start'
-import { startLocalWorker } from './start/local-worker-start'
+import * as fork from '../../../../../fork/worker-start-hooks/worker-start-method-hooks'
 import type { WorkerFollowUp } from './follow-up/worker-follow-up-placement'
 import { withWorkerStartNext } from '../receipt-next'
 import { resolveOrchestrationCaller } from '../runs/run-scope'
@@ -28,14 +28,10 @@ import { resolveDispatchCreator } from '../runs/dispatch-creator'
 import { checkedWorkerOrigin } from '../../bots-items-worker-origin'
 import { decideStartMode, noteTerminalFallbackOnItem } from './start/worker-chat-lineage'
 import { withKeepOpenDefault } from './start/worker-keep-open-default'
-import { forkTaskProfileStart } from '../../../../../fork/agent-profiles/agent-profile-task-launch'
 import { withRetryWorkerLaunchDefaults } from './start/worker-retry-launch-defaults'
 import type { WorkerStartInput } from './start/worker-start-input'
 import { withTerminalUsage } from './start/worker-start-terminal-usage'
-import {
-  receivingSidePermission,
-  snapshotCoordinatorChatPermission
-} from './start/worker-chat-permission'
+import { snapshotCoordinatorChatPermission } from './start/worker-chat-permission'
 import { prepareWorkerQuestionLink } from './start/worker-question-link'
 
 type WorkerStartContext = Pick<RpcContext, 'runtime' | 'orchestrationMutation' | 'callerScope'> &
@@ -61,7 +57,7 @@ export const ORCHESTRATION_WORKER_START_METHODS = [
     requires: ['accounts'],
     ...notShared('workspace'),
     params: WorkerStartParams,
-    handler: async (params, ctx) => forkTaskProfileStart(startWorker)(params, ctx) // Fork (BAD-741)
+    handler: async (params, ctx) => fork.forkTaskProfileStart(startWorker)(params, ctx) // Fork (BAD-741)
   })
 ]
 
@@ -120,7 +116,7 @@ export async function startWorker(
     const placed = receipt && typeof receipt === 'object' ? { ...receipt, mode } : receipt
     return withLink(withRun(withKeepOpenDefault(runtime, params.worktree, placed)))
   }
-  const receipt = await startLocalWorker({
+  const receipt = await fork.startLocalWorker({
     params: {
       ...linkedParams,
       timeoutMs: resolveWorkerStartReadinessTimeoutMs(params.timeoutMs)
@@ -135,21 +131,14 @@ export async function startWorker(
     existingTask,
     orchestrationMutation,
     mode,
-    parentPermission: receivingSidePermission(orchestrationCaller, chatLineage, parentPermission, {
-      // Fork (BAD-1568): the paired requester's own decision, held to this host's Settings.
-      carried: params.forkCoordinatorPermission,
-      agent: params.agent,
-      settings: () => runtime.requireStore().getSettings()
-    }),
+    parentPermission,
     chatLineage,
     helperCreator,
     followUp
   })
   await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
   const note = { itemUid: checked?.itemUid, chatLineage, terminal: params.terminal }
-  void noteTerminalFallbackOnItem(runtime, note, receipt).catch((error: unknown) =>
-    console.warn('[orchestration] item fallback note failed', error)
-  )
+  void noteTerminalFallbackOnItem(runtime, note, receipt).catch(warnItemNote)
   const next = withKeepOpenDefault(runtime, params.worktree, withWorkerStartNext(receipt))
   const started = withTerminalUsage(runtime, withLink(withRun(next)))
   return checked && started && typeof started === 'object'
@@ -289,13 +278,20 @@ export async function prepareWorkerStart(
         )
       }
     })
-    const { delivery, worktreeId, reopen, retainedChat, earlierWork, ...launchPlacement } =
-      placement
+    const {
+      delivery,
+      worktreeId,
+      reopen,
+      reopensTerminal,
+      retainedChat,
+      earlierWork,
+      ...launchPlacement
+    } = placement
     const spec = [params.spec, delivery === 'started_fresh' ? earlierWork : undefined]
       .filter(Boolean)
       .join('\n\n')
     params = { ...params, worktree: `id:${worktreeId}`, ...launchPlacement, spec }
-    followUp = { ...followUp, reopen, retainedChat, earlierWork }
+    followUp = { ...followUp, reopen, reopensTerminal, retainedChat, earlierWork }
     await assertWorkerStartTaskSpecWithinPromptBudget(spec)
   } else {
     params = await withRetryWorkerLaunchDefaults(runtime, db, existingTask?.id, params)
@@ -313,4 +309,8 @@ export async function prepareWorkerStart(
     existingTask,
     withRun
   }
+}
+
+function warnItemNote(error: unknown): void {
+  console.warn('[orchestration] item fallback note failed', error)
 }

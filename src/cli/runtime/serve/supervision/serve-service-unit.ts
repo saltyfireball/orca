@@ -16,6 +16,7 @@ export type ServeServiceSpec = {
 export type ServeServiceInput = {
   platform: NodeJS.Platform
   homeDir: string
+  systemdUnitDir: string
   /** Absolute path of the stable `orca` launcher, never a version-specific executable. */
   command: string
   userDataPath: string
@@ -82,7 +83,7 @@ export function renderServeService(input: ServeServiceInput): ServeServiceSpec {
   return {
     manager,
     name,
-    unitPath: join(input.homeDir, '.config', 'systemd', 'user', name),
+    unitPath: join(input.systemdUnitDir, name),
     logPath: null,
     content: renderSystemdUnit(argv, env)
   }
@@ -117,7 +118,10 @@ export function serveServiceUnitsFor(
     manager === 'launchd'
       ? launchdEnvEntry('ORCA_USER_DATA_PATH', userDataPath)
       : systemdEnvEntry('ORCA_USER_DATA_PATH', userDataPath)
-  const input = { platform, homeDir, command: '', userDataPath, path: '' }
+  // The default user unit folder: a sync read cannot ask systemd for the control path, where
+  // `orca serve service install` puts the unit only when the user's systemd lists one.
+  const systemdUnitDir = join(homeDir, '.config', 'systemd', 'user')
+  const input = { platform, homeDir, systemdUnitDir, command: '', userDataPath, path: '' }
   return [userDataPath, ''].map((defaultUserDataPath) => ({
     unitPath: renderServeService({ ...input, defaultUserDataPath }).unitPath,
     names

@@ -190,9 +190,6 @@ export function typecheckBatches(projects, { compiler, bunConcurrency, memoryByt
   )
 }
 
-// Uncapped tsrs runs ~40 threads on 24 cores; 8 checkers matched its wall time with 16% less CPU under load.
-export const TSRS_DEFAULT_CHECKERS = 8
-
 const checkerArgs = (checkers) => (checkers ? ['--checkers', String(checkers)] : [])
 
 export function resolveTypecheckCommand(
@@ -203,10 +200,7 @@ export function resolveTypecheckCommand(
     const command = resolveTsrsTypecheckCommand(config, root)
     return {
       ...command,
-      args: [
-        ...command.args,
-        ...checkerArgs(checkers ?? forkTypecheckCheckers(TSRS_DEFAULT_CHECKERS))
-      ]
+      args: [...command.args, ...checkerArgs(checkers ?? forkTypecheckCheckers(null))]
     }
   }
   const installedCompiler = resolveProjectCompilerInfo(config, root)

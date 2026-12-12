@@ -7936,8 +7936,9 @@ ones `SLRM-123 `).
   integer, only ever lowers, and stops the run with a message on any other value.
   - `ORCA_FORK_TYPECHECK_JOBS`: how many projects are checked at once. Upstream checks two at a
     time with the default compiler (`tsrs`), fewer when the host has under about 19 GB.
-  - `ORCA_FORK_TYPECHECK_CHECKERS`: checker threads of each `tsrs` compiler (upstream's default
-    is 8). A `--checkers=<n>` flag still wins.
+  - `ORCA_FORK_TYPECHECK_CHECKERS`: checker threads of each `tsrs` compiler. Upstream passes no
+    count since v1.4.308 (tsrs picks its own); with the cap set the runner passes the cap. A
+    `--checkers=<n>` flag still wins.
   - Measured on an 18-core host with 36 GB, the five root projects, cold cache: stock about
     7 to 10 GB peak for the process tree in 8 to 11 s. One job, 6.5 GB in 11 s. One job with
     4 checkers, 5.3 GB in 11 s. One job with 2 checkers, 4.1 GB in 16 to 18 s. A run with a warm
@@ -12272,8 +12273,8 @@ Upstream files only get short hooks, which keeps merges small:
     the fork's Settings pane.
 - Typecheck caps (SLRM-2405), from `config/scripts/fork/typecheck-jobs.mjs`:
   - `run-typecheck-projects-in-parallel.mjs` imports it, wraps the default of
-    `runTypecheckProjects`'s `parallelism` in `forkTypecheckParallelism(...)` and the `tsrs`
-    default checker count in `forkTypecheckCheckers(...)`.
+    `runTypecheckProjects`'s `parallelism` in `forkTypecheckParallelism(...)` and passes
+    `forkTypecheckCheckers(null)` (the cap, or no count) as the `tsrs` default checker count.
 
 - Digest (SLRM-2388), from `src/shared/fork/digest*.ts`, `src/main/fork/digest/`,
   `src/cli/fork/digest-*.ts`, `src/renderer/src/fork/digest/` and
@@ -14841,10 +14842,9 @@ Three upstream tests flaked on Linux. Two were real misses in upstream code, one
   The snapshot now also carries the sha256 of the file it read.
 - Swarm members (`antigravity-swarm-members.ts`): `readSwarmMembersFile` skipped a members.json whose
   mtime and size were unchanged, so a same-size roster rewrite in the same tick was missed until the
-  next write. A snapshot it reads is marked unconfirmed with the file's digest; the next read with
-  the same stat reads the file again and returns `confirmed` (the caller keeps the new stat) when the
-  digest matches, a new snapshot when it does not. After that one read an unchanged stat is
-  `unchanged` again.
+  next write. Upstream fixed the same miss in v1.4.308 (#64482: a stat whose mtime is within the
+  racy-write margin keeps a content hash), so the v1.4.308 merge (BAD-1766) dropped the fork's
+  digest confirmation and takes upstream's files as they are.
 - Automatic account switch (`automatic-antigravity-account-switch.test.ts`): the first switch reads
   agy's launch HOME through a real host login shell capture. When that capture finished inside a later
   test's switch, its revision bump made the switch give up, as it should in the app. The test mocks
@@ -15004,34 +15004,51 @@ Every file git merged by itself matches a merge from v1.4.301. The rest:
 - Companion cleanup: upstream's `getGitCurrentBranchName`, then the fork's snapshot; upstream's
   three new imports stay on the fork's hook module.
 - New setting: `experimentalBunAotRuntime`; the settings catalog is regenerated.
-- Line limits (the pre-commit hook): upstream grew seven files the fork touches past 300 code
-  lines. Each takes its fork lines through a hook module and one namespace import, with an
-  upstream import re-exported beside the hook where one more line was needed:
-  `claude-account-service-hooks.ts` (`service.ts`: `tokenAccountDeps` adds the router),
-  `claude-account-selection-hooks.ts` (`hostSystemDefaultUsageId`), `fork/acp-dialect-hooks.ts`
-  (`ForkAcpDialectFields`: `modelListNote`, `embedsAttachments`, and `AcpAgentError`),
-  `worker-archive/worktree-ps-listing-hooks.ts` (`forkWorktreePsArgs`, `worktreePsView`),
-  `reset-spend-person.ts` (`rpcCallerOperationKey`; `forkHoldResetSpends` wraps the method list's
-  literal and takes plain `object`s, since a `name: string` constraint widened each method name
-  and failed the RPC params parity check), `service-reply/bot-request-outcome-hooks.ts`
-  (`answerFromFinalIfEnded`, `serviceAnswerView`, `failureNamingHostCap`) and
-  `pause-all/bot-request-send-hooks.ts` (`forkPauseAllSentNext`, `withForkNewChatWait`,
-  `ForkServiceSent`, `failureHeldChat`). Upstream's own
-  `structured-agent-session-child-exit.ts` is over the limit at the tag; their pure-move split
-  (603986806b4, on upstream main after the tag) is taken in with the merge.
-- Fork tests after the merge (a separate commit): the token account tests' router answers
-  upstream's `userHome` and `systemDefaultLoginAsync`, and the steps placement test's item read
-  has upstream's `refreshed`.
-- Found by the fork test set and the main build after the merge (a third commit):
-  - Upstream's new Telegram bridge starts and sends chat turns through the same
-    `ExternalConversationSeam`, so the Pause all connector gate (`botChatFor`) already refuses
-    them; its two calls are listed under `connector-turns` in `pause-all-start-sites.ts`.
-  - New settings classified: `terminalRemotePredictiveEcho` and its style (look),
-    `mobilePairingInterface` (an app preference, as `runtimePairingInterface`), and
-    `experimentalBunAotRuntime` (needs a person: it downloads a runtime and runs helpers on it).
-  - Chunk budgets: `codex-project-trust-worker-entry` was 3,210 bytes over 1 MiB and
-    `orca-profiles/profile-index-store` 9,762 bytes over 3000 KiB. The opencode WSL scanner
-    client imports `buildWslExecArgs` from `wsl-exec-args.ts` (as the v1.4.301 fix did for the
-    WSL discovery modules), so the trust worker no longer loads the agent shell functions; and
-    the hook server reads the command guard through `command-guards-answer-slot.ts`, so the
-    guard engine (about 100 KB) left the CLI startup chunk the profile index store loads.
+- Line limits (the pre-commit hook): upstream grew 19 files the fork touches to their line budget
+  (300 code lines, 400 for .tsx). Their fork lines moved out, behaviour unchanged:
+  - `automation.runs` runs upstream's handler inside `forkAutomationRunsHandler`, and the remove
+    and Run now gate is `forkAutomationChangeGate`
+    (`runtime/rpc/methods/fork/fork-automations-method-hooks.ts`); `automationJson` calls
+    `forkAutomationJson` (`cli/fork/automation-format-hooks.ts`).
+  - The structured launch spreads `withForkWorktreePortEnvs`; the plugin worktree lifecycle
+    emitter is wrapped in `withForkWorktreePorts` at its two subscribers
+    (`main-process-plugins.ts`, `main-window-core-services.ts`) instead of calling the port
+    block inside `main-process-pty-startup.ts`.
+  - The remote server updates slice calls `forkSetUnlessInstallHeld` and `forkFollowHeldInstall`
+    (`renderer/src/fork/remote-server-install-wait/`).
+  - The worktree catalog ceiling sets the interval in upstream's `staggeredReconcileCeilingMs`
+    itself; the tidy-up runner passes `this.change.bind(this)`.
+  - `execute-worktree-removal.ts` imports its companion cleanup from
+    `fork/worktree-snapshots/person-force-companion-cleanup.ts`, which sets `forkPersonForce`
+    (BAD-1544), so its call is upstream's.
+  - `RpcContext` takes `forkSocketCallerPid` from `ForkRpcContext`
+    (`runtime/rpc/methods/fork/fork-rpc-context.ts`).
+  - The terminal usage limit ends the account switch streak in one call
+    (`forkAccountSwitchStreakEndOn`); the IPC bridge's side-effect enqueue notes host terminal
+    commands first (`renderer/src/fork/host-terminal-command/host-terminal-side-effects.ts`).
+  - Worker start: `worker-start-method.ts` imports `startLocalWorker` and `forkTaskProfileStart`
+    from `fork/worker-start-hooks/worker-start-method-hooks.ts`, whose `startLocalWorker` applies
+    the paired requester's permission (BAD-1568); `local-worker-start.ts` takes the Pause all
+    refusal (BAD-799) and the busy retry (`forkPlaceWhileBusy`, BAD-1691) from
+    `local-worker-start-hooks.ts`.
+  - `orchestration send` spreads `forkSendParams` (service sender names and `--result`).
+  - The structured agent host takes the pane mover and auto-continue check from
+    `fork/limit-resume/structured-agent-host-hooks.ts`.
+  - The bot tool relay forgets a failed listen through `forkForgetOnFail`.
+  - `electron.vite.config.ts` folds `ORCA_FORK_STABLY_CLOUD_DEFAULT` into its dark build defines
+    (`config/build-plugins/fork-build-defines.ts`), so the preload build gets it too.
+  - Mobile: the item page draws the owner steps with `place.afterBack` and `place.beforeLinks`;
+    the group's ask opener uses the rows' `work.onOpenWorker`, the same opener.
+- Found by the fork test set after the merge (a separate commit):
+  - Upstream's new Lark bridge starts and sends chat turns through `ExternalConversationSeam`, so
+    the Pause all connector gate (`botChatFor`) already refuses them; its two calls are listed
+    under `connector-turns` in `pause-all-start-sites.ts`.
+  - `browserSuggestSignInImport` is reviewed writable (an offer only; the import is a person's click).
+  - Upstream's new updater tests read upstream's release repo; they read `FORK_RELEASES_URL`, as
+    the fork's updater does.
+  - The held install test's store has upstream's new `runtimeStatusByEnvironmentId` and
+    `runtimeEnvironments`, which the start now reads.
+  - Upstream's new `automation-bot-create.test.ts` expects the `--runs-in` refusal without rooms;
+    the fork's names rooms too (BAD-1092).
+  - Upstream's new watched reconcile ceiling test expects 5 minutes for a repo without a live
+    admin watch; the fork keeps 30 minutes for every repo (BAD-1203), so its two assertions say so.

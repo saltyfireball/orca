@@ -20,6 +20,10 @@ import { printResult } from '../output/command-result-output'
 import { formatLocalTime } from '../output/local-time'
 import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
 import { formatAutomationResultsTo } from './automation-results-to'
+import {
+  formatAutomationRunWaiting,
+  formatAutomationRunWaitingDetail
+} from './automation-run-waiting-format'
 
 /** A column field on one line: a line break leaves the indent after it, which would shift the next column. */
 const columnField = (value: string): string =>
@@ -43,10 +47,7 @@ export type AutomationShowPayload = {
 
 /** An event-only automation stores a placeholder schedule so older Orcas never run it; JSON shows none. */
 export function automationJson(stored: Automation) {
-  const automation = fork.automationWithCreatedBy(stored)
-  return hasAutomationSchedule(stored)
-    ? automation
-    : { ...automation, rrule: null, dtstart: null, nextRunAt: null }
+  return fork.forkAutomationJson(stored, hasAutomationSchedule(stored))
 }
 
 /** printResult for automation payloads, whose JSON shows an event-only automation with no schedule. */
@@ -287,6 +288,9 @@ export function formatAutomationRun(
     `automationId: ${result.run.automationId}`,
     `title: ${result.run.title}`,
     `status: ${result.run.status}`,
+    ...(result.run.waiting
+      ? [`waiting: ${formatAutomationRunWaitingDetail(result.run.waiting)}`]
+      : []),
     `trigger: ${result.run.trigger}`,
     `scheduledFor: ${new Date(result.run.scheduledFor).toISOString()}`,
     ...(result.run.workspaceId ? [`workspaceId: ${result.run.workspaceId}`] : []),
@@ -329,7 +333,7 @@ export function formatAutomationRuns(result: { runs: AutomationRun[] }): string 
   return result.runs
     .map(
       (run) =>
-        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}\n${columnField(run.title)}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}${['', ...fork.forkAutomationRunNotes(run)].join('\n')}`
+        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}\n${columnField(run.title)}${run.waiting ? `\n${formatAutomationRunWaiting(run.status, run.waiting)}` : ''}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}${['', ...fork.forkAutomationRunNotes(run)].join('\n')}`
     )
     .join('\n\n')
 }

@@ -38,11 +38,7 @@ import {
   usageLimitAutoContinueSwitchDeps,
   withSavedAccounts
 } from './usage-limit-account-usage'
-import { forkUsageLimitAutoContinueOn } from '../../../fork/limit-resume/limit-resume-native'
-import {
-  ForkAutomaticPaneMover,
-  forkAutomaticPaneMoveGate
-} from '../../../fork/limit-resume/fork-automatic-pane-mover'
+import * as fork from '../../../fork/limit-resume/structured-agent-host-hooks'
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings/host-owned-settings'
 import { continuesAfterUsageLimit } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
@@ -177,7 +173,10 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       restartAgentPaneInPlace: (...args) => this.restartAgentPaneInPlace(...args)
     }
     // Fork (BAD-1670): the fork's gate in front of each restart.
-    const paneMover = new ForkAutomaticPaneMover(paneMove, forkAutomaticPaneMoveGate(settings))
+    const paneMover = new fork.ForkAutomaticPaneMover(
+      paneMove,
+      fork.forkAutomaticPaneMoveGate(settings)
+    )
     this.requireStore().onSettingsChanged?.((updates) => {
       if ('automaticAccountSwitching' in updates && updates.automaticAccountSwitching !== true) {
         paneMover.clearHolderSnapshots()
@@ -221,6 +220,21 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         snapshotAgyHostPtys: () => this.snapshotAgyHostPtys(),
         claudePaneOf: (pty) => this.claudePaneOf(pty),
         codexPaneAccount: (ptyId) => peekCodexPaneAccount(ptyId),
+        codexLaunchHome: () => {
+          try {
+            const codex = this.accounts.hostAccountSelection('codex')
+            return codex && 'runtimeHomeService' in codex
+              ? codex.runtimeHomeService.resolveHostCodexHomePathForLaunchReadOnly()
+              : undefined
+          } catch {
+            return undefined
+          }
+        },
+        readLiveTerminalScreenLines: (ptyId) =>
+          this.readHeadlessVisibleTerminalState(ptyId).then(
+            (state) => state?.lines ?? null,
+            () => null
+          ),
         isCodexPaneAccountsWarm,
         warmCodexPaneAccounts,
         sleepingAgentSessionForPane: (worktreeId, paneKey) =>
@@ -253,7 +267,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         (patch) => this.requireStore().updateSettings?.(patch)
       ),
       // Fork (SLRM-2309, BAD-1580): the stock toggle, account switching or forkLimitResume.
-      isEnabled: () => forkUsageLimitAutoContinueOn(this.requireStore().getSettings()),
+      isEnabled: () => fork.forkUsageLimitAutoContinueOn(this.requireStore().getSettings()),
       isAccountSwitchingEnabled: () => true,
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
       isWorkspaceAsleep: (workspaceId, hostId) =>
@@ -302,6 +316,9 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   abstract prepareStructuredAgentLaunchAccountHome(
     ...args: Parameters<CreateSupport['prepareStructuredAgentLaunchAccountHome']>
   ): ReturnType<CreateSupport['prepareStructuredAgentLaunchAccountHome']>
+  abstract prepareSelectedCodexHomeForChat(
+    ...args: Parameters<CreateSupport['prepareSelectedCodexHomeForChat']>
+  ): ReturnType<CreateSupport['prepareSelectedCodexHomeForChat']>
   abstract codexSystemDefaultHomeSelected(): boolean
   protected abstract assertStructuredChatAcquireAdmissible(
     record: AgentSessionRecord

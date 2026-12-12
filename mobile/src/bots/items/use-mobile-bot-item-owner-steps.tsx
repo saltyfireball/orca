@@ -58,7 +58,8 @@ export function useMobileBotItemOwnerSteps({
 }
 
 /** The same, positionally, for MobileBotItemPage.tsx at the 400-line limit (BAD-1640): steps are
- *  ticked only while the host answers and the item's read did not fail. */
+ *  ticked only while the host answers and the item's read did not fail. `afterBack` draws the slim
+ *  line under the page's back row, `beforeLinks` the panel above the item's links. */
 export function useOwnerStepsOf(
   client: RpcClient | null,
   view: { item: BotItem | null; events: readonly BotItemEvent[]; failed: boolean },
@@ -66,8 +67,12 @@ export function useOwnerStepsOf(
   hostName: string,
   showToast: (message: string) => void,
   center: (y: number, height: number, animated: boolean) => void
-): { line: ReactNode; above: ReactNode; inAsk: ReactNode } {
-  return useMobileBotItemOwnerSteps({
+): {
+  afterBack: (back: ReactNode) => ReactNode
+  beforeLinks: (links: ReactNode) => ReactNode
+  inAsk: ReactNode
+} {
+  const steps = useMobileBotItemOwnerSteps({
     client,
     item: view.item,
     events: view.events,
@@ -76,4 +81,19 @@ export function useOwnerStepsOf(
     showToast,
     center
   })
+  return {
+    afterBack: (back) => (
+      <>
+        {back}
+        {steps.line}
+      </>
+    ),
+    beforeLinks: (links) => (
+      <>
+        {steps.above}
+        {links}
+      </>
+    ),
+    inAsk: steps.inAsk
+  }
 }

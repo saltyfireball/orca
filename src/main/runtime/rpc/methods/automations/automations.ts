@@ -4,7 +4,14 @@ import type { AutomationOwnerPrecondition } from '../../../../../shared/automati
 import { remoteRpcContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
 import { defineMethod, type RpcContext, InvalidArgumentError } from '../../core'
 import { previewAutomationRunsPage } from './automation-runs-preview-page'
-import { withAutomationRunCloseDecisions } from '../../../../fork/automation-run-close/automation-run-close-decisions'
+import {
+  forkAutomationChangeGate,
+  forkAutomationRunsHandler
+} from '../fork/fork-automations-method-hooks'
+import {
+  attachAutomationRunsWaiting,
+  attachAutomationRunWaiting
+} from '../../../../automations/observation/automation-run-waiting'
 import {
   AutomationCreate,
   AutomationId,
@@ -25,19 +32,12 @@ import { noteAgentEventPersonRun } from '../../../../fork/agent-events/agent-eve
 import { forkAutomationMakerOfCaller } from '../../../../fork/automation-maker/automation-maker-caller'
 import { runAsForkAutomationMaker } from '../../../../fork/automation-maker/automation-maker-scope'
 import { ownerTokenStore } from '../fork/fork-owner-token'
-import {
-  forkAutomationChangeAs,
-  forkRequireAutomationChangeRight,
-  type AutomationChangeAction
-} from '../../../../fork/automation-maker/automation-change-caller'
+import { forkAutomationChangeAs } from '../../../../fork/automation-maker/automation-change-caller'
 import {
   forkManualRunAsker,
   runAsForkManualRunAsker
 } from '../../../../fork/automation-run-caller/manual-run-caller'
-import {
-  forkEndedWaitRunsRead,
-  forkEndedWaitShow
-} from '../../../../fork/ended-waits/ended-wait-reads'
+import { forkEndedWaitShow } from '../../../../fork/ended-waits/ended-wait-reads'
 
 function mutationOwner(
   id: string,
@@ -79,21 +79,6 @@ function firedWaits(
     // Unreadable run history must not fail the list; its waits read as before.
     return []
   }
-}
-
-/** Fork (BAD-1542): the caller as an edit would record it, checked against the automation's maker. */
-async function forkAutomationChangeGate(
-  context: RpcContext,
-  params: { id: string; callerSessionId?: string },
-  action: AutomationChangeAction
-): Promise<void> {
-  const caller = await forkAutomationMakerOfCaller(
-    context,
-    params.callerSessionId,
-    undefined,
-    ownerTokenStore
-  )
-  await forkRequireAutomationChangeRight(context, caller, params.id, action)
 }
 
 /** A look-around run only reads, so it can't make or change automations. */
@@ -275,49 +260,53 @@ export const AUTOMATION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AutomationRuns,
-    // Fork (BAD-848): each run carries the chat tab auto-close sweep's last decision.
-    handler: async (params, { runtime, requestId }) => {
-      if (params.runId !== undefined && !params.automationId) {
-        throw new Error('A run id requires an automation id.')
-      }
-      // Fork (BAD-1499): an ended wait's runs, kept 7 days after the store dropped them.
-      const ended = await forkEndedWaitRunsRead(runtime, params, (page) =>
-        previewAutomationRunsPage(page, remoteRpcContentBudget(requestId ?? ''))
-      )
-      if (ended) {
-        return withAutomationRunCloseDecisions(ended)
-      }
-      if (params.runId !== undefined && params.automationId) {
-        return withAutomationRunCloseDecisions({
-          run: runtime.showAutomationRun(params.automationId, params.runId, params.expectedOwner)
-        })
+    // Fork (BAD-848, BAD-1499): an ended wait's runs, and the close decisions on each run.
+    handler: forkAutomationRunsHandler(async (params, { runtime, requestId }) => {
+      const waitingDeps = { terminals: runtime }
+      if (params.runId !== undefined) {
+        if (!params.automationId) {
+          throw new Error('A run id requires an automation id.')
+        }
+        return {
+          run: await attachAutomationRunWaiting(
+            runtime.showAutomationRun(params.automationId, params.runId, params.expectedOwner),
+            waitingDeps
+          )
+        }
       }
       if (params.preview) {
-        return withAutomationRunCloseDecisions(
-          previewAutomationRunsPage(
-            runtime.listAutomationRunsPage(
-              params.automationId,
-              params.expectedOwner,
-              params.limit,
-              params.cursor
-            ),
-            remoteRpcContentBudget(requestId ?? '')
-          )
+        const page = runtime.listAutomationRunsPage(
+          params.automationId,
+          params.expectedOwner,
+          params.limit,
+          params.cursor
+        )
+        return previewAutomationRunsPage(
+          {
+            ...page,
+            runs: await attachAutomationRunsWaiting(page.runs, waitingDeps)
+          },
+          remoteRpcContentBudget(requestId ?? '')
         )
       }
       if (params.limit !== undefined || params.cursor !== undefined) {
-        return withAutomationRunCloseDecisions(
-          runtime.listAutomationRunsPage(
-            params.automationId,
-            params.expectedOwner,
-            params.limit,
-            params.cursor
-          )
+        const page = runtime.listAutomationRunsPage(
+          params.automationId,
+          params.expectedOwner,
+          params.limit,
+          params.cursor
+        )
+        return {
+          ...page,
+          runs: await attachAutomationRunsWaiting(page.runs, waitingDeps)
+        }
+      }
+      return {
+        runs: await attachAutomationRunsWaiting(
+          runtime.listAutomationRuns(params.automationId, params.expectedOwner),
+          waitingDeps
         )
       }
-      return withAutomationRunCloseDecisions({
-        runs: runtime.listAutomationRuns(params.automationId, params.expectedOwner)
-      })
-    }
+    })
   })
 ]

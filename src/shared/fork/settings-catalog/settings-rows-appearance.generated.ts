@@ -35,7 +35,7 @@ export const FORK_SETTINGS_ROWS_APPEARANCE = {
   localhostWorktreeLabelsEnabled:
     '{"t":{"k":"boolean"},"d":"Worktree-scoped localhost hostnames to distinguish tabs; opt-in since a non-localhost host can break apps binding cookies/sessions to localhost.","o":true}',
   minimizeToTrayOnClose:
-    '{"t":{"k":"boolean"},"d":"Windows-only: close (X) hides to tray instead of quitting; the tray icon is always present regardless.","o":true}',
+    '{"t":{"k":"boolean"},"d":"Windows/Linux: close (X) hides to tray instead of quitting; Linux falls back to minimizing if no tray host is confirmed.","o":true}',
   notifications:
     '{"t":{"k":"object","fields":{"enabled":{"k":"boolean"},"agentTaskComplete":{"k":"boolean"},"agentNeedsInput":{"k":"boolean"},"terminalBell":{"k":"boolean"},"suppressWhenFocused":{"k":"boolean"},"customSoundId":{"k":"enum","values":["beep","blip","blop","bong","clack","custom","ding","none","sonar","system","thump","two-tone"]},"customSoundPath":{"k":"string","nullable":true},"customSoundVolume":{"k":"number"},"mutedNotificationSourceIds":{"k":"array","of":{"k":"string"}},"notifyHiddenWorkspaces":{"k":"boolean"},"dockUnreadBadge":{"k":"boolean"}}},"d":"Which events raise a notification and how."}',
   pluginAppTheme:

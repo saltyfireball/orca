@@ -1,4 +1,11 @@
-import { installProviderProcessHost } from '../../provider-process/provider-process-spawn'
+import {
+  installProviderOwnerScope,
+  installProviderProcessHost
+} from '../../provider-process/provider-process-spawn'
+import {
+  initializeAppProviderOwnerScope,
+  wrapProviderOwnerInTerminalScope
+} from '../../daemon/process-scopes/terminal-scopes-runtime'
 import { configureKeptToolGrants } from '../../bots/tool-relay/kept-tool-grants'
 import {
   adoptExistingLazyRelayClients,
@@ -53,11 +60,8 @@ import { mainProcessState as state } from '../main-process-state'
 import { shortPluginBranchName } from '../../../shared/plugins/events/plugin-events'
 import { notifyWorkspaceCreatedPluginHook } from '../../plugins/hooks/workspace-create-plugin-hook'
 import { pluginListedWorkspaceId } from '../../plugins/workers/host-api/plugin-workspace-projection'
-import { forkWorktreePortsLifecycle } from '../../fork/worktree-ports/worktree-ports-service'
 
 export function emitPluginWorktreeLifecycle(event: RuntimeWorktreeLifecycleEvent): void {
-  // Fork (SLRM-2383): reserve and release the workspace's port block (FORK.md).
-  forkWorktreePortsLifecycle(event)
   const folder = parseWorkspaceKey(event.worktreeId)?.type === 'folder'
   if (event.kind === 'created') {
     notifyWorkspaceCreatedPluginHook({ ...event, folder })
@@ -145,6 +149,9 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
         // Desktop and serve share one per-machine restore budget (D1 Q1).
         spawnAdmission: resolveTerminalSpawnAdmissionMode()
       })
+      if (process.platform === 'linux' && !state.isServeMode) {
+        void initializeAppProviderOwnerScope(getDaemonEndpointFacts()?.pidPath ?? null)
+      }
       const { restartLocalTerminalsAfterElevation } =
         await import('../../windows/windows-administrator-restart')
       await restartLocalTerminalsAfterElevation(signal)
@@ -258,6 +265,12 @@ export function bindTerminalRuntimeStartupServices(
           pidPath: getDaemonEndpointFacts()?.pidPath ?? null
         })
       }
+    )
+  }
+  if (process.platform === 'linux' && !state.isServeMode) {
+    // Agents this app launches itself join an unbound slice once the daemon's terminal slice exists.
+    installProviderOwnerScope((file, args, env) =>
+      wrapProviderOwnerInTerminalScope(file, args, env)
     )
   }
   // Chat agents run under the terminal daemon so they outlive a restart.

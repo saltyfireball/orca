@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   resolveTypecheckCommand,
   runTypecheckProjects,
-  TSRS_DEFAULT_CHECKERS,
   TYPECHECK_PROJECTS
 } from '../typecheck/project-execution/run-typecheck-projects-in-parallel.mjs'
 import {
@@ -44,6 +43,11 @@ describe('forkTypecheckCheckers', () => {
       /must be a positive integer/
     )
   })
+
+  it('gives the cap, or no count, when there is no default count', () => {
+    expect(forkTypecheckCheckers(null, {})).toBeNull()
+    expect(forkTypecheckCheckers(null, { [TYPECHECK_CHECKERS_ENV]: '3' })).toBe(3)
+  })
 })
 
 afterEach(() => {
@@ -60,9 +64,13 @@ describe('resolveTypecheckCommand with the checker cap', () => {
     return args.slice(args.indexOf('--checkers'))
   }
 
-  it('passes the capped count to tsrs, and the stock count without the cap', () => {
+  it('passes the capped count to tsrs, and no count without the cap', () => {
     vi.stubEnv(TYPECHECK_CHECKERS_ENV, '')
-    expect(checkersOf({})).toEqual(['--checkers', String(TSRS_DEFAULT_CHECKERS)])
+    const { args } = resolveTypecheckCommand('config/tsconfig.tc.cli.json', {
+      compiler: 'tsrs',
+      root: process.cwd()
+    })
+    expect(args).not.toContain('--checkers')
     vi.stubEnv(TYPECHECK_CHECKERS_ENV, '2')
     expect(checkersOf({})).toEqual(['--checkers', '2'])
   })

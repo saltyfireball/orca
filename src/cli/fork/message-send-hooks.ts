@@ -7,8 +7,7 @@
 import { getOptionalStringFlag } from '../arguments/flags'
 import { assertServiceSend } from '../orchestration/identity/service-sender'
 import { RuntimeClientError } from '../runtime/connection/types'
-
-export { readForkResultFlag } from './result-schema-flag'
+import { readForkResultFlag } from './result-schema-flag'
 
 export type ForkServiceSend = {
   asService: boolean
@@ -48,4 +47,17 @@ export function forkServiceSend(
       ...(replyChat !== undefined ? { replyChat } : {})
     }
   }
+}
+
+/**
+ * The fork's send params in one spread: the service sender's names (BAD-742, BAD-1075, BAD-1093)
+ * and `--result` / `--result-file` on a worker_done (BAD-816).
+ */
+export function forkSendParams(
+  service: ForkServiceSend,
+  flags: Map<string, string | boolean>,
+  cwd: string,
+  type: string | undefined
+): ForkServiceSend['params'] & { forkResult?: string } {
+  return { ...service.params, ...readForkResultFlag(flags, cwd, type) }
 }

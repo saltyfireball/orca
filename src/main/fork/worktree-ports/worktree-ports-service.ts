@@ -118,6 +118,19 @@ export function withForkWorktreePortEnv(
   return next
 }
 
+/** A structured launch's env and session env, each with this workspace's block laid over it, so a
+ *  project's own port keys in the session env never outrank the block. */
+export function withForkWorktreePortEnvs(
+  env: Record<string, string>,
+  sessionEnv: Record<string, string> | null,
+  worktreeId: string | null | undefined
+): { env: Record<string, string>; sessionEnv: Record<string, string> | null } {
+  return {
+    env: withForkWorktreePortEnv(env, worktreeId),
+    sessionEnv: sessionEnv && withForkWorktreePortEnv(sessionEnv, worktreeId)
+  }
+}
+
 /** Setup and archive script env; empty when off or when the script names no workspace. */
 export function forkWorktreePortSetupEnvFor(
   worktreeId: string | null | undefined
@@ -136,6 +149,19 @@ export function readForkWorktreePortBlock(worktreeId: string): {
 }
 
 type LifecycleEvent = { kind: 'created' | 'removed'; worktreeId: string }
+
+/**
+ * Fork (SLRM-2383): wraps upstream's plugin worktree lifecycle emitter at its two subscribers, so
+ * each workspace create or remove also reserves or releases its port block (FORK.md).
+ */
+export function withForkWorktreePorts<E extends LifecycleEvent>(
+  emit: (event: E) => void
+): (event: E) => void {
+  return (event) => {
+    forkWorktreePortsLifecycle(event)
+    emit(event)
+  }
+}
 
 /** Desktop IPC and runtime creates and removals both land here; a repeat is harmless. */
 export function forkWorktreePortsLifecycle(event: LifecycleEvent): void {

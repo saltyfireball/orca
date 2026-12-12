@@ -13,7 +13,11 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { automaticAccountSwitchReasonText } from '../../../providers/accounts/automatic-switch-reason'
 import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
-import { forkAccountSwitchStreakEnd } from '../../../fork/limit-resume/account-switch-restart'
+import { forkAccountSwitchStreakEndOn } from '../../../fork/limit-resume/account-switch-restart'
+import {
+  runTrackedTerminalAccountSwitch,
+  trackTerminalSwitchContinued
+} from '../../../telemetry/automatic-account-switch-telemetry'
 import {
   isAgentPaneIdlePhase,
   TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS,
@@ -97,9 +101,7 @@ export class TerminalUsageLimit {
         : undefined
     const now = this.deps.now()
     const limit = row && adapter?.terminal ? (adapter.terminal.limit?.(row, now) ?? null) : null
-    if (isTurnEnd && adapter?.terminal && !limit) {
-      forkAccountSwitchStreakEnd(change.paneKey)
-    }
+    forkAccountSwitchStreakEndOn(Boolean(isTurnEnd && adapter?.terminal && !limit), change.paneKey)
     const cooldowns = adapter ? this.deps.readCooldowns(adapter.provider) : undefined
     const hasCooling =
       cooldowns !== undefined && Object.values(cooldowns).some((u) => Number.isFinite(u) && u > now)
@@ -254,33 +256,35 @@ export class TerminalUsageLimit {
             return undefined
           }
           const transcriptPath = pane.session?.transcriptPath
-          return adapter.switch({
-            provider: adapter.provider,
-            hostId: LOCAL_EXECUTION_HOST_ID,
-            cuts: [
-              {
-                id: `terminal:${paneKey}`,
-                subject: {
-                  kind: 'terminal',
-                  paneKey,
-                  ptyId: pane.pty.ptyId,
-                  ...(transcriptPath && { transcriptPath }),
-                  ...(row.model && { model: row.model }),
-                  resumes: terminal.resumes && !pane.cannotFollow
-                },
-                cut: {
-                  chain: 0,
-                  turnItemId: String(turnEndedAt),
-                  turnEndedAt,
-                  ...(limit.resetsAt !== undefined && { resetsAt: limit.resetsAt })
-                },
-                home,
-                ...(account !== null && { launchedAccountId: account })
-              }
-            ],
-            isCurrent,
-            commitAtCut: async (_trigger, run) => (isCurrent() ? run() : undefined)
-          })
+          return runTrackedTerminalAccountSwitch(adapter.provider, () =>
+            adapter.switch({
+              provider: adapter.provider,
+              hostId: LOCAL_EXECUTION_HOST_ID,
+              cuts: [
+                {
+                  id: `terminal:${paneKey}`,
+                  subject: {
+                    kind: 'terminal',
+                    paneKey,
+                    ptyId: pane.pty.ptyId,
+                    ...(transcriptPath && { transcriptPath }),
+                    ...(row.model && { model: row.model }),
+                    resumes: terminal.resumes && !pane.cannotFollow
+                  },
+                  cut: {
+                    chain: 0,
+                    turnItemId: String(turnEndedAt),
+                    turnEndedAt,
+                    ...(limit.resetsAt !== undefined && { resetsAt: limit.resetsAt })
+                  },
+                  home,
+                  ...(account !== null && { launchedAccountId: account })
+                }
+              ],
+              isCurrent,
+              commitAtCut: async (_trigger, run) => (isCurrent() ? run() : undefined)
+            })
+          )
         })()
         this.inFlightSwitchByProvider.set(adapter.provider, switchPromise)
         try {
@@ -298,7 +302,9 @@ export class TerminalUsageLimit {
         return reasonText ? { outcome: 'unmoved', reasonText } : UNMOVED
       }
       await mover.whenIdle(adapter.provider)
-      return await moveIfSpent(true)
+      const outcome = await moveIfSpent(true)
+      trackTerminalSwitchContinued(adapter.provider, result, outcome, this.deps.now() - turnEndedAt)
+      return outcome
     } finally {
       mover.unnoteLimitedPane(adapter.provider, paneKey, limitMove)
     }

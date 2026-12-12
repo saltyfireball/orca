@@ -26,11 +26,13 @@ import { createMinifyLocaleJsonPlugin } from './config/build-plugins/minify-loca
 import { createPdfjsViewerAssetsPlugin } from './config/build-plugins/pdfjs-viewer-assets'
 import { createInlinedWasmAssetsPlugin } from './config/build-plugins/inlined-wasm-assets'
 import { createPierreHighlightsCoreAliasPlugin } from './config/build-plugins/pierre-highlights-core-alias'
+import { createPierreDiffsShikiStubPlugin } from './config/build-plugins/pierre-diffs-shiki-stub'
 import { createProcessHostDevRebuildPlugin } from './config/build-plugins/process-host-dev-rebuild'
 import { createViteCacheRetentionPlugin } from './config/build-plugins/vite-cache-retention'
 import { MAIN_BUILD_ENTRY_POINTS } from './config/build-plugins/main-build-entry-points'
 import { createPlainNodeEntryGuardPlugin } from './config/build-plugins/plain-node-entry-guard'
 import { createDevServeConfig } from './config/build-plugins/dev-serve-config'
+import { withForkBuildDefines } from './config/build-plugins/fork-build-defines'
 import {
   ignoreIneffectiveDynamicImport,
   RENDERER_CHUNK_SIZE_WARNING_LIMIT_KB
@@ -51,16 +53,14 @@ const ORCA_POSTHOG_WRITE_KEY_LITERAL =
   typeof orcaPostHogWriteKey === 'string' && orcaPostHogWriteKey.length > 0
     ? JSON.stringify(orcaPostHogWriteKey)
     : 'null'
-// Fork (BAD-896): ORCA_FORK_STABLY_CLOUD_DEFAULT=on builds with upstream's cloud services on until the setting says otherwise; anything else is off.
-const ORCA_FORK_STABLY_CLOUD_DEFAULT_LITERAL =
-  process.env.ORCA_FORK_STABLY_CLOUD_DEFAULT === 'on' ? 'true' : 'false'
 const orcaDiagnosticsTokenUrl = process.env.ORCA_DIAGNOSTICS_TOKEN_URL
 const ORCA_DIAGNOSTICS_TOKEN_URL_LITERAL =
   typeof orcaDiagnosticsTokenUrl === 'string' && orcaDiagnosticsTokenUrl.length > 0
     ? JSON.stringify(orcaDiagnosticsTokenUrl)
     : 'null'
 
-const DARK_BUILD_DEFINES = darkBuildDefinesWithFold()
+// Fork (BAD-896): the fork's build defines ride along with the dark build defines.
+const DARK_BUILD_DEFINES = withForkBuildDefines(darkBuildDefinesWithFold())
 const LAYOUT_OWNER_FOLD_PLUGINS = layoutOwnerSwitchFoldPlugins()
 
 // Pin official skill installs to the bundled commit on every channel; main installs, renderer prints the command.
@@ -236,7 +236,6 @@ export const electronViteConfig: UserConfig = {
       ORCA_POSTHOG_WRITE_KEY: ORCA_POSTHOG_WRITE_KEY_LITERAL,
       ORCA_DIAGNOSTICS_TOKEN_URL: ORCA_DIAGNOSTICS_TOKEN_URL_LITERAL,
       ORCA_BUILD_COMMIT: ORCA_BUILD_COMMIT_LITERAL,
-      ORCA_FORK_STABLY_CLOUD_DEFAULT: ORCA_FORK_STABLY_CLOUD_DEFAULT_LITERAL,
       ...DARK_BUILD_DEFINES
     },
     // @xterm/headless declares exports:null; point Vite directly at its published CJS main to permit inlining.
@@ -263,7 +262,6 @@ export const electronViteConfig: UserConfig = {
     cacheDir: resolve('.cache/vite/renderer'),
     define: {
       ORCA_BUILD_COMMIT: ORCA_BUILD_COMMIT_LITERAL,
-      ORCA_FORK_STABLY_CLOUD_DEFAULT: ORCA_FORK_STABLY_CLOUD_DEFAULT_LITERAL,
       ...DARK_BUILD_DEFINES
     },
     resolve: {
@@ -287,11 +285,12 @@ export const electronViteConfig: UserConfig = {
       // The 6.5 KB emitter stays inlined: a .wasm loader needs a top-level await, which splits every renderer chunk.
       createInlinedWasmAssetsPlugin({ keepInlined: ['pierre-highlights-emitter'] }),
       createPierreHighlightsCoreAliasPlugin(),
+      createPierreDiffsShikiStubPlugin(),
       createViteCacheRetentionPlugin()
     ],
     worker: {
       format: 'es',
-      plugins: () => [createInlinedWasmAssetsPlugin()],
+      plugins: () => [createInlinedWasmAssetsPlugin(), createPierreDiffsShikiStubPlugin()],
       rollupOptions: {
         output: { charset: 'ascii' }
       }

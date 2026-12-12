@@ -20,7 +20,12 @@ export function forkTypecheckParallelism(parallelism, env = process.env) {
   return capFromEnv(TYPECHECK_JOBS_ENV, parallelism, env)
 }
 
-/** Checker threads of one tsrs compiler when no --checkers flag is given: fewer hold less memory. */
+/**
+ * Checker threads of one tsrs compiler when no --checkers flag is given: fewer hold less memory.
+ * Upstream passes no count by default (tsrs picks its own), so a null count becomes the cap, or
+ * stays null when the cap is unset.
+ */
 export function forkTypecheckCheckers(checkers, env = process.env) {
-  return capFromEnv(TYPECHECK_CHECKERS_ENV, checkers, env)
+  const capped = capFromEnv(TYPECHECK_CHECKERS_ENV, checkers ?? Number.POSITIVE_INFINITY, env)
+  return capped === Number.POSITIVE_INFINITY ? null : capped
 }

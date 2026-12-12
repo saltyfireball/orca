@@ -7,6 +7,7 @@ import {
 } from './journal-domain-fork-reads'
 import { readJournalSqlRequestFailure } from './journal-sql-request-failure-read'
 import { readJournalDomainConsumer } from './journal-domain-consumer-reads'
+import { readJournalDomainBotAsks } from './journal-domain-bot-asks'
 import { readJournalDomainTurnAnswersConversation } from './journal-domain-turn-attribution'
 import { readJournalDomainRewindTarget } from './journal-domain-rewind-target'
 import { readJournalGeneration } from './journal-generation-read'
@@ -123,6 +124,8 @@ function read(
     case 'first-submitted-prompt':
     case 'fork-owner-typed-at':
       return readJournalDomainConsumer(scope, operation)
+    case 'bot-asks':
+      return { kind: operation.kind, asks: readJournalDomainBotAsks(scope, operation.limit) }
     case 'history-source-items':
       return {
         kind: operation.kind,

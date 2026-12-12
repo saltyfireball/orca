@@ -113,9 +113,10 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   agent: 'antigravity',
   command: ACP_CHAT_COMMAND_IGNORING_TERMINAL.antigravity.command,
   ignoreAgentCommandSetting: true,
-  args: ({ fullAccess }) => [
+  args: ({ fullAccess, additionalDirs = [] }) => [
     ...ACP_CHAT_COMMAND_IGNORING_TERMINAL.antigravity.args,
-    ...(fullAccess ? [AGY_SKIP_PERMISSIONS_FLAG] : [])
+    ...(fullAccess ? [AGY_SKIP_PERMISSIONS_FLAG] : []),
+    ...additionalDirs.flatMap((dir) => ['--add-dir', dir])
   ],
   // Fork (BAD-836): read at each handshake, as ORCA_APP_VERSION is set after this module loads.
   get clientInfo() {

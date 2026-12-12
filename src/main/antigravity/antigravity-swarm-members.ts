@@ -1,11 +1,15 @@
 // Read and classify Swarm worker state from Antigravity's local members.json snapshot.
 
-import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { NativeChatSubagentState } from '../../shared/native-chat/native-chat-types'
 import { isMissingFsError } from './antigravity-brain-paths'
+import {
+  classifyReadAgainstCache,
+  isStatCleanUnchanged,
+  type CachedFileStat
+} from './antigravity-racy-stat'
 
 const MAX_MEMBERS_BYTES = 256 * 1024
 
@@ -35,29 +39,21 @@ export type SwarmMemberSnapshot = {
   state: NativeChatSubagentState
 }
 
-/** `confirmed: false` marks a snapshot whose file may still be rewritten within the same timestamp
- *  tick at the same size, which its stat alone cannot show. */
-export type SwarmMembersStat = {
-  mtimeMs: number
-  size: number
-  digest?: string
-  confirmed?: boolean
-}
-
 export type SwarmMembersReadResult =
-  | { kind: 'unchanged' | 'missing' | 'invalid' | 'error' }
-  | { kind: 'confirmed'; stat: SwarmMembersStat }
+  | { kind: 'missing' | 'invalid' | 'error' }
+  | { kind: 'unchanged'; stat?: CachedFileStat }
   | {
       kind: 'snapshot'
-      stat: SwarmMembersStat
+      stat: CachedFileStat
       members: SwarmMemberSnapshot[]
     }
 
 export async function readSwarmMembersFile(
   membersPath: string,
-  prevStat: SwarmMembersStat,
+  prevStat: CachedFileStat,
   forceRead = false
 ): Promise<SwarmMembersReadResult> {
+  const statStartedAt = Date.now()
   let st
   try {
     st = await stat(membersPath)
@@ -67,8 +63,7 @@ export async function readSwarmMembersFile(
   if (!st.isFile()) {
     return { kind: 'missing' }
   }
-  const sameStat = st.mtimeMs === prevStat.mtimeMs && st.size === prevStat.size
-  if (!forceRead && sameStat && prevStat.confirmed !== false) {
+  if (!forceRead && isStatCleanUnchanged(st, prevStat)) {
     return { kind: 'unchanged' }
   }
   if (st.size > MAX_MEMBERS_BYTES) {
@@ -80,12 +75,14 @@ export async function readSwarmMembersFile(
   } catch {
     return { kind: 'error' }
   }
-  const digest = createHash('sha256').update(text).digest('hex')
-  const stamp = { mtimeMs: st.mtimeMs, size: st.size, digest }
-  // The read after a snapshot settles it: a same-size rewrite inside one coarse mtime tick (Linux
-  // stamps files from a 4 ms clock) keeps the stat, so only the contents show it.
-  if (!forceRead && sameStat && digest === prevStat.digest) {
-    return { kind: 'confirmed', stat: { ...stamp, confirmed: true } }
+  const cacheCheck = classifyReadAgainstCache(
+    st,
+    forceRead ? undefined : prevStat,
+    text,
+    statStartedAt
+  )
+  if (cacheCheck.kind === 'unchanged') {
+    return cacheCheck
   }
   let raw: unknown
   try {
@@ -125,5 +122,5 @@ export async function readSwarmMembersFile(
     const model = member.applied_model || member.model || member.desired_model
     members.push({ id, label: model ? `${name} (${model})` : name, state })
   }
-  return { kind: 'snapshot', stat: { ...stamp, confirmed: false }, members }
+  return { kind: 'snapshot', stat: cacheCheck.stat, members }
 }

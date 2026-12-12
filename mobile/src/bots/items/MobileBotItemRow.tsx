@@ -1,7 +1,7 @@
 // One row of the Items tab: its status glyph (a check circle while selecting), number and title, the
 // bot's question under a Needs you row, the unseen dot and its age (a snoozed row's wake time); and the
 // floating bar while rows are checked.
-import { useRef, type ReactNode, type RefObject } from 'react'
+import { useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import { Pressable, Text, View, type HostInstance } from 'react-native'
 import { Circle, CircleCheck, CircleHelp, X } from 'lucide-react-native'
 import {
@@ -12,6 +12,7 @@ import {
 } from '../../../../src/shared/bots/bot-items'
 import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
 import { botItemQuestionLine } from '../../../../src/shared/bots/bot-item-ask'
+import { stripSentImagePromptMarkers } from '../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { ListRow } from '../../components/list/ListGroup'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
@@ -19,7 +20,9 @@ import type { Translate } from '../../i18n/mobile-i18n'
 import { feedback, radii, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
+import { MobileBotItemImageThumb } from './MobileBotItemImageThumb'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
 import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
 import { MobileBotAvatar } from '../MobileBotAvatar'
@@ -28,8 +31,6 @@ import {
   MobileForkItemWorkLine,
   type MobileForkItemWork
 } from '../../fork/work-place/MobileForkItemWorkLine'
-
-export { forkGroupItemWork } from '../../fork/work-place/MobileForkItemWorkLine'
 
 export function MobileBotItemRow({
   item,
@@ -43,7 +44,9 @@ export function MobileBotItemRow({
   onLongPress,
   owner,
   answers,
-  work
+  work,
+  client = null,
+  listVisible = true
 }: {
   item: BotItem
   stale: boolean
@@ -63,6 +66,10 @@ export function MobileBotItemRow({
   answers?: (open: () => void) => ReactNode
   /** Fork (BAD-1471): where an open item's work runs, named under it and opened from it. */
   work?: MobileForkItemWork
+  /** Host client for loading Needs-you ask image thumbnails when attached. */
+  client?: RpcClient | null
+  /** False while the list is covered or hidden: skips thumbnail reads and releases base64 URIs. */
+  listVisible?: boolean
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -70,6 +77,12 @@ export function MobileBotItemRow({
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const anchor = useRef<HostInstance>(null)
   const asking = !stale && !snoozed && item.status === 'needs_you'
+  const askImages = asking && item.question?.images?.length ? item.question.images : null
+  const hasAskImages = askImages !== null
+  const imageSource = useMemo(
+    () => (hasAskImages && client ? { client, worktreeId: '' } : null),
+    [hasAskImages, client]
+  )
   // Only Needs you and Waiting have a second line, the bot's question or what it waits on; In
   // progress's spinner is its live signal.
   const question = asking
@@ -77,6 +90,7 @@ export function MobileBotItemRow({
     : !snoozed && item.status === 'waiting'
       ? item.wait?.text
       : undefined
+  const subtitleLines = answers ? 3 : asking ? 2 : 1
   const Check = checked ? CircleCheck : Circle
   // Fork (BAD-1471): not while selecting, when a tap checks the row.
   const workLine =
@@ -89,12 +103,12 @@ export function MobileBotItemRow({
         emphasis="content"
         strong={unseen}
         subtitle={owner ? undefined : question}
-        subtitleLines={answers ? 3 : 1}
+        subtitleLines={subtitleLines}
         detail={
           owner || workLine ? (
             <>
               {owner ? (
-                <MobileBotItemOwnerLine owner={owner} line={question} lines={answers ? 3 : 1} />
+                <MobileBotItemOwnerLine owner={owner} line={question} lines={subtitleLines} />
               ) : null}
               {workLine}
             </>
@@ -121,15 +135,25 @@ export function MobileBotItemRow({
           )
         }
         accessory={
-          <View style={styles.trailing}>
-            {unseen ? <View style={styles.unseen} /> : null}
-            <Text style={styles.age}>
-              {snoozed && item.snoozedUntil !== null
-                ? t('bots.items.snooze.rowUntil', 'until {{when}}', {
-                    when: formatPhoneSnoozeTime(item.snoozedUntil, now, intlLocale)
-                  })
-                : formatTimeAgo(botItemActivityAt(item, now), now, t)}
-            </Text>
+          <View style={askImages ? styles.trailingWithThumb : styles.trailing}>
+            <View style={styles.trailing}>
+              {unseen ? <View style={styles.unseen} /> : null}
+              <Text style={styles.age}>
+                {snoozed && item.snoozedUntil !== null
+                  ? t('bots.items.snooze.rowUntil', 'until {{when}}', {
+                      when: formatPhoneSnoozeTime(item.snoozedUntil, now, intlLocale)
+                    })
+                  : formatTimeAgo(botItemActivityAt(item, now), now, t)}
+              </Text>
+            </View>
+            {askImages ? (
+              <MobileBotItemImageThumb
+                images={askImages}
+                source={imageSource}
+                size={40}
+                visible={listVisible && !disabled}
+              />
+            ) : null}
           </View>
         }
         disabled={disabled && checked === null}
@@ -147,14 +171,32 @@ export function MobileBotItemRow({
   )
 }
 
-/** What a Needs you item asks: its one question, or how many when it asks several. */
+/** What a Needs you item asks: its first question (with count when several), else its prose. */
 function itemQuestionLine(item: BotItem, t: Translate): string | undefined {
+  const imageCount = item.question?.images?.length ?? 0
+  const plain = (raw: string) => botItemQuestionLine(stripSentImagePromptMarkers(raw, imageCount))
   const decisions = item.question?.decisions ?? []
   if (decisions.length > 1) {
-    return t('bots.needs.questions', '{{count}} questions', { count: decisions.length })
+    const first = plain(decisions[0]!.question)
+    return first
+      ? t('bots.needs.questionWithCount', '{{question}} · {{count}} questions', {
+          question: first,
+          count: decisions.length
+        })
+      : t('bots.needs.questions', '{{count}} questions', { count: decisions.length })
   }
-  const text = decisions[0]?.question ?? item.question?.text
-  return text ? botItemQuestionLine(text) : undefined
+  const decisionText = decisions[0]?.question
+  if (decisionText) {
+    const line = plain(decisionText)
+    if (line) {
+      return line
+    }
+  }
+  const prose = item.question?.text ? plain(item.question.text) : ''
+  if (prose) {
+    return prose
+  }
+  return imageCount > 0 ? t('chat.nativeChatProse.attachedImage', 'Attached image') : undefined
 }
 
 /** A row's age in an agent's lists (items, asks, chats): meta, muted, in the trailing slot. */
@@ -225,6 +267,7 @@ export function MobileBotItemSelectionBar({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   trailing: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  trailingWithThumb: { alignItems: 'flex-end', gap: spacing.xs },
   owner: { flexDirection: 'row', alignItems: 'center', gap: spacing.xsm },
   ownerText: { ...type.rowSubtitle, flexShrink: 1, color: colors.textSecondary },
   age: { ...type.meta, color: colors.textMuted },

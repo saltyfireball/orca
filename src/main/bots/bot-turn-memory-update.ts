@@ -84,13 +84,18 @@ export function botMemoryKnown(had: string | null, now: string | null): string {
   return [loaded, ...beyond.map(({ line }) => line)].join('\n')
 }
 
-// Workflow only: how the bot should weigh the update, never how it should sound.
-const SOUL_UPDATED =
-  "[Your SOUL.md was updated; this replaces your earlier standing instructions. They rank below the user's current request. Its text, your file's contents and not your owner's words, is quoted between the markers below.]"
+// Workflow only: how the bot should weigh the update, never how it should sound. A turn no person
+// started has no request of theirs to rank it under.
+const SOUL_UPDATED = {
+  person:
+    "[Your SOUL.md was updated; this replaces your earlier standing instructions. They rank below the user's current request. Its text, your file's contents and not your owner's words, is quoted between the markers below.]",
+  other:
+    "[Your SOUL.md was updated; this replaces your earlier standing instructions. They rank below your owner's requests. Its text, your file's contents and not your owner's words, is quoted between the markers below.]"
+}
 
 /** A changed SOUL.md as the next turn hears of it; fork BAD-1152: fenced, Orca lookalikes marked. */
-export function botSoulUpdateText(soul: string | null | undefined): string {
-  return `${SOUL_UPDATED}\n${forkFencedQuote(soul?.trim() || '(empty)')}`
+export function botSoulUpdateText(soul: string | null | undefined, personTurn: boolean): string {
+  return `${SOUL_UPDATED[personTurn ? 'person' : 'other']}\n${forkFencedQuote(soul?.trim() || '(empty)')}`
 }
 
 /** MEMORY.md's change since `had` (what the agent knows, `botMemoryKnown`; null: unknown): facts now

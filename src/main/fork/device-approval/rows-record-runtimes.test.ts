@@ -74,6 +74,7 @@ function installServeUnit(folder: string): void {
   const unit = renderServeService({
     platform: process.platform,
     homeDir: home,
+    systemdUnitDir: join(home, '.config', 'systemd', 'user'),
     command: '/opt/orca/bin/orca',
     userDataPath: folder,
     defaultUserDataPath: folder,

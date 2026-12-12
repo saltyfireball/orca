@@ -23,6 +23,8 @@ export const FORK_SETTINGS_ROWS_BROWSER = {
     '{"t":{"k":"boolean"},"d":"Routes SSH-workspace browser pages through the workspace\'s SSH host; off = plain local browsing.","o":true}',
   browserSshWorkspaceRoutingProbeSkippedTargetIds:
     '{"t":{"k":"array","of":{"k":"string"}},"d":"Targets whose forwarding preflight the user overrode via \\"Try anyway\\" (e.g. PermitOpen allows their sites); skips the probe, never changes egress.","o":true}',
+  browserSuggestSignInImport:
+    '{"t":{"k":"boolean"},"d":"Offer to import a site\'s login from another browser on its sign-in page; on unless false.","o":true}',
   desktopBrowserBridgeNoticedTargetIds:
     '{"t":{"k":"array","of":{"k":"string"}},"d":"SSH hosts already told, once, that they are controlling a desktop browser tab.","o":true}',
   openLinksInApp:

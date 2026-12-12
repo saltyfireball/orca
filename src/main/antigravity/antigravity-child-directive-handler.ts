@@ -12,7 +12,6 @@ import {
   readSubagentWakeSnapshot
 } from './antigravity-subagent-metadata'
 import type { AntigravityChildRoster, TrackedAntigravityChild } from './antigravity-child-roster'
-import type { SwarmMembersStat } from './antigravity-swarm-members'
 import {
   parseParentTranscriptEntry,
   parseTranscriptLine,
@@ -23,6 +22,7 @@ import {
   syncAntigravitySwarmMembers,
   type SubagentKillWatch
 } from './antigravity-swarm-kill-reconciliation'
+import type { CachedFileStat } from './antigravity-racy-stat'
 
 export { syncAntigravitySwarmMembers }
 
@@ -40,7 +40,7 @@ export type PendingInvokeLabel = {
 }
 
 export type SwarmSyncState = {
-  stat: SwarmMembersStat
+  stat: CachedFileStat
   hasSeenSnapshot: boolean
   hasBlockedMembers: boolean
 }

@@ -50,8 +50,7 @@ import {
 } from '../../../../../orchestration/workers/launch/worker-start-card'
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
 import { placedWorkerParty, type WorkerFollowUp } from '../follow-up/worker-follow-up-placement'
-import { assertForkPauseAllAllowsTerminalWorkerStart } from '../../../../../../fork/pause-all/pause-all-terminal-worker-start'
-import { forkRetryWorkerStartWhileBusy } from '../../../../../../fork/write-lock/busy-worker-start'
+import * as fork from '../../../../../../fork/worker-start-hooks/local-worker-start-hooks'
 
 export async function startLocalWorker(args: {
   params: WorkerStartInput
@@ -97,6 +96,7 @@ export async function startLocalWorker(args: {
     params,
     createsWorktree,
     existingWorktree,
+    reopensTerminal: followUp?.reopensTerminal,
     targetLabel,
     runtime,
     resolveTarget: async () =>
@@ -129,11 +129,12 @@ export async function startLocalWorker(args: {
     resolvedWorktree,
     creationTarget,
     chat,
+    reopensTerminal: followUp?.reopensTerminal,
     resolvedLaunch
   })
   let { mode } = preflight
   const { launch, warning: retryLaunchWarning } = preflight
-  assertForkPauseAllAllowsTerminalWorkerStart({ mode, terminal: params.terminal }) // Fork (BAD-799)
+  fork.assertForkPauseAllAllowsTerminalWorkerStart({ mode, terminal: params.terminal }) // Fork (BAD-799)
   if (followUp?.retainedChat) {
     await runtime.ensureStructuredAgentSessionHost()
   }
@@ -182,29 +183,27 @@ export async function startLocalWorker(args: {
       followUp: args.followUp && { of: args.followUp.of, reopened: Boolean(placed?.reopened) }
     })
   }
+  const placeAgent = fork.forkPlaceWhileBusy(effects, placeWorkerAgent) // Fork (BAD-1691)
   try {
-    // Fork (BAD-1691): a locked database before anything was made is tried again here.
-    placed = await forkRetryWorkerStartWhileBusy(effects, () =>
-      placeWorkerAgent({
-        runtime,
-        db,
-        dispatchId: started.dispatch.id,
-        taskId: task.id,
-        params,
-        requestedWorktree,
-        creationTarget,
-        orchestrationRunId: run.id,
-        resolvedWorktree,
-        mode,
-        parentPermission: args.parentPermission,
-        agent,
-        launch,
-        effects,
-        onStage,
-        followUp:
-          retained && followUp && !terminal ? { ...followUp, reopen: retained.publish } : followUp
-      })
-    )
+    placed = await placeAgent({
+      runtime,
+      db,
+      dispatchId: started.dispatch.id,
+      taskId: task.id,
+      params,
+      requestedWorktree,
+      creationTarget,
+      orchestrationRunId: run.id,
+      resolvedWorktree,
+      mode,
+      parentPermission: args.parentPermission,
+      agent,
+      launch,
+      effects,
+      onStage,
+      followUp:
+        retained && followUp && !terminal ? { ...followUp, reopen: retained.publish } : followUp
+    })
     // New worktrees resolve host support after creation, so the final mode receipt may differ from preflight.
     mode = placed.mode
     terminalHandle = placed.terminalHandle

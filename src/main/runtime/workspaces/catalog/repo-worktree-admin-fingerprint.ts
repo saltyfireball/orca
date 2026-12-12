@@ -69,8 +69,9 @@ export function createLocalAdminFingerprintVerifier(
   repo: Pick<Repo, 'id' | 'path'>
 ): WorktreeCatalogVerifier {
   return {
-    // Fork (BAD-1203): an unchanged fingerprint keeps rows up to 30 min, not 5 (idle repos re-listed every 5.5 min).
-    ceilingMs: staggeredReconcileCeilingMs(repo.id, FORK_VERIFIED_CATALOG_CEILING_MS),
+    get ceilingMs(): number {
+      return staggeredReconcileCeilingMs(repo.id)
+    },
     probe: (options) =>
       options?.fresh
         ? startFreshRepoWorktreeAdminFingerprintProbe(repo.id, repo.path)
@@ -80,16 +81,16 @@ export function createLocalAdminFingerprintVerifier(
 }
 
 /** Repos first scanned together would otherwise all hit the forced rescan on the same poll; only ever shortens it. */
-function staggeredReconcileCeilingMs(
-  repoId: string,
-  ceilingMs: number = WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS
-): number {
+function staggeredReconcileCeilingMs(repoId: string): number {
+  // Fork (BAD-1203): an unchanged fingerprint keeps rows up to 30 min, watched admin dir or not
+  // (upstream: 5 min without a live watch, so idle repos were re-listed every 5.5 min).
+  const intervalMs = FORK_VERIFIED_CATALOG_CEILING_MS
   let hash = 0x811c9dc5
   for (let i = 0; i < repoId.length; i += 1) {
     hash = Math.imul(hash ^ repoId.charCodeAt(i), 0x01000193)
   }
   const fraction = (hash >>> 0) / 0x1_0000_0000
-  return Math.round(ceilingMs * (1 - 0.25 * fraction))
+  return Math.round(intervalMs * (1 - 0.25 * fraction))
 }
 
 /** A probe whose reads all start after this call: an older in-flight probe is awaited, never joined.
