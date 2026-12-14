@@ -14,9 +14,11 @@ import {
   runAgentCliUpdate
 } from '../../../../agent-cli-update/agent-cli-update-service'
 import { defineMethod, defineStreamingMethod } from '../../core'
+import { forkHoldAgentCliUpdateMethods } from '../../../../fork/pairing-person/agent-cli-update-person'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
 
-export const AGENT_CLI_UPDATE_METHODS = [
+// Fork (BAD-1788): the orca CLI calling run or autoRun by hand asks a person first.
+export const AGENT_CLI_UPDATE_METHODS = forkHoldAgentCliUpdateMethods([
   defineMethod({
     name: 'agentCliUpdate.autoPlan',
     permission: 'host-admin',
@@ -91,4 +93,4 @@ export const AGENT_CLI_UPDATE_METHODS = [
       emit({ agent: null })
     }
   })
-] as const
+] as const)

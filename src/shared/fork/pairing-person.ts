@@ -95,6 +95,8 @@ export type OwnerControlAction =
   | 'discord-bot'
   // BAD-1760: upstream's bots.github, bots.linear, bots.slack and bots.lark setup methods, spoken by hand.
   | 'connector-setup'
+  // BAD-1788: upstream's agentCliUpdate.run and agentCliUpdate.autoRun, spoken by hand.
+  | 'agent-cli-update'
 
 export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
@@ -132,7 +134,9 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'discord-bot':
     "a bot's Discord connection (installing Orca's Discord app, joining or leaving a Discord server, its default bot, unlinking a Discord user, or reading its servers and people)",
   'connector-setup':
-    "a bot's GitHub, Linear, Slack or Lark connection (unlinking a person's account, the default bot that answers for them, a Slack grant or app, who its Slack replies post as, or connecting, re-keying or dropping a Lark app)"
+    "a bot's GitHub, Linear, Slack or Lark connection (unlinking a person's account, the default bot that answers for them, a Slack grant or app, who its Slack replies post as, or connecting, re-keying or dropping a Lark app)",
+  'agent-cli-update':
+    'installing a new build of an agent CLI on this host (which every later session of that agent runs)'
 }
 
 export function isPairingAccessAction(action: PairingPersonAction): boolean {

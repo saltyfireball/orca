@@ -13,7 +13,7 @@ import {
   NATIVE_EXECUTABLE_HEAD_BYTES,
   readFileHead
 } from '../../shared/shell/launch/cli-runtime-pairing-inputs'
-import { resolveAgentCliUpdateMode } from '../../shared/updater/agent-cli-update-mode'
+import { forkAgentCliUpdateOff } from '../fork/agent-cli-update/agent-cli-update-off'
 import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { resolveClaudeGlobalConfigFileAsync } from '../claude/configuration/claude-folder-trust-file-async'
 import { claudeManagedSettingsFile } from '../claude/configuration/claude-managed-settings-file'
@@ -83,7 +83,8 @@ export async function isAgentCliAutoUpdateEligible({
   if (
     agent !== 'claude' ||
     !supportsAgentCliAutoUpdate() ||
-    (!remote && resolveAgentCliUpdateMode(settings) === 'off') ||
+    // Fork (BAD-1788): a remote run honours this host's off too.
+    forkAgentCliUpdateOff(remote, settings) ||
     !isTuiAgentEnabled(agent, settings.disabledTuiAgents) ||
     hasExplicitTuiLaunchCommand(settings, agent) ||
     !release.fresh ||

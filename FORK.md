@@ -807,6 +807,31 @@ ones `SLRM-123 `).
     nothing; the dedicated owner still starts a turn; under Pause all the real seam opens no chat;
     a spend-capped chat stays paused through a self-chat message and a dedicated owner's turn lifts
     it). Upstream's `imessage-bridge.test.ts` and `imessage-session.test.ts` pass the fork rule.
+  - **Agent CLI updates (BAD-1788).** Upstream's `agentCliUpdate.run` (any listed agent CLI) and
+    `agentCliUpdate.autoRun` (v1.4.309, Orca's pinned Claude) install a new build of an agent CLI
+    that every later session of that agent on the host runs (`host-admin`). No orca command calls
+    them (the window's CLI updates list does, over IPC or a paired window's pairing, and a phone's
+    Edit computer page), so they follow the Telegram rule above: when the orca CLI calls one, it
+    waits for Allow in the desktop app (`agent-cli-update`, the question naming the CLI and the
+    version) and is refused on a host with no window and from a paired computer's agent CLI. The
+    window's update button, a paired window and a phone go at once; `check`, `autoPlan`,
+    `autoResult` and `subscribe` only read and stay open. Upstream also let a remote `autoRun`
+    (another computer asking this host) install past this host's own `agentCliUpdateMode` off
+    ("host-admin may bypass a personal preference"); the fork lists that key as needing a person,
+    so the admission now reads off for a remote run as for a local one: a host set off installs no
+    agent CLI by itself, asked from here or from another computer, and `autoPlan` offers none. A
+    team policy that governs the mode (Orca Cloud, off in fork builds) still decides it, as
+    upstream. Code: `src/main/fork/pairing-person/agent-cli-update-person.ts`
+    (`FORK_AGENT_CLI_UPDATE_HELD` and `FORK_AGENT_CLI_UPDATE_OPEN`, which together must name every
+    method upstream defines) and `src/main/fork/agent-cli-update/agent-cli-update-off.ts`; upstream
+    hooks: `host-management/agent-cli-update.ts` (`AGENT_CLI_UPDATE_METHODS` is wrapped in
+    `forkHoldAgentCliUpdateMethods`) and `agent-cli-auto-update-admission.ts` (the off check calls
+    `forkAgentCliUpdateOff` in place of `!remote && ...`). Tests: `agent-cli-update-person.test.ts`
+    (over the runtime socket: run and autoRun refused with no window, asked with one and going only
+    after Allow, refused from a paired computer's agent, going at once from the window, a paired
+    window and a phone; the reads never ask) and `agent-cli-update-off.test.ts` (the real auto
+    updater and admission against a made-up native install: off plans and installs nothing for a
+    remote run, remind still installs).
   - **Approval cards.** `agentSession.respondToApproval` refuses the orca CLI as a caller, on this
     host or over a device's pairing (`isAgentRpcCaller`), before it reaches the chat. No orca
     command answers a card, so only an agent speaking the RPC by hand was refused; the Orca window,
@@ -11176,6 +11201,7 @@ Apply these in this order. Each one is a single commit.
 532. `BAD-1759 An agent's own orca worktree create or agent launch into a new workspace runs no repository hook, fsmonitor, submodule recursion or repository-scope filter unless the project is trusted; the host decides from the caller, not from a parameter`
 533. `BAD-1760 Upstream's bots.github, bots.linear, bots.slack and bots.lark setup methods (unlink, default bot, Slack grant, app and post-as, Lark connect and disconnect), which no orca command calls, wait for a person when the orca CLI calls them (connector-setup, refused with no window and from a paired computer's agent); their state and people reads, the window, a paired window and a phone go as before`
 534. `BAD-1789 Upstream's iMessage connector takes no self-chat message as the owner's: it starts no turn, answers no prompt and is offered no prompt code there (a process on the Mac can send to the self-chat); the owner writing to a dedicated account goes through the seam under Pause all and the guards; packaged fork builds hold the connector off`
+535. `BAD-1788 Upstream's agentCliUpdate.run and agentCliUpdate.autoRun, which no orca command calls, wait for a person when the orca CLI calls them (agent-cli-update, refused with no window and from a paired computer's agent), and a remote autoRun installs nothing on a host whose agentCliUpdateMode is off; the window's update button, a paired window, a phone and the reads go as before`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
