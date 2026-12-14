@@ -850,6 +850,30 @@ ones `SLRM-123 `).
     window and a phone; the reads never ask) and `agent-cli-update-off.test.ts` (the real auto
     updater and admission against a made-up native install: off plans and installs nothing for a
     remote run, remind still installs).
+  - **Workspace cleanup rules and old chats (BAD-1782).** Upstream v1.4.307's
+    `workspaceCleanup.applyRules` (`settings-write`) saves new cleanup rules
+    (`workspaceCleanupPolicy`) and runs a removal pass over the workspaces the caller names, and
+    `workspaceCleanup.deleteOldOrcaChats` (`workspace`) deletes the previewed chats of deleted
+    workspaces and turns on `deleteOrcaChatsWithWorkspace`. Both keys need a person through `orca
+    settings` (BAD-1582), but these methods wrote them through the store, past
+    `forkSettingsRpcPerson`, for any caller. No orca command calls them (Settings and the old chats
+    dialog do), so now a caller the transport does not prove is a person (`isPersonCaller`) waits
+    for Allow in the desktop app (`workspace-cleanup`, the question naming the rules and how many
+    workspaces the pass would run on, or the chat delete and the switch) and is refused on a host
+    with no window. Unlike the by-hand holds this also holds a caller of unknown kind (a declared
+    client with no identity, a paired client that is neither a phone nor a window that says it is
+    one), because these calls delete. The window, a phone and a paired window go at once;
+    `preview`, `oldOrcaChats` (the chat preview), `report`, `runNow` (the saved rules only) and the
+    disk usage reads stay open. A pass's removals go through `runtime.removeManagedWorktree`, never
+    forced (an archive too), so the snapshot before removal (BAD-677) is taken as for any removal.
+    Code: `src/main/fork/pairing-person/workspace-cleanup-person.ts`
+    (`forkWorkspaceCleanupPerson`, `FORK_WORKSPACE_CLEANUP_HELD`); upstream hook:
+    `workspaces/workspace-cleanup-runner-methods.ts` (both handlers call it first). Tests:
+    `workspace-cleanup-person.test.ts` (over the runtime socket: both refused with no window,
+    asked with one and going only after Allow, refused from a paired computer's agent and from a
+    caller of unknown kind, going at once from the window, a paired window and a phone; the
+    previews never ask) and `cleanup-removal-snapshot.test.ts` (a real checkout with an unpushed
+    commit removed with the options a cleanup pass passes leaves a snapshot ref).
   - **Approval cards.** `agentSession.respondToApproval` refuses the orca CLI as a caller, on this
     host or over a device's pairing (`isAgentRpcCaller`), before it reaches the chat. No orca
     command answers a card, so only an agent speaking the RPC by hand was refused; the Orca window,
@@ -11258,6 +11282,7 @@ Apply these in this order. Each one is a single commit.
 536. `BAD-1790 With repository programs off, every hook the checkout's own git config names (Git 2.54 hook.NAME.*) is switched off by name, besides the empty hooks folder`
 537. `BAD-1780 agentSession.mcpAppCallTool refuses the orca CLI, honours an MCP App's confirmed flag only from a person's own client, and a Claude chat asks the person before an app's tool the server does not mark read-only, as a Codex chat does`
 538. `BAD-1761 The person check walks the process tree from the process the kernel names as the runtime socket's peer (SO_PEERCRED on Linux, LOCAL_PEERPID on macOS), not from the callerProcessId the request sends: a request naming another process, or a peer that cannot be read, is an agent's`
+539. `BAD-1782 Upstream's workspaceCleanup.applyRules and deleteOldOrcaChats wait for a person in the app when a caller the transport does not prove is a person calls them (the orca CLI, a paired computer's agent, a caller of unknown kind), and are refused with no window; the previews and the person's own calls go as before`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

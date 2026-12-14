@@ -97,6 +97,8 @@ export type OwnerControlAction =
   | 'connector-setup'
   // BAD-1788: upstream's agentCliUpdate.run and agentCliUpdate.autoRun, spoken by hand.
   | 'agent-cli-update'
+  // BAD-1782: upstream's workspaceCleanup.applyRules and deleteOldOrcaChats, from anyone but a person.
+  | 'workspace-cleanup'
 
 export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
@@ -136,7 +138,9 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'connector-setup':
     "a bot's GitHub, Linear, Slack or Lark connection (unlinking a person's account, the default bot that answers for them, a Slack grant or app, who its Slack replies post as, or connecting, re-keying or dropping a Lark app)",
   'agent-cli-update':
-    'installing a new build of an agent CLI on this host (which every later session of that agent runs)'
+    'installing a new build of an agent CLI on this host (which every later session of that agent runs)',
+  'workspace-cleanup':
+    "new workspace cleanup rules and the removal pass they run, or deleting old Orca chats and turning on deleting a workspace's chats with it"
 }
 
 export function isPairingAccessAction(action: PairingPersonAction): boolean {

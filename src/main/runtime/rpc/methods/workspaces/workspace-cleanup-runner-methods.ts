@@ -16,6 +16,7 @@ import {
 import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
 import { readOrcaChatHistoryDiskUsage } from '../../../../workspaces/cleanup/chat-history/orca-chat-history-disk-usage'
 import { defineMethod, type RpcContext } from '../../core'
+import { forkWorkspaceCleanupPerson } from '../../../../fork/pairing-person/workspace-cleanup-person'
 
 // Ids come from clients, so one socket can't release another's read.
 function codexHistoryConsumer(connectionId: string | undefined, consumerId: string): string {
@@ -80,8 +81,11 @@ export const WORKSPACE_CLEANUP_RUNNER_METHODS = [
     permission: 'settings-write',
     share: 'not-shared',
     params: WorkspaceCleanupApplyRulesParams,
-    handler: async (params, { runtime }) =>
-      (await ensureWorkspaceCleanupRunner(runtime)).applyRules(params)
+    handler: async (params, ctx) => {
+      // Fork (BAD-1782): anyone but a person waits for a person's yes first.
+      await forkWorkspaceCleanupPerson(ctx, 'workspaceCleanup.applyRules', params)
+      return (await ensureWorkspaceCleanupRunner(ctx.runtime)).applyRules(params)
+    }
   }),
   defineMethod({
     name: 'workspaceCleanup.report',
@@ -117,8 +121,12 @@ export const WORKSPACE_CLEANUP_RUNNER_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: WorkspaceCleanupDeleteOldOrcaChatsParams,
-    handler: async ({ previewId, replyBy }, { runtime }) =>
-      (await ensureWorkspaceCleanupRunner(runtime)).oldOrcaChats.delete(previewId, replyBy)
+    handler: async (params, ctx) => {
+      // Fork (BAD-1782): anyone but a person waits for a person's yes first.
+      await forkWorkspaceCleanupPerson(ctx, 'workspaceCleanup.deleteOldOrcaChats', params)
+      const runner = await ensureWorkspaceCleanupRunner(ctx.runtime)
+      return runner.oldOrcaChats.delete(params.previewId, params.replyBy)
+    }
   }),
   defineMethod({
     name: 'workspaceCleanup.releaseCodexHistoryDiskUsage',

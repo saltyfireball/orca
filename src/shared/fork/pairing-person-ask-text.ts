@@ -38,7 +38,8 @@ export const PAIRING_PERSON_ACTION_VERB: Record<PairingPersonAction, string> = {
   'host-update': 'install a build of Orca on this host through its updater',
   'discord-bot': "change or read a bot's Discord connection",
   'connector-setup': "change a bot's GitHub, Linear, Slack or Lark connection",
-  'agent-cli-update': 'install a new build of an agent CLI on this host'
+  'agent-cli-update': 'install a new build of an agent CLI on this host',
+  'workspace-cleanup': 'change workspace cleanup or delete old Orca chats'
 }
 
 /** What a question names: the thing by its name, and its id for the secondary line. */
