@@ -15115,6 +15115,19 @@ The ones that needed more than keeping both sides:
     agent edits it (upstream refuses that edit).
   - `worktree-removal-real-git.test.ts` "relative backlink" fails on a host with git older than
     2.48 (no `worktree.useRelativePaths`); it is unchanged by this merge.
+- Main chunk budget (BAD-1581): the `orca-profiles/profile-index-store` worker is a CLI entry, so its
+  closure holds the whole CLI and daemon startup chunks. With v1.4.309 it came to 3,094,984 bytes
+  against 3,072,000 (upstream alone: 3,052,796). Three fork edges that pulled code into those chunks
+  now load it on first use or not at all in the daemon, behaviour unchanged, which brings it to
+  3,070,855:
+  - `fork-server-setup.ts` imports the environment doctor when a setup first runs.
+  - Upstream's setup hook env reads the worktree port block through
+    `worktree-port-setup-env.ts`, which the port service fills when a host installs it (a process
+    that never does, like the terminal daemon, gets no ports, as before).
+  - The daemon imports the agent slice when it applies it (it was already not awaited).
+    The margin is about 1 KB. The next levers, if a merge needs them: the worker start graph the fork
+    reaches from startup (`worker-retry-live.ts` alone is not enough), and `terminal-composer-draft.ts`,
+    which only the fork's build places in the daemon startup chunk.
 - Line limits: fork lines moved behind hooks so upstream's files stay under max-lines, behaviour
   unchanged:
   - The chat run observer's limit follow is `forkRunLimitFollower` (it keeps its own deadline).

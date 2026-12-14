@@ -24,6 +24,7 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { FORK_WORKTREE_PORTS_FILE, ForkWorktreePortRegistry } from './worktree-port-registry'
+import { setForkWorktreePortSetupEnv } from './worktree-port-setup-env'
 
 // Null until this host installs the feature: a process that never does (a tool, a unit test of
 // some other module) reserves nothing and writes no file.
@@ -61,11 +62,13 @@ export function setForkWorktreePortsForTests(
 ): void {
   registry = next
   readSettings = settings
+  setForkWorktreePortSetupEnv(forkWorktreePortSetupEnvFor)
 }
 
 /** Points the feature at this host's settings, in the desktop app and in orcad alike. Reads nothing yet. */
 export function installForkWorktreePorts(store: { getSettings: () => unknown }): void {
   readSettings = () => store.getSettings()
+  setForkWorktreePortSetupEnv(forkWorktreePortSetupEnvFor)
 }
 
 /** Plain workspace ids only: a selector or an empty id names no workspace. */

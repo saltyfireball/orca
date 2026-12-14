@@ -16,8 +16,6 @@ import {
   type ForkServerSetupRunResult
 } from '../../../../../shared/fork/server-setup-wire'
 import type { ForkServerSetupSettings } from '../../../../../shared/fork/server-setup'
-import { runEnvironmentDoctor } from '../../../../environment-doctor/environment-doctor'
-import { createHostEnvironmentDoctorDeps } from '../../../../environment-doctor/environment-doctor-host'
 import {
   createForkServerSetupHostDeps,
   planForkServerSetup,
@@ -28,11 +26,26 @@ import {
   type ForkServerSetupRunDeps
 } from '../../../../fork/server-setup/server-setup-run'
 
-function hostDeps() {
+// The environment doctor loads on first use, so it stays out of the startup chunks every CLI
+// entry and worker loads (the main chunk budgets, BAD-1581).
+async function loadDoctor() {
+  const [{ runEnvironmentDoctor }, { createHostEnvironmentDoctorDeps }] = await Promise.all([
+    import('../../../../environment-doctor/environment-doctor'),
+    import('../../../../environment-doctor/environment-doctor-host')
+  ])
   const doctor = createHostEnvironmentDoctorDeps({ refreshShellPath: true })
+  return {
+    run: (path: string) => runEnvironmentDoctor({ worktreePath: path }, doctor),
+    find: (commands: readonly string[]) => doctor.findCommands(commands)
+  }
+}
+
+function hostDeps() {
+  let loaded: ReturnType<typeof loadDoctor> | undefined
+  const doctor = () => (loaded ??= loadDoctor())
   return createForkServerSetupHostDeps({
-    runDoctor: (path) => runEnvironmentDoctor({ worktreePath: path }, doctor),
-    findCommands: (commands) => doctor.findCommands(commands)
+    runDoctor: async (path) => (await doctor()).run(path),
+    findCommands: async (commands) => (await doctor()).find(commands)
   })
 }
 

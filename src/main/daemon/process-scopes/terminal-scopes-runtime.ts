@@ -16,7 +16,6 @@ import {
   type TerminalScopeAsyncRunner,
   type TerminalScopeRuntime
 } from './terminal-scopes'
-import { forkApplyAgentSlice } from '../../fork/agent-slice/agent-slice-install'
 import type { PtyProcessCeilingState } from '../../../shared/terminal/pty/native-process/pty-process-ceiling-state'
 
 export {
@@ -75,7 +74,10 @@ export function initializeTerminalScopes(
     // Report requested limits even on hosts that cannot enforce them.
     log('terminal-memory-limits', { platform: process.platform, ...resolved.memory })
   }
-  void forkApplyAgentSlice(resolved, log) // Fork BAD-1652: not awaited.
+  // Fork (BAD-1652): not awaited; loaded here so the daemon's startup chunks stay within budget.
+  void import('../../fork/agent-slice/agent-slice-install')
+    .then(({ forkApplyAgentSlice }) => forkApplyAgentSlice(resolved, log))
+    .catch((error: unknown) => log('agent-slice', { applied: [], reason: String(error) }))
   warnWhenRealtimeTimeoutIsZero(log)
   return resolved.ceiling
 }

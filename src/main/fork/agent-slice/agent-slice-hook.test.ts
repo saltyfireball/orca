@@ -14,10 +14,11 @@ vi.mock('../../windows/windows-pty-job', () => ({ setPtyActiveProcessLimit: () =
 import { initializeTerminalScopes } from '../../daemon/process-scopes/terminal-scopes-runtime'
 
 describe('initializeTerminalScopes', () => {
-  it('hands the resolved scopes and the daemon log to the agent slice', () => {
+  it('hands the resolved scopes and the daemon log to the agent slice', async () => {
     const log = vi.fn()
     initializeTerminalScopes(null, log)
-    expect(slice.apply).toHaveBeenCalledTimes(1)
+    // The slice module loads on first use, so the call lands after the scopes resolve.
+    await vi.waitFor(() => expect(slice.apply).toHaveBeenCalledTimes(1))
     expect(slice.apply.mock.calls[0][0]).toMatchObject({ scopes: { off: 'no_user_manager' } })
     expect(slice.apply.mock.calls[0][1]).toBe(log)
   })
