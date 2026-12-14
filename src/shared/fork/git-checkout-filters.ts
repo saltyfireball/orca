@@ -71,6 +71,42 @@ export function checkoutFilterOverrideArgs(scopedList: string): string[] {
   return args
 }
 
+// BAD-1790: since Git 2.54 a config can name a hook (hook.NAME.event, hook.NAME.command), and git runs
+// it besides the hooks folder, so an empty core.hooksPath does not stop it.
+const HOOK_KEY = /^hook\.(.+)\.[^.]+$/isu
+
+/**
+ * `-c hook.NAME.enabled=false` for every hook the checkout's own config names or changes (any
+ * hook.NAME key in local or worktree scope). A hook set only outside the checkout still runs. Git
+ * before 2.54 ignores the key. Only names are read; a hook's command is never printed.
+ */
+export function configHookOffArgs(scopedList: string): string[] {
+  const names = new Set<string>()
+  const fields = scopedList.split('\0')
+  for (let index = 0; index + 1 < fields.length; index += 2) {
+    if (!REPOSITORY_SCOPES.has(fields[index])) {
+      continue
+    }
+    const entry = fields[index + 1]
+    const separator = entry.indexOf('\n')
+    const match = HOOK_KEY.exec(separator === -1 ? entry : entry.slice(0, separator))
+    if (match) {
+      names.add(match[1])
+    }
+  }
+  const args: string[] = []
+  for (const name of names) {
+    // `-c` splits at the first `=`; such a name could not be switched off, so the command is refused.
+    if (/[=\n]/u.test(name)) {
+      throw new Error(
+        `The checkout's git config names a hook Orca cannot switch off ("${name.replace(/\s/gu, ' ')}"), so Orca did not run git there.`
+      )
+    }
+    args.push('-c', `hook.${name}.enabled=false`)
+  }
+  return args
+}
+
 /**
  * Wraps a git runner so every command it runs in a checkout carries that checkout's overrides, read
  * once per folder. Not only git add: any command that writes an index back (read-tree, write-tree,

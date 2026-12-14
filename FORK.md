@@ -10576,8 +10576,20 @@ ones `SLRM-123 `).
       out gains a caller nothing. Limits: the markers and the terminal handle are the caller's own
       report, and the process read covers the CLI on this host only; a paired computer's agent with
       its markers cleared reads as a person (the command guards are the other net).
-    - **Limits.** A remote SSH project's create runs on the relay's git. A submodule's own config is
+    - **Hooks a config names (BAD-1790).** Since Git 2.54 a repository's own config can name a
+      hook (`hook.NAME.event`, `hook.NAME.command`), which git runs besides the hooks folder, so the
+      empty `core.hooksPath` did not stop it. The scope's config probe now also adds
+      `-c hook.NAME.enabled=false` for every hook name with a key in the checkout's local or worktree
+      config (`configHookOffArgs` in `git-checkout-filters.ts`); a hook set only in the system or
+      global config still runs, as git-lfs does. A name that `-c` cannot carry (it holds `=`) refuses
+      the git command; only names are read, never printed commands. Older git ignores the key. The
+      turn-checkpoint shadow is unchanged: its git runs with `GIT_DIR` on Orca's own store, so the
+      project's config is never read (pinned by a test). The removal snapshot, a restore, a move's
+      import and the unattended fetch never set `core.hooksPath` either: their hooks, folder or
+      config, are the limit already named for BAD-1586.
+
       not probed (recursion is off instead). The project's `orca.yaml` setup keeps its own trust rule.
+
     - **Test.** `repo-programs-off-agent-create.test.ts` (BAD-1759): `worktree.create` through the
       real dispatcher with no programs-off flag; an agent's create in an untrusted project runs
       neither program, a trusted project's and a person's (the window, a plain shell) run both.
@@ -10587,6 +10599,10 @@ ones `SLRM-123 `).
       `WorktreeCreate` and `buildManagedWorktreeCreateArgs` run neither and write the file as stored;
       a trusted project's worker start and a person's create in an untrusted one run both.
       `worktree-move-index-nested.test.ts` checks the runner sends the flag.
+      `repo-programs-off-config-hooks.test.ts` (BAD-1790, skipped before git 2.54): a config hook on
+      `post-checkout`, `reference-transaction` and `post-index-change` (and a dotted name set to
+      enabled) runs in neither a worker start nor a move's target in an untrusted project, runs in a
+      trusted one, and runs in no turn-checkpoint capture or restore.
     - **Code.** `src/main/fork/repo-programs-off/repo-programs-off.ts`. Upstream hooks below.
 
 ## Patch list
@@ -11126,6 +11142,7 @@ Apply these in this order. Each one is a single commit.
 530. `BAD-1746 Person-approval questions say who asks (the asking chat by its bot and title), what it touches by name (ids on a secondary line) and the agent's --reason as its own words, plain and capped, or that none was given; with no window focused the same words go to the phones and the notice targets`
 531. `BAD-1752 On a data folder the desktop and orcad share, an installed serve unit for the folder counts as orcad serving it, so the desktop keeps the rows key's host copy before orcad's first marked start; a rows key a run cannot read is logged with why and how to recover next to the rows it holds, and the refusal says so instead of "added from outside the app"`
 532. `BAD-1759 An agent's own orca worktree create or agent launch into a new workspace runs no repository hook, fsmonitor, submodule recursion or repository-scope filter unless the project is trusted; the host decides from the caller, not from a parameter`
+533. `BAD-1790 With repository programs off, every hook the checkout's own git config names (Git 2.54 hook.NAME.*) is switched off by name, besides the empty hooks folder`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
