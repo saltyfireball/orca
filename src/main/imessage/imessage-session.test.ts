@@ -19,6 +19,12 @@ import { workerCommands } from './imessage-worker'
 import { createIMessageSession, openMessages } from './imessage-session'
 
 vi.mock('./imessage-switch', () => ({ requireIMessageHost: () => {} }))
+// Fork (BAD-1789): the fork's self-chat rule passes in this test, which tests upstream's session alone;
+// imessage-self-chat-person.test.ts tests the rule.
+vi.mock('../fork/imessage/imessage-self-chat-person', () => ({
+  forkIMessageTakesPerson: () => true,
+  forkIMessageSelfChatRefuses: () => false
+}))
 const checks = vi.hoisted((): string[] => [])
 const scripts = vi.hoisted((): string[] => [])
 const launches = vi.hoisted((): string[][] => [])

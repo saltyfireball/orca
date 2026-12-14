@@ -16,6 +16,10 @@ import {
 } from '../external-conversations/local-connector-replies'
 import type { Binding, Transport } from './imessage-transport'
 import type { SelfRow } from './chat-db-reader'
+import {
+  forkIMessageSelfChatRefuses,
+  forkIMessageTakesPerson
+} from '../fork/imessage/imessage-self-chat-person'
 
 type Seam = Pick<
   ExternalConversationSeam,
@@ -95,7 +99,8 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     if (!item.prompt || ('answered' in item && item.answered)) {
       pending = null
     } else if (pending?.prompt.promptId !== item.prompt.promptId) {
-      pending = choice(item.prompt)
+      // Fork (BAD-1789): a self-chat is offered no prompt code; it answers none.
+      pending = forkIMessageTakesPerson(dedicated) ? choice(item.prompt) : null
     }
   }
   const release = seam.watch(deps.host(), watch)
@@ -124,7 +129,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     const text = row.text
     const control = /^([12]) ([A-F0-9]{6})$/i.exec(text)
     if (control) {
-      const p = pending
+      const p = forkIMessageSelfChatRefuses(dedicated, 'answer') ? null : pending
       if (
         p &&
         p.code === control[2].toUpperCase() &&
@@ -148,7 +153,10 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       if (seam.linkedChat(key, botId)) {
         await seam.cancel(host, key, row.key)
       }
-    } else if (!/^\s*>?\s*[12](?:\s+[a-z0-9]{4,8})?\s*$/i.test(text)) {
+    } else if (
+      !/^\s*>?\s*[12](?:\s+[a-z0-9]{4,8})?\s*$/i.test(text) &&
+      !forkIMessageSelfChatRefuses(dedicated, 'turn')
+    ) {
       const asker = {
         userId: generation,
         role: 'owner' as const,

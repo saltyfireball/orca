@@ -108,3 +108,6 @@ src/main/runtime/workspaces/catalog/worktree-scan-watched-reconcile-ceiling.perf
 src/main/bots/bot-group-turn-body.test.ts
 src/main/runtime/rpc/methods/automations/automation-group-seat-caller.test.ts
 src/renderer/src/components/native-chat/session/options/controls/NativeChatModelCliUpdatePrompt.test.tsx
+# BAD-1789: upstream's iMessage bridge and session tests with the fork's self-chat rule passed (the fork's own test tests it).
+src/main/imessage/imessage-bridge.test.ts
+src/main/imessage/imessage-session.test.ts
