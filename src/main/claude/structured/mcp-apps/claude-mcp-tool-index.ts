@@ -19,6 +19,8 @@ export type ClaudeMcpToolEntry = {
   server: string
   tool: string
   callableByApp: boolean
+  /** The server marks the tool read-only; any other tool an app calls waits for the person. */
+  readOnly: boolean
   /** Set only on a tool that renders an app, with the definition the app reads. */
   app: { resourceUri: string; definition: Record<string, unknown> } | null
 }
@@ -79,6 +81,7 @@ function projectClaudeMcpTools(
               server: status.name,
               tool: tool.name,
               callableByApp: mcpAppToolCallableByApp(tool._meta),
+              readOnly: tool.annotations?.readOnly === true,
               app: resourceUri ? { resourceUri, definition: claudeMcpToolDefinition(tool) } : null
             }
       )
