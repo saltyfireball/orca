@@ -9,9 +9,11 @@ import {
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
 import { readGhSignIn } from '../../../bots/bot-local-sign-ins'
 import { defineMethod } from '../core'
+import { forkHoldConnectorSetupMethods } from '../../../fork/pairing-person/connector-setup-person'
 import { withHostCloudClient } from './bots-slack'
 
-export const BOT_GITHUB_METHODS = [
+// Fork (BAD-1760): the orca CLI calling a setup method by hand asks a person first; reads go as before.
+export const BOT_GITHUB_METHODS = forkHoldConnectorSetupMethods('github', [
   defineMethod({
     name: 'bots.github.state',
     permission: 'accounts-admin',
@@ -58,4 +60,4 @@ export const BOT_GITHUB_METHODS = [
     handler: async ({ botId, userId }, context) =>
       withHostCloudClient(context, (client) => client.setGitHubDefaultBot(botId, userId))
   })
-]
+])

@@ -36,7 +36,8 @@ export const PAIRING_PERSON_ACTION_VERB: Record<PairingPersonAction, string> = {
   'worktree-move-begin': 'move a workspace onto this host with its review base',
   'telegram-bot': "change or read a bot's Telegram connection",
   'host-update': 'install a build of Orca on this host through its updater',
-  'discord-bot': "change or read a bot's Discord connection"
+  'discord-bot': "change or read a bot's Discord connection",
+  'connector-setup': "change a bot's GitHub, Linear, Slack or Lark connection"
 }
 
 /** What a question names: the thing by its name, and its id for the secondary line. */

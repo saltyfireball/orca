@@ -759,6 +759,29 @@ ones `SLRM-123 `).
     asked with one, going only after Allow; each refused from a paired computer's agent; each going
     at once from the window, a paired window and a phone; a new upstream method missing from the
     list fails it).
+  - **Upstream's GitHub, Linear, Slack and Lark setup methods (BAD-1760).** Upstream's
+    `bots.github.*`, `bots.linear.*`, `bots.slack.*` and `bots.lark.*` methods (`accounts-admin`)
+    unlink a person's GitHub user or Linear workspace, set the default Orca bot that answers for
+    them, save or forget a Slack grant, set up, hand off, adopt or remove a bot's Slack app, change
+    who its Slack replies post as, and connect (by QR or a pasted app secret), re-key, approve or
+    drop a Lark app on a bot. No orca command calls them (the app's Connectors setup does, over IPC
+    or a paired window's pairing; `orca bot connect` reads only `bots.linear.state` and
+    `bots.github.state`). Since upstream v1.4.309 Lark is on unless an Orca Cloud flag turns it off,
+    and the fork keeps Orca Cloud sign-in off, so Lark is on in fork builds. These setup methods now
+    follow the Telegram rule above: when the orca CLI calls one, it waits for Allow in the desktop
+    app (`connector-setup`, the question naming the method, the connector, the Orca bot and the
+    user, workspace or app, never a Slack grant or a Lark app secret) and is refused on a host with
+    no window and from a paired computer's agent CLI. The Orca window, a paired window and a phone
+    go at once. The reads stay open: `state`, `bots.github.users`, `bots.linear.members`,
+    `bots.slack.members` and `bots.lark.people`. Code:
+    `src/main/fork/pairing-person/connector-setup-person.ts` (`FORK_CONNECTOR_SETUP_HELD` and
+    `FORK_CONNECTOR_SETUP_OPEN`, which together must name every method upstream defines); upstream
+    hooks: `bots-github.ts`, `bots-linear.ts`, `bots-slack.ts` and `bots-lark.ts` (each method list
+    is wrapped in `forkHoldConnectorSetupMethods`). Test: `connector-setup-person.test.ts` (per
+    connector over the runtime socket: each held method refused with no window and asked with one,
+    going only after Allow, the reads going at once; each held method refused from a paired
+    computer's agent; every method going at once from the window, a paired window and a phone; a
+    new upstream method in neither list fails it).
   - **Approval cards.** `agentSession.respondToApproval` refuses the orca CLI as a caller, on this
     host or over a device's pairing (`isAgentRpcCaller`), before it reaches the chat. No orca
     command answers a card, so only an agent speaking the RPC by hand was refused; the Orca window,
@@ -11126,6 +11149,7 @@ Apply these in this order. Each one is a single commit.
 530. `BAD-1746 Person-approval questions say who asks (the asking chat by its bot and title), what it touches by name (ids on a secondary line) and the agent's --reason as its own words, plain and capped, or that none was given; with no window focused the same words go to the phones and the notice targets`
 531. `BAD-1752 On a data folder the desktop and orcad share, an installed serve unit for the folder counts as orcad serving it, so the desktop keeps the rows key's host copy before orcad's first marked start; a rows key a run cannot read is logged with why and how to recover next to the rows it holds, and the refusal says so instead of "added from outside the app"`
 532. `BAD-1759 An agent's own orca worktree create or agent launch into a new workspace runs no repository hook, fsmonitor, submodule recursion or repository-scope filter unless the project is trusted; the host decides from the caller, not from a parameter`
+533. `BAD-1760 Upstream's bots.github, bots.linear, bots.slack and bots.lark setup methods (unlink, default bot, Slack grant, app and post-as, Lark connect and disconnect), which no orca command calls, wait for a person when the orca CLI calls them (connector-setup, refused with no window and from a paired computer's agent); their state and people reads, the window, a paired window and a phone go as before`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -32,6 +32,7 @@ import { UNREADABLE_ANSWER } from '../../../connector-cloud/connector-cloud-requ
 import { CONNECT_ACCOUNT_CHANGED } from '../../../../shared/connectors/connector-cloud-contract'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, type RpcContext } from '../core'
+import { forkHoldConnectorSetupMethods } from '../../../fork/pairing-person/connector-setup-person'
 
 function nextSlackApps(bot: Pick<Bot, 'slack' | 'slackApps'>, set: BotSlackApp): BotSlackApp[] {
   const apps = botSlackApps(bot)
@@ -153,7 +154,8 @@ async function setUpSlackApp(
 }
 
 // `accounts-admin`: these hold the host's integration credentials (rpc-method-permission.ts).
-export const BOT_SLACK_METHODS = [
+// Fork (BAD-1760): the orca CLI calling a setup method by hand asks a person first; reads go as before.
+export const BOT_SLACK_METHODS = forkHoldConnectorSetupMethods('slack', [
   defineMethod({
     name: 'bots.slack.saveGrant',
     permission: 'accounts-admin',
@@ -301,4 +303,4 @@ export const BOT_SLACK_METHODS = [
     handler: async ({ botId, query, teamId }, context) =>
       withHostCloudClient(context, (client) => client.slackMembers(botId, query, teamId))
   })
-]
+])
