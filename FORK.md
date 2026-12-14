@@ -13868,8 +13868,8 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
      any 5xx, pausing 5s, 10s, 20s, then 30s, until its own 45-minute deadline, which a run of errors
      never extends or shortens. A failed lane, a 401, 403, 404 or other 4xx still fails at once.
      `fork-sync.sh released` does the same for its release list (300s, `FORK_SYNC_API_DEADLINE`).
-     Upstream's own lane-wait step in `node-server-tests.yml` runs with github-script
-     `retries: 6` (see Upstream hook, below). The fork's `release create` and `release upload`
+     Upstream dropped its own lane-wait step from `node-server-tests.yml` in v1.4.309 (its
+     template lanes now wait through `needs`; see Upstream hook, below). The fork's `release create` and `release upload`
      calls, and the workflow guard's calls, are not retried.
 4. **build-mac** (macos-15) runs only when `release` is set, and then in three cases: `main`
    changed, `main` has no fork release yet, or `force_build` is set. The second case retries a failed build without waiting for a
@@ -14075,14 +14075,12 @@ Its permissions are `contents: write` and `actions: write`.
 
 ### Upstream hook: node-server-tests.yml (BAD-780)
 
-One line in upstream's `.github/workflows/node-server-tests.yml`: the "Wait for every template
-qualification lane" step (`actions/github-script`) has `retries: 6`. It had github-script's default
-of 0, so one HTTP 502 from the jobs API ended the lane wait and the run. With retries on, the
-Octokit retry plugin tries a failed request again after 1, 4, 9, 16, 25 and 36 seconds (about 90s)
-for any status of 400 or more that is not in `retry-exempt-status-codes` (default 400, 401, 403,
-404, 422), so 429 and every 5xx are retried, and a network error too (Octokit reports it as a
-status 500 error). The retries are per request, inside the step's own 25-minute deadline. The
-fork keeps the default exempt list. A merge conflict here keeps both lines.
+Retired in the v1.4.309 merge. The hook was one line in upstream's
+`.github/workflows/node-server-tests.yml`: the "Wait for every template qualification lane" step
+(`actions/github-script`) ran with `retries: 6`, so one HTTP 502 from the jobs API did not end the
+lane wait and the run. Upstream replaced that polling step with native `needs` (#65193), so no API
+call is left to retry and the file carries no fork line. Fork sync's own lane waits keep their
+retries (How sync works, step 3).
 
 ### Upstream workflows stay off
 
@@ -15052,3 +15050,90 @@ Every file git merged by itself matches a merge from v1.4.301. The rest:
     the fork's names rooms too (BAD-1092).
   - Upstream's new watched reconcile ceiling test expects 5 minutes for a repo without a live
     admin watch; the fork keeps 30 minutes for every repo (BAD-1203), so its two assertions say so.
+
+## Merge notes: upstream v1.4.309
+
+70 files conflicted. v1.4.308 sits on its own release branch (its three reverts are not on
+upstream's main), so the merge used it as the base (`git merge-recursive v1.4.308 -- HEAD
+v1.4.309`, as Fork sync does), committed with the tag as second parent: 70 conflicts instead of 106. `package.json` and `pnpm-lock.yaml` merged clean; `pnpm install` left the lock unchanged.
+The ones that needed more than keeping both sides:
+
+- `node-server-tests.yml`: upstream removed the polling lane-wait step (#65193), so the BAD-780
+  hook (`retries: 6`) went with it; see Upstream hook above.
+- Synchronous git (`git-exec-file-sync.ts`): upstream deleted it (no sync child waits on main), so
+  its fork read flag went too; `repo-local-programs.test.ts` drops its sync call. Worktree reads
+  still pass `core.fsmonitor=false` (BAD-1477): `spawnGitArgs` adds it before upstream's new
+  `withBackgroundNoFsmonitorArgs`, which then sees the flag and adds none.
+- Room turns (`bot-group-turn-body.ts`): upstream marks the room history and others' words as
+  quoted spans (`quoted`, so an agent runs no `/name` found there) on its own layout. The fork keeps
+  its layout (BAD-1139 run prompts after Orca's frame, BAD-1140 fenced posts) and finds the spans in
+  it (`fork/bot-rooms/bot-room-quoted-spans.ts`): the history, the run's text after its prompt (or
+  from it, for another maker's quoted prompt), and a fenced post whole. `botMessageBody`'s run span
+  starts where `forkInstructionsSpan` says and its spans are merged in order.
+- Peer mail sender snapshot: upstream's new `botId`, `botHostId` and `teammate` (with the self-claim
+  check) ride the fork's `carriedSenderSnapshot` as an identity argument. The sender label's saved
+  bot name (fork) is read only after upstream's cross-host bot, and never for teammate mail.
+- Automations: `automation.update` keeps upstream's room caller check and `unchangedSince` inside
+  the fork's maker and change gate; `automation.runNow` takes upstream's caller chat inside the
+  fork's gate and Pause all asker. The CLI keeps sending the caller chat on every call (BAD-1542).
+  The `--bot` help keeps the fork's `room:<roomId>` sentence in upstream's new text.
+- Bot requests: the custom ACP final-message answer (fork) runs before upstream's
+  `closeEndedHandoffs`; Pause all's sent note passes upstream's new `questionLinked`.
+- Owner item comments: upstream's Slack question-origin settle runs in the fork's
+  `ownerItemComment`, so the owner token's answer settles it too.
+- Push gateway: upstream's proxy-aware `mainSessionFetch` behind the cloud switch
+  (`forkStablyCloudGate`, BAD-896); the changelog and nudge reads keep their switch check.
+- Usage: the status bar keeps this computer's accounts (BAD-1704) unless a machine is picked
+  (upstream's new override host).
+- Shell `claude` function: upstream's MSYS/Cygwin branch keeps a launch's own OAuth token as the
+  POSIX branch does (unset only when it is not the profile's own).
+- Bot sidebar: upstream's `lineLive` and the fork's `recent` both reach
+  `groupBotWorkspacesByChat` (recent now last); the phone's chat list tells apart every listed
+  chat, as upstream now lists them all.
+- Plugin themes: a custom app theme (SLRM-2097) is the startup theme upstream now validates.
+- Settings: `editorKeybindings`, `agentCliUpdateMode`, `agentCliAutoUpdatePromptSeen` and
+  `wslRuntimeRetiredNoticeRepoIds` are described in `settings-catalog-rules.mjs`; the catalog is
+  regenerated. The six new keys are classified (BAD-1582): `agentCliUpdateMode` (it installs agent
+  CLIs) and `editorRemoteJsonSchemas` (it fetches from the internet) need a person,
+  `agentCliAutoUpdatePromptSeen` is a marker, and `editorKeybindings`, `openLinksInAppPlacement`
+  and `wslRuntimeRetiredNoticeRepoIds` are reviewed writable.
+- Pause all (BAD-1543): upstream's Telegram and iMessage bridges reach the connector seam through
+  `local-connector-admission.ts`, now the listed start site (the connector gate still refuses it).
+  The new automation-run owner notice mails and notifies like orchestration mail, so it is an
+  allowed row (`automation-run-owner-notice`) for the same reason.
+- Tests set to the fork's behaviour, listed in `fork-test-extras.txt`:
+  - `bot-group-turn-body.test.ts`: the run's quoted span starts at the fork's closing `>>>`
+    marker, and a late report is quoted with its fence.
+  - `automation-group-seat-caller.test.ts`: the fork's maker gate passes in this test (it has its
+    own), so it tests upstream's seat rule alone.
+  - `NativeChatModelCliUpdatePrompt.test.tsx`: an unknown id shows the typed-model row (BAD-964),
+    not the empty state.
+  - Fork tests updated for upstream changes: the feedback endpoint mocks `mainSessionFetch`, the
+    tidy-up record carries `at`, the host install-waiting transport answers upstream's runtime id
+    check, the phone restart test loads the install wait from its own module, the cloud host test
+    knows `forkStablyCloudGate`, and the maker test moves a run out of its room seat before an
+    agent edits it (upstream refuses that edit).
+  - `worktree-removal-real-git.test.ts` "relative backlink" fails on a host with git older than
+    2.48 (no `worktree.useRelativePaths`); it is unchanged by this merge.
+- Line limits: fork lines moved behind hooks so upstream's files stay under max-lines, behaviour
+  unchanged:
+  - The chat run observer's limit follow is `forkRunLimitFollower` (it keeps its own deadline).
+  - The terminal usage limit imports `noteLocalTerminalLimit` from
+    `fork/limit-resume/terminal-usage-limit-hooks.ts`, which ends the switch streak first.
+  - The local worktree create takes `forkRepoProgramsOffActive` and `cloneIgnoredFolders` from
+    `fork/worktree-create/local-git-worktree-create-hooks.ts`; with programs off it skips only the
+    prepared checkout attempt.
+  - `sendPointToPointMessage` takes the answer sender snapshot on its `params`.
+  - Pause all's sent note is `pauseAllNext` in `bot-request-send-hooks.ts`.
+  - `BotItemEventCard.tsx` and `BotSidebarChats.tsx` take their imports through
+    `event-card-hooks.ts` and `bot-sidebar-chats-hooks.ts`.
+  - Phone: Restart Orca's held install is one `followHeld` call (`host-orca-install-wait.ts`, one
+    follower per computer id); the update rows import `resolveHostOrcaInstallWait` from there.
+  - Files that merged clean but grew past their budget with upstream's lines:
+    `orca orchestration send` picks its sender in `forkSendFrom` (`message-send-hooks.ts`); the
+    automation launchers take `forkLaunched` (MCP profile and launch default) and the limit hold
+    from `runtime-automation-service-hooks.ts`; Claude's letter ledger and the MCP app context's
+    delivered mark are one `recordAgentLetterDelivered` call; worktree removal's lock check and
+    snapshot are `forkUnlockedThenSnapshot` (`worktree-removal-hooks.ts`); the pane mover with its
+    gate is `forkPaneMover`; and the custom ACP attachment root and resources are in
+    `fork/custom-acp-agents/acp-prompt-content-hooks.ts`.

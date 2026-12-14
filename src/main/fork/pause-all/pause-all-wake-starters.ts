@@ -125,7 +125,7 @@ export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
     gates: [{ file: 'src/main/fork/limit-resume/account-switch-restart.ts', calls: 1 }],
     orcad: {
       from: 'src/main/runtime/agent-session/installation/runtime-structured-agent-host.ts',
-      call: 'forkAutomaticPaneMoveGate'
+      call: 'forkPaneMover'
     }
   },
   {
@@ -242,6 +242,15 @@ export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
     answer: 'allowed',
     reason:
       "Its notify is the worker list's crew change, which wakes no agent; the imported mail reaches the coordinator through the peer mail relay, as before.",
+    gates: []
+  },
+  {
+    id: 'automation-run-owner-notice',
+    starter:
+      "An automation run's notice to the chat that started it, or its bot's Home Chat, that the run waits on a prompt, went quiet or is blocked (upstream v1.4.309)",
+    answer: 'allowed',
+    reason:
+      "Its wake is notifyMessageArrived, as orchestration mail's, where the held rows keep their own mail: a bot's chat (bot-mail), an Agent-slept terminal agent (slept-mail-wake) and an idle chat worker (chat-worker-background-wake).",
     gates: []
   }
 ]

@@ -9,6 +9,10 @@ export { BotItemLinkedRefs } from '../../components/bots/items/BotItemLinkedRefs
 export { ItemWaitEndedLine, ItemWaitSetLine } from '../../components/bots/items/ItemWaitLines'
 export { formatBotItemSnoozeTime } from '../../components/bots/items/bot-item-snooze-time'
 export {
+  botItemActorName,
+  showsBotItemSenderHeader
+} from '../../../../shared/bots/bot-item-actor-name'
+export {
   BOT_ITEM_STATUSES,
   type BotItem,
   type BotItemEvent

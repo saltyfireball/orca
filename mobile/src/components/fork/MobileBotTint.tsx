@@ -6,25 +6,25 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
 
 export { MotionView } from '../motion/css-transition'
 
-/** The row's wash, or none without a color. */
-export function forkTintWash(tint: string | null): ViewStyle | null {
-  return tint ? { backgroundColor: `${tint}14` } : null
+/** The row's upstream style with its wash on top, or as it is without a color. */
+export function forkTintWash(row: StyleProp<ViewStyle>, tint: string | null): StyleProp<ViewStyle> {
+  return tint ? [row, { backgroundColor: `${tint}14` }] : row
 }
 
 /** The picture in its upstream box, with the edge before it and the ring on it when tinted. */
 export function ForkTintedAvatar({
   tint,
   style,
-  children
+  avatar
 }: {
   tint: string | null
   style: StyleProp<ViewStyle>
-  children: React.ReactNode
+  avatar: React.ReactNode
 }): React.JSX.Element {
   return (
     <>
       {tint ? <View style={[styles.edge, { backgroundColor: tint }]} /> : null}
-      <View style={[style, tint ? [styles.ring, { borderColor: tint }] : null]}>{children}</View>
+      <View style={[style, tint ? [styles.ring, { borderColor: tint }] : null]}>{avatar}</View>
     </>
   )
 }

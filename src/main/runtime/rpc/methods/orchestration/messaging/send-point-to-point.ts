@@ -9,12 +9,15 @@ import {
   isFederatedRelaySender,
   reconcileLifecycleMessage
 } from '../../../../orchestration/workers/lifecycle/lifecycle-reconciliation'
-import { bindCoordinatorMutationPayload } from '../../../../orchestration/workers/reports/dispatch-message-binding'
+import {
+  bindCoordinatorMutationPayload,
+  workerReportSettings
+} from '../../../../orchestration/workers/reports/dispatch-message-binding'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { parseMessageTaskId, withMessageTaskId } from './message-payload'
 import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
 import { isEarlierTaskOfDispatch } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
-import type { SendParams } from './send-params'
+import type { ForkAnswerSender, SendParams } from './send-params'
 import { legacyWorkerDeliveryContract } from '../routing'
 import { exposeMessage } from './mailbox-message-receipt'
 import { WORKER_DONE_RECORDED_NEXT } from '../receipt-next'
@@ -37,7 +40,8 @@ type SendParamsInput = z.infer<typeof SendParams>
 type SendReceipt = <T extends object>(receipt: T) => T & { warnings?: SendRecipientWarning[] }
 
 export function sendPointToPointMessage(args: {
-  params: SendParamsInput
+  /** Fork (BAD-1075): with how the card names a sender this Orca has no record of. */
+  params: SendParamsInput & ForkAnswerSender
   runtime: OrcaRuntimeService
   db: OrchestrationDb
   from: string
@@ -45,8 +49,6 @@ export function sendPointToPointMessage(args: {
   dispatchId: string | undefined
   messageRunId: string | undefined
   senderPaneKey: string | undefined
-  /** Fork (BAD-1075): how the card names a sender this Orca has no record of. */
-  answerSenderSnapshot?: string
   legacyCoordinatorRunId: string | undefined
   resolveProcessIncarnation: () => string | undefined
   revalidateLegacyCoordinator: (() => string) | undefined
@@ -107,12 +109,14 @@ export function sendPointToPointMessage(args: {
         ? { ...sent, warnings: [...(sent.warnings ?? []), staleTaskWarning] }
         : sent
     }
-    // The chat the sender addressed, before routing rewrote `to` to its Run or Dispatch mailbox.
-    const addressedSession = parseOrcaSessionAddress(params.to)
+    const senderDispatchId =
+      dispatch && isDispatchAssignee(dispatch, from, senderPaneKey) ? dispatch.id : undefined
+    const deliveryRun = messageRunId ?? legacyCoordinatorRunId
     const msg = db.insertMessage({
       from,
       to,
-      ...(addressedSession ? { addressedSession } : {}),
+      // Keep the chat the sender addressed before routing to the Run or Dispatch mailbox.
+      addressedSession: parseOrcaSessionAddress(params.to) ?? undefined,
       subject: params.subject,
       body: params.body,
       type: messageType,
@@ -122,15 +126,11 @@ export function sendPointToPointMessage(args: {
         ? bindCoordinatorMutationPayload(messageType, payload, dispatch.id)
         : payload,
       senderPaneKey,
-      answerSenderSnapshot: args.answerSenderSnapshot || undefined,
-      senderDispatchId:
-        dispatch && isDispatchAssignee(dispatch, from, senderPaneKey) ? dispatch.id : undefined,
+      answerSenderSnapshot: params.answerSenderSnapshot || undefined,
+      senderDispatchId,
+      workerSettings: workerReportSettings(db, messageType, senderDispatchId),
       runId: messageRunId,
-      deliveryContract: legacyWorkerDeliveryContract(
-        runtime,
-        messageRunId ?? legacyCoordinatorRunId,
-        to
-      )
+      deliveryContract: legacyWorkerDeliveryContract(runtime, deliveryRun, to)
     })
     if (isDispatchMutationMessageType(msg.type)) {
       const taskId = parseMessageTaskId(payload)

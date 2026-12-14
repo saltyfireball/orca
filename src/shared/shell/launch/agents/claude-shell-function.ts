@@ -47,6 +47,7 @@ function posixLaunchAuth(): string {
  * - Hook plugin: only attach when the config folder has no Orca hooks yet; Windows paths split on `;`.
  * - WSL pointers start with `~/`, resolved against guest `$HOME`.
  * - `exec` + `unset -f`: keeps Claude leading the foreground group in bash (where `exec` only runs external binaries, not `command`) and avoids zsh function recursion or hijacking (`claude` or a user `env` such as grc).
+ * - MSYS/Cygwin: exec Claude directly since exec of MSYS `env` orphans it from the pane tree; `command` (zsh: `posix_builtins`) turns a readonly error into the `env` fallback.
  * - `mkdir -p -m 700`: matches Orca's private credentials folder mode.
  */
 export function getPosixClaudeShellFunction(): string {
@@ -92,7 +93,12 @@ ${posixLaunchAuth()}  function claude {
     fi
     case "$__orca_claude_home" in /*|[A-Za-z]:*) ;; *) return 1 ;; esac
     [ -d "$__orca_claude_home" ] || mkdir -p -m 700 -- "$__orca_claude_home" 2>/dev/null
-    ( unset -f env 2>/dev/null || :
+    ( case "\${OSTYPE:-}" in msys*|cygwin*) [ -z "\${ZSH_VERSION:-}" ] || setopt posix_builtins
+        { { [ -n "\${__orca_claude_own_token:-}" ] && [ "\${CLAUDE_CODE_OAUTH_TOKEN:-}" = "$__orca_claude_own_token" ]; } ||
+          command unset CLAUDE_CODE_OAUTH_TOKEN 2>/dev/null; } &&
+          command export CLAUDE_CONFIG_DIR="$__orca_claude_home" ORCA_CLAUDE_INJECTED_CONFIG_DIR="$__orca_claude_home" 2>/dev/null &&
+          { unset -f claude; exec claude "$@"; } ;; esac
+      unset -f env 2>/dev/null || :
       if [ -n "\${__orca_claude_own_token:-}" ] && [ "\${CLAUDE_CODE_OAUTH_TOKEN:-}" = "$__orca_claude_own_token" ]; then
         exec env CLAUDE_CONFIG_DIR="$__orca_claude_home" ORCA_CLAUDE_INJECTED_CONFIG_DIR="$__orca_claude_home" claude "$@"
       fi

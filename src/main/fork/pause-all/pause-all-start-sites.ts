@@ -19,6 +19,9 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
   [`${M}connector-cloud/connector-cloud-install.ts`, 'seam.send', 'pr-waker'],
   [`${M}connector-cloud/connector-deliveries.ts`, 'seam.start', 'connector-turns'],
   [`${M}connector-cloud/connector-deliveries.ts`, 'seam.send', 'connector-turns'],
+  // v1.4.309: Telegram and iMessage reach the seam through one helper; the connector gate refuses it.
+  [`${M}external-conversations/local-connector-admission.ts`, 'seam.start', 'connector-turns'],
+  [`${M}external-conversations/local-connector-admission.ts`, 'seam.send', 'connector-turns'],
   [`${M}fork/agent-events/agent-event-source.ts`, 'runForEvent', 'automations'],
   [`${M}fork/agent-guards/agent-guards-act.ts`, 'idleRecoveryTerminalPort', 'agent-guards'],
   [
@@ -71,9 +74,6 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
     'terminal-worker-start'
   ],
   [`${M}runtime/workspaces/persisted-surfaces/webhook-operations.ts`, 'runForEvent', 'automations'],
-  // v1.4.305: upstream's Telegram bridge reaches the same seam, so the connector gate refuses it too.
-  [`${M}telegram/telegram-bridge.ts`, 'seam.start', 'connector-turns'],
-  [`${M}telegram/telegram-bridge.ts`, 'seam.send', 'connector-turns'],
   [`${M}webhooks/webhook-call-runs.ts`, 'runForEvent', 'automations']
 ]
 
@@ -86,6 +86,7 @@ export const PAUSE_ALL_START_SITES = SITES.map(([file, primitive, starter]) => (
 /** Each file that inserts a message and calls notify (`PAUSE_ALL_MAIL_WAKE_CALLS`), and the row of
  *  `PAUSE_ALL_STARTERS` that answers for it: a held row names the file as a gate, an allowed row says why. */
 const MAIL_WAKE_SITES: readonly [file: string, starter: string][] = [
+  [`${M}automations/observation/automation-run-owner-notice.ts`, 'automation-run-owner-notice'],
   [`${M}fork/agent-events/agent-event-trip-notice.ts`, 'agent-event-notice'],
   [`${M}runtime/orchestration/db/remote-owned/remote-owned-import.ts`, 'remote-worker-import'],
   [`${M}runtime/orchestration/workers/reports/worker-failure-escalation.ts`, 'worker-reports'],

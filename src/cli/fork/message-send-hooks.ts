@@ -8,11 +8,25 @@ import { getOptionalStringFlag } from '../arguments/flags'
 import { assertServiceSend } from '../orchestration/identity/service-sender'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { readForkResultFlag } from './result-schema-flag'
+import { isBackgroundWakeSender } from '../../shared/orchestration/mailbox/background-wake-sender'
 
 export type ForkServiceSend = {
   asService: boolean
   /** Spread into the send params after `subject`. */
   params: { serviceName?: string; replyTo?: string; replyChat?: string }
+}
+
+/** The sender: none for a service (BAD-742); else upstream's, a background job's wake keeping its
+ *  declared name and anything else resolving the calling terminal. */
+export async function forkSendFrom(
+  service: ForkServiceSend,
+  declared: string | undefined,
+  resolveTerminal: () => Promise<string | undefined>
+): Promise<string | undefined> {
+  if (service.asService) {
+    return undefined
+  }
+  return isBackgroundWakeSender(declared) ? declared : await resolveTerminal()
 }
 
 export function forkServiceSend(

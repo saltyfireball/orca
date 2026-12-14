@@ -11,26 +11,46 @@ import { updaterInstallWaitResolve } from './host-orca-update-operations'
 import { connectedClient, hostOrcaUpdateTarget, stageTransport } from './host-orca-update-transport'
 
 // One follower per computer; a second Restart tap joins the host's wait and this one keeps reading.
-const following = new WeakSet<object>()
+const following = new Set<string>()
+
+/** Restart Orca's result as the sheet goes on with it: a restart the computer holds is followed
+ *  until it runs or the wait is stopped (the entry it ended on); any other result as it came.
+ *  `read` is the store's update for the computer; with no entry left it was removed or closed.
+ *  (host-orca-update.ts sits at max-lines, so the follow is one call there.) */
+export async function followHeld(
+  connections: RpcClientContextValue,
+  hostId: string,
+  staged: RemoteServerUpdateEntry | null,
+  onProgress: (entry: RemoteServerUpdateEntry) => void,
+  read: (hostId: string) => { entry: RemoteServerUpdateEntry | null }
+): Promise<RemoteServerUpdateEntry | null> {
+  if (!staged?.installWaiting) {
+    return staged
+  }
+  const done = await followHostOrcaInstallWait(connections, hostId, staged, {
+    alive: () => read(hostId).entry !== null,
+    shown: () => read(hostId).entry?.installWaiting !== undefined,
+    onProgress
+  })
+  return done ?? staged
+}
 
 /** The entry the wait ended on, or null when another follower has it or the computer was removed. */
-export async function followHostOrcaInstallWait(
+async function followHostOrcaInstallWait(
   connections: RpcClientContextValue,
   hostId: string,
   entry: RemoteServerUpdateEntry,
   follow: {
-    /** The computer's identity in the store; one follower each. */
-    owner: object
     alive: () => boolean
     /** False once the store no longer shows this wait. */
     shown: () => boolean
     onProgress: (entry: RemoteServerUpdateEntry) => void
   }
 ): Promise<RemoteServerUpdateEntry | null> {
-  if (following.has(follow.owner)) {
+  if (following.has(hostId)) {
     return null
   }
-  following.add(follow.owner)
+  following.add(hostId)
   const holder: HostClientAcquisition = {}
   // A server's calls ride the computer's connection, so that is the one held open.
   const connectionHostId = hostOrcaUpdateTarget(hostId).hostId
@@ -46,7 +66,7 @@ export async function followHostOrcaInstallWait(
     // A removed computer ends the follow; nothing is left to show.
     return null
   } finally {
-    following.delete(follow.owner)
+    following.delete(hostId)
     connections.release(connectionHostId, holder)
   }
 }

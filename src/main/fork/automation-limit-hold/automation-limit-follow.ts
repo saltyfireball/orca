@@ -93,3 +93,54 @@ export function followForkAutomationRunLimit(
   })
   return { stop }
 }
+
+/** The chat run observer's limit follow for one run (its file sits at max-lines, so this keeps the
+ *  follow's state): `follows` starts or keeps the follow for a run's ended turn and takes over the
+ *  observer's `deadline` with its own; `stop` ends it when the observer settles. */
+export function forkRunLimitFollower(
+  host: AutomationLimitFollowHost,
+  run: AutomationRun,
+  sessionId: string,
+  agent: string
+): {
+  follows(
+    snapshot: AutomationLimitFollowInput['snapshot'],
+    turnItemId: string | null,
+    observation: AutomationRunCompletionObservation,
+    finish: (result: AutomationRunCompletionObservation) => void,
+    deadline: ReturnType<typeof setTimeout>
+  ): boolean
+  stop(): void
+} {
+  let stopFollow: (() => void) | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return {
+    follows(snapshot, turnItemId, observation, finish, deadline) {
+      const follow = followForkAutomationRunLimit({
+        host,
+        run,
+        sessionId,
+        agent,
+        snapshot,
+        turnItemId,
+        observation,
+        following: stopFollow !== undefined,
+        finish,
+        rearm: (at) => {
+          clearTimeout(deadline)
+          clearTimeout(timer)
+          timer = setTimeout(() => finish(at.result), Math.max(1, at.at - Date.now()))
+        }
+      })
+      if (!follow) {
+        return false
+      }
+      stopFollow ??= follow.stop
+      return true
+    },
+    stop() {
+      stopFollow?.()
+      clearTimeout(timer)
+    }
+  }
+}

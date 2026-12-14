@@ -296,12 +296,18 @@ const NEEDS_PERSON: SettingsKey[] = [
   'forkServerUpdateAuto',
   // v1.4.305 merge (BAD-1715): whether the app downloads a compiled runtime and runs its helper
   // processes on it, code an agent must not choose for the owner.
-  'experimentalBunAotRuntime'
+  'experimentalBunAotRuntime',
+  // v1.4.309 merge: whether Orca installs agent CLI updates by itself, and whether the file editor
+  // fetches JSON schemas from the internet; both choose code or traffic for the owner.
+  'agentCliUpdateMode',
+  'editorRemoteJsonSchemas'
 ]
 const NEEDS_PERSON_SET: ReadonlySet<string> = new Set(NEEDS_PERSON)
 
 /** One-time migration and "already defaulted" markers. */
 const MARKERS: SettingsKey[] = [
+  // v1.4.309 merge: the owner saw the agent CLI auto-update prompt; set by it, never by an agent.
+  'agentCliAutoUpdatePromptSeen',
   'agentWorkspaceTrustExistingReposMigrated',
   'agentYoloDefaultsMigrated',
   'agentsSidebarIntroShown',

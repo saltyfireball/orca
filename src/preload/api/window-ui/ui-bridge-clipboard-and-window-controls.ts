@@ -21,6 +21,7 @@ import type {
   AgentPaneActivityReply,
   AgentPaneActivityRequest
 } from '../../../shared/agent-status/presentation/agent-list-status'
+import type { TitleBarOverlayColors } from '../../../shared/app-lifecycle/windows/title-bar-overlay-colors'
 import type { PreloadApi } from '../../api-types'
 
 export const uiClipboardAndWindowControlsApi = {
@@ -176,8 +177,14 @@ export const uiClipboardAndWindowControlsApi = {
   ): Promise<{ ok: boolean; reason?: string }> => ipcRenderer.invoke('clipboard:writeFile', args),
   getZoomLevel: (): number => webFrame.getZoomLevel(),
   setZoomLevel: (level: number): void => webFrame.setZoomLevel(level),
-  syncTrafficLights: (zoomFactor: number): void =>
-    ipcRenderer.send('ui:sync-traffic-lights', zoomFactor),
+  hasNativeTitleBarOverlay: process.argv.includes('--orca-title-bar-overlay'),
+  syncWindowChrome: (zoomFactor: number, colors?: TitleBarOverlayColors): void => {
+    if (colors !== undefined) {
+      ipcRenderer.send('ui:sync-window-chrome', zoomFactor, colors)
+    } else {
+      ipcRenderer.send('ui:sync-window-chrome', zoomFactor)
+    }
+  },
   setMarkdownEditorFocused: (focused: boolean): void => {
     ipcRenderer.send('ui:setMarkdownEditorFocused', focused)
   },

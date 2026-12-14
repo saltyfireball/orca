@@ -20,7 +20,7 @@ type Post = Pick<
 >
 
 /** The owner typed it in the app (desktop or phone). */
-function ownerTyped(post: Post): boolean {
+export function ownerTyped(post: Post): boolean {
   return (
     post.author.kind === 'owner' &&
     !post.viaOwnerToken &&

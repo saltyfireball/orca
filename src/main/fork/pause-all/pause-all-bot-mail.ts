@@ -111,11 +111,12 @@ export function forkPauseAllSentNext(
   address: string,
   chat: string | null,
   record: BotRequestRecord,
-  held: HeldChat | null | undefined
+  held: HeldChat | null | undefined,
+  questionLinked: boolean
 ): string {
   const sessionId = parseOrcaSessionAddress(address) ?? chat
   if (!sessionId || !forkPauseAllHoldsBotMail(runtime, sessionId)) {
-    return heldChatSentNext(record, held)
+    return heldChatSentNext(record, held, questionLinked)
   }
   const bot = record.toBotName
   const waits = `${forkPauseAllRefusal() ?? 'Paused by pause-all.'} ${bot}'s chat takes no mail until then, so this waits there unread and has not started; it reaches ${bot} once at resume-all.`

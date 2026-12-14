@@ -361,6 +361,7 @@ export function ItemGroup({
         title={botItemGroupName(id, t)}
         count={total}
         accessibilityLabel={`${botItemGroupName(id, t)} ${total}`}
+        variant="prominent"
         expanded={!folded}
         onToggle={() => setFolded(!folded)}
         action={

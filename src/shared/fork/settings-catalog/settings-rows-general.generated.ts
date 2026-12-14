@@ -78,7 +78,7 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
   skipClaudeRateLimitResetConfirm:
     '{"t":{"k":"boolean"},"d":"A Claude rate-limit reset spends a saved reset grant on the live account; applies only when one kind fits."}',
   skipNewHomeChatConfirm:
-    '{"t":{"k":"boolean"},"d":"New Home Chat starts without asking, once the owner ticked Don\'t ask again.","o":true}',
+    '{"t":{"k":"boolean"},"d":"Legacy preference kept optional for backwards compatibility with existing settings files.","o":true}',
   skipRemoveAccessConfirm:
     '{"t":{"k":"boolean"},"d":"Remove access (Share dialog and People panel) removes without asking, once the owner ticked Don\'t ask again.","o":true}',
   tabSwitchKeybindingSeed:
@@ -98,5 +98,7 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
   wslDriveRuntimeAsk:
     '{"t":{"k":"object","fields":{"notNowUntil":{"k":"number","optional":true},"accountHold":{"k":"object","fields":{"distro":{"k":"string"},"previousWslDistro":{"k":"string","nullable":true}},"optional":true},"answeredProjectIds":{"k":"array","of":{"k":"string"},"optional":true},"globalDefaultDeclined":{"k":"boolean","optional":true}}},"d":"\\"Not now\\" on the ask to move WSL-runtime Windows-drive projects to Windows.","o":true}',
   wslHostOfferDismissed:
-    '{"t":{"k":"boolean"},"d":"Declined the add-project offer to run a `\\\\\\\\wsl.localhost` project\'s distro as a host.","o":true}'
+    '{"t":{"k":"boolean"},"d":"Declined the add-project offer to run a `\\\\\\\\wsl.localhost` project\'s distro as a host.","o":true}',
+  wslRuntimeRetiredNoticeRepoIds:
+    '{"t":{"k":"array","of":{"k":"string"}},"d":"Kept by Orca: the projects the retired WSL runtime notice was shown for.","o":true}'
 }

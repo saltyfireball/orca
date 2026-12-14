@@ -33,6 +33,8 @@ export const FORK_SETTINGS_ROWS_BROWSER = {
     '{"t":{"k":"boolean"},"d":"Links from Orca surfaces join the browser without taking focus from the pane they came from.","o":true}',
   openLinksInAppModifierInverts:
     '{"t":{"k":"boolean"},"d":"Opt-in: Shift+modifier click inverts openLinksInApp instead of always forcing the system browser. Off keeps the historical one-way escape hatch.","o":true}',
+  openLinksInAppPlacement:
+    '{"t":{"k":"enum","values":["split","tab"]},"d":"Split opens a link\'s browser tab beside its pane, tab in its group; optional for profiles saved before it existed.","o":true}',
   openLinksInAppPreferencePrompted:
     '{"t":{"k":"boolean"},"d":"Tracks the one-time first-use prompt for terminal link routing (avoid silently changing where links open)."}'
 }

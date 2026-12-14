@@ -9,6 +9,7 @@ import type { Implementation, InitializeResponse } from '../acp/generated/acp-pr
 import { runAgentModelCatalogSession } from '../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import { ORCA_ACP_CLIENT_INFO } from '../acp/launch/acp-client-info'
 import { waitForProviderExitUntil } from '../provider-process/provider-process-exit-deadline'
+import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 
 // Fork (BAD-836): every handshake names Orca, the probe's and a chat's. Posing as an allowlisted
 // editor (upstream #47607) risks the Google account; agy before 1.5.1 then offers Gemini models only,
@@ -62,7 +63,8 @@ async function initializeFromDisposableFolder(
     const args = [
       ...launch.args,
       ...(await agyDiscoveryHomeArgs(folder.path, home.sourceHome, {
-        includeUserGatewayConfig: home.includeUserGatewayConfig
+        includeUserGatewayConfig: home.includeUserGatewayConfig,
+        env: resolveProviderChildEnv(launch, process.env)
       }))
     ]
     outcome.initialized = await runAgentModelCatalogSession(

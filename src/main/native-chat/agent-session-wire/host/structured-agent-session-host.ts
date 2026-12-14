@@ -133,7 +133,7 @@ export class StructuredAgentSessionHost {
       viewed: (sessionId) => this.clientDelivery.subscribers.subscriberCount(sessionId) > 0
     })
     this.continuationContext = contextReader(deps, this.lifetime.conversation)
-    this.usageLimitContinue = usageLimit.start(this.mutationContext(), this, this.clientDelivery)
+    this.usageLimitContinue = usageLimit.start(this.mutationContext(), this, this.collaborators())
     this.runtimeState.startLeaseRenewal()
     this.lifetime.idleSweep.start()
   }
@@ -198,7 +198,7 @@ export class StructuredAgentSessionHost {
   knownAgentIds = this.reads.knownAgentIds
 
   // Fork (SLRM-1394): a chat whose broker recovery adopted is started at once to reattach it.
-  private readonly tabs = createTabs(this, this.sessions, this.clientDelivery, (ids) =>
+  readonly tabs = createTabs(this, this.sessions, this.clientDelivery, (ids) =>
     forkChatSurviveRecover(this.startup.recover(ids), ids, this.attachContext)
   )
   listSessionTabs = this.tabs.listSessionTabs

@@ -11,6 +11,10 @@ export const FORK_SETTINGS_ROWS_AGENTS = {
     '{"t":{"k":"object","fields":{"host":{"k":"string","nullable":true},"wsl":{"k":"record","of":{"k":"string","nullable":true}}}},"d":"The managed Codex account in use for each local runtime (host and WSL).","o":true}',
   agentBrowserUseEnabled:
     '{"t":{"k":"boolean"},"d":"Settings > Browser > Agent Browser Use; default-on so existing CLI users keep access until explicitly disabled.","o":true}',
+  agentCliAutoUpdatePromptSeen:
+    '{"t":{"k":"boolean"},"d":"Kept by Orca: the prompt to turn on agent CLI auto-update was shown.","o":true}',
+  agentCliUpdateMode:
+    '{"t":{"k":"enum","values":["auto","off","remind"]},"d":"How Orca updates installed agent CLIs: off, remind, or auto.","o":true}',
   agentCmdOverrides:
     '{"t":{"k":"record","of":{"k":"string"}},"d":"Per-agent CLI command overrides. A missing key means use the catalog default binary name."}',
   agentDefaultArgs:

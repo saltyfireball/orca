@@ -326,22 +326,27 @@ export function forkApfsAdd<O extends PlanOptions, R>(
     repoPath: string,
     worktreePath: string,
     branch: string,
-    baseBranch: string | undefined,
-    refreshLocalBaseRef: boolean,
-    noCheckout: boolean,
-    options: O
+    baseBranch?: string,
+    refreshLocalBaseRef?: boolean,
+    noCheckout?: boolean,
+    options?: O
   ) => Promise<R>
 ): typeof perform {
   return (repoPath, worktreePath, branch, baseBranch, refreshLocalBaseRef, noCheckout, options) =>
-    withForkApfsCheckout(repoPath, worktreePath, noCheckout, options, (forkNoCheckout) =>
-      perform(
-        repoPath,
-        worktreePath,
-        branch,
-        baseBranch,
-        refreshLocalBaseRef,
-        forkNoCheckout,
-        options
-      )
+    withForkApfsCheckout(
+      repoPath,
+      worktreePath,
+      noCheckout ?? false,
+      options ?? {},
+      (forkNoCheckout) =>
+        perform(
+          repoPath,
+          worktreePath,
+          branch,
+          baseBranch,
+          refreshLocalBaseRef,
+          forkNoCheckout,
+          options
+        )
     )
 }

@@ -17,6 +17,7 @@ import {
   AutomationId,
   AutomationList,
   AutomationRunCancel,
+  AutomationRunNow,
   AutomationRuns,
   AutomationUpdate
 } from '../../../../../shared/rpc-contract/automations/automation-params'
@@ -24,7 +25,11 @@ import { recordAutomationSavedCard } from '../../../automation-saved-card'
 import { deleteAutomationRecordingCancelledWait } from '../../../../bots/bot-wait-cancel'
 import { LOOK_AROUND_REFUSAL } from '../../../../bots/bot-look-around-policy'
 import { automationForClient, readsGoogleRules } from '../../google-rules-for-client'
-import { targetInCallerChat, withCallerHome } from './runs-in-caller-chat'
+import {
+  assertBotGroupRoomAutomationCaller,
+  targetInCallerChat,
+  withCallerHome
+} from './runs-in-caller-chat'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import { onceClaimed } from '../../../../../shared/automation-once'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
@@ -156,6 +161,7 @@ export const AUTOMATION_METHODS = [
           ? await targetInCallerChat(context.runtime, caller, params.bot, Boolean(params.once))
           : params.bot
       const bot = inChat && withCallerHome(context.runtime, caller, inChat)
+      assertBotGroupRoomAutomationCaller(bot, caller, context)
       const { plugin } = context
       const input = { ...params, bot }
       const automation = await runAsForkAutomationMaker(maker, () =>
@@ -181,6 +187,10 @@ export const AUTOMATION_METHODS = [
     handler: async (params, context) => {
       refuseFromLookAround(params.callerSessionId, context)
       const caller = chatOfCaller(params.callerSessionId, context)
+      assertBotGroupRoomAutomationCaller(params.updates.bot, caller, context)
+      const expectedOwner = mutationOwner(params.id, params.expectedOwner, context)
+      const current = context.runtime.showAutomation(params.id, expectedOwner)
+      assertBotGroupRoomAutomationCaller(current.bot, caller, context)
       // Fork (BAD-1129, BAD-1131): an edit of how it behaves records its caller as the maker.
       const maker = await forkAutomationMakerOfCaller(
         context,
@@ -192,9 +202,10 @@ export const AUTOMATION_METHODS = [
       // BAD-1592: an edit a person allowed keeps the maker and records the editor.
       const automation = await forkAutomationChangeAs(context, maker, params.id, 'edit', () =>
         context.runtime.updateAutomation(params.id, params.updates, {
-          expectedOwner: mutationOwner(params.id, params.expectedOwner, context),
+          expectedOwner,
           destination: params.destination,
-          expectedWorkspaceMode: params.expectedWorkspaceMode
+          expectedWorkspaceMode: params.expectedWorkspaceMode,
+          unchangedSince: current
         })
       )
       recordAutomationSavedCard(caller, 'updated', automation)
@@ -220,15 +231,17 @@ export const AUTOMATION_METHODS = [
     name: 'automation.runNow',
     permission: 'workspace',
     share: 'not-shared',
-    params: AutomationId,
+    params: AutomationRunNow,
     handler: async (params, context) => {
       // Fork (BAD-1542): an agent runs only an automation its own bot or chat made.
       await forkAutomationChangeGate(context, params, 'run')
+      const caller = chatOfCaller(params.callerSessionId, context)
       // Fork (BAD-1543): an agent's Run now is held by Pause all and the caps; a person's is not.
       const run = await runAsForkManualRunAsker(forkManualRunAsker(context), () =>
         context.runtime.runAutomationNow(
           params.id,
-          mutationOwner(params.id, params.expectedOwner, context)
+          mutationOwner(params.id, params.expectedOwner, context),
+          caller ? { sessionId: caller } : undefined
         )
       )
       // Fork (BAD-1097): only a person's window or phone, never an agent's CLI, resets the agent event streak.

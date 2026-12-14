@@ -113,3 +113,16 @@ export function recordAgentLetter(
     agentLetterLedgerRow({ session: session.providerSessionId, uuid, text })
   )
 }
+
+/** Fork (SLRM-1473): the letter, then the MCP app context's delivered mark, as one call where the
+ *  upstream dispatch (at max-lines) marks a delivery. */
+export function recordAgentLetterDelivered(
+  session: { providerSessionId: string },
+  body: Pick<AgentJournalMessageItem, 'from'>,
+  content: readonly unknown[],
+  uuid: string,
+  appContext: { delivered: () => void } | null
+): void {
+  recordAgentLetter(session, body, content, uuid)
+  appContext?.delivered()
+}

@@ -101,9 +101,12 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
       // Only whether a sign-in page offers the import; the import itself is a person's click.
       'browserSuggestSignInImport',
       'desktopBrowserBridgeNoticedTargetIds',
+      // The repos whose WSL-runtime-retired notice was shown.
+      'wslRuntimeRetiredNoticeRepoIds',
       'openLinksInApp',
       'openLinksInAppInBackground',
       'openLinksInAppModifierInverts',
+      'openLinksInAppPlacement',
       'openLinksInAppPreferencePrompted'
     ]
   },

@@ -28,3 +28,11 @@ export const forkStablyCloudFetch: typeof globalThis.fetch = (input, init) => {
   assertForkStablyCloudOn()
   return globalThis.fetch(input, init)
 }
+
+/** `fetchImpl` for a call to an upstream service, refused the same way once the switch is off. */
+export function forkStablyCloudGate(fetchImpl: typeof globalThis.fetch): typeof globalThis.fetch {
+  return (input, init) => {
+    assertForkStablyCloudOn()
+    return fetchImpl(input, init)
+  }
+}

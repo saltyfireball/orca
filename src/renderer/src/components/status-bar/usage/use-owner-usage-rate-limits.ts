@@ -15,6 +15,7 @@ import {
 import { useActiveAccountOwner } from '@/runtime/provider-accounts/ownership/use-active-account-owner'
 import { forkStatusBarAccountOwner } from '@/fork/claude-account-picker/status-bar-owner'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type {
   ProviderRateLimits,
   RateLimitState,
@@ -118,12 +119,17 @@ export type OwnerUsageRateLimits = {
     | null
 }
 
-/** Read provider usage from the focused workspace’s account owner, including that host’s own remote snapshot. */
-export function useOwnerUsageRateLimits(local: RateLimitState): OwnerUsageRateLimits {
-  // Fork (BAD-1704): this computer's accounts (or a focused WSL host's), not a server's.
-  const owner = forkStatusBarAccountOwner(useActiveAccountOwner(LOCAL_TARGET))
+/** Read provider usage from the focused workspace’s account owner (or a picked machine's), including that host’s own remote snapshot. */
+export function useOwnerUsageRateLimits(
+  local: RateLimitState,
+  overrideHostId: ExecutionHostId | null = null
+): OwnerUsageRateLimits {
+  const active = useActiveAccountOwner(LOCAL_TARGET, overrideHostId)
+  // Fork (BAD-1704): this computer's accounts (or a focused WSL host's), not a server's, unless a
+  // machine was picked.
+  const owner = overrideHostId ? active : forkStatusBarAccountOwner(active)
   const visibleHostLabel = useAppStore((s) => {
-    const host = visibleAccountHostId(s)
+    const host = overrideHostId ?? visibleAccountHostId(s)
     return host ? selectExecutionHostDisplayLabel(s, host) : null
   })
   const previousOwner = useRef(owner)

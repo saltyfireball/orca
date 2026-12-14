@@ -41,6 +41,7 @@ export function HostOrcaUpdateSheet(props: {
   online: boolean
   onClose: () => void
   onDownload: () => void
+  onRecheck: () => void
   onRestart: () => void
   /** Fork (BAD-1335): Restart Now or Stop Waiting while the computer holds the restart. */
   onInstallWait: (choice: 'now' | 'stop') => void
@@ -101,6 +102,11 @@ export function HostOrcaUpdateSheet(props: {
               host: props.hostName
             })}
           />
+        ) : phase === 'checking' ? (
+          <MobileStateView
+            loading
+            title={t('settings.appUpdateSettingsRows.checking', 'Checking…')}
+          />
         ) : phase === 'updated' ? (
           <MobileStateView
             icon={CircleCheck}
@@ -139,7 +145,9 @@ export function HostOrcaUpdateSheet(props: {
             details={entry?.error ?? null}
             action={
               props.online
-                ? { label: t('host.updates.tryAgain', 'Try again'), onPress: props.onDownload }
+                ? entry?.error === 'remote_update_runtime_changed' || entry?.needsRecheck
+                  ? { label: t('host.updates.checkAgain', 'Check again'), onPress: props.onRecheck }
+                  : { label: t('host.updates.tryAgain', 'Try again'), onPress: props.onDownload }
                 : null
             }
           />
@@ -223,6 +231,11 @@ function orcaUpdateFailureLine(error: string | null, t: Translate): string {
       return t(
         'host.updates.failedVersionMismatch',
         'The downloaded update changed before installation. Check again before retrying.'
+      )
+    case 'remote_update_runtime_changed':
+      return t(
+        'host.updates.failedRuntimeChanged',
+        'Orca restarted since it was checked. Check again before retrying.'
       )
     case 'remote_update_not_available':
     case 'remote_update_status_unavailable':

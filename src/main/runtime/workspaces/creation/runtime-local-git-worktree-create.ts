@@ -18,8 +18,11 @@ import type {
   RemoteTrackingBase
 } from '../../repositories/runtime-remote-fetch-controller'
 import { staleRemoteTrackingBaseWarning } from '../../repositories/runtime-remote-tracking-base-fetch'
-import type { RuntimeLocalWorktreeCreateBase } from './runtime-local-worktree-create-base'
-import { forkRepoProgramsOffActive } from '../../../fork/repo-programs-off/repo-programs-off'
+import {
+  applyDeferredTrackingBaseFallbackIfAbsent,
+  type RuntimeLocalWorktreeCreateBase
+} from './runtime-local-worktree-create-base'
+import * as fork from '../../../fork/worktree-create/local-git-worktree-create-hooks'
 import { isGeneratedWorktreeCreateName } from '../../../../shared/new-workspace/worktree-create-retry-policy'
 import {
   consumePreparedWorktreeCreate,
@@ -32,18 +35,26 @@ import {
 import type { WorktreeCreateTimingRecorder } from '../../../workspaces/creation/worktree-create-timing'
 import { exactNameLateCollision } from '../../../workspaces/creation/worktree-create-exact-name'
 import { runtimePathExists } from '../catalog/runtime-worktree-filesystem'
-import { forkCloneIgnoredFolders } from '../../../fork/apfs-clone/apfs-clone-folders'
 
 export type RuntimeLocalBaseRefRefresh = {
   /** Awaits the deferred refresh started before naming, if any; returns a warning when it failed. */
-  finish: (checkoutExistingBranch: boolean) => Promise<string | undefined>
+  finish: (
+    checkoutExistingBranch: boolean,
+    options?: { skipRequiredBaseSettlement?: boolean }
+  ) => Promise<string | undefined>
 }
 
 // Refresh cannot change base/name; overlap it with naming's PR lookup, then await before add as desktop does.
 export function startRuntimeLocalBaseRefRefresh(args: {
   repoPath: string
   base: RuntimeLocalWorktreeCreateBase
+  allowLocalBaseFallback?: boolean
   localWorktreeGitOptions: LocalGitExecOptions
+  hasRemoteTrackingRef?: (
+    repoPath: string,
+    base: RemoteTrackingBase,
+    options?: LocalGitExecOptions
+  ) => Promise<boolean>
   refreshRemoteTrackingBase: (
     repoPath: string,
     base: RemoteTrackingBase,
@@ -61,13 +72,44 @@ export function startRuntimeLocalBaseRefRefresh(args: {
     )
     // Handle refresh rejection even if naming throws before finish awaits it.
     void refresh.catch(() => undefined)
-    return {
-      finish: async (checkoutExistingBranch) =>
-        staleRemoteTrackingBaseWarning(
-          await args.timing.time('refresh_base_ref', () => refresh),
+    let settledRefresh: Promise<RemoteFetchResult> | null = null
+    let settledFallback: Promise<boolean> | null = null
+    const awaitRefresh = (): Promise<RemoteFetchResult> =>
+      (settledRefresh ??= args.timing.time('refresh_base_ref', () => refresh))
+    const settleRequiredBase = async (result: RemoteFetchResult): Promise<boolean> => {
+      if (
+        (!result.ok || result.cached) &&
+        args.hasRemoteTrackingRef &&
+        !(await args.hasRemoteTrackingRef(
+          args.repoPath,
           remoteTrackingBase,
-          checkoutExistingBranch
-        )
+          args.localWorktreeGitOptions
+        ))
+      ) {
+        // Confirm true absence before switching bases so a transient object read error never picks a different branch.
+        return applyDeferredTrackingBaseFallbackIfAbsent({
+          repoPath: args.repoPath,
+          base: args.base,
+          remoteTrackingBase,
+          refreshOk: result.ok,
+          allowLocalBaseFallback: args.allowLocalBaseFallback,
+          localWorktreeGitOptions: args.localWorktreeGitOptions
+        })
+      }
+      return false
+    }
+    return {
+      finish: async (checkoutExistingBranch, options) => {
+        const result = await awaitRefresh()
+        if (options?.skipRequiredBaseSettlement) {
+          return staleRemoteTrackingBaseWarning(result, remoteTrackingBase, checkoutExistingBranch)
+        }
+        const fellBack = await (settledFallback ??= settleRequiredBase(result))
+        if (fellBack) {
+          return undefined
+        }
+        return staleRemoteTrackingBaseWarning(result, remoteTrackingBase, checkoutExistingBranch)
+      }
     }
   }
   if (deferredRefresh === 'origin') {
@@ -112,8 +154,11 @@ export async function createRuntimeLocalGitWorktree(args: {
   addResult: AddWorktreeResult
   staleBaseWarning?: string
 }> {
+  const staleBaseWarning = await args.baseRefRefresh.finish(args.checkoutExistingBranch, {
+    skipRequiredBaseSettlement:
+      args.request.branchIntent === 'open-existing-v2' && args.checkoutExistingBranch
+  })
   const { baseBranch, remoteTrackingBase } = args.base
-  const staleBaseWarning = await args.baseRefRefresh.finish(args.checkoutExistingBranch)
   const sparseDirectories = args.request.sparseCheckout
     ? normalizeSparseDirectories(args.request.sparseCheckout.directories)
     : []
@@ -136,6 +181,7 @@ export async function createRuntimeLocalGitWorktree(args: {
     ...preparedWorktreeOptions,
     // Name resolution only picks a path that does not exist and claims it.
     pathProvenAbsent: true,
+    ...(args.base.verifiedBase ? { verifiedBase: args.base.verifiedBase } : {}),
     ...(args.checkoutExistingBranch ? { checkoutExistingBranch: true } : {}),
     ...(args.request.branchIntent === 'open-existing-v2' && !args.checkoutExistingBranch
       ? { trackRemoteBranch: true }
@@ -152,9 +198,7 @@ export async function createRuntimeLocalGitWorktree(args: {
     addResult = await runOrcaWorktreeMutation(args.repo.id, () =>
       args.timing.time('git_worktree_add', async () => {
         // Exact mode skips prepared checkouts so the final write is a non-forcing `worktree add -b`.
-        if (forkRepoProgramsOffActive()) {
-          // Fork (BAD-1720): a prepared checkout ran the repository's programs, and its rearm would again.
-        } else if (
+        if (
           sparseDirectories.length > 0 ||
           args.checkoutExistingBranch ||
           args.request.branchIntent === 'open-existing-v2' ||
@@ -164,7 +208,8 @@ export async function createRuntimeLocalGitWorktree(args: {
             status: 'miss',
             reason: sparseDirectories.length > 0 ? 'sparse_checkout' : 'checkout_existing_branch'
           })
-        } else {
+          // Fork (BAD-1720): a prepared checkout ran the repository's programs, and its rearm would again.
+        } else if (!fork.forkRepoProgramsOffActive()) {
           const preparedAttempt = await consumePreparedWorktreeCreate({
             repoPath: args.repo.path,
             workspaceRoot: args.workspaceRoot,
@@ -228,7 +273,7 @@ export async function createRuntimeLocalGitWorktree(args: {
       : error
   }
   // Fork (SLRM-2270): on macOS clone ignored folders (node_modules) from the project before setup.
-  await forkCloneIgnoredFolders(args.repo.path, args.worktreePath, args.localWorktreeGitOptions)
+  await fork.cloneIgnoredFolders(args)
   if (shouldRetireGeneratedName) {
     await retireGeneratedWorktreeName(
       args.store as Parameters<typeof retireGeneratedWorktreeName>[0],

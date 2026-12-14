@@ -39,10 +39,11 @@ import {
   downloadHostOrcaUpdate,
   prepareHostOrcaUpdateSheet,
   readHostOrcaUpdate,
-  resolveHostOrcaInstallWait,
+  recheckHostOrcaUpdate,
   restartHostOrcaUpdate,
   settleHostOrcaUpdate
 } from './host-orca-update'
+import { resolveHostOrcaInstallWait } from './host-orca-install-wait'
 import { useHostOrcaUpdate } from './use-host-orca-update'
 import {
   checkHostAgentCliUpdates,
@@ -210,6 +211,7 @@ export function HostUpdatesSection(props: {
       online={online}
       onClose={closeSheet}
       onDownload={() => void downloadHostOrcaUpdate(connections, hostId, props.hostName)}
+      onRecheck={() => void recheckHostOrcaUpdate(connections, hostId, props.hostName)}
       onRestart={() => void restartHostOrcaUpdate(connections, hostId)}
       onInstallWait={(choice) => void resolveHostOrcaInstallWait(connections, hostId, choice)}
     />

@@ -25,7 +25,10 @@ import { AgentPickerModelRow } from '../../../../agent/AgentPickerModelRow'
 import { AgentPickerLegacyModelsToggle } from '../../../../agent/AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from '../../../../agent/use-legacy-models-expanded'
 import { useSetupModelHighlight } from '../../../../agent/use-setup-model-highlight'
-import { NativeChatModelNeedsCliUpdateRow } from './NativeChatModelNeedsCliUpdateRow'
+import {
+  NativeChatModelCliUpdatePrompt,
+  resolveModelCliUpdatePrompt
+} from './NativeChatModelCliUpdatePrompt'
 import { NativeChatTypedModelRow } from './NativeChatTypedModelRow'
 import { typedModelId } from '../../../../../../../shared/native-chat/input/session-options/native-chat-typed-model-id'
 
@@ -86,10 +89,12 @@ export function NativeChatModelCombobox({
     query: searching ? query : '',
     expanded: legacyExpanded
   })
+  const listedModelIds = useMemo(() => new Set(choices.map((choice) => choice.value)), [choices])
   // A model the CLI already lists is pickable, whatever the list says it needs.
-  const needsUpdate = cliUpdate
-    ? cliUpdate.models.filter((model) => !choices.some((choice) => choice.value === model.id))
-    : []
+  const promptMatch = useMemo(
+    () => resolveModelCliUpdatePrompt(cliUpdate, listedModelIds, query),
+    [cliUpdate, listedModelIds, query]
+  )
   // BAD-964: an id the list lacks can still be typed; the agent checks it when the chat runs.
   const typedModel = readOnly
     ? null
@@ -165,22 +170,18 @@ export function NativeChatModelCombobox({
             search.current?.focus()
           }}
         >
-          <CommandEmpty>
-            {t('components.native-chat.composer.noModelsMatch', 'No models match your search.')}
-          </CommandEmpty>
+          {!promptMatch ? (
+            <CommandEmpty>
+              {t('components.native-chat.composer.noModelsMatch', 'No models match your search.')}
+            </CommandEmpty>
+          ) : null}
+          {cliUpdate && promptMatch ? (
+            <NativeChatModelCliUpdatePrompt match={promptMatch} cliUpdate={cliUpdate} />
+          ) : null}
           <NativeChatSessionOptionWriteGroup busy={busy}>
             <CommandGroup>
               {/* One keyed array, so a row moving between sections keeps its highlight. */}
               {[
-                ...(cliUpdate
-                  ? needsUpdate.map((model) => (
-                      <NativeChatModelNeedsCliUpdateRow
-                        key={`cli-update:${model.id}`}
-                        model={model}
-                        update={cliUpdate}
-                      />
-                    ))
-                  : []),
                 ...sections.rows.map(renderChoice),
                 ...(sections.legacy?.rows ?? []).map(renderChoice),
                 <AgentPickerLegacyModelsToggle

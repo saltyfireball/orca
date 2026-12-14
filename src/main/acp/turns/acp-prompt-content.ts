@@ -28,8 +28,7 @@ import type { AcpStructuredConnection } from '../process/acp-structured-connecti
 import { acpSessionAcceptsImages } from '../protocol/acp-image-capability'
 import type { ContentBlock } from '../generated/acp-protocol.generated'
 import { acpFileMentionLinks } from './acp-file-mention-links'
-import { customAcpAttachmentResources } from '../../fork/custom-acp-agents/custom-acp-attachment-resources'
-import { getAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import * as fork from '../../fork/custom-acp-agents/acp-prompt-content-hooks'
 
 // Reserve space for the JSON-RPC envelope around the prompt blocks.
 const ACP_PROMPT_LINE_BUDGET = ACP_MAX_LINE_BYTES - 64 * 1024
@@ -148,17 +147,10 @@ export async function acpPromptBlocks(
   const blockBytes = (block: ContentBlock): number => Buffer.byteLength(JSON.stringify(block))
   const signal = AbortSignal.timeout(READ_TIMEOUT_MS)
   if (attachmentStoreRoot !== undefined) {
-    // An image the agent takes as an image block is not embedded a second time.
-    const texts = blocks.flatMap((block, index) =>
-      block.type === 'text' && !(acceptsImages && body.blocks[index]?.type === 'image-ref')
-        ? [block.text]
-        : []
-    )
-    const used = 2 + blocks.length + blocks.reduce((n, b) => n + blockBytes(b), 0)
     blocks.push(
-      ...(await customAcpAttachmentResources(texts, attachmentStoreRoot, {
+      ...(await fork.acpAttachmentResourceBlocks(blocks, body, acceptsImages, attachmentStoreRoot, {
         perFileBytes: ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES,
-        encodedBudget: ACP_PROMPT_LINE_BUDGET - used,
+        lineBudget: ACP_PROMPT_LINE_BUDGET,
         signal
       }))
     )
@@ -212,29 +204,62 @@ export async function acpPromptBlocks(
   return blocks
 }
 
-function withEscapedContext(
+/** `text` with the parts of `quoted` (spans of the message's words) it holds escaped; `offset` is
+ *  where `text` starts in those words. */
+function escapeQuoted(
+  text: string,
+  offset: number,
+  quoted: NonNullable<AgentJournalMessageItem['quoted']>,
+  escape: (text: string) => string
+): string {
+  let escaped = ''
+  let at = 0
+  for (const [start, end] of quoted) {
+    const from = Math.max(start - offset, at)
+    const to = Math.min(end - offset, text.length)
+    if (from < to) {
+      escaped += text.slice(at, from) + escape(text.slice(from, to))
+      at = to
+    }
+  }
+  return escaped + text.slice(at)
+}
+
+function withEscapedCommands(
   body: AgentJournalMessageItem,
   context: AgentSessionPrependedContext | undefined,
   escape: ((text: string) => string) | undefined
 ): AgentJournalMessageItem {
-  if (!context || !escape) {
+  if (!escape || (!context && !body.quoted?.length)) {
     return body
   }
-  if ('blocks' in context) {
-    const blocks = body.blocks.map((block, index) =>
-      index < context.blocks && block.type === 'text'
-        ? { ...block, text: escape(block.text) }
-        : block
-    )
-    return { ...body, blocks }
+  const quoted = body.quoted ?? []
+  if (context && 'textChars' in context) {
+    const [merged, ...rest] = body.blocks
+    if (merged?.type !== 'text') {
+      return body
+    }
+    const words = merged.text.slice(context.textChars)
+    const text =
+      escape(merged.text.slice(0, context.textChars)) + escapeQuoted(words, 0, quoted, escape)
+    return { ...body, blocks: [{ ...merged, text }, ...rest] }
   }
-  const [merged, ...rest] = body.blocks
-  if (merged?.type !== 'text') {
-    return body
-  }
-  const text =
-    escape(merged.text.slice(0, context.textChars)) + merged.text.slice(context.textChars)
-  return { ...body, blocks: [{ ...merged, text }, ...rest] }
+  const lead = context?.blocks ?? 0
+  // Each of the person's text blocks starts where `messageWords` puts it: empty ones are skipped and
+  // the rest joined by a line break.
+  let offset = 0
+  const blocks = body.blocks.map((block, index) => {
+    if (block.type !== 'text' || (index >= lead && !block.text)) {
+      return block
+    }
+    if (index < lead) {
+      return { ...block, text: escape(block.text) }
+    }
+    const text = escapeQuoted(block.text, offset, quoted, escape)
+    offset += block.text.length + 1
+    return { ...block, text }
+  })
+  return { ...body, blocks }
 }
 
 /** Ends each text block that another follows: Orca's leading context blocks with a paragraph
@@ -255,21 +280,6 @@ function isWithheldCommand(body: AgentJournalMessageItem, withheld: readonly str
   return text.startsWith('/') && withheld.includes(text.slice(1).split(/\s/, 1)[0].toLowerCase())
 }
 
-/** BAD-1470: the attachment store whose files ride as embedded resources, for an agent whose
- *  dialect embeds attachments and whose initialize advertises `embeddedContext`. */
-async function acpEmbeddedAttachmentRoot(session: {
-  spec: Pick<AcpLaunchSpec, 'dialect'>
-  connection: Pick<AcpStructuredConnection, 'initialize'>
-}): Promise<string | undefined> {
-  if (!session.spec.dialect.embedsAttachments) {
-    return undefined
-  }
-  const initialized = await session.connection.initialize()
-  return initialized.agentCapabilities?.promptCapabilities?.embeddedContext === true
-    ? getAgentSessionAttachmentStore()?.rootDir
-    : undefined
-}
-
 export async function acpDispatchPrompt(
   body: AgentJournalMessageItem,
   session: {
@@ -287,10 +297,10 @@ export async function acpDispatchPrompt(
   }
   try {
     const blocks = await acpPromptBlocks(
-      withEscapedContext(body, prependedContext, session.spec.dialect.escapeContextCommands),
+      withEscapedCommands(body, prependedContext, session.spec.dialect.escapeContextCommands),
       await acpSessionAcceptsImages(session),
       session.spec.dialect.linksFileMentions ? session.cwd : undefined,
-      await acpEmbeddedAttachmentRoot(session)
+      await fork.acpEmbeddedAttachmentRoot(session)
     )
     return session.spec.dialect.gluesTextBlocks
       ? separatedTextBlocks(

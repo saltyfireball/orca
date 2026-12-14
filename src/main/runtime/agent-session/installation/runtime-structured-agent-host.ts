@@ -44,6 +44,7 @@ import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings
 import { continuesAfterUsageLimit } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import { hostSleepKey } from '../../terminal/stop/worktree-terminal-sleep-key'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
+import { createSupersededRunCheck } from '../../../native-chat/agent-session-wire/recovery/superseded-scheduled-automation-sessions'
 import type { AutomaticSwitchProvider } from '../../../providers/accounts/automatic-switch-adapter'
 import type { AutomaticPaneMoveDeps } from '../../session-lifecycle/projection/automatic-pane-move'
 import {
@@ -173,10 +174,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       restartAgentPaneInPlace: (...args) => this.restartAgentPaneInPlace(...args)
     }
     // Fork (BAD-1670): the fork's gate in front of each restart.
-    const paneMover = new fork.ForkAutomaticPaneMover(
-      paneMove,
-      fork.forkAutomaticPaneMoveGate(settings)
-    )
+    const paneMover = fork.forkPaneMover(paneMove, settings)
     this.requireStore().onSettingsChanged?.((updates) => {
       if ('automaticAccountSwitching' in updates && updates.automaticAccountSwitching !== true) {
         paneMover.clearHolderSnapshots()
@@ -274,6 +272,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         hostId === undefined
           ? this.isWorktreeTerminalSleepHeld(workspaceId)
           : this.terminalSleepStateByHostWorktree.has(hostSleepKey(hostId, workspaceId)),
+      isSupersededRun: createSupersededRunCheck(() => this.store?.getAutomationRunsSnapshot?.()),
       automaticSwitchAdapters,
       ...accountSources
     }

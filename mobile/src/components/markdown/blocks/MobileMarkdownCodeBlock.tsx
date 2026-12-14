@@ -11,6 +11,7 @@ import { pressedStyle } from '../../../theme/mobile-theme'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { MobileSyntaxSegments } from '../../code-presentation/MobileSyntaxSegments'
 import {
+  chatActionIcon,
   MobileSourceCopyButton,
   paddedIconButton
 } from '../../code-presentation/MobileSourceCopyButton'
@@ -92,7 +93,10 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
               onPress={() => setWrapped(!wrapped)}
             >
               <View style={[styles.codeWrapButton, wrapped && styles.codeWrapButtonOn]}>
-                <TextWrap size={16} color={wrapped ? colors.textPrimary : colors.textMuted} />
+                <TextWrap
+                  {...chatActionIcon}
+                  color={wrapped ? colors.textPrimary : colors.textMuted}
+                />
               </View>
             </Pressable>
           ) : null}
@@ -106,7 +110,7 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
           <MobileMarkdownRunButton code={code} language={language} />
         </View>
       </View>
-      <View style={styles.codeBody}>
+      <View style={[styles.codeBody, wrapped && styles.codeBodyWrapped]}>
         {/* A separate column, so selecting or copying the code never picks up line numbers.
             Wrapped lines would drift from it, so wrapping drops it. */}
         {code && !wrapped ? (

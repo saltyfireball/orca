@@ -21,7 +21,8 @@ import {
   claudeDispatchInvokesSlashCommand,
   claudeDispatchRenamesSession,
   claudeDispatchMessageContent,
-  claudeDispatchRejection
+  claudeDispatchRejection,
+  rejectClaudeBuiltinReset
 } from './claude-structured-dispatch-content'
 import { withClaudeMcpSkill } from '../mcp-skills/claude-mcp-skill-session'
 import { claudeNextJoinsCompactedRequest } from '../../cli-capabilities/claude-hook-event-versions'
@@ -52,7 +53,7 @@ import {
   StructuredAgentSessionInputNotAdmitted,
   type StructuredAgentSessionAdmitFreshInput
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
-import { recordAgentLetter } from '../claude-agent-letter-ledger'
+import { recordAgentLetterDelivered } from '../claude-agent-letter-ledger'
 
 const MAX_ACTIVE_DISPATCH_WAITERS = 64
 
@@ -147,6 +148,7 @@ export async function dispatchClaudeTurn(
   let content: unknown[]
   try {
     content = await claudeDispatchMessageContent(input.body)
+    rejectClaudeBuiltinReset(content, session.commands)
   } catch (error) {
     return { state: 'rejected', ...claudeDispatchContentRejection(error) }
   }
@@ -269,8 +271,7 @@ export async function dispatchClaudeTurn(
     if (waiter.settledUuid) {
       const uuid = await replay.promise
       if (uuid) {
-        recordAgentLetter(session, input.body, content, uuid)
-        appContext?.delivered()
+        recordAgentLetterDelivered(session, input.body, content, uuid, appContext)
         return {
           state: 'accepted',
           providerIdentity: { provider: 'claude', sessionId: session.providerSessionId, uuid }
@@ -294,8 +295,7 @@ export async function dispatchClaudeTurn(
     appContext?.delivered()
     return { state: 'unknown', reason: dispatchWriteOutcomeUnknownReason(error) }
   }
-  recordAgentLetter(session, input.body, content, sentUuid)
-  appContext?.delivered()
+  recordAgentLetterDelivered(session, input.body, content, sentUuid, appContext)
   // Admit on write: an echo may wait for the current turn; replay settles delivery later.
   return { state: 'admitted' }
 }

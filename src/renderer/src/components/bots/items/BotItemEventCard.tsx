@@ -21,7 +21,6 @@ import {
   isSameBotItemActorAssignee
 } from '../../../../../shared/bots/bot-item-schema'
 import * as fork from '../../../fork/bot-owner-steps/event-card-hooks'
-import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
 import { itemWaitEnded, linkedWaitsOnly } from '../../../../../shared/automations/item-wait-events'
 import { BotItemBotNamesContext, botItemOwnerAssigneeLabel } from './BotItemAssigneeMenu'
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
@@ -380,8 +379,9 @@ export function BotItemEventCard({
     return null
   }
   const name =
-    otherBotName(event, item, botNames) ?? botItemActorName(event, item, t, bot, viewerAccountId)
-  const orca = event.actor.kind === 'orca'
+    otherBotName(event, item, botNames) ??
+    fork.botItemActorName(event, item, t, bot, viewerAccountId)
+  const orca = !fork.showsBotItemSenderHeader(event.actor)
   const card = {
     avatar: <BotItemActorAvatar bot={bot} actor={event.actor} name={name} />,
     name,

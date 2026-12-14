@@ -1,8 +1,9 @@
 // Return best-effort gateway outcomes instead of throwing through notification fan-out.
-import { forkStablyCloudFetch } from '../../fork/stably-cloud/stably-cloud-source'
+import { forkStablyCloudGate } from '../../fork/stably-cloud/stably-cloud-source'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
+import { mainSessionFetch } from '../../network/main-session-fetch'
 import type { E2EEKeypair } from '../rpc/server/pairing/e2ee-keypair'
 import type {
   MobilePushAgentState,
@@ -72,7 +73,8 @@ export class PushGatewayClient {
 
   constructor(options: PushGatewayClientOptions) {
     this.origin = new URL(options.gatewayUrl).origin
-    this.fetchImpl = options.fetch ?? forkStablyCloudFetch // Fork (BAD-896)
+    // Fork (BAD-896): upstream's cloud switch refuses the call once it is off.
+    this.fetchImpl = options.fetch ?? forkStablyCloudGate(mainSessionFetch)
     this.session = new PushGatewaySession({
       origin: this.origin,
       keypair: options.keypair,

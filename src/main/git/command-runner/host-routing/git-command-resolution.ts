@@ -7,6 +7,7 @@ import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-s
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { isWslDirectGitReadCommand } from '../../../../shared/git/commands/git-command-classification'
 import { withFetchSkipAutoMaintenanceArgs } from '../../../../shared/git/fetch/git-fetch-auto-maintenance'
+import { withBackgroundNoFsmonitorArgs } from '../../../../shared/git/compatibility/git-background-fsmonitor-args'
 import {
   disableWslGitReadEnvironment,
   getWslGitReadEnvironment,
@@ -26,10 +27,14 @@ import type { GitExecOptions } from '../git-exec-options'
 import { withFsmonitorOffForReads } from '../../../../shared/fork/git-repo-local-programs'
 
 function spawnGitArgs(args: string[], options: GitExecOptions): string[] {
-  return withFsmonitorOffForReads(
+  const withMaintenance =
     options.timeout !== undefined || options.signal !== undefined
       ? withFetchSkipAutoMaintenanceArgs(args)
       : args
+  // Fork (BAD-1477): worktree reads never start core.fsmonitor; upstream's check sees the flag.
+  return withBackgroundNoFsmonitorArgs(
+    withFsmonitorOffForReads(withMaintenance),
+    options.admissionTier
   )
 }
 

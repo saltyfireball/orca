@@ -1,4 +1,4 @@
-import { net } from 'electron'
+import { mainSessionFetch } from '../../network/main-session-fetch'
 import type { ChangelogData } from '../../../shared/updater/update-status-types'
 import { currentForkStablyCloudEnabled } from '../../fork/stably-cloud/stably-cloud-source'
 import { compareVersions } from './updater-fallback'
@@ -25,7 +25,6 @@ function hasRichContent(entry: ChangelogEntry): boolean {
   return Boolean(entry.mediaUrl)
 }
 
-// Electron net.fetch honors app proxy/certificate settings and avoids renderer CORS.
 export async function fetchChangelog(
   incomingVersion: string,
   localVersion: string
@@ -33,7 +32,7 @@ export async function fetchChangelog(
   if (!currentForkStablyCloudEnabled()) {
     return null // Fork (BAD-896)
   }
-  const res = await net.fetch('https://orca.dev/whats-new/changelog.json', {
+  const res = await mainSessionFetch('https://orca.dev/whats-new/changelog.json', {
     signal: AbortSignal.timeout(5000)
   })
   if (!res.ok) {

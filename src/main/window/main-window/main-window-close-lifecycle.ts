@@ -8,7 +8,8 @@ import { resolveWindowCloseAction } from './window-close-decision'
 import type { CreateMainWindowOptions } from './main-window-contracts'
 import type { MainWindowFocusLifecycle } from './main-window-focus-lifecycle'
 import type { MainWindowStateLifecycle } from './main-window-state-lifecycle'
-import { syncTrafficLightPosition } from './main-window-visual-lifecycle'
+import { syncWindowChrome } from './main-window-visual-lifecycle'
+import type { TitleBarOverlayColors } from '../presentation/window-title-bar-overlay'
 import { consumeUserQuitWindowClose } from './user-quit-window-close'
 import {
   getWindowCloseInFlight,
@@ -247,11 +248,16 @@ export function installMainWindowCloseLifecycle(args: {
       mainWindow.close()
     }
   }
-  const trafficLightChannel = 'ui:sync-traffic-lights'
-  const onSyncTrafficLights = (_event: Electron.IpcMainEvent, zoomFactor: number): void => {
-    syncTrafficLightPosition(mainWindow, zoomFactor)
+  const windowChromeChannel = 'ui:sync-window-chrome'
+  const onSyncWindowChrome = (
+    _event: Electron.IpcMainEvent,
+    zoomFactor: number,
+    colors?: TitleBarOverlayColors
+  ): void => {
+    const validColors = colors && typeof colors === 'object' ? colors : undefined
+    syncWindowChrome(mainWindow, zoomFactor, validColors)
   }
-  ipcMain.on(trafficLightChannel, onSyncTrafficLights)
+  ipcMain.on(windowChromeChannel, onSyncWindowChrome)
 
   // Custom Windows/Linux controls replace hidden native titlebar buttons.
   const minimizeChannel = 'window:minimize'
@@ -311,7 +317,7 @@ export function installMainWindowCloseLifecycle(args: {
     mainWindow.removeListener('restore', onReactivate)
     mainWindow.removeListener('focus', onReactivate)
     clearQuitRendererAckTimer()
-    ipcMain.removeListener(trafficLightChannel, onSyncTrafficLights)
+    ipcMain.removeListener(windowChromeChannel, onSyncWindowChrome)
     ipcMain.removeListener(minimizeChannel, onMinimize)
     ipcMain.removeListener(maximizeChannel, onMaximize)
     ipcMain.removeListener(requestCloseChannel, onRequestClose)

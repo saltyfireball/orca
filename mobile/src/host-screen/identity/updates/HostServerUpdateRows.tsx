@@ -26,11 +26,12 @@ import {
   downloadHostOrcaUpdate,
   prepareHostOrcaUpdateSheet,
   readHostOrcaUpdateState,
-  resolveHostOrcaInstallWait,
+  recheckHostOrcaUpdate,
   restartHostOrcaUpdate,
   settleHostOrcaUpdate,
   type HostOrcaUpdate
 } from './host-orca-update'
+import { resolveHostOrcaInstallWait } from './host-orca-install-wait'
 import { HostOrcaUpdateSheet } from './HostOrcaUpdateSheet'
 import { HostServerUpdateFailedRow } from './HostServerUpdateFailedRow'
 import { hostOrcaUpdateKey } from './host-orca-update-transport'
@@ -373,6 +374,7 @@ export function useHostServerUpdates(props: {
         online={online}
         onClose={close}
         onDownload={() => open && void downloadHostOrcaUpdate(connections, open.key, open.name)}
+        onRecheck={() => open && void recheckHostOrcaUpdate(connections, open.key, open.name)}
         onRestart={() => open && void restartHostOrcaUpdate(connections, open.key)}
         onInstallWait={(choice) =>
           open && void resolveHostOrcaInstallWait(connections, open.key, choice)

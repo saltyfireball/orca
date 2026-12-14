@@ -180,6 +180,11 @@ export async function acquireAcpStructuredSession(input: {
         ? { requestGeneration: `relay:${relayed?.child.relayId ?? connection.relayId}` }
         : {}),
       onAgentTurnEnded: relayed?.turns.agentTurnEnded ?? connection.onAgentTurnEnded,
+      onSessionLost: (error) => {
+        if (session && !childState.acpKeepsSessionAfterLoss(session, error)) {
+          input.onConnectionLost(session, error)
+        }
+      },
       providerSessionId,
       dialect: spec.dialect,
       now,
@@ -247,10 +252,11 @@ export async function acquireAcpStructuredSession(input: {
     ended: false,
     exitObservedAt: null,
     releaseSpawnWindow,
-    open: (signal) =>
+    open: (signal, openOptions) =>
       initializeAcpStructuredSession({
         acquire: run,
         signal,
+        allowAutoFallback: openOptions?.allowAutoFallback,
         deps,
         generation,
         launch: spawnedLaunch,

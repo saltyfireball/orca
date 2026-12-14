@@ -43,6 +43,8 @@ export type RemoteServerUpdateEntry = {
   install?: RemoteServerUpdateInstallResult
   /** Fork (BAD-1227): the host holds the restart for busy agents and runs it once they finish. */
   installWaiting?: RemoteServerUpdateInstallWait
+  /** True when a stale-runtime refusal requires a fresh check before retrying download. */
+  needsRecheck?: boolean
 }
 
 export type RemoteServerUpdateTransport = {
@@ -68,6 +70,8 @@ export type RemoteServerUpdateTransport = {
   now?: () => number
   /** Words a failure for this client's UI; defaults to the raw error message. */
   describeError?: (error: unknown) => string
+  /** True when check/download/install already enforce entry.runtimeId at the transport layer. */
+  fencesRuntimeId?: boolean
 }
 
 /** A failure in the client's words, else the raw error message. */

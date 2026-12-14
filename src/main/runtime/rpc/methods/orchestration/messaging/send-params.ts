@@ -143,3 +143,6 @@ export const SendParams = lazyZodSchema(() =>
       ...(params.body === '' ? { body: undefined } : {})
     }))
 )
+
+/** Fork (BAD-1075): how the card names a sender this Orca has no record of. */
+export type ForkAnswerSender = { answerSenderSnapshot?: string }

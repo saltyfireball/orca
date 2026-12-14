@@ -25,11 +25,7 @@ import type { HomeBotRow } from '../bots/home-bot-rows'
 import { MobileHomeTasksSection } from '../MobileHomeTasksSection'
 import type { MobileHomeData } from '../use-mobile-home-data'
 import { HOME_EASE_OUT } from './home-tabs'
-import {
-  MobileHomeTabHeader,
-  MobileHomeTabTitle,
-  useMobileHomeTabTitle
-} from './MobileHomeTabHeader'
+import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { MobileQuickTaskButton } from '../../components/fork/quick-task/MobileQuickTaskButton'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
@@ -39,7 +35,7 @@ export function MobileHomeFeedTab(props: {
   bottomInset: number
   agentHandlers: AgentListRowHandlers
   onSeeAllAgents: () => void
-  onOpenBot: (row: HomeBotRow) => void
+  onOpenBot: (row: HomeBotRow, paneKey?: string) => void
   onSeeAllBots: () => void
   onOpenHost: (host: HostCatalogEntry) => void
   onOpenHostActions: (host: HostCatalogEntry) => void
@@ -56,8 +52,7 @@ export function MobileHomeFeedTab(props: {
   const { data } = props
   const [refreshing, setRefreshing] = useState(false)
   const animate = useFeedMotion(props.active)
-  // Pull to refresh needs the fold settled after the scroll, not snapped.
-  const tabTitle = useMobileHomeTabTitle({ refreshable: true })
+  const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.feed', 'Feed')
   // Settings lives here only, so it shows on every Feed state, pairing and loading included.
   const header = (
@@ -76,21 +71,14 @@ export function MobileHomeFeedTab(props: {
       }
     />
   )
-  const pageTitle = <MobileHomeTabTitle title={title} tabTitle={tabTitle} />
   // Keychain reads can outlast the splash; show the title instead of a blank frame.
   if (!data.homeListsReady) {
-    return (
-      <>
-        {header}
-        {pageTitle}
-      </>
-    )
+    return header
   }
   if (data.hostCatalog.length === 0) {
     return (
       <>
         {header}
-        {pageTitle}
         <MobileHomeEmptyState
           contentMaxWidth={contentMaxWidth}
           isWideLayout={isWideLayout}
@@ -125,7 +113,6 @@ export function MobileHomeFeedTab(props: {
           />
         }
       >
-        {pageTitle}
         <FeedMotionContext value={animate}>
           <FeedSection>
             <MobileHomeAppMoveBanner />

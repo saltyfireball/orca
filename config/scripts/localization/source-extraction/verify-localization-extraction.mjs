@@ -9,6 +9,10 @@ import {
   UPSTREAM_KEYS_REPLACED_BY_FORK,
   isForkLocalizationKey
 } from '../../fork/fork-localization.mjs'
+import {
+  collectSearchKeywordDiagnostics,
+  reportSearchKeywordTranslatorAliases
+} from '../catalog-validation/verify-localization-catalog-search-keywords.mjs'
 
 const EN_CATALOG_PATH = path.join('src', 'renderer', 'src', 'i18n', 'locales', 'en.json')
 const PLACEHOLDER_RE = /\{\{[^}]+\}\}/g
@@ -66,12 +70,22 @@ function collapseCountOnlyKeys(extracted, english) {
   return extracted
 }
 
-export function compareExtraction(extractedCatalog, englishCatalog) {
+export function compareExtraction(extractedCatalog, englishCatalog, keywordSpecs = []) {
   const english = flattenCatalog(englishCatalog)
   const extracted = collapseCountOnlyKeys(flattenCatalog(extractedCatalog), english)
   // Fork hook (BAD-1639): fork keys live only as inline defaults.
   for (const key of [...extracted.keys()].filter(isForkLocalizationKey)) {
     extracted.delete(key)
+  }
+  for (const spec of keywordSpecs) {
+    if (typeof spec.fallback === 'string') {
+      const existing = extracted.get(spec.key)
+      if (existing === undefined || existing === '' || existing === english.get(spec.key)) {
+        extracted.set(spec.key, spec.fallback)
+      }
+    } else if (!extracted.has(spec.key)) {
+      extracted.set(spec.key, '')
+    }
   }
   const dynamicDefaults = [...extracted.entries()]
     .filter(([, value]) => value.length === 0)
@@ -118,9 +132,18 @@ export function collectKeyLiterals(sourceText, evidence) {
 }
 
 async function collectSourceKeyEvidence(root) {
-  const evidence = { literals: new Set(), dynamicPrefixes: new Set() }
+  const evidence = {
+    literals: new Set(),
+    dynamicPrefixes: new Set(),
+    translatorAliases: [],
+    keywordSpecs: []
+  }
   for (const file of await collectSourceFiles(root, path.join(root, KEY_LITERAL_SCAN_ROOT))) {
-    collectKeyLiterals(await fs.readFile(file, 'utf8'), evidence)
+    const sourceText = await fs.readFile(file, 'utf8')
+    collectKeyLiterals(sourceText, evidence)
+    const diagnostics = collectSearchKeywordDiagnostics(file, sourceText, root)
+    evidence.translatorAliases.push(...diagnostics.translatorAliases)
+    evidence.keywordSpecs.push(...diagnostics.keywordSpecs)
   }
   return evidence
 }
@@ -205,7 +228,7 @@ export async function main(root = process.cwd()) {
       fs.readFile(path.join(root, EN_CATALOG_PATH), 'utf8').then(JSON.parse),
       collectSourceKeyEvidence(root)
     ])
-    const result = compareExtraction(extractedCatalog, englishCatalog)
+    const result = compareExtraction(extractedCatalog, englishCatalog, keyEvidence.keywordSpecs)
     const unreferenced = findUnreferencedKeys(result.orphans, result.extracted, keyEvidence)
 
     console.log(
@@ -213,6 +236,9 @@ export async function main(root = process.cwd()) {
     )
 
     let failed = false
+    if (reportSearchKeywordTranslatorAliases(keyEvidence.translatorAliases)) {
+      failed = true
+    }
     if (result.missingFromEnglish.length > 0 || result.placeholderMismatches.length > 0) {
       printKeys('Extracted keys missing from en.json', result.missingFromEnglish)
       printKeys('Extracted defaults with incompatible placeholders', result.placeholderMismatches)

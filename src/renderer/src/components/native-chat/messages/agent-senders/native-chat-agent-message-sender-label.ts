@@ -32,6 +32,7 @@ import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/t
 import { useBotForWorkspace, useBotNamed } from '@/components/bots/bot-workspace'
 import type { Bot } from '../../../../../../shared/bot-types'
 import { normalizeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { useCrossHostSenderBot } from './use-cross-host-sender-bot'
 
 export function unnamedSenderLabel(t: Translate = translate): string {
   return t('components.native-chat.agentMessage.unnamedSender', 'an agent')
@@ -186,8 +187,9 @@ function useSenderChatBot(chat: LabelSource): Bot | null {
   return useBotForWorkspace(hostId ? chat.worktreeId : null, hostId ?? undefined)
 }
 
-/** The bot whose home the sender's chat is in, else the bot its saved name says it was on this
- *  chat's host (a chat since closed, or a service sending as it); null for any other sender. */
+/** The bot whose home the sender's chat is in, or its paired host's bot for cross-machine bot mail,
+ *  else the bot its saved name says it was on this chat's host (a chat since closed, or a service
+ *  sending as it); null for any other sender. */
 export function useAgentMessageSenderBot(
   sender: AgentMessageSender | undefined,
   chatWorktreeId: string | null,
@@ -195,13 +197,25 @@ export function useAgentMessageSenderBot(
   dispatchId?: string
 ): Bot | null {
   const chat = useAgentMessageSenderChat(sender, chatWorktreeId, target, dispatchId)
-  const live = useSenderChatBot(chat)
-  // A paired computer's bot is not in this catalog; its card carries what its Orca sent.
+  const localBot = useSenderChatBot(chat)
+  const receivingHostId = normalizeExecutionHostId(
+    chat.host ?? (target ? executionHostIdForStructuredTarget(target) : null)
+  )
+  const needsCrossHost =
+    localBot === null &&
+    receivingHostId !== null &&
+    sender?.bot === true &&
+    !sender.teammate &&
+    Boolean(sender.botHostId || sender.botId || sender.host)
+  const crossHostBot = useCrossHostSenderBot(sender, receivingHostId, needsCrossHost)
+  // Fork: a paired computer's bot is not in this catalog; its card carries what its Orca sent.
   const saved = useBotNamed(
-    !live && sender?.bot && !sender.host ? agentMessageSavedName(sender) : null,
+    !localBot && !crossHostBot && sender?.bot && !sender.host && !sender.teammate
+      ? agentMessageSavedName(sender)
+      : null,
     chat.host
   )
-  return live ?? saved
+  return localBot ?? crossHostBot ?? saved
 }
 
 /** Live chat names follow the sender's chat on the receiving chat's host; CLI names stay as recorded. */

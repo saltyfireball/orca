@@ -1,22 +1,22 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
-import { useNow } from '@/lib/window-activity/use-now'
+import * as Fork from '@/fork/bot-chat-hide/bot-sidebar-chats-hooks'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   botChatFoldKey,
   chatFoldSummary,
   type BotChatTreeChat
 } from '../../../../shared/bots/bot-chat-tree'
-import { forkBotChatRecent } from '../../../../shared/fork/bot-chat-listing'
 import {
   botLiveWorkspaceIds,
-  botSidebarListedChats
+  botSidebarListedChats,
+  type BotLineLive
 } from '../../../../shared/bots/bot-sidebar-chat-groups'
 import {
   botSidebarWorkerPagingLabel,
@@ -26,14 +26,10 @@ import {
 } from '../../../../shared/bots/bot-sidebar-tree'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { BotChatStatusSlot, useBotChatLabel } from './BotChatOriginIcon'
-import { useForkBotHiddenChats } from '@/fork/bot-chat-hide/use-fork-bot-hidden-chats'
-import { ForkBotChatHideButton } from '@/fork/bot-chat-hide/ForkBotChatRowMenu'
 import { BotChatPaging, BotChatRowEnd, useBotChatPress } from './BotChatRowControls'
 import type { BotChatTree } from './use-bot-chat-tree'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
 import { openBotSession } from './bot-session-open'
-import { ForkSidebarChatTell } from '@/fork/work-place/ForkSidebarChatTell'
-import { forkSidebarChatTells } from '../../../../shared/fork/work-place'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { useBotsRevealRequest } from './bots-sidebar-reveal-context'
 import { BotSidebarOlderToggle } from './BotSidebarOlderChats'
@@ -42,6 +38,7 @@ import {
   useBotSidebarOlderChats,
   useListHold
 } from './use-bot-sidebar-older-chats'
+import { appStoreActions } from '@/store/actions'
 
 /** Not a chat id: chat ids are session ids. */
 const OLDER_TOGGLE_KEY = '\u0000older-toggle'
@@ -55,6 +52,7 @@ export function BotSidebarChats({
   allWorkspaces,
   lineageChildrenByParentIdentity,
   activeLine,
+  lineLive,
   steps,
   onStep,
   showOlder,
@@ -69,28 +67,30 @@ export function BotSidebarChats({
   allWorkspaces: readonly Worktree[]
   lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
   activeLine: Worktree | undefined
+  /** The viewer's own live lines; one whose chat is not listed shows under Home Chat. */
+  lineLive?: BotLineLive
   steps: Readonly<Record<string, number>>
   onStep: (chatId: string, steps: number) => void
   showOlder: boolean
   onToggleOlder: () => void
   onOpen: () => void
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   const { chats, workspaceChats } = tree
   // Only this bot's chats' folds, so a fold anywhere else re-renders nothing here.
   // Only the chats it lists, keyed once per chat list, not on every store write the selector runs for.
   // Fork (BAD-658): a chat ages out of the window by the minute.
   const forkMinutes = useAppStore((s) => s.settings?.forkBotChatRecentMinutes)
-  const now = useNow(60_000)
+  const now = Fork.useNow(60_000)
   // BAD-669: chats the owner hid stay out until they need the owner again.
-  const forkHidden = useForkBotHiddenChats(chats)
+  const forkHidden = Fork.useForkBotHiddenChats(chats)
   const forkRecent = useMemo(
-    () => forkBotChatRecent({ forkBotChatRecentMinutes: forkMinutes }, now, forkHidden),
+    () => Fork.forkBotChatRecent({ forkBotChatRecentMinutes: forkMinutes }, now, forkHidden),
     [forkMinutes, now, forkHidden]
   )
   const listed = useMemo(() => botSidebarListedChats(chats, forkRecent), [chats, forkRecent])
   // Fork (BAD-1471): chats sharing one title each say what tells them apart.
-  const forkTells = useMemo(() => forkSidebarChatTells(listed), [listed])
+  const forkTells = useMemo(() => Fork.forkSidebarChatTells(listed), [listed])
   const foldKeys = useMemo(
     () => listed.map((chat) => botChatFoldKey(bot.hostId, bot.id, chat.chatId)),
     [listed, bot.hostId, bot.id]
@@ -105,15 +105,16 @@ export function BotSidebarChats({
       foldOf: (chatId) => foldById.get(chatId),
       stepsOf: (chatId) => steps[chatId] ?? 0,
       activeLineId: activeLine?.id ?? null,
+      lineLive,
       recent: forkRecent
     })
-  }, [chats, listed, workspaceChats, workspaces, folds, steps, activeLine, forkRecent])
+  }, [chats, listed, workspaceChats, workspaces, folds, steps, activeLine, lineLive, forkRecent])
   // A reveal of a worker line under a folded chat opens that chat, once per request.
   const reveal = useBotsRevealRequest(botSidebarEntryKey(bot))
   const revealWorker = reveal?.target.hostDown ? undefined : reveal?.target.worker
   const revealLineId = revealWorker ? (revealWorker.ancestors[0]?.id ?? revealWorker.id) : null
   const revealNonce = reveal?.nonce ?? null
-  const setBotChatFold = useAppStore((s) => s.setBotChatFold)
+  const setBotChatFold = appStoreActions.setBotChatFold
   const foldedHolder = revealLineId
     ? view.chats.find(
         (chatView) =>
@@ -136,7 +137,7 @@ export function BotSidebarChats({
   const setOlderFocused = useCallback((chatId: string | null) => {
     focusedOlderChat.current = chatId
   }, [])
-  const liveLineIds = useMemo(() => botLiveWorkspaceIds(chats), [chats])
+  const liveLineIds = useMemo(() => botLiveWorkspaceIds(chats, lineLive), [chats, lineLive])
   const revealHeld = useMemo(
     () =>
       reveal && !reveal.target.hostDown
@@ -252,6 +253,10 @@ export function BotSidebarChats({
       : []),
     ...(older.length > 0 && showOlder ? older.map((chatView) => chatRow(chatView, true)) : [])
   ]
+
+  if (rows.length === 0 && view.stray.length === 0) {
+    return null
+  }
 
   return (
     // `contents`, so the rows stay the parent's flex children; it only watches the pointer and focus.
@@ -390,8 +395,8 @@ function BotSidebarChat({
           >
             {title}
           </span>
-          {tell ? <ForkSidebarChatTell tell={tell} /> : null}
-          <ForkBotChatHideButton chat={chat} />
+          {tell ? <Fork.ForkSidebarChatTell tell={tell} /> : null}
+          <Fork.ForkBotChatHideButton chat={chat} />
           <BotChatRowEnd
             text={trailing}
             fold={foldable ? { open, name: title, onToggle: () => toggle(open) } : null}

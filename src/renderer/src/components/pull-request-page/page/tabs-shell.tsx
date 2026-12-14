@@ -98,6 +98,11 @@ export function PullRequestPageTabs({
 }): React.JSX.Element {
   const t = useTranslate()
   const brokenChecksCount = getBrokenChecks(checks).length
+  const hasFiles = files.length > 0
+  const prRepo = React.useMemo(
+    () => (hasFiles ? resolvePullRequestRepo(workItem, projectOrigin) : null),
+    [hasFiles, workItem, projectOrigin]
+  )
   return (
     <Tabs
       value={tab}
@@ -254,7 +259,7 @@ export function PullRequestPageTabs({
               repoId={effectiveRepoId ?? ''}
               sourceContext={sourceContext}
               prNumber={workItem.number}
-              prRepo={resolvePullRequestRepo(workItem, projectOrigin)}
+              prRepo={prRepo}
               prUrl={workItem.url}
               headSha={details?.headSha}
               baseSha={details?.baseSha}

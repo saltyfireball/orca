@@ -15,6 +15,7 @@ import {
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { readCallerPaneKey } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import {
   INTERRUPT_UNAVAILABLE,
   SEND_FOR_QUESTION_EMPTY_ERROR,
@@ -35,7 +36,6 @@ import {
 import { resolveCallerFilePath } from '../../arguments/caller-file-path'
 import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
-import { isBackgroundWakeSender } from '../../../shared/orchestration/mailbox/background-wake-sender'
 import {
   buildSendCallOptions,
   formatSendAgentReceipt,
@@ -78,6 +78,15 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     if (rawForQuestion !== undefined && forQuestion === '') {
       throw new RuntimeClientError('invalid_argument', SEND_FOR_QUESTION_EMPTY_ERROR)
     }
+    const outcome = getOptionalStringFlag(flags, 'outcome')
+    if (type !== 'worker_done' && outcome !== undefined) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--outcome is only valid with --type worker_done.'
+      )
+    }
+    // Read before any runtime call so a blank or shell-mangled --payload fails without touching the host.
+    const payload = getOptionalStructuredMessagePayload(flags)
     await refuseAgentServerRoute('send', ctx)
     await requirePeerMailCarrier(ctx)
     // With --on the recipient lives on that server, so this Orca's tabs cannot name it.
@@ -88,13 +97,6 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       : toFlag
     if (to) {
       rejectLifecycleGroupRecipient(type, to)
-    }
-    const outcome = getOptionalStringFlag(flags, 'outcome')
-    if (type !== 'worker_done' && outcome !== undefined) {
-      throw new RuntimeClientError(
-        'invalid_argument',
-        '--outcome is only valid with --type worker_done.'
-      )
     }
     if (
       (type === 'worker_done' || type === 'heartbeat') &&
@@ -118,11 +120,9 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     // Preserve the env handle across remints for older runtimes' lifecycle ownership checks.
     // A background job's wake keeps its sender name; the host still binds the session it runs as.
     const declared = getOptionalStringFlag(flags, 'from')
-    const from = service.asService
-      ? undefined
-      : isBackgroundWakeSender(declared)
-        ? declared
-        : await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
+    const from = await fork.forkSendFrom(service, declared, () =>
+      resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
+    )
     const sendParams = {
       from,
       to,
@@ -138,12 +138,12 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       type,
       priority: getOptionalStringFlag(flags, 'priority'),
       threadId,
-      payload: getOptionalStructuredMessagePayload(flags),
+      payload,
       // Pane keys survive remints; sessions instead authenticate by injected id, never inherited pane keys.
       senderPaneKey:
         from === undefined || readInjectedAgentSessionId()
           ? undefined
-          : process.env.ORCA_PANE_KEY || undefined,
+          : readCallerPaneKey(process.env),
       waitForLifecycleSettlement: type === 'worker_done' ? true : undefined,
       ...(interrupt ? { interrupt: true } : {}),
       ...(delivery ? { delivery } : {}),

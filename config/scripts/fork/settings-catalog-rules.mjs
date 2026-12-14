@@ -70,6 +70,12 @@ export function areaOf(key) {
 
 /** Descriptions for keys whose type carries no doc comment. A key with neither fails the build. */
 export const DESCRIPTIONS = {
+  agentCliUpdateMode: 'How Orca updates installed agent CLIs: off, remind, or auto.',
+  agentCliAutoUpdatePromptSeen:
+    'Kept by Orca: the prompt to turn on agent CLI auto-update was shown.',
+  wslRuntimeRetiredNoticeRepoIds:
+    'Kept by Orca: the projects the retired WSL runtime notice was shown for.',
+  editorKeybindings: "The editor's key bindings: default, or vim.",
   browserSuggestSignInImport:
     "Offer to import a site's login from another browser on its sign-in page; on unless false.",
   automaticAccountSwitching:

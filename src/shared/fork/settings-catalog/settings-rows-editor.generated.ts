@@ -30,6 +30,8 @@ export const FORK_SETTINGS_ROWS_EDITOR = {
   editorInlineBlame:
     '{"t":{"k":"boolean"},"d":"Inline git blame after the cursor line; the status-bar item is separate."}',
   editorInsertFinalNewline: '{"t":{"k":"boolean"},"d":"End saved files with a newline.","o":true}',
+  editorKeybindings:
+    '{"t":{"k":"enum","values":["default","vim"]},"d":"The editor\'s key bindings: default, or vim.","o":true}',
   editorLigatures:
     '{"t":{"k":"enum","values":["auto","off","on"]},"d":"Same semantics as `terminalLigatures`, judged against the editor font; unset is off.","o":true}',
   editorLineHeight:
@@ -37,6 +39,8 @@ export const FORK_SETTINGS_ROWS_EDITOR = {
   editorMinimapEnabled: '{"t":{"k":"boolean"},"d":"Show the minimap in the editor."}',
   editorPreviewTabsEnabled:
     '{"t":{"k":"boolean"},"d":"Preview tabs reuse one slot per group, so browsing replaces the open file; off makes every open its own tab. Defaults on."}',
+  editorRemoteJsonSchemas:
+    '{"t":{"k":"boolean"},"d":"Fetch remote JSON schemas and SchemaStore filename mappings for JSON/JSONC validation.","o":true}',
   editorThemeDark:
     '{"t":{"k":"string","nullable":true},"d":"Code editor colors while Orca is dark; null follows the app theme.","o":true}',
   editorThemeLight:

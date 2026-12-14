@@ -272,7 +272,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           assertDispatchMailboxDeliverable(runtime, db, addressedDispatchId)
         }
         const sent = sendPointToPointMessage({
-          params,
+          params: { ...params, answerSenderSnapshot: service.snapshot },
           runtime,
           db,
           from,
@@ -280,7 +280,6 @@ export const ORCHESTRATION_SEND_METHODS = [
           dispatchId: routing.dispatchId,
           messageRunId,
           senderPaneKey,
-          answerSenderSnapshot: service.snapshot,
           legacyCoordinatorRunId: context.legacyCoordinatorRunId,
           resolveProcessIncarnation: processIncarnation,
           revalidateLegacyCoordinator,

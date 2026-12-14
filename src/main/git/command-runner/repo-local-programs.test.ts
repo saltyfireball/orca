@@ -6,7 +6,6 @@ import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { gitExecFileAsync } from './git-exec-file'
-import { gitExecFileSync } from './git-exec-file-sync'
 import { readStatusPorcelain } from '../source-control/status/status-porcelain-stream'
 import { appLostWorkGit } from '../../fork/lost-work/lost-work-app-git'
 import {
@@ -84,7 +83,6 @@ describe.skipIf(!posix)('core.fsmonitor in a checkout', () => {
     await gitExecFileAsync(['check-ignore', '-q', 'edited.txt'], { cwd: dir, env }).catch(() => {})
     await gitExecFileAsync(['ls-files', '--modified'], { cwd: dir, env })
     await appLostWorkGit('branch-clashes')(['status', '--porcelain', '-z'], { cwd: dir })
-    gitExecFileSync(['status', '--porcelain'], { cwd: dir, hostGit: true })
 
     expect(existsSync(marker)).toBe(false)
   })

@@ -3,6 +3,8 @@ import type { AutomationTriggeredBy } from '../../shared/bots/bot-acts-for'
 import type { AutomationRunMessage } from '../../shared/automations/automation-run-message'
 import type { BotRunSend } from './bot-run-turn-watch'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { mergeQuotedSpans, runQuoteStart } from '../fork/bot-rooms/bot-room-quoted-spans'
 import type { StructuredAgentSessionFirstMessage } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 
 /** What Orca writes on an automation run's message: where what the bot learns came from, who did
@@ -12,6 +14,9 @@ export type BotRunFields = {
   triggeredBy?: AutomationTriggeredBy
   automationRun?: AutomationRunMessage
   images?: readonly { path: string }[]
+  /** Spans of the text that quote what the owner didn't write, beyond a run's event
+   *  (`AgentJournalMessageItem.quoted`). */
+  quoted?: AgentJournalMessageItem['quoted']
   /** The prompt's message id; an automation run's is derived from the run so a restart finds its turn. */
   messageId?: string
   /** Asked synchronously right before the prompt is sent; false withdraws it. */
@@ -57,15 +62,21 @@ export function botRunAdmission(
 /** A message to a bot's session, as native chat sends it. */
 export function botMessageBody(
   text: string,
-  { memorySource, triggeredBy, automationRun, images = [] }: BotRunFields = {}
+  { memorySource, triggeredBy, automationRun, images = [], quoted = [] }: BotRunFields = {}
 ): StructuredAgentSessionFirstMessage['body'] {
   const imageBlocks = images.map(({ path }) => ({ type: 'image-ref' as const, path }))
+  // A run's text is its owner's prompt, then Orca's words on the event and what others wrote
+  // (fork: the prompt may sit at its span, BAD-1139; spans stay sorted and merged).
+  const runStart = automationRun ? runQuoteStart(automationRun) : text.length
+  const spans =
+    runStart < text.length ? mergeQuotedSpans([...quoted, [runStart, text.length]]) : quoted
   return {
     kind: 'message',
     role: 'user',
     blocks: [{ type: 'text', text }, ...imageBlocks],
     ...(memorySource ? { memorySource } : {}),
     ...(memorySource && triggeredBy ? { triggeredBy } : {}),
-    ...(automationRun ? { origin: 'automation-run' as const, automationRun } : {})
+    ...(automationRun ? { origin: 'automation-run' as const, automationRun } : {}),
+    ...(spans.length ? { quoted: spans } : {})
   }
 }
