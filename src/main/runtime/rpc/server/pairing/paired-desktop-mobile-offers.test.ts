@@ -19,6 +19,7 @@ import {
 import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { pairedRuntimeConnectionFromOffer } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { OrcaRuntimeService } from '../../../orca-runtime'
+import { approveForkDevice } from '../../../../fork/device-approval/device-approval-service'
 import type { RpcRequest } from '../../core'
 import type { RpcDispatchStreamingOptions } from '../../dispatch/dispatcher-stream-options'
 import { OrcaRuntimeRpcServer } from '../runtime-rpc'
@@ -129,6 +130,11 @@ describe('paired desktop mobile offers security boundary', () => {
       if (!desktopBOffer.available || !phoneOffer.available) {
         throw new Error('Expected test pairing offers')
       }
+      // Fork (FORK.md "Device approval", SLRM-2271): a new pairing waits for approval. Desktop A
+      // passes as a device seen before the gate's first run; Desktop B and the direct phone are
+      // approved the way `orca devices approve` does, so the boundary below is what refuses them.
+      await approveForkDevice(desktopBOffer.deviceId)
+      await approveForkDevice(phoneOffer.deviceId)
 
       const desktopAConn = connect(desktopAOffer.pairingUrl)
       const desktopBConn = connect(desktopBOffer.pairingUrl)

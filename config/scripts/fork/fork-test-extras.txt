@@ -119,3 +119,6 @@ src/main/runtime/desktop-browser-bridge/wsl-browser-routing.test.ts
 src/main/runtime/rpc/methods/bots-remote-offers.test.ts
 src/main/runtime/rpc/methods/integrations/jira/jira-access-change-caller.test.ts
 src/main/runtime/rpc/methods/integrations/linear/linear-access-change-caller.test.ts
+# BAD-1792: upstream pairing tests set to the fork's device approval (SLRM-2271): a new pairing is approved the way `orca devices approve` does.
+src/main/runtime/rpc/server/pairing/paired-desktop-mobile-offers.test.ts
+src/main/runtime/rpc/server/runtime-client-relay-hosted-browser-page.test.ts

@@ -11,6 +11,7 @@ import { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod } from '../core'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 import { localHostedBrowserPageRequest } from '../../mobile-desktop-relay/hosted-browser-page-route'
+import { approveForkDevice } from '../../../fork/device-approval/device-approval-service'
 import { devicePrincipalOf } from './pairing/device-principal'
 import { OrcaRuntimeRpcServer } from './runtime-rpc'
 
@@ -39,7 +40,7 @@ const RECORD_CALLS = [
 ]
 const methods = [...RENDER_CALLS, ...RECORD_CALLS].map(pageMethod)
 
-function desktop(options: { ownsWslHost?: boolean } = {}) {
+async function desktop(options: { ownsWslHost?: boolean } = {}) {
   const server = new OrcaRuntimeRpcServer({
     runtime: new OrcaRuntimeService(),
     methods,
@@ -65,6 +66,9 @@ function desktop(options: { ownsWslHost?: boolean } = {}) {
     phonesChanged: () => {}
   } as never
   const laptop = server['deviceRegistry']!.addDevice('Laptop', 'runtime')
+  // Fork (FORK.md "Device approval", SLRM-2271): a new pairing waits for approval, so the laptop is
+  // approved the way `orca devices approve` does before its calls reach relay admission.
+  await approveForkDevice(laptop.deviceId)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these fields of a signed-in socket.
   const socket = {
     connectionId: `socket-${laptop.deviceId}`,
@@ -95,7 +99,7 @@ function desktop(options: { ownsWslHost?: boolean } = {}) {
 }
 
 it('runs a call to a page this desktop hosts for its WSL host here, and relays any other page', async () => {
-  const { forward, call } = desktop()
+  const { forward, call } = await desktop()
 
   expect(await call('hosted-page')).toMatchObject({ ok: true })
   expect(forward).not.toHaveBeenCalled()
@@ -111,7 +115,7 @@ it('runs a call to a page this desktop hosts for its WSL host here, and relays a
 
 it('refuses a hosted page call that admission refuses, without running it here or relaying it', async () => {
   handler.mockClear()
-  const { forward, call } = desktop({ ownsWslHost: false })
+  const { forward, call } = await desktop({ ownsWslHost: false })
 
   expect(await call('hosted-page')).toMatchObject({ ok: false, error: { code: 'forbidden' } })
   expect(handler).not.toHaveBeenCalled()
@@ -121,7 +125,7 @@ it('refuses a hosted page call that admission refuses, without running it here o
 // One per class: the streamed view, input, navigation, sound and site display run on the render here.
 it.each(RENDER_CALLS)('serves %s for a page hosted here', async (method) => {
   handler.mockClear()
-  const { forward, call } = desktop()
+  const { forward, call } = await desktop()
 
   expect(await call('hosted-page', method)).toMatchObject({ ok: true })
   expect(handler).toHaveBeenCalledWith({ page: 'hosted-page' })
@@ -131,7 +135,7 @@ it.each(RENDER_CALLS)('serves %s for a page hosted here', async (method) => {
 // Close, show and profile change the WSL host's record of the page, so the host gets them.
 it.each(RECORD_CALLS)('sends %s for a page hosted here to the WSL host', async (method) => {
   handler.mockClear()
-  const { forward, call } = desktop()
+  const { forward, call } = await desktop()
 
   await call('hosted-page', method)
   expect(handler).not.toHaveBeenCalled()

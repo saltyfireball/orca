@@ -11310,6 +11310,7 @@ Apply these in this order. Each one is a single commit.
 538. `BAD-1761 The person check walks the process tree from the process the kernel names as the runtime socket's peer (SO_PEERCRED on Linux, LOCAL_PEERPID on macOS), not from the callerProcessId the request sends: a request naming another process, or a peer that cannot be read, is an agent's`
 539. `BAD-1782 Upstream's workspaceCleanup.applyRules and deleteOldOrcaChats wait for a person in the app when a caller the transport does not prove is a person calls them (the orca CLI, a paired computer's agent, a caller of unknown kind), and are refused with no window; the previews and the person's own calls go as before`
 540. `BAD-1781 A paired client is read as a person only when it is a phone or a window that declares the person-approvals claim; one that leaves every claim out is an agent, so it waits at the by-hand holds and imports cookies only for named sites after the page approval`
+541. `BAD-1792 The paired desktop mobile offer and hosted browser page tests approve their new pairings with approveForkDevice (a new pairing waits for approval, SLRM-2271), and both run in the fork test set`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -15019,6 +15020,12 @@ Upstream tests merged after the fork's features failed on fork main. The fork's 
   `relayed-binary-lanes.integration.test.ts`) mock `forkDeviceApprovalRefusal` to let devices
   through. Their runtimes have no settings store, so device approval stays on and would hold every
   test device before relay admission. Approval has its own tests.
+- The paired desktop mobile offer and hosted browser page tests
+  (`paired-desktop-mobile-offers.test.ts`, `runtime-client-relay-hosted-browser-page.test.ts`)
+  approve their new pairings with `approveForkDevice`, the call behind `orca devices approve`: a
+  new pairing waits for approval (SLRM-2271), so a second desktop, a direct phone or a test laptop
+  got `device_approval_pending` before the boundary under test. Both are in the fork test set
+  (BAD-1792).
 - Teammates: every fork RPC method is listed in `teammate-method-classes.json`. They are `refused`,
   which is what an unlisted method already got. The one exception is `bots.items.owner.step`
   (BAD-747), which shares by bot like its siblings `mark` and `comment` and takes their classes:
