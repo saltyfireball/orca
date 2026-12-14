@@ -20,6 +20,7 @@ import {
   setMcpAppModelContext
 } from '../../../../../native-chat/mcp-apps/mcp-app-model-context'
 import { defineMethod, type RpcContext } from '../../../core'
+import { forkMcpAppCallConfirmed } from '../../../../../fork/mcp-apps/mcp-app-call-caller'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 
 async function appOfRow(
@@ -84,8 +85,10 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AgentSessionMcpAppCallToolParams,
-    handler: ({ sessionId, itemId, name, arguments: args, confirmed }, ctx) =>
-      answer(async () => {
+    handler: ({ sessionId, itemId, name, arguments: args, confirmed: asked }, ctx) => {
+      // Fork (BAD-1780): the orca CLI is refused; only a person's own client confirms a write.
+      const confirmed = forkMcpAppCallConfirmed(ctx, asked)
+      return answer(async () => {
         const app = (await appOfRow(ctx, sessionId, itemId)) ?? notAnApp()
         return (await agentOf(ctx, sessionId)).callTool(sessionId, {
           server: app.server,
@@ -94,6 +97,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
           ...(confirmed ? { confirmed } : {})
         })
       }) satisfies Promise<AgentSessionMcpAppCallToolResult>
+    }
   }),
   defineMethod({
     name: 'agentSession.mcpAppSetModelContext',

@@ -837,6 +837,25 @@ ones `SLRM-123 `).
     command answers a card, so only an agent speaking the RPC by hand was refused; the Orca window,
     a phone and a paired window answer as before. Answering a chat's question
     (`respondToQuestion`) is unchanged.
+  - **MCP App tool calls (BAD-1780).** Upstream v1.4.307's `agentSession.mcpAppCallTool` runs a
+    tool of a chat's MCP App through the chat's own agent, with the person's MCP credentials, and
+    took the client's `confirmed` flag as the person's yes from any caller; a Claude chat asked no
+    one in Orca (Claude's own permission check lets the call through in Full access). Now the orca
+    CLI, on this host or over a device's pairing (`isAgentRpcCaller`), is refused outright (no
+    orca command calls the method; the app view in the window does), the flag counts only from a
+    caller the transport proves is a person (`isPersonCaller`: the window, a phone, a paired window
+    that says it is one), and a Claude chat asks the person before a tool the server does not mark
+    read-only, as a Codex chat does. So a write tool runs only after the person's Confirm in their
+    own view of the app; a read-only tool and the person's confirmed calls run as before. In a
+    Claude chat in Ask mode the person may then also see Claude's own approval card for the same
+    call. Code: `src/main/fork/mcp-apps/mcp-app-call-caller.ts` (`forkMcpAppCallConfirmed`);
+    upstream hooks: `structured-agent-session-mcp-app.ts` (the handler passes the caller's flag
+    through `forkMcpAppCallConfirmed`), `claude-mcp-tool-index.ts` (the entry's `readOnly`) and
+    `claude-mcp-apps.ts` (`McpAppConfirmationRequired` before a tool that is not read-only). Test:
+    `mcp-app-call-caller.test.ts` (the dispatcher, the real method and the real Codex and Claude
+    providers: the orca CLI and a paired computer's CLI are refused and nothing runs; a write tool
+    asks the window, a paired window and a phone and runs once confirmed; a confirmed flag from an
+    unproven caller still stops at the question; a read-only tool runs with none).
   - **Limits.** As for pairing, the marker and the terminal handle are the caller's own report: an
     agent that clears its environment, or calls the RPC without the CLI, is not seen, except for
     approval cards, which read the transport. The command guard rule `pair-device` still lets
@@ -11219,6 +11238,7 @@ Apply these in this order. Each one is a single commit.
 534. `BAD-1789 Upstream's iMessage connector takes no self-chat message as the owner's: it starts no turn, answers no prompt and is offered no prompt code there (a process on the Mac can send to the self-chat); the owner writing to a dedicated account goes through the seam under Pause all and the guards; packaged fork builds hold the connector off`
 535. `BAD-1788 Upstream's agentCliUpdate.run and agentCliUpdate.autoRun, which no orca command calls, wait for a person when the orca CLI calls them (agent-cli-update, refused with no window and from a paired computer's agent), and a remote autoRun installs nothing on a host whose agentCliUpdateMode is off; the window's update button, a paired window, a phone and the reads go as before`
 536. `BAD-1790 With repository programs off, every hook the checkout's own git config names (Git 2.54 hook.NAME.*) is switched off by name, besides the empty hooks folder`
+537. `BAD-1780 agentSession.mcpAppCallTool refuses the orca CLI, honours an MCP App's confirmed flag only from a person's own client, and a Claude chat asks the person before an app's tool the server does not mark read-only, as a Codex chat does`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

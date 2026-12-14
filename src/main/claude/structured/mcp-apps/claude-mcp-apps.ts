@@ -3,6 +3,7 @@ import {
   type AgentJournalMcpApp
 } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import { captureMcpAppSnapshot } from '../../../native-chat/mcp-apps/mcp-app-snapshot'
+import { McpAppConfirmationRequired } from '../../../native-chat/mcp-apps/mcp-app-confirmation'
 import type { StructuredAgentSessionMcpApps } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ClaudeMcpControls } from '../../sdk-transport/claude-agent-sdk-control-requests'
 import type { ClaudeSession } from '../claude-structured-session-state'
@@ -135,6 +136,11 @@ export function createClaudeMcpApps(
       // Tool names fold to one Claude name (`foo.bar`, `foo_bar`), so the listed name must match too.
       if (entry?.server !== call.server || entry.tool !== call.tool || !entry.callableByApp) {
         throw new Error(`The app cannot call ${call.tool}.`)
+      }
+      // Fork (BAD-1780): Claude's own check lets a tool through unasked in Full access, so a tool
+      // the server does not mark read-only waits for the person, as Codex chats do.
+      if (!entry.readOnly && !call.confirmed) {
+        throw new McpAppConfirmationRequired(call.tool)
       }
       const result = readMcpAppToolResult(await mcp.callTool(qualified, call.arguments))
       if (!result) {
