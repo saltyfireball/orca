@@ -44,9 +44,17 @@ beforeEach(async () => {
   runtime = new OrcaRuntimeService()
   reached = []
   // No Telegram host on this test runtime: each method that reaches it is counted, then told off.
-  runtime.ensureTelegramHost = async () => {
-    reached.push('host')
-    return null
+  // State starts the host only if it is configured; every other method boots it.
+  runtime.telegramHostLifecycle = {
+    ensureStarted: async (options?: { ifConfigured?: boolean }) => {
+      if (!options?.ifConfigured) {
+        reached.push('host')
+      }
+      return { status: 'off' } as const
+    },
+    startIfConfigured: async () => null,
+    recoverWith: async () => ({ status: 'off' }) as const,
+    credentialFilePath: () => ''
   }
   server = new OrcaRuntimeRpcServer({
     runtime,

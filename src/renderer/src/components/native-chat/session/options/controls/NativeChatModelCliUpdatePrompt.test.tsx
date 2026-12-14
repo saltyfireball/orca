@@ -162,7 +162,8 @@ describe('NativeChatModelCliUpdatePrompt', () => {
     expect(screen.queryByText('No models match your search.')).toBeNull()
     await act(async () => fireEvent.change(input, { target: { value: 'totally-unknown-model' } }))
     expect(promptEl('codex')).toBeNull()
-    expect(screen.getByText('No models match your search.')).toBeTruthy()
+    // Fork (BAD-964): an id no row matches is offered as typed, in place of the empty state.
+    expect(screen.getByText('Use model totally-unknown-model')).toBeTruthy()
   })
 
   it('stops Enter on action and error buttons from bubbling to cmdk selection', () => {

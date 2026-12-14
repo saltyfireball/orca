@@ -1,6 +1,7 @@
 // BAD-1227: a host that holds the restart for busy agents answers what it waits on; the client's
 // install stage keeps the entry downloaded with that answer instead of waiting out a restart.
 import { describe, expect, it, vi } from 'vitest'
+import type { RemoteServerUpdaterSnapshot } from '../host-catalog/remote-server-update'
 import type { RemoteServerUpdateEntry } from './remote-server-update-entry'
 import { installRemoteServerUpdate } from './remote-server-update-stages'
 
@@ -21,7 +22,17 @@ const entry: RemoteServerUpdateEntry = {
 function transport(waiting?: { chats: number; terminals: number; names: string[] }) {
   return {
     getRuntimeStatus: vi.fn(async () => ({ runtimeId: 'runtime-2', appVersion: '2.0.0' })),
-    getUpdaterStatus: vi.fn(),
+    // The runtime the entry was read from, which upstream checks before it installs.
+    getUpdaterStatus: vi.fn(async (): Promise<RemoteServerUpdaterSnapshot> => ({
+      appVersion: '1.0.0',
+      runtimeId: 'runtime-1',
+      support: {
+        installMode: 'supervised-headless-serve',
+        automatic: true,
+        reason: 'available'
+      },
+      status: { state: 'downloaded', version: '2.0.0' }
+    })),
     check: vi.fn(),
     download: vi.fn(),
     install: vi.fn(async () => ({

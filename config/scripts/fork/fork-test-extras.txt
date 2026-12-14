@@ -104,3 +104,7 @@ src/cli/server/pair-mobile-ui.test.ts
 # BAD-1766: upstream tests the v1.4.308 merge set to the fork's behaviour (rooms in --runs-in, the 30 minute ceiling).
 src/cli/automations/automation-bot-create.test.ts
 src/main/runtime/workspaces/catalog/worktree-scan-watched-reconcile-ceiling.performance.test.ts
+# v1.4.309 merge: upstream tests set to the fork's behaviour (room-turn fences, the maker gate, typed model ids).
+src/main/bots/bot-group-turn-body.test.ts
+src/main/runtime/rpc/methods/automations/automation-group-seat-caller.test.ts
+src/renderer/src/components/native-chat/session/options/controls/NativeChatModelCliUpdatePrompt.test.tsx

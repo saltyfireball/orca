@@ -3,13 +3,22 @@ import { describe, expect, it } from 'vitest'
 import { getEffectiveKeybindingsForAction } from './effective'
 import { findKeybindingConflicts } from './formatting'
 import { resolveWindowShortcutAction } from './window-shortcut-policy'
-import { nativeChatPromptClaimsShortcut } from './text-input-shortcut-policy'
+import {
+  nativeChatPromptClaimsShortcut,
+  type TextShortcutInput
+} from './text-input-shortcut-policy'
 import { KEYBINDING_DEFINITIONS } from './definitions'
 import type { KeybindingInput } from './types'
 
 const PLATFORMS: NodeJS.Platform[] = ['darwin', 'win32', 'linux']
 
 function chord(platform: NodeJS.Platform): KeybindingInput {
+  const mac = platform === 'darwin'
+  return { key: 'L', code: 'KeyL', meta: mac, control: !mac, alt: false, shift: true }
+}
+
+/** The chord as a text field reads its key event. */
+function textChord(platform: NodeJS.Platform): TextShortcutInput {
   const mac = platform === 'darwin'
   return { key: 'L', code: 'KeyL', meta: mac, control: !mac, alt: false, shift: true }
 }
@@ -43,9 +52,9 @@ describe('needsYou.open', () => {
         ).toEqual({ type: 'openNeedsYou' })
       }
       // A chat composer is a text field: the chord is no editing key, so the app command stays.
-      expect(nativeChatPromptClaimsShortcut(chord(platform), platform, 'needsYou.open', true)).toBe(
-        false
-      )
+      expect(
+        nativeChatPromptClaimsShortcut(textChord(platform), platform, 'needsYou.open', true)
+      ).toBe(false)
     }
   })
 

@@ -22,6 +22,20 @@ import { AUTOMATION_METHODS } from './automations'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import type * as AutomationChangeCaller from '../../../../fork/automation-maker/automation-change-caller'
+
+// Fork (BAD-1542): the fork's maker gate refuses an agent's edit of an automation with no recorded
+// maker; it has its own tests (fork/automation-maker), so here it passes, leaving upstream's seat rule.
+vi.mock('../../../../fork/automation-maker/automation-change-caller', async (importOriginal) => ({
+  ...(await importOriginal<typeof AutomationChangeCaller>()),
+  forkAutomationChangeAs: async <T>(
+    _context: unknown,
+    _caller: unknown,
+    _id: string,
+    _action: string,
+    run: () => T
+  ): Promise<Awaited<T>> => await run()
+}))
 
 const NOW = Date.parse('2030-01-01T12:00:00.000Z')
 const BOT_A_HOME = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'

@@ -1,5 +1,5 @@
 // Feedback endpoint (BAD-895): through the real send path (submitFeedback -> postFeedback ->
-// net.fetch), nothing is posted until an address is saved, and never anywhere but that address.
+// mainSessionFetch), nothing is posted until an address is saved, and never anywhere but that address.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const fetchMock = vi.hoisted(() => vi.fn())
@@ -8,6 +8,8 @@ vi.mock('electron', () => ({
   ipcMain: { removeHandler: vi.fn(), handle: vi.fn() },
   net: { fetch: fetchMock }
 }))
+// Upstream (v1.4.309) posts feedback through the shared main-session client.
+vi.mock('../../network/main-session-fetch', () => ({ mainSessionFetch: fetchMock }))
 
 import { submitFeedback } from '../../ipc/feedback/feedback'
 import { installForkFeedbackEndpointSource } from './feedback-endpoint-source'

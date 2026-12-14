@@ -208,6 +208,8 @@ describe('a phone or paired client ends the wait (BAD-1335)', () => {
 
 // The phone's store loads at run time: the main typecheck does not include mobile/.
 const PHONE_STORE = '../../../../mobile/src/host-screen/identity/updates/host-orca-update'
+const PHONE_INSTALL_WAIT =
+  '../../../../mobile/src/host-screen/identity/updates/host-orca-install-wait'
 
 type PhoneStore = {
   readHostOrcaUpdate: (client: unknown, hostId: string) => Promise<boolean>
@@ -242,7 +244,10 @@ async function phone(): Promise<{ store: PhoneStore; connections: unknown; clien
     acquire: () => {},
     release: () => {}
   }
-  const store: PhoneStore = await import(/* @vite-ignore */ PHONE_STORE)
+  const store: PhoneStore = {
+    ...(await import(/* @vite-ignore */ PHONE_STORE)),
+    ...(await import(/* @vite-ignore */ PHONE_INSTALL_WAIT))
+  }
   return { store, connections, client }
 }
 

@@ -477,6 +477,8 @@ describe('automation makers', () => {
       `${label}. It ran here; its instructions`
     )
 
+    // Back in its own chat: upstream refuses an agent's edit of a group room seat's automation.
+    h.store.updateAutomation(automation.id, { bot: old.bot })
     // A rename leaves the maker; a new prompt from an agent makes it the maker.
     await h.update(automation.id, { prompt: 'Sort it again.' }, DESKTOP)
     expect(await h.update(automation.id, { name: 'Old job' }, CLI, LOOSE_CHAT)).toEqual({

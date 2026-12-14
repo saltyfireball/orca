@@ -139,7 +139,13 @@ function AskWithSteps(): React.JSX.Element {
         bot={fixtureCos}
         item={askItem}
         events={askEvents}
-        quickReplies={{ send: () => {}, edit: () => {}, restore: () => false, type: () => {} }}
+        quickReplies={{
+          send: () => {},
+          edit: () => {},
+          restore: () => false,
+          type: () => {},
+          otherDraftsScope: (askId) => `bot-item-other:fixture:${askItem.uid}:${askId}`
+        }}
         steps={<BotItemSteps view={askView} onMark={mark} terminalFor={open} />}
       />
     </div>

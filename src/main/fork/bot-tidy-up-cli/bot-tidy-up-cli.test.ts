@@ -195,7 +195,7 @@ describe('orca bot set --tidy-up and orca bot show', () => {
 
     await set({ bot: 'lantern', 'tidy-up': 'off' })
     // The same record the settings switch saves: off, its pace kept for when it is turned back on.
-    expect(byId(lantern.id).tidyUp).toEqual({ on: false, every: 'night' })
+    expect(byId(lantern.id).tidyUp).toEqual({ on: false, every: 'night', at: '03:00' })
     expect(lastJson().bots[0]).toMatchObject({ id: lantern.id, tidyUp: { on: false } })
     expect(byId(beacon.id).tidyUp).toBeUndefined()
     expect(byId(harbor.id).tidyUp).toEqual(harborBefore)
@@ -203,7 +203,7 @@ describe('orca bot set --tidy-up and orca bot show', () => {
     await show('Lantern')
     expect(lastJson().bot).toMatchObject({ id: lantern.id, tidyUp: { on: false, every: 'night' } })
     await show('Beacon')
-    expect(lastJson().bot.tidyUp).toEqual({ on: true, every: 'night' })
+    expect(lastJson().bot.tidyUp).toEqual({ on: true, every: 'night', at: '03:00' })
 
     expect(await nightRuns(nightAfter(1), 2)).toEqual([beacon.id, harbor.id].sort())
 

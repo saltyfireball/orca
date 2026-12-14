@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { setMainHttpClient } from '../../network/http-client'
-import { FEEDBACK_API_URL, postFeedback } from './feedback-request'
+import { postFeedback } from './feedback-request'
+
+// The fork sends feedback to its own address (no FEEDBACK_API_URL); any URL shows the route.
+const FEEDBACK_API_URL = 'https://feedback.example.test/v1/feedback'
 
 describe('postFeedback', () => {
   afterEach(() => {

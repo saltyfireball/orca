@@ -60,7 +60,7 @@ describe('upstream hosts in the main process', () => {
       const reader = GATED_ELSEWHERE[file] ?? file
       const text = readFileSync(join(ROOT, reader), 'utf8')
       expect(text, reader).toMatch(
-        /currentForkStablyCloudEnabled|assertForkStablyCloudOn|forkStablyCloudFetch|getOrcaCloudAuthConfig/
+        /currentForkStablyCloudEnabled|assertForkStablyCloudOn|forkStablyCloudFetch|forkStablyCloudGate|getOrcaCloudAuthConfig/
       )
       if (marker) {
         expect(text, file).toContain(marker)

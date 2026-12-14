@@ -130,7 +130,7 @@ describe('the quoted spans of a room turn', () => {
     botGroupTurnBody({
       message: own,
       original: own,
-      botName: 'Forge',
+      member: { botId: 'bot-forge', botName: 'Forge' },
       roomName: 'Release',
       context
     })
@@ -144,13 +144,15 @@ describe('the quoted spans of a room turn', () => {
   })
 
   it('quote what a run quoted after its prompt, and all of a late report', () => {
+    // Fork (BAD-1129): the fork's layout fences a run's prompt in <<< >>> markers, so what the run
+    // quoted after its prompt starts at the closing marker.
     expect(quotedText(turnOn(handoff, runPost))).toEqual([
       'Scout: @Forge take this one',
-      EVENT_TEXT.slice(RUN.instructionsLength)
+      `\n>>>${EVENT_TEXT.slice(RUN.instructionsLength)}`
     ])
-    expect(quotedText(turnOn(handoff, reportPost))).toEqual([
-      'Scout: @Forge take this one',
-      reportPost.text
-    ])
+    // Fork: a late report is quoted whole, its fence label and markers with it.
+    const [history, report] = quotedText(turnOn(handoff, reportPost)) ?? []
+    expect(history).toBe('Scout: @Forge take this one')
+    expect(report?.endsWith(`<<<\n${reportPost.text}\n>>>`)).toBe(true)
   })
 })
