@@ -1,13 +1,13 @@
 {
   "schema": 1,
-  "state": "in-sync",
-  "reason": null,
+  "state": "error",
+  "reason": "main is on v1.4.310, but the release build failed.",
   "upstreamVersion": "1.4.310",
   "upstreamSha": "7c936cc5dd3f0223d0841aba906aa9f738243b04",
   "forkBaseVersion": "1.4.310",
   "forkBaseSha": "7c936cc5dd3f0223d0841aba906aa9f738243b04",
   "conflicts": [],
-  "since": null,
-  "runUrl": "https://github.com/saltyfireball/orca/actions/runs/49368588145",
-  "checkedAt": "2026-12-14T19:22:15.475Z"
+  "since": "2026-12-14T19:47:03.682Z",
+  "runUrl": "https://github.com/saltyfireball/orca/actions/runs/49373295871",
+  "checkedAt": "2026-12-14T19:47:03.682Z"
 }
