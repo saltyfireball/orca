@@ -49,7 +49,8 @@ export const PROCESS_ENTRIES = [
 export const LOAD_EXEMPT = [
   // Test fixtures import vitest, which refuses require(), or a `?raw` asset only vite resolves.
   { pattern: /(?:^|\/)__fixtures__\//, reason: 'test fixture' },
-  { pattern: /-test-fixture\.js$/, reason: 'test fixture' },
+  // Both namings: b-test-fixture.js and b.test-fixture.js.
+  { pattern: /[-.]test-fixture\.js$/, reason: 'test fixture' },
   {
     pattern: /(?:^|\/)testing\/[^/]*fixture[^/]*\.js$/,
     reason: 'test fixture'

@@ -15502,3 +15502,6 @@ The ones that needed more than keeping both sides:
   the worker cleanup undo's closed terminal reopen. The rest is fork code that runs in the CLI and
   daemon, so that one budget takes `FORK_CLI_CLOSURE_HEADROOM` (16 KiB,
   `config/build-plugins/fork-chunk-budgets.ts`), a one-line hook in `main-chunk-budget-guard.ts`.
+- Built modules check: upstream names some fixtures `*.test-fixture.ts` (with a dot), which tsc
+  emits into `out/shared`; `verify-built-modules-load.mjs` exempts both namings, as it did the
+  `-test-fixture` one.

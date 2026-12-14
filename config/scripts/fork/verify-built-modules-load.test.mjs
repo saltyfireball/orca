@@ -99,6 +99,7 @@ describe('built module load check', () => {
       'cli/x.test.js': 'throw new Error()',
       'shared/__fixtures__/f.js': 'throw new Error()',
       'main/a/b-test-fixture.js': 'throw new Error()',
+      'shared/a/c.test-fixture.js': 'throw new Error()',
       [entry.file]: 'throw new Error("must run on a worker thread")',
       'main/index.js': 'throw new Error()',
       'main/chunks/main-lazy-x.js': 'throw new Error()',
