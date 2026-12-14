@@ -1,7 +1,7 @@
 // BAD-1628: which `-c` arguments switch off a filter the checkout's config names, from the scoped
 // listing `git config --show-scope --null --list` prints.
 import { describe, expect, it } from 'vitest'
-import { checkoutFilterOverrideArgs } from './git-checkout-filters'
+import { checkoutFilterOverrideArgs, configHookOffArgs } from './git-checkout-filters'
 
 const listing = (...entries: [scope: string, key: string, value?: string][]) =>
   entries
@@ -84,5 +84,31 @@ describe('checkoutFilterOverrideArgs and smudge (BAD-1684)', () => {
       '-c',
       'filter.m.required=false'
     ])
+  })
+})
+
+describe('configHookOffArgs (BAD-1790)', () => {
+  it('switches off every hook the checkout names, once per name, and leaves global hooks alone', () => {
+    expect(
+      configHookOffArgs(
+        listing(
+          ['global', 'hook.linter.event', 'pre-commit'],
+          ['global', 'hook.linter.command', 'lint-it'],
+          ['local', 'hook.sample.event', 'post-checkout'],
+          ['local', 'hook.sample.command', 'run-it'],
+          ['worktree', 'hook.with.dot.enabled', 'true'],
+          ['local', 'core.hookspath', '.hooks']
+        )
+      )
+    ).toEqual(['-c', 'hook.sample.enabled=false', '-c', 'hook.with.dot.enabled=false'])
+  })
+
+  it('refuses a name -c cannot carry, without printing the command', () => {
+    expect(() =>
+      configHookOffArgs(listing(['local', 'hook.a=b.command', 'secret-program']))
+    ).toThrow(/cannot switch off \("a=b"\)/u)
+    expect(() =>
+      configHookOffArgs(listing(['local', 'hook.a=b.command', 'secret-program']))
+    ).not.toThrow(/secret-program/u)
   })
 })

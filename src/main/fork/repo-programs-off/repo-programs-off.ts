@@ -9,7 +9,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   GIT_CONFIG_SCOPED_LIST_ARGS,
-  checkoutFilterOverrideArgs
+  checkoutFilterOverrideArgs,
+  configHookOffArgs
 } from '../../../shared/fork/git-checkout-filters'
 import { canUseRepoWideTrust } from '../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 import type { PersistedTrustedOrcaHooks } from '../../../shared/workspace-setup/orca-yaml-hook-types'
@@ -65,8 +66,8 @@ export async function forkCreateWithRepoProgramsOff<P extends { id: string }, T>
 type GitRun<O, R> = (args: string[], options: O) => Promise<R>
 
 /**
- * Runs one git command; in the scope, with no hooks, no fsmonitor, no submodule recursion (a
- * submodule's own config is not probed), and every filter the checkout's config sets replaced by the
+ * Runs one git command; in the scope, with no hooks (the folder's or the config's), no fsmonitor,
+ * no submodule recursion (a submodule's own config is not probed), and every filter the checkout's config sets replaced by the
  * system or global one (git-lfs still runs). The config probe, once per folder, runs unwrapped.
  */
 export function forkGitWithRepoProgramsOff<
@@ -86,7 +87,11 @@ export function forkGitWithRepoProgramsOff<
     } as O
     // A config git cannot read fails the command itself the same way, so the probe's error is not ours to raise.
     filters = run(GIT_CONFIG_SCOPED_LIST_ARGS, probeOptions).then(
-      (listed) => checkoutFilterOverrideArgs(listed.stdout),
+      // BAD-1790: and every hook the checkout's config names (Git 2.54), which core.hooksPath does not reach.
+      (listed) => [
+        ...checkoutFilterOverrideArgs(listed.stdout),
+        ...configHookOffArgs(listed.stdout)
+      ],
       () => []
     )
     active.probes.set(options.cwd, filters)
