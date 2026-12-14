@@ -3,7 +3,6 @@
 // program above the CLI); a person's goes at once. With --target-host the paired server's phone link
 // method waits for a person when the orca CLI asks it by hand; the paired window goes at once.
 // Through the real CLI handler, the runtime socket, its admission and the methods.
-import { spawn, execFileSync, type ChildProcess } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -15,19 +14,18 @@ import { STATUS_METHODS } from '../../runtime/rpc/methods/host-management/status
 import { DESKTOP_WINDOW_METHODS } from '../../runtime/rpc/methods/host-management/desktop-window'
 import { PAIRING_METHODS } from '../../runtime/rpc/methods/pairing/pairing'
 import { readRuntimeMetadata } from '../../runtime/rpc/server/runtime-metadata'
-import { sendRequest } from '../../runtime/rpc/server/runtime-rpc-test-harness'
 import { setMobilePairingUiOpener } from '../../window/activation/background-window-open'
 import { RuntimeClient } from '../../../cli/runtime/client'
 import { PAIR_HANDLERS } from '../../../cli/server/pair'
 import { PAIRING_AGENT_ENV_MARKERS } from '../../../shared/fork/pairing-person'
 import { PAIRED_DESKTOP_CREATE_MOBILE_OFFER_METHOD } from '../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
 import { setForkPairingPersonConfirm, type PairingPersonAsk } from './pairing-person-gate'
+import { standInCliCall } from './socket-cli-stand-in.test-fixture'
 
 let userDataPath: string
 let runtime: OrcaRuntimeService
 let server: OrcaRuntimeRpcServer
 let opened: (string | undefined)[]
-const children: ChildProcess[] = []
 
 beforeEach(async () => {
   userDataPath = mkdtempSync(join(tmpdir(), 'orca-pair-mobile-'))
@@ -55,9 +53,6 @@ afterEach(async () => {
   setForkPairingPersonConfirm(null)
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
-  for (const child of children.splice(0)) {
-    child.kill('SIGKILL')
-  }
   await server.stop()
   rmSync(userDataPath, { recursive: true, force: true })
 })
@@ -109,22 +104,13 @@ describe('orca pair mobile needs a person when an agent runs it (BAD-1727)', () 
   it.runIf(process.platform === 'linux' || process.platform === 'darwin')(
     'refuses a Codex agent that cleared its markers (its process tree)',
     async () => {
-      const codex = spawn('bash', ['-c', "exec -a codex bash -c 'sleep 60; :'"], {
-        stdio: 'ignore'
-      })
-      children.push(codex)
-      let cliPid = 0
-      await vi.waitFor(() => {
-        cliPid = Number(execFileSync('pgrep', ['-P', String(codex.pid)], { encoding: 'utf8' }))
-        expect(cliPid).toBeGreaterThan(1)
-      })
+      // A node process under codex that connects to the socket itself (BAD-1761).
       const { transports, authToken } = readRuntimeMetadata(userDataPath)!
-      const response = await sendRequest(transports[0]!.endpoint, {
+      const response = await standInCliCall('codex', transports[0]!.endpoint, {
         id: 'req-1',
         authToken,
         method: 'desktop.openMobilePairing',
-        params: {},
-        callerProcessId: cliPid
+        params: {}
       })
       expect(JSON.stringify(response)).toMatch(
         /needs a person, and an agent \(the orca CLI runs under codex/

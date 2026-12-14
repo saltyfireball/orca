@@ -11,6 +11,7 @@ const RUNTIME_RPC_SOCKET_IDLE_TIMEOUT_MS = 30_000
 // Drop non-critical streaming binary frames when the local socket buffer backs up.
 const UNIX_STREAM_BINARY_HIGH_WATER_BYTES = 512 * 1024
 import { AGENT_WAIT_LONG_POLL_CAP } from '../server/runtime-rpc-long-poll'
+import { forkSocketPeerPidReader } from '../../../fork/pairing-person/socket-peer-pid'
 
 // 32 baseline connections (16 shared long polls + 16 short RPCs) plus the separate agent-wait pool.
 export const MAX_RUNTIME_RPC_CONNECTIONS = 32 + AGENT_WAIT_LONG_POLL_CAP
@@ -109,6 +110,8 @@ export class UnixSocketTransport implements RpcTransport {
   private handleConnection(socket: Socket): void {
     this.activeSockets.add(socket)
     const connectionId = `unix-${++this.nextConnectionSeq}`
+    // Fork (BAD-1761): the person check walks from the peer the kernel names, not the claimed pid.
+    const forkSocketPeerPid = this.kind === 'unix' ? forkSocketPeerPidReader(socket) : undefined
     let buffer = ''
     let retainedBytes = 0
     let oversized = false
@@ -160,7 +163,9 @@ export class UnixSocketTransport implements RpcTransport {
         const rawMessage = buffer.slice(0, newlineIndex).trim()
         buffer = buffer.slice(newlineIndex + 1)
         if (rawMessage) {
-          this.dispatchMessage(socket, connectionId, rawMessage, inflight, rearmIdleTimer)
+          this.dispatchMessage(socket, connectionId, rawMessage, inflight, rearmIdleTimer, {
+            forkSocketPeerPid
+          })
         }
         newlineIndex = buffer.indexOf('\n')
       }
@@ -174,7 +179,8 @@ export class UnixSocketTransport implements RpcTransport {
     connectionId: string,
     rawMessage: string,
     inflight: Set<() => void>,
-    rearmIdleTimer: () => void
+    rearmIdleTimer: () => void,
+    fork: Pick<RpcMessageContext, 'forkSocketPeerPid'>
   ): void {
     const streaming =
       this.allowStreaming &&
@@ -254,6 +260,7 @@ export class UnixSocketTransport implements RpcTransport {
       signal: abortController.signal,
       startKeepalive,
       connectionId,
+      ...fork,
       ...(streaming ? { sendBinary } : {})
     })
     if (streaming) {

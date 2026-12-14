@@ -9,6 +9,7 @@ export type RpcDispatchStreamingOptions = Pick<
   RpcContext,
   | 'authenticatedCallerFingerprint'
   | 'forkSocketCallerPid'
+  | 'forkSocketPeerPid'
   | 'connectionId'
   | 'signal'
   | 'clientId'
@@ -81,6 +82,7 @@ export function rpcContextFromTransport(
     updateClientCapabilities: options?.updateClientCapabilities,
     authenticatedCallerFingerprint: options?.authenticatedCallerFingerprint,
     forkSocketCallerPid: options?.forkSocketCallerPid,
+    forkSocketPeerPid: options?.forkSocketPeerPid,
     pairing: options?.pairing,
     pairingDirectEndpoints: options?.pairingDirectEndpoints,
     pairingAdmin: options?.pairingAdmin,

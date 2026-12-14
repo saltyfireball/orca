@@ -78,6 +78,7 @@ export type GateContext = Pick<
   | 'clientCapabilities'
   | 'runtime'
   | 'forkSocketCallerPid'
+  | 'forkSocketPeerPid'
 >
 
 export type PairingCallerEvidence = {
@@ -130,9 +131,19 @@ async function socketCallerAgent(ctx: GateContext): Promise<string | null> {
     return null
   }
   // Every orca CLI sends its process id: a call without one was spoken to the socket by hand.
-  return pid === null
-    ? "a caller on this host that spoke the runtime socket without the orca CLI's process id"
-    : forkCallerProcessAgent(pid)
+  if (pid === null) {
+    return "a caller on this host that spoke the runtime socket without the orca CLI's process id"
+  }
+  // BAD-1761: the sent pid is the caller's own word; walk from the process the kernel says
+  // connected, and read a pid that is not that process as an agent naming someone else's.
+  const peer = ctx.forkSocketPeerPid ? await ctx.forkSocketPeerPid() : null
+  if (peer === null) {
+    return `a caller on this host whose socket peer could not be read (it named process ${pid})`
+  }
+  if (peer !== pid) {
+    return `a caller on this host that named process ${pid} while process ${peer} connected`
+  }
+  return forkCallerProcessAgent(peer)
 }
 
 function personLabel(ctx: GateContext, evidence: PairingCallerEvidence): string {

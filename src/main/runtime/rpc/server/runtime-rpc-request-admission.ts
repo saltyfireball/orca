@@ -59,6 +59,7 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
         connectionSignal: context?.signal,
         caller: LOCAL_CLI_RPC_CALLER,
         forkSocketCallerPid: forkSocketCallerPid(request),
+        forkSocketPeerPid: context?.forkSocketPeerPid,
         callerScope,
         pairingAdmin:
           callerScope.kind === 'owner' && request.method.startsWith('pairing.')

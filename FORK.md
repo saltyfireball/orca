@@ -335,12 +335,30 @@ ones `SLRM-123 `).
     (sends `callerProcessId`), `runtime-rpc-request-admission.ts` (passes `forkSocketCallerPid`),
     `core.ts` (the context field), `dispatcher-stream-options.ts` (copies it),
     `runtime-rpc-test-harness.ts`.
+  - **The socket peer (BAD-1761).** `callerProcessId` is the caller's own word, so an agent speaking
+    the socket by hand could name a person's shell or the host's own process and read as a person.
+    The host now asks the kernel which process connected: each accepted Unix socket connection gets
+    a reader (`forkSocketPeerPidReader`) that runs `/usr/bin/perl` once, lazily and only when the
+    person check needs it, with the socket inherited as fd 3 and `getsockopt` asking SO_PEERCRED
+    (Linux) or LOCAL_PEERPID (macOS). The tree is walked from that peer; a request whose
+    `callerProcessId` is not the peer (`named process N while process M connected`) and a peer that
+    cannot be read (no perl, a closed socket, a timeout) are an agent's. A person's plain shell runs
+    the real CLI, which connects itself, so it still goes at once. Windows (named pipe) reads no
+    tree, as before. Test: `caller-process-tree.test.ts` (a node stand-in CLI that connects to the
+    real socket itself under `exec -a claude`, `codex` or `bash`: an agent naming a person's plain
+    shell or the host's pid is refused, and asked with a window; a plain shell goes at once; an
+    unreadable peer is refused; the kernel's peer of the real `RuntimeClient` is the test's own
+    pid), with `socket-cli-stand-in.test-fixture.ts`. Code: `socket-peer-pid.ts` and
+    `pairing-person-gate.ts` (`socketCallerAgent`). Upstream hooks:
+    `unix-socket-transport.ts` (makes the reader per connection), `transport.ts` (the message
+    context field), `runtime-rpc-request-admission.ts` and `dispatcher-stream-options.ts` (pass
+    `forkSocketPeerPid`).
   - **Limits.** The marker and the terminal handle are the caller's own report; since BAD-1731 the
     host also reads the CLI's process tree on Linux and macOS, so clearing the environment no longer
-    hides an agent there. Still not seen: an agent that starts the CLI through a process outside its
-    own tree that is no agent (a tmux or screen session the person started, a service), names
-    another live process's id while speaking the socket by hand, or runs `orca pair` over SSH on
-    another host. The guard reads command text and is not a sandbox. A phone cannot answer the question yet; only the
+    hides an agent there, and since BAD-1761 the tree starts at the process the kernel names as the
+    socket's peer. Still not seen: an agent that starts the CLI through a process outside its
+    own tree that is no agent (a tmux or screen session the person started, a service), hands its
+    connected socket to such a process, or runs `orca pair` over SSH on another host. The guard reads command text and is not a sandbox. A phone cannot answer the question yet; only the
     desktop app asks. A paired desktop's own terminal handle names a terminal there, so for a paired
     computer's CLI only the marker counts.
   - **Test.** `pairing-person.test.ts`: the real CLI handlers over the runtime socket with the owner
@@ -11239,6 +11257,7 @@ Apply these in this order. Each one is a single commit.
 535. `BAD-1788 Upstream's agentCliUpdate.run and agentCliUpdate.autoRun, which no orca command calls, wait for a person when the orca CLI calls them (agent-cli-update, refused with no window and from a paired computer's agent), and a remote autoRun installs nothing on a host whose agentCliUpdateMode is off; the window's update button, a paired window, a phone and the reads go as before`
 536. `BAD-1790 With repository programs off, every hook the checkout's own git config names (Git 2.54 hook.NAME.*) is switched off by name, besides the empty hooks folder`
 537. `BAD-1780 agentSession.mcpAppCallTool refuses the orca CLI, honours an MCP App's confirmed flag only from a person's own client, and a Claude chat asks the person before an app's tool the server does not mark read-only, as a Codex chat does`
+538. `BAD-1761 The person check walks the process tree from the process the kernel names as the runtime socket's peer (SO_PEERCRED on Linux, LOCAL_PEERPID on macOS), not from the callerProcessId the request sends: a request naming another process, or a peer that cannot be read, is an agent's`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

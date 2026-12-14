@@ -11,6 +11,8 @@ export type RpcMessageContext = {
   connectionId?: string
   /** Sends a binary frame over the local socket as an NDJSON base64 envelope. */
   sendBinary?: RpcBinarySender
+  /** Fork (BAD-1761): the process that connected, read from the Unix socket itself; absent elsewhere. */
+  forkSocketPeerPid?: () => Promise<number | null>
 }
 
 export type RpcTransport = {
