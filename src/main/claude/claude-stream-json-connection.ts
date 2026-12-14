@@ -81,6 +81,8 @@ export type ClaudeStreamJsonConnection = ClaudeControlSurface & {
   /** Settles once the CLI starts or its launch fails. */
   readonly spawned?: Promise<void>
   readonly closed: boolean
+  /** Its transport failed while no close was asked for and its agent was not seen to exit. */
+  readonly faulted?: boolean
   /** What the ladder has observed so far; read after a `close()` that returned false. */
   readonly exitVerdict: ClaudeChildExitVerdict
   readonly executableMissing?: boolean
@@ -312,6 +314,9 @@ export async function openClaudeStreamJsonConnection(
     },
     get closed() {
       return closing || managed.rootVerdict === 'exited' || terminalError !== null
+    },
+    get faulted() {
+      return terminalError !== null && !closing && managed.rootVerdict !== 'exited'
     },
     get executableMissing() {
       return managed.executableMissing

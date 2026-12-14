@@ -70,11 +70,7 @@ export async function sendToBot(
   }
   const receiving = mail.newChat ? { ...found, newChat: true } : found
   const callerSessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
-  // Fork (BAD-1140): held to the session the address resolved to, so `run:<id>` counts too.
-  if (
-    (mail.to.includes('bot-group-member-') || isBotGroupMemberSession(receiving.chat)) &&
-    !isBotGroupMemberSession(callerSessionId)
-  ) {
+  if (fork.toGroupMember(mail.to, receiving.chat) && !isBotGroupMemberSession(callerSessionId)) {
     throw new Error(
       'Group bot sessions accept peer requests only from current members of their own group.'
     )
@@ -143,6 +139,11 @@ async function admitBotRequestMail(
   }
   const namesOtherChat = toOtherChat(receiving, acting.sessionId)
   const { bot: target, purpose } = check(namesOtherChat)
+  // Lets the asking worker's turn stop wait for the bot's answer.
+  const senderDispatchId =
+    purpose === 'question' && !args.pairedSender && !args.pairedDevice
+      ? acting.dispatchId
+      : undefined
   const groupScope = isBotGroupMemberSession(acting.sessionId)
     ? await runtimeBotGroups(runtime).peerScope(acting.sessionId, target.id, acting.turn)
     : null
@@ -258,6 +259,7 @@ async function admitBotRequestMail(
       threadId: params.threadId,
       payload,
       orcaAuthored: 'bot-request' as const,
+      senderDispatchId,
       senderPaneKey: args.senderPaneKey,
       answerSenderSnapshot: args.senderSnapshot
     }

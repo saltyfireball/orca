@@ -23,10 +23,12 @@ type WorkspaceBoardButtonProps = {
 type SidebarToolbarProps = WorkspaceBoardButtonProps & {
   /** False for profiles first loaded after the board was retired for new users. */
   workspaceBoardAvailable?: boolean
+  projectScoped?: boolean
 }
 
 const SidebarToolbar = React.memo(function SidebarToolbar({
   workspaceBoardAvailable = true,
+  projectScoped = false,
   ...boardProps
 }: SidebarToolbarProps) {
   // Subscribe across this memo boundary so asynchronously applied locale changes relabel the toolbar and its children.
@@ -43,14 +45,14 @@ const SidebarToolbar = React.memo(function SidebarToolbar({
     >
       <div className="flex items-center justify-between border-t border-worktree-sidebar-border px-2 py-1.5">
         <div className="flex min-w-0 items-center gap-1">
-          {appRailVisible ? null : <SidebarSettingsHelpMenu />}
+          {appRailVisible ? null : <SidebarSettingsHelpMenu projectScoped={projectScoped} />}
         </div>
         <div className="flex items-center gap-1">
           {appRailVisible ? null : <ScrollToCurrentWorkspaceToolbarButton />}
           <ForkSleepersButton />
           <ForkDecisionInboxButton />
           {/* Unmounted for new profiles, so its one-time "moved" hint never runs either. */}
-          {workspaceBoardAvailable && !appRailVisible ? (
+          {workspaceBoardAvailable && !appRailVisible && !projectScoped ? (
             <WorkspaceBoardToolbarButton {...boardProps} />
           ) : null}
         </div>

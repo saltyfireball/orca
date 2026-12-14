@@ -66,11 +66,12 @@ export type ForkOwnerPostOptions = {
   typedBy?: BotGroupMessage['forkTypedBy']
 }
 
-/** BAD-1123, BAD-1150: what the host marks on the owner's stored post from how it was sent. */
+/** BAD-1123, BAD-1150: the owner's stored post author, with the marks from how it was sent. */
 export function forkOwnerPostMarks(
   options: ForkOwnerPostOptions
-): Pick<BotGroupMessage, 'viaOwnerToken' | 'forkTypedBy'> {
+): { author: { kind: 'owner' } } & Pick<BotGroupMessage, 'viaOwnerToken' | 'forkTypedBy'> {
   return {
+    author: { kind: 'owner' },
     ...(options.viaOwnerToken ? { viaOwnerToken: true as const } : {}),
     ...(options.typedBy ? { forkTypedBy: options.typedBy } : {})
   }

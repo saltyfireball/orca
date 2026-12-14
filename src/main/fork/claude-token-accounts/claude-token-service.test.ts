@@ -9,6 +9,7 @@ import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { createEmptyRateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
 import { ClaudeAccountService } from '../../claude-accounts/service'
+import { claudeTokenAccountService } from './claude-token-account-host'
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 
 vi.mock('../../macos-keychain/generic-password', async (importOriginal) => ({
@@ -72,7 +73,7 @@ it('adds and selects a token account, and later selects and removes still answer
   )
 
   const added = await withinMs(
-    service.addTokenAccount({
+    claudeTokenAccountService().addTokenAccount({
       name: 'Token A',
       kind: 'oauth-token',
       command: 'stub',

@@ -108,7 +108,7 @@ export function isHostManagedClaudeAccount(
   )
 }
 
-function isAuthLikeCustomHeaders(value: string | undefined): boolean {
+export function isAuthLikeCustomHeaders(value: string | undefined): boolean {
   if (!value) {
     return false
   }

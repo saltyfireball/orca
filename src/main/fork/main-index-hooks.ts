@@ -1,6 +1,7 @@
 // The fork's desktop app hooks, installed by src/main/index.ts right after upstream's quit handlers.
-// That upstream file sits at max-lines, so they are one call there (BAD-1640), in the order they
-// ran there. Each reads the main process state when it runs, not when it is installed.
+// That upstream file sits at max-lines, so they ride its quit handler call (BAD-1640; since the
+// v1.4.310 merge, through the import of `installMainProcessQuitHandlers` from here), in the order
+// they ran there. Each reads the main process state when it runs, not when it is installed.
 import { app, Notification } from 'electron'
 import { mainProcessState as state } from '../startup/main-process-state'
 import { installForkRestartGuard } from './restart-guard/restart-guard'
@@ -19,6 +20,13 @@ import { installForkIdleRecoveryBridge } from './idle-recovery/idle-recovery-bri
 import { setIdleRecoveryDesktopNotifier } from './idle-recovery/idle-recovery-notify'
 import { setForkPairingPersonSettings } from './pairing-person/pairing-person-gate'
 import { startForkIdleRecovery } from './idle-recovery/idle-recovery-service'
+import { installMainProcessQuitHandlers as installUpstreamQuitHandlers } from '../startup/quit/main-process-quit'
+
+/** Upstream's quit handlers, then the fork's app hooks, for index.ts's one call. */
+export function installMainProcessQuitHandlers(): void {
+  installUpstreamQuitHandlers()
+  installForkMainApp()
+}
 
 export function installForkMainApp(): void {
   installForkRestartGuard()

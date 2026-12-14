@@ -18,11 +18,10 @@ import {
   assertRealTaskFolderRoot,
   cleanupLinkedRootEntriesAndEmptyParents,
   finalizeTaskFolderRootRemoval,
+  patchRealManifestFile,
   readPendingManifestState,
-  readRealManifestFile,
   removeSymlinkOrJunction,
-  verifyGitMemberCheckoutDir,
-  writeRealManifestFile
+  verifyGitMemberCheckoutDir
 } from './task-folder-symlink'
 import * as fork from '../../../fork/worktree-snapshots/companion-cleanup-hooks'
 
@@ -271,26 +270,13 @@ export async function cleanupCompanionMembersForWorktree(args: {
   if (failedMembers.length > 0) {
     args.onRemainingMembers?.(remainingMembers)
     if (rootIdentity) {
-      const existingRaw = await readRealManifestFile(manifestPath)
-      if (existingRaw) {
-        try {
-          const parsed: unknown = JSON.parse(existingRaw)
-          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            const updated = {
-              ...parsed,
-              members: remainingMembers,
-              cleanupPending: true,
-              updatedAt: Date.now()
-            }
-            await writeRealManifestFile(
-              rootIdentity,
-              manifestPath,
-              `${JSON.stringify(updated, null, 2)}\n`
-            )
-          }
-        } catch {
-          // Keep existing manifest intact on write failure.
-        }
+      try {
+        await patchRealManifestFile(rootIdentity, manifestPath, {
+          members: remainingMembers,
+          cleanupPending: true
+        })
+      } catch {
+        // Keep existing manifest intact on write failure.
       }
     }
     throw new Error(

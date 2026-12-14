@@ -1,3 +1,4 @@
+import type { AutomationPageBack } from '../AutomationsPageFrame'
 import { AutomationWontFireNote } from './AutomationWontFireNote'
 import React from 'react'
 import { MessageSquare } from 'lucide-react'
@@ -20,8 +21,8 @@ import { getAutomationSourceDisplay } from './automation-source-display'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { AutomationPromptDisclosure } from './AutomationPromptDisclosure'
-import { automationRunErrorText } from '../runs/automation-run-error-copy'
-import { forkAutomationDetailProperties } from '@/fork/automation-detail-properties'
+// Fork: the fork's rows after the Agent row (FORK.md).
+import { automationRunErrorText, forkDetailRows } from '@/fork/automation-detail-properties'
 import {
   automationAgentLabel,
   botRunsInChatLabel,
@@ -50,6 +51,7 @@ type AutomationDetailProps = {
   runsNotice?: AutomationActionNotice | null
   onRecoverHistory?: (action: AutomationHostRecoveryAction) => void
   onOpenRun: (run: AutomationRun) => void
+  back: AutomationPageBack
   onShowAllRuns: () => void
   /** Moves a row its host's Orca server now serves onto that server. */
   onMigrate?: (automation: Automation) => void
@@ -136,6 +138,7 @@ export function AutomationDetail({
   runsNotice = null,
   onRecoverHistory = NO_HISTORY_RECOVERY,
   onOpenRun,
+  back,
   onShowAllRuns,
   onMigrate,
   isMigrating
@@ -219,7 +222,7 @@ export function AutomationDetail({
     }
   ]
 
-  const executionProperties: DetailProperty[] = [
+  const executionProperties: DetailProperty[] = forkDetailRows(automation, t, [
     {
       key: 'agent',
       label: t('auto.components.automations.AutomationDetail.2df8970cd5', 'Agent'),
@@ -234,7 +237,6 @@ export function AutomationDetail({
         </span>
       )
     },
-    ...forkAutomationDetailProperties(automation, t),
     {
       key: 'host',
       label: t('auto.components.automations.AutomationDetail.host', 'Host'),
@@ -307,13 +309,15 @@ export function AutomationDetail({
           }
         ]
       : [])
-  ]
+  ])
 
   return (
     <div className="flex w-full flex-col gap-5 pt-5">
       <header className="min-w-0">
         <div className="flex min-w-0 items-center gap-2.5">
-          <AutomationsPageTitle title={automation.name}>{automation.name}</AutomationsPageTitle>
+          <AutomationsPageTitle back={back} title={automation.name}>
+            {automation.name}
+          </AutomationsPageTitle>
           <Badge variant={automation.enabled ? 'secondary' : 'outline'} className="shrink-0">
             {automation.enabled && !needsMigration ? (
               <span className="size-1.5 rounded-full bg-status-success" aria-hidden="true" />

@@ -58,11 +58,7 @@ import { botPeoplePicker } from '../../../../shared/bots/bot-chat-people'
 
 const SHARED = { id: 'bot-shared', folderWorkspaceId: 'home-shared' }
 const OTHER = { id: 'bot-other', folderWorkspaceId: 'home-other' }
-const SCOPE: BotShareCallerScope = {
-  kind: 'bot-share',
-  botId: SHARED.id,
-  accountId: 'acct-alice'
-}
+const SCOPE: BotShareCallerScope = { kind: 'bot-share', botId: SHARED.id, accountId: 'acct-alice' }
 const SHARE = { callerScope: SCOPE, pairedDeviceId: 'share-device', clientKind: 'runtime' } as const
 const alice: BotRequestAsker = {
   kind: 'person',
@@ -799,6 +795,7 @@ describe('the share guard', () => {
         'agentSession.respondToQuestion',
         'agentSession.send',
         'agentSession.setOption',
+        'agentSession.setTargetSelection',
         'agentSession.subscribe',
         'agentSession.subscribeStatus',
         'agentSession.unsubscribe',

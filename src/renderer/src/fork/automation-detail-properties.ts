@@ -17,3 +17,16 @@ export function forkAutomationDetailProperties(
     ...automationDeputyProperties(automation, t)
   ]
 }
+
+// AutomationDetail.tsx takes upstream's run error copy through this module's one import line.
+export { automationRunErrorText } from '@/components/automations/runs/automation-run-error-copy'
+
+/** Upstream's execution rows with the fork's rows right after the Agent row (v1.4.310 merge). */
+export function forkDetailRows<P extends { key: string }>(
+  automation: Parameters<typeof forkAutomationDetailProperties>[0],
+  t: Translate,
+  rows: P[]
+): (P | ReturnType<typeof forkAutomationDetailProperties>[number])[] {
+  const at = rows.findIndex((row) => row.key === 'agent') + 1
+  return [...rows.slice(0, at), ...forkAutomationDetailProperties(automation, t), ...rows.slice(at)]
+}

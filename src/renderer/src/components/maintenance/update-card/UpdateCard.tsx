@@ -15,6 +15,7 @@ import { UpdateCardStateContent } from './UpdateCardStateContent'
 import { buildUpdateCardErrorModel } from './update-card-error-model'
 import { getUpdateCardAriaLabel, isUpdateCardVisible } from './update-card-visibility'
 import { appStoreActions } from '@/store/actions'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export function UpdateCard(): React.JSX.Element | null {
   const t = useTranslate()
@@ -96,7 +97,7 @@ export function UpdateCard(): React.JSX.Element | null {
         if (target) {
           setInstallFailure({
             target,
-            message: error instanceof Error ? error.message : String(error)
+            message: readIpcErrorDetail(error) ?? String(error)
           })
         }
       })
@@ -172,7 +173,7 @@ export function UpdateCard(): React.JSX.Element | null {
         }
       })
       .catch((error) => {
-        const message = String((error as Error)?.message ?? error)
+        const message = readIpcErrorDetail(error) ?? String(error)
         console.error('[updates] failed to enable HTTP/1.1 compatibility:', error)
         setCompatibilitySetupError(
           t(

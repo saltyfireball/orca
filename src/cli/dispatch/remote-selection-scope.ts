@@ -19,11 +19,14 @@ export function ignoresRemoteSelection(
     // Removes ids that `host list` printed from this runtime; an ambient selection must not retarget it.
     commandPath.join(' ') === 'host rm' ||
     commandPath[0] === 'serve' ||
+    // Only `--new-window` acts on the local desktop window manager; plain `orca open --environment` reports remote status.
+    (commandPath[0] === 'open' && flags?.get('new-window') === true) ||
     // `agent hooks` configures this machine; launch and the ID commands act on the selected host.
     (commandPath[0] === 'agent' && commandPath[1] === 'hooks') ||
     // The bridge reaches the Orca its entry pins; an agent's inherited selection must not reroute it.
     (commandPath[0] === 'mcp' && commandPath[1] !== 'list') ||
     commandPath[0] === 'vm' ||
+    commandPath[0] === 'window' ||
     commandPath[0] === 'agent-context' ||
     commandPath[0] === 'profile' ||
     // Authoring works on local files; the handler refuses explicit remote flags.

@@ -4,6 +4,7 @@ import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { handleForkRestartHeld } from '@/fork/restart-guard-held-toast'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type * as SidebarFeedbackDialogModule from '../sidebar-feedback/SidebarFeedbackDialog'
 
 // Keep feedback off the boot graph; menu warming and selection share the same lazy module entry.
@@ -87,7 +88,7 @@ export function useHelpMenuController(
               'auto.components.sidebar.SidebarSettingsHelpMenu.4e8f5710d3',
               "Couldn't restart Orca."
             ),
-            { description: error instanceof Error ? error.message : undefined }
+            { description: readIpcErrorDetail(error) }
           )
         }
       })

@@ -8,14 +8,9 @@ import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import * as Fork from '@/fork/bot-chat-hide/bot-sidebar-chats-hooks'
 import type { Bot } from '../../../../shared/bot-types'
-import {
-  botChatFoldKey,
-  chatFoldSummary,
-  type BotChatTreeChat
-} from '../../../../shared/bots/bot-chat-tree'
+import { botChatFoldKey, chatFoldSummary } from '../../../../shared/bots/bot-chat-tree'
 import {
   botLiveWorkspaceIds,
-  botSidebarListedChats,
   type BotLineLive
 } from '../../../../shared/bots/bot-sidebar-chat-groups'
 import {
@@ -38,6 +33,10 @@ import {
   useBotSidebarOlderChats,
   useListHold
 } from './use-bot-sidebar-older-chats'
+import {
+  useBotExpandedShortcutWorkersReport,
+  type BotWindowEntryWorkersHandler
+} from './bot-window-scope'
 import { appStoreActions } from '@/store/actions'
 
 /** Not a chat id: chat ids are session ids. */
@@ -57,7 +56,8 @@ export function BotSidebarChats({
   onStep,
   showOlder,
   onToggleOlder,
-  onOpen
+  onOpen,
+  onShortcutWorkersChange
 }: {
   bot: Bot
   tree: BotChatTree
@@ -74,23 +74,14 @@ export function BotSidebarChats({
   showOlder: boolean
   onToggleOlder: () => void
   onOpen: () => void
+  onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { chats, workspaceChats } = tree
   // Only this bot's chats' folds, so a fold anywhere else re-renders nothing here.
   // Only the chats it lists, keyed once per chat list, not on every store write the selector runs for.
-  // Fork (BAD-658): a chat ages out of the window by the minute.
-  const forkMinutes = useAppStore((s) => s.settings?.forkBotChatRecentMinutes)
-  const now = Fork.useNow(60_000)
-  // BAD-669: chats the owner hid stay out until they need the owner again.
-  const forkHidden = Fork.useForkBotHiddenChats(chats)
-  const forkRecent = useMemo(
-    () => Fork.forkBotChatRecent({ forkBotChatRecentMinutes: forkMinutes }, now, forkHidden),
-    [forkMinutes, now, forkHidden]
-  )
-  const listed = useMemo(() => botSidebarListedChats(chats, forkRecent), [chats, forkRecent])
-  // Fork (BAD-1471): chats sharing one title each say what tells them apart.
-  const forkTells = useMemo(() => Fork.forkSidebarChatTells(listed), [listed])
+  // Fork (BAD-658, BAD-669, BAD-1471): the recent window, hidden chats and the title tells.
+  const { listed, forkRecent, forkTells } = Fork.useForkListedChats(chats)
   const foldKeys = useMemo(
     () => listed.map((chat) => botChatFoldKey(bot.hostId, bot.id, chat.chatId)),
     [listed, bot.hostId, bot.id]
@@ -204,6 +195,22 @@ export function BotSidebarChats({
       rows.at(-1)?.focus()
     }
   }, [older.length, holdRef])
+  const entryKey = botSidebarEntryKey(bot)
+  const visibleRootWorkers = useMemo(
+    () =>
+      onShortcutWorkersChange
+        ? [...recent.flatMap((chatView) => (chatView.open ? chatView.lines : [])), ...view.stray]
+        : null,
+    [onShortcutWorkersChange, recent, view.stray]
+  )
+  useBotExpandedShortcutWorkersReport(
+    onShortcutWorkersChange,
+    entryKey,
+    true,
+    visibleRootWorkers,
+    lineageChildrenByParentIdentity
+  )
+
   const notes = useMemo(() => {
     const labels = new Map<string, string>()
     for (const [worktreeId, note] of view.notes) {
@@ -289,21 +296,16 @@ function olderRowView(chatView: BotSidebarChatView<Worktree>): BotSidebarChatVie
   }
 }
 
-function chatTitle(t: ReturnType<typeof useTranslate>, chat: BotChatTreeChat): string {
-  return chat.origin === 'home' ? t('bots.chats.home', 'Home Chat') : chat.title
-}
-
 function trailingText(
   t: Translate,
   trailing: BotSidebarChatTrailing | null,
   intlLocale: string
 ): string | null {
-  if (!trailing) {
-    return null
-  }
-  return trailing.kind === 'summary'
-    ? chatFoldSummary(t, trailing.counts)
-    : formatUiShortTimeAgo(trailing.at, intlLocale)
+  return !trailing
+    ? null
+    : trailing.kind === 'summary'
+      ? chatFoldSummary(t, trailing.counts)
+      : formatUiShortTimeAgo(trailing.at, intlLocale)
 }
 
 function BotSidebarChat({
@@ -337,7 +339,7 @@ function BotSidebarChat({
   const t = useTranslate()
   const { chat, foldable, open, lines, paging, steps } = view
   const { toggle, highlight } = useBotChatPress(bot, chat.chatId)
-  const title = chatTitle(t, chat)
+  const title = chat.origin === 'home' ? t('bots.chats.home', 'Home Chat') : chat.title
   const label = useBotChatLabel(chat, title)
   const trailing = trailingText(t, view.trailing, intlLocale)
   // A press only switches to the chat; only the chevron shows or hides its workers. Pressed while
@@ -395,8 +397,7 @@ function BotSidebarChat({
           >
             {title}
           </span>
-          {tell ? <Fork.ForkSidebarChatTell tell={tell} /> : null}
-          <Fork.ForkBotChatHideButton chat={chat} />
+          <Fork.ForkSidebarChatRowExtras tell={tell} chat={chat} />
           <BotChatRowEnd
             text={trailing}
             fold={foldable ? { open, name: title, onToggle: () => toggle(open) } : null}

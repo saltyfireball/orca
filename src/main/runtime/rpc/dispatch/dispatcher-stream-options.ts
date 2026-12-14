@@ -11,6 +11,7 @@ export type RpcDispatchStreamingOptions = Pick<
   | 'forkSocketCallerPid'
   | 'forkSocketPeerPid'
   | 'connectionId'
+  | 'windowKey'
   | 'signal'
   | 'clientId'
   | 'pairedDeviceId'
@@ -57,6 +58,7 @@ export function rpcContextFromTransport(
     signal: options?.signal,
     requestId: request.id,
     connectionId: options?.connectionId,
+    windowKey: options?.windowKey,
     // Session tabs always need this fence. COMPAT(terminal request-addressed unsubscribe): terminal only for phones without `requestId`.
     // Capture before middleware yields to a replacement subscribe on the same connection.
     subscriptionRegistrationVersion: isRegistrationFencedUnsubscribe(request.method)

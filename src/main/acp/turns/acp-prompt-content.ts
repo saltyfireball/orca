@@ -31,11 +31,11 @@ import { acpFileMentionLinks } from './acp-file-mention-links'
 import * as fork from '../../fork/custom-acp-agents/acp-prompt-content-hooks'
 
 // Reserve space for the JSON-RPC envelope around the prompt blocks.
-const ACP_PROMPT_LINE_BUDGET = ACP_MAX_LINE_BYTES - 64 * 1024
+export const ACP_PROMPT_LINE_BUDGET = ACP_MAX_LINE_BYTES - 64 * 1024
 // Budget raw images for base64's 4:3 expansion and leave room for text.
 const ACP_PROMPT_TOTAL_IMAGE_MAX_BYTES = Math.floor((ACP_PROMPT_LINE_BUDGET * 3) / 4) - 1024 * 1024
 // OpenCode 2 fails the turn for any image or linked file over 20 MiB.
-const ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024
+export const ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024
 const MAX_IMAGE_COUNT = 20
 const READ_TIMEOUT_MS = 15_000
 
@@ -146,15 +146,7 @@ export async function acpPromptBlocks(
   }
   const blockBytes = (block: ContentBlock): number => Buffer.byteLength(JSON.stringify(block))
   const signal = AbortSignal.timeout(READ_TIMEOUT_MS)
-  if (attachmentStoreRoot !== undefined) {
-    blocks.push(
-      ...(await fork.acpAttachmentResourceBlocks(blocks, body, acceptsImages, attachmentStoreRoot, {
-        perFileBytes: ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES,
-        lineBudget: ACP_PROMPT_LINE_BUDGET,
-        signal
-      }))
-    )
-  }
+  await fork.pushAttachmentResources(blocks, body, acceptsImages, attachmentStoreRoot, signal)
   let encodedBytes =
     2 + Math.max(0, blocks.length - 1) + blocks.reduce((n, b) => n + blockBytes(b), 0)
   let imageCount = 0
@@ -273,11 +265,24 @@ function separatedTextBlocks(blocks: ContentBlock[], contextBlocks: number): Con
   )
 }
 
+// oxlint-disable-next-line no-control-regex -- Python str.strip() also consumes U+001C through U+001F.
+const COMMAND_SPACE = /[\p{White_Space}\u0085\u001C-\u001F\uFEFF]/u
+const LEADING_SPACE = new RegExp(`^${COMMAND_SPACE.source}+`, 'u')
+
+export function acpCommandText(body: AgentJournalMessageItem): string {
+  const [block] = body.blocks
+  return block?.type === 'text' && body.blocks.length === 1
+    ? block.text.replace(LEADING_SPACE, '')
+    : ''
+}
+
 function isWithheldCommand(body: AgentJournalMessageItem, withheld: readonly string[]): boolean {
-  const [block, ...rest] = body.blocks
-  const text = block?.type === 'text' && rest.length === 0 ? block.text.trim() : ''
+  const text = acpCommandText(body)
   // Neither arguments nor case make a withheld command safe, e.g. `/allow-all on`, `/CLEAR`.
-  return text.startsWith('/') && withheld.includes(text.slice(1).split(/\s/, 1)[0].toLowerCase())
+  return (
+    text.startsWith('/') &&
+    withheld.includes(text.slice(1).split(COMMAND_SPACE, 1)[0].toLowerCase())
+  )
 }
 
 export async function acpDispatchPrompt(

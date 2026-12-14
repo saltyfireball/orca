@@ -5,7 +5,7 @@ import type {
   UpdateCheckOptions
 } from '../../../shared/updater/update-status-types'
 import { RELEASE_CHANNELS, type ReleaseChannel } from '../../../shared/updater/release-channel'
-import { isTrustedUIRenderer } from '../../ipc/ui'
+import { isFullTrustUIRenderer } from '../../ipc/ui'
 import { updaterErrorMessage } from './updater-coded-error'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import { getLoadedUpdateStatus, loadUpdaterService } from '../updater-service-slot'
@@ -18,6 +18,7 @@ const UPDATER_IPC_CHANNELS = [
   'updater:check',
   'updater:download',
   'updater:quitAndInstall',
+  'updater:getInstallReadiness',
   'updater:dismissNudge',
   'updater:dismissAvailableUpdate',
   'updater:snoozeRequiredUpdate',
@@ -42,6 +43,11 @@ export function registerUpdaterHandlers(): void {
     const updater = await loadUpdaterService()
     return guardForkUpdateInstall(() => updater.quitAndInstall())
   })
+  ipcMain.handle('updater:getInstallReadiness', async (_event, expectedVersion?: unknown) =>
+    (await loadUpdaterService()).getInstallReadiness(
+      typeof expectedVersion === 'string' ? expectedVersion : undefined
+    )
+  )
   ipcMain.handle('updater:dismissNudge', async () => (await loadUpdaterService()).dismissNudge())
   ipcMain.handle('updater:dismissAvailableUpdate', async () =>
     (await loadUpdaterService()).dismissAvailableUpdate()
@@ -86,7 +92,7 @@ export function registerUpdaterHandlers(): void {
 }
 
 function assertTrustedUpdaterRecoverySender(event: IpcMainInvokeEvent): void {
-  if (!isTrustedUIRenderer(event.sender)) {
+  if (!isFullTrustUIRenderer(event.sender)) {
     throw new Error('Unauthorized updater package recovery sender')
   }
 }

@@ -1,23 +1,42 @@
 // Fork hooks for claude-accounts/service.ts (BAD-906, FORK.md "Claude token accounts"). That
-// upstream file sits at max-lines, so the token account pieces come through this one import.
+// upstream file sits at max-lines, so its one line is `installClaudeTokenAccountService(this)` in
+// the constructor: the token account calls are built here (v1.4.310 merge; they were service
+// methods before) and reach the service's own pieces by element access.
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import type { ClaudeTokenAccountDeps } from './claude-token-account-registration'
-
-export type { ForkClaudeTokenAddParamsValue } from '../../../shared/fork/claude-token-accounts'
-export type { ClaudeTokenAccountDeps } from './claude-token-account-registration'
-export {
+import type { ClaudeAccountService } from '../../claude-accounts/service'
+import {
   addClaudeTokenAccount,
-  checkClaudeTokenAccounts
+  checkClaudeTokenAccounts,
+  type ClaudeTokenAccountDeps
 } from './claude-token-account-registration'
-export { installClaudeTokenAccountService } from './claude-token-account-host'
+import { setClaudeTokenAccountHost } from './claude-token-account-host'
 
 /** The pieces a token account is added and checked with; this host's profile router joins them. */
-export function tokenAccountDeps(
-  parts: Omit<ClaudeTokenAccountDeps, 'router'>
-): ClaudeTokenAccountDeps {
+function tokenAccountDeps(service: ClaudeAccountService): ClaudeTokenAccountDeps {
   const router = getClaudeProfileRouter()
   if (!router) {
     throw new Error('This host does not manage Claude accounts.')
   }
-  return { ...parts, router }
+  const selection = service['selection']
+  return {
+    selection,
+    settings: () => service['store'].getSettings(),
+    runtimeAuth: service['runtimeAuth'],
+    router,
+    // BAD-939: already inside the mutation queue, so this must not queue again (selectAccount
+    // waits for the add that is waiting for it, and every later add or remove stops behind it).
+    select: (accountId) => {
+      service['supersedePendingLogin']()
+      return service['trackSelection'](() => selection.select(accountId))
+    }
+  }
+}
+
+/** Makes this service the one the token account RPC methods add to and check. */
+export function installClaudeTokenAccountService(service: ClaudeAccountService): void {
+  setClaudeTokenAccountHost({
+    addTokenAccount: (params) =>
+      service['serializeMutation'](() => addClaudeTokenAccount(tokenAccountDeps(service), params)),
+    checkTokenAccounts: () => checkClaudeTokenAccounts(tokenAccountDeps(service))
+  })
 }

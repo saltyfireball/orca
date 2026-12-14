@@ -5,7 +5,14 @@ export { forkPauseAllSentNext as pauseAllNext } from './pause-all-bot-mail'
 export { withForkNewChatWait } from '../agent-queue/new-chat-wait'
 export type { ForkServiceSent } from '../service-reply/service-reply-to'
 import type { HeldChat } from '../../bots/bot-held-chat-request'
+import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
 
 export { failureHeldChat } from '../../bots/bot-held-chat-request'
 /** The chat a failed turn holds, or none. */
 export type MaybeHeldChat = HeldChat | null
+
+/** Fork (BAD-1140): a group member's mail is held to the session its address resolved to, so a
+ *  `run:<id>` address counts too. */
+export function toGroupMember(to: string, chat: string | null | undefined): boolean {
+  return to.includes('bot-group-member-') || isBotGroupMemberSession(chat)
+}

@@ -81,6 +81,8 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
   if (onlyIf && child.close) {
     return
   }
+  const quitCuts =
+    'quit' in ending && ending.quit ? await runningRootTurnItemId(session.journal) : null
   if (!child.close) {
     const endedWork = await stopEndsWork(context, sessionId, session, ending)
     if (
@@ -93,9 +95,16 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
     const recorded = endedWork
       ? recordStopEvent(context, sessionId, session, ending, endedWork.turnId)
       : Promise.resolve(null)
+    const resting =
+      ('resting' in ending && ending.resting) ||
+      ('quit' in ending &&
+        ending.quit !== undefined &&
+        quitCuts === null &&
+        context.deps.adapter.holdsDispatch?.(sessionId) !== true)
     child.close = {
       cause,
       ...('quit' in ending && ending.quit ? { quit: true as const } : {}),
+      ...(resting ? { resting: true as const } : {}),
       reason: ('reason' in ending ? ending.reason : undefined) ?? null,
       ...('failure' in ending && ending.failure ? { failure: ending.failure } : {}),
       recorded,
@@ -110,8 +119,6 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
   }
   const { close } = child
   session.workChanged?.()
-  const quitCuts =
-    'quit' in ending && ending.quit ? await runningRootTurnItemId(session.journal) : null
   try {
     if (context.restartWitness) {
       await snapshotBeforeStructuredAgentSessionStop(
@@ -259,33 +266,28 @@ export async function evictOwnedStructuredAgentSessions(
     retainOnFailure.add(sessionId)
   }
   const failures: unknown[] = []
+  // Fork (SLRM-2138): record removals queued by the exits below land before the process ends.
   await Promise.all(
     ownedSessionIds.map(async (sessionId) => {
       try {
-        let survived = false
         await context.serialize(sessionId, async () => {
           // Fork (SLRM-1394): a Claude chat handed to its broker carries on; its journal stays open.
-          survived = await forkChatSurviveQuit(
-            sessionId,
-            context.sessions.get(sessionId)?.child ?? null
-          )
-          if (!survived && !(await detachKeptAgentUnderSerialize(context, sessionId))) {
+          if (await forkChatSurviveQuit(sessionId, context)) {
+            return
+          }
+          if (!(await detachKeptAgentUnderSerialize(context, sessionId))) {
             await stopStructuredAgentSessionAgentUnderSerialize(context, sessionId, {
               cause: 'evict',
               quit: trigger
             })
           }
-        })
-        if (!survived) {
           retainOnFailure.delete(sessionId)
-        }
+        })
       } catch (error) {
         failures.push(error)
       }
     })
-  )
-  // Fork (SLRM-2138): record removals queued by the exits above land before the process ends.
-  await forkChatSurviveSettled()
+  ).then(forkChatSurviveSettled)
   if (failures.length > 0) {
     throw new AggregateError(failures, 'structured agent-session child eviction failed')
   }

@@ -9,6 +9,7 @@ import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { createEmptyRateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
 import { ClaudeAccountService } from '../../claude-accounts/service'
+import { claudeTokenAccountService } from './claude-token-account-host'
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 
@@ -68,7 +69,7 @@ function build() {
 // Shorter than the default: before the fix the add never ended, so a hang fails fast.
 it('adds a token account and selects it, and a later remove still runs', async () => {
   const { service, getSettings } = build()
-  const state = await service.addTokenAccount({
+  const state = await claudeTokenAccountService().addTokenAccount({
     name: 'Account A',
     kind: 'oauth-token',
     command: 'stub',

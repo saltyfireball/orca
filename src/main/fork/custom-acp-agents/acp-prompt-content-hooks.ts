@@ -6,6 +6,11 @@ import type { AcpLaunchSpec } from '../../acp/launch/acp-launch-contract'
 import type { AcpStructuredConnection } from '../../acp/process/acp-structured-connection'
 import { getAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { customAcpAttachmentResources } from './custom-acp-attachment-resources'
+// Read when a prompt is built, never at load: acp-prompt-content.ts imports this module.
+import {
+  ACP_PROMPT_LINE_BUDGET,
+  ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES
+} from '../../acp/turns/acp-prompt-content'
 
 /** The attachment store whose files ride as embedded resources, for an agent whose dialect
  *  embeds attachments and whose initialize advertises `embeddedContext`. */
@@ -43,4 +48,24 @@ export async function acpAttachmentResourceBlocks(
     encodedBudget: limits.lineBudget - used,
     signal: limits.signal
   })
+}
+
+/** Adds the attached store files to `blocks` within upstream's per-file and line limits, when the
+ *  agent embeds attachments (`storeRoot` set). acp-prompt-content.ts sits at max-lines (v1.4.310). */
+export async function pushAttachmentResources(
+  blocks: ContentBlock[],
+  body: AgentJournalMessageItem,
+  acceptsImages: boolean,
+  storeRoot: string | undefined,
+  signal: AbortSignal
+): Promise<void> {
+  if (storeRoot !== undefined) {
+    blocks.push(
+      ...(await acpAttachmentResourceBlocks(blocks, body, acceptsImages, storeRoot, {
+        perFileBytes: ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES,
+        lineBudget: ACP_PROMPT_LINE_BUDGET,
+        signal
+      }))
+    )
+  }
 }

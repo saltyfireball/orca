@@ -14,7 +14,6 @@ import {
   selectClaudeProviderAccount
 } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 import { toast } from 'sonner'
-import { getClaudeAccountErrorDescription } from '../../../lib/provider-accounts/provider-account-action-errors'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getWindowsTerminalCapabilityOwnerKey,
@@ -48,12 +47,12 @@ import { claudeSwitcherScope } from './claude-switcher-scope'
 import { getOwnerAccountRows, ForkServerClaudeAccounts } from './owner-account-rows'
 import {
   claudeAccountCardSignIn,
+  toastClaudeSwitchFailure,
   useClaudeAccountSignIn,
   useOpenClaudeAccountSettings
 } from './claude-account-card-sign-in'
 import { useClaudeResetSlots } from './claude-reset-slots'
-import { forkAccountsHeading } from '@/fork/claude-account-picker/accounts-heading'
-import { useLocalComputerName } from '@/fork/claude-account-picker/use-local-computer-name'
+import { useForkAccountsHeading } from '@/fork/claude-account-picker/accounts-heading'
 import { appStoreActions } from '@/store/actions'
 
 const EMPTY_CLAUDE_ACCOUNTS = emptyClaudeAccountsState()
@@ -88,11 +87,11 @@ export function ClaudeSwitcherForOwner({
     chatAction,
     activeRuntimeEnvironmentId
   )
-  // Fork (BAD-1704): the heading names this computer.
-  const localComputerName = useLocalComputerName(!hasActiveRuntimeEnvironment && !wslHostDistro)
   const providerAccountHostLabel = hasActiveRuntimeEnvironment
     ? (ownHostName ?? t('auto.components.status.bar.StatusBar.remoteServerLabel', 'Remote server'))
     : undefined
+  // Fork (BAD-1704): the heading names the computer whose accounts it lists.
+  const accountsHeading = useForkAccountsHeading(t, providerAccountHostLabel, !wslHostDistro)
   const windowsTerminalCapabilities = useWindowsTerminalCapabilities(
     navigator.userAgent.includes('Windows') || hasActiveRuntimeEnvironment,
     false,
@@ -188,9 +187,11 @@ export function ClaudeSwitcherForOwner({
           }
         } catch (error) {
           console.error('Failed to switch Claude account from status bar:', error)
-          toast.error(
-            t('auto.components.settings.AccountsPane.2743cdc0af', 'Claude account update failed.'),
-            { description: getClaudeAccountErrorDescription(error) }
+          // Why Settings for a server: hidden sign-in runs on this device; the server's login prompt lives there.
+          toastClaudeSwitchFailure(error, () =>
+            hasActiveRuntimeEnvironment || !accountId
+              ? openAccountSettings()
+              : void handleSignIn(accountId)
           )
         }
       },
@@ -397,12 +398,7 @@ export function ClaudeSwitcherForOwner({
     >
       {rosterKnown ? (
         <AccountSwitchSection
-          heading={
-            forkAccountsHeading(
-              t,
-              hasActiveRuntimeEnvironment ? providerAccountHostLabel : localComputerName
-            ) ?? t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')
-          }
+          heading={accountsHeading}
           targets={selectedGroup?.targets ?? []}
           panelShowsActiveAccount={panelShowsActiveAccount}
           onOpenSettings={openAccountSettings}

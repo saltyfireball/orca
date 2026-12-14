@@ -26,6 +26,7 @@ import {
   pollTelegramPairing,
   startTelegramPairing
 } from '../../../telegram/telegram-setup-service'
+import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 import {
   connectTelegramWithToken,
   telegramClaimState
@@ -47,6 +48,7 @@ const pairingClient = (ctx: RpcContext) =>
 const telegramRpc = createLocalConnectorRpc<RpcContext, TelegramHostService, TelegramBotCredential>(
   {
     offError: BOT_TELEGRAM_OFF,
+    isEnabled: telegramConnectorOn,
     getHost: (ctx) => ctx.runtime.telegramHost,
     getLifecycle: (ctx) => ctx.runtime.telegramHostLifecycle,
     overwriteCredentials: (filePath, cred) =>
@@ -69,11 +71,15 @@ export const BOT_TELEGRAM_METHODS = forkHoldTelegramBotMethods([
     permission: 'accounts-admin',
     share: 'not-shared',
     params: BotTelegramStartPairing,
-    handler: ({ botId, replaceTelegramBotId }, ctx) =>
+    handler: ({ botId, replaceTelegramBotId, profilePhotoJpeg }, ctx) =>
       telegramRpc.withSetupHost(ctx, async () => {
         const bot = ctx.runtime.bots.list().find((e) => e.id === botId)
+        const account = ctx.runtime.getConnectorCloud()?.knownAccount?.()
         return bot
-          ? startTelegramPairing(pairingClient(ctx), bot, replaceTelegramBotId)
+          ? startTelegramPairing(pairingClient(ctx), bot, replaceTelegramBotId, undefined, {
+              account,
+              profilePhotoJpeg
+            })
           : fail('bot_not_found')
       })
   }),
@@ -90,7 +96,8 @@ export const BOT_TELEGRAM_METHODS = forkHoldTelegramBotMethods([
             host: host ?? recovery!.overwriteAndStart,
             updateBot: updateBot(ctx),
             pairingId,
-            apiBaseUrl: ctx.runtime.telegramHostLifecycle?.endpointOverride
+            apiBaseUrl: ctx.runtime.telegramHostLifecycle?.endpointOverride,
+            getCurrentAccount: () => ctx.runtime.getConnectorCloud()?.knownAccount?.()
           })
         )
       )

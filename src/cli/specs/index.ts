@@ -49,6 +49,7 @@ import { PLUGIN_VIEW_COMMAND_SPECS } from './plugin-view'
 import { PLUGIN_INSTALL_COMMAND_SPECS } from './plugin-install'
 import { WORKSPACE_CLEANUP_COMMAND_SPECS } from './workspace-cleanup'
 import { MCP_COMMAND_SPECS } from './mcp'
+import { WINDOW_COMMAND_SPECS } from './window'
 // SLRM-1503: orca account which / move (FORK.md).
 import { FORK_ACCOUNT_MOVE_COMMAND_SPECS } from '../fork/account-move-specs'
 import { FORK_LOST_WORK_COMMAND_SPECS } from '../fork/lost-work-specs'
@@ -159,6 +160,7 @@ export const COMMAND_SPECS: CommandSpec[] = withForkDoneContractFlags(
           ...PLUGIN_VIEW_COMMAND_SPECS,
           ...PLUGIN_INSTALL_COMMAND_SPECS,
           ...PAIR_COMMAND_SPECS,
+          ...WINDOW_COMMAND_SPECS,
           ...FORK_ACCOUNT_MOVE_COMMAND_SPECS,
           ...FORK_LOST_WORK_COMMAND_SPECS,
           ...FORK_MODELS_LIST_COMMAND_SPECS,

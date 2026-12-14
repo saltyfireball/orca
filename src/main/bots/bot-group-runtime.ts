@@ -14,6 +14,7 @@ import type {
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botGroupRoomMembers, isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { notifyLocalBotOwnershipGone } from '../persistence/window-ownership-item-gone'
 import { BotGroupStore } from './bot-group-store'
 import { migrateBotGroupHomes } from './bot-group-home-migration'
 import { settleStoredRoomMail } from './bot-group-remote-answers'
@@ -36,7 +37,8 @@ import { stopBotGroup } from './bot-group-stop'
 import type { BotGroupTranscript } from '../../shared/bots/bot-group-transcript'
 import { readBotGroupReplies } from './bot-group-transcript-read'
 import { renameBotGroupThread } from './bot-group-thread-rename'
-import { pausedBotChatHoldsMail } from './bot-paused-mail'
+// Fork: Pause all and bot room hand-off holds, each on an upstream line (FORK.md).
+import * as fork from '../fork/bot-rooms/bot-group-runtime-hooks'
 import {
   assertGroupPeerScope,
   liveGroupOperation,
@@ -52,15 +54,6 @@ import { noteGroupTurnMailed } from './bot-group-mention-handoffs'
 import { botGroupRoomChat } from './bot-group-automation-run'
 import { nameBotGroupMemberChats } from './bot-group-member-chat-names'
 import type { BotChatLookup } from '../runtime/integrations/automations/runtime-automation-target'
-import {
-  forkBotRoomHopsChanged,
-  installForkBotRoomHops
-} from '../fork/bot-room-hops/bot-room-hop-inbox'
-import {
-  installForkPauseAllRoomHolds,
-  releaseForkPauseAllRoomHolds
-} from '../fork/pause-all/pause-all-room-release'
-import { installForkPauseAllBotMail } from '../fork/pause-all/pause-all-bot-mail'
 
 const runtimes = new WeakMap<OrcaRuntimeService, BotGroupRuntime>()
 
@@ -102,10 +95,31 @@ export function withGroupRoomChats(
     botGroupRoomChat(runtimeBotGroups(runtime), bot, id) ?? homeChat(bot, id)
 }
 
+/** Cached snapshot of local bot groups for ownership checks without opening SQLite or querying when Bots is off. */
+export function listLocalBotGroupsForOwnership(
+  runtime: OrcaRuntimeService
+): readonly Pick<BotGroup, 'id' | 'folderWorkspaceId' | 'name'>[] {
+  if (!runtime.bots.enabled()) {
+    return []
+  }
+  const existing = runtimes.get(runtime)
+  if (existing) {
+    return existing.ownershipGroupRefs()
+  }
+  if (!runtime.getExistingOrchestrationDb?.()) {
+    return []
+  }
+  try {
+    return runtimeBotGroups(runtime).ownershipGroupRefs()
+  } catch {
+    return []
+  }
+}
+
 export function runtimeBotGroups(runtime: OrcaRuntimeService): BotGroupRuntime {
   let groups = runtimes.get(runtime)
   if (!groups) {
-    groups = new BotGroupRuntime(runtime)
+    groups = fork.installed(new BotGroupRuntime(runtime))
     runtimes.set(runtime, groups)
   }
   return groups
@@ -140,17 +154,15 @@ export function markBotGroupRoomUnread(runtime: OrcaRuntimeService, sessionId: s
 /** Bot rules for a chat's mail: group rules for group members, and a paused bot's chats hold
  *  theirs; other sessions pass through. */
 export function botMailOwner(runtime: OrcaRuntimeService): StructuredMailOwner {
-  // Fork (BAD-818): resume-all delivers what Pause all held.
-  installForkPauseAllBotMail(runtime)
-  return {
-    mailHeld: (sessionId) => pausedBotChatHoldsMail(runtime, sessionId),
+  return fork.withPauseAllBotMail(runtime, {
+    mailHeld: (sessionId) => fork.pausedBotChatHoldsMail(runtime, sessionId),
     beforeSend: (input) =>
       isBotGroupMemberSession(input.sessionId) && runtimeBotGroups(runtime).reserveMailTurn(input),
     narrowBatch: (sessionId, messages) =>
       isBotGroupMemberSession(sessionId)
         ? runtimeBotGroups(runtime).narrowMailBatch(sessionId, messages)
         : { messages, ended: [] }
-  }
+  })
 }
 
 export function assertBotGroupQueuedMessageAllowed(
@@ -200,12 +212,7 @@ export function startBotGroupsSoon(runtime: OrcaRuntimeService, isCurrent: () =>
           .catch(warn)
         void migrateBotGroupHomes(groups)
           .catch(warn)
-          .then(() => groups.resumePending())
-          .catch(warn)
-          // Fork (BAD-818): mail and hand-offs held by a switch released while the app was down
-          // go on now.
-          .then(() => installForkPauseAllBotMail(runtime, true))
-          .then(() => releaseForkPauseAllRoomHolds(groups))
+          .then(() => fork.resumePending(groups, runtime, warn))
           .catch(warn)
           // Chats made before member chats were named after their room.
           .then(() => nameBotGroupMemberChats(groups, undefined, { kept: true }))
@@ -222,6 +229,9 @@ export class BotGroupRuntime {
   readonly store: BotGroupStore
   private readonly homeFolderIdSet = new Set<string>()
   private homeFolderIdSnapshot: readonly string[] = []
+  private ownershipGroupRefsCache:
+    | readonly Pick<BotGroup, 'id' | 'folderWorkspaceId' | 'name'>[]
+    | null = null
   /** Serializes membership, send and stop per room. */
   readonly queues = new Map<string, Promise<void>>()
   /** Operations whose native admission is in flight. */
@@ -234,14 +244,23 @@ export class BotGroupRuntime {
 
   constructor(readonly runtime: OrcaRuntimeService) {
     this.store = new BotGroupStore(runtime.getOrchestrationDb())
-    installForkBotRoomHops(this)
-    installForkPauseAllRoomHolds(this)
   }
 
   /** Readers re-read; open rooms of `groupId` only, when it is given (a change inside one room). */
   changed(groupId?: string): void {
-    this.runtime.notifyBotGroupsChanged(groupId === undefined ? undefined : [groupId])
-    forkBotRoomHopsChanged(this, groupId)
+    this.ownershipGroupRefsCache = null
+    fork.changed(this, groupId)
+  }
+
+  ownershipGroupRefs(): readonly Pick<BotGroup, 'id' | 'folderWorkspaceId' | 'name'>[] {
+    if (this.ownershipGroupRefsCache === null) {
+      this.ownershipGroupRefsCache = this.store.list().map((group) => ({
+        id: group.id,
+        folderWorkspaceId: group.folderWorkspaceId,
+        name: group.name
+      }))
+    }
+    return this.ownershipGroupRefsCache
   }
 
   homeFolderIds(): readonly string[] {
@@ -252,12 +271,15 @@ export class BotGroupRuntime {
     if (folderWorkspaceId && !this.homeFolderIdSet.has(folderWorkspaceId)) {
       this.homeFolderIdSet.add(folderWorkspaceId)
       this.homeFolderIdSnapshot = [...this.homeFolderIdSet]
+      this.ownershipGroupRefsCache = null
     }
   }
 
   untrackHomeFolderId(folderWorkspaceId: string): void {
     if (this.homeFolderIdSet.delete(folderWorkspaceId)) {
       this.homeFolderIdSnapshot = [...this.homeFolderIdSet]
+      this.ownershipGroupRefsCache = null
+      notifyLocalBotOwnershipGone(folderWorkspaceId)
     }
   }
 
@@ -301,11 +323,8 @@ export class BotGroupRuntime {
     targetBotId: string,
     sending: Parameters<typeof groupPeerScope>[3]
   ) => groupPeerScope(this, sessionId, targetBotId, sending)
-  assertPeerScope = (scope: GroupPeerScope | null | undefined) => {
-    if (scope) {
-      assertGroupPeerScope(this, scope)
-    }
-  }
+  assertPeerScope = (scope: GroupPeerScope | null | undefined) =>
+    scope ? assertGroupPeerScope(this, scope) : undefined
   reserveMailTurn = (input: Parameters<StructuredMailboxPointerHost['send']>[0]) =>
     reserveGroupMailTurn(this, input)
   narrowMailBatch = <T extends Pick<MessageRow, 'id' | 'thread_id' | 'from_handle' | 'reply_to'>>(
