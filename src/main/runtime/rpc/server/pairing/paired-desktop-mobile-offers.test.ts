@@ -16,6 +16,7 @@ import {
   decodePairingOffer,
   parsePairingCode
 } from '../../../../../shared/remote-runtime/pairing/pairing'
+import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { pairedRuntimeConnectionFromOffer } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcRequest } from '../../core'
@@ -95,8 +96,10 @@ describe('paired desktop mobile offers security boundary', () => {
     const connections: RemoteRuntimeSharedControlConnection[] = []
     const connect = (offerUrl: string) => {
       const parsed = parsePairingCode(offerUrl)!
+      // The desktop app's window says it is a person's; a client that says nothing is an agent.
       const conn = new RemoteRuntimeSharedControlConnection(
-        pairedRuntimeConnectionFromOffer(parsed)
+        pairedRuntimeConnectionFromOffer(parsed),
+        { clientCapabilities: [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY] }
       )
       connections.push(conn)
       return conn

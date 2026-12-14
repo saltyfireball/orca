@@ -1,4 +1,6 @@
 import { expect, it, vi } from 'vitest'
+// A paired desktop sends the person-window claim with its Electron list (BAD-1781).
+import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY as PERSON_WINDOW } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { z } from 'zod'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
@@ -102,7 +104,7 @@ it('relays a headless outcome through paired client events only with consent, on
       clientKind: 'runtime' as const,
       connectionId: deviceId,
       pairedDeviceId: deviceId,
-      clientCapabilities: [LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY]
+      clientCapabilities: [LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY, PERSON_WINDOW]
     }
     const observer = observeRemoteLegacyJournalRetirement(
       async (_runtimeId, params) => {
@@ -332,9 +334,10 @@ it.each([true, false])(
           clientCapabilities: supportsDiagnostics
             ? [
                 LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY,
-                LEGACY_JOURNAL_DELETE_DIAGNOSTICS_CAPABILITY
+                LEGACY_JOURNAL_DELETE_DIAGNOSTICS_CAPABILITY,
+                PERSON_WINDOW
               ]
-            : [LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY]
+            : [LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY, PERSON_WINDOW]
         }
       )
       const { event } = z.object({ event: z.unknown() }).parse(response.ok ? response.result : null)
@@ -523,7 +526,7 @@ it('does not offer legacy-journal retirement to a bot-share teammate desktop', a
         clientKind: 'runtime',
         connectionId: 'teammate-conn',
         pairedDeviceId: 'teammate-desk',
-        clientCapabilities: [LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY],
+        clientCapabilities: [LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY, PERSON_WINDOW],
         callerScope: {
           kind: 'bot-share',
           botId: 'bot-1',
@@ -544,7 +547,7 @@ it('does not offer legacy-journal retirement to a bot-share teammate desktop', a
         clientKind: 'runtime',
         connectionId: 'owner-conn',
         pairedDeviceId: 'owner-desk',
-        clientCapabilities: [LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY]
+        clientCapabilities: [LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY, PERSON_WINDOW]
       }
     )
 

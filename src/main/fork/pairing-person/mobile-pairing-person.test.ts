@@ -19,6 +19,8 @@ import { RuntimeClient } from '../../../cli/runtime/client'
 import { PAIR_HANDLERS } from '../../../cli/server/pair'
 import { PAIRING_AGENT_ENV_MARKERS } from '../../../shared/fork/pairing-person'
 import { PAIRED_DESKTOP_CREATE_MOBILE_OFFER_METHOD } from '../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import { remoteRuntimeClientCapabilities } from '../../../shared/remote-runtime/remote-runtime-client-capabilities'
 import { setForkPairingPersonConfirm, type PairingPersonAsk } from './pairing-person-gate'
 import { standInCliCall } from './socket-cli-stand-in.test-fixture'
 
@@ -138,14 +140,62 @@ describe('orca pair mobile needs a person when an agent runs it (BAD-1727)', () 
           params: { connectionMode: 'automatic' }
         },
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reads only create.
-        { caller, clientKind: 'runtime', pairedDesktopMobileOffers: offers as never }
+        {
+          caller,
+          clientKind: 'runtime',
+          pairedDesktopMobileOffers: offers as never
+        }
       )
-    const agent = await dispatch({ kind: 'paired-device', deviceId: 'desk-1', agent: true })
+    const agent = await dispatch({
+      kind: 'paired-device',
+      deviceId: 'desk-1',
+      agent: true
+    })
     expect(JSON.stringify(agent)).toMatch(
       /needs a person, and the orca CLI on a paired computer, calling the phone pairing RPC directly/
     )
     expect(created).toEqual([])
-    const window = await dispatch({ kind: 'paired-device', deviceId: 'desk-1' })
+    const window = await dispatch({
+      kind: 'paired-device',
+      deviceId: 'desk-1'
+    })
+    expect(window.ok).toBe(true)
+    expect(created).toHaveLength(1)
+  })
+
+  it('holds the phone link for a paired client that sends no claim, and not for a window that says it is one (BAD-1781)', async () => {
+    const created: unknown[] = []
+    const offers = {
+      create: async (params: unknown) => {
+        created.push(params)
+        return { available: false as const, reason: 'test', guidance: 'test' }
+      },
+      listMobile: () => [],
+      revokeMobile: () => ({ revoked: false })
+    }
+    // The dispatcher reads who calls from the transport, as the paired socket hands it over.
+    const dispatch = (clientCapabilities: readonly string[]) =>
+      new RpcDispatcher({ runtime, methods: PAIRING_METHODS }).dispatch(
+        {
+          id: '1',
+          authToken: 'owner',
+          method: PAIRED_DESKTOP_CREATE_MOBILE_OFFER_METHOD,
+          params: { connectionMode: 'automatic' }
+        },
+        {
+          pairedDeviceId: 'desk-1',
+          clientKind: 'runtime',
+          clientCapabilities,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reads only create.
+          pairedDesktopMobileOffers: offers as never
+        }
+      )
+    const unclaimed = await dispatch([])
+    expect(JSON.stringify(unclaimed)).toMatch(/needs a person/)
+    expect(created).toEqual([])
+    const window = await dispatch(
+      remoteRuntimeClientCapabilities(ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES)
+    )
     expect(window.ok).toBe(true)
     expect(created).toHaveLength(1)
   })

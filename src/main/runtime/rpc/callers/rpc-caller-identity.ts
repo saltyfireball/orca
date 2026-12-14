@@ -2,6 +2,7 @@
 
 import type { RpcDispatchStreamingOptions } from '../dispatch/dispatcher-stream-options'
 import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../../shared/remote-runtime/cli-agent-caller-capability'
+import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 
 export type RpcCallerIdentity =
   /** The `orca` CLI over the runtime socket, and the in-process bridges that relay it. */
@@ -9,7 +10,8 @@ export type RpcCallerIdentity =
   /** All local IPC windows share identity across reload and app restart. */
   | { kind: 'desktop' }
   /** A paired phone or remote desktop, by its device subject, which survives credential rotation.
-   *  `agent`: the orca CLI calling with that device's pairing (`--environment`), not the person using it. */
+   *  `agent`: not a person's window: the orca CLI calling with that device's pairing
+   *  (`--environment`), or any client that does not prove it is a phone or a person's window. */
   | { kind: 'paired-device'; deviceId: string; agent?: true }
 
 export const DESKTOP_RPC_CALLER: RpcCallerIdentity = { kind: 'desktop' }
@@ -36,12 +38,28 @@ export function resolveRpcCallerIdentity(
   }
   const deviceId = transport?.pairedDeviceId?.trim()
   if (deviceId) {
-    // Leaving the claim out only lets the caller act as the person (view-following, taking a page back from an agent).
-    return transport?.clientCapabilities?.includes(CLI_AGENT_CALLER_CLIENT_CAPABILITY)
-      ? { kind: 'paired-device', deviceId, agent: true }
-      : { kind: 'paired-device', deviceId }
+    return isPairedPersonWindow(transport)
+      ? { kind: 'paired-device', deviceId }
+      : { kind: 'paired-device', deviceId, agent: true }
   }
   return transport?.clientKind === undefined ? { kind: 'local-cli' } : undefined
+}
+
+/** Fork (BAD-1781): a paired caller is a person only when it shows it is one: a phone (the host's
+ *  own device row says mobile, `clientKind`) or a paired window that declares the person-approvals
+ *  claim (the desktop app and the browser client send it; the orca CLI never does). The orca CLI's
+ *  claim wins over both. Leaving every claim out gains nothing: an unknown client is an agent. */
+function isPairedPersonWindow(
+  transport: Pick<RpcDispatchStreamingOptions, 'clientKind' | 'clientCapabilities'> | undefined
+): boolean {
+  const capabilities = transport?.clientCapabilities ?? []
+  if (capabilities.includes(CLI_AGENT_CALLER_CLIENT_CAPABILITY)) {
+    return false
+  }
+  return (
+    transport?.clientKind === 'mobile' ||
+    capabilities.includes(ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY)
+  )
 }
 
 /** Permanent durable-ledger keys: existing CLI and device rows must remain addressable across versions. */

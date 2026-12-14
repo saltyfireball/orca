@@ -47,6 +47,7 @@ import { STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS } from '../methods/str
 import { BOT_METHODS } from '../methods/bots'
 import { STATUS_METHODS } from '../methods/host-management/status'
 import { STRUCTURED_AGENT_SESSION_STATUS_METHODS } from '../methods/structured-sessions/subscriptions/structured-agent-session-status-stream'
+import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY as PERSON_WINDOW } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { makeTestBot } from '../../../bots/bot.test-fixture'
 import { BotItemsStore } from '../../../bots/bot-items-store'
@@ -62,6 +63,7 @@ const SCOPE: BotShareCallerScope = {
   botId: SHARED.id,
   accountId: 'acct-alice'
 }
+const SHARE = { callerScope: SCOPE, pairedDeviceId: 'share-device', clientKind: 'runtime' } as const
 const alice: BotRequestAsker = {
   kind: 'person',
   source: 'orca',
@@ -329,7 +331,8 @@ const MODEL_PICKER_METHODS = new Set([
 async function call(method: string, params: unknown) {
   return await dispatcher.dispatch(
     { id: 'r1', authToken: '', method, params },
-    { callerScope: SCOPE, pairedDeviceId: 'share-device', clientKind: 'runtime' }
+    // A teammate's desktop window sends the person claim; one with no claim is an agent (BAD-1781).
+    { ...SHARE, clientCapabilities: [PERSON_WINDOW] }
   )
 }
 
@@ -363,9 +366,7 @@ async function streamStatus(): Promise<string[]> {
       }
     },
     {
-      callerScope: SCOPE,
-      pairedDeviceId: 'share-device',
-      clientKind: 'runtime',
+      ...SHARE,
       clientCapabilities: [STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY],
       connectionId: 'share-connection'
     }

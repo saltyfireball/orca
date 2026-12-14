@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
@@ -104,7 +105,9 @@ function host(role: 'source' | 'destination', filesystem = localBotHomeFilesyste
       ? { caller: DESKTOP_RPC_CALLER }
       : ({
           callerScope: { kind: 'runtime-paired', grants: [] },
-          pairedDeviceId: 'owner-pairing'
+          pairedDeviceId: 'owner-pairing',
+          // The owner's paired window says it is a person's (BAD-1781).
+          clientCapabilities: [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
         } as const)
   const rpc = (method: string, params: unknown, caller: RpcDispatchStreamingOptions = owner) =>
     homes.run(home, () =>

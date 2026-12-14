@@ -898,6 +898,32 @@ ones `SLRM-123 `).
     providers: the orca CLI and a paired computer's CLI are refused and nothing runs; a write tool
     asks the window, a paired window and a phone and runs once confirmed; a confirmed flag from an
     unproven caller still stops at the question; a read-only tool runs with none).
+  - **A paired client that names nothing is an agent (BAD-1781).** Upstream read a paired caller as
+    an agent only when it declared the orca CLI's claim (`caller.orca-cli.v1`), so a script holding
+    a paired computer's pairing that left the claim out was read as the person: it went past every
+    by-hand hold above and imported a whole browser profile's cookies with no page approval. The
+    fork turns the default round: a paired caller is a person only when it shows it is one, a phone
+    (the host's own device row says mobile) or a window that declares the person-approvals claim
+    (`orchestration.person-approvals.v1`, which the desktop app and the browser client send and the
+    CLI never does); the CLI's claim wins over both, and any other paired client is an agent
+    (`isAgentRpcCaller`). So it waits for the person at every by-hand hold, imports cookies only
+    for named sites after the page approval, and moves no one's view. The person's paired desktop
+    window, browser client and phone keep view-following, taking a page back and the person path,
+    as before. Upstream hook: `rpc-caller-identity.ts` (`resolveRpcCallerIdentity` calls
+    `isPairedPersonWindow`). Tests: `rpc-caller-identity.test.ts` (each caller kind),
+    `browser-cookie-import-paired-callers.test.ts` (over a real paired WebSocket: the CLI, a client
+    with no claim and one claiming both are refused the whole-profile import and need the page
+    approval for sites and refresh; the desktop window and browser client import as the person;
+    this computer's window and its runtime socket by the dispatcher) and
+    `mobile-pairing-person.test.ts` (the phone link held for a client with no claim, not for the
+    window). Upstream tests changed with it: `linear-access-change-caller.test.ts` and
+    `jira-access-change-caller.test.ts` move the paired client that declares nothing (upstream
+    kept it open for paired apps older than v1.4.266) to the refused side, and the window
+    fixtures of `bots-remote-offers.test.ts`, `bot-share-call-admission.test.ts`,
+    `wsl-browser-routing.test.ts`, `journal-legacy-retirement-relay.test.ts` and
+    `paired-desktop-mobile-offers.test.ts` send the claim the real desktop sends. Limits: a paired desktop older than v1.4.266 is now an agent here; the
+    window claim is still the client's own word, so a script that copies the desktop's list is
+    read as a window; leaving claims out no longer gains anything.
   - **Limits.** As for pairing, the marker and the terminal handle are the caller's own report: an
     agent that clears its environment, or calls the RPC without the CLI, is not seen, except for
     approval cards, which read the transport. The command guard rule `pair-device` still lets
@@ -11283,6 +11309,7 @@ Apply these in this order. Each one is a single commit.
 537. `BAD-1780 agentSession.mcpAppCallTool refuses the orca CLI, honours an MCP App's confirmed flag only from a person's own client, and a Claude chat asks the person before an app's tool the server does not mark read-only, as a Codex chat does`
 538. `BAD-1761 The person check walks the process tree from the process the kernel names as the runtime socket's peer (SO_PEERCRED on Linux, LOCAL_PEERPID on macOS), not from the callerProcessId the request sends: a request naming another process, or a peer that cannot be read, is an agent's`
 539. `BAD-1782 Upstream's workspaceCleanup.applyRules and deleteOldOrcaChats wait for a person in the app when a caller the transport does not prove is a person calls them (the orca CLI, a paired computer's agent, a caller of unknown kind), and are refused with no window; the previews and the person's own calls go as before`
+540. `BAD-1781 A paired client is read as a person only when it is a phone or a window that declares the person-approvals claim; one that leaves every claim out is an agent, so it waits at the by-hand holds and imports cookies only for named sites after the page approval`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

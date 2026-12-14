@@ -5,6 +5,7 @@ import {
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/cli-agent-caller-capability'
+import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 import { ORCAD_WSL_HOST_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -301,7 +302,12 @@ describe('WSL managed host browser routing (#52523)', () => {
     await expect(
       dispatcher.dispatch(
         rpc('ui-1', 'browser.tabCreate', { worktree: WORKSPACE.path, url: 'https://example.com' }),
-        { clientKind: 'runtime', pairedDeviceId: 'windows-desktop-1' }
+        // The desktop UI says it is a person's window (BAD-1781: one that says nothing is an agent).
+        {
+          clientKind: 'runtime',
+          pairedDeviceId: 'windows-desktop-1',
+          clientCapabilities: [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
+        }
       )
     ).resolves.toMatchObject({ ok: false, error: { code: BROWSER_UNAVAILABLE_ERROR_CODE } })
 

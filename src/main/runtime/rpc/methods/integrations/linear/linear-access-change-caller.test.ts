@@ -26,14 +26,15 @@ const refused: Record<string, RpcDispatchStreamingOptions> = {
     callerScope: paired,
     pairedDeviceId: 'desktop-1',
     clientCapabilities: [...person, CLI_AGENT_CALLER_CLIENT_CAPABILITY]
+  },
+  // Fork (BAD-1781): a paired client that declares nothing is an agent, whatever it is (a script
+  // with the pairing, or a paired app from before the person claim, v1.4.266).
+  'a paired client that declares nothing': {
+    callerScope: paired,
+    pairedDeviceId: 'desktop-1'
   }
 }
 const allowed: Record<string, RpcDispatchStreamingOptions> = {
-  // Paired apps from before the person claim (v1.4.266) send no capabilities at all.
-  'an older paired desktop app that declares nothing': {
-    callerScope: paired,
-    pairedDeviceId: 'desktop-1'
-  },
   'a person at a paired desktop app': {
     callerScope: paired,
     pairedDeviceId: 'desktop-1',
@@ -89,5 +90,5 @@ it('refuses Linear access changes only from a CLI calling over a pairing', async
       clientKind: 'mobile'
     })
   ).resolves.toMatchObject({ ok: true })
-  expect(stored()).toBe(13)
+  expect(stored()).toBe(9)
 })

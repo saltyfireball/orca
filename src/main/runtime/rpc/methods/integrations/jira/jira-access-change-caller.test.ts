@@ -29,10 +29,11 @@ const refused: RpcDispatchStreamingOptions[] = [
     callerScope: paired,
     pairedDeviceId: 'd1',
     clientCapabilities: [...person, CLI_AGENT_CALLER_CLIENT_CAPABILITY]
-  }
+  },
+  // Fork (BAD-1781): a paired client that declares nothing is an agent.
+  { callerScope: paired, pairedDeviceId: 'd1' }
 ]
 const allowed: RpcDispatchStreamingOptions[] = [
-  { callerScope: paired, pairedDeviceId: 'd1' },
   { callerScope: paired, pairedDeviceId: 'd1', clientCapabilities: person },
   {}
 ]
@@ -89,5 +90,5 @@ it('refuses Jira credential changes from a CLI over a pairing while leaving read
       clientKind: 'mobile'
     })
   ).resolves.toMatchObject({ ok: true })
-  expect(stored()).toBe(10)
+  expect(stored()).toBe(7)
 })
