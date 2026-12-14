@@ -113,7 +113,9 @@ const runtime = {
     input.workspaceAuthority.committed()
   },
   markBotThreadSeen: () => {},
-  ensureStructuredAgentSessionHost: async () => {}
+  ensureStructuredAgentSessionHost: async () => {},
+  // Upstream's layout-writing methods answer once their writes commit; nothing is queued here.
+  answerLayoutWrite: <T extends object>(request: () => Promise<T>) => request()
 }
 
 let dir: string

@@ -47,6 +47,7 @@ function rig(opts: Opts = {}) {
     hasOpenDispatch: () => false,
     providerHoldsDispatch: () => false,
     confirmIdle: () => undefined,
+    drainProviderEvidence: async () => undefined,
     store: {
       getConversation: () => undefined
     } as unknown as StructuredAgentSessionIdleSweepDeps['store'],

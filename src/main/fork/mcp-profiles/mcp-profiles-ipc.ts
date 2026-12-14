@@ -2,12 +2,12 @@
 import { app, ipcMain } from 'electron'
 import { FORK_MCP_CHANNELS as CHANNELS } from '../../../shared/fork/mcp-profiles'
 import type { ForkGlobalSettings } from '../../../shared/fork/fork-global-settings'
-import { mainProcessState } from '../../startup/main-process-state'
+import { mainWindow } from '../../window/app-window-registry'
 import { forkMcpChat, forkMcpList, forkMcpSetChat } from './mcp-profiles-service'
 import { installForkProfilesOnHost } from './mcp-profiles-host'
 
 function mainWindowContents(): Electron.WebContents | null {
-  const window = mainProcessState.mainWindow
+  const window = mainWindow()
   return window && !window.isDestroyed() ? window.webContents : null
 }
 

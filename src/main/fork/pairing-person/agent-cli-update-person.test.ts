@@ -4,6 +4,7 @@
 // autoPlan and autoResult go as before. Through the runtime socket with the owner's token, the RPC
 // admission and the real agentCliUpdate methods; the updater itself is a stand-in that only records
 // which method reached it, so no CLI is installed.
+import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -145,6 +146,20 @@ describe("an agent's agentCliUpdate.run and autoRun need a person (BAD-1788)", (
       await cliCall(method, params)
     }
     expect(asks).toHaveLength(2 * HELD.length)
+  })
+
+  it('asks a person before the orca CLI sets how agent CLIs update (v1.4.310 consentSet)', async () => {
+    const asks: PairingPersonAsk[] = []
+    setForkPairingPersonConfirm(async (ask) => {
+      asks.push(ask)
+      return false
+    })
+    await expect(
+      cliCall('agentCliUpdate.consentSet', { mode: 'auto', expectedRevision: randomUUID() })
+    ).rejects.toThrow(/needs a person/)
+    expect(asks.map((ask) => [ask.action, ask.detail])).toEqual([
+      ['agent-cli-update', 'Set how this host installs agent CLI updates to auto.']
+    ])
   })
 
   it("refuses a paired computer's orca CLI", async () => {

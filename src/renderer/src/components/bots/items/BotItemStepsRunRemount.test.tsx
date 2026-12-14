@@ -19,6 +19,12 @@ import type { CreateWebRuntimeSessionTerminalArgs } from '@/runtime/hosted-termi
 import { BotItemStepsPanel } from './BotItemStepsPanel'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
+// Main owns the layout: it takes the local Run's new tab, as it would in the app.
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeRpcClientWithLayoutApply(await importOriginal())
+)
 
 const HOST_TAB = 'tab-41'
 const MIRRORED_TAB = webTerminalMirroredTabId(HOST_TAB)

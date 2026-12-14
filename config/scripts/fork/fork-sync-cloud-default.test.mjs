@@ -30,9 +30,7 @@ describe('fork release build cloud default', () => {
 
   it('the build reads the same name and only the value on turns it on', () => {
     // electron.vite.config.ts folds the fork's build defines in from fork-build-defines.ts (BAD-1766).
-    expect(read('electron.vite.config.ts')).toContain(
-      'withForkBuildDefines(darkBuildDefinesWithFold())'
-    )
+    expect(read('electron.vite.config.ts')).toContain('withForkBuildDefines(darkBuildDefines())')
     expect(read('config/build-plugins/fork-build-defines.ts')).toContain(`env.${NAME} === 'on'`)
   })
 })

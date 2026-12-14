@@ -5,6 +5,7 @@ import { ipcMain } from 'electron'
 import { readForkBranchClashConfig } from '../../../shared/fork/branch-clashes'
 import { FORK_CLASHES_CHANNELS as CHANNELS } from '../../../shared/fork/branch-clashes-wire'
 import { mainProcessState } from '../../startup/main-process-state'
+import { mainWindow } from '../../window/app-window-registry'
 import {
   forkClashesLatest,
   forkClashFleetDeps,
@@ -14,7 +15,7 @@ import {
 import { createForkClashTick, TICK_MS } from './branch-clashes-poll'
 
 function mainWindowContents(): Electron.WebContents | null {
-  const window = mainProcessState.mainWindow
+  const window = mainWindow()
   return window && !window.isDestroyed() ? window.webContents : null
 }
 

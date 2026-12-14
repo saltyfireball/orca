@@ -115,6 +115,7 @@ beforeEach(async () => {
     installs.push(trigger)
     runtimeId = 'runtime-after'
     state.currentStatus = { state: 'idle', version: '2.0.0' }
+    return { accepted: true }
   })
   configureRemoteServerUpdater(
     {

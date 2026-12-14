@@ -4,6 +4,7 @@
 import { app, globalShortcut, ipcMain } from 'electron'
 import type { ProfilePreferences } from '../../persistence/loading-store/profile-preferences/profile-preferences'
 import { mainProcessState } from '../../startup/main-process-state'
+import { mainWindow } from '../../window/app-window-registry'
 import {
   FORK_QUICK_TASK_CHANNELS as CHANNELS,
   readForkQuickTaskConfig
@@ -33,7 +34,7 @@ function installIpc(): void {
       throw new Error('Quick task request refused.')
     }
     closeQuickTaskWindow()
-    const window = mainProcessState.mainWindow
+    const window = mainWindow()
     if (window && !window.isDestroyed()) {
       window.show()
       window.focus()

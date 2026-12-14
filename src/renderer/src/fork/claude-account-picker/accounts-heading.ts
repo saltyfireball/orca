@@ -19,6 +19,6 @@ export function useForkAccountsHeading(
   const localComputerName = useLocalComputerName(remoteHostLabel === undefined && notWsl)
   return (
     forkAccountsHeading(t, remoteHostLabel ?? localComputerName) ??
-    t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')
+    t('fork.claudeAccountPicker.accounts', 'Accounts')
   )
 }

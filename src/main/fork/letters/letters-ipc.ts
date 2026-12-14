@@ -3,12 +3,12 @@
 // this host's letters or asks change; a paired server's are read again on the window's own poll.
 import { ipcMain } from 'electron'
 import { FORK_LETTERS_CHANNELS as CHANNELS } from '../../../shared/fork/letters-wire'
-import { mainProcessState } from '../../startup/main-process-state'
+import { mainWindow } from '../../window/app-window-registry'
 import { liveForkLetters } from './letters-deps'
 import { closeForkBoardAskFromWindow, forkBoardView, forkLettersHistory } from './letters-view'
 
 function mainWindowContents(): Electron.WebContents | null {
-  const window = mainProcessState.mainWindow
+  const window = mainWindow()
   return window && !window.isDestroyed() ? window.webContents : null
 }
 

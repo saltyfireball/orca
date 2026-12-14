@@ -160,7 +160,10 @@ const cliCalls = (method: HostMethod) =>
   cliText.includes(`'${method.name}'`) ||
   (method.constant !== null && new RegExp(`\\b${method.constant}\\b`).test(cliText))
 
-const hostMethods = gatedHostMethods()
+/** Reach a gated module without being refused by it: status.get reads whether a paired client's
+ *  chats are hidden (upstream v1.4.310) only to say so in its answer. */
+const REPORTS_GATE_ONLY = new Set(['status.get'])
+const hostMethods = gatedHostMethods().filter((method) => !REPORTS_GATE_ONLY.has(method.name))
 const cliGated = [...new Set(hostMethods.filter(cliCalls).map((m) => m.name))].sort()
 
 function pairedCli(method: string): Pick<RpcContext, 'clientKind' | 'clientCapabilities'> {

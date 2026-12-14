@@ -2,7 +2,7 @@
 // type. Do not edit: run `pnpm run generate:fork-settings-catalog`.
 export const FORK_SETTINGS_ROWS_GENERAL = {
   accountCooldowns:
-    '{"t":{"k":"object","fields":{"antigravity":{"k":"record","of":{"k":"number"},"optional":true},"claude":{"k":"record","of":{"k":"number"},"optional":true},"codex":{"k":"record","of":{"k":"number"},"optional":true}}},"d":"Saved accounts resting after a usage limit, per provider, until a set time.","o":true}',
+    '{"t":{"k":"object","fields":{"antigravity":{"k":"record","of":{"k":"number"},"optional":true},"claude":{"k":"record","of":{"k":"number"},"optional":true},"codex":{"k":"record","of":{"k":"number"},"optional":true},"devin":{"k":"record","of":{"k":"number"},"optional":true},"opencode":{"k":"record","of":{"k":"number"},"optional":true}}},"d":"Saved accounts resting after a usage limit, per provider, until a set time.","o":true}',
   aiVaultSearch:
     '{"t":{"k":"object","fields":{"enabled":{"k":"boolean"},"historyDays":{"k":"number","nullable":true}}},"d":"Transcript full-text search consent + retention. Absent means off; nothing indexes until the user opts in.","o":true}',
   allowedUncHosts:
@@ -14,11 +14,11 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
   artifactsEnabled:
     '{"t":{"k":"boolean"},"d":"Deprecated: Artifacts are always available. Use showArtifactsButton for sidebar visibility.","o":true}',
   automaticAccountSwitchFloors:
-    '{"t":{"k":"object","fields":{"antigravity":{"k":"number","optional":true},"claude":{"k":"number","optional":true},"codex":{"k":"number","optional":true}}},"d":"When a person last picked the host account or turned switching off, per provider.","o":true}',
+    '{"t":{"k":"object","fields":{"antigravity":{"k":"number","optional":true},"claude":{"k":"number","optional":true},"codex":{"k":"number","optional":true},"devin":{"k":"number","optional":true},"opencode":{"k":"number","optional":true}}},"d":"When a person last picked the host account or turned switching off, per provider.","o":true}',
   automaticAccountSwitchHandledCuts:
-    '{"t":{"k":"object","fields":{"antigravity":{"k":"array","of":{"k":"string"},"optional":true},"claude":{"k":"array","of":{"k":"string"},"optional":true},"codex":{"k":"array","of":{"k":"string"},"optional":true}}},"d":"Usage limit stops already acted on by automatic account switching, per provider.","o":true}',
+    '{"t":{"k":"object","fields":{"antigravity":{"k":"array","of":{"k":"string"},"optional":true},"claude":{"k":"array","of":{"k":"string"},"optional":true},"codex":{"k":"array","of":{"k":"string"},"optional":true},"devin":{"k":"array","of":{"k":"string"},"optional":true},"opencode":{"k":"array","of":{"k":"string"},"optional":true}}},"d":"Usage limit stops already acted on by automatic account switching, per provider.","o":true}',
   automaticAccountSwitchHistory:
-    '{"t":{"k":"object","fields":{"antigravity":{"k":"object","fields":{"through":{"k":"unknown","optional":true}},"optional":true},"claude":{"k":"object","fields":{"through":{"k":"unknown","optional":true}},"optional":true},"codex":{"k":"object","fields":{"through":{"k":"unknown","optional":true}},"optional":true}}},"d":"Kept by Orca: the automatic account switches made so far, per provider.","o":true}',
+    '{"t":{"k":"object","fields":{"antigravity":{"k":"object","fields":{"through":{"k":"unknown","optional":true}},"optional":true},"claude":{"k":"object","fields":{"through":{"k":"unknown","optional":true}},"optional":true},"codex":{"k":"object","fields":{"through":{"k":"unknown","optional":true}},"optional":true},"devin":{"k":"object","fields":{"through":{"k":"unknown","optional":true}},"optional":true},"opencode":{"k":"object","fields":{"through":{"k":"unknown","optional":true}},"optional":true}}},"d":"Kept by Orca: the automatic account switches made so far, per provider.","o":true}',
   automaticAccountSwitching:
     '{"t":{"k":"boolean"},"d":"Per provider, switch to another saved account when one hits its usage limit.","o":true}',
   automaticUpdateMode:
@@ -60,7 +60,7 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
   orcaChatHistoryNoticeEligible:
     '{"t":{"k":"boolean"},"d":"Frozen on first load: true only for profiles that existed before this notice shipped.","o":true}',
   pausedAccounts:
-    '{"t":{"k":"object","fields":{"antigravity":{"k":"array","of":{"k":"string"},"optional":true},"claude":{"k":"array","of":{"k":"string"},"optional":true},"codex":{"k":"array","of":{"k":"string"},"optional":true}}},"d":"Saved accounts left out of automatic account switching, per provider, until resumed.","o":true}',
+    '{"t":{"k":"object","fields":{"antigravity":{"k":"array","of":{"k":"string"},"optional":true},"claude":{"k":"array","of":{"k":"string"},"optional":true},"codex":{"k":"array","of":{"k":"string"},"optional":true},"devin":{"k":"array","of":{"k":"string"},"optional":true},"opencode":{"k":"array","of":{"k":"string"},"optional":true}}},"d":"Saved accounts left out of automatic account switching, per provider, until resumed.","o":true}',
   perfNoticesOff:
     '{"t":{"k":"array","of":{"k":"string"}},"d":"Notices turned off with Don\'t show again; Settings > Notifications turns each back on. Ids this build doesn\'t know are kept, so a newer build\'s opt-outs survive a downgrade.","o":true}',
   prAutoRefresh:

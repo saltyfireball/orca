@@ -4,6 +4,7 @@ import { ipcMain } from 'electron'
 import { FORK_AGENT_QUEUE_CHANNELS as CHANNELS } from '../../../shared/fork/agent-queue'
 import type { ForkGlobalSettings } from '../../../shared/fork/fork-global-settings'
 import { mainProcessState } from '../../startup/main-process-state'
+import { mainWindow } from '../../window/app-window-registry'
 import {
   forkAgentQueueCancel,
   forkAgentQueueSnapshot,
@@ -14,7 +15,7 @@ import {
 import { forkAgentQueueRuntimeTerminals } from './agent-queue-runtime'
 
 function mainWindowContents(): Electron.WebContents | null {
-  const window = mainProcessState.mainWindow
+  const window = mainWindow()
   return window && !window.isDestroyed() ? window.webContents : null
 }
 

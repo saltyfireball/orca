@@ -47,6 +47,8 @@ const AGENT_LIMITS: SettingsKey[] = [
   'artifactSharingEnabled',
   'agentSkillSharingEnabled',
   'orchestrationCoordinatorApprovalsEnabled',
+  // v1.4.310 merge: per-workspace shell history; sharing it exposes other workspaces' commands.
+  'terminalScopeHistoryByWorktree',
   // SLRM-2397: approval triage's grade and bulk allow, archive on merge (removes checkouts), and
   // the saved prompts a person sends: an agent must not set what answers or speaks for the person.
   'forkApprovalRisk',
@@ -300,7 +302,9 @@ const NEEDS_PERSON: SettingsKey[] = [
   // v1.4.309 merge: whether Orca installs agent CLI updates by itself, and whether the file editor
   // fetches JSON schemas from the internet; both choose code or traffic for the owner.
   'agentCliUpdateMode',
-  'editorRemoteJsonSchemas'
+  'editorRemoteJsonSchemas',
+  // v1.4.310 merge: whether Claude chats get Claude's Artifact tool, a tool for agents.
+  'nativeChatClaudeArtifactTool'
 ]
 const NEEDS_PERSON_SET: ReadonlySet<string> = new Set(NEEDS_PERSON)
 

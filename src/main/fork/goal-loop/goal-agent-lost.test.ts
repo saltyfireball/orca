@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readGoalLoopSettings } from '../../../shared/fork/goal-loop'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
+import { registerBoundPty } from '../../runtime/terminal/layout/bind-first-pane.test-fixture'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { setForkGoalCloseListener } from './goal-close-notes'
 import { createGoalService, type GoalServiceDeps } from './goal-service'
@@ -23,9 +25,9 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'goal-lost-'))
   db = new OrchestrationDb(':memory:')
   db.db.exec('PRAGMA foreign_keys = OFF')
-  runtime = new OrcaRuntimeService(null)
+  runtime = new OrcaRuntimeService(partialRuntimeStore({}))
   runtime.setOrchestrationDb(db)
-  runtime.registerPty('pty-g', 'wt', null, {
+  registerBoundPty(runtime, 'pty-g', 'wt', null, {
     tabId: 'tab_g',
     leafId: LEAF,
     terminalHandle: 'term_g'

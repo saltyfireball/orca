@@ -3,7 +3,9 @@
 // host runs. No orca command calls them (the window's CLI updates list does, over IPC or a paired
 // window's pairing, and a phone's Edit computer page), so the orca CLI calling one is an agent
 // speaking the RPC by hand: it waits for a person in the app, and a host with no window refuses.
-// check, autoPlan, autoResult and subscribe only read and stay as they are.
+// check, autoPlan, autoResult and subscribe only read and stay as they are. Since v1.4.310,
+// consentSet (it sets agentCliUpdateMode, the switch for installing by itself) asks too, and
+// consentGet and autoReceipts only read.
 import { forkHoldByHandMethods, type ByHandHold } from './rpc-by-hand-person'
 
 type UpdateParams = { agent?: unknown; targetVersion?: unknown; requestId?: unknown }
@@ -22,6 +24,14 @@ export const FORK_AGENT_CLI_UPDATE_HELD: Readonly<Record<string, ByHandHold>> = 
     action: 'agent-cli-update',
     detail: (raw) => `Update the ${field(params(raw).agent) ?? 'agent'} CLI on this host.`
   },
+  'agentCliUpdate.consentSet': {
+    action: 'agent-cli-update',
+    detail: (raw) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: mode is read as unknown.
+      const mode = field(((raw ?? {}) as { mode?: unknown }).mode)
+      return `Set how this host installs agent CLI updates to ${mode ?? 'unknown'}.`
+    }
+  },
   'agentCliUpdate.autoRun': {
     action: 'agent-cli-update',
     detail: (raw) => {
@@ -37,7 +47,9 @@ export const FORK_AGENT_CLI_UPDATE_OPEN: readonly string[] = [
   'agentCliUpdate.check',
   'agentCliUpdate.autoPlan',
   'agentCliUpdate.autoResult',
-  'agentCliUpdate.subscribe'
+  'agentCliUpdate.subscribe',
+  'agentCliUpdate.consentGet',
+  'agentCliUpdate.autoReceipts'
 ]
 
 /** Hook in agent-cli-update.ts: run and autoRun ask a person first when the orca CLI calls them. */

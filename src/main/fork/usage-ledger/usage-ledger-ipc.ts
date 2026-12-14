@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { app, ipcMain } from 'electron'
 import { FORK_USAGE_LEDGER_CHANNELS as CHANNELS } from '../../../shared/fork/usage-ledger'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
-import { mainProcessState } from '../../startup/main-process-state'
+import { mainWindow } from '../../window/app-window-registry'
 import { forkUsageChatMeta as chatMeta, type UsageLedgerStoreReader } from './usage-ledger-meta'
 
 // src/main/index.ts reads the store adapter from here.
@@ -22,7 +22,7 @@ import { defaultUsagePrices } from './usage-report'
 import { forkUsageReport } from './usage-report-service'
 
 function mainWindowContents(): Electron.WebContents | null {
-  const window = mainProcessState.mainWindow
+  const window = mainWindow()
   return window && !window.isDestroyed() ? window.webContents : null
 }
 

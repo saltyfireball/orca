@@ -44,6 +44,9 @@ afterEach(async () => {
       // Already gone.
     }
   }
+  // The PTY IPC session is process-wide since v1.4.310; each test's runtime installs its own.
+  const { disposePtyIpc } = await import('../../ipc/pty/register-handlers')
+  disposePtyIpc()
   await closeTestStores()
   rmSync(testState.dir, { recursive: true, force: true })
   rmSync(work, { recursive: true, force: true })

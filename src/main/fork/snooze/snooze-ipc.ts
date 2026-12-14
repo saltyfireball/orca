@@ -10,7 +10,7 @@ import {
   isForkSnoozeUntilInRange
 } from '../../../shared/fork/snooze-wire'
 import type { ForkSnoozeWakeReason } from '../../../shared/fork/snooze'
-import { mainProcessState } from '../../startup/main-process-state'
+import { mainWindow } from '../../window/app-window-registry'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { forkSnoozeStore } from './snooze-store'
 import { settleForkSnooze } from './snooze-settle'
@@ -26,7 +26,7 @@ const REASONS: readonly ForkSnoozeWakeReason[] = [
 ]
 
 function mainWindowContents(): Electron.WebContents | null {
-  const window = mainProcessState.mainWindow
+  const window = mainWindow()
   return window && !window.isDestroyed() ? window.webContents : null
 }
 

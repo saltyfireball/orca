@@ -99,13 +99,20 @@ describe.skipIf(process.platform === 'win32')(
       off.dispose()
     })
 
-    it('still installs for a remote run with the host on remind, and a local run on auto', async () => {
+    // Upstream v1.4.310: a remote run installs only with the host on auto; remind defers it too.
+    it('defers a remote run with the host on remind, and installs with the host on auto', async () => {
       const remind = runner('remind')
       expect(await remind.autoRun({ ...request, requestId: 'remote-2' })).toMatchObject({
+        outcome: 'deferred'
+      })
+      expect(run).not.toHaveBeenCalled()
+      remind.dispose()
+      const auto = runner('auto')
+      expect(await auto.autoRun({ ...request, requestId: 'remote-3' })).toMatchObject({
         outcome: 'succeeded'
       })
       expect(run).toHaveBeenCalledTimes(1)
-      remind.dispose()
+      auto.dispose()
     })
 
     it('admission reads off for a remote candidate as for a local one', async () => {

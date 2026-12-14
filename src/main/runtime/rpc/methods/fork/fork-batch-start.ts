@@ -20,7 +20,6 @@ import {
   runForkBatchStart,
   type ForkBatchStartDeps
 } from '../../../../fork/batch-start/batch-start-run'
-import { launchAgentOnHost } from '../agent-launch/agent-launch'
 import { agentLaunchFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
 import { forkPlacementDeps } from './fork-auto-placement'
 import { forkServerSetupRunDeps } from './fork-server-setup'
@@ -62,7 +61,12 @@ function batchStartDeps(ctx: RpcContext): ForkBatchStartDeps {
       forkBatchLocalSetupRepo(ctx.runtime.listProjects(), setups(ctx), project),
     localLabel: shortHostname,
     // Parsed by agent.launch's own schema, then run with this caller's context and authority.
-    launch: (request) => launchAgentOnHost(AgentLaunch.parse(request), ctx),
+    // Loaded on first use: a static edge puts the agent launch graph in main's startup chunks.
+    launch: async (request) =>
+      (await import('../agent-launch/agent-launch')).launchAgentOnHost(
+        AgentLaunch.parse(request),
+        ctx
+      ),
     queuePosition: async (sessionId) => {
       const status = await forkAgentQueueStatus({ sessionId, waitMs: QUEUE_STATUS_WAIT_MS })
       return status.state === 'queued' ? status.entry.position : null

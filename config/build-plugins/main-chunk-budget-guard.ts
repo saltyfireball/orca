@@ -1,4 +1,5 @@
 import type { Plugin, Rollup } from 'vite'
+import { FORK_CLI_CLOSURE_HEADROOM } from './fork-chunk-budgets'
 import {
   LIGHTWEIGHT_WORKER_ENTRY_NAMES,
   MAX_PRE_WHEN_READY_CHUNKS,
@@ -148,7 +149,7 @@ const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
   'foreign-sqlite-reader-entry': 1800 * 1024,
   'journal-sql-worker-entry': 2850 * 1024,
   'journal-sql-reader-entry': 2850 * 1024,
-  'orca-profiles/profile-index-store': 3000 * 1024
+  'orca-profiles/profile-index-store': 3000 * 1024 + FORK_CLI_CLOSURE_HEADROOM
 }
 
 const PACKED_WORKER_CLOSURE_BUDGETS: Readonly<Record<string, number>> = {

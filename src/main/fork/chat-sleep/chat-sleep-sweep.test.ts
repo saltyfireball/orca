@@ -113,6 +113,7 @@ describe('the stock idle sweep with the keepAwake hook', () => {
       hasOpenDispatch: () => false,
       providerHoldsDispatch: () => false,
       confirmIdle: () => undefined,
+      drainProviderEvidence: async () => undefined,
       store: {} as StructuredAgentSessionIdleSweepDeps['store'],
       stopAgent: vi.fn(async () => {}),
       stopStartingAgent: vi.fn(async () => {}),

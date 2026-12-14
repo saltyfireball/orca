@@ -81,6 +81,7 @@ function downloadedUpdater(): UpdaterSetup {
   state.currentStatus = { state: 'downloaded', version: '2.0.0' }
   vi.spyOn(updater, 'quitAndInstall').mockImplementation((trigger) => {
     installs.push(trigger)
+    return { accepted: true }
   })
   return updater
 }
@@ -339,6 +340,7 @@ describe("the desktop's server row while the server holds the install (BAD-1246)
     vi.spyOn(updater, 'quitAndInstall').mockImplementation((trigger) => {
       installs.push(trigger)
       runtimeId = 'runtime-after-update'
+      return { accepted: true }
     })
     configureRemoteServerUpdater(
       {

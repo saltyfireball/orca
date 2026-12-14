@@ -36,7 +36,11 @@ export async function resumePending(
   runtime: OrcaRuntimeService,
   warn: (error: unknown) => void
 ): Promise<void> {
-  await groups.resumePending().catch(warn)
+  try {
+    groups.resumePending()
+  } catch (error) {
+    warn(error)
+  }
   installForkPauseAllBotMail(runtime, true)
   await releaseForkPauseAllRoomHolds(groups)
 }

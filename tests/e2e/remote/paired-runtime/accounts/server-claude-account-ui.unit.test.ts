@@ -52,6 +52,8 @@ const { ACCOUNT_METHODS } =
 const { FORK_CLAUDE_ACCOUNT_MOVE_METHODS } =
   await import('../../../../../src/main/runtime/rpc/methods/fork/fork-claude-account-move')
 const { ClaudeAccountService } = await import('../../../../../src/main/claude-accounts/service')
+const { claudeTokenAccountService } =
+  await import('../../../../../src/main/fork/claude-token-accounts/claude-token-account-host')
 const { ClaudeAccountMoveService } =
   await import('../../../../../src/main/fork/claude-account-move/claude-account-move-service')
 const { installClaudeProfileRouter } =
@@ -91,7 +93,8 @@ function claudeAccountService(root: string): InstanceType<typeof ClaudeAccountSe
         userConfigDir: () => join(root, 'personal'),
         systemDefaultHome: () => join(root, 'personal'),
         copiedLoginIntoSystemDefault: () => false,
-        coveredBySystemDefault: () => false
+        coveredBySystemDefault: () => false,
+        systemDefaultLoginAsync: async () => null
       },
       syncForCurrentSelection: vi.fn(async () => {}),
       publishAll: vi.fn(async () => {}),
@@ -149,8 +152,16 @@ beforeAll(async () => {
     runTokenCommand: async () => ({ ok: true, value: 'stub-value' })
   } as never)
   accounts = claudeAccountService(serverData)
-  await accounts.addTokenAccount({ name: 'Account A', kind: 'oauth-token', command: 'stub' })
-  await accounts.addTokenAccount({ name: 'Account B', kind: 'api-key', command: 'stub' })
+  await claudeTokenAccountService().addTokenAccount({
+    name: 'Account A',
+    kind: 'oauth-token',
+    command: 'stub'
+  })
+  await claudeTokenAccountService().addTokenAccount({
+    name: 'Account B',
+    kind: 'api-key',
+    command: 'stub'
+  })
   lab.moveService = serverMoveService()
 
   const runtime = new OrcaRuntimeService()

@@ -7,7 +7,6 @@ import type {
   ForkWorkerCleanupItem,
   ForkWorkerCleanupUndoResult
 } from '../../../shared/fork/worker-cleanup'
-import { openClosedWorkerTerminal } from '../../runtime/rpc/methods/orchestration/worker/follow-up/closed-worker-terminal'
 import type { WorkerTerminalReleaseRuntime } from '../../runtime/orchestration/terminal-authority/release/worker-terminal-release-runtime'
 import { takeNotice } from './worker-cleanup-notices'
 import { forkWorkerCleanupRuntime } from './worker-cleanup-service'
@@ -51,6 +50,9 @@ export function undoForkWorkerCleanup(noticeId: string): Promise<ForkWorkerClean
       if (!runtime || !canReopen(runtime)) {
         return false
       }
+      // Loaded on first use: a static edge puts the worker transcript readers in startup chunks.
+      const { openClosedWorkerTerminal } =
+        await import('../../runtime/rpc/methods/orchestration/worker/follow-up/closed-worker-terminal')
       return (
         (await openClosedWorkerTerminal(runtime, runtime.getOrchestrationDb(), handle)) !== null
       )

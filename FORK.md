@@ -15463,3 +15463,42 @@ The ones that needed more than keeping both sides:
     snapshot are `forkUnlockedThenSnapshot` (`worktree-removal-hooks.ts`); the pane mover with its
     gate is `forkPaneMover`; and the custom ACP attachment root and resources are in
     `fork/custom-acp-agents/acp-prompt-content-hooks.ts`.
+
+## Merge notes: upstream v1.4.310
+
+37 files conflicted. v1.4.309 sits on its own release branch, so the merge used it as the base
+(`git merge-recursive v1.4.309 -- HEAD v1.4.310`, as Fork sync does), committed with the tag as
+second parent: 37 conflicts instead of 40. `package.json` and `pnpm-lock.yaml` merged clean.
+The ones that needed more than keeping both sides:
+
+- Main owns the layout: upstream removed the `ORCA_LAYOUT_OWNER_IS_MAIN` switch. Fork tests that
+  registered a pty with a tab and leaf now bind it first (`registerBoundPty` on a runtime with
+  `partialRuntimeStore`), and a renderer test whose Run makes a local tab answers main's
+  `layout.apply` with `runtimeRpcClientWithLayoutApply`. Tests that start pty IPC dispose it
+  (`disposePtyIpc`), since it is a process-wide singleton now.
+- Main window: `mainProcessState.mainWindow` is gone; fork IPC reads `mainWindow()` from
+  `window/app-window-registry`.
+- Settings: `nativeChatClaudeArtifactTool` needs a person; `terminalScopeHistoryByWorktree` is an
+  agent limit (upstream made it paired-desktop-only). The fork's settings sections now join
+  upstream's `build-settings-navigation-metadata.ts` (`buildForkSettingsNavSections`).
+- Agent CLI updates: upstream's `consentSet` waits for a person (it sets how this host installs
+  updates); `consentGet` and `autoReceipts` are reads. A remote auto run is deferred unless the host
+  is on auto, so the off-switch test expects that.
+- Accounts: upstream's new accounts pane keeps the fork's host picker and token account add; the
+  token account service's add and check moved to `claude-account-service-hooks.ts`
+  (`installClaudeTokenAccountService`) behind `claude-token-account-host.ts`.
+- Sidebar toolbar: the settings help menu and board button hide when the app rail shows.
+- Line limits: fork lines moved behind hooks so upstream's files stay under max-lines, behaviour
+  unchanged: project worktree create (`repo-programs-off/workspace-creation-hooks.ts`), the ACP
+  adapter's input and meta (`acp-adapter-hooks.ts`), main's quit handlers (`main-index-hooks.ts`),
+  the chat survive check (`chat-survive-quit-hooks`), the idle sweep stall verdict
+  (`chat-stall/idle-sweep-stall-hooks.ts`), bot group runtime (`bot-rooms/bot-group-runtime-hooks.ts`),
+  ACP attachments (`pushAttachmentResources`), the sidebar sections, the accounts heading, automation
+  detail rows, the bot sidebar chats and its row extras (`ForkSidebarChatRowExtras.tsx`).
+- Main chunk budget: upstream v1.4.310 alone brings the `orca-profiles/profile-index-store` closure
+  to 3,070,184 bytes against 3,072,000, and the fork's merge came to 3,088,547. Two fork edges now
+  load on first use, behaviour unchanged, which brings it to 3,082,964: batch start's agent launch
+  (`fork-batch-start.ts`, which had put the composer draft readers in the daemon startup chunk) and
+  the worker cleanup undo's closed terminal reopen. The rest is fork code that runs in the CLI and
+  daemon, so that one budget takes `FORK_CLI_CLOSURE_HEADROOM` (16 KiB,
+  `config/build-plugins/fork-chunk-budgets.ts`), a one-line hook in `main-chunk-budget-guard.ts`.

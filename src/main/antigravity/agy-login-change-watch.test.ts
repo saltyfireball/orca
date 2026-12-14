@@ -626,7 +626,7 @@ it('does not bump directLoginRevision for external writes while an Orca saved ac
 
 it('reads a same-size account switch that keeps the token file mtime as a change', async () => {
   const [fileStore] = agyLoginStores(tempHome)
-  const tokenPath = join(fileStore!.dir, fileStore!.file)
+  const tokenPath = join(fileStore!.dir, 'antigravity-oauth-token')
   // Both writes land in one timestamp tick, as they can on a coarse file system clock.
   const write = async (account: string): Promise<void> => {
     await writePrivateToken(

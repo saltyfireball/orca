@@ -15,6 +15,7 @@ import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { rebuildAppMenu } from '../../menu/register-app-menu'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { mainProcessState } from '../../startup/main-process-state'
+import { mainWindow } from '../../window/app-window-registry'
 import { isProcessQuitRequested } from '../../startup/quit/process-quit-request'
 import { quitTeardownStartGate } from '../../startup/quit/quit-teardown-start-gate'
 import { getUpdateStatus, isQuittingForUpdate, quitAndInstall } from '../../updater/updater-service'
@@ -54,7 +55,7 @@ let guard: RestartGuard | null = null
 let menuKey = ''
 
 function liveMainWindow(): BrowserWindow | null {
-  const window = mainProcessState.mainWindow
+  const window = mainWindow()
   return window && !window.isDestroyed() ? window : null
 }
 

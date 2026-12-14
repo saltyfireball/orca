@@ -10,6 +10,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
+import { registerBoundPty } from '../../runtime/terminal/layout/bind-first-pane.test-fixture'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import '../../runtime/orchestration/db/contract-constants'
 import '../../runtime/orchestration/db/messages/mailbox-routing-page'
@@ -98,7 +100,7 @@ async function plainDispatchDone(options: Plain = {}) {
   const worktreeId = `repo_1::${folder}`
   const db = new OrchestrationDb(':memory:')
   dbs.push(db)
-  const runtime = new OrcaRuntimeService(null)
+  const runtime = new OrcaRuntimeService(partialRuntimeStore({}))
   runtime.setOrchestrationDb(db)
   const ctx = { runtime } satisfies RpcContext
   const runId = db.createRun({
@@ -114,7 +116,7 @@ async function plainDispatchDone(options: Plain = {}) {
     kill: vi.fn(),
     getForegroundProcess: async () => options.terminalAgent ?? 'zsh'
   })
-  runtime.registerPty(WORKER_PTY_ID, worktreeId, null, {
+  registerBoundPty(runtime, WORKER_PTY_ID, worktreeId, null, {
     tabId: WORKER_TAB_ID,
     leafId: WORKER_LEAF_ID,
     terminalHandle: WORKER_HANDLE,

@@ -10,7 +10,7 @@ import {
 } from '../../../shared/fork/review-guide-wire'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
-import { mainProcessState } from '../../startup/main-process-state'
+import { mainWindow } from '../../window/app-window-registry'
 import {
   forkReviewGuideLocalCheckout,
   forkReviewGuideService,
@@ -31,7 +31,7 @@ export type ForkReviewGuideAppDeps = {
 export function installForkReviewGuideApp(deps: ForkReviewGuideAppDeps): void {
   const service = forkReviewGuideService()
   const fromMainWindow = (event: Electron.IpcMainInvokeEvent): boolean => {
-    const window = mainProcessState.mainWindow
+    const window = mainWindow()
     return !!window && !window.isDestroyed() && event.sender === window.webContents
   }
   const handle = (
