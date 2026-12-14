@@ -15114,6 +15114,109 @@ Every file git merged by itself matches a merge from v1.4.301. The rest:
 - Companion cleanup: upstream's `getGitCurrentBranchName`, then the fork's snapshot; upstream's
   three new imports stay on the fork's hook module.
 - New setting: `experimentalBunAotRuntime`; the settings catalog is regenerated.
+- Line limits (the pre-commit hook): upstream grew seven files the fork touches past 300 code
+  lines. Each takes its fork lines through a hook module and one namespace import, with an
+  upstream import re-exported beside the hook where one more line was needed:
+  `claude-account-service-hooks.ts` (`service.ts`: `tokenAccountDeps` adds the router),
+  `claude-account-selection-hooks.ts` (`hostSystemDefaultUsageId`), `fork/acp-dialect-hooks.ts`
+  (`ForkAcpDialectFields`: `modelListNote`, `embedsAttachments`, and `AcpAgentError`),
+  `worker-archive/worktree-ps-listing-hooks.ts` (`forkWorktreePsArgs`, `worktreePsView`),
+  `reset-spend-person.ts` (`rpcCallerOperationKey`; `forkHoldResetSpends` wraps the method list's
+  literal and takes plain `object`s, since a `name: string` constraint widened each method name
+  and failed the RPC params parity check), `service-reply/bot-request-outcome-hooks.ts`
+  (`answerFromFinalIfEnded`, `serviceAnswerView`, `failureNamingHostCap`) and
+  `pause-all/bot-request-send-hooks.ts` (`forkPauseAllSentNext`, `withForkNewChatWait`,
+  `ForkServiceSent`, `failureHeldChat`). Upstream's own
+  `structured-agent-session-child-exit.ts` is over the limit at the tag; their pure-move split
+  (603986806b4, on upstream main after the tag) is taken in with the merge.
+- Fork tests after the merge (a separate commit): the token account tests' router answers
+  upstream's `userHome` and `systemDefaultLoginAsync`, and the steps placement test's item read
+  has upstream's `refreshed`.
+- Found by the fork test set and the main build after the merge (a third commit):
+  - Upstream's new Telegram bridge starts and sends chat turns through the same
+    `ExternalConversationSeam`, so the Pause all connector gate (`botChatFor`) already refuses
+    them; its two calls are listed under `connector-turns` in `pause-all-start-sites.ts`.
+  - New settings classified: `terminalRemotePredictiveEcho` and its style (look),
+    `mobilePairingInterface` (an app preference, as `runtimePairingInterface`), and
+    `experimentalBunAotRuntime` (needs a person: it downloads a runtime and runs helpers on it).
+  - Chunk budgets: `codex-project-trust-worker-entry` was 3,210 bytes over 1 MiB and
+    `orca-profiles/profile-index-store` 9,762 bytes over 3000 KiB. The opencode WSL scanner
+    client imports `buildWslExecArgs` from `wsl-exec-args.ts` (as the v1.4.301 fix did for the
+    WSL discovery modules), so the trust worker no longer loads the agent shell functions; and
+    the hook server reads the command guard through `command-guards-answer-slot.ts`, so the
+    guard engine (about 100 KB) left the CLI startup chunk the profile index store loads.
+
+## Merge notes: upstream v1.4.308 (BAD-1766)
+
+49 files conflicted. v1.4.306 sits on its own release branch, so the merge used it as the base
+(`git merge-recursive v1.4.306 -- HEAD v1.4.308`): 49 conflicts instead of 58. The merge is
+24eac2dcafc; the fork tests after it are fa5459f4878 and 59fd9c09c8e. The conflicted files:
+
+- `config/scripts/orcad-distribution/server-bundle/orcad-entry-build.mjs`
+- `config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs`
+- `mobile/src/bots/items/MobileBotItemActivity.tsx`
+- `mobile/src/bots/items/MobileBotItemPage.tsx`
+- `mobile/src/bots/items/MobileBotItemRow.tsx`
+- `mobile/src/bots/items/MobileBotItemsTab.tsx`
+- `mobile/src/bots/MobileBotGroupItems.tsx`
+- `mobile/src/i18n/locales/zh-Hant.json`
+- `mobile/src/i18n/locales/zh.json`
+- `src/cli/agents/agent-launch-request.ts`
+- `src/cli/automations/automation-format.ts`
+- `src/cli/discovery/help.ts`
+- `src/cli/orchestration/tasks/task-handlers.ts`
+- `src/main/acp/acp-dialects/acp-dialect.ts`
+- `src/main/antigravity/antigravity-child-directive-handler.ts`
+- `src/main/antigravity/antigravity-swarm-members.test.ts`
+- `src/main/antigravity/antigravity-swarm-members.ts`
+- `src/main/bots/bot-group-stop.ts`
+- `src/main/bots/bot-home-lifecycle.ts`
+- `src/main/bots/bot-items-owner.ts`
+- `src/main/bots/bot-look-around-runner.ts`
+- `src/main/bots/bot-memory-tidy-up-runner.ts`
+- `src/main/bots/bot-turn-memory-update.ts`
+- `src/main/claude-accounts/runtime-auth/environment.ts`
+- `src/main/claude/structured/dispatch/claude-structured-dispatch.ts`
+- `src/main/claude/structured/lifecycle/claude-structured-event-delivery.ts`
+- `src/main/daemon/process-scopes/terminal-scopes-runtime.ts`
+- `src/main/runtime/agent-session/launch/structured-agent-launch-composition.ts`
+- `src/main/runtime/rpc/methods/automations/automations.ts`
+- `src/main/runtime/rpc/methods/bots-items-write-methods.ts`
+- `src/main/runtime/rpc/methods/bots.ts`
+- `src/main/runtime/rpc/methods/bots-update.ts`
+- `src/main/runtime/rpc/methods/orchestration/messaging/bot-request-outcome.ts`
+- `src/main/runtime/rpc/methods/workspaces/worktree.ts`
+- `src/main/runtime/session-tabs/chat/structured-session-account-home.ts`
+- `src/main/runtime/workspaces/catalog/repo-worktree-admin-fingerprint.ts`
+- `src/main/runtime/workspaces/process-listing/workspace-process-listing.ts`
+- `src/renderer/src/components/bots/items/BotItemView.tsx`
+- `src/renderer/src/components/native-chat/composer/editor/NativeChatPromptEditor.tsx`
+- `src/renderer/src/components/native-chat/composer/pickers/use-native-chat-composer-catalog.ts`
+- `src/renderer/src/components/native-chat/prompts/NativeChatStructuredPromptCard.tsx`
+- `src/renderer/src/components/native-chat/session/options/controls/NativeChatModelCombobox.tsx`
+- `src/renderer/src/components/status-bar/usage/UsageRosterPanel.tsx`
+- `src/renderer/src/i18n/locales/zh-Hant.json`
+- `src/renderer/src/i18n/locales/zh.json`
+- `src/renderer/src/store/slices/runtime-host-updates/remote-server-updates.ts`
+- `src/shared/automations/history/automation-run.ts`
+- `src/shared/bots/bot-items.ts`
+- `src/shared/rpc-contract/bots-params.ts`
+
+The ones that needed more than keeping both sides:
+
+- Antigravity swarm members: upstream's #64482 fixes the same-tick rewrite BAD-1693 fixed;
+  upstream's files are taken and the fork's confirmed read goes (see the flake notes above).
+- Typecheck caps (`run-typecheck-projects-in-parallel.mjs`): upstream passes no default
+  `--checkers`; the fork cap passes `ORCA_FORK_TYPECHECK_CHECKERS` only when set
+  (`forkTypecheckCheckers(null)`).
+- Bots: owner comment, request answer, room stop, Home, SOUL update, tidy-up pause skip and
+  look-around keep their fork hooks beside upstream's changes.
+- Automation runs, worktree delete, worktree catalog ceiling (30 minutes for every repo),
+  structured launch port block, prompt editor file references, model picker typed row, remote
+  server held installs and the mobile item page keep the fork's behaviour on upstream's new code.
+- Serve units read upstream's `systemdUnitDir` (the default user folder for the fork's sync
+  reads); the new `browserSuggestSignInImport` setting is described and the settings catalog
+  regenerated.
 - Line limits (the pre-commit hook): upstream grew 19 files the fork touches to their line budget
   (300 code lines, 400 for .tsx). Their fork lines moved out, behaviour unchanged:
   - `automation.runs` runs upstream's handler inside `forkAutomationRunsHandler`, and the remove
