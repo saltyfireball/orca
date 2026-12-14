@@ -9,9 +9,11 @@ import {
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
 import { clearWorkspaceLogin } from '../../../linear/accounts/linear-login-store'
 import { defineMethod } from '../core'
+import { forkHoldConnectorSetupMethods } from '../../../fork/pairing-person/connector-setup-person'
 import { withHostCloudClient } from './bots-slack'
 
-export const BOT_LINEAR_METHODS = [
+// Fork (BAD-1760): the orca CLI calling a setup method by hand asks a person first; reads go as before.
+export const BOT_LINEAR_METHODS = forkHoldConnectorSetupMethods('linear', [
   defineMethod({
     name: 'bots.linear.state',
     permission: 'accounts-admin',
@@ -54,4 +56,4 @@ export const BOT_LINEAR_METHODS = [
     handler: async ({ workspaceId, botId }, context) =>
       withHostCloudClient(context, (client) => client.setLinearDefaultBot(workspaceId, botId))
   })
-]
+])

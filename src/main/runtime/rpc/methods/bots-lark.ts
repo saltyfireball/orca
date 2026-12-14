@@ -40,6 +40,7 @@ import {
 } from '../../../lark/lark-setup-service'
 import type { RpcContext } from '../core'
 import { defineMethod } from '../core'
+import { forkHoldConnectorSetupMethods } from '../../../fork/pairing-person/connector-setup-person'
 
 const ok = <T>(value: T): ConnectorLarkResult<T> => ({ ok: true, value })
 const fail = <T>(error: string): ConnectorLarkResult<T> => ({ ok: false, error })
@@ -52,7 +53,8 @@ const larkRpc = createLocalConnectorRpc<RpcContext, LarkHostService, LarkAppCred
   overwriteCredentials: (filePath, cred) => new LarkCredentialStore(filePath).overwriteWithApp(cred)
 })
 
-export const BOT_LARK_METHODS = [
+// Fork (BAD-1760): the orca CLI calling a setup method by hand asks a person first; reads go as before.
+export const BOT_LARK_METHODS = forkHoldConnectorSetupMethods('lark', [
   defineMethod({
     name: 'bots.lark.state',
     permission: 'accounts-admin',
@@ -301,4 +303,4 @@ export const BOT_LARK_METHODS = [
         })
       })
   })
-]
+])

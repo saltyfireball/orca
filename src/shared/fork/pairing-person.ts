@@ -93,6 +93,8 @@ export type OwnerControlAction =
   | 'host-update'
   // BAD-1742: upstream's bots.discord methods, which no orca command calls, spoken by hand.
   | 'discord-bot'
+  // BAD-1760: upstream's bots.github, bots.linear, bots.slack and bots.lark setup methods, spoken by hand.
+  | 'connector-setup'
 
 export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
@@ -128,7 +130,9 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'host-update':
     'installing a build of Orca on this host through its updater (checking for a chosen release, downloading or installing it)',
   'discord-bot':
-    "a bot's Discord connection (installing Orca's Discord app, joining or leaving a Discord server, its default bot, unlinking a Discord user, or reading its servers and people)"
+    "a bot's Discord connection (installing Orca's Discord app, joining or leaving a Discord server, its default bot, unlinking a Discord user, or reading its servers and people)",
+  'connector-setup':
+    "a bot's GitHub, Linear, Slack or Lark connection (unlinking a person's account, the default bot that answers for them, a Slack grant or app, who its Slack replies post as, or connecting, re-keying or dropping a Lark app)"
 }
 
 export function isPairingAccessAction(action: PairingPersonAction): boolean {
