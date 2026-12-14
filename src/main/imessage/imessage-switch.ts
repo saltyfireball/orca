@@ -1,5 +1,6 @@
 import { isMainThread, workerData } from 'node:worker_threads'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { forkIMessageConnectorHeld } from '../fork/imessage/imessage-self-chat-person'
 
 export const IMESSAGE_CONNECTOR_ENV = 'ORCA_IMESSAGE_CONNECTOR'
 
@@ -13,7 +14,9 @@ export function imessageConnectorOn(): boolean {
     return false
   }
   const raw = process.env[IMESSAGE_CONNECTOR_ENV]?.trim().toLowerCase()
-  return (raw === '1' || raw === 'true') && !getAppEnvironment().isPackaged()
+  const packaged = getAppEnvironment().isPackaged()
+  // Fork (BAD-1789): held off in packaged builds by the fork's own switch too.
+  return (raw === '1' || raw === 'true') && !packaged && !forkIMessageConnectorHeld(packaged)
 }
 
 export function imessageWorkerData(userData: string): { userData: string; enabled: true } | null {

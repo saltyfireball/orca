@@ -782,6 +782,31 @@ ones `SLRM-123 `).
     going only after Allow, the reads going at once; each held method refused from a paired
     computer's agent; every method going at once from the window, a paired window and a phone; a
     new upstream method in neither list fails it).
+  - **iMessage self-chat is not a person's channel (BAD-1789).** Upstream's iMessage connector
+    (v1.4.309, `src/main/imessage/`) reads the owner's Messages self-chat and takes every message
+    there as the owner's: it starts a bot turn, and `1 CODE` or `2 CODE` answers the pending
+    approval it posted. A message this Mac sends to itself reads the same in chat.db whoever sent
+    it, and Orca holds the Messages automation right (it sends its replies with osascript), so a
+    process an agent started could start a turn as the owner, lift a guard's or spend cap's pause
+    (a connector turn is read as a person's), or answer an approval. In the fork a self-chat message
+    starts no turn and answers no prompt (`Stop` still goes), and no prompt code is posted to the
+    self-chat; it is consumed and logged without its text. The owner writing from their own address
+    to a dedicated account (an incoming message from another Apple ID, which a process here cannot
+    produce through Messages) starts turns and answers prompts as upstream does, through the
+    connector seam, so Pause all, the bot's pause and the guards apply as to any connector turn.
+    The connector also stays off in packaged fork builds by the fork's own switch, whatever
+    upstream's `imessageConnectorOn` says (today: unpackaged builds with `ORCA_IMESSAGE_CONNECTOR`
+    only, on macOS); a merge that lifts upstream's packaged check keeps it off until this rule is
+    checked again. Limit: a process holding Orca's Full Disk Access could write chat.db itself;
+    the packaged-build hold is why that is not reachable in a release. Code:
+    `src/main/fork/imessage/imessage-self-chat-person.ts`; upstream hooks: `imessage-bridge.ts`
+    (`forkIMessageTakesPerson` before a prompt code is made, `forkIMessageSelfChatRefuses` before
+    an answer or a turn start), `imessage-switch.ts` (`forkIMessageConnectorHeld`). Test:
+    `imessage-self-chat-person.test.ts` (the real bridge over a chat.db fixture: a self-chat
+    message starts no turn and logs no text; no prompt code is posted and `1 CODE` answers
+    nothing; the dedicated owner still starts a turn; under Pause all the real seam opens no chat;
+    a spend-capped chat stays paused through a self-chat message and a dedicated owner's turn lifts
+    it). Upstream's `imessage-bridge.test.ts` and `imessage-session.test.ts` pass the fork rule.
   - **Approval cards.** `agentSession.respondToApproval` refuses the orca CLI as a caller, on this
     host or over a device's pairing (`isAgentRpcCaller`), before it reaches the chat. No orca
     command answers a card, so only an agent speaking the RPC by hand was refused; the Orca window,
@@ -11150,6 +11175,7 @@ Apply these in this order. Each one is a single commit.
 531. `BAD-1752 On a data folder the desktop and orcad share, an installed serve unit for the folder counts as orcad serving it, so the desktop keeps the rows key's host copy before orcad's first marked start; a rows key a run cannot read is logged with why and how to recover next to the rows it holds, and the refusal says so instead of "added from outside the app"`
 532. `BAD-1759 An agent's own orca worktree create or agent launch into a new workspace runs no repository hook, fsmonitor, submodule recursion or repository-scope filter unless the project is trusted; the host decides from the caller, not from a parameter`
 533. `BAD-1760 Upstream's bots.github, bots.linear, bots.slack and bots.lark setup methods (unlink, default bot, Slack grant, app and post-as, Lark connect and disconnect), which no orca command calls, wait for a person when the orca CLI calls them (connector-setup, refused with no window and from a paired computer's agent); their state and people reads, the window, a paired window and a phone go as before`
+534. `BAD-1789 Upstream's iMessage connector takes no self-chat message as the owner's: it starts no turn, answers no prompt and is offered no prompt code there (a process on the Mac can send to the self-chat); the owner writing to a dedicated account goes through the seam under Pause all and the guards; packaged fork builds hold the connector off`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

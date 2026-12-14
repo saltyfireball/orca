@@ -12,6 +12,12 @@ import { lockLogin, workerCommands } from './imessage-worker'
 import { fixture, start } from './self-chat.test-fixture'
 
 vi.mock('./imessage-switch', () => ({ requireIMessageHost: () => {} }))
+// Fork (BAD-1789): the fork's self-chat rule passes in this test, which tests upstream's bridge alone;
+// imessage-self-chat-person.test.ts tests the rule.
+vi.mock('../fork/imessage/imessage-self-chat-person', () => ({
+  forkIMessageTakesPerson: () => true,
+  forkIMessageSelfChatRefuses: () => false
+}))
 installReplyMatrix()
 
 it('excludes a second host for the same login and releases ownership on close', () => {
