@@ -10,6 +10,7 @@ import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { AgentArgs, LaunchPreferences } from '../terminal/agent-session-params'
 import { LaunchSourceParam } from '../agent-launch/launch-source-param'
 import { CrossStoreParentRefSchema, WorkspaceBotOwnerSchema } from './cross-store-parent-params'
+import { PAIRING_AGENT_MARKER_MAX_LENGTH } from '../../fork/pairing-person'
 import {
   OptionalBoolean,
   OptionalFiniteNumber,
@@ -124,6 +125,8 @@ export const WorktreeCreate = lazyZodSchema(() =>
       cwdParentAmbiguous: z.literal(true).optional(),
       noParent: OptionalBoolean,
       callerTerminalHandle: OptionalString,
+      // Fork (BAD-1759): the CLI's first agent marker, so an agent's create runs no repository program; older hosts strip it.
+      callerAgentMarker: z.string().min(1).max(PAIRING_AGENT_MARKER_MAX_LENGTH).optional(),
       // Older hosts strip it; a paired route's claim names a session on another host and is dropped.
       callerAgentSessionId: OptionalString,
       orchestrationContext: z

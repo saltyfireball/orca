@@ -24,6 +24,7 @@ import { toAgentLaunchPreferences } from '../../../../../shared/agent-launch/cho
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { agentLaunchFolderWorkspaceCreator } from './agent-launch-folder-workspace-creation'
 import { agentLaunchMovesHostWindow } from './agent-launch-tab-publication'
+import { forkAgentCreateProgramsOff } from '../../../../fork/repo-programs-off/agent-create-caller'
 
 type WorktreeCreateParams = Extract<
   AgentLaunchParams['target'],
@@ -99,6 +100,8 @@ export function agentLaunchWorkspaceFactory(
             },
             context
           ),
+          // Fork (BAD-1759): an agent's launch into a new workspace runs no repository program unless the project is trusted.
+          ...(await forkAgentCreateProgramsOff(context, params)),
           ...(agentArgs !== undefined ? { startupAgentArgs: agentArgs } : {}),
           ...(startupPrompt
             ? {

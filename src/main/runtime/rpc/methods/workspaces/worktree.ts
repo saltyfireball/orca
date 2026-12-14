@@ -15,6 +15,7 @@ import { notShared, defineMethod } from '../../core'
 import { withForkLeftoverForce } from '../../../../fork/worker-archive/worker-archive-rm-leftovers'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { buildManagedWorktreeCreateArgs, worktreeCreateRepoSelector } from './worktree-create-args'
+import { forkAgentCreateProgramsOff } from '../../../../fork/repo-programs-off/agent-create-caller'
 import { resolvePairedCallerHostId } from '../pairing/paired-caller-host-id'
 import { resolveRuntimeNavigationTarget } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
@@ -139,9 +140,8 @@ export const WORKTREE_METHODS = [
             })
           // Reserve provenance before create for recovery, but release failed reservations so retry is safe.
           try {
-            const result = await createWorktreeWithStartupAgent(
-              runtime,
-              buildManagedWorktreeCreateArgs(
+            const result = await createWorktreeWithStartupAgent(runtime, {
+              ...buildManagedWorktreeCreateArgs(
                 params,
                 {
                   automationProvenance,
@@ -152,8 +152,10 @@ export const WORKTREE_METHODS = [
                   creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context)
                 },
                 context
-              )
-            )
+              ),
+              // Fork (BAD-1759): an agent's create runs no repository program unless the project is trusted.
+              ...(await forkAgentCreateProgramsOff(context, params))
+            })
             finishAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)
             // Create notification already bumped generation; stamp the catalog containing the new worktree.
             const stamped = { ...result, catalogVersion: getLocalWorktreeCatalogVersion(repo.id) }

@@ -1,6 +1,7 @@
 import { withFolderSetupSupportWarning } from './folder-setup-support-warning'
 import { withWorktreeSelectorRecovery } from './worktree-selector-recovery'
 import { cliCaller } from '../automations/automation-caller-chat'
+import { pairingAgentMarker } from '../../shared/fork/pairing-person'
 import type {
   RuntimeWorktreeListResult,
   RuntimeWorktreeRecord,
@@ -116,6 +117,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     const baseBranch = getPresentNonBlankStringFlag(flags, 'base-branch')
     const reviewLinks = getReviewTargetLinkFlags(flags)
     const callerTerminalHandle = process.env.ORCA_TERMINAL_HANDLE || undefined
+    const callerAgentMarker = pairingAgentMarker(process.env)
     const explicitParent = await resolveCreateParentSelector(flags, cwd, client)
     const explicitParentWorktree = explicitParent.parentWorktree
     const explicitParentWorkspace = explicitParent.parentWorkspace
@@ -191,6 +193,8 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
         noParent
       })),
       ...cliCaller(callerTerminalHandle, client.isRemote),
+      // Fork (BAD-1759): an agent's create runs no repository program; older hosts strip it.
+      ...(callerAgentMarker ? { callerAgentMarker } : {}),
       // Always request CLI provenance, including hand-typed creates without a terminal handle.
       cliProvenanceRequest: callerTerminalHandle ? { callerTerminalHandle } : {}
     }
