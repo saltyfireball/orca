@@ -1,6 +1,8 @@
 import { retryOnGitLockContention } from '../../git/commands/git-lock-contention'
 import { parseGitRevListAheadBehindCounts } from '../../git/refs/git-rev-list-output'
 import { isShowRefNoMatchError } from '../../git/refs/git-show-ref-no-match'
+// Fork (BAD-1820): the repository programs the fast-forward's merge would run.
+import { forkCheckoutProgramsOffArgs } from '../../fork/base-branch-programs-off'
 import { buildExactCommitRefForEachArgs, parseExactCommitRefLine } from './base-ref'
 import type {
   LocalBaseBranchLocalOnlyCommits,
@@ -218,7 +220,14 @@ export async function fastForwardCheckedOutLocalBaseBranch(
     if (head.trim() !== refs.fullRef) {
       return
     }
-    await git.exec(ownerFastForwardArgs(branch, remoteOid), ownerWorktreePath)
+    await git.exec(
+      // Fork (BAD-1820): no config hook, fsmonitor or filter the checkout's config names (Git 2.54 hooks).
+      [
+        ...(await forkCheckoutProgramsOffArgs(git, ownerWorktreePath)),
+        ...ownerFastForwardArgs(branch, remoteOid)
+      ],
+      ownerWorktreePath
+    )
   } catch {
     // A skipped update stays silent; the next create tries again.
   }

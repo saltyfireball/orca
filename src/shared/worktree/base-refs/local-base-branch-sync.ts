@@ -2,6 +2,8 @@ import { readGitCommandFailureStderr } from '../../git/commands/git-command-fail
 import { retryOnGitLockContention } from '../../git/commands/git-lock-contention'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import type { LocalBaseBranchGit } from './local-base-branch-fast-forward'
+// Fork (BAD-1820): hooks a checkout's config names (Git 2.54), which core.hooksPath does not reach.
+import { forkConfigHooksOffArgs } from '../../fork/base-branch-programs-off'
 import {
   checkBranchFreeAt,
   checkEligible,
@@ -74,6 +76,7 @@ export async function syncLocalBaseBranchToRemote(
   const fullRef = `refs/heads/${localBranch}`
   // The same transaction verifies the remote branch, so a fetch after the checks cannot slip in.
   const verifyRemote = remoteTrackingRef ? `verify ${remoteTrackingRef} ${remoteOid}\n` : ''
+  let noHooks: string[]
   try {
     const blocked =
       (await checkEligible(git, repoPath, request)) ??
@@ -81,6 +84,7 @@ export async function syncLocalBaseBranchToRemote(
     if (blocked) {
       return blocked
     }
+    noHooks = [...NO_HOOKS, ...(await forkConfigHooksOffArgs(git, repoPath))]
   } catch (error) {
     return failure('error', error)
   }
@@ -100,7 +104,7 @@ export async function syncLocalBaseBranchToRemote(
           repoPath,
           fullRef,
           [
-            ...NO_HOOKS,
+            ...noHooks,
             'update-ref',
             '--no-deref',
             '-m',
@@ -154,6 +158,7 @@ export async function undoLocalBaseBranchSync(
 ): Promise<LocalBaseBranchUndoResult> {
   const { localBranch, localOid, remoteOid, backupBranch } = request
   const fullRef = `refs/heads/${localBranch}`
+  let noHooks: string[]
   try {
     const blocked =
       (await checkIdsAndRef(git, repoPath, request)) ??
@@ -161,13 +166,14 @@ export async function undoLocalBaseBranchSync(
     if (blocked) {
       return blocked
     }
+    noHooks = [...NO_HOOKS, ...(await forkConfigHooksOffArgs(git, repoPath))]
   } catch (error) {
     return failure('error', error)
   }
   try {
     const moved = await retryOnGitLockContention(() =>
       git.updateRefUnlessInUse(repoPath, fullRef, [
-        ...NO_HOOKS,
+        ...noHooks,
         'update-ref',
         '--no-deref',
         '-m',

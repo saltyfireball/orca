@@ -10940,6 +10940,22 @@ ones `SLRM-123 `).
 
       not probed (recursion is off instead). The project's `orca.yaml` setup keeps its own trust rule.
 
+    - **The base branch Sync, its Undo and the fast-forward (BAD-1820).** Upstream's Sync and Undo
+      (`local-base-branch-sync.ts`, `update-ref`) and the fast-forward of a checked-out base branch
+      (`local-base-branch-fast-forward.ts`, `merge --ff-only`) say they never run repository code,
+      but turned hooks off with `core.hooksPath=/dev/null` alone, so with Git 2.54 or newer a hook the
+      checkout's config names ran (reference-transaction on all three, post-merge on the
+      fast-forward), and the fast-forward also ran the config's smudge filter and fsmonitor program
+      (reproduced with git 2.56.1). Each now reads the checkout's scoped config first and adds
+      `-c hook.NAME.enabled=false` per named hook (`configHookOffArgs`); the fast-forward also adds
+      `core.fsmonitor=false` and the BAD-1684 filter overrides (`base-branch-programs-off.ts` in
+      `src/shared/fork`, so the SSH relay's copy does the same). A name `-c` cannot carry refuses
+      the write (Sync and Undo fail with an error, the fast-forward is skipped as before). Git
+      before 2.26 cannot list scopes and gets the old arguments. Not covered: the update-ref that
+      fast-forwards a branch checked out nowhere (`fastForwardLocalBaseBranch`) sets no hooks path
+      at all upstream and is unchanged. Test: `base-branch-programs-off.test.ts`, real git, skipped
+      before 2.54.
+
     - **Test.** `repo-programs-off-agent-create.test.ts` (BAD-1759): `worktree.create` through the
       real dispatcher with no programs-off flag; an agent's create in an untrusted project runs
       neither program, a trusted project's and a person's (the window, a plain shell) run both;
@@ -11608,6 +11624,7 @@ Apply these in this order. Each one is a single commit.
 549. `BAD-1826 An automation that reuses its chat can be set to steer a busy chat's running turn (--busy-chat steer), as orca agent send --now does; an agent that cannot take a message mid-turn gets it queued, and each run records started, queued, steered or queued-cannot-steer`
 550. `BAD-1818 Archive on merge runs in the main window only and leaves a workspace another window holds (its own window, or a tab window showing part of it); closing that window lets a later check archive it`
 551. `BAD-1825 An Orca pane an agent started with a command (terminal.create or split) or submitted a line into (terminal.send) is marked on the host, and the person check reads an owner command run in it as the agent's until a person submits a line there, so orca terminal create or send no longer hands an agent the person's answer`
+552. `BAD-1820 The base branch Sync, its Undo and the checked-out fast-forward switch off every hook the checkout's config names (Git 2.54), and the fast-forward also its fsmonitor and smudge filters`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -13978,6 +13995,11 @@ Upstream files only get short hooks, which keeps merges small:
   BAD-1819: `buildAutomationWorktreeCreateArgs` in `automation-workspace-create.ts` and the chat
   run's `create-worktree` target in `automation-chat-agent-launch.ts` set `forkRepoProgramsOff: true`.
   A merge that drops either fails `repo-programs-off-automation.test.ts`.
+- Base branch writes (BAD-1820): `syncLocalBaseBranchToRemote` and `undoLocalBaseBranchSync` in
+  `local-base-branch-sync.ts` add `forkConfigHooksOffArgs` after `NO_HOOKS`;
+  `fastForwardCheckedOutLocalBaseBranch` in `local-base-branch-fast-forward.ts` puts
+  `forkCheckoutProgramsOffArgs` before `ownerFastForwardArgs`. A merge that drops one fails
+  `base-branch-programs-off.test.ts` (on git 2.54 or newer).
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads
