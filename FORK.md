@@ -378,6 +378,42 @@ ones `SLRM-123 `).
     `launchd`, is refused with no window; it went as a person before), with
     `socket-cli-stand-in.test-fixture.ts` (`standInOrphanCliCall`). Code: `caller-process-tree.ts`
     and `caller-process-anchors.ts` in `src/main/fork/pairing-person/`. No upstream hook.
+  - **A pane an agent typed into (BAD-1825).** The walk ends as a person at the shell of an Orca
+    pane, and `orca terminal create --command` and `orca terminal send --enter` (terminal.create,
+    terminal.split and terminal.send, permission workspace) asked nothing about the caller, so an
+    agent could open a plain pane with `orca resume-all` or type a device approval into one and the
+    host read the person. The host now marks the pane (`terminal-agent-typed.ts`, in memory on the
+    host, never in the pane's environment): an agent's create or split with a command marks the new
+    pane once the create answers, and an agent's send that submits a line (`enter`, or a return in
+    the text or launch draft) marks the target pane before the write. Who is an agent is
+    `forkPairingAgentCaller` (the orca CLI's process tree), and a call that is not a person's by
+    upstream's `isPersonCaller` and does not come from this host's CLI (a paired computer, an
+    orchestration run, a plugin) is an agent's too. When the walk ends at a marked pane the CLI is an
+    agent's (`the orca CLI in an Orca terminal where an agent (...) typed`), so the person is asked
+    in the window as for any agent and a host with no window refuses. A walk that ends at an unmarked
+    pane while an agent's create with a command is in flight waits for it (10 s at most), so a
+    command that runs before the create answers is still caught. The mark is cleared when a person
+    submits a line in the pane: the window's own keys (`driving` input with a return; a startup
+    command, which the window writes as `launch`, does not count), and a send from the window, a
+    phone, a paired window or a person's own shell. Ordinary agent use of create and send is
+    unchanged: nothing is refused, only the mark is kept. Owner steps' Run and Open in terminal
+    buttons type at the person's click (the window, or a paired window), so they mark nothing. Limits:
+    a paired window's typing over `terminal.multiplex` neither marks nor clears (its person is asked
+    once in a marked pane); a pane whose shell has no registered pid is not a pane to the walk; an
+    agent's create that answers without a live pane within 3 s is not marked. Test:
+    `terminal-agent-typed.test.ts` (the real runtime socket, its admission, the dispatcher,
+    `forkRequireOwnerPerson` and the walk; a real shell registered as a pane runs a stand-in CLI as
+    its child, `standInPane` in `socket-cli-stand-in.test-fixture.ts`; send and create are stand-ins
+    wrapped by the real `forkWatchAgentTyping`: after an agent's send the pane's owner command is
+    refused with no window and asked with one, and went at once before; a `launch` write keeps the
+    mark and the person's `driving` return clears it; a person's own `orca terminal send` leaves the
+    pane theirs; a send with no return and a create with no command mark nothing; a command in a
+    pane an agent's create started, run before the create answered, is refused; and
+    `TERMINAL_METHODS` wraps send, create and split). Code: `terminal-agent-typed.ts`,
+    `terminal-agent-typed-methods.ts` and `caller-process-tree.ts` in
+    `src/main/fork/pairing-person/`. Upstream hooks: `src/main/runtime/rpc/methods/terminal/terminal.ts`
+    (`forkWatchAgentTyping` around `TERMINAL_METHODS`), `src/main/ipc/pty/ipc/write-input.ts`
+    (`forkNoteRendererPaneInput` in `noteRendererPtyInput`).
   - **Limits.** The marker and the terminal handle are the caller's own report; since BAD-1731 the
     host also reads the CLI's process tree on Linux and macOS, so clearing the environment no longer
     hides an agent there, and since BAD-1761 the tree starts at the process the kernel names as the
@@ -11571,6 +11607,7 @@ Apply these in this order. Each one is a single commit.
 548. `BAD-1819 An automation run that makes a new workspace, on the terminal or the chat surface, runs no repository hook, fsmonitor, submodule recursion or repository-scope filter unless the project is trusted`
 549. `BAD-1826 An automation that reuses its chat can be set to steer a busy chat's running turn (--busy-chat steer), as orca agent send --now does; an agent that cannot take a message mid-turn gets it queued, and each run records started, queued, steered or queued-cannot-steer`
 550. `BAD-1818 Archive on merge runs in the main window only and leaves a workspace another window holds (its own window, or a tab window showing part of it); closing that window lets a later check archive it`
+551. `BAD-1825 An Orca pane an agent started with a command (terminal.create or split) or submitted a line into (terminal.send) is marked on the host, and the person check reads an owner command run in it as the agent's until a person submits a line there, so orca terminal create or send no longer hands an agent the person's answer`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

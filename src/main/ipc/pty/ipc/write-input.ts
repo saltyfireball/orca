@@ -18,6 +18,7 @@ import {
   type WriteSettlement
 } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
+import { forkNoteRendererPaneInput } from '../../../fork/pairing-person/terminal-agent-typed'
 
 export type PtyWritePayload = {
   id: string
@@ -215,6 +216,8 @@ export function createPtyWriteInput(deps: {
     interactiveOutputCharsByPty.set(args.id, 0)
     runtime?.terminalRunFacts?.recordInput(args.id, args.inputKind, args.data)
     runtime?.noteRemoteDesktopHostInput(args.id, args.inputKind, args.data)
+    // Fork BAD-1825: a line the person submits here makes the pane theirs again.
+    forkNoteRendererPaneInput(args.id, args.inputKind, args.data)
   }
 
   const writeAndObserveInput = (

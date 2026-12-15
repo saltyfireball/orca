@@ -9,6 +9,7 @@ import { basename } from 'node:path'
 import { listRegisteredPtys } from '../../memory/pty-registry'
 import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
 import { forkIsTerminalHost } from './caller-process-anchors'
+import { forkPaneAgentTyped } from './terminal-agent-typed'
 
 /** `executable` is the program's real name where the host reads one (Linux); argv can be any name. */
 export type CallerProcess = { ppid: number; command: string; executable?: string }
@@ -106,11 +107,12 @@ export async function forkCallerProcessAgent(pid: number): Promise<string | null
   if (!read || pid === process.pid) {
     return null
   }
-  const paneRoots = new Set(
-    listRegisteredPtys()
-      .map((pty) => pty.pid)
-      .filter((root): root is number => root !== null)
-  )
+  const paneRoots = new Map<number, string>()
+  for (const pty of listRegisteredPtys()) {
+    if (pty.pid !== null) {
+      paneRoots.set(pty.pid, pty.ptyId)
+    }
+  }
   let current = pid
   let below = pid
   let hosted = false
@@ -146,8 +148,13 @@ export async function forkCallerProcessAgent(pid: number): Promise<string | null
     if (agent) {
       return `an agent (the orca CLI runs under ${agent.processName}, process ${current})`
     }
-    if (paneRoots.has(current)) {
-      return null
+    const pane = paneRoots.get(current)
+    if (pane !== undefined) {
+      // BAD-1825: a pane an agent typed into, or started with a command, is not the person's.
+      const typedBy = await forkPaneAgentTyped(pane)
+      return typedBy
+        ? `the orca CLI in an Orca terminal where ${typedBy} typed (its shell is process ${current})`
+        : null
     }
     hosted ||= forkIsTerminalHost(name, row.command)
     below = current

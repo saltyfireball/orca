@@ -4,6 +4,7 @@
 // process the kernel names as the socket's peer, only a process that connects can stand in for the
 // CLI: a pid of some other process sent from the test reads as a forged one.
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { createInterface } from 'node:readline'
 
 const CLIENT = `
 const net = require('node:net')
@@ -142,4 +143,42 @@ export async function idleProcessUnder(argv0: string, children: ChildProcess[]):
     await new Promise((resolve) => setTimeout(resolve, 25))
   }
   throw new Error('the idle process did not start')
+}
+
+/** BAD-1825: a plain shell standing in for an Orca pane's shell. Each `run()` starts one stand-in
+ *  CLI as its child, which sends `request` and gives the reply. */
+export type StandInPane = { pid: number; run: () => Promise<Record<string, unknown>> }
+
+export function standInPane(
+  endpoint: string,
+  request: Record<string, unknown>,
+  children: ChildProcess[]
+): StandInPane {
+  const shell = spawn(
+    'bash',
+    ['-c', 'while read -r _; do "$STAND_IN_NODE" -e "$STAND_IN_CLIENT"; echo; done'],
+    {
+      stdio: ['pipe', 'pipe', 'ignore'],
+      env: {
+        ...process.env,
+        STAND_IN_NODE: process.execPath,
+        STAND_IN_CLIENT: CLIENT,
+        STAND_IN_ENDPOINT: endpoint,
+        STAND_IN_REQUEST: JSON.stringify(request),
+        STAND_IN_CLAIM: 'own'
+      }
+    }
+  )
+  children.push(shell)
+  const replies = createInterface({ input: shell.stdout! })
+  const waiting: ((line: string) => void)[] = []
+  replies.on('line', (line) => waiting.shift()?.(line))
+  return {
+    pid: shell.pid!,
+    run: () =>
+      new Promise((resolve) => {
+        waiting.push((line) => resolve(JSON.parse(line) as Record<string, unknown>))
+        shell.stdin!.write('\n')
+      })
+  }
 }

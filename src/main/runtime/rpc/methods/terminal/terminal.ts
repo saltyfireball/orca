@@ -10,9 +10,11 @@ import {
   TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS
 } from './terminal-viewport-methods'
 import { TERMINAL_VIEWER_COLORS_METHODS } from './terminal-viewer-colors-method'
+import { forkWatchAgentTyping } from '../../../../fork/pairing-person/terminal-agent-typed-methods'
 
 // Preserve released manifest order; keep registration composition owned by this public entry point.
-export const TERMINAL_METHODS = [
+// Fork BAD-1825: an agent's send, create or split with a command marks the pane for the person check.
+export const TERMINAL_METHODS = forkWatchAgentTyping([
   ...TERMINAL_QUERY_METHODS,
   ...TERMINAL_SEND_METHODS,
   ...TERMINAL_LIFECYCLE_METHODS,
@@ -23,4 +25,4 @@ export const TERMINAL_METHODS = [
   ...TERMINAL_VIEWER_COLORS_METHODS,
   ...TERMINAL_CLAUDE_AGENT_VIEW_METHODS,
   ...TERMINAL_CODEX_QUESTION_SKIP_METHODS
-]
+])
