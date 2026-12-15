@@ -363,9 +363,16 @@ ones `SLRM-123 `).
     (`caller-process-anchors.ts`): `login`, `sshd` and `sshd-session`, `mosh-server`, `tmux`,
     `screen`, Orca's own `orca-terminal-host`, the common Linux terminal programs (GNOME Terminal,
     Console, Ptyxis, Konsole, xterm, Alacritty, kitty, WezTerm, foot, Ghostty, Tilix and others),
-    editors with a terminal (VS Code, Cursor, Windsurf, Zed), on macOS any program inside an `.app`
-    bundle (Terminal, iTerm2, an editor launched from the Dock) and iTerm2's `iTermServer`. A pane
-    of this host stops the walk as before. Linux names a process by its executable
+    editors with a terminal (VS Code, Cursor, Windsurf, Zed), on macOS a program inside an `.app`
+    bundle (Terminal, iTerm2, an editor launched from the Dock; the bundle must be the program's
+    own path, the first word of its command line, not a later argument) and iTerm2's `iTermServer`.
+    The CLI's own process (the first step) is never a terminal, and neither is any process running
+    the orca CLI's entry (`out/cli/index.js`): a packaged macOS CLI runs as
+    `Orca Agents.app/Contents/MacOS/Orca Agents .../out/cli/index.js` (or the app's own executable
+    as node), which the `.app` rule took for a person's terminal from the first step, so on a
+    packaged build a wrapper adopted by launchd, and a CLI whose own parent is launchd, read as a
+    person. Orca's terminal host (`orca-terminal-host`, or `Orca Agents` running `daemon-entry.js`)
+    still counts. A pane of this host stops the walk as before. Linux names a process by its executable
     (`/proc/PID/exe`, or `comm` where it cannot be read), so `exec -a sshd sh` is still `sh`; macOS
     names it by its command line. An agent program above a terminal is still an agent's. A shell run
     by cron or another service with no terminal above it now asks too. Test:
@@ -376,7 +383,12 @@ ones `SLRM-123 `).
     and through the real runtime socket a node stand-in CLI whose `sh` wrapper lost its parent,
     adopted on Linux by a `prctl` subreaper named `systemd` as `systemd --user` is and on macOS by
     `launchd`, is refused with no window; it went as a person before), with
-    `socket-cli-stand-in.test-fixture.ts` (`standInOrphanCliCall`). Code: `caller-process-tree.ts`
+    `socket-cli-stand-in.test-fixture.ts` (`standInOrphanCliCall`), and
+    `caller-process-tree-macos.test.ts` (the CLI's row is the real packaged macOS command line:
+    below an adopted wrapper, with launchd as its own parent, run by the app's executable, relaunched
+    by a copy of itself, and below `sh` naming an app program as an argument it is an agent's;
+    Terminal.app, iTerm2, an editor from the Dock, ssh, tmux, Orca's terminal host and a registered
+    pane are people). Code: `caller-process-tree.ts`
     and `caller-process-anchors.ts` in `src/main/fork/pairing-person/`. No upstream hook.
   - **A pane an agent typed into (BAD-1825).** The walk ends as a person at the shell of an Orca
     pane, and `orca terminal create --command` and `orca terminal send --enter` (terminal.create,
@@ -11685,7 +11697,7 @@ Apply these in this order. Each one is a single commit.
 543. `BAD-1823 Upstream's managedServer.update, rollback, recover, stop and forget (orca environment update, rollback, recover, stop and forget) wait for a person in the app when an agent calls them, and are refused with no window and from a paired computer's agent; the CLI sends its caller report and --reason; status, cancel-stop, the Settings buttons, a phone and a person's own shell go as before`
 544. `BAD-1817 An automatic agent CLI update installs a release only 24 hours after this host first saw it (kept across restarts, on this host and for a connected computer's run), never one a newer release replaced within the day; a person's Update installs at once and the settings row says when the waiting release installs`
 545. `BAD-1824 The owner gate reads a paired client that is not a phone or a claimed window as an agent whatever it reports, so its owner actions (Pause all resume, command guard allows, caps, person-only settings, device approve, deny and revoke, server updates) are asked here or refused with no window, and its worktree create runs no repository program in an untrusted project`
-546. `BAD-1821 The person check reads a shell detached from what started it as an agent's at every step above the orca CLI, not only the CLI's own parent: below every login, terminal program, Orca terminal host or pane, a process adopted by init, systemd or launchd (or whose parent left under the walk) is an agent's background wrapper`
+546. `BAD-1821 The person check reads a shell detached from what started it as an agent's at every step above the orca CLI, not only the CLI's own parent: below every login, terminal program, Orca terminal host or pane, a process adopted by init, systemd or launchd (or whose parent left under the walk) is an agent's background wrapper; the CLI's own process and any process running the orca CLI's entry are never a terminal, so a packaged macOS CLI (inside an .app) below a launchd-adopted wrapper, or with launchd as its parent, asks too`
 547. `BAD-1827 Upstream's managedRuntime.install and remove, bots.links.unlink and the fork's fork.updateInstallWait.resolve with Restart Now, which no orca command calls, wait for a person when the orca CLI calls them, as their held neighbours do, and are refused with no window and from a paired computer's agent; subscribe, cancel, bots.links.list and Stop Waiting stay open`
 548. `BAD-1819 An automation run that makes a new workspace, on the terminal or the chat surface, runs no repository hook, fsmonitor, submodule recursion or repository-scope filter unless the project is trusted`
 549. `BAD-1826 An automation that reuses its chat can be set to steer a busy chat's running turn (--busy-chat steer), as orca agent send --now does; an agent that cannot take a message mid-turn gets it queued, and each run records started, queued, steered or queued-cannot-steer`

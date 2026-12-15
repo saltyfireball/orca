@@ -156,7 +156,9 @@ export async function forkCallerProcessAgent(pid: number): Promise<string | null
         ? `the orca CLI in an Orca terminal where ${typedBy} typed (its shell is process ${current})`
         : null
     }
-    hosted ||= forkIsTerminalHost(name, row.command)
+    // BAD-1821: the CLI itself (hop 0) holds no terminal, whatever it runs as: on a packaged macOS
+    // build it is a program inside an .app, which would otherwise read as a person's from the start.
+    hosted ||= hop > 0 && forkIsTerminalHost(name, row.command)
     below = current
     current = row.ppid
   }

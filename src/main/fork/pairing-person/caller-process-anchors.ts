@@ -74,14 +74,27 @@ function namedHost(name: string): boolean {
   )
 }
 
+// The orca CLI's entry, as the packaged app (`app.asar.unpacked/out/cli/index.js`) and a checkout run it.
+const ORCA_CLI_ENTRY = /(^|[\s/])out\/cli\/index\.js(\s|$)/
+
+// macOS: an app launched from the Dock or Finder is launchd's child (Terminal, iTerm2, editors), and
+// iTerm2's server, which keeps its shells, lives under Application Support (path with spaces). The
+// path is the program's own, the first word of the command line: no ` /` (a later argument) before
+// the bundle, so `sh /Applications/X.app/Contents/MacOS/x` is sh.
+const MAC_APP_PROGRAM = /^\/(?:(?! \/).)*?(\.app\/Contents\/MacOS\/|\/iTermServer-)/
+
 /** Whether this process holds a person's terminal or login. `name` is the program's real name where
  *  the host can read it (Linux), else the one its command line gives. */
 export function forkIsTerminalHost(name: string, command: string): boolean {
+  // BAD-1821: Orca's own executables running the orca CLI hold no terminal. On a packaged macOS build
+  // the CLI runs as `.../Orca Agents.app/Contents/MacOS/Orca Agents .../out/cli/index.js` (or the
+  // app's own executable with ELECTRON_RUN_AS_NODE), which the .app rule below would take for one.
+  if (ORCA_CLI_ENTRY.test(command)) {
+    return false
+  }
   const lower = name.toLowerCase()
   if (namedHost(lower)) {
     return true
   }
-  // macOS: an app launched from the Dock or Finder is launchd's child (Terminal, iTerm2, editors),
-  // and iTerm2's server, which keeps its shells, lives under Application Support (path with spaces).
-  return /^\/.*?(\.app\/Contents\/MacOS\/|\/iTermServer-)/.test(command.trim())
+  return MAC_APP_PROGRAM.test(command.trim())
 }
