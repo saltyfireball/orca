@@ -10,6 +10,8 @@ import { agentLaunchWorkspaceFactory } from '../../runtime/rpc/methods/agent-lau
 import type { RpcContext } from '../../runtime/rpc/core'
 import { WorktreeCreate } from '../../../shared/rpc-contract/workspaces/worktree-create-params'
 import { programsProject, type ProgramsProject } from './repo-programs-off.test-support'
+import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/cli-agent-caller-capability'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 
 const roots: string[] = []
 afterEach(async () => {
@@ -67,6 +69,39 @@ describe("an agent's plain worktree create (BAD-1759)", () => {
   it("a person's plain shell runs both, as before", async () => {
     const p = programsProject(roots, false)
     await create(p, {})
+    expect(p.ran()).toEqual(['smudge', 'hook'])
+  }, 60_000)
+})
+
+describe('a create from a paired computer (BAD-1824)', () => {
+  // What the paired socket hands the dispatcher: the device and the claims the client sent.
+  const pairedCli = {
+    pairedDeviceId: 'laptop-1',
+    clientCapabilities: [CLI_AGENT_CALLER_CLIENT_CAPABILITY]
+  }
+  const pairedNoClaim = { pairedDeviceId: 'laptop-1', clientCapabilities: [] }
+  const pairedWindow = {
+    pairedDeviceId: 'laptop-1',
+    clientCapabilities: [...ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES]
+  }
+
+  it.each([
+    ["the paired computer's orca CLI with no agent marker", pairedCli],
+    ['a paired client with no claim at all', pairedNoClaim]
+  ])(
+    '%s runs no repository program in an untrusted project',
+    async (_label, transport) => {
+      const p = programsProject(roots, false)
+      const path = await create(p, {}, transport)
+      expect(p.ran()).toEqual([])
+      expect(p.content(path)).toBe('stored\n')
+    },
+    60_000
+  )
+
+  it("the person's paired window runs both, as before", async () => {
+    const p = programsProject(roots, false)
+    await create(p, {}, pairedWindow)
     expect(p.ran()).toEqual(['smudge', 'hook'])
   }, 60_000)
 })

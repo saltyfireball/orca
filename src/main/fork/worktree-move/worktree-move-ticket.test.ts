@@ -7,6 +7,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { ForkWorktreeMoveImportParams } from '../../../shared/fork/worktree-move/worktree-move-wire'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -140,7 +141,13 @@ describe("an agent's fork.worktreeMove.begin waits for a person (BAD-1689)", () 
     setForkPairingPersonConfirm(confirm)
     expect((await begin(MOVE, { caller: { kind: 'desktop' } })).ok).toBe(true)
     expect(
-      (await begin(MOVE, { caller: { kind: 'paired-device', deviceId: 'pc-1' } as never })).ok
+      // A paired window shows its claim; a paired client that shows none is an agent (BAD-1824).
+      (
+        await begin(MOVE, {
+          pairedDeviceId: 'pc-1',
+          clientCapabilities: [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
+        })
+      ).ok
     ).toBe(true)
     expect((await begin(MOVE, { caller: { kind: 'local-cli' } })).ok).toBe(true)
     expect(confirm).not.toHaveBeenCalled()

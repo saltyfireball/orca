@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 
 const paths = vi.hoisted(() => ({ userData: '' }))
 vi.mock('../../../shared/app-lifecycle/app-environment', async (importOriginal) => ({
@@ -230,10 +231,14 @@ describe("a server's own fork.serverUpdate.apply and rollback need a person (BAD
   it("applies and rolls back at once for a paired desktop's own update run", async () => {
     const confirm = vi.fn(async () => false)
     setForkPairingPersonConfirm(confirm)
-    // The desktop's fleet run calls with no caller report, over its pairing.
-    const caller = { kind: 'paired-device', deviceId: 'desktop-1', agent: true } as const
-    expect((await dispatch('fork.serverUpdate.apply', APPLY, { caller })).ok).toBe(true)
-    expect((await dispatch('fork.serverUpdate.rollback', {}, { caller })).ok).toBe(true)
+    // The desktop's fleet run calls with no caller report, over its pairing, on the desktop's
+    // request connection, which sends the desktop window's claims (BAD-1824: not a bare client).
+    const transport = {
+      pairedDeviceId: 'desktop-1',
+      clientCapabilities: [...ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES]
+    }
+    expect((await dispatch('fork.serverUpdate.apply', APPLY, transport)).ok).toBe(true)
+    expect((await dispatch('fork.serverUpdate.rollback', {}, transport)).ok).toBe(true)
     expect(started).toEqual(['apply 1.4.200', 'rollback'])
     expect(confirm).not.toHaveBeenCalled()
   })
