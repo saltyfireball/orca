@@ -19,11 +19,18 @@ import { pairingCallerReportParams } from '../../../shared/fork/pairing-caller-r
 import { PAIRING_AGENT_ENV_MARKERS } from '../../../shared/fork/pairing-person'
 import { forkRequireOwnerPerson } from './pairing-person-rpc'
 import { setForkPairingPersonConfirm, type PairingPersonAsk } from './pairing-person-gate'
-import { forkCallerProcessAgent, setForkCallerProcessRead } from './caller-process-tree'
+import {
+  forkCallerProcessAgent,
+  setForkCallerProcessRead,
+  type CallerProcess
+} from './caller-process-tree'
+import { registerPty, unregisterPty } from '../../memory/pty-registry'
 import { setForkSocketPeerPidRead } from './socket-peer-pid'
 import {
   idleProcessUnder,
   standInCliCall,
+  standInOrphanCliCall,
+  standInOrphanSupported,
   type StandInClaim
 } from './socket-cli-stand-in.test-fixture'
 
@@ -195,3 +202,153 @@ describe.runIf(posix)('the person check walks from the socket peer, not the sent
     expect(refusal(response)).toMatch(/an agent \(the orca CLI runs under claude/)
   })
 })
+
+// BAD-1821: an agent's wrapper shell left in the background outlives its command and is adopted by
+// init, systemd or launchd. A process below every terminal or login whose parent is gone is an
+// agent's at any step; a person's terminal reaches those adopters too, through the program that
+// holds it, so the chain is read from the CLI (5000) up.
+const CLI = { command: 'node /opt/orca/cli.js devices approve 1234' }
+function chain(...rows: [command: string, executable?: string][]): void {
+  const table = new Map<number, CallerProcess>()
+  const all: [string, string?][] = [[CLI.command, 'node'], ...rows]
+  all.forEach(([command, executable], index) => {
+    const pid = 5000 + index
+    const last = index === all.length - 1
+    table.set(pid, { ppid: last ? 1 : pid + 1, command, ...(executable ? { executable } : {}) })
+  })
+  setForkCallerProcessRead(async (pid) => table.get(pid) ?? null)
+}
+
+describe('a shell detached from what started it, at any step above the CLI', () => {
+  it.each([
+    ['CLI -> sh -> pid 1 (macOS launchd, Linux init)', [['sh', 'dash']]],
+    [
+      'CLI -> sh -> systemd --user',
+      [
+        ['sh', 'dash'],
+        ['/usr/lib/systemd/systemd --user', 'systemd']
+      ]
+    ],
+    [
+      'CLI -> sh -> sh -> pid 1',
+      [
+        ['sh -c orca', 'dash'],
+        ['sh', 'dash']
+      ]
+    ],
+    [
+      'CLI -> sh -> sh -> systemd --user',
+      [
+        ['sh -c orca', 'dash'],
+        ['bash', 'bash'],
+        ['/lib/systemd/systemd --user', 'systemd']
+      ]
+    ],
+    ['a wrapper renamed as sshd (argv only)', [['sshd: alex@pts/0', 'bash']]],
+    [
+      'a cron job',
+      [
+        ['sh -c orca', 'dash'],
+        ['/usr/sbin/cron -f', 'cron']
+      ]
+    ]
+  ] as [string, [string, string?][]][])('%s reads as an agent', async (_name, rows) => {
+    chain(...rows)
+    expect(await forkCallerProcessAgent(5000)).toMatch(/detached/)
+  })
+
+  it.each([
+    [
+      'Terminal.app',
+      [
+        ['-zsh'],
+        ['login -pf alex'],
+        ['/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal']
+      ]
+    ],
+    [
+      'iTerm2 with no login',
+      [['-zsh'], ['/Users/alex/Library/Application Support/iTerm2/iTermServer-3.5.4 /tmp/s']]
+    ],
+    [
+      'a Linux desktop terminal',
+      [
+        ['bash', 'bash'],
+        ['/usr/libexec/gnome-terminal-server', 'gnome-terminal-server'],
+        ['/usr/lib/systemd/systemd --user', 'systemd']
+      ]
+    ],
+    [
+      'a Linux terminal named by comm alone',
+      [
+        ['bash', 'bash'],
+        ['/usr/libexec/gnome-terminal-server', 'gnome-terminal-'],
+        ['/usr/lib/systemd/systemd --user', 'systemd']
+      ]
+    ],
+    [
+      'an ssh login',
+      [
+        ['-bash', 'bash'],
+        ['sshd-session: alex@pts/0', 'sshd-session'],
+        ['sshd-session: alex [priv]', 'sshd-session'],
+        ['sshd: /usr/sbin/sshd -D [listener]', 'sshd']
+      ]
+    ],
+    [
+      "Orca's own terminal host",
+      [
+        ['bash --rcfile x', 'bash'],
+        ['/opt/orca/orca-terminal-host --listen s', 'orca-terminal-host']
+      ]
+    ]
+  ] as [string, [string, string?][]][])(
+    "a person's shell in %s goes at once",
+    async (_name, rows) => {
+      chain(...rows)
+      expect(await forkCallerProcessAgent(5000)).toBeNull()
+    }
+  )
+
+  it("a person's shell in an Orca pane goes at once, though the pane's host was detached", async () => {
+    chain(['bash', 'bash'], ['sh', 'dash'])
+    registerPty({ ptyId: 'pty-1821', worktreeId: null, sessionId: null, paneKey: null, pid: 5001 })
+    try {
+      expect(await forkCallerProcessAgent(5000)).toBeNull()
+    } finally {
+      unregisterPty('pty-1821')
+    }
+  })
+
+  it('an agent above a terminal program is still an agent', async () => {
+    chain(['sh', 'dash'], ['xterm -e orca', 'xterm'], ['claude', 'claude'])
+    expect(await forkCallerProcessAgent(5000)).toMatch(/runs under claude/)
+  })
+
+  it('a parent that went away under the walk reads as detached', async () => {
+    setForkCallerProcessRead(async (pid) =>
+      pid === 5000
+        ? { ppid: 5001, command: CLI.command }
+        : pid === 5001
+          ? { ppid: 5002, command: 'sh' }
+          : null
+    )
+    expect(await forkCallerProcessAgent(5000)).toMatch(/detached/)
+  })
+})
+
+describe.runIf(posix && standInOrphanSupported())(
+  'an orca CLI whose wrapper shell outlived its parent, through the real socket',
+  () => {
+    it('is refused with no window', async () => {
+      const { transports, authToken } = readRuntimeMetadata(userDataPath)!
+      const response = await standInOrphanCliCall(
+        transports[0]!.endpoint,
+        { id: 'req-1821', authToken, method: 'test.ownerOnly', params: {} },
+        children
+      )
+      expect(response.ok).toBe(false)
+      expect(refusal(response)).toMatch(/^Refused: .*was detached from what started it/)
+    })
+  }
+)

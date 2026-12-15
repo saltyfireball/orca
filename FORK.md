@@ -353,12 +353,41 @@ ones `SLRM-123 `).
     `unix-socket-transport.ts` (makes the reader per connection), `transport.ts` (the message
     context field), `runtime-rpc-request-admission.ts` and `dispatcher-stream-options.ts` (pass
     `forkSocketPeerPid`).
+  - **A detached wrapper shell (BAD-1821).** BAD-1731 asked whether the CLI's own parent was init,
+    `systemd` or `launchd`, so an agent that ran `sh -c 'sleep 1; orca devices approve N' &` with
+    its markers cleared and let the command end left a chain CLI -> sh -> pid 1 that read as a
+    person. The walk now asks at every step: a process whose parent is gone (the next one up is pid
+    1, a process named init, `systemd` or `launchd`, or a parent that went away under the walk)
+    reads as an agent's (`run by process N, which was detached from what started it`) unless a
+    terminal or login was passed first. Those healthy endings are named
+    (`caller-process-anchors.ts`): `login`, `sshd` and `sshd-session`, `mosh-server`, `tmux`,
+    `screen`, Orca's own `orca-terminal-host`, the common Linux terminal programs (GNOME Terminal,
+    Console, Ptyxis, Konsole, xterm, Alacritty, kitty, WezTerm, foot, Ghostty, Tilix and others),
+    editors with a terminal (VS Code, Cursor, Windsurf, Zed), on macOS any program inside an `.app`
+    bundle (Terminal, iTerm2, an editor launched from the Dock) and iTerm2's `iTermServer`. A pane
+    of this host stops the walk as before. Linux names a process by its executable
+    (`/proc/PID/exe`, or `comm` where it cannot be read), so `exec -a sshd sh` is still `sh`; macOS
+    names it by its command line. An agent program above a terminal is still an agent's. A shell run
+    by cron or another service with no terminal above it now asks too. Test:
+    `caller-process-tree.test.ts` (chains over `setForkCallerProcessRead`: CLI -> sh -> pid 1,
+    -> `systemd --user`, two shells deep, a wrapper named `sshd` in argv only, a cron job and a
+    parent gone mid-walk are agents; Terminal.app, iTerm2, a GNOME terminal (named in full and by
+    its 15-character `comm`), an ssh login, Orca's terminal host and a registered pane are people;
+    and through the real runtime socket a node stand-in CLI whose `sh` wrapper lost its parent,
+    adopted on Linux by a `prctl` subreaper named `systemd` as `systemd --user` is and on macOS by
+    `launchd`, is refused with no window; it went as a person before), with
+    `socket-cli-stand-in.test-fixture.ts` (`standInOrphanCliCall`). Code: `caller-process-tree.ts`
+    and `caller-process-anchors.ts` in `src/main/fork/pairing-person/`. No upstream hook.
   - **Limits.** The marker and the terminal handle are the caller's own report; since BAD-1731 the
     host also reads the CLI's process tree on Linux and macOS, so clearing the environment no longer
     hides an agent there, and since BAD-1761 the tree starts at the process the kernel names as the
-    socket's peer. Still not seen: an agent that starts the CLI through a process outside its
-    own tree that is no agent (a tmux or screen session the person started, a service), hands its
-    connected socket to such a process, or runs `orca pair` over SSH on another host. The guard reads command text and is not a sandbox. A phone cannot answer the question yet; only the
+    socket's peer, and since BAD-1821 a shell detached from what started it, at any step, is an
+    agent's. Still not seen: an agent that starts the CLI through a process outside its own tree
+    that is no agent (a tmux or screen session, its own or the person's, a terminal program or app it
+    has the OS open, such as `open -a Terminal` or `osascript`), a program renamed or copied under a
+    terminal's name (on macOS argv alone names a process), hands its connected socket to such a
+    process, or runs `orca pair` over SSH on another host. A terminal program the list does not
+    name reads as no person when its parent is gone, so its person is asked. The guard reads command text and is not a sandbox. A phone cannot answer the question yet; only the
     desktop app asks. A paired desktop's own terminal handle names a terminal there, and this host
     cannot read the processes behind a paired client, so since BAD-1824 every paired client that is
     not a phone or a claimed window is asked, marker or not (see "Owner-only actions need a
@@ -11430,6 +11459,7 @@ Apply these in this order. Each one is a single commit.
 543. `BAD-1823 Upstream's managedServer.update, rollback, recover, stop and forget (orca environment update, rollback, recover, stop and forget) wait for a person in the app when an agent calls them, and are refused with no window and from a paired computer's agent; the CLI sends its caller report and --reason; status, cancel-stop, the Settings buttons, a phone and a person's own shell go as before`
 544. `BAD-1817 An automatic agent CLI update installs a release only 24 hours after this host first saw it (kept across restarts, on this host and for a connected computer's run), never one a newer release replaced within the day; a person's Update installs at once and the settings row says when the waiting release installs`
 545. `BAD-1824 The owner gate reads a paired client that is not a phone or a claimed window as an agent whatever it reports, so its owner actions (Pause all resume, command guard allows, caps, person-only settings, device approve, deny and revoke, server updates) are asked here or refused with no window, and its worktree create runs no repository program in an untrusted project`
+546. `BAD-1821 The person check reads a shell detached from what started it as an agent's at every step above the orca CLI, not only the CLI's own parent: below every login, terminal program, Orca terminal host or pane, a process adopted by init, systemd or launchd (or whose parent left under the walk) is an agent's background wrapper`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -67,6 +67,65 @@ export function standInCliCall(
   })
 }
 
+// BAD-1821: the stand-in runs in a background shell whose parent exits first, as an agent's wrapper
+// left running does. On Linux the orphan goes to a subreaper named systemd (as `systemd --user` is),
+// set up with prctl by perl, so it lands under this test and not under whatever runs the test; on
+// macOS it goes to launchd.
+const PRCTL = { x64: 157, arm64: 167 } as Record<string, number>
+const ORPHAN = `while kill -0 "$STAND_IN_PARENT" 2>/dev/null; do sleep 0.02; done; "$STAND_IN_NODE" -e "$STAND_IN_CLIENT"; :`
+const MIDDLE = `STAND_IN_PARENT=$$ sh -c "$STAND_IN_ORPHAN" & exit 0`
+
+/** Whether this host can run `standInOrphanCliCall`. */
+export function standInOrphanSupported(): boolean {
+  return process.platform === 'darwin' || (process.platform === 'linux' && process.arch in PRCTL)
+}
+
+/** Sends `request` from a node stand-in whose wrapper shell (`sh`) lost its parent before the call. */
+export function standInOrphanCliCall(
+  endpoint: string,
+  request: Record<string, unknown>,
+  children: ChildProcess[]
+): Promise<Record<string, unknown>> {
+  const reaper =
+    process.platform === 'linux'
+      ? [
+          '/usr/bin/perl',
+          [
+            '-e',
+            // Named systemd before the wrapper starts; then lets go of the reply's pipe and waits for the shell it adopts.
+            `syscall(${PRCTL[process.arch]}, 36, 1, 0, 0, 0) == 0 or die "prctl: $!"; $0 = "systemd"; system("bash", "-c", $ENV{STAND_IN_MIDDLE}); close STDOUT; close STDERR; 1 while wait() != -1`
+          ]
+        ]
+      : ['bash', ['-c', MIDDLE]]
+  return new Promise((resolve, reject) => {
+    const child = execFile(
+      reaper[0] as string,
+      reaper[1] as string[],
+      {
+        timeout: 15_000,
+        env: {
+          ...process.env,
+          STAND_IN_NODE: process.execPath,
+          STAND_IN_CLIENT: CLIENT,
+          STAND_IN_ENDPOINT: endpoint,
+          STAND_IN_REQUEST: JSON.stringify(request),
+          STAND_IN_CLAIM: 'own',
+          STAND_IN_ORPHAN: ORPHAN,
+          STAND_IN_MIDDLE: MIDDLE
+        }
+      },
+      (error, stdout, stderr) => {
+        if (!stdout) {
+          reject(error ?? new Error(`the stand-in CLI gave no reply: ${stderr}`))
+          return
+        }
+        resolve(JSON.parse(stdout) as Record<string, unknown>)
+      }
+    )
+    children.push(child)
+  })
+}
+
 /** A plain process under a shell named `argv0` that connects to nothing; returns its pid. */
 export async function idleProcessUnder(argv0: string, children: ChildProcess[]): Promise<number> {
   const child = spawn('bash', ['-c', `exec -a ${argv0} bash -c 'sleep 60; :'`], {

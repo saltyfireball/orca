@@ -4,16 +4,19 @@
 // an agent program anywhere between the CLI and the pane's shell (or this host) makes it an agent's.
 // Keep electron out of this file: orcad loads it.
 import { execFile } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
+import { readFile, readlink } from 'node:fs/promises'
+import { basename } from 'node:path'
 import { listRegisteredPtys } from '../../memory/pty-registry'
 import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
+import { forkIsTerminalHost } from './caller-process-anchors'
 
-export type CallerProcess = { ppid: number; command: string }
+/** `executable` is the program's real name where the host reads one (Linux); argv can be any name. */
+export type CallerProcess = { ppid: number; command: string; executable?: string }
 /** One process, or null when it is not running. Throws when it cannot be read. */
 export type CallerProcessRead = (pid: number) => Promise<CallerProcess | null>
 
 const MAX_HOPS = 64
-// A CLI whose shell is gone was re-parented to one of these: it was detached from what started it.
+// A process whose parent is gone was re-parented to one of these: detached from what started it.
 const ADOPTERS = new Set(['init', 'systemd', 'launchd'])
 
 async function readLinuxProcess(pid: number): Promise<CallerProcess | null> {
@@ -36,7 +39,10 @@ async function readLinuxProcess(pid: number): Promise<CallerProcess | null> {
   const comm = stat.slice(stat.indexOf('(') + 1, stat.lastIndexOf(')'))
   const argv = await readFile(`/proc/${pid}/cmdline`, 'utf8').catch(() => '')
   const command = argv.split('\0').filter(Boolean).join(' ')
-  return { ppid, command: command || `(${comm})` }
+  // BAD-1821: the executable, not argv (`exec -a sshd sh` is still sh); comm where it is not ours.
+  const exe = await readlink(`/proc/${pid}/exe`).catch(() => null)
+  const executable = exe ? basename(exe.replace(/ \(deleted\)$/, '')) : comm
+  return { ppid, command: command || `(${comm})`, executable }
 }
 
 function readDarwinProcess(pid: number): Promise<CallerProcess | null> {
@@ -86,8 +92,15 @@ function executableName(command: string): string {
   return (first.split('/').pop() ?? '').replace(/^\((.*)\)$/, '$1').replace(/^-/, '')
 }
 
+const detached = (pid: number, at: number): string =>
+  at === pid
+    ? `the orca CLI on this host, detached from the shell that started it (process ${pid})`
+    : `the orca CLI on this host, run by process ${at}, which was detached from what started it with no terminal or login above it (the CLI is process ${pid})`
+
 /** The agent above the orca CLI that runs as `pid`, in words; null when none is. Reads from the CLI
- *  up to the shell of an Orca terminal, or this host's own process, whichever comes first. */
+ *  up to the shell of an Orca terminal, or this host's own process, whichever comes first. BAD-1821:
+ *  a process below every terminal or login whose parent is gone (adopted by init, systemd or
+ *  launchd) is an agent's background shell, at any step, not only the CLI's own parent. */
 export async function forkCallerProcessAgent(pid: number): Promise<string | null> {
   const read = readSlot ?? defaultRead()
   if (!read || pid === process.pid) {
@@ -99,9 +112,14 @@ export async function forkCallerProcessAgent(pid: number): Promise<string | null
       .filter((root): root is number => root !== null)
   )
   let current = pid
+  let below = pid
+  let hosted = false
   const seen = new Set<number>()
   for (let hop = 0; hop < MAX_HOPS; hop++) {
-    if (current <= 1 || current === process.pid || seen.has(current)) {
+    if (current <= 1) {
+      return hosted ? null : detached(pid, below)
+    }
+    if (current === process.pid || seen.has(current)) {
       return null
     }
     seen.add(current)
@@ -112,9 +130,15 @@ export async function forkCallerProcessAgent(pid: number): Promise<string | null
       return `the orca CLI on this host, whose process ${pid} could not be read`
     }
     if (!row) {
-      return hop === 0
-        ? `the orca CLI on this host, which named process ${pid} and no such process runs`
-        : null
+      if (hop === 0) {
+        return `the orca CLI on this host, which named process ${pid} and no such process runs`
+      }
+      // A parent that went away under the walk left its child to an adopter.
+      return hosted ? null : detached(pid, below)
+    }
+    const name = row.executable ?? executableName(row.command)
+    if (!hosted && hop > 0 && (ADOPTERS.has(name) || ADOPTERS.has(executableName(row.command)))) {
+      return detached(pid, below)
     }
     const agent = recognizeAgentProcessFromCommandLine(row.command, {
       includeHeadlessOneShot: true
@@ -122,17 +146,11 @@ export async function forkCallerProcessAgent(pid: number): Promise<string | null
     if (agent) {
       return `an agent (the orca CLI runs under ${agent.processName}, process ${current})`
     }
-    if (hop === 0 && row.ppid > 1) {
-      const parent = await read(row.ppid).catch(() => null)
-      if (parent && ADOPTERS.has(executableName(parent.command))) {
-        return `the orca CLI on this host, detached from the shell that started it (process ${pid})`
-      }
-    } else if (hop === 0 && row.ppid <= 1) {
-      return `the orca CLI on this host, detached from the shell that started it (process ${pid})`
-    }
     if (paneRoots.has(current)) {
       return null
     }
+    hosted ||= forkIsTerminalHost(name, row.command)
+    below = current
     current = row.ppid
   }
   return null
