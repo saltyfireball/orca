@@ -1,4 +1,5 @@
 import { showWorktreeCreateWarningToast } from './worktree-create-warning-toast'
+import { forkAskCreateAnyway } from '@/fork/low-disk-create/fork-create-anyway'
 import { reviewSetupTrustMismatch } from './created-worktree-setup-trust'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
 import { repoHostId } from '../listing/worktree-host-ownership'
@@ -215,6 +216,12 @@ export function createCreateWorktree(
           showCreatedWorktreeBaseRefNotices(result, target, creationHostId, get)
           return result
         } catch (error) {
+          // Fork (BAD-1829): a nearly full disk asks the person; Create anyway tries again past it.
+          if (!request.forkCreateAnyway && (await forkAskCreateAnyway(error))) {
+            request.forkCreateAnyway = true
+            attempt -= 1
+            continue
+          }
           const message = error instanceof Error ? error.message : String(error)
           const shouldRetry =
             request.branchIntent !== 'open-existing-v2' &&

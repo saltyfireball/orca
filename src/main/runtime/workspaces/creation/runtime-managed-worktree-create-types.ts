@@ -66,6 +66,8 @@ export type RuntimeManagedWorktreeCreateArgs = {
   runHooks?: boolean
   /** Fork (BAD-1720): a worker start or a move's target; git runs no repository hook or filter unless the project is trusted. */
   forkRepoProgramsOff?: true
+  /** Fork (BAD-1829): a person's Create anyway past the nearly-full-disk refusal. */
+  forkCreateAnyway?: true
   activate?: boolean
   setupDecision?: 'run' | 'skip' | 'inherit'
   /** SHA-256 of the setup content the client approved; see CreateWorktreeArgs. */
