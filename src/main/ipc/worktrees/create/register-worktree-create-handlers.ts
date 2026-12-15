@@ -1,4 +1,5 @@
 import { ipcMain, app } from 'electron'
+import { forkRefuseLowDiskCreate } from '../../../fork/low-disk-create/low-disk-create'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { getLocalWorktreeCatalogVersion } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import type {
@@ -132,6 +133,8 @@ export function registerWorktreeCreateHandlers(
                 telemetry.timing.recordExecutionHost('ssh')
                 throw new SshHostNotServedError(createRoute.connectionId)
               }
+              // Fork (BAD-1829): refused on a nearly full disk unless the person chose Create anyway.
+              await forkRefuseLowDiskCreate(args, repo, store)
               result = await createLocalWorktree(
                 createArgs,
                 repo,
