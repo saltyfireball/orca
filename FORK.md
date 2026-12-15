@@ -359,8 +359,10 @@ ones `SLRM-123 `).
     socket's peer. Still not seen: an agent that starts the CLI through a process outside its
     own tree that is no agent (a tmux or screen session the person started, a service), hands its
     connected socket to such a process, or runs `orca pair` over SSH on another host. The guard reads command text and is not a sandbox. A phone cannot answer the question yet; only the
-    desktop app asks. A paired desktop's own terminal handle names a terminal there, so for a paired
-    computer's CLI only the marker counts.
+    desktop app asks. A paired desktop's own terminal handle names a terminal there, and this host
+    cannot read the processes behind a paired client, so since BAD-1824 every paired client that is
+    not a phone or a claimed window is asked, marker or not (see "Owner-only actions need a
+    person").
   - **Test.** `pairing-person.test.ts`: the real CLI handlers over the runtime socket with the owner
     token, through the RPC admission and the pairing and device approval methods: a plain pane gets
     the link at once with one notice; an agent marker is refused with no window, and with `--mobile`
@@ -946,9 +948,40 @@ ones `SLRM-123 `).
     `paired-desktop-mobile-offers.test.ts` send the claim the real desktop sends. Limits: a paired desktop older than v1.4.266 is now an agent here; the
     window claim is still the client's own word, so a script that copies the desktop's list is
     read as a window; leaving claims out no longer gains anything.
+  - **A paired client that shows no person asks too (BAD-1824).** BAD-1781 made an unclaimed
+    paired client an agent, but the owner gate did not read that answer: `forkPairingAgentCaller`
+    took a paired caller as an agent only for an agent marker, so the paired computer's orca CLI
+    with no marker (an agent that cleared its environment, or a script holding the pairing that
+    claims nothing) was "a person at a paired computer's CLI" and went at once: resume after Pause
+    all, command guard allows, spend caps, `fork.settings.update` of a person-only key, device
+    approve, deny and revoke, server updates, and the other owner actions and creates that read
+    this gate. Now a paired caller is a person only as `isPersonCaller` proves it (a phone, or a
+    window that declares the person-approvals claim); any other paired client is an agent here
+    whatever it reports (`forkUnclaimedPairedClient` in `unclaimed-paired-client.ts`, called by `forkPairingAgentCaller`). The rule for a person
+    typing `orca` on a paired computer: that call is asked in the Orca window here, as an agent's
+    shell on this host is; on a host with no window it is refused with `Ask the user to do it in
+    the Orca window of their paired computer or on their phone`, the ways a person acts over a
+    pairing without this question (a local caller's refusal still names their own terminal). The
+    desktop's own calls to a paired server (a fleet server update) go on its request connection,
+    which sends the window's claims, so they go at once as before. A person's `orca worktree move
+    --to` a paired server from their own shell now has its `fork.worktreeMove.begin` asked there
+    (refused on a headless server), so the move goes on without the carried review base and says
+    so (BAD-1589's warning); the Move dialog is the way to keep it. The same reading
+    gives an unclaimed paired caller's `worktree.create` and `agent.launch` create programs off
+    (BAD-1759), and makes its `orca agent send` an agent's message. Test:
+    `owner-actions-unclaimed-paired.test.ts` (over a real paired WebSocket through the RPC
+    admission: the orca CLI's claim with no marker and a client with no claim are refused with no
+    window, asked with one (Deny changes nothing, Allow lets each action through), for
+    `fork.pauseAll.set`, `fork.commandGuards.allow`, `fork.guards.cap`, `fork.settings.update`,
+    `fork.devices.approve|deny|revoke` and `fork.serverUpdate.apply`; the paired desktop window and a
+    phone go at once and are never asked), and `repo-programs-off-agent-create.test.ts` (both
+    unclaimed paired transports run no repository program in an untrusted project; the paired
+    window runs both). `server-update-person.test.ts` and `worktree-move-ticket.test.ts` now send
+    the window's claims for the paired desktop they model. Limit: the window claim is still the
+    client's own word (BAD-1781).
   - **Limits.** As for pairing, the marker and the terminal handle are the caller's own report: an
-    agent that clears its environment, or calls the RPC without the CLI, is not seen, except for
-    approval cards, which read the transport. The command guard rule `pair-device` still lets
+    agent on this host that clears its environment, or calls the RPC without the CLI, is not seen
+    where the process tree is not read, except for approval cards, which read the transport. The command guard rule `pair-device` still lets
     `devices deny|revoke` through; the host asks behind it.
   - **Test.** `owner-actions-person.test.ts`: the real CLI handlers over the runtime socket, the
     RPC admission and the fork methods (stores in memory): an agent's resume-all is refused with no
@@ -10778,8 +10811,8 @@ ones `SLRM-123 `).
       started the CLI (BAD-1374's and BAD-1731's test, `forkPairingAgentCaller`) gets programs off;
       a caller that cannot be read does too. The flag only turns programs off, so leaving a field
       out gains a caller nothing. Limits: the markers and the terminal handle are the caller's own
-      report, and the process read covers the CLI on this host only; a paired computer's agent with
-      its markers cleared reads as a person (the command guards are the other net).
+      report, and the process read covers the CLI on this host only. Since BAD-1824 a paired
+      client that is not a phone or a claimed window gets programs off whatever it reports.
     - **Hooks a config names (BAD-1790).** Since Git 2.54 a repository's own config can name a
       hook (`hook.NAME.event`, `hook.NAME.command`), which git runs besides the hooks folder, so the
       empty `core.hooksPath` did not stop it. The scope's config probe now also adds
@@ -10796,7 +10829,9 @@ ones `SLRM-123 `).
 
     - **Test.** `repo-programs-off-agent-create.test.ts` (BAD-1759): `worktree.create` through the
       real dispatcher with no programs-off flag; an agent's create in an untrusted project runs
-      neither program, a trusted project's and a person's (the window, a plain shell) run both.
+      neither program, a trusted project's and a person's (the window, a plain shell) run both;
+      since BAD-1824 also a paired computer's CLI with no marker and a paired client with no claim
+      run neither, and a paired window runs both.
       `repo-programs-off-create.test.ts`: the real runtime create and real git, with a
       `post-checkout` marker and a repository-config smudge marker on a `.gitattributes` the base
       commits. A worker start through `createWorkerWorktree` and a move's target params through
@@ -11357,6 +11392,7 @@ Apply these in this order. Each one is a single commit.
 541. `BAD-1792 The paired desktop mobile offer and hosted browser page tests approve their new pairings with approveForkDevice (a new pairing waits for approval, SLRM-2271), and both run in the fork test set`
 542. `BAD-1822 agentSession.setOption that widens a chat's permission mode waits for a person in the app when a caller the transport does not prove is a person calls it (the orca CLI, a paired computer's agent, a caller of unknown kind), and is refused with no window; narrowing, model and effort picks and the person's own calls go as before`
 543. `BAD-1823 Upstream's managedServer.update, rollback, recover, stop and forget (orca environment update, rollback, recover, stop and forget) wait for a person in the app when an agent calls them, and are refused with no window and from a paired computer's agent; the CLI sends its caller report and --reason; status, cancel-stop, the Settings buttons, a phone and a person's own shell go as before`
+544. `BAD-1824 The owner gate reads a paired client that is not a phone or a claimed window as an agent whatever it reports, so its owner actions (Pause all resume, command guard allows, caps, person-only settings, device approve, deny and revoke, server updates) are asked here or refused with no window, and its worktree create runs no repository program in an untrusted project`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

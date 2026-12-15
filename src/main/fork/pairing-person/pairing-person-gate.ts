@@ -26,6 +26,11 @@ import {
   type PairingPersonTarget
 } from '../../../shared/fork/pairing-person-ask-text'
 import { forkAskerLabel } from './person-ask-names'
+import {
+  forkPersonLabel,
+  forkPersonWayRound,
+  forkUnclaimedPairedClient
+} from './unclaimed-paired-client'
 
 export type PairingPersonAsk = {
   action: PairingPersonAction
@@ -121,7 +126,12 @@ export async function forkPairingAgentCaller(
   ) {
     return `the agent in terminal ${evidence.terminalHandle}`
   }
-  return (await socketCallerAgent(ctx)) ?? evidence.transportAgent ?? null
+  return (
+    (await socketCallerAgent(ctx)) ??
+    evidence.transportAgent ??
+    forkUnclaimedPairedClient(ctx) ??
+    null
+  )
 }
 
 /** BAD-1731: the orca CLI over this host's socket, read from the processes that started it. */
@@ -144,21 +154,6 @@ async function socketCallerAgent(ctx: GateContext): Promise<string | null> {
     return `a caller on this host that named process ${pid} while process ${peer} connected`
   }
   return forkCallerProcessAgent(peer)
-}
-
-function personLabel(ctx: GateContext, evidence: PairingCallerEvidence): string {
-  if (ctx.caller?.kind === 'desktop') {
-    return 'the Orca window'
-  }
-  if (ctx.caller?.kind === 'paired-device') {
-    if (ctx.clientKind === 'mobile') {
-      return 'a paired phone'
-    }
-    return ctx.caller.agent === true ? "a person at a paired computer's CLI" : 'a paired window'
-  }
-  return evidence.terminalHandle
-    ? `a person in terminal ${evidence.terminalHandle}`
-    : 'a shell outside Orca'
 }
 
 async function askPerson(confirm: PairingPersonConfirm, ask: PairingPersonAsk): Promise<boolean> {
@@ -222,13 +217,13 @@ export async function forkRequirePairingPerson(
 ): Promise<PairingPersonVerdict> {
   const agent = await forkPairingAgentCaller(ctx, evidence)
   if (!agent) {
-    return { askedBy: personLabel(ctx, evidence), confirmedByPerson: false }
+    return { askedBy: forkPersonLabel(ctx, evidence.terminalHandle), confirmedByPerson: false }
   }
   const what = PAIRING_PERSON_ACTION_TEXT[action]
   const confirm = confirmSlot
   if (!confirm) {
     throw new PairingNeedsPersonError(
-      `Refused: ${what} needs a person, and ${agent} asked. This host has no Orca window to ask in. Ask the user to run the command in their own terminal.`
+      `Refused: ${what} needs a person, and ${agent} asked. This host has no Orca window to ask in. ${forkPersonWayRound(ctx)}.`
     )
   }
   const asker = await forkAskerLabel(ctx, evidence)
@@ -244,7 +239,7 @@ export async function forkRequirePairingPerson(
   noticeOfAsk(ctx, ask)
   if (!(await askPerson(confirm, ask))) {
     throw new PairingNeedsPersonError(
-      `Refused: ${what} needs a person, and ${agent} asked. The user did not allow it in Orca within ${Math.round(waitMs / 1000)} seconds. Ask the user to run the command in their own terminal, or to allow it when Orca asks.`
+      `Refused: ${what} needs a person, and ${agent} asked. The user did not allow it in Orca within ${Math.round(waitMs / 1000)} seconds. ${forkPersonWayRound(ctx)}, or to allow it when Orca asks.`
     )
   }
   return { askedBy: agent, confirmedByPerson: true }
