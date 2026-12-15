@@ -14,6 +14,7 @@ import {
   readFileHead
 } from '../../shared/shell/launch/cli-runtime-pairing-inputs'
 import { forkAgentCliUpdateOff } from '../fork/agent-cli-update/agent-cli-update-off'
+import { forkAgentCliReleaseWaited } from '../fork/agent-cli-update/agent-cli-release-wait'
 import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { resolveClaudeGlobalConfigFileAsync } from '../claude/configuration/claude-folder-trust-file-async'
 import { claudeManagedSettingsFile } from '../claude/configuration/claude-managed-settings-file'
@@ -91,7 +92,9 @@ export async function isAgentCliAutoUpdateEligible({
     !release.value ||
     !/^\d+\.\d+\.\d+$/.test(release.value) ||
     compareAppVersions(release.value, installedVersion) <= 0 ||
-    !/^\d+\.\d+\.\d+$/.test(installedVersion)
+    !/^\d+\.\d+\.\d+$/.test(installedVersion) ||
+    // Fork (BAD-1817): a release installs automatically only a day after this host first saw it.
+    !(await forkAgentCliReleaseWaited(agent, release.value, installedVersion))
   ) {
     return false
   }

@@ -20,6 +20,7 @@ import {
 } from '../../../../../shared/updater/agent-cli-update-mode'
 import type { AppState } from '@/store/types'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { ForkAgentCliWaiting } from '@/fork/agent-cli-update/fork-agent-cli-waiting'
 
 type Consent = {
   revision: string
@@ -29,6 +30,8 @@ type Consent = {
   policy: AgentCliPolicy
   canAuto: boolean
   installationId?: string
+  /** Fork (BAD-1817): the release this host on auto still waits a day on. */
+  forkWaiting?: ForkAgentCliWaiting
 }
 type Host = { id: string; name: string; key: string; pairing?: number; skip?: 'offline' | 'older' }
 type Machine = Host & { consent?: Consent | null }

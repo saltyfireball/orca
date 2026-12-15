@@ -122,3 +122,5 @@ src/main/runtime/rpc/methods/integrations/linear/linear-access-change-caller.tes
 # BAD-1792: upstream pairing tests set to the fork's device approval (SLRM-2271): a new pairing is approved the way `orca devices approve` does.
 src/main/runtime/rpc/server/pairing/paired-desktop-mobile-offers.test.ts
 src/main/runtime/rpc/server/runtime-client-relay-hosted-browser-page.test.ts
+# BAD-1817: upstream's admission test with the fork's day wait stood in, so admission keeps its other checks.
+src/main/agent-cli-update/agent-cli-auto-update-admission.test.ts

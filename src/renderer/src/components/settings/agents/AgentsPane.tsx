@@ -1,5 +1,6 @@
 import { useConsentFleet } from './agent-cli-consent-fleet'
 import { BulkCliConsent } from './BulkCliConsent'
+import { forkAgentCliWaitingText } from '@/fork/agent-cli-update/fork-agent-cli-waiting'
 import { Lock } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -232,7 +233,8 @@ export function AgentCliUpdateCheckSetting({
   ) : mode === 'off' ? (
     t('agentCliUpdate.offHelp', 'Orca won’t check for CLI updates')
   ) : mode === 'auto' && !paired ? (
-    t('agentCliUpdate.automaticHelp', 'Update supported CLIs between sessions')
+    (forkAgentCliWaitingText(t, consent?.forkWaiting) ??
+    t('agentCliUpdate.automaticHelp', 'Update supported CLIs between sessions'))
   ) : (
     t('agentCliUpdate.remindHelp', 'Show a reminder when updates are available')
   )

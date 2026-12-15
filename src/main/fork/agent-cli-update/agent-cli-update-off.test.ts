@@ -21,6 +21,11 @@ vi.mock('../../claude/configuration/claude-managed-settings-file', () => ({
   claudeManagedSettingsFile: () => join(root, 'managed-settings.json')
 }))
 vi.mock('../../agent-cli-update/agent-cli-update-service', () => ({ runAgentCliUpdate: run }))
+// BAD-1817's day wait has its own test; here every release counts as seen a day ago.
+vi.mock('./agent-cli-release-wait', () => ({
+  forkAgentCliReleaseWaited: async () => true,
+  forkAgentCliConsentWaiting: async <T>(consent: T) => consent
+}))
 vi.mock('../../agent-cli-update/agent-cli-own-install', () => ({
   findOwnAgentCli: async () => ({
     ...cli,

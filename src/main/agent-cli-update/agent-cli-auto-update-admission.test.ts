@@ -7,6 +7,10 @@ import { isAgentCliAutoUpdateEligible } from './agent-cli-auto-update-admission'
 vi.mock('../claude/configuration/claude-managed-settings-file', () => ({
   claudeManagedSettingsFile: () => join(root, 'managed-settings.json')
 }))
+// Fork (BAD-1817): the day wait has its own test (agent-cli-release-wait.test.ts).
+vi.mock('../fork/agent-cli-update/agent-cli-release-wait', () => ({
+  forkAgentCliReleaseWaited: async () => true
+}))
 
 let root: string
 describe.skipIf(process.platform === 'win32')('native CLI admission', () => {

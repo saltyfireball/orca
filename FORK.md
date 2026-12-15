@@ -10809,6 +10809,42 @@ ones `SLRM-123 `).
       trusted one, and runs in no turn-checkpoint capture or restore.
     - **Code.** `src/main/fork/repo-programs-off/repo-programs-off.ts`. Upstream hooks below.
 
+- **Agent CLI releases wait a day before an automatic update installs them (BAD-1817).** Upstream
+  v1.4.309 and v1.4.310 install the newest Claude release on a host set to Auto-update as soon as
+  the hourly check sees it and no agent is busy, on this host and on every connected one, so one
+  broken or pulled release reached them all within the hour.
+  - **The wait.** Admission (`isAgentCliAutoUpdateEligible`) now also asks how long ago this host
+    first saw the release: under 24 hours, the update is not admitted. That covers the host's own
+    timer, `autoPlan` and a remote `autoRun`, which all run admission on the target host. The
+    time is the host's own clock, kept per agent and version in the profile folder
+    (`fork-agent-cli-release-first-seen.json`), so it survives a restart; no date from the release
+    feed is read. A first-seen time over 5 minutes ahead of the clock (the clock went back) starts
+    the wait again. A release replaced by a newer one within the day is never installed
+    automatically: the newer one is the target and waits its own day. Versions at or below the
+    installed one are dropped from the file. Only hosts on Auto-update record (admission does not
+    run otherwise).
+  - **A person's Update.** The CLI updates list's Update button (`agentCliUpdate.run`) runs no
+    admission and installs at once, as before.
+  - **The settings row.** `agentCliUpdate.consentGet` (and `consentSet`) answer `forkWaiting`
+    (`version`, `installAt`) for a host on Auto-update with a release still waiting, and the agent
+    CLI updates row says "Claude X installs after (time)".
+  - **Limits.** The row reads what the last check recorded: a release a person installed by hand
+    stays named until the next check (within the hour). A model that needs a newer CLI stays a
+    manual update, as upstream.
+  - **Test.** `agent-cli-release-wait.test.ts`: the real auto updater, offer, admission and ledger
+    in a temp profile folder with a fake clock. A new release is deferred by `autoPlan`, a remote
+    `autoRun` and the timer's `evaluate`, still at 23 hours after a fresh load of the modules (a
+    restart), and installed at 24 hours; a release replaced at 12 hours is not installed at 30 and
+    the newer one installs at 36; a clock gone back starts the wait again. Upstream's
+    `agent-cli-auto-update-admission.test.ts` and BAD-1788's `agent-cli-update-off.test.ts` stand
+    the wait in.
+  - **Code.** `src/main/fork/agent-cli-update/agent-cli-release-wait.ts`,
+    `src/renderer/src/fork/agent-cli-update/fork-agent-cli-waiting.ts`. Upstream hooks:
+    `agent-cli-auto-update-admission.ts` (`forkAgentCliReleaseWaited` after the version checks),
+    `agent-cli-consent.ts` (`readAgentCliConsent` returns through `forkAgentCliConsentWaiting`),
+    `agent-cli-consent-fleet.ts` (the `forkWaiting` field) and `AgentsPane.tsx`
+    (`forkAgentCliWaitingText` before the Auto-update help).
+
 ## Patch list
 
 Apply these in this order. Each one is a single commit.
@@ -11357,6 +11393,7 @@ Apply these in this order. Each one is a single commit.
 541. `BAD-1792 The paired desktop mobile offer and hosted browser page tests approve their new pairings with approveForkDevice (a new pairing waits for approval, SLRM-2271), and both run in the fork test set`
 542. `BAD-1822 agentSession.setOption that widens a chat's permission mode waits for a person in the app when a caller the transport does not prove is a person calls it (the orca CLI, a paired computer's agent, a caller of unknown kind), and is refused with no window; narrowing, model and effort picks and the person's own calls go as before`
 543. `BAD-1823 Upstream's managedServer.update, rollback, recover, stop and forget (orca environment update, rollback, recover, stop and forget) wait for a person in the app when an agent calls them, and are refused with no window and from a paired computer's agent; the CLI sends its caller report and --reason; status, cancel-stop, the Settings buttons, a phone and a person's own shell go as before`
+544. `BAD-1817 An automatic agent CLI update installs a release only 24 hours after this host first saw it (kept across restarts, on this host and for a connected computer's run), never one a newer release replaced within the day; a person's Update installs at once and the settings row says when the waiting release installs`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

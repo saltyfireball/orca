@@ -15,6 +15,7 @@ import {
 } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { profileStateWriterFailureOutcome } from '../persistence/profile-state/writer/profile-state-writer-errors'
 import type { Store } from '../persistence/loading-store/store'
+import { forkAgentCliConsentWaiting } from '../fork/agent-cli-update/agent-cli-release-wait'
 import {
   type AgentCliConsentOwner,
   supportsAgentCliAutoUpdate
@@ -84,7 +85,8 @@ export async function readAgentCliConsent(owner: AgentCliConsentOwner) {
     throw new Error('Agent CLI consent unavailable')
   }
   requireAvailable(owner.store)
-  return snapshot(owner)
+  // Fork (BAD-1817): the settings row says when a waiting release installs.
+  return forkAgentCliConsentWaiting(snapshot(owner))
 }
 
 function snapshot(owner: AgentCliConsentOwner) {
