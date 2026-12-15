@@ -40,6 +40,10 @@ import {
 } from '../../../../fork/server-update/server-update-live'
 import { listForkServers } from '../../../../fork/server-update/servers-fleet'
 import { forkServerUpdatePerson } from '../../../../fork/server-update/server-update-person'
+import { forkByHandPerson } from '../../../../fork/pairing-person/rpc-by-hand-person'
+
+const RESTART_NOW_DETAIL =
+  'Restart this host now to install the update it holds for busy agents, cutting their turns (fork.updateInstallWait.resolve).'
 import { forkServersDeps, liveForkServersRuns } from '../../../../fork/server-update/servers-live'
 
 function settings(ctx: RpcContext): ForkServerUpdateSettings | null {
@@ -108,9 +112,13 @@ export const FORK_SERVER_UPDATE_METHODS = [
     permission: 'host-admin',
     share: 'not-shared',
     params: ForkUpdateInstallWaitResolveParams,
-    handler: async (params): Promise<ForkUpdateInstallWaitResolveResult> => ({
-      resolved: resolveForkRemoteInstallWait(params.choice)
-    })
+    handler: async (params, ctx): Promise<ForkUpdateInstallWaitResolveResult> => {
+      // BAD-1827: Restart Now from an agent waits for a person; Stop Waiting goes at once.
+      if (params.choice === 'now') {
+        await forkByHandPerson(ctx, 'host-update', 'fork.updateInstallWait', RESTART_NOW_DETAIL)
+      }
+      return { resolved: resolveForkRemoteInstallWait(params.choice) }
+    }
   }),
   defineMethod({
     name: 'fork.servers.list',

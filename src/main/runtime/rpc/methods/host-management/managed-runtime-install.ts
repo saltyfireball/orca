@@ -39,6 +39,7 @@ import { noteManagedReleasesRead, provideManagedAgentDetection } from './managed
 import { hasExplicitTuiLaunchCommand } from '../../../../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import { agentSessionInstallCommand } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { removeTree } from '../../../../../shared/file-write/windows-transient-lock-removal'
+import { forkHoldManagedRuntimeMethods } from '../../../../fork/pairing-person/managed-runtime-person'
 
 const installations = new Map<string, ManagedRuntimeInstallation>()
 const revisionClocks = new Map<string, RevisionClock>()
@@ -281,7 +282,8 @@ export function startManagedRuntimeAutoUpdates(): void {
   onManagedAgentUse((agent) => checkForUpdateOnUse(`cli:${agent}`))
 }
 
-export const MANAGED_RUNTIME_INSTALL_METHODS = [
+// Fork (BAD-1827): the orca CLI calling install or remove by hand asks a person first.
+export const MANAGED_RUNTIME_INSTALL_METHODS = forkHoldManagedRuntimeMethods([
   defineStreamingMethod({
     name: 'managedRuntime.subscribe',
     permission: 'workspace',
@@ -335,4 +337,4 @@ export const MANAGED_RUNTIME_INSTALL_METHODS = [
       return installation.status()
     }
   })
-] as const
+] as const)

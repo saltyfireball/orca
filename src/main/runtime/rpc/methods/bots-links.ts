@@ -5,6 +5,7 @@ import { clearWorkspaceLogin } from '../../../linear/accounts/linear-login-store
 import { defineMethod } from '../core'
 import { requireTeamSharing } from './bots-caller-gates'
 import { withHostCloudClient } from './bots-slack'
+import { forkHoldConnectorSetupMethods } from '../../../fork/pairing-person/connector-setup-person'
 
 /** A Linear workspace's login came with its link (bots.linear.unlink); it goes with the last one. */
 async function forgetLinearLoginOnceUnlinked(
@@ -48,4 +49,8 @@ export const BOT_LINKS_UNLINK = defineMethod({
   }
 })
 
-export const BOT_LINKS_METHODS = [BOT_LINKS_LIST, BOT_LINKS_UNLINK]
+// Fork (BAD-1827): the orca CLI calling unlink by hand asks a person first, as bots.github.unlink does.
+export const BOT_LINKS_METHODS = forkHoldConnectorSetupMethods('links', [
+  BOT_LINKS_LIST,
+  BOT_LINKS_UNLINK
+] as const)

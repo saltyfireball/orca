@@ -881,6 +881,32 @@ ones `SLRM-123 `).
     window and a phone; the reads never ask) and `agent-cli-update-off.test.ts` (the real auto
     updater and admission against a made-up native install: off plans and installs nothing for a
     remote run, remind still installs).
+  - **Methods beside held ones (BAD-1827).** Three upstream or fork methods sat beside held
+    neighbours with no caller rule of their own. `managedRuntime.install` and `remove`
+    (`host-admin`) download or delete Orca's own copy of an agent CLI or its chat server, and a
+    remove stops that agent's running chats first, while `agentCliUpdate.run` asks (BAD-1788);
+    `bots.links.unlink` (`accounts-admin`, behind upstream's team sharing, which the fork keeps
+    off) is the generic form of the held `bots.github.unlink` and `bots.linear.unlink`
+    (BAD-1760); and `fork.updateInstallWait.resolve` with `now` restarts a host whose install waits
+    for busy agents (BAD-1335), cutting their turns, while `fork.serverUpdate.apply` asks
+    (BAD-1683). No orca command calls any of them (Settings, the Connectors setup and the phone
+    do), so the orca CLI calling one is an agent speaking the RPC by hand: it waits for Allow in
+    the desktop app (`managed-runtime`; `connector-setup`, naming the source, user and workspace;
+    `host-update`) and is refused on a host with no window and from a paired computer's agent.
+    `managedRuntime.subscribe` and `cancel`, `bots.links.list` and Stop Waiting (`stop`) stay
+    open; the window, a paired window and a phone go at once. Code:
+    `src/main/fork/pairing-person/managed-runtime-person.ts` (`FORK_MANAGED_RUNTIME_HELD`, through
+    `forkHoldByHandMethods`) and `connector-setup-person.ts` (connector `links` in
+    `FORK_CONNECTOR_SETUP_HELD` and `FORK_CONNECTOR_SETUP_OPEN`); upstream hooks:
+    `host-management/managed-runtime-install.ts` (`MANAGED_RUNTIME_INSTALL_METHODS` is wrapped in
+    `forkHoldManagedRuntimeMethods`) and `bots-links.ts` (`BOT_LINKS_METHODS` is wrapped in
+    `forkHoldConnectorSetupMethods('links', ...)`); fork hook: `fork-server-update.ts` (the
+    resolve handler calls `forkByHandPerson` for `now`). Test: `held-neighbours-person.test.ts`
+    (over the runtime socket against a recorded installation, connector cloud and held install:
+    the four held calls refused with no window and nothing reached; asked with a window, naming
+    each, and reaching it after Allow; Stop Waiting at once; refused from a paired computer's
+    agent; at once from the window, a paired window and a phone; `bots.links.unlink` listed held
+    and `bots.links.list` open).
   - **Workspace cleanup rules and old chats (BAD-1782).** Upstream v1.4.307's
     `workspaceCleanup.applyRules` (`settings-write`) saves new cleanup rules
     (`workspaceCleanupPolicy`) and runs a removal pass over the workspaces the caller names, and
@@ -11460,6 +11486,7 @@ Apply these in this order. Each one is a single commit.
 544. `BAD-1817 An automatic agent CLI update installs a release only 24 hours after this host first saw it (kept across restarts, on this host and for a connected computer's run), never one a newer release replaced within the day; a person's Update installs at once and the settings row says when the waiting release installs`
 545. `BAD-1824 The owner gate reads a paired client that is not a phone or a claimed window as an agent whatever it reports, so its owner actions (Pause all resume, command guard allows, caps, person-only settings, device approve, deny and revoke, server updates) are asked here or refused with no window, and its worktree create runs no repository program in an untrusted project`
 546. `BAD-1821 The person check reads a shell detached from what started it as an agent's at every step above the orca CLI, not only the CLI's own parent: below every login, terminal program, Orca terminal host or pane, a process adopted by init, systemd or launchd (or whose parent left under the walk) is an agent's background wrapper`
+547. `BAD-1827 Upstream's managedRuntime.install and remove, bots.links.unlink and the fork's fork.updateInstallWait.resolve with Restart Now, which no orca command calls, wait for a person when the orca CLI calls them, as their held neighbours do, and are refused with no window and from a paired computer's agent; subscribe, cancel, bots.links.list and Stop Waiting stay open`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

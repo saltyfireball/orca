@@ -103,6 +103,8 @@ export type OwnerControlAction =
   | 'chat-permission'
   // BAD-1823: `orca environment update`, `rollback`, `recover`, `stop` and `forget` on a server deployed over SSH.
   | 'managed-server'
+  // BAD-1827: upstream's managedRuntime.install and managedRuntime.remove, spoken by hand.
+  | 'managed-runtime'
 
 export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
@@ -148,7 +150,9 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'chat-permission':
     "widening a chat's permission mode (which approvals the chat still asks the user for, up to Full access)",
   'managed-server':
-    'updating, rolling back, recovering, stopping or unlinking a server this computer deployed over SSH (which can end its running chats and terminals)'
+    'updating, rolling back, recovering, stopping or unlinking a server this computer deployed over SSH (which can end its running chats and terminals)',
+  'managed-runtime':
+    "installing or removing Orca's own copy of an agent CLI or its chat server on this host (a removal stops that agent's running chats first)"
 }
 
 export function isPairingAccessAction(action: PairingPersonAction): boolean {

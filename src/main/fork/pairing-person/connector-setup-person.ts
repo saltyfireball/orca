@@ -9,13 +9,22 @@
 // The question names the connector, bot, user, workspace or app; never a grant or a pasted secret.
 import { forkHoldByHandMethods, type ByHandHold } from './rpc-by-hand-person'
 
-export type ForkSetupConnector = 'github' | 'linear' | 'slack' | 'lark'
+// BAD-1827: `links` is upstream's generic bots.links.unlink beside the GitHub and Linear unlinks.
+export type ForkSetupConnector = 'github' | 'linear' | 'slack' | 'lark' | 'links'
 
 const CONNECTOR_NAME: Record<ForkSetupConnector, string> = {
   github: 'GitHub',
   linear: 'Linear',
   slack: 'Slack',
-  lark: 'Lark'
+  lark: 'Lark',
+  links: 'linked'
+}
+
+/** bots.links names its connector in the params' `source`. */
+const LINK_SOURCE_NAME: Readonly<Record<string, string>> = {
+  slack: 'Slack',
+  github: 'GitHub',
+  linear: 'Linear'
 }
 
 /** What each held method does, in the question. Together with the open list below it must name
@@ -50,6 +59,9 @@ export const FORK_CONNECTOR_SETUP_HELD: Readonly<
     'bots.lark.checkApproval': "Check a Lark app's approval and save what it reads",
     'bots.lark.disconnect': 'Disconnect a Lark app from an Orca bot',
     'bots.lark.exportDiagnostics': "Export a Lark app's diagnostics"
+  },
+  links: {
+    'bots.links.unlink': "Unlink a person's linked account from this host's Orca account"
   }
 }
 
@@ -58,7 +70,8 @@ export const FORK_CONNECTOR_SETUP_OPEN: Readonly<Record<ForkSetupConnector, read
   github: ['bots.github.state', 'bots.github.users'],
   linear: ['bots.linear.state', 'bots.linear.members'],
   slack: ['bots.slack.state', 'bots.slack.members'],
-  lark: ['bots.lark.state', 'bots.lark.people']
+  lark: ['bots.lark.state', 'bots.lark.people'],
+  links: ['bots.links.list']
 }
 
 type SetupParams = {
@@ -71,6 +84,7 @@ type SetupParams = {
   sessionId?: unknown
   expectedAccountId?: unknown
   postAs?: unknown
+  source?: unknown
 }
 
 const field = (value: unknown): string | null =>
@@ -79,7 +93,8 @@ const field = (value: unknown): string | null =>
 function named(connector: ForkSetupConnector, params: unknown): string {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each field is read as unknown.
   const p = (params ?? {}) as SetupParams
-  const name = CONNECTOR_NAME[connector]
+  const source = typeof p.source === 'string' ? LINK_SOURCE_NAME[p.source] : undefined
+  const name = connector === 'links' ? (source ?? 'linked') : CONNECTOR_NAME[connector]
   const workspace = connector === 'slack' ? 'Slack workspace' : `${name} workspace`
   const parts = [
     p.botId === null ? 'no Orca bot' : field(p.botId) && `Orca bot ${field(p.botId)}`,
@@ -107,7 +122,7 @@ function holdsOf(connector: ForkSetupConnector): Readonly<Record<string, ByHandH
   )
 }
 
-/** Hook in bots-github.ts, bots-linear.ts, bots-slack.ts and bots-lark.ts: each held method asks a
+/** Hook in bots-github.ts, bots-linear.ts, bots-slack.ts, bots-lark.ts and bots-links.ts: each held method asks a
  *  person first when the orca CLI calls it; the reads go as they are. */
 export function forkHoldConnectorSetupMethods<M extends readonly object[]>(
   connector: ForkSetupConnector,
