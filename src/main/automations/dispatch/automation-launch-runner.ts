@@ -185,6 +185,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
     ...(precheckResult ? { precheckResult } : {}),
     ...(launch.setupSkippedReason ? { setupSkippedReason: launch.setupSkippedReason } : {}),
     ...(launch.setupSkippedContent ? { setupSkippedContent: launch.setupSkippedContent } : {}),
+    ...(launch.forkChatDelivery ? { forkChatDelivery: launch.forkChatDelivery } : {}),
     error: null
   })
   if (!updated.applied) {

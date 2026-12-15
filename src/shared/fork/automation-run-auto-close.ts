@@ -1,6 +1,10 @@
 // Auto-close finished automation run chats (FORK.md, BAD-848). A fresh-session automation opens a
 // new chat tab every run and nothing closed it, so the tabs of runs from days ago piled up. This is
 // the rule that says which run's chat closes and why. Pure: facts in, verdict out, no I/O.
+import {
+  forkAutomationChatDeliveryLine,
+  type ForkAutomationChatDelivery
+} from './automation-busy-chat'
 import { readForkSetting, wholeForkSetting } from './bot-chat-auto-close'
 import { forkAgentQueuedLine, type ForkAgentQueueEntry } from './agent-queue'
 
@@ -102,8 +106,11 @@ export function formatForkAutomationRunTabClose(decision: ForkAutomationRunTabCl
 export function forkAutomationRunNotes(run: {
   forkTabClose?: ForkAutomationRunTabClose
   forkLaunchQueued?: ForkAgentQueueEntry
+  forkChatDelivery?: ForkAutomationChatDelivery
 }): string[] {
   return [
+    // BAD-1826: how its reused chat took the prompt.
+    ...(run.forkChatDelivery ? [forkAutomationChatDeliveryLine(run.forkChatDelivery)] : []),
     ...(run.forkTabClose ? [formatForkAutomationRunTabClose(run.forkTabClose)] : []),
     ...(run.forkLaunchQueued ? [`chat start: ${forkAgentQueuedLine(run.forkLaunchQueued)}`] : [])
   ]

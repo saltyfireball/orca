@@ -10947,6 +10947,65 @@ ones `SLRM-123 `).
     `agent-cli-consent.ts` (`readAgentCliConsent` returns through `forkAgentCliConsentWaiting`),
     `agent-cli-consent-fleet.ts` (the `forkWaiting` field) and `AgentsPane.tsx`
     (`forkAgentCliWaitingText` before the Auto-update help).
+- **An automation can steer into its chat's running turn (BAD-1826).** An automation that reuses
+  a chat (a chat automation with `--reuse-session` on an existing workspace) sent each run with
+  upstream's `queue-if-active`, so a scheduled check-in on a long turn reached the agent only after
+  that turn ended.
+  - **The choice.** `orca automations create|edit --busy-chat wait|steer` (`forkBusyChat` on
+    `automation.create` and `automation.update`; the record keeps only `steer`). `wait`, the default
+    and what every older automation has, is upstream's queue, unchanged. `steer` sends the run's
+    prompt with the delivery `orca agent send --now` uses (no `queue-if-active`): into a busy chat it
+    joins the running turn, into an idle chat it starts one. `orca automations show` prints
+    `busy chat: steer` for it. The CLI makes terminal automations, so `steer` is set with
+    `orca automations edit <id> --busy-chat steer` on a chat automation made in the app; the
+    automation dialog has no control for it.
+  - **Who can steer.** The chat's agent must take a message mid-turn: the adapter's live
+    `steeringMode`, else the agent's declared `steering` capability, is `inject` (Claude, Codex, Pi
+    and ACP agents that declare it). An agent whose `steering` is `queue` takes a message mid-turn
+    only by cancelling its prompt, so the run is queued as with `wait` and is never allowed to end
+    the turn it was meant to reach.
+  - **The record.** A run that went into a reused chat records `forkChatDelivery` on its run
+    (`started`, `queued`, `steered`, or `queued-cannot-steer` when it asked to steer and the agent
+    cannot), kept through its completion; `orca automations runs` prints it as a `delivery:` line.
+  - **Where it applies.** The store refuses `steer` on a bot's automation (it runs through its
+    bot's own chats, whose sends stay queued), on a terminal run (a busy reused terminal still
+    refuses the run) and on one that starts a fresh chat each run; the CLI refuses `--busy-chat` with
+    `--bot` and on a bot's edit. An edit that ends the reuse (a move to a new workspace per run,
+    `--fresh-session`, the terminal surface) drops a kept `steer`. A host without
+    `automations.fork-busy-chat.v1` would drop it, so the CLI refuses `steer` there before writing.
+  - **Gates and words.** Pause all, the spend caps and the maker rule judge the run as before:
+    the launch gate's `check` stays in front of the send and inside its admission. The prompt is the
+    same body either way (the run's own text, no person's mark), so steering changes when the agent
+    reads it, not whose words it is.
+  - **Limits.** `steered` means the chat admitted the prompt as a steer into a running turn of an
+    agent that injects; the host hands it over once the agent can take input (a Codex turn whose
+    options differ from the card's waits for its end), which the record does not follow further.
+    Event-started and bot runs are unchanged. The create carries the choice through the
+    dispatcher's `automation.create` hook, so a create that skips the dispatcher (the deputy's
+    `fork.deputy.act`, a plugin in process) saves none; an edit carries it on every path.
+  - **Test.** `automation-busy-chat.test.ts`: the real reuse launch, chat host and journal with a
+    scripted Claude agent. With `steer`, a run into a busy chat is handed to the agent while its
+    turn runs and records `steered`; by default it waits as a queued card and records `queued`; into
+    an idle chat it starts a turn and records `started`; an agent whose steering is `queue` gets a
+    queued card and `queued-cannot-steer`. The store settle refuses `steer` on a bot, a terminal and
+    a fresh-chat automation and drops a kept one when the reuse ends; the real run update keeps the
+    delivery through completion. `automation-busy-chat-store.test.ts`: the CLI create and edit
+    handlers through the real RPC dispatcher and store; an edit saves `steer` and `show` prints it,
+    `--fresh-session` and `--busy-chat wait` drop it, a create on a new workspace per run is refused
+    and saves nothing, and a value other than wait or steer is refused before any call.
+  - **Code.** `src/main/fork/automation-busy-chat/`, `src/shared/fork/automation-busy-chat.ts`,
+    `src/cli/fork/automation-busy-chat-flag.ts`. Upstream hooks:
+    `automation-chat-session-reuse.ts` (`forkReusedChatSend` picks the delivery and the record),
+    `automation-launch.ts` and `automation-launch-runner.ts` (the launch's `forkChatDelivery` goes on
+    the dispatched transition), `automation-run.ts` (the run field),
+    `automation-run-operations.ts` (`forkDurableRunFields` in place of upstream's
+    `runStartFailureFlags`, which it calls, so that file stays inside its line limit), `automation-definition.ts`, `automation-params.ts`, `mcp-dispatch-scope.ts` (the
+    create's scope, `withForkAutomationBusyChatCreate`), `runtime-automation-patch-keys.ts`,
+    `automation-create-identity.ts`,
+    `automation-definition-operations.ts` and `automation-definition-update.ts` (the field and
+    `forkSettleAutomationBusyChat`), `automation-runtime-capabilities.ts` (the capability),
+    `automation-project-launch-flags.ts` (the flag on create and a project edit),
+    and `automation-maker-scope.ts` (an edit of it re-stamps the maker).
 
 ## Patch list
 
@@ -11501,6 +11560,7 @@ Apply these in this order. Each one is a single commit.
 546. `BAD-1821 The person check reads a shell detached from what started it as an agent's at every step above the orca CLI, not only the CLI's own parent: below every login, terminal program, Orca terminal host or pane, a process adopted by init, systemd or launchd (or whose parent left under the walk) is an agent's background wrapper`
 547. `BAD-1827 Upstream's managedRuntime.install and remove, bots.links.unlink and the fork's fork.updateInstallWait.resolve with Restart Now, which no orca command calls, wait for a person when the orca CLI calls them, as their held neighbours do, and are refused with no window and from a paired computer's agent; subscribe, cancel, bots.links.list and Stop Waiting stay open`
 548. `BAD-1819 An automation run that makes a new workspace, on the terminal or the chat surface, runs no repository hook, fsmonitor, submodule recursion or repository-scope filter unless the project is trusted`
+549. `BAD-1826 An automation that reuses its chat can be set to steer a busy chat's running turn (--busy-chat steer), as orca agent send --now does; an agent that cannot take a message mid-turn gets it queued, and each run records started, queued, steered or queued-cannot-steer`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

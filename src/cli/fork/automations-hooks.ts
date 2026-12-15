@@ -14,6 +14,7 @@ import { callerChat } from '../automations/automation-caller-chat'
 import type { forkProjectLaunch } from '../automations/automation-project-launch-flags'
 import { forkAutomationOwnerTokenParam } from './automation-owner-token'
 import { forkRoomRunsInChat } from './bot-room-lookup'
+import { refuseForkBusyChatOnBot } from './automation-busy-chat-flag'
 
 export {
   editNeedsBot,
@@ -33,6 +34,8 @@ export async function forkCreateBotAutomation(
   cwd: string,
   ...[client, flags, bot, schedule, on, once]: BotCreate
 ): ReturnType<typeof createBotAutomation> {
+  // BAD-1826: a bot's automation runs through its bot's own chats.
+  refuseForkBusyChatOnBot(flags)
   const owner = await forkAutomationOwnerTokenParam(flags, cwd)
   return createBotAutomation(client, flags, bot, schedule, on, once, owner)
 }

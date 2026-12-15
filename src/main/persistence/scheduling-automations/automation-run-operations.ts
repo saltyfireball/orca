@@ -4,7 +4,6 @@ import { onceRunAllowsRetryRow } from '../../../shared/automation-once'
 import {
   AUTOMATION_RUN_CANCELLED_ERROR,
   isFinalAutomationRunStatus,
-  runStartFailureFlags,
   type AutomationDispatchResult,
   type AutomationRun,
   type AutomationRunStarter,
@@ -12,6 +11,7 @@ import {
   type ReadonlyAutomationRun
 } from '../../../shared/automations/history/automation-run'
 import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
+import { forkDurableRunFields } from '../../fork/automation-busy-chat/automation-run-delivery'
 import { guardAutomationRunUpdate, resultErrorCodeFields } from './automation-run-update-guard'
 import { normalizeSetupSkippedContent } from './automation-setup-skipped-content'
 import { invalidateLocalWorktreeMetadataPruneInputsForOwners } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
@@ -246,7 +246,8 @@ export function updateAutomationRun(
     dispatchedAt:
       result.status === 'dispatched' ? (result.dispatchedAt ?? now) : current.dispatchedAt,
     ...(result.handledInTurn ? { handledInTurn: true as const } : {}),
-    ...runStartFailureFlags(result, current),
+    // Fork (BAD-1826): upstream's runStartFailureFlags, and the dispatch's chat delivery.
+    ...forkDurableRunFields(result, current),
     // Launch evidence is durable: the first recorded dispatch-start time survives later rewrites.
     ...((current.launchedAt ?? result.launchedAt) !== undefined
       ? { launchedAt: current.launchedAt ?? result.launchedAt }

@@ -16,6 +16,7 @@ import {
   requiredString
 } from '../rpc-param-primitives'
 import { refuseUnknownNamedZone } from './automation-timezone-param'
+import { FORK_AUTOMATION_BUSY_CHAT_CHOICES } from '../../fork/automation-busy-chat'
 import {
   AutomationPrecheck,
   AutomationSchedule,
@@ -138,7 +139,9 @@ export const AutomationCreate = lazyZodSchema(() =>
       // What a CLI from before runsInDefault sends for a wait given no --runs-in.
       waitInCallerChat: z.literal(true).optional(),
       // Fork (BAD-1129): the owner token, so the automation is recorded as made through it.
-      ownerToken: z.string().min(1).max(200).optional()
+      ownerToken: z.string().min(1).max(200).optional(),
+      // Fork (BAD-1826): what a run into its busy reused chat does.
+      forkBusyChat: z.enum(FORK_AUTOMATION_BUSY_CHAT_CHOICES).optional()
     })
     .superRefine(refuseUnknownNamedZone)
 )
@@ -170,7 +173,9 @@ export const AutomationUpdateFields = lazyZodSchema(() =>
       rrule: AutomationSchedule.optional(),
       dtstart: requiredNumber('Missing trigger start time').optional(),
       enabled: OptionalBoolean,
-      missedRunGraceMinutes: OptionalPositiveInt
+      missedRunGraceMinutes: OptionalPositiveInt,
+      // Fork (BAD-1826): `wait` clears a saved `steer`.
+      forkBusyChat: z.enum(FORK_AUTOMATION_BUSY_CHAT_CHOICES).optional()
     })
     .superRefine(refuseUnknownNamedZone)
 )

@@ -44,6 +44,10 @@ import {
 } from './automation-owner-projection'
 
 import type { AutomationRunsDelta } from '../loading-store/automation-state/automation-runs-change-tracker'
+import {
+  forkAutomationCreateBusyChat,
+  forkSettleAutomationBusyChat
+} from '../../fork/automation-busy-chat/automation-busy-chat-write'
 
 export type AutomationDefinitionOperations = {
   state: PersistedState
@@ -151,6 +155,7 @@ export function createAutomation(
   }
   applyAutomationSetupTrust(automation, input)
   assertAutomationExtraAgentArgs(automation)
+  forkSettleAutomationBusyChat(automation, forkAutomationCreateBusyChat().forkBusyChat)
   settleAutomationTriggers(automation)
   operations.state.automations = [...(operations.state.automations ?? []), automation]
   operations.recordCreated()

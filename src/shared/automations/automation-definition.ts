@@ -10,6 +10,7 @@ import type { AutomationEventTrigger } from '../automation-event-triggers'
 import type { AutomationBotTarget } from '../automation-bot-target'
 import type { AutomationOnce } from '../automation-once'
 import type { AutomationMaker } from '../fork/automation-maker'
+import type { ForkAutomationBusyChat } from '../fork/automation-busy-chat'
 
 export type {
   AutomationBotResultsTo,
@@ -109,6 +110,8 @@ export type Automation = {
   forkMaker?: AutomationMaker
   /** Fork (BAD-1592): the agent whose edit a person allowed after the maker's; host-set. */
   forkEditedBy?: AutomationMaker
+  /** Fork (BAD-1826): a run into its busy reused chat steers the running turn; absent: it waits. */
+  forkBusyChat?: ForkAutomationBusyChat
 }
 
 export type AutomationCreateInput = {
@@ -175,4 +178,7 @@ export type AutomationUpdateInput = { launchSetupPatch?: AutomationLaunchSetupPa
     | 'createdBy'
     | 'forkMaker'
   >
->
+> & {
+    /** Fork (BAD-1826): `wait` clears a saved `steer`. */
+    forkBusyChat?: ForkAutomationBusyChat
+  }

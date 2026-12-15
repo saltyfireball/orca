@@ -13,6 +13,12 @@ import { FORK_AGENT_PROFILE_PERMISSION_MODES } from '../../shared/fork/agent-pro
 import { FORK_AGENT_PROFILE_PERMISSION_FLAG } from '../fork/agent-profile-flag'
 import { assertForkAutomationMcpProfileCreated } from '../fork/automation-mcp-profile-created'
 import type { Automation } from '../../shared/automations/automation-definition'
+import {
+  assertForkBusyChatSupported,
+  getForkBusyChatFlag,
+  refuseForkBusyChatOnBot
+} from '../fork/automation-busy-chat-flag'
+import type { ForkAutomationBusyChat } from '../../shared/fork/automation-busy-chat'
 
 function forkProfilePermissionChoice(flags: Map<string, string | boolean>) {
   const value = flags.get(FORK_AGENT_PROFILE_PERMISSION_FLAG)
@@ -93,6 +99,8 @@ export function forkProjectLaunch(flags: Map<string, string | boolean>): {
   params: {
     launchSetupPatch?: Pick<AutomationLaunchSetupPatch, 'choices'>
     [FORK_MCP_PROFILE_PARAM]?: string
+    /** BAD-1826: --busy-chat. */
+    forkBusyChat?: ForkAutomationBusyChat
   }
   assertSupported: (client: RuntimeClient) => Promise<void>
   /** After the create: refuses, and removes it, when the host dropped the MCP profile (BAD-800). */
@@ -103,19 +111,26 @@ export function forkProjectLaunch(flags: Map<string, string | boolean>): {
     client: RuntimeClient,
     flags: Map<string, string | boolean>,
     isBotAutomation: boolean
-  ) => Promise<{ launchSetupPatch?: Pick<AutomationLaunchSetupPatch, 'choices'> }>
+  ) => Promise<{
+    launchSetupPatch?: Pick<AutomationLaunchSetupPatch, 'choices'>
+    forkBusyChat?: ForkAutomationBusyChat
+  }>
 } {
   const patch = getProjectLaunchChoicesPatch(flags)
   const mcp = forkProfileMcpParam(flags)
-  const params = { ...(patch ? { launchSetupPatch: patch } : {}), ...mcp }
+  const busy = getForkBusyChatFlag(flags)
+  const params = { ...(patch ? { launchSetupPatch: patch } : {}), ...mcp, ...busy }
   return {
     params,
-    assertSupported: (client) =>
-      assertLaunchChoicesSupported(client, patch, mcp[FORK_MCP_PROFILE_PARAM]),
+    assertSupported: async (client) => {
+      await assertLaunchChoicesSupported(client, patch, mcp[FORK_MCP_PROFILE_PARAM])
+      await assertForkBusyChatSupported(client, busy)
+    },
     assertCreated: (writer, automation) =>
       assertForkAutomationMcpProfileCreated(writer, mcp[FORK_MCP_PROFILE_PARAM], automation),
     forEdit: async (client, editFlags, isBotAutomation) => {
       if (isBotAutomation) {
+        refuseForkBusyChatOnBot(editFlags)
         return {}
       }
       if (editFlags.has('agent')) {
@@ -125,7 +140,8 @@ export function forkProjectLaunch(flags: Map<string, string | boolean>): {
         )
       }
       await assertLaunchChoicesSupported(client, patch)
-      return patch ? { launchSetupPatch: patch } : {}
+      await assertForkBusyChatSupported(client, busy)
+      return { ...(patch ? { launchSetupPatch: patch } : {}), ...busy }
     }
   }
 }

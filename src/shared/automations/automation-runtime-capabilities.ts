@@ -1,3 +1,4 @@
+import { AUTOMATION_FORK_BUSY_CHAT_RUNTIME_CAPABILITY } from '../fork/automation-busy-chat'
 // Older hosts drop automation.list's selector and return every host's rows.
 export const AUTOMATION_LIST_HOST_SCOPE_RUNTIME_CAPABILITY =
   'automation.list-host-scope.v1' as const
@@ -24,9 +25,12 @@ export const AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY = 'automations.launch-se
  *  it. v1 kept it in a side file by creation key, which a move's own key could outlive. */
 export const AUTOMATION_FORK_MCP_PROFILE_RUNTIME_CAPABILITY =
   'automations.fork-mcp-profile.v2' as const
+/** Fork (BAD-1826): the host keeps `forkBusyChat`. */
+export { AUTOMATION_FORK_BUSY_CHAT_RUNTIME_CAPABILITY }
 
 export const AUTOMATION_RUNTIME_CAPABILITIES = [
   AUTOMATION_FORK_MCP_PROFILE_RUNTIME_CAPABILITY,
+  AUTOMATION_FORK_BUSY_CHAT_RUNTIME_CAPABILITY,
   AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY,
   AUTOMATION_SURFACE_RUNTIME_CAPABILITY,
   AUTOMATION_LIST_HOST_SCOPE_RUNTIME_CAPABILITY,

@@ -2,6 +2,7 @@
 // because it calls the automation and agent-profile hooks, which read that scope (BAD-1642).
 import { withForkAgentProfileLaunchScope } from '../agent-profiles/agent-profile-launch-scope'
 import { withForkAutomationMcpProfile } from './mcp-automation-profiles'
+import { withForkAutomationBusyChatCreate } from '../automation-busy-chat/automation-busy-chat-write'
 import {
   assertForkMcpProfileApplies,
   assertForkMcpProfileKnown,
@@ -31,7 +32,10 @@ export function withForkMcpLaunchScope<T>(
     // BAD-800: an automation keeps a --profile's MCP profile on its record for every run. Its
     // result is the handler's promise either way, which the dispatcher awaits.
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dispatcher's `run` is the async method handler, so T is already a promise of the same result.
-    return withForkAutomationMcpProfile(call, run) as T
+    // BAD-1826: the create's --busy-chat rides the same hook.
+    return withForkAutomationBusyChatCreate(call, () =>
+      withForkAutomationMcpProfile(call, run)
+    ) as T
   }
   // BAD-741: a --profile launch's own scope (FORK.md "Agent profiles") rides the same hook.
   return withForkAgentProfileLaunchScope(call, () => mcpLaunchScope(call, run))

@@ -36,6 +36,8 @@ export type AutomationLaunch = {
   delivery?: Promise<{ error: string | null }>
   setupSkippedReason?: AutomationRunSetupSkippedReason
   setupSkippedContent?: AutomationDispatchResult['setupSkippedContent']
+  /** Fork (BAD-1826): how a reused chat took the prompt. */
+  forkChatDelivery?: AutomationDispatchResult['forkChatDelivery']
   completion?: Promise<
     {
       status: 'completed' | 'dispatch_failed'

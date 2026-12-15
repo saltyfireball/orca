@@ -41,6 +41,7 @@ import {
   sshTargetGenerationForConnection
 } from './automation-owner-projection'
 import type { AutomationDefinitionOperations } from './automation-definition-operations'
+import { forkSettleAutomationBusyChat } from '../../fork/automation-busy-chat/automation-busy-chat-write'
 
 export type AutomationBatchUpdate = { id: string; updates: AutomationUpdateInput }
 
@@ -222,6 +223,7 @@ export function mergeAutomationUpdate(
   }
   Object.assign(merged, automationCanonicalLaunchSetup(launchSetupUpdate))
   assertAutomationExtraAgentArgs(merged)
+  forkSettleAutomationBusyChat(merged, updates.forkBusyChat)
   settleAutomationTriggers(merged)
   const previousPin = automationWorkspaceSshPin(operations.state, current.workspaceId)
   const workspaceSshPin = automationWorkspaceSshPin(operations.state, merged.workspaceId)

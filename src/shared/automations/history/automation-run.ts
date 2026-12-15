@@ -1,6 +1,7 @@
 import type { SetupTrustMismatch } from '../../worktree/create-types'
 import type { ForkAutomationRunTabClose } from '../../fork/automation-run-auto-close'
 import type { ForkAgentQueueEntry } from '../../fork/agent-queue'
+import type { ForkAutomationChatDelivery } from '../../fork/automation-busy-chat'
 import type { TaskSourceContext, WorkspaceRunContext } from '../../work-items/task-source-context'
 import type { AutomationRunEvent } from '../../automation-event-triggers'
 import type { AutomationTriggeredBy } from '../../bots/bot-acts-for'
@@ -194,6 +195,8 @@ export type AutomationRun = {
   forkTabClose?: ForkAutomationRunTabClose
   /** Fork (BAD-1523): its chat's start waits in the host's agent launch queue now, read when listed. */
   forkLaunchQueued?: ForkAgentQueueEntry
+  /** Fork (BAD-1826): how its reused chat took the prompt; absent when it opened no reused chat. */
+  forkChatDelivery?: ForkAutomationChatDelivery
   /** Derived on read for non-final runs (never stored); older hosts omit it. */
   waiting?: AutomationRunWaiting
 }
@@ -244,6 +247,8 @@ export type AutomationDispatchResult = Pick<
   launchedAt?: number
   setupSkippedReason?: AutomationRunSetupSkippedReason
   setupSkippedContent?: SetupTrustMismatch
+  /** Fork (BAD-1826): with `dispatched`, how its reused chat took the prompt; kept once recorded. */
+  forkChatDelivery?: ForkAutomationChatDelivery
 }
 
 /** Merge durable pre-start failure flags onto a run update; late results never flip a cancelled run to retryable. */

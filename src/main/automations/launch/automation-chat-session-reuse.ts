@@ -19,6 +19,7 @@ import {
 } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { automationRunAcceptedTarget } from './automation-agent-run-result'
 import { publishChatTabInBackground } from '../../runtime/session-tabs/chat/background-chat-tab-publication'
+import { forkReusedChatSend } from '../../fork/automation-busy-chat/reused-chat-delivery'
 
 export async function reuseAutomationChat(
   runtime: OrcaRuntimeService,
@@ -84,6 +85,8 @@ export async function reuseAutomationChat(
       }
       const operationId = automationRunOperationId(run, 'reuse-send')
       const callerKey = rpcCallerOperationKey(AUTOMATION_AGENT_CALLER)
+      // Fork (BAD-1826): an automation set to steer joins the busy chat's running turn.
+      const busy = forkReusedChatSend(host, automation, id, current.provider)
       gate.check()
       const sent = await host.send(
         { callerKey },
@@ -92,7 +95,7 @@ export async function reuseAutomationChat(
             sessionId: id,
             clientOperationId: operationId,
             expectedRuntimeFence: current.currentFence,
-            delivery: 'queue-if-active',
+            ...(busy.delivery ? { delivery: busy.delivery } : {}),
             body: structuredAgentSessionSendBody(automation.prompt, [])
           }),
           // Asked again once a mutation queued ahead of it lets the send run, and as it commits.
@@ -102,6 +105,7 @@ export async function reuseAutomationChat(
         }
       )
       if (sent.ok) {
+        target.forkChatDelivery = busy.outcome(sent.value)
         gate.accept({ ...target })
         await openReusedAutomationChat(runtime, host, id)
         return target

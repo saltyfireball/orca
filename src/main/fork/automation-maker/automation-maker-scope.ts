@@ -54,7 +54,8 @@ const BEHAVIOUR: readonly (keyof Automation)[] = [
   'baseBranch',
   'setupDecision',
   'setupTrustHash',
-  'reuseSession'
+  'reuseSession',
+  'forkBusyChat'
 ]
 
 function behaviour(automation: Automation): string {
