@@ -10868,6 +10868,19 @@ ones `SLRM-123 `).
       out gains a caller nothing. Limits: the markers and the terminal handle are the caller's own
       report, and the process read covers the CLI on this host only. Since BAD-1824 a paired
       client that is not a phone or a claimed window gets programs off whatever it reports.
+    - **An automation run's new workspace (BAD-1819).** An automation whose workspace mode is
+      `new_per_run` (the CLI's default when no workspace is named) made its workspace with no flag,
+      so a scheduled, webhook or Run now run checked out an untrusted repository with its
+      `post-checkout` hook, config hooks, fsmonitor and smudge filters, and nobody watching. Both
+      surfaces now send `forkRepoProgramsOff: true` on every run, whoever made the automation: the
+      terminal run through `buildAutomationWorktreeCreateArgs` (`automation-workspace-create.ts`) and
+      the chat run in its `create-worktree` target (`automation-chat-agent-launch.ts`, which goes
+      through `agent.launch`'s create and `buildManagedWorktreeCreateArgs`). A trusted project's run
+      and an approved `orca.yaml` setup (`approvedSetupHash`, its own hash rule) are unchanged.
+      Test: `repo-programs-off-automation.test.ts` runs the real `launchAutomationTerminalAgent` and
+      `launchAutomationChatAgent` against the real runtime and git, stopped right after the create
+      so no agent starts: an untrusted project's run on either surface runs neither marker, a
+      trusted one's runs both.
     - **Hooks a config names (BAD-1790).** Since Git 2.54 a repository's own config can name a
       hook (`hook.NAME.event`, `hook.NAME.command`), which git runs besides the hooks folder, so the
       empty `core.hooksPath` did not stop it. The scope's config probe now also adds
@@ -11487,6 +11500,7 @@ Apply these in this order. Each one is a single commit.
 545. `BAD-1824 The owner gate reads a paired client that is not a phone or a claimed window as an agent whatever it reports, so its owner actions (Pause all resume, command guard allows, caps, person-only settings, device approve, deny and revoke, server updates) are asked here or refused with no window, and its worktree create runs no repository program in an untrusted project`
 546. `BAD-1821 The person check reads a shell detached from what started it as an agent's at every step above the orca CLI, not only the CLI's own parent: below every login, terminal program, Orca terminal host or pane, a process adopted by init, systemd or launchd (or whose parent left under the walk) is an agent's background wrapper`
 547. `BAD-1827 Upstream's managedRuntime.install and remove, bots.links.unlink and the fork's fork.updateInstallWait.resolve with Restart Now, which no orca command calls, wait for a person when the orca CLI calls them, as their held neighbours do, and are refused with no window and from a paired computer's agent; subscribe, cancel, bots.links.list and Stop Waiting stay open`
+548. `BAD-1819 An automation run that makes a new workspace, on the terminal or the chat surface, runs no repository hook, fsmonitor, submodule recursion or repository-scope filter unless the project is trusted`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -13854,6 +13868,9 @@ Upstream files only get short hooks, which keeps merges small:
   `agent-launch-worktree-creation.ts` spread `forkAgentCreateProgramsOff(context, params)` into the
   create; `WorktreeCreate` has `callerAgentMarker`, sent by the CLI's `worktree create`. A merge that
   drops the `worktree.create` hook fails `repo-programs-off-agent-create.test.ts`.
+  BAD-1819: `buildAutomationWorktreeCreateArgs` in `automation-workspace-create.ts` and the chat
+  run's `create-worktree` target in `automation-chat-agent-launch.ts` set `forkRepoProgramsOff: true`.
+  A merge that drops either fails `repo-programs-off-automation.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

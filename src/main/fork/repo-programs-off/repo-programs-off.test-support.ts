@@ -18,7 +18,11 @@ export function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
 }
 
-export function programsProject(roots: string[], trusted: boolean) {
+export function programsProject(
+  roots: string[],
+  trusted: boolean,
+  storeExtras: Record<string, unknown> = {}
+) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-programs-off-')))
   roots.push(root)
   const repoPath = join(root, 'repo')
@@ -56,7 +60,8 @@ export function programsProject(roots: string[], trusted: boolean) {
     getUI: () => ui,
     getWorktreeMeta: () => undefined,
     getAllWorktreeMeta: () => ({}),
-    setWorktreeMeta: (_id: string, meta: object) => ({ ...meta })
+    setWorktreeMeta: (_id: string, meta: object) => ({ ...meta }),
+    ...storeExtras
   }
   // The create reads more of the store than these tests care about: lists are empty, the rest unset.
   const store = new Proxy(known, {

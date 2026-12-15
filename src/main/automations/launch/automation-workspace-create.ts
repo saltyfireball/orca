@@ -45,6 +45,8 @@ export function buildAutomationWorktreeCreateArgs({
     // Only the approved content runs; a branch that changed it skips setup.
     ...(automation.setupTrustHash ? { approvedSetupHash: automation.setupTrustHash } : {}),
     activate: false,
+    // Fork (BAD-1819): nobody watches a run's checkout; no repository program runs unless the project is trusted.
+    forkRepoProgramsOff: true,
     createdWithAgent: automation.agentId,
     startupAgent: automation.agentId,
     startupPrompt: automation.prompt,
