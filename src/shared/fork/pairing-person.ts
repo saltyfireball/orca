@@ -101,6 +101,8 @@ export type OwnerControlAction =
   | 'workspace-cleanup'
   // BAD-1822: agentSession.setOption that widens a chat's permission mode, from anyone but a person.
   | 'chat-permission'
+  // BAD-1823: `orca environment update`, `rollback`, `recover`, `stop` and `forget` on a server deployed over SSH.
+  | 'managed-server'
 
 export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
@@ -144,7 +146,9 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'workspace-cleanup':
     "new workspace cleanup rules and the removal pass they run, or deleting old Orca chats and turning on deleting a workspace's chats with it",
   'chat-permission':
-    "widening a chat's permission mode (which approvals the chat still asks the user for, up to Full access)"
+    "widening a chat's permission mode (which approvals the chat still asks the user for, up to Full access)",
+  'managed-server':
+    'updating, rolling back, recovering, stopping or unlinking a server this computer deployed over SSH (which can end its running chats and terminals)'
 }
 
 export function isPairingAccessAction(action: PairingPersonAction): boolean {

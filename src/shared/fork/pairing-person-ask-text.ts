@@ -40,7 +40,8 @@ export const PAIRING_PERSON_ACTION_VERB: Record<PairingPersonAction, string> = {
   'connector-setup': "change a bot's GitHub, Linear, Slack or Lark connection",
   'agent-cli-update': 'install a new build of an agent CLI on this host',
   'workspace-cleanup': 'change workspace cleanup or delete old Orca chats',
-  'chat-permission': "widen a chat's permission mode"
+  'chat-permission': "widen a chat's permission mode",
+  'managed-server': 'update, roll back, recover, stop or unlink a server this computer deployed'
 }
 
 /** What a question names: the thing by its name, and its id for the secondary line. */

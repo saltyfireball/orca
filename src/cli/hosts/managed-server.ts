@@ -22,6 +22,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { formatManagedServerStatus } from './managed-server-format'
 import { reportAfterClosedConnection } from './managed-server-reconnect'
+import { forkCliCallerReport } from '../fork/caller-reason'
 
 const UNSUPPORTED_MESSAGE =
   'This Orca runtime cannot manage servers over SSH. Run this on the computer whose Orca desktop app deployed the server, after updating Orca there.'
@@ -86,6 +87,11 @@ function selectorOf(context: HandlerContext): { selector: string } {
   return { selector: getRequiredStringFlag(context.flags, 'environment') }
 }
 
+/** Fork (BAD-1823): an action that waits for a person when an agent asks sends the caller report. */
+function heldSelectorOf(context: HandlerContext): { selector: string } {
+  return { ...selectorOf(context), ...forkCliCallerReport(context.flags) }
+}
+
 type Outcome = { outcome: string; code?: string; reason?: string }
 
 /** Reject unknown outcomes so newer-server responses cannot silently print undefined. */
@@ -130,7 +136,7 @@ export const MANAGED_SERVER_HANDLERS: Record<string, CommandHandler> = {
     // Like the desktop's confirm: force alone never ends terminals orcad runs itself when they cannot be counted.
     const endInProcessTerminals = force && context.flags.get('yes') === true
     const params = {
-      ...selectorOf(context),
+      ...heldSelectorOf(context),
       force,
       ...(endInProcessTerminals ? { endInProcessTerminals } : {})
     }
@@ -164,7 +170,7 @@ export const MANAGED_SERVER_HANDLERS: Record<string, CommandHandler> = {
     const response = await callExpectingRestart<OrcadManagedRollbackResult>(
       context,
       'managedServer.rollback',
-      selectorOf(context)
+      heldSelectorOf(context)
     )
     if (!response) {
       return
@@ -177,7 +183,7 @@ export const MANAGED_SERVER_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'environment recover': async (context) => {
-    const params = selectorOf(context)
+    const params = heldSelectorOf(context)
     const acceptChangedState = context.flags.get('accept-changed-state') === true
     if (acceptChangedState && context.flags.get('yes') !== true) {
       throw new RuntimeClientError(
@@ -205,7 +211,7 @@ export const MANAGED_SERVER_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'environment stop': async (context) => {
-    const params = selectorOf(context)
+    const params = heldSelectorOf(context)
     if (context.flags.get('yes') !== true) {
       throw new RuntimeClientError(
         'confirmation_required',
@@ -226,7 +232,7 @@ export const MANAGED_SERVER_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'environment forget': async (context) => {
-    const params = selectorOf(context)
+    const params = heldSelectorOf(context)
     if (context.flags.get('yes') !== true) {
       throw new RuntimeClientError(
         'confirmation_required',

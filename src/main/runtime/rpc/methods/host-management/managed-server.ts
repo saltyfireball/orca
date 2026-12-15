@@ -9,6 +9,7 @@ import {
   type ManagedServerActions
 } from '../../../hosts/management/managed-server-actions-registry'
 import { defineMethod } from '../../core'
+import { forkHoldManagedServerMethods } from '../../../../fork/server-update/managed-server-person'
 
 // Only desktop main registers actions; report absence like an older host's method_not_found.
 function actions(): ManagedServerActions {
@@ -19,7 +20,8 @@ function actions(): ManagedServerActions {
   return registered
 }
 
-export const MANAGED_SERVER_METHODS = [
+// Fork (BAD-1823): an agent's update, rollback, recover, stop and forget wait for a person.
+export const MANAGED_SERVER_METHODS = forkHoldManagedServerMethods([
   defineMethod({
     name: 'managedServer.status',
     permission: 'workspace',
@@ -89,4 +91,4 @@ export const MANAGED_SERVER_METHODS = [
     params: ManagedServerSelector,
     handler: ({ selector }) => actions().forget(selector)
   })
-] as const
+] as const)

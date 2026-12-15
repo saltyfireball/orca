@@ -1,11 +1,15 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { requiredString } from '../rpc-param-primitives'
+import { pairingCallerReportParams } from '../../fork/pairing-caller-report-params'
 
 /** A managed Orca server on this host, by environment name or id. */
 export const ManagedServerSelector = lazyZodSchema(() =>
   z.object({
-    selector: requiredString('Missing required --environment')
+    selector: requiredString('Missing required --environment'),
+    // Fork (BAD-1823): the CLI's caller report; an agent's update, rollback, recover, stop and
+    // forget wait for a person. An older host strips it.
+    ...pairingCallerReportParams()
   })
 )
 

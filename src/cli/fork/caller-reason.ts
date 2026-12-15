@@ -40,7 +40,13 @@ export const CALLER_REASON_COMMANDS: ReadonlySet<string> = new Set([
   'settings set',
   'settings reset',
   'settings apply',
-  'bot set'
+  'bot set',
+  // BAD-1823: upstream's commands for a server this computer deployed over SSH.
+  'environment update',
+  'environment rollback',
+  'environment recover',
+  'environment stop',
+  'environment forget'
 ])
 
 /** What a person-gated command sends: BAD-1374's caller report and the `--reason`. */

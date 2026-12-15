@@ -6581,6 +6581,28 @@ ones `SLRM-123 `).
     - asked with a window, going only after Allow;
     - refused from a paired computer's agent;
     - going at once from the window, a paired window and a phone.
+  - **Servers deployed over SSH (BAD-1823).** Upstream's `managedServer.update`, `rollback`,
+    `recover`, `stop` and `forget` (`host-admin`; `orca environment update`, `rollback`, `recover`,
+    `stop --yes` and `forget --yes`) redeploy, roll back, stop or unlink an orcad server this
+    desktop deployed over SSH, and an update past its terminals or a stop ends its running chats
+    and terminals. They checked no caller beyond upstream's phone limit on `update`. Under the same
+    rule as BAD-1683 an agent's call now waits for Allow in the desktop app (`managed-server`, the
+    question naming the server, the action and `--force`, `--yes` or `--accept-changed-state`),
+    is refused on a host with no window and from a paired computer's agent, and does nothing until
+    then. The CLI sends its caller report (`forkCliCallerReport`, with `--reason`) on the five;
+    the params schema carries the report fields, which an older desktop strips. `status` and
+    `cancelStop` never ask. The Settings buttons (IPC, no RPC), the window, a phone (upstream's
+    own refusal of `force` and `endInProcessTerminals` to a phone stays) and a person's plain
+    shell go as before. Code: `src/main/fork/server-update/managed-server-person.ts`
+    (`forkHoldManagedServerMethods`, `forkManagedServerPerson`); upstream hooks:
+    `host-management/managed-server.ts` (`MANAGED_SERVER_METHODS` is wrapped),
+    `managed-server-params.ts` (`ManagedServerSelector` spreads `pairingCallerReportParams()`),
+    `src/cli/hosts/managed-server.ts` (`heldSelectorOf`) and `src/cli/specs/managed-server.ts`
+    (`--reason` on the five). Test: `managed-server-person.test.ts` (the real CLI handlers over the
+    runtime socket against recorded server actions: an agent's five refused with no window and
+    nothing done; each asked with a window, naming the server and action, and done after Allow; a
+    person's shell, `cancel-stop`, the window and a phone at once; a paired computer's agent
+    refused).
   - **Settings:** `forkServerUpdateAccept` (on), `forkServerUpdateReleasesUrl`,
     `forkServerUpdateMacCertSha1`, `forkServerUpdateMacTeamId`, `forkServerUpdateTurnWaitMinutes`
     (30), `forkServerUpdateInstallCapMinutes` (120, BAD-1261), `forkServerUpdateReadySeconds` (180), `forkServerUpdateAutoRollback` (on),
@@ -11334,6 +11356,7 @@ Apply these in this order. Each one is a single commit.
 540. `BAD-1781 A paired client is read as a person only when it is a phone or a window that declares the person-approvals claim; one that leaves every claim out is an agent, so it waits at the by-hand holds and imports cookies only for named sites after the page approval`
 541. `BAD-1792 The paired desktop mobile offer and hosted browser page tests approve their new pairings with approveForkDevice (a new pairing waits for approval, SLRM-2271), and both run in the fork test set`
 542. `BAD-1822 agentSession.setOption that widens a chat's permission mode waits for a person in the app when a caller the transport does not prove is a person calls it (the orca CLI, a paired computer's agent, a caller of unknown kind), and is refused with no window; narrowing, model and effort picks and the person's own calls go as before`
+543. `BAD-1823 Upstream's managedServer.update, rollback, recover, stop and forget (orca environment update, rollback, recover, stop and forget) wait for a person in the app when an agent calls them, and are refused with no window and from a paired computer's agent; the CLI sends its caller report and --reason; status, cancel-stop, the Settings buttons, a phone and a person's own shell go as before`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
