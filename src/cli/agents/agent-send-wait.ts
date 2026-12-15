@@ -14,6 +14,10 @@ import {
 } from '../../shared/agent-conversations/agent-conversation-contracts'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
 import { forkAgentSendCallerParams } from '../../shared/fork/agent-send-caller'
+import {
+  forkAgentWaitSettledOutput,
+  forkAgentWaitUntilParam
+} from '../fork/agent-wait-settled-flag'
 
 /** `orca agent send` and `orca agent wait`: one message into a chat, then the end of its turn. */
 export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
@@ -53,20 +57,28 @@ export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const timeoutMs = seconds === undefined ? AGENT_WAIT_DEFAULT_MS : seconds * 1000
+    // Fork (BAD-1828): --until settled.
+    const until = await forkAgentWaitUntilParam(flags, client)
     const response = await client
       .call<AgentWaitResult>(
         'agent.wait',
-        { requestId: getRequiredStringFlag(flags, 'request-id'), timeoutMs },
+        { requestId: getRequiredStringFlag(flags, 'request-id'), timeoutMs, ...until },
         { timeoutMs: timeoutMs + AGENT_WAIT_CLIENT_GRACE_MS }
       )
       .catch((error: unknown) => {
         throw agentMethodMissing(error, client, 'wait', '')
       })
-    printResult(response, json, (result) =>
-      formatAgentWait(result, environmentFlag(flags, client), pairingCodeNote(flags))
+    const settled = forkAgentWaitSettledOutput(response.result, until.until !== undefined)
+    printResult(
+      response,
+      json,
+      (result) =>
+        settled?.line ??
+        formatAgentWait(result, environmentFlag(flags, client), pairingCodeNote(flags))
     )
     process.exitCode =
-      response.result.status === 'done' ? 0 : response.result.status === 'timed_out' ? 2 : 1
+      settled?.exitCode ??
+      (response.result.status === 'done' ? 0 : response.result.status === 'timed_out' ? 2 : 1)
   }
 }
 

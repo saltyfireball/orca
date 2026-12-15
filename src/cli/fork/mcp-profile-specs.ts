@@ -6,6 +6,7 @@ import { withForkAgentProfileFlag } from './agent-profile-specs'
 import { withForkServiceSendFlag } from './service-send-specs'
 import { withForkAutomationOwnerTokenFlag } from './automation-owner-token'
 import { withForkBusyChatFlag } from './automation-busy-chat-flag'
+import { withForkAgentWaitUntilFlag } from './agent-wait-settled-flag'
 
 export const FORK_MCP_PROFILE_FLAG = 'mcp-profile'
 
@@ -59,8 +60,11 @@ export function withForkMcpProfileFlag(specs: CommandSpec[]): CommandSpec[] {
   // BAD-742: `orchestration send --as-service` through the same hook.
   // BAD-1129: --owner-token-file on automations create and edit.
   // BAD-1826: --busy-chat on automations create and edit.
-  return withForkBusyChatFlag(
-    withForkAutomationOwnerTokenFlag(withForkServiceSendFlag(withForkAgentProfileFlag(specs)))
+  // BAD-1828: --until settled on agent wait.
+  return withForkAgentWaitUntilFlag(
+    withForkBusyChatFlag(
+      withForkAutomationOwnerTokenFlag(withForkServiceSendFlag(withForkAgentProfileFlag(specs)))
+    )
   ).map((spec) =>
     LAUNCH_PATHS.includes(spec.path.join(' '))
       ? {
