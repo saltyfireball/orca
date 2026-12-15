@@ -96,6 +96,8 @@ export type SparsePreset = {
 export type CreateWorktreeArgs = {
   repoId: string
   name: string
+  /** Fork (BAD-1829): the person pressed Create anyway on the nearly-full-disk refusal. */
+  forkCreateAnyway?: true
   /** Retire only generator-chosen names. User-typed pool names remain reusable; omitted callers retain legacy behavior. */
   nameWasGenerated?: boolean
   /** Readable label stored separately from the git-safe branch/path seed, e.g. a linked artifact’s title. */

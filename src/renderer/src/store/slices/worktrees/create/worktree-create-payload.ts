@@ -93,6 +93,7 @@ function sharedCreateFields(
   const { options } = request
   return {
     name: attempt.name,
+    ...(request.forkCreateAnyway ? { forkCreateAnyway: true } : {}),
     ...(options?.nameWasGenerated ? { nameWasGenerated: true } : {}),
     baseBranch: request.baseBranch,
     ...(options?.memberBaseBranches && Object.keys(options.memberBaseBranches).length > 0

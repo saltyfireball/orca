@@ -11068,6 +11068,40 @@ ones `SLRM-123 `).
     `automation-project-launch-flags.ts` (the flag on create and a project edit),
     and `automation-maker-scope.ts` (an edit of it re-stamps the maker).
 
+- **A new workspace on a nearly full disk is refused, with Create anyway (BAD-1829).** Orca read
+  free space only for a window notice (`isDiskAlmostFull`: under 10 GB, or under 5% of a small
+  disk), the environment doctor and a few installs, so a create on a full disk failed inside git
+  half done, and workers and automations on a server got no warning at all.
+  - **The check.** Before git runs, a local worktree create reads the free space of the volume
+    that would hold the workspace (the workspace root, read at its nearest folder that exists)
+    and is refused under the same threshold. It covers the runtime create (`worktree.create`
+    from the CLI or a paired window, a worker start, an automation run's new workspace, an
+    agent launch into a new workspace) through `forkProjectWorktreeCreate`, and the window's own
+    create over IPC (`worktrees:create`). The refusal names the host, the free and total space and
+    the cleanup commands (`orca workspace cleanup preview`, `orca workspace reclaim --dry-run`).
+  - **Create anyway.** The app shows a person's refusal as a toast with Create anyway; pressing it
+    sends the create again with `forkCreateAnyway`, which then creates. A caller that is an agent,
+    a worker start or a move's target (all `forkRepoProgramsOff`) gets no Create anyway: the flag
+    is ignored for them.
+  - **Never blocking on the read.** A read that fails or takes over one second lets the create go
+    on.
+  - **Limits.** Folder workspaces write nothing and are not checked. SSH workspaces would need the
+    read on the remote host and are left out of this version. No owner notice is sent; the
+    refusal is the error the worker start or the automation run reports.
+  - **Test.** `low-disk-create.test.ts` (the real RPC, runtime create and git, with the free-space
+    read stood in): the threshold; a worker start and an automation run's create refused before
+    any folder is made, naming the host, the space and both commands; `worktree.create` refused,
+    an agent's Create anyway refused and a person's Create anyway created; a failed read and a read
+    that never answers let the create go on; a disk with room creates.
+  - **Code.** `src/main/fork/low-disk-create/`, `src/shared/fork/low-disk-create.ts`,
+    `src/renderer/src/fork/low-disk-create/fork-create-anyway.ts`. Upstream hooks:
+    `register-worktree-create-handlers.ts` (`forkRefuseLowDiskCreate` before `createLocalWorktree`),
+    `create-worktree.ts` (`forkAskCreateAnyway` in the attempt loop's catch),
+    `worktree-create-payload.ts`, `create-types.ts`, `worktree-create-params.ts`,
+    `worktree-create-args.ts` and `runtime-managed-worktree-create-types.ts` (the
+    `forkCreateAnyway` field); `workspace-creation.ts` already calls the fork's
+    `forkProjectWorktreeCreate`, which now runs the check first.
+
 ## Patch list
 
 Apply these in this order. Each one is a single commit.
@@ -11625,6 +11659,7 @@ Apply these in this order. Each one is a single commit.
 550. `BAD-1818 Archive on merge runs in the main window only and leaves a workspace another window holds (its own window, or a tab window showing part of it); closing that window lets a later check archive it`
 551. `BAD-1825 An Orca pane an agent started with a command (terminal.create or split) or submitted a line into (terminal.send) is marked on the host, and the person check reads an owner command run in it as the agent's until a person submits a line there, so orca terminal create or send no longer hands an agent the person's answer`
 552. `BAD-1820 The base branch Sync, its Undo and the checked-out fast-forward switch off every hook the checkout's config names (Git 2.54), and the fast-forward also its fsmonitor and smudge filters`
+553. `BAD-1829 A local worktree create on a nearly full disk (isDiskAlmostFull on the workspace root's volume) is refused before git runs, naming the host, the free space and the cleanup commands; a person's create in the app offers Create anyway, a worker start, an automation run and an agent's create get none, and a read that fails or takes over a second never blocks`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

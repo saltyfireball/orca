@@ -83,6 +83,7 @@ export function buildManagedWorktreeCreateArgs(
     runHooks: params.runHooks === true,
     // Fork (BAD-1720): a move's target create; it only turns programs off, so a caller gains nothing by leaving it out.
     ...(params.forkRepoProgramsOff === true ? { forkRepoProgramsOff: true } : {}),
+    ...(params.forkCreateAnyway === true ? { forkCreateAnyway: true } : {}),
     activate: params.activate === true,
     // Mobile needs host-renderer provisioning; CLI activation also belongs to the host, not its observers.
     navigation: resolveRuntimeNavigationTarget({
