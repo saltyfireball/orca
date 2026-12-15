@@ -374,7 +374,13 @@ ones `SLRM-123 `).
     person. Orca's terminal host (`orca-terminal-host`, or `Orca Agents` running `daemon-entry.js`)
     still counts. A pane of this host stops the walk as before. Linux names a process by its executable
     (`/proc/PID/exe`, or `comm` where it cannot be read), so `exec -a sshd sh` is still `sh`; macOS
-    names it by its command line. An agent program above a terminal is still an agent's. A shell run
+    names it by its command line, the first word's last path part, where a process title's colon
+    ends the name: launchd starts sshd per connection and the process it starts titles itself
+    `sshd-session: alex [priv]` (OpenSSH 9.8 and later; `sshd: alex [priv]` before), launchd's own
+    child with no `sshd` row above it, and its session child `sshd-session: alex@ttys001` (or
+    `alex@notty` for `ssh host cmd`). Read with the colon, no listed host matched, so once the CLI's
+    own step stopped counting as a terminal every plain ssh login on a Mac read as detached. GNU
+    screen's server renames itself `SCREEN` (names are compared in lower case). An agent program above a terminal is still an agent's. A shell run
     by cron or another service with no terminal above it now asks too. Test:
     `caller-process-tree.test.ts` (chains over `setForkCallerProcessRead`: CLI -> sh -> pid 1,
     -> `systemd --user`, two shells deep, a wrapper named `sshd` in argv only, a cron job and a
@@ -387,8 +393,10 @@ ones `SLRM-123 `).
     `caller-process-tree-macos.test.ts` (the CLI's row is the real packaged macOS command line:
     below an adopted wrapper, with launchd as its own parent, run by the app's executable, relaunched
     by a copy of itself, and below `sh` naming an app program as an argument it is an agent's;
-    Terminal.app, iTerm2, an editor from the Dock, ssh, tmux, Orca's terminal host and a registered
-    pane are people). Code: `caller-process-tree.ts`
+    Terminal.app, iTerm2, an editor from the Dock, tmux, `SCREEN`, `mosh-server`, Alacritty, kitty,
+    WezTerm, Ghostty, Zed, Orca's terminal host and a registered pane are people; an ssh login is a
+    person's with launchd directly above the `[priv]` row, for `sshd-session:` and `sshd:` titles,
+    a tty and `notty`). Code: `caller-process-tree.ts`
     and `caller-process-anchors.ts` in `src/main/fork/pairing-person/`. No upstream hook.
   - **A pane an agent typed into (BAD-1825).** The walk ends as a person at the shell of an Orca
     pane, and `orca terminal create --command` and `orca terminal send --enter` (terminal.create,
@@ -11697,7 +11705,7 @@ Apply these in this order. Each one is a single commit.
 543. `BAD-1823 Upstream's managedServer.update, rollback, recover, stop and forget (orca environment update, rollback, recover, stop and forget) wait for a person in the app when an agent calls them, and are refused with no window and from a paired computer's agent; the CLI sends its caller report and --reason; status, cancel-stop, the Settings buttons, a phone and a person's own shell go as before`
 544. `BAD-1817 An automatic agent CLI update installs a release only 24 hours after this host first saw it (kept across restarts, on this host and for a connected computer's run), never one a newer release replaced within the day; a person's Update installs at once and the settings row says when the waiting release installs`
 545. `BAD-1824 The owner gate reads a paired client that is not a phone or a claimed window as an agent whatever it reports, so its owner actions (Pause all resume, command guard allows, caps, person-only settings, device approve, deny and revoke, server updates) are asked here or refused with no window, and its worktree create runs no repository program in an untrusted project`
-546. `BAD-1821 The person check reads a shell detached from what started it as an agent's at every step above the orca CLI, not only the CLI's own parent: below every login, terminal program, Orca terminal host or pane, a process adopted by init, systemd or launchd (or whose parent left under the walk) is an agent's background wrapper; the CLI's own process and any process running the orca CLI's entry are never a terminal, so a packaged macOS CLI (inside an .app) below a launchd-adopted wrapper, or with launchd as its parent, asks too`
+546. `BAD-1821 The person check reads a shell detached from what started it as an agent's at every step above the orca CLI, not only the CLI's own parent: below every login, terminal program, Orca terminal host or pane, a process adopted by init, systemd or launchd (or whose parent left under the walk) is an agent's background wrapper; the CLI's own process and any process running the orca CLI's entry are never a terminal, so a packaged macOS CLI (inside an .app) below a launchd-adopted wrapper, or with launchd as its parent, asks too; on macOS a process title's colon ends the name (`sshd-session: alex [priv]`), so a plain ssh login, whose `[priv]` process is launchd's child, is a person's`
 547. `BAD-1827 Upstream's managedRuntime.install and remove, bots.links.unlink and the fork's fork.updateInstallWait.resolve with Restart Now, which no orca command calls, wait for a person when the orca CLI calls them, as their held neighbours do, and are refused with no window and from a paired computer's agent; subscribe, cancel, bots.links.list and Stop Waiting stay open`
 548. `BAD-1819 An automation run that makes a new workspace, on the terminal or the chat surface, runs no repository hook, fsmonitor, submodule recursion or repository-scope filter unless the project is trusted`
 549. `BAD-1826 An automation that reuses its chat can be set to steer a busy chat's running turn (--busy-chat steer), as orca agent send --now does; an agent that cannot take a message mid-turn gets it queued, and each run records started, queued, steered or queued-cannot-steer`

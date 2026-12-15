@@ -77,8 +77,16 @@ describe('a packaged macOS orca CLI', () => {
         '/Applications/Sample Editor.app/Contents/MacOS/Sample Editor'
       ]
     ],
-    ['an ssh login', ['-zsh', 'sshd: alex@ttys001', 'sshd: alex [priv]', '/usr/sbin/sshd -i']],
     ['tmux', ['-zsh', 'tmux new -s work']],
+    // GNU screen's server renames its own program to SCREEN; the client that started it has left.
+    ['screen', ['/bin/zsh', 'SCREEN -S work']],
+    // mosh-server forks away from the ssh session that started it, so launchd adopts it.
+    ['mosh', ['-zsh', '/opt/homebrew/bin/mosh-server new -s -c 256 -l LANG=en_US.UTF-8']],
+    ['Alacritty', ['-zsh', '/Applications/Alacritty.app/Contents/MacOS/alacritty']],
+    ['kitty', ['/bin/zsh -l', '/Applications/kitty.app/Contents/MacOS/kitty']],
+    ['WezTerm', ['-zsh', '/Applications/WezTerm.app/Contents/MacOS/wezterm-gui']],
+    ['Ghostty', ['-zsh', '/Applications/Ghostty.app/Contents/MacOS/ghostty']],
+    ['Zed', ['/bin/zsh -i', '/Applications/Zed.app/Contents/MacOS/zed']],
     [
       "Orca's terminal host",
       [
@@ -105,5 +113,32 @@ describe('a packaged macOS orca CLI', () => {
     } finally {
       unregisterPty('pty-1821-mac')
     }
+  })
+})
+
+// BAD-1821: macOS runs sshd per connection from launchd, and the process it starts sets its title
+// (`sshd-session: alex [priv]` since OpenSSH 9.8, `sshd: alex [priv]` before): that process is
+// launchd's own child, with no `sshd` row above it. A colon ends the name in a title. These are the
+// rows `ps -o pid=,ppid=,command=` gave on a packaged build, with the names changed.
+describe('a packaged macOS orca CLI in an ssh login', () => {
+  const sshChain = (title: string, user: string, shell: string): void => {
+    const table = new Map<number, CallerProcess>([
+      [40008, { ppid: 39969, command: `${AGENTS} ${CLI_JS} devices deny sample-code` }],
+      [39969, { ppid: 39968, command: shell }],
+      [39968, { ppid: 39963, command: `${title}: ${user}` }],
+      [39963, { ppid: 1, command: `${title}: alex [priv]` }],
+      [1, { ppid: 0, command: LAUNCHD }]
+    ])
+    setForkCallerProcessRead(async (pid) => table.get(pid) ?? null)
+  }
+
+  it.each([
+    ['sshd-session', 'alex@notty', 'zsh -c orca devices deny sample-code'],
+    ['sshd-session', 'alex@ttys001', '-zsh'],
+    ['sshd', 'alex@notty', 'zsh -c orca devices deny sample-code'],
+    ['sshd', 'alex@ttys001', '-zsh']
+  ])("in a person's %s %s goes at once", async (title, user, shell) => {
+    sshChain(title, user, shell)
+    expect(await forkCallerProcessAgent(40008)).toBeNull()
   })
 })

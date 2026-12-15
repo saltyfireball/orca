@@ -88,9 +88,14 @@ export function forkCallerProcessTreeReadable(): boolean {
   return (readSlot ?? defaultRead()) !== null
 }
 
+/** macOS: the name a command line gives. BAD-1821: a program that sets a process title writes
+ *  `NAME: ...` (`sshd-session: alex [priv]`, `sshd: alex@ttys001`), so a colon ends the name. */
 function executableName(command: string): string {
   const first = command.trim().split(/\s+/)[0] ?? ''
-  return (first.split('/').pop() ?? '').replace(/^\((.*)\)$/, '$1').replace(/^-/, '')
+  return (first.split('/').pop() ?? '')
+    .replace(/^\((.*)\)$/, '$1')
+    .replace(/^-/, '')
+    .replace(/:$/, '')
 }
 
 const detached = (pid: number, at: number): string =>
