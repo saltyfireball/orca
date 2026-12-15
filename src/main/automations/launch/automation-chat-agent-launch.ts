@@ -99,6 +99,8 @@ async function launchChat(
                     ? { approvedSetupHash: automation.setupTrustHash }
                     : {}),
                   activate: false,
+                  // Fork (BAD-1819): nobody watches a run's checkout; no repository program runs unless the project is trusted.
+                  forkRepoProgramsOff: true,
                   automationProvenanceRequest: {
                     automationId: automation.id,
                     automationRunId: run.id,
