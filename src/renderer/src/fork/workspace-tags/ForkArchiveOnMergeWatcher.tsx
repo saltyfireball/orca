@@ -3,6 +3,9 @@
 // branch and the workspace record and refuses a checkout with uncommitted or unpushed work. It
 // leaves the open workspace, a busy one, the main checkout and one snoozed until merge (that
 // snooze settles first) alone. A refused try waits 30 minutes. Mounted once through ForkRootHosts.
+// BAD-1818: every full app window mounts ForkRootHosts, so only the main window runs the check, and
+// a workspace another window holds (its owner in main's window ownership snapshot, or a tab window
+// showing part of it) counts as open: it is archived only once that window lets it go.
 import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -24,6 +27,16 @@ import { isForkSnoozeWorktreeMerged } from '../snooze/snooze-watch'
 import { readForkSnoozeEntries } from '../snooze/snooze-client'
 import { forkClaudeWorktreeTarget } from '../claude-account-move/fork-claude-move-actions'
 import { restoreForkArchivedWorktree } from './fork-archived-restore'
+import {
+  currentWindowKey,
+  getWindowOwnershipSnapshot,
+  hasWindowOwnershipSnapshotHydrated,
+  isMainWindow,
+  ownerWindowKeyOfWorkspace,
+  subscribeWindowOwnershipSnapshot,
+  workspaceIdentityForRenderer
+} from '@/lib/workspace/ownership/window-ownership-client'
+import type { WindowOwnershipSnapshot } from '../../../../shared/window-ownership/window-claims'
 
 const TICK_MS = 60_000
 const THROTTLE_MS = 2_000
@@ -79,43 +92,80 @@ async function archive(state: AppState, worktree: Worktree): Promise<void> {
   }
 }
 
+/** BAD-1818: true when a window other than this one holds the workspace or a tab of it. */
+export function forkShownInAnotherWindow(
+  worktree: Pick<Worktree, 'id' | 'hostId'>,
+  snapshot: WindowOwnershipSnapshot
+): boolean {
+  if (ownerWindowKeyOfWorkspace(worktree.id, worktree.hostId, snapshot) !== currentWindowKey()) {
+    return true
+  }
+  const identity = workspaceIdentityForRenderer(worktree.id, worktree.hostId)
+  return (snapshot.splitByWorkspace?.[identity] ?? []).some(
+    (split) => split.windowKey !== currentWindowKey()
+  )
+}
+
+/** One pass: archives each merged, idle workspace no window shows. Exported for its test. */
+export function forkArchiveOnMergeCheck(
+  triedAt: Map<string, number>,
+  run: (state: AppState, worktree: Worktree) => void = (state, worktree) =>
+    void archive(state, worktree)
+): void {
+  const state = useAppStore.getState()
+  if (!isMainWindow() || !readForkWorkspaceTagSettings(state.settings).archiveOnMerge) {
+    return
+  }
+  // Before main's first snapshot arrives every workspace would read as this window's own.
+  if (
+    typeof window !== 'undefined' &&
+    window.api?.ownership &&
+    !hasWindowOwnershipSnapshotHydrated()
+  ) {
+    return
+  }
+  const snapshot = getWindowOwnershipSnapshot()
+  const now = Date.now()
+  for (const list of Object.values(selectWorktreesByRepo(state) ?? {})) {
+    for (const worktree of list ?? []) {
+      const key = forkWorkspaceTagKey(worktree.id, worktree.hostId)
+      const facts = {
+        isArchived: worktree.isArchived,
+        isMainWorktree: worktree.isMainWorktree,
+        hasBranch: Boolean(worktree.branch),
+        merged: false,
+        active:
+          state.activeWorktreeId === worktree.id || forkShownInAnotherWindow(worktree, snapshot),
+        busy: false,
+        snoozedUntilMerge: false,
+        lastTriedAt: triedAt.get(key) ?? 0
+      }
+      // The cheap facts first; the review, agent and snooze reads only for a candidate.
+      if (!shouldForkArchiveOnMerge({ ...facts, merged: true }, now)) {
+        continue
+      }
+      facts.merged = isForkSnoozeWorktreeMerged(state, worktree)
+      facts.busy = facts.merged && busy(state, worktree)
+      facts.snoozedUntilMerge = facts.merged && snoozedUntilMerge(worktree)
+      if (shouldForkArchiveOnMerge(facts, now)) {
+        triedAt.set(key, now)
+        run(state, worktree)
+      }
+    }
+  }
+}
+
 export function ForkArchiveOnMergeWatcher(): null {
   useEffect(() => {
+    // BAD-1818: one watcher for the app; a project, bot, workspace or tab window runs none.
+    if (!isMainWindow()) {
+      return
+    }
     const triedAt = new Map<string, number>()
     let timer: ReturnType<typeof setTimeout> | null = null
     const check = (): void => {
       timer = null
-      const state = useAppStore.getState()
-      if (!readForkWorkspaceTagSettings(state.settings).archiveOnMerge) {
-        return
-      }
-      const now = Date.now()
-      for (const list of Object.values(selectWorktreesByRepo(state) ?? {})) {
-        for (const worktree of list ?? []) {
-          const key = forkWorkspaceTagKey(worktree.id, worktree.hostId)
-          const facts = {
-            isArchived: worktree.isArchived,
-            isMainWorktree: worktree.isMainWorktree,
-            hasBranch: Boolean(worktree.branch),
-            merged: false,
-            active: state.activeWorktreeId === worktree.id,
-            busy: false,
-            snoozedUntilMerge: false,
-            lastTriedAt: triedAt.get(key) ?? 0
-          }
-          // The cheap facts first; the review, agent and snooze reads only for a candidate.
-          if (!shouldForkArchiveOnMerge({ ...facts, merged: true }, now)) {
-            continue
-          }
-          facts.merged = isForkSnoozeWorktreeMerged(state, worktree)
-          facts.busy = facts.merged && busy(state, worktree)
-          facts.snoozedUntilMerge = facts.merged && snoozedUntilMerge(worktree)
-          if (shouldForkArchiveOnMerge(facts, now)) {
-            triedAt.set(key, now)
-            void archive(state, worktree)
-          }
-        }
-      }
+      forkArchiveOnMergeCheck(triedAt)
     }
     const schedule = (): void => {
       if (timer === null) {
@@ -123,9 +173,11 @@ export function ForkArchiveOnMergeWatcher(): null {
       }
     }
     const stopStore = useAppStore.subscribe(schedule)
+    const stopWindows = subscribeWindowOwnershipSnapshot(schedule)
     const stopTick = installWindowVisibilityInterval({ run: check, intervalMs: TICK_MS })
     return () => {
       stopStore()
+      stopWindows()
       stopTick()
       if (timer !== null) {
         clearTimeout(timer)

@@ -8390,6 +8390,15 @@ ones `SLRM-123 `).
     keep; it asks GitHub for nothing more.
     A pull request the PR babysitter (SLRM-2386) merges is archived the same way when this is on;
     the babysitter itself never archives, and agent guards (SLRM-2385) never answer approvals.
+    Several app windows (upstream v1.4.310, BAD-1818): every full window mounts the watcher, so
+    only the main window runs the check, and "open" also covers a workspace another window
+    holds: its owner in main's window ownership snapshot (`ownerByWorkspace`) is another window,
+    or a tab window shows part of it (`splitByWorkspace`). A workspace moved to its own window
+    is therefore left alone after its pull request merges, and archived by a later check once
+    that window closes (a snapshot change runs the check). A project or bot window holds all its
+    workspaces, so none of them is archived while it is open. The check waits for main's first
+    snapshot. Test: `archive-on-merge-windows.test.ts` (the real check and ownership client; two
+    windows' workspaces, a tab window, a closed window, a second window that archives nothing).
   - Prompt stash (`forkPromptStash`, unset is on). Cmd+S (Ctrl+S on Windows and Linux) in a chat
     message box with a draft sets it aside with its attachments (by their kept paths), pasted
     text files and pills, and empties the box; in an empty box it brings the newest back. The
@@ -11561,6 +11570,7 @@ Apply these in this order. Each one is a single commit.
 547. `BAD-1827 Upstream's managedRuntime.install and remove, bots.links.unlink and the fork's fork.updateInstallWait.resolve with Restart Now, which no orca command calls, wait for a person when the orca CLI calls them, as their held neighbours do, and are refused with no window and from a paired computer's agent; subscribe, cancel, bots.links.list and Stop Waiting stay open`
 548. `BAD-1819 An automation run that makes a new workspace, on the terminal or the chat surface, runs no repository hook, fsmonitor, submodule recursion or repository-scope filter unless the project is trusted`
 549. `BAD-1826 An automation that reuses its chat can be set to steer a busy chat's running turn (--busy-chat steer), as orca agent send --now does; an agent that cannot take a message mid-turn gets it queued, and each run records started, queued, steered or queued-cannot-steer`
+550. `BAD-1818 Archive on merge runs in the main window only and leaves a workspace another window holds (its own window, or a tab window showing part of it); closing that window lets a later check archive it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
