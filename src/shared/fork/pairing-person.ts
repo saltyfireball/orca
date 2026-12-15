@@ -99,6 +99,8 @@ export type OwnerControlAction =
   | 'agent-cli-update'
   // BAD-1782: upstream's workspaceCleanup.applyRules and deleteOldOrcaChats, from anyone but a person.
   | 'workspace-cleanup'
+  // BAD-1822: agentSession.setOption that widens a chat's permission mode, from anyone but a person.
+  | 'chat-permission'
 
 export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
@@ -140,7 +142,9 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'agent-cli-update':
     'installing a new build of an agent CLI on this host (which every later session of that agent runs)',
   'workspace-cleanup':
-    "new workspace cleanup rules and the removal pass they run, or deleting old Orca chats and turning on deleting a workspace's chats with it"
+    "new workspace cleanup rules and the removal pass they run, or deleting old Orca chats and turning on deleting a workspace's chats with it",
+  'chat-permission':
+    "widening a chat's permission mode (which approvals the chat still asks the user for, up to Full access)"
 }
 
 export function isPairingAccessAction(action: PairingPersonAction): boolean {

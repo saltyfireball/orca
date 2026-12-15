@@ -16,6 +16,7 @@ import '../../../../../../shared/rpc-contract/structured-agent-session/structure
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 import { forkRefuseAgentApprovalAnswer } from '../../../../../fork/pairing-person/agent-approval-answer'
+import { forkChatPermissionWidenPerson } from '../../../../../fork/pairing-person/chat-permission-person'
 import { RespondToQuestionParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-question-params'
 
 export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
@@ -49,11 +50,19 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
     params: SetOptionParams,
-    handler: async (params, ctx) =>
-      requireSessionHost(ctx, params.envelope.sessionId).setOption(
+    handler: async (params, ctx) => {
+      const host = requireSessionHost(ctx, params.envelope.sessionId)
+      // Fork (BAD-1822): a wider permission mode from an agent waits for a person.
+      await forkChatPermissionWidenPerson(
+        ctx,
+        host.deps.store.getRecord(params.envelope.sessionId),
+        params
+      )
+      return host.setOption(
         { ...callerFor(ctx), readsOptionsWithoutModel: clientReadsOptionsWithoutModel(ctx) },
         params
       )
+    }
   }),
   defineMethod({
     name: 'agentSession.setTargetSelection',

@@ -879,6 +879,28 @@ ones `SLRM-123 `).
     command answers a card, so only an agent speaking the RPC by hand was refused; the Orca window,
     a phone and a paired window answer as before. Answering a chat's question
     (`respondToQuestion`) is unchanged.
+  - **A chat's permission mode (BAD-1822).** `agentSession.setOption` with the `permissionMode` key
+    set any mode the chat's agent offers, from any caller, so an agent refused at the approval card
+    could switch its own chat or another to Full access and skip the cards. Now a mode wider than
+    the chat's current one, from a caller the transport does not prove is a person
+    (`isPersonCaller`: the orca CLI on this host or over a pairing, a paired client that is neither
+    a phone nor a window that says it is one, a declared client with no identity), waits for Allow
+    in the desktop app (`chat-permission`, the question naming the chat as its target and both modes) and is
+    refused on a host with no window. Wider is read on the agent's own list of modes
+    (`agentChatPermissionModes`, narrowest first), with `own` after them; an unset mode counts as
+    Ask and a mode the agent does not list counts as wider. A narrower or equal mode, a model,
+    effort or any other option go at once, and the window, a phone and a paired window change the
+    mode as before. No orca command sets the mode. Code:
+    `src/main/fork/pairing-person/chat-permission-person.ts` (`forkChatPermissionWidenPerson`,
+    `forkPermissionModeWidens`); upstream hook: `structured-agent-session-prompt-response.ts` (the
+    `setOption` handler calls it with the chat's saved record before `host.setOption`). Limit: the
+    record is read before the host's own write, so a person's narrowing that lands between the two
+    is compared against the older mode. Test: `chat-permission-person.test.ts` (the dispatcher, the
+    real method and a real structured host with two attached Claude chats: Accept edits to Full
+    access refused with no window from the orca CLI, a paired computer's CLI and a client of no
+    known kind on the agent's own chat and another chat, going after Allow with the question naming
+    the chat; back to Accept edits, Ask and a model pick at once; the window, a paired window and a
+    phone at once).
   - **MCP App tool calls (BAD-1780).** Upstream v1.4.307's `agentSession.mcpAppCallTool` runs a
     tool of a chat's MCP App through the chat's own agent, with the person's MCP credentials, and
     took the client's `confirmed` flag as the person's yes from any caller; a Claude chat asked no
@@ -11311,6 +11333,7 @@ Apply these in this order. Each one is a single commit.
 539. `BAD-1782 Upstream's workspaceCleanup.applyRules and deleteOldOrcaChats wait for a person in the app when a caller the transport does not prove is a person calls them (the orca CLI, a paired computer's agent, a caller of unknown kind), and are refused with no window; the previews and the person's own calls go as before`
 540. `BAD-1781 A paired client is read as a person only when it is a phone or a window that declares the person-approvals claim; one that leaves every claim out is an agent, so it waits at the by-hand holds and imports cookies only for named sites after the page approval`
 541. `BAD-1792 The paired desktop mobile offer and hosted browser page tests approve their new pairings with approveForkDevice (a new pairing waits for approval, SLRM-2271), and both run in the fork test set`
+542. `BAD-1822 agentSession.setOption that widens a chat's permission mode waits for a person in the app when a caller the transport does not prove is a person calls it (the orca CLI, a paired computer's agent, a caller of unknown kind), and is refused with no window; narrowing, model and effort picks and the person's own calls go as before`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
