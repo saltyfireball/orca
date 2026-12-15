@@ -11007,6 +11007,40 @@ ones `SLRM-123 `).
     `automation-project-launch-flags.ts` (the flag on create and a project edit),
     and `automation-maker-scope.ts` (an edit of it re-stamps the maker).
 
+- **`orca agent wait --until settled` (BAD-1828).** Upstream's `orca agent wait` ends with the turn
+  that took one `agent send`, so a script that sends a coordinator its job and waits got `done`
+  while the workers it started still ran, and nothing told it when their reports had been read.
+  - **The flag.** `orca agent wait <request-id> --until settled` (`until: 'settled'` on
+    `agent.wait`) returns `settled` (exit 0) only when the send's own turn ended, the chat has no
+    running or queued turn and no background task, every worker of every Run the chat coordinates
+    has ended or reported (here or on a paired server: a reserved placement and a remote Dispatch
+    hold it as a local one does), and no mail waits for the chat or its Runs. Nothing may hold it
+    for 2 s first, so a report's mail handed to the chat does not read as the end.
+  - **Other answers.** `needs_answer` (exit 3) with the id and kind of the question or permission
+    request the chat waits on; `worker_lost` (exit 1) once everything else finished, naming each
+    worker of a Task made since the send whose last attempt failed without a report (a Task whose
+    worker reported a failure is not lost); `timed_out` (exit 2) with `stage: settling` and the
+    list of what still holds it (the send's turn, a running turn, queued messages, background
+    tasks, unread mail, running, starting or blocked workers). The send's own fenced, refused and
+    unproven answers are upstream's.
+  - **Default unchanged.** Without `--until`, `agent.wait` runs upstream's `waitForAgentSend`
+    untouched. A host without `agent.wait-until-settled.v1` would drop the param and answer the
+    plain wait, so the CLI refuses `--until settled` there before waiting.
+  - **Test.** `agent-wait-settled.test.ts`: the real `agent.wait` RPC over a real orchestration
+    database and a scripted chat. A coordinator that started two workers and ended its turn is
+    plain `done` at once but `settled` only after both reported, their mail was taken and the
+    follow-up turn ended; a worker whose process exited without a report gives `worker_lost`
+    naming it; a paired-server worker holds the wait from its reservation and through its remote
+    Dispatch and is named when it fails there; an open question gives `needs_answer` with its id;
+    the timeout lists the running worker; plain wait is unchanged. `agent-wait-settled-flag.test.ts`:
+    the CLI handler sends `until`, prints the holds and exit codes, refuses an older host, and plain
+    wait sends no `until`.
+  - **Code.** `src/main/fork/agent-wait-settled/`, `src/shared/fork/agent-wait-settled.ts`,
+    `src/cli/fork/agent-wait-settled-flag.ts`. Upstream hooks: `agent-conversation-methods.ts` (the
+    `agent.wait` branch), `agent-conversation-params.ts` (`until`), `protocol-version.ts` (the
+    capability), `agent-send-wait.ts` (the flag, its line and exit code) and
+    `mcp-profile-specs.ts` (the spec).
+
 ## Patch list
 
 Apply these in this order. Each one is a single commit.
@@ -11561,6 +11595,7 @@ Apply these in this order. Each one is a single commit.
 547. `BAD-1827 Upstream's managedRuntime.install and remove, bots.links.unlink and the fork's fork.updateInstallWait.resolve with Restart Now, which no orca command calls, wait for a person when the orca CLI calls them, as their held neighbours do, and are refused with no window and from a paired computer's agent; subscribe, cancel, bots.links.list and Stop Waiting stay open`
 548. `BAD-1819 An automation run that makes a new workspace, on the terminal or the chat surface, runs no repository hook, fsmonitor, submodule recursion or repository-scope filter unless the project is trusted`
 549. `BAD-1826 An automation that reuses its chat can be set to steer a busy chat's running turn (--busy-chat steer), as orca agent send --now does; an agent that cannot take a message mid-turn gets it queued, and each run records started, queued, steered or queued-cannot-steer`
+550. `BAD-1828 orca agent wait --until settled returns only when the chat, every worker it started (here or on a paired server) and the turns their reports started have finished; needs_answer names an open question, worker_lost a worker that ended without a report, and a timeout lists what still runs; plain wait is unchanged`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

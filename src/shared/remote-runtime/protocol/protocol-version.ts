@@ -31,6 +31,7 @@ import {
   FORK_PAIR_MOBILE_PERSON_RUNTIME_CAPABILITY
 } from '../../fork/pairing-person'
 import { FORK_DELEGATED_OWNER_MARKS_RUNTIME_CAPABILITY } from '../../fork/delegated-owner-marks-capability'
+import { FORK_AGENT_WAIT_SETTLED_RUNTIME_CAPABILITY } from '../../fork/agent-wait-settled'
 import { FILES_RUNTIME_CAPABILITIES } from '../../file-access/files-runtime-capabilities'
 import { HOST_RUNTIME_CAPABILITIES } from './host-runtime-capabilities'
 import { MOBILE_RUNTIME_CAPABILITIES } from './mobile-runtime-capabilities'
@@ -94,6 +95,7 @@ export const RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     FORK_PAIRING_PERSON_RUNTIME_CAPABILITY,
     FORK_PAIRING_REVOKE_PERSON_RUNTIME_CAPABILITY,
     FORK_DELEGATED_OWNER_MARKS_RUNTIME_CAPABILITY,
+    FORK_AGENT_WAIT_SETTLED_RUNTIME_CAPABILITY,
     FORK_PAIR_MOBILE_PERSON_RUNTIME_CAPABILITY,
     ...MOBILE_RUNTIME_CAPABILITIES,
     ...ORCAD_RUNTIME_CAPABILITIES,

@@ -49,6 +49,8 @@ export const AgentWaitParams = lazyZodSchema(() =>
         isOrchestrationRetryRequestId,
         'The receipt is the request ID `orca agent send` printed'
       ),
-    timeoutMs: z.number().int().positive().max(AGENT_WAIT_MAX_MS).optional()
+    timeoutMs: z.number().int().positive().max(AGENT_WAIT_MAX_MS).optional(),
+    // Fork (BAD-1828): follow the chat past this turn, to the end of the work it started.
+    until: z.literal('settled').optional()
   })
 )

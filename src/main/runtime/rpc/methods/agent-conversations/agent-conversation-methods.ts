@@ -26,6 +26,8 @@ import { forkAgentReadPlace } from '../../../../fork/agent-read-place/agent-read
 import type { ForkAgentReadPlace } from '../../../../../shared/fork/agent-read-place'
 import { sendToAgentConversation } from '../../../agent-conversations/agent-conversation-send'
 import { waitForAgentSend } from '../../../agent-conversations/agent-conversation-wait'
+import { forkWaitForAgentSendSettled } from '../../../../fork/agent-wait-settled/agent-wait-settled'
+import type { ForkAgentWaitSettledResult } from '../../../../../shared/fork/agent-wait-settled'
 
 // Listing reads every workspace's open agents, so no workspace page may hide one.
 const AGENT_LIST_WORKTREE_LIMIT = 10_000
@@ -96,6 +98,10 @@ export const AGENT_CONVERSATION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AgentWaitParams,
-    handler: async (params, ctx): Promise<AgentWaitResult> => waitForAgentSend(ctx, params)
+    // Fork (BAD-1828): `until: settled` waits for the chat, its workers and their reports' turns.
+    handler: async (params, ctx): Promise<AgentWaitResult | ForkAgentWaitSettledResult> =>
+      params.until === 'settled'
+        ? forkWaitForAgentSendSettled(ctx, params)
+        : waitForAgentSend(ctx, params)
   })
 ]
