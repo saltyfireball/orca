@@ -1,5 +1,5 @@
 import { mainSessionFetch } from '../../network/main-session-fetch'
-import { currentForkStablyCloudEnabled } from '../../fork/stably-cloud/stably-cloud-source'
+import { forkFeedUrl } from '../../fork/blackfish-share/blackfish-share-hosts'
 import { compareVersions, isValidVersion } from '../releases/updater-fallback'
 import { recordRolloutPayload } from '../rollout/rollout-flags'
 
@@ -10,11 +10,12 @@ export type NudgeConfig = {
 }
 
 export async function fetchNudge(): Promise<NudgeConfig | null> {
-  if (!currentForkStablyCloudEnabled()) {
-    return null // Fork (BAD-896)
+  const feedUrl = forkFeedUrl('https://orca.dev/whats-new/nudge.json') // Fork (BAD-896, BAD-1890)
+  if (!feedUrl) {
+    return null
   }
   try {
-    const res = await mainSessionFetch('https://orca.dev/whats-new/nudge.json', {
+    const res = await mainSessionFetch(feedUrl, {
       signal: AbortSignal.timeout(5000)
     })
     if (!res.ok) {

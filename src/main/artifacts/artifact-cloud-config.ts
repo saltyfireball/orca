@@ -1,5 +1,8 @@
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { assertForkStablyCloudOn } from '../fork/stably-cloud/stably-cloud-source'
+import {
+  forkShareApiDefault,
+  forkShareFirstPartyDomains
+} from '../fork/blackfish-share/blackfish-share-hosts'
 
 const PRODUCTION_ARTIFACTS_API_URL = 'https://share.onorca.dev'
 
@@ -16,11 +19,11 @@ export function resolveArtifactCloudApiUrl(
   env: NodeJS.ProcessEnv = process.env,
   packaged = isPackaged()
 ): string {
-  assertForkStablyCloudOn() // Fork (BAD-896)
+  const defaultUrl = forkShareApiDefault(PRODUCTION_ARTIFACTS_API_URL) // Fork (BAD-896, BAD-1890)
   const candidate = override?.trim() || env.ORCA_ARTIFACTS_API_URL?.trim()
-  const url = new URL(candidate || PRODUCTION_ARTIFACTS_API_URL)
+  const url = new URL(candidate || defaultUrl)
   const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
-  const firstParty = ['onorca.dev', 'orca.dev'].some(
+  const firstParty = forkShareFirstPartyDomains(['onorca.dev', 'orca.dev']).some(
     (domain) => url.hostname === domain || url.hostname.endsWith(`.${domain}`)
   )
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback && !packaged)) {

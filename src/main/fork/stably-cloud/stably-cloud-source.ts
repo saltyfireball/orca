@@ -2,6 +2,11 @@
 // change reaches each new request with no restart and the stock cloud modules need no store.
 import {
   FORK_STABLY_CLOUD_OFF_MESSAGE,
+  type ForkCloudProvider,
+  type ForkCloudService,
+  forkCloudDomain,
+  forkCloudProvider,
+  forkCloudServiceUrlFor,
   forkStablyCloudEnabled
 } from '../../../shared/fork/stably-cloud'
 
@@ -35,4 +40,17 @@ export function forkStablyCloudGate(fetchImpl: typeof globalThis.fetch): typeof 
     assertForkStablyCloudOn()
     return fetchImpl(input, init)
   }
+}
+
+/** Blackfish Cloud (BAD-1886): the provider for every hosted service, read per call. */
+export function currentForkCloudProvider(): ForkCloudProvider {
+  return forkCloudProvider(readSettings())
+}
+
+/** A hosted service's base URL now; null when the provider is none or Blackfish has no domain. */
+export function forkCloudServiceUrl(
+  service: ForkCloudService,
+  provider: ForkCloudProvider = currentForkCloudProvider()
+): string | null {
+  return forkCloudServiceUrlFor(provider, service, forkCloudDomain(readSettings()))
 }
