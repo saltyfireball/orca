@@ -1,3 +1,9 @@
+<!-- Blackfish fork block (FORK.md, upstream hooks): keep it first and short; the rest is upstream's README. -->
+
+> **Blackfish** is a fork of [Orca](https://github.com/stablyai/orca) that merges each upstream release and adds its own changes. Actions that widen what agents may do (approvals, paired devices, guards, spending, person-only settings) wait for a person in the app, and agents run no repository programs (git hooks, filters) in untrusted projects. It also adds paired servers, bot features and its own signed macOS builds. [Latest release](https://github.com/saltyfireball/orca/releases/latest) (its notes list the changes) - [FORK.md](FORK.md) (what each change does and why). Everything below is upstream's README.
+
+<!-- /Blackfish fork block -->
+
 <h1 align="center">
   <a href="https://orca.dev"><img src="resources/build/icon.png" alt="Orca" width="64" valign="middle" /></a> Orca
 </h1>

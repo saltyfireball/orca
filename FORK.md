@@ -11155,6 +11155,54 @@ ones `SLRM-123 `).
     `forkCreateAnyway` field); `workspace-creation.ts` already calls the fork's
     `forkProjectWorktreeCreate`, which now runs the check first.
 
+- **Release notes list the cards since the last release, and the README says what the fork is
+  (BAD-1851).** A release carried one line ("Self-signed macOS build of upstream vX plus the fork
+  patches in FORK.md"), and the README and repository description were upstream's, so nobody
+  looking at the fork could see what changed in a release or why the fork exists.
+  - **The notes.** `config/scripts/fork/fork-release-notes.mjs` writes them: a short intro (what
+    the fork is, linking FORK.md at the release tag), the upstream version the release is built
+    on, then every card landed since the previous fork release, one line per card (key and the
+    subject of its first commit, `(N commits)` when it has more), linked to its FORK.md line
+    (`?plain=1#L<n>` at the tag: a heading that names the key, else a feature bullet, else
+    another line, else the patch list). Cards are grouped by their subject: Upstream merge (names
+    an upstream version and a merge or follow-up), Security and approvals (a person, approval,
+    refusal, guard, owner, trust, secret, permission, hook, hold), Fixes, Features, else Other
+    cards. Commits with no key go under Other fork changes, the ones about an upstream merge under
+    Upstream merge, with `Merged upstream vX` for each `Merge upstream vX into main`.
+  - **Which commits.** The previous fork release is the highest published fork release tag (no
+    pre-release, no draft) whose commit is an ancestor of this one, so a release cut later from an
+    older commit is skipped. The commits are the first-parent line between the two: fork commits
+    land by fast-forward and upstream comes in as one merge, so upstream's own commits are never
+    listed. The first release under the version scheme lists nothing.
+  - **Nothing private.** The text is commit subjects (already public in git) and fixed wording;
+    the script never reads Linear. It runs the private-names check (`findPrivateNames`, the list
+    in `BLACKFISH_PRIVATE_NAMES_FILE` or `~/.config/blackfish/private-names.txt`) on the text
+    before it writes it: a hit exits 2 and prints only line numbers. Commit subjects follow the
+    same rule as tracked files (`pnpm check:private-names` before a push, and the subject read by
+    hand), but no hook checks a commit message, so in Fork sync the check needs the optional
+    Actions secret `FORK_PRIVATE_NAMES` (the list's text, one term per line). Without it the
+    check is skipped and says so.
+  - **In Fork sync.** build-mac's Write the release notes step, before Publish release: it
+    fetches the history (commits only, `--filter=tree:0`) and tags into the one-commit checkout,
+    lists the published releases with `gh release list`, and writes `release-notes.md`, which
+    `gh release create --notes-file` uses. Any failure, a private-name hit included, falls back to
+    the old one-line notes with a warning, so the notes never hold a release. Dev pre-releases
+    keep their own notes.
+  - **By hand.** `node config/scripts/fork/fork-release-notes.mjs --tag v1.4.310001 --out notes.md`
+    (`--releases FILE` to count only the published releases, `--sha` for a tag not made yet), then
+    `gh release edit -R saltyfireball/orca <tag> --notes-file notes.md`.
+  - **README.** A short block at the very top of `README.md`, between the
+    `Blackfish fork block` comments: what Blackfish adds, links to the latest release and this
+    file. The repository description says it is the Blackfish fork of Orca.
+  - **Test.** `fork-release-notes.test.mjs` (a throwaway git history): tag parsing, the previous
+    release (one cut later from a line never merged is skipped), the FORK.md line choice; the
+    notes for keyed commits, a card with two commits listed once, unkeyed commits, a side-branch
+    merge, an upstream merge whose upstream commits are not listed, a follow-up commit under
+    Upstream merge, the first release and a rebuild with no new commits; the CLI writes clean
+    notes and refuses ones with a private name without printing it.
+  - **Code.** `config/scripts/fork/fork-release-notes.mjs`; `.github/workflows/fork-sync.yml`
+    (Write the release notes, Publish release). Upstream hook: the `README.md` block.
+
 ## Patch list
 
 Apply these in this order. Each one is a single commit.
@@ -11714,6 +11762,7 @@ Apply these in this order. Each one is a single commit.
 552. `BAD-1820 The base branch Sync, its Undo and the checked-out fast-forward switch off every hook the checkout's config names (Git 2.54), and the fast-forward also its fsmonitor and smudge filters`
 553. `BAD-1828 orca agent wait --until settled returns only when the chat, every worker it started (here or on a paired server) and the turns their reports started have finished; needs_answer names an open question, worker_lost a worker that ended without a report, and a timeout lists what still runs; plain wait is unchanged`
 554. `BAD-1829 A local worktree create on a nearly full disk (isDiskAlmostFull on the workspace root's volume) is refused before git runs, naming the host, the free space and the cleanup commands; a person's create in the app offers Create anyway, a worker start, an automation run and an agent's create get none, and a read that fails or takes over a second never blocks`
+555. `BAD-1851 Fork releases carry notes that list the cards landed since the previous fork release (key, subject, FORK.md line, grouped), checked for private names before they are used, and the README opens with a short block on what the fork is`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -11832,6 +11881,8 @@ Fork-only code lives in `fork/` folders:
 
 Upstream files only get short hooks, which keeps merges small:
 
+- README (BAD-1851): the Blackfish fork block, between its two comments at the very top of
+  `README.md`. A merge keeps it first and leaves the rest of the file upstream's.
 - One line each in `NativeChatCodeBlock.tsx` and `MobileMarkdownCodeBlock.tsx`.
 - An optional `executionHostId` on `runQuickCommandInNewTab` and `createTab`, so a Run tab
   opens on the host captured at confirm.
@@ -14728,6 +14779,8 @@ disables fork-sync or cancels its runs. The job needs `actions: write` for it.
   `github-actions[bot]`.
 - Builds are self-signed, not notarized. On first launch, macOS Gatekeeper asks you to approve
   the app.
+- A release's notes are written by `fork-release-notes.mjs`: the cards landed since the previous
+  fork release, from the commit subjects (see the BAD-1851 section).
 
 ## Merge notes: upstream v1.4.273 (BAD-804)
 

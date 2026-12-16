@@ -765,6 +765,41 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: node config/scripts/fork/fork-run-gate.mjs qualified
 
+      # BAD-1851: the notes list the cards landed since the previous fork release (fork-release-notes.mjs,
+      # first-parent commit subjects; it never reads Linear). The checkout is one commit deep, so the
+      # commits (no trees or blobs) and tags are fetched first. With the optional FORK_PRIVATE_NAMES
+      # secret (the private-names list, one term per line) the text is checked before it is used.
+      # Any failure, a private-name hit included, falls back to the one-line notes with a warning, so
+      # the notes never hold a release.
+      - name: Write the release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORK_PRIVATE_NAMES: ${{ secrets.FORK_PRIVATE_NAMES }}
+          FORK_VERSION: ${{ needs.sync.outputs.version }}
+          UPSTREAM_TAG: ${{ needs.sync.outputs.upstream_tag }}
+          SHA: ${{ needs.sync.outputs.sha }}
+        shell: bash
+        run: |
+          set -uo pipefail
+          notes="$RUNNER_TEMP/release-notes.md"
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          names="$dir/private-names.txt"
+          if [ -n "$FORK_PRIVATE_NAMES" ]; then
+            (umask 077; printf '%s\n' "$FORK_PRIVATE_NAMES" | tr -d '\r' >"$names")
+          fi
+          if git fetch -q --filter=tree:0 --unshallow --tags origin &&
+            gh release list -R "$GITHUB_REPOSITORY" -L 1000 --exclude-drafts --exclude-pre-releases \
+              --json tagName --jq '.[].tagName' >"$dir/releases.txt" &&
+            BLACKFISH_PRIVATE_NAMES_FILE="$names" node config/scripts/fork/fork-release-notes.mjs \
+              --tag "v${FORK_VERSION}" --sha "$SHA" --repo "$GITHUB_REPOSITORY" \
+              --releases "$dir/releases.txt" --out "$notes"; then
+            echo "Release notes: $(wc -l <"$notes") lines"
+          else
+            echo "::warning::The generated release notes failed (above); the release carries the one-line notes."
+            printf '%s\n' "Self-signed macOS build of upstream $UPSTREAM_TAG plus the fork patches in FORK.md." >"$notes"
+          fi
+
       # BAD-1527: the tag is pushed over SSH with the write deploy key, and the release is made on it.
       # `gh release create --target` would make the tag with GITHUB_TOKEN, which can never hold the
       # workflows permission, so GitHub refuses it (HTTP 403) whenever main has moved on to other
@@ -820,7 +855,7 @@ jobs:
             -R "$GITHUB_REPOSITORY" \
             --verify-tag \
             --title "Blackfish $FORK_VERSION" \
-            --notes "Self-signed macOS build of upstream $UPSTREAM_TAG plus the fork patches in FORK.md."
+            --notes-file "$RUNNER_TEMP/release-notes.md"
 
   # The server-only Linux tarballs a host without the desktop app runs `orca serve` from, packed
   # from the fork-versioned template by upstream's own workflow (build, pack, smoke on the runner
