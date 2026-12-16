@@ -1053,6 +1053,30 @@ ones `SLRM-123 `).
     providers: the orca CLI and a paired computer's CLI are refused and nothing runs; a write tool
     asks the window, a paired window and a phone and runs once confirmed; a confirmed flag from an
     unproven caller still stops at the question; a read-only tool runs with none).
+  - **Plan entered from Full access asks before a tool that can write (BAD-1872).** A Claude chat
+    in Full access kept answering allow to Claude's permission requests after it went to Plan (the
+    policy stamps such a request `'plan'` and `allows` said yes), questions and leaving Plan aside,
+    so an MCP tool that changes something outside the project ran while the person believed the
+    agent only planned. Now a request stamped `'plan'` is allowed only for a tool known to be
+    read-only: Claude's own readers (`Read`, `Glob`, `Grep`, `LS`, `NotebookRead`, `WebSearch`,
+    `WebFetch`, `TodoWrite`, `ToolSearch` and the two MCP resource readers) or an `mcp__` tool its
+    server marks read-only in the chat's live tool listing (`claudeMcpToolIndex`, the mark BAD-1780
+    reads). Any other tool, an unlisted one and a failed read show the person's approval card, so an
+    unattended chat waits on a card as it does in Ask. Leaving Plan for Full access answers as
+    before; Plan entered from Ask answers nothing. The mark is the server's own word, so it lowers
+    noise and is no boundary. Not checked live: the Claude CLI on the build host was not signed in,
+    so which requests Claude 2.1.345 raises at all in Plan from bypass (rather than running or
+    refusing them itself) is unread; this rule covers every request that reaches Orca. Code:
+    `src/main/fork/plan-mode/plan-mode-read-only.ts` (`forkPlanModeAllowsTool`) and
+    `claude-plan-mcp-read-only.ts` (`forkClaudeMcpToolReadOnly`, `forkPlanPermissions`); upstream
+    hooks: `claude-full-access-policy.ts` (`inPlan`), `claude-structured-inbound-control.ts`
+    (`fullAccessAt` returns `'plan'`, `canUseTool` asks `forkPlanModeAllowsTool`) and
+    `claude-structured-session-acquisition.ts` (builds its permissions through
+    `forkPlanPermissions`). Test: `plan-mode-read-only.test.ts` (through `claudeLaunchPermissions`
+    with a Full access launch and Claude's status frames: read-only built-ins and a marked MCP tool
+    allowed in Plan, a writing MCP tool, an unlisted one, Bash and Write shown as cards; Full access
+    back after Plan; nothing unasked in Plan from Ask or without a Full access launch; the mark read
+    from a live listing, a failed server and a closed connection reading as not read-only).
   - **A paired client that names nothing is an agent (BAD-1781).** Upstream read a paired caller as
     an agent only when it declared the orca CLI's claim (`caller.orca-cli.v1`), so a script holding
     a paired computer's pairing that left the claim out was read as the person: it went past every
@@ -11828,6 +11852,7 @@ Apply these in this order. Each one is a single commit.
 556. `BAD-1851 The release notes step fetches only the release commit and the published release tags, so branch names that differ only in case no longer fail the fetch on the macOS runner`
 557. `BAD-1854 A Dev build that is newer than every release ends its update check as not available instead of probing an older release on 5 second timeouts (which failed it as "Couldn't reach the update server" when GitHub was slow); every failed update check writes an updater_check_failed span with the stage, URL, HTTP status and message, a failed dev list an updater_dev_lookup_failed span, and the sidebar's failure pill says "Update check failed" or "Update failed" with the reason in its tooltip instead of "Orca failed"`
 558. `BAD-1855 Leaving own for Auto or Full access counts as widening a chat's permission mode, and agentSession.create with a mode wider than the owner's default for that agent and the asking chat's own waits for a person when the caller is not proven a person, refused with no window; worker starts and the person's own creates go as before`
+559. `BAD-1872 In Plan entered from Full access a Claude chat allows a permission request only for a known read-only tool (Claude's own readers, or an MCP tool its server marks read-only); any other shows the person's approval card, and leaving Plan gives Full access back`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
