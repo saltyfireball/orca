@@ -5,6 +5,7 @@
 import { BotLaunchSchema, type BotLaunch } from '../../bots/bot-launch'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import { normalizeForkLaunchDefaults } from './launch-defaults-settings'
+import { piModelOptionIdRefusal } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 
 /** The launch a new bot of `agent` gets from the "bot" kind, or undefined when none is set (or the
  *  set one would not save as a bot launch). */
@@ -41,20 +42,21 @@ export type ForkBotLaunchChange = {
   clear?: boolean
 }
 
-/** What `orca bot set` saves for a bot: null clears its launch. A new model starts its options
- *  afresh, as the picker does; --effort alone keeps the bot's model. Throws on a launch the bot
- *  could not save. */
+/** What `orca bot set` saves for a bot of `agent`: null clears its launch. A new model keeps the
+ *  bot's other choices (its effort), as upstream's bot set and the picker do since v1.4.305
+ *  (BAD-1897); --effort alone keeps the bot's model. Throws on a launch the bot could not save,
+ *  and on a new Pi model that is not a provider/id, which fails every chat it starts. */
 export function forkBotLaunchAfter(
   current: BotLaunch | undefined,
-  change: ForkBotLaunchChange
+  change: ForkBotLaunchChange,
+  agent: string
 ): BotLaunch | null {
   if (change.clear) {
     return null
   }
   const model = change.model ?? current?.model
-  const keepOptions = !change.model || change.model === current?.model
   const options: Record<string, string> = {
-    ...(keepOptions ? current?.options : {}),
+    ...current?.options,
     ...(change.effort ? { effort: change.effort } : {})
   }
   const next = {
@@ -64,6 +66,11 @@ export function forkBotLaunchAfter(
   const parsed = BotLaunchSchema.safeParse(next)
   if (!parsed.success) {
     throw new Error(`A bot cannot start on ${JSON.stringify(next)}.`)
+  }
+  const piRefusal =
+    agent === 'pi' && change.model ? piModelOptionIdRefusal(change.model) : undefined
+  if (piRefusal) {
+    throw new Error(piRefusal)
   }
   return parsed.data
 }

@@ -26,7 +26,7 @@ export const FORK_BOT_SET_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       "The same choice as the model and effort in a bot's settings: saved on the bot (bots.update), used by every new chat it starts. Its open chats that use its defaults switch on their next turn.",
       '--bot takes a name (any case) or id; --all sets every bot on the host, and --agent limits it to bots of one agent. A model belongs to its agent, so --all --model needs every chosen bot on one agent.',
-      '--effort alone keeps the bot model; a new --model without --effort drops the old effort. --clear removes the choice, so its chats start on the native chat defaults (the last model picked in any chat).',
+      '--effort alone keeps the bot model; a new --model keeps its effort. --clear removes the choice, so its chats start on the native chat defaults (the last model picked in any chat).',
       'With --environment it sets the bots of that paired server. New bots start on the "bot" row of Settings > Blackfish > Launch defaults when it is set.',
       'BAD-873: with --bot, --agent moves the bot to that agent (its new chats start there, and its Home chat is replaced). It takes a bot agent id or the name of a custom ACP agent from `orca agent custom list`; a custom agent picks its own model, so it takes no --model or --effort.',
       'BAD-1096, with --bot only: --name renames the bot (it keeps its id, home folder and chats; a name another bot has, in any case, is refused). --pause stops it taking conversations and drops its unread requests (each sender is told); it prints how many, and needs --yes when there are any, since they are lost. --resume lets it take them again and delivers mail held while paused.',

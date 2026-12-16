@@ -1084,7 +1084,8 @@ ones `SLRM-123 `).
     message starts no turn and logs no text; no prompt code is posted and `1 CODE` answers
     nothing; the dedicated owner still starts a turn; under Pause all the real seam opens no chat;
     a spend-capped chat stays paused through a self-chat message and a dedicated owner's turn lifts
-    it). Upstream's `imessage-bridge.test.ts` and `imessage-session.test.ts` pass the fork rule.
+    it). Upstream's `imessage-bridge.test.ts`, `imessage-session.test.ts` and
+    `local-dm-own-chats.test.ts` (BAD-1897) pass the fork rule.
   - **Agent CLI updates (BAD-1788).** Upstream's `agentCliUpdate.run` (any listed agent CLI) and
     `agentCliUpdate.autoRun` (v1.4.309, Orca's pinned Claude) install a new build of an agent CLI
     that every later session of that agent on the host runs (`host-admin`). No orca command calls
@@ -9347,7 +9348,9 @@ ones `SLRM-123 `).
     [--clear] [--json]` saves the same launch the bot's settings save, through `bots.list` and
     `bots.update` (`updates.launch`; effort is the `effort` option, as the picker writes it). It
     prints each bot changed with what its new chats start on. `--effort` alone keeps the bot's
-    model; a new `--model` without `--effort` drops the old options, as the picker does;
+    model; a new `--model` keeps the bot's other choices (its effort), as upstream's own `bot set`
+    and the picker do since v1.4.305 (BAD-1897); a blank `--model` or `--effort` is refused, and so
+    is a new Pi model that is not `provider/id`;
     `--clear` puts the bot back on the native chat defaults. `--all --model` needs every chosen bot
     on one agent (`--agent` narrows it), since a model belongs to its agent. Every launch is
     checked before any is saved. With `--environment` it sets the bots of that paired server, and
@@ -12886,6 +12889,7 @@ Apply these in this order. Each one is a single commit.
 585. `BAD-1869 orca <url>, run as BROWSER by a terminal tool, prints the address first and exits 0 when no window opens the page; orca open-url --url keeps its exit status`
 586. `BAD-1896 Blackfish Cloud connector, the remaining routes: Request access (recorded from a Slack or Linear mention by someone a bot does not take, owner-only link, list, redeem and decide), Linear and GitHub member lookups, turn state (applied once per batch, Slack pickup and done reactions, unlinked frees the thread), the shared verbs on actions, a bot's own posts, item asks (Slack card and its button answers) and cloud-hosted webhooks; login's connector token carries the verified email`
 587. `BAD-1891 Blackfish Cloud push and relay: a push gateway Worker (cloud/apps/blackfish-push) serving push-contract at push.<domain> through APNs, with per-host sessions, queues and quotas and one badge per phone summed across hosts, and the relay Worker (cloud/apps/blackfish-relay), upstream relay-edge on its object backend with the director at relay.<domain> and the cell at relay-cell.<domain>; the worker kit deploy takes --var with the domain filled in, and both run with the desktop's real push and relay clients and the provider set to Blackfish`
+588. `BAD-1897 Tests: orca bot set keeps a bot's effort on a new --model, refuses a blank --model or --effort and a bare Pi model id, as upstream's bot-set.test.ts expects (failing since BAD-1700 took over upstream's bot set); upstream's local-dm-own-chats.test.ts passes the BAD-1789 self-chat rule (failing since the v1.4.311 merge); both run in the Fork tests step; the review guide service test awaits its background job instead of a 1 s vi.waitFor; bot set --approvers (BAD-1868) has its own option line in the fork flag help; the custom ACP bot's held-question test decides once the chat reads as stopped by the reconciler's own rule (chatTurnRunning: a send still owed is running), not on a completed turn alone`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

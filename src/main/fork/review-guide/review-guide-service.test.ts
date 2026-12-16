@@ -1,7 +1,7 @@
 import { mkdtemp, readdir, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 
 vi.mock('../../persistence/loading-store/user-data-path', () => ({
   getCanonicalUserDataPath: () => '/nonexistent'
@@ -55,21 +55,22 @@ let dir: string
 let deps: ForkReviewGuideDeps
 let finishAgent: (value: unknown) => void
 
-// Why conditions, not a fixed number of timer ticks: the service saves the guide to real files,
-// which can take longer than a few ticks on a loaded runner.
+// The write's background job (BAD-1897): awaiting it, not a timer or vi.waitFor's 1 s ceiling, so
+// the real guide files can take as long as a loaded runner needs.
+type BackgroundJob = { run: (...args: unknown[]) => Promise<void> }
+let backgroundJobs: MockInstance<BackgroundJob['run']>
+
 async function agentStarted(): Promise<void> {
   await vi.waitFor(() => expect(deps.runAgent).toHaveBeenCalled())
 }
 
 async function jobSettled(service: ForkReviewGuideService) {
-  return vi.waitFor(async () => {
-    const state = await service.state(host, checkout, 'abcdef1234567')
-    expect(state.job?.state).not.toBe('running')
-    return state
-  })
+  await backgroundJobs.mock.results.at(-1)!.value
+  return service.state(host, checkout, 'abcdef1234567')
 }
 
 beforeEach(async () => {
+  backgroundJobs = vi.spyOn(ForkReviewGuideService.prototype as unknown as BackgroundJob, 'run')
   dir = await mkdtemp(join(tmpdir(), 'review-guide-'))
   deps = {
     store: new ForkReviewGuideStore(join(dir, 'guides')),
@@ -87,6 +88,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  backgroundJobs.mockRestore()
   await rm(dir, { recursive: true, force: true })
 })
 
@@ -121,7 +123,7 @@ describe('ForkReviewGuideService', () => {
     expect(call.target).toMatchObject({ kind: 'local', cwd: '/repo' })
     expect(call.timeoutMs).toBe(5 * 60_000)
     finishAgent({ success: false, error: 'x', canceled: true })
-    await vi.mocked(deps.runAgent).mock.results[0].value
+    await jobSettled(service)
   })
 
   it('keeps one write per pull request and reports a failed answer', async () => {
@@ -148,7 +150,7 @@ describe('ForkReviewGuideService', () => {
     // The agent had started before the cancel; its late answer is not kept.
     await agentStarted()
     finishAgent({ success: true, rawOutput: ANSWER })
-    await vi.mocked(deps.runAgent).mock.results[0].value
+    await jobSettled(service)
     expect((await service.state(host, checkout)).guide).toBeNull()
     const off = {
       settings: { forkReviewGuides: false } as ForkReviewGuideHost['settings'],

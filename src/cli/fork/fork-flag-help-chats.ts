@@ -240,7 +240,8 @@ export const FORK_CHAT_FLAG_HELP: ForkFlagHelp = {
     'tidy-up': [
       '<on|off|night|week>',
       'With --bot: its overnight memory Tidy-up on, off, or its pace'
-    ]
+    ],
+    approvers: ['<owner|everyone>', 'With --bot: who approves its chat-app tool requests']
   },
   'bot show': {
     bot: ['<name>', 'Bot to show (name or id)']

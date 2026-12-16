@@ -25,6 +25,14 @@ describe('orca bot set', () => {
     })
     expect(() => readBotLaunchChange(flags({}))).toThrow('Say what to set')
     expect(() => readBotLaunchChange(flags({ clear: true, model: 'opus' }))).toThrow('--clear')
+    for (const blank of ['', ' ']) {
+      expect(() => readBotLaunchChange(flags({ model: blank, effort: 'low' }))).toThrow(
+        '--model needs a value'
+      )
+      expect(() => readBotLaunchChange(flags({ model: 'opus', effort: blank }))).toThrow(
+        '--effort needs a value'
+      )
+    }
   })
 
   it('picks one bot by name or id, or all of an agent', () => {
@@ -67,23 +75,33 @@ describe('orca bot set', () => {
 })
 
 describe('bot launch changes', () => {
-  it('sets the model and effort, keeping options only for the same model', () => {
+  it('sets the model and effort, a new model keeping the other choices (BAD-1897)', () => {
     const current = {
       model: 'fable',
       options: { effort: 'high', fastMode: 'true' }
     }
-    expect(forkBotLaunchAfter(current, { model: 'opus', effort: 'medium' })).toEqual({
+    expect(forkBotLaunchAfter(current, { model: 'opus', effort: 'medium' }, 'claude')).toEqual({
       model: 'opus',
-      options: { effort: 'medium' }
+      options: { effort: 'medium', fastMode: 'true' }
     })
-    expect(forkBotLaunchAfter(current, { model: 'haiku' })).toEqual({
-      model: 'haiku'
+    expect(forkBotLaunchAfter(current, { model: 'haiku' }, 'claude')).toEqual({
+      model: 'haiku',
+      options: { effort: 'high', fastMode: 'true' }
     })
-    expect(forkBotLaunchAfter(current, { effort: 'low' })).toEqual({
+    expect(forkBotLaunchAfter(current, { effort: 'low' }, 'claude')).toEqual({
       model: 'fable',
       options: { effort: 'low', fastMode: 'true' }
     })
-    expect(forkBotLaunchAfter(current, { clear: true })).toBeNull()
+    expect(forkBotLaunchAfter(current, { clear: true }, 'claude')).toBeNull()
+  })
+
+  it('refuses a new Pi model that is not a provider/id', () => {
+    const current = { model: 'example/old', options: { effort: 'low' } }
+    expect(() => forkBotLaunchAfter(current, { model: 'bare-model' }, 'pi')).toThrow('provider/id')
+    expect(forkBotLaunchAfter(current, { model: 'example/new' }, 'pi')).toEqual({
+      model: 'example/new',
+      options: { effort: 'low' }
+    })
   })
 })
 

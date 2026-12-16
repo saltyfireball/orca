@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as RequestOutcome from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
 import { agentQuestionNotices } from '../../runtime/rpc/methods/orchestration/messaging/agent-question-notices'
+import { chatTurnRunning } from '../../native-chat/agent-session-wire/observations/chat-turn-running'
 import { startBotSession } from '../../bots/bot-chat-session'
 import { botHomeFolder } from '../../bots/bot-home'
 import { botRulesBlock } from '../../bots/bot-preamble'
@@ -287,10 +288,14 @@ describe('a bot on a custom ACP agent', () => {
       onObserved: () => undefined,
       onClosed: () => undefined
     })
+    // BAD-1897: the reconciler's own test that the taker stopped (its chatRunning), not only a
+    // completed turn: a send still owed reads as running, and the fork then leaves it to the notice.
     await until(async () => {
       const state = await readChat?.(sessionId)
-      return state?.latestRequest?.turnState === 'completed' ? true : null
-    }, 'the turn ending')
+      return state?.latestRequest?.turnState === 'completed' && !chatTurnRunning(state)
+        ? true
+        : null
+    }, 'the chat reading as stopped')
     // The reconciler decides now, with the hook not yet run.
     const write = await agentQuestionNotices(
       runtime,

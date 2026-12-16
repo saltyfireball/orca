@@ -68,6 +68,9 @@ import { conversationReplyFill } from './external-conversation-reply-fill'
 import { ExternalConversationSeam } from './external-conversation-seam'
 
 vi.mock('../imessage/imessage-switch', () => ({ requireIMessageHost: () => {} }))
+// Fork (BAD-1897): upstream's self-chat iMessage case with the fork's BAD-1789 self-chat rule passed
+// (its __mocks__ module); imessage-self-chat-person.test.ts tests the rule.
+vi.mock('../fork/imessage/imessage-self-chat-person')
 
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
 const BASE_NOW = 1_700_000_000_000
@@ -80,8 +83,6 @@ const TG_TOKEN = `${TG_BOT_ID}:TEST_ONLY_own_dm_chats_${'a'.repeat(16)}`
 
 const scoutBot = (members: Bot['members'] = []) =>
   makeTestBot({ id: 'bot-scout', name: 'Scout', folderWorkspaceId: FOLDER_ID, members })
-
-type CompletionListener = Parameters<ConversationChat['subscribeTurnCompletions']>[0]
 
 function createRealSeamHarness(bot: Bot, onFilled: () => void) {
   const dir = mkdtempSync(join(tmpdir(), 'orca-local-dm-'))
@@ -151,7 +152,7 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
       ).toBe(true)
     )
 
-  const completionListeners = new Set<CompletionListener>()
+  const completionListeners = new Set<Parameters<ConversationChat['subscribeTurnCompletions']>[0]>()
   const admit = (sessionId: string, clientMessageId: string, body: AgentJournalMessageItem) => {
     const state = ensureSession(sessionId)
     const epoch = { sessionId, epoch: 'e1' } as const
@@ -224,7 +225,7 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
         value: { sessionId, submission: admit(sessionId, clientOperationId, req.body).submission }
       }
     },
-    subscribeTurnCompletions: (listener: CompletionListener) => {
+    subscribeTurnCompletions: (listener: Parameters<typeof completionListeners.add>[0]) => {
       completionListeners.add(listener)
       return () => completionListeners.delete(listener)
     },

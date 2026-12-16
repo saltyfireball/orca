@@ -9,7 +9,7 @@ import {
   type ForkBotLaunchChange
 } from '../../shared/fork/launch-defaults/launch-defaults-bot'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getOptionalStringFlag, getOptionalStringFlagAllowingEmpty } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { BotsListResult } from '../bots/bot'
@@ -94,9 +94,24 @@ export function selectBotsToSet(
   return chosen
 }
 
+function readLaunchChoice(
+  flags: Map<string, string | boolean>,
+  name: 'model' | 'effort'
+): string | undefined {
+  if (!flags.has(name)) {
+    return undefined
+  }
+  const value = getOptionalStringFlagAllowingEmpty(flags, name)?.trim()
+  if (!value) {
+    throw invalid(`--${name} needs a value.`)
+  }
+  return value
+}
+
 export function readBotLaunchChange(flags: Map<string, string | boolean>): ForkBotLaunchChange {
-  const model = getOptionalStringFlag(flags, 'model')?.trim() || undefined
-  const effort = getOptionalStringFlag(flags, 'effort')?.trim() || undefined
+  // A blank --model or --effort (an unset variable) is refused, not dropped (BAD-1897).
+  const model = readLaunchChoice(flags, 'model')
+  const effort = readLaunchChoice(flags, 'effort')
   const clear = flags.has('clear')
   if (clear && (model || effort)) {
     throw invalid('--clear removes the model and effort; leave out --model and --effort.')
@@ -141,7 +156,9 @@ function botSetUpdates(
   pick: ForkBotAgentPick | null,
   change: ForkBotLaunchChange | null
 ): Record<string, unknown> {
-  const launch = change ? forkBotLaunchAfter(pick ? undefined : bot.launch, change) : undefined
+  const launch = change
+    ? forkBotLaunchAfter(pick ? undefined : bot.launch, change, pick?.agent ?? bot.agent)
+    : undefined
   return { ...pick, ...(launch !== undefined ? { launch } : {}) }
 }
 
