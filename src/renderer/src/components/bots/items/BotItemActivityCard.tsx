@@ -12,6 +12,10 @@ import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/Nati
 import { BotAvatar, BotAvatarTile } from '../BotAvatar'
 import { useBotAvatarLook } from '../bot-avatar-image'
 import { useBotPictureGenerating } from '../avatar-generation-requests'
+import {
+  FORK_SELECTABLE_CARD_CLASS,
+  forkKeepCardSelection
+} from '../../../fork/selectable-card-text/selectable-card-text'
 
 const AVATAR = 'size-5 rounded text-2xs'
 
@@ -95,9 +99,11 @@ export const BotItemActivityCard = forwardRef<HTMLDivElement, CardProps>(
         <div
           ref={ref}
           {...surface}
+          onClickCapture={forkKeepCardSelection}
           data-item-activity-card=""
           className={cn(
             'rounded-[12px] px-4 py-3.5 outline-none focus:ring-2 focus:ring-ring/50',
+            FORK_SELECTABLE_CARD_CLASS,
             // In dark, the muted surface: a tint alone lost the card's edge on the page.
             quiet
               ? 'bg-foreground/[0.032] inset-ring inset-ring-foreground/[0.045]'

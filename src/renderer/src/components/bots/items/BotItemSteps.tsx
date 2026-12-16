@@ -27,6 +27,7 @@ import {
   useBotStepRun
 } from '../../../fork/bot-owner-steps/use-bot-step-run'
 import { BotItemCommandBlock } from './BotItemCommandBlock'
+import { FORK_SELECTABLE_CARD_PROPS } from '../../../fork/selectable-card-text/selectable-card-text'
 
 export type BotItemStepMark = (
   step: BotItemStep,
@@ -347,7 +348,12 @@ export function BotItemSteps({
   const t = useTranslate()
   const current = botItemCurrentStepIndex(view)
   return (
-    <section aria-label={t('fork.botItems.steps.title', 'Steps for you')} data-bot-item-steps>
+    <section
+      aria-label={t('fork.botItems.steps.title', 'Steps for you')}
+      data-bot-item-steps
+      // BAD-1900: a step's title and text select and copy; selecting one opens or ticks nothing.
+      {...FORK_SELECTABLE_CARD_PROPS}
+    >
       <h3 className="mb-1.5 flex items-baseline justify-between text-xs text-muted-foreground">
         <span>{t('fork.botItems.steps.title', 'Steps for you')}</span>
         <span aria-live="polite">

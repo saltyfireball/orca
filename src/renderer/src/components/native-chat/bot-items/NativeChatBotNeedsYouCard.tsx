@@ -14,6 +14,10 @@ import {
   NativeChatTimelineRightSlot
 } from '../messages/events/native-chat-timeline-row'
 import { isBotAskedItemWaiting, useBotItemLiveRead } from './bot-item-live-read'
+import {
+  FORK_SELECTABLE_CARD_CLASS,
+  forkKeepCardSelection
+} from '../../../fork/selectable-card-text/selectable-card-text'
 
 /** One asked item: plain row with orange dot + Needs you + always-visible ↗ while waiting; once
  *  resolved (answered, superseded, closed), muted check + Answered + hover-revealed ↗. Full row opens. */
@@ -111,7 +115,10 @@ export function NativeChatBotNeedsYouCards({
   // The bot that owns the items: the note's owner, else this bot's own chat's (a group owns none).
   const itemBot = home && ownerBotId ? { hostId: home.hostId, id: ownerBotId } : bot
   return (
-    <div className="flex flex-col gap-1.5">
+    <div
+      className={cn('flex flex-col gap-1.5', FORK_SELECTABLE_CARD_CLASS)}
+      onClickCapture={forkKeepCardSelection}
+    >
       {items.map((item) => (
         <NeedsYouRow
           key={item.questionId ?? item.uid}

@@ -4785,6 +4785,23 @@ ones `SLRM-123 `).
     `src/renderer/src/components/bots/items/BotItemSteps.tsx` and `BotItemCommandBlock.tsx`,
     `src/renderer/src/fork/bot-owner-steps/` and `mobile/src/bots/items/MobileBotItemSteps.tsx`.
 
+- **Item card text selects and copies (BAD-1900).** A step's title, an option's label and a chat
+  Needs you row are words inside a `<button>`, where Chromium starts no selection, and a drag that
+  starts and ends on one still clicks it: the owner could not copy a step or a question, and a drag
+  over an option picked it. Each card surface (every Activity card, the steps checklist, the chat's
+  Needs you rows and item lines) now makes its buttons' labels selectable (`select-text` on the card
+  and its buttons) and, in a click capture on the card, drops a mouse click whose target a non-empty
+  selection covers, so selecting a word, a URL or a step's text opens, ticks or picks nothing. A plain
+  click (it collapses the selection on press), a keyboard press (`detail` 0) and a click beside a
+  selection elsewhere in the card go through as before. The chat's folded "N updates" rows keep
+  upstream's row-wide toggle button.
+  - **Test.** `selectable-card-text.test.tsx` renders the real `BotItemActivityCard` with
+    `BotItemQuickReplyRows` and the real `BotItemSteps`: the card and steps carry the class, a click
+    over a selected option label or step title picks and opens nothing and keeps the selection, a
+    plain click picks and opens, and the step checkbox beside a selection ticks. Three of its five
+    fail with the hooks undone.
+  - **Code.** `src/renderer/src/fork/selectable-card-text/`. Upstream hooks below.
+
 - **Private names stay out of the public repo (BAD-768).** Blackfish is public, so tests, fixtures,
   help text and docs use made-up names (`alpha`, `studio`, `Aria`), never the owner's bots, hosts or
   items. `pnpm run check:private-names` scans tracked files for the whole-word terms in a list kept
@@ -12966,6 +12983,7 @@ Apply these in this order. Each one is a single commit.
 589. `BAD-1892 The Blackfish iPhone app: a phone build with the Blackfish provider is its own app (name Blackfish, bundle id the domain reversed then .blackfish, which is push.<domain>'s APNs topic, the Apple team from the build), asks no App Store for updates, and ships to TestFlight with mobile/scripts/fork/blackfish-ios-testflight.sh and the App Store Connect API key`
 590. `BAD-1887 Every Dev build carries the Blackfish Cloud domain (dev-build.mjs passes BLACKFISH_CLOUD_DOMAIN from its env or the secret of that name to its Mac and server builds, and refuses to publish without it), and a build made with the variable set fails when its output lost it: cloud-domain-built.mjs checks out/main in build-mac-fork.mjs and out/orcad-template in fork-sync and the Dev server build, printing only present or missing`
 591. `BAD-1901 Release Mac jobs on the owner's own runner: build-mac and the persistence (macos-15) lane of the orcad template run on the self-hosted label blackfish-release when fork-sync.yml is dispatched on main (else GitHub's macos-15), the runner refuses any other job and cleans up after each one, and build-mac deletes its signing keychain; one-line hook in node-server-tests.yml`
+592. `BAD-1900 Item card text selects and copies: a step's title, an option's label and the chat's Needs you rows and item lines take a mouse selection, and a click that ends selecting text over its target opens, ticks or picks nothing`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -14913,6 +14931,10 @@ Upstream files only get short hooks, which keeps merges small:
   `MobileBotItemCommentCard.tsx` the same, and `bot-items-format.ts`, `specs/bot-items.ts`,
   `bot-item-command-advice.ts` and `bot-preamble.ts` carry `text:` and the below/above rule. The settings are intersected in
   `fork-global-settings.ts`; the settings and RPC params catalogs are regenerated.
+- Item card text selects and copies (BAD-1900): an import plus `FORK_SELECTABLE_CARD_CLASS` on the
+  root's class and `onClickCapture={forkKeepCardSelection}` in `BotItemActivityCard.tsx` (the card's
+  surface), `NativeChatBotNeedsYouCard.tsx` (the rows' list) and `NativeChatBotItemNoteRow.tsx` (a
+  quiet line's row). `BotItemSteps.tsx` (fork) spreads `FORK_SELECTABLE_CARD_PROPS` on its section.
 - Injected-context ratchet (BAD-690), small edits in stock files: `package.json` adds the
   `check:injected-context-ratchet` script and `config/scripts/preflight/changed-checks/run-lint.mjs`
   adds it to `LINT_STEPS`; `check-changed-selection.mjs` adds its `RATCHET_INPUTS` entry, and

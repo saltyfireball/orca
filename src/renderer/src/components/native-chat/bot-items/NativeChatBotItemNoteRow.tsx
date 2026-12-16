@@ -40,6 +40,10 @@ import type { AgentMessageSender } from '../../../../../shared/agent-session/jou
 import { SenderChip } from '../messages/agent-senders/NativeChatAgentMessageSenders'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
 import { useNativeChatWorkers } from '../native-chat-workers-context'
+import {
+  FORK_SELECTABLE_CARD_CLASS,
+  forkKeepCardSelection
+} from '../../../fork/selectable-card-text/selectable-card-text'
 
 function ChipPreview({ item }: { item: BotItemNoteItem }): React.JSX.Element {
   const t = useTranslate()
@@ -267,7 +271,8 @@ function QuietLine({
     : undefined
   return (
     <div
-      className={cn(opens && 'cursor-pointer')}
+      className={cn(opens && 'cursor-pointer', FORK_SELECTABLE_CARD_CLASS)}
+      onClickCapture={forkKeepCardSelection}
       onClick={
         opens
           ? (event) => {
