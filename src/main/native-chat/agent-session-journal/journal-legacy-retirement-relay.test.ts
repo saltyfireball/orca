@@ -618,7 +618,7 @@ it('tags local outcomes as local and remote outcomes with remote runtime and hos
         clientKind: 'runtime',
         connectionId: 'older-desktop',
         pairedDeviceId: 'older-desktop',
-        clientCapabilities: [LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY]
+        clientCapabilities: [LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY, PERSON_WINDOW]
       }
     )
     expect(olderDesktop.ok).toBe(true)
@@ -639,7 +639,7 @@ it('tags local outcomes as local and remote outcomes with remote runtime and hos
           clientKind: 'runtime',
           connectionId: 'older-desktop',
           pairedDeviceId: 'older-desktop',
-          clientCapabilities: [LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY]
+          clientCapabilities: [LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY, PERSON_WINDOW]
         }
       )
     }
@@ -659,7 +659,8 @@ it('tags local outcomes as local and remote outcomes with remote runtime and hos
             pairedDeviceId: 'new-desktop',
             clientCapabilities: [
               LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY,
-              LEGACY_JOURNAL_HOST_VERSION_CAPABILITY
+              LEGACY_JOURNAL_HOST_VERSION_CAPABILITY,
+              PERSON_WINDOW
             ]
           }
         )

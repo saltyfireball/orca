@@ -58,6 +58,8 @@ function home(capabilities: string[], settings?: Record<string, unknown>) {
       }
     }),
     getNestedWorkerMaxDepth: () => 4,
+    // Upstream v1.4.311's dispatch creator reads the connector seam on every start.
+    getExternalConversationSeam: () => null,
     getRuntimeId: () => 'runtime_home',
     ensureOrchestrationFederationRelay: () => undefined,
     getTerminalOrchestrationCliTarget: () => ({ cliCommand: 'orca' }),

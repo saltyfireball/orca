@@ -16043,3 +16043,6 @@ keeping both sides:
   the fork's partial runtimes return null for it; Antigravity refuses an open that lists no
   models, so the scripted agent lists one; the remote-owned rig's server keeps one Run per home
   Run, as a real server does, since upstream refuses a start answer for another Run.
+- Fork tests: the federated contract wiring fake runtime returns null for
+  `getExternalConversationSeam()` too, and upstream's new old-journal cleanup reporting test sends
+  the person-window claim from its paired desktops, like the file's other cases (BAD-1781).
