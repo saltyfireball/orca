@@ -16,7 +16,7 @@ afterEach(() => {
 
 // A fake docker that logs each call ("pull <ref> <anon|login>" or "tag <from> <to>") and lets a
 // pull through only when its ref, with how it was made, is listed in FAKE_DOCKER_ALLOW.
-function run(images, allow) {
+function run(images, allow, args = []) {
   const dir = mkdtempSync(join(tmpdir(), 'pull-smoke-images-'))
   dirs.push(dir)
   const bin = join(dir, 'bin')
@@ -42,7 +42,7 @@ exit 1
 `
   )
   chmodSync(join(bin, 'docker'), 0o755)
-  const result = spawnSync('bash', [script, ...images], {
+  const result = spawnSync('bash', [script, ...args, ...images], {
     cwd: repoRoot,
     encoding: 'utf8',
     env: {
@@ -60,7 +60,7 @@ exit 1
   } catch {
     calls = []
   }
-  return { status: result.status, out: result.stdout + result.stderr, calls }
+  return { status: result.status, stdout: result.stdout, out: result.stdout + result.stderr, calls }
 }
 
 describe('pull-smoke-images.sh', () => {
@@ -102,5 +102,32 @@ describe('pull-smoke-images.sh', () => {
   it('refuses to run with no image', () => {
     const r = run([], [])
     expect(r.status).toBe(2)
+  })
+
+  it('--print prints the Docker Hub reference, and nothing else on stdout, when Docker Hub gives it', () => {
+    const ref = 'node:24-alpine@sha256:abc'
+    const r = run([ref], [`${ref}@anon`], ['--print'])
+    expect(r.status).toBe(0)
+    expect(r.stdout).toBe(`${ref}\n`)
+    expect(r.out).toContain('without the runner')
+  })
+
+  it('--print prints the mirror reference with the same digest, without tagging, when only a mirror gives it', () => {
+    const ref = 'node:24-alpine@sha256:abc'
+    const r = run([ref], [`mirror.example/library/${ref}@anon`], ['--print'])
+    expect(r.status).toBe(0)
+    expect(r.stdout).toBe(`mirror.example/library/${ref}\n`)
+    expect(r.calls.some((call) => call.startsWith('tag '))).toBe(false)
+  })
+
+  it('--print prints nothing and fails when no source gives the image', () => {
+    const r = run(['node:24-alpine@sha256:abc'], [], ['--print'])
+    expect(r.status).toBe(1)
+    expect(r.stdout).toBe('')
+    expect(r.out).toContain('::error::Could not pull node:24-alpine@sha256:abc')
+  })
+
+  it('--print takes exactly one image', () => {
+    expect(run(['a:1', 'b:1'], [], ['--print']).status).toBe(2)
   })
 })

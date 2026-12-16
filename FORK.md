@@ -13006,6 +13006,7 @@ Apply these in this order. Each one is a single commit.
 593. `BAD-1877 An MCP server the open row names is called back only once it reports up: one starting again keeps the row as it is (Codex starts a thread's servers twice, so a dead one no longer reads back and then failed in a second row), one turned off or no longer listed is not called back, and the sentence groups the servers of each state with words that agree`
 594. `BAD-1889 The connector's GitHub Setup URL answers an install made on GitHub itself (no state) with a page saying to return to Orca and connect GitHub, not an expired sign-in; the installation comes from the app's installation webhook`
 595. `BAD-1901 The Linux server smoke images are pulled with a bounded retry, then anonymously, then from a mirror of Docker's official images, and a pull no source gives fails the step by name (pull-smoke-images.sh; one-line hook in orca-server-artifact.yml)`
+596. `BAD-1901 The linux_musl template lanes pull their digest-pinned Alpine Node image through pull-smoke-images.sh --print (retry, anonymous, then a mirror's reference to the same digest); a second one-line hook in node-server-tests.yml`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -16114,6 +16115,14 @@ when the template is built (`inputs.build_template`) by fork-sync.yml dispatched
 `matrix.os` otherwise (see Release runner). On upstream's repository the condition is never true.
 An upstream merge that touches that line keeps the fork's form; the matrix value, the job's
 concurrency group and the `orcad-prebuild-<os>` artifact name stay `macos-15`.
+
+A second line, in the `linux_musl` job's "Prepare native Alpine artifact" step: the image of its
+`docker run` is `"$(bash config/scripts/fork/pull-smoke-images.sh --print node:<tag>@sha256:<digest>)"`
+in place of the bare reference. Docker Hub refused the hosted runners' own login for that pull
+(run 49898217803, 2026-12-16, both attempts), so the script pulls it the way it pulls the smoke
+images (next section) and prints the reference to run: the same one, or a mirror's reference to
+the same digest, so the pin holds. When upstream moves the pin, the new reference goes inside the
+same call.
 
 ### Upstream hook: orca-server-artifact.yml (BAD-1901)
 
