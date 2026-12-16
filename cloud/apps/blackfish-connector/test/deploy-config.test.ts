@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { checkProductionConfig, productionConfig } from '../scripts/deploy-config.mjs'
+import { SECRETS, checkProductionConfig, productionConfig, workerSecrets } from '../scripts/deploy-config.mjs'
 import { PACKAGE_DIR } from './worker-harness'
 
 const base = JSON.parse(readFileSync(join(PACKAGE_DIR, 'wrangler.jsonc'), 'utf8').replace(/^\s*\/\/.*$/gm, ''))
@@ -32,5 +32,22 @@ describe('production config', () => {
     expect(base.routes).toBeUndefined()
     expect(base.env).toBeUndefined()
     expect(base.workers_dev).toBe(false)
+  })
+
+  it('sets every secret the Worker reads, from its stored name or its own name', () => {
+    const env = readFileSync(join(PACKAGE_DIR, 'src', 'env.ts'), 'utf8')
+    const declared = [...env.matchAll(/^\s*\/\/ (?:BAD-\d+\. )?Secret:[\s\S]*?^\s*([A-Z_]+)\?: string/gm)].map((match) => match[1])
+    const names = SECRETS.map(([name]) => name)
+    expect(declared).toEqual(expect.arrayContaining(['ADMIN_TOKEN', 'GITHUB_WEBHOOK_SECRET', 'TOKEN_KEY']))
+    for (const name of declared) {
+      expect(names).toContain(name)
+    }
+    for (const name of ['GITHUB_APP_ID', 'GITHUB_APP_PRIVATE_KEY', 'GITHUB_APP_CLIENT_ID', 'GITHUB_APP_CLIENT_SECRET', 'LINEAR_CLIENT_ID', 'SLACK_CLIENT_ID', 'SLACK_CLIENT_SECRET']) {
+      expect(names).toContain(name)
+    }
+    expect(SECRETS.find(([name]) => name === 'GITHUB_WEBHOOK_SECRET')?.[1]).toBe('BLACKFISH_GITHUB_WEBHOOK_SECRET')
+    expect(
+      workerSecrets({ BLACKFISH_GITHUB_WEBHOOK_SECRET: 'stored', GITHUB_WEBHOOK_SECRET: 'bare', TOKEN_KEY: 'k', PATH: '/bin' })
+    ).toEqual({ GITHUB_WEBHOOK_SECRET: 'stored', TOKEN_KEY: 'k' })
   })
 })

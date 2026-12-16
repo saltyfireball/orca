@@ -7,6 +7,35 @@ export const SERVICE = 'connector'
 export const WORKER_NAME = 'blackfish-connector'
 export const D1_NAME = 'blackfish-connector'
 
+// Each Worker secret and the name it is kept under in a secrets store. The deploy reads either name
+// from the environment, the store name first.
+export const SECRETS = [
+  ['ADMIN_TOKEN', 'BLACKFISH_CONNECTOR_ADMIN_TOKEN'],
+  ['TOKEN_KEY', 'BLACKFISH_CONNECTOR_TOKEN_KEY'],
+  ['GITHUB_WEBHOOK_SECRET', 'BLACKFISH_GITHUB_WEBHOOK_SECRET'],
+  ['GITHUB_APP_ID', 'BLACKFISH_GITHUB_APP_ID'],
+  ['GITHUB_APP_SLUG', 'BLACKFISH_GITHUB_APP_SLUG'],
+  ['GITHUB_APP_BOT_USER_ID', 'BLACKFISH_GITHUB_APP_BOT_USER_ID'],
+  ['GITHUB_APP_PRIVATE_KEY', 'BLACKFISH_GITHUB_APP_PRIVATE_KEY'],
+  ['GITHUB_APP_CLIENT_ID', 'BLACKFISH_GITHUB_APP_CLIENT_ID'],
+  ['GITHUB_APP_CLIENT_SECRET', 'BLACKFISH_GITHUB_APP_CLIENT_SECRET'],
+  ['LINEAR_CLIENT_ID', 'BLACKFISH_LINEAR_CLIENT_ID'],
+  ['LINEAR_WEBHOOK_SECRET', 'BLACKFISH_CONNECTOR_LINEAR_WEBHOOK_SECRET'],
+  ['SLACK_CLIENT_ID', 'BLACKFISH_SLACK_CLIENT_ID'],
+  ['SLACK_CLIENT_SECRET', 'BLACKFISH_SLACK_CLIENT_SECRET'],
+  ['SLACK_SIGNING_SECRET', 'BLACKFISH_CONNECTOR_SLACK_SIGNING_SECRET']
+]
+
+/** The Worker's secrets found in `env`, by the Worker's names. */
+export function workerSecrets(env) {
+  return Object.fromEntries(
+    SECRETS.flatMap(([name, stored]) => {
+      const value = env[stored] || env[name]
+      return value ? [[name, value]] : []
+    })
+  )
+}
+
 /**
  * `base` is wrangler.jsonc as read; `fromDir` is how the generated file reaches the package folder
  * (its main and alias paths are rewritten to stay correct from where it is written).

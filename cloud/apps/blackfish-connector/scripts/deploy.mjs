@@ -2,35 +2,18 @@
 // Deploys the connector Worker to connector.<domain>:
 //   BLACKFISH_CLOUD_DOMAIN=<domain> CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... node scripts/deploy.mjs [--dry-run]
 // Finds (or creates) the D1 database, writes the production config under .wrangler/deploy (ignored
-// by git), checks it, sets any of the Worker's secrets present in the environment, and deploys.
+// by git), checks it, deploys, and sets any of the Worker's secrets present in the environment
+// (under the Worker's name or the stored name in SECRETS).
 // --dry-run stops after writing and checking the config. Nothing it prints carries a secret.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { D1_NAME, productionConfig } from './deploy-config.mjs'
+import { D1_NAME, productionConfig, workerSecrets } from './deploy-config.mjs'
 
 const packageDir = join(dirname(fileURLToPath(import.meta.url)), '..')
 const wrangler = join(packageDir, 'node_modules', '.bin', 'wrangler')
 const dryRun = process.argv.includes('--dry-run')
-const SECRET_NAMES = [
-  'ADMIN_TOKEN',
-  'GITHUB_WEBHOOK_SECRET',
-  'GITHUB_APP_SLUG',
-  'GITHUB_APP_BOT_USER_ID',
-  'LINEAR_WEBHOOK_SECRET',
-  'SLACK_SIGNING_SECRET',
-  // BAD-1893: connect trips, replies posted back to the sources.
-  'TOKEN_KEY',
-  'GITHUB_APP_ID',
-  'GITHUB_APP_PRIVATE_KEY',
-  'GITHUB_APP_CLIENT_ID',
-  'GITHUB_APP_CLIENT_SECRET',
-  'LINEAR_CLIENT_ID',
-  'SLACK_CLIENT_ID',
-  'SLACK_CLIENT_SECRET'
-]
-
 function run(args, input) {
   return execFileSync(wrangler, args, { cwd: packageDir, encoding: 'utf8', input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'inherit'] })
 }
@@ -66,7 +49,7 @@ if (dryRun) {
   process.exit(0)
 }
 run(['deploy', '-c', configPath])
-const secrets = Object.fromEntries(SECRET_NAMES.flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : [])))
+const secrets = workerSecrets(process.env)
 if (Object.keys(secrets).length > 0) {
   run(['secret', 'bulk', '-c', configPath], JSON.stringify(secrets))
   console.log(`secrets set: ${Object.keys(secrets).join(', ')}`)

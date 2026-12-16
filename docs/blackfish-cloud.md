@@ -216,11 +216,12 @@ source apps to create and the deploy. In short:
 - **Shares**: a bot's `sharedWith` from its host's hello, the teammate's list, accept, decline and
   held messages, the host's sealed offer and a phone's share credential (by hash only).
 
-Secrets (Infisical names suggested for the deploy, set as Worker secrets of the same name without
-the `BLACKFISH_CONNECTOR_` prefix): `ADMIN_TOKEN`, `TOKEN_KEY`, the GitHub App's `GITHUB_APP_ID`,
-`GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` and
-`GITHUB_WEBHOOK_SECRET`, `LINEAR_CLIENT_ID`, and the Slack app's `SLACK_CLIENT_ID`,
-`SLACK_CLIENT_SECRET` and `SLACK_SIGNING_SECRET`. Live check: `curl https://connector.<domain>/health`
+Secrets: `ADMIN_TOKEN`, `TOKEN_KEY`, the GitHub App's `GITHUB_APP_ID`, `GITHUB_APP_SLUG`,
+`GITHUB_APP_BOT_USER_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`
+and `GITHUB_WEBHOOK_SECRET`, `LINEAR_CLIENT_ID`, and the Slack app's `SLACK_CLIENT_ID`,
+`SLACK_CLIENT_SECRET` and `SLACK_SIGNING_SECRET`. The deploy reads each from its stored name
+(`BLACKFISH_GITHUB_WEBHOOK_SECRET`, `BLACKFISH_CONNECTOR_TOKEN_KEY` and so on; the table is in
+`cloud/apps/blackfish-connector/README.md`). Live check: `curl https://connector.<domain>/health`
 answers `{"ok":true,"service":"blackfish-connector"}`.
 
 ## Shared code: the worker kit (BAD-1887)

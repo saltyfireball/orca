@@ -94,25 +94,33 @@ Needs a Cloudflare token that can edit Workers, D1 and DNS on the zone, and the 
 ```sh
 cd cloud/apps/blackfish-connector
 BLACKFISH_CLOUD_DOMAIN=<domain> CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... \
-  ADMIN_TOKEN=... GITHUB_WEBHOOK_SECRET=... GITHUB_APP_SLUG=... GITHUB_APP_BOT_USER_ID=... \
-  TOKEN_KEY=... GITHUB_APP_ID=... GITHUB_APP_PRIVATE_KEY=... GITHUB_APP_CLIENT_ID=... \
-  GITHUB_APP_CLIENT_SECRET=... LINEAR_CLIENT_ID=... SLACK_CLIENT_ID=... SLACK_CLIENT_SECRET=... \
-  node scripts/deploy.mjs
+  BLACKFISH_CONNECTOR_ADMIN_TOKEN=... BLACKFISH_CONNECTOR_TOKEN_KEY=... ... node scripts/deploy.mjs
 ```
 
 It finds or creates the D1 database `blackfish-connector`, writes and checks
 `.wrangler/deploy/wrangler.production.json` (route `connector.<domain>` as a custom domain, the
 login service's issuer and keys on the same domain, workers.dev off), deploys, and sets whichever of
-the Worker's secrets are present in the environment (`ADMIN_TOKEN`, `GITHUB_WEBHOOK_SECRET`,
-`GITHUB_APP_SLUG`, `GITHUB_APP_BOT_USER_ID`, `LINEAR_WEBHOOK_SECRET`, `SLACK_SIGNING_SECRET`, and for
-BAD-1893 `TOKEN_KEY`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_CLIENT_ID`,
-`GITHUB_APP_CLIENT_SECRET`, `LINEAR_CLIENT_ID`, `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`).
+the Worker's secrets are present in the environment. Each is read under its stored name first, then
+the Worker's own name (`SECRETS` in `scripts/deploy-config.mjs`):
+
+| Worker secret | Stored as |
+| --- | --- |
+| `ADMIN_TOKEN` | `BLACKFISH_CONNECTOR_ADMIN_TOKEN` |
+| `TOKEN_KEY` (32 random bytes, base64url) | `BLACKFISH_CONNECTOR_TOKEN_KEY` |
+| `GITHUB_WEBHOOK_SECRET` | `BLACKFISH_GITHUB_WEBHOOK_SECRET` |
+| `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_BOT_USER_ID` | `BLACKFISH_GITHUB_APP_ID`, `BLACKFISH_GITHUB_APP_SLUG`, `BLACKFISH_GITHUB_APP_BOT_USER_ID` |
+| `GITHUB_APP_PRIVATE_KEY` (PEM), `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` | `BLACKFISH_GITHUB_APP_PRIVATE_KEY`, `BLACKFISH_GITHUB_APP_CLIENT_ID`, `BLACKFISH_GITHUB_APP_CLIENT_SECRET` |
+| `LINEAR_CLIENT_ID` | `BLACKFISH_LINEAR_CLIENT_ID` |
+| `LINEAR_WEBHOOK_SECRET` | `BLACKFISH_CONNECTOR_LINEAR_WEBHOOK_SECRET` |
+| `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` | `BLACKFISH_SLACK_CLIENT_ID`, `BLACKFISH_SLACK_CLIENT_SECRET` |
+| `SLACK_SIGNING_SECRET` | `BLACKFISH_CONNECTOR_SLACK_SIGNING_SECRET` |
+
 `--dry-run` stops after the config.
 
 ## Sources
 
 - **GitHub**: a GitHub App with the webhook URL `https://connector.<domain>/webhooks/github`, its
-  webhook secret as `GITHUB_WEBHOOK_SECRET`, and events Issues, Issue comment, Pull request, Pull
+  webhook secret as `BLACKFISH_GITHUB_WEBHOOK_SECRET`, and events Issues, Issue comment, Pull request, Pull
   request review, Pull request review comment and Workflow run. `@<app slug>` in an issue, PR or
   comment is a `mentioned` event.
 - **Linear**: a webhook to `https://connector.<domain>/webhooks/linear` for Issues and Comments;
