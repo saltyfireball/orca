@@ -46,6 +46,7 @@ import { CodexComposerPredictions } from '../turns/codex-composer-predictions'
 import { codexHoldsLiveProviderProcess } from './codex-live-provider-process'
 import { prepareCodexSessionDelete } from './codex-structured-session-close'
 import * as cliFreshness from '../launch/codex-launched-cli-freshness'
+import { forkCodexMcpStartupStatus } from '../../../fork/mcp-down/mcp-down-hooks'
 
 export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly sessions = new Map<string, CodexSession>()
@@ -165,6 +166,8 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
         session.skillReport?.refresh(true)
       }
       cliFreshness.observeCodexNotificationModelNotFound(session, event.method, event.params)
+      // Fork (BAD-1877): a server Codex reports failed is named in the chat; the frame goes on.
+      forkCodexMcpStartupStatus(session.threadId, event)
     }
     const admission = session.translator?.handle(event) ?? { accepted: true }
     if (!admission.accepted) {

@@ -17,6 +17,8 @@ export {
   dispatchReportMailbox,
   isDispatchReportType
 } from '../../runtime/orchestration/workers/reports/dispatch-report-mailbox'
+import { forkWorkerDoneMcpDown } from '../mcp-down/mcp-down-hooks'
+import { sessionCallerOf } from '../../runtime/orchestration/addressing/orchestration-caller-identity'
 
 type SendContext = Pick<RpcContext, 'runtime' | 'orchestrationCaller' | 'pairedDeviceId'>
 type ReplyParams = Parameters<typeof serviceReplyToOfSend>[1]
@@ -74,7 +76,7 @@ export function botMail(
 export async function forkDoneGate<P extends Parameters<typeof forkGateWorkerDone>[2]>(
   context: Pick<
     RpcContext,
-    'runtime' | 'markWorkerDoneMutationEffectFree' | 'recordMutationReceipt'
+    'runtime' | 'markWorkerDoneMutationEffectFree' | 'recordMutationReceipt' | 'orchestrationCaller'
   >,
   db: OrchestrationDb,
   params: P,
@@ -86,7 +88,9 @@ export async function forkDoneGate<P extends Parameters<typeof forkGateWorkerDon
     context.recordMutationReceipt?.(gate.receipt)
     return { receipt: gate.receipt }
   }
-  return { params: gate.params }
+  // BAD-1877: the report names the MCP servers the worker's chat ran without.
+  const session = sessionCallerOf(context.orchestrationCaller)?.sessionId
+  return { params: forkWorkerDoneMcpDown(gate.params, session) }
 }
 
 /** BAD-1222: a service's mail to a worker keeps where its answer goes. */
