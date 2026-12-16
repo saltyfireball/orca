@@ -31,6 +31,7 @@ import {
   standInCliCall,
   standInOrphanCliCall,
   standInOrphanSupported,
+  standInPane,
   type StandInClaim
 } from './socket-cli-stand-in.test-fixture'
 
@@ -125,9 +126,29 @@ describe.runIf(posix)('the person check reads the process tree of the orca CLI',
     expect(asks[0]!.askedBy).toMatch(/runs under codex/)
   })
 
-  it("lets a person's plain shell through at once", async () => {
-    const response = await ownerOnly('bash')
-    expect(response).toMatchObject({ ok: true, result: { done: true } })
+  it("lets a person's plain shell in an Orca pane through at once", async () => {
+    const { transports, authToken } = readRuntimeMetadata(userDataPath)!
+    const shell = standInPane(
+      transports[0]!.endpoint,
+      { id: 'req-pane', authToken, method: 'test.ownerOnly', params: {} },
+      children
+    )
+    registerPty({
+      ptyId: 'pty-1731',
+      worktreeId: null,
+      sessionId: null,
+      paneKey: null,
+      pid: shell.pid
+    })
+    try {
+      expect(await shell.run()).toMatchObject({ ok: true, result: { done: true } })
+    } finally {
+      unregisterPty('pty-1731')
+    }
+  })
+
+  it('reads a plain shell this host started itself as no person (BAD-1863)', async () => {
+    expect(refusal(await ownerOnly('bash'))).toMatch(/a program this host started itself/)
   })
 
   it('reads a call with no process id, or one of no running process, as no person', async () => {

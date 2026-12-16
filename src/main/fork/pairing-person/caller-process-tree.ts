@@ -10,6 +10,7 @@ import { listRegisteredPtys } from '../../memory/pty-registry'
 import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
 import { forkIsTerminalHost } from './caller-process-anchors'
 import { forkPaneAgentTyped } from './terminal-agent-typed'
+import { forkHostStarterOf } from './host-started-programs'
 
 /** `executable` is the program's real name where the host reads one (Linux); argv can be any name. */
 export type CallerProcess = { ppid: number; command: string; executable?: string }
@@ -98,13 +99,25 @@ function executableName(command: string): string {
     .replace(/:$/, '')
 }
 
+/** BAD-1863: the CLI below `child`, a program this host started itself; null when a person asked for it. */
+function hostStarted(child: number): string | null {
+  const starter = forkHostStarterOf(child)
+  if (starter?.person) {
+    return null
+  }
+  return starter
+    ? `the orca CLI run by ${starter.what} (process ${child}, which this host started)`
+    : `the orca CLI run by a program this host started itself (process ${child}), such as a git hook or a setup script, not a person's terminal`
+}
+
 const detached = (pid: number, at: number): string =>
   at === pid
     ? `the orca CLI on this host, detached from the shell that started it (process ${pid})`
     : `the orca CLI on this host, run by process ${at}, which was detached from what started it with no terminal or login above it (the CLI is process ${pid})`
 
 /** The agent above the orca CLI that runs as `pid`, in words; null when none is. Reads from the CLI
- *  up to the shell of an Orca terminal, or this host's own process, whichever comes first. BAD-1821:
+ *  up to the shell of an Orca terminal, or this host's own process, whichever comes first; the host's
+ *  own child is the host's program, not a person's (BAD-1863). BAD-1821:
  *  a process below every terminal or login whose parent is gone (adopted by init, systemd or
  *  launchd) is an agent's background shell, at any step, not only the CLI's own parent. */
 export async function forkCallerProcessAgent(pid: number): Promise<string | null> {
@@ -128,7 +141,12 @@ export async function forkCallerProcessAgent(pid: number): Promise<string | null
     if (current <= 1) {
       return hosted ? null : detached(pid, below)
     }
-    if (current === process.pid || seen.has(current)) {
+    // BAD-1863: the host's own child runs for the host (a precheck, a git hook, a setup script),
+    // not for a person, unless a terminal program it opened came first.
+    if (current === process.pid) {
+      return hosted ? null : hostStarted(below)
+    }
+    if (seen.has(current)) {
       return null
     }
     seen.add(current)

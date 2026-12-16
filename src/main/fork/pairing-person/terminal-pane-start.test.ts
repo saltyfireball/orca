@@ -24,7 +24,7 @@ import { publishCommittedPtySpawn } from '../../ipc/pty/spawn/spawn-commit-publi
 import { writePtyFromRuntimeController } from '../../ipc/pty/runtime/runtime-pty-write'
 import { pairingCallerReportParams } from '../../../shared/fork/pairing-caller-report-params'
 import { PAIRING_AGENT_ENV_MARKERS } from '../../../shared/fork/pairing-person'
-import { unregisterPty } from '../../memory/pty-registry'
+import { registerPty, unregisterPty } from '../../memory/pty-registry'
 import { forkRequireOwnerPerson } from './pairing-person-rpc'
 import { setForkPairingPersonConfirm } from './pairing-person-gate'
 import { forkNoteRendererPaneInput } from './terminal-agent-typed'
@@ -174,10 +174,29 @@ function shellFor(ptyId: string): StandInPane {
   return shell
 }
 
-/** A call from a stand-in orca CLI under `argv0` (claude: an agent; bash: a person's shell). */
+/** A call from a stand-in orca CLI under `argv0` (claude: an agent). */
 function call(argv0: string, method: string, params: Record<string, unknown>) {
   const { endpoint, authToken } = socket()
   return standInCliCall(argv0, endpoint, { id: method, authToken, method, params })
+}
+
+/** BAD-1863: a call from the person's own shell, an Orca pane of theirs (the test's own child shell
+ *  is a program the host started, no person). */
+async function personCall(method: string, params: Record<string, unknown>) {
+  const { endpoint, authToken } = socket()
+  const shell = standInPane(endpoint, { id: method, authToken, method, params }, children)
+  registerPty({
+    ptyId: 'pty-person-own',
+    worktreeId: null,
+    sessionId: null,
+    paneKey: null,
+    pid: shell.pid
+  })
+  try {
+    return await shell.run()
+  } finally {
+    unregisterPty('pty-person-own')
+  }
 }
 
 const refusal = (response: Record<string, unknown>) =>
@@ -203,7 +222,7 @@ describe.runIf(posix)('every route that starts a pane marks it when an agent cal
 
   it.each(SPAWN_ROUTES)("a person's own %s leaves the pane theirs", async (method) => {
     const shell = shellFor('pty-own')
-    await call('bash', method, { pane: 'pty-own', command: 'orca resume-all' })
+    await personCall(method, { pane: 'pty-own', command: 'orca resume-all' })
     expect(await shell.run()).toMatchObject({ ok: true, result: { done: true } })
   })
 
@@ -253,7 +272,7 @@ describe.runIf(posix)('every route that starts a pane marks it when an agent cal
     await call('claude', 'test.windowTab', { pane: 'pty-early' })
     expect((await early.run()).ok).toBe(false)
     const own = shellFor('pty-person-tab')
-    await call('bash', 'test.windowTab', { pane: 'pty-person-tab' })
+    await personCall('test.windowTab', { pane: 'pty-person-tab' })
     expect(await own.run()).toMatchObject({ ok: true, result: { done: true } })
   })
 })

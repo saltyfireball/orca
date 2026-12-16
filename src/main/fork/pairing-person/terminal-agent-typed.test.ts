@@ -99,21 +99,25 @@ function socket(): { endpoint: string; authToken: string } {
   return { endpoint: transports[0]!.endpoint, authToken: authToken! }
 }
 
-/** A plain shell registered as Orca pane `ptyId` (terminal `handle`), where the owner command runs. */
-function pane(ptyId: string, handle: string): StandInPane {
+/** A plain shell registered as Orca pane `ptyId` (terminal `handle`), where the owner command (or
+ *  `request`) runs. */
+function pane(
+  ptyId: string,
+  handle: string,
+  request: { method: string; params: Record<string, unknown> } = {
+    method: 'test.ownerOnly',
+    params: {}
+  }
+): StandInPane {
   const { endpoint, authToken } = socket()
-  const shell = standInPane(
-    endpoint,
-    { id: 'owner', authToken, method: 'test.ownerOnly', params: {} },
-    children
-  )
+  const shell = standInPane(endpoint, { id: request.method, authToken, ...request }, children)
   registerPty({ ptyId, worktreeId: null, sessionId: null, paneKey: null, pid: shell.pid })
   panes.push(ptyId)
   leaves.set(handle, ptyId)
   return shell
 }
 
-/** A terminal call from a stand-in orca CLI under `argv0` (claude: an agent; bash: a person's shell). */
+/** A terminal call from a stand-in orca CLI under `argv0` (claude: an agent). */
 function call(argv0: string, method: string, params: Record<string, unknown>) {
   const { endpoint, authToken } = socket()
   return standInCliCall(argv0, endpoint, { id: method, authToken, method, params })
@@ -165,11 +169,12 @@ describe.runIf(posix)('an owner command in a pane an agent typed into waits for 
   it("a person's own orca terminal send from their shell leaves the pane theirs", async () => {
     const shell = pane('pty-d', 'term-d')
     await call('claude', 'terminal.send', { terminal: 'term-d', text: 'x', enter: true })
-    await call('bash', 'terminal.send', {
-      terminal: 'term-d',
-      text: 'orca resume-all',
-      enter: true
+    // BAD-1863: the person's shell is their own pane; a plain shell the host started is no person.
+    const own = pane('pty-d-own', 'term-d-own', {
+      method: 'terminal.send',
+      params: { terminal: 'term-d', text: 'orca resume-all', enter: true }
     })
+    expect(await own.run()).toMatchObject({ ok: true })
     expect(await shell.run()).toMatchObject({ ok: true, result: { done: true } })
   })
 
