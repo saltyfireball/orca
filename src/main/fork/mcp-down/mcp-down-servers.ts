@@ -10,6 +10,7 @@ import { writeStructuredAgentSessionOrcaNote } from '../../native-chat/agent-ses
 import {
   forkMcpDownSentence,
   forkMcpDownToolsLine,
+  forkMcpNameList,
   type ForkMcpDownServer,
   type ForkMcpDownState
 } from '../../../shared/fork/mcp-down'
@@ -22,7 +23,14 @@ const MAX_CHATS = 500
 const MAX_SERVERS = 64
 const MAX_NAME = 80
 
-type Line = { id: string; text: string; names: string[] }
+/** The open row: `shown` is each server it names as down now, with the state it says; `names`
+ *  every server it named while open. */
+type Line = {
+  id: string
+  text: string
+  names: string[]
+  shown: Map<string, ForkMcpDownState>
+}
 type Chat = {
   servers: Map<string, { state: ServerState; since: number }>
   timer?: ReturnType<typeof setTimeout>
@@ -133,10 +141,16 @@ export function forkMcpDownServers(sessionId: string | undefined): ForkMcpDownSe
   return chat ? downOf(chat, now()) : []
 }
 
+/** A server is down when it failed or waits for a sign-in, or is still starting after the grace
+ *  time. One the open row names that is starting again (Codex starts a thread's servers twice)
+ *  keeps the state the row gives it: it was never up, so it is not back. */
 function downOf(chat: Chat, at: number): ForkMcpDownServer[] {
   const down: ForkMcpDownServer[] = []
   for (const [name, { state, since }] of chat.servers) {
-    if (
+    const held = state === 'starting' ? chat.line?.shown.get(name) : undefined
+    if (held) {
+      down.push({ name, state: held })
+    } else if (
       state === 'failed' ||
       state === 'needs-auth' ||
       (state === 'starting' && at - since >= FORK_MCP_STARTING_GRACE_MS)
@@ -153,27 +167,45 @@ function evaluate(sessionId: string, chat: Chat): void {
   const down = downOf(chat, at)
   if (down.length > 0) {
     const text = `${forkMcpDownSentence(down)} ${forkMcpDownToolsLine(down)} Open /mcp in this chat to sign in or reconnect.`
+    const shown = new Map(down.map((server) => [server.name, server.state] as const))
     if (chat.line?.text === text) {
+      chat.line.shown = shown
       return
     }
-    // The row's "back" names every server it named while open.
+    // The row's closing words name every server it named while open.
     const names = [...new Set([...(chat.line?.names ?? []), ...down.map((server) => server.name)])]
     const line: Line = chat.line
-      ? { ...chat.line, text, names }
-      : { id: `fork-mcp-down:${PROCESS}:${(episodes += 1)}`, text, names }
+      ? { ...chat.line, text, names, shown }
+      : { id: `fork-mcp-down:${PROCESS}:${(episodes += 1)}`, text, names, shown }
     chat.line = line
     write(sessionId, chat, line.id, { kind: 'status', tone: 'warning', text })
     return
   }
   const open = chat.line
-  if (open) {
+  // A server the row named that is starting again is not back yet: the row stays as it is.
+  if (open && !open.names.some((name) => chat.servers.get(name)?.state === 'starting')) {
     chat.line = undefined
-    const back = open.names.join(', ')
-    write(sessionId, chat, open.id, {
-      kind: 'status',
-      text: `MCP ${open.names.length === 1 ? 'server' : 'servers'} ${back} ${open.names.length === 1 ? 'is' : 'are'} back.`
-    })
+    write(sessionId, chat, open.id, { kind: 'status', text: closingText(chat, open.names) })
   }
+}
+
+/** Only a server that reports up is called back. One the agent no longer lists, or that is turned
+ *  off, is named as such: it did not come back. None of them is starting here (see evaluate). */
+function closingText(chat: Chat, names: readonly string[]): string {
+  const back = names.filter((name) => chat.servers.get(name)?.state === 'up')
+  const gone = names.filter((name) => chat.servers.get(name)?.state !== 'up')
+  const parts: string[] = []
+  if (back.length > 0) {
+    parts.push(
+      `MCP ${back.length === 1 ? 'server' : 'servers'} ${forkMcpNameList(back)} ${back.length === 1 ? 'is' : 'are'} back.`
+    )
+  }
+  if (gone.length > 0) {
+    parts.push(
+      `MCP ${gone.length === 1 ? 'server' : 'servers'} ${forkMcpNameList(gone)} ${gone.length === 1 ? 'is' : 'are'} turned off or no longer listed in this chat.`
+    )
+  }
+  return parts.join(' ')
 }
 
 /** A server still starting is looked at again when its grace time ends. */

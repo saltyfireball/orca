@@ -6106,14 +6106,22 @@ ones `SLRM-123 `).
   frame lists each server's status, which nothing read. Only the /mcp panel showed the name, so an
   unattended chat did the task without the tool it needed.
   - **The line.** One warning row in the chat (an Orca note, `fork-mcp-down:*`) names each server
-    the agent reports down and how: `MCP servers docs-search failed, builds is still starting. The
-    agent works without their tools until they are back. Open /mcp in this chat to sign in or
-    reconnect.` It counts failed (and Codex's cancelled), needs a sign-in, and still starting after
-    15 seconds (`FORK_MCP_STARTING_GRACE_MS`; a timer looks again when that time is up). A server
-    that is turned off or not started is not counted. The same row is revised as the set changes.
-    When every server it named is back, it becomes a plain row: `MCP servers docs-search, builds
-    are back.` A later failure starts a new row. No row is written while every server is up. Server
-    names are cut to 80 characters, with control, zero-width and direction characters taken out.
+    the agent reports down and how, the servers of one state together: `MCP servers docs-search
+    and files failed, and builds is still starting. The agent works without their tools until they
+    are back. Open /mcp in this chat to sign in or reconnect.` It counts failed (and Codex's
+    cancelled), needs a sign-in, and still starting after 15 seconds
+    (`FORK_MCP_STARTING_GRACE_MS`; a timer looks again when that time is up). A server that is
+    turned off or not started is not counted. The same row is revised as the set changes: a server
+    that reports up leaves it, one turned off or no longer listed leaves it too. A server the row
+    names that is starting again keeps the state the row gives it, and the row stays as it is while
+    any server it named is starting: Codex starts a thread's servers twice, so a dead one reports
+    failed, starting, failed, and until 1.4.312001 the row said it was back in between and a second
+    row said it failed. When every server it named is up, it becomes a plain row: `MCP servers
+    docs-search and builds are back.` Only a server that reports up is called back; one turned off
+    or no longer listed is named as `turned off or no longer listed in this chat`. A later failure
+    starts a new row. No row is written while every server is up. Server names are cut to 80
+    characters, with control, zero-width and direction characters taken out. `orca agent wait` and
+    the worker paragraph use the same rule.
   - **What it reads.** Only the agent's own reports. For Claude: the root init frame's
     `mcp_servers` (the whole list), at every init. For Codex: each `mcpServer/startupStatus/updated`
     notification (starting, ready, failed, cancelled), for the chat's own thread only. A shared
@@ -6145,6 +6153,12 @@ ones `SLRM-123 `).
     fail with the acquisition and panel hooks taken out. A Codex chat's notifications, in the shape
     Codex 0.169 sends, go into a real host's journal. Another thread's failure writes nothing, a
     server still starting is named after the grace time, and the row clears when both are ready.
+    A Codex chat through the real adapter and host (`mcp-down-codex-chat.test-fixture.ts`, a
+    stand-in app-server connection whose notifications reach the adapter's `emit`): failed,
+    starting, failed leaves one warning row; failed, starting, ready turns that row into "is
+    back"; with two servers the row keeps the one starting again and says both are back once both
+    are up; a server turned off or no longer listed is not called back. These fail with the
+    registry of 46ff3c4c972. The sentence for several states is checked on its own.
     `agent.wait`'s field and the CLI line, and `forkDoneGate`'s worker paragraph, are checked too.
     Live, before the build: Claude Code 2.1.345's init listed a missing stdio command and a closed
     HTTP port as `failed`, and Codex 0.169.1's app-server sent `starting` then `failed`, each with
@@ -12984,6 +12998,7 @@ Apply these in this order. Each one is a single commit.
 590. `BAD-1887 Every Dev build carries the Blackfish Cloud domain (dev-build.mjs passes BLACKFISH_CLOUD_DOMAIN from its env or the secret of that name to its Mac and server builds, and refuses to publish without it), and a build made with the variable set fails when its output lost it: cloud-domain-built.mjs checks out/main in build-mac-fork.mjs and out/orcad-template in fork-sync and the Dev server build, printing only present or missing`
 591. `BAD-1901 Release Mac jobs on the owner's own runner: build-mac and the persistence (macos-15) lane of the orcad template run on the self-hosted label blackfish-release when fork-sync.yml is dispatched on main (else GitHub's macos-15), the runner refuses any other job and cleans up after each one, and build-mac deletes its signing keychain; one-line hook in node-server-tests.yml`
 592. `BAD-1900 Item card text selects and copies: a step's title, an option's label and the chat's Needs you rows and item lines take a mouse selection, and a click that ends selecting text over its target opens, ticks or picks nothing`
+593. `BAD-1877 An MCP server the open row names is called back only once it reports up: one starting again keeps the row as it is (Codex starts a thread's servers twice, so a dead one no longer reads back and then failed in a second row), one turned off or no longer listed is not called back, and the sentence groups the servers of each state with words that agree`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
