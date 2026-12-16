@@ -17,6 +17,7 @@ import '../../../../../../shared/rpc-contract/structured-agent-session/structure
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 import { forkRefuseAgentApprovalAnswer } from '../../../../../fork/pairing-person/agent-approval-answer'
 import { forkChatPermissionWidenPerson } from '../../../../../fork/pairing-person/chat-permission-person'
+import { forkRefuseAgentFormAnswer } from '../../../../../fork/mcp-forms/mcp-form-person'
 import { RespondToQuestionParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-question-params'
 
 export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
@@ -39,11 +40,14 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
     params: RespondToQuestionParams,
-    handler: async (params, ctx) =>
-      requireSessionHost(ctx, params.envelope.sessionId).respondToPrompt(callerFor(ctx), {
-        ...params,
-        kind: 'question'
-      })
+    handler: async (params, ctx) => {
+      const host = requireSessionHost(ctx, params.envelope.sessionId)
+      // Fork (BAD-1864): an agent's orca CLI does not answer an MCP server's form.
+      await forkRefuseAgentFormAnswer(ctx, () =>
+        host.approvalPrompt(params.envelope.sessionId, params.itemId)
+      )
+      return host.respondToPrompt(callerFor(ctx), { ...params, kind: 'question' })
+    }
   }),
   defineMethod({
     name: 'agentSession.setOption',

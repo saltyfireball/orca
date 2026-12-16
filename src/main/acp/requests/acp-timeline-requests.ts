@@ -1,3 +1,4 @@
+import { forkMcpFormPresentation } from '../../fork/mcp-forms/mcp-form-person'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import {
@@ -200,7 +201,7 @@ export function translateAcpRequest(
     (method === ACP_FORM_ELICITATION_METHOD
       ? isAcpUrlElicitation(params)
         ? acpUrlElicitationPresentation(params)
-        : acpFormElicitationPresentation(params)
+        : forkMcpFormPresentation(acpFormElicitationPresentation(params))
       : undefined)
   if (!presentation) {
     // OpenCode 1.x repeats completed writes through unadvertised client methods; omit their rows.

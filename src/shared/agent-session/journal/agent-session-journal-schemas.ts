@@ -220,6 +220,7 @@ const KnownItemBody = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('question'),
+    personOnly: z.literal(true).optional(),
     question: z.string(),
     options: z.array(PromptOption),
     questions: z.array(Question).optional(),

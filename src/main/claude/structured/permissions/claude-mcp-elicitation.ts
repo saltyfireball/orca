@@ -1,3 +1,4 @@
+import { forkMcpFormPresentation } from '../../../fork/mcp-forms/mcp-form-person'
 import { z } from 'zod'
 import type { ElicitationRequest, ElicitationResult } from '@anthropic-ai/claude-agent-sdk'
 import type { AgentSessionPromptResponse } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
@@ -130,7 +131,10 @@ export function claudeElicitationForm(request: ElicitationRequest): ClaudeElicit
   }
   try {
     const presentation = acpFormElicitationPresentation(params)
-    return acpFormShowsEveryField(params, presentation) ? fromPresentation(presentation) : null
+    // Fork (BAD-1864): a server's form is answered by a person, never by the orca CLI.
+    return acpFormShowsEveryField(params, presentation)
+      ? fromPresentation(forkMcpFormPresentation(presentation))
+      : null
   } catch {
     return null
   }
