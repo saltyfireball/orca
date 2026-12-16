@@ -11184,11 +11184,16 @@ ones `SLRM-123 `).
     Actions secret `FORK_PRIVATE_NAMES` (the list's text, one term per line). Without it the
     check is skipped and says so.
   - **In Fork sync.** build-mac's Write the release notes step, before Publish release: it
-    fetches the history (commits only, `--filter=tree:0`) and tags into the one-commit checkout,
-    lists the published releases with `gh release list`, and writes `release-notes.md`, which
+    lists the published releases with `gh release list`, fetches the history (commits only,
+    `--filter=tree:0`) of the release commit and of those release tags into the one-commit
+    checkout, and writes `release-notes.md`, which
     `gh release create --notes-file` uses. Any failure, a private-name hit included, falls back to
     the old one-line notes with a warning, so the notes never hold a release. Dev pre-releases
-    keep their own notes.
+    keep their own notes. The fetch names its refs (`--no-tags`, the release commit, then
+    `+refs/tags/vX:refs/tags/vX` for each listed `v` tag) because the remote has branches whose
+    names differ only in case, which a fetch of every branch and tag cannot store on the
+    case-insensitive macOS runner: the first release with these notes fell back to the one line
+    on that error.
   - **By hand.** `node config/scripts/fork/fork-release-notes.mjs --tag v1.4.310001 --out notes.md`
     (`--releases FILE` to count only the published releases, `--sha` for a tag not made yet), then
     `gh release edit -R saltyfireball/orca <tag> --notes-file notes.md`.
@@ -11764,6 +11769,7 @@ Apply these in this order. Each one is a single commit.
 553. `BAD-1828 orca agent wait --until settled returns only when the chat, every worker it started (here or on a paired server) and the turns their reports started have finished; needs_answer names an open question, worker_lost a worker that ended without a report, and a timeout lists what still runs; plain wait is unchanged`
 554. `BAD-1829 A local worktree create on a nearly full disk (isDiskAlmostFull on the workspace root's volume) is refused before git runs, naming the host, the free space and the cleanup commands; a person's create in the app offers Create anyway, a worker start, an automation run and an agent's create get none, and a read that fails or takes over a second never blocks`
 555. `BAD-1851 Fork releases carry notes that list the cards landed since the previous fork release (key, subject, FORK.md line, grouped), checked for private names before they are used, and the README opens with a short block on what the fork is`
+556. `BAD-1851 The release notes step fetches only the release commit and the published release tags, so branch names that differ only in case no longer fail the fetch on the macOS runner`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

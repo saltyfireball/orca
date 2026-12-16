@@ -767,7 +767,7 @@ jobs:
 
       # BAD-1851: the notes list the cards landed since the previous fork release (fork-release-notes.mjs,
       # first-parent commit subjects; it never reads Linear). The checkout is one commit deep, so the
-      # commits (no trees or blobs) and tags are fetched first. With the optional FORK_PRIVATE_NAMES
+      # commits (no trees or blobs) of SHA and of the published release tags are fetched first. With the optional FORK_PRIVATE_NAMES
       # secret (the private-names list, one term per line) the text is checked before it is used.
       # Any failure, a private-name hit included, falls back to the one-line notes with a warning, so
       # the notes never hold a release.
@@ -788,9 +788,21 @@ jobs:
           if [ -n "$FORK_PRIVATE_NAMES" ]; then
             (umask 077; printf '%s\n' "$FORK_PRIVATE_NAMES" | tr -d '\r' >"$names")
           fi
-          if git fetch -q --filter=tree:0 --unshallow --tags origin &&
-            gh release list -R "$GITHUB_REPOSITORY" -L 1000 --exclude-drafts --exclude-pre-releases \
+          # Only SHA's history and the listed release tags: the remote has branches whose names differ
+          # only in case, and a fetch of every branch (or every tag) cannot store those on the
+          # case-insensitive macOS runner ("references that only differ in casing").
+          fetch_history() {
+            local refspecs=() tag
+            while IFS= read -r tag; do
+              if [[ "$tag" =~ ^v[0-9][0-9.]*$ ]]; then
+                refspecs+=("+refs/tags/$tag:refs/tags/$tag")
+              fi
+            done <"$dir/releases.txt"
+            git fetch -q --filter=tree:0 --unshallow --no-tags origin "$SHA" ${refspecs[@]+"${refspecs[@]}"}
+          }
+          if gh release list -R "$GITHUB_REPOSITORY" -L 1000 --exclude-drafts --exclude-pre-releases \
               --json tagName --jq '.[].tagName' >"$dir/releases.txt" &&
+            fetch_history &&
             BLACKFISH_PRIVATE_NAMES_FILE="$names" node config/scripts/fork/fork-release-notes.mjs \
               --tag "v${FORK_VERSION}" --sha "$SHA" --repo "$GITHUB_REPOSITORY" \
               --releases "$dir/releases.txt" --out "$notes"; then
