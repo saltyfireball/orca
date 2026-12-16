@@ -1,5 +1,5 @@
 {
-  "name": "@orca-cloud/blackfish-relay",
+  "name": "@blackfish-cloud/relay",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -7,9 +7,11 @@
     "dev": "wrangler dev --port 8792 --ip 127.0.0.1",
     "lint": "node ../../scripts/typecheck.mjs -p tsconfig.json",
     "typecheck": "node ../../scripts/typecheck.mjs -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "deploy": "tsx ../../packages/blackfish-worker-kit/src/deploy.ts relay --extra-host relay-cell --var DIRECTOR_HOSTNAME=relay.{domain} --var DIRECTOR_EDGE_URL=https://relay-cell.{domain} --var RELAY_AUTH_ISSUER=https://login.{domain} --var RELAY_JWKS_URL=https://login.{domain}/.well-known/jwks.json --var ADMIN_ISSUER=https://relay.{domain}"
   },
   "devDependencies": {
+    "@blackfish-cloud/worker-kit": "workspace:*",
     "@cloudflare/workers-types": "^5.20261210.1",
     "@types/node": "^24.19.5",
     "@types/ws": "^8.18.2",

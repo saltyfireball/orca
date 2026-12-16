@@ -20,14 +20,20 @@ import { deriveRelayHostId, requestRelayAssignment } from '../../../../src/main/
 import { parsePairingCode } from '../../../../src/shared/remote-runtime/pairing/pairing'
 import { connectRelayRpcClient } from '../../../../src/shared/remote-runtime/relay/client/relay-rpc-client'
 import { NODE_RELAY_CLIENT_PLATFORM } from '../../../../src/shared/remote-runtime/relay/client/node/node-relay-client-platform'
+import { getOrcaCloudAuthConfig } from '../../../../src/main/orca-profiles/cloud-auth/profile-cloud-auth-config'
+import { installForkStablyCloudSource } from '../../../../src/main/fork/stably-cloud/stably-cloud-source'
+import { setAppEnvironment } from '../../../../src/shared/app-lifecycle/app-environment'
+import { fakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { resolvePairingInviteThroughDirector } from '../../../../mobile/src/pairing/mobile-relay-invite-director'
-import { createTestIssuer, freePort, startJwksServer, startLocalWorker, type LocalWorker, type TestIssuer } from './local-worker'
+import { createTestIssuer, freePort, startLocalWorker, type LocalWorker, type TestIssuer } from '@blackfish-cloud/worker-kit/testing'
+import { startJwksServer } from './jwks-server'
 
 const ISSUER = 'https://login.example.test'
 let worker: LocalWorker
 let issuer: TestIssuer
 let jwks: { url: string; close: () => void }
 let directorUrl = ''
+let settings: Record<string, unknown> = {}
 let cellUrl = ''
 const cleanups: (() => Promise<void> | void)[] = []
 
@@ -37,16 +43,32 @@ beforeAll(async () => {
   issuer = await createTestIssuer(ISSUER)
   jwks = await startJwksServer(issuer.jwks)
   const port = await freePort()
-  directorUrl = `https://relay.localhost:${port}`
+  setAppEnvironment(fakeAppEnvironment({ isPackaged: () => false }))
+  // The provider is Blackfish on its domain, upstream's switch off, and the relay director pointed
+  // at the Worker running here (forkCloudRelayUrl). The desktop takes the director from sign-in's
+  // config, as it does when it asks for an assignment.
+  installForkStablyCloudSource(() => settings)
+  settings = {
+    forkCloudProvider: 'blackfish',
+    forkCloudDomain: 'blackfish.example',
+    forkStablyCloudEnabled: false,
+    forkCloudRelayUrl: `https://relay.localhost:${port}`
+  }
+  directorUrl = appDirectorUrl()
   cellUrl = `https://127.0.0.1:${port}`
-  worker = await startLocalWorker(port, {
-    ADMIN_SIGNING_KEY: 'local-test-admin-key-not-a-secret-0123456789',
-    ADMIN_ISSUER: 'https://relay.example.test',
-    RELAY_JWKS_URL: jwks.url,
-    RELAY_AUTH_ISSUER: ISSUER,
-    DIRECTOR_HOSTNAME: 'relay.localhost',
-    DIRECTOR_EDGE_URL: cellUrl
-  }, true)
+  worker = await startLocalWorker({
+    config: join(import.meta.dirname, '..', 'wrangler.jsonc'),
+    port,
+    secure: true,
+    vars: {
+      ADMIN_SIGNING_KEY: 'local-test-admin-key-not-a-secret-0123456789',
+      ADMIN_ISSUER: 'https://relay.example.test',
+      RELAY_JWKS_URL: jwks.url,
+      RELAY_AUTH_ISSUER: ISSUER,
+      DIRECTOR_HOSTNAME: 'relay.localhost',
+      DIRECTOR_EDGE_URL: cellUrl
+    }
+  })
 })
 
 afterAll(async () => {
@@ -56,6 +78,14 @@ afterAll(async () => {
   await worker?.dispose()
   jwks?.close()
 })
+
+function appDirectorUrl(): string {
+  const auth = getOrcaCloudAuthConfig({}, false, false)
+  if (!auth.configured || !auth.config.relayDirectorUrl) {
+    throw new Error('the app has no relay director for the provider')
+  }
+  return auth.config.relayDirectorUrl
+}
 
 // The relay token login mints for a signed-in desktop (BAD-1888): its account, and this host.
 function relayToken(account: string, relayHostId: string): Promise<string> {
@@ -106,6 +136,20 @@ async function startDesktop(account: string) {
 }
 
 describe('blackfish-relay: a desktop and a phone splice through the local Worker', () => {
+  it('is the director the app uses with the provider set to Blackfish', () => {
+    expect(directorUrl).toMatch(/^https:\/\/relay\.localhost:\d+$/)
+    const saved = settings
+    const { forkCloudRelayUrl: _override, ...onDomain } = saved
+    try {
+      settings = onDomain
+      expect(appDirectorUrl()).toBe('https://relay.blackfish.example')
+      settings = { forkCloudProvider: 'none' }
+      expect(getOrcaCloudAuthConfig({}, false, false).configured).toBe(false)
+    } finally {
+      settings = saved
+    }
+  })
+
   it('assigns the host through the director, moves the phone to the cell and carries an encrypted RPC', async () => {
     const desktop = await startDesktop('github:1001')
     expect(desktop.assignment.cellUrl).toBe(cellUrl)

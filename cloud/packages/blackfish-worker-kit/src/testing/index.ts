@@ -1,6 +1,7 @@
 // Test harness for Blackfish Workers (Node side only; never imported by a Worker). Starts the real
 // Worker in local workerd through wrangler, from its own wrangler.jsonc, on a free loopback port,
 // and signs test tokens the way the login service does, with a key made for the test run.
+import { createServer } from 'node:net'
 import { exportJWK, generateKeyPair, SignJWT, type JSONWebKeySet, type JWTPayload } from 'jose'
 import { unstable_startWorker } from 'wrangler'
 
@@ -16,6 +17,22 @@ export type LocalWorkerOptions = {
   config: string
   /** Plain-text vars and test secrets, given as bindings (never written to disk). */
   vars?: Record<string, string>
+  /**
+   * A loopback port picked before the start (freePort), for a Worker whose vars name its own origin
+   * (the push gateway binds it into host proofs, the relay director hands out its cell). Default: any.
+   */
+  port?: number
+  /** Serve https with wrangler's self-signed local certificate (a client that dials only https/wss). */
+  secure?: boolean
+}
+
+/** A free loopback port, for a Worker that must know its origin before it starts. */
+export async function freePort(): Promise<number> {
+  const server = createServer()
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()))
+  const { port } = server.address() as { port: number }
+  await new Promise<void>((resolve) => server.close(() => resolve()))
+  return port
 }
 
 /** Starts the Worker in local workerd; dispose it in afterAll. */
@@ -27,10 +44,12 @@ export async function startLocalWorker(options: LocalWorkerOptions): Promise<Loc
     config: options.config,
     bindings,
     dev: {
-      server: { hostname: '127.0.0.1', port: 0 },
+      server: { hostname: '127.0.0.1', port: options.port ?? 0, secure: options.secure ?? false },
       inspector: false,
       watch: false,
-      logLevel: 'error'
+      logLevel: 'error',
+      // Each run starts empty: Durable Object and D1 state stays in memory.
+      persist: false
     }
   })
   await worker.ready

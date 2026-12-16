@@ -4188,6 +4188,39 @@ ones `SLRM-123 `).
     "Blackfish Cloud tests" step runs the tests of every `@blackfish-cloud/*` package (the kit is
     `@blackfish-cloud/worker-kit`); `fork-tests.mjs check` fails on a `cloud/apps/blackfish-*` or
     `cloud/packages/blackfish-*` package with another name or no tests.
+- **Blackfish Cloud push and relay (BAD-1891).** Two more Blackfish Workers, so a phone paired
+  through Blackfish Cloud gets notifications and can reach its desktop from anywhere; the details are
+  in [docs/blackfish-cloud.md](docs/blackfish-cloud.md) ("push" and "relay").
+  - **Push.** `cloud/apps/blackfish-push` (`@blackfish-cloud/push`) serves push-contract at
+    `push.<domain>` and sends through APNs over the Worker's fetch (FCM not yet). Each desktop host
+    proves its pairing key and gets a session; one Durable Object per host keeps its phones, quota
+    and delivery queue, one per phone adds every host's badge count (the desktop's `kind: "badge"`
+    sends, which the public contract lacks) into one icon badge. Apple's 410 retires a phone.
+  - **Relay.** `cloud/apps/blackfish-relay` (`@blackfish-cloud/relay`) is upstream's relay-edge
+    Worker unchanged (it re-exports it), on its object backend with the edge director:
+    `relay.<domain>` is the director, `relay-cell.<domain>` the cell. Relay tokens are login's.
+    Direct pairing (LAN, Tailscale) does not touch it.
+  - **App.** No app change: with the provider `blackfish` the push gateway and the relay director
+    already come from BAD-1887's resolver.
+  - **Deploy.** The worker kit's deploy script takes `--var NAME=VALUE` with `{domain}` and
+    `{domain-reversed}` filled in, so each Worker's domain-derived vars (push `PUBLIC_URL` and
+    `APNS_TOPIC`; relay `DIRECTOR_HOSTNAME`, `DIRECTOR_EDGE_URL`, `RELAY_AUTH_ISSUER`,
+    `RELAY_JWKS_URL`, `ADMIN_ISSUER`) live in its `deploy` script, not a config; the generated config
+    refuses a var named like a secret. The kit's test harness takes a fixed `port`, `secure` (https)
+    and `freePort`, and keeps Worker state in memory.
+  - **Tests.** In each package, the Worker runs in local workerd with the desktop's real code and the
+    provider set to Blackfish (domain `blackfish.example`, the service override pointed at the local
+    Worker, upstream's switch off). Push: `resolvePushGatewayOrigin` and `PushGatewayClient`
+    register and send to a stand-in APNs that checks the topic, headers and provider token, and the
+    phone's `readOrcaPushPayload` reads the body; plus the badge sum, host isolation, a 410, forged
+    proofs, and the provider `none` sending nothing. Relay: the director from
+    `getOrcaCloudAuthConfig`, a real desktop RPC server assigned and connected, and the phone's own
+    invite move and relay RPC client calling it end to end encrypted; foreign and forged tokens are
+    refused. `wrangler-config.test.ts` checks the conventions and that the deploy gives every route
+    and var from the domain. fork-sync's Blackfish Cloud tests step runs them. Each fails with its
+    part undone.
+  - **Upstream files.** `cloud/pnpm-lock.yaml` (the two packages); a lockfile conflict takes
+    upstream's and reruns `pnpm --dir cloud install`.
 - **Linear on a host without Orca Cloud (BAD-1387).** A host with no Linear API key saved in
   Settings > Integrations and no Connect Linear login can still use Linear without an Orca Cloud
   sign-in: the setting `forkLinearTokenCommand` holds a shell command whose output is a Linear
@@ -12663,6 +12696,7 @@ Apply these in this order. Each one is a single commit.
 578. `BAD-1894 An agent's automation.create or automation.update that saves a permission mode (picked or named by its arguments) wider than the owner's default for that agent and than the automation's own waits for a person, refused with no window; agentSession.send's per-turn options cannot carry a permission mode`
 579. `BAD-1893 Blackfish Cloud connector finish: bot conversations a person starts by mentioning the app (start and send deliveries, the thread bound to the bot's host, replies posted back as the GitHub App or with the workspace's posting token), connect trips for GitHub, Linear (sealed login) and Slack with links, state and default bots, and bot shares; a workspace's events reach every account whose person proved they belong there`
 580. `BAD-1887 One setting, forkCloudProvider (orca, blackfish or none), chooses who hosts every hosted service; unset falls back to forkStablyCloudEnabled, then the build default; one resolver gives sign-in, connector, share, push, relay and feeds their base URL (Blackfish at <service>.<domain>, the domain a build define or the forkCloudDomain setting, with per-service overrides for self-hosters), every first-party host check reads it, docs/blackfish-cloud.md holds the architecture, and cloud/packages/blackfish-worker-kit (hosts, bearer check, wrangler conventions, deploy script, workerd test harness) runs in fork-sync's Blackfish Cloud tests step`
+581. `BAD-1891 Blackfish Cloud push and relay: a push gateway Worker (cloud/apps/blackfish-push) serving push-contract at push.<domain> through APNs, with per-host sessions, queues and quotas and one badge per phone summed across hosts, and the relay Worker (cloud/apps/blackfish-relay), upstream relay-edge on its object backend with the director at relay.<domain> and the cell at relay-cell.<domain>; the worker kit deploy takes --var with the domain filled in, and both run with the desktop's real push and relay clients and the provider set to Blackfish`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

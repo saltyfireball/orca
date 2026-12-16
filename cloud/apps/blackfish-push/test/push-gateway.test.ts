@@ -10,8 +10,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PushGatewayClient } from '../../../../src/main/runtime/push/push-gateway-client'
 import { deriveRelayHostId } from '../../../../src/main/runtime/mobile-cloud-relay/director/relay-http-client'
 import { installForkStablyCloudSource } from '../../../../src/main/fork/stably-cloud/stably-cloud-source'
+import { resolvePushGatewayOrigin } from '../../../../src/main/runtime/push/push-gateway-origin'
+import { setAppEnvironment } from '../../../../src/shared/app-lifecycle/app-environment'
+import { fakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { readOrcaPushPayload } from '../../../../mobile/src/notifications/payload-identity/push-payload'
-import { freePort, startLocalWorker, type LocalWorker } from './local-worker'
+import { join } from 'node:path'
+import { freePort, startLocalWorker, type LocalWorker } from '@blackfish-cloud/worker-kit/testing'
 
 type ApnsRequest = { path: string; headers: IncomingHttpHeaders; body: Record<string, unknown> }
 
@@ -26,6 +30,9 @@ const delivered: ApnsRequest[] = []
 const unregistered = new Set<string>()
 let apnsPublicKey: CryptoKey
 let worker: LocalWorker
+// The address the app resolves for push with the provider set to Blackfish (BAD-1887).
+let gatewayUrl = ''
+let settings: Record<string, unknown> = {}
 
 function newHostKeypair() {
   const pair = nacl.box.keyPair()
@@ -49,8 +56,9 @@ async function waitFor<T>(read: () => T | undefined, ms = 10_000): Promise<T> {
 }
 
 beforeAll(async () => {
-  // The desktop gates every upstream-hosted call on the cloud switch; turn it on for this host.
-  installForkStablyCloudSource(() => ({ forkStablyCloudEnabled: true }))
+  // A development build (unpackaged), so the push override may be a loopback http origin.
+  setAppEnvironment(fakeAppEnvironment({ isPackaged: () => false }))
+  installForkStablyCloudSource(() => settings)
   const { publicKey, privateKey } = await generateKeyPair('ES256', { extractable: true })
   apnsPublicKey = publicKey
   apns = createServer((request, response) => {
@@ -69,13 +77,26 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => apns.listen(0, '127.0.0.1', () => resolve()))
   apnsOrigin = `http://127.0.0.1:${(apns.address() as { port: number }).port}`
   const port = await freePort()
-  worker = await startLocalWorker(port, {
-    PUBLIC_URL: `http://127.0.0.1:${port}`,
-    APNS_TOPIC: TOPIC,
-    APNS_KEY: await exportPKCS8(privateKey),
-    APNS_KEY_ID: KEY_ID,
-    APNS_TEAM_ID: TEAM,
-    APNS_ORIGIN: apnsOrigin
+  // The provider is Blackfish on its domain, upstream's switch off, and the push service pointed at
+  // the Worker running here (forkCloudPushUrl, as a self-hoster or a dev build would set it).
+  settings = {
+    forkCloudProvider: 'blackfish',
+    forkCloudDomain: 'blackfish.example',
+    forkStablyCloudEnabled: false,
+    forkCloudPushUrl: `http://127.0.0.1:${port}`
+  }
+  gatewayUrl = resolvePushGatewayOrigin({}, false)
+  worker = await startLocalWorker({
+    config: join(import.meta.dirname, '..', 'wrangler.jsonc'),
+    port,
+    vars: {
+      PUBLIC_URL: `http://127.0.0.1:${port}`,
+      APNS_TOPIC: TOPIC,
+      APNS_KEY: await exportPKCS8(privateKey),
+      APNS_KEY_ID: KEY_ID,
+      APNS_TEAM_ID: TEAM,
+      APNS_ORIGIN: apnsOrigin
+    }
   })
 })
 
@@ -85,9 +106,20 @@ afterAll(async () => {
 })
 
 describe('blackfish-push with the real desktop push client', () => {
+  it('is where the app sends push with the provider set to Blackfish', () => {
+    expect(gatewayUrl).toBe(worker.origin)
+    const { forkCloudPushUrl: _override, ...onDomain } = settings
+    settings = onDomain
+    try {
+      expect(resolvePushGatewayOrigin({}, false)).toBe('https://push.blackfish.example')
+    } finally {
+      settings = { ...onDomain, forkCloudPushUrl: _override }
+    }
+  })
+
   it('authenticates a host, registers a phone and delivers an alert Apple and the phone accept', async () => {
     const keypair = newHostKeypair()
-    const client = new PushGatewayClient({ gatewayUrl: worker.origin, keypair })
+    const client = new PushGatewayClient({ gatewayUrl, keypair })
     const token = iosToken()
     const registered = await client.registerDevice({ deviceId: 'phone-a', platform: 'ios', token, apnsEnvironment: 'sandbox' })
     expect(registered.ok).toBe(true)
@@ -135,7 +167,7 @@ describe('blackfish-push with the real desktop push client', () => {
   it("sums every host's Needs-you count into one phone badge", async () => {
     const token = iosToken()
     const send = async (count: number, seq: number) => {
-      const client = new PushGatewayClient({ gatewayUrl: worker.origin, keypair: newHostKeypair() })
+      const client = new PushGatewayClient({ gatewayUrl, keypair: newHostKeypair() })
       const registered = await client.registerDevice({ deviceId: 'phone-b', platform: 'ios', token, apnsEnvironment: 'production' })
       if (!registered.ok) {
         throw new Error('register failed')
@@ -153,8 +185,8 @@ describe('blackfish-push with the real desktop push client', () => {
   })
 
   it("keeps hosts apart: one host's session cannot send to or list another host's phone", async () => {
-    const owner = new PushGatewayClient({ gatewayUrl: worker.origin, keypair: newHostKeypair() })
-    const stranger = new PushGatewayClient({ gatewayUrl: worker.origin, keypair: newHostKeypair() })
+    const owner = new PushGatewayClient({ gatewayUrl, keypair: newHostKeypair() })
+    const stranger = new PushGatewayClient({ gatewayUrl, keypair: newHostKeypair() })
     const registered = await owner.registerDevice({ deviceId: 'phone-c', platform: 'ios', token: iosToken(), apnsEnvironment: 'sandbox' })
     if (!registered.ok) {
       throw new Error('register failed')
@@ -169,7 +201,7 @@ describe('blackfish-push with the real desktop push client', () => {
   })
 
   it('retires a registration Apple reports as unregistered', async () => {
-    const client = new PushGatewayClient({ gatewayUrl: worker.origin, keypair: newHostKeypair() })
+    const client = new PushGatewayClient({ gatewayUrl, keypair: newHostKeypair() })
     const token = iosToken()
     unregistered.add(token)
     const registered = await client.registerDevice({ deviceId: 'phone-d', platform: 'ios', token, apnsEnvironment: 'sandbox' })
@@ -192,6 +224,21 @@ describe('blackfish-push with the real desktop push client', () => {
 })
 
 describe('blackfish-push contract edges', () => {
+  it('sends nothing once the provider is none', async () => {
+    const client = new PushGatewayClient({ gatewayUrl, keypair: newHostKeypair() })
+    const saved = settings
+    settings = { forkCloudProvider: 'none' }
+    try {
+      // The cloud switch refuses before any request leaves; the client reads that as unreachable.
+      expect(
+        await client.registerDevice({ deviceId: 'phone-z', platform: 'ios', token: iosToken(), apnsEnvironment: 'sandbox' })
+      ).toEqual({ ok: false, reason: 'unreachable' })
+    } finally {
+      settings = saved
+    }
+  })
+
+
   it('refuses a forged proof, a bad bearer and a malformed send', async () => {
     const keypair = newHostKeypair()
     const challenge = await fetch(`${worker.origin}/v1/host/challenge`, {

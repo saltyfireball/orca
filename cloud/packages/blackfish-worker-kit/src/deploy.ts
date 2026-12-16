@@ -2,10 +2,13 @@
 // the app's folder:
 //
 //   BLACKFISH_CLOUD_DOMAIN=<domain> tsx ../../packages/blackfish-worker-kit/src/deploy.ts <service> \
-//     [--extra-host <label>]... [--dry-run]
+//     [--extra-host <label>]... [--var NAME=VALUE]... [--dry-run]
 //
 // It reads the checked-in wrangler.jsonc (which names no host), checks it, adds the production routes
-// for <service>.<domain> and each extra host (<label>.<domain>), checks the generated config, writes
+// for <service>.<domain> and each extra host (<label>.<domain>), and the production vars given with
+// --var (BAD-1891), where {domain} stands for the domain and {domain-reversed} for it reversed
+// (example.test gives test.example), so a var that names a host is written without the domain in the
+// repository. It then checks the generated config, writes
 // it beside wrangler.jsonc (so relative paths still resolve; git ignores it), runs
 // `wrangler deploy --env production` on it and removes it. CLOUDFLARE_API_TOKEN and
 // CLOUDFLARE_ACCOUNT_ID come from the environment, as wrangler reads them.
@@ -26,6 +29,7 @@ export function prepareBlackfishDeploy(options: {
   service: BlackfishService
   domain: string | undefined
   extraHosts?: string[]
+  vars?: Record<string, string>
   dryRun?: boolean
 }): DeployPlan {
   const domain = blackfishDomain(options.domain)
@@ -41,6 +45,7 @@ export function prepareBlackfishDeploy(options: {
       ...source.env,
       production: {
         ...source.env.production,
+        vars: { ...source.env.production.vars, ...deployVars(options.vars ?? {}, domain) },
         routes: hosts.map((pattern) => ({ pattern, custom_domain: true }))
       }
     }
@@ -57,12 +62,31 @@ export function prepareBlackfishDeploy(options: {
   }
 }
 
-export function parseDeployArgs(argv: string[]): { service: BlackfishService; extraHosts: string[]; dryRun: boolean } {
+/** The --var values with {domain} and {domain-reversed} filled in. */
+export function deployVars(vars: Record<string, string>, domain: string): Record<string, string> {
+  const reversed = domain.split('.').reverse().join('.')
+  return Object.fromEntries(
+    Object.entries(vars).map(([name, value]) => [
+      name,
+      value.replaceAll('{domain-reversed}', reversed).replaceAll('{domain}', domain)
+    ])
+  )
+}
+
+export function parseDeployArgs(argv: string[]): {
+  service: BlackfishService
+  extraHosts: string[]
+  vars: Record<string, string>
+  dryRun: boolean
+} {
   const [service, ...rest] = argv
   if (!BLACKFISH_SERVICES.includes(service as BlackfishService)) {
-    throw new Error(`usage: deploy.ts <${BLACKFISH_SERVICES.join('|')}> [--extra-host <label>]... [--dry-run]`)
+    throw new Error(
+      `usage: deploy.ts <${BLACKFISH_SERVICES.join('|')}> [--extra-host <label>]... [--var NAME=VALUE]... [--dry-run]`
+    )
   }
   const extraHosts: string[] = []
+  const vars: Record<string, string> = {}
   let dryRun = false
   for (let i = 0; i < rest.length; i += 1) {
     if (rest[i] === '--dry-run') {
@@ -70,11 +94,15 @@ export function parseDeployArgs(argv: string[]): { service: BlackfishService; ex
     } else if (rest[i] === '--extra-host' && rest[i + 1]) {
       extraHosts.push(rest[i + 1]!)
       i += 1
+    } else if (rest[i] === '--var' && /^[A-Z][A-Z0-9_]*=/.test(rest[i + 1] ?? '')) {
+      const [name, ...value] = rest[i + 1]!.split('=')
+      vars[name!] = value.join('=')
+      i += 1
     } else {
       throw new Error(`unknown argument: ${rest[i]}`)
     }
   }
-  return { service: service as BlackfishService, extraHosts, dryRun }
+  return { service: service as BlackfishService, extraHosts, vars, dryRun }
 }
 
 function main(): number {
