@@ -10,11 +10,15 @@ import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../shared/agent-laun
 import { agentChatPermissionModes } from '../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { forkRequirePairingPerson } from './pairing-person-gate'
 import { forkChatLabel } from './person-ask-names'
+import { sessionCallerOf } from '../../runtime/orchestration/addressing/orchestration-caller-identity'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 type GateContext = Parameters<typeof forkRequirePairingPerson>[0]
 
 // 'own' defers to the agent's own configuration, which can be unrestricted.
 const OWN_MODE = 'own'
+// BAD-1855: own may ask for every tool, so it is no limit above these; leaving it for one widens.
+const ABOVE_OWN = new Set(['auto', 'full-access'])
 
 /** The provider's modes in its own order, narrowest first, then 'own'; -1 for any other mode. */
 function breadth(provider: string, mode: string): number {
@@ -23,7 +27,7 @@ function breadth(provider: string, mode: string): number {
 }
 
 /** True when `next` lets the chat do more than `current`. An unset current mode runs as Ask; a mode
- *  the provider does not list counts as wider than everything. */
+ *  the provider does not list counts as wider than everything; from own, auto and full access widen. */
 export function forkPermissionModeWidens(
   provider: string,
   current: string | undefined,
@@ -32,6 +36,9 @@ export function forkPermissionModeWidens(
   const to = breadth(provider, next)
   if (to < 0) {
     return true
+  }
+  if (current === OWN_MODE && next !== OWN_MODE) {
+    return ABOVE_OWN.has(next)
   }
   return to > Math.max(current === undefined ? 0 : breadth(provider, current), 0)
 }
@@ -67,4 +74,49 @@ export async function forkChatPermissionWidenPerson(
     `Permission mode from ${from} to ${params.value}.`,
     { label: (await forkChatLabel(ctx.runtime, sessionId)) ?? 'a chat', id: sessionId }
   )
+}
+
+/** BAD-1855: agentSession.create's own pick of a permission mode. A caller the transport does not
+ *  prove is a person waits for a person's yes when the mode is wider than both the owner's default
+ *  for that agent and the caller's own chat (when the host knows it); a host with no window refuses. */
+export async function forkChatCreatePermissionPerson(
+  ctx: GateContext & {
+    runtime: {
+      structuredAgentSessionLaunchSeedOptions(agent: string): Record<string, string> | undefined
+    }
+  },
+  params: { agent: string; envelope: { sessionId: string }; options?: Record<string, string> },
+  callerChatMode: string | undefined = callerChatPermissionMode(ctx)
+): Promise<void> {
+  const asked = params.options?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID]
+  if (asked === undefined || isPersonCaller(ctx)) {
+    return
+  }
+  const ownerDefault = ctx.runtime.structuredAgentSessionLaunchSeedOptions(params.agent)?.[
+    AGENT_CHAT_PERMISSION_MODE_OPTION_ID
+  ]
+  if (!forkPermissionModeWidens(params.agent, ownerDefault, asked)) {
+    return
+  }
+  if (
+    callerChatMode !== undefined &&
+    !forkPermissionModeWidens(params.agent, callerChatMode, asked)
+  ) {
+    return
+  }
+  await forkRequirePairingPerson(
+    ctx,
+    'chat-permission',
+    { transportAgent: transportAgent(ctx) },
+    `A new ${params.agent} chat at ${asked}; your default for ${params.agent} is ${ownerDefault ?? 'Ask'}${callerChatMode ? ` and the asking chat runs at ${callerChatMode}` : ''}.`,
+    { label: 'a new chat', id: params.envelope.sessionId }
+  )
+}
+
+/** The permission mode of the chat the orchestration entry resolved the caller to, if any. */
+function callerChatPermissionMode(ctx: GateContext): string | undefined {
+  const session = sessionCallerOf(ctx.orchestrationCaller)
+  return session
+    ? getStructuredAgentSessionHost()?.deps.store.getRecord(session.sessionId)?.permissionMode
+    : undefined
 }
