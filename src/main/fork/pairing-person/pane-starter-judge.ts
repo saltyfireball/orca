@@ -29,6 +29,15 @@ export function forkPaneStarterCall<P, C extends RpcContext, R>(
 ): R {
   let judged: Promise<string | null> | null = null
   const judge = (): Promise<string | null> => (judged ??= forkPaneTypist(ctx))
+  // BAD-1870: a stream's frames arrive from the socket, outside the call; they run as its caller.
+  const register = ctx.registerBinaryStreamHandler
+  if (register) {
+    ctx = {
+      ...ctx,
+      registerBinaryStreamHandler: (streamId, handler) =>
+        register(streamId, (frame) => forkRunAsPaneStarter(judge, () => handler(frame)))
+    }
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: rest is the streaming emit, passed through as given.
   const out = forkRunAsPaneStarter(judge, () => handler(params, ctx, ...(rest as never[])))
   if (!(out instanceof Promise)) {

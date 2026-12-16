@@ -8,6 +8,7 @@ import { forkPaneTypist } from './pane-starter-judge'
 import {
   forkClearPaneAgentTyped,
   forkMarkPaneAgentTyped,
+  forkMaySubmitLine,
   forkSubmitsLine
 } from './terminal-agent-typed'
 
@@ -28,13 +29,15 @@ type SendParams = {
 
 const send: Watch = async (params, ctx, run) => {
   const p = (params ?? {}) as SendParams
-  const submits = forkSubmitsLine(p.text, p.enter) || forkSubmitsLine(p.resolvedLaunchDraft?.text)
-  const ptyId = p.inputKind === 'query-reply' || !submits ? null : ptyOf(ctx, p.terminal)
+  const draft = p.resolvedLaunchDraft?.text
+  // BAD-1870: an agent's control key may submit (Ctrl-O); only a person's return clears.
+  const may = forkMaySubmitLine(p.text, p.enter) || forkMaySubmitLine(draft)
+  const ptyId = p.inputKind === 'query-reply' || !may ? null : ptyOf(ctx, p.terminal)
   if (ptyId) {
     const agent = await forkPaneTypist(ctx)
     if (agent) {
       forkMarkPaneAgentTyped(ptyId, agent)
-    } else {
+    } else if (forkSubmitsLine(p.text, p.enter) || forkSubmitsLine(draft)) {
       forkClearPaneAgentTyped(ptyId)
     }
   }

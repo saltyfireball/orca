@@ -7,6 +7,9 @@
 // BAD-1862: the mark is set where every pane start passes (the spawn commit, the runtime's writer and
 // a tab the window is asked to open), from the RPC caller the dispatcher carries down, not by wrapping
 // named methods.
+// BAD-1870: a paired client's typing over the terminal stream is judged by the stream's caller, and
+// any control key an agent sends may submit a line (Ctrl-O in bash and zsh); only a person's return
+// or newline clears, and the notes of one pane apply in the order they were made.
 // Keep electron out of this file: orcad loads it.
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { listRegisteredPtys } from '../../memory/pty-registry'
@@ -15,21 +18,61 @@ const typedBy = new Map<string, string>()
 const creates = new Set<Promise<unknown>>()
 // An agent's create is awaited this long by a walk that ends at an unmarked pane.
 const CREATE_WAIT_MS = 10_000
+// Per pane, the last note made and the last one applied: a note judged late never undoes a later one.
+const noted = new Map<string, number>()
+const applied = new Map<string, number>()
 
-/** Records that an agent (`by`, in words) typed a line into this pane, or started it with a command. */
-export function forkMarkPaneAgentTyped(ptyId: string, by: string): void {
+function nextNote(ptyId: string): number {
+  const seq = (noted.get(ptyId) ?? 0) + 1
+  noted.set(ptyId, seq)
+  return seq
+}
+
+function applyNote(ptyId: string, seq: number, by: string | null): void {
+  if (seq <= (applied.get(ptyId) ?? 0)) {
+    return
+  }
+  applied.set(ptyId, seq)
+  if (by === null) {
+    typedBy.delete(ptyId)
+    return
+  }
   const live = new Set(listRegisteredPtys().map((pty) => pty.ptyId))
-  for (const id of typedBy.keys()) {
-    if (!live.has(id)) {
-      typedBy.delete(id)
+  for (const map of [typedBy, noted, applied]) {
+    for (const id of map.keys()) {
+      if (!live.has(id) && id !== ptyId) {
+        map.delete(id)
+      }
     }
   }
   typedBy.set(ptyId, by)
 }
 
+/** Records that an agent (`by`, in words) typed a line into this pane, or started it with a command. */
+export function forkMarkPaneAgentTyped(ptyId: string, by: string): void {
+  applyNote(ptyId, nextNote(ptyId), by)
+}
+
 /** A person submitted a line in this pane: what runs there from now is theirs again. */
 export function forkClearPaneAgentTyped(ptyId: string): void {
-  typedBy.delete(ptyId)
+  applyNote(ptyId, nextNote(ptyId), null)
+}
+
+/** A line written under a judged caller: an agent's may-submit marks, a person's return clears.
+ *  Judged later, applied in the order made. */
+function noteByCaller(judge: () => Promise<string | null>, ptyId: string, data: string): void {
+  if (!forkMaySubmitLine(data)) {
+    return
+  }
+  const seq = nextNote(ptyId)
+  const clears = forkSubmitsLine(data)
+  void forkTrackAgentCreate(
+    judge().then((by) => {
+      if (by !== null || clears) {
+        applyNote(ptyId, seq, by)
+      }
+    })
+  ).catch(() => {})
 }
 
 /** The window's own keys: a line a person submits (`driving` input with a return) clears the mark.
@@ -55,13 +98,12 @@ export function forkPaneStarterJudge(): PaneStarterJudge | null {
   return starter.getStore() ?? null
 }
 
-function markIfAgent(judge: PaneStarterJudge, ptyIds: () => string[]): void {
+function markIfAgent(judge: PaneStarterJudge, ptyId: string): void {
+  const seq = nextNote(ptyId)
   void forkTrackAgentCreate(
     judge().then((by) => {
       if (by) {
-        for (const ptyId of ptyIds()) {
-          forkMarkPaneAgentTyped(ptyId, by)
-        }
+        applyNote(ptyId, seq, by)
       }
     })
   ).catch(() => {})
@@ -90,7 +132,7 @@ export function forkNotePaneSpawned(
   }
   const judge = starter.getStore()
   if (judge) {
-    markIfAgent(judge, () => [ptyId])
+    markIfAgent(judge, ptyId)
     return
   }
   const tab = tabOf(paneKey)
@@ -132,12 +174,13 @@ export function forkNoteWindowTabCreated(tabId: string): void {
   ).catch(() => {})
 }
 
-/** The runtime writes `data` to a pane (`writePtyFromRuntimeController`): a line submitted under an
- *  agent's RPC call (the tmux shim's send-keys, a launch draft) marks the pane. */
+/** The runtime writes `data` to a pane (`writePtyFromRuntimeController`) under an RPC call: a line
+ *  an agent may submit (the tmux shim's send-keys, a paired client's stream input) marks the pane,
+ *  and a person's return (a phone, a paired window) clears it. */
 export function forkNoteRuntimePaneWrite(ptyId: string, inputKind: string, data: string): void {
   const judge = starter.getStore()
-  if (judge && inputKind !== 'query-reply' && forkSubmitsLine(data)) {
-    markIfAgent(judge, () => [ptyId])
+  if (judge && inputKind !== 'query-reply') {
+    noteByCaller(judge, ptyId, data)
   }
 }
 
@@ -146,9 +189,16 @@ export function forkAgentCreatesInFlight(): number {
   return creates.size
 }
 
-/** Whether `data` written to a terminal submits a line. */
+/** Whether `data` written to a terminal surely submits a line (a person's, which clears a mark). */
 export function forkSubmitsLine(data: string | undefined, enter?: boolean): boolean {
   return enter === true || (data !== undefined && /[\r\n]/.test(data))
+}
+
+/** Whether `data` may submit a line (an agent's, which marks): any control key but tab, since a
+ *  shell can bind one to accept the line (Ctrl-O runs it in bash and zsh, Esc-a holds it in zsh). */
+export function forkMaySubmitLine(data: string | undefined, enter?: boolean): boolean {
+  // oxlint-disable-next-line no-control-regex -- control keys are what is matched.
+  return enter === true || (data !== undefined && /[\x00-\x08\x0a-\x1f]/.test(data))
 }
 
 /** An agent's create with a command runs `run`; a walk that ends at a pane waits for it to be marked. */

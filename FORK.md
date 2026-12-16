@@ -418,8 +418,7 @@ ones `SLRM-123 `).
     phone, a paired window or a person's own shell. Ordinary agent use of create and send is
     unchanged: nothing is refused, only the mark is kept. Owner steps' Run and Open in terminal
     buttons type at the person's click (the window, or a paired window), so they mark nothing. Limits:
-    a paired window's typing over `terminal.multiplex` neither marks nor clears (its person is asked
-    once in a marked pane); a pane whose shell has no registered pid is not a pane to the walk; an
+    a paired window's typing over `terminal.multiplex` neither marked nor cleared until BAD-1870; a pane whose shell has no registered pid is not a pane to the walk; an
     agent's create that answers without a live pane within 3 s is not marked. Test:
     `terminal-agent-typed.test.ts` (the real runtime socket, its admission, the dispatcher,
     `forkRequireOwnerPerson` and the walk; a real shell registered as a pane runs a stand-in CLI as
@@ -477,6 +476,33 @@ ones `SLRM-123 `).
     (`forkNoteRuntimePaneWrite` before the write) and
     `src/main/runtime/construction/runtime-desktop-surface.ts` (`forkWatchWindowTabCreates` in
     `getRuntimeDesktopSurface`).
+  - **Typing over the terminal stream, and keys other than return (BAD-1870).** A paired client's
+    input frames on terminal.multiplex and terminal.subscribe reach the pane through
+    `sendTerminalStreamInput` and the runtime writer, but they arrive from the socket outside the
+    stream's call, so they carried no caller and marked nothing: a paired client that shows no person
+    (BAD-1824 refuses its owner actions) could type an owner command into a plain pane here and pass
+    as the person. `forkPaneStarterCall` now also wraps the call's `registerBinaryStreamHandler`, so
+    each frame runs as the stream's caller and the writer judges it: a client that is not a person's
+    window or phone (upstream's `isPersonCaller`) marks the pane, and the person's window or phone
+    clears it with a return. Which keys count: an agent's input marks on any control key but tab
+    (`forkMaySubmitLine`; a shell can bind one to accept the line, Ctrl-O runs it in bash and zsh,
+    Esc-a holds it in zsh), and only a person's return or newline clears (`forkSubmitsLine`); the
+    same split now applies to `orca terminal send`, so a send that ends in Ctrl-O marks the pane.
+    Notes of one pane apply in the order they were made, so a judgment that lands late never undoes
+    a later one. Cost: the caller is judged once per stream (memoized), a keystroke adds a scope and
+    one regular-expression test (about 60 ns measured), and a return one promise step. Limits: the
+    window's person claim is still the client's own word (BAD-1781); a person's line submitted with
+    a key other than return does not clear, so the person is asked once more. Test:
+    `terminal-stream-input-mark.test.ts` (for both stream methods, the dispatcher's real wrapper with
+    the caller the admission resolves, the real input frame handlers, `sendTerminalStreamInput` and
+    the writer, the frame delivered outside the call, then a real shell as the pane running the owner
+    command through the runtime socket and the walk: an unclaimed client's typed command is refused
+    with no window; a paired window and a phone leave the pane unmarked and clear an agent's mark with
+    their return, not with a line they have not submitted; an unclaimed client's Ctrl-O marks and its
+    tab does not; and an agent's `orca terminal send` ending in Ctrl-O marks; each fails with its
+    fix undone). Code: `terminal-agent-typed.ts`, `terminal-agent-typed-methods.ts` and
+    `pane-starter-judge.ts` in `src/main/fork/pairing-person/`. No new upstream hook (the dispatcher's
+    `forkPaneStarterCall` of BAD-1862 carries it).
   - **Limits.** The marker and the terminal handle are the caller's own report; since BAD-1731 the
     host also reads the CLI's process tree on Linux and macOS, so clearing the environment no longer
     hides an agent there, and since BAD-1761 the tree starts at the process the kernel names as the
@@ -12098,6 +12124,7 @@ Apply these in this order. Each one is a single commit.
 565. `BAD-1865 Orca's own managed copy of an agent CLI that follows its latest release updates itself only a day after this host first saw the release, like BAD-1817's wait for the copy the person installed; a person's Update and a pinned copy install at once, and the row says when the waiting release installs`
 566. `BAD-1864 The question card an MCP server's form raises in a Claude, Codex or ACP chat is marked for a person only, and agentSession.respondToQuestion refuses the orca CLI on it; an agent's own question stays open to agents and the window and a phone answer as before`
 567. `BAD-1859 A prompt an automation sends into its reused chat carries the run's record, so the chat draws it as the automation's row by name, and one Orca line after the prompt names the automation and its maker; a slash command prompt is sent as saved`
+568. `BAD-1870 A paired client's typing over terminal.multiplex and terminal.subscribe marks the pane unless a person's window or phone sent it (whose return clears it), and an agent's control key other than tab, such as Ctrl-O, marks the pane as a return does`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
