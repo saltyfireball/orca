@@ -28,6 +28,7 @@ import { readAllWorktreeMetaForHost } from '../persistence/host-qualified-worktr
 import { getLocalProjectWorktreeGitOptions } from '../workspaces/execution-host/project-runtime-git-options'
 import { listLocalRepoWorktreeGraphStrict } from '../workspaces/catalog/repo-worktrees'
 import { listRegisteredPtys, registerPty } from './pty-registry'
+import { forkRestorePaneMarks } from '../fork/pairing-person/terminal-agent-typed'
 import { getVerifiedLocalFolderWorkspaceKeys } from './verified-local-folder-workspaces'
 import { errorMessage } from '../../shared/errors/error-message'
 
@@ -204,6 +205,11 @@ async function hydrateLocalPtyRegistry(
         typeof info.pid === 'number' && Number.isFinite(info.pid) && info.pid > 0 ? info.pid : null
     })
   }
+  // Fork BAD-1871: surviving panes get back the agent marks they had before the restart.
+  await forkRestorePaneMarks(
+    inventory.sessions.map((info) => info.sessionId),
+    complete
+  )
   return complete
 
   function isVerifiedLocalWorktree(worktreeId: string): boolean {

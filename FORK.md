@@ -503,6 +503,39 @@ ones `SLRM-123 `).
     fix undone). Code: `terminal-agent-typed.ts`, `terminal-agent-typed-methods.ts` and
     `pane-starter-judge.ts` in `src/main/fork/pairing-person/`. No new upstream hook (the dispatcher's
     `forkPaneStarterCall` of BAD-1862 carries it).
+  - **The mark lasts as long as what the agent started (BAD-1871).** The marks lived in memory, so
+    one line the person submitted cleared a mark while a background or delayed command the agent
+    left there (`(sleep 60; orca resume-all) &`) still ran and then read as the person's, and after a
+    restart the panes that survived it (their processes held by the terminal daemon) were registered
+    again with no mark at all. Now, when a person's line clears a mark, the processes running below
+    the pane's shell at that moment are read at once, before the line reaches the shell
+    (`forkProcessesBelow`, `pane-process-snapshot.ts`: /proc on Linux, one `/bin/ps -A` on macOS;
+    only for a pane that is marked), and kept as the agent's by pid and start time (a reused pid is
+    not mistaken for one); the walk passes its path below the pane to `forkPaneAgentTyped`, and a
+    held process on it that still runs makes the CLI an agent's (`... whose process N still runs
+    there ...`). A command the person starts after their line is new and goes at once. The marks and
+    held processes are kept in the data folder (`fork-pane-agent-marks.json`, written whole on each
+    change, owner-only; `pane-agent-marks-file.ts`); after a restart `hydrateLocalPtyRegistry` calls
+    `forkRestorePaneMarks` with the daemon's surviving sessions once it has registered them, a pane
+    registered later by a reattach gets its kept mark then, and a pane that did not survive is
+    dropped from the file (unless the daemon's list was incomplete). A closed pane's marks go at the
+    close (`forkForgetPaneMarks` in `clearProviderPtyState`; a disconnect that keeps the pane keeps
+    them). A held process that ended is dropped at the next clear or restore. Limits: not a sandbox;
+    the file is a plain file of the same user, so a script that rewrites it before a restart drops
+    the kept marks (the command guards do not name it); Windows reads no process, so a person's line
+    clears there as before. Test: `terminal-agent-mark-lasts.test.ts` (the clear rule over a fake
+    process table: a process below the shell when the person typed, and one started under it later,
+    are the agent's, the person's new command and a reused pid are not, a pane never marked holds
+    nothing; then through the real runtime socket, admission, `forkRequireOwnerPerson` and the walk,
+    with a real shell as the pane whose background subshell runs the owner command later
+    (`standInJobPane`): after the agent's send and the person's line the person's own command goes
+    and the job's is refused; after the in-memory marks are dropped and restored from the file, a
+    held job and a still-marked pane are refused again; closed and non-surviving panes leave the
+    file; each fails with its part undone). Code: `terminal-agent-typed.ts`,
+    `pane-process-snapshot.ts`, `pane-agent-marks-file.ts` and `caller-process-tree.ts` in
+    `src/main/fork/pairing-person/`. Upstream hooks: `src/main/memory/hydrate-local-pty-registry.ts`
+    (`forkRestorePaneMarks` after the surviving panes are registered) and
+    `src/main/ipc/pty/provider/state-cleanup.ts` (`forkForgetPaneMarks` after `unregisterPty`).
   - **Limits.** The marker and the terminal handle are the caller's own report; since BAD-1731 the
     host also reads the CLI's process tree on Linux and macOS, so clearing the environment no longer
     hides an agent there, and since BAD-1761 the tree starts at the process the kernel names as the
@@ -12125,6 +12158,7 @@ Apply these in this order. Each one is a single commit.
 566. `BAD-1864 The question card an MCP server's form raises in a Claude, Codex or ACP chat is marked for a person only, and agentSession.respondToQuestion refuses the orca CLI on it; an agent's own question stays open to agents and the window and a phone answer as before`
 567. `BAD-1859 A prompt an automation sends into its reused chat carries the run's record, so the chat draws it as the automation's row by name, and one Orca line after the prompt names the automation and its maker; a slash command prompt is sent as saved`
 568. `BAD-1870 A paired client's typing over terminal.multiplex and terminal.subscribe marks the pane unless a person's window or phone sent it (whose return clears it), and an agent's control key other than tab, such as Ctrl-O, marks the pane as a return does`
+569. `BAD-1871 The mark on a pane an agent typed into keeps the processes it left running below the shell as the agent's after a person's line, and marks survive a restart for the panes that survive it (fork-pane-agent-marks.json, restored at hydration, removed when a pane closes)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

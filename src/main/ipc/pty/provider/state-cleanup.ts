@@ -1,5 +1,6 @@
 import { advertisedUrlWatcher } from '../../../ports/advertised-url-watcher'
 import { unregisterPty } from '../../../memory/pty-registry'
+import { forkForgetPaneMarks } from '../../../fork/pairing-person/terminal-agent-typed'
 import { forgetCodexPaneAccount } from '../../../codex/configuration/homes/codex-pane-account-registry'
 import { openCodeHookService } from '../../../opencode/status-hooks/hook-service'
 import { piTitlebarExtensionService } from '../../../pi/managed-extensions/titlebar-extension-service'
@@ -81,6 +82,10 @@ export function clearProviderPtyState(
   clearNativeWindowsConptyPty(id)
   // Stop memory snapshots from resolving dead PIDs; SSH PTYs may never have registered.
   unregisterPty(id)
+  if (!opts.preserveAgentSessionOwners) {
+    // Fork BAD-1871: a closed pane's agent marks go; a disconnect keeps them.
+    forkForgetPaneMarks(id)
+  }
   // SSH reattach/shutdown and spawn failure can bypass runtime exit cleanup; unbind their URL watcher too.
   advertisedUrlWatcher.unbindPty(id)
   clearMigrationUnsupportedPty(id)
