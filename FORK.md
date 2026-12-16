@@ -16130,6 +16130,11 @@ both sides:
 - Line limits: `runtime-chat-run-observer.ts` is at its budget in upstream alone, so its
   `resolveAutomationChatRunMessageId` moved unchanged to `automation-chat-run-message-id.ts`
   (re-exported) to keep the fork's limit follow (BAD-1332).
+- Main build: upstream's new backend-ready guard keeps `desktop-browser-bridge-reconcile.ts` out of
+  main's startup closure. The fork's endpoint failover (SLRM-2267) reached it statically through
+  `runtime-environment-manual-disconnect.ts`, so `main-index-hooks.ts` now imports
+  `endpoint-failover-install.ts` on ready instead, behaviour unchanged. The build has 29 unpacked
+  main chunks, upstream's 28 plus `FORK_UNPACKED_CHUNK_HEADROOM`.
 - Settings: `mobileEmulatorAndroidClipboardSync` is reviewed writable (the emulator group);
   `workspaceDir` needs a person, since upstream's `settings.update` now refuses it to agents.
 - Fork tests: `chat-survive-recovery.test.ts` passes upstream's now-required `launchAccount` to

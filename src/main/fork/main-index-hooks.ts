@@ -6,7 +6,6 @@ import { app, Notification } from 'electron'
 import { mainProcessState as state } from '../startup/main-process-state'
 import { installForkRestartGuard } from './restart-guard/restart-guard'
 import { startForkBoundaryCompaction } from './boundary-compaction/boundary-compaction-bridge'
-import { startForkEndpointFailover } from './endpoint-failover/endpoint-failover-install'
 import { installForkChatSleepBridge } from './chat-sleep/chat-sleep-bridge'
 import { installForkMemoryWatch } from './memory-truth/memory-watch'
 import { installForkAgentQueueApp } from './agent-queue/agent-queue-ipc'
@@ -60,6 +59,16 @@ export function installForkMainApp(): void {
   })
   // Boundary compaction, off unless switched on (FORK.md).
   startForkBoundaryCompaction(() => state.store?.getSettings(), { store: () => state.store })
-  // SLRM-2267: endpoint failover between a saved server's routes (FORK.md).
-  void app.whenReady().then(() => startForkEndpointFailover(() => state.store?.getSettings()))
+  // SLRM-2267: endpoint failover between a saved server's routes (FORK.md). Loaded on ready, not
+  // statically: its manual-disconnect read reaches the desktop browser bridge, which upstream
+  // keeps out of main's startup chunk (v1.4.312).
+  void app
+    .whenReady()
+    .then(() => import('./endpoint-failover/endpoint-failover-install'))
+    .then(({ startForkEndpointFailover }) =>
+      startForkEndpointFailover(() => state.store?.getSettings())
+    )
+    .catch((error: unknown) =>
+      console.warn(`[fork-endpoint-failover] start failed: ${String(error)}`)
+    )
 }
