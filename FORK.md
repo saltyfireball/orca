@@ -12223,6 +12223,20 @@ ones `SLRM-123 `).
     `bot-pause-person.ts` (calls the approvers gate), `pairing-person.ts` and
     `pairing-person-ask-text.ts` (the action), `bot-set-*.ts`.
 
+- **A terminal tool's page opens as `orca <url>` with exit 0 (BAD-1869).** Upstream already sets
+  `BROWSER` in terminals of a headless or paired server to the orca launcher (`assembly.ts`,
+  `routeBrowserOpensToClient`, keeping a `BROWSER` the person set), and `orca <http(s) url>` opens
+  the page as a tab of that workspace (#21956). With no window to open it, the shorthand exited 1,
+  and the address showed only in that error. The fork's BROWSER form now prints
+  `Opening <url>` first and exits 0 either way, the reason and the address going to stderr, so
+  `gh auth login --web`, a device sign-in or a dev server's `--open` carries on. `orca open-url
+  --url` keeps upstream's exit status.
+  - **Tests.** `src/cli/fork/browser-call.test.ts` runs `runCliMain` with a mocked runtime: a
+    failed open prints the address and exits 0, an open prints both lines, `open-url --url` still
+    exits 1, and control bytes in the address are escaped. Three fail with the hook undone.
+  - **Code.** `src/cli/fork/browser-call.ts`. Upstream hook: `browser-tab.ts` (`open-url` runs
+    through `forkOpenUrlAsBrowser`).
+
 ## Patch list
 
 Apply these in this order. Each one is a single commit.
@@ -12812,6 +12826,7 @@ Apply these in this order. Each one is a single commit.
 582. `BAD-1868 A member's approval of a bot's tool request from Telegram or Feishu or Lark is refused unless the owner chose everyone who can ask (forkApprovers, orca bot set --approvers, a switch under Who can ask); widening it from an agent waits for a person`
 583. `BAD-1895 The phone opens a server sign-in approval link on Blackfish's login.<domain> when its build names the domain (EXPO_PUBLIC_BLACKFISH_CLOUD_DOMAIN, optionally one provider with EXPO_PUBLIC_BLACKFISH_CLOUD_PROVIDER), still never a site the computer names; the Blackfish login Worker answers 429 rate_limited per IP on every sign-in and token route and per account where the account is known; the skill and bot share links the renderer writes, parses and shows follow the provider (share.<domain> or forkCloudShareUrl for Blackfish, app.orca.dev for Orca)`
 584. `BAD-1877 A chat names an MCP server its agent reports failed, needing a sign-in or still starting after 15 seconds in one Orca row that clears when they are back (Claude's init and the /mcp panel, Codex's startup status), and orca agent wait and a worker's done report name the same servers`
+585. `BAD-1869 orca <url>, run as BROWSER by a terminal tool, prints the address first and exits 0 when no window opens the page; orca open-url --url keeps its exit status`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

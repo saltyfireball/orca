@@ -22,23 +22,27 @@ import { escapeTerminalControlCharacters } from '../../shared/terminal/output/te
 import { isBrowserTabSplitDirection } from '../../shared/browser/workspaces/browser-tab-split-direction'
 import { getBrowserWorktreeSelector } from '../workspace-selection/workspace-selector'
 import { getBrowserCommandTarget, getScopedBrowserWorktreeSelector } from './browser-command-target'
+import { forkOpenUrlAsBrowser } from '../fork/browser-call'
 
 export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
-  'open-url': async ({ flags, client, cwd, json }) => {
+  'open-url': async ({ flags, client, cwd, json, rawArgs }) => {
     const url = getRequiredStringFlag(flags, 'url')
-    let result: RuntimeRpcSuccess<{ browserPageId: string }>
-    try {
-      const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client)
-      const fromTabId = process.env.ORCA_TAB_ID
-      result = await client.call<{ browserPageId: string }>(
-        'browser.openUrl',
-        { url, worktree, ...(fromTabId ? { fromTabId } : {}) },
-        { timeoutMs: 60_000 }
-      )
-    } catch (error) {
-      throw withOpenUrlYourselfLine(error, url)
-    }
-    printResult(result, json, (v) => `Opened URL in tab ${v.browserPageId}`)
+    // Fork (BAD-1869): as BROWSER, print the address and exit 0.
+    await forkOpenUrlAsBrowser(rawArgs, url, async () => {
+      let result: RuntimeRpcSuccess<{ browserPageId: string }>
+      try {
+        const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client)
+        const fromTabId = process.env.ORCA_TAB_ID
+        result = await client.call<{ browserPageId: string }>(
+          'browser.openUrl',
+          { url, worktree, ...(fromTabId ? { fromTabId } : {}) },
+          { timeoutMs: 60_000 }
+        )
+      } catch (error) {
+        throw withOpenUrlYourselfLine(error, url)
+      }
+      printResult(result, json, (v) => `Opened URL in tab ${v.browserPageId}`)
+    })
   },
   'tab list': async ({ flags, client, cwd, json }) => {
     const worktree = await getBrowserWorktreeSelector(flags, cwd, client)
