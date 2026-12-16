@@ -12951,6 +12951,7 @@ Apply these in this order. Each one is a single commit.
 587. `BAD-1891 Blackfish Cloud push and relay: a push gateway Worker (cloud/apps/blackfish-push) serving push-contract at push.<domain> through APNs, with per-host sessions, queues and quotas and one badge per phone summed across hosts, and the relay Worker (cloud/apps/blackfish-relay), upstream relay-edge on its object backend with the director at relay.<domain> and the cell at relay-cell.<domain>; the worker kit deploy takes --var with the domain filled in, and both run with the desktop's real push and relay clients and the provider set to Blackfish`
 588. `BAD-1897 Tests: orca bot set keeps a bot's effort on a new --model, refuses a blank --model or --effort and a bare Pi model id, as upstream's bot-set.test.ts expects (failing since BAD-1700 took over upstream's bot set); upstream's local-dm-own-chats.test.ts passes the BAD-1789 self-chat rule (failing since the v1.4.311 merge); both run in the Fork tests step; the review guide service test awaits its background job instead of a 1 s vi.waitFor; bot set --approvers (BAD-1868) has its own option line in the fork flag help; the custom ACP bot's held-question test decides once the chat reads as stopped by the reconciler's own rule (chatTurnRunning: a send still owed is running), not on a completed turn alone`
 589. `BAD-1892 The Blackfish iPhone app: a phone build with the Blackfish provider is its own app (name Blackfish, bundle id the domain reversed then .blackfish, which is push.<domain>'s APNs topic, the Apple team from the build), asks no App Store for updates, and ships to TestFlight with mobile/scripts/fork/blackfish-ios-testflight.sh and the App Store Connect API key`
+590. `BAD-1901 Release Mac jobs on the owner's own runner: build-mac and the persistence (macos-15) lane of the orcad template run on the self-hosted label blackfish-release when fork-sync.yml is dispatched on main (else GitHub's macos-15), the runner refuses any other job and cleans up after each one, and build-mac deletes its signing keychain; one-line hook in node-server-tests.yml`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -15788,7 +15789,8 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
      Upstream dropped its own lane-wait step from `node-server-tests.yml` in v1.4.309 (its
      template lanes now wait through `needs`; see Upstream hook, below). The fork's `release create` and `release upload`
      calls, and the workflow guard's calls, are not retried.
-4. **build-mac** (macos-15) runs only when `release` is set, and then in three cases: `main`
+4. **build-mac** (the owner's release runner on a dispatch from `main`, see Release runner, else
+   macos-15) runs only when `release` is set, and then in three cases: `main`
    changed, `main` has no fork release yet, or `force_build` is set. The second case retries a failed build without waiting for a
    new upstream tag. It starts beside the template jobs, since nothing before packaging reads
    the template, and waits for them in steps (`config/scripts/fork/fork-run-gate.mjs`, which
@@ -15848,6 +15850,45 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
    Linux server tarballs are missing and gives the `gh run rerun ID --failed` that attaches them.
    The summary always names the lanes that got no runner and whether a retry was dispatched; a
    retry run's job still runs, to write that summary, and dispatches nothing.
+
+### Release runner (BAD-1901)
+
+GitHub's hosted macOS runners stopped being acquired for days at a time (from 2026-12-14,
+actions/runner-images#15291), so a release waited on queues that never started. The Mac parts
+of a release now run on the owner's own Mac, a self-hosted runner with the labels `self-hosted`,
+`macOS`, `ARM64` and `blackfish-release`:
+
+- **What runs there.** build-mac, and the `persistence (macos-15)` lane of orcad-template (the
+  darwin-arm64 slot's lane in upstream's `node-server-tests.yml`, one-line hook below). Each one
+  picks the label only when the run is `fork-sync.yml` dispatched on `main`
+  (`github.event_name == 'workflow_dispatch'`, `github.ref == 'refs/heads/main'` and
+  `github.workflow_ref` naming fork-sync.yml on main; a release dispatch and the retry run
+  of retry-unacquired both are). Anything else keeps GitHub's `macos-15`. `persistence
+  (macos-15-intel)` stays hosted: it is the darwin-x64 slot's native test lane, which an arm64
+  runner cannot run, and cross-building it would mean rewriting upstream's lane. When it gets no
+  runner, retry-unacquired dispatches its one retry as before.
+- **No pull request reaches it.** fork-sync.yml has no pull request trigger, and the repository
+  requires approval of workflow runs for every outside contributor. The runner also refuses, in
+  its job-started hook (`ACTIONS_RUNNER_HOOK_JOB_STARTED`), any job whose `GITHUB_EVENT_NAME`,
+  `GITHUB_REF` or `GITHUB_WORKFLOW_REF` is not a dispatch of fork-sync.yml on main, before the
+  job's first step, so a workflow file a pull request brings cannot run there.
+- **Nothing carries over between jobs.** The runner runs as a user service with its own `HOME`
+  and `TMPDIR` inside the runner folder, so a job's keychain search list and temp files never
+  touch the user's own. The same hook before and after every job stops any process still
+  running from the runner's folders (the persistence lane's orcad daemons), boots out a launchd
+  job whose program lives there, deletes signing keychains and credential files a job left in
+  the runner home, and empties its `TMPDIR`; caches (pnpm store, Electron downloads) stay. The
+  checkout cleans the work folder each job, and build-mac deletes its signing keychain in an
+  `always()` step.
+- **Signing.** The runner needs only the Command Line Tools (codesign, notarytool, stapler);
+  build-mac imports the identity from the Actions secrets into a temporary keychain as on a
+  hosted runner, so nothing is installed in the Mac's own keychain. The self-signed path's
+  system trust step runs `sudo`, which the runner can do only when its user may run it without
+  a password; the Developer ID path needs none.
+- **Setting one up.** The runner from github.com/actions/runner in a folder outside any
+  repository, registered with `config.sh --labels blackfish-release`, installed with `svc.sh
+  install` as the user (not root), and in its `.env`: `HOME` and `TMPDIR` inside the runner
+  folder, a plain `PATH` (Homebrew and the system), and both job hooks.
 
 ### Base detection
 
@@ -15996,8 +16037,17 @@ Retired in the v1.4.309 merge. The hook was one line in upstream's
 `.github/workflows/node-server-tests.yml`: the "Wait for every template qualification lane" step
 (`actions/github-script`) ran with `retries: 6`, so one HTTP 502 from the jobs API did not end the
 lane wait and the run. Upstream replaced that polling step with native `needs` (#65193), so no API
-call is left to retry and the file carries no fork line. Fork sync's own lane waits keep their
+call is left to retry and that line is gone (the file's one fork line now is BAD-1901's, below). Fork sync's own lane waits keep their
 retries (How sync works, step 3).
+
+### Upstream hook: node-server-tests.yml (BAD-1901)
+
+One line in upstream's `.github/workflows/node-server-tests.yml`: the `persistence` job's
+`runs-on` picks `["self-hosted","macOS","ARM64","blackfish-release"]` for the `macos-15` lane
+when the template is built (`inputs.build_template`) by fork-sync.yml dispatched on main, and
+`matrix.os` otherwise (see Release runner). On upstream's repository the condition is never true.
+An upstream merge that touches that line keeps the fork's form; the matrix value, the job's
+concurrency group and the `orcad-prebuild-<os>` artifact name stay `macos-15`.
 
 ### Upstream workflows stay off
 

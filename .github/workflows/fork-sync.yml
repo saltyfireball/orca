@@ -567,7 +567,14 @@ jobs:
       inputs.release &&
       (needs.sync.outputs.changed == 'true' || needs.sync.outputs.released != 'true' ||
       (inputs.force_build && needs.sync.outputs.conflict != 'true'))
-    runs-on: macos-15
+    # BAD-1901: the owner's own Mac runner (label blackfish-release) builds the release when this
+    # workflow is dispatched from main; anything else stays on GitHub's hosted runner. No pull
+    # request event can reach the label: this workflow has no pull request trigger, and the runner
+    # itself refuses any job that is not this workflow dispatched from main (FORK.md, Release runner).
+    runs-on: >-
+      ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      github.workflow_ref == format('{0}/.github/workflows/fork-sync.yml@refs/heads/main', github.repository)) &&
+      fromJSON('["self-hosted","macOS","ARM64","blackfish-release"]') || 'macos-15' }}
     timeout-minutes: 90
     permissions:
       contents: write
@@ -763,6 +770,17 @@ jobs:
         if: always() && steps.signing.outputs.notarize == 'true'
         shell: bash
         run: rm -f "$RUNNER_TEMP"/fork-signing/AuthKey_*.p8
+
+      # BAD-1901: a self-hosted runner keeps its user's keychain search list between jobs, so the
+      # temporary signing keychain is deleted (which also takes it off the list) once it is used.
+      - name: Remove the signing keychain
+        if: always()
+        shell: bash
+        run: |
+          keychain="$RUNNER_TEMP/fork-signing/fork-signing.keychain-db"
+          if [ -f "$keychain" ]; then
+            security delete-keychain "$keychain" || rm -f "$keychain"
+          fi
 
       - name: Verify the built version
         env:
