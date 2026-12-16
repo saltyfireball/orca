@@ -7,6 +7,14 @@ import {
   isPlanApprovalSubject,
   isUrlApprovalSubject
 } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-subject'
+import {
+  approvalCutAmount,
+  approvalShownFields
+} from '../../../../../../src/shared/fork/approval-visible-text'
+import {
+  MobileForkApprovalHiddenWarning,
+  mobileForkShowAllLabel
+} from '../../../../fork/approval-hidden-text/MobileForkApprovalHiddenWarning'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle, radii, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -23,7 +31,7 @@ function exceedsLines(text: string, maxLines: number, charsPerLine: number): boo
 }
 
 export function MobileNativeChatPermissionContext({
-  permission,
+  permission: askedPermission,
   newerSubject,
   onOpenWorker,
   note
@@ -38,6 +46,8 @@ export function MobileNativeChatPermissionContext({
   const t = useMobileTranslation()
   const largeText = useLargeSystemText()
   const [reasonOpen, setReasonOpen] = useState(false)
+  // BAD-1856: drawn with hidden characters marked; the answer sends only the option id.
+  const { approval: permission, marked } = approvalShownFields(askedPermission)
   const neededPath = permission.blockedPath?.trim() || null
   if (
     !permission.description &&
@@ -54,6 +64,7 @@ export function MobileNativeChatPermissionContext({
   const reasonLong = reason ? exceedsLines(reason, 2, largeText ? 30 : 40) : false
   return (
     <View testID="native-chat-approval-content" style={styles.content}>
+      {marked > 0 ? <MobileForkApprovalHiddenWarning count={marked} /> : null}
       {permission.description ? (
         <Text style={styles.description}>{permission.description}</Text>
       ) : null}
@@ -199,7 +210,7 @@ function MobileNativeChatPermissionDetail({
             <Text style={styles.disclosureText}>
               {expanded
                 ? t('chat.permission.showLess', 'Less')
-                : t('chat.permission.showAll', 'Show all')}
+                : mobileForkShowAllLabel(t, approvalCutAmount(text, preview))}
             </Text>
           </Pressable>
         ) : null}

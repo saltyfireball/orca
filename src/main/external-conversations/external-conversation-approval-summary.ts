@@ -3,27 +3,15 @@ import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/
 import { readShellApprovalDetail } from '../../shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
 import { CONNECTOR_PROMPT_LIMITS } from '../../shared/connectors/connector-cloud-contract'
 import { isCommandToolName } from '../../shared/native-chat/tools/native-chat-tool-activity'
+import {
+  forkClipUtf8,
+  forkConnectorApprovalSummary
+} from '../fork/approval-hidden-text/connector-approval-shown'
 
 type ApprovalBody = Extract<AgentJournalRenderItem['body'], { kind: 'approval' }>
 
-function clipUtf8(text: string, maxBytes: number): string {
-  if (Buffer.byteLength(text, 'utf-8') <= maxBytes) {
-    return text
-  }
-  const ellipsisBytes = Buffer.byteLength('…', 'utf-8')
-  const budget = Math.max(0, maxBytes - ellipsisBytes)
-  let out = ''
-  let bytes = 0
-  for (const char of text) {
-    const next = Buffer.byteLength(char, 'utf-8')
-    if (bytes + next > budget) {
-      break
-    }
-    bytes += next
-    out += char
-  }
-  return `${out.trimEnd()}…`
-}
+// BAD-1856: fork hook, a cut says how many characters it left out (FORK.md).
+const clipUtf8 = forkClipUtf8
 
 const BEFORE_CMD_BOUNDARY = /[\s`'"([:]/
 const AFTER_CMD_BOUNDARY = /[\s`'")\],.;!?]/
@@ -94,13 +82,24 @@ export function formatConnectorApprovalSummary(
   tool: string,
   options: { markdown: boolean }
 ): string | undefined {
+  // BAD-1856: fork hook, hidden characters marked and the cut said (FORK.md).
+  return forkConnectorApprovalSummary(body, CONNECTOR_PROMPT_LIMITS.maxTextBytes, (shown, limit) =>
+    formatWithin(shown, tool, options, limit)
+  )
+}
+
+function formatWithin(
+  body: ApprovalBody,
+  tool: string,
+  options: { markdown: boolean },
+  limit: number
+): string | undefined {
   const description = body.description?.trim() || undefined
   const rawDetail = body.detail?.trim() || undefined
   const shell = rawDetail
     ? readShellApprovalDetail(rawDetail, body.toolName ?? tool, description)
     : null
   const isCommand = shell !== null || isCommandToolName(body.toolName ?? tool)
-  const limit = CONNECTOR_PROMPT_LIMITS.maxTextBytes
   const formatDetail = (text: string, budget: number): string =>
     options.markdown && isCommand ? formatCodeBlock(text, budget) : clipUtf8(text, budget)
 

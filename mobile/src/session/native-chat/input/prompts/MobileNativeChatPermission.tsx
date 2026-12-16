@@ -35,6 +35,7 @@ import { canOpenUrlRequestPage, openUrlRequestPage } from './MobileNativeChatUrl
 import { structuredApprovalOptionId } from './mobile-structured-agent-prompts'
 import { mobileNativeChatAskStylesSheet } from './MobileNativeChatAsk.styles'
 import { MobileNativeChatPermissionContext } from './MobileNativeChatPermissionContext'
+import { approvalVisibleText } from '../../../../../../src/shared/fork/approval-visible-text'
 import { useMobileNativeChatPermissionDeclineWords } from './MobileNativeChatPermissionDeclineWords'
 import {
   MobileNativeChatPromptCardNotNow,
@@ -96,7 +97,7 @@ function MobileNativeChatPermissionImpl({
       ? t('chat.urlRequest.title', 'Sign-in requested')
       : isShell
         ? t('chat.permission.runCommandTitle', 'Run this command?')
-        : permission.title
+        : approvalVisibleText(permission.title).text
   const optionLabel = (option: PermissionOption): string =>
     url === null
       ? option.label

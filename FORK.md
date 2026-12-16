@@ -11552,6 +11552,51 @@ ones `SLRM-123 `).
   - **Code.** `config/scripts/fork/fork-release-notes.mjs`; `.github/workflows/fork-sync.yml`
     (Write the release notes, Publish release). Upstream hook: the `README.md` block.
 
+- **Approval cards show hidden characters (BAD-1856).** A tool approval card drew the agent's
+  text as it came, so a right-to-left override, a zero-width character or a terminal escape made a
+  command read as something other than what would run, on the desktop, the phone and in the chat
+  apps' prompts. Upstream strips such characters only from text a person pastes into a prompt.
+  - **What the card shows.** Each control character but tab and line feed (ESC and CR included),
+    each direction override, isolate and mark (U+061C, U+200E, U+200F, U+202A-U+202E,
+    U+2066-U+2069), each zero-width or invisible filler character (U+200B, U+2060-U+2064, U+FEFF,
+    soft hyphen and kin) and each Unicode tag character is drawn as `[U+XXXX]`
+    (`approvalVisibleText`). A joiner (U+200C, U+200D) is kept between two visible non-ASCII
+    letters or symbols (Persian words, emoji sequences), one variation selector after a visible
+    non-ASCII character, and a direction mark in text that has right-to-left letters, so ordinary
+    right-to-left text reads as written. A tool call's JSON input is read through its strings, so an
+    escape JSON writes as `\u001b` is marked where the card decodes the command
+    (`approvalShownFields`). Under the title a warning says how many marks the request holds.
+  - **Cut text.** The full card's preview says how many characters and lines it leaves out and that
+    Details shows them; the quiet command card, clamped by lines, says its whole size beside
+    Details; the phone's Show all says how many characters are left; a chat app's prompt that had
+    to be cut ends `(N more characters not shown. Open the chat in Orca to read all of it.)`.
+  - **Where.** The desktop card (`NativeChatApprovalCard`, title, description, reason, path and
+    detail), the phone's card (`MobileNativeChatPermission` and its context) and the approval
+    prompt Slack, Telegram and Feishu or Lark receive (`pendingChatPrompt`: the tool name and the
+    summary, which opens with the warning and stays within the prompt limit).
+  - **Display only.** The card draws a marked copy; the approval in the journal is not changed and
+    a choice sends only its option id, so what runs is byte for byte what the agent asked for. The
+    risk grade (approval triage) reads the unmarked text.
+  - **Test.** `approval-visible-text.test.ts` (each class, an escape sequence, tab and line feed
+    kept, Hebrew with and without a direction mark, Persian with ZWNJ and an emoji ZWJ sequence
+    unchanged, the approval unchanged); `approval-card-hidden.test.tsx` renders the desktop card:
+    marks and warning in a Bash card, an escape inside the JSON-escaped command, right-to-left text
+    with no warning, the cut note, and Allow sending `accept` with the detail unchanged;
+    `approval-hidden.fork.test.tsx` renders the phone's card the same way;
+    `connector-approval-shown.test.ts` goes through `pendingChatPrompt` for Slack, Telegram and
+    Lark: marks, the warning, an escape, a cut command within the limit with its count, a plain
+    command unchanged, and the journal item unchanged.
+  - **Code.** `src/shared/fork/approval-visible-text.ts`,
+    `src/renderer/src/fork/approval-hidden-text/`, `src/main/fork/approval-hidden-text/`,
+    `mobile/src/fork/approval-hidden-text/`. Upstream hooks: `NativeChatApprovalCard.tsx` (the
+    approval prop read as `askedApproval`, the fork hook moved first and its `shown` copy drawn,
+    the size note), `NativeChatApprovalDetail.tsx` (the cut note), `approval-triage/card.tsx`
+    (`shown` and the warning in `line`), `MobileNativeChatPermissionContext.tsx` (the marked copy,
+    the warning, the Show all label), `MobileNativeChatPermission.tsx` (the title),
+    `external-conversation-approval-summary.ts` (`formatConnectorApprovalSummary` wraps the
+    upstream body, now `formatWithin`, in `forkConnectorApprovalSummary`; `clipUtf8` is
+    `forkClipUtf8`), `external-conversation-chat-prompts.ts` (the tool name).
+
 ## Patch list
 
 Apply these in this order. Each one is a single commit.
@@ -12125,6 +12170,7 @@ Apply these in this order. Each one is a single commit.
 566. `BAD-1864 The question card an MCP server's form raises in a Claude, Codex or ACP chat is marked for a person only, and agentSession.respondToQuestion refuses the orca CLI on it; an agent's own question stays open to agents and the window and a phone answer as before`
 567. `BAD-1859 A prompt an automation sends into its reused chat carries the run's record, so the chat draws it as the automation's row by name, and one Orca line after the prompt names the automation and its maker; a slash command prompt is sent as saved`
 568. `BAD-1870 A paired client's typing over terminal.multiplex and terminal.subscribe marks the pane unless a person's window or phone sent it (whose return clears it), and an agent's control key other than tab, such as Ctrl-O, marks the pane as a return does`
+569. `BAD-1856 Approval cards (desktop, phone, and the Slack, Telegram and Feishu or Lark prompts) draw control, direction, zero-width and tag characters as [U+XXXX] marks with a warning, and say how much a cut preview leaves out; display only, the choice sends the option id`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

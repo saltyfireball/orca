@@ -31,6 +31,7 @@ import {
 } from './NativeChatApprovalActions'
 import type { NativeChatApprovalDeclineWords } from './use-native-chat-approval-decline-words'
 import { useForkApprovalCard, type ForkApprovalTriage } from '@/fork/approval-triage/card'
+import { ForkApprovalSizeNote } from '@/fork/approval-hidden-text/ForkApprovalHiddenText'
 
 export type NativeChatApprovalCardProps = {
   approval: ChatApproval
@@ -69,7 +70,7 @@ export type NativeChatApprovalCardProps = {
 
 /** PTY options are literal replies; structured options are journal ids. The first option is primary unless the options are neutral. */
 export function NativeChatApprovalCard({
-  approval,
+  approval: askedApproval,
   memoryKey,
   onChoose,
   onCancel,
@@ -88,6 +89,9 @@ export function NativeChatApprovalCard({
   declineWords
 }: NativeChatApprovalCardProps): React.JSX.Element {
   const t = useTranslate()
+  // BAD-1856: the card draws a marked copy; the choice sends only the option id.
+  const fork = useForkApprovalCard(askedApproval, forkTriage)
+  const approval = fork.shown
   const cardRef = useRef<HTMLDivElement>(null)
   const contentId = useId()
   const contentRef = useRef<HTMLDivElement>(null)
@@ -104,7 +108,6 @@ export function NativeChatApprovalCard({
   const withWords = declineWords?.value.trim() ? declineWords : undefined
   const stacked = placement !== 'composer'
   const joined = placement === 'dock'
-  const fork = useForkApprovalCard(approval, forkTriage)
   // A tool call's prompt reads as a quiet transcript row; plan reviews, sign-ins and prompts read
   // off a terminal screen keep the full card.
   const quiet = !parsedFromTerminal && url === null && !isPlanApprovalSubject(approval.subject)
@@ -370,6 +373,9 @@ export function NativeChatApprovalCard({
                       >
                         {quietDetailText}
                       </div>
+                      {showsQuietDetailToggle && !quietDetailOpen ? (
+                        <ForkApprovalSizeNote text={quietDetailText} />
+                      ) : null}
                       {quietOtherArguments !== null ? (
                         <div
                           ref={quietOtherArgumentsRef}

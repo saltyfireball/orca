@@ -12,6 +12,7 @@ import {
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { agentSessionPromptQuestions } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import { formatConnectorApprovalSummary } from './external-conversation-approval-summary'
+import { approvalVisibleText } from '../../shared/fork/approval-visible-text'
 import { refusalOf } from './external-conversation-chain'
 import {
   callerFor,
@@ -126,7 +127,7 @@ export function pendingChatPrompt(
   return {
     kind: 'approval',
     promptId,
-    tool,
+    tool: approvalVisibleText(tool).text,
     ...(summary ? { summary } : {}),
     options: body.options.map(({ id, label, description }) => ({
       id,
