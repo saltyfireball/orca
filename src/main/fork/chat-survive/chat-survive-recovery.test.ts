@@ -68,7 +68,8 @@ async function recoveringOwner(): Promise<AgentSessionRecordStore> {
       mintedAtFence: fence,
       observedAt: NOW
     },
-    now: NOW
+    now: NOW,
+    launchAccount: { kind: 'untracked' }
   })
   // Latch recovery the way upstream does: an attach that failed with its exit unproven.
   await store.settleFailedPostAcquisitionAttachment({

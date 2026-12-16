@@ -16101,3 +16101,39 @@ keeping both sides:
   the person-window claim from its paired desktops, like the file's other cases (BAD-1781).
 - Fork host tests: the grab pick lifetime fixture retries its first selection capture for up to
   6 s while the pick is held; one 2 s readback missed on a loaded macOS runner.
+
+## Merge notes: upstream v1.4.312
+
+32 files conflicted (`git merge --no-ff v1.4.312` on `main`). v1.4.311 sat on its own release
+branch and v1.4.312 does not, so many conflicts were upstream's own release-branch cherry-picks;
+a file the fork had left as v1.4.311 took v1.4.312 whole. The ones that needed more than keeping
+both sides:
+
+- Daemon handover: upstream's release/v1.4.310 branch reverted #67821 (idle-retirement race
+  during stale daemon replacement) and #67930, and the fork carried that revert through the
+  v1.4.310 and v1.4.311 merges. v1.4.312 ships #67821 again (with a launch-nonce retry in
+  `retireLegacyHandoverSource`), so `src/main/daemon/launch/` and `daemon-endpoint-probe.ts` take
+  v1.4.312 (no fork lines there); the fork's `daemon-same-protocol-handover-attempt.ts` split went
+  with it. Likewise upstream's release-only Stage 2 rollout of 0% (`wsl-move-rollout-stage.ts`)
+  gives way to v1.4.312's 10%.
+- Git reads: upstream dropped `withDiffNoAutoRefreshIndexArgs` from `spawnGitArgs`; the fork's
+  `withFsmonitorOffForReads` (BAD-1477) still wraps the arguments inside
+  `withBackgroundNoFsmonitorArgs`.
+- iMessage: upstream starts a turn for a `1 CODE`-shaped message when no prompt is open. The fork's
+  self-chat check now takes upstream's test as an argument (`forkTakesTurn(dedicated, stock)`), so
+  the hook stays one call and `imessage-bridge.ts` within max-lines.
+- Usage-limit sweep: upstream also passes null for a switch-only cut; `forkUsageLimitCutSeen` hands
+  the cut back and sits inside the `noteLimitedCut` call (see Limit carry-on above).
+- Usage-limit continue: upstream's `timedQuota` wraps the switch reset; the holds stay
+  `ForkUsageLimitAccountHolds`. Upstream's cut now prefers the turn's completion time over its
+  recovery time (`journal-sql-status-cuts.ts`); `forkUsageLimitCutFacts` stays.
+- Line limits: `runtime-chat-run-observer.ts` is at its budget in upstream alone, so its
+  `resolveAutomationChatRunMessageId` moved unchanged to `automation-chat-run-message-id.ts`
+  (re-exported) to keep the fork's limit follow (BAD-1332).
+- Settings: `mobileEmulatorAndroidClipboardSync` is reviewed writable (the emulator group);
+  `workspaceDir` needs a person, since upstream's `settings.update` now refuses it to agents.
+- Fork tests: `chat-survive-recovery.test.ts` passes upstream's now-required `launchAccount` to
+  `proveOwner`; `ForkBotNeedsYou.test.tsx`'s bridge stub answers with a callable that never settles,
+  since upstream's stale-document visibility now calls the unsubscribe a subscription returns.
+- Known on `main` before this merge: upstream's `local-dm-own-chats.test.ts` iMessage case fails
+  under the fork's self-chat rule (BAD-1789); it is in no Fork tests step.

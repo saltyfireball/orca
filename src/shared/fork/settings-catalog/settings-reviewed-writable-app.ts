@@ -205,7 +205,6 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
       'visibleTaskProviders',
       'voice',
       'workspaceBoardAvailable',
-      'workspaceDir',
       'workspaceDirHistory',
       'worktreeCardDetailsRow',
       'worktreeCardProjectBadge',

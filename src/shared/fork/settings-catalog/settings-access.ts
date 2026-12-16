@@ -308,7 +308,10 @@ const NEEDS_PERSON: SettingsKey[] = [
   // v1.4.311 merge: the guard before a person's Force Push overwrites the remote, and whether a
   // Relay pairing code also opens the pairing listener to the network.
   'skipForcePushConfirm',
-  'mobilePairingRelayLocalPath'
+  'mobilePairingRelayLocalPath',
+  // v1.4.312 merge: upstream's settings.update refuses it to agents (#70452): it moves where host
+  // worktrees live.
+  'workspaceDir'
 ]
 const NEEDS_PERSON_SET: ReadonlySet<string> = new Set(NEEDS_PERSON)
 

@@ -22,9 +22,12 @@ let api: { runtime: { call: Call }; [name: string]: unknown }
 beforeEach(() => {
   landed = Promise.resolve()
   api = { runtime: { call: async () => ({ ok: false, error: { code: 'x', message: 'x' } }) } }
-  // Any other bridge call answers nothing, and any subscription stops quietly.
+  // Any other bridge call answers nothing, and any subscription (`on...`) stops quietly: it returns
+  // an unsubscribe, which upstream's stale-document visibility calls (v1.4.312).
+  const subscribe = () => () => {}
   const deep: unknown = new Proxy(() => () => {}, {
-    get: (_target, name) => (name === 'then' ? undefined : deep),
+    get: (_target, name) =>
+      name === 'then' ? undefined : /^on[A-Z]/.test(String(name)) ? subscribe : deep,
     apply: () => new Promise(() => {})
   })
   const bridge = new Proxy(api, { get: (target, name) => target[String(name)] ?? deep })
