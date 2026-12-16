@@ -423,17 +423,60 @@ ones `SLRM-123 `).
     agent's create that answers without a live pane within 3 s is not marked. Test:
     `terminal-agent-typed.test.ts` (the real runtime socket, its admission, the dispatcher,
     `forkRequireOwnerPerson` and the walk; a real shell registered as a pane runs a stand-in CLI as
-    its child, `standInPane` in `socket-cli-stand-in.test-fixture.ts`; send and create are stand-ins
+    its child, `standInPane` in `socket-cli-stand-in.test-fixture.ts`; send is a stand-in
     wrapped by the real `forkWatchAgentTyping`: after an agent's send the pane's owner command is
     refused with no window and asked with one, and went at once before; a `launch` write keeps the
     mark and the person's `driving` return clears it; a person's own `orca terminal send` leaves the
-    pane theirs; a send with no return and a create with no command mark nothing; a command in a
-    pane an agent's create started, run before the create answered, is refused; and
-    `TERMINAL_METHODS` wraps send, create and split). Code: `terminal-agent-typed.ts`,
+    pane theirs; a send with no return marks nothing; and `TERMINAL_METHODS` wraps send; the create
+    cases moved to BAD-1862's test). Code: `terminal-agent-typed.ts`,
     `terminal-agent-typed-methods.ts` and `caller-process-tree.ts` in
     `src/main/fork/pairing-person/`. Upstream hooks: `src/main/runtime/rpc/methods/terminal/terminal.ts`
     (`forkWatchAgentTyping` around `TERMINAL_METHODS`), `src/main/ipc/pty/ipc/write-input.ts`
     (`forkNoteRendererPaneInput` in `noteRendererPtyInput`).
+    Since BAD-1862 the create and split wrappers are gone (only terminal.send is wrapped) and the
+    pane start is marked where it happens, below.
+  - **Every pane start an agent's call causes (BAD-1862).** BAD-1825 watched three named methods,
+    so session.tabs.createTerminal with a command, worktree.create and folderWorkspace.create with a
+    startup command, the agent-teams tmux shim (agentTeams.tmuxCompat: split-window, respawn-pane,
+    send-keys) and terminal.create with no command (whose shell still runs startup files an agent
+    can write) left the pane unmarked. Now the dispatcher runs every RPC handler, unary and
+    streaming, with its caller carried down in an AsyncLocalStorage scope (`forkPaneStarterCall`,
+    `pane-starter-judge.ts`; the caller is judged once per call, on the first pane it starts, and
+    the call's reply waits for that judgment so the caller's process is still there to read, by
+    the same rule as the send: upstream's `isPersonCaller`, else `forkPairingAgentCaller` for this
+    host's CLI, else an agent), and the mark is set where every pane start passes: the spawn commit
+    (`publishCommittedPtySpawn` calls `forkNotePaneSpawned`; a new process, command or none, started
+    under an agent's call is the agent's; a reattach or an adopted live pane starts nothing and is
+    not marked), the runtime's writer (`writePtyFromRuntimeController` calls
+    `forkNoteRuntimePaneWrite`: a line submitted under an agent's call, such as the shim's send-keys,
+    marks the pane before the write) and a tab the window is asked to open (`terminal:requestTabCreate`,
+    which the window spawns over its own IPC outside the call: `forkWatchWindowTabCreates` around
+    `getRuntimeDesktopSurface` notes the reply's tab id under the call, and the window's spawn in that
+    tab, before or up to 15 s after the reply, is marked). A walk that ends at an unmarked pane waits
+    for these marks while they are being judged (10 s at most). A new RPC method that starts a pane
+    is covered with no list to update. The person's own start stays theirs: the window's keys and
+    tabs (its IPC spawn runs under no call), a phone, a paired window, and the orca CLI in a
+    person's own shell. Limits: a pane the person opens later still runs a startup file
+    (`~/.zshrc`, `~/.bashrc`) an agent changed, and that pane reads as the person's; a pane the host
+    starts on its own (an automation, a restore) runs under no call and is unmarked; a pane a call
+    starts in the background after its reply is judged then, and a CLI caller already gone reads as
+    an agent (so a person may be asked once); a window tab
+    an agent asked for that the window spawns more than 15 s after its reply is unmarked. Test:
+    `terminal-pane-start.test.ts` (the real runtime socket, admission, dispatcher, the real
+    `publishCommittedPtySpawn` registering a real shell as the pane, the real
+    `writePtyFromRuntimeController` and the real desktop surface getter, then
+    `forkRequireOwnerPerson` and the walk: an agent's session.tabs.createTerminal, worktree.create,
+    folderWorkspace.create, terminal.create and a method no list names each leave a marked pane,
+    with a command or none, and a person's own leaves it unmarked; a spawn outside any call is the
+    person's; the shim's send-keys marks and the person's return clears; a window tab an agent asked
+    for is marked whether the spawn comes before or after the reply, and a person's is not). Code:
+    `terminal-agent-typed.ts`, `pane-starter-judge.ts` and `window-tab-create-watch.ts` in
+    `src/main/fork/pairing-person/`. Upstream hooks: `src/main/runtime/rpc/dispatcher.ts`
+    (`forkPaneStarterCall` around both handler calls), `src/main/ipc/pty/spawn/spawn-commit-publication.ts`
+    (`forkNotePaneSpawned` after `registerPty`), `src/main/ipc/pty/runtime/runtime-pty-write.ts`
+    (`forkNoteRuntimePaneWrite` before the write) and
+    `src/main/runtime/construction/runtime-desktop-surface.ts` (`forkWatchWindowTabCreates` in
+    `getRuntimeDesktopSurface`).
   - **Limits.** The marker and the terminal handle are the caller's own report; since BAD-1731 the
     host also reads the CLI's process tree on Linux and macOS, so clearing the environment no longer
     hides an agent there, and since BAD-1761 the tree starts at the process the kernel names as the
@@ -11978,6 +12021,7 @@ Apply these in this order. Each one is a single commit.
 561. `BAD-1858 An agent's orca CLI with a cleared environment and no chat is read by the process walk, so its edit, remove, Run now, cancel and webhook change of an automation it did not make waits for a person; the owner's scheduled jobs pass --owner-token-file, which remove, run and cancel-run now take`
 562. `BAD-1872 In Plan entered from Full access a Claude chat allows a permission request only for a known read-only tool (Claude's own readers, or an MCP tool its server marks read-only); any other shows the person's approval card, and leaving Plan gives Full access back`
 563. `BAD-1889 Blackfish Cloud connector: a Cloudflare Worker (cloud/apps/blackfish-connector) serving the connector contract with signed GitHub, Linear and Slack ingress and per-host queues kept until acked; with forkCloudProvider set to blackfish the desktop and orcad use it at https://connector.<domain>, as the host key forkBlackfishConnectorHostKey or the Blackfish sign-in`
+564. `BAD-1862 Every pane an agent's RPC call starts (any method: session tabs, worktree and folder workspace startup commands, the agent-teams tmux shim, terminal create with or without a command, a tab the window is asked to open) or types a line into through the runtime is marked at the spawn commit, the runtime writer and the window tab request, from the caller the dispatcher carries down, instead of wrapping named methods`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

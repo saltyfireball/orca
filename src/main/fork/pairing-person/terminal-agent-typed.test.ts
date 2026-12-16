@@ -2,8 +2,8 @@
 // not get the person's answer for what runs there. Through the real runtime socket, its admission,
 // the dispatcher, forkRequireOwnerPerson and the process walk: the pane is a real shell this test
 // registers as an Orca pane, the stand-in CLI runs under it, and the agent is a stand-in CLI under a
-// process named claude (`exec -a`). terminal.send and terminal.create are stand-ins wrapped by the
-// real forkWatchAgentTyping, as upstream's are in TERMINAL_METHODS.
+// process named claude (`exec -a`). terminal.send is a stand-in wrapped by the real
+// forkWatchAgentTyping, as upstream's is in TERMINAL_METHODS. Pane starts: terminal-pane-start.test.ts.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -22,13 +22,10 @@ import { registerPty, unregisterPty } from '../../memory/pty-registry'
 import { forkRequireOwnerPerson } from './pairing-person-rpc'
 import { setForkPairingPersonConfirm, type PairingPersonAsk } from './pairing-person-gate'
 import { FORK_AGENT_TYPING_WATCHED, forkWatchAgentTyping } from './terminal-agent-typed-methods'
-import { forkAgentCreatesInFlight, forkNoteRendererPaneInput } from './terminal-agent-typed'
+import { forkNoteRendererPaneInput } from './terminal-agent-typed'
 import { standInCliCall, standInPane, type StandInPane } from './socket-cli-stand-in.test-fixture'
 
 const posix = process.platform === 'linux' || process.platform === 'darwin'
-
-let releaseCreate: () => void = () => {}
-let createHeld: Promise<void> = Promise.resolve()
 
 const METHODS = forkWatchAgentTyping([
   ...STATUS_METHODS,
@@ -54,16 +51,6 @@ const METHODS = forkWatchAgentTyping([
     handler: async (params) => ({
       send: { handle: params.terminal, accepted: true, bytesWritten: params.text?.length ?? 0 }
     })
-  }),
-  defineMethod({
-    name: 'terminal.create',
-    permission: 'workspace',
-    share: 'not-shared',
-    params: z.object({ worktree: z.string().optional(), command: z.string().optional() }),
-    handler: async () => {
-      await createHeld
-      return { terminal: { handle: 'term-new' } }
-    }
   })
 ])
 
@@ -94,8 +81,6 @@ beforeEach(async () => {
 
 afterEach(async () => {
   setForkPairingPersonConfirm(null)
-  releaseCreate()
-  createHeld = Promise.resolve()
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
   leaves.clear()
@@ -188,46 +173,18 @@ describe.runIf(posix)('an owner command in a pane an agent typed into waits for 
     expect(await shell.run()).toMatchObject({ ok: true, result: { done: true } })
   })
 
-  it("an agent's send that submits nothing, or a create with no command, marks nothing", async () => {
+  it("an agent's send that submits nothing marks nothing", async () => {
     const shell = pane('pty-e', 'term-e')
     await call('claude', 'terminal.send', { terminal: 'term-e', text: 'orca resume-all' })
-    leaves.set('term-new', 'pty-e')
-    expect(await call('claude', 'terminal.create', { worktree: 'id:w' })).toMatchObject({
-      ok: true,
-      result: { terminal: { handle: 'term-new' } }
-    })
     expect(await shell.run()).toMatchObject({ ok: true, result: { done: true } })
-  })
-
-  it("refuses in a pane an agent's orca terminal create started with a command, even before the create answered", async () => {
-    createHeld = new Promise((resolve) => {
-      releaseCreate = resolve
-    })
-    const shell = pane('pty-new', 'term-new')
-    const created = call('claude', 'terminal.create', {
-      worktree: 'id:w',
-      command: 'orca resume-all'
-    })
-    // The create is in flight: the walk that ends at a pane waits for it to be marked.
-    await vi.waitFor(() => expect(createInFlight()).toBe(true))
-    const owner = shell.run()
-    setTimeout(() => releaseCreate(), 300)
-    expect((await created).ok).toBe(true)
-    const response = await owner
-    expect(response.ok).toBe(false)
-    expect(refusal(response)).toMatch(/an Orca terminal where an agent/)
   })
 })
 
-function createInFlight(): boolean {
-  return forkAgentCreatesInFlight() > 0
-}
-
 describe('upstream terminal methods are watched', () => {
-  it('wraps terminal.send, terminal.create and terminal.split in TERMINAL_METHODS', () => {
+  it('wraps terminal.send in TERMINAL_METHODS (pane starts are marked at the spawn, BAD-1862)', () => {
     const watched = TERMINAL_METHODS.filter((method) => FORK_AGENT_TYPING_WATCHED in method).map(
       (method) => method.name
     )
-    expect(watched.sort()).toEqual(['terminal.create', 'terminal.send', 'terminal.split'])
+    expect(watched).toEqual(['terminal.send'])
   })
 })

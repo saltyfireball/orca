@@ -25,6 +25,7 @@ import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
 import { resolveOrcadFeatureRequirement, rpcMethodFeatureWait } from './startup/orcad-readiness'
 import { LazyRpcMethodLoader, type LazyRpcMethodGroup } from './lazy-rpc-method-group'
 import { traceTrackedRpcCall } from '../../observability/slow-rpc-trace'
+import { forkPaneStarterCall } from '../../fork/pairing-person/pane-starter-judge'
 
 export type DispatcherOptions = {
   runtime: OrcaRuntimeService
@@ -170,7 +171,9 @@ export class RpcDispatcher {
       reply
     )
     try {
-      const result = await method.handler(
+      // Fork BAD-1862: a pane any handler starts or types into is judged by this call's caller.
+      const result = await forkPaneStarterCall(
+        method.handler,
         params,
         rpcCallContext(this.runtime, request, options, this.pinnedCallerScope, caller, params),
         emit
@@ -272,7 +275,8 @@ export class RpcDispatcher {
           context.caller,
           () =>
             answer(() =>
-              method.handler(effectiveParams, {
+              // Fork BAD-1862: a pane any handler starts or types into is judged by this call's caller.
+              forkPaneStarterCall(method.handler, effectiveParams, {
                 ...context,
                 authenticatedCallerFingerprint:
                   mutation?.identity.callerFingerprint ?? callerFingerprint,

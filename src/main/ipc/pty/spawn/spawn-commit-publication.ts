@@ -5,6 +5,7 @@ import {
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { clearMigrationUnsupportedPtysForPaneKey } from '../../../agent-hooks/observations/migration-unsupported-pty-state'
 import { registerPty } from '../../../memory/pty-registry'
+import { forkNotePaneSpawned } from '../../../fork/pairing-person/terminal-agent-typed'
 import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
@@ -133,6 +134,12 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
         ? result.pid
         : null
   })
+  // Fork BAD-1862: a pane an agent's RPC call started is the agent's until a person submits a line.
+  forkNotePaneSpawned(
+    result.id,
+    rememberedPaneKey ?? null,
+    result.isReattach === true || result.agentSessionEnsure?.disposition === 'adopted'
+  )
   // Rejected spawns must not leave a published resume identity.
   seedResumeLaunchIdentityFromSpawn({
     paneKey: input.paneKey,
