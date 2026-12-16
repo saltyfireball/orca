@@ -321,7 +321,8 @@ ones `SLRM-123 `).
     (`an agent (the orca CLI runs under claude, process N)`). A socket call with no process id (the
     socket spoken by hand), a process id of no running process, an unreadable one, and a CLI
     detached from the shell that started it (its parent is init, `systemd` or `launchd`) are read
-    as an agent too. A person's plain pane, an SSH login and the window are unchanged. Linux reads
+    as an agent too. A person's plain pane, an SSH login with a terminal (BAD-1874) and the window
+    are unchanged. Linux reads
     `/proc`, macOS runs `ps` once per step; Windows has no reader yet and keeps the markers alone.
     This applies to every check built on `forkPairingAgentCaller`: `forkRequireOwnerPerson` (orca
     babysit, worktree moves, devices, guards, settings and the rest), pairing, and `orca agent
@@ -398,6 +399,33 @@ ones `SLRM-123 `).
     person's with launchd directly above the `[priv]` row, for `sshd-session:` and `sshd:` titles,
     a tty and `notty`). Code: `caller-process-tree.ts`
     and `caller-process-anchors.ts` in `src/main/fork/pairing-person/`. No upstream hook.
+  - **A command sent over ssh (BAD-1874).** The walk took any `sshd` or `sshd-session` above the CLI
+    for a person's login, so `ssh HOST 'orca devices deny X'` went at once: from an agent on another
+    machine that holds a key (the machines of one owner reach each other with keys that need no
+    person), or from an agent here that runs `ssh localhost`. An ssh login is now a person's only
+    when the shell sshd started (the process just below it) has a controlling terminal: Linux reads
+    `tty_nr` from `/proc/PID/stat`, macOS asks `ps -o tty=` (`??` is none). Below an ssh login with
+    no terminal the CLI is no person (`the orca CLI in a command sent over ssh with no terminal
+    (process N); run it in an interactive login, or with ssh -t, to answer as a person`): it waits
+    for Allow in the window and is refused with no window. An interactive login and `ssh -t` go at
+    once, on Linux and macOS. Read-only and agent-level commands ask nothing, so they work over ssh as
+    before. An automation precheck on an SSH target runs this way on that host (BAD-1863). Limit: an
+    agent can ask for a terminal itself (`ssh -t`, or `script` on the far side), so this removes the
+    default path, not every path; a script of the owner that runs an owner command over ssh uses
+    `ssh -t` or the app. Also, the `.app` rule (a program inside a Mac app bundle holds a person's
+    terminal) is now tested on macOS only: on Linux a process that named itself
+    `/x.app/Contents/MacOS/y` ended the walk as a person. Test: `ssh-command-person.test.ts` (Linux
+    with OpenSSH: the test starts a real `sshd` on loopback with its own keys and no root, and a real
+    `ssh` sends a node stand-in CLI that connects to the real runtime socket: with `-T` the owner
+    method is refused with no window and asked with one, with `-tt` it goes at once, and a read with
+    no terminal works); `caller-process-tree.test.ts` (tables for sshd with and without a terminal,
+    9.8 `sshd-session` titles and older `sshd` ones, the CLI run as sshd's own child, an agent above
+    a login, and a Mac app path on Linux and on macOS); `caller-process-tree-macos.test.ts` (the
+    packaged macOS CLI in an ssh login: `ttys001` goes at once, `notty` asks); BAD-1858's
+    `automation-change-hidden-agent.test.ts` gives its person's ssh shell a terminal. Code:
+    `caller-process-tree.ts` (`terminal` on each row, the ssh step) and `caller-process-anchors.ts`
+    (`forkIsSshLogin`, the platform of the `.app` rule) in `src/main/fork/pairing-person/`. No
+    upstream hook.
   - **A pane an agent typed into (BAD-1825).** The walk ends as a person at the shell of an Orca
     pane, and `orca terminal create --command` and `orca terminal send --enter` (terminal.create,
     terminal.split and terminal.send, permission workspace) asked nothing about the caller, so an
@@ -586,7 +614,8 @@ ones `SLRM-123 `).
     that is no agent (a tmux or screen session, its own or the person's, a terminal program or app it
     has the OS open, such as `open -a Terminal` or `osascript`), a program renamed or copied under a
     terminal's name (on macOS argv alone names a process), hands its connected socket to such a
-    process, or runs `orca pair` over SSH on another host. A terminal program the list does not
+    process, or sends the command over ssh with a terminal it asked for (`ssh -t`; since BAD-1874 a
+    command sent over ssh with none asks). A terminal program the list does not
     name reads as no person when its parent is gone, so its person is asked. The guard reads command text and is not a sandbox. A phone cannot answer the question yet; only the
     desktop app asks. A paired desktop's own terminal handle names a terminal there, and this host
     cannot read the processes behind a paired client, so since BAD-1824 every paired client that is
@@ -12663,6 +12692,7 @@ Apply these in this order. Each one is a single commit.
 578. `BAD-1894 An agent's automation.create or automation.update that saves a permission mode (picked or named by its arguments) wider than the owner's default for that agent and than the automation's own waits for a person, refused with no window; agentSession.send's per-turn options cannot carry a permission mode`
 579. `BAD-1893 Blackfish Cloud connector finish: bot conversations a person starts by mentioning the app (start and send deliveries, the thread bound to the bot's host, replies posted back as the GitHub App or with the workspace's posting token), connect trips for GitHub, Linear (sealed login) and Slack with links, state and default bots, and bot shares; a workspace's events reach every account whose person proved they belong there`
 580. `BAD-1887 One setting, forkCloudProvider (orca, blackfish or none), chooses who hosts every hosted service; unset falls back to forkStablyCloudEnabled, then the build default; one resolver gives sign-in, connector, share, push, relay and feeds their base URL (Blackfish at <service>.<domain>, the domain a build define or the forkCloudDomain setting, with per-service overrides for self-hosters), every first-party host check reads it, docs/blackfish-cloud.md holds the architecture, and cloud/packages/blackfish-worker-kit (hosts, bearer check, wrangler conventions, deploy script, workerd test harness) runs in fork-sync's Blackfish Cloud tests step`
+581. `BAD-1874 The person check takes an ssh login for a person only when the shell sshd started has a terminal, so an orca owner command sent as ssh HOST 'orca ...' waits for a person (ssh -t and an interactive login go at once), and the Mac app bundle rule names a person's terminal on macOS only`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

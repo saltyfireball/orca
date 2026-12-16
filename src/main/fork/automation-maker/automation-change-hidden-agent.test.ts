@@ -37,7 +37,7 @@ const PROCESSES = new Map<number, CallerProcess>([
   [502, { ppid: 503, command: 'claude --print', executable: 'claude' }],
   [503, { ppid: 1, command: 'bash', executable: 'bash' }],
   [PERSON_CLI, { ppid: 601, command: 'node orca automations edit', executable: 'node' }],
-  [601, { ppid: 602, command: '-bash', executable: 'bash' }],
+  [601, { ppid: 602, command: '-bash', executable: 'bash', terminal: true }],
   [602, { ppid: 1, command: 'sshd-session: alex@pts/0', executable: 'sshd-session' }],
   [CRON_CLI, { ppid: 701, command: 'node orca automations run', executable: 'node' }],
   [701, { ppid: 702, command: '/bin/sh -c orca automations run', executable: 'dash' }],

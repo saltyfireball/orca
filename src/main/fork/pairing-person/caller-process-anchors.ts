@@ -83,9 +83,22 @@ const ORCA_CLI_ENTRY = /(^|[\s/])out\/cli\/index\.js(\s|$)/
 // the bundle, so `sh /Applications/X.app/Contents/MacOS/x` is sh.
 const MAC_APP_PROGRAM = /^\/(?:(?! \/).)*?(\.app\/Contents\/MacOS\/|\/iTermServer-)/
 
+// BAD-1874: an ssh login is a person's only with a terminal; `ssh HOST 'orca ...'` has none.
+const SSH_LOGINS = new Set(['sshd', 'sshd-session'])
+
+/** Whether this process is an ssh login, which holds a person's terminal only when its session has one. */
+export function forkIsSshLogin(name: string): boolean {
+  return SSH_LOGINS.has(name.toLowerCase())
+}
+
 /** Whether this process holds a person's terminal or login. `name` is the program's real name where
- *  the host can read it (Linux), else the one its command line gives. */
-export function forkIsTerminalHost(name: string, command: string): boolean {
+ *  the host can read it (Linux), else the one its command line gives. BAD-1874: the .app rule is
+ *  macOS's alone; on Linux any process may name itself with such a path. */
+export function forkIsTerminalHost(
+  name: string,
+  command: string,
+  platform: NodeJS.Platform = process.platform
+): boolean {
   // BAD-1821: Orca's own executables running the orca CLI hold no terminal. On a packaged macOS build
   // the CLI runs as `.../Orca Agents.app/Contents/MacOS/Orca Agents .../out/cli/index.js` (or the
   // app's own executable with ELECTRON_RUN_AS_NODE), which the .app rule below would take for one.
@@ -96,5 +109,5 @@ export function forkIsTerminalHost(name: string, command: string): boolean {
   if (namedHost(lower)) {
     return true
   }
-  return MAC_APP_PROGRAM.test(command.trim())
+  return platform === 'darwin' && MAC_APP_PROGRAM.test(command.trim())
 }

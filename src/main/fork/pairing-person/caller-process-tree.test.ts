@@ -229,15 +229,23 @@ describe.runIf(posix)('the person check walks from the socket peer, not the sent
 // agent's at any step; a person's terminal reaches those adopters too, through the program that
 // holds it, so the chain is read from the CLI (5000) up.
 const CLI = { command: 'node /opt/orca/cli.js devices approve 1234' }
-function chain(...rows: [command: string, executable?: string][]): void {
+type Row = [command: string, executable?: string, terminal?: boolean]
+/** Rows with no executable are macOS's (named by their command line); the rest are Linux's. */
+function chain(...rows: Row[]): void {
   const table = new Map<number, CallerProcess>()
-  const all: [string, string?][] = [[CLI.command, 'node'], ...rows]
-  all.forEach(([command, executable], index) => {
+  const all: Row[] = [[CLI.command, 'node'], ...rows]
+  all.forEach(([command, executable, terminal], index) => {
     const pid = 5000 + index
     const last = index === all.length - 1
-    table.set(pid, { ppid: last ? 1 : pid + 1, command, ...(executable ? { executable } : {}) })
+    table.set(pid, {
+      ppid: last ? 1 : pid + 1,
+      command,
+      ...(executable ? { executable } : {}),
+      ...(terminal ? { terminal } : {})
+    })
   })
-  setForkCallerProcessRead(async (pid) => table.get(pid) ?? null)
+  const platform = rows.every((row) => row[1]) ? 'linux' : 'darwin'
+  setForkCallerProcessRead(async (pid) => table.get(pid) ?? null, platform)
 }
 
 describe('a shell detached from what started it, at any step above the CLI', () => {
@@ -273,7 +281,7 @@ describe('a shell detached from what started it, at any step above the CLI', () 
         ['/usr/sbin/cron -f', 'cron']
       ]
     ]
-  ] as [string, [string, string?][]][])('%s reads as an agent', async (_name, rows) => {
+  ] as [string, Row[]][])('%s reads as an agent', async (_name, rows) => {
     chain(...rows)
     expect(await forkCallerProcessAgent(5000)).toMatch(/detached/)
   })
@@ -310,7 +318,7 @@ describe('a shell detached from what started it, at any step above the CLI', () 
     [
       'an ssh login',
       [
-        ['-bash', 'bash'],
+        ['-bash', 'bash', true],
         ['sshd-session: alex@pts/0', 'sshd-session'],
         ['sshd-session: alex [priv]', 'sshd-session'],
         ['sshd: /usr/sbin/sshd -D [listener]', 'sshd']
@@ -323,13 +331,10 @@ describe('a shell detached from what started it, at any step above the CLI', () 
         ['/opt/orca/orca-terminal-host --listen s', 'orca-terminal-host']
       ]
     ]
-  ] as [string, [string, string?][]][])(
-    "a person's shell in %s goes at once",
-    async (_name, rows) => {
-      chain(...rows)
-      expect(await forkCallerProcessAgent(5000)).toBeNull()
-    }
-  )
+  ] as [string, Row[]][])("a person's shell in %s goes at once", async (_name, rows) => {
+    chain(...rows)
+    expect(await forkCallerProcessAgent(5000)).toBeNull()
+  })
 
   it("a person's shell in an Orca pane goes at once, though the pane's host was detached", async () => {
     chain(['bash', 'bash'], ['sh', 'dash'])
@@ -355,6 +360,69 @@ describe('a shell detached from what started it, at any step above the CLI', () 
           : null
     )
     expect(await forkCallerProcessAgent(5000)).toMatch(/detached/)
+  })
+})
+
+// BAD-1874: the walk took any sshd above the CLI for a person's login, so `ssh HOST 'orca ...'`
+// from an agent elsewhere (or `ssh localhost` from one here) went at once. A login is a person's only
+// when the shell sshd started has a terminal.
+describe('an orca CLI below an ssh login', () => {
+  const LISTENER: Row = ['sshd: /usr/sbin/sshd -D [listener]', 'sshd']
+  it.each([
+    [
+      'a command with no terminal (OpenSSH 9.8 and later)',
+      [
+        ['bash -c orca devices deny x', 'bash'],
+        ['sshd-session: alex@notty', 'sshd-session'],
+        ['sshd-session: alex [priv]', 'sshd-session'],
+        LISTENER
+      ]
+    ],
+    [
+      'a command with no terminal (before 9.8)',
+      [['bash -c orca devices deny x', 'bash'], ['sshd: alex@notty', 'sshd'], LISTENER]
+    ],
+    ['a command sshd runs as the CLI itself', [['sshd: alex@notty', 'sshd'], LISTENER]],
+    ['a command run through sh', [['sh -c orca', 'dash'], ['sshd: alex@notty', 'sshd'], LISTENER]]
+  ] as [string, Row[]][])('%s asks a person', async (_name, rows) => {
+    chain(...rows)
+    expect(await forkCallerProcessAgent(5000)).toMatch(
+      /^the orca CLI in a command sent over ssh with no terminal \(process \d+\)/
+    )
+  })
+
+  it.each([
+    [
+      'an interactive login',
+      [['-bash', 'bash', true], ['sshd-session: alex@pts/0', 'sshd-session'], LISTENER]
+    ],
+    [
+      'a command sent with ssh -t (the documented limit)',
+      [['bash -c orca devices deny x', 'bash', true], ['sshd: alex@pts/1', 'sshd'], LISTENER]
+    ]
+  ] as [string, Row[]][])('%s goes at once', async (_name, rows) => {
+    chain(...rows)
+    expect(await forkCallerProcessAgent(5000)).toBeNull()
+  })
+
+  it('an agent above the login is still an agent', async () => {
+    chain(['-bash', 'bash', true], ['sshd: alex@pts/0', 'sshd'], ['claude', 'claude'])
+    expect(await forkCallerProcessAgent(5000)).toMatch(/runs under claude/)
+  })
+})
+
+// BAD-1874: the .app rule named a person's terminal on every platform, so on Linux a process that
+// gave itself a Mac app path ended the walk as a person.
+describe('a program named like a Mac app', () => {
+  const APP = '/x.app/Contents/MacOS/y'
+  it('is no terminal on Linux', async () => {
+    chain(['sh', 'dash'], [APP, 'y'])
+    expect(await forkCallerProcessAgent(5000)).toMatch(/detached/)
+  })
+
+  it('is one on macOS', async () => {
+    chain(['-zsh'], [APP])
+    expect(await forkCallerProcessAgent(5000)).toBeNull()
   })
 })
 

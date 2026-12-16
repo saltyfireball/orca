@@ -8,12 +8,18 @@ import { readFile, readlink } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { listRegisteredPtys } from '../../memory/pty-registry'
 import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
-import { forkIsTerminalHost } from './caller-process-anchors'
+import { forkIsSshLogin, forkIsTerminalHost } from './caller-process-anchors'
 import { forkPaneAgentTyped } from './terminal-agent-typed'
 import { forkHostStarterOf } from './host-started-programs'
 
-/** `executable` is the program's real name where the host reads one (Linux); argv can be any name. */
-export type CallerProcess = { ppid: number; command: string; executable?: string }
+/** `executable` is the program's real name where the host reads one (Linux); argv can be any name.
+ *  `terminal`: the process has a controlling terminal (BAD-1874); absent reads as none. */
+export type CallerProcess = {
+  ppid: number
+  command: string
+  executable?: string
+  terminal?: boolean
+}
 /** One process, or null when it is not running. Throws when it cannot be read. */
 export type CallerProcessRead = (pid: number) => Promise<CallerProcess | null>
 
@@ -31,32 +37,36 @@ async function readLinuxProcess(pid: number): Promise<CallerProcess | null> {
     }
     throw error
   }
-  // The fields after `(comm)`: state, then ppid.
-  const ppid = Number(
-    stat
-      .slice(stat.lastIndexOf(')') + 1)
-      .trim()
-      .split(/\s+/)[1]
-  )
+  // The fields after `(comm)`: state, ppid, pgrp, session, tty_nr (0: no terminal).
+  const fields = stat
+    .slice(stat.lastIndexOf(')') + 1)
+    .trim()
+    .split(/\s+/)
+  const ppid = Number(fields[1])
   const comm = stat.slice(stat.indexOf('(') + 1, stat.lastIndexOf(')'))
   const argv = await readFile(`/proc/${pid}/cmdline`, 'utf8').catch(() => '')
   const command = argv.split('\0').filter(Boolean).join(' ')
   // BAD-1821: the executable, not argv (`exec -a sshd sh` is still sh); comm where it is not ours.
   const exe = await readlink(`/proc/${pid}/exe`).catch(() => null)
   const executable = exe ? basename(exe.replace(/ \(deleted\)$/, '')) : comm
-  return { ppid, command: command || `(${comm})`, executable }
+  return { ppid, command: command || `(${comm})`, executable, terminal: Number(fields[4]) !== 0 }
 }
 
 function readDarwinProcess(pid: number): Promise<CallerProcess | null> {
   return new Promise((resolve, reject) => {
     execFile(
       '/bin/ps',
-      ['-o', 'ppid=,command=', '-p', String(pid)],
+      ['-o', 'ppid=,tty=,command=', '-p', String(pid)],
       { timeout: 3_000 },
       (error, stdout) => {
-        const match = /^\s*(\d+)\s+(.*)$/m.exec(stdout ?? '')
+        // tty is `??` for a process with no terminal.
+        const match = /^\s*(\d+)\s+(\S+)\s+(.*)$/m.exec(stdout ?? '')
         if (match) {
-          resolve({ ppid: Number(match[1]), command: match[2]!.trim() })
+          resolve({
+            ppid: Number(match[1]),
+            command: match[3]!.trim(),
+            terminal: match[2]!.startsWith('tty')
+          })
           return
         }
         // ps exits 1 with no row for a pid that is not running.
@@ -71,10 +81,15 @@ function readDarwinProcess(pid: number): Promise<CallerProcess | null> {
 }
 
 let readSlot: CallerProcessRead | null = null
+let platformSlot: NodeJS.Platform | null = null
 
-/** Tests only: read processes from a table instead of this host. */
-export function setForkCallerProcessRead(read: CallerProcessRead | null): void {
+/** Tests only: read processes from a table instead of this host, as `platform` names them. */
+export function setForkCallerProcessRead(
+  read: CallerProcessRead | null,
+  platform: NodeJS.Platform | null = null
+): void {
   readSlot = read
+  platformSlot = read ? platform : null
 }
 
 function defaultRead(): CallerProcessRead | null {
@@ -133,6 +148,7 @@ export async function forkCallerProcessAgent(pid: number): Promise<string | null
   }
   let current = pid
   let below = pid
+  let belowRow: CallerProcess | null = null
   let hosted = false
   const seen = new Set<number>()
   // BAD-1871: the processes walked below the pane's shell, one of which an agent may have left there.
@@ -181,10 +197,16 @@ export async function forkCallerProcessAgent(pid: number): Promise<string | null
         ? `the orca CLI in an Orca terminal where ${typedBy} typed (its shell is process ${current})`
         : null
     }
+    // BAD-1874: an ssh login with no terminal below it is a command sent over ssh, which any key
+    // can send (an agent elsewhere, or `ssh localhost`); a person's login has a terminal.
+    if (!hosted && hop > 0 && forkIsSshLogin(name) && !belowRow?.terminal) {
+      return `the orca CLI in a command sent over ssh with no terminal (process ${current}); run it in an interactive login, or with ssh -t, to answer as a person`
+    }
     // BAD-1821: the CLI itself (hop 0) holds no terminal, whatever it runs as: on a packaged macOS
     // build it is a program inside an .app, which would otherwise read as a person's from the start.
-    hosted ||= hop > 0 && forkIsTerminalHost(name, row.command)
+    hosted ||= hop > 0 && forkIsTerminalHost(name, row.command, platformSlot ?? process.platform)
     path.push(current)
+    belowRow = row
     below = current
     current = row.ppid
   }

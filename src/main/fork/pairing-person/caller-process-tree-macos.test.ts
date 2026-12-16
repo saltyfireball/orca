@@ -26,7 +26,7 @@ function chain(cli: string, ...rows: string[]): void {
     const pid = 7000 + index
     table.set(pid, { ppid: index === all.length - 1 ? 1 : pid + 1, command })
   })
-  setForkCallerProcessRead(async (pid) => table.get(pid) ?? null)
+  setForkCallerProcessRead(async (pid) => table.get(pid) ?? null, 'darwin')
 }
 
 afterEach(() => {
@@ -119,26 +119,33 @@ describe('a packaged macOS orca CLI', () => {
 // BAD-1821: macOS runs sshd per connection from launchd, and the process it starts sets its title
 // (`sshd-session: alex [priv]` since OpenSSH 9.8, `sshd: alex [priv]` before): that process is
 // launchd's own child, with no `sshd` row above it. A colon ends the name in a title. These are the
-// rows `ps -o pid=,ppid=,command=` gave on a packaged build, with the names changed.
+// rows `ps -o pid=,ppid=,command=` gave on a packaged build, with the names changed. BAD-1874: the
+// login is a person's only when its shell has a terminal (`ps -o tty=`: ttys001, or ?? for none).
 describe('a packaged macOS orca CLI in an ssh login', () => {
   const sshChain = (title: string, user: string, shell: string): void => {
     const table = new Map<number, CallerProcess>([
       [40008, { ppid: 39969, command: `${AGENTS} ${CLI_JS} devices deny sample-code` }],
-      [39969, { ppid: 39968, command: shell }],
+      [39969, { ppid: 39968, command: shell, terminal: user.endsWith('@ttys001') }],
       [39968, { ppid: 39963, command: `${title}: ${user}` }],
       [39963, { ppid: 1, command: `${title}: alex [priv]` }],
       [1, { ppid: 0, command: LAUNCHD }]
     ])
-    setForkCallerProcessRead(async (pid) => table.get(pid) ?? null)
+    setForkCallerProcessRead(async (pid) => table.get(pid) ?? null, 'darwin')
   }
 
   it.each([
-    ['sshd-session', 'alex@notty', 'zsh -c orca devices deny sample-code'],
     ['sshd-session', 'alex@ttys001', '-zsh'],
-    ['sshd', 'alex@notty', 'zsh -c orca devices deny sample-code'],
     ['sshd', 'alex@ttys001', '-zsh']
   ])("in a person's %s %s goes at once", async (title, user, shell) => {
     sshChain(title, user, shell)
     expect(await forkCallerProcessAgent(40008)).toBeNull()
+  })
+
+  it.each([
+    ['sshd-session', 'alex@notty', 'zsh -c orca devices deny sample-code'],
+    ['sshd', 'alex@notty', 'zsh -c orca devices deny sample-code']
+  ])('in a command sent over %s (%s) asks a person', async (title, user, shell) => {
+    sshChain(title, user, shell)
+    expect(await forkCallerProcessAgent(40008)).toMatch(/sent over ssh with no terminal/)
   })
 })
