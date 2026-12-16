@@ -201,34 +201,40 @@ export function standInPane(
   }
 }
 
-/** BAD-1871: a stand-in pane whose shell can also start a background job, as an agent's
- *  `(wait; orca ...) &` does: `startJob()` gives the job's subshell pid; `releaseJob()` lets it run
- *  the stand-in CLI and gives its reply. */
+/** BAD-1871: a stand-in pane whose shell can also start background jobs, as an agent's
+ *  `(wait; orca ...) &` does: `startJob(n)` gives job n's subshell pid; `releaseJob(n)` lets it run
+ *  the stand-in CLI and gives its reply. `shellPid()` is the shell's own process. With
+ *  `loginWrapper`, the registered process (`pid`) is a stand-in for macOS's `/usr/bin/login` (bash
+ *  under that name, by `exec -a`) and the shell is its child, started as bash and exec'd under the
+ *  name `-zsh`, as macOS's trampoline exec's the login shell. */
 export type StandInJobPane = StandInPane & {
-  startJob: () => Promise<number>
-  releaseJob: () => Promise<Record<string, unknown>>
+  startJob: (n?: number) => Promise<number>
+  releaseJob: (n?: number) => Promise<Record<string, unknown>>
+  shellPid: () => Promise<number>
 }
 
 export function standInJobPane(
   endpoint: string,
   request: Record<string, unknown>,
   children: ChildProcess[],
-  dir: string
+  dir: string,
+  options: { loginWrapper?: boolean } = {}
 ): StandInJobPane {
-  const fifo = `${dir}/job.fifo`
-  const out = `${dir}/job.out`
-  execFileSync('mkfifo', [fifo])
   const script = [
-    'while read -r cmd; do',
+    'while read -r cmd n; do',
     '  if [ "$cmd" = job ]; then',
-    '    ( read -r _ < "$STAND_IN_FIFO"; "$STAND_IN_NODE" -e "$STAND_IN_CLIENT" > "$STAND_IN_JOB_OUT"; : ) &',
+    '    ( read -r _ < "$STAND_IN_DIR/job$n.fifo"; "$STAND_IN_NODE" -e "$STAND_IN_CLIENT" > "$STAND_IN_DIR/job$n.out"; : ) &',
     '    echo "job $!"',
+    '  elif [ "$cmd" = pid ]; then',
+    '    echo "pid $$"',
     '  else',
     '    "$STAND_IN_NODE" -e "$STAND_IN_CLIENT"; echo',
     '  fi',
     'done'
   ].join('\n')
-  const shell = spawn('bash', ['-c', script], {
+  // The wrapper stays the shell's parent (`; :` keeps bash from exec'ing its last command).
+  const wrapped = `exec -a /usr/bin/login bash -c 'bash -c "$STAND_IN_SHELL"; :'`
+  const shell = spawn('bash', ['-c', options.loginWrapper ? wrapped : script], {
     stdio: ['pipe', 'pipe', 'ignore'],
     env: {
       ...process.env,
@@ -237,8 +243,9 @@ export function standInJobPane(
       STAND_IN_ENDPOINT: endpoint,
       STAND_IN_REQUEST: JSON.stringify(request),
       STAND_IN_CLAIM: 'own',
-      STAND_IN_FIFO: fifo,
-      STAND_IN_JOB_OUT: out
+      STAND_IN_DIR: dir,
+      STAND_IN_PANE: script,
+      STAND_IN_SHELL: 'exec -a -zsh bash -c "$STAND_IN_PANE"'
     }
   })
   children.push(shell)
@@ -253,9 +260,14 @@ export function standInJobPane(
   return {
     pid: shell.pid!,
     run: async () => JSON.parse(await line('\n')) as Record<string, unknown>,
-    startJob: async () => Number((await line('job\n')).split(' ')[1]),
-    releaseJob: async () => {
-      writeFileSync(fifo, 'go\n')
+    shellPid: async () => Number((await line('pid\n')).split(' ')[1]),
+    startJob: async (n = 0) => {
+      execFileSync('mkfifo', [`${dir}/job${n}.fifo`])
+      return Number((await line(`job ${n}\n`)).split(' ')[1])
+    },
+    releaseJob: async (n = 0) => {
+      const out = `${dir}/job${n}.out`
+      writeFileSync(`${dir}/job${n}.fifo`, 'go\n')
       for (let i = 0; i < 600; i++) {
         const text = existsSync(out) ? readFileSync(out, 'utf8') : ''
         if (text.trim()) {

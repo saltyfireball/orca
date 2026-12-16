@@ -9,9 +9,14 @@ import type { HeldProcess } from './pane-process-snapshot'
 
 export const PANE_AGENT_MARKS_FILE = 'fork-pane-agent-marks.json'
 
-/** One pane: the agent whose line is the last there (`by`), and the processes an agent left
- *  running below its shell when a person's line cleared that mark (`held`). */
-export type PaneMarkRecord = { by?: string; held?: { by: string; procs: HeldProcess[] } }
+/** One pane: the agent whose line is the last there (`by`, marked `since` epoch ms; 0 or absent:
+ *  all of the pane), and the processes an agent left running below its shell when a person's line
+ *  cleared that mark (`held`). */
+export type PaneMarkRecord = {
+  by?: string
+  since?: number
+  held?: { by: string; procs: HeldProcess[] }
+}
 export type PaneMarkRecords = Record<string, PaneMarkRecord>
 
 let fileSlot: string | null | undefined
@@ -36,10 +41,11 @@ function isRecord(value: unknown): value is PaneMarkRecord {
   if (typeof value !== 'object' || value === null) {
     return false
   }
-  const { by, held } = value as PaneMarkRecord
+  const { by, since, held } = value as PaneMarkRecord
   const procs = held?.procs
   return (
     (by === undefined || typeof by === 'string') &&
+    (since === undefined || (typeof since === 'number' && Number.isFinite(since))) &&
     (held === undefined ||
       (typeof held.by === 'string' &&
         Array.isArray(procs) &&

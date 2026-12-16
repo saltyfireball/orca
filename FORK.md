@@ -568,6 +568,35 @@ ones `SLRM-123 `).
     `src/main/fork/pairing-person/`. Upstream hooks: `src/main/memory/hydrate-local-pty-registry.ts`
     (`forkRestorePaneMarks` after the surviving panes are registered) and
     `src/main/ipc/pty/provider/state-cleanup.ts` (`forkForgetPaneMarks` after `unregisterPty`).
+    **macOS fix (the live check).** On macOS the pane's registered process is the
+    `/usr/bin/login -flpq ...` wrapper and the person's interactive shell its child, so the first
+    build held that shell itself as a process the agent left running, and after an agent typed one
+    line every owner command the person ran in that pane was refused until it closed. Now the pane's
+    own shell is never held: the registered process, and when that runs `login` (its command line),
+    the child it started with it (within 2 s of it; login forks that one child, and an exec, as
+    macOS's trampoline makes from bash to the login shell, keeps its pid). The mark also records when
+    it was set (`since`, epoch ms, read before the agent's line reaches the shell; 0 for a pane an
+    agent started or had the window open, all of which is its), and a person's line holds only the
+    processes below the shell that did not surely start before it (start times: Linux ticks since
+    boot turned into wall time, 50 ms slack; macOS `lstart`, to the second, read by `ps` in the C
+    locale so any language parses): a prompt helper or job
+    the person's shell ran before the agent typed is theirs, and a job, its children or a nested
+    shell the agent's line started stay held; a process whose start cannot be read is held. A record
+    kept by the first build (the shell among the held processes) is cleaned when restored: the
+    pane's shell is dropped from it, the agent's job stays. Limits: a root on Linux (the shell
+    itself) that an agent renames `login` with `exec -a` within 2 s of the pane's start (a pane it
+    started with that command) has its first child taken for the shell; an agent that `exec`s the
+    pane's shell into its own command keeps the process the walk ends at (the shell's pid) unheld
+    once a person typed, as on Linux before (what that command starts below it is held while it
+    runs); on macOS a process started in the same second as the agent's line is held. Test:
+    `terminal-agent-mark-lasts.test.ts` (fake table: a login wrapper's shell and a prompt helper
+    from before the mark are the person's, the agent's job and nested shell are not; in a pane an
+    agent started all below the shell is its; with no wrapper, or a root renamed `login` later, the
+    root's children are jobs; then real processes with a login-like wrapper, bash under the name
+    `/usr/bin/login` by `exec -a`, over a shell exec'd as `-zsh`: the person's own command goes after
+    their line, their earlier job goes, the agent's job is refused, also after the marks are dropped
+    and restored from the file; a file as the first build wrote it, holding the shell, no longer
+    refuses the person and still refuses the job; each fails with its part undone).
   - **Programs the host starts (BAD-1863).** The walk ended as a person when it reached this host's
     own process, so a program the host runs as its own child passed for the owner: an automation's
     precheck (a shell the host starts with `shell: true`, and any agent may make an automation with
@@ -12900,7 +12929,7 @@ Apply these in this order. Each one is a single commit.
 567. `BAD-1859 A prompt an automation sends into its reused chat carries the run's record, so the chat draws it as the automation's row by name, and one Orca line after the prompt names the automation and its maker; a slash command prompt is sent as saved`
 568. `BAD-1870 A paired client's typing over terminal.multiplex and terminal.subscribe marks the pane unless a person's window or phone sent it (whose return clears it), and an agent's control key other than tab, such as Ctrl-O, marks the pane as a return does`
 569. `BAD-1856 Approval cards (desktop, phone, and the Slack, Telegram and Feishu or Lark prompts) draw control, direction, zero-width and tag characters as [U+XXXX] marks with a warning, and say how much a cut preview leaves out; display only, the choice sends the option id`
-570. `BAD-1871 The mark on a pane an agent typed into keeps the processes it left running below the shell as the agent's after a person's line, and marks survive a restart for the panes that survive it (fork-pane-agent-marks.json, restored at hydration, removed when a pane closes)`
+570. `BAD-1871 The mark on a pane an agent typed into keeps the processes it left running below the shell as the agent's after a person's line, and marks survive a restart for the panes that survive it (fork-pane-agent-marks.json, restored at hydration, removed when a pane closes); the pane's own shell (on macOS login's child) and what ran before the mark are never held, and records holding the shell are cleaned when restored`
 571. `BAD-1890 Blackfish share links and feeds: a Cloudflare Worker serves the artifact API, skill and bot share links and the what's-new and plugin feeds at share.<domain> and feeds.<domain>, and with the cloud provider set to Blackfish the desktop's share and feed calls go there (upstream's addresses are unchanged for the orca provider, nothing is called for none)`
 572. `BAD-1861 An agent's chat saves a one-time wait with orca automations create --once --by and no --bot: the host keeps it through a restart and wakes that chat at its time, reports a closed chat instead of starting one, and the chat's card has Stop`
 573. `BAD-1866 A set-aside orchestration database is recorded with its old path, what it held and the workers that lost their Task, told once to the owner and listed in the Decision inbox until dismissed; the fork tables worker follows the file to the new database`

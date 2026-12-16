@@ -4,10 +4,12 @@
 // tested over a fake process table; the background job and the restart through the real runtime
 // socket, its admission, forkRequireOwnerPerson and the walk, with a real shell registered as the pane
 // whose background subshell (as `(sleep 60; orca ...) &` leaves) runs the owner command later.
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+// The macOS live check: there the registered process is /usr/bin/login and the person's shell its
+// child; a login-like wrapper (bash under that name, by `exec -a`) stands in for it here.
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ChildProcess } from 'node:child_process'
+import { execFileSync, type ChildProcess } from 'node:child_process'
 import { z } from 'zod'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -38,15 +40,21 @@ import {
 } from './socket-cli-stand-in.test-fixture'
 
 const posix = process.platform === 'linux' || process.platform === 'darwin'
+// macOS names a process's start to the second; Linux to a tick.
+const posixResolutionMs = process.platform === 'darwin' ? 1_100 : 150
 
 describe('the clear rule over a fake process table', () => {
   let rows: ProcessRow[] = []
+  let commands: Record<number, string> = {}
   beforeEach(() => {
     setForkPaneMarksFile(null)
+    commands = {}
     setForkPaneProcessTable({
       rows: () => rows,
       started: async (pid) => rows.find((row) => row.pid === pid)?.started ?? null,
-      runs: (pid) => rows.some((row) => row.pid === pid)
+      runs: (pid) => rows.some((row) => row.pid === pid),
+      command: (pid) => commands[pid] ?? null,
+      resolutionMs: 0
     })
     registerPty({ ptyId: 'pty-f', worktreeId: null, sessionId: null, paneKey: null, pid: 100 })
   })
@@ -87,6 +95,56 @@ describe('the clear rule over a fake process table', () => {
     forkNoteRendererPaneInput('pty-f', 'driving', '\r')
     rows[1] = { pid: 101, ppid: 100, started: 'another start' }
     expect(await forkPaneAgentTyped('pty-f', [101])).toBeNull()
+  })
+
+  const row = (pid: number, ppid: number, at: number): ProcessRow => ({
+    pid,
+    ppid,
+    started: `s${pid}`,
+    at
+  })
+
+  it("a login wrapper's shell, and what ran below it before the mark, are the person's", async () => {
+    const t = Date.now()
+    // The person made the pane: login 100, its shell 101, and the shell's prompt helper 102.
+    commands[100] = '/usr/bin/login -flpq someone /bin/bash --noprofile -c exec -l /bin/zsh'
+    rows = [row(100, 1, t - 60_000), row(101, 100, t - 59_990), row(102, 101, t - 30_000)]
+    forkMarkPaneAgentTyped('pty-f', 'an agent (claude)')
+    // The agent's line starts a job (103, its sleep 104) and a nested shell (105).
+    rows.push(row(103, 101, t + 10), row(104, 103, t + 20), row(105, 101, t + 30))
+    forkNoteRendererPaneInput('pty-f', 'driving', 'ls\r')
+    // The person's own command (106) under their shell, and the prompt helper's child (107).
+    rows.push(row(106, 101, t + 40), row(107, 102, t + 50))
+    expect(await forkPaneAgentTyped('pty-f', [106, 101])).toBeNull()
+    expect(await forkPaneAgentTyped('pty-f', [107, 102, 101])).toBeNull()
+    expect(await forkPaneAgentTyped('pty-f', [108, 103, 101])).toMatch(/process 103 still runs/)
+    expect(await forkPaneAgentTyped('pty-f', [109, 105, 101])).toMatch(/process 105 still runs/)
+  })
+
+  it("in a pane an agent started, all below the login wrapper's shell is the agent's but the shell", async () => {
+    const t = Date.now()
+    commands[100] = '/usr/bin/login -flpq someone /bin/bash'
+    rows = [row(100, 1, t - 1_000), row(101, 100, t - 990), row(102, 101, t - 900)]
+    forkMarkPaneAgentTyped('pty-f', 'an agent (claude)', 0)
+    forkNoteRendererPaneInput('pty-f', 'driving', '\r')
+    expect(await forkPaneAgentTyped('pty-f', [106, 101])).toBeNull()
+    expect(await forkPaneAgentTyped('pty-f', [107, 102, 101])).toMatch(/process 102 still runs/)
+  })
+
+  it('with no wrapper, or a root renamed login later, the shell is the root and its children are jobs', async () => {
+    const t = Date.now()
+    // A direct shell (Linux): its first child, started at once, is the agent's job, not a shell.
+    rows = [row(100, 1, t - 50), row(101, 100, t - 40)]
+    forkMarkPaneAgentTyped('pty-f', 'an agent (claude)', 0)
+    forkNoteRendererPaneInput('pty-f', 'driving', '\r')
+    expect(await forkPaneAgentTyped('pty-f', [101])).toMatch(/process 101 still runs/)
+    forkForgetPaneMarks('pty-f')
+    // The agent exec'd the pane's shell as `exec -a login ...`: its job started long after the root.
+    commands[100] = 'login -c (sleep 60; orca resume-all) & wait'
+    rows = [row(100, 1, t - 60_000), row(101, 100, t + 10)]
+    forkMarkPaneAgentTyped('pty-f', 'an agent (claude)', t)
+    forkNoteRendererPaneInput('pty-f', 'driving', '\r')
+    expect(await forkPaneAgentTyped('pty-f', [101])).toMatch(/process 101 still runs/)
   })
 })
 
@@ -158,14 +216,15 @@ describe.runIf(posix)('a background job an agent left in a pane', () => {
     return { endpoint: transports[0]!.endpoint, authToken: authToken! }
   }
 
-  function pane(ptyId: string): StandInJobPane {
+  function pane(ptyId: string, loginWrapper = false): StandInJobPane {
     const { endpoint, authToken } = socket()
     const jobDir = mkdtempSync(join(dir, `${ptyId}-`))
     const shell = standInJobPane(
       endpoint,
       { id: 'owner', authToken, method: 'test.ownerOnly', params: {} },
       children,
-      jobDir
+      jobDir,
+      { loginWrapper }
     )
     registerPty({ ptyId, worktreeId: null, sessionId: null, paneKey: null, pid: shell.pid })
     panes.push(ptyId)
@@ -192,8 +251,8 @@ describe.runIf(posix)('a background job an agent left in a pane', () => {
 
   it("still asks a person after the person typed in that pane; the person's own command goes at once", async () => {
     const shell = pane('pty-job')
-    await shell.startJob()
     await agentTypes('pty-job')
+    await shell.startJob()
     // The person submits a line of their own in the window.
     forkNoteRendererPaneInput('pty-job', 'driving', 'ls\r')
     expect(await shell.run()).toMatchObject({ ok: true, result: { done: true } })
@@ -202,8 +261,8 @@ describe.runIf(posix)('a background job an agent left in a pane', () => {
 
   it('still asks after a restart within the minute, for a held job and for a pane still marked', async () => {
     const job = pane('pty-held')
-    const subshell = await job.startJob()
     await agentTypes('pty-held')
+    const subshell = await job.startJob()
     forkNoteRendererPaneInput('pty-held', 'driving', '\r')
     const marked = pane('pty-marked')
     await agentTypes('pty-marked')
@@ -221,6 +280,64 @@ describe.runIf(posix)('a background job an agent left in a pane', () => {
     expect((await marked.run()).ok).toBe(false)
     expect(await job.run()).toMatchObject({ ok: true, result: { done: true } })
     expect(refused(await job.releaseJob())).toBe(true)
+  })
+
+  const marksFile = () => join(dir, 'fork-pane-agent-marks.json')
+  const keptHeld = (ptyId: string): number[] =>
+    (JSON.parse(readFileSync(marksFile(), 'utf8')).panes[ptyId]?.held?.procs ?? []).map(
+      (p: { pid: number }) => p.pid
+    )
+  // A process started before the agent typed must read as started before it on this host's clock.
+  const beforeMark = () => new Promise((resolve) => setTimeout(resolve, posixResolutionMs))
+
+  it("behind a login wrapper, the person's own command goes after their line and the agent's job does not, also after a restart", async () => {
+    const shell = pane('pty-login', true)
+    const own = await shell.shellPid()
+    expect(own).not.toBe(shell.pid)
+    // A job the person started before the agent typed (as a prompt helper runs) is theirs.
+    const personJob = await shell.startJob(1)
+    await beforeMark()
+    await agentTypes('pty-login')
+    const agentJob = await shell.startJob(0)
+    forkNoteRendererPaneInput('pty-login', 'driving', 'ls\r')
+    expect(await shell.run()).toMatchObject({ ok: true, result: { done: true } })
+    await vi.waitFor(() => expect(keptHeld('pty-login')).toContain(agentJob))
+    expect(keptHeld('pty-login')).not.toContain(own)
+    expect(keptHeld('pty-login')).not.toContain(personJob)
+    // The app restarts: the kept record is read back for the surviving pane.
+    forkDropPaneMarksInMemory()
+    await forkRestorePaneMarks(['pty-login'], true)
+    expect(await shell.run()).toMatchObject({ ok: true, result: { done: true } })
+    expect(await shell.releaseJob(1)).toMatchObject({ ok: true, result: { done: true } })
+    expect(refused(await shell.releaseJob(0))).toBe(true)
+  })
+
+  it("a record kept by a build that held the pane's shell no longer refuses the person", async () => {
+    const shell = pane('pty-old', true)
+    const own = await shell.shellPid()
+    await agentTypes('pty-old')
+    const agentJob = await shell.startJob(0)
+    const started = (pid: number) =>
+      process.platform === 'linux'
+        ? readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1]!.split(' ')[19]!
+        : execFileSync('/bin/ps', ['-o', 'lstart=', '-p', String(pid)], {
+            encoding: 'utf8',
+            env: { ...process.env, LC_ALL: 'C' }
+          }).trim()
+    // As the faulty build wrote it: the login wrapper's child (the shell) held with the job.
+    const procs = [own, agentJob].map((pid) => ({ pid, started: started(pid) }))
+    forkDropPaneMarksInMemory()
+    writeFileSync(
+      marksFile(),
+      JSON.stringify({
+        version: 1,
+        panes: { 'pty-old': { held: { by: 'an agent (claude)', procs } } }
+      })
+    )
+    await forkRestorePaneMarks(['pty-old'], true)
+    expect(await shell.run()).toMatchObject({ ok: true, result: { done: true } })
+    await vi.waitFor(() => expect(keptHeld('pty-old')).toEqual([agentJob]))
+    expect(refused(await shell.releaseJob(0))).toBe(true)
   })
 
   it('marks of closed panes are removed, at the close and at the restart', async () => {

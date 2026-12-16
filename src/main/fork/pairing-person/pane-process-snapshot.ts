@@ -2,19 +2,27 @@
 // person's line clears an agent's mark, what the agent left running below the pane's shell (a
 // background or delayed command) stays the agent's. A process is told by its pid and start time, so
 // a reused pid is not mistaken for it. Linux reads /proc, macOS /bin/ps; Windows reads nothing.
+// BAD-1871 (macOS live check): the pane's own shell is never held. macOS roots each pane at
+// /usr/bin/login with the person's shell as its child, so the walk below the registered pid starts
+// at that shell; it and what ran below it before the agent typed (a prompt helper) are the person's.
 // Keep electron out of this file: orcad loads it.
 import { execFile, execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 
 export type HeldProcess = { pid: number; started: string }
-/** One row of the process table: its parent and when it started. */
-export type ProcessRow = { pid: number; ppid: number; started: string }
+/** One row of the process table: its parent and when it started (`started` names the start, `at`
+ *  is it in epoch ms where the host can tell, rounded down to `resolutionMs`). */
+export type ProcessRow = { pid: number; ppid: number; started: string; at?: number }
 
 export type ProcessTable = {
   rows: () => ProcessRow[]
   started: (pid: number) => Promise<string | null>
   runs: (pid: number) => boolean
+  /** The process's command line (argv joined), or null when it cannot be read. */
+  command?: (pid: number) => string | null
+  /** How coarse `at` is: a process with `at + resolutionMs <= t` surely started before `t`. */
+  resolutionMs?: number
 }
 
 function signalRuns(pid: number): boolean {
@@ -35,21 +43,49 @@ function linuxStat(stat: string): { ppid: number; started: string } {
   return { ppid: Number(fields[1]), started: fields[19] ?? '' }
 }
 
+let ticksPerSecond: number | null = null
+
+/** Linux start times are clock ticks since boot (the clock /proc/uptime reads). */
+function linuxTicks(): number {
+  if (ticksPerSecond === null) {
+    try {
+      ticksPerSecond = Number(execFileSync('getconf', ['CLK_TCK'], { encoding: 'utf8' })) || 100
+    } catch {
+      ticksPerSecond = 100
+    }
+  }
+  return ticksPerSecond
+}
+
 const linux: ProcessTable = {
   rows: () => {
     const rows: ProcessRow[] = []
+    const hz = linuxTicks()
+    const uptime = Number(readFileSync('/proc/uptime', 'utf8').split(' ')[0])
+    const now = Date.now()
     for (const name of readdirSync('/proc')) {
       if (!/^\d+$/.test(name)) {
         continue
       }
       try {
-        rows.push({ pid: Number(name), ...linuxStat(readFileSync(`/proc/${name}/stat`, 'utf8')) })
+        const row = linuxStat(readFileSync(`/proc/${name}/stat`, 'utf8'))
+        const at = now - (uptime - Number(row.started) / hz) * 1000
+        rows.push({ pid: Number(name), ...row, ...(Number.isFinite(at) ? { at } : {}) })
       } catch {
         // Gone between the listing and the read.
       }
     }
     return rows
   },
+  command: (pid) => {
+    try {
+      return readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').filter(Boolean).join(' ')
+    } catch {
+      return null
+    }
+  },
+  // A tick, and the two clocks read a moment apart.
+  resolutionMs: 50,
   started: async (pid) => {
     const stat = await readFile(`/proc/${pid}/stat`, 'utf8').catch(() => null)
     return stat === null ? null : linuxStat(stat).started
@@ -57,29 +93,57 @@ const linux: ProcessTable = {
   runs: (pid) => existsSync(`/proc/${pid}`)
 }
 
+// lstart in the C locale, which Date.parse reads, whatever the person's language.
+const PS_ENV = { ...process.env, LC_ALL: 'C' }
+
 const darwin: ProcessTable = {
   rows: () => {
     const out = execFileSync('/bin/ps', ['-A', '-o', 'pid=,ppid=,lstart='], {
       encoding: 'utf8',
-      timeout: 3_000
+      timeout: 3_000,
+      env: PS_ENV
     })
     const rows: ProcessRow[] = []
     for (const line of out.split('\n')) {
       const match = /^\s*(\d+)\s+(\d+)\s+(.+?)\s*$/.exec(line)
       if (match) {
-        rows.push({ pid: Number(match[1]), ppid: Number(match[2]), started: match[3]! })
+        const at = Date.parse(match[3]!)
+        rows.push({
+          pid: Number(match[1]),
+          ppid: Number(match[2]),
+          started: match[3]!,
+          ...(Number.isFinite(at) ? { at } : {})
+        })
       }
     }
     return rows
   },
   started: (pid) =>
     new Promise((resolve) => {
-      execFile('/bin/ps', ['-o', 'lstart=', '-p', String(pid)], { timeout: 3_000 }, (_e, out) => {
-        const started = String(out ?? '').trim()
-        resolve(started || null)
-      })
+      execFile(
+        '/bin/ps',
+        ['-o', 'lstart=', '-p', String(pid)],
+        { timeout: 3_000, env: PS_ENV },
+        (_e, out) => {
+          const started = String(out ?? '').trim()
+          resolve(started || null)
+        }
+      )
     }),
-  runs: signalRuns
+  runs: signalRuns,
+  command: (pid) => {
+    try {
+      const out = execFileSync('/bin/ps', ['-o', 'command=', '-p', String(pid)], {
+        encoding: 'utf8',
+        timeout: 3_000
+      })
+      return out.trim() || null
+    } catch {
+      return null
+    }
+  },
+  // lstart names the second.
+  resolutionMs: 1_000
 }
 
 let tableSlot: ProcessTable | null = null
@@ -99,30 +163,98 @@ function table(): ProcessTable | null {
   return process.platform === 'darwin' ? darwin : null
 }
 
-/** Every process below `rootPid` now, read at once (before the person's line reaches the shell). */
-export function forkProcessesBelow(rootPid: number): HeldProcess[] {
-  const read = table()
-  let rows: ProcessRow[]
+// A login wrapper's child is the shell it started at once; a child started later is not.
+const LOGIN_CHILD_MS = 2_000
+
+function readRows(read: ProcessTable | null): ProcessRow[] | null {
   try {
-    rows = read ? read.rows() : []
+    return read ? read.rows() : []
   } catch {
-    return []
+    return null
   }
+}
+
+function childrenOf(rows: ProcessRow[]): Map<number, ProcessRow[]> {
   const children = new Map<number, ProcessRow[]>()
   for (const row of rows) {
     const list = children.get(row.ppid) ?? []
     list.push(row)
     children.set(row.ppid, list)
   }
+  return children
+}
+
+/** Whether a command line runs login(1), as macOS roots each pane (`/usr/bin/login -flpq ...`). */
+function isLoginWrapper(command: string | null | undefined): boolean {
+  const first = command?.trim().split(/\s+/)[0] ?? ''
+  return first.split('/').pop()?.replace(/^-/, '') === 'login'
+}
+
+/** The pane's own shell: the registered process, and when that is a login wrapper, the child it
+ *  started with it (the person's interactive shell, whatever it exec'd into since). login forks
+ *  that one child only; a child of a root renamed `login` later (`exec -a`) started long after the
+ *  root and is not taken for its shell. */
+function shellChain(
+  read: ProcessTable | null,
+  rows: ProcessRow[],
+  children: Map<number, ProcessRow[]>,
+  rootPid: number
+): Set<number> {
+  const chain = new Set([rootPid])
+  const root = rows.find((row) => row.pid === rootPid)
+  if (root?.at === undefined || !isLoginWrapper(read?.command?.(rootPid))) {
+    return chain
+  }
+  const first = (children.get(rootPid) ?? [])
+    .filter((row) => row.at !== undefined)
+    .sort((a, b) => a.at! - b.at! || a.pid - b.pid)[0]
+  const slack = LOGIN_CHILD_MS + (read?.resolutionMs ?? 0)
+  if (first && first.at! - root.at <= slack) {
+    chain.add(first.pid)
+  }
+  return chain
+}
+
+/** The held processes that still run and are not the pane's own shell (see `shellChain`), read
+ *  now: a record kept by a build that held that shell is cleaned when restored. */
+export function forkHeldOutsideShell(rootPid: number | null, procs: HeldProcess[]): HeldProcess[] {
+  if (procs.length === 0) {
+    return []
+  }
+  const read = table()
+  const rows = readRows(read) ?? []
+  const shell =
+    rootPid === null ? new Set<number>() : shellChain(read, rows, childrenOf(rows), rootPid)
+  return procs.filter((proc) => !shell.has(proc.pid) && forkProcessRunsNow(proc.pid))
+}
+
+/** What an agent may have left running below the pane whose registered process is `rootPid`, read
+ *  at once (before the person's line reaches the shell): every process below the pane's own shell
+ *  that did not surely start before `since` (epoch ms; the agent's mark), and that is not that
+ *  shell. A process started before is the person's (their shell, a prompt helper); one whose start
+ *  the host cannot tell is kept. */
+export function forkProcessesBelow(rootPid: number | null, since = 0): HeldProcess[] {
+  const read = table()
+  const rows = rootPid === null ? null : readRows(read)
+  if (!rows || rootPid === null) {
+    return []
+  }
+  const children = childrenOf(rows)
+  const chain = shellChain(read, rows, children, rootPid)
+  const resolution = read?.resolutionMs ?? 0
   const below: HeldProcess[] = []
   const queue = [rootPid]
   const seen = new Set<number>(queue)
   while (queue.length > 0) {
     for (const child of children.get(queue.shift()!) ?? []) {
-      if (!seen.has(child.pid)) {
-        seen.add(child.pid)
+      if (seen.has(child.pid)) {
+        continue
+      }
+      seen.add(child.pid)
+      queue.push(child.pid)
+      const before = child.at !== undefined && child.at + resolution <= since
+      if (!chain.has(child.pid) && !before) {
         below.push({ pid: child.pid, started: child.started })
-        queue.push(child.pid)
       }
     }
   }
