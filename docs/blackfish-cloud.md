@@ -340,6 +340,46 @@ Blackfish, a phone paired by QR away from the desktop's network connects.
 - `test/wrangler-config.test.ts` in each: the conventions, and that the deploy script gives every
   route and var the Worker needs from the domain alone.
 
+## The Blackfish iPhone app (BAD-1892)
+
+The phone app (`mobile/`, Expo) built with the Blackfish provider is its own app, so it installs
+beside upstream's Orca app and the push gateway can reach it.
+
+- **Build settings.** `EXPO_PUBLIC_BLACKFISH_CLOUD_PROVIDER=blackfish` and
+  `EXPO_PUBLIC_BLACKFISH_CLOUD_DOMAIN=<domain>` (from Infisical `BLACKFISH_CLOUD_DOMAIN`, never
+  committed). With both, `mobile/plugins/fork/blackfish-ios-identity.js` names the app Blackfish and
+  makes its bundle id the domain reversed, then `.blackfish`: the `APNS_TOPIC` push.\<domain\> is
+  deployed with. `BLACKFISH_APPLE_TEAM_ID` is the signing team; `BLACKFISH_IOS_BUNDLE_ID` overrides
+  the bundle id (then deploy push with the same topic). The feedback endpoint stays unset, so the
+  phone posts no diagnostics (BAD-895). The app asks no App Store for updates; TestFlight brings them.
+- **Pairing.** Unchanged: a QR from the desktop pairs over the LAN, Tailscale or any VPN directly;
+  the relay at relay.\<domain\> is only for a phone with no direct route.
+- **Push.** The phone gives its APNs token to the host it pairs with; the host registers it with
+  push.\<domain\> (BAD-1891). A TestFlight build has `aps-environment` production, so the desktop
+  marks the phone production and the gateway sends to Apple's production APNs host.
+- **Shipping.** `mobile/scripts/fork/blackfish-ios-testflight.sh` on a Mac with Xcode 27.1 or later,
+  run from a logged-in session (code signing needs the login keychain, which a plain ssh session
+  cannot open; a launchd job in the `gui/<uid>` domain works). It reads `ASC_KEY_ID`, `ASC_ISSUER_ID`,
+  `ASC_KEY_P8`, `APPLE_TEAM_ID` and `BLACKFISH_CLOUD_DOMAIN` with `secret get`, registers the app's
+  and the widget extension's bundle ids through the App Store Connect API (`asc-app-record.mjs`) with
+  Push and App Groups turned on, prebuilds, runs `pod install`, archives with automatic signing and
+  uploads. `--no-upload` archives and exports only.
+- **Two one-time steps for a person** (Apple's API and Xcode's API-key signing can do neither):
+  the App Store Connect app record (New App, iOS, the bundle id, SKU = bundle id; the script stops
+  with those values until it exists), and the App Group the agents widget shares with the app,
+  `group.<bundle id>.blackfish` (developer portal, Identifiers, App Groups, then tick it on the
+  app's App ID and on `<bundle id>.BlackfishWidgets`). Until the group exists, build with
+  `BLACKFISH_IOS_WIDGETS=0`: the app without the widget and Live Activity; without it the archive
+  fails with "Authentication failed" and a profile lacking the App Groups capability.
+- **Foldables.** Built with the iOS 27.1 SDK or later, with the generated launch screen and no
+  fixed-size window, the app fills a foldable iPhone's inner display instead of running letterboxed.
+- **Tests.** `mobile/src/fork/ios-app/`: the real Expo config under the provider, its bundle id
+  against blackfish-push's real deploy topic, the upstream build unchanged, and the App Store Connect
+  calls against a stand-in API. The Mobile fork tests step runs them.
+- **Live check.** Install the TestFlight build, pair it with a desktop over Tailscale, and with the
+  desktop's provider set to Blackfish finish an agent task: the phone shows the notification sent
+  through push.\<domain\>.
+
 ## Shared code: the worker kit (BAD-1887)
 
 `cloud/packages/blackfish-worker-kit` (`@blackfish-cloud/worker-kit`) is shared by the Workers:
@@ -397,5 +437,6 @@ scripts and may move onto it.
 | BAD-1890 | Share links and feeds Workers                           | landed |
 | BAD-1895 | Phone server sign-in, share links, login rate limits    | landed |
 | BAD-1891 | Push and relay Workers                                  | landed |
+| BAD-1892 | Blackfish iPhone app, TestFlight                        | landed |
 
 Each service card updates its row, its section and the secret names it needs.

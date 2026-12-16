@@ -4302,6 +4302,35 @@ ones `SLRM-123 `).
     part undone.
   - **Upstream files.** `cloud/pnpm-lock.yaml` (the two packages); a lockfile conflict takes
     upstream's and reruns `pnpm --dir cloud install`.
+- **The Blackfish iPhone app (BAD-1892).** A phone build made with the Blackfish provider is its own
+  app, Blackfish, beside upstream's Orca app, so `push.<domain>` can reach it and TestFlight ships it;
+  the details are in [docs/blackfish-cloud.md](docs/blackfish-cloud.md) ("The Blackfish iPhone app").
+  - **Identity.** `mobile/plugins/fork/blackfish-ios-identity.js`: with
+    `EXPO_PUBLIC_BLACKFISH_CLOUD_PROVIDER=blackfish` and `EXPO_PUBLIC_BLACKFISH_CLOUD_DOMAIN` at build
+    time, the Expo config's name is Blackfish and the bundle id is the domain reversed, then
+    `.blackfish`, which is the APNs topic blackfish-push deploys (`{domain-reversed}.blackfish`).
+    `BLACKFISH_APPLE_TEAM_ID` signs it, `BLACKFISH_IOS_BUILD_NUMBER` numbers it,
+    `BLACKFISH_IOS_BUNDLE_ID` and `BLACKFISH_IOS_APP_NAME` override. Any other build is unchanged.
+    The widget extension and its App Group follow the bundle id (SLRM-2387's plugin).
+  - **Updates.** Only upstream's own iPhone app (`com.stably.orca.mobile`) asks the App Store for a
+    newer version (`mobile/src/fork/app-update/upstream-ios-app.ts`); Blackfish updates through
+    TestFlight, so a newer Orca listing never tells it to update.
+  - **TestFlight.** `mobile/scripts/fork/blackfish-ios-testflight.sh [--no-upload]`, on a Mac with
+    Xcode 27.1 or later from a logged-in session (signing needs the login keychain): reads the App
+    Store Connect API key (`ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`), `APPLE_TEAM_ID` and
+    `BLACKFISH_CLOUD_DOMAIN` with `secret get`, registers the app's and the widget extension's
+    bundle ids with Push and App Groups (`mobile/scripts/fork/asc-app-record.mjs`), then prebuilds,
+    archives and uploads with a UTC timestamp build number, production push, and no feedback
+    endpoint. Once per bundle id a person makes the App Store Connect app record and the widget's App
+    Group (`group.<bundle id>.blackfish`, ticked on both App IDs): Apple's API cannot, and the
+    script says what to enter. `BLACKFISH_IOS_WIDGETS=0` builds without the widget meanwhile. The iOS 27.1 SDK is
+    what lets the app fill a foldable iPhone's inner display; nothing in the config fixes its size.
+  - **Tests.** `mobile/src/fork/ios-app/`: the real Expo config (app.json through app.config.js)
+    under the Blackfish provider is Blackfish with the team, build number and production push, its
+    bundle id equals the topic blackfish-push's real deploy script gives the domain, and without
+    the provider it is upstream's; the identity rules; the App Store Connect token and calls against
+    a stand-in API. `mobile/src/fork/app-update/upstream-ios-app.test.ts`. Each fails with its part
+    undone.
 - **Linear on a host without Orca Cloud (BAD-1387).** A host with no Linear API key saved in
   Settings > Integrations and no Connect Linear login can still use Linear without an Orca Cloud
   sign-in: the setting `forkLinearTokenCommand` holds a shell command whose output is a Linear
@@ -12890,6 +12919,7 @@ Apply these in this order. Each one is a single commit.
 586. `BAD-1896 Blackfish Cloud connector, the remaining routes: Request access (recorded from a Slack or Linear mention by someone a bot does not take, owner-only link, list, redeem and decide), Linear and GitHub member lookups, turn state (applied once per batch, Slack pickup and done reactions, unlinked frees the thread), the shared verbs on actions, a bot's own posts, item asks (Slack card and its button answers) and cloud-hosted webhooks; login's connector token carries the verified email`
 587. `BAD-1891 Blackfish Cloud push and relay: a push gateway Worker (cloud/apps/blackfish-push) serving push-contract at push.<domain> through APNs, with per-host sessions, queues and quotas and one badge per phone summed across hosts, and the relay Worker (cloud/apps/blackfish-relay), upstream relay-edge on its object backend with the director at relay.<domain> and the cell at relay-cell.<domain>; the worker kit deploy takes --var with the domain filled in, and both run with the desktop's real push and relay clients and the provider set to Blackfish`
 588. `BAD-1897 Tests: orca bot set keeps a bot's effort on a new --model, refuses a blank --model or --effort and a bare Pi model id, as upstream's bot-set.test.ts expects (failing since BAD-1700 took over upstream's bot set); upstream's local-dm-own-chats.test.ts passes the BAD-1789 self-chat rule (failing since the v1.4.311 merge); both run in the Fork tests step; the review guide service test awaits its background job instead of a 1 s vi.waitFor; bot set --approvers (BAD-1868) has its own option line in the fork flag help; the custom ACP bot's held-question test decides once the chat reads as stopped by the reconciler's own rule (chatTurnRunning: a send still owed is running), not on a completed turn alone`
+589. `BAD-1892 The Blackfish iPhone app: a phone build with the Blackfish provider is its own app (name Blackfish, bundle id the domain reversed then .blackfish, which is push.<domain>'s APNs topic, the Apple team from the build), asks no App Store for updates, and ships to TestFlight with mobile/scripts/fork/blackfish-ios-testflight.sh and the App Store Connect API key`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -13014,6 +13044,9 @@ Upstream files only get short hooks, which keeps merges small:
 - An optional `executionHostId` on `runQuickCommandInNewTab` and `createTab`, so a Run tab
   opens on the host captured at confirm.
 - One provider wrap in `MobileSessionRouteScreen.tsx`.
+- The Blackfish iPhone app (BAD-1892): `mobile/app.config.js` names its config function
+  `orcaConfig` and exports it wrapped in `withBlackfishIosIdentity`; `app-update-runtime.ts` returns
+  the App Store source on iOS only when `isUpstreamIosApp` (one import, one condition).
 - Agents on the Lock Screen (SLRM-2387): an import and one hook call in `MobileHomeScreen.tsx`
   (`useForkAgentLiveActivity`), an import and one element in `mobile/app/notifications.tsx`
   (`ForkLiveActivitySettings`), one plugin line in `mobile/app.json` and one extra source in
