@@ -116,6 +116,15 @@ describe('connect trips', () => {
     expect(((await again.redeem()).json as { install: string }).install).toBe('installed')
   })
 
+  it('answers an install made on GitHub itself (no state) with a page, and an unknown state as expired', async () => {
+    const direct = await fetch(`${worker.origin}/connect/github/setup?installation_id=4242778&setup_action=install`)
+    expect(direct.status).toBe(200)
+    expect(await direct.text()).toContain('Installed on GitHub')
+    const unknown = await fetch(`${worker.origin}/connect/github/setup?installation_id=4242778&setup_action=install&state=not-a-trip`)
+    expect(unknown.status).toBe(410)
+    await unknown.body?.cancel()
+  })
+
   it('hands a Linear login sealed to the desktop key and links the workspace', async () => {
     const { api } = await keyedHost()
     const key = createConnectLoginKey()

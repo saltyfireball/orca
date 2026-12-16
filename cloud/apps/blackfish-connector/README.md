@@ -103,6 +103,8 @@ browser trip per source; each needs `TOKEN_KEY` (32 random bytes, base64url) and
 - **GitHub**: the GitHub App's client id and secret (`GITHUB_APP_CLIENT_ID`,
   `GITHUB_APP_CLIENT_SECRET`), its callback URL `https://connector.<domain>/connect/github/callback`,
   and its Setup URL `https://connector.<domain>/connect/github/setup` (redirect on update on).
+  An install made on GitHub's own pages comes back there with no `state` and gets a page saying
+  to return to Orca; the installation itself is recorded from the app's `installation` webhook.
 - **Linear**: an OAuth app with the redirect URI `https://connector.<domain>/connect/linear/callback`;
   its client id is `LINEAR_CLIENT_ID` (PKCE, no secret: the desktop refreshes the login it keeps with
   the client id alone).

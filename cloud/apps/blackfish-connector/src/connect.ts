@@ -258,6 +258,12 @@ export async function gitHubSetup(env: Env, url: URL): Promise<Response> {
   if (!configured(env, 'github')) {
     return page('Not available', 'This sign-in is not set up here.', undefined, 404)
   }
+  if (!url.searchParams.get('state')) {
+    // An install or update made on GitHub's own pages, not on a trip from Orca: GitHub sends no state.
+    // The installation itself arrives as the app's `installation` webhook, which records its owner, so
+    // this page only says where to go next and trusts nothing in the query.
+    return page('Installed on GitHub', 'Return to Orca and connect GitHub in Settings to use it there.')
+  }
   const query = SetupQuery.safeParse(Object.fromEntries(url.searchParams))
   const trip = query.success ? await readTrip(env, 'state', query.data.state) : null
   if (!query.success || !trip || trip.source !== 'github' || trip.result !== null || !trip.secret.userToken || !trip.outcome || 'error' in trip.outcome || Date.now() - trip.createdAt > TRIP_MS) {

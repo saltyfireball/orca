@@ -4076,6 +4076,11 @@ ones `SLRM-123 `).
       An invite to an email resolves when its person signs in with a verified email claim: the login
       service puts `email` and `email_verified: true` on a connector token when GitHub verified the
       account's email, and leaves both out for a GitHub no-reply stand-in (BAD-1896).
+    - _An install made on GitHub itself._ GitHub sends a person who installs or updates the app from
+      its own pages to the Setup URL with no `state`; that answers a page saying to return to Orca
+      and connect GitHub there, not an expired sign-in, and trusts nothing in the query. The
+      installation is recorded from the app's `installation` webhook, owned by its installer
+      (BAD-1889).
   - **The remaining routes (BAD-1896).** Multi-user like the rest, each for the calling host's
     account and bots only (`cloud/apps/blackfish-connector/README.md` has the detail):
     - _Request access._ A Slack or Linear mention of a bot from someone it does not take records one
@@ -12999,6 +13004,7 @@ Apply these in this order. Each one is a single commit.
 591. `BAD-1901 Release Mac jobs on the owner's own runner: build-mac and the persistence (macos-15) lane of the orcad template run on the self-hosted label blackfish-release when fork-sync.yml is dispatched on main (else GitHub's macos-15), the runner refuses any other job and cleans up after each one, and build-mac deletes its signing keychain; one-line hook in node-server-tests.yml`
 592. `BAD-1900 Item card text selects and copies: a step's title, an option's label and the chat's Needs you rows and item lines take a mouse selection, and a click that ends selecting text over its target opens, ticks or picks nothing`
 593. `BAD-1877 An MCP server the open row names is called back only once it reports up: one starting again keeps the row as it is (Codex starts a thread's servers twice, so a dead one no longer reads back and then failed in a second row), one turned off or no longer listed is not called back, and the sentence groups the servers of each state with words that agree`
+594. `BAD-1889 The connector's GitHub Setup URL answers an install made on GitHub itself (no state) with a page saying to return to Orca and connect GitHub, not an expired sign-in; the installation comes from the app's installation webhook`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
