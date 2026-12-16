@@ -32,11 +32,13 @@ import {
   resolveOrcadReleaseTarget
 } from './orcad-release-source'
 import { streamAndHashDownload } from './orcad-release-stream'
+import { FORK_RELEASES_URL } from '../../../shared/fork/fork-release-repo'
 
 const digest = '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824'
 const asset = 'orca-server-linux-x64.tar.gz'
 const manifest = 'orca-server-sha256sums.txt'
-const publishedReleaseUrl = 'https://github.com/stablyai/orca/releases'
+// Fork (BAD-1876): a supervised server updates from the fork's releases.
+const publishedReleaseUrl = FORK_RELEASES_URL
 const servers: Server[] = []
 const tempDirs: string[] = []
 

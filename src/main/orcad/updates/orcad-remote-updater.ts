@@ -14,11 +14,7 @@ import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import { configureRemoteServerUpdater } from '../../runtime/hosts/management/remote-server-updater'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
-import {
-  resolveOrcadReleaseTarget,
-  stagedOrcadReleaseStands,
-  type OrcadReleaseTarget
-} from './orcad-release-source'
+import { stagedOrcadReleaseStands, type OrcadReleaseTarget } from './orcad-release-source'
 import {
   defaultOrcadAppVersion,
   probeOrcadRemoteStoreWritable,
@@ -35,6 +31,7 @@ import {
 } from './orcad-remote-updater-staging'
 import { createOwnedSlotCollector, probeOrcadSlotComplete } from './orcad-staged-slots'
 import { closeOrcadTerminalAdmissionForRestart } from './orcad-terminal-restart-safety'
+import * as fork from '../../fork/server-update/orcad-fork-install'
 import {
   assertOrcadInstallAllowed,
   assertOrcadPinnedVersionAllowed,
@@ -61,7 +58,7 @@ export async function createOrcadRemoteUpdaterController(
 ): Promise<OrcadRemoteUpdaterController> {
   const { arch, userDataPath, installRoot } = options
   const getAppVersion = options.getAppVersion ?? defaultOrcadAppVersion
-  const resolveRelease = options.resolveRelease ?? resolveOrcadReleaseTarget
+  const resolveRelease = options.resolveRelease ?? fork.forkResolveOrcadRelease // Fork (BAD-1876)
   const stageRelease = options.stageRelease ?? stageAndPreflightOrcadRelease
   const gcSlots = options.gcUnpinnedSlots ?? gcStandaloneOrcadSlots
   const writeIntent = options.writeIntent ?? writePendingOrcadActivationIntent
@@ -86,6 +83,7 @@ export async function createOrcadRemoteUpdaterController(
       runtimeId,
       support: orcadRemoteUpdateSupport(appVersion, SUPPORT),
       status,
+      ...fork.forkOrcadInstallWaiting(), // Fork (BAD-1876): an install held for chats
       ...(ADVERTISES_CAPABILITY ? { pinnedVersionSupported: true as const } : {})
     }
   }
@@ -141,7 +139,8 @@ export async function createOrcadRemoteUpdaterController(
         compareAppVersions(resolved.release.version, getAppVersion()) <= 0
       ) {
         checkedRelease = null
-        status = { state: 'not-available', userInitiated: true }
+        // Fork (BAD-1876): a newer version with no fork server package names the fork's own update.
+        status = fork.forkOrcadNotAvailableStatus(targetTag, resolved, getAppVersion())
         return
       }
       // A copy: the resolver's object is not ours to trust later.
@@ -277,7 +276,8 @@ export async function createOrcadRemoteUpdaterController(
       own('downloading', runDownload(release))
       return getSnapshot(runtimeId)
     },
-    install: async (runtimeId, installOptions) => {
+    // Fork (BAD-1876): waits for chats mid-turn as the desktop's install does.
+    install: fork.forkOrcadHeldInstall(getSnapshot, async (runtimeId, installOptions) => {
       const expectedVersion = requireOrcadUpdatePin(installOptions?.expectedVersion)
       assertIdle()
       const candidate = stagedCandidate
@@ -300,7 +300,7 @@ export async function createOrcadRemoteUpdaterController(
       )
       timer.unref?.()
       return { accepted: true, fromVersion, targetVersion: candidate.appVersion, runtimeId }
-    },
+    }),
     close: async () => {
       stopEmergencyFloorWatcher()
       lifetime.abort(new Error('This server is stopping.'))

@@ -3,11 +3,13 @@ import {
   isValidAppVersion
 } from '../../../shared/app-lifecycle/identity/app-version'
 import { readFetchResponseBytesWithinLimit } from '../../../shared/network/fetch-response-body'
-import { MAIN_RELEASE_REPO, normalizeTagToVersion } from '../../../shared/updater/release-channel'
+import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
+import { forkOrcadReleasesBaseUrl } from '../../fork/server-update/orcad-fork-release'
 
 export const ORCAD_UPDATE_RELEASE_BASE_URL_TEST_ENV = 'ORCA_TEST_ORCAD_UPDATE_RELEASE_BASE_URL'
 
-const DEFAULT_RELEASES_BASE_URL = `https://github.com/${MAIN_RELEASE_REPO}/releases`
+// Fork (BAD-1876): the fork's own releases, never upstream's.
+const DEFAULT_RELEASES_BASE_URL = forkOrcadReleasesBaseUrl()
 const CHECKSUMS_FILENAME = 'orca-server-sha256sums.txt'
 const MAX_CHECKSUMS_BYTES = 64 * 1024
 const MAX_REDIRECT_HOPS = 10

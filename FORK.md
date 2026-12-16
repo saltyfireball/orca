@@ -7069,6 +7069,47 @@ ones `SLRM-123 `).
     - asked with a window, going only after Allow;
     - refused from a paired computer's agent;
     - going at once from the window, a paired window and a phone.
+  - **A supervised Linux server's own updater (BAD-1876).** Upstream v1.4.311 turned on
+    `updater.check`, `updater.download` and `updater.install` for a server run as
+    `orca serve --supervise` from the Linux x64 tarball (orcad's `orcad-remote-updater.ts`). It
+    built every lookup from upstream's repository (`MAIN_RELEASE_REPO`), so a fork server never
+    found its own release (the fork's tag is not there), an upstream tag that sorts above the fork
+    version (1.5.0 above 1.4.311001) would have installed stock Orca with no fork guards, and its
+    install checked terminals but not chats mid-turn. Now:
+    - **Source.** `orcad-release-source.ts` reads the fork's releases (`forkOrcadReleasesBaseUrl`,
+      checked by `isForkUpdateFeedUrl`), and the team release-age policy reads the fork's release
+      dates (`forkOrcadReleaseRepo` in `orcad-release-age-policy.ts`).
+    - **Fork versions only.** The default resolver is wrapped in `forkOrcadReleaseResolver`: a
+      requested tag or a found release without the fork form `M.m.(p*1000+N)`
+      (`isForkServerReleaseVersion`) is not published, so it is never offered, downloaded or
+      installed; an upstream tag is refused before any lookup.
+    - **No fork package.** A check for a newer version the fork has no server package for ends as
+      an error that says "This server updates only from Blackfish releases, and X has no Blackfish
+      server package. Update it with orca servers update." (`forkOrcadNoPackageStatus`); an older
+      or equal version stays not available.
+    - **Busy chats.** The install goes through `guardForkRemoteInstall`, the desktop's BAD-1227
+      hook. On orcad, `installForkHeadlessHost` installs `installForkHeadlessInstallWait` as the
+      restart guard hooks: only a chat the restart cuts holds it (`listForkInstallTurns`, the
+      BAD-1261 rule), past `forkServerUpdateInstallCapMinutes` only one in a tool call, checked
+      every 5 s through `forkServerInstallWaitStep` (traced as `server_update_install`, source
+      `updater.install`). The reply carries `waiting`, `updater.getStatus` carries
+      `installWaiting`, and `fork.updateInstallWait.resolve` (Restart Now, Stop Waiting) ends it.
+      A held install starts later only while its download is still the staged one.
+    - **Limits.** arm64 stays off upstream (`asLinuxServerArch`). The person check on the three
+      methods (BAD-1735) stands. Live: the real resolver on a Linux host found v1.4.311001 and its
+      checksum in the fork's releases and refused v1.4.312.
+    - **Test.** `orcad-fork-release.test.ts`: the real controller and resolver with a stand-in
+      GitHub (only fork URLs asked; 1.5.0, 2.0.0 and 1.4.312000 never offered; the no-package
+      message; up to date stays not available), a scan that fails when a non-test file under
+      `src/main/orcad/updates` names upstream's repository again, and the install held for a
+      chat mid-turn until it ends, with Stop Waiting and Restart Now. Upstream's
+      `orcad-release-source.test.ts` reads `FORK_RELEASES_URL`.
+    - **Code.** `src/main/fork/server-update/orcad-fork-release.ts`, `headless-install-wait.ts`,
+      `headless-install-wait-live.ts`. Upstream hooks: `orcad-release-source.ts`
+      (`DEFAULT_RELEASES_BASE_URL`), `orcad-release-age-policy.ts` (the repo),
+      `orcad-remote-updater.ts` (the resolver, the not-available status, `installWaiting` in the
+      snapshot and the install through `guardForkRemoteInstall`); fork: `headless-host.ts`,
+      `restart-guard-hooks.ts` (`resetForkRestartGuardHooksForTests`).
   - **Servers deployed over SSH (BAD-1823).** Upstream's `managedServer.update`, `rollback`,
     `recover`, `stop` and `forget` (`host-admin`; `orca environment update`, `rollback`, `recover`,
     `stop --yes` and `forget --yes`) redeploy, roll back, stop or unlink an orcad server this
@@ -12352,6 +12393,7 @@ Apply these in this order. Each one is a single commit.
 571. `BAD-1890 Blackfish share links and feeds: a Cloudflare Worker serves the artifact API, skill and bot share links and the what's-new and plugin feeds at share.<domain> and feeds.<domain>, and with the cloud provider set to Blackfish the desktop's share and feed calls go there (upstream's addresses are unchanged for the orca provider, nothing is called for none)`
 572. `BAD-1861 An agent's chat saves a one-time wait with orca automations create --once --by and no --bot: the host keeps it through a restart and wakes that chat at its time, reports a closed chat instead of starting one, and the chat's card has Stop`
 573. `BAD-1866 A set-aside orchestration database is recorded with its old path, what it held and the workers that lost their Task, told once to the owner and listed in the Decision inbox until dismissed; the fork tables worker follows the file to the new database`
+574. `BAD-1876 A supervised Linux server's own updater (upstream v1.4.311) reads the fork's releases, offers only a fork release version, says to use orca servers update where the fork has no server package, and its install waits for chats mid-turn through the desktop's remote-install hook`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

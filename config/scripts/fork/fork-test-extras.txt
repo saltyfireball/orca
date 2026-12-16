@@ -129,3 +129,4 @@ src/main/native-chat/agent-session-wire/recovery/structured-agent-session-outgro
 # BAD-1854: the dev build update pill ends not available when no release is newer.
 src/renderer/src/components/sidebar/updates/SidebarUpdatePill.test.tsx
 src/main/node-runtime/managed-runtime-installation.test.ts
+src/main/orcad/updates/orcad-release-source.test.ts

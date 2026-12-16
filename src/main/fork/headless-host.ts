@@ -24,6 +24,7 @@ import { installForkWorktreeSnapshots } from './worktree-snapshots/worktree-snap
 import { installForkTurnCheckpoints } from './turn-checkpoints/turn-checkpoint-live'
 import { installForkPrBabysit } from './pr-babysit/pr-babysit-hooks'
 import { installForkPrNudge } from './pr-nudge/pr-nudge-hooks'
+import { installForkHeadlessInstallWait } from './server-update/headless-install-wait-live'
 import {
   installForkCommandGuards,
   type ForkCommandGuardsHostStore
@@ -56,6 +57,7 @@ export type ForkHeadlessHostStore = Omit<ForkCommandGuardsHostStore, 'getSetting
  * - PR nudges send this host's chats their pull requests' new review comments and conflicts (BAD-680).
  * - New worktrees get APFS clones of ignored folders and the cached checkout by this host's own
  *   settings (SLRM-2270, BAD-562); the hooks do nothing off macOS.
+ * - An update install a paired client asks for waits for chats mid-turn, as on the desktop (BAD-1876).
  * - Agent and MCP profiles apply to the launches that run here, from this host's own settings and
  *   `<userDataPath>/fork-mcp-profiles` (BAD-800). Resolves once they are loaded, before the RPC
  *   server starts, so no launch arrives ahead of them.
@@ -97,11 +99,16 @@ export async function installForkHeadlessHost(
   installForkTurnCheckpoints(store)
   const stopPrBabysit = installForkPrBabysit(store)
   const stopPrNudge = installForkPrNudge(store)
+  // Runtime tests reach this install too; the restart guard hooks stay unset there.
+  const stopInstallWait = process.env.VITEST
+    ? () => {}
+    : installForkHeadlessInstallWait(() => store.getSettings())
   await profiles.ready
   return async () => {
     installForkApfsCloneSettingsReader(null)
     stopPrBabysit()
     stopPrNudge()
+    stopInstallWait()
     stopForkBoundaryCompactionService()
     stopForkServerHeartbeat()
     flushLedger?.()

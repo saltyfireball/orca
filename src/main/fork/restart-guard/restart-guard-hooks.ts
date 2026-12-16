@@ -99,3 +99,8 @@ export function resolveForkRemoteInstallWait(choice: 'now' | 'stop'): boolean {
 export function notifyForkRestartGuardUpdaterStatus(): void {
   hooks?.onUpdaterStatus()
 }
+
+/** Tests that install hooks (BAD-1876) leave the module as an app without the guard finds it. */
+export function resetForkRestartGuardHooksForTests(): void {
+  hooks = null
+}
