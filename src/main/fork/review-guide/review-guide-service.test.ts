@@ -55,12 +55,18 @@ let dir: string
 let deps: ForkReviewGuideDeps
 let finishAgent: (value: unknown) => void
 
-async function settle(): Promise<void> {
-  // ast-grep-ignore: test-no-polling-loop -- yields macrotasks so chained promise work in the service settles
-  for (let i = 0; i < 20; i += 1) {
-    // ast-grep-ignore: test-no-real-time-wait -- a 1ms timer only yields to the event loop, nothing waits on the clock
-    await new Promise((resolve) => setTimeout(resolve, 1))
-  }
+// Why conditions, not a fixed number of timer ticks: the service saves the guide to real files,
+// which can take longer than a few ticks on a loaded runner.
+async function agentStarted(): Promise<void> {
+  await vi.waitFor(() => expect(deps.runAgent).toHaveBeenCalled())
+}
+
+async function jobSettled(service: ForkReviewGuideService) {
+  return vi.waitFor(async () => {
+    const state = await service.state(host, checkout, 'abcdef1234567')
+    expect(state.job?.state).not.toBe('running')
+    return state
+  })
 }
 
 beforeEach(async () => {
@@ -89,10 +95,9 @@ describe('ForkReviewGuideService', () => {
     const service = new ForkReviewGuideService(deps)
     const started = await service.write(host, checkout)
     expect(started.job).toEqual({ state: 'running', startedAt: 1000 })
-    await settle()
+    await agentStarted()
     finishAgent({ success: true, rawOutput: ANSWER, agentLabel: 'Claude' })
-    await settle()
-    const state = await service.state(host, checkout, 'abcdef1234567')
+    const state = await jobSettled(service)
     expect(state.job).toBeNull()
     expect(state.stale).toBe(false)
     expect(state.guide).toMatchObject({
@@ -110,24 +115,23 @@ describe('ForkReviewGuideService', () => {
   it('sends the agent a fenced prompt under the guide time limit', async () => {
     const service = new ForkReviewGuideService(deps)
     await service.write(host, checkout)
-    await settle()
+    await agentStarted()
     const call = vi.mocked(deps.runAgent).mock.calls[0][0]
     expect(call.prompt).toMatch(/BEGIN-UNTRUSTED-PULL-REQUEST-[0-9a-f]{24}/)
     expect(call.target).toMatchObject({ kind: 'local', cwd: '/repo' })
     expect(call.timeoutMs).toBe(5 * 60_000)
     finishAgent({ success: false, error: 'x', canceled: true })
-    await settle()
+    await vi.mocked(deps.runAgent).mock.results[0].value
   })
 
   it('keeps one write per pull request and reports a failed answer', async () => {
     const service = new ForkReviewGuideService(deps)
     await service.write(host, checkout)
     await service.write(host, checkout)
-    await settle()
+    await agentStarted()
     expect(deps.runAgent).toHaveBeenCalledTimes(1)
     finishAgent({ success: true, rawOutput: 'not json' })
-    await settle()
-    const state = await service.state(host, checkout)
+    const state = await jobSettled(service)
     expect(state.guide).toBeNull()
     expect(state.job).toEqual({
       state: 'failed',
@@ -141,9 +145,10 @@ describe('ForkReviewGuideService', () => {
     await service.write(host, checkout)
     const canceled = await service.cancel(host, checkout)
     expect(canceled.job).toBeNull()
-    await settle()
+    // The agent had started before the cancel; its late answer is not kept.
+    await agentStarted()
     finishAgent({ success: true, rawOutput: ANSWER })
-    await settle()
+    await vi.mocked(deps.runAgent).mock.results[0].value
     expect((await service.state(host, checkout)).guide).toBeNull()
     const off = {
       settings: { forkReviewGuides: false } as ForkReviewGuideHost['settings'],
