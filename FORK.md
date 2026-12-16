@@ -3330,6 +3330,42 @@ ones `SLRM-123 `).
     launch. Test: `dev-update-feed.test.ts` sets the updater up through `setupAutoUpdater` just
     after a check, with fake timers: on `dev` a dev build is pinned after 10 minutes and not at 9;
     on `release` nothing is pinned for a day. It fails without the scheduler hook.
+  - **A Dev build that is the newest build (BAD-1854).** A Mac on the newest Dev build showed
+    "Update Check Failed" and a red "Orca failed" row in the sidebar (the update pill) while
+    GitHub answered slowly. Its check read the releases feed and found nothing newer, then went on
+    to stock Orca's stable fallback anyway: the latest-release redirect, that release's manifest
+    and a HEAD of each asset, each on a 5 second timeout, only for electron-updater to find the
+    release older. One probe timing out failed the check as "Couldn't reach the update server".
+    Now, on a Dev version (`X.Y.Z-dev.N`, `isForkDevBuildVersion`), a feed that lists releases
+    and none newer ends the check as not available (`forkDevBuildNewerThanReleases` in
+    `src/main/fork/dev-update/dev-build-release-check.ts`). A feed with no release among its
+    newest entries (only dev pre-releases) still takes the stable fallback, which finds the
+    newest release. A release build is unchanged.
+  - **Update check failures in the trace (BAD-1854).** A failed check left nothing in
+    `main.trace.ndjson`, and for a transient failure the card showed only the coded "Couldn't
+    reach the update server", so the failing step could not be read afterwards. Every failed
+    check now writes one `crash.breadcrumb` span `updater_check_failed` (failed, with the
+    message): `message` (what the updater got, before any coded copy), `source`,
+    `user_initiated`, `feed_url` (the feed electron-updater was last given), `stage`, `url`,
+    `http_status` and `request_error` of the last request that failed, `failed_requests`, and up
+    to three earlier ones (`earlier_1`..), from the last 90 seconds; the same failure reported
+    twice within 2 seconds (the updater's promise and its error event) writes one span. Stages: `dev-list`, `dev-manifest`, `release-feed`,
+    `latest-release`, `release-manifest`, `release-asset`. A dev list that cannot be read (a 403
+    when the unauthenticated GitHub API limit of 60 an hour is spent) writes
+    `updater_dev_lookup_failed` with its URL and status; the check goes on as a release check.
+    The sidebar pill of a failure says "Update check failed" (no version) or "Update failed",
+    and its tooltip gives the reason, instead of "Orca failed". Code:
+    `src/main/fork/dev-update/update-check-trace.ts`,
+    `src/renderer/src/fork/update-failure-pill/update-failure-pill.ts`.
+  - **Test (BAD-1854).** `dev-build-update-check.test.ts` runs `UpdaterSetup`'s real check (dev
+    lookup, releases feed, latest-release lookup, manifest probes) with GitHub answered at
+    electron's `net` and the main HTTP client and the trace written by the real file sink: a Dev
+    build that is the newest dev build ends not available when the latest-release lookup gets no
+    answer, and makes no such request; a release build whose feed answers 503 and whose
+    latest-release lookup gets no answer fails with one `updater_check_failed` span naming both
+    requests; a dev list answered 403 writes `updater_dev_lookup_failed` with the status. Each
+    fails with its part undone. `SidebarUpdatePill.test.tsx` checks the pill's labels and
+    tooltips.
 
 - **Release orcad template for a Dev build (BAD-1473).** A Dev build ships no orcad deployment
   template, so `orca environment update` and Settings > Orca on an SSH host failed with "The
@@ -11770,6 +11806,7 @@ Apply these in this order. Each one is a single commit.
 554. `BAD-1829 A local worktree create on a nearly full disk (isDiskAlmostFull on the workspace root's volume) is refused before git runs, naming the host, the free space and the cleanup commands; a person's create in the app offers Create anyway, a worker start, an automation run and an agent's create get none, and a read that fails or takes over a second never blocks`
 555. `BAD-1851 Fork releases carry notes that list the cards landed since the previous fork release (key, subject, FORK.md line, grouped), checked for private names before they are used, and the README opens with a short block on what the fork is`
 556. `BAD-1851 The release notes step fetches only the release commit and the published release tags, so branch names that differ only in case no longer fail the fetch on the macOS runner`
+557. `BAD-1854 A Dev build that is newer than every release ends its update check as not available instead of probing an older release on 5 second timeouts (which failed it as "Couldn't reach the update server" when GitHub was slow); every failed update check writes an updater_check_failed span with the stage, URL, HTTP status and message, a failed dev list an updater_dev_lookup_failed span, and the sidebar's failure pill says "Update check failed" or "Update failed" with the reason in its tooltip instead of "Orca failed"`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -13875,6 +13912,14 @@ Upstream files only get short hooks, which keeps merges small:
   catalog is regenerated. No RPC params change.
   BAD-1602: `updater-scheduling.ts` (`scheduleAutomaticUpdateCheck`) passes its delay through
   `forkDevUpdateCheckDelayMs` before arming the timer.
+  BAD-1854: `resolve-default-release-feed.ts` returns not available before the stable fallback
+  when `forkDevBuildNewerThanReleases`; `updater-check-failure.ts` (`sendCheckFailureStatus`)
+  calls `traceUpdateCheckFailure` first; `updater-generic-feed-options.ts` notes the feed URL;
+  `updater-release-feed-fetch.ts`, `updater-latest-stable-release.ts` and
+  `updater-release-readiness.ts` (manifest and asset probes) call `noteUpdateCheckRequest` on a
+  failed request; `sidebar-update-pill-model.ts` keeps upstream's label line (its catalog key
+  stays referenced) and then takes a failure's label and tooltip from `updateFailurePill`, and
+  `SidebarUpdatePill.test.tsx` expects them.
 
 - Upstream cloud switch (BAD-896), small edits in stock files, each a call to
   `src/main/fork/stably-cloud/stably-cloud-source.ts`: `profile-cloud-auth-config.ts` returns

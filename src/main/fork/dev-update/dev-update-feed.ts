@@ -8,6 +8,7 @@ import { normalizeTagToVersion } from '../../updater/releases/updater-prerelease
 import { fetchLatestStableReleaseTag } from '../../updater/releases/updater-latest-stable-release'
 import { FORK_RELEASE_REPO } from '../../../shared/fork/fork-release-repo'
 import { FORK_DEV_TAG_RE, forkUpdateChannel } from '../../../shared/fork/update-channel'
+import { noteUpdateCheckRequest, traceDevLookupFailure } from './update-check-trace'
 
 const DEV_LIST_URL = `https://api.github.com/repos/${FORK_RELEASE_REPO}/releases?per_page=30`
 const FETCH_TIMEOUT_MS = 5000
@@ -60,16 +61,18 @@ export function devTagsFromReleaseList(list: unknown): string[] {
 }
 
 async function readManifestVersion(tag: string): Promise<string | null> {
+  const url = `${devBuildDownloadUrl(tag)}/${MANIFEST_NAME}`
   try {
-    const res = await net.fetch(`${devBuildDownloadUrl(tag)}/${MANIFEST_NAME}`, {
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
-    })
+    const res = await net.fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
     if (!res.ok) {
+      // A 404 is a build still uploading; any other answer is noted for a failed check's trace.
+      noteUpdateCheckRequest('dev-manifest', url, { status: res.status })
       return null
     }
     const version = (parse(await res.text()) as { version?: unknown } | null)?.version
     return typeof version === 'string' && version.trim() ? version.trim() : null
-  } catch {
+  } catch (error) {
+    noteUpdateCheckRequest('dev-manifest', url, { error })
     return null
   }
 }
@@ -82,6 +85,8 @@ export async function fetchNewestForkDevBuild(): Promise<ForkDevBuild | null> {
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
     })
     if (!res.ok) {
+      // Unauthenticated, the API answers 60 requests an hour per address; a 403 here is usually that.
+      traceDevLookupFailure(DEV_LIST_URL, { status: res.status })
       return null
     }
     for (const tag of devTagsFromReleaseList(await res.json()).slice(0, MAX_MANIFEST_READS)) {
@@ -90,8 +95,9 @@ export async function fetchNewestForkDevBuild(): Promise<ForkDevBuild | null> {
         return { tag, version }
       }
     }
-  } catch {
+  } catch (error) {
     // A failed dev lookup leaves the release check as it was.
+    traceDevLookupFailure(DEV_LIST_URL, { error })
   }
   return null
 }

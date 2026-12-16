@@ -14,6 +14,13 @@ export type ForkUpdateChannelSettings = {
 /** A dev build's release tag: `dev-` and the first twelve characters of its commit. */
 export const FORK_DEV_TAG_RE = /^dev-[0-9a-f]{12}$/
 
+/** A Dev build's version: the next release's X.Y.Z with `-dev.<commit count>` (dev-build.mjs). */
+export const FORK_DEV_VERSION_RE = /^(\d+)\.(\d+)\.(\d+)-dev\.\d+$/
+
+export function isForkDevBuildVersion(version: string): boolean {
+  return FORK_DEV_VERSION_RE.test(version)
+}
+
 export function forkUpdateChannel(settings: unknown): ForkUpdateChannel {
   const value = unknownField(settings, 'forkUpdateChannel')
   return value === 'dev' ? 'dev' : 'release'

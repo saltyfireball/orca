@@ -18,14 +18,13 @@ import type { ReadableStream as WebReadableStream } from 'node:stream/web'
 import { rm } from '../../filesystem/asar-transparent-fs'
 import { parse } from 'yaml'
 import { FORK_RELEASES_URL } from '../../../shared/fork/fork-release-repo'
+import { FORK_DEV_VERSION_RE, isForkDevBuildVersion } from '../../../shared/fork/update-channel'
 import { ReleaseOrcadTemplateFetchError } from './release-template-error'
 import { RELEASE_TEMPLATE_DIR, extractReleaseTemplate } from './release-template-zip'
 import { templateFilesMissingForThisBuild } from './release-template-coverage'
 
 export { ReleaseOrcadTemplateFetchError }
 
-/** A Dev build's version: the next release's X.Y.Z with `-dev.<commit count>` (dev-build.mjs). */
-const DEV_VERSION_RE = /^(\d+)\.(\d+)\.(\d+)-dev\.\d+$/
 const RELEASE_VERSION_RE = /^(\d+)\.(\d+)\.(\d+)$/
 const COMPLETE_MARKER = '.release-template-complete'
 const MANIFEST_TIMEOUT_MS = 15_000
@@ -33,13 +32,11 @@ const MANIFEST_TIMEOUT_MS = 15_000
 const ZIP_TIMEOUT_MS = 20 * 60_000
 const MAX_ZIP_BYTES = 2 * 1024 * 1024 * 1024
 
-export function isForkDevBuildVersion(version: string): boolean {
-  return DEV_VERSION_RE.test(version)
-}
+export { isForkDevBuildVersion }
 
 /** The release X.Y.Z a Dev version leads up to, or null for any other version. */
 export function devBuildReleaseVersion(version: string): string | null {
-  const match = DEV_VERSION_RE.exec(version)
+  const match = FORK_DEV_VERSION_RE.exec(version)
   return match ? `${match[1]}.${match[2]}.${match[3]}` : null
 }
 

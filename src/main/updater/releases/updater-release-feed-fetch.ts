@@ -4,6 +4,7 @@ import { compareVersions, isValidVersion } from './updater-fallback'
 import { raceWithAbort, type DatedReleaseTag } from './updater-release-delay'
 import { FETCH_TIMEOUT_MS } from './updater-release-readiness'
 import * as fork from '../../../shared/fork/fork-release-repo'
+import { noteUpdateCheckRequest } from '../../fork/dev-update/update-check-trace'
 
 // Fork: the fork's own releases feed, never upstream's (FORK.md).
 const ATOM_FEED_URL = `${fork.FORK_RELEASES_URL}.atom`
@@ -43,8 +44,9 @@ async function loadReleaseFeedTags(): Promise<DatedReleaseTag[] | null> {
   for (let attempt = 1; ; attempt++) {
     try {
       return await fetchReleaseFeedOnce(deadline)
-    } catch {
+    } catch (error) {
       // Stalls, resets, TLS errors and 5xx retry below while the shared deadline allows.
+      noteUpdateCheckRequest('release-feed', ATOM_FEED_URL, { error }) // Fork (BAD-1854)
     }
     if (attempt === FEED_MAX_ATTEMPTS || deadline.aborted) {
       return null
@@ -67,6 +69,7 @@ async function fetchReleaseFeedOnce(deadline: AbortSignal): Promise<DatedRelease
       signal: AbortSignal.any([stalled.signal, deadline])
     })
     if (!res.ok || !res.body) {
+      noteUpdateCheckRequest('release-feed', ATOM_FEED_URL, { status: res.status }) // Fork (BAD-1854)
       res.body?.cancel().catch(() => {})
       // GitHub 5xx is transient and retries below; a 4xx will not change on retry.
       if (res.status >= 500) {

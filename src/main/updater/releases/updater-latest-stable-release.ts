@@ -9,6 +9,7 @@ import {
 import { raceWithAbort } from './updater-release-delay'
 import { isHeldForDaemonProtocol } from './updater-daemon-protocol-hold'
 import * as fork from '../../../shared/fork/fork-release-repo'
+import { noteUpdateCheckRequest } from '../../fork/dev-update/update-check-trace'
 
 // Fork: the fork's latest release, never upstream's (FORK.md).
 const LATEST_RELEASE_URL = `${fork.FORK_RELEASES_URL}/latest`
@@ -27,6 +28,13 @@ async function resolveLatestStableTagName(signal?: AbortSignal): Promise<string 
       // Resolve only the release-page redirect; installer redirects continue on to signed storage URLs.
       const response = await requestReleaseHead(LATEST_RELEASE_URL, 'manual')
       if (!response?.redirectUrl || response.statusCode < 300 || response.statusCode >= 400) {
+        // Fork (BAD-1854)
+        noteUpdateCheckRequest('latest-release', LATEST_RELEASE_URL, {
+          status: response?.statusCode ?? null,
+          error: response
+            ? 'answered without a redirect to a release'
+            : 'no answer (timeout or network error)'
+        })
         return null
       }
       const target = new URL(response.redirectUrl, LATEST_RELEASE_URL)

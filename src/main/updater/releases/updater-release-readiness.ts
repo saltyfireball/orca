@@ -1,6 +1,7 @@
 import { net } from 'electron'
 import { parse } from 'yaml'
 import * as fork from '../../../shared/fork/fork-release-repo'
+import { noteUpdateCheckRequest } from '../../fork/dev-update/update-check-trace'
 import {
   getUpdateManifestNamesForPlatform,
   WINDOWS_ARM64_UPDATE_CHANNEL,
@@ -157,6 +158,11 @@ async function getReleaseAssetReadiness(
   const load = (async (): Promise<ReleaseReadiness> => {
     // Why: net.fetch HEAD leaves its response without an error listener, so a proxy 407 would crash main.
     const response = await requestReleaseHead(assetUrl, isGitHubReleaseAsset ? 'manual' : 'follow')
+    // Fork (BAD-1854): a failed probe is noted for the trace of a check that then fails.
+    noteUpdateCheckRequest('release-asset', assetUrl, {
+      status: response?.statusCode ?? null,
+      ...(response ? {} : { error: 'no answer (timeout or network error)' })
+    })
     if (!response) {
       return 'unavailable'
     }
@@ -226,6 +232,7 @@ export async function getPlatformManifestStatus(
       ? AbortSignal.any([AbortSignal.timeout(FETCH_TIMEOUT_MS), signal])
       : AbortSignal.timeout(FETCH_TIMEOUT_MS)
     const res = await getMainHttpClient().fetch(manifestUrl, { signal: fetchSignal })
+    noteUpdateCheckRequest('release-manifest', manifestUrl, { status: res.status }) // Fork (BAD-1854)
     if (res.status === 404) {
       return status('not-ready')
     }
@@ -253,7 +260,8 @@ export async function getPlatformManifestStatus(
       : assetResults.includes('unavailable')
         ? status('unavailable', daemonProtocolVersion)
         : status('ready', daemonProtocolVersion)
-  } catch {
+  } catch (error) {
+    noteUpdateCheckRequest('release-manifest', getReleaseManifestUrl(tag), { error }) // Fork (BAD-1854)
     return status('unavailable')
   }
 }

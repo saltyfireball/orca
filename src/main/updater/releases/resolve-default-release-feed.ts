@@ -9,6 +9,7 @@ import { fetchNewerReleaseTagsWithReadiness } from './updater-prerelease-feed'
 import { toDelayedUpdate } from './updater-release-delay'
 import { releaseSelectionPolicy, type TeamUpdatePolicy } from './updater-release-policy'
 import { getReleaseDownloadUrl } from './updater-release-readiness'
+import { forkDevBuildNewerThanReleases } from '../../fork/dev-update/dev-build-release-check'
 
 export type ResolveDefaultReleaseFeedParams = {
   currentVersion: string
@@ -164,6 +165,10 @@ export async function resolveDefaultReleaseFeed(
     console.info(
       `[updater] release ${releaseDelay.heldRelease.tag} held by ${delayDays}-day update delay`
     )
+    return { kind: 'not-available', delayedUpdate }
+  }
+  if (forkDevBuildNewerThanReleases(params.currentVersion, releaseTagsResult)) {
+    // Fork (BAD-1854): the stable fallback would only probe an older release, and fail on a slow line.
     return { kind: 'not-available', delayedUpdate }
   }
 

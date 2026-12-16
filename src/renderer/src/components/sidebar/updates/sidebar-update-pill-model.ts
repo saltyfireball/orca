@@ -3,6 +3,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import type { AppState } from '@/store/types'
 import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
+import { updateFailurePill } from '@/fork/update-failure-pill/update-failure-pill'
 
 export type PillState = Pick<
   AppState,
@@ -83,6 +84,8 @@ export function deriveSidebarUpdatePillView(st: PillState, o: PillOpts = {}) {
   } else if (appKind === 'fail') {
     phase = 'failed'
     label = t('sidebarPill.orcaFail', 'Orca failed')
+    // Fork (BAD-1854): what failed (the check or the update) and, in the tooltip, why.
+    ;({ label, title } = updateFailurePill(s, t))
     ak = 'retry'
   } else {
     phase = 'offer'

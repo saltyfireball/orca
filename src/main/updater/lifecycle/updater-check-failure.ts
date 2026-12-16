@@ -3,6 +3,7 @@ import { ReleaseFeedPreflightError } from './updater-state'
 import type { CheckFailureSource } from './updater-state'
 import { UpdaterReleaseFeed } from '../releases/updater-release-feed'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
+import { traceUpdateCheckFailure } from '../../fork/dev-update/update-check-trace'
 
 export abstract class UpdaterCheckFailure extends UpdaterReleaseFeed {
   protected isRetryableReleaseFeedPreflightFailure(sourceError: unknown): boolean {
@@ -26,6 +27,8 @@ export abstract class UpdaterCheckFailure extends UpdaterReleaseFeed {
     source: CheckFailureSource = 'promise',
     sourceError?: unknown
   ): Promise<void> {
+    // Fork (BAD-1854): the trace keeps the message a coded copy may replace on the card.
+    traceUpdateCheckFailure(message, { source, userInitiated: Boolean(userInitiated) })
     if (this.activeUpdateSource === 'local') {
       this.sendLocalBuildErrorAndRestore(message, userInitiated)
       return

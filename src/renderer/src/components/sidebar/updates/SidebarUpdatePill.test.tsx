@@ -74,7 +74,22 @@ describe('SidebarUpdatePill', () => {
     chk({ label: 'Orca ready', title: 'Orca v1.5.0 ready' }, READY)
     chk({ label: 'Downloading 43%' }, dl(42.6))
     chk({ label: 'Preparing…' }, { ...READY, installing: true })
-    chk({ phase: 'failed', label: 'Orca failed' }, err({ userInitiated: true }))
+    // Fork (BAD-1854): a failure names what failed, and its tooltip why.
+    chk(
+      { phase: 'failed', label: 'Update check failed', title: 'Update check failed: e' },
+      err({ userInitiated: true })
+    )
+    chk(
+      { phase: 'failed', label: 'Update failed', title: 'Update failed: e' },
+      err({ userInitiated: true, version: '1.5.0' })
+    )
+    chk(
+      {
+        label: 'Update check failed',
+        title: "Update check failed: Couldn't reach the update server. Try again in a few minutes."
+      },
+      err({ userInitiated: true, message: 'x', messageCode: 'updateServerUnreachable' })
+    )
     chk(
       { canDismiss: false, dismissAppVer: null },
       { ...READY, requiredByTeam: true },

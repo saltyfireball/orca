@@ -6,6 +6,7 @@ import {
   type ReleaseChannel
 } from '../../shared/updater/release-channel'
 import { isWindowsArm64 } from '../windows-arm64'
+import { noteUpdateFeedUrl } from '../fork/dev-update/update-check-trace'
 
 type GenericUpdateFeedOptions = {
   provider: 'generic'
@@ -28,6 +29,7 @@ export function getGenericUpdateFeedOptions(
   url: string,
   options?: GenericUpdateFeedConfigOptions
 ): GenericUpdateFeedOptions {
+  noteUpdateFeedUrl(url) // Fork (BAD-1854): a failed check's trace names its feed.
   const platform = options?.platform ?? process.platform
   const arch = options?.arch ?? process.arch
   const isDedicatedDevRepo =
