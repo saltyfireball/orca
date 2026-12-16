@@ -52,12 +52,28 @@ export async function verifyGrabPickLifetime(
   const id = selected.payload.page.selectionId
   await page.executeJavaScript("history.pushState(null, '', '#same-document'); true")
   const heldAfterRoute = await manager.isGrabPickedElementPresent(id, page, true)
-  const screenshot = await manager.captureSelectionScreenshot(
+  // Fork: one readback has a 2 s deadline, which a loaded macOS runner can miss while the pick is
+  // still held. Retry while it is held, so this checks the capture, not the runner's GPU speed.
+  const captureDeadline = Date.now() + 6_000
+  let screenshot = await manager.captureSelectionScreenshot(
     'page-1',
     selected.payload.target.rectViewport,
     id,
     page
   )
+  while (
+    !screenshot &&
+    Date.now() < captureDeadline &&
+    (await manager.isGrabPickedElementPresent(id, page, true))
+  ) {
+    await wait(100)
+    screenshot = await manager.captureSelectionScreenshot(
+      'page-1',
+      selected.payload.target.rectViewport,
+      id,
+      page
+    )
+  }
   await page.executeJavaScript(
     "(() => {const original = document.getElementById('target'); original.replaceWith(original.cloneNode(true)); return true})()"
   )

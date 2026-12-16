@@ -16020,8 +16020,9 @@ keeping both sides:
   CLI profile startup chunk); the fork's `FORK_CLI_CLOSURE_HEADROOM` stays on top. The packed
   backend groups were renumbered; `packed-backend-startup` still ranks above `packed-backend-usage`
   (BAD-1700). Upstream alone builds 28 unpacked chunks; the chat-survive broker's
-  `node-workers-startup` is a 29th, so `FORK_UNPACKED_CHUNK_HEADROOM` (one) sits on upstream's
-  count. The pinned Claude launch (SLRM-1503) names `CLAUDE_CONFIG_DIR` itself instead of importing
+  `node-workers-startup` is a 29th (1.4.310002 had it too, in the slot upstream v1.4.311 used for
+  `node-cli-workers`), so `FORK_UNPACKED_CHUNK_HEADROOM` (one) sits on upstream's count, and on the
+  copy in `verify-packaged-main-chunks.cjs`; `fork-chunk-budgets.test.ts` keeps the two equal. The pinned Claude launch (SLRM-1503) names `CLAUDE_CONFIG_DIR` itself instead of importing
   the Claude agent definition, which now reaches the daemon and telemetry: through the Claude
   conversation fork worker it put backend-entry's static imports in `packed-workers-startup`.
 - Line limits: two files that merged clean went over their budget. The PTY spawn's program resume
@@ -16046,3 +16047,5 @@ keeping both sides:
 - Fork tests: the federated contract wiring fake runtime returns null for
   `getExternalConversationSeam()` too, and upstream's new old-journal cleanup reporting test sends
   the person-window claim from its paired desktops, like the file's other cases (BAD-1781).
+- Fork host tests: the grab pick lifetime fixture retries its first selection capture for up to
+  6 s while the pick is held; one 2 s readback missed on a loaded macOS runner.
