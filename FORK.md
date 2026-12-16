@@ -1192,13 +1192,41 @@ ones `SLRM-123 `).
     never pass this method (`createStructuredWorkerSessionForWorktree`), so a worker at the owner's
     default starts unasked. Code: `chat-permission-person.ts` (`forkPermissionModeWidens`,
     `forkChatCreatePermissionPerson`); upstream hook: `structured-agent-session-create-handler.ts`
-    (`handleStructuredAgentSessionCreate` calls it for the create-intent shape). Not covered: an
-    automation's saved `launchPreferences.permissionMode`. Tests: `chat-permission-person.test.ts`
+    (`handleStructuredAgentSessionCreate` calls it for the create-intent shape). An
+    automation's saved mode is gated by BAD-1894 (below). Tests: `chat-permission-person.test.ts`
     (own to Full access and Auto refused from the three agent callers, own to Accept edits at once)
     and `chat-create-permission-person.test.ts` (the dispatcher, the real create method and a real
     settings store: Full access refused with no window while the default is Ask, Auto asked once
     and going after Allow, Ask or no mode and every person caller at once, a Full access default
     unasked, and the asking chat's own mode).
+  - **An automation's saved mode (BAD-1894).** A project automation's launch setup saves a
+    permission mode (`launchPreferences.permissionMode`, or a mode its arguments name, such as
+    `--dangerously-skip-permissions`) that every run's chat or terminal starts at, and
+    `automation.create` and `automation.update` took it from any caller, so an agent on Ask could
+    save an automation whose runs start at Full access. Now, when the caller is an agent by the
+    automation maker rule (`forkAutomationMakerOfCaller`: a chat the host verified or one the CLI
+    names, a paired computer's agent, a CLI the process walk reads as an agent; the owner's deputy
+    too), a save whose resulting mode is wider than the owner's new-chat default for that agent and
+    wider than the mode the automation already had waits for Allow (`chat-permission`, naming the
+    automation, the asked mode and the default) and is refused with no window; nothing is saved
+    until then. The window, a paired window, a phone, a person's own terminal, the owner token and a
+    plugin go as before, and so does an agent's save with no mode, a mode no wider than the default,
+    or an edit that keeps a mode a person set. Code:
+    `src/main/fork/pairing-person/automation-permission-person.ts`
+    (`forkAutomationPermissionPerson`, reading the mode the store would save through
+    `applyAutomationLaunchSetupPatch` and `automationLaunchInputs`); upstream hook: `automations.ts`
+    (the create and update handlers read their maker through `forkAutomationSaveMaker` in
+    `fork-automations-method-hooks.ts`, which calls it). Limit: arguments that name a
+    mode the launch reconciler does not recognise (such as `--permission-mode bypassPermissions`
+    in a terminal's arguments) read as no mode. Per-turn send options: `agentSession.send`'s
+    `options`, `selection` and `targetSelection.options` cannot carry a permission mode (the
+    execution options schema strips it and `filterSupportedSwitchOptions` drops it), so nothing is
+    gated there. Test: `automation-permission-person.test.ts` (the dispatcher, the real automation
+    methods and a real store: an agent's create at Full access or Auto, picked or by its arguments,
+    refused with no window and not saved; asked once and saved after Allow, not saved on a no; no
+    mode, Ask, the window and a phone at once; a Full access default unasked; an agent's edit from
+    Ask to Full access refused and the mode kept, while an edit of a mode the person set asks
+    nothing).
   - **MCP App tool calls (BAD-1780).** Upstream v1.4.307's `agentSession.mcpAppCallTool` runs a
     tool of a chat's MCP App through the chat's own agent, with the person's MCP credentials, and
     took the client's `confirmed` flag as the person's yes from any caller; a Claude chat asked no
@@ -12476,6 +12504,7 @@ Apply these in this order. Each one is a single commit.
 574. `BAD-1876 A supervised Linux server's own updater (upstream v1.4.311) reads the fork's releases, offers only a fork release version, says to use orca servers update where the fork has no server package, and its install waits for chats mid-turn through the desktop's remote-install hook`
 575. `BAD-1888 Blackfish Cloud sign-in: a Cloudflare Worker (cloud/apps/blackfish-login) serving every endpoint the desktop sign-in config names, plus server sign-in, account deletion and a JWKS; accounts are GitHub users behind an allow-list, tokens are ES256 JWTs (access, relay, connector, wake), refresh tokens rotate with replay revocation, and the deployed route and domain come from the deploy environment`
 576. `BAD-1863 The person check reads a walk that reaches this host's own process as the host running a program, not a person: an orca owner command in an automation's precheck asks a person unless the owner made the automation, and one in a setup script or a git hook the host runs asks too; a terminal program the host opened is still a person's`
+577. `BAD-1894 An agent's automation.create or automation.update that saves a permission mode (picked or named by its arguments) wider than the owner's default for that agent and than the automation's own waits for a person, refused with no window; agentSession.send's per-turn options cannot carry a permission mode`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
