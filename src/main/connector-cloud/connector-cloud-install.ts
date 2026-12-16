@@ -12,11 +12,10 @@ import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-clou
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { ConnectorCloud } from './connector-cloud'
-import { resolveConnectorOrigin } from './connector-origin'
 import type { ConnectorGitHubInstallations } from './connector-github-installations'
 import type { ConnectorRuntimeKind } from './connector-machine'
 import { connectorBots, displayText, type ConnectorPlacesStore } from './connector-places'
-import { connectorAccount, desktopConnectorCredentials } from './connector-token-mint'
+import { forkConnectorCloudAccess } from '../fork/blackfish-connector/blackfish-connector-access' // Fork BAD-1889 (FORK.md)
 import {
   acceptBotShare,
   answerBotShare,
@@ -79,11 +78,17 @@ export function createConnectorCloud({
   onHelloAnswered
 }: ConnectorCloudHost): ConnectorCloud | null {
   installOwnPrLoopInbox(store, userDataPath) // Fork BAD-819 (FORK.md)
-  const auth = getOrcaCloudAuthConfig()
-  if (!auth.configured) {
+  const environment = getAppEnvironment()
+  // Fork BAD-1889 (FORK.md): a Blackfish host key, else this host's own sign-in, else no connector.
+  const access = forkConnectorCloudAccess(
+    getOrcaCloudAuthConfig(),
+    userDataPath,
+    process.env,
+    environment.isPackaged()
+  )
+  if (!access) {
     return null
   }
-  const environment = getAppEnvironment()
   const purposes = new ConnectorBotPurposes({ bots: () => store.getBots?.() ?? [] })
   // A share or a bot's edit is a bot write; a SOUL.md edit alone is read on the next one.
   runtime.onBotsWritten(() => void purposes.refresh())
@@ -149,10 +154,8 @@ export function createConnectorCloud({
   const muteDeps = threadMuteDeps(runtime, store)
   return new ConnectorCloud({
     userDataPath,
-    origin: resolveConnectorOrigin(process.env, environment.isPackaged()),
+    ...access,
     isFenced,
-    account: () => connectorAccount(userDataPath),
-    ...desktopConnectorCredentials(auth.config, userDataPath),
     onStatusChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
     onAccountSwitched: cancelConnectorConnectsForAccountChange,
     replyJournal: () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null,

@@ -1,0 +1,167 @@
+// GitHub App webhooks (X-GitHub-Event) as source events, and the installation lifecycle.
+import type { IngressEvent } from '../events'
+import { mentions } from '../events'
+import { defined, id, label, link, quoted, record } from './shape'
+
+export type GitHubInstallationChange =
+  | { kind: 'created'; installationId: string; installerId: string; accountLogin: string }
+  | { kind: 'deleted'; installationId: string }
+
+export type GitHubRead = {
+  installationId: string | null
+  installation?: GitHubInstallationChange
+  events: IngressEvent[]
+}
+
+type Base = {
+  installationId: string
+  repoId: string
+  fullName: string
+  number: number | null
+  actorId: string
+  actor: string | undefined
+  deliveryId: string
+}
+
+/** Reads one webhook; `mentionNames` are the handles an @mention of the app is written with. */
+export function readGitHub(eventName: string, deliveryId: string, payload: unknown, mentionNames: readonly string[]): GitHubRead {
+  const body = record(payload)
+  const installationId = id(record(body.installation).id) ?? null
+  const action = typeof body.action === 'string' ? body.action : ''
+  const sender = record(body.sender)
+  if (eventName === 'installation' && installationId) {
+    const installerId = id(sender.id)
+    if (action === 'created' && installerId) {
+      const accountLogin = label(record(record(body.installation).account).login) ?? ''
+      return { installationId, installation: { kind: 'created', installationId, installerId, accountLogin }, events: [] }
+    }
+    if (action === 'deleted') {
+      return { installationId, installation: { kind: 'deleted', installationId }, events: [] }
+    }
+  }
+  const repository = record(body.repository)
+  const repoId = id(repository.id)
+  const fullName = label(repository.full_name)
+  const actorId = id(sender.id)
+  if (!installationId || !repoId || !fullName || !actorId) {
+    return { installationId, events: [] }
+  }
+  const base = (number: number | null): Base => ({
+    installationId,
+    repoId,
+    fullName,
+    number,
+    actorId,
+    actor: label(sender.login),
+    deliveryId
+  })
+  const issue = record(body.issue)
+  const pull = record(body.pull_request)
+  const comment = record(body.comment)
+  const review = record(body.review)
+  const out: IngressEvent[] = []
+  const add = (event: string, from: Base, extra: Partial<Pick<IngressEvent['match'], 'text' | 'label' | 'run'>> & { url?: string | undefined; pr?: IngressEvent['quote']['pr'] } = {}) => {
+    out.push(sourceEvent(event, from, extra))
+    if (extra.text !== undefined && mentionNames.length > 0 && mentions(extra.text, mentionNames) && event !== 'mentioned') {
+      out.push(sourceEvent('mentioned', from, extra))
+    }
+  }
+  const number = (value: unknown): number | null => (typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null)
+  switch (eventName) {
+    case 'issues': {
+      const at = base(number(issue.number))
+      const text = quoted([issue.title, issue.body].filter((part) => typeof part === 'string' && part).join('\n\n'))
+      const url = link(issue.html_url)
+      if (action === 'opened') add('issue_opened', at, { text, url })
+      else if (action === 'closed') add('issue_closed', at, { url })
+      else if (action === 'labeled') add('labeled', at, { url, label: label(record(body.label).name) })
+      else if (action === 'assigned') add('assigned', at, { url })
+      break
+    }
+    case 'issue_comment': {
+      if (action === 'created') add('comment', base(number(issue.number)), { text: quoted(comment.body), url: link(comment.html_url) })
+      break
+    }
+    case 'pull_request': {
+      const at = base(number(pull.number))
+      const url = link(pull.html_url)
+      const head = record(pull.head)
+      if (action === 'opened' || action === 'reopened') {
+        const headSha = typeof head.sha === 'string' && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(head.sha) ? head.sha : undefined
+        const headRef = label(head.ref)
+        const pr = at.number && headSha && headRef ? defined({ repoId, number: at.number, headRef, headSha, headRepoId: id(record(head.repo).id) }) : undefined
+        add('pr_opened', at, { url, pr, text: quoted([pull.title, pull.body].filter((part) => typeof part === 'string' && part).join('\n\n')) })
+      } else if (action === 'synchronize') add('pr_pushed', at, { url })
+      else if (action === 'closed') add(pull.merged === true ? 'pr_merged' : 'pr_closed', at, { url })
+      else if (action === 'ready_for_review') add('pr_ready', at, { url })
+      else if (action === 'review_requested') add('review_requested', at, { url })
+      else if (action === 'labeled') add('labeled', at, { url, label: label(record(body.label).name) })
+      else if (action === 'assigned') add('assigned', at, { url })
+      break
+    }
+    case 'pull_request_review': {
+      if (action === 'submitted') add('review', base(number(pull.number)), { text: quoted(review.body), url: link(review.html_url) })
+      break
+    }
+    case 'pull_request_review_comment': {
+      if (action === 'created') add('review_comment', base(number(pull.number)), { text: quoted(comment.body), url: link(comment.html_url) })
+      break
+    }
+    case 'workflow_run': {
+      const run = record(body.workflow_run)
+      const runId = id(run.id)
+      if (action !== 'completed' || !runId) break
+      const url = link(run.html_url)
+      const pulls = Array.isArray(run.pull_requests) ? run.pull_requests.map(record) : []
+      add('workflow_finished', base(null), { url, run: runId, text: label(run.name) })
+      for (const linked of pulls) {
+        const at = base(number(linked.number))
+        if (!at.number) continue
+        const conclusion = run.conclusion
+        add('ci_finished', at, { url })
+        if (conclusion === 'success') add('ci_passed', at, { url })
+        else if (conclusion === 'failure' || conclusion === 'timed_out') add('ci_failed', at, { url })
+      }
+      break
+    }
+  }
+  return { installationId, events: out }
+}
+
+function sourceEvent(
+  event: string,
+  at: Base,
+  extra: Partial<Pick<IngressEvent['match'], 'text' | 'label' | 'run'>> & { url?: string | undefined; pr?: IngressEvent['quote']['pr'] }
+): IngressEvent {
+  const place = `github:${at.installationId}:${at.repoId}`
+  const subject = at.number ? `${at.fullName}#${at.number}` : undefined
+  const subjectRef = at.number ? `${place}:${at.number}` : undefined
+  return {
+    source: 'github',
+    workspaceId: at.installationId,
+    match: defined({
+      source: 'github' as const,
+      event,
+      actorId: at.actorId,
+      in: at.fullName,
+      inRef: place,
+      subject,
+      subjectRef,
+      text: extra.text,
+      label: extra.label,
+      run: extra.run
+    }),
+    quote: defined({
+      key: `${at.deliveryId}:${event}`.slice(0, 256),
+      actorId: at.actorId,
+      subject,
+      occurredAt: Date.now(),
+      actor: at.actor,
+      place: at.fullName,
+      url: extra.url,
+      text: extra.text,
+      pr: extra.pr
+    }),
+    conversationId: `${at.installationId}:${at.repoId}:${at.number ?? `run-${extra.run ?? at.deliveryId}`}`.slice(0, 128)
+  }
+}

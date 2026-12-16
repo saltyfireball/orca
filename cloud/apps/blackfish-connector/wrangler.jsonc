@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Blackfish Cloud connector (docs/blackfish-cloud.md). This file is local `wrangler dev` and the
+  // tests only: no routes, no workers.dev, no domain. A deploy goes through scripts/deploy.mjs, which
+  // writes the production config from BLACKFISH_CLOUD_DOMAIN (routes, the login service's issuer and
+  // keys) and the D1 database id, and checks it before `wrangler deploy`.
+  "name": "blackfish-connector-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  // The contract's scalars are read from source, so nothing has to be built first.
+  "alias": { "@orca-cloud/push-contract": "../../packages/push-contract/src/index.ts" },
+  "d1_databases": [{ "binding": "DB", "database_name": "blackfish-connector-local", "database_id": "local" }],
+  "durable_objects": { "bindings": [{ "name": "HOST_QUEUE", "class_name": "HostQueue" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["HostQueue"] }],
+  "vars": {
+    "LOGIN_ISSUER": "https://login.example.test",
+    "CONNECTOR_TOKEN_AUDIENCE": "orca-connector",
+    "POLL_HOLD_MS": "25000"
+  }
+}

@@ -210,6 +210,7 @@ jobs:
           cache-dependency-path: |
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
+            cloud/pnpm-lock.yaml
 
       - name: Install dependencies
         if: steps.merge.outputs.changed == 'true' || (inputs.release && steps.plan.outputs.released == 'false') || steps.due.outputs.due == 'true'
@@ -218,6 +219,12 @@ jobs:
       - name: Typecheck
         if: steps.merge.outputs.changed == 'true' || (inputs.release && steps.plan.outputs.released == 'false') || steps.due.outputs.due == 'true'
         run: pnpm typecheck
+
+      # BAD-1889: the cloud/ workspace (its own lockfile): the Blackfish Cloud Workers and the wrangler
+      # that runs them locally, which the desktop's Blackfish wiring tests in Fork tests start too.
+      - name: Install cloud dependencies
+        if: steps.merge.outputs.changed == 'true' || (inputs.release && steps.plan.outputs.released == 'false') || steps.due.outputs.due == 'true'
+        run: pnpm --dir cloud install --frozen-lockfile
 
       # BAD-1333: the fork's folders plus config/scripts/fork/fork-test-extras.txt. The check fails
       # while a test naming a fork card (or in a fork folder, or *.fork.test.*) is in neither.
@@ -230,6 +237,11 @@ jobs:
           filters=$(node config/scripts/fork/fork-tests.mjs list)
           # shellcheck disable=SC2086 # one vitest filter per word; no path holds a space
           pnpm test $filters --maxWorkers=2
+
+      # BAD-1889: each Blackfish Cloud Worker's own tests, in workerd through wrangler's local runtime.
+      - name: Blackfish Cloud tests
+        if: steps.merge.outputs.changed == 'true' || (inputs.release && steps.plan.outputs.released == 'false') || steps.due.outputs.due == 'true'
+        run: pnpm --dir cloud --filter "@blackfish-cloud/*" test
 
       # Mirrors release-mac-build.yml: the install-mobile-dependencies action.
       - name: Install mobile dependencies
