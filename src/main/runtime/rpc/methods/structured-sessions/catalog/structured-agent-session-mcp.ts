@@ -18,6 +18,7 @@ import {
 import { agentSessionPinnedLaunchDirectory } from '../../../../agent-session/records/agent-session-record-launch-directory'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 import { AgentSessionMcpParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-params'
+import { forkMcpPanelServers } from '../../../../../fork/mcp-down/mcp-down-hooks'
 
 export const STRUCTURED_AGENT_SESSION_MCP_METHODS = [
   defineMethod({
@@ -81,6 +82,8 @@ export const STRUCTURED_AGENT_SESSION_MCP_METHODS = [
                 })
               )
             : { status: 'unsupported' }
+      // Fork (BAD-1877): a running chat's list after a reconnect or sign-in clears or names its line.
+      forkMcpPanelServers(sessionId, running, answer)
       if (!knows) {
         return withOrcaMcpChanges(answer, changes)
       }

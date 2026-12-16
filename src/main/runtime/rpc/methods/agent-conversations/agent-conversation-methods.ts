@@ -28,6 +28,7 @@ import { sendToAgentConversation } from '../../../agent-conversations/agent-conv
 import { waitForAgentSend } from '../../../agent-conversations/agent-conversation-wait'
 import { forkWaitForAgentSendSettled } from '../../../../fork/agent-wait-settled/agent-wait-settled'
 import type { ForkAgentWaitSettledResult } from '../../../../../shared/fork/agent-wait-settled'
+import { forkAgentWaitWithMcpDown } from '../../../../fork/mcp-down/mcp-down-hooks'
 
 // Listing reads every workspace's open agents, so no workspace page may hide one.
 const AGENT_LIST_WORKTREE_LIMIT = 10_000
@@ -99,9 +100,12 @@ export const AGENT_CONVERSATION_METHODS = [
     share: 'not-shared',
     params: AgentWaitParams,
     // Fork (BAD-1828): `until: settled` waits for the chat, its workers and their reports' turns.
+    // BAD-1877: either answer names the MCP servers the chat runs without.
     handler: async (params, ctx): Promise<AgentWaitResult | ForkAgentWaitSettledResult> =>
-      params.until === 'settled'
-        ? forkWaitForAgentSendSettled(ctx, params)
-        : waitForAgentSend(ctx, params)
+      forkAgentWaitWithMcpDown(
+        params.until === 'settled'
+          ? forkWaitForAgentSendSettled(ctx, params)
+          : waitForAgentSend(ctx, params)
+      )
   })
 ]
