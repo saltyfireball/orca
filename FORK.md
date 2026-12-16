@@ -13005,6 +13005,7 @@ Apply these in this order. Each one is a single commit.
 592. `BAD-1900 Item card text selects and copies: a step's title, an option's label and the chat's Needs you rows and item lines take a mouse selection, and a click that ends selecting text over its target opens, ticks or picks nothing`
 593. `BAD-1877 An MCP server the open row names is called back only once it reports up: one starting again keeps the row as it is (Codex starts a thread's servers twice, so a dead one no longer reads back and then failed in a second row), one turned off or no longer listed is not called back, and the sentence groups the servers of each state with words that agree`
 594. `BAD-1889 The connector's GitHub Setup URL answers an install made on GitHub itself (no state) with a page saying to return to Orca and connect GitHub, not an expired sign-in; the installation comes from the app's installation webhook`
+595. `BAD-1901 The Linux server smoke images are pulled with a bounded retry, then anonymously, then from a mirror of Docker's official images, and a pull no source gives fails the step by name (pull-smoke-images.sh; one-line hook in orca-server-artifact.yml)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -16105,6 +16106,20 @@ when the template is built (`inputs.build_template`) by fork-sync.yml dispatched
 `matrix.os` otherwise (see Release runner). On upstream's repository the condition is never true.
 An upstream merge that touches that line keeps the fork's form; the matrix value, the job's
 concurrency group and the `orcad-prebuild-<os>` artifact name stay `macos-15`.
+
+### Upstream hook: orca-server-artifact.yml (BAD-1901)
+
+One line in upstream's `.github/workflows/orca-server-artifact.yml`: the "Pre-pull smoke container
+images" step runs `config/scripts/fork/pull-smoke-images.sh ubuntu:24.04 debian:12-slim almalinux:8`
+in place of upstream's loop of background `docker pull`s. Hosted runners log Docker in to Docker
+Hub with credentials of their own; when Docker Hub refused them (run 49886507424, 2026-12-16:
+"incorrect username or password", "too many failed login attempts") every pull failed, the step
+still passed (a bare `wait` returns 0), and the smoke test then failed with exit 125. The script
+tries each image with the runner's login three times with a growing pause, then anonymously, then
+from the mirrors of Docker's official images (`mirror.gcr.io/library`,
+`public.ecr.aws/docker/library`), tagged as the Docker Hub name, and fails the step with an
+`::error` naming any image no source gave. The smoke test itself is unchanged. Pinned by
+`pull-smoke-images.test.mjs`. An upstream merge that touches that step keeps the fork's line.
 
 ### Upstream workflows stay off
 
