@@ -1,14 +1,33 @@
 // Upstream cloud switch (BAD-896): the main process reads the saved setting on every call, so a
 // change reaches each new request with no restart and the stock cloud modules need no store.
 import {
+  blackfishCloudServiceUrl,
   FORK_STABLY_CLOUD_OFF_MESSAGE,
-  forkStablyCloudEnabled
+  forkCloudProvider,
+  forkStablyCloudEnabled,
+  type ForkCloudProvider,
+  type ForkCloudService
 } from '../../../shared/fork/stably-cloud'
 
 let readSettings: () => unknown = () => undefined
 
 export function installForkStablyCloudSource(getSettings: () => unknown): void {
   readSettings = getSettings
+}
+
+/** The saved settings as the source reads them, for the other fork cloud readers. */
+export function currentForkCloudSettings(): unknown {
+  return readSettings()
+}
+
+/** Who hosts the cloud services now (Blackfish Cloud; BAD-1889 stand-in for BAD-1887's reader). */
+export function currentForkCloudProvider(): ForkCloudProvider {
+  return forkCloudProvider(readSettings())
+}
+
+/** The Blackfish address of one hosted service, or null while no Blackfish domain is configured. */
+export function forkCloudServiceUrl(service: ForkCloudService): string | null {
+  return blackfishCloudServiceUrl(readSettings(), service)
 }
 
 /** True when upstream's hosted services may be called now. */

@@ -75,6 +75,8 @@ export const FORK_SETTINGS_ROWS_FORK = {
     '{"t":{"k":"enum","values":["archive","keep","remove"]},"d":"Best of N: what a pick does with the worktrees of the attempts that lost; unset is \'archive\'.","o":true}',
   forkBestOfPlacement:
     '{"t":{"k":"string"},"d":"Best of N: default machines of the attempts, auto, here or server names, comma separated and cycled; unset is auto.","o":true}',
+  forkBlackfishConnectorHostKey:
+    '{"t":{"k":"string"},"d":"This host\'s key for the Blackfish connector (bfk_...), used while the cloud provider is Blackfish; unset uses the host\'s sign-in.","o":true}',
   forkBotChatAutoClose:
     '{"t":{"k":"boolean"},"d":"Close finished bot chats by themselves (card done or canceled, handoff answered, or idle too long); unset is on.","o":true}',
   forkBotChatAutoCloseGraceMinutes:
@@ -135,6 +137,10 @@ export const FORK_SETTINGS_ROWS_FORK = {
     '{"t":{"k":"boolean"},"d":"Finished children count toward that total; unset is on.","o":true}',
   forkChildTallyCountTasks:
     '{"t":{"k":"boolean"},"d":"Background shell tasks and monitors count as children; unset is on.","o":true}',
+  forkCloudDomain:
+    '{"t":{"k":"string"},"d":"The domain of the Blackfish services (each is https://<service>.<domain>); unset uses the domain built in, if any.","o":true}',
+  forkCloudProvider:
+    '{"t":{"k":"enum","values":["blackfish","none","orca"]},"d":"Who hosts the cloud services: upstream Orca, Blackfish or none; unset follows forkStablyCloudEnabled (true is orca, false is none).","o":true}',
   forkCommandGuardAllowTempDeletes:
     '{"t":{"k":"boolean"},"d":"Let deletes in the system temp folders through; unset is on.","o":true}',
   forkCommandGuardAllowedDeleteRoots:
