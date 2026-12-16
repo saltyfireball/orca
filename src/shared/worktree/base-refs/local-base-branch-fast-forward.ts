@@ -212,7 +212,10 @@ export async function fastForwardCheckedOutLocalBaseBranch(
     return
   }
   try {
-    if (await hasTrackedChanges(git, ownerWorktreePath)) {
+    // Fork (BAD-1820, BAD-1860): no config hook, fsmonitor or filter the checkout's config names, in
+    // the status check (its refresh re-reads changed files through their clean filter) or the merge.
+    const programsOff = await forkCheckoutProgramsOffArgs(git, ownerWorktreePath)
+    if (await hasTrackedChanges(git, ownerWorktreePath, programsOff)) {
       return
     }
     // Recheck right before merging HEAD: the checkout may have switched branches since the listing.
@@ -220,14 +223,7 @@ export async function fastForwardCheckedOutLocalBaseBranch(
     if (head.trim() !== refs.fullRef) {
       return
     }
-    await git.exec(
-      // Fork (BAD-1820): no config hook, fsmonitor or filter the checkout's config names (Git 2.54 hooks).
-      [
-        ...(await forkCheckoutProgramsOffArgs(git, ownerWorktreePath)),
-        ...ownerFastForwardArgs(branch, remoteOid)
-      ],
-      ownerWorktreePath
-    )
+    await git.exec([...programsOff, ...ownerFastForwardArgs(branch, remoteOid)], ownerWorktreePath)
   } catch {
     // A skipped update stays silent; the next create tries again.
   }
@@ -250,10 +246,14 @@ export function toLocalBaseRefRefreshResult(
   }
 }
 
-async function hasTrackedChanges(git: LocalBaseBranchGit, worktreePath: string): Promise<boolean> {
+async function hasTrackedChanges(
+  git: LocalBaseBranchGit,
+  worktreePath: string,
+  programsOff: string[]
+): Promise<boolean> {
   // Read without index.lock so inspection cannot fail the user's concurrent Git command.
   const { stdout } = await git.exec(
-    ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=no'],
+    [...programsOff, '--no-optional-locks', 'status', '--porcelain', '--untracked-files=no'],
     worktreePath
   )
   return stdout.trim().length > 0

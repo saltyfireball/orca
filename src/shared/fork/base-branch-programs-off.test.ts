@@ -2,6 +2,8 @@
 // checkout's own config names (Git 2.54 hook.NAME.*), which core.hooksPath=/dev/null does not reach,
 // and the fast-forward runs no smudge filter or fsmonitor program from that config either. Real git,
 // skipped before 2.54 (older git has no config hooks and behaves as before).
+// BAD-1860: the status check just before that fast-forward runs neither the fsmonitor nor the clean
+// filter the checkout's config names, on any git, and a checkout with local changes is still skipped.
 import { execFile, execFileSync } from 'node:child_process'
 import {
   chmodSync,
@@ -9,6 +11,7 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  utimesSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -37,7 +40,7 @@ afterEach(async () => {
   await removeTempDirs(roots.splice(0))
 })
 
-/** `main` one commit behind origin/main, whose commit adds a.dat under a `*.dat filter=sample` attribute. */
+/** `main` (tracking b.dat) one commit behind origin/main, whose commit adds a.dat; `*.dat filter=sample`. */
 function project() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-base-programs-off-')))
   roots.push(root)
@@ -57,6 +60,7 @@ function project() {
   git('config', 'user.email', 'sample@example.invalid')
   git('config', 'commit.gpgsign', 'false')
   writeFileSync(join(repoPath, '.gitattributes'), '*.dat filter=sample\n')
+  writeFileSync(join(repoPath, 'b.dat'), 'stored\n')
   git('add', '-A')
   git('commit', '-qm', 'base')
   const localOid = git('rev-parse', 'HEAD')
@@ -80,6 +84,7 @@ function project() {
       'filter.sample.smudge',
       `sh -c 'echo smudge >> "${marker}"; sed s/stored/SMUDGED/'`
     )
+    git('config', 'filter.sample.clean', `sh -c 'echo clean >> "${marker}"; cat'`)
     const fsmonitor = join(root, 'fsmonitor.sh')
     writeFileSync(fsmonitor, `#!/bin/sh\necho fsmonitor >> "${marker}"\n`)
     chmodSync(fsmonitor, 0o755)
@@ -93,15 +98,11 @@ function project() {
 type Project = ReturnType<typeof project>
 
 function realGit(p: Project): LocalBaseBranchGit {
-  // The host's runner passes core.fsmonitor=false on every read (BAD-1477); the test runner does too.
+  // Plain git: no BAD-1477 read override, so the arguments alone must keep the programs off.
   const exec = (args: string[], cwd: string, stdin?: string) =>
     new Promise<{ stdout: string }>((resolve, reject) => {
-      const reads = args.includes('status') ? ['-c', 'core.fsmonitor=false'] : []
-      const child = execFile(
-        'git',
-        [...reads, ...args],
-        { cwd, env: p.env, encoding: 'utf8' },
-        (error, stdout) => (error ? reject(error) : resolve({ stdout }))
+      const child = execFile('git', args, { cwd, env: p.env, encoding: 'utf8' }, (error, stdout) =>
+        error ? reject(error) : resolve({ stdout })
       )
       child.stdin?.end(stdin ?? '')
     })
@@ -162,5 +163,34 @@ describe.skipIf(!configHooks)('base branch writes with hooks a config names (BAD
     expect(p.git('rev-parse', 'main')).toBe(p.remoteOid)
     expect(p.ran()).toEqual([])
     expect(readFileSync(join(p.repoPath, 'a.dat'), 'utf8')).toBe('stored\n')
+  }, 60_000)
+})
+
+describe('the status check before the fast-forward (BAD-1860)', () => {
+  const refs = (p: Project) => ({
+    repoPath: p.repoPath,
+    fullRef: 'refs/heads/main',
+    remoteTrackingRef: 'refs/remotes/origin/main'
+  })
+  // A newer mtime makes git re-read b.dat through its clean filter to compare it with the index.
+  const statDirty = (p: Project) =>
+    utimesSync(join(p.repoPath, 'b.dat'), new Date(), new Date(Date.now() + 5_000))
+
+  it('runs neither the fsmonitor nor the clean filter the checkout names', async () => {
+    const p = project()
+    p.arm()
+    statDirty(p)
+    await fastForwardCheckedOutLocalBaseBranch(realGit(p), refs(p))
+    expect(p.ran()).toEqual([])
+    expect(p.git('rev-parse', 'main')).toBe(p.remoteOid)
+  }, 60_000)
+
+  it('still skips a checkout with local changes', async () => {
+    const p = project()
+    p.arm()
+    writeFileSync(join(p.repoPath, 'b.dat'), 'edited\n')
+    await fastForwardCheckedOutLocalBaseBranch(realGit(p), refs(p))
+    expect(p.git('rev-parse', 'main')).toBe(p.localOid)
+    expect(p.ran()).toEqual([])
   }, 60_000)
 })

@@ -11032,6 +11032,16 @@ ones `SLRM-123 `).
       fast-forwards a branch checked out nowhere (`fastForwardLocalBaseBranch`) sets no hooks path
       at all upstream and is unchanged. Test: `base-branch-programs-off.test.ts`, real git, skipped
       before 2.54.
+      BAD-1860: the `git status` that checks the checkout for local changes just before the
+      fast-forward ran in the same checkout without those arguments. The host's own runner already
+      passed `core.fsmonitor=false` on it (BAD-1477), but not the SSH relay's, and status re-reads a
+      tracked file whose stat changed through the clean filter the checkout's config names
+      (reproduced with git 2.43). The status now gets the same arguments as the merge, read once
+      for both. Putting a checkout-named clean filter back to its outside value can make a file
+      read as changed, which only skips the fast-forward. Test: `base-branch-programs-off.test.ts`
+      (any git, plain git with no BAD-1477 override): a stat-dirty tracked file under a config
+      clean filter and a config fsmonitor run neither and the branch moves; a checkout with an
+      edited file is still skipped.
 
     - **Test.** `repo-programs-off-agent-create.test.ts` (BAD-1759): `worktree.create` through the
       real dispatcher with no programs-off flag; an agent's create in an untrusted project runs
@@ -11848,6 +11858,7 @@ Apply these in this order. Each one is a single commit.
 557. `BAD-1854 A Dev build that is newer than every release ends its update check as not available instead of probing an older release on 5 second timeouts (which failed it as "Couldn't reach the update server" when GitHub was slow); every failed update check writes an updater_check_failed span with the stage, URL, HTTP status and message, a failed dev list an updater_dev_lookup_failed span, and the sidebar's failure pill says "Update check failed" or "Update failed" with the reason in its tooltip instead of "Orca failed"`
 558. `BAD-1855 Leaving own for Auto or Full access counts as widening a chat's permission mode, and agentSession.create with a mode wider than the owner's default for that agent and the asking chat's own waits for a person when the caller is not proven a person, refused with no window; worker starts and the person's own creates go as before`
 559. `BAD-1857 The restore of an archived workspace (worktree.restore) and orca worktree restore from a snapshot are refused on a nearly full disk with the BAD-1829 wording; a person may go on with Restore anyway (forkRestoreAnyway, --restore-anyway), an agent may not`
+560. `BAD-1860 The git status that checks a checked-out base branch for local changes before its fast-forward carries the same arguments as the merge (forkCheckoutProgramsOffArgs), so no fsmonitor, clean filter or config hook the checkout names runs in it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -14232,8 +14243,9 @@ Upstream files only get short hooks, which keeps merges small:
 - Base branch writes (BAD-1820): `syncLocalBaseBranchToRemote` and `undoLocalBaseBranchSync` in
   `local-base-branch-sync.ts` add `forkConfigHooksOffArgs` after `NO_HOOKS`;
   `fastForwardCheckedOutLocalBaseBranch` in `local-base-branch-fast-forward.ts` puts
-  `forkCheckoutProgramsOffArgs` before `ownerFastForwardArgs`. A merge that drops one fails
-  `base-branch-programs-off.test.ts` (on git 2.54 or newer).
+  `forkCheckoutProgramsOffArgs` before `ownerFastForwardArgs`, and (BAD-1860) the same arguments
+  before the `status` in `hasTrackedChanges`. A merge that drops one fails
+  `base-branch-programs-off.test.ts` (the status on any git, the rest on git 2.54 or newer).
 - Restore on a nearly full disk (BAD-1857): `recreateArchivedCheckout` in
   `workspace-archive-checkout.ts` calls `forkRefuseLowDiskRestore` before `addWorktree`;
   `restoreArchivedCheckout` in `runtime-workspace-archive.ts` passes `forkRestoreAnyway`; the
