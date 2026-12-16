@@ -1,4 +1,8 @@
 import { failedPrecheckResult, runAutomationPrecheck } from './precheck-runner'
+import {
+  forkPrecheckStarter,
+  forkRunAsHostStarter
+} from '../../fork/pairing-person/host-started-programs'
 import { isDeepStrictEqual } from 'node:util'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
@@ -313,11 +317,15 @@ export async function runAutomationRequestPrecheck(
   if (!target.ok) {
     return failedPrecheckResult(automation.precheck, Date.now(), target.error)
   }
-  return await runAutomationPrecheck({
-    precheck: automation.precheck,
-    target:
-      automation.executionTargetType === 'ssh'
-        ? { type: 'ssh', cwd: target.cwd, connectionId: automation.executionTargetId }
-        : { type: 'local', cwd: target.cwd }
-  })
+  const precheck = automation.precheck
+  // BAD-1863: an orca owner command in the precheck runs for whoever made the automation.
+  return await forkRunAsHostStarter(forkPrecheckStarter(automation), () =>
+    runAutomationPrecheck({
+      precheck,
+      target:
+        automation.executionTargetType === 'ssh'
+          ? { type: 'ssh', cwd: target.cwd, connectionId: automation.executionTargetId }
+          : { type: 'local', cwd: target.cwd }
+    })
+  )
 }

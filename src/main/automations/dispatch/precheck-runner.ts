@@ -13,6 +13,7 @@ import { admitSelfInitiatedTreeKill } from '../../pty/process-retirement/own-chr
 import { errorMessage } from '../../../shared/errors/error-message'
 import { sliceTailAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { resolveHookCommand } from '../../workspace-hooks/windows-hook-command'
+import { forkNoteHostStartedChild } from '../../fork/pairing-person/host-started-programs'
 import {
   decodeShellOutputTail,
   decodeWindowsShellOutput
@@ -167,6 +168,7 @@ function spawnLocalPrecheck(
       shell: true,
       windowsHide: true
     })
+    forkNoteHostStartedChild(child) // BAD-1863: an orca command in it runs for the automation's maker.
 
     const settle = (exitCode: number | null, error: string | null): void => {
       if (settled) {

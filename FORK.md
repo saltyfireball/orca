@@ -434,6 +434,43 @@ ones `SLRM-123 `).
     `src/main/fork/pairing-person/`. Upstream hooks: `src/main/runtime/rpc/methods/terminal/terminal.ts`
     (`forkWatchAgentTyping` around `TERMINAL_METHODS`), `src/main/ipc/pty/ipc/write-input.ts`
     (`forkNoteRendererPaneInput` in `noteRendererPtyInput`).
+  - **Programs the host starts (BAD-1863).** The walk ended as a person when it reached this host's
+    own process, so a program the host runs as its own child passed for the owner: an automation's
+    precheck (a shell the host starts with `shell: true`, and any agent may make an automation with
+    one) could approve a device, raise a cap, allow a command guard or release Pause all at its next
+    scheduled run with nobody asked. A walk that reaches the host now reads as the host running a
+    program for somebody (`the orca CLI run by a program this host started itself (process N)`),
+    unless a terminal or login was passed first. Each starter and what it counts as:
+    - an automation's local precheck: whoever made the automation (`forkPrecheckStarter`): the
+      owner's own goes at once; an agent's, a plugin's, a service's, the owner token's, Orca's own
+      or one of unknown origin is asked (`the orca CLI run by the precheck of An automation "X"
+      that bot "Y" (an agent, not your owner) created`), and so is the owner's automation after an
+      agent's edit a person allowed (`forkEditedBy`, BAD-1592); a precheck on an SSH target runs on
+      that host over ssh with no terminal, which BAD-1874 reads as no person there;
+    - a workspace setup or archive script the host runs itself (`runHook`), and a git hook of a git
+      command the host runs (a commit from the window or an agent's commit): the host's program,
+      asked;
+    - an agent the host starts (a native chat's provider process): an agent program, as before;
+    - an Orca pane's shell (registered with its pid) and Orca's terminal host: the pane rule
+      (a person's unless an agent typed there, BAD-1825), as before;
+    - a terminal program the host itself opens (such as `xterm`): a person's, since it is passed
+      before the host.
+      Read-only commands ask nothing, so a precheck that reads (`orca automations list`, `orca
+      status`) works as before. Limits: a setup script the window runs in a pane is the pane's; the
+      trigger is delayed, not prevented, since a scheduled run comes back; Windows reads no tree.
+      Test: `host-started-programs.test.ts` (the test process is the host: the real precheck runner
+      through `runAutomationRequestPrecheck`, a real `git commit` with a pre-commit hook and the real
+      `runHook` start a shell that runs a node stand-in CLI, which connects to the real runtime socket
+      and calls an owner method through the admission, the dispatcher and `forkRequireOwnerPerson`:
+      an agent's precheck is refused with no window and asked with one, the owner's goes at once, the
+      owner's after an agent's allowed edit is refused, a read in an agent's precheck works, the git
+      hook and the setup script are refused; and over a process table a terminal program the host
+      opened is a person's while the host's own shell is not); `caller-process-tree.test.ts` and
+      `terminal-agent-typed.test.ts` now run a person's shell as a registered pane, as the test's own
+      child shell is the host's program. Code: `host-started-programs.ts` and `caller-process-tree.ts`
+      in `src/main/fork/pairing-person/`. Upstream hooks: `precheck-runner.ts`
+      (`forkNoteHostStartedChild` after the spawn), `automation-dispatch-request.ts` (the precheck runs
+      in `forkRunAsHostStarter(forkPrecheckStarter(automation), ...)`).
   - **Limits.** The marker and the terminal handle are the caller's own report; since BAD-1731 the
     host also reads the CLI's process tree on Linux and macOS, so clearing the environment no longer
     hides an agent there, and since BAD-1761 the tree starts at the process the kernel names as the
@@ -11899,6 +11936,7 @@ Apply these in this order. Each one is a single commit.
 559. `BAD-1857 The restore of an archived workspace (worktree.restore) and orca worktree restore from a snapshot are refused on a nearly full disk with the BAD-1829 wording; a person may go on with Restore anyway (forkRestoreAnyway, --restore-anyway), an agent may not`
 560. `BAD-1860 The git status that checks a checked-out base branch for local changes before its fast-forward carries the same arguments as the merge (forkCheckoutProgramsOffArgs), so no fsmonitor, clean filter or config hook the checkout names runs in it`
 561. `BAD-1858 An agent's orca CLI with a cleared environment and no chat is read by the process walk, so its edit, remove, Run now, cancel and webhook change of an automation it did not make waits for a person; the owner's scheduled jobs pass --owner-token-file, which remove, run and cancel-run now take`
+562. `BAD-1863 The person check reads a walk that reaches this host's own process as the host running a program, not a person: an orca owner command in an automation's precheck asks a person unless the owner made the automation, and one in a setup script or a git hook the host runs asks too; a terminal program the host opened is still a person's`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -14280,6 +14318,11 @@ Upstream files only get short hooks, which keeps merges small:
   BAD-1819: `buildAutomationWorktreeCreateArgs` in `automation-workspace-create.ts` and the chat
   run's `create-worktree` target in `automation-chat-agent-launch.ts` set `forkRepoProgramsOff: true`.
   A merge that drops either fails `repo-programs-off-automation.test.ts`.
+- Programs the host starts (BAD-1863), small edits in stock files: `spawnLocalPrecheck` in
+  `precheck-runner.ts` calls `forkNoteHostStartedChild(child)` after the spawn, and
+  `runAutomationRequestPrecheck` in `automation-dispatch-request.ts` runs the precheck inside
+  `forkRunAsHostStarter(forkPrecheckStarter(automation), ...)`. A merge that drops either fails
+  `host-started-programs.test.ts`.
 - Base branch writes (BAD-1820): `syncLocalBaseBranchToRemote` and `undoLocalBaseBranchSync` in
   `local-base-branch-sync.ts` add `forkConfigHooksOffArgs` after `NO_HOOKS`;
   `fastForwardCheckedOutLocalBaseBranch` in `local-base-branch-fast-forward.ts` puts

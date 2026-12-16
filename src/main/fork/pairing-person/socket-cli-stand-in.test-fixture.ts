@@ -31,6 +31,23 @@ socket.on('data', (chunk) => {
 socket.on('error', (error) => { process.stderr.write(String(error)); process.exit(1) })
 `
 
+/** BAD-1863: a shell the host starts (a precheck, a hook) runs the stand-in as this command with
+ *  `standInCliEnv` in its environment, and prints the reply. */
+export const STAND_IN_COMMAND = '"$STAND_IN_NODE" -e "$STAND_IN_CLIENT"'
+
+export function standInCliEnv(
+  endpoint: string,
+  request: Record<string, unknown>
+): Record<string, string> {
+  return {
+    STAND_IN_NODE: process.execPath,
+    STAND_IN_CLIENT: CLIENT,
+    STAND_IN_ENDPOINT: endpoint,
+    STAND_IN_REQUEST: JSON.stringify(request),
+    STAND_IN_CLAIM: 'own'
+  }
+}
+
 /** Which process id the stand-in sends: its own (as the orca CLI does), none, or another's. */
 export type StandInClaim = 'own' | 'none' | number
 
