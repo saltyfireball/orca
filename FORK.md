@@ -4043,14 +4043,36 @@ ones `SLRM-123 `).
       `share_accept`, `share_declined` and `share_send` on the owner host's queue, and a held
       message's state follows the host's done. The host's offer and a phone's credential hash are
       PUT under `bots/<id>/shares/<share>`; the phone reads its held states with that credential.
-      An invite to an email resolves when its person signs in with a verified email claim, which the
-      login service does not mint yet.
-  - **Not built yet.** Access requests (answered empty), cloud-hosted webhooks, the shared verbs on
-    `actions`, item asks, a bot's own Slack app (`bots/<id>/slack/*`, Slack grants), bot posts
-    outside a conversation (`bots/<id>/posts`, `linear/comments`), Linear and GitHub member lookups,
-    Discord, and turn state shown in a source thread (working, prompts). Those routes answer 404,
-    which the desktop reads as that feature being off. Team sharing in the app is still switched by
-    Orca Cloud's per-account flag, so the desktop's sharing views stay off on a Blackfish host
+      An invite to an email resolves when its person signs in with a verified email claim: the login
+      service puts `email` and `email_verified: true` on a connector token when GitHub verified the
+      account's email, and leaves both out for a GitHub no-reply stand-in (BAD-1896).
+  - **The remaining routes (BAD-1896).** Multi-user like the rest, each for the calling host's
+    account and bots only (`cloud/apps/blackfish-connector/README.md` has the detail):
+    - _Request access._ A Slack or Linear mention of a bot from someone it does not take records one
+      waiting request for the bot's account, names the person as the source verified them (Slack's
+      username and real name, Linear's email), and tells the thread the owner was asked, with the
+      owner's `orca://bot/access-request?t=` link that only the owner's account opens, once. List,
+      redeem and decide are the contract's; a grant stays listed until the bot's hello lists the
+      person, so the host's add can finish.
+    - _Member lookups._ Linear members by name (the organization's posting token) and a GitHub user
+      by exact login, for Who can ask.
+    - _Turn state._ The host's turn events are applied once per batch per hello; a Slack thread's
+      asking message shows `:eyes:` while the bot works and `:white_check_mark:` (or `:x:`) when it
+      ends; an unlinked chat frees its thread.
+    - _Actions and posts._ `actions` (capabilities, places, post, read, react, edit, delete by ref,
+      on GitHub as the app and on Linear and Slack with the posting token; other verbs refused as
+      unsupported), `bots/<id>/posts` and `bots/<id>/linear/comments`, each post once per postId.
+    - _Item asks._ A Slack card per item cycle, revised in place and retired by the host; a
+      one-question card's buttons answer as an `item_answer` (Slack interactivity at
+      `/webhooks/slack/interactions`).
+    - _Cloud-hosted webhooks._ Hooks at `https://connector.<domain>/hooks/<hookId>/<key>` with the
+      contract's mint, state, reveal, rotate, sender secret (six signature adapters), sample, call
+      history, envelope and start grant; keys kept hashed and sealed with `TOKEN_KEY`, and stripped
+      from stored calls.
+  - **Not built yet.** A bot's own Slack app (`bots/<id>/slack/*`, Slack grants, a bot's avatar) and
+    Discord: those routes answer 404, which the desktop reads as that feature being off. Prompts are
+    kept as turn state but not shown in the source thread. Team sharing in the app is still switched
+    by Orca Cloud's per-account flag, so the desktop's sharing views stay off on a Blackfish host
     until that switch reads the Blackfish provider.
   - **Tests.** `cloud/apps/blackfish-connector/test/connector.test.ts` runs the Worker in workerd
     (`wrangler dev`, local D1 and Durable Objects): host keys and login tokens, forged and stale
@@ -4067,14 +4089,19 @@ ones `SLRM-123 `).
     for GitHub (adding access), Linear (its sealed login opened with this computer's key) and Slack,
     the Settings reads and writes, a GitHub mention that starts the bot's chat, the app's reply posted
     as a comment and a follow-up send, and a teammate's `sharedBotsCloud` list and accept;
-    `blackfish-connector-access.test.ts` covers the provider choice. The release workflow installs
+    `test/routes.test.ts` (BAD-1896) runs the remaining routes in workerd against the same stand-in,
+    and `blackfish-connector-routes-wiring.test.ts` drives the app's own `listHostAccessRequests`,
+    `redeemHostAccessRequest` and `decideHostAccessRequest`, the Settings member lookups, its turn
+    events after a Slack mention, `postConnectorAction`, `postConnectorBotMessage`,
+    `webhookCloudCalls` with a caller's call reaching its trigger runner, and an item ask in the
+    app's own contract shape; `blackfish-connector-access.test.ts` covers the provider choice. The release workflow installs
     `cloud/` and runs the Worker's tests (Blackfish Cloud tests step). Each fails with its part undone.
   - Code is in `cloud/apps/blackfish-connector/` (the Worker, its tests and deploy script),
     `src/shared/fork/blackfish-connector.ts` (the key reader), `src/main/fork/blackfish-connector/`
     (the access choice and address) and `src/renderer/src/fork/blackfish-connector/` (the card and its
-    search entry). The provider readers in `stably-cloud.ts` and `stably-cloud-source.ts`
-    (`forkCloudProvider`, `forkCloudDomain`, `currentForkCloudProvider`, `forkCloudServiceUrl`) are a
-    stand-in with the names the Blackfish Cloud foundation (BAD-1887) uses; its version replaces them.
+    search entry). The provider readers are the Blackfish Cloud foundation's (BAD-1887, below):
+    `currentForkCloudProvider`, `currentForkCloudSettings`, and `currentForkCloudServiceUrl` for the
+    address (null with no domain).
 - **Blackfish share links and feeds (BAD-1890).** Blackfish runs its own share service and feeds
   (Blackfish Cloud, `docs/blackfish-cloud.md`): one Cloudflare Worker, `cloud/apps/blackfish-share`,
   serves `share.<domain>` (artifact pages, skill and bot links and their packages) and
@@ -4189,9 +4216,6 @@ ones `SLRM-123 `).
       `OrcaServerSignIn` approve-in-browser flow against the local Worker with the provider set to
       Blackfish, the link checked with the phone's own `host-sign-in-sites.ts`, approved through
       GitHub in the browser, and the host signed in.
-      search entry). The provider readers are the Blackfish Cloud foundation's (BAD-1887, below):
-      `currentForkCloudProvider`, `currentForkCloudSettings`, and `currentForkCloudServiceUrl` for the
-      address (null with no domain).
 - **Blackfish Cloud provider (BAD-1887).** The switch above grows into a choice of who hosts every
   hosted service: upstream Orca, Blackfish Cloud (the fork's own Workers at `<service>.<domain>`, built
   for many users: an account is a GitHub user, hosts belong to accounts) or none. The architecture,
@@ -12827,6 +12851,7 @@ Apply these in this order. Each one is a single commit.
 583. `BAD-1895 The phone opens a server sign-in approval link on Blackfish's login.<domain> when its build names the domain (EXPO_PUBLIC_BLACKFISH_CLOUD_DOMAIN, optionally one provider with EXPO_PUBLIC_BLACKFISH_CLOUD_PROVIDER), still never a site the computer names; the Blackfish login Worker answers 429 rate_limited per IP on every sign-in and token route and per account where the account is known; the skill and bot share links the renderer writes, parses and shows follow the provider (share.<domain> or forkCloudShareUrl for Blackfish, app.orca.dev for Orca)`
 584. `BAD-1877 A chat names an MCP server its agent reports failed, needing a sign-in or still starting after 15 seconds in one Orca row that clears when they are back (Claude's init and the /mcp panel, Codex's startup status), and orca agent wait and a worker's done report name the same servers`
 585. `BAD-1869 orca <url>, run as BROWSER by a terminal tool, prints the address first and exits 0 when no window opens the page; orca open-url --url keeps its exit status`
+586. `BAD-1896 Blackfish Cloud connector, the remaining routes: Request access (recorded from a Slack or Linear mention by someone a bot does not take, owner-only link, list, redeem and decide), Linear and GitHub member lookups, turn state (applied once per batch, Slack pickup and done reactions, unlinked frees the thread), the shared verbs on actions, a bot's own posts, item asks (Slack card and its button answers) and cloud-hosted webhooks; login's connector token carries the verified email`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

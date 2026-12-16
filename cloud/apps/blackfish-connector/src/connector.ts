@@ -1,13 +1,22 @@
 // The connector contract's routes (cloud/packages/connector-contract/src/connector-endpoints.ts) for
-// a signed-in host: hello, poll, acks and events carry its bots' event rules and their deliveries;
-// replies post a bot's answer where its conversation is (BAD-1893); the connect trips, links and
-// default bots are the account's; the shares routes serve bot shares. A route not served here answers
-// 404, which the desktop reads as that feature being off.
+// a signed-in host: hello, poll, acks and events carry its bots' event rules, their deliveries and
+// its turn state; replies post a bot's answer where its conversation is (BAD-1893); the connect
+// trips, links and default bots are the account's; the shares routes serve bot shares. BAD-1896:
+// access requests, actions, item asks, webhooks, a bot's own posts and member lookups. A route not
+// served here (Discord, a bot's own Slack app) answers 404, which the desktop reads as that feature
+// being off.
 import { CONNECTOR_PATHS } from '../../../packages/connector-contract/src/connector-endpoints'
 import { CONNECTOR_LIMITS } from '../../../packages/connector-contract/src/connector-limits'
 import { ConnectorHelloRequestSchema } from '../../../packages/connector-contract/src/hello-messages'
 import { ConnectorAcksRequestSchema, ConnectorPollRequestSchema } from '../../../packages/connector-contract/src/delivery-messages'
-import { ConnectorReplyRequestSchema } from '../../../packages/connector-contract/src/event-messages'
+import { ConnectorEventsRequestSchema, ConnectorReplyRequestSchema } from '../../../packages/connector-contract/src/event-messages'
+import { WEBHOOK_ROUTE_ROOTS } from '../../../packages/connector-contract/src/webhook-routes'
+import { accessRequests } from './access-requests'
+import { actions, botPost } from './actions'
+import { syncItemAsk } from './item-asks'
+import { gitHubUsers, linearMembers } from './members'
+import { takeTurnEvents } from './turns'
+import { helloHooks, webhookRoutes } from './webhooks'
 import { z } from 'zod'
 import { authenticate, readBearer } from './auth'
 import { saveHello } from './bots'
@@ -21,7 +30,6 @@ import { PostUnavailable, postReply } from './posting'
 import { ensureSchema } from './schema'
 import { hostShares, teammateShares } from './shares'
 
-const HelloRevBody = z.object({ v: z.literal(1), helloRev: z.number().int().nonnegative() })
 const DefaultBotBody = z.object({ v: z.literal(1), botId: z.string().min(1).max(CONNECTOR_LIMITS.maxBotIdLength).nullable(), userId: z.string().min(1).max(128).optional() })
 
 function queue(env: Env, host: HostIdentity) {
@@ -72,7 +80,8 @@ export async function connector(env: Env, request: Request, path: string): Promi
     if (hello instanceof Response) return hello
     const answer = await queue(env, host).sayHello(hello)
     await saveHello(env.DB, host, hello)
-    return json(answer)
+    const webhookTombstones = env.TOKEN_KEY ? await helloHooks(env, host, hello) : []
+    return json(webhookTombstones.length > 0 ? { ...answer, webhookTombstones } : answer)
   }
   if (path === CONNECTOR_PATHS.poll && method === 'POST') {
     const poll = await body(ConnectorPollRequestSchema)
@@ -85,20 +94,33 @@ export async function connector(env: Env, request: Request, path: string): Promi
     if (acks instanceof Response) return acks
     return (await queue(env, host).acks(acks.helloRev, acks.acks)) ? noContent() : refuse(409, 'hello_required')
   }
-  // Turn events are what a source thread shows (working, prompts); answers come through replies,
-  // since this cloud does not list replies.outbox. They are taken under the current hello and dropped.
+  // Turn events (BAD-1896, turns.ts): each conversation's turn state, and what its thread shows.
+  // Answers come through replies, since this cloud does not list replies.outbox.
   if (path === CONNECTOR_PATHS.events && method === 'POST') {
-    const events = await body(HelloRevBody.passthrough())
+    const events = await body(ConnectorEventsRequestSchema)
     if (events instanceof Response) return events
-    return (await queue(env, host).isCurrent(events.helloRev)) ? noContent() : refuse(409, 'hello_required')
+    return takeTurnEvents(env, host, events)
   }
   if (path === CONNECTOR_PATHS.replies && method === 'POST') {
     const reply = await body(ConnectorReplyRequestSchema)
     if (reply instanceof Response) return reply
     return replies(env, host, reply)
   }
-  if (path === CONNECTOR_PATHS.accessRequests && method === 'GET') {
-    return json({ requests: [] })
+  if (path === CONNECTOR_PATHS.accessRequests || path.startsWith(`${CONNECTOR_PATHS.accessRequests}/`)) {
+    return accessRequests(env, host, method, path.slice(CONNECTOR_PATHS.accessRequests.length), body)
+  }
+  if (path === CONNECTOR_PATHS.actions && method === 'POST') {
+    return actions(env, host, body)
+  }
+  if (path === CONNECTOR_PATHS.itemAsks && method === 'POST') {
+    return syncItemAsk(env, host, body)
+  }
+  if (path.startsWith(WEBHOOK_ROUTE_ROOTS.hooks) || path.startsWith(`${WEBHOOK_ROUTE_ROOTS.calls}/`)) {
+    return webhookRoutes(env, host, request, path, body)
+  }
+  const botPostRoute = new RegExp(`^${CONNECTOR_PATHS.bots}/([^/]+)/(posts|linear/comments)$`).exec(path)
+  if (botPostRoute && method === 'POST') {
+    return botPost(env, host, decode(botPostRoute[1]), botPostRoute[2] as 'posts' | 'linear/comments', body)
   }
   if (path === CONNECTOR_PATHS.links && method === 'GET') {
     return links(env, host)
@@ -125,6 +147,9 @@ export async function connector(env: Env, request: Request, path: string): Promi
     await unlink(env.DB, host.accountId, { source: 'github', ...(userId ? { userId } : {}) })
     return noContent()
   }
+  if (path === `${CONNECTOR_PATHS.github}/users` && method === 'GET') {
+    return gitHubUsers(env, host, url.searchParams.get('q') ?? '')
+  }
   if (path === `${CONNECTOR_PATHS.github}/default-bot` && method === 'PUT') {
     const chosen = await body(DefaultBotBody)
     if (chosen instanceof Response) return chosen
@@ -134,14 +159,17 @@ export async function connector(env: Env, request: Request, path: string): Promi
   if (path === `${CONNECTOR_PATHS.linear}/state` && method === 'GET') {
     return linearState(env, host)
   }
-  const linearWorkspace = new RegExp(`^${CONNECTOR_PATHS.linear}/workspaces/([^/]+)(/default-bot)?$`).exec(path)
+  const linearWorkspace = new RegExp(`^${CONNECTOR_PATHS.linear}/workspaces/([^/]+)(/default-bot|/members)?$`).exec(path)
   if (linearWorkspace) {
     const workspaceId = decode(linearWorkspace[1])
+    if (linearWorkspace[2] === '/members' && method === 'GET') {
+      return linearMembers(env, host, workspaceId, url.searchParams.get('q') ?? '')
+    }
     if (!linearWorkspace[2] && method === 'DELETE') {
       await unlink(env.DB, host.accountId, { source: 'linear', workspaceId })
       return noContent()
     }
-    if (linearWorkspace[2] && method === 'PUT') {
+    if (linearWorkspace[2] === '/default-bot' && method === 'PUT') {
       const chosen = await body(DefaultBotBody)
       if (chosen instanceof Response) return chosen
       return (await setDefaultBot(env.DB, host.accountId, { source: 'linear', workspaceId }, chosen.botId)) ? noContent() : refuse(404, 'not_linked')

@@ -225,7 +225,7 @@ domain, or the provider `none`, sign-in reads as not configured and nothing is c
 (`src/main/fork/blackfish-cloud/blackfish-login-config.ts`). The wiring test runs with the provider
 set to Blackfish and the domain `blackfish.example` routed to the local Worker.
 
-## connector.\<domain\>: GitHub, Linear and Slack (BAD-1889, BAD-1893)
+## connector.\<domain\>: GitHub, Linear and Slack (BAD-1889, BAD-1893, BAD-1896)
 
 `cloud/apps/blackfish-connector` serves the connector contract (`cloud/packages/connector-contract`)
 the desktop and orcad already speak; `cloud/apps/blackfish-connector/README.md` has the routes, the
@@ -245,7 +245,17 @@ source apps to create and the deploy. In short:
   holds only ciphertext until the redeem) and Slack (Sign in with Slack), back to the desktop's
   loopback with a one-time result. Links, state and default bots come from what the trips recorded.
 - **Shares**: a bot's `sharedWith` from its host's hello, the teammate's list, accept, decline and
-  held messages, the host's sealed offer and a phone's share credential (by hash only).
+  held messages, the host's sealed offer and a phone's share credential (by hash only). An invite
+  sent to an email resolves when its person's connector token carries `email` with
+  `email_verified: true`, which login mints from the email GitHub verified (BAD-1896).
+- **The rest (BAD-1896)**: Request access (a Slack or Linear mention from someone a bot does not take
+  is recorded for the bot's account, with a link only its owner's Orca opens), Linear and GitHub
+  member lookups, turn state (each host's turn events kept per conversation; Slack threads get
+  pickup and done reactions), the shared verbs on `actions` (post, read, react, edit, delete), a
+  bot's own posts, item asks (a Slack question card per cycle, answered with its buttons through
+  Slack interactivity at `/webhooks/slack/interactions`) and cloud-hosted webhooks
+  (`https://connector.<domain>/hooks/<hookId>/<key>`). Not served: Discord and a bot's own Slack
+  app.
 
 Secrets: `ADMIN_TOKEN`, `TOKEN_KEY`, the GitHub App's `GITHUB_APP_ID`, `GITHUB_APP_SLUG`,
 `GITHUB_APP_BOT_USER_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`

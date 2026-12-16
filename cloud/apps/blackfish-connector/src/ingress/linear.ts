@@ -54,7 +54,9 @@ export function readLinear(deliveryId: string, payload: unknown, mentionNames: r
       out.push({ ...withMessage(event, deliveryId, organizationId, issueId, text, mentioned), ...(mentioned ? {} : { conversationOnly: true as const }) })
     }
   }
-  return { organizationId, timestampMs, events: out }
+  // The email Linear verified for the actor names them on a Request access ask (BAD-1896).
+  const email = typeof actor.email === 'string' && actor.email.length <= 254 ? actor.email : undefined
+  return { organizationId, timestampMs, events: email ? out.map((event) => ({ ...event, actorDetail: email })) : out }
 }
 
 function withMessage(event: IngressEvent, deliveryId: string, organizationId: string, issueId: string | undefined, text: string | undefined, mentioned: boolean): IngressEvent {

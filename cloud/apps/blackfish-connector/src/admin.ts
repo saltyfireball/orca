@@ -6,6 +6,7 @@
 //   POST   /admin/installations  { source, workspaceId, accountId?, ownerUserId?, webhookSecret?, mentionNames? }
 //   DELETE /admin/installations/<source>/<workspaceId>
 //   GET    /admin/hosts/<id>/queue
+//   GET    /admin/hosts/<id>/turns  (BAD-1896: each linked conversation's turn state)
 //   PUT    /admin/post-tokens    { source, workspaceId, token | null }  (BAD-1893: the token replies post
 //                                 with in a Linear organization (an app token) or Slack team (a bot token))
 import { z } from 'zod'
@@ -68,6 +69,10 @@ export async function admin(env: Env, request: Request, path: string): Promise<R
   if (request.method === 'GET' && parts.length === 3 && parts[0] === 'hosts' && parts[2] === 'queue') {
     const hostId = decodeURIComponent(parts[1]!)
     return json(await env.HOST_QUEUE.get(env.HOST_QUEUE.idFromName(hostId)).pending())
+  }
+  if (request.method === 'GET' && parts.length === 3 && parts[0] === 'hosts' && parts[2] === 'turns') {
+    const hostId = decodeURIComponent(parts[1]!)
+    return json(await env.HOST_QUEUE.get(env.HOST_QUEUE.idFromName(hostId)).turns())
   }
   if (request.method === 'POST' && parts.length === 1 && parts[0] === 'installations') {
     const row = await body(InstallationSchema)

@@ -18,6 +18,9 @@ export type IngressEvent = {
   message?: SourceMessage
   // Only a bot conversation may take it; no automation rule is matched against it.
   conversationOnly?: true
+  // BAD-1896. What the source verified about the actor beyond their id (Linear: their email), for a
+  // Request access ask.
+  actorDetail?: string
 }
 
 /** Where a bot's reply to a conversation is posted. */

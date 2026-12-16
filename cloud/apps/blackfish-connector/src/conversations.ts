@@ -2,14 +2,17 @@
 // after it, a bot's handle) starts the bot's conversation on its host, bound to the thread, issue
 // or pull request; later messages there from people who may ask the bot continue it. A host's
 // replies come back through /v1/connector/replies (replies.ts), posted where the thread is.
+import { z } from 'zod'
 import { CONNECTOR_LIMITS } from '../../../packages/connector-contract/src/connector-limits'
 import { BARE_MENTION_TEXT } from '../../../packages/connector-contract/src/delivery-messages'
 import type { ConnectorBot } from '../../../packages/connector-contract/src/hello-messages'
 import { botsOf, hostedBot, type HostedBot } from './bots'
-import type { Env } from './env'
+import { sourceUrl, type Env } from './env'
 import type { IngressEvent, PostTarget, SourceMessage } from './events'
 import { GITHUB_LINK_WORKSPACE, linksOf } from './links'
 import { ensureSchema } from './schema'
+import { recordAccessRequest } from './access-requests'
+import { call, PostUnavailable, postReply, postToken } from './posting'
 
 export type Thread = { source: string; conversationId: string; accountId: string; hostId: string; botId: string; target: PostTarget }
 
@@ -213,6 +216,7 @@ async function routeOne(env: Env, event: IngressEvent, message: SourceMessage, l
   }
   const pick = await pickBot(env, event, message, listeners, names)
   if (!pick) {
+    await askForAccess(env, event, message, listeners, names)
     return 0
   }
   const thread = await bind(env.DB, {
@@ -242,7 +246,73 @@ async function routeOne(env: Env, event: IngressEvent, message: SourceMessage, l
   })
 }
 
-async function queue(env: Env, hostId: string, message: SourceMessage, delivery: Record<string, unknown> & { conversation: { source: string } }): Promise<number> {
+/**
+ * BAD-1896. A mention in Slack or Linear of a bot that does not take its writer (named by its
+ * handle, or the only bot turned on there): records a Request access ask for the bot's owner and
+ * says so in the thread, once while it waits.
+ */
+async function askForAccess(env: Env, event: IngressEvent, message: SourceMessage, listeners: Listener[], names: string[]): Promise<void> {
+  if (event.source !== 'slack' && event.source !== 'linear') {
+    return
+  }
+  const { handle } = afterMention(message.text, names)
+  const listenerOf = new Map(listeners.map((listener) => [listener.accountId, listener]))
+  const serving = (await botsOf(env.DB, listeners.map((listener) => listener.accountId))).filter((hosted) => servesHere(hosted.bot, event))
+  const named = handle ? serving.filter((hosted) => hosted.bot.handle === handle) : []
+  const asked = named.length === 1 ? named[0]! : serving.length === 1 ? serving[0]! : null
+  if (!asked || roleOf(asked.bot, listenerOf.get(asked.accountId)!, event)) {
+    return
+  }
+  const requester = {
+    id: event.quote.actorId,
+    name: event.quote.actor ?? '',
+    handle: '',
+    detail: event.actorDetail ?? '',
+    ...(event.source === 'slack' ? await slackPerson(env, event.workspaceId, event.quote.actorId) : {})
+  }
+  const recorded = await recordAccessRequest(env.DB, { accountId: asked.accountId, botId: asked.bot.id, event, requester })
+  if (!recorded) {
+    return
+  }
+  try {
+    // The link opens the request in its owner's Orca only (the redeem refuses any other account).
+    await postReply(env, message.target, `${asked.bot.name} doesn't take requests from you yet. I've asked its owner to add you. Owner: orca://bot/access-request?t=${recorded.token}`)
+  } catch (error) {
+    if (!(error instanceof PostUnavailable)) throw error
+  }
+}
+
+/** Slack's username, real name and picture of a person, read with the team's posting token; empty when not available. */
+async function slackPerson(env: Env, teamId: string, userId: string): Promise<{ name?: string; handle?: string; detail?: string; avatarUrl?: string }> {
+  try {
+    const token = await postToken(env, 'slack', teamId)
+    const info = await call(
+      `${sourceUrl(env, 'slackApi')}/api/users.info?user=${encodeURIComponent(userId)}`,
+      { headers: { authorization: `Bearer ${token}` } },
+      z.object({ ok: z.literal(true), user: z.object({ name: z.string().optional(), real_name: z.string().optional(), profile: z.object({ display_name: z.string().optional(), image_192: z.string().optional() }).optional() }) })
+    )
+    const user = info.user
+    const name = user.profile?.display_name || user.real_name || user.name
+    return {
+      ...(name ? { name: name.slice(0, 200) } : {}),
+      ...(user.name ? { handle: user.name.slice(0, 200) } : {}),
+      ...(user.real_name ? { detail: user.real_name.slice(0, 200) } : {}),
+      ...(user.profile?.image_192?.startsWith('https://') ? { avatarUrl: user.profile.image_192 } : {})
+    }
+  } catch (error) {
+    if (error instanceof PostUnavailable) return {}
+    throw error
+  }
+}
+
+async function queue(env: Env, hostId: string, message: SourceMessage, delivery: Record<string, unknown> & { conversation: { source: string; externalId: string } }): Promise<number> {
+  // A Slack message's pickup and finished reactions go on the newest one asked (turns.ts).
+  if (message.target.source === 'slack') {
+    const ts = message.key.slice(message.key.indexOf(':') + 1)
+    await env.DB.prepare('INSERT INTO thread_asks (source, conversation_id, message_id, at) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET message_id = excluded.message_id, at = excluded.at')
+      .bind('slack', delivery.conversation.externalId, ts, Date.now())
+      .run()
+  }
   const stub = env.HOST_QUEUE.get(env.HOST_QUEUE.idFromName(hostId))
   return (await stub.enqueue(`${message.target.source}:${message.key}`, 'request', delivery)) ? 1 : 0
 }

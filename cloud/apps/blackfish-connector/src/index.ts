@@ -3,6 +3,8 @@
 //   /webhooks/github    GitHub App webhooks
 //   /webhooks/linear    Linear webhooks
 //   /webhooks/slack     Slack Events API
+//   /webhooks/slack/interactions   Slack interactivity (an item ask's buttons, BAD-1896)
+//   /hooks/<hookId>[/<key>]        a cloud-hosted webhook's calls (webhooks.ts, BAD-1896)
 //   /connect/<source>/callback, /connect/github/setup   the browser's side of a connect trip (connect.ts)
 //   /admin/*            the operator's API (admin.ts)
 //   /health             liveness
@@ -12,7 +14,9 @@ import { connector } from './connector'
 import type { Env } from './env'
 import { HostQueue } from './host-queue'
 import { json, refuse } from './http'
-import { githubWebhook, INGRESS_PATHS, linearWebhook, slackWebhook } from './ingress'
+import { githubWebhook, INGRESS_PATHS, linearWebhook, slackInteraction, slackWebhook } from './ingress'
+import { WEBHOOK_PATH_PREFIX } from '../../../packages/connector-contract/src/webhook-names'
+import { hookCall } from './webhooks'
 
 export { HostQueue }
 
@@ -32,6 +36,12 @@ async function handle(request: Request, env: Env): Promise<Response> {
   }
   if (request.method === 'POST' && path === INGRESS_PATHS.slack) {
     return slackWebhook(env, request)
+  }
+  if (request.method === 'POST' && path === INGRESS_PATHS.slackInteractions) {
+    return slackInteraction(env, request)
+  }
+  if (path.startsWith(WEBHOOK_PATH_PREFIX)) {
+    return hookCall(env, request, path)
   }
   if (request.method === 'GET' && path === '/connect/github/setup') {
     return gitHubSetup(env, new URL(request.url))

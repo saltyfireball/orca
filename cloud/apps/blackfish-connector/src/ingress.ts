@@ -10,12 +10,14 @@ import { readText, json, refuse } from './http'
 import { readGitHub } from './ingress/github'
 import { linearOrganization, readLinear } from './ingress/linear'
 import { readSlack } from './ingress/slack'
+import { itemAskPress } from './item-asks'
 import { freshTimestamp, verifyGitHub, verifyLinear, verifySlack } from './ingress/verify'
 
 export const INGRESS_PATHS = {
   github: '/webhooks/github',
   linear: '/webhooks/linear',
-  slack: '/webhooks/slack'
+  slack: '/webhooks/slack',
+  slackInteractions: '/webhooks/slack/interactions'
 } as const
 
 // GitHub caps a webhook at 25 MB; the fields read here are near the top, but the signature is over all of it.
@@ -171,4 +173,25 @@ export async function slackWebhook(env: Env, request: Request): Promise<Response
   // The app's own user in the team, so its own messages never start a rule.
   const botUserId = String((parse(text) as { authorizations?: { user_id?: string }[] } | null)?.authorizations?.[0]?.user_id ?? '')
   return once(env, 'slack', read.eventId, () => route(env, 'slack', teamId, read.events, botUserId, []))
+}
+
+/** BAD-1896. Slack interactivity: a form post (`payload=<json>`), signed as events are. */
+export async function slackInteraction(env: Env, request: Request): Promise<Response> {
+  if (!env.SLACK_SIGNING_SECRET) {
+    return refuse(503, 'not_configured')
+  }
+  const text = await readText(request, 1024 * 1024)
+  if (text === null) {
+    return refuse(413, 'request_too_large')
+  }
+  const timestamp = request.headers.get('x-slack-request-timestamp')
+  if (!freshTimestamp(Number(timestamp) * 1000)) {
+    return refuse(401, 'stale')
+  }
+  if (!(await verifySlack(env.SLACK_SIGNING_SECRET, text, timestamp, request.headers.get('x-slack-signature')))) {
+    return refuse(401, 'bad_signature')
+  }
+  await itemAskPress(env, parse(new URLSearchParams(text).get('payload') ?? ''))
+  // Slack wants an empty 200 within three seconds; the card is updated in place.
+  return new Response(null, { status: 200 })
 }

@@ -26,12 +26,59 @@ The repository never names the real domain: `wrangler.jsonc` is for local runs o
   routed once, to the hosts of every account that may hear that workspace (its owner, and accounts
   whose person proved on a connect trip that they belong there). A message that mentions the app
   starts a bot conversation (below).
-- `/admin/*` (Bearer `ADMIN_TOKEN`): accounts, host keys, installation links, posting tokens.
+- BAD-1896: `/v1/connector/access-requests` (list, `redeem`, `<id>/decision`), `actions`,
+  `item-asks`, `webhooks` and `webhook-calls`, `bots/<id>/posts` and `bots/<id>/linear/comments`,
+  `linear/workspaces/<id>/members` and `github/users`, and turn state on `events` (see below).
+- `/webhooks/slack/interactions`: Slack interactivity (an item ask's buttons).
+- `/hooks/<hookId>[/<key>]`: a cloud-hosted webhook's calls.
+- `/admin/*` (Bearer `ADMIN_TOKEN`): accounts, host keys, installation links, posting tokens, a
+  host's queue and turn state.
 - `/health`.
 
-Not served yet: access requests (answered empty), cloud-hosted webhooks, `actions`, item asks, a
-bot's own Slack app and Slack grants, bot posts outside a conversation, member lookups and Discord.
-Those routes answer 404.
+Not served: a bot's own Slack app and Slack grants (`bots/<id>/slack/*`, `slack/grants`, a bot's
+avatar) and Discord. Those routes answer 404, which the desktop reads as that feature being off.
+
+## The rest of the contract (BAD-1896)
+
+- **Request access.** A mention in Slack or Linear of a bot (by its handle, or the only bot turned on
+  there) from someone it does not take records one request for the bot's account while it waits
+  (7 days), names them as the source verified them (Slack: username, real name and picture through
+  `users.info`; Linear: the email in the webhook's actor), and says in the thread that the owner was
+  asked, with the owner's link `orca://bot/access-request?t=<token>`. Only the owner's account opens
+  the link (`not_owner` otherwise), once, and only on a machine that has the bot (`not_here` leaves
+  it unspent). The owner's Orca grants or declines it once; a grant is listed under `granted` until
+  the bot's next hello lists the person.
+- **Member lookups.** `linear/workspaces/<id>/members?q=` reads the organization's active members
+  (no guests or apps) with its posting token; `github/users?q=` finds one GitHub user by exact login.
+  Only a workspace the account reaches is read.
+- **Turn state.** `events` batches are applied once per (hello, seq) in the host's Durable Object:
+  each linked conversation's turn, prompt, acts-for and workers. A Slack thread's asking message
+  gets `:eyes:` when a turn starts and `:white_check_mark:` (`:x:` for a failed turn) when it ends;
+  an `unlinked` chat frees its thread. `GET /admin/hosts/<id>/turns` shows the state.
+- **Actions** (`actions` is listed in the hello answer): `capabilities`, `places`, `post`, `read`,
+  `react`, `edit` and `delete` by ref, as the GitHub App or with the workspace's posting token, in a
+  workspace the account reaches, for a bot the calling host lists. A post is made once per `postId`.
+  Other verbs answer `unsupported`. Refs: `github:<installation>:<repo id>[:<number>[:<comment id>]]`,
+  `linear:<org>:<issue id>[::<comment id>]`, `slack:<team>:<channel>[:<thread ts>][:<message ts>]`.
+- **A bot's own posts.** `bots/<id>/posts` posts in a Slack channel (the request's `teamId`, else
+  the bot's first Slack workspace) and `bots/<id>/linear/comments` comments on a Linear issue by key,
+  once per `postId`, with the workspace's posting token.
+- **Item asks** (`item.ask.card`): the host bound to a Slack thread syncs one card per item cycle;
+  a newer revision edits it, an older one is `stale`, another cycle waits (`active_cycle_conflict`)
+  until the open one is retired. A one-question, single-choice card has a button per option; a press
+  by the owner's person or someone on Who can ask is an `item_answer` delivery, once per card.
+- **Cloud-hosted webhooks** (`webhooks`, listed while `TOKEN_KEY` is set): mint, list, read, pause,
+  reveal, rotate (the old key works 24 hours, or stops now and cancels waiting calls), a sender's
+  signing secret (`standard`, `github`, `linear`, `sentry`, `stripe`, `pagerduty`; generated or
+  pasted), sample calls, call history, a call's scrubbed envelope and its one start grant under the
+  run caps (200 per hook and 300 per account an hour). A caller POSTs to
+  `https://connector.<domain>/hooks/<hookId>/<key>` (or with `Authorization: Bearer <key>`); the
+  call is queued for the hook's rule when the host's hello lists it and its filters match, and the
+  key never reaches the stored call. Keys are kept as hashes and sealed with `TOKEN_KEY`.
+
+The Slack app needs, beyond BAD-1893's, the bot scopes `reactions:write`, `users:read`,
+`channels:history` (and `groups:history` for private channels), and Interactivity on with the request
+URL `https://connector.<domain>/webhooks/slack/interactions`.
 
 ## Bot conversations
 

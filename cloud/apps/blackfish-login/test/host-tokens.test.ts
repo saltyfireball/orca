@@ -88,6 +88,22 @@ describe('connector tokens', () => {
     expect(wake.payload).toMatchObject({ sub: session.cloud.userId, mid: machineId, purpose: 'connector-wake' })
   })
 
+  // BAD-1896: the connector resolves a bot share sent to an email to the account that verified it.
+  it('carries the email GitHub verified, and none for an account without one', async () => {
+    const session = await signInAs(worker, OWNER)
+    const mint = async (accessToken: string, machineId: string) => {
+      const response = await postJson(worker, '/v1/desktop/auth/connector-token', { machineId }, accessToken)
+      expect(response.status).toBe(200)
+      const body = (await response.json()) as { connectorToken: string }
+      return (await jwtVerify(body.connectorToken, keys(), { issuer: worker.url, audience: 'orca-connector' })).payload
+    }
+    expect(await mint(session.accessToken, 'install-email-claim-0001')).toMatchObject({ email: 'host@example.com', email_verified: true })
+    const quiet = await signInAs(worker, { id: OTHER.id, login: OTHER.login })
+    const payload = await mint(quiet.accessToken, 'install-email-claim-0002')
+    expect(payload.email).toBeUndefined()
+    expect(payload.email_verified).toBeUndefined()
+  })
+
   it('refuses a malformed install id and another account’s install', async () => {
     const owner = await signInAs(worker, OWNER)
     expect((await postJson(worker, '/v1/desktop/auth/connector-token', { machineId: 'short' }, owner.accessToken)).status).toBe(400)

@@ -5,7 +5,7 @@
 import { createHash, createPublicKey, generateKeyPairSync, verify } from 'node:crypto'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 
-export type Posted = { source: 'github' | 'linear' | 'slack'; where: string; text: string; auth: string }
+export type Posted = { source: 'github' | 'linear' | 'slack'; where: string; text: string; auth: string; blocks?: unknown }
 
 export type FakeSources = {
   origin: string
@@ -15,6 +15,13 @@ export type FakeSources = {
   linear: { viewer: { id: string; name: string; displayName: string; email: string; active: boolean; guest: boolean }; organization: { id: string; name: string; urlKey: string } }
   slack: { userId: string; teamId: string; teamName: string; name: string }
   posted: Posted[]
+  // BAD-1896: every request the Worker made (path, method, body), and what the stand-in holds.
+  calls: { method: string; path: string; body: string; auth: string }[]
+  reactions: { source: string; where: string; name: string; removed?: true }[]
+  edited: { source: string; where: string; text: string | null }[]
+  slackUsers: Record<string, { name: string; real_name: string }>
+  linearUsers: { id: string; name: string; displayName: string; active: boolean; guest: boolean }[]
+  githubUsers: Record<string, { id: number; login: string; type: string }>
   // Set once the Worker's origin is known: where the install page sends the browser back.
   setWorkerOrigin: (origin: string) => void
   // The install page installs the app on this account (GitHub's own choice in the real page).
@@ -66,6 +73,12 @@ export async function startFakeSources(): Promise<FakeSources> {
     },
     slack: { userId: 'UFIXTURE1', teamId: 'TFIXTURE1', teamName: 'Sample Team', name: 'Sam' },
     posted: [],
+    calls: [],
+    reactions: [],
+    edited: [],
+    slackUsers: {},
+    linearUsers: [],
+    githubUsers: {},
     setWorkerOrigin: (origin) => (workerOrigin = origin),
     installOn: { id: 4242001, login: 'octo-owner' }
   }
@@ -75,6 +88,8 @@ export async function startFakeSources(): Promise<FakeSources> {
       const path = url.pathname
       const body = request.method === 'POST' ? await readBody(request) : ''
       const auth = request.headers.authorization ?? ''
+      fake.calls.push({ method: request.method ?? 'GET', path: `${path}${url.search}`, body, auth })
+      if (extraRoutes(fake, request.method ?? 'GET', path, url, body, auth, response)) return
       const approve = () => {
         const code = `code-${Math.random().toString(36).slice(2)}`
         const challenge = url.searchParams.get('code_challenge')
@@ -157,8 +172,8 @@ export async function startFakeSources(): Promise<FakeSources> {
         })
       }
       if (path === '/slapi/api/chat.postMessage') {
-        const sent = JSON.parse(body) as { channel: string; thread_ts: string; text: string }
-        fake.posted.push({ source: 'slack', where: `${sent.channel}:${sent.thread_ts}`, text: sent.text, auth })
+        const sent = JSON.parse(body) as { channel: string; thread_ts?: string; text: string; blocks?: unknown }
+        fake.posted.push({ source: 'slack', where: `${sent.channel}:${sent.thread_ts ?? ''}`, text: sent.text, auth, ...(sent.blocks ? { blocks: sent.blocks } : {}) })
         return send(response, 200, { ok: true, ts: `1700000000.${String(fake.posted.length).padStart(6, '0')}` })
       }
       send(response, 404, { error: 'not_found', path })
@@ -205,4 +220,101 @@ export async function browse(start: string, stopAt: (url: URL) => boolean): Prom
     return { url, status: response.status, text: await response.text() }
   }
   throw new Error('too many redirects')
+}
+
+/**
+ * BAD-1896. The rest the Worker calls: GitHub repositories, comments, reactions and users; Linear
+ * users, comments and reactions; Slack users, reactions, history, updates and deletes. True when
+ * answered here.
+ */
+function extraRoutes(fake: FakeSources, method: string, path: string, url: URL, body: string, auth: string, response: ServerResponse): boolean {
+  const ok = (value: unknown, status = 200) => {
+    send(response, status, value)
+    return true
+  }
+  // GitHub
+  const repo = /^\/ghapi\/repositories\/(\d+)$/.exec(path)
+  if (repo) return ok({ id: Number(repo[1]), full_name: 'octo-owner/sample-repo' })
+  const user = /^\/ghapi\/users\/([^/]+)$/.exec(path)
+  if (user) {
+    const found = fake.githubUsers[decodeURIComponent(user[1]!).toLowerCase()]
+    return found ? ok(found) : ok({ message: 'Not Found' }, 404)
+  }
+  const list = /^\/ghapi\/repos\/([^/]+)\/([^/]+)\/issues\/(\d+)\/comments$/.exec(path)
+  if (list && method === 'GET') {
+    const where = `${list[1]}/${list[2]}#${list[3]}`
+    return ok(
+      fake.posted
+        .map((post, index) => ({ post, id: 5001 + index }))
+        .filter(({ post }) => post.source === 'github' && post.where === where)
+        .map(({ post, id }) => ({ id, body: post.text, created_at: new Date(1_700_000_000_000 + id).toISOString(), user: { login: 'sample-app[bot]' } }))
+    )
+  }
+  const reaction = /^\/ghapi\/repos\/[^/]+\/[^/]+\/issues\/comments\/(\d+)\/reactions$/.exec(path)
+  if (reaction && method === 'POST') {
+    if (!auth.startsWith('Bearer ghs_installation_')) return ok({}, 401)
+    fake.reactions.push({ source: 'github', where: reaction[1]!, name: (JSON.parse(body) as { content: string }).content })
+    return ok({ id: 1 }, 201)
+  }
+  const comment = /^\/ghapi\/repos\/[^/]+\/[^/]+\/issues\/comments\/(\d+)$/.exec(path)
+  if (comment && (method === 'PATCH' || method === 'DELETE')) {
+    fake.edited.push({ source: 'github', where: comment[1]!, text: method === 'PATCH' ? (JSON.parse(body) as { body: string }).body : null })
+    if (method === 'DELETE') {
+      response.writeHead(204)
+      response.end()
+      return true
+    }
+    return ok({ id: Number(comment[1]) })
+  }
+  // Linear
+  if (path === '/linapi/graphql') {
+    const sent = JSON.parse(body) as { query: string; variables?: Record<string, unknown> }
+    if (sent.query.includes('users(')) {
+      const q = String(sent.variables?.q ?? '').toLowerCase()
+      return ok({ data: { users: { nodes: fake.linearUsers.filter((entry) => entry.name.toLowerCase().includes(q) || entry.displayName.toLowerCase().includes(q)), pageInfo: { hasNextPage: false } } } })
+    }
+    if (sent.query.includes('issue(id')) {
+      const issueId = String(sent.variables?.id ?? '')
+      const nodes = fake.posted
+        .map((post, index) => ({ post, index }))
+        .filter(({ post }) => post.source === 'linear' && post.where === issueId)
+        .map(({ post, index }) => ({ id: `comment-${index + 1}`, body: post.text, createdAt: new Date(1_700_000_000_000 + index).toISOString(), user: { name: 'Sample App' } }))
+      return ok({ data: { issue: { comments: { nodes } } } })
+    }
+    if (sent.query.includes('reactionCreate')) {
+      const input = sent.variables?.input as { commentId: string; emoji: string }
+      fake.reactions.push({ source: 'linear', where: input.commentId, name: input.emoji })
+      return ok({ data: { reactionCreate: { success: true } } })
+    }
+    if (sent.query.includes('commentUpdate') || sent.query.includes('commentDelete')) {
+      const update = sent.query.includes('commentUpdate')
+      fake.edited.push({ source: 'linear', where: String(sent.variables?.id), text: update ? (sent.variables?.input as { body: string }).body : null })
+      return ok({ data: update ? { commentUpdate: { success: true } } : { commentDelete: { success: true } } })
+    }
+    return false
+  }
+  // Slack
+  if (path === '/slapi/api/users.info') {
+    const found = fake.slackUsers[url.searchParams.get('user') ?? '']
+    return ok(found ? { ok: true, user: { name: found.name, real_name: found.real_name, profile: { display_name: found.name } } } : { ok: false, error: 'user_not_found' })
+  }
+  if (path === '/slapi/api/reactions.add' || path === '/slapi/api/reactions.remove') {
+    const sent = JSON.parse(body) as { channel: string; timestamp: string; name: string }
+    fake.reactions.push({ source: 'slack', where: `${sent.channel}:${sent.timestamp}`, name: sent.name, ...(path.endsWith('remove') ? { removed: true as const } : {}) })
+    return ok({ ok: true })
+  }
+  if (path === '/slapi/api/conversations.replies' || path === '/slapi/api/conversations.history') {
+    const sent = JSON.parse(body) as { channel: string; ts?: string }
+    const messages = fake.posted
+      .map((post, index) => ({ post, ts: `1700000000.${String(index + 1).padStart(6, '0')}` }))
+      .filter(({ post }) => post.source === 'slack' && post.where.startsWith(`${sent.channel}:`) && (!sent.ts || post.where === `${sent.channel}:${sent.ts}`))
+      .map(({ post, ts }) => ({ ts, text: post.text, user: 'UAPPBOT1', ...(sent.ts ? { thread_ts: sent.ts } : {}) }))
+    return ok({ ok: true, messages })
+  }
+  if (path === '/slapi/api/chat.update' || path === '/slapi/api/chat.delete') {
+    const sent = JSON.parse(body) as { channel: string; ts: string; text?: string; blocks?: unknown }
+    fake.edited.push({ source: 'slack', where: `${sent.channel}:${sent.ts}`, text: path.endsWith('update') ? (sent.text ?? '') : null })
+    return ok({ ok: true, ts: sent.ts })
+  }
+  return false
 }

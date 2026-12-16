@@ -58,7 +58,7 @@ export async function connectorToken(ctx: Ctx): Promise<Response> {
   }
   const subject = { accountId: caller.account.id, profileId: caller.profile.id, githubId: caller.account.github_id }
   const [connector, wake] = await Promise.all([
-    mintConnectorToken(ctx.env, ctx.issuer, subject, machineId, ctx.now),
+    mintConnectorToken(ctx.env, ctx.issuer, subject, machineId, ctx.now, caller.account.email),
     mintWakeToken(ctx.env, ctx.issuer, subject, machineId, ctx.now)
   ])
   return json({

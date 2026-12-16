@@ -77,8 +77,16 @@ export function mintRelayToken(env: Env, issuer: string, subject: Subject, relay
   return sign(env, issuer, RELAY_AUDIENCE, subject, { relayHostId, purpose: 'host-control' }, RELAY_TTL_MS, now)
 }
 
-export function mintConnectorToken(env: Env, issuer: string, subject: Subject, machineId: string, now = Date.now()) {
-  return sign(env, issuer, CONNECTOR_AUDIENCE, subject, { mid: machineId, purpose: 'connector' }, CONNECTOR_TTL_MS, now)
+// GitHub's no-reply address stands in for an account with no verified primary email (github.ts).
+const NO_REPLY_EMAIL = /@users\.noreply\.github\.com$/i
+
+/**
+ * BAD-1896: the account's email rides along as `email` with `email_verified: true` only when GitHub
+ * verified it, so the connector resolves a bot share sent to that email to this account.
+ */
+export function mintConnectorToken(env: Env, issuer: string, subject: Subject, machineId: string, now = Date.now(), email?: string) {
+  const verified = email && !NO_REPLY_EMAIL.test(email) ? { email: email.trim().toLowerCase(), email_verified: true } : {}
+  return sign(env, issuer, CONNECTOR_AUDIENCE, subject, { mid: machineId, purpose: 'connector', ...verified }, CONNECTOR_TTL_MS, now)
 }
 
 export function mintWakeToken(env: Env, issuer: string, subject: Subject, machineId: string, now = Date.now()) {

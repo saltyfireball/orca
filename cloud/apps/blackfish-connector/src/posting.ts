@@ -11,9 +11,9 @@ import { ensureSchema } from './schema'
 export class PostUnavailable extends Error {}
 
 const TIMEOUT_MS = 15_000
-const USER_AGENT = 'blackfish-connector'
+export const USER_AGENT = 'blackfish-connector'
 
-async function call<T extends z.ZodType>(url: string, init: RequestInit, schema: T): Promise<z.infer<T>> {
+export async function call<T extends z.ZodType>(url: string, init: RequestInit, schema: T): Promise<z.infer<T>> {
   const response = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) })
   if (!response.ok) {
     throw new PostUnavailable(`${new URL(url).pathname} answered ${response.status}`)
@@ -50,7 +50,7 @@ export function pkcs1ToPkcs8Pem(pem: string): string {
 // Per isolate: an installation's token until a few minutes before it expires.
 const installationTokens = new Map<string, { token: string; until: number }>()
 
-async function installationToken(env: Env, installationId: string): Promise<string> {
+export async function installationToken(env: Env, installationId: string): Promise<string> {
   const cached = installationTokens.get(installationId)
   if (cached && cached.until > Date.now()) {
     return cached.token
@@ -86,7 +86,7 @@ export async function setPostToken(env: Env, source: 'linear' | 'slack', workspa
     .run()
 }
 
-async function postToken(env: Env, source: 'linear' | 'slack', workspaceId: string): Promise<string> {
+export async function postToken(env: Env, source: 'linear' | 'slack', workspaceId: string): Promise<string> {
   await ensureSchema(env.DB)
   const row = await env.DB.prepare('SELECT token FROM post_tokens WHERE source = ? AND workspace_id = ?').bind(source, workspaceId).first<{ token: string }>()
   const token = row && env.TOKEN_KEY ? await boxOpen(env.TOKEN_KEY, row.token) : null

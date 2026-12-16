@@ -9,6 +9,11 @@ import {
   type ConnectorTrigger
 } from '../../../packages/connector-contract/src/trigger-messages'
 import type { ConnectorAcksRequest } from '../../../packages/connector-contract/src/delivery-messages'
+import type { ConnectorEvent } from '../../../packages/connector-contract/src/event-messages'
+import { matchesWebhookCall, webhookCallSubject, type WebhookCallView } from '../../../packages/connector-contract/src/webhook-matcher'
+import { webhookActorId, webhookRuleId } from '../../../packages/connector-contract/src/webhook-names'
+import { CONNECTOR_ITEM_ASK_CARD_FEATURE } from '../../../packages/connector-contract/src/item-ask-messages'
+import { CONNECTOR_CLOUD_WEBHOOKS_FEATURE } from '../../../packages/connector-contract/src/hello-messages'
 import type { Env } from './env'
 import type { RoutedEvent } from './events'
 
@@ -22,7 +27,10 @@ export const BLACKFISH_CLOUD_FEATURES = [
   'triggers.github2',
   'triggers.workflows',
   'triggers.except',
-  'triggers.own'
+  'triggers.own',
+  // BAD-1896: the shared verbs on the actions route (actions.ts), and the item-ask card (item-asks.ts).
+  'actions',
+  CONNECTOR_ITEM_ASK_CARD_FEATURE
 ]
 
 // The kind a held message's delivery is queued under, so its done marks the sender's state.
@@ -31,6 +39,11 @@ export const SHARE_SEND = 'share_send'
 // A delivery never received is dropped this long after its deadline.
 const UNRECEIVED_KEEP_MS = 7 * 24 * 60 * 60 * 1000
 const MIN_WAIT_MS = 5 * 60 * 1000
+
+// A turn event a source thread shows (BAD-1896).
+export type TurnChange =
+  | { kind: 'started' | 'unlinked'; conversation: { source: string; externalId: string } }
+  | { kind: 'ended'; conversation: { source: string; externalId: string }; failed: boolean }
 
 export type PollAnswer =
   | { status: 200; body: unknown }
@@ -63,6 +76,18 @@ export class HostQueue extends DurableObject<Env> {
       event_key TEXT NOT NULL,
       trigger_id TEXT NOT NULL,
       UNIQUE (event_key, trigger_id)
+    )`)
+    // BAD-1896. Each linked conversation's turn state, as the host's events tell it.
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS turns (
+      conversation TEXT PRIMARY KEY,
+      pane_key TEXT NOT NULL,
+      agent TEXT,
+      acts_for TEXT,
+      working INTEGER NOT NULL DEFAULT 0,
+      turn_id INTEGER,
+      prompt TEXT,
+      workers_running INTEGER,
+      updated_at INTEGER NOT NULL
     )`)
   }
 
@@ -101,7 +126,9 @@ export class HostQueue extends DurableObject<Env> {
     // The first poll under it lists what was received and never done.
     this.setMeta('unsettledOwed', '1')
     this.wakeWaiters()
-    return { helloRev: rev, features: BLACKFISH_CLOUD_FEATURES }
+    // Hooks can be made only while the cloud can seal their keys (TOKEN_KEY).
+    const features = this.env.TOKEN_KEY ? [...BLACKFISH_CLOUD_FEATURES, CONNECTOR_CLOUD_WEBHOOKS_FEATURE] : BLACKFISH_CLOUD_FEATURES
+    return { helloRev: rev, features }
   }
 
   /** Whether `rev` is this host's current hello. */
@@ -193,6 +220,117 @@ export class HostQueue extends DurableObject<Env> {
     return true
   }
 
+  /**
+   * BAD-1896. Applies one batch of turn events under the current hello, once per seq (a retry or a
+   * late original above nothing newer changes nothing); null under another hello. The changes a
+   * source thread shows (a turn started or ended, a chat unlinked) are answered for the caller.
+   */
+  async takeEvents(rev: number, seq: number, events: readonly ConnectorEvent[]): Promise<TurnChange[] | null> {
+    if (!(await this.isCurrent(rev))) {
+      return null
+    }
+    const mark = `eventsSeq:${rev}`
+    const highWater = Number(this.meta(mark) ?? '-1')
+    if (seq <= highWater) {
+      return []
+    }
+    this.setMeta(mark, String(seq))
+    const now = Date.now()
+    const changes: TurnChange[] = []
+    const key = (conversation: { source: string; externalId: string }) => `${conversation.source}:${conversation.externalId}`
+    const upsert = (conversation: { source: string; externalId: string }, paneKey: string) =>
+      this.sql.exec(
+        `INSERT INTO turns (conversation, pane_key, updated_at) VALUES (?, ?, ?) ON CONFLICT (conversation) DO UPDATE SET pane_key = excluded.pane_key, updated_at = excluded.updated_at`,
+        key(conversation),
+        paneKey,
+        now
+      )
+    for (const event of events) {
+      switch (event.kind) {
+        case 'snapshot':
+          // Batch 0 of a hello: what it lists replaces every row.
+          this.sql.exec('DELETE FROM turns')
+          for (const row of event.conversations) {
+            this.sql.exec(
+              `INSERT INTO turns (conversation, pane_key, agent, working, turn_id, prompt, workers_running, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+              key(row.conversation),
+              row.paneKey,
+              row.agent,
+              row.working ? 1 : 0,
+              row.turnId ?? null,
+              row.prompt ? JSON.stringify(row.prompt) : null,
+              row.workersRunning === undefined ? null : row.workersRunning ? 1 : 0,
+              now
+            )
+          }
+          break
+        case 'linked':
+          upsert(event.conversation, event.paneKey)
+          this.sql.exec('UPDATE turns SET agent = ?, acts_for = COALESCE(?, acts_for) WHERE conversation = ?', event.agent, event.actsFor ?? null, key(event.conversation))
+          break
+        case 'acts-for':
+          upsert(event.conversation, event.paneKey)
+          this.sql.exec('UPDATE turns SET acts_for = ? WHERE conversation = ?', event.actsFor, key(event.conversation))
+          break
+        case 'unlinked':
+          this.sql.exec('DELETE FROM turns WHERE conversation = ?', key(event.conversation))
+          changes.push({ kind: 'unlinked', conversation: event.conversation })
+          break
+        case 'prompt':
+          upsert(event.conversation, event.paneKey)
+          this.sql.exec('UPDATE turns SET prompt = ? WHERE conversation = ?', event.answered ? null : JSON.stringify(event.prompt), key(event.conversation))
+          break
+        case 'turn-started': {
+          upsert(event.conversation, event.paneKey)
+          const started = this.sql.exec(
+            'UPDATE turns SET working = 1, turn_id = ? WHERE conversation = ? AND (turn_id IS NULL OR turn_id <= ?)',
+            event.at,
+            key(event.conversation),
+            event.at
+          )
+          if (started.rowsWritten > 0) changes.push({ kind: 'started', conversation: event.conversation })
+          break
+        }
+        case 'turn-ended': {
+          upsert(event.conversation, event.paneKey)
+          // A turn end older than the newest turn changes nothing.
+          const ended = this.sql.exec(
+            'UPDATE turns SET working = 0, prompt = NULL WHERE conversation = ? AND (turn_id IS NULL OR turn_id <= ?)',
+            key(event.conversation),
+            event.turnId
+          )
+          if (ended.rowsWritten > 0 && event.origin !== 'local') {
+            changes.push({ kind: 'ended', conversation: event.conversation, failed: event.failure !== undefined })
+          }
+          break
+        }
+        case 'workers':
+          upsert(event.conversation, event.paneKey)
+          this.sql.exec('UPDATE turns SET workers_running = ? WHERE conversation = ?', event.running ? 1 : 0, key(event.conversation))
+          break
+        default:
+          // reply and activity: this cloud lists neither replies.outbox nor turn.activity.
+          break
+      }
+    }
+    return changes
+  }
+
+  /** Every linked conversation's turn state, for the operator's view of a host. */
+  async turns(): Promise<{ conversation: string; working: boolean; turnId: number | null; prompt: unknown; actsFor: string | null; agent: string | null }[]> {
+    return this.sql
+      .exec<{ conversation: string; working: number; turn_id: number | null; prompt: string | null; acts_for: string | null; agent: string | null }>('SELECT * FROM turns ORDER BY updated_at DESC')
+      .toArray()
+      .map((row) => ({
+        conversation: row.conversation,
+        working: row.working === 1,
+        turnId: row.turn_id,
+        prompt: row.prompt ? (JSON.parse(row.prompt) as unknown) : null,
+        actsFor: row.acts_for,
+        agent: row.agent
+      }))
+  }
+
   /** Whether the host polled lately (a held poll, or one since). */
   async online(): Promise<boolean> {
     return Date.now() - Number(this.meta('polledAt') ?? '0') < CONNECTOR_LIMITS.pollTimeoutMs
@@ -206,6 +344,10 @@ export class HostQueue extends DurableObject<Env> {
     const hello = this.hello()
     const source = delivery.conversation.source
     if (!hello || (source === 'orca' ? !hello.features.includes('bots.shares') : !hello.sources.includes(source))) {
+      return false
+    }
+    // An item's answer goes only to a machine that takes the item-ask card (BAD-1896).
+    if (kind === 'item_answer' && !hello.features.includes(CONNECTOR_ITEM_ASK_CARD_FEATURE)) {
       return false
     }
     const seq = Number(this.meta('seq') ?? '0') + 1
@@ -227,6 +369,66 @@ export class HostQueue extends DurableObject<Env> {
     this.setMeta('seq', String(seq))
     this.wakeWaiters()
     return true
+  }
+
+  /**
+   * BAD-1896. A hook's call, queued for its rule when the host's current hello lists the rule (and
+   * takes webhook deliveries) and the rule's filters match the call; else ignored.
+   */
+  async routeWebhook(call: { hookId: string; callId: string; epoch: number; sample: boolean; view: WebhookCallView; receivedAt: number }): Promise<'queued' | 'ignored'> {
+    const hello = this.hello()
+    const ruleId = webhookRuleId(call.hookId)
+    const rule = hello?.features.includes('webhook') ? hello.triggers.find((entry) => entry.id === ruleId && entry.source === 'webhook') : undefined
+    if (!rule || rule.source !== 'webhook' || !matchesWebhookCall(rule, call.view)) {
+      return 'ignored'
+    }
+    const subject = webhookCallSubject(rule, call.view)
+    const deliveryId = `trigger:${call.callId}`
+    const seq = Number(this.meta('seq') ?? '0') + 1
+    const conversation = { source: 'webhook', externalId: deliveryId }
+    const expiresAt = Date.now() + Math.min(Math.max(rule.graceMinutes * 60_000, MIN_WAIT_MS), CONNECTOR_LIMITS.requestWaitMs)
+    const delivery = {
+      deliveryId,
+      seq,
+      expiresAt,
+      conversation,
+      kind: 'trigger',
+      automationId: rule.automationId,
+      triggerId: rule.id,
+      botId: rule.botId,
+      event: {
+        key: call.callId,
+        actorId: webhookActorId(call.hookId),
+        ...(subject ? { subject } : {}),
+        occurredAt: call.receivedAt,
+        webhook: { callId: call.callId, epoch: call.epoch, hostGen: 1, ...(call.sample ? { sample: true } : {}) }
+      }
+    }
+    const inserted = this.sql.exec(
+      `INSERT INTO deliveries (id, seq, body, conversation, expires_at, event_key, trigger_id) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+      deliveryId,
+      seq,
+      JSON.stringify(delivery),
+      JSON.stringify(conversation),
+      expiresAt,
+      call.callId,
+      rule.id
+    )
+    if (inserted.rowsWritten === 0) {
+      return 'ignored'
+    }
+    this.setMeta('seq', String(seq))
+    this.wakeWaiters()
+    return 'queued'
+  }
+
+  /** Drops queued deliveries of these events that the host has not received yet; how many went. */
+  async cancelEvents(eventKeys: readonly string[]): Promise<number> {
+    let dropped = 0
+    for (const key of eventKeys) {
+      dropped += this.sql.exec('DELETE FROM deliveries WHERE event_key = ? AND received = 0', key).rowsWritten
+    }
+    return dropped
   }
 
   /** Queues a trigger delivery for each of this host's rules the event matches; how many. */

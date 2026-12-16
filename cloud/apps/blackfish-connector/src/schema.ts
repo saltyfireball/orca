@@ -166,6 +166,125 @@ const STATEMENTS = [
     workspace_id TEXT NOT NULL,
     token TEXT NOT NULL,
     PRIMARY KEY (source, workspace_id)
+  )`,
+  // BAD-1896. Request access: someone a bot does not take asked for it in Slack or Linear. One
+  // pending row per (bot, workspace, person); the owner's link token is kept as its hash only.
+  `CREATE TABLE IF NOT EXISTS access_requests (
+    request_id TEXT PRIMARY KEY,
+    token_hash TEXT NOT NULL UNIQUE,
+    token_spent INTEGER NOT NULL DEFAULT 0,
+    account_id TEXT NOT NULL,
+    bot_id TEXT NOT NULL,
+    source TEXT NOT NULL,
+    workspace_id TEXT NOT NULL,
+    workspace_name TEXT NOT NULL DEFAULT '',
+    requester_id TEXT NOT NULL,
+    requester TEXT NOT NULL,
+    state TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    decided_at INTEGER
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS access_requests_pending ON access_requests (account_id, bot_id, source, workspace_id, requester_id) WHERE state = 'pending'`,
+  `CREATE INDEX IF NOT EXISTS access_requests_by_account ON access_requests (account_id, state)`,
+  // BAD-1896. A bot's own posts (bots/<id>/posts, linear/comments, the actions route's post): one
+  // per (host, bot, postId), so a retry answers the first.
+  `CREATE TABLE IF NOT EXISTS bot_posts (
+    host_id TEXT NOT NULL,
+    bot_id TEXT NOT NULL,
+    post_id TEXT NOT NULL,
+    result TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (host_id, bot_id, post_id)
+  )`,
+  // BAD-1896. The Slack card of one bot item's question cycle (item-ask-messages.ts).
+  `CREATE TABLE IF NOT EXISTS item_asks (
+    host_id TEXT NOT NULL,
+    bot_id TEXT NOT NULL,
+    item_uid TEXT NOT NULL,
+    account_id TEXT NOT NULL,
+    cycle INTEGER NOT NULL,
+    revision INTEGER NOT NULL,
+    ask_event_id INTEGER NOT NULL,
+    state TEXT NOT NULL,
+    conversation TEXT NOT NULL,
+    team_id TEXT NOT NULL,
+    channel TEXT NOT NULL,
+    thread_ts TEXT NOT NULL,
+    message_ts TEXT,
+    content TEXT NOT NULL,
+    title TEXT NOT NULL,
+    item_number INTEGER NOT NULL,
+    answered INTEGER NOT NULL DEFAULT 0,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (host_id, bot_id, item_uid)
+  )`,
+  `CREATE INDEX IF NOT EXISTS item_asks_by_message ON item_asks (team_id, channel, message_ts)`,
+  // BAD-1896. Cloud-hosted webhooks (webhook-routes.ts): a hook belongs to the host that minted it.
+  // The key is kept as its hash (to check a call) and sealed with TOKEN_KEY (for reveal).
+  `CREATE TABLE IF NOT EXISTS hooks (
+    hook_id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL,
+    host_id TEXT NOT NULL,
+    bot_id TEXT NOT NULL,
+    automation_id TEXT NOT NULL,
+    state TEXT NOT NULL,
+    epoch INTEGER NOT NULL DEFAULT 0,
+    key_hash TEXT NOT NULL,
+    key_sealed TEXT NOT NULL,
+    key_generation INTEGER NOT NULL DEFAULT 1,
+    previous_key_hash TEXT,
+    previous_key_expires_at INTEGER,
+    adapter TEXT,
+    secret_sealed TEXT,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS hooks_by_host ON hooks (host_id, bot_id)`,
+  // A hook deleted while its host may still list its rule: the next hello's webhookTombstones.
+  `CREATE TABLE IF NOT EXISTS hook_tombstones (
+    hook_id TEXT PRIMARY KEY,
+    host_id TEXT NOT NULL,
+    at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS hook_calls (
+    call_id TEXT PRIMARY KEY,
+    hook_id TEXT NOT NULL,
+    received_at INTEGER NOT NULL,
+    state TEXT NOT NULL,
+    sample INTEGER NOT NULL DEFAULT 0,
+    signature_valid INTEGER NOT NULL DEFAULT 1,
+    dedupe_key TEXT,
+    run_id TEXT,
+    reason TEXT,
+    epoch INTEGER NOT NULL,
+    envelope TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS hook_calls_by_hook ON hook_calls (hook_id, received_at)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS hook_calls_dedupe ON hook_calls (hook_id, dedupe_key)`,
+  // Refused, duplicate and over-budget requests, counted per hook and minute.
+  `CREATE TABLE IF NOT EXISTS hook_refusals (
+    hook_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    minute INTEGER NOT NULL,
+    count INTEGER NOT NULL,
+    PRIMARY KEY (hook_id, kind, minute)
+  )`,
+  // BAD-1896. The last message a person asked a bot with in a Slack thread, which the pickup and
+  // finished reactions go on.
+  `CREATE TABLE IF NOT EXISTS thread_asks (
+    source TEXT NOT NULL,
+    conversation_id TEXT NOT NULL,
+    message_id TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (source, conversation_id)
+  )`,
+  // A webhook route's operationId, answered the same on a retry.
+  `CREATE TABLE IF NOT EXISTS hook_operations (
+    host_id TEXT NOT NULL,
+    operation_id TEXT NOT NULL,
+    answer TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (host_id, operation_id)
   )`
 ]
 
