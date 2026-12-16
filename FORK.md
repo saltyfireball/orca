@@ -1034,7 +1034,28 @@ ones `SLRM-123 `).
     host or over a device's pairing (`isAgentRpcCaller`), before it reaches the chat. No orca
     command answers a card, so only an agent speaking the RPC by hand was refused; the Orca window,
     a phone and a paired window answer as before. Answering a chat's question
-    (`respondToQuestion`) is unchanged.
+    (`respondToQuestion`) is unchanged, except for an MCP server's form (BAD-1864, below).
+  - **MCP server forms are answered by a person (BAD-1864).** Since upstream v1.4.311 an MCP
+    server's form in a Claude chat becomes a question card, as Codex and ACP forms did, and
+    `agentSession.respondToQuestion` took any caller, so a server that asks to confirm a deploy as
+    a yes or no field could be answered by an agent speaking the RPC. The card a server's form
+    raises is now marked `personOnly` (a new optional field of the journal question item, beside
+    the approval item's own) where each provider builds it: Claude's `claudeElicitationForm`,
+    Codex's `codexMcpFormPresentation` and ACP's generic `elicitation/create` (a dialect's own
+    question, such as Antigravity's or Copilot's ask-the-user forms, stays unmarked). A form with no
+    fields was already a person-only approval card. `respondToQuestion` reads the item first and
+    refuses the orca CLI, on this host or over a device's pairing (`isAgentRpcCaller`, as for
+    approval cards), on a marked card; an agent's own question stays open to agents, and the
+    window, a paired window and a phone answer as before. Code:
+    `src/main/fork/mcp-forms/mcp-form-person.ts` (`forkMcpFormPresentation`,
+    `forkRefuseAgentFormAnswer`); upstream hooks: `claude-mcp-elicitation.ts`,
+    `codex-mcp-form-elicitation.ts`, `acp-timeline-requests.ts`, `agent-session-journal-types.ts`
+    and `-schemas.ts` (`personOnly` on the question item) and
+    `structured-agent-session-prompt-response.ts` (the `respondToQuestion` handler). Test:
+    `mcp-form-person.test.ts` (a real host and an ACP lane raising a server form and the agent's
+    own question: the form's row marked and the question's not; the orca CLI and a paired
+    computer's CLI refused on the form and not on the question; the window and a phone not refused;
+    Claude's and Codex's builders mark their form cards).
   - **A chat's permission mode (BAD-1822).** `agentSession.setOption` with the `permissionMode` key
     set any mode the chat's agent offers, from any caller, so an agent refused at the approval card
     could switch its own chat or another to Full access and skip the cards. Now a mode wider than
@@ -12048,6 +12069,7 @@ Apply these in this order. Each one is a single commit.
 563. `BAD-1889 Blackfish Cloud connector: a Cloudflare Worker (cloud/apps/blackfish-connector) serving the connector contract with signed GitHub, Linear and Slack ingress and per-host queues kept until acked; with forkCloudProvider set to blackfish the desktop and orcad use it at https://connector.<domain>, as the host key forkBlackfishConnectorHostKey or the Blackfish sign-in`
 564. `BAD-1862 Every pane an agent's RPC call starts (any method: session tabs, worktree and folder workspace startup commands, the agent-teams tmux shim, terminal create with or without a command, a tab the window is asked to open) or types a line into through the runtime is marked at the spawn commit, the runtime writer and the window tab request, from the caller the dispatcher carries down, instead of wrapping named methods`
 565. `BAD-1865 Orca's own managed copy of an agent CLI that follows its latest release updates itself only a day after this host first saw the release, like BAD-1817's wait for the copy the person installed; a person's Update and a pinned copy install at once, and the row says when the waiting release installs`
+566. `BAD-1864 The question card an MCP server's form raises in a Claude, Codex or ACP chat is marked for a person only, and agentSession.respondToQuestion refuses the orca CLI on it; an agent's own question stays open to agents and the window and a phone answer as before`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -1,3 +1,4 @@
+import { forkMcpFormPresentation } from '../../../fork/mcp-forms/mcp-form-person'
 import type { AcpRequestPresentation } from '../../../acp/acp-dialects/acp-dialect'
 import {
   acpFormElicitationPresentation,
@@ -16,5 +17,6 @@ export function codexMcpFormPresentation(params: unknown): AcpRequestPresentatio
   } catch {
     return null
   }
-  return acpFormShowsEveryField(params, presentation) ? presentation : null
+  // Fork (BAD-1864): a server's form is answered by a person, never by the orca CLI.
+  return acpFormShowsEveryField(params, presentation) ? forkMcpFormPresentation(presentation) : null
 }

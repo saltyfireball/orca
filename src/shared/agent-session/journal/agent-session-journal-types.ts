@@ -243,6 +243,8 @@ export type AgentJournalApprovalItem = {
 
 export type AgentJournalQuestionItem = {
   kind: 'question'
+  /** Fork (BAD-1864): an MCP server's form, which only a person answers (never the orca CLI). */
+  personOnly?: true
   question: string
   options: AgentJournalPromptOption[]
   questions?: AgentJournalQuestion[]
