@@ -1,0 +1,341 @@
+// BAD-1893: the rest of the connector contract, in workerd end to end over HTTP against a local
+// stand-in for GitHub, Linear and Slack: connect trips (with the connect-login seal), links and
+// default bots, bot conversations a person starts and continues with replies posted back to the
+// source, and bot shares. Made-up people, workspaces and secrets only.
+import { exportJWK, generateKeyPair, SignJWT } from 'jose'
+import { createHash } from 'node:crypto'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createConnectLoginKey, openConnectLogin } from '../../../packages/connector-contract/src/connect-login-seal'
+import { ConnectorConnectRedeemSchema } from '../../../packages/connector-contract/src/connect-messages'
+import { ConnectorSharesMineSchema } from '../../../packages/connector-contract/src/share-messages'
+import { browse, startFakeSources, type FakeSources } from './fake-sources'
+import { FIXTURE, githubInstallationCreated, githubIssueComment, postGitHub, postLinear, postSlack, startConnectorWorker, type LocalWorker } from './worker-harness'
+import { helloBody, hostApi } from './connector-client'
+
+const GITHUB_SECRET = 'github-webhook-secret-for-tests-only'
+const LINEAR_SECRET = 'linear-webhook-secret-for-tests-only'
+const SLACK_SECRET = 'slack-signing-secret-for-tests-only'
+const NONCE = 'n'.repeat(43)
+
+let worker: LocalWorker
+let sources: FakeSources
+let signingKey: CryptoKey
+
+beforeAll(async () => {
+  sources = await startFakeSources()
+  const pair = await generateKeyPair('ES256')
+  signingKey = pair.privateKey as CryptoKey
+  const jwk = { ...(await exportJWK(pair.publicKey)), kid: 'test', alg: 'ES256', use: 'sig' }
+  worker = await startConnectorWorker({
+    ...sources.vars,
+    GITHUB_WEBHOOK_SECRET: GITHUB_SECRET,
+    GITHUB_APP_SLUG: 'sample-app',
+    SLACK_SIGNING_SECRET: SLACK_SECRET,
+    LOGIN_JWKS: JSON.stringify({ keys: [jwk] })
+  })
+  sources.setWorkerOrigin(worker.origin)
+})
+
+afterAll(async () => {
+  await worker?.stop()
+  await sources?.stop()
+})
+
+let counter = 0
+async function keyedHost(accountId = `acct_${++counter}`, githubUserId?: string) {
+  expect((await worker.admin('POST', '/admin/accounts', { id: accountId, ...(githubUserId ? { githubUserId } : {}) })).status).toBe(200)
+  const made = await worker.admin('POST', '/admin/hosts', { accountId, name: 'desk' })
+  const { key, hostId } = made.json as { key: string; hostId: string }
+  return { accountId, hostId, api: hostApi(worker.origin, key) }
+}
+
+/** A whole trip as the desktop and the browser make it; the redeem's status and body. */
+async function trip(api: ReturnType<typeof hostApi>, source: string, extra: Record<string, unknown> = {}) {
+  const started = await api.call('POST', `/v1/connector/${source}/connect`, { v: 1, loopbackPort: 47_001, loopbackNonce: NONCE, ...extra })
+  expect(started.status).toBe(200)
+  const { authorizeUrl } = started.json as { authorizeUrl: string }
+  const landed = await browse(authorizeUrl, (url) => url.host === '127.0.0.1:47001')
+  expect(landed.url.pathname).toBe('/connector/done')
+  expect(landed.url.searchParams.get('n')).toBe(NONCE)
+  const result = landed.url.searchParams.get('r')!
+  return { result, redeem: () => api.call('POST', `/v1/connector/${source}/connect/redeem`, { v: 1, result }) }
+}
+
+function bot(rows: unknown[], extra: Record<string, unknown> = {}) {
+  return { id: 'bot-1', name: 'Reviewer', agent: 'claude', members: [], paused: false, handle: 'reviewer', sharedAppWorkspaces: rows, ...extra }
+}
+
+async function hello(api: ReturnType<typeof hostApi>, bots: unknown[], extra: Record<string, unknown> = {}): Promise<number> {
+  const answer = await api.call('PUT', '/v1/connector/hello', { ...helloBody([], ['trigger', 'reply']), bots, ...extra })
+  expect(answer.status).toBe(200)
+  return (answer.json as { helloRev: number }).helloRev
+}
+
+async function pollUntil(api: ReturnType<typeof hostApi>, rev: number, count = 1) {
+  const got: Record<string, unknown>[] = []
+  for (let attempt = 0; attempt < 10 && got.length < count; attempt++) {
+    const polled = await api.poll(rev)
+    expect(polled.status).toBe(200)
+    got.push(...(polled.body!.deliveries as unknown as Record<string, unknown>[]))
+  }
+  return got
+}
+
+describe('connect trips', () => {
+  it('links a GitHub user through the loopback, once, and only for the account that started it', async () => {
+    const { api, accountId } = await keyedHost()
+    const first = await trip(api, 'github')
+    const other = await keyedHost()
+    expect(await other.api.call('POST', '/v1/connector/github/connect/redeem', { v: 1, result: first.result })).toEqual({ status: 409, json: { error: 'wrong_account' } })
+    const redeemed = await first.redeem()
+    expect(redeemed.status).toBe(200)
+    expect(ConnectorConnectRedeemSchema.parse(redeemed.json)).toEqual({
+      identity: { userId: '9900101', name: 'Octo Owner', handle: 'octo-owner' },
+      install: 'none'
+    })
+    expect(await first.redeem()).toEqual({ status: 409, json: { error: 'expired' } })
+    const links = await api.call('GET', '/v1/connector/links')
+    expect((links.json as { links: unknown[] }).links).toEqual([expect.objectContaining({ source: 'github', workspaceId: 'github.com', userId: '9900101', name: 'octo-owner' })])
+    expect(accountId).toMatch(/^acct_/)
+  })
+
+  it('adds access on GitHub: the install page, then the setup return, and the installation is the account\'s', async () => {
+    const { api } = await keyedHost()
+    sources.installOn = { id: 4242777, login: 'sample-org' }
+    const added = await trip(api, 'github', { addAccess: { workspace: 'sample-org' } })
+    const redeemed = await added.redeem()
+    expect((redeemed.json as { install: string }).install).toBe('installed')
+    const state = (await api.call('GET', '/v1/connector/github/state')).json as {
+      accounts: { userId: string; installations: string[] }[]
+      installations: { installationId: string; accountLogin: string }[]
+    }
+    expect(state.installations).toContainEqual({ installationId: '4242777', accountLogin: 'sample-org', repositories: null })
+    expect(state.accounts[0]).toMatchObject({ userId: '9900101', installations: expect.arrayContaining(['4242777']) })
+    // A trip that names an installation the person already reaches goes straight back.
+    const again = await trip(api, 'github', { addAccess: { workspace: 'sample-org' } })
+    expect(((await again.redeem()).json as { install: string }).install).toBe('installed')
+  })
+
+  it('hands a Linear login sealed to the desktop key and links the workspace', async () => {
+    const { api } = await keyedHost()
+    const key = createConnectLoginKey()
+    const linear = await trip(api, 'linear', { loginKey: key.publicKey })
+    const redeemed = ConnectorConnectRedeemSchema.parse((await linear.redeem()).json)
+    expect(redeemed).toMatchObject({
+      identity: { userId: 'linear-user-1', name: 'Sam Sample', handle: 'sam', email: 'sam@example.test' },
+      workspace: { id: 'org-fixture-1', name: 'Sample Org', urlKey: 'sample' },
+      install: 'needs_admin'
+    })
+    const login = openConnectLogin(key, redeemed.sealedLogin!)
+    expect(login).toMatchObject({ refreshToken: 'lin_refresh_sample', clientId: 'linear-client-id' })
+    expect(login?.accessToken).toMatch(/^lin_oauth_/)
+    // Another key opens nothing.
+    expect(openConnectLogin(createConnectLoginKey(), redeemed.sealedLogin!)).toBeNull()
+    const state = (await api.call('GET', '/v1/connector/linear/state')).json as { workspaces: Record<string, unknown>[] }
+    expect(state.workspaces).toEqual([
+      { workspaceId: 'org-fixture-1', name: 'Sample Org', urlKey: 'sample', installed: false, userId: 'linear-user-1', userName: 'sam', defaultBotId: null }
+    ])
+    expect((await api.call('PUT', '/v1/connector/linear/workspaces/org-fixture-1/default-bot', { v: 1, botId: 'bot-9' })).status).toBe(204)
+    expect(((await api.call('GET', '/v1/connector/linear/state')).json as { workspaces: { defaultBotId: string }[] }).workspaces[0]!.defaultBotId).toBe('bot-9')
+    expect((await api.call('DELETE', '/v1/connector/linear/workspaces/org-fixture-1')).status).toBe(204)
+    expect(((await api.call('GET', '/v1/connector/linear/state')).json as { workspaces: unknown[] }).workspaces).toEqual([])
+  })
+
+  it('refuses a Linear guest as not_a_member', async () => {
+    const { api } = await keyedHost()
+    sources.linear.viewer.guest = true
+    try {
+      const linear = await trip(api, 'linear')
+      expect(await linear.redeem()).toEqual({ status: 409, json: { error: 'not_a_member' } })
+    } finally {
+      sources.linear.viewer.guest = false
+    }
+  })
+
+  it('signs in with Slack, lists the link and unlinks it', async () => {
+    const { api } = await keyedHost()
+    const slack = await trip(api, 'slack', { switchAccount: true })
+    expect((await slack.redeem()).json).toEqual({
+      identity: { userId: 'UFIXTURE1', name: 'Sam', handle: 'Sam' },
+      workspace: { id: 'TFIXTURE1', name: 'Sample Team', urlKey: 'sample-team' },
+      install: 'none'
+    })
+    const listed = (await api.call('GET', '/v1/connector/links')).json as { links: Record<string, unknown>[] }
+    expect(listed.links).toEqual([expect.objectContaining({ source: 'slack', workspaceId: 'TFIXTURE1', workspaceName: 'Sample Team', userId: 'UFIXTURE1', name: 'Sam' })])
+    expect((await api.call('DELETE', '/v1/connector/links/slack/TFIXTURE1/UFIXTURE1')).status).toBe(204)
+    expect(await api.call('DELETE', '/v1/connector/links/slack/TFIXTURE1/UFIXTURE1')).toEqual({ status: 404, json: { error: 'not_linked' } })
+  })
+
+  it('ends a trip without a loopback at an Open Orca link, and a new start voids the old trip', async () => {
+    const { api } = await keyedHost()
+    const old = (await api.call('POST', '/v1/connector/slack/connect', { v: 1 })).json as { authorizeUrl: string }
+    const fresh = (await api.call('POST', '/v1/connector/slack/connect', { v: 1 })).json as { authorizeUrl: string }
+    expect((await browse(old.authorizeUrl, () => false)).status).toBe(410)
+    const landed = await browse(fresh.authorizeUrl, () => false)
+    expect(landed.status).toBe(200)
+    const link = /href="orca:\/\/slack\/link\?t=([A-Za-z0-9_-]{43})"/.exec(landed.text)
+    expect(link).not.toBeNull()
+    expect((await api.call('POST', '/v1/connector/slack/connect/redeem', { v: 1, result: link![1] })).status).toBe(200)
+  })
+})
+
+describe('bot conversations', () => {
+  it('starts a GitHub conversation on a mention, continues it, and posts replies as the app, once', async () => {
+    const owner = await keyedHost('acct_gh_owner', String(FIXTURE.installer.id))
+    sources.github.installations.push({ id: FIXTURE.installationId, login: FIXTURE.installer.login })
+    expect((await postGitHub(worker.origin, GITHUB_SECRET, 'installation', githubInstallationCreated())).status).toBe(200)
+    const rev = await hello(owner.api, [bot([{ source: 'github', workspaceId: String(FIXTURE.installationId), members: [String(FIXTURE.commenter.id)] }])])
+
+    // Someone the owner did not add is not heard.
+    const stranger = { ...githubIssueComment('@sample-app reviewer do my homework'), sender: { id: 1234567, login: 'stranger', type: 'User' } }
+    expect(await (await postGitHub(worker.origin, GITHUB_SECRET, 'issue_comment', stranger)).json()).toEqual({ ok: true, queued: 0 })
+
+    expect((await postGitHub(worker.origin, GITHUB_SECRET, 'issue_comment', githubIssueComment('@sample-app reviewer can you check the failing test?'))).status).toBe(200)
+    const [start] = await pollUntil(owner.api, rev)
+    expect(start).toMatchObject({
+      kind: 'start',
+      agent: 'claude',
+      prompt: 'can you check the failing test?',
+      mentioned: true,
+      conversation: { source: 'github', externalId: `${FIXTURE.installationId}:${FIXTURE.repo.id}:17` },
+      asker: { userId: String(FIXTURE.commenter.id), name: FIXTURE.commenter.login, role: 'member', place: { kind: 'issue', id: `${FIXTURE.repo.full_name}#17` } }
+    })
+    expect(JSON.parse(Buffer.from(start!.placeId as string, 'base64url').toString())).toEqual(['bot', 'bot-1'])
+    expect((await owner.api.ack(rev, [{ deliveryId: start!.deliveryId, step: 'done', result: { outcome: 'accepted' } }])).status).toBe(204)
+
+    const reply = { v: 1, replyId: 'reply-1', conversation: start!.conversation, turnId: Date.now(), text: 'The test fails on a timezone.' }
+    const posted = await owner.api.call('POST', '/v1/connector/replies', reply)
+    expect(posted.status).toBe(200)
+    expect(await owner.api.call('POST', '/v1/connector/replies', reply)).toEqual(posted)
+    const comments = sources.posted.filter((entry) => entry.source === 'github')
+    expect(comments).toEqual([{ source: 'github', where: `${FIXTURE.repo.full_name}#17`, text: 'The test fails on a timezone.', auth: `Bearer ghs_installation_${FIXTURE.installationId}` }])
+
+    // A follow-up in the same issue without a mention continues it.
+    expect((await postGitHub(worker.origin, GITHUB_SECRET, 'issue_comment', githubIssueComment('Thanks, can you fix it too?'))).status).toBe(200)
+    const [send] = await pollUntil(owner.api, rev)
+    expect(send).toMatchObject({ kind: 'send', text: 'Thanks, can you fix it too?', conversation: start!.conversation, asker: { role: 'member' } })
+    expect(send!.mentioned).toBeUndefined()
+
+    // Another host may not answer this thread.
+    const other = await keyedHost()
+    await hello(other.api, [])
+    expect(await other.api.call('POST', '/v1/connector/replies', { ...reply, replyId: 'reply-x' })).toEqual({ status: 409, json: { error: 'not_this_hosts_thread' } })
+  })
+
+  it('takes a Slack mention once (app_mention and message) and posts the reply in its thread', async () => {
+    const owner = await keyedHost()
+    expect((await worker.admin('POST', '/admin/installations', { source: 'slack', workspaceId: 'TCHAT1', accountId: owner.accountId, ownerUserId: 'UOWNER' })).status).toBe(200)
+    expect((await worker.admin('PUT', '/admin/post-tokens', { source: 'slack', workspaceId: 'TCHAT1', token: 'xoxb-sample-bot-token-0001' })).status).toBe(204)
+    const rev = await hello(owner.api, [bot([{ source: 'slack', workspaceId: 'TCHAT1', members: ['UASKER'] }])])
+    const event = (type: string, eventId: string) => ({
+      type: 'event_callback',
+      team_id: 'TCHAT1',
+      event_id: eventId,
+      authorizations: [{ user_id: 'UAPPBOT' }],
+      event: { type, user: 'UOWNER', text: '<@UAPPBOT> summarize this channel', channel: 'CROOM', ts: '1700000001.000100', channel_type: 'channel' }
+    })
+    expect((await postSlack(worker.origin, SLACK_SECRET, event('app_mention', 'Ev1'))).status).toBe(200)
+    expect((await postSlack(worker.origin, SLACK_SECRET, event('message', 'Ev2'))).status).toBe(200)
+    const got = await pollUntil(owner.api, rev)
+    expect(got).toHaveLength(1)
+    expect(got[0]).toMatchObject({ kind: 'start', prompt: 'summarize this channel', asker: { role: 'owner', place: { kind: 'public_channel', id: 'CROOM' } } })
+    const again = await owner.api.poll(rev)
+    expect(again.body!.deliveries).toEqual([])
+    const posted = await owner.api.call('POST', '/v1/connector/replies', { v: 1, replyId: 'slack-1', conversation: got[0]!.conversation, turnId: Date.now(), text: 'Here is the summary.' })
+    expect(posted.status).toBe(200)
+    expect(sources.posted.at(-1)).toEqual({ source: 'slack', where: 'CROOM:1700000001.000100', text: 'Here is the summary.', auth: 'Bearer xoxb-sample-bot-token-0001' })
+  })
+
+  it('starts a Linear conversation from a comment mention and posts the reply as a comment', async () => {
+    const owner = await keyedHost()
+    expect(
+      (await worker.admin('POST', '/admin/installations', { source: 'linear', workspaceId: 'org-chat-1', accountId: owner.accountId, ownerUserId: 'linear-owner', webhookSecret: LINEAR_SECRET, mentionNames: ['sample-bot'] })).status
+    ).toBe(200)
+    expect((await worker.admin('PUT', '/admin/post-tokens', { source: 'linear', workspaceId: 'org-chat-1', token: 'lin_app_sample_token_0001' })).status).toBe(204)
+    const rev = await hello(owner.api, [bot([{ source: 'linear', workspaceId: 'org-chat-1', members: [] }])])
+    const comment = {
+      action: 'create',
+      type: 'Comment',
+      organizationId: 'org-chat-1',
+      url: 'https://linear.app/sample/issue/SMP-9/sample#comment-1',
+      actor: { id: 'linear-owner', name: 'Olive', type: 'user' },
+      data: { id: 'comment-1', body: '@sample-bot please triage', issueId: 'issue-9', issue: { id: 'issue-9', identifier: 'SMP-9', team: { id: 'team-1', key: 'SMP', name: 'Sample' } } }
+    }
+    expect((await postLinear(worker.origin, LINEAR_SECRET, comment, 'linear-chat-1')).status).toBe(200)
+    const [start] = await pollUntil(owner.api, rev)
+    expect(start).toMatchObject({ kind: 'start', prompt: 'please triage', asker: { role: 'owner', place: { kind: 'issue', id: 'SMP-9' } } })
+    expect((await owner.api.call('POST', '/v1/connector/replies', { v: 1, replyId: 'lin-1', conversation: start!.conversation, turnId: Date.now(), text: 'Triaged.' })).status).toBe(200)
+    expect(sources.posted.at(-1)).toEqual({ source: 'linear', where: 'issue-9', text: 'Triaged.', auth: 'Bearer lin_app_sample_token_0001' })
+  })
+})
+
+describe('bot shares', () => {
+  const ownerKey = Buffer.alloc(32, 1).toString('base64')
+  const deviceKey = Buffer.alloc(32, 2).toString('base64')
+  const sealKey = Buffer.alloc(32, 3).toString('base64')
+
+  it('lists, accepts, offers, holds and declines a shared bot, and a phone reads its held states', async () => {
+    const owner = await keyedHost()
+    const teammate = await keyedHost('acct_teammate')
+    const shared = bot([], { sharedWith: [{ shareId: 'share-1', accountId: 'acct_teammate' }], botPurpose: 'Reviews pull requests' })
+    const rev = (await owner.api.call('PUT', '/v1/connector/hello', { ...helloBody([], ['trigger', 'bots.shares']), ownerName: 'Olive', hostKey: ownerKey, bots: [shared] })).json as { helloRev: number; features: string[] }
+    expect(rev.features).toContain('bots.shares')
+
+    const mine = ConnectorSharesMineSchema.parse((await teammate.api.call('GET', '/v1/shares/mine')).json)
+    expect(mine.shares).toEqual([
+      { shareId: 'share-1', botId: 'bot-1', botName: 'Reviewer', ownerName: 'Olive', hostOnline: false, state: 'needs-accept', botPurpose: 'Reviews pull requests', hostKey: ownerKey, held: [] }
+    ])
+    // Nobody else sees it.
+    expect(((await owner.api.call('GET', '/v1/shares/mine')).json as { shares: unknown[] }).shares).toEqual([])
+    expect(await (await keyedHost()).api.call('POST', '/v1/shares/share-1/accept', { v: 1, devicePublicKey: deviceKey, sealKey })).toEqual({ status: 404, json: { error: 'unknown_share' } })
+
+    expect(await teammate.api.call('POST', '/v1/shares/share-1/accept', { v: 1, devicePublicKey: deviceKey, sealKey, deviceName: 'Phone' })).toEqual({ status: 202, json: { status: 'queued' } })
+    const [accept] = await pollUntil(owner.api, rev.helloRev)
+    expect(accept).toMatchObject({ kind: 'share_accept', shareId: 'share-1', botId: 'bot-1', accountId: 'acct_teammate', devicePublicKey: deviceKey, sealKey, conversation: { source: 'orca', externalId: 'share-1' } })
+    await owner.api.ack(rev.helloRev, [{ deliveryId: accept!.deliveryId, step: 'done', result: { outcome: 'accepted' } }])
+    expect((await owner.api.call('PUT', '/v1/connector/bots/bot-1/shares/share-1/offer', { v: 1, devicePublicKey: deviceKey, sealedOffer: 'sealed-offer-text' })).status).toBe(204)
+    const ready = ConnectorSharesMineSchema.parse((await teammate.api.call('GET', '/v1/shares/mine')).json).shares[0]!
+    expect(ready).toMatchObject({ state: 'ready', hostOnline: true, offers: [{ devicePublicKey: deviceKey, sealedOffer: 'sealed-offer-text' }] })
+
+    // A held message goes to the host; the phone's credential reads its state.
+    const credential = 'phone-share-credential-sample-0001'
+    const credentialHash = createHash('sha256').update(credential).digest('base64url')
+    expect((await owner.api.call('PUT', '/v1/connector/bots/bot-1/shares/share-1/devices/phone-1', { v: 1, credentialHash })).status).toBe(204)
+    const phone = hostApi(worker.origin, credential)
+    expect(await phone.call('POST', '/v1/shares/share-1/messages', { v: 1, clientMessageId: 'msg-1', sealed: 'sealed-words' })).toEqual({ status: 200, json: { status: 'held' } })
+    expect(await teammate.api.call('POST', '/v1/shares/share-1/messages', { v: 1, clientMessageId: 'msg-1', sealed: 'sealed-words' })).toEqual({ status: 200, json: { status: 'duplicate' } })
+    const [held] = await pollUntil(owner.api, rev.helloRev)
+    expect(held).toMatchObject({ kind: 'share_send', shareId: 'share-1', clientMessageId: 'msg-1', sealed: 'sealed-words', accountId: 'acct_teammate' })
+    expect((await phone.call('GET', '/v1/shares/share-1/messages')).json).toEqual({ v: 1, held: [{ clientMessageId: 'msg-1', state: 'waiting' }] })
+    await owner.api.ack(rev.helloRev, [{ deliveryId: held!.deliveryId, step: 'done', result: { outcome: 'accepted' } }])
+    expect((await phone.call('GET', '/v1/shares/share-1/messages')).json).toEqual({ v: 1, held: [{ clientMessageId: 'msg-1', state: 'delivered' }] })
+    expect((await phone.call('GET', '/v1/shares/share-2/messages')).status).toBe(404)
+
+    expect(await teammate.api.call('POST', '/v1/shares/share-1/decline', { v: 1 })).toEqual({ status: 200, json: { status: 'declined' } })
+    const [declined] = await pollUntil(owner.api, rev.helloRev)
+    expect(declined).toMatchObject({ kind: 'share_declined', shareId: 'share-1', accountId: 'acct_teammate' })
+    expect(((await teammate.api.call('GET', '/v1/shares/mine')).json as { shares: unknown[] }).shares).toEqual([])
+  })
+
+  it('resolves an invite sent to a verified email when its person signs in', async () => {
+    const owner = await keyedHost()
+    const rev = (await owner.api.call('PUT', '/v1/connector/hello', {
+      ...helloBody([], ['trigger', 'bots.shares']),
+      hostKey: ownerKey,
+      bots: [bot([], { sharedWith: [{ shareId: 'share-mail', email: 'pat@example.test' }] })]
+    })).json as { helloRev: number }
+    const token = await new SignJWT({ purpose: 'connector', mid: 'mid-pppppppppppppppp', email: 'pat@example.test', email_verified: true })
+      .setProtectedHeader({ alg: 'ES256', kid: 'test' })
+      .setIssuer('https://login.example.test')
+      .setAudience('orca-connector')
+      .setSubject('acct_pat')
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(signingKey)
+    const invited = hostApi(worker.origin, token)
+    const mine = ConnectorSharesMineSchema.parse((await invited.call('GET', '/v1/shares/mine')).json)
+    expect(mine.shares.map((share) => share.shareId)).toEqual(['share-mail'])
+    const [resolved] = await pollUntil(owner.api, rev.helloRev)
+    expect(resolved).toMatchObject({ kind: 'share_resolved', shareId: 'share-mail', email: 'pat@example.test', accountId: 'acct_pat' })
+  })
+})

@@ -3,9 +3,11 @@
 //   /webhooks/github    GitHub App webhooks
 //   /webhooks/linear    Linear webhooks
 //   /webhooks/slack     Slack Events API
+//   /connect/<source>/callback, /connect/github/setup   the browser's side of a connect trip (connect.ts)
 //   /admin/*            the operator's API (admin.ts)
 //   /health             liveness
 import { admin } from './admin'
+import { CONNECT_SOURCES, connectCallback, gitHubSetup } from './connect'
 import { connector } from './connector'
 import type { Env } from './env'
 import { HostQueue } from './host-queue'
@@ -30,6 +32,14 @@ async function handle(request: Request, env: Env): Promise<Response> {
   }
   if (request.method === 'POST' && path === INGRESS_PATHS.slack) {
     return slackWebhook(env, request)
+  }
+  if (request.method === 'GET' && path === '/connect/github/setup') {
+    return gitHubSetup(env, new URL(request.url))
+  }
+  const callback = /^\/connect\/([a-z]+)\/callback$/.exec(path)
+  const source = CONNECT_SOURCES.find((name) => name === callback?.[1])
+  if (request.method === 'GET' && source) {
+    return connectCallback(env, source, new URL(request.url))
   }
   if (path.startsWith('/admin/')) {
     return admin(env, request, path)

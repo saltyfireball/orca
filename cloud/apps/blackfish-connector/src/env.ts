@@ -25,4 +25,48 @@ export type Env = {
   SLACK_SIGNING_SECRET?: string
   // How long a poll is held with nothing to hand out (ms, below the contract's poll timeout).
   POLL_HOLD_MS?: string
+  // BAD-1893. Secret: 32 random bytes, base64url. Encrypts what the cloud keeps for a while (a
+  // connect trip's verifier and sealed login, operators' posting tokens). Without it nothing that
+  // needs it runs (connect, Linear and Slack replies).
+  TOKEN_KEY?: string
+  // The GitHub App: its id and private key (PEM) mint installation tokens that post replies; its
+  // client id and secret sign a person in on a GitHub connect trip.
+  GITHUB_APP_ID?: string
+  GITHUB_APP_PRIVATE_KEY?: string
+  GITHUB_APP_CLIENT_ID?: string
+  GITHUB_APP_CLIENT_SECRET?: string
+  // A Linear OAuth app (PKCE, no secret needed): a Linear connect trip signs the person in with it,
+  // and the desktop refreshes the login it hands back with the client id alone.
+  LINEAR_CLIENT_ID?: string
+  // A Slack app's client id and secret: Sign in with Slack (OpenID Connect) on a Slack connect trip.
+  SLACK_CLIENT_ID?: string
+  SLACK_CLIENT_SECRET?: string
+  // Where each source lives; unset, the real services. Local tests point them at a stand-in.
+  GITHUB_WEB_URL?: string
+  GITHUB_API_URL?: string
+  LINEAR_WEB_URL?: string
+  LINEAR_API_URL?: string
+  SLACK_WEB_URL?: string
+  SLACK_API_URL?: string
+}
+
+/** A source's base URL: the configured one (tests), else the real service. */
+export function sourceUrl(env: Env, which: 'githubWeb' | 'githubApi' | 'linearWeb' | 'linearApi' | 'slackWeb' | 'slackApi'): string {
+  const configured = {
+    githubWeb: env.GITHUB_WEB_URL,
+    githubApi: env.GITHUB_API_URL,
+    linearWeb: env.LINEAR_WEB_URL,
+    linearApi: env.LINEAR_API_URL,
+    slackWeb: env.SLACK_WEB_URL,
+    slackApi: env.SLACK_API_URL
+  }[which]
+  const real = {
+    githubWeb: 'https://github.com',
+    githubApi: 'https://api.github.com',
+    linearWeb: 'https://linear.app',
+    linearApi: 'https://api.linear.app',
+    slackWeb: 'https://slack.com',
+    slackApi: 'https://slack.com'
+  }[which]
+  return (configured || real).replace(/\/+$/, '')
 }

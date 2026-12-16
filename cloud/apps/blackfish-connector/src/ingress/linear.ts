@@ -1,5 +1,5 @@
 // Linear webhooks (Issue and Comment) as source events.
-import type { IngressEvent } from '../events'
+import type { IngressEvent, SourceMessage } from '../events'
 import { mentions } from '../events'
 import { defined, id, label, link, quoted, record } from './shape'
 
@@ -34,7 +34,10 @@ export function readLinear(deliveryId: string, payload: unknown, mentionNames: r
     if (action === 'create') {
       push('issue_created')
       if (data.assigneeId) push('assigned')
-      if (mentionNames.length > 0 && mentions(text, mentionNames)) push('mentioned')
+      if (mentionNames.length > 0 && mentions(text, mentionNames)) {
+        const mentioned = issueEvent('mentioned', organizationId, deliveryId, issue, actorId, label(actor.name), text, link(body.url))
+        out.push(withMessage(mentioned, deliveryId, organizationId, id(data.id), text, true))
+      }
     } else if (action === 'update') {
       if ('stateId' in updatedFrom) push('issue_moved')
       if ('assigneeId' in updatedFrom && data.assigneeId) push('assigned')
@@ -43,11 +46,29 @@ export function readLinear(deliveryId: string, payload: unknown, mentionNames: r
     const actorId = id(actor.id) ?? id(data.userId)
     const text = quoted(data.body)
     const issue = record(data.issue)
-    if (actorId && mentionNames.length > 0 && mentions(text, mentionNames) && id(issue.id)) {
-      out.push(issueEvent('mentioned', organizationId, deliveryId, { ...issue, team: record(issue.team) }, actorId, label(actor.name ?? record(data.user).name), text, link(body.url)))
+    const issueId = id(issue.id) ?? id(data.issueId)
+    if (actorId && issueId) {
+      const mentioned = mentionNames.length > 0 && mentions(text, mentionNames)
+      const event = issueEvent(mentioned ? 'mentioned' : 'comment', organizationId, deliveryId, { ...issue, id: issueId, team: record(issue.team) }, actorId, label(actor.name ?? record(data.user).name), text, link(body.url))
+      // A comment that mentions no one may still continue a bot's conversation on its issue (BAD-1893).
+      out.push({ ...withMessage(event, deliveryId, organizationId, issueId, text, mentioned), ...(mentioned ? {} : { conversationOnly: true as const }) })
     }
   }
   return { organizationId, timestampMs, events: out }
+}
+
+function withMessage(event: IngressEvent, deliveryId: string, organizationId: string, issueId: string | undefined, text: string | undefined, mentioned: boolean): IngressEvent {
+  if (!issueId || !text) {
+    return event
+  }
+  const message: SourceMessage = {
+    key: deliveryId,
+    text,
+    mentioned,
+    target: { source: 'linear', organizationId, issueId },
+    place: { kind: 'issue', id: event.quote.subject ?? issueId }
+  }
+  return { ...event, message }
 }
 
 function issueEvent(

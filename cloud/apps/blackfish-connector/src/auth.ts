@@ -12,7 +12,10 @@ const ClaimsSchema = z.object({
   sub: z.string().min(1).max(128),
   mid: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/),
   purpose: z.literal(CONNECTOR_TOKEN_PURPOSE),
-  github_id: z.string().regex(/^\d{1,20}$/).optional()
+  github_id: z.string().regex(/^\d{1,20}$/).optional(),
+  // A verified email resolves bot share invites sent to it (shares.ts).
+  email: z.string().email().max(254).optional(),
+  email_verified: z.boolean().optional()
 })
 
 // Per isolate: the key set per source, and hosts already recorded (or keys already looked up).
@@ -68,7 +71,7 @@ async function fromJwt(env: Env, token: string): Promise<HostIdentity | null> {
     const claims = ClaimsSchema.parse(payload)
     const identity = { accountId: claims.sub, hostId: `${claims.sub}:${claims.mid}` }
     await rememberTokenHost(env.DB, identity, claims.github_id ?? null)
-    return identity
+    return claims.email && claims.email_verified === true ? { ...identity, email: claims.email.trim().toLowerCase() } : identity
   } catch {
     return null
   }

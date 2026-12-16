@@ -19,7 +19,16 @@ const SECRET_NAMES = [
   'GITHUB_APP_SLUG',
   'GITHUB_APP_BOT_USER_ID',
   'LINEAR_WEBHOOK_SECRET',
-  'SLACK_SIGNING_SECRET'
+  'SLACK_SIGNING_SECRET',
+  // BAD-1893: connect trips, replies posted back to the sources.
+  'TOKEN_KEY',
+  'GITHUB_APP_ID',
+  'GITHUB_APP_PRIVATE_KEY',
+  'GITHUB_APP_CLIENT_ID',
+  'GITHUB_APP_CLIENT_SECRET',
+  'LINEAR_CLIENT_ID',
+  'SLACK_CLIENT_ID',
+  'SLACK_CLIENT_SECRET'
 ]
 
 function run(args, input) {

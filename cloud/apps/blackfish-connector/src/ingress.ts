@@ -1,7 +1,9 @@
 // Webhook ingress: verify the source's signature, read the event, and route it to every host of the
 // account that owns the installation. A 2xx is answered only once every host took it, so the source
 // retries a failed route (and ingress_seen keeps a retry of a routed one from routing twice).
+import { listenersFor, routeConversations } from './conversations'
 import { firstSighting, forgetSighting, hostsOf, installation, installationSecret, upsertInstallation, deleteInstallation } from './directory'
+import { accountsIn } from './links'
 import type { Env } from './env'
 import type { IngressEvent, IngressSource } from './events'
 import { readText, json, refuse } from './http'
@@ -27,22 +29,29 @@ function parse(text: string): unknown {
   }
 }
 
-/** Routes events of one installation; how many deliveries were queued across its account's hosts. */
-async function route(env: Env, source: IngressSource, workspaceId: string, events: IngressEvent[], botUserId: string): Promise<number> {
+/**
+ * Routes events of one installation to every account that may hear it (its owner, and accounts whose
+ * person proved on a connect trip they belong there, BAD-1893), each with its own person as the
+ * owner; then a person's messages to the bot conversations they start or continue. How many
+ * deliveries were queued.
+ */
+async function route(env: Env, source: IngressSource, workspaceId: string, events: IngressEvent[], botUserId: string, appNames: readonly string[]): Promise<number> {
   if (events.length === 0) {
     return 0
   }
   const owner = await installation(env.DB, source, workspaceId)
-  if (!owner) {
-    return 0
-  }
-  const hosts = await hostsOf(env.DB, owner.accountId)
+  const accounts = await accountsIn(env.DB, source, workspaceId, owner)
   let queued = 0
-  for (const hostId of hosts) {
-    const stub = env.HOST_QUEUE.get(env.HOST_QUEUE.idFromName(hostId))
-    for (const event of events) {
-      queued += await stub.route({ ...event, ownerUserId: owner.ownerUserId ?? '', botUserId })
+  for (const account of accounts) {
+    for (const hostId of await hostsOf(env.DB, account.accountId)) {
+      const stub = env.HOST_QUEUE.get(env.HOST_QUEUE.idFromName(hostId))
+      for (const event of events) {
+        queued += await stub.route({ ...event, ownerUserId: account.userId, botUserId })
+      }
     }
+  }
+  if (accounts.length > 0) {
+    queued += await routeConversations(env, events, await listenersFor(env.DB, source, accounts), appNames, botUserId)
   }
   return queued
 }
@@ -103,7 +112,7 @@ export async function githubWebhook(env: Env, request: Request): Promise<Respons
     const owner = await installation(env.DB, 'github', installationId)
     const names = [...slug, ...(owner?.mentionNames ?? [])]
     const { events } = names.length === slug.length ? first : readGitHub(eventName, deliveryId, payload, names)
-    return route(env, 'github', installationId, events, env.GITHUB_APP_BOT_USER_ID ?? '')
+    return route(env, 'github', installationId, events, env.GITHUB_APP_BOT_USER_ID ?? '', names)
   })
 }
 
@@ -133,7 +142,7 @@ export async function linearWebhook(env: Env, request: Request): Promise<Respons
   if (!deliveryId) {
     return refuse(400, 'missing_delivery')
   }
-  return once(env, 'linear', deliveryId, () => route(env, 'linear', organizationId, read.events, ''))
+  return once(env, 'linear', deliveryId, () => route(env, 'linear', organizationId, read.events, '', owner?.mentionNames ?? []))
 }
 
 export async function slackWebhook(env: Env, request: Request): Promise<Response> {
@@ -161,5 +170,5 @@ export async function slackWebhook(env: Env, request: Request): Promise<Response
   const teamId = read.teamId
   // The app's own user in the team, so its own messages never start a rule.
   const botUserId = String((parse(text) as { authorizations?: { user_id?: string }[] } | null)?.authorizations?.[0]?.user_id ?? '')
-  return once(env, 'slack', read.eventId, () => route(env, 'slack', teamId, read.events, botUserId))
+  return once(env, 'slack', read.eventId, () => route(env, 'slack', teamId, read.events, botUserId, []))
 }

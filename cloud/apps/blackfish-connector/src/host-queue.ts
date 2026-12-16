@@ -15,6 +15,8 @@ import type { RoutedEvent } from './events'
 // What this cloud takes beyond the contract version (hello-messages.ts CONNECTOR_CLOUD_FEATURES).
 // Only what is served here is listed, so a machine never sends what nothing reads.
 export const BLACKFISH_CLOUD_FEATURES = [
+  // BAD-1893: bot shares (share-messages.ts).
+  'bots.shares',
   'refs',
   'triggers.people',
   'triggers.github2',
@@ -22,6 +24,9 @@ export const BLACKFISH_CLOUD_FEATURES = [
   'triggers.except',
   'triggers.own'
 ]
+
+// The kind a held message's delivery is queued under, so its done marks the sender's state.
+export const SHARE_SEND = 'share_send'
 
 // A delivery never received is dropped this long after its deadline.
 const UNRECEIVED_KEEP_MS = 7 * 24 * 60 * 60 * 1000
@@ -109,6 +114,7 @@ export class HostQueue extends DurableObject<Env> {
     if (!(await this.isCurrent(rev))) {
       return { status: 409, body: { error: 'hello_required' } }
     }
+    this.setMeta('polledAt', String(Date.now()))
     this.sql.exec('DELETE FROM deliveries WHERE received = 0 AND expires_at < ?', Date.now() - UNRECEIVED_KEEP_MS)
     let unsettled: { deliveryId: string; conversation: unknown }[] | undefined
     if (this.meta('unsettledOwed') === '1') {
@@ -175,16 +181,58 @@ export class HostQueue extends DurableObject<Env> {
       if (ack.step === 'received') {
         this.sql.exec('UPDATE deliveries SET received = 1 WHERE id = ?', ack.deliveryId)
       } else {
+        const kind = this.sql.exec<{ trigger_id: string }>('SELECT trigger_id FROM deliveries WHERE id = ?', ack.deliveryId).toArray()[0]?.trigger_id
         this.sql.exec('DELETE FROM deliveries WHERE id = ?', ack.deliveryId)
+        // A held message's sender sees whether the host took it (share-messages.ts).
+        if (kind === SHARE_SEND) {
+          const state = ack.result.outcome === 'accepted' ? 'delivered' : 'not_sent'
+          await this.env.DB.prepare(`UPDATE share_held SET state = ? WHERE delivery_id = ? AND state = 'waiting'`).bind(state, ack.deliveryId).run()
+        }
       }
     }
+    return true
+  }
+
+  /** Whether the host polled lately (a held poll, or one since). */
+  async online(): Promise<boolean> {
+    return Date.now() - Number(this.meta('polledAt') ?? '0') < CONNECTOR_LIMITS.pollTimeoutMs
+  }
+
+  /**
+   * Queues one delivery (BAD-1893: a person's start or send, a share's), once per eventKey and kind;
+   * false when the host's hello does not take its source, or it was queued already.
+   */
+  async enqueue(eventKey: string, kind: string, delivery: Record<string, unknown> & { conversation: { source: string } }, deliveryId: string = crypto.randomUUID()): Promise<boolean> {
+    const hello = this.hello()
+    const source = delivery.conversation.source
+    if (!hello || (source === 'orca' ? !hello.features.includes('bots.shares') : !hello.sources.includes(source))) {
+      return false
+    }
+    const seq = Number(this.meta('seq') ?? '0') + 1
+    const body = { deliveryId, seq, ...delivery }
+    const inserted = this.sql.exec(
+      `INSERT INTO deliveries (id, seq, body, conversation, expires_at, event_key, trigger_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+      deliveryId,
+      seq,
+      JSON.stringify(body),
+      JSON.stringify(delivery.conversation),
+      Number(delivery.expiresAt ?? Date.now() + CONNECTOR_LIMITS.requestWaitMs),
+      eventKey,
+      kind
+    )
+    if (inserted.rowsWritten === 0) {
+      return false
+    }
+    this.setMeta('seq', String(seq))
+    this.wakeWaiters()
     return true
   }
 
   /** Queues a trigger delivery for each of this host's rules the event matches; how many. */
   async route(event: RoutedEvent): Promise<number> {
     const hello = this.hello()
-    if (!hello || !hello.features.includes('trigger') || !hello.sources.includes(event.source)) {
+    if (event.conversationOnly || !hello || !hello.features.includes('trigger') || !hello.sources.includes(event.source)) {
       return 0
     }
     const bot = { botUserId: event.botUserId, ownerUserId: event.ownerUserId }

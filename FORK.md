@@ -3978,10 +3978,51 @@ ones `SLRM-123 `).
     from the start (D1), and the operator's `/admin` API makes accounts, issues host keys (shown once,
     kept as a hash) and links installations. The cloud README (`cloud/apps/blackfish-connector/README.md`)
     has the deploy and setup steps.
-  - **Not built yet.** Bot conversations started by a person (`start`/`send` deliveries, replies posted
-    back to GitHub, Linear or Slack), the connect flows with the connect-login seal, access requests
-    (answered empty), shares and webhooks hosted by the cloud. Those routes answer 404, which the
-    desktop reads as a failure of that one feature.
+  - **Bot conversations, connect trips, links and shares (BAD-1893).** The rest of the contract,
+    multi-user, so a Blackfish-provider host has every connector feature an Orca-provider host has
+    except those listed under Not built yet.
+    - _Who hears a workspace._ A workspace's events (and its people's requests) reach the account
+      that owns the installation and every account whose person proved on a connect trip that they
+      belong there (a GitHub installation their token sees, their Linear organization or Slack
+      team), each with its own person as the rules' owner.
+    - _Conversations._ A message that mentions the app (`@<app slug>` on GitHub, the org's mention
+      names on Linear, `<@app user>` on Slack), optionally followed by a bot's handle, starts that
+      bot's chat on its host: by handle, else the asker's default bot, else the only bot the asker
+      may ask there. The asker must be the account's own person or on the bot's Who can ask for that
+      workspace (its hello's `sharedAppWorkspaces`); anyone else is not heard. The thread (issue,
+      pull request, Linear issue, Slack thread) is then bound to that host and bot: a later message
+      there from someone who may ask is a `send`, the app's own messages never are, and one message
+      is taken once however many webhooks name it (Slack's app_mention and message). The app's
+      answers come back on `/v1/connector/replies` (the cloud does not list `replies.outbox`), only
+      from the bound host, posted once per reply id: as the GitHub App (an installation token minted
+      from its key), or with the Linear organization's or Slack team's posting token the operator
+      sets (`PUT /admin/post-tokens`, kept encrypted with `TOKEN_KEY`).
+    - _Connect trips_ (Settings' Connect buttons and `orca bot connectors --offer`'s card): POST
+      `<source>/connect` returns the source's sign-in URL; its return
+      (`/connect/<source>/callback`) links the person and records the workspaces it proved, then
+      sends the browser to the desktop's loopback with a one-time result (or to an Open Orca page);
+      `connect/redeem` spends it once, for the account that started it (`wrong_account`, `expired`,
+      `not_a_member` for a Linear guest). GitHub signs in with the GitHub App's user authorization and
+      lists the installations the person reaches; with `addAccess` it goes on to the app's install
+      page and back through `/connect/github/setup`. Linear uses OAuth with PKCE and seals the
+      person's own login to the desktop's X25519 key (the contract's connect-login seal, written in
+      WebCrypto), so the cloud keeps only ciphertext until the redeem. Slack is Sign in with Slack.
+      Links, GitHub and Linear state, unlink and default bots are served from what the trips
+      recorded; a GitHub person's link is in workspace `github.com`, as the contract writes it.
+    - _Shares_ (`bots.shares`): the hello's `sharedWith`, `hostKey` and `ownerName` are kept;
+      `/v1/shares/mine` lists a teammate's shared bots, accept, decline and held messages queue
+      `share_accept`, `share_declined` and `share_send` on the owner host's queue, and a held
+      message's state follows the host's done. The host's offer and a phone's credential hash are
+      PUT under `bots/<id>/shares/<share>`; the phone reads its held states with that credential.
+      An invite to an email resolves when its person signs in with a verified email claim, which the
+      login service does not mint yet.
+  - **Not built yet.** Access requests (answered empty), cloud-hosted webhooks, the shared verbs on
+    `actions`, item asks, a bot's own Slack app (`bots/<id>/slack/*`, Slack grants), bot posts
+    outside a conversation (`bots/<id>/posts`, `linear/comments`), Linear and GitHub member lookups,
+    Discord, and turn state shown in a source thread (working, prompts). Those routes answer 404,
+    which the desktop reads as that feature being off. Team sharing in the app is still switched by
+    Orca Cloud's per-account flag, so the desktop's sharing views stay off on a Blackfish host
+    until that switch reads the Blackfish provider.
   - **Tests.** `cloud/apps/blackfish-connector/test/connector.test.ts` runs the Worker in workerd
     (`wrangler dev`, local D1 and Durable Objects): host keys and login tokens, forged and stale
     signatures, a held poll woken by an event, redelivery, unsettled and done, duplicate deliveries,
@@ -3991,6 +4032,12 @@ ones `SLRM-123 `).
     client and transport) the way the app does with the provider set to Blackfish and a key saved, runs
     it against the Worker, posts a signed GitHub @mention and a signed Linear issue, and sees both bot
     automations start through `runTriggerDelivery` and the Worker's queue empty;
+    `test/finish.test.ts` (BAD-1893) runs connect trips, conversations, replies and shares against a
+    local stand-in for GitHub, Linear and Slack (`test/fake-sources.ts`), and
+    `blackfish-connector-finish-wiring.test.ts` drives the app's own code against it: `connectConnector`
+    for GitHub (adding access), Linear (its sealed login opened with this computer's key) and Slack,
+    the Settings reads and writes, a GitHub mention that starts the bot's chat, the app's reply posted
+    as a comment and a follow-up send, and a teammate's `sharedBotsCloud` list and accept;
     `blackfish-connector-access.test.ts` covers the provider choice. The release workflow installs
     `cloud/` and runs the Worker's tests (Blackfish Cloud tests step). Each fails with its part undone.
   - Code is in `cloud/apps/blackfish-connector/` (the Worker, its tests and deploy script),
@@ -12559,6 +12606,7 @@ Apply these in this order. Each one is a single commit.
 576. `BAD-1863 The person check reads a walk that reaches this host's own process as the host running a program, not a person: an orca owner command in an automation's precheck asks a person unless the owner made the automation, and one in a setup script or a git hook the host runs asks too; a terminal program the host opened is still a person's`
 577. `BAD-1873 A Needs you ask whose questions its bot marked --reversible with a --recommended answer, and whose words touch no hard gate, is answered with those answers once its time runs out with nobody acting on the item, if a person turned forkItemGoAhead on; the answer is marked taken by default, orca fleet defaults lists it, and the owner's later answer replaces it`
 578. `BAD-1894 An agent's automation.create or automation.update that saves a permission mode (picked or named by its arguments) wider than the owner's default for that agent and than the automation's own waits for a person, refused with no window; agentSession.send's per-turn options cannot carry a permission mode`
+579. `BAD-1893 Blackfish Cloud connector finish: bot conversations a person starts by mentioning the app (start and send deliveries, the thread bound to the bot's host, replies posted back as the GitHub App or with the workspace's posting token), connect trips for GitHub, Linear (sealed login) and Slack with links, state and default bots, and bot shares; a workspace's events reach every account whose person proved they belong there`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
