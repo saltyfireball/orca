@@ -1,5 +1,7 @@
 // The deployed Worker's config, built from the environment at deploy time so the service domain,
 // the allow-list and the database id are never written in this public repo (docs/blackfish-cloud.md).
+import { RATE_LIMITS } from './rate-limits.mjs'
+
 export const SERVICE = 'login'
 export const WORKER_NAME = 'blackfish-login'
 export const DATABASE_NAME = 'blackfish-login'
@@ -37,6 +39,7 @@ export function deployConfig(env, databaseId, appDir = '.') {
     d1_databases: [
       { binding: 'DB', database_name: DATABASE_NAME, database_id: databaseId, migrations_dir: `${appDir}/migrations` }
     ],
+    ratelimits: RATE_LIMITS,
     vars: {
       ISSUER: `https://${host}`,
       DESKTOP_CLIENT_IDS: env.BLACKFISH_LOGIN_CLIENT_IDS?.trim() || 'orca-desktop,orca-server',

@@ -8,6 +8,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { build } from 'esbuild'
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare'
+import { RATE_LIMITS } from '../scripts/rate-limits.mjs'
 
 const APP_DIR = join(import.meta.dirname, '..')
 
@@ -125,6 +126,10 @@ export type LoginWorkerOptions = {
   signingKey?: string
   /** Leave GitHub unset, as before its secret exists. */
   withoutGitHub?: boolean
+  /** The public origin, as deployed (https://login.<domain>); unset, each request's own origin. */
+  issuer?: string
+  /** Limits other than the deployed ones (scripts/rate-limits.mjs), by binding name. */
+  rateLimits?: Partial<Record<(typeof RATE_LIMITS)[number]['name'], number>>
 }
 
 export async function startLoginWorker(options: LoginWorkerOptions = {}): Promise<LoginWorker> {
@@ -142,8 +147,14 @@ export async function startLoginWorker(options: LoginWorkerOptions = {}): Promis
         compatibilityDate: '2026-11-01',
         compatibilityFlags: ['nodejs_compat'],
         d1Databases: ['DB'],
+        ratelimits: Object.fromEntries(
+          RATE_LIMITS.map(({ name, namespace_id, simple }) => [
+            name,
+            { namespace_id, simple: { ...simple, limit: options.rateLimits?.[name] ?? simple.limit } }
+          ])
+        ),
         bindings: {
-          ISSUER: '',
+          ISSUER: options.issuer ?? '',
           DESKTOP_CLIENT_IDS: options.clientIds ?? 'orca-desktop,orca-server',
           ALLOWED_GITHUB_USERS: options.allowedUsers ?? 'octo-owner',
           GITHUB_CLIENT_ID: options.withoutGitHub ? '' : FAKE_GITHUB_CLIENT_ID,

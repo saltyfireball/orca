@@ -8,8 +8,13 @@ export function json(body: unknown, status = 200, headers: Record<string, string
   })
 }
 
-export function fail(status: number, error: string, extra: Record<string, unknown> = {}): Response {
-  return json({ error, ...extra }, status)
+export function fail(
+  status: number,
+  error: string,
+  extra: Record<string, unknown> = {},
+  headers: Record<string, string> = {}
+): Response {
+  return json({ error, ...extra }, status, headers)
 }
 
 export function redirect(location: string): Response {
@@ -19,7 +24,8 @@ export function redirect(location: string): Response {
 export class HttpError extends Error {
   constructor(
     readonly status: number,
-    readonly code: string
+    readonly code: string,
+    readonly headers: Record<string, string> = {}
   ) {
     super(code)
   }

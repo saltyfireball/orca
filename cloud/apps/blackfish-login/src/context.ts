@@ -1,5 +1,6 @@
 import { issuerFor, type Env } from './env'
 import { fail, readBearer } from './http'
+import { limitAccount } from './rate-limit'
 import { getAccount, getLiveSession, getProfile, type Account, type Profile, type Session } from './store'
 import { verifyAccessToken } from './tokens'
 
@@ -20,6 +21,7 @@ export async function authenticate(ctx: Ctx): Promise<Caller | Response> {
   if (!claims || !session || session.account_id !== claims.accountId || session.profile_id !== claims.profileId) {
     return fail(401, 'invalid_token')
   }
+  await limitAccount(ctx.env, claims.accountId)
   const [account, profile] = await Promise.all([
     getAccount(ctx.env.DB, claims.accountId),
     getProfile(ctx.env.DB, claims.profileId)

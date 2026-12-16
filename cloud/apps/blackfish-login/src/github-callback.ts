@@ -7,6 +7,7 @@ import { githubIdentity, isAllowed } from './github'
 import { redirect } from './http'
 import { errorPage, escapeHtml, page } from './pages'
 import { upsertAccount } from './store'
+import { accountWithinLimit } from './rate-limit'
 import { approvalPage } from './server-sign-in'
 
 type AuthRequestRow = {
@@ -65,6 +66,9 @@ export async function githubCallback(ctx: Ctx): Promise<Response> {
     )
   }
   const account = await upsertAccount(ctx.env.DB, user, ctx.now)
+  if (!(await accountWithinLimit(ctx.env, account.id))) {
+    return errorPage('Too many sign-ins for this account. Wait a minute.', 429)
+  }
   if (!desktop) {
     // The approval form proves it came from this browser: a fresh one-use token bound to the account.
     const approveToken = randomToken(32)

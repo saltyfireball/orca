@@ -73,6 +73,32 @@ Deleting an account deletes its profiles, sessions, tokens and hosts.
 `ALLOWED_GITHUB_USERS` decides who may sign in: GitHub logins or `id:<number>`, comma-separated, `*`
 for anyone, empty for nobody. The deploy sets it to the owner's account until sign-ups open.
 
+### Rate limits (BAD-1895)
+
+Cloudflare rate-limit bindings, counted per Cloudflare location over 60-second windows (the list is
+`scripts/rate-limits.mjs`; the deploy config and `wrangler.jsonc` carry it, and the tests check they
+match):
+
+| Binding            | Key                | Limit | Routes                                                                                                    |
+| ------------------ | ------------------ | ----- | --------------------------------------------------------------------------------------------------------- |
+| `SIGN_IN_IP_LIMIT` | `CF-Connecting-IP` | 30    | Browser steps: authorize, GitHub's return, the server sign-in pages and decision, the hosted code page.   |
+| `TOKEN_IP_LIMIT`   | `CF-Connecting-IP` | 240   | API calls: code exchange, refresh, the signed-in routes, server sign-in requests, polls and close, probe. |
+| `ACCOUNT_LIMIT`    | the account id     | 120   | Wherever the account is known: the signed-in routes, refresh, code exchange, GitHub's return.             |
+
+Over a limit the answer is `429 {"error":"rate_limited"}` with `Retry-After: 60` (a page for browser
+steps). Refresh and code exchange count the account before spending the token or code, so the retry
+still works, and a 429 is never the `401 invalid_refresh_token` that signs the desktop out. Health,
+discovery and the JWKS are not limited. Namespace ids 18951-18953 are account-wide; upstream's Workers
+use 1000 and 1001.
+
+### The phone's server sign-in
+
+A phone approving a paired computer's server sign-in opens the link only on a site its own build
+trusts: upstream's, and `https://login.<domain>` when the phone is built with
+`EXPO_PUBLIC_BLACKFISH_CLOUD_DOMAIN` (`EXPO_PUBLIC_BLACKFISH_CLOUD_PROVIDER` keeps it to one
+provider). The computer never decides which site the phone trusts
+(`mobile/src/bots/sharing/host-sign-in-sites.ts`, `orcaCloudSignInSites`).
+
 ### Deploy
 
 `node scripts/deploy.mjs` (`--dry-run` to only build) generates the deployed config from the
@@ -100,11 +126,14 @@ Live check: `curl https://login.<domain>/health` answers `{"ok":true}` and
   verifier, nonce, address, reuse), the allow-list, refresh rotation and replay, logout, profiles,
   account deletion, relay and connector token claims and host ownership, server sign-in, and the
   deploy config.
+- `test/rate-limit.test.ts`: the limits in workerd (429 per IP and per account, tokens kept).
 - `src/main/fork/blackfish-cloud/blackfish-login-sign-in.test.ts`: the desktop's own code against
   that Worker, with the provider set to Blackfish: `connectCurrentOrcaProfile` through GitHub, `exchangeRelayAuthorization`,
   `desktopConnectorTokenMint`, `refreshOrcaCloudSession`, `signOutCurrentOrcaProfile`, and server
   sign-in (`probeOrcaServerSignIn`, `startServerSignInRequest`, `awaitServerSignInApproval`,
-  `signInCurrentOrcaProfileWithCode`). It needs `cloud/` installed; without it, it is skipped locally
+  `signInCurrentOrcaProfileWithCode`), and the phone's approval (the host's `OrcaServerSignIn`
+  approve-in-browser flow against a Worker that names `https://login.blackfish.example`, the link
+  checked with the phone's `host-sign-in-sites.ts`). It needs `cloud/` installed; without it, it is skipped locally
   and fails under CI.
 - `fork-sync.yml` installs `cloud/` before Fork tests and runs the `@blackfish-cloud/*` packages'
   tests in its Blackfish Cloud tests step.

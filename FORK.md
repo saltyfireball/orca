@@ -4133,6 +4133,30 @@ ones `SLRM-123 `).
     `forkSignInService` first, and takes its base URL, client id and relay director as defaults) and
     `cloud/pnpm-lock.yaml` (the new package); a lockfile conflict takes upstream's and reruns
     `pnpm --dir cloud install`.
+  - **Phone server sign-in and rate limits (BAD-1895).** The phone's "Sign in to publish" opens the
+    approval link a paired computer sends only on a sign-in site the phone itself trusts:
+    upstream's `login.onorca.dev` and, when the phone's build names a domain
+    (`EXPO_PUBLIC_BLACKFISH_CLOUD_DOMAIN`), `https://login.<domain>`;
+    `EXPO_PUBLIC_BLACKFISH_CLOUD_PROVIDER` (`orca`, `blackfish` or `none`) keeps it to one. The sites
+    come from `orcaCloudSignInSites` (the same provider and domain readers as the desktop), never
+    from the computer and never a Blackfish domain written in code. The Worker limits every sign-in
+    and token route per IP (Cloudflare rate-limit bindings, 60 s windows: 30 browser sign-in steps,
+    240 API calls) and per account wherever the account is known (120: the signed-in routes,
+    refresh, code exchange and GitHub's return), answering 429 `rate_limited` with `Retry-After`
+    (a page for browser steps). A refresh or code exchange over the limit keeps its token or code
+    for the retry, and never answers the 401 that signs the desktop out. The limits are one list,
+    `scripts/rate-limits.mjs`, used by the deploy config, `wrangler.jsonc` and the tests.
+    - Upstream hooks: `src/shared/orca-account-server-sign-in.ts` (`isOrcaCloudSignInPage` takes
+      the sites as a third argument and `orcaCloudSignInSites` builds them) and
+      `mobile/src/bots/sharing/use-host-orca-sign-in.ts` (passes `HOST_SIGN_IN_SITES` from
+      `host-sign-in-sites.ts`). A conflict keeps upstream's change and the third argument.
+    - Tests: `cloud/apps/blackfish-login/test/rate-limit.test.ts` (workerd: 429 per IP on authorize,
+      refresh, code exchange, server sign-in requests, polls and pages; per account from any
+      address; the refresh token kept), `src/shared/fork/orca-cloud-sign-in-sites.test.ts` (the
+      provider choices), and a case in `blackfish-login-sign-in.test.ts`: the host's real
+      `OrcaServerSignIn` approve-in-browser flow against the local Worker with the provider set to
+      Blackfish, the link checked with the phone's own `host-sign-in-sites.ts`, approved through
+      GitHub in the browser, and the host signed in.
 - **Linear on a host without Orca Cloud (BAD-1387).** A host with no Linear API key saved in
   Settings > Integrations and no Connect Linear login can still use Linear without an Orca Cloud
   sign-in: the setting `forkLinearTokenCommand` holds a shell command whose output is a Linear
@@ -12607,6 +12631,7 @@ Apply these in this order. Each one is a single commit.
 577. `BAD-1873 A Needs you ask whose questions its bot marked --reversible with a --recommended answer, and whose words touch no hard gate, is answered with those answers once its time runs out with nobody acting on the item, if a person turned forkItemGoAhead on; the answer is marked taken by default, orca fleet defaults lists it, and the owner's later answer replaces it`
 578. `BAD-1894 An agent's automation.create or automation.update that saves a permission mode (picked or named by its arguments) wider than the owner's default for that agent and than the automation's own waits for a person, refused with no window; agentSession.send's per-turn options cannot carry a permission mode`
 579. `BAD-1893 Blackfish Cloud connector finish: bot conversations a person starts by mentioning the app (start and send deliveries, the thread bound to the bot's host, replies posted back as the GitHub App or with the workspace's posting token), connect trips for GitHub, Linear (sealed login) and Slack with links, state and default bots, and bot shares; a workspace's events reach every account whose person proved they belong there`
+580. `BAD-1895 The phone opens a server sign-in approval link on Blackfish's login.<domain> when its build names the domain (EXPO_PUBLIC_BLACKFISH_CLOUD_DOMAIN, optionally one provider with EXPO_PUBLIC_BLACKFISH_CLOUD_PROVIDER), still never a site the computer names; the Blackfish login Worker answers 429 rate_limited per IP on every sign-in and token route and per account where the account is known`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
