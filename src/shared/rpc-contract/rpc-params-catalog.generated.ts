@@ -94,6 +94,7 @@ import { ForkBotPurposeSetParams, ForkBotUnreadRequestsParams } from '../fork/bo
 import { ForkClashesLocalParams, ForkClashesScanParams } from '../fork/branch-clashes-wire'
 import { ForkCardRouteClaimsParams, ForkCardRouteStartParams } from '../fork/card-routing'
 import { ForkChatHandoffStartParams, ForkChatHistoryParams } from '../fork/chat-handoff-wire'
+import { ForkChatWaitCreateParams } from '../fork/chat-waits'
 import {
   ForkClaudeAccountCancelParams,
   ForkClaudeAccountMoveParams,
@@ -2124,6 +2125,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.chat.continue': ForkChatContinueParams,
   'fork.chatHandoff.history': ForkChatHistoryParams,
   'fork.chatHandoff.start': ForkChatHandoffStartParams,
+  'fork.chatWaits.create': ForkChatWaitCreateParams,
   'fork.clashes.local': ForkClashesLocalParams,
   'fork.clashes.scan': ForkClashesScanParams,
   'fork.claudeAccount.cancel': ForkClaudeAccountCancelParams,

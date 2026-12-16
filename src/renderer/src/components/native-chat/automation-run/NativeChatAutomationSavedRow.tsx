@@ -23,6 +23,7 @@ import { requestNativeChatComposerFocus } from '../composer/focus/native-chat-co
 import { NativeChatAutomationRowFrame, ROW_NOTE } from './NativeChatAutomationRowFrame'
 import { RUN_LINK_BUTTON } from './automation-run-link-button'
 import { NativeChatWebhookSetupCard } from './NativeChatWebhookSetupCard'
+import { ForkChatWaitStop } from '@/fork/chat-waits/ChatWaitStop'
 
 // Every automation card in a chat shares this prefix, so opening one closes the rest.
 const AUTOMATION_CARD_DISCLOSURE = 'automation-card:'
@@ -138,7 +139,7 @@ export function NativeChatAutomationSavedRow({
               onEditInChat={owner ? () => draftChangeInChat(owner, automation.name) : null}
             />
           ) : null}
-          <div className="mt-2">
+          <div className="mt-2 flex flex-wrap gap-3.5">
             <button
               type="button"
               className={RUN_LINK_BUTTON}
@@ -152,6 +153,8 @@ export function NativeChatAutomationSavedRow({
             >
               {wording.say('openAutomation')}
             </button>
+            {/* Fork (BAD-1861): a chat's wait stops from its card. */}
+            <ForkChatWaitStop automation={automation} target={owner?.target} />
           </div>
         </>
       </NativeChatAutomationRowFrame>

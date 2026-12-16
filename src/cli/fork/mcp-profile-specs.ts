@@ -5,6 +5,7 @@ import type { CommandSpec } from '../discovery/command-spec'
 import { withForkAgentProfileFlag } from './agent-profile-specs'
 import { withForkServiceSendFlag } from './service-send-specs'
 import { withForkAutomationOwnerTokenFlag } from './automation-owner-token'
+import { withForkChatWaitNote } from './automation-chat-wait'
 import { withForkBusyChatFlag } from './automation-busy-chat-flag'
 import { withForkAgentWaitUntilFlag } from './agent-wait-settled-flag'
 
@@ -61,9 +62,12 @@ export function withForkMcpProfileFlag(specs: CommandSpec[]): CommandSpec[] {
   // BAD-1129: --owner-token-file on automations create and edit.
   // BAD-1826: --busy-chat on automations create and edit.
   // BAD-1828: --until settled on agent wait.
-  return withForkAgentWaitUntilFlag(
-    withForkBusyChatFlag(
-      withForkAutomationOwnerTokenFlag(withForkServiceSendFlag(withForkAgentProfileFlag(specs)))
+  // BAD-1861: a chat's wait (--once with no --bot) on automations create.
+  return withForkChatWaitNote(
+    withForkAgentWaitUntilFlag(
+      withForkBusyChatFlag(
+        withForkAutomationOwnerTokenFlag(withForkServiceSendFlag(withForkAgentProfileFlag(specs)))
+      )
     )
   ).map((spec) =>
     LAUNCH_PATHS.includes(spec.path.join(' '))

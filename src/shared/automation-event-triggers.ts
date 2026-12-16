@@ -368,7 +368,8 @@ function assertWebhookTrigger(
 
 // Its deadline is its only time; a schedule would start it again after the deadline.
 function assertOnceStarts(automation: Automation): void {
-  if (!automation.bot) {
+  // Fork (BAD-1861): or a chat's wait, which runs once in the chat that made it.
+  if (!automation.bot && !automation.forkWakeChat) {
     throw new Error('Only bot automations can run once.')
   }
   if (hasAutomationSchedule(automation)) {
