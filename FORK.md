@@ -15946,7 +15946,15 @@ of a release now run on the owner's own Mac, a self-hosted runner with the label
 - **Setting one up.** The runner from github.com/actions/runner in a folder outside any
   repository, registered with `config.sh --labels blackfish-release`, installed with `svc.sh
   install` as the user (not root), and in its `.env`: `HOME` and `TMPDIR` inside the runner
-  folder, a plain `PATH` (Homebrew and the system), and both job hooks.
+  folder, a plain `PATH` (Homebrew and the system), and both job hooks. The hook makes the
+  home's `Library/Preferences`: without it `security list-keychains -s` saves nothing, so
+  codesign finds no identity ("The specified item could not be found in the keychain"). The
+  cleanup hook must never boot out the runner's own service (`runsvc.sh` lives in the runner
+  folder), only programs in the work, temp and home folders.
+- **Two runners, at least.** build-mac takes its runner and then waits in a step for the
+  template, which waits for the `persistence (macos-15)` lane, which needs the label too. With
+  one runner the lane would queue behind build-mac until the template wait timed out, so the
+  Mac runs two runner instances (two folders, two services) with the same label.
 
 ### Base detection
 
