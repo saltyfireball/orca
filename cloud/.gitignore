@@ -20,3 +20,4 @@ override.tf.json
 
 # Contains development signing keys and personal data.
 data/
+.wrangler/

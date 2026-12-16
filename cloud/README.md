@@ -32,6 +32,9 @@ the validation required before rolling out the updated images and host pins.
   connector service, which receives Slack, Linear and GitHub events for signed-in
   Orcas. The hosted service is run by Orca and is not in this repository; Orca
   talks to it only through this contract.
+- `apps/blackfish-connector` (Blackfish fork): a Cloudflare Worker that serves
+  the connector contract for Blackfish Cloud, with signed GitHub, Linear and
+  Slack ingress. See its README.
 
 ## Mobile push gateway
 

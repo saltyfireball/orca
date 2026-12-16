@@ -3670,6 +3670,59 @@ ones `SLRM-123 `).
   - Code is in `src/shared/fork/stably-cloud.ts` (the reader and the build default),
     `src/main/fork/stably-cloud/` (the source the main process reads, the guarded fetch) and
     `src/renderer/src/fork/stably-cloud/` (the card and its search entry).
+- **Blackfish Cloud connector (BAD-1889).** The fork runs its own connector, the service that wakes
+  bots and event automations on GitHub, Linear and Slack events, in place of upstream's
+  (`connector.orca.dev`). It is a Cloudflare Worker in `cloud/apps/blackfish-connector` that serves
+  the same wire contract (`cloud/packages/connector-contract`), so the desktop and orcad only swap
+  the address. Its domain is configuration, never source text: the app builds
+  `https://connector.<domain>` from the Blackfish domain (the build define `BLACKFISH_CLOUD_DOMAIN`
+  or the setting `forkCloudDomain`), and the Worker's routes are written from the same value at
+  deploy time.
+  - **Which connector a host uses** (`forkConnectorCloudAccess`). Provider Orca (`forkCloudProvider`,
+    or unset with `forkStablyCloudEnabled` on): upstream's, exactly as before. Provider Blackfish:
+    the Blackfish connector, as the host's key `forkBlackfishConnectorHostKey` when one is saved,
+    else as the host's sign-in to the Blackfish login service (its ES256 connector tokens). Provider
+    none, or Blackfish with no domain or no way to sign in: no connector and no request. The key is
+    read at every token mint, so a change or removal applies at the next request; its account id is
+    a hash of the key, so a new key is a new account and the old client mints nothing more.
+  - **The key.** Settings > Blackfish > Remote servers has the card "Blackfish connector key" (a
+    password field); on a server: `orca settings set forkBlackfishConnectorHostKey <key>
+    --environment <name>`. `orca settings` never prints it (a secret key) and an agent's write of it,
+    the provider or the domain waits for a person.
+  - **The Worker.** Hello, poll, acks and events per host; a host's rules come from its hello and its
+    deliveries are queued in one Durable Object per host, handed out on a held poll, handed out again
+    after a lease or a new hello until the host says received, listed as unsettled after a new hello
+    until it says done, and only then removed (at least once, same delivery id, so the app's dedupe
+    holds). Ingress: GitHub App webhooks (`X-Hub-Signature-256`), Linear webhooks (`Linear-Signature`
+    and a fresh `webhookTimestamp`) and the Slack Events API (`v0` signature, fresh timestamp, URL
+    check), each delivery id routed once. Events are matched with the contract's own matcher and go
+    only to the hosts of the account that owns the installation: a GitHub installation belongs to
+    the GitHub user who installed the app (found by the login token's `github_id`), a Linear
+    organization or Slack team to the account the operator links it to. Accounts and hosts are many
+    from the start (D1), and the operator's `/admin` API makes accounts, issues host keys (shown once,
+    kept as a hash) and links installations. The cloud README (`cloud/apps/blackfish-connector/README.md`)
+    has the deploy and setup steps.
+  - **Not built yet.** Bot conversations started by a person (`start`/`send` deliveries, replies posted
+    back to GitHub, Linear or Slack), the connect flows with the connect-login seal, access requests
+    (answered empty), shares and webhooks hosted by the cloud. Those routes answer 404, which the
+    desktop reads as a failure of that one feature.
+  - **Tests.** `cloud/apps/blackfish-connector/test/connector.test.ts` runs the Worker in workerd
+    (`wrangler dev`, local D1 and Durable Objects): host keys and login tokens, forged and stale
+    signatures, a held poll woken by an event, redelivery, unsettled and done, duplicate deliveries,
+    two accounts kept apart, Linear and Slack. `deploy-config.test.ts` checks the deploy config is
+    written from the domain and refuses anything else. `src/main/fork/blackfish-connector/
+    blackfish-connector-wiring.test.ts` builds the real desktop connector (`ConnectorCloud`, its poll
+    client and transport) the way the app does with the provider set to Blackfish and a key saved, runs
+    it against the Worker, posts a signed GitHub @mention and a signed Linear issue, and sees both bot
+    automations start through `runTriggerDelivery` and the Worker's queue empty;
+    `blackfish-connector-access.test.ts` covers the provider choice. The release workflow installs
+    `cloud/` and runs the Worker's tests (Blackfish Cloud tests step). Each fails with its part undone.
+  - Code is in `cloud/apps/blackfish-connector/` (the Worker, its tests and deploy script),
+    `src/shared/fork/blackfish-connector.ts` (the key reader), `src/main/fork/blackfish-connector/`
+    (the access choice and address) and `src/renderer/src/fork/blackfish-connector/` (the card and its
+    search entry). The provider readers in `stably-cloud.ts` and `stably-cloud-source.ts`
+    (`forkCloudProvider`, `forkCloudDomain`, `currentForkCloudProvider`, `forkCloudServiceUrl`) are a
+    stand-in with the names the Blackfish Cloud foundation (BAD-1887) uses; its version replaces them.
 - **Linear on a host without Orca Cloud (BAD-1387).** A host with no Linear API key saved in
   Settings > Integrations and no Connect Linear login can still use Linear without an Orca Cloud
   sign-in: the setting `forkLinearTokenCommand` holds a shell command whose output is a Linear
@@ -11807,6 +11860,7 @@ Apply these in this order. Each one is a single commit.
 555. `BAD-1851 Fork releases carry notes that list the cards landed since the previous fork release (key, subject, FORK.md line, grouped), checked for private names before they are used, and the README opens with a short block on what the fork is`
 556. `BAD-1851 The release notes step fetches only the release commit and the published release tags, so branch names that differ only in case no longer fail the fetch on the macOS runner`
 557. `BAD-1854 A Dev build that is newer than every release ends its update check as not available instead of probing an older release on 5 second timeouts (which failed it as "Couldn't reach the update server" when GitHub was slow); every failed update check writes an updater_check_failed span with the stage, URL, HTTP status and message, a failed dev list an updater_dev_lookup_failed span, and the sidebar's failure pill says "Update check failed" or "Update failed" with the reason in its tooltip instead of "Orca failed"`
+558. `BAD-1889 Blackfish Cloud connector: a Cloudflare Worker (cloud/apps/blackfish-connector) serving the connector contract with signed GitHub, Linear and Slack ingress and per-host queues kept until acked; with forkCloudProvider set to blackfish the desktop and orcad use it at https://connector.<domain>, as the host key forkBlackfishConnectorHostKey or the Blackfish sign-in`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -13938,6 +13992,14 @@ Upstream files only get short hooks, which keeps merges small:
   BAD-1381: `orcad-entry-build.mjs` spreads `forkStablyCloudDefine()` into
   `ORCAD_COMMONJS_MODULE_OPTIONS.define`; `bot-host-sign-in-from-here.tsx` and `en.json` word the
   `bots.host.signIn.unconfigured` text.
+
+- Blackfish Cloud connector (BAD-1889), small edits in stock files: `connector-cloud-install.ts`
+  (`createConnectorCloud`) takes its origin, account and credentials from
+  `forkConnectorCloudAccess` (`src/main/fork/blackfish-connector/`) instead of reading the sign-in
+  config itself; `ForkSettingsPane.tsx` and `endpoint-failover-search.ts` list the card;
+  `fork-global-settings.ts` intersects the key setting; `settings-access.ts` lists the key as a secret
+  and the key, `forkCloudProvider` and `forkCloudDomain` as needing a person; the settings catalog is
+  regenerated; `fork-sync.yml` installs `cloud/` before Fork tests and runs the Blackfish Cloud tests.
 
 - Linear from a token command (BAD-1387), small edits in stock files, each a call to
   `src/main/fork/linear-token-command/linear-token-command-source.ts`:

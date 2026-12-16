@@ -155,6 +155,11 @@ const NEEDS_PERSON: SettingsKey[] = [
   'forkBotRoomTurnCap',
   // BAD-896: whether the app talks to upstream's hosted services at all.
   'forkStablyCloudEnabled',
+  // Blackfish Cloud (BAD-1889 with BAD-1887): who hosts them, where, and this host's connector key: an
+  // agent must not send the owner's events, or the host's identity, to another service.
+  'forkCloudProvider',
+  'forkCloudDomain',
+  'forkBlackfishConnectorHostKey',
   // BAD-1447: addresses the app sends to or listens on. An agent must not choose where feedback
   // and crash reports, heartbeats, all network traffic or a phone's pairing go, where the Node
   // runtime for servers is downloaded from, or open the webhook listener that starts runs.
@@ -364,6 +369,8 @@ const READ_ONLY = new Map<string, ForkSettingReadOnlyKind>([
  * whether each is set and never prints, exports or returns the value.
  */
 const SECRETS: SettingsKey[] = [
+  // BAD-1889: the Blackfish connector host key is the host's credential there.
+  'forkBlackfishConnectorHostKey',
   'opencodeSessionCookie',
   'httpProxyUrl',
   'agentDefaultEnv',
