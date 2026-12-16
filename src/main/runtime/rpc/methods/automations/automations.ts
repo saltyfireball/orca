@@ -6,7 +6,8 @@ import { defineMethod, type RpcContext, InvalidArgumentError } from '../../core'
 import { previewAutomationRunsPage } from './automation-runs-preview-page'
 import {
   forkAutomationChangeGate,
-  forkAutomationRunsHandler
+  forkAutomationRunsHandler,
+  forkAutomationSaveMaker
 } from '../fork/fork-automations-method-hooks'
 import {
   attachAutomationRunsWaiting,
@@ -34,9 +35,7 @@ import type { Automation } from '../../../../../shared/automations/automation-de
 import { onceClaimed } from '../../../../../shared/automation-once'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { noteAgentEventPersonRun } from '../../../../fork/agent-events/agent-event-ledger'
-import { forkAutomationMakerOfCaller } from '../../../../fork/automation-maker/automation-maker-caller'
 import { runAsForkAutomationMaker } from '../../../../fork/automation-maker/automation-maker-scope'
-import { ownerTokenStore } from '../fork/fork-owner-token'
 import { forkAutomationChangeAs } from '../../../../fork/automation-maker/automation-change-caller'
 import {
   forkManualRunAsker,
@@ -148,12 +147,8 @@ export const AUTOMATION_METHODS = [
       refuseFromLookAround(callerSessionId, context)
       const caller = chatOfCaller(callerSessionId, context)
       // Fork (BAD-1129): who made it, recorded on the automation for every run's label.
-      const maker = await forkAutomationMakerOfCaller(
-        context,
-        callerSessionId,
-        ownerToken,
-        ownerTokenStore
-      )
+      // BAD-1894: an agent's permission mode wider than the owner's default waits for a person.
+      const maker = await forkAutomationSaveMaker(context, callerSessionId, ownerToken, params)
       const inChat =
         params.bot &&
         (runsInDefault ||
@@ -192,11 +187,12 @@ export const AUTOMATION_METHODS = [
       const current = context.runtime.showAutomation(params.id, expectedOwner)
       assertBotGroupRoomAutomationCaller(current.bot, caller, context)
       // Fork (BAD-1129, BAD-1131): an edit of how it behaves records its caller as the maker.
-      const maker = await forkAutomationMakerOfCaller(
+      const maker = await forkAutomationSaveMaker(
         context,
         params.callerSessionId,
         params.ownerToken,
-        ownerTokenStore
+        params.updates,
+        current
       )
       // Fork (BAD-1542): an agent edits, enables or disables only its own bot's or chat's.
       // BAD-1592: an edit a person allowed keeps the maker and records the editor.
