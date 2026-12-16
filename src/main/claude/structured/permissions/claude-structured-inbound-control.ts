@@ -23,6 +23,7 @@ import {
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { claudeReadOnlyAskRefusal } from '../../claude-structured-read-only-options'
 import { CLAUDE_AGENT_ENDED_ABORT } from '../../claude-agent-ended-abort'
+import { forkPlanModeAllowsTool } from '../../../fork/plan-mode/plan-mode-read-only'
 
 export type ClaudeLiveFullAccess = {
   /** The chat's latest pick (from its pick sequencer); Full access watches stdout from here on. */
@@ -37,8 +38,11 @@ export type ClaudePermissionCallbackDeps = {
   sessionId: string
   prompts: ClaudePromptRegistry
   emit: (event: ClaudeStructuredSessionEvent) => void
-  /** Read once per request: whether this process's Full access applied where the request arrived. */
-  fullAccessAt: (requestId: string) => boolean
+  /** Read once per request: whether this process's Full access applied where the request arrived;
+   *  'plan' in Plan entered from it, where only a read-only tool goes unasked (fork, BAD-1872). */
+  fullAccessAt: (requestId: string) => boolean | 'plan'
+  /** Fork (BAD-1872): whether the chat's MCP server marks this `mcp__` tool read-only. */
+  mcpToolReadOnly?: (toolName: string) => Promise<boolean>
   /** A read-only session has no chat to answer a prompt, so every request is refused at once. */
   readOnly?: ReadOnlySessionMode | null
 }
@@ -110,21 +114,12 @@ export function buildClaudePermissionCallbacks(deps: ClaudePermissionCallbackDep
   onUserDialog: OnUserDialog
   onElicitation: OnElicitation
 } {
-  const canUseTool: CanUseTool = (toolName, input, options) => {
-    const fullAccess = deps.fullAccessAt(options.requestId)
-    const echoed = options.toolUseID ? { toolUseID: options.toolUseID } : {}
-    if (deps.readOnly) {
-      return Promise.resolve({
-        behavior: 'deny',
-        message: claudeReadOnlyAskRefusal(deps.readOnly),
-        ...echoed
-      })
-    }
-    // Full access approves Claude's own asks too (ask rules, ask-answering hooks, built-in safety checks).
-    if (fullAccess && toolName && !needsUserAnswer(toolName, options)) {
-      return Promise.resolve({ behavior: 'allow', updatedInput: input, ...echoed })
-    }
-    return awaitClaudePromptAnswer<PermissionResult>(deps, options.signal, (settle) => {
+  const askPerson = (
+    toolName: Parameters<CanUseTool>[0],
+    input: Parameters<CanUseTool>[1],
+    options: Parameters<CanUseTool>[2]
+  ): ReturnType<CanUseTool> =>
+    awaitClaudePromptAnswer<PermissionResult>(deps, options.signal, (settle) => {
       const subject = claudePermissionSubject(toolName, input)
       return deps.prompts.register({
         ...claudePermissionPresentation(options),
@@ -142,6 +137,29 @@ export function buildClaudePermissionCallbacks(deps: ClaudePermissionCallbackDep
         ...(options.agentID ? { agentId: options.agentID } : {})
       })
     }).then((reply) => (reply === undefined ? denySafeResult(options.toolUseID) : reply))
+
+  const canUseTool: CanUseTool = (toolName, input, options) => {
+    const fullAccess = deps.fullAccessAt(options.requestId)
+    const echoed = options.toolUseID ? { toolUseID: options.toolUseID } : {}
+    if (deps.readOnly) {
+      return Promise.resolve({
+        behavior: 'deny',
+        message: claudeReadOnlyAskRefusal(deps.readOnly),
+        ...echoed
+      })
+    }
+    const allow: PermissionResult = { behavior: 'allow', updatedInput: input, ...echoed }
+    // Full access approves Claude's own asks too (ask rules, ask-answering hooks, built-in safety checks).
+    if (fullAccess === true && toolName && !needsUserAnswer(toolName, options)) {
+      return Promise.resolve(allow)
+    }
+    // Fork (BAD-1872): in Plan entered from Full access only a read-only tool goes unasked.
+    if (fullAccess === 'plan' && toolName && !needsUserAnswer(toolName, options)) {
+      return forkPlanModeAllowsTool(toolName, deps.mcpToolReadOnly).then((readOnly) =>
+        readOnly ? allow : askPerson(toolName, input, options)
+      )
+    }
+    return askPerson(toolName, input, options)
   }
 
   // No card can show the request, or no person can answer it: Claude hears the person declined.
@@ -194,7 +212,11 @@ export function claudeLaunchPermissions(
   const callbacks = buildClaudePermissionCallbacks({
     ...deps,
     readOnly: launch.readOnly,
-    fullAccessAt: (requestId) => (policy ?? live)?.allows(requestId) ?? false
+    fullAccessAt: (requestId) => {
+      const at = policy ?? live
+      const plan = at?.inPlan(requestId) ?? false
+      return (at?.allows(requestId) ?? false) && (plan ? 'plan' : true)
+    }
   })
   return {
     handlers: {

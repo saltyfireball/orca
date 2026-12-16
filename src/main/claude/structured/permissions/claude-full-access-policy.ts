@@ -12,6 +12,8 @@ export type ClaudeFullAccessPolicy = {
   observe: (chunk: Buffer | string) => void
   /** Whether Claude still ran in Full access, or Plan entered from it, where this request appeared. */
   allows: (requestId: string) => boolean
+  /** Fork (BAD-1872): whether the request arrived in Plan entered from Full access; read before allows. */
+  inPlan: (requestId: string) => boolean
   /** Claude's latest reported mode in wire order, decoded; undefined before its first report. */
   mode: () => string | null | undefined
   /** An agent kept from before this app: its mode since its launch is unknown until it reports. */
@@ -147,6 +149,7 @@ export function createClaudeFullAccessPolicy(
       // A request Orca never saw on the wire has no position, so it never inherits a later mode.
       return picked && (atRequest === 'plan' ? !bypassRefused() : (atRequest ?? false))
     },
+    inPlan: (requestId) => modeAtRequest.get(requestId) === 'plan',
     mode: () => mode,
     reattached: () => {
       reattached = true
