@@ -48,6 +48,14 @@ import {
 import { exchangeRelayAuthorization } from '../../runtime/mobile-cloud-relay/director/relay-http-client'
 import { loadOrCreateE2EEKeypair } from '../../runtime/rpc/server/pairing/e2ee-keypair'
 import { installForkStablyCloudSource } from '../stably-cloud/stably-cloud-source'
+import { OrcaAccountService } from '../../orca-profiles/orca-account-service'
+import { OrcaServerSignIn } from '../../orca-profiles/orca-server-sign-in'
+import {
+  isOrcaAccountApprovalPrompt,
+  isOrcaCloudSignInPage,
+  type OrcaAccountSignInStatus
+} from '../../../shared/orca-account-server-sign-in'
+import { setSecretStore } from '../../../shared/secure-storage/secret-store'
 
 const APP_DIR = resolve(import.meta.dirname, '../../../../cloud/apps/blackfish-login')
 // The Worker's test kit lives in the cloud workspace and needs its install (pnpm --dir cloud install).
@@ -63,7 +71,7 @@ type Worker = {
   close(): Promise<void>
 }
 type Harness = {
-  startLoginWorker(options?: { allowedUsers?: string }): Promise<Worker>
+  startLoginWorker(options?: { allowedUsers?: string; issuer?: string }): Promise<Worker>
   verifyToken(url: string, token: string, audience: string): Promise<Record<string, unknown>>
 }
 type Browser = {
@@ -307,6 +315,106 @@ describe.skipIf(!CLOUD_INSTALLED)('the desktop signs in to the Blackfish login W
     })
     expect(result.status).toBe('connected')
     expect(connectorAccount(userDataPath)).toMatch(/^acct_/)
+  })
+
+  // BAD-1895: the phone's "Sign in to publish". The computer's own sign-in service starts the
+  // approve-in-browser flow; the phone checks the link with its own build's sites (the module
+  // use-host-orca-sign-in reads) and opens it; the person signs in with GitHub and approves.
+  describe('a phone approving a server sign-in', () => {
+    let deployed: Worker
+    beforeAll(async () => {
+      // As deployed: the Worker names https://login.<domain> in the links it hands out.
+      deployed = await harness.startLoginWorker({ allowedUsers: OWNER.login, issuer: LOGIN })
+    }, 60_000)
+    afterAll(async () => {
+      await deployed?.close()
+    })
+    beforeEach(() => {
+      route.worker = deployed.url
+      deployed.github.user = OWNER
+      setSecretStore({
+        isEncryptionAvailable: () => true,
+        encryptString: (value) => Buffer.from(`sealed:${value}`),
+        decryptString: (cipher) => cipher.toString().slice('sealed:'.length),
+        describeProtectionGap: () => null,
+        describeSealing: () => ({ kind: 'os-keychain' })
+      })
+    })
+    afterEach(() => {
+      route.worker = worker.url
+    })
+
+    /** The phone's build: the Blackfish domain, as EXPO_PUBLIC_BLACKFISH_CLOUD_DOMAIN gives it. */
+    async function phoneSites() {
+      vi.resetModules()
+      vi.stubEnv('EXPO_PUBLIC_BLACKFISH_CLOUD_DOMAIN', DOMAIN)
+      const phone = await import('../../../../mobile/src/bots/sharing/host-sign-in-sites')
+      return phone.HOST_SIGN_IN_SITES
+    }
+
+    /** The phone's browser on the approval link: GitHub, then Approve. Every hop goes through DNS. */
+    async function approveInBrowser(link: string): Promise<string> {
+      const page = await (await realFetch(routed(link))).text()
+      const start = new URL(/action="([^"]+)"/.exec(page)![1]!, link)
+      start.search = new URLSearchParams(browser.formFields(page)).toString()
+      let url = start.toString()
+      let response = await realFetch(routed(url), { redirect: 'manual' })
+      while (response.status === 302) {
+        url = new URL(response.headers.get('location')!, url).toString()
+        response = await realFetch(routed(url), { redirect: 'manual' })
+      }
+      const form = new URLSearchParams({
+        ...browser.formFields(await response.text()),
+        decision: 'approve'
+      })
+      const decided = await realFetch(routed(`${LOGIN}/server-sign-in/decide`), {
+        method: 'POST',
+        body: form
+      })
+      return decided.text()
+    }
+
+    it('opens only the Blackfish login page the computer sends, and the computer signs in', async () => {
+      const sites = await phoneSites()
+      const account = new OrcaAccountService({
+        openBrowser: async () => {
+          throw new Error('no browser on this computer')
+        },
+        userDataPath: () => userDataPath
+      })
+      const server = new OrcaServerSignIn({ account })
+      try {
+        let flow: OrcaAccountSignInStatus = server.startSignIn('phone-1', 'sign-in', {
+          approveInBrowser: true
+        })
+        while (flow.phase !== 'failed' && !isOrcaAccountApprovalPrompt(flow.prompt)) {
+          flow = await server.waitSignIn('phone-1', flow.flowId, flow.revision)
+        }
+        expect(flow.error).toBeUndefined()
+        const prompt = flow.prompt
+        if (!isOrcaAccountApprovalPrompt(prompt)) {
+          throw new Error('expected an approval link')
+        }
+        expect(new URL(prompt.verificationUrl).origin).toBe(LOGIN)
+        // The phone's check: Blackfish's page passes, and only with the domain from its build.
+        expect(isOrcaCloudSignInPage(prompt.verificationUrl, null, sites)).toBe(true)
+        expect(isOrcaCloudSignInPage(prompt.verificationUrl)).toBe(false)
+        expect(
+          isOrcaCloudSignInPage('https://login.other.example/server-sign-in', null, sites)
+        ).toBe(false)
+
+        expect(await approveInBrowser(prompt.verificationUrl)).toContain('Server approved')
+        while (flow.phase !== 'signedIn' && flow.phase !== 'failed') {
+          flow = await server.waitSignIn('phone-1', flow.flowId, flow.revision)
+        }
+        expect(flow.error).toBeUndefined()
+        expect(flow.phase).toBe('signedIn')
+        expect(account.getAuthStatus().state).toBe('connected')
+        expect(connectorAccount(userDataPath)).toMatch(/^acct_/)
+      } finally {
+        server.dispose()
+      }
+    })
   })
 
   it('with no Blackfish domain, or the provider none, sign-in is not configured and calls nothing', async () => {

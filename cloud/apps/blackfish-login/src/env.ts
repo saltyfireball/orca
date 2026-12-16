@@ -16,6 +16,10 @@ export type Env = {
   SIGNING_KEY?: string
   /** Optional: a JSON array of retired public JWKs still published while their tokens live. */
   PREVIOUS_PUBLIC_KEYS?: string
+  /** Rate limits (scripts/rate-limits.mjs); unset in a Worker that has none, which is then not limited. */
+  SIGN_IN_IP_LIMIT?: RateLimit
+  TOKEN_IP_LIMIT?: RateLimit
+  ACCOUNT_LIMIT?: RateLimit
 }
 
 export function issuerFor(env: Env, request: Request): string {

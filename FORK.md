@@ -4162,9 +4162,33 @@ ones `SLRM-123 `).
     `forkSignInService` first, and takes its base URL, client id and relay director as defaults) and
     `cloud/pnpm-lock.yaml` (the new package); a lockfile conflict takes upstream's and reruns
     `pnpm --dir cloud install`.
-    search entry). The provider readers are the Blackfish Cloud foundation's (BAD-1887, below):
-    `currentForkCloudProvider`, `currentForkCloudSettings`, and `currentForkCloudServiceUrl` for the
-    address (null with no domain).
+  - **Phone server sign-in and rate limits (BAD-1895).** The phone's "Sign in to publish" opens the
+    approval link a paired computer sends only on a sign-in site the phone itself trusts:
+    upstream's `login.onorca.dev` and, when the phone's build names a domain
+    (`EXPO_PUBLIC_BLACKFISH_CLOUD_DOMAIN`), `https://login.<domain>`;
+    `EXPO_PUBLIC_BLACKFISH_CLOUD_PROVIDER` (`orca`, `blackfish` or `none`) keeps it to one. The sites
+    come from `orcaCloudSignInSites` (the same provider and domain readers as the desktop), never
+    from the computer and never a Blackfish domain written in code. The Worker limits every sign-in
+    and token route per IP (Cloudflare rate-limit bindings, 60 s windows: 30 browser sign-in steps,
+    240 API calls) and per account wherever the account is known (120: the signed-in routes,
+    refresh, code exchange and GitHub's return), answering 429 `rate_limited` with `Retry-After`
+    (a page for browser steps). A refresh or code exchange over the limit keeps its token or code
+    for the retry, and never answers the 401 that signs the desktop out. The limits are one list,
+    `scripts/rate-limits.mjs`, used by the deploy config, `wrangler.jsonc` and the tests.
+    - Upstream hooks: `src/shared/orca-account-server-sign-in.ts` (`isOrcaCloudSignInPage` takes
+      the sites as a third argument and `orcaCloudSignInSites` builds them) and
+      `mobile/src/bots/sharing/use-host-orca-sign-in.ts` (passes `HOST_SIGN_IN_SITES` from
+      `host-sign-in-sites.ts`). A conflict keeps upstream's change and the third argument.
+    - Tests: `cloud/apps/blackfish-login/test/rate-limit.test.ts` (workerd: 429 per IP on authorize,
+      refresh, code exchange, server sign-in requests, polls and pages; per account from any
+      address; the refresh token kept), `src/shared/fork/orca-cloud-sign-in-sites.test.ts` (the
+      provider choices), and a case in `blackfish-login-sign-in.test.ts`: the host's real
+      `OrcaServerSignIn` approve-in-browser flow against the local Worker with the provider set to
+      Blackfish, the link checked with the phone's own `host-sign-in-sites.ts`, approved through
+      GitHub in the browser, and the host signed in.
+      search entry). The provider readers are the Blackfish Cloud foundation's (BAD-1887, below):
+      `currentForkCloudProvider`, `currentForkCloudSettings`, and `currentForkCloudServiceUrl` for the
+      address (null with no domain).
 - **Blackfish Cloud provider (BAD-1887).** The switch above grows into a choice of who hosts every
   hosted service: upstream Orca, Blackfish Cloud (the fork's own Workers at `<service>.<domain>`, built
   for many users: an account is a GitHub user, hosts belong to accounts) or none. The architecture,
@@ -12734,6 +12758,7 @@ Apply these in this order. Each one is a single commit.
 580. `BAD-1887 One setting, forkCloudProvider (orca, blackfish or none), chooses who hosts every hosted service; unset falls back to forkStablyCloudEnabled, then the build default; one resolver gives sign-in, connector, share, push, relay and feeds their base URL (Blackfish at <service>.<domain>, the domain a build define or the forkCloudDomain setting, with per-service overrides for self-hosters), every first-party host check reads it, docs/blackfish-cloud.md holds the architecture, and cloud/packages/blackfish-worker-kit (hosts, bearer check, wrangler conventions, deploy script, workerd test harness) runs in fork-sync's Blackfish Cloud tests step`
 581. `BAD-1874 The person check takes an ssh login for a person only when the shell sshd started has a terminal, so an orca owner command sent as ssh HOST 'orca ...' waits for a person (ssh -t and an interactive login go at once), and the Mac app bundle rule names a person's terminal on macOS only`
 582. `BAD-1868 A member's approval of a bot's tool request from Telegram or Feishu or Lark is refused unless the owner chose everyone who can ask (forkApprovers, orca bot set --approvers, a switch under Who can ask); widening it from an agent waits for a person`
+583. `BAD-1895 The phone opens a server sign-in approval link on Blackfish's login.<domain> when its build names the domain (EXPO_PUBLIC_BLACKFISH_CLOUD_DOMAIN, optionally one provider with EXPO_PUBLIC_BLACKFISH_CLOUD_PROVIDER), still never a site the computer names; the Blackfish login Worker answers 429 rate_limited per IP on every sign-in and token route and per account where the account is known`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

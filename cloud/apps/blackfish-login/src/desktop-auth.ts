@@ -8,6 +8,7 @@ import { isDesktopClient } from './env'
 import { githubAuthorizeUrl, githubConfigured } from './github'
 import { fail, HttpError, json, readJsonBody, redirect } from './http'
 import { errorPage } from './pages'
+import { limitAccount } from './rate-limit'
 import {
   claimHost,
   createProfile,
@@ -204,6 +205,13 @@ export async function session(ctx: Ctx): Promise<Response> {
   }
   const body = parsed.data
   const hash = await sha256(body.code)
+  // Counted before the code is spent, so a 429 leaves it for the retry.
+  const owner = await ctx.env.DB.prepare('SELECT account_id FROM auth_codes WHERE code_hash = ?')
+    .bind(hash)
+    .first<{ account_id: string }>()
+  if (owner) {
+    await limitAccount(ctx.env, owner.account_id)
+  }
   // Spend the code first, so two redemptions can never both pass.
   const spent = await ctx.env.DB.prepare(
     'UPDATE auth_codes SET used_at = ? WHERE code_hash = ? AND used_at IS NULL AND expires_at > ?'
@@ -243,6 +251,11 @@ export async function refresh(ctx: Ctx): Promise<Response> {
   const parsed = RefreshBody.safeParse(await readJsonBody(ctx.request))
   if (!parsed.success) {
     return fail(400, 'invalid_request')
+  }
+  // Counted before the token rotates, so a 429 leaves it for the retry (never 401: that signs out).
+  const current = await sessionForRefreshToken(ctx.env.DB, parsed.data.refreshToken, ctx.now)
+  if (current) {
+    await limitAccount(ctx.env, current.account_id)
   }
   const rotated = await rotateRefreshToken(ctx.env.DB, parsed.data.refreshToken, ctx.now)
   if (rotated.status !== 'rotated') {

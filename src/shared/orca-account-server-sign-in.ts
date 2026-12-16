@@ -1,5 +1,11 @@
 import type { HostAccountSignInPhase } from './agent-accounts/host-account-sign-in-types'
 import type { OrcaCloudOrgSummary } from './orca-profiles/orca-profiles'
+import {
+  blackfishCloudServiceUrl,
+  FORK_CLOUD_PROVIDERS,
+  type ForkCloudProvider
+} from './fork/stably-cloud'
+import { unknownField } from './fork/unknown-field'
 
 /** Where the host saves its sign-in; sign-in is refused unless it is sealed. */
 export type OrcaAccountStorage =
@@ -65,6 +71,34 @@ export type OrcaAccountApprovalPrompt = {
 // Keep in step with PRODUCTION_API_BASE_URL in profile-cloud-auth-config.ts if the sign-in host moves.
 const ORCA_CLOUD_SIGN_IN_PAGE_PREFIXES: readonly string[] = ['https://login.onorca.dev/']
 
+/** Fork (BAD-1895): the sign-in sites a client trusts besides upstream's. */
+export type OrcaCloudSignInSites = {
+  /** The provider the client follows; unset (a phone paired with computers on either) trusts both. */
+  provider?: ForkCloudProvider
+  /** Blackfish's sign-in service (https://login.<domain>), or null when the client knows no domain. */
+  blackfishLoginUrl?: string | null
+}
+
+/** Fork (BAD-1895): the sites of `settings` (forkCloudProvider when saved, forkCloudDomain or the
+ * build's domain), as the phone and the desktop read them. Never a Blackfish domain written here. */
+export function orcaCloudSignInSites(settings: unknown): OrcaCloudSignInSites {
+  const saved = unknownField(settings, 'forkCloudProvider')
+  return {
+    provider: FORK_CLOUD_PROVIDERS.find((provider) => provider === saved),
+    blackfishLoginUrl: blackfishCloudServiceUrl(settings, 'login')
+  }
+}
+
+function signInPagePrefixes(sites: OrcaCloudSignInSites): string[] {
+  const { provider, blackfishLoginUrl } = sites
+  return [
+    ...(provider === undefined || provider === 'orca' ? ORCA_CLOUD_SIGN_IN_PAGE_PREFIXES : []),
+    ...((provider === undefined || provider === 'blackfish') && blackfishLoginUrl
+      ? [`${blackfishLoginUrl.replace(/\/+$/, '')}/`]
+      : [])
+  ]
+}
+
 /** Whether `url` has the same http(s) origin as `expectedUrl` (an origin or endpoint URL) with no userinfo. */
 export function isOnOrcaCloudOrigin(url: string, expectedUrl: string): boolean {
   try {
@@ -81,12 +115,17 @@ export function isOnOrcaCloudOrigin(url: string, expectedUrl: string): boolean {
   }
 }
 
-/** Whether `url` is a page of Orca Cloud's own sign-in site (configured origin, or production by default). */
-export function isOrcaCloudSignInPage(url: string, configuredOrigin?: string | null): boolean {
+/** Whether `url` is a page of Orca Cloud's own sign-in site (configured origin, or production by default;
+ * fork: also Blackfish's, as `sites` says). */
+export function isOrcaCloudSignInPage(
+  url: string,
+  configuredOrigin?: string | null,
+  sites: OrcaCloudSignInSites = {}
+): boolean {
   if (configuredOrigin) {
     return isOnOrcaCloudOrigin(url, configuredOrigin)
   }
-  return ORCA_CLOUD_SIGN_IN_PAGE_PREFIXES.some((prefix) => url.startsWith(prefix))
+  return signInPagePrefixes(sites).some((prefix) => url.startsWith(prefix))
 }
 
 export type OrcaAccountSignInPrompt = OrcaAccountAuthorizeRequest | OrcaAccountApprovalPrompt

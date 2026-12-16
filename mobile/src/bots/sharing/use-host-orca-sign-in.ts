@@ -6,6 +6,7 @@ import * as z from 'zod'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { isOrcaCloudSignInPage } from '../../../../src/shared/orca-account-server-sign-in'
 import { openExternalLink } from '../../platform/external-links/external-link'
+import { HOST_SIGN_IN_SITES } from './host-sign-in-sites'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -114,8 +115,8 @@ export function useHostOrcaSignIn(
         setView({ phase: 'failed', error: '' })
         return
       }
-      if (url && !isOrcaCloudSignInPage(url)) {
-        // Only Orca Cloud's own page: anything else the computer sends is never opened here.
+      if (url && !isOrcaCloudSignInPage(url, null, HOST_SIGN_IN_SITES)) {
+        // Only Orca Cloud's own page (or Blackfish's, BAD-1895): anything else the computer sends is never opened here.
         flowRef.current = null
         void signInCancel.request(host, { flowId: flow.flowId }).catch(() => undefined)
         setView({ phase: 'failed', error: otherSite.current })

@@ -15,6 +15,12 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "blackfish-login-local", "database_id": "local", "migrations_dir": "migrations" }
   ],
+  // Rate limits (BAD-1895): the same list as scripts/rate-limits.mjs (test/rate-limit.test.ts checks).
+  "ratelimits": [
+    { "name": "SIGN_IN_IP_LIMIT", "namespace_id": "18951", "simple": { "limit": 30, "period": 60 } },
+    { "name": "TOKEN_IP_LIMIT", "namespace_id": "18952", "simple": { "limit": 240, "period": 60 } },
+    { "name": "ACCOUNT_LIMIT", "namespace_id": "18953", "simple": { "limit": 120, "period": 60 } }
+  ],
   "vars": {
     // Empty: the origin each request came in on (local dev). Production names its own.
     "ISSUER": "",
