@@ -1,0 +1,63 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Blackfish Cloud phone relay (docs/blackfish-cloud.md, "Relay"): upstream's relay-edge Worker on
+  // its object backend with the edge-native director on.
+  // The top level is local only (wrangler dev and tests): no routes and workers.dev off.
+  // `env.production` is the deployed Worker. Its routes (relay.<domain>, the director the desktop
+  // dials, and relay-cell.<domain>, the cell it hands out) and the domain-derived vars
+  // (DIRECTOR_HOSTNAME, DIRECTOR_EDGE_URL, RELAY_JWKS_URL, RELAY_AUTH_ISSUER, ADMIN_ISSUER) are added
+  // at deploy time from BLACKFISH_CLOUD_DOMAIN, never written here.
+  // Secret (never a var): ADMIN_SIGNING_KEY, 32+ random characters. The object backend requires it;
+  // no director outside this Worker calls the admin endpoints, so nobody else holds it.
+  "name": "blackfish-relay-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  // As relay-edge: the cells' credential store is imported from source.
+  "alias": {
+    "@orca-cloud/relay-contract": "../../packages/relay-contract/src/index.ts",
+    "@orca-cloud/relay-contract/persistence-invariants": "../../packages/relay-contract/src/persistence-invariants.ts",
+    "@orca-cloud/relay-contract/protocol-limits": "../../packages/relay-contract/src/protocol-limits.ts"
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "HOST_RELAY", "class_name": "HostRelay" },
+      { "name": "SPLICE_RELAY", "class_name": "SpliceRelay" },
+      { "name": "USER_HOSTS", "class_name": "UserHosts" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["HostRelay", "SpliceRelay", "UserHosts"] }],
+  // Unauthenticated phone and data upgrades per source per colo (relay-edge's preauth.ts).
+  "ratelimits": [{ "name": "PREAUTH_LIMITER", "namespace_id": "18912", "simple": { "limit": 60, "period": 60 } }],
+  "vars": {
+    "EDGE_BACKEND": "object",
+    "EDGE_CELL_ID": "edge",
+    "RELAY_JWT_AUDIENCE": "orca-relay",
+    "PING_INTERVAL_MS": "30000",
+    "SILENCE_TIMEOUT_MS": "75000",
+    "ORPHAN_GRACE_MS": "30000"
+  },
+  "env": {
+    "production": {
+      "name": "blackfish-relay",
+      "workers_dev": false,
+      "durable_objects": {
+        "bindings": [
+          { "name": "HOST_RELAY", "class_name": "HostRelay" },
+          { "name": "SPLICE_RELAY", "class_name": "SpliceRelay" },
+          { "name": "USER_HOSTS", "class_name": "UserHosts" }
+        ]
+      },
+      "ratelimits": [{ "name": "PREAUTH_LIMITER", "namespace_id": "18912", "simple": { "limit": 60, "period": 60 } }],
+      "vars": {
+        "EDGE_BACKEND": "object",
+        "EDGE_CELL_ID": "edge",
+        "RELAY_JWT_AUDIENCE": "orca-relay",
+        "PING_INTERVAL_MS": "30000",
+        "SILENCE_TIMEOUT_MS": "75000",
+        "ORPHAN_GRACE_MS": "30000"
+      }
+    }
+  }
+}
