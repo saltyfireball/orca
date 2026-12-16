@@ -145,7 +145,7 @@ describe('ios-agent-live-activity plugin', () => {
 
   it('writes the App Group and the app version into the extension plists', () => {
     const group = internals.appGroupFor('com.example.app')
-    expect(group).toBe('group.com.example.app.blackfish')
+    expect(group).toBe('group.com.example.app')
     const info = internals.widgetInfoPlist({ version: '1.2.3', buildNumber: '45', appGroup: group })
     expect(info).toContain('<string>com.apple.widgetkit-extension</string>')
     expect(info).toContain('<string>1.2.3</string>')

@@ -27,8 +27,10 @@ function widgetsEnabled(env = process.env) {
   return env.BLACKFISH_IOS_WIDGETS !== '0'
 }
 
+// The App Group is `group.` plus the app's bundle id (BAD-1892: Apple refused a further suffix as an
+// unavailable identifier).
 function appGroupFor(bundleId) {
-  return `group.${bundleId}.blackfish`
+  return `group.${bundleId}`
 }
 
 function swiftSources() {

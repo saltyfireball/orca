@@ -25,6 +25,9 @@ const { getConfig } = require(
     options: { skipSDKVersionRequirement: boolean }
   ): { exp: { name: string; ios: IosConfig } }
 }
+const liveActivity = require('../../../plugins/fork/ios-agent-live-activity.js') as {
+  internals: { appGroupFor(bundleId: string): string }
+}
 const MOBILE_ROOT = join(import.meta.dirname, '..', '..', '..')
 const PUSH_PACKAGE = join(MOBILE_ROOT, '..', 'cloud', 'apps', 'blackfish-push', 'package.json')
 const DOMAIN = 'cloud.example'
@@ -91,6 +94,16 @@ describe('the Blackfish iPhone app config', () => {
       EXPO_PUBLIC_BLACKFISH_CLOUD_DOMAIN: DOMAIN
     })
     expect(exp.ios.bundleIdentifier).toBe(pushWorkerTopic(DOMAIN))
+  })
+
+  it('gives the agents widget the App Group group.<bundle id>', () => {
+    const exp = readConfig({
+      EXPO_PUBLIC_BLACKFISH_CLOUD_PROVIDER: 'blackfish',
+      EXPO_PUBLIC_BLACKFISH_CLOUD_DOMAIN: DOMAIN
+    })
+    expect(liveActivity.internals.appGroupFor(exp.ios.bundleIdentifier!)).toBe(
+      'group.example.cloud.blackfish'
+    )
   })
 
   it('stays upstream Orca without the Blackfish provider', () => {
