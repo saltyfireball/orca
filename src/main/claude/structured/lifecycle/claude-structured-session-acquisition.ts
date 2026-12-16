@@ -2,7 +2,8 @@ import type { ClaudeLateDispatchOutcome } from '../claude-structured-dispatch-st
 import type { AgentSessionAcquisition } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 // Fork (FORK.md "Command guards"): the relay opener import comes through the fork hook module.
 import { claudeChatConnectionOpener, forkChatGuardOptions } from '../../../fork/claude-chat-hooks'
-import { claudeLaunchPermissions } from '../permissions/claude-structured-inbound-control'
+// Fork (BAD-1872): Claude's launch permissions, with Plan reading the MCP server's read-only mark.
+import { forkPlanPermissions } from '../../../fork/plan-mode/claude-plan-mcp-read-only'
 import * as replay from '../turns/claude-replay-turn-resolution'
 import { claudeFrameSendFacts } from '../turns/claude-command-lifecycle'
 import { claudeSessionStateEndsTurn } from '../turns/claude-session-state-turn-over'
@@ -183,7 +184,7 @@ export async function acquireClaudeSession({
       attempt
     })
     launched = withClaudeAcquisitionUsage(input, deps.bindAccountRateLimits, launch)
-    const permissions = claudeLaunchPermissions({ sessionId, prompts, emit }, launch, () =>
+    const permissions = forkPlanPermissions(attempt, { sessionId, prompts, emit }, launch, () =>
       liveSession ? claudeBypassRefused(liveSession) : false
     )
     naming?.launch(launch)
