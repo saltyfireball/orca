@@ -5,11 +5,14 @@
 import type { RpcContext } from '../../runtime/rpc/core'
 import type { BotUpdateParams } from '../../../shared/rpc-contract/bots-params'
 import { forkRequireOwnerPerson } from './pairing-person-rpc'
+import { forkBotApproversPerson } from './bot-approvers-person'
 
 export async function forkBotPausePerson(
   params: BotUpdateParams,
   context: RpcContext
 ): Promise<void> {
+  // BAD-1868: widening who approves the bot's tool requests waits for a person too.
+  await forkBotApproversPerson(params, context)
   const paused = params.updates.paused
   if (paused === undefined) {
     return

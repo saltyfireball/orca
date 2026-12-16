@@ -145,7 +145,7 @@ describe('orca bot set --tidy-up', () => {
     const row = botShowRow(bot('Ada'))
     expect(row.tidyUp).toEqual({ on: true, every: 'night', at: '03:00' })
     expect(formatBotShow({ bot: row })).toBe(
-      'Ada (claude)  id: id-Ada\n  launch: native chat defaults\n  tidy-up: on, each night'
+      'Ada (claude)  id: id-Ada\n  launch: native chat defaults\n  tidy-up: on, each night\n  approves tool requests: the owner only'
     )
   })
 })

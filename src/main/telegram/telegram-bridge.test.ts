@@ -591,6 +591,8 @@ describe('TelegramBridge', () => {
     bot.members = [
       { id: '600001', name: 'Sam Rivera', source: 'telegram', workspaceId: '100001001' }
     ]
+    // Fork (BAD-1868): members approve only when the owner chose everyone who can ask.
+    bot.forkApprovers = 'askers'
     let watchListener: ((e: ConversationEvent | ConversationSnapshot) => void) | null = null
     const answerSpy = vi.fn(async () => ({ outcome: 'accepted' as const }))
     const seamStub: Pick<ExternalConversationSeam, 'watch' | 'answer'> = {

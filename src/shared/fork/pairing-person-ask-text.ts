@@ -32,6 +32,8 @@ export const PAIRING_PERSON_ACTION_VERB: Record<PairingPersonAction, string> = {
   'spend-usage-reset': "spend one of an account's usage resets, which does not come back",
   'inbox-resume': 'resume a chat a person paused in the Decision inbox',
   'inbox-source': 'answer or take off a Decision inbox row a cap on agents raised',
+  'bot-approvers':
+    "let everyone on a bot's Who can ask list approve its tool requests from Telegram or Feishu or Lark",
   'server-update': 'install a build of Orca on a server, or roll one back',
   'worktree-move-begin': 'move a workspace onto this host with its review base',
   'telegram-bot': "change or read a bot's Telegram connection",

@@ -83,6 +83,8 @@ export type OwnerControlAction =
   | 'inbox-resume'
   // BAD-1626: `orca inbox answer` or `orca inbox pause` on another feature's Decision inbox row.
   | 'inbox-source'
+  // BAD-1868: letting everyone who can ask a bot approve its tool requests from a chat app.
+  | 'bot-approvers'
   // BAD-1683: `orca servers update` and `rollback`, and a server's own fork.serverUpdate.apply and rollback.
   | 'server-update'
   // BAD-1689: the target's ticket for a workspace move, which lets the move set the new workspace's review base.
@@ -131,6 +133,8 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'inbox-resume': 'resuming a chat a person paused in the Decision inbox',
   'inbox-source':
     'answering or taking off a Decision inbox row a cap on agents raised (a bot room at its hop limit, a completion contract, the PR babysitter)',
+  'bot-approvers':
+    "letting everyone on a bot's Who can ask list approve its tool requests from Telegram or Feishu or Lark",
   'server-update':
     'installing a build of Orca on a server, or rolling one back (which build it runs)',
   'worktree-move-begin':

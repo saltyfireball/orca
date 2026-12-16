@@ -459,9 +459,13 @@ describe('Telegram connector offline E2E', () => {
   })
 
   it('enforces Who can ask, forum topic routing, and member inline approvals', async () => {
-    bots[0] = makeBot('bot-scout', 'Scout', [
-      { id: '5002', name: 'Sam Rivera', source: 'telegram', workspaceId: '800101' }
-    ])
+    bots[0] = {
+      ...makeBot('bot-scout', 'Scout', [
+        { id: '5002', name: 'Sam Rivera', source: 'telegram', workspaceId: '800101' }
+      ]),
+      // Fork (BAD-1868): members approve only when the owner chose everyone who can ask.
+      forkApprovers: 'askers'
+    }
     await attachScoutAndPip()
 
     // Unauthorized user DM gets 1/hr notice and never reaches seam.

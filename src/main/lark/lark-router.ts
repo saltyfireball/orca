@@ -1,4 +1,5 @@
 // Direct 1:1 appId -> botId router, Who-can-ask authorization, 1/hr notice cap, and card callbacks.
+import { forkApprovalRefusal } from '../../shared/fork/bot-approvers'
 import {
   canActOnLocalConversation,
   localTurnAwayNotice,
@@ -222,6 +223,15 @@ export class LarkRouter {
     const optionId = asLarkString(event.actionValue.optionId)
     if (!prompt || !optionId) {
       return staleCardResponse(prompt?.title ?? bot.name, 'This prompt has already been resolved.')
+    }
+    // Fork (BAD-1868): a member's approval is refused unless the owner lets everyone who asks approve.
+    const forkRefusal = forkApprovalRefusal(
+      bot,
+      localSenderRole(bot, 'lark', app.appId, app.ownerOpenId, event.operatorOpenId),
+      prompt.kind === 'approval'
+    )
+    if (forkRefusal) {
+      return toast('warning', forkRefusal)
     }
     const settled = await this.deps.onPromptAnswer?.(prompt, optionId, event.operatorOpenId)
     if (settled) {
