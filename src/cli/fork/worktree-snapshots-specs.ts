@@ -18,13 +18,15 @@ export const FORK_WORKTREE_SNAPSHOT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['worktree', 'restore'],
     summary: 'Recreate a removed worktree, with its branch and uncommitted files, from a snapshot',
-    usage: 'orca worktree restore <id> [--repo <name|id|path>] [--path <folder>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'id', 'repo', 'path'],
+    usage:
+      'orca worktree restore <id> [--repo <name|id|path>] [--path <folder>] [--restore-anyway] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'repo', 'path', 'restore-anyway'],
     positionalArgs: ['id'],
     notes: [
       'The id is the one `orca worktree snapshots` prints. The worktree comes back at its old path (or --path) on its branch at the commit it had; changes show as uncommitted and new files as untracked.',
       'If the branch now exists at another commit, the worktree is put on <branch>-restored-<time> instead. A path that already exists is refused.',
-      'Orca lists the restored worktree the next time it refreshes the project.'
+      'Orca lists the restored worktree the next time it refreshes the project.',
+      'On a nearly full disk (under 10 GB free, or 5% of a small disk) the restore is refused, as a new workspace is; --restore-anyway goes on, except when an agent runs the command.'
     ],
     examples: ['orca worktree restore my-feature/1766400000000']
   }

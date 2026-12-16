@@ -37,6 +37,7 @@ import type {
   RuntimeWorktreeRemovalTarget
 } from '../catalog/runtime-worktree-selection'
 import { materializeWorktreeContentPaths } from '../creation/runtime-local-worktree-materialization'
+import { forkRefuseLowDiskRestore } from '../../../fork/low-disk-create/low-disk-create'
 
 /** Archive only a live, linked Git checkout on a branch; anything else has nothing to restore. */
 export async function resolveArchivableCheckout(
@@ -152,7 +153,8 @@ export async function recreateArchivedCheckout(
   repo: Repo,
   worktreeId: string,
   path: string,
-  branch: string
+  branch: string,
+  fork: { restoreAnyway?: boolean } = {}
 ): Promise<{ includeCopyWarning?: string }> {
   const gitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   let registered = await listWorktreesStrict(repo.path, gitOptions)
@@ -196,6 +198,8 @@ export async function recreateArchivedCheckout(
     getRepoExecutionHostId(repo)
   )?.sparseDirectories
   const addOptions = { ...gitOptions, checkoutExistingBranch: true }
+  // Fork (BAD-1857): a nearly full disk refuses the checkout, unless a person chose Restore anyway.
+  await forkRefuseLowDiskRestore(repo, path, fork.restoreAnyway === true)
   await (sparse?.length
     ? addSparseWorktree(repo.path, path, branch, sparse, undefined, false, addOptions)
     : addWorktree(repo.path, path, branch, undefined, false, false, addOptions))

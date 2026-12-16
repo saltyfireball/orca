@@ -11,6 +11,7 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../shared/repository/repo-types'
+import { forkRefuseLowDiskLocalRestore } from '../low-disk-create/low-disk-create'
 import {
   readForkWorktreeSnapshotSettings,
   type ForkWorktreeSnapshot,
@@ -209,7 +210,7 @@ export async function pruneForkWorktreeSnapshots(
 
 export async function restoreForkWorktreeSnapshot(
   store: RepoStore,
-  params: { id: string; repo?: string; path?: string }
+  params: { id: string; repo?: string; path?: string; restoreAnyway?: boolean }
 ): Promise<ForkWorktreeSnapshotsRestoreResult> {
   const { snapshots } = await listForkWorktreeSnapshots(store, params.repo)
   const matches = snapshots.filter((snapshot) => snapshot.id === params.id)
@@ -225,6 +226,8 @@ export async function restoreForkWorktreeSnapshot(
   if (await exists(target)) {
     throw new Error(`${target} already exists; pass --path to restore somewhere else.`)
   }
+  // BAD-1857: localGitRepos keeps local Git projects only.
+  await forkRefuseLowDiskLocalRestore(target, params.restoreAnyway === true)
   const restored = await restoreWorktreeSnapshot(appGit(), repo.path, snapshot, target)
   return { snapshot, ...restored }
 }

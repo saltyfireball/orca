@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { PAIRING_AGENT_MARKER_MAX_LENGTH } from '../../fork/pairing-person'
 import {
   OptionalBoolean,
   OptionalFiniteNumber,
@@ -143,7 +144,10 @@ export const WorktreeArchive = lazyZodSchema(() =>
 export const WorktreeRestore = lazyZodSchema(() =>
   WorktreeSelector.extend({
     hostId: OptionalExecutionHostId,
-    setupDecision: z.enum(['run', 'skip', 'inherit']).optional()
+    setupDecision: z.enum(['run', 'skip', 'inherit']).optional(),
+    // Fork (BAD-1857): Restore anyway on a nearly full disk; ignored when an agent asks.
+    forkRestoreAnyway: z.literal(true).optional(),
+    callerAgentMarker: z.string().min(1).max(PAIRING_AGENT_MARKER_MAX_LENGTH).optional()
   })
 )
 

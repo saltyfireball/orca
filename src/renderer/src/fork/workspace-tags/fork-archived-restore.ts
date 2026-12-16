@@ -6,6 +6,7 @@ import { useAppStore } from '@/store'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { forkClaudeWorktreeTarget } from '../claude-account-move/fork-claude-move-actions'
+import { forkAskCreateAnyway } from '../low-disk-create/fork-create-anyway'
 
 const RESTORE_TIMEOUT_MS = 10 * 60_000
 
@@ -22,14 +23,28 @@ export async function restoreForkArchivedWorktree(worktree: {
     )
     return false
   }
-  try {
-    await callRuntimeRpc(
+  // The project's own setup choice, as a new workspace would get it.
+  const params = { worktree: toRuntimeWorktreeSelector(worktree.id), setupDecision: 'inherit' }
+  const restore = (extra: { forkRestoreAnyway?: true } = {}) =>
+    callRuntimeRpc(
       target,
       'worktree.restore',
-      // The project's own setup choice, as a new workspace would get it.
-      { worktree: toRuntimeWorktreeSelector(worktree.id), setupDecision: 'inherit' },
-      { timeoutMs: RESTORE_TIMEOUT_MS }
+      { ...params, ...extra },
+      {
+        timeoutMs: RESTORE_TIMEOUT_MS
+      }
     )
+  try {
+    try {
+      await restore()
+    } catch (error) {
+      // BAD-1857: a nearly full disk refuses the restore; a person may go on with Restore anyway.
+      const label = translate('fork.lowDiskCreate.restoreAnyway', 'Restore anyway')
+      if (!(await forkAskCreateAnyway(error, label))) {
+        throw error
+      }
+      await restore({ forkRestoreAnyway: true })
+    }
     return true
   } catch (error) {
     toast.error(

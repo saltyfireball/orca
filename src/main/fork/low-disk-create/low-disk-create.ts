@@ -68,9 +68,47 @@ export async function forkRefuseLowDiskCreate(
   if (request.forkCreateAnyway === true && request.forkRepoProgramsOff !== true) {
     return
   }
-  const root = workspaceRoot(repo, store)
-  const disk = root ? await readWithin(root, timeoutMs) : null
+  await refuseWhenFull(workspaceRoot(repo, store), timeoutMs)
+}
+
+async function refuseWhenFull(path: string | null, timeoutMs: number): Promise<void> {
+  const disk = path ? await readWithin(path, timeoutMs) : null
   if (disk && isDiskAlmostFull(disk)) {
     throw new Error(forkLowDiskCreateMessage(hostname(), disk))
+  }
+}
+
+function isLocalGitRepo(repo: Repo): boolean {
+  try {
+    return !isFolderRepo(repo) && resolveWorktreeCreateRoute(repo).kind === 'local'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * BAD-1857: the same refusal before a restore (an archived workspace, or `orca worktree restore`
+ * from a snapshot) writes a checkout at `path`. `restoreAnyway` is a person's Restore anyway,
+ * already resolved by the caller (see forkPersonRestoreAnyway).
+ */
+export async function forkRefuseLowDiskRestore(
+  repo: Repo,
+  path: string,
+  restoreAnyway: boolean,
+  timeoutMs = FORK_LOW_DISK_READ_TIMEOUT_MS
+): Promise<void> {
+  if (isLocalGitRepo(repo)) {
+    await forkRefuseLowDiskLocalRestore(path, restoreAnyway, timeoutMs)
+  }
+}
+
+/** As forkRefuseLowDiskRestore, for a caller that already knows the project is local Git. */
+export async function forkRefuseLowDiskLocalRestore(
+  path: string,
+  restoreAnyway: boolean,
+  timeoutMs = FORK_LOW_DISK_READ_TIMEOUT_MS
+): Promise<void> {
+  if (!restoreAnyway) {
+    await refuseWhenFull(path, timeoutMs)
   }
 }

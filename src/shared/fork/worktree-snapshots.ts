@@ -4,6 +4,7 @@
 // No node or electron imports: the CLI and main both read this file.
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { PAIRING_AGENT_MARKER_MAX_LENGTH } from './pairing-person'
 
 export const FORK_WORKTREE_SNAPSHOT_REF_PREFIX = 'refs/orca/snapshots/'
 export const FORK_WORKTREE_SNAPSHOT_DEFAULT_RETENTION_DAYS = 14
@@ -65,7 +66,10 @@ export const ForkWorktreeSnapshotsRestoreParams = lazyZodSchema(() =>
     id: z.string().trim().min(1).max(512),
     repo: z.string().trim().min(1).max(4096).optional(),
     /** Restore here instead of the original path. */
-    path: z.string().trim().min(1).max(4096).optional()
+    path: z.string().trim().min(1).max(4096).optional(),
+    /** BAD-1857: go on although the disk is nearly full; ignored when an agent asks. */
+    forkRestoreAnyway: z.literal(true).optional(),
+    callerAgentMarker: z.string().min(1).max(PAIRING_AGENT_MARKER_MAX_LENGTH).optional()
   })
 )
 export const ForkWorktreeSnapshotsPruneParams = lazyZodSchema(() =>

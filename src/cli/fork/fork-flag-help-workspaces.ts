@@ -64,7 +64,8 @@ export const FORK_WORKSPACE_FLAG_HELP: ForkFlagHelp = {
   'worktree restore': {
     id: ['<id>', 'Snapshot, as `orca worktree snapshots` prints it; also accepted positionally'],
     repo: ['<name|id|path>', 'Project of the snapshot'],
-    path: ['<folder>', 'Folder to restore to (default: its old path)']
+    path: ['<folder>', 'Folder to restore to (default: its old path)'],
+    'restore-anyway': ['', 'Restore even though the disk is nearly full (ignored for an agent)']
   },
   'workspace reclaim': {
     idle: ['<3d|12h|90m>', 'Only workspaces idle at least this long (default 3 days)'],

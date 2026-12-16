@@ -116,7 +116,7 @@ export abstract class RuntimeWorkspaceArchive extends RuntimeNestedWorktreeRemov
   /** Recreate an archived workspace's checkout at its old path from its kept branch. */
   async restoreArchivedWorktree(
     worktreeSelector: string,
-    options: { hostId?: string; setupDecision?: SetupDecision } = {}
+    options: { hostId?: string; setupDecision?: SetupDecision; forkRestoreAnyway?: boolean } = {}
   ): Promise<RestoreArchivedWorktreeResult> {
     const worktreeId = getExplicitWorktreeIdSelector(worktreeSelector) ?? worktreeSelector
     const parsed = splitWorktreeId(worktreeId)
@@ -132,7 +132,7 @@ export abstract class RuntimeWorkspaceArchive extends RuntimeNestedWorktreeRemov
     worktreeId: string,
     repoId: string,
     path: string,
-    options: { hostId?: string; setupDecision?: SetupDecision }
+    options: { hostId?: string; setupDecision?: SetupDecision; forkRestoreAnyway?: boolean }
   ): Promise<RestoreArchivedWorktreeResult> {
     const store = this.requireStore()
     const [
@@ -174,7 +174,8 @@ export abstract class RuntimeWorkspaceArchive extends RuntimeNestedWorktreeRemov
         repo,
         worktreeId,
         path,
-        archived.branch
+        archived.branch,
+        { restoreAnyway: options.forkRestoreAnyway === true }
       )
       // Fresh activity so an inactive-workspace rule doesn't archive it again right away.
       store.setWorktreeMeta(hostWorktreeTarget({ id: worktreeId, hostId }), {

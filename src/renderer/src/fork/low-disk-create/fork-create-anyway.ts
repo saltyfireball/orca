@@ -1,11 +1,15 @@
 // BAD-1829: a person's create refused because the disk is nearly full shows the host's reason with
 // Create anyway; pressing it creates (the request then carries forkCreateAnyway), anything else
-// leaves the refusal as the create's error.
+// leaves the refusal as the create's error. BAD-1857: an archived workspace's restore asks the same
+// with Restore anyway.
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { isForkLowDiskCreateRefusal } from '../../../../shared/fork/low-disk-create'
 
-export function forkAskCreateAnyway(error: unknown): Promise<boolean> {
+export function forkAskCreateAnyway(
+  error: unknown,
+  label = translate('fork.lowDiskCreate.createAnyway', 'Create anyway')
+): Promise<boolean> {
   if (!isForkLowDiskCreateRefusal(error)) {
     return Promise.resolve(false)
   }
@@ -21,7 +25,7 @@ export function forkAskCreateAnyway(error: unknown): Promise<boolean> {
     toast.warning(message, {
       duration: 60_000,
       action: {
-        label: translate('fork.lowDiskCreate.createAnyway', 'Create anyway'),
+        label,
         onClick: () => settle(true)
       },
       cancel: {

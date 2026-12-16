@@ -11195,10 +11195,22 @@ ones `SLRM-123 `).
     is ignored for them.
   - **Never blocking on the read.** A read that fails or takes over one second lets the create go
     on.
+  - **Restores too (BAD-1857).** A restore writes the same checkout, so it gets the same refusal
+    and wording: the restore of an archived workspace (`worktree.restore`, the Restore button of
+    the archived list and the archive-on-merge toast), checked just before `git worktree add` and
+    only when the checkout is not already there, and `orca worktree restore` from a snapshot,
+    checked once the target path is known to be free. The app offers Restore anyway
+    (`forkRestoreAnyway`); the CLI takes `--restore-anyway`. Either is ignored when the host reads
+    the caller as an agent (`forkPersonRestoreAnyway`, the same reading as an agent's create:
+    an orchestration caller, an agent marker the CLI sends, an agent among the CLI's processes, an
+    unclaimed paired client).
   - **Limits.** Folder workspaces write nothing and are not checked. SSH workspaces would need the
     read on the remote host and are left out of this version. No owner notice is sent; the
     refusal is the error the worker start or the automation run reports.
-  - **Test.** `low-disk-create.test.ts` (the real RPC, runtime create and git, with the free-space
+  - **Test.** `low-disk-restore.test.ts` (BAD-1857; the real RPC, runtime restore and git): an
+    archived workspace's restore and a snapshot's restore are refused on a nearly full disk with no
+    folder made, an agent's Restore anyway is refused, a person's restores, and a disk with room
+    restores. `low-disk-create.test.ts` (the real RPC, runtime create and git, with the free-space
     read stood in): the threshold; a worker start and an automation run's create refused before
     any folder is made, naming the host, the space and both commands; `worktree.create` refused,
     an agent's Create anyway refused and a person's Create anyway created; a failed read and a read
@@ -11210,7 +11222,14 @@ ones `SLRM-123 `).
     `worktree-create-payload.ts`, `create-types.ts`, `worktree-create-params.ts`,
     `worktree-create-args.ts` and `runtime-managed-worktree-create-types.ts` (the
     `forkCreateAnyway` field); `workspace-creation.ts` already calls the fork's
-    `forkProjectWorktreeCreate`, which now runs the check first.
+    `forkProjectWorktreeCreate`, which now runs the check first. BAD-1857:
+    `workspace-archive-checkout.ts` (`forkRefuseLowDiskRestore` before `addWorktree` in
+    `recreateArchivedCheckout`, which takes a `restoreAnyway` option),
+    `runtime-workspace-archive.ts` (passes `forkRestoreAnyway` through),
+    `worktree-archive-methods.ts` (`forkPersonRestoreAnyway`) and `worktree-params.ts`
+    (`WorktreeRestore` gains `forkRestoreAnyway` and `callerAgentMarker`); fork files
+    `fork-worktree-snapshots.ts`, `worktree-snapshot-service.ts`, `worktree-snapshots-handlers.ts`
+    and `fork-archived-restore.ts`.
 
 - **Release notes list the cards since the last release, and the README says what the fork is
   (BAD-1851).** A release carried one line ("Self-signed macOS build of upstream vX plus the fork
@@ -11828,6 +11847,7 @@ Apply these in this order. Each one is a single commit.
 556. `BAD-1851 The release notes step fetches only the release commit and the published release tags, so branch names that differ only in case no longer fail the fetch on the macOS runner`
 557. `BAD-1854 A Dev build that is newer than every release ends its update check as not available instead of probing an older release on 5 second timeouts (which failed it as "Couldn't reach the update server" when GitHub was slow); every failed update check writes an updater_check_failed span with the stage, URL, HTTP status and message, a failed dev list an updater_dev_lookup_failed span, and the sidebar's failure pill says "Update check failed" or "Update failed" with the reason in its tooltip instead of "Orca failed"`
 558. `BAD-1855 Leaving own for Auto or Full access counts as widening a chat's permission mode, and agentSession.create with a mode wider than the owner's default for that agent and the asking chat's own waits for a person when the caller is not proven a person, refused with no window; worker starts and the person's own creates go as before`
+559. `BAD-1857 The restore of an archived workspace (worktree.restore) and orca worktree restore from a snapshot are refused on a nearly full disk with the BAD-1829 wording; a person may go on with Restore anyway (forkRestoreAnyway, --restore-anyway), an agent may not`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -14214,6 +14234,12 @@ Upstream files only get short hooks, which keeps merges small:
   `fastForwardCheckedOutLocalBaseBranch` in `local-base-branch-fast-forward.ts` puts
   `forkCheckoutProgramsOffArgs` before `ownerFastForwardArgs`. A merge that drops one fails
   `base-branch-programs-off.test.ts` (on git 2.54 or newer).
+- Restore on a nearly full disk (BAD-1857): `recreateArchivedCheckout` in
+  `workspace-archive-checkout.ts` calls `forkRefuseLowDiskRestore` before `addWorktree`;
+  `restoreArchivedCheckout` in `runtime-workspace-archive.ts` passes `forkRestoreAnyway`; the
+  `worktree.restore` handler in `worktree-archive-methods.ts` resolves it with
+  `forkPersonRestoreAnyway`; `WorktreeRestore` in `worktree-params.ts` has `forkRestoreAnyway` and
+  `callerAgentMarker`. A merge that drops one fails `low-disk-restore.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

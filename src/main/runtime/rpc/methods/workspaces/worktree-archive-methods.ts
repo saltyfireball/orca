@@ -7,6 +7,7 @@ import {
   queueWorkspaceRestore
 } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
 import { defineMethod } from '../../core'
+import { forkPersonRestoreAnyway } from '../../../../fork/low-disk-create/restore-anyway'
 import { resolvePairedCallerHostId } from '../pairing/paired-caller-host-id'
 
 // Not on the mobile allowlist or in the CLI until archive ships (WORKSPACE_ARCHIVE_SUPPORTED).
@@ -40,16 +41,20 @@ export const WORKTREE_ARCHIVE_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: WorktreeRestore,
-    handler: async (params, { runtime }) => {
+    handler: async (params, context) => {
+      const { runtime } = context
       const hostId = resolvePairedCallerHostId(
         () => runtime.listRepos(),
         params.worktree,
         params.hostId
       )
+      // Fork (BAD-1857): Restore anyway on a nearly full disk counts only from a person.
+      const forkRestoreAnyway = await forkPersonRestoreAnyway(context, params)
       return queueWorkspaceRestore(runtime, params.worktree, hostId, () =>
         runtime.restoreArchivedWorktree(params.worktree, {
           ...(hostId ? { hostId } : {}),
-          ...(params.setupDecision ? { setupDecision: params.setupDecision } : {})
+          ...(params.setupDecision ? { setupDecision: params.setupDecision } : {}),
+          ...(forkRestoreAnyway ? { forkRestoreAnyway } : {})
         })
       )
     }

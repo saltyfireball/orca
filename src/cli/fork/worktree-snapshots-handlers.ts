@@ -3,6 +3,7 @@
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
+import { pairingAgentMarker } from '../../shared/fork/pairing-person'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type {
@@ -83,10 +84,17 @@ export const FORK_WORKTREE_SNAPSHOT_HANDLERS: Record<string, CommandHandler> = {
     const id = getRequiredStringFlag(ctx.flags, 'id')
     const repo = getOptionalStringFlag(ctx.flags, 'repo')
     const path = getOptionalStringFlag(ctx.flags, 'path')
+    const callerAgentMarker = pairingAgentMarker(process.env)
     const result = await call<ForkWorktreeSnapshotsRestoreResult>(
       ctx,
       'fork.worktreeSnapshots.restore',
-      { id, ...(repo ? { repo } : {}), ...(path ? { path } : {}) }
+      {
+        id,
+        ...(repo ? { repo } : {}),
+        ...(path ? { path } : {}),
+        ...(ctx.flags.has('restore-anyway') ? { forkRestoreAnyway: true } : {}),
+        ...(callerAgentMarker ? { callerAgentMarker } : {})
+      }
     )
     printResult(result, ctx.json, formatForkWorktreeRestore)
   }
