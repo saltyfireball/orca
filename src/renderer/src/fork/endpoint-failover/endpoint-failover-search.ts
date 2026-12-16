@@ -5,6 +5,7 @@ import type { SettingsSearchEntry } from '@/components/settings/search/settings-
 import type { Translate } from '@/i18n/use-translate'
 import { stablyCloudSearchEntry } from '../stably-cloud/stably-cloud-search-entry'
 import { feedbackEndpointSearchEntry } from '../feedback-endpoint/feedback-endpoint-search-entry'
+import { blackfishConnectorSearchEntry } from '../blackfish-connector/blackfish-connector-search-entry'
 import { linearTokenCommandSearchEntry } from '../linear-token-command/linear-token-command-search-entry'
 import { searchKeywordTranslator } from '@/components/settings/search/settings-search-keywords'
 
@@ -138,6 +139,8 @@ export function getForkRemoteSettingsSectionParts(
       feedbackEndpointSearchEntry(t),
       // BAD-896: the upstream cloud services card.
       stablyCloudSearchEntry(t),
+      // BAD-1889: the Blackfish connector key card.
+      blackfishConnectorSearchEntry(t),
       // BAD-1387: the Linear from a command card.
       linearTokenCommandSearchEntry(t)
     ]

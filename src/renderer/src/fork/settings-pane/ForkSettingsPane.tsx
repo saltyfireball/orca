@@ -60,6 +60,7 @@ import { ForkServerHealthSetting } from '../server-health/ForkServerHealthSettin
 import { ForkServerHeartbeatSetting } from '../server-health/ForkServerHeartbeatSetting'
 import { ForkStablyCloudSetting } from '../stably-cloud/ForkStablyCloudSetting'
 import { ForkFeedbackEndpointSetting } from '../feedback-endpoint/ForkFeedbackEndpointSetting'
+import { ForkBlackfishConnectorSetting } from '../blackfish-connector/ForkBlackfishConnectorSetting'
 import { ForkLinearTokenCommandSetting } from '../linear-token-command/ForkLinearTokenCommandSetting'
 import { ForkServerUpdateSetting } from '../server-update/ForkServerUpdateSetting'
 import { ForkApprovalTriageSetting } from '../approval-triage/ForkApprovalTriageSetting'
@@ -154,6 +155,7 @@ const SECTION_CARDS: Record<
     ['server-update', ForkServerUpdateSetting],
     ['feedback-endpoint', ForkFeedbackEndpointSetting],
     ['stably-cloud', ForkStablyCloudSetting],
+    ['blackfish-connector', ForkBlackfishConnectorSetting],
     ['linear-token-command', ForkLinearTokenCommandSetting]
   ],
   sync: [['sync-notice', ForkSyncNoticeSetting]],
