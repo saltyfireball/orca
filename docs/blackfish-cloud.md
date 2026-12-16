@@ -367,7 +367,7 @@ beside upstream's Orca app and the push gateway can reach it.
 - **Two one-time steps for a person** (Apple's API and Xcode's API-key signing can do neither):
   the App Store Connect app record (New App, iOS, the bundle id, SKU = bundle id; the script stops
   with those values until it exists), and the App Group the agents widget shares with the app,
-  `group.<bundle id>` (developer portal, Identifiers, App Groups, then tick it on the
+  `group.<bundle id>.blackfish` (developer portal, Identifiers, App Groups, then tick it on the
   app's App ID and on `<bundle id>.BlackfishWidgets`). Until the group exists, build with
   `BLACKFISH_IOS_WIDGETS=0`: the app without the widget and Live Activity; without it the archive
   fails with "Authentication failed" and a profile lacking the App Groups capability.

@@ -96,13 +96,13 @@ describe('the Blackfish iPhone app config', () => {
     expect(exp.ios.bundleIdentifier).toBe(pushWorkerTopic(DOMAIN))
   })
 
-  it('gives the agents widget the App Group group.<bundle id>', () => {
+  it('gives the agents widget the App Group group.<bundle id>.blackfish', () => {
     const exp = readConfig({
       EXPO_PUBLIC_BLACKFISH_CLOUD_PROVIDER: 'blackfish',
       EXPO_PUBLIC_BLACKFISH_CLOUD_DOMAIN: DOMAIN
     })
     expect(liveActivity.internals.appGroupFor(exp.ios.bundleIdentifier!)).toBe(
-      'group.example.cloud.blackfish'
+      'group.example.cloud.blackfish.blackfish'
     )
   })
 

@@ -4351,7 +4351,7 @@ ones `SLRM-123 `).
     bundle ids with Push and App Groups (`mobile/scripts/fork/asc-app-record.mjs`), then prebuilds,
     archives and uploads with a UTC timestamp build number, production push, and no feedback
     endpoint. Once per bundle id a person makes the App Store Connect app record and the widget's App
-    Group (`group.<bundle id>`, ticked on both App IDs): Apple's API cannot, and the
+    Group (`group.<bundle id>.blackfish`, ticked on both App IDs): Apple's API cannot, and the
     script says what to enter. `BLACKFISH_IOS_WIDGETS=0` builds without the widget meanwhile. The iOS 27.1 SDK is
     what lets the app fill a foldable iPhone's inner display; nothing in the config fixes its size.
   - **Tests.** `mobile/src/fork/ios-app/`: the real Expo config (app.json through app.config.js)
@@ -9183,11 +9183,11 @@ ones `SLRM-123 `).
     `expo prebuild`, the `BlackfishWidgets` widget extension target (bundle id
     `<app bundle id>.BlackfishWidgets`, iOS 16.4, signed with the app's team and signing style,
     embedded through an "Embed Foundation Extensions" phase), `NSSupportsLiveActivities`, and an
-    App Group `group.<app bundle id>` on both targets for the widget's snapshot (BAD-1892; it was
-    `group.<app bundle id>.blackfish`, which Apple refused as unavailable). The fork does not
-    build or sign the iOS app in CI (upstream's `mobile-ios-release.yml` stays off); a local build
-    with automatic signing registers the extension, but signed with an App Store Connect API key
-    it cannot create the App Group, which is made once in the developer portal (BAD-1892).
+    App Group `group.<app bundle id>.blackfish` on both targets for the widget's snapshot. The
+    fork does not build or sign the iOS app in CI (upstream's `mobile-ios-release.yml` stays
+    off); a local build with automatic signing registers the extension, but signed with an App
+    Store Connect API key it cannot create the App Group, which is made once in the developer
+    portal (BAD-1892).
     Upstream's Fastfile signs manually with one profile, so a release built that way needs a
     second profile for the extension, or `BLACKFISH_IOS_WIDGETS=0` at prebuild, which leaves the
     project as upstream builds it.
