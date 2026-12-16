@@ -12107,6 +12107,46 @@ ones `SLRM-123 `).
     `idle-recovery-sources.ts`, `idle-recovery-answer-caller.ts`, `inbox-format.ts` and
     `ForkDecisionInboxRow.tsx` (Dismiss only).
 
+- **Who can approve a bot's tool requests in chat apps (BAD-1868).** Upstream v1.4.311 (#68935)
+  let every person on a bot's Who can ask list approve its tool prompts from Telegram and Feishu or
+  Lark, where before only the owner could. So inviting someone to ask a bot also gave them the
+  approval button for work on the owner's machine.
+  - **The setting.** A bot's `forkApprovers` (`src/shared/fork/bot-approvers.ts`): `owner`, the
+    fork's default and what an absent value reads as, or `askers`, everyone who can ask. Saved on
+    the bot through `bots.update`; an older host drops it.
+  - **What it does.** While only the owner approves, a member's tap on an approval button is
+    refused with `Only the owner approves <bot>'s tool requests. It stays open for them.` (a
+    Telegram alert, a Feishu or Lark warning toast) and the prompt stays open; the owner's tap
+    answers as before. Questions the bot asks and Stop stay open to everyone who can ask. With
+    everyone chosen, members approve as upstream allows. Strangers are refused as before.
+  - **Where it is set.** `orca bot set --bot <name> --approvers owner|everyone` (`orca bot show`
+    reads it back), and a switch under the Who can ask list of a bot's Telegram and Feishu or Lark
+    cards. Widening it (`askers`) from an agent's shell waits for a person in the app (action
+    `bot-approvers`, refused on a host with no window); back to the owner needs no one; a
+    teammate's Orca (a shared bot) may not change it. The window, a phone and a person's own
+    terminal save at once.
+  - **Other apps.** iMessage takes only the verified owner's messages, so only the owner approves
+    there already. Slack and Discord answers come from the connector cloud without the person who
+    pressed the button, so the host cannot read this setting for them: the cloud decides (upstream's
+    owner controls); the fork's own Blackfish connector relays no approval buttons.
+  - **Test.** `telegram-approvers.test.ts` (the real TelegramBridge and TelegramRouter over a fake
+    Bot API server): by default a member's approval is refused with the alert and the seam is not
+    called, then the owner's answers; with everyone a member approves; a member answers a question.
+    `lark-approvers.test.ts` (LarkRouter.handleCardAction): the same, plus a member's Stop.
+    `bot-approvers-person.test.ts` (the real CLI handler, runtime socket and bots.update): an
+    agent's `--approvers everyone` waits for a person and is refused with no window; `owner`
+    needs no one; a person's shell and the window save at once. Each fails with its change undone.
+    Upstream's member-approval cases in `telegram-bridge.test.ts`, `telegram-e2e.test.ts` and
+    `lark-e2e.test.ts` now set `forkApprovers: 'askers'`.
+  - **Code.** `src/shared/fork/bot-approvers.ts`, `src/main/fork/bot-approvers/`,
+    `src/main/fork/pairing-person/bot-approvers-person.ts`, `src/renderer/src/fork/bot-approvers/`.
+    Upstream hooks: `telegram-bridge-delivery.ts` (`forkTelegramTap` in place of the
+    `canActOnLocalConversation` call, and its refusal in the answer check), `lark-router.ts` (the
+    refusal after the card is found), `bot-record-schemas.ts` and `bots-lifecycle-params.ts` (the
+    field), `BotWhoCanAskInsetList.tsx` (the switch for Telegram and Lark). Fork hooks:
+    `bot-pause-person.ts` (calls the approvers gate), `pairing-person.ts` and
+    `pairing-person-ask-text.ts` (the action), `bot-set-*.ts`.
+
 ## Patch list
 
 Apply these in this order. Each one is a single commit.
@@ -12693,6 +12733,7 @@ Apply these in this order. Each one is a single commit.
 579. `BAD-1893 Blackfish Cloud connector finish: bot conversations a person starts by mentioning the app (start and send deliveries, the thread bound to the bot's host, replies posted back as the GitHub App or with the workspace's posting token), connect trips for GitHub, Linear (sealed login) and Slack with links, state and default bots, and bot shares; a workspace's events reach every account whose person proved they belong there`
 580. `BAD-1887 One setting, forkCloudProvider (orca, blackfish or none), chooses who hosts every hosted service; unset falls back to forkStablyCloudEnabled, then the build default; one resolver gives sign-in, connector, share, push, relay and feeds their base URL (Blackfish at <service>.<domain>, the domain a build define or the forkCloudDomain setting, with per-service overrides for self-hosters), every first-party host check reads it, docs/blackfish-cloud.md holds the architecture, and cloud/packages/blackfish-worker-kit (hosts, bearer check, wrangler conventions, deploy script, workerd test harness) runs in fork-sync's Blackfish Cloud tests step`
 581. `BAD-1874 The person check takes an ssh login for a person only when the shell sshd started has a terminal, so an orca owner command sent as ssh HOST 'orca ...' waits for a person (ssh -t and an interactive login go at once), and the Mac app bundle rule names a person's terminal on macOS only`
+582. `BAD-1868 A member's approval of a bot's tool request from Telegram or Feishu or Lark is refused unless the owner chose everyone who can ask (forkApprovers, orca bot set --approvers, a switch under Who can ask); widening it from an agent waits for a person`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -28,6 +28,8 @@ import {
 } from './bot-set-tidy-up'
 import { botTidyUp, type BotTidyUp } from '../../shared/bots/bot-tidy-up'
 import { forkCliCallerReport } from './caller-reason'
+import { forkBotApprovers, type ForkBotApprovers } from '../../shared/fork/bot-approvers'
+import { approversWords } from './bot-set-tidy-up'
 
 export type BotSetRow = {
   id: string
@@ -47,6 +49,8 @@ export type BotSetRow = {
   color?: string | null
   /** BAD-1318: set when the call set the bot's Tidy-up, as saved. */
   tidyUp?: BotTidyUp
+  /** BAD-1868: set when the call set who approves its tool requests from a chat app. */
+  approvers?: ForkBotApprovers
 }
 export type BotSetResult = { bots: BotSetRow[] }
 
@@ -119,7 +123,10 @@ export function formatBotSetResult(result: BotSetResult): string {
           ? []
           : [`  purpose${bot.purposeChanged ? '' : ' (unchanged)'}: ${bot.purpose}`]),
         ...(bot.color === undefined ? [] : [`  color: ${bot.color ?? 'none'}`]),
-        ...(bot.tidyUp === undefined ? [] : [`  tidy-up: ${describeBotTidyUp(bot.tidyUp)}`])
+        ...(bot.tidyUp === undefined ? [] : [`  tidy-up: ${describeBotTidyUp(bot.tidyUp)}`]),
+        ...(bot.approvers === undefined
+          ? []
+          : [`  approves tool requests: ${approversWords(bot.approvers)}`])
       ].join('\n')
     )
     .join('\n')
@@ -186,6 +193,7 @@ export const FORK_BOT_SET_HANDLERS: Record<string, CommandHandler> = {
             ...(profile?.name !== undefined ? { name: profile.name } : {}),
             ...(profile?.paused !== undefined ? { paused: profile.paused } : {}),
             ...(profile?.color !== undefined ? { forkRowColor: profile.color } : {}),
+            ...(profile?.approvers ? { forkApprovers: profile.approvers } : {}),
             ...(tidyUp ? { tidyUp } : {})
           }
         }
@@ -200,8 +208,10 @@ export const FORK_BOT_SET_HANDLERS: Record<string, CommandHandler> = {
           ? await ctx.client.call<{ bot: Bot }>('bots.update', {
               botId: bot.id,
               updates,
-              // BAD-1479: an agent's pause or resume waits for a person on the host.
-              ...(updates.paused !== undefined ? forkCliCallerReport(ctx.flags) : {})
+              // BAD-1479, BAD-1868: an agent's pause, resume or wider approvers wait for a person.
+              ...(updates.paused !== undefined || updates.forkApprovers === 'askers'
+                ? forkCliCallerReport(ctx.flags)
+                : {})
             })
           : { result: { bot } }
       const written =
@@ -231,7 +241,8 @@ export const FORK_BOT_SET_HANDLERS: Record<string, CommandHandler> = {
           : {}),
         ...(written ? { purpose: written.purpose, purposeChanged: written.changed } : {}),
         ...(profile?.color !== undefined ? { color: saved.result.bot.forkRowColor ?? null } : {}),
-        ...(tidyUp ? { tidyUp: botTidyUp(saved.result.bot) } : {})
+        ...(tidyUp ? { tidyUp: botTidyUp(saved.result.bot) } : {}),
+        ...(profile?.approvers ? { approvers: forkBotApprovers(saved.result.bot) } : {})
       })
     }
     printResult({ ...listed, result: { bots: rows } }, ctx.json, formatBotSetResult)

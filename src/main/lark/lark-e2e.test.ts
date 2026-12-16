@@ -229,7 +229,9 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
         name: 'Scout',
         members: [
           { id: 'ou_member_daniel', name: 'Daniel Cho', source: 'lark', workspaceId: APP_SCOUT }
-        ]
+        ],
+        // Fork (BAD-1868): members approve only when the owner chose everyone who can ask.
+        forkApprovers: 'askers'
       }),
       makeTestBot({
         id: 'bot-pip',

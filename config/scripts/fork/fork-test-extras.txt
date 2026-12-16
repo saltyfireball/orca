@@ -130,3 +130,7 @@ src/main/native-chat/agent-session-wire/recovery/structured-agent-session-outgro
 src/renderer/src/components/sidebar/updates/SidebarUpdatePill.test.tsx
 src/main/node-runtime/managed-runtime-installation.test.ts
 src/main/orcad/updates/orcad-release-source.test.ts
+# BAD-1868: upstream's member-approval cases set forkApprovers askers; the fork default refuses members.
+src/main/telegram/telegram-bridge.test.ts
+src/main/telegram/telegram-e2e.test.ts
+src/main/lark/lark-e2e.test.ts

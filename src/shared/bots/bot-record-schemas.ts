@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { BotImportedFromSchema } from './bot-import'
 import { BotSharedFromSchema } from './bot-shared-from'
 import { ForkMadeByDeputySchema } from '../fork/deputy-made-bot'
+import { FORK_BOT_APPROVERS } from '../fork/bot-approvers'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-chat-permission-mode'
 import { optionalConnectorAvatarUrl } from '../connector-message-asker'
 import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
@@ -171,6 +172,8 @@ export const BotSchema = lazyZodSchema(() =>
     /** Fork (BAD-1159): its sidebar row's color, the same on every computer and phone; null is none,
      *  absent falls back to the desktop's older per-bot setting. Older hosts drop it. */
     forkRowColor: BotAvatarColorSchema.nullable().optional().catch(undefined),
+    /** Fork (BAD-1868): who approves its tool prompts from a chat app; absent is the owner alone. */
+    forkApprovers: z.enum(FORK_BOT_APPROVERS).optional().catch(undefined),
     /** Mascot replaced by an automatic upload at the current revision. */
     generatedOverMascot: z.string().optional().catch(undefined),
     /** Bumped by every picture, color or outfit write, so a write can require that none landed since it was
