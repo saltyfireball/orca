@@ -25,7 +25,8 @@ export type AutomationChatAgentLaunch = AutomationLaunch & {
 
 export type AutomationChatLaunchRequest = {
   automation: Automation
-  run: Pick<AutomationRun, 'id' | 'title' | 'scheduledFor' | 'createdAt'>
+  // Fork (BAD-1859): the trigger and event name a reused chat's run.
+  run: Pick<AutomationRun, 'id' | 'title' | 'scheduledFor' | 'createdAt' | 'trigger' | 'event'>
   target: AutomationRepoRunTarget
   runs: readonly AutomationRun[]
   gate: AutomationLaunchGate

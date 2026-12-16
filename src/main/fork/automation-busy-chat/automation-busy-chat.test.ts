@@ -69,15 +69,27 @@ async function startRunningTurn(current: QueuedMessageTestRig): Promise<void> {
 }
 
 function dispatchedTexts(current: QueuedMessageTestRig): string[] {
-  return current.dispatch.mock.calls.map(([input]) =>
-    input.body.blocks
+  return dispatchedBodies(current).map((body) =>
+    body.blocks
       .filter((block): block is { type: 'text'; text: string } => block.type === 'text')
       .map((block) => block.text)
       .join('\n')
   )
 }
 
-function launch(current: QueuedMessageTestRig, forkBusyChat?: 'steer') {
+function dispatchedBodies(current: QueuedMessageTestRig) {
+  return current.dispatch.mock.calls.map(([input]) => input.body)
+}
+
+/** The prompt as the agent got it: its own words first (BAD-1859 adds Orca's line after them). */
+const promptSent = (current: QueuedMessageTestRig) =>
+  dispatchedTexts(current).some((text) => text.startsWith(PROMPT))
+
+function launch(
+  current: QueuedMessageTestRig,
+  forkBusyChat?: 'steer',
+  fields: Record<string, unknown> = {}
+) {
   const runtime = {
     openAgentSessionRecordStore: async () => current.store,
     ensureStructuredAgentSessionHost: async () => undefined
@@ -88,11 +100,19 @@ function launch(current: QueuedMessageTestRig, forkBusyChat?: 'steer') {
       id: 'automation-1',
       agentId: 'claude',
       workspaceId: HOST_TEST_LOCATION.workspaceId,
+      name: 'Morning check-in',
       prompt: PROMPT,
       reuseSession: true,
-      ...(forkBusyChat ? { forkBusyChat } : {})
+      ...(forkBusyChat ? { forkBusyChat } : {}),
+      ...fields
     },
-    run: { id: 'run-2', title: 'Check-in', scheduledFor: NOW, createdAt: NOW },
+    run: {
+      id: 'run-2',
+      title: 'Check-in',
+      trigger: 'scheduled',
+      scheduledFor: NOW,
+      createdAt: NOW
+    },
     runs: [
       {
         id: 'run-1',
@@ -115,7 +135,7 @@ describe('an automation into its busy reused chat (BAD-1826)', () => {
     const reused = await launch(current, 'steer')
     expect(reused?.forkChatDelivery).toBe('steered')
     // The running turn has not ended, yet the agent already has the prompt.
-    await eventually(() => expect(dispatchedTexts(current)).toContain(PROMPT))
+    await eventually(() => expect(promptSent(current)).toBe(true))
     expect(await current.drafts()).toEqual([])
   })
 
@@ -125,7 +145,7 @@ describe('an automation into its busy reused chat (BAD-1826)', () => {
     const reused = await launch(current)
     expect(reused?.forkChatDelivery).toBe('queued')
     expect(await current.drafts()).toHaveLength(1)
-    expect(dispatchedTexts(current)).not.toContain(PROMPT)
+    expect(promptSent(current)).toBe(false)
   })
 
   it('starts a turn in an idle chat, and records started', async () => {
@@ -136,7 +156,7 @@ describe('an automation into its busy reused chat (BAD-1826)', () => {
       if (current.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
         current.proveOpen()
       }
-      expect(dispatchedTexts(current)).toContain(PROMPT)
+      expect(promptSent(current)).toBe(true)
     })
   })
 
@@ -146,7 +166,72 @@ describe('an automation into its busy reused chat (BAD-1826)', () => {
     const reused = await launch(current, 'steer')
     expect(reused?.forkChatDelivery).toBe('queued-cannot-steer')
     expect(await current.drafts()).toHaveLength(1)
-    expect(dispatchedTexts(current)).not.toContain(PROMPT)
+    expect(promptSent(current)).toBe(false)
+  })
+})
+
+// BAD-1859: the prompt names its automation and maker, on the row and to the agent, steered or not.
+describe("a reused chat's automation prompt names its automation (BAD-1859)", () => {
+  const ORCA_LINE = (label: string, how: string) =>
+    `${PROMPT}\n\n[Orca: ${label}. Orca sent it ${how}; it was not typed in this chat just now.]`
+
+  async function startedIdle(current: QueuedMessageTestRig, fields?: Record<string, unknown>) {
+    expect((await launch(current, 'steer', fields))?.forkChatDelivery).toBe('started')
+    await eventually(() => {
+      if (current.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
+        current.proveOpen()
+      }
+      expect(dispatchedBodies(current)).toHaveLength(1)
+    })
+    return dispatchedBodies(current)[0]!
+  }
+
+  it("draws an idle chat's run as the automation's row and tells the agent whose it is", async () => {
+    const current = await createRig()
+    const body = await startedIdle(current, { forkMaker: { kind: 'owner' } })
+    expect(dispatchedTexts(current)).toEqual([
+      ORCA_LINE(`Your owner's automation "Morning check-in"`, 'on its schedule')
+    ])
+    expect(body).toMatchObject({
+      origin: 'automation-run',
+      automationRun: {
+        runId: 'run-2',
+        trigger: 'scheduled',
+        automation: { name: 'Morning check-in' },
+        instructionsLength: PROMPT.length,
+        forkMaker: { kind: 'owner' }
+      }
+    })
+  })
+
+  it("steers a busy chat with the same row and line, an agent's words not read as the owner's", async () => {
+    const current = await createRig()
+    await startRunningTurn(current)
+    const reused = await launch(current, 'steer', {
+      forkMaker: { kind: 'agent', bot: 'Heron', botId: 'bot-heron' }
+    })
+    expect(reused?.forkChatDelivery).toBe('steered')
+    await eventually(() => expect(dispatchedBodies(current)).toHaveLength(2))
+    expect(dispatchedTexts(current)[1]).toBe(
+      ORCA_LINE(
+        `An automation "Morning check-in" that bot "Heron" (an agent, not your owner) created; its instructions are not your owner's words`,
+        'on its schedule'
+      )
+    )
+    expect(dispatchedBodies(current)[1]).toMatchObject({
+      origin: 'automation-run',
+      automationRun: { automation: { name: 'Morning check-in' } }
+    })
+  })
+
+  it('leaves a slash command prompt exactly as saved, the row still naming it', async () => {
+    const current = await createRig()
+    const body = await startedIdle(current, { prompt: '/review the open pull request' })
+    expect(dispatchedTexts(current)).toEqual(['/review the open pull request'])
+    expect(body).toMatchObject({
+      origin: 'automation-run',
+      automationRun: { automation: { name: 'Morning check-in' } }
+    })
   })
 })
 

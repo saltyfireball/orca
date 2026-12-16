@@ -13,13 +13,11 @@ import { windowsDriveSeparatorKey } from '../../../shared/terminal/pty/lifecycle
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { AUTOMATION_AGENT_CALLER, automationRunOperationId } from './automation-run-operation'
 import { rpcCallerOperationKey } from '../../runtime/rpc/callers/rpc-caller-identity'
-import {
-  structuredAgentSessionMessageSendMutation,
-  structuredAgentSessionSendBody
-} from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { structuredAgentSessionMessageSendMutation } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { automationRunAcceptedTarget } from './automation-agent-run-result'
 import { publishChatTabInBackground } from '../../runtime/session-tabs/chat/background-chat-tab-publication'
 import { forkReusedChatSend } from '../../fork/automation-busy-chat/reused-chat-delivery'
+import { forkReusedChatRunBody } from '../../fork/automation-maker/reused-chat-run-body'
 
 export async function reuseAutomationChat(
   runtime: OrcaRuntimeService,
@@ -96,7 +94,8 @@ export async function reuseAutomationChat(
             clientOperationId: operationId,
             expectedRuntimeFence: current.currentFence,
             ...(busy.delivery ? { delivery: busy.delivery } : {}),
-            body: structuredAgentSessionSendBody(automation.prompt, [])
+            // Fork (BAD-1859): names the automation and its maker, on the row and to the agent.
+            body: forkReusedChatRunBody(automation, run)
           }),
           // Asked again once a mutation queued ahead of it lets the send run, and as it commits.
           beforeRun: gate.check,
