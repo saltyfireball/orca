@@ -9,6 +9,8 @@ import { getLocalBuildIdentity } from '../desktop-distribution/macos/build-mac-l
 const UPSTREAM_PACKAGE_STEP = 'node config/scripts/desktop-distribution/macos/build-mac-local.mjs'
 const FORK_BUILDER_CONFIG = 'config/scripts/fork/electron-builder.fork.config.cjs'
 const BUILT_MODULES_CHECK = 'config/scripts/fork/verify-built-modules-load.mjs'
+// BAD-1887: a build made with BLACKFISH_CLOUD_DOMAIN set fails when its main bundle lacks it.
+const CLOUD_DOMAIN_CHECK = 'config/scripts/fork/cloud-domain-built.mjs'
 const PNPM = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
 // Keep in sync with appId in electron-builder.fork.config.cjs and src/main/fork/fork-app-identity.ts.
 export const FORK_APP_BUNDLE_ID = 'com.saltyfireball.orca'
@@ -137,6 +139,7 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename
     }
     // BAD-1659: a module that throws on load (a late import or a cycle) stops the build here.
     execFileSync(process.execPath, [BUILT_MODULES_CHECK], { stdio: 'inherit' })
+    execFileSync(process.execPath, [CLOUD_DOMAIN_CHECK, 'out/main'], { stdio: 'inherit' })
   }
   if (phases.package) {
     // Why never: under CI electron-builder publishes on its own, but the workflow uploads the assets.

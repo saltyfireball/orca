@@ -34,6 +34,7 @@ import {
   planDevMacSigning
 } from './mac-signing-mode.mjs'
 import { createPhaseTimer } from './phase-timing.mjs'
+import { checkCloudDomainBuilt } from './cloud-domain-built.mjs'
 
 const timer = createPhaseTimer({ prefix: '[dev-build]' })
 
@@ -157,6 +158,59 @@ function run(command, args, { cwd, env, heavy = false } = {}) {
     stdio: 'inherit',
     timeout: 0
   })
+}
+
+/**
+ * BAD-1887: the env that gives a dev build Blackfish Cloud's domain, as fork-sync gives a release:
+ * BLACKFISH_CLOUD_DOMAIN when the lane's env has it, else the secret of that name (`secret get`,
+ * on hosts that have the helper). {} when neither does; a published build then refuses to start.
+ */
+export function devCloudDomainEnv(env = process.env, readSecret = readCloudDomainSecret) {
+  const named = env.BLACKFISH_CLOUD_DOMAIN?.trim()
+  if (named) {
+    return { BLACKFISH_CLOUD_DOMAIN: named }
+  }
+  const stored = readSecret()?.trim()
+  return stored ? { BLACKFISH_CLOUD_DOMAIN: stored } : {}
+}
+
+function readCloudDomainSecret() {
+  if (!commandOnPath('secret')) {
+    return null
+  }
+  const read = spawnSync('secret', ['get', 'BLACKFISH_CLOUD_DOMAIN'], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore']
+  })
+  return read.status === 0 ? read.stdout : null
+}
+
+/** The domain env of this build; a build that will be published must carry the domain. */
+export function requireDevCloudDomainEnv(publish, resolveEnv = devCloudDomainEnv) {
+  const cloudEnv = resolveEnv()
+  if (publish && !cloudEnv.BLACKFISH_CLOUD_DOMAIN) {
+    throw new Error(
+      'BLACKFISH_CLOUD_DOMAIN is missing (not in the env, and `secret get BLACKFISH_CLOUD_DOMAIN` gave nothing): a published dev build would ship with Blackfish Cloud unconfigured'
+    )
+  }
+  console.log(
+    `[dev-build] Blackfish domain ${cloudEnv.BLACKFISH_CLOUD_DOMAIN ? 'present' : 'missing'}`
+  )
+  return cloudEnv
+}
+
+/** Fails the build when the env named a domain and the built output does not carry it. */
+function checkBuiltCloudDomain(dir, builtDirs, cloudEnv) {
+  const { ok, lines } = checkCloudDomainBuilt(
+    builtDirs.map((built) => join(dir, built)),
+    cloudEnv
+  )
+  for (const line of lines) {
+    timer.log(line)
+  }
+  if (!ok) {
+    throw new Error('The build lost BLACKFISH_CLOUD_DOMAIN before its build define')
+  }
 }
 
 function capture(command, args, cwd) {
@@ -291,7 +345,32 @@ export function devMacSigningEnv(env, identitiesOutput) {
   return { CSC_IDENTITY_AUTO_DISCOVERY: 'false', CSC_NAME: env.CSC_NAME ?? MAC_SIGNING_NAME }
 }
 
-function buildMac(dir, version) {
+/** The env of the dev Mac build: a release's cloud defaults, Blackfish domain included (BAD-1887). */
+export function devMacBuildEnv(version, signingEnv, cloudEnv) {
+  return {
+    FORK_VERSION: version,
+    ...signingEnv,
+    NODE_OPTIONS: '--max-old-space-size=4096',
+    ORCA_BACKGROUND_LAUNCH: '1',
+    ...devCloudDefaults(cloudEnv)
+  }
+}
+
+/** The env of the dev server build, with the same cloud defaults as the Mac one. */
+export function devServerBuildEnv(cloudEnv) {
+  return {
+    NODE_OPTIONS: '--max-old-space-size=4096',
+    ORCA_BACKGROUND_LAUNCH: '1',
+    ...devCloudDefaults(cloudEnv)
+  }
+}
+
+function devCloudDefaults(cloudEnv) {
+  // Same default as a released build (BAD-896), and the domain fork-sync builds in (BAD-1887).
+  return { ORCA_FORK_STABLY_CLOUD_DEFAULT: 'on', ...cloudEnv }
+}
+
+function buildMac(dir, version, cloudEnv) {
   const identities = process.env.FORK_MAC_DEVID_IDENTITY
     ? capture('security', ['find-identity', '-v', '-p', 'codesigning'])
     : ''
@@ -301,17 +380,11 @@ function buildMac(dir, version) {
       ? '[dev-build] signing with Developer ID'
       : '[dev-build] signing self-signed'
   )
-  const env = {
-    FORK_VERSION: version,
-    ...signingEnv,
-    NODE_OPTIONS: '--max-old-space-size=4096',
-    ORCA_BACKGROUND_LAUNCH: '1',
-    // Same default as a released build (BAD-896).
-    ORCA_FORK_STABLY_CLOUD_DEFAULT: 'on'
-  }
+  const env = devMacBuildEnv(version, signingEnv, cloudEnv)
   const build = join(dir, 'config/scripts/fork/build-mac-fork.mjs')
   timer.start('mac build (typecheck, vite, native helpers, mobile web)')
   run('node', [build, '--prerequisites'], { cwd: dir, env, heavy: true })
+  checkBuiltCloudDomain(dir, ['out/main'], cloudEnv)
   timer.start('mac packaging (zip and blockmap, no dmg)')
   run('node', [build, '--package', '--no-dmg'], { cwd: dir, env, heavy: true })
   timer.start('mac signature checks')
@@ -375,17 +448,14 @@ function sha256File(path) {
   return createHash('sha256').update(readFileSync(path)).digest('hex')
 }
 
-function buildServer(dir, version, arch) {
+function buildServer(dir, version, arch, cloudEnv) {
   const target = `linux-${arch}-glibc`
   const archive = `orca-server-linux-${arch}.tar.gz`
-  const env = {
-    NODE_OPTIONS: '--max-old-space-size=4096',
-    ORCA_BACKGROUND_LAUNCH: '1',
-    ORCA_FORK_STABLY_CLOUD_DEFAULT: 'on'
-  }
+  const env = devServerBuildEnv(cloudEnv)
   timer.start('server build (mobile web, orcad template, packages)')
   pnpm(['run', 'build:mobile-web'], { cwd: dir, env })
   pnpm(['run', 'build:orcad-template', '--targets', target], { cwd: dir, env })
+  checkBuiltCloudDomain(dir, ['out/orcad-template'], cloudEnv)
   pnpm(['run', 'build:packages'], { cwd: dir, env })
   timer.start('server pack and smoke')
   const epoch = capture('git', ['log', '-1', '--format=%ct'], dir)
@@ -511,6 +581,7 @@ function main(argv) {
   if (options.target === 'version') {
     return
   }
+  const cloudEnv = requireDevCloudDomainEnv(options.publish)
   const dir = checkoutDir(options)
   timer.start('checkout')
   prepareCheckout(dir, sha, options.fresh)
@@ -518,7 +589,9 @@ function main(argv) {
   timer.start('stamp version')
   stampVersion(dir, version)
   const files =
-    options.target === 'mac' ? buildMac(dir, version) : buildServer(dir, version, options.arch)
+    options.target === 'mac'
+      ? buildMac(dir, version, cloudEnv)
+      : buildServer(dir, version, options.arch, cloudEnv)
   if (options.publish) {
     publish(sha, version, files, options.keepReleases)
   } else {

@@ -4266,6 +4266,19 @@ ones `SLRM-123 `).
     the setting `forkCloudDomain`, which wins. With neither, `blackfish` reads as not configured:
     sign-in says `BLACKFISH_CLOUD_NOT_CONFIGURED_MESSAGE` and nothing is called. Tests use
     `example.test`.
+  - **Every build carries it.** The Dev build lane (`dev-build.mjs`) gives its Mac and server builds
+    `BLACKFISH_CLOUD_DOMAIN` as fork-sync gives a release: from the lane's env, else
+    `secret get BLACKFISH_CLOUD_DOMAIN`; a `--publish` build with neither refuses to start (before
+    the fix every Dev build shipped with the domain empty and said Blackfish was not configured).
+    `config/scripts/fork/cloud-domain-built.mjs <dir>...` reads the built output: with the variable
+    set, every bundle that reads the build's domain (it holds `cleanForkCloudDomain`'s pattern) must
+    carry it as a literal, or the build fails. It prints only present or missing. It runs on
+    `out/main` at the end of `build-mac-fork.mjs --prerequisites` (release and Dev Mac builds), on
+    `out/orcad-template` in fork-sync's `orcad-template-fork` job (the Linux tarballs and the Mac
+    app's template come from it) and in the Dev server build. The CLI (`out/cli`, `out/shared`, tsc
+    output with no defines) never reads the build's domain: `orca artifacts share` and sign-in ask
+    the runtime over RPC. `cloud-domain-built.test.mjs` builds the real reader through the app's
+    vite define path and the server's esbuild define path and checks both ways.
   - **One resolver.** `forkCloudServiceUrl(service)` (main, `stably-cloud-source.ts`) gives the base
     URL of `login`, `connector`, `share`, `push`, `relay` or `feeds` for the provider, or null with
     `none` (or `blackfish` with no domain); `requireForkCloudServiceUrl` throws the off message
@@ -12951,6 +12964,7 @@ Apply these in this order. Each one is a single commit.
 587. `BAD-1891 Blackfish Cloud push and relay: a push gateway Worker (cloud/apps/blackfish-push) serving push-contract at push.<domain> through APNs, with per-host sessions, queues and quotas and one badge per phone summed across hosts, and the relay Worker (cloud/apps/blackfish-relay), upstream relay-edge on its object backend with the director at relay.<domain> and the cell at relay-cell.<domain>; the worker kit deploy takes --var with the domain filled in, and both run with the desktop's real push and relay clients and the provider set to Blackfish`
 588. `BAD-1897 Tests: orca bot set keeps a bot's effort on a new --model, refuses a blank --model or --effort and a bare Pi model id, as upstream's bot-set.test.ts expects (failing since BAD-1700 took over upstream's bot set); upstream's local-dm-own-chats.test.ts passes the BAD-1789 self-chat rule (failing since the v1.4.311 merge); both run in the Fork tests step; the review guide service test awaits its background job instead of a 1 s vi.waitFor; bot set --approvers (BAD-1868) has its own option line in the fork flag help; the custom ACP bot's held-question test decides once the chat reads as stopped by the reconciler's own rule (chatTurnRunning: a send still owed is running), not on a completed turn alone`
 589. `BAD-1892 The Blackfish iPhone app: a phone build with the Blackfish provider is its own app (name Blackfish, bundle id the domain reversed then .blackfish, which is push.<domain>'s APNs topic, the Apple team from the build), asks no App Store for updates, and ships to TestFlight with mobile/scripts/fork/blackfish-ios-testflight.sh and the App Store Connect API key`
+590. `BAD-1887 Every Dev build carries the Blackfish Cloud domain (dev-build.mjs passes BLACKFISH_CLOUD_DOMAIN from its env or the secret of that name to its Mac and server builds, and refuses to publish without it), and a build made with the variable set fails when its output lost it: cloud-domain-built.mjs checks out/main in build-mac-fork.mjs and out/orcad-template in fork-sync and the Dev server build, printing only present or missing`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
