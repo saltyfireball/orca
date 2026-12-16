@@ -155,6 +155,16 @@ const NEEDS_PERSON: SettingsKey[] = [
   'forkBotRoomTurnCap',
   // BAD-896: whether the app talks to upstream's hosted services at all.
   'forkStablyCloudEnabled',
+  // BAD-1887: who hosts them, and the self-hosted Blackfish addresses sign-in tokens and host
+  // keys go to. An agent must not move the account, the relay or the share links to another host.
+  'forkCloudProvider',
+  'forkCloudLoginUrl',
+  'forkCloudConnectorUrl',
+  'forkCloudShareUrl',
+  'forkCloudPushUrl',
+  'forkCloudRelayUrl',
+  'forkCloudFeedsUrl',
+  'forkCloudDomain',
   // BAD-1447: addresses the app sends to or listens on. An agent must not choose where feedback
   // and crash reports, heartbeats, all network traffic or a phone's pairing go, where the Node
   // runtime for servers is downloaded from, or open the webhook listener that starts runs.

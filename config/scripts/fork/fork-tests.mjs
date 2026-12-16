@@ -22,8 +22,13 @@
 // the extras), instead of only printing it.
 //
 //   node config/scripts/fork/fork-tests.mjs list-host     the Fork host tests job's vitest filters
+// BAD-1887: the Blackfish Cloud Workers (cloud/apps/blackfish-*, cloud/packages/blackfish-*) sit in
+// the cloud/ pnpm workspace with their own vitest, run in local workerd. The Blackfish cloud tests
+// step runs each one's `test` script; `check` fails on one with no test script or no test file.
+//
+//   node config/scripts/fork/fork-tests.mjs list-cloud    the Blackfish packages, relative to cloud/
 import { execFileSync } from 'node:child_process'
-import { existsSync, globSync, readFileSync } from 'node:fs'
+import { existsSync, globSync, readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { discoverUnitFiles } from '../ci/unit-selection/dependency-graph/ci-unit-files.mjs'
@@ -61,6 +66,40 @@ export function discoverMobileUnitFiles(root = REPO_ROOT) {
   return globSync(MOBILE_UNIT_INCLUDE, { cwd: mobileRoot, exclude: ['**/node_modules/**'] })
     .map((file) => `${MOBILE_DIR}${file.replaceAll('\\', '/')}`)
     .sort()
+}
+
+/** The cloud workspace; the fork's Workers are its blackfish-* packages. */
+export const CLOUD_DIR = 'cloud/'
+const CLOUD_FORK_PACKAGE = /^blackfish-[a-z0-9-]+$/
+
+/** The fork's cloud packages, relative to cloud/ (apps/blackfish-x, packages/blackfish-y). */
+export function cloudForkPackages(root = REPO_ROOT) {
+  return ['apps', 'packages']
+    .flatMap((group) => {
+      const dir = path.join(root, CLOUD_DIR, group)
+      return existsSync(dir)
+        ? readdirSync(dir, { withFileTypes: true })
+            .filter((entry) => entry.isDirectory() && CLOUD_FORK_PACKAGE.test(entry.name))
+            .map((entry) => `${group}/${entry.name}`)
+        : []
+    })
+    .sort()
+}
+
+/** Cloud packages the Blackfish cloud tests step would run nothing for. */
+export function checkCloudPackages(root = REPO_ROOT) {
+  const problems = []
+  for (const pkg of cloudForkPackages(root)) {
+    const dir = path.join(root, CLOUD_DIR, pkg)
+    const manifest = path.join(dir, 'package.json')
+    const scripts = existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')).scripts : null
+    if (typeof scripts?.test !== 'string') {
+      problems.push(`${CLOUD_DIR}${pkg}: a Blackfish cloud package with no test script`)
+    } else if (globSync('test/**/*.test.ts', { cwd: dir }).length === 0) {
+      problems.push(`${CLOUD_DIR}${pkg}: a Blackfish cloud package with no test/**/*.test.ts`)
+    }
+  }
+  return problems
 }
 
 const CARD_KEY = /\b(?:BAD|SLRM)-\d+\b/
@@ -271,11 +310,17 @@ export function main(command, root = REPO_ROOT) {
     process.stdout.write(`${hostLaneFilters(root).join('\n')}\n`)
     return 0
   }
+  if (command === 'list-cloud') {
+    process.stdout.write(`${cloudForkPackages(root).join('\n')}\n`)
+    return 0
+  }
   if (command === 'needs') {
     return needsMain(root)
   }
   if (command !== 'check') {
-    process.stderr.write('usage: fork-tests.mjs check|list|list-mobile|list-host|needs\n')
+    process.stderr.write(
+      'usage: fork-tests.mjs check|list|list-mobile|list-host|list-cloud|needs\n'
+    )
     return 2
   }
   const { missing, gone, redundant, unrun, goneRecords, badRecords } = checkRepo(root)
@@ -297,7 +342,8 @@ export function main(command, root = REPO_ROOT) {
     ...unrun.map(
       ({ file, kind, needs }) =>
         `${file}: recorded in ${RECORDS_FILE} (${kind}, needs ${needs}) but run by no Fork sync step or lane; list it in ${EXTRAS_FILE}, or give it a need the Fork host tests job meets (${HOST_LANE_NEEDS.join(', ')})`
-    )
+    ),
+    ...checkCloudPackages(root)
   ]
   if (problems.length > 0) {
     process.stderr.write(`${problems.join('\n')}\n`)

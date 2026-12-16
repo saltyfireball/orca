@@ -3,8 +3,13 @@ import {
   cleanCloudServiceOrigin as cleanOrigin
 } from '../../../shared/network/cloud-service-url'
 import { resolvePushGatewayOrigin } from '../../runtime/push/push-gateway-origin'
-import { FORK_STABLY_CLOUD_OFF_MESSAGE } from '../../../shared/fork/stably-cloud'
-import { currentForkStablyCloudEnabled } from '../../fork/stably-cloud/stably-cloud-source'
+import { BLACKFISH_DESKTOP_CLIENT_ID } from '../../../shared/fork/stably-cloud'
+import {
+  currentForkCloudOffMessage,
+  currentForkCloudProvider,
+  currentForkStablyCloudEnabled,
+  forkCloudServiceUrl
+} from '../../fork/stably-cloud/stably-cloud-source'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { isDeviceManaged } from '../managed-policy/managed-policy-state'
 
@@ -25,9 +30,7 @@ export type OrcaCloudAuthConfig = {
 }
 
 const DEFAULT_SCOPE = 'openid profile email offline_access'
-const PRODUCTION_API_BASE_URL = 'https://login.onorca.dev'
 const PRODUCTION_CLIENT_ID = 'orca-desktop'
-const PRODUCTION_RELAY_DIRECTOR_URL = 'https://relay.onorca.dev'
 
 // Packaged main omits NODE_ENV; use packaged status to gate development auth overrides.
 // No installed environment (a bare Node import) reads as unpackaged, as Electron's absent `app` did.
@@ -46,8 +49,12 @@ export function getOrcaCloudAuthConfig(
 ): { configured: true; config: OrcaCloudAuthConfig } | { configured: false; setupMessage: string } {
   // Fork (BAD-896): one switch for every upstream cloud service; off reads as not configured.
   if (!currentForkStablyCloudEnabled()) {
-    return { configured: false, setupMessage: FORK_STABLY_CLOUD_OFF_MESSAGE }
+    return { configured: false, setupMessage: currentForkCloudOffMessage() }
   }
+  // Fork (BAD-1887): the provider's sign-in host, relay director and client id; Blackfish is
+  // configured in development builds too (upstream needs ORCA_CLOUD_API_URL there).
+  const blackfish = currentForkCloudProvider() === 'blackfish'
+  const defaults = packaged || blackfish
   // Packaged managed builds pin first-party endpoints so local env vars cannot spoof orca-cloud.
   const effectiveEnv: NodeJS.ProcessEnv = packaged && managed ? {} : env
   // Plain HTTP token endpoints are development-only.
@@ -58,11 +65,12 @@ export function getOrcaCloudAuthConfig(
   // Packaged builds need defaults; first-party endpoints and public client IDs are not secrets.
   const apiBaseUrl = configuredApiBaseUrl
     ? cleanEndpointUrl(configuredApiBaseUrl)
-    : packaged
-      ? PRODUCTION_API_BASE_URL
+    : defaults
+      ? forkCloudServiceUrl('login')
       : null
   const clientId =
-    effectiveEnv.ORCA_CLOUD_CLIENT_ID?.trim() || (packaged ? PRODUCTION_CLIENT_ID : undefined)
+    effectiveEnv.ORCA_CLOUD_CLIENT_ID?.trim() ||
+    (defaults ? (blackfish ? BLACKFISH_DESKTOP_CLIENT_ID : PRODUCTION_CLIENT_ID) : undefined)
   if (!apiBaseUrl || !clientId) {
     return {
       configured: false,
@@ -103,8 +111,7 @@ export function getOrcaCloudAuthConfig(
         cleanEndpointUrl(effectiveEnv.ORCA_CLOUD_CONNECTOR_TOKEN_URL) ??
         endpoint(apiBaseUrl, '/v1/desktop/auth/connector-token'),
       relayDirectorUrl:
-        cleanOrigin(effectiveEnv.ORCA_RELAY_URL, allowLoopbackHttp) ??
-        PRODUCTION_RELAY_DIRECTOR_URL,
+        cleanOrigin(effectiveEnv.ORCA_RELAY_URL, allowLoopbackHttp) ?? forkCloudServiceUrl('relay'),
       clientId,
       scope: effectiveEnv.ORCA_CLOUD_AUTH_SCOPE?.trim() || DEFAULT_SCOPE
     }

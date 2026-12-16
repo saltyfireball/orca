@@ -20,3 +20,6 @@ override.tf.json
 
 # Contains development signing keys and personal data.
 data/
+# BAD-1887: the Blackfish deploy script's generated production config (names the domain).
+.wrangler-deploy.generated.json
+.wrangler/

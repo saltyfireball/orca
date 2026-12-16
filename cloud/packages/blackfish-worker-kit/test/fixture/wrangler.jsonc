@@ -1,0 +1,7 @@
+{
+  // The kit's fixture Worker (tests only; never deployed: no env.production, no routes).
+  "name": "blackfish-kit-fixture-local",
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false
+}

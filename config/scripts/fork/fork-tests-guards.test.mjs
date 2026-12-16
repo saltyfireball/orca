@@ -21,7 +21,9 @@ import {
   MOBILE_FORK_TEST_FOLDERS,
   MOBILE_UNIT_INCLUDE,
   checkForkTests,
+  checkCloudPackages,
   checkRepo,
+  cloudForkPackages,
   discoverMobileUnitFiles,
   forkTestFilters,
   forkTestMarker,
@@ -187,6 +189,32 @@ describe('checkForkTests', () => {
   })
 })
 
+// BAD-1887: the Blackfish Cloud Workers live in the cloud/ workspace with their own vitest (workerd).
+describe('fork-sync Blackfish cloud tests step', () => {
+  it("installs the cloud workspace and runs each Blackfish package's tests before the commit is recorded", () => {
+    const workflow = readWorkflow()
+    const cloud = step('Blackfish cloud tests')
+    expect(cloud).toContain("|| steps.due.outputs.due == 'true'")
+    const install = cloud.indexOf('pnpm --dir cloud install --frozen-lockfile')
+    const list = cloud.indexOf('$(node config/scripts/fork/fork-tests.mjs list-cloud)')
+    const run = cloud.indexOf('pnpm --dir "cloud/$dir" test')
+    expect(install).toBeGreaterThan(0)
+    expect(list).toBeGreaterThan(install)
+    expect(run).toBeGreaterThan(list)
+    const order = [
+      '- name: Fork tests\n',
+      '- name: Blackfish cloud tests\n',
+      '- name: Mobile fork tests\n'
+    ].map((name) => workflow.indexOf(name))
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+  })
+
+  it('lists the worker kit, and every Blackfish package in this checkout has tests', () => {
+    expect(cloudForkPackages(root)).toContain('packages/blackfish-worker-kit')
+    expect(checkCloudPackages(root)).toEqual([])
+  })
+})
+
 describe('checkRepo on a fixture checkout', () => {
   const made = []
   afterEach(() => {
@@ -204,6 +232,21 @@ describe('checkRepo on a fixture checkout', () => {
     }
     return dir
   }
+
+  it('names a Blackfish cloud package with no test script or no test file', () => {
+    const dir = fixture({
+      [EXTRAS_FILE]: '',
+      'cloud/apps/blackfish-share/package.json': '{"scripts":{}}',
+      'cloud/packages/blackfish-kit/package.json': '{"scripts":{"test":"vitest run"}}',
+      'cloud/packages/relay-contract/package.json': '{}'
+    })
+    expect(cloudForkPackages(dir)).toEqual(['apps/blackfish-share', 'packages/blackfish-kit'])
+    expect(checkCloudPackages(dir)).toEqual([
+      'cloud/apps/blackfish-share: a Blackfish cloud package with no test script',
+      'cloud/packages/blackfish-kit: a Blackfish cloud package with no test/**/*.test.ts'
+    ])
+    expect(main('check', dir)).toBe(1)
+  })
 
   it('finds a fork test outside the folders by reading the files vitest would run', () => {
     const dir = fixture({

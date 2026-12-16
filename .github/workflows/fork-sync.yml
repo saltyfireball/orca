@@ -51,6 +51,9 @@ env:
   # BAD-896: released builds (the Mac app and the orcad template the Linux server tarballs ship) start
   # with upstream's cloud services on, as before. A build that leaves this unset starts with them off.
   ORCA_FORK_STABLY_CLOUD_DEFAULT: 'on'
+  # BAD-1887: Blackfish Cloud's domain, built into released builds (services at <service>.<domain>).
+  # A repository secret, so the public repo never names it; unset builds leave Blackfish unconfigured.
+  BLACKFISH_CLOUD_DOMAIN: ${{ secrets.BLACKFISH_CLOUD_DOMAIN }}
 
 concurrency:
   group: fork-sync
@@ -210,6 +213,7 @@ jobs:
           cache-dependency-path: |
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
+            cloud/pnpm-lock.yaml
 
       - name: Install dependencies
         if: steps.merge.outputs.changed == 'true' || (inputs.release && steps.plan.outputs.released == 'false') || steps.due.outputs.due == 'true'
@@ -230,6 +234,17 @@ jobs:
           filters=$(node config/scripts/fork/fork-tests.mjs list)
           # shellcheck disable=SC2086 # one vitest filter per word; no path holds a space
           pnpm test $filters --maxWorkers=2
+
+      # BAD-1887: the Blackfish Cloud Workers (cloud/apps/blackfish-*, cloud/packages/blackfish-*), each
+      # with its own vitest against the real Worker in local workerd. `fork-tests.mjs check` (in Fork
+      # tests) fails on one with no tests. The commit counts as tested only once this passes too.
+      - name: Blackfish cloud tests
+        if: steps.merge.outputs.changed == 'true' || (inputs.release && steps.plan.outputs.released == 'false') || steps.due.outputs.due == 'true'
+        run: |
+          pnpm --dir cloud install --frozen-lockfile
+          for dir in $(node config/scripts/fork/fork-tests.mjs list-cloud); do
+            pnpm --dir "cloud/$dir" test
+          done
 
       # Mirrors release-mac-build.yml: the install-mobile-dependencies action.
       - name: Install mobile dependencies

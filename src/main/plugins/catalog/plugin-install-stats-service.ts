@@ -1,6 +1,6 @@
 import {
-  assertForkStablyCloudOn,
-  currentForkStablyCloudEnabled
+  currentForkStablyCloudEnabled,
+  forkCloudFeedUrl
 } from '../../fork/stably-cloud/stably-cloud-source'
 import { readFile, stat, mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -11,7 +11,8 @@ import {
 import { writePluginFileAtomically } from '../installation/plugin-atomic-file-write'
 import { fetchBoundedJson } from './plugin-bounded-json-fetch'
 
-export const PLUGIN_INSTALL_STATS_URL = 'https://orca.dev/plugins/stats.json'
+// Fork (BAD-1887): on the provider's feeds host (orca.dev for Orca).
+export const PLUGIN_INSTALL_STATS_PATH = '/plugins/stats.json'
 const PLUGIN_INSTALL_STATS_MAX_BYTES = 2 * 1024 * 1024
 const PLUGIN_INSTALL_STATS_FETCH_TIMEOUT_MS = 30_000
 // Why 6h: the file is rebuilt daily; counts are display-only, so staleness costs nothing.
@@ -162,12 +163,10 @@ function isOlderSnapshot(fetched: PluginInstallStats, current: PluginInstallStat
 
 export async function fetchPluginInstallStats(
   fetcher: typeof fetch = fetch,
-  url = PLUGIN_INSTALL_STATS_URL
+  url?: string
 ): Promise<PluginInstallStats> {
-  if (url === PLUGIN_INSTALL_STATS_URL) {
-    assertForkStablyCloudOn() // Fork (BAD-896)
-  }
-  const json = await fetchBoundedJson(fetcher, url, {
+  // Fork (BAD-896, BAD-1887): the default address throws with the provider none.
+  const json = await fetchBoundedJson(fetcher, url ?? forkCloudFeedUrl(PLUGIN_INSTALL_STATS_PATH), {
     label: 'plugin install-stats',
     maxBytes: PLUGIN_INSTALL_STATS_MAX_BYTES,
     timeoutMs: PLUGIN_INSTALL_STATS_FETCH_TIMEOUT_MS

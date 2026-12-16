@@ -1,6 +1,9 @@
 import { mainSessionFetch } from '../../network/main-session-fetch'
 import type { ChangelogData } from '../../../shared/updater/update-status-types'
-import { currentForkStablyCloudEnabled } from '../../fork/stably-cloud/stably-cloud-source'
+import {
+  currentForkStablyCloudEnabled,
+  forkCloudFeedUrl
+} from '../../fork/stably-cloud/stably-cloud-source'
 import { compareVersions } from './updater-fallback'
 
 type ChangelogEntry = {
@@ -11,7 +14,8 @@ type ChangelogEntry = {
   releaseNotesUrl: string
 }
 
-const CHANGELOG_URL = 'https://orca.dev/changelog'
+// Fork (BAD-1887): the release notes page on the provider's feeds host (orca.dev for Orca).
+const CHANGELOG_PATH = '/changelog'
 
 function isValidEntry(entry: ChangelogEntry): boolean {
   return (
@@ -32,7 +36,7 @@ export async function fetchChangelog(
   if (!currentForkStablyCloudEnabled()) {
     return null // Fork (BAD-896)
   }
-  const res = await mainSessionFetch('https://orca.dev/whats-new/changelog.json', {
+  const res = await mainSessionFetch(forkCloudFeedUrl('/whats-new/changelog.json'), {
     signal: AbortSignal.timeout(5000)
   })
   if (!res.ok) {
@@ -89,7 +93,10 @@ export async function fetchChangelog(
           : null
     const { version: _, ...release } = candidate
     // Fallback content may not match the incoming version; link to the full changelog.
-    return { release: { ...release, releaseNotesUrl: CHANGELOG_URL }, releasesBehind }
+    return {
+      release: { ...release, releaseNotesUrl: forkCloudFeedUrl(CHANGELOG_PATH) },
+      releasesBehind
+    }
   }
 
   return null

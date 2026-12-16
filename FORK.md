@@ -3670,6 +3670,56 @@ ones `SLRM-123 `).
   - Code is in `src/shared/fork/stably-cloud.ts` (the reader and the build default),
     `src/main/fork/stably-cloud/` (the source the main process reads, the guarded fetch) and
     `src/renderer/src/fork/stably-cloud/` (the card and its search entry).
+- **Blackfish Cloud provider (BAD-1887).** The switch above grows into a choice of who hosts every
+  hosted service: upstream Orca, Blackfish Cloud (the fork's own Workers at `<service>.<domain>`, built
+  for many users: an account is a GitHub user, hosts belong to accounts) or none. The architecture,
+  hostnames, contracts, identity model, secret names and deploy rules are in
+  [docs/blackfish-cloud.md](docs/blackfish-cloud.md).
+  - **The setting.** `forkCloudProvider` is `orca`, `blackfish` or `none`. Unset falls back to
+    `forkStablyCloudEnabled` (true is `orca`, false is `none`, so every saved value keeps its
+    behavior), then to the build default: `ORCA_FORK_CLOUD_PROVIDER_DEFAULT` when the build names a
+    provider, else `ORCA_FORK_STABLY_CLOUD_DEFAULT=on` for `orca`, else `none`. Released builds name
+    none and keep `on`, so they start on `orca` as before. A saved `forkCloudProvider` wins over a
+    saved `forkStablyCloudEnabled`. Settings > Blackfish > Remote servers > Cloud services has the
+    three choices; on a server `orca settings set forkCloudProvider blackfish --environment <name>`.
+    The provider, the domain and the override addresses below are person-only settings (an agent
+    cannot move the account, relay or share links to another host).
+  - **The domain.** The repo never names Blackfish Cloud's domain. It is the build define
+    `BLACKFISH_CLOUD_DOMAIN` (fork-sync reads the repository secret of that name into its
+    workflow-level env; `fork-build-defines.ts` for the app, `stably-cloud-define.mjs` for orcad), or
+    the setting `forkCloudDomain`, which wins. With neither, `blackfish` reads as not configured:
+    sign-in says `BLACKFISH_CLOUD_NOT_CONFIGURED_MESSAGE` and nothing is called. Tests use
+    `example.test`.
+  - **One resolver.** `forkCloudServiceUrl(service)` (main, `stably-cloud-source.ts`) gives the base
+    URL of `login`, `connector`, `share`, `push`, `relay` or `feeds` for the provider, and throws
+    the off message with `none` (or `blackfish` with no domain); `forkCloudServiceUrlFor(settings,
+    service)` is the pure reader in `src/shared/fork/stably-cloud.ts`, with Orca's host table
+    (`ORCA_CLOUD_SERVICE_URLS`) and `https://<service>.<domain>` for Blackfish. With `blackfish`, a self-hoster's override per service
+    (`forkCloudLoginUrl`, `forkCloudConnectorUrl`, `forkCloudShareUrl`, `forkCloudPushUrl`,
+    `forkCloudRelayUrl`, `forkCloudFeedsUrl`; an https origin, loopback http only in an unpackaged
+    build) wins; with `orca` they are ignored. Sign-in, the relay director, the connector, the push
+    gateway, share links and the four feeds read it; the artifact share allow-list accepts the
+    provider's own hosts (`isCurrentForkCloudHost`), never the other provider's. With `blackfish`
+    sign-in uses the public client id `blackfish-desktop` and is configured in development builds
+    too. upstream's `ORCA_*` env overrides keep working in development builds.
+  - **Tests.** `stably-cloud-provider.test.ts` drives the real entry points (sign-in through
+    `connectCurrentOrcaProfile`, the push gateway client, `fetchNudge`, `fetchChangelog`, the kill
+    list and install counts, the share address, the connector origin, the relay director and token
+    endpoints) with spies on `net.fetch` and the global fetch: with `blackfish` every host is
+    `<service>.<domain>` (an example domain), with `orca` exactly upstream's, with `none` or with
+    `blackfish` and no domain nothing is requested. `stably-cloud-hosts.test.ts` fails when a
+    main-process file names an upstream host itself, when a stock caller stops reading the resolver,
+    and when the Workers' service list differs from the app's. `stably-cloud-define.test.mjs` checks
+    the server bundle carries the provider default and the domain; `fork-sync-cloud-default.test.mjs`
+    checks the workflow reads the domain from the secret.
+  - **The Workers.** `cloud/packages/blackfish-worker-kit` holds what every Worker shares: the hosts,
+    the bearer token check (`verifyBearer`: ES256 against the login service's JWKS, issuer,
+    audience, expiry, purpose, subject), the wrangler config conventions (no host in a checked-in
+    config), the deploy script that generates the production routes from `BLACKFISH_CLOUD_DOMAIN`
+    and checks them, and a test harness that starts the real Worker in local workerd. Its tests run the token check inside workerd. fork-sync's
+    "Blackfish cloud tests" step runs the tests of every `cloud/apps/blackfish-*` and
+    `cloud/packages/blackfish-*` (`fork-tests.mjs list-cloud`); `fork-tests.mjs check` fails on one
+    with no tests.
 - **Linear on a host without Orca Cloud (BAD-1387).** A host with no Linear API key saved in
   Settings > Integrations and no Connect Linear login can still use Linear without an Orca Cloud
   sign-in: the setting `forkLinearTokenCommand` holds a shell command whose output is a Linear
@@ -11807,6 +11857,7 @@ Apply these in this order. Each one is a single commit.
 555. `BAD-1851 Fork releases carry notes that list the cards landed since the previous fork release (key, subject, FORK.md line, grouped), checked for private names before they are used, and the README opens with a short block on what the fork is`
 556. `BAD-1851 The release notes step fetches only the release commit and the published release tags, so branch names that differ only in case no longer fail the fetch on the macOS runner`
 557. `BAD-1854 A Dev build that is newer than every release ends its update check as not available instead of probing an older release on 5 second timeouts (which failed it as "Couldn't reach the update server" when GitHub was slow); every failed update check writes an updater_check_failed span with the stage, URL, HTTP status and message, a failed dev list an updater_dev_lookup_failed span, and the sidebar's failure pill says "Update check failed" or "Update failed" with the reason in its tooltip instead of "Orca failed"`
+558. `BAD-1887 One setting, forkCloudProvider (orca, blackfish or none), chooses who hosts every hosted service; unset falls back to forkStablyCloudEnabled, then the build default; one resolver gives sign-in, connector, share, push, relay and feeds their base URL (Blackfish at <service>.<domain>, the domain a build define or the forkCloudDomain setting, with per-service overrides for self-hosters), every first-party host check reads it, docs/blackfish-cloud.md holds the architecture, and cloud/packages/blackfish-worker-kit (hosts, bearer check, wrangler conventions, deploy script, workerd test harness) runs in fork-sync's Blackfish cloud tests step`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -13939,6 +13990,23 @@ Upstream files only get short hooks, which keeps merges small:
   BAD-1381: `orcad-entry-build.mjs` spreads `forkStablyCloudDefine()` into
   `ORCAD_COMMONJS_MODULE_OPTIONS.define`; `bot-host-sign-in-from-here.tsx` and `en.json` word the
   `bots.host.signIn.unconfigured` text.
+  BAD-1887: the addresses come from the provider resolver (`forkCloudServiceUrl`,
+  `currentForkCloudServiceUrl`, `forkCloudFeedUrl`, `isCurrentForkCloudHost` in
+  `stably-cloud-source.ts`): `profile-cloud-auth-config.ts` drops `PRODUCTION_API_BASE_URL` and
+  `PRODUCTION_RELAY_DIRECTOR_URL` and takes the login and relay addresses and the client id from the
+  provider; `artifact-cloud-config.ts` drops `PRODUCTION_ARTIFACTS_API_URL` and its fixed
+  onorca.dev/orca.dev allow-list; `connector-origin.ts` drops `DEFAULT_CONNECTOR_ORIGIN`;
+  `push-gateway-origin.ts` reads the provider's push origin; `nudge-campaign.ts` and
+  `updater-changelog.ts` (also its `CHANGELOG_URL` link) read the feeds host;
+  `plugin-kill-list-service.ts` and `plugin-install-stats-service.ts` replace their `*_URL`
+  constants with `*_PATH` on the feeds host (an explicit `url` argument is used as given).
+  `bot-host-sign-in-from-here.tsx` and `en.json` name `forkCloudProvider`. `fork-build-defines.ts`,
+  `stably-cloud-define.mjs` and `config/vitest.config.ts` define `ORCA_FORK_CLOUD_PROVIDER_DEFAULT` and `BLACKFISH_CLOUD_DOMAIN`.
+  `settings-access.ts` lists the eight new keys as needing a person; the settings catalog is
+  regenerated. fork-sync.yml reads `BLACKFISH_CLOUD_DOMAIN` from secrets, gains the "Blackfish cloud
+  tests" step and caches `cloud/pnpm-lock.yaml`.
+  A sync that brings back a stock host literal fails `stably-cloud-hosts.test.ts` until it reads
+  the resolver.
 
 - Linear from a token command (BAD-1387), small edits in stock files, each a call to
   `src/main/fork/linear-token-command/linear-token-command-source.ts`:

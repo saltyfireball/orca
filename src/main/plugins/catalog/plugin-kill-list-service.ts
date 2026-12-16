@@ -6,13 +6,14 @@ import {
   type PluginKillListEntry
 } from '../../../shared/plugins/catalog/plugin-kill-list'
 import {
-  assertForkStablyCloudOn,
-  currentForkStablyCloudEnabled
+  currentForkStablyCloudEnabled,
+  forkCloudFeedUrl
 } from '../../fork/stably-cloud/stably-cloud-source'
 import { PluginKillListStore } from './plugin-kill-list-store'
 import { fetchBoundedJson } from './plugin-bounded-json-fetch'
 
-export const PLUGIN_KILL_LIST_URL = 'https://orca.dev/plugins/kill-list.json'
+// Fork (BAD-1887): on the provider's feeds host (orca.dev for Orca).
+export const PLUGIN_KILL_LIST_PATH = '/plugins/kill-list.json'
 const PLUGIN_KILL_LIST_DOWNLOAD_LIMIT = 4 * 1024 * 1024
 // Why: revocations must reach sessions that stay open for days, not only fresh launches.
 export const PLUGIN_KILL_LIST_REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000
@@ -161,12 +162,10 @@ export class PluginKillListService {
 
 export async function fetchPluginKillList(
   fetcher: typeof fetch = fetch,
-  url = PLUGIN_KILL_LIST_URL
+  url?: string
 ): Promise<PluginKillList> {
-  if (url === PLUGIN_KILL_LIST_URL) {
-    assertForkStablyCloudOn() // Fork (BAD-896)
-  }
-  const json = await fetchBoundedJson(fetcher, url, {
+  // Fork (BAD-896, BAD-1887): the default address throws with the provider none.
+  const json = await fetchBoundedJson(fetcher, url ?? forkCloudFeedUrl(PLUGIN_KILL_LIST_PATH), {
     label: 'plugin kill-list',
     maxBytes: PLUGIN_KILL_LIST_DOWNLOAD_LIMIT,
     timeoutMs: PLUGIN_KILL_LIST_FETCH_TIMEOUT_MS
