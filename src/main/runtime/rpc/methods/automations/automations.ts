@@ -258,7 +258,7 @@ export const AUTOMATION_METHODS = [
     params: AutomationRunCancel,
     handler: async (params, context) => {
       // Fork (BAD-1592): an agent cancels a run only of an automation its own bot or chat made.
-      await forkAutomationChangeGate(context, { id: params.automationId }, 'cancel')
+      await forkAutomationChangeGate(context, { ...params, id: params.automationId }, 'cancel')
       return {
         run: await context.runtime.cancelAutomationRun(
           params.automationId,

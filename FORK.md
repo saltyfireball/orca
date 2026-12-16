@@ -1240,7 +1240,8 @@ ones `SLRM-123 `).
     last changed it; an allowed change by an agent is also logged (`[automations] a person allowed
     an agent to change an automation`, with who asked and the maker).
   - **Limits.** BAD-1132's: an agent whose session the host cannot verify and that names no chat
-    reads as a plain shell. A person at a paired computer's CLI over `--environment` whose shell
+    read as a plain shell until BAD-1858, which reads it by the process walk (below). A person
+    at a paired computer's CLI over `--environment` whose shell
     names an agent chat reads as that agent.
   - **Test.** `deputy.test.ts` ("an agent changes only its own automations"): the real dispatcher
     with verified session evidence, the real automation methods, store, runtime and run service;
@@ -1309,6 +1310,44 @@ ones `SLRM-123 `).
     delete spoken by hand from a shell ask and change nothing when refused; the window's go with no
     question). Upstream hook: `webhooks.ts` (`asCaller` passes the caller through
     `forkWebhookCallerOf`).
+  - **An agent that clears its environment (BAD-1858).** With no chat named and no session the
+    dispatcher verified, the caller was recorded as a service, and the rule lets every service
+    through, so `env -i orca automations edit|remove|run ID` from an agent's shell changed the
+    owner's automation at once. Now `forkAutomationMakerOfCaller` asks the process walk the owner
+    checks use (`forkSocketCallerAgent`: BAD-1731, BAD-1761 and BAD-1821) before it settles on a
+    service: an orca CLI on this host's socket whose walk finds an agent program, a pane an agent
+    typed into, a forged or missing process id, or a chain detached from every terminal and login
+    is an agent of no known bot. It then goes only with a person's yes, at every door of the rule
+    (edit, remove, run, cancel-run and the fork's webhook add, rotate and remove; upstream's
+    webhook methods read such a caller as an agent already). A create by it is recorded as an agent
+    of no known bot. A person's own terminal (an Orca pane the person typed in, a terminal program,
+    an ssh or console login) stays a service and goes at once, as before.
+    - **The owner's launchd, systemd and cron jobs.** A job those start has no terminal or login
+      above it, so the walk reads it as detached, exactly as an agent's background shell
+      (`setsid`, `nohup`) would; nothing on the host tells the two apart, and a named allowance by
+      program name would be the agent's own word (`exec -a`). So the rule for them is the owner
+      token: a scheduled job of the owner passes `--owner-token-file <path>` (mode 600, minted in
+      Settings > Blackfish > Owner token), which `orca automations create`, `edit`, and since
+      BAD-1858 `remove`, `run` and `cancel-run` take, and is recorded as the owner's token and goes
+      at once. Without the token its change of an automation that is not its own waits for a person
+      in the app, and a host with no window refuses. The fork's `orca webhooks add`, `rotate` and
+      `remove` take no token: run them from a person's terminal. On Windows the walk reads nothing,
+      so a call there with no chat is still a service (BAD-1132's limit).
+    - **Test.** `automation-change-hidden-agent.test.ts`: the real dispatcher, automation and fork
+      webhook methods, store and runtime, with the process read replaced by a table. A CLI under
+      `claude` with no chat asks a person before edit, remove, Run now, cancel-run and webhook add of
+      the owner's automation and changes nothing when refused; a CLI under an ssh login edits and
+      removes at once; a CLI under cron is asked without the token and goes with it; a create under
+      `claude` is recorded as an agent of no known bot. All but the ssh case fail with the walk
+      taken out of `forkAutomationMakerOfCaller`.
+    - **Code.** `automation-maker-caller.ts` (the walk before the service), `pairing-person-gate.ts`
+      (`forkSocketCallerAgent` exported), `fork-automations-method-hooks.ts`
+      (`forkAutomationChangeGate` passes the token), `src/cli/fork/automation-owner-token.ts` (the
+      flag on remove, run and cancel-run), `src/cli/fork/automations-hooks.ts` (`forkChangeCaller`).
+      Upstream hooks: `automation-selector-params.ts` (`AutomationId`, `AutomationRunNow` and
+      `AutomationRunCancel` take `ownerToken`), `automations.ts` (`automation.cancelRun` passes its
+      params to the gate), `src/cli/automations/automations.ts` (remove and run send
+      `forkChangeCaller`), `automation-run-cancel-cli.ts` (cancel-run sends the token).
 - **The owner's deputy (BAD-1505).** The owner can name one bot, in Settings, that manages every
   automation and creates bots for them, on this computer and on its paired servers, with no Create
   bot card. Before this an agent's chat could only offer a bot (`orca bot create --offer`), its
@@ -11859,6 +11898,7 @@ Apply these in this order. Each one is a single commit.
 558. `BAD-1855 Leaving own for Auto or Full access counts as widening a chat's permission mode, and agentSession.create with a mode wider than the owner's default for that agent and the asking chat's own waits for a person when the caller is not proven a person, refused with no window; worker starts and the person's own creates go as before`
 559. `BAD-1857 The restore of an archived workspace (worktree.restore) and orca worktree restore from a snapshot are refused on a nearly full disk with the BAD-1829 wording; a person may go on with Restore anyway (forkRestoreAnyway, --restore-anyway), an agent may not`
 560. `BAD-1860 The git status that checks a checked-out base branch for local changes before its fast-forward carries the same arguments as the merge (forkCheckoutProgramsOffArgs), so no fsmonitor, clean filter or config hook the checkout names runs in it`
+561. `BAD-1858 An agent's orca CLI with a cleared environment and no chat is read by the process walk, so its edit, remove, Run now, cancel and webhook change of an automation it did not make waits for a person; the owner's scheduled jobs pass --owner-token-file, which remove, run and cancel-run now take`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -127,7 +127,7 @@ export async function forkPairingAgentCaller(
     return `the agent in terminal ${evidence.terminalHandle}`
   }
   return (
-    (await socketCallerAgent(ctx)) ??
+    (await forkSocketCallerAgent(ctx)) ??
     evidence.transportAgent ??
     forkUnclaimedPairedClient(ctx) ??
     null
@@ -135,7 +135,7 @@ export async function forkPairingAgentCaller(
 }
 
 /** BAD-1731: the orca CLI over this host's socket, read from the processes that started it. */
-async function socketCallerAgent(ctx: GateContext): Promise<string | null> {
+export async function forkSocketCallerAgent(ctx: GateContext): Promise<string | null> {
   const pid = ctx.forkSocketCallerPid
   if (ctx.caller?.kind !== 'local-cli' || pid === undefined || !forkCallerProcessTreeReadable()) {
     return null

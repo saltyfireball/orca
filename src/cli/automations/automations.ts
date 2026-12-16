@@ -262,25 +262,25 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       )
     }
   },
-  'automations remove': async ({ flags, client, json }) => {
+  'automations remove': async ({ flags, client, cwd, json }) => {
     const id = getRequiredStringFlag(flags, 'id')
     const { owner: expectedOwner } = await resolveAutomationMutationState(client, id)
     const result = await client.call<{ removed: boolean; id: string }>('automation.delete', {
       id,
       ...(expectedOwner ? { expectedOwner } : {}),
-      // Fork (BAD-1542): an agent's own chat, so the host knows its own automations.
-      ...fork.callerChat()
+      // Fork (BAD-1542, BAD-1858): an agent's own chat, and an owner's job's token.
+      ...(await fork.forkChangeCaller(flags, cwd))
     })
     printResult(result, json, formatAutomationRemoved)
   },
-  'automations run': async ({ flags, client, json }) => {
+  'automations run': async ({ flags, client, cwd, json }) => {
     const id = getRequiredStringFlag(flags, 'id')
     const { owner: expectedOwner } = await resolveAutomationMutationState(client, id)
     const result = await client.call<{ run: AutomationRun }>('automation.runNow', {
       id,
       ...(expectedOwner ? { expectedOwner } : {}),
-      // Fork (BAD-1542): an agent's own chat, so the host knows its own automations.
-      ...fork.callerChat()
+      // Fork (BAD-1542, BAD-1858): an agent's own chat, and an owner's job's token.
+      ...(await fork.forkChangeCaller(flags, cwd))
     })
     const environment = getOptionalStringFlag(flags, 'environment') ?? process.env.ORCA_ENVIRONMENT
     const preserveConnectionSettings = Boolean(
