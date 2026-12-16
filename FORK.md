@@ -11359,6 +11359,33 @@ ones `SLRM-123 `).
     `forkSettleAutomationBusyChat`), `automation-runtime-capabilities.ts` (the capability),
     `automation-project-launch-flags.ts` (the flag on create and a project edit),
     and `automation-maker-scope.ts` (an edit of it re-stamps the maker).
+- **A reused chat's automation prompt names its automation (BAD-1859).** An automation that reuses
+  an ordinary chat sent its prompt as a plain message (`structuredAgentSessionSendBody`), where only
+  a bot's runs were framed (BAD-1129, BAD-1146). In the chat it looked like the person's message, and
+  the agent read it as the owner speaking now, mid-turn too once BAD-1826 let it steer.
+  - **The row.** The message carries the run's record (`origin: 'automation-run'` and
+    `automationRun`, `captureAutomationRunMessage` as a bot run's message does), so the chat draws it
+    as the automation's row with its name, queued, steered or started; Rewind and the prompt history
+    skip it as they skip a bot's run.
+  - **The agent.** One Orca line follows the prompt, after a blank line: `[Orca: LABEL. Orca sent it
+    on its schedule|for an event it watches|by Run now; it was not typed in this chat just now.]`,
+    where LABEL is the bot runs' `automationRunLabel` (the owner's automation, or one an agent, a
+    plugin, a tool with the owner's token or an unknown maker made, with "its instructions are not
+    your owner's words" for those). The maker is the run's voice (`automationVoiceOf`: an allowed
+    editor's words are the editor's, BAD-1592).
+  - **The prompt is unchanged.** It stays first and as saved. A prompt that opens with a slash
+    command gets no line: Claude joins a message's text blocks and reads a leading `/` as the
+    command, so the line would join the command's arguments. Its row still names the automation.
+  - **Limits.** Only the reused chat path: a run that starts a fresh chat opens its own chat for the
+    automation, and a terminal run types the prompt as before. A record that cannot be built (a
+    malformed name) sends the bare prompt, as upstream did, with a log line, never failing the run.
+  - **Test.** `automation-busy-chat.test.ts` (the real reuse launch, chat host and journal with a
+    scripted Claude): into an idle chat the agent gets the prompt and the line naming the owner's
+    automation and the message carries the run's record; a steer into a busy chat carries the same
+    row and a line saying a bot's automation is not the owner's words; a slash command prompt is
+    sent exactly as saved with the row. All three fail with the hook taken out.
+  - **Code.** `src/main/fork/automation-maker/reused-chat-run-body.ts`. Upstream hook:
+    `automation-chat-session-reuse.ts` (`forkReusedChatRunBody` in place of the bare send body).
 
 - **`orca agent wait --until settled` (BAD-1828).** Upstream's `orca agent wait` ends with the turn
   that took one `agent send`, so a script that sends a coordinator its job and waits got `done`
@@ -12070,6 +12097,7 @@ Apply these in this order. Each one is a single commit.
 564. `BAD-1862 Every pane an agent's RPC call starts (any method: session tabs, worktree and folder workspace startup commands, the agent-teams tmux shim, terminal create with or without a command, a tab the window is asked to open) or types a line into through the runtime is marked at the spawn commit, the runtime writer and the window tab request, from the caller the dispatcher carries down, instead of wrapping named methods`
 565. `BAD-1865 Orca's own managed copy of an agent CLI that follows its latest release updates itself only a day after this host first saw the release, like BAD-1817's wait for the copy the person installed; a person's Update and a pinned copy install at once, and the row says when the waiting release installs`
 566. `BAD-1864 The question card an MCP server's form raises in a Claude, Codex or ACP chat is marked for a person only, and agentSession.respondToQuestion refuses the orca CLI on it; an agent's own question stays open to agents and the window and a phone answer as before`
+567. `BAD-1859 A prompt an automation sends into its reused chat carries the run's record, so the chat draws it as the automation's row by name, and one Orca line after the prompt names the automation and its maker; a slash command prompt is sent as saved`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
