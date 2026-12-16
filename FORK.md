@@ -11467,6 +11467,56 @@ ones `SLRM-123 `).
     `forkSettleAutomationBusyChat`), `automation-runtime-capabilities.ts` (the capability),
     `automation-project-launch-flags.ts` (the flag on create and a project edit),
     and `automation-maker-scope.ts` (an edit of it re-stamps the maker).
+- **An ordinary chat sets a saved wait (BAD-1861).** A bot could save a one-time wait
+  (`orca automations create --bot NAME --once`) that the host keeps through a restart; an ordinary
+  chat could not (`--once` needed `--bot`), and its own watchers live in its agent's process and end
+  with it, so a chat waiting on CI or a deploy forgot it after an app update or a crash.
+  - **The command.** From an agent's chat in Orca, `orca automations create --name N --once --by
+    <ISO time> --prompt P` with no `--bot` saves a wait for that chat (`fork.chatWaits.create`).
+    The host makes it a project automation in the chat's workspace, on the chat's agent, that runs
+    once at `--by` (`once.by`, no schedule) and reuses a chat, and records the chat it wakes
+    (`forkWakeChat`). The chat is the session the dispatcher verified from the CLI's evidence, never
+    a param; a call with none, a bot's chat (it gives the wait to its bot with `--bot`) and a time
+    already past are refused. `--once` with no `--by` stays refused, and so are the flags that pick
+    another target, agent or schedule (`--provider`, `--repo`, `--workspace`, `--trigger`, `--on`,
+    `--model`, ...), and `--environment`: the wait lives on the chat's own host.
+  - **The wake.** At its time the due pass runs it as any wait (`runOnceDue`), so Pause all and the
+    automation spend caps hold it as they hold other automations (a refused wait claims nothing and
+    is tried again on the next tick). The launch goes through upstream's reused chat
+    (`forkReuseAutomationChat` in front of `reuseAutomationChat`) into the chat that made it, or its
+    `/clear` successor, opening an idle chat Orca closed by itself (BAD-734) first. Its message is
+    the wait's row with Orca's line naming it (BAD-1859), queued behind a running turn. When the chat
+    was closed or is gone, the run fails with `The chat that made the wait "N" was closed, so the
+    wait did not wake it, and no new chat was started.` and no chat starts. A wait that ran is
+    deleted as a bot's is.
+  - **In the chat.** The create posts the saved automation card into the chat (as a bot's does);
+    a chat wait's card has Stop, which deletes the wait unrun (`ForkChatWaitStop`). The maker is the
+    chat (an agent of no bot with that session), so the maker rule (BAD-1542) lets that chat edit,
+    run or remove it and asks a person before any other chat does.
+  - **Limits.** Time only: an event wait (`--on`) stays a bot's. No Check now. A closed tab whose
+    chat is still open in the record (not ended) is woken and its tab published in the background,
+    as a reused chat automation's is. The store's once check (`assertOnceStarts`) lets a non-bot
+    automation run once only with `forkWakeChat`.
+  - **Test.** `chat-wait-create.test.ts`: the real CLI create handler, RPC dispatcher with verified
+    session evidence, automation and chat wait methods and store; the wait is saved for the calling
+    chat with its time, agent and workspace, kept when the store opens again, removed at once by its
+    own chat and refused another chat when the person says no; `--provider` and a call with no
+    chat are refused and save nothing. `chat-wait-wake.test.ts`: the real chat launch, reuse, chat
+    host and journal with a scripted Claude; after the host process restarts, the wait's prompt goes
+    into its chat as the wait's row and no fresh chat launches; a wait whose chat is gone fails
+    with the closed wording and starts nothing. All but the two refusals fail with the launch hook
+    and the once check taken out.
+  - **Code.** `src/main/fork/chat-waits/` (`chat-wait-create.ts`, `chat-wait-wake.ts`,
+    `chat-wait-scope.ts`), `src/main/runtime/rpc/methods/fork/fork-chat-waits.ts`,
+    `src/shared/fork/chat-waits.ts`, `src/cli/fork/automation-chat-wait.ts`,
+    `src/renderer/src/fork/chat-waits/ChatWaitStop.tsx`. Upstream hooks: `automation-definition.ts`
+    (`forkWakeChat`), `automation-create-identity.ts` (`forkAutomationCreateWakeChat`),
+    `automation-event-triggers.ts` (`assertOnceStarts`), `automation-chat-agent-launch.ts`
+    (`forkReuseAutomationChat`), `NativeChatAutomationSavedRow.tsx` (Stop),
+    `orchestration-session-caller.ts` and `orchestration-compatibility-envelope.ts` (the method's
+    session evidence), `teammate-method-classes.json`, `rpc-params-catalog.generated.ts`; the CLI
+    goes through `automations-hooks.ts` (`getBotTargetFlags`, `forkCreateBotAutomation`), so
+    upstream's `automations.ts` is unchanged.
 - **A reused chat's automation prompt names its automation (BAD-1859).** An automation that reuses
   an ordinary chat sent its prompt as a plain message (`structuredAgentSessionSendBody`), where only
   a bot's runs were framed (BAD-1129, BAD-1146). In the chat it looked like the person's message, and
@@ -12255,6 +12305,7 @@ Apply these in this order. Each one is a single commit.
 569. `BAD-1856 Approval cards (desktop, phone, and the Slack, Telegram and Feishu or Lark prompts) draw control, direction, zero-width and tag characters as [U+XXXX] marks with a warning, and say how much a cut preview leaves out; display only, the choice sends the option id`
 570. `BAD-1871 The mark on a pane an agent typed into keeps the processes it left running below the shell as the agent's after a person's line, and marks survive a restart for the panes that survive it (fork-pane-agent-marks.json, restored at hydration, removed when a pane closes)`
 571. `BAD-1890 Blackfish share links and feeds: a Cloudflare Worker serves the artifact API, skill and bot share links and the what's-new and plugin feeds at share.<domain> and feeds.<domain>, and with the cloud provider set to Blackfish the desktop's share and feed calls go there (upstream's addresses are unchanged for the orca provider, nothing is called for none)`
+572. `BAD-1861 An agent's chat saves a one-time wait with orca automations create --once --by and no --bot: the host keeps it through a restart and wakes that chat at its time, reports a closed chat instead of starting one, and the chat's card has Stop`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

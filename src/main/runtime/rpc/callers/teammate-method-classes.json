@@ -1386,6 +1386,7 @@
     "fork.chat.continue",
     "fork.chatHandoff.history",
     "fork.chatHandoff.start",
+    "fork.chatWaits.create",
     "fork.clashes.local",
     "fork.clashes.scan",
     "fork.claudeAccount.cancel",

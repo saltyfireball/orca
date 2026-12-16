@@ -17,6 +17,7 @@ import { FORK_ENDPOINT_ADDRESSES_METHODS } from './fork-endpoint-addresses'
 import { FORK_WORKTREE_MOVE_METHODS } from './fork-worktree-move'
 import { FORK_DEVICE_APPROVAL_METHODS } from './fork-device-approval'
 import { FORK_WEBHOOK_METHODS } from './fork-webhooks'
+import { FORK_CHAT_WAIT_METHODS } from './fork-chat-waits'
 import { FORK_SNOOZE_METHODS } from './fork-snooze'
 import { FORK_LETTERS_RPC_METHODS } from './fork-letters'
 import { FORK_SERVER_HEALTH_METHODS } from './fork-server-health'
@@ -72,6 +73,8 @@ export const FORK_RPC_METHODS = [
   ...FORK_DEVICE_APPROVAL_METHODS,
   // SLRM-2271: signed webhooks that start automation runs, behind `orca webhooks` (FORK.md).
   ...FORK_WEBHOOK_METHODS,
+  // BAD-1861: a chat's saved wait.
+  ...FORK_CHAT_WAIT_METHODS,
   // SLRM-2269: snoozed workspaces and chats behind `orca snooze` (FORK.md).
   ...FORK_SNOOZE_METHODS,
   // SLRM-2311: paired server health behind `orca servers health` (FORK.md).

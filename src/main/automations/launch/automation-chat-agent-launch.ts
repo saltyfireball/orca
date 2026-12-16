@@ -10,6 +10,7 @@ import { AutomationLaunchWithdrawnError, type AutomationLaunchGate } from './aut
 import { buildHeadlessAutomationWorkspaceName } from './automation-workspace-create'
 import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution'
 import { AutomationRunLaunchError, type AutomationLaunch } from './automation-launch'
+import { forkReuseAutomationChat } from '../../fork/chat-waits/chat-wait-wake'
 import {
   publishedLaunchTarget,
   enrichAutomationRunTarget,
@@ -64,7 +65,8 @@ async function launchChat(
   const { automation, run, target, gate } = request
   let published: AutomationChatAgentLaunch | undefined
   if (automation.reuseSession && automation.workspaceId) {
-    const reused = await reuseAutomationChat(runtime, request)
+    // Fork (BAD-1861): a chat's wait goes into the chat that made it, or fails saying it was closed.
+    const reused = await forkReuseAutomationChat(runtime, request, reuseAutomationChat)
     if (reused) {
       return reused
     }

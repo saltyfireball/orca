@@ -9,19 +9,27 @@ import type { Automation } from '../../shared/automations/automation-definition'
 import type { HandlerContext } from '../dispatch/dispatch'
 import type { RuntimeClient } from '../runtime/client'
 import { getOptionalStringFlag } from '../arguments/flags'
-import { createBotAutomation, editedBotTarget } from '../automations/automation-bot-create'
+import {
+  createBotAutomation,
+  editedBotTarget,
+  getBotTargetFlags as upstreamBotTargetFlags
+} from '../automations/automation-bot-create'
 import { assertAutomationFieldsSupported } from '../automations/automation-host-support'
 import { callerChat } from '../automations/automation-caller-chat'
 import type { forkProjectLaunch } from '../automations/automation-project-launch-flags'
 import { forkAutomationOwnerTokenParam } from './automation-owner-token'
 import { forkRoomRunsInChat } from './bot-room-lookup'
 import { refuseForkBusyChatOnBot } from './automation-busy-chat-flag'
+import {
+  forkChatWaitTarget,
+  forkCreateChatWait,
+  type ForkChatWaitTarget
+} from './automation-chat-wait'
 
 export {
   editNeedsBot,
   getBotAgentSetupEdit,
-  getBotTargetEditFlags,
-  getBotTargetFlags
+  getBotTargetEditFlags
 } from '../automations/automation-bot-create'
 export { forkProjectLaunch } from '../automations/automation-project-launch-flags'
 export { callerChat, forkAutomationOwnerTokenParam }
@@ -29,12 +37,29 @@ export { callerChat, forkAutomationOwnerTokenParam }
 type Flags = HandlerContext['flags']
 type BotCreate = Parameters<typeof createBotAutomation>
 type Edit = Parameters<typeof editedBotTarget>
+type Tail<T extends unknown[]> = T extends [unknown, ...infer R] ? R : never
 
-/** Upstream's bot automation create, with the owner token when `--owner-token` is given. */
+/** Upstream's bot target, or BAD-1861's chat wait (--once with no --bot). */
+export async function getBotTargetFlags(
+  ...args: Parameters<typeof upstreamBotTargetFlags>
+): Promise<Awaited<ReturnType<typeof upstreamBotTargetFlags>> | ForkChatWaitTarget> {
+  return forkChatWaitTarget(args[0], args[4]) ?? upstreamBotTargetFlags(...args)
+}
+
+/** Upstream's bot automation create, with the owner token when `--owner-token` is given; a chat's
+ *  wait (BAD-1861) goes to `fork.chatWaits.create`. */
 export async function forkCreateBotAutomation(
   cwd: string,
-  ...[client, flags, bot, schedule, on, once]: BotCreate
+  ...[client, flags, bot, schedule, on, once]: [
+    BotCreate[0],
+    BotCreate[1],
+    BotCreate[2] | ForkChatWaitTarget,
+    ...Tail<Tail<Tail<BotCreate>>>
+  ]
 ): ReturnType<typeof createBotAutomation> {
+  if ('forkChatWait' in bot) {
+    return forkCreateChatWait(client, flags, once ?? {})
+  }
   // BAD-1826: a bot's automation runs through its bot's own chats.
   refuseForkBusyChatOnBot(flags)
   const owner = await forkAutomationOwnerTokenParam(flags, cwd)

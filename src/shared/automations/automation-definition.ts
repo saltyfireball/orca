@@ -112,6 +112,8 @@ export type Automation = {
   forkEditedBy?: AutomationMaker
   /** Fork (BAD-1826): a run into its busy reused chat steers the running turn; absent: it waits. */
   forkBusyChat?: ForkAutomationBusyChat
+  /** Fork (BAD-1861): a chat's wait wakes this chat (its Orca session); set only by its create. */
+  forkWakeChat?: string
 }
 
 export type AutomationCreateInput = {
