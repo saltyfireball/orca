@@ -5954,6 +5954,55 @@ ones `SLRM-123 `).
     `src/main/runtime/rpc/methods/fork/fork-sleepers.ts`, `src/renderer/src/fork/sleepers/` and
     `src/cli/fork/sleepers-*`.
 
+- **A chat names an MCP server that is down (BAD-1877).** When an MCP server failed, needed a
+  sign-in or never finished starting, the agent worked on without its tools and nothing in the chat
+  said so. Codex's `mcpServer/startupStatus/updated` was filed as status chrome, and Claude's init
+  frame lists each server's status, which nothing read. Only the /mcp panel showed the name, so an
+  unattended chat did the task without the tool it needed.
+  - **The line.** One warning row in the chat (an Orca note, `fork-mcp-down:*`) names each server
+    the agent reports down and how: `MCP servers docs-search failed, builds is still starting. The
+    agent works without their tools until they are back. Open /mcp in this chat to sign in or
+    reconnect.` It counts failed (and Codex's cancelled), needs a sign-in, and still starting after
+    15 seconds (`FORK_MCP_STARTING_GRACE_MS`; a timer looks again when that time is up). A server
+    that is turned off or not started is not counted. The same row is revised as the set changes.
+    When every server it named is back, it becomes a plain row: `MCP servers docs-search, builds
+    are back.` A later failure starts a new row. No row is written while every server is up. Server
+    names are cut to 80 characters, with control, zero-width and direction characters taken out.
+  - **What it reads.** Only the agent's own reports. For Claude: the root init frame's
+    `mcp_servers` (the whole list), at every init. For Codex: each `mcpServer/startupStatus/updated`
+    notification (starting, ready, failed, cancelled), for the chat's own thread only. A shared
+    app-server's frame for another chat's thread is skipped. Then, for both, the /mcp panel's list
+    of a running chat, so a reconnect or a sign-in from the panel clears the row. A chat at rest is
+    not read: its servers are not started. Orca does not hold a turn for a server; the CLIs decide
+    that.
+  - **Who else is told.** `orca agent wait` (both `until` forms) carries `forkMcpDown` (each server
+    and its state) when the chat has servers down, and the CLI prints `That chat: MCP server ...`
+    under its line. A worker's `worker_done` from a chat with servers down gets one more paragraph,
+    `[Orca] In this worker's chat: MCP server ... failed. ...`, so its coordinator reads it in the
+    report.
+  - **Limits.** The state is kept in memory per chat (at most 500 chats and 64 servers each) and
+    starts empty after a restart until the agent reports again. Claude reports only at init and
+    when the panel reads it, so a Claude server that comes back by itself clears at the next turn's
+    init. An older host sends no `forkMcpDown`, so its waits print no line.
+  - **Code.** `src/main/fork/mcp-down/mcp-down-servers.ts` (the registry and the row),
+    `mcp-down-hooks.ts` (the hooks), `src/shared/fork/mcp-down.ts` (the sentence and the wait line).
+    Upstream hooks: `claude-structured-session-acquisition.ts` (`forkObserveClaudeRootInit` in place
+    of its `observeClaudeRootInit` call), `codex-structured-session-adapter.ts` (`emit` calls
+    `forkCodexMcpStartupStatus`), `structured-agent-session-mcp.ts` (`forkMcpPanelServers`),
+    `agent-conversation-methods.ts` (`agent.wait` through `forkAgentWaitWithMcpDown`) and
+    `src/cli/agents/agent-send-wait.ts` (`withForkMcpDownLine`). Fork hook: `send-methods-hooks.ts`
+    (`forkDoneGate` adds the worker paragraph).
+  - **Test.** `mcp-down.test.ts`. A Claude chat runs through the real host, launch, connection and
+    acquisition, with a stand-in CLI whose init lists its servers. The cases: a failed server gets
+    one warning row and a connected one is not named; a needs-sign-in row becomes "is back" after
+    the /mcp panel read through the RPC dispatcher; no row while every server is up. The first two
+    fail with the acquisition and panel hooks taken out. A Codex chat's notifications, in the shape
+    Codex 0.169 sends, go into a real host's journal. Another thread's failure writes nothing, a
+    server still starting is named after the grace time, and the row clears when both are ready.
+    `agent.wait`'s field and the CLI line, and `forkDoneGate`'s worker paragraph, are checked too.
+    Live, before the build: Claude Code 2.1.345's init listed a missing stdio command and a closed
+    HTTP port as `failed`, and Codex 0.169.1's app-server sent `starting` then `failed`, each with
+    its `threadId`.
 - **MCP profiles (SLRM-2101).** Choose which MCP (tool) servers a chat loads: a Claude chat, and
   (BAD-1228) a Codex chat and an ACP chat whose agent loads only the servers Orca sends. Everything
   defaults to "all", which passes nothing to the agent, so stock behavior is unchanged.
@@ -12762,6 +12811,7 @@ Apply these in this order. Each one is a single commit.
 581. `BAD-1874 The person check takes an ssh login for a person only when the shell sshd started has a terminal, so an orca owner command sent as ssh HOST 'orca ...' waits for a person (ssh -t and an interactive login go at once), and the Mac app bundle rule names a person's terminal on macOS only`
 582. `BAD-1868 A member's approval of a bot's tool request from Telegram or Feishu or Lark is refused unless the owner chose everyone who can ask (forkApprovers, orca bot set --approvers, a switch under Who can ask); widening it from an agent waits for a person`
 583. `BAD-1895 The phone opens a server sign-in approval link on Blackfish's login.<domain> when its build names the domain (EXPO_PUBLIC_BLACKFISH_CLOUD_DOMAIN, optionally one provider with EXPO_PUBLIC_BLACKFISH_CLOUD_PROVIDER), still never a site the computer names; the Blackfish login Worker answers 429 rate_limited per IP on every sign-in and token route and per account where the account is known; the skill and bot share links the renderer writes, parses and shows follow the provider (share.<domain> or forkCloudShareUrl for Blackfish, app.orca.dev for Orca)`
+584. `BAD-1877 A chat names an MCP server its agent reports failed, needing a sign-in or still starting after 15 seconds in one Orca row that clears when they are back (Claude's init and the /mcp panel, Codex's startup status), and orca agent wait and a worker's done report name the same servers`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

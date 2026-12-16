@@ -28,7 +28,7 @@ import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import * as outcome from '../startup/claude-structured-startup-outcome'
 import { claudeStartupResultError } from '../../sdk-transport/claude-stream-json-exit-error'
 import * as ui from './claude-structured-plugin-ui-recovery'
-import { observeClaudeRootInit } from '../permissions/claude-permission-mode-ladder'
+import { forkObserveClaudeRootInit } from '../../../fork/mcp-down/mcp-down-hooks'
 import { claudeBypassRefused } from '../permissions/claude-full-access-refusal'
 import {
   acceptsClaudeAcquisitionMessage,
@@ -98,7 +98,8 @@ export async function acquireClaudeSession({
       firstRootInit ??= {
         permissionMode: proof.readClaudeFrameString(message, 'permissionMode')
       }
-      observeClaudeRootInit(liveSession, firstRootInit)
+      // Fork (BAD-1877): also hands the init's MCP servers to the chat's line.
+      forkObserveClaudeRootInit(liveSession, firstRootInit, sessionId, message)
     }
     const permissionChanged = proof.observeClaudeReportedPermissionMode(observedOptions, message)
     const modelReport = observations.observeClaudeFrameModels(liveSession, message, init?.model)

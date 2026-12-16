@@ -18,6 +18,7 @@ import {
   forkAgentWaitSettledOutput,
   forkAgentWaitUntilParam
 } from '../fork/agent-wait-settled-flag'
+import { withForkMcpDownLine } from '../../shared/fork/mcp-down'
 
 /** `orca agent send` and `orca agent wait`: one message into a chat, then the end of its turn. */
 export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
@@ -69,12 +70,13 @@ export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
         throw agentMethodMissing(error, client, 'wait', '')
       })
     const settled = forkAgentWaitSettledOutput(response.result, until.until !== undefined)
-    printResult(
-      response,
-      json,
-      (result) =>
+    printResult(response, json, (result) =>
+      // Fork (BAD-1877): a line naming the MCP servers the chat runs without.
+      withForkMcpDownLine(
+        result,
         settled?.line ??
-        formatAgentWait(result, environmentFlag(flags, client), pairingCodeNote(flags))
+          formatAgentWait(result, environmentFlag(flags, client), pairingCodeNote(flags))
+      )
     )
     process.exitCode =
       settled?.exitCode ??
