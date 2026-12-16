@@ -12,9 +12,11 @@ type AskQuestion = {
   options: { label: string; detail?: string }[]
   recommended?: number
   multi?: boolean
+  reversible?: boolean
 }
 
-const ASK_FLAGS = new Set(['ask', 'option', 'recommended', 'multi'])
+// Fork BAD-1873: --reversible belongs to its --ask like --multi; --go-ahead-after to the whole ask.
+const ASK_FLAGS = new Set(['ask', 'option', 'recommended', 'multi', 'reversible'])
 
 /** Each flag and its value in command-line order, read the way the CLI's own parser reads them. */
 function orderedFlags(
@@ -59,9 +61,11 @@ function option(value: string): { label: string; detail?: string } {
 export function botItemAskFromFlags(
   { flags, rawArgs }: Pick<HandlerContext, 'flags' | 'rawArgs'>,
   booleanFlags: readonly string[]
-): { questions: AskQuestion[] } | undefined {
+): { questions: AskQuestion[]; goAheadMinutes?: number } | undefined {
   const asks = getRepeatedStringFlag(flags, 'ask')
-  const strays = ['option', 'recommended', 'multi'].filter((name) => flags.has(name))
+  const strays = ['option', 'recommended', 'multi', 'reversible', 'go-ahead-after'].filter((name) =>
+    flags.has(name)
+  )
   if (asks.length === 0) {
     if (flags.has('ask')) {
       // `--ask ""`: a question with no words is no question, never a quiet plain comment.
@@ -85,6 +89,8 @@ export function botItemAskFromFlags(
     if (name === 'multi') {
       // A boolean: `--multi=false` would read as on, so any value is refused.
       question.multi = value === true ? true : fail('--multi takes no value.')
+    } else if (name === 'reversible') {
+      question.reversible = value === true ? true : fail('--reversible takes no value.')
     } else if (value === true) {
       fail(`--${name} needs a value.`)
     } else if (name === 'option') {
@@ -101,16 +107,32 @@ export function botItemAskFromFlags(
   if (questions.map((question) => question.prompt).join('\0') !== asks.join('\0')) {
     fail('Could not read the --ask flags in order; pass each value right after its flag.')
   }
-  return { questions }
+  const goAheadMinutes = goAheadAfter(flags.get('go-ahead-after'))
+  return goAheadMinutes === undefined ? { questions } : { questions, goAheadMinutes }
+}
+
+/** `--go-ahead-after <minutes>`: how long a reversible ask waits for an answer (5 to 10080). */
+function goAheadAfter(value: unknown): number | undefined {
+  if (value === undefined) {
+    return undefined
+  }
+  const minutes = typeof value === 'string' ? Number(value) : Number.NaN
+  return Number.isInteger(minutes) && minutes >= 5 && minutes <= 10080
+    ? minutes
+    : fail('--go-ahead-after takes whole minutes, 5 to 10080.')
 }
 
 /** The set's `ask` and `comment`: the decisions with `--comment` as their context, and the same ask as
  *  readable text, which a host without asks keeps as a prose question instead of dropping it. */
 export function botItemAskParams(
-  ask: { questions: AskQuestion[] },
+  ask: { questions: AskQuestion[]; goAheadMinutes?: number },
   context: string | undefined
 ): { ask: BotItemAsk; comment: string } {
   const trimmed = context?.trim()
-  const full: BotItemAsk = { ...(trimmed ? { context: trimmed } : {}), questions: ask.questions }
+  const full: BotItemAsk = {
+    ...(trimmed ? { context: trimmed } : {}),
+    ...(ask.goAheadMinutes === undefined ? {} : { goAheadMinutes: ask.goAheadMinutes }),
+    questions: ask.questions
+  }
   return { ask: full, comment: botItemAskText(full) }
 }

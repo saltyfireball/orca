@@ -9,6 +9,7 @@ import {
   type BotItemStatus
 } from '../../shared/bots/bot-items'
 import { BotItemAskSchema, botItemAskText, type BotItemAsk } from '../../shared/bots/bot-item-ask'
+import { itemGoAheadWriteRefusal } from '../../shared/fork/item-go-ahead'
 import type { BotItemStepInput } from '../../shared/bots/bot-item-steps'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { BotItemError } from './bot-item-error'
@@ -219,6 +220,11 @@ export function botItemCommentData(
   const parsed = BotItemAskSchema.safeParse(ask)
   if (!parsed.success) {
     throw new BotItemError('invalid_argument', parsed.error.issues[0]?.message ?? 'Invalid --ask.')
+  }
+  // Fork BAD-1873: a reversible ask needs its recommended answers, and a hard gate is never reversible.
+  const goAheadRefusal = itemGoAheadWriteRefusal(parsed.data)
+  if (goAheadRefusal) {
+    throw new BotItemError('invalid_argument', `${goAheadRefusal} Nothing was posted.`)
   }
   const text = botItemAskText(parsed.data)
   assertBotItemText('text', text)

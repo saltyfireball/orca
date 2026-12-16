@@ -20,6 +20,7 @@ import { BotLookAroundRunner } from './bot-look-around-runner'
 import { watchContinuedLooks } from './bot-look-around-continued'
 import { closeSupersededLooks } from './bot-superseded-look-close'
 import { watchBotTurnEnds } from './bot-run-turn-watch'
+import { forkItemGoAheadTick } from '../fork/item-go-ahead/item-go-ahead-tick'
 
 const runners = new WeakMap<object, BotLookAroundRunner>()
 const continuedLookWatches = new WeakSet<object>()
@@ -153,6 +154,10 @@ export function bindLookAroundToAutomations(
       void Promise.resolve()
         .then(() => runtime.botItems.waitingCheckBackTick(Date.now()))
         .catch((error: unknown) => console.warn('[bots] waiting check-back tick failed', error))
+      // Fork BAD-1873: reversible asks nobody answered in time go ahead (off unless the owner turned it on).
+      void forkItemGoAheadTick(runtime, Date.now()).catch((error: unknown) =>
+        console.warn('[bots] go-ahead tick failed', error)
+      )
     }
   }
 }

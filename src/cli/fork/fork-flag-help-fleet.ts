@@ -33,6 +33,9 @@ export const FORK_FLEET_FLAG_HELP: ForkFlagHelp = {
       'List the asks from ended Runs (no live coordinator chat) too, from the last 7 days'
     ]
   },
+  'fleet defaults': {
+    days: ['<n>', 'Look back this many days (default 30, at most 365)']
+  },
   'fleet answer': {
     item: ['<n>', 'Item number, as `orca fleet waiting` prints it (with --bot)'],
     bot: ['<name>', 'The bot whose item it is'],

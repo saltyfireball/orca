@@ -57,7 +57,10 @@ export const BOT_ITEMS_OPS = [
   'prWatchMarkTerminal',
   'prWatchSync',
   'prWatchForgetBot',
-  'forgetBot'
+  'forgetBot',
+  // Fork BAD-1873: reversible asks that go ahead, and the list of those that did.
+  'forkGoAheadDue',
+  'forkGoAheadTaken'
 ] as const satisfies readonly (keyof BotItemsStore)[]
 
 export type BotItemsOp = (typeof BOT_ITEMS_OPS)[number]

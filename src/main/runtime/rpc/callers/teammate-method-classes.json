@@ -1373,6 +1373,7 @@
     "fork.botChat.cleanup",
     "fork.botChat.close",
     "fork.botChat.older",
+    "fork.botItems.goAheadTaken",
     "fork.botItems.ownerAnswer",
     "fork.botItems.relayAnswer",
     "fork.botRooms.color",

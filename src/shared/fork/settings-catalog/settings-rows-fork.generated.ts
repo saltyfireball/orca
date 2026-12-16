@@ -239,6 +239,10 @@ export const FORK_SETTINGS_ROWS_FORK = {
     '{"t":{"k":"boolean"},"d":"Decision inbox: show a desktop notification when a chat starts waiting on you. Off unless true.","o":true}',
   forkInboxNotifyWebhookUrl:
     '{"t":{"k":"string"},"d":"Decision inbox: an http(s) address that gets a POST when a chat starts waiting on you; unset is none. Set it in the Settings screen.","o":true}',
+  forkItemGoAhead:
+    '{"t":{"k":"boolean"},"d":"An unanswered Needs you ask whose every question its agent marked reversible, with a recommended answer and no hard gate in its words, is answered with the recommended answers after its time. Off unless true; only a person turns it on.","o":true}',
+  forkItemGoAheadMinutes:
+    '{"t":{"k":"number"},"d":"Minutes a reversible ask waits when its agent names no time (5 to 10080); unset is 30.","o":true}',
   forkLaunchDefaults:
     '{"t":{"k":"object","fields":{"automation":{"k":"record","of":{"k":"object","fields":{"model":{"k":"string","optional":true},"effort":{"k":"string","optional":true}}},"optional":true},"bot":{"k":"record","of":{"k":"object","fields":{"model":{"k":"string","optional":true},"effort":{"k":"string","optional":true}}},"optional":true},"cli":{"k":"record","of":{"k":"object","fields":{"model":{"k":"string","optional":true},"effort":{"k":"string","optional":true}}},"optional":true},"worker":{"k":"record","of":{"k":"object","fields":{"model":{"k":"string","optional":true},"effort":{"k":"string","optional":true}}},"optional":true}}},"d":"Launch defaults: model and effort per launch kind (cli, worker, automation, bot for new bots) and agent; empty is stock.","o":true}',
   forkLimitResume:

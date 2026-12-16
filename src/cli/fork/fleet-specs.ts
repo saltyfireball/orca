@@ -59,6 +59,19 @@ export const FORK_FLEET_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['fleet', 'defaults'],
+    summary:
+      'The asks on this computer that went ahead with their recommended answers because nobody answered',
+    usage: 'orca fleet defaults [--days <n>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'days'],
+    notes: [
+      'An ask goes ahead only with going ahead turned on (`orca settings set forkItemGoAhead true`, by a person; forkItemGoAheadMinutes is the default wait), when every question in it was marked --reversible with a --recommended answer, its words touch no hard gate, and the owner did nothing on the item since it asked. Tool approvals and orchestration gates never go ahead.',
+      'Each row is the item, the answer taken, when and after how long, and whether the owner answered again since. To undo one, answer its question again: the agent is told that answer replaces the default one.',
+      '--days looks back that far (30 by default, at most 365). This computer only.'
+    ],
+    examples: ['orca fleet defaults', 'orca fleet defaults --days 2 --json']
+  },
+  {
     path: ['fleet', 'answer'],
     summary:
       "Answer an ask `orca fleet waiting` lists with the owner's words, marked as relayed by a bot",

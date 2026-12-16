@@ -6,7 +6,8 @@ import { hardenSqliteDatabaseFiles } from '../sqlite/harden-database-files'
 import { BotItemError } from './bot-item-error'
 import { ensureKeptWaitingAsks, hasKeptWaitingAsks } from './bot-item-waiting-ask-keep'
 import { migrateBotItems } from './bot-items-schema'
-import { BotItemsOwner } from './bot-items-owner'
+// Fork BAD-1873: reversible asks go ahead; it extends BotItemsOwner.
+import { ForkGoAheadItems } from '../fork/item-go-ahead/item-go-ahead-store'
 import {
   BotPrWatchTables,
   type BotPrWatchArmInput,
@@ -27,7 +28,7 @@ const OWED_ATTACHMENT_COMMENTS = `mail = 'owed' AND kind = 'commented'
   AND (json_array_length(data, '$.images') > 0
     OR instr(lower(json_extract(data, '$.text')), '${AGENT_SESSION_ATTACHMENTS_DIR_NAME}') > 0)`
 
-export class BotItemsStore extends BotItemsOwner {
+export class BotItemsStore extends ForkGoAheadItems {
   private readonly needsYouCounts = new BotItemNeedsYouCounts(this.db)
   private readonly prWatches = new BotPrWatchTables(this.db, this.readOnly, (write) =>
     this.transaction(write)

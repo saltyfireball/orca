@@ -311,6 +311,12 @@ export const FORK_HANDLER_GROUPS: readonly HandlerGroup[] = [
     // BAD-1503: `orca fleet` (FORK.md "Fleet view") rides in this group.
     load: async () => (await import('./fleet-handlers.js')).FORK_CARD_ROUTE_AND_FLEET_HANDLERS
   },
+  // BAD-1873: the asks answered by default (FORK.md "A reversible question goes ahead").
+  {
+    name: 'fork-fleet-defaults',
+    keys: ['fleet defaults'],
+    load: async () => (await import('./fleet-defaults.js')).FORK_FLEET_DEFAULTS_HANDLERS
+  },
   // BAD-737: the owner's item answer from any shell, by owner token (FORK.md "Owner token").
   {
     name: 'fork-bot-item-answer',

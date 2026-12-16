@@ -59,6 +59,9 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   ownerSnooze: 'write',
   markMailSent: 'write',
   forgetBot: 'write',
+  // Fork BAD-1873: a default answer is an owner comment; the list only reads.
+  forkGoAheadDue: 'write',
+  forkGoAheadTaken: 'neutral',
   // Writes that insert rows into item_links
   add: 'add',
   link: 'link',

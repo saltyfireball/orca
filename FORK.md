@@ -11638,6 +11638,59 @@ ones `SLRM-123 `).
     session evidence), `teammate-method-classes.json`, `rpc-params-catalog.generated.ts`; the CLI
     goes through `automations-hooks.ts` (`getBotTargetFlags`, `forkCreateBotAutomation`), so
     upstream's `automations.ts` is unchanged.
+- **A reversible question goes ahead (BAD-1873).** A bot item's ask could carry a recommended
+  answer (`--recommended`), but an unanswered one stopped the work until the owner looked, even on
+  a choice that could be undone later.
+  - **The ask.** `orca bot item set --status needs-you --ask Q --option A --option B --recommended 1
+    --reversible [--go-ahead-after <minutes>]`: `--reversible` belongs to its `--ask` (as `--multi`
+    does) and is stored on the question (`reversible`), the time on the ask (`goAheadMinutes`, 5 to
+    10080). The items store refuses, for every entry point (`botItemCommentData`), a reversible
+    question with no recommended answer or with `--multi`, `--go-ahead-after` with no reversible
+    question, and any reversible ask whose words (context, questions, options and hints) touch a hard
+    gate (`ownerHardGates`: secrets, sign-ins, money, deletes, force pushes, sending to people).
+  - **The setting.** `forkItemGoAhead` (off unless true) and `forkItemGoAheadMinutes` (the wait when
+    the ask names none; unset 30) are in NEEDS_PERSON: a person sets them, an agent's write waits
+    for a person's yes in the app and is refused on a host with no window.
+  - **Going ahead.** On the automation scheduler's minute (with bots on, the setting on, Pause all
+    released) one items-store call (`forkGoAheadDue`, in the bots DB worker, so no other write lands
+    between its checks and its answer) answers each Needs you ask of an unpaused bot when its time
+    since the ask ran out, every question is reversible with one recommended answer, its words touch
+    no hard gate (checked again here, whatever wrote the ask), no owner step of the item is open,
+    and the owner did nothing on the item since the ask (an answer, a plain comment, a snooze or a
+    step mark). The answer is the owner's comment upstream's quick reply would post (the label, or
+    `Question -> label` per line) for that ask, with request id `fork-go-ahead:<ask>:<minutes>`:
+    the mark that nobody chose it, written in the answer's own transaction. The item moves to In
+    progress and the bot's mail is from Orca and says nobody answered within N minutes and the owner
+    may still change it. Tool approvals and orchestration decision gates are not item asks and never
+    go ahead.
+  - **The owner first, or both together.** An owner's answer that lands before the pass, at the same
+    instant included, is an owner event after the ask, so nothing goes ahead. One that lands just
+    after the default answer (or any time later, while the bot has not asked again and the item is
+    open) is kept as the answer instead of upstream's "no longer waiting" refusal
+    (`ForkGoAheadItems.ownerComment`): it is stored with `forkReplacesDefault` naming the default
+    answer, and the bot's mail says it replaces that one. That is the Undo.
+  - **The list.** `orca fleet defaults [--days n] [--json]` (`fork.botItems.goAheadTaken`) lists
+    this computer's asks answered by default in the last 30 days: item, answer, when and after how
+    long, and the owner's answer that replaced it, with the Undo line; it says when the setting is
+    off.
+  - **Test.** `item-go-ahead.test.ts`, on the real items store with a fake clock (`now` passed in):
+    the recommended answer at the time and not a millisecond before, the ask's own time, several
+    questions, the record and list and the mail, and the flags read from a real command line into the store; no default for a question not reversible, one of
+    several not reversible, no recommended answer (refused at write, and stored by an older writer),
+    a hard gate (refused at write, and stored anyway, read again by the pass), an open step or an
+    owner's plain comment; the
+    owner's answer before the time, at the same instant ahead of the pass, and just after it (kept,
+    replacing the default, retry-safe); a later ask keeps upstream's refusal; the tick off by
+    default, holding under Pause all, and both keys needing a person.
+  - **Code.** `src/main/fork/item-go-ahead/` (`item-go-ahead-store.ts`, `item-go-ahead-tick.ts`),
+    `src/shared/fork/item-go-ahead.ts`, `src/main/runtime/rpc/methods/fork/fork-item-go-ahead.ts`,
+    `src/cli/fork/fleet-defaults.ts`. Upstream hooks: `bot-item-ask.ts` (the two fields;
+    `WAITING_ASK_RULES` bumped to 9 as its header asks), `bot-items-input.ts` (the write refusal),
+    `bot-items-store.ts` (extends `ForkGoAheadItems`), `bot-items-ops.ts`,
+    `bot-item-write-revisions.ts` and `bot-item-dispatch-link-refs.ts` (the two ops),
+    `bot-items-mail-text.ts` (Orca as the sender and the note), `bot-look-around-runtime.ts` (the
+    tick), `bot-item-ask-flags.ts` and `specs/bot-items.ts` (the flags), `fork-global-settings.ts`,
+    `settings-access.ts`, `teammate-method-classes.json`, `rpc-params-catalog.generated.ts`.
 - **A reused chat's automation prompt names its automation (BAD-1859).** An automation that reuses
   an ordinary chat sent its prompt as a plain message (`structuredAgentSessionSendBody`), where only
   a bot's runs were framed (BAD-1129, BAD-1146). In the chat it looked like the person's message, and
@@ -12476,6 +12529,7 @@ Apply these in this order. Each one is a single commit.
 574. `BAD-1876 A supervised Linux server's own updater (upstream v1.4.311) reads the fork's releases, offers only a fork release version, says to use orca servers update where the fork has no server package, and its install waits for chats mid-turn through the desktop's remote-install hook`
 575. `BAD-1888 Blackfish Cloud sign-in: a Cloudflare Worker (cloud/apps/blackfish-login) serving every endpoint the desktop sign-in config names, plus server sign-in, account deletion and a JWKS; accounts are GitHub users behind an allow-list, tokens are ES256 JWTs (access, relay, connector, wake), refresh tokens rotate with replay revocation, and the deployed route and domain come from the deploy environment`
 576. `BAD-1863 The person check reads a walk that reaches this host's own process as the host running a program, not a person: an orca owner command in an automation's precheck asks a person unless the owner made the automation, and one in a setup script or a git hook the host runs asks too; a terminal program the host opened is still a person's`
+577. `BAD-1873 A Needs you ask whose questions its bot marked --reversible with a --recommended answer, and whose words touch no hard gate, is answered with those answers once its time runs out with nobody acting on the item, if a person turned forkItemGoAhead on; the answer is marked taken by default, orca fleet defaults lists it, and the owner's later answer replaces it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

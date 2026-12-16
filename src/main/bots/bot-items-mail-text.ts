@@ -20,6 +20,7 @@ import { statusOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 import { BOT_ITEM_WAITING_CHECK_BACK_WHY } from './bot-item-waiting-check-back'
 import * as fork from '../fork/bot-item-steps-mail'
+import { itemGoAheadMailNote, itemGoAheadMinutesOf } from '../../shared/fork/item-go-ahead'
 
 const STATUS_WORDS: Record<BotItemStatus, string> = {
   planned: 'Planned',
@@ -63,8 +64,10 @@ export function botItemChangeMail(
     changes.find(({ event }) => event.actor.kind === 'bot') ??
     changes[0]
   const actor = lead?.event.actor
-  const who =
-    actor?.kind === 'owner'
+  // Fork BAD-1873: an answer taken by default is Orca's, not the owner's.
+  const who = changes.some(({ event }) => itemGoAheadMinutesOf(event.data) !== null)
+    ? 'Orca'
+    : actor?.kind === 'owner'
       ? actor.person
         ? inlineUntrusted(actor.person.name, 120) || 'Your owner'
         : 'Your owner'
@@ -165,7 +168,8 @@ function commentWords(event: BotItemEventRecord, imagesBefore: number): string {
   const images = botItemCommentImages(event.data)
   const text = offsetSentImagePromptMarkers(str(event.data.text) ?? '', images.length, imagesBefore)
   const said = text.trim() ? `:\n${fenceQuotedText(text)}` : ''
-  return `${said}${skippedNote(event.data.skipped)}${imagesNote(images, imagesBefore)}${skillsNote(botItemCommentSkills(event.data))}`
+  // Fork BAD-1873: a default answer, or the owner's answer replacing one, says so.
+  return `${said}${skippedNote(event.data.skipped)}${itemGoAheadMailNote(event.data)}${imagesNote(images, imagesBefore)}${skillsNote(botItemCommentSkills(event.data))}`
 }
 
 /** The questions of the answered set the owner skipped: they are closed, unanswered. */

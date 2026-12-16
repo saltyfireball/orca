@@ -51,6 +51,7 @@ import type { ForkReviewerGateSettings } from './reviewer-gate'
 import type { ForkGoalLoopSettings } from './goal-loop'
 import type { ForkWorkerRetrySettings } from './worker-retry'
 import type { ForkPauseAllSettings } from './pause-all'
+import type { ForkItemGoAheadSettings } from './item-go-ahead'
 import type { ForkAutomationChainSettings } from '../automation-chain-triggers'
 import type { ForkBotRoomHopSettings } from './bot-room-hops'
 import type { ForkFeedbackEndpointSettings } from './feedback-endpoint'
@@ -145,6 +146,8 @@ export type ForkGlobalSettings = ForkCustomAppThemeSettings &
   ForkWorkerRetrySettings &
   /** Fork (BAD-685): pause all unattended work from one switch, here and on paired servers. */
   ForkPauseAllSettings &
+  /** Fork (BAD-1873): an unanswered reversible ask goes ahead with its recommended answers; off by default. */
+  ForkItemGoAheadSettings &
   /** Fork (BAD-801): the hop limit on chained bot hand-offs in group rooms. */
   ForkBotRoomHopSettings &
   /** Fork (BAD-895): where feedback and crash reports are posted; unset is off. */

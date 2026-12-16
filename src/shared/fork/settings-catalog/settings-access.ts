@@ -147,6 +147,9 @@ const NEEDS_PERSON: SettingsKey[] = [
   'forkCommandGuardProtectedBranches',
   'forkCommandGuardBotOwnWorktreeRemoval',
   'forkCommandGuardAuditLimit',
+  // BAD-1873: answering the owner's reversible asks for them when nobody answers in time.
+  'forkItemGoAhead',
+  'forkItemGoAheadMinutes',
   // BAD-685: whether Pause all reaches paired servers.
   'forkPauseAllPairedServers',
   // SLRM-2271: device approval; the widest mode an agent profile may ask for; bot room turns.

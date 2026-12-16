@@ -136,6 +136,7 @@ import {
   ForkIdleRecoveryPauseParams,
   ForkIdleRecoveryStatusParams
 } from '../fork/idle-recovery-wire'
+import { ItemGoAheadListParams } from '../fork/item-go-ahead'
 import {
   ForkBoardAddParams,
   ForkBoardCloseParams,
@@ -2112,6 +2113,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.botChat.cleanup': ForkBotChatCleanupParams,
   'fork.botChat.close': ForkBotChatCloseParams,
   'fork.botChat.older': ForkBotChatOlderParams,
+  'fork.botItems.goAheadTaken': ItemGoAheadListParams,
   'fork.botItems.ownerAnswer': ForkOwnerItemAnswerParams,
   'fork.botItems.relayAnswer': ForkOwnerRelayAnswerParams,
   'fork.botRooms.color': ForkBotRoomColorParams,

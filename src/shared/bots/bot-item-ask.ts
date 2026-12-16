@@ -37,7 +37,9 @@ const QuestionSchema = lazyZodSchema(() =>
       /** Index into `options`. */
       recommended: z.number().int().min(0).optional(),
       /** Pick several: every pick posts in one reply. */
-      multi: z.boolean().optional()
+      multi: z.boolean().optional(),
+      /** Fork BAD-1873: the asker says the recommended answer can be undone, so it may go ahead. */
+      reversible: z.boolean().optional()
     })
     .refine(
       (question) =>
@@ -54,6 +56,8 @@ export const BotItemAskSchema = lazyZodSchema(() =>
   z.object({
     /** The agent's own words around the decisions (`--comment`). */
     context: z.string().trim().max(BOT_ITEM_LIMITS.text).optional(),
+    /** Fork BAD-1873: minutes an unanswered reversible ask waits before its recommended answers go ahead. */
+    goAheadMinutes: z.number().int().min(5).max(10080).optional(),
     questions: z
       .array(QuestionSchema)
       .min(1)
