@@ -1,11 +1,11 @@
 {
-  "name": "@orca-cloud/blackfish-push",
+  "name": "@blackfish-cloud/push",
   "private": true,
   "version": "0.0.0",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --port 8791 --ip 127.0.0.1",
-    "deploy": "wrangler deploy --env production",
+    "deploy": "tsx ../../packages/blackfish-worker-kit/src/deploy.ts push --var PUBLIC_URL=https://push.{domain} --var APNS_TOPIC={domain-reversed}.blackfish",
     "lint": "node ../../scripts/typecheck.mjs -p tsconfig.json",
     "typecheck": "node ../../scripts/typecheck.mjs -p tsconfig.json",
     "test": "vitest run"
@@ -15,6 +15,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@blackfish-cloud/worker-kit": "workspace:*",
     "@cloudflare/workers-types": "^5.20261210.1",
     "@types/node": "^24.19.5",
     "jose": "^6.3.1",

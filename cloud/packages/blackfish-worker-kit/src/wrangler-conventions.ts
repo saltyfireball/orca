@@ -126,6 +126,7 @@ export function checkBlackfishDeployConfig(config: unknown, service: BlackfishSe
   if (hasRoutes(top)) {
     problems.push('the local Worker must have no routes')
   }
+  problems.push(...varProblems('production', production))
   const routes = Array.isArray(production.routes) ? production.routes.map(record) : []
   const hostname = blackfishHostname(service, zone)
   if (routes[0]?.pattern !== hostname || routes[0]?.custom_domain !== true) {

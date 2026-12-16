@@ -265,6 +265,81 @@ and `GITHUB_WEBHOOK_SECRET`, `LINEAR_CLIENT_ID`, and the Slack app's `SLACK_CLIE
 `cloud/apps/blackfish-connector/README.md`). Live check: `curl https://connector.<domain>/health`
 answers `{"ok":true,"service":"blackfish-connector"}`.
 
+## push.\<domain\>: phone notifications (BAD-1891)
+
+`cloud/apps/blackfish-push` (`blackfish-push`) serves `cloud/packages/push-contract`, the API the
+desktop's `PushGatewayClient` already speaks, and sends through APNs. Android (FCM) is not wired yet:
+an Android registration is kept, and each send to it reports `fcm_not_configured`.
+
+- **Hosts, not accounts.** A desktop proves it holds its pairing key (an X25519 sealed challenge
+  answered with an HMAC over a transcript that binds the gateway origin, `PUBLIC_URL`), and gets a
+  session token. The host's id is its key fingerprint, the same as its relay host id. No sign-in is
+  needed: a host reaches only the phones it registered itself.
+- **Routes.** `POST /v1/host/challenge`, `POST /v1/host/session` (rate limited per address),
+  `POST/GET /v1/devices`, `DELETE /v1/devices/:id`, `POST /v1/send` (Bearer session), `GET /health`.
+- **State.** One Durable Object per host (`PushHost`): its challenges, session, phones (at most 64),
+  send quota (300 per kind per 15 minutes) and delivery queue, worked by an alarm with backoff on
+  429 and 5xx. A 410, or a 400 `BadDeviceToken`/`Unregistered`, retires the phone. One Durable Object
+  per phone token (`PushPhone`) adds up every host's Needs-you count into one icon badge.
+- **Badge.** Besides the contract's `alert` and `dismiss`, the desktop sends `kind: "badge"` with a
+  count; the gateway accepts it and sends the phone the sum across hosts.
+- **APNs.** Token auth (ES256 JWT from the `.p8` key, cached 50 minutes) over the Worker's `fetch`;
+  the payload is upstream's `{aps, orca}`, read by the phone's `readOrcaPushPayload`. The topic is
+  the iPhone app's bundle id, `APNS_TOPIC`.
+
+Deploy: `BLACKFISH_CLOUD_DOMAIN=<domain> pnpm run deploy` in `cloud/apps/blackfish-push` (the
+kit's deploy script, which adds the route `push.<domain>` and the vars `PUBLIC_URL`
+(`https://push.<domain>`) and `APNS_TOPIC` (the domain reversed, then `.blackfish`)). Worker secrets
+from stdin, from Infisical: `APNS_KEY` (the `.p8` file, from `BLACKFISH_APNS_KEY`), `APNS_KEY_ID`
+(`BLACKFISH_APNS_KEY_ID`), `APNS_TEAM_ID` (`APPLE_TEAM_ID`). A push to a TestFlight or App Store
+build goes to Apple's production APNs host, a development build's to the sandbox host; the desktop
+says which per phone. Live check: `curl https://push.<domain>/health` answers `{"ok":true,...}`; with the
+provider set to Blackfish, a finished agent task notifies a paired phone running the app.
+
+## relay.\<domain\>: phone relay (BAD-1891)
+
+`cloud/apps/blackfish-relay` (`blackfish-relay`) is upstream's Cloudflare relay
+(`cloud/apps/relay-edge`), unchanged, on its object backend (each host's credentials in its own
+Durable Object, no Postgres) with its edge director on. It serves `cloud/packages/relay-contract`
+for a phone that pairs with no direct route to the desktop; pairing over the LAN, Tailscale or any
+VPN does not use it and is unchanged.
+
+- **Two hostnames.** `relay.<domain>` is the director the desktop dials (`/v1/assign`,
+  `/v1/resolve`, `/v1/regions`, and the phone's invite move); it hands out `relay-cell.<domain>` as
+  the cell, where hosts, phones and data splice. relay-edge needs the two to differ.
+- **Tokens.** The desktop's relay token is login's (`aud` `orca-relay`, `purpose`
+  `host-control`, `relayHostId`), checked against `https://login.<domain>/.well-known/jwks.json` with
+  issuer `https://login.<domain>`. Login refuses a relay token for a host another account owns
+  (`host_owned_elsewhere`); that matters here, because relay-edge lets a second account's token for a
+  placed host take it over (a new assignment epoch that drops its paired phones).
+- **Region probes.** relay-edge's catalog still lists region probe hosts that do not exist yet; a
+  failed probe only leaves the desktop with no region preference.
+
+Deploy: `BLACKFISH_CLOUD_DOMAIN=<domain> pnpm run deploy` in `cloud/apps/blackfish-relay` adds the
+routes `relay.<domain>` and `relay-cell.<domain>` and the vars `DIRECTOR_HOSTNAME`,
+`DIRECTOR_EDGE_URL`, `RELAY_AUTH_ISSUER`, `RELAY_JWKS_URL` and `ADMIN_ISSUER`. One Worker secret:
+`ADMIN_SIGNING_KEY`, 32 or more random characters that nothing else holds (the object backend
+requires it; no outside director calls the admin endpoints):
+`openssl rand -base64 48 | pnpm exec wrangler secret put ADMIN_SIGNING_KEY --env production`. Live
+check: `curl https://relay.<domain>/v1/regions` answers the region list; with the provider set to
+Blackfish, a phone paired by QR away from the desktop's network connects.
+
+### Tests
+
+- `cloud/apps/blackfish-push/test/push-gateway.test.ts`: the Worker in local workerd and a stand-in
+  APNs; the provider is Blackfish (`blackfish.example`, the push override pointed at the local
+  Worker, upstream's switch off) and the app's `resolvePushGatewayOrigin` gives the address. The
+  desktop's real `PushGatewayClient` registers and sends; the stand-in checks the topic, headers and
+  provider token, and the phone's `readOrcaPushPayload` reads the body. Also the badge sum, host
+  isolation, a 410 retiring the phone, forged proofs and the provider `none` sending nothing.
+- `cloud/apps/blackfish-relay/test/relay-splice.test.ts`: the Worker over https (wrangler's local
+  certificate) with a director and a cell host; the director is the one `getOrcaCloudAuthConfig`
+  gives with the provider Blackfish. A real desktop RPC server is assigned, opens its control
+  channel and data transport; the phone's own invite move and relay RPC client reach it end to end
+  encrypted. Tokens for another host, or not signed by login, are refused.
+- `test/wrangler-config.test.ts` in each: the conventions, and that the deploy script gives every
+  route and var the Worker needs from the domain alone.
+
 ## Shared code: the worker kit (BAD-1887)
 
 `cloud/packages/blackfish-worker-kit` (`@blackfish-cloud/worker-kit`) is shared by the Workers:
@@ -279,11 +354,15 @@ answers `{"ok":true,"service":"blackfish-connector"}`.
   `<service>.<domain>`, further ones on another host of the same domain, no other zone and no
   workers.dev route.
 - `deploy.ts` (Node only, `@blackfish-cloud/worker-kit/deploy`): from a Worker's folder,
-  `BLACKFISH_CLOUD_DOMAIN=<domain> tsx ../../packages/blackfish-worker-kit/src/deploy.ts <service> [--extra-host <label>]... [--dry-run]`
+  `BLACKFISH_CLOUD_DOMAIN=<domain> tsx ../../packages/blackfish-worker-kit/src/deploy.ts <service> [--extra-host <label>]... [--var NAME=VALUE]... [--dry-run]`
   writes the generated config beside `wrangler.jsonc` (git ignores it), checks it, runs
   `wrangler deploy --env production` and removes it. The relay passes `--extra-host relay-cell`.
+  `--var` adds a production var, with `{domain}` (and `{domain-reversed}`) filled in, so a var that
+  names a host needs no domain in the repository; a var named like a secret is refused (BAD-1891).
+  The push and relay Workers keep their arguments in their `deploy` script.
 - `testing/`: starts the real Worker in local workerd through wrangler from its own
-  `wrangler.jsonc`, and signs test tokens with a key made for the run.
+  `wrangler.jsonc` (in memory; on a port picked first with `freePort` and over https with `secure`
+  when the Worker's vars name its own origin), and signs test tokens with a key made for the run.
 
 New Workers use the kit; the login, connector and share Workers landed first with their own deploy
 scripts and may move onto it.
@@ -310,13 +389,13 @@ scripts and may move onto it.
 
 ## Status
 
-| Card     | What                                                    | State       |
-| -------- | ------------------------------------------------------- | ----------- |
-| BAD-1887 | Provider switch, resolver, this doc's frame, worker kit | landed      |
-| BAD-1888 | Login Worker                                            | landed      |
-| BAD-1889 | Connector Worker                                        | landed      |
-| BAD-1890 | Share links and feeds Workers                           | landed      |
-| BAD-1895 | Phone server sign-in, share links, login rate limits    | landed      |
-| others   | Push, relay                                             | in progress |
+| Card     | What                                                    | State  |
+| -------- | ------------------------------------------------------- | ------ |
+| BAD-1887 | Provider switch, resolver, this doc's frame, worker kit | landed |
+| BAD-1888 | Login Worker                                            | landed |
+| BAD-1889 | Connector Worker                                        | landed |
+| BAD-1890 | Share links and feeds Workers                           | landed |
+| BAD-1895 | Phone server sign-in, share links, login rate limits    | landed |
+| BAD-1891 | Push and relay Workers                                  | landed |
 
 Each service card updates its row, its section and the secret names it needs.

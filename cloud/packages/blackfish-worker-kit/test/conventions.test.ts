@@ -117,6 +117,25 @@ describe('the deploy script', () => {
     expect(written.main).toBe('src/index.ts')
   })
 
+  it('adds the production vars, with the domain filled in, and refuses one named like a secret', () => {
+    const dir = app(good)
+    const plan = prepareBlackfishDeploy({
+      dir,
+      service: 'relay',
+      domain: DOMAIN,
+      vars: { PUBLIC_URL: 'https://push.{domain}', APNS_TOPIC: '{domain-reversed}.app' }
+    })
+    const written = JSON.parse(readFileSync(plan.configPath, 'utf8'))
+    expect(written.env.production.vars).toMatchObject({
+      PUBLIC_URL: `https://push.${DOMAIN}`,
+      APNS_TOPIC: `${DOMAIN.split('.').reverse().join('.')}.app`
+    })
+    rmSync(plan.configPath)
+    expect(() =>
+      prepareBlackfishDeploy({ dir, service: 'relay', domain: DOMAIN, vars: { APNS_KEY: 'x' } })
+    ).toThrow(/looks like a secret/)
+  })
+
   it('refuses with no domain, a bad extra host, or a config that breaks the conventions, writing nothing', () => {
     const dir = app(good)
     expect(() => prepareBlackfishDeploy({ dir, service: 'relay', domain: undefined })).toThrow(/BLACKFISH_CLOUD_DOMAIN/)
@@ -131,8 +150,13 @@ describe('the deploy script', () => {
     expect(parseDeployArgs(['relay', '--extra-host', 'relay-cell', '--dry-run'])).toEqual({
       service: 'relay',
       extraHosts: ['relay-cell'],
+      vars: {},
       dryRun: true
     })
+    expect(parseDeployArgs(['push', '--var', 'PUBLIC_URL=https://push.{domain}?a=b']).vars).toEqual({
+      PUBLIC_URL: 'https://push.{domain}?a=b'
+    })
+    expect(() => parseDeployArgs(['push', '--var', 'lower=x'])).toThrow(/unknown argument/)
     expect(() => parseDeployArgs(['nope'])).toThrow(/usage/)
   })
 })

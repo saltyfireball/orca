@@ -6,7 +6,8 @@
   // `env.production` is the deployed Worker. Its routes (relay.<domain>, the director the desktop
   // dials, and relay-cell.<domain>, the cell it hands out) and the domain-derived vars
   // (DIRECTOR_HOSTNAME, DIRECTOR_EDGE_URL, RELAY_JWKS_URL, RELAY_AUTH_ISSUER, ADMIN_ISSUER) are added
-  // at deploy time from BLACKFISH_CLOUD_DOMAIN, never written here.
+  // at deploy time from BLACKFISH_CLOUD_DOMAIN by `pnpm run deploy` (the worker kit's deploy.ts), never
+  // written here.
   // Secret (never a var): ADMIN_SIGNING_KEY, 32+ random characters. The object backend requires it;
   // no director outside this Worker calls the admin endpoints, so nobody else holds it.
   "name": "blackfish-relay-local",
