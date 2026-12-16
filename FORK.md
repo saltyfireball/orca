@@ -6076,14 +6076,22 @@ ones `SLRM-123 `).
   frame lists each server's status, which nothing read. Only the /mcp panel showed the name, so an
   unattended chat did the task without the tool it needed.
   - **The line.** One warning row in the chat (an Orca note, `fork-mcp-down:*`) names each server
-    the agent reports down and how: `MCP servers docs-search failed, builds is still starting. The
-    agent works without their tools until they are back. Open /mcp in this chat to sign in or
-    reconnect.` It counts failed (and Codex's cancelled), needs a sign-in, and still starting after
-    15 seconds (`FORK_MCP_STARTING_GRACE_MS`; a timer looks again when that time is up). A server
-    that is turned off or not started is not counted. The same row is revised as the set changes.
-    When every server it named is back, it becomes a plain row: `MCP servers docs-search, builds
-    are back.` A later failure starts a new row. No row is written while every server is up. Server
-    names are cut to 80 characters, with control, zero-width and direction characters taken out.
+    the agent reports down and how, the servers of one state together: `MCP servers docs-search
+    and files failed, and builds is still starting. The agent works without their tools until they
+    are back. Open /mcp in this chat to sign in or reconnect.` It counts failed (and Codex's
+    cancelled), needs a sign-in, and still starting after 15 seconds
+    (`FORK_MCP_STARTING_GRACE_MS`; a timer looks again when that time is up). A server that is
+    turned off or not started is not counted. The same row is revised as the set changes: a server
+    that reports up leaves it, one turned off or no longer listed leaves it too. A server the row
+    names that is starting again keeps the state the row gives it, and the row stays as it is while
+    any server it named is starting: Codex starts a thread's servers twice, so a dead one reports
+    failed, starting, failed, and until 1.4.312001 the row said it was back in between and a second
+    row said it failed. When every server it named is up, it becomes a plain row: `MCP servers
+    docs-search and builds are back.` Only a server that reports up is called back; one turned off
+    or no longer listed is named as `turned off or no longer listed in this chat`. A later failure
+    starts a new row. No row is written while every server is up. Server names are cut to 80
+    characters, with control, zero-width and direction characters taken out. `orca agent wait` and
+    the worker paragraph use the same rule.
   - **What it reads.** Only the agent's own reports. For Claude: the root init frame's
     `mcp_servers` (the whole list), at every init. For Codex: each `mcpServer/startupStatus/updated`
     notification (starting, ready, failed, cancelled), for the chat's own thread only. A shared
@@ -6115,6 +6123,12 @@ ones `SLRM-123 `).
     fail with the acquisition and panel hooks taken out. A Codex chat's notifications, in the shape
     Codex 0.169 sends, go into a real host's journal. Another thread's failure writes nothing, a
     server still starting is named after the grace time, and the row clears when both are ready.
+    A Codex chat through the real adapter and host (`mcp-down-codex-chat.test-fixture.ts`, a
+    stand-in app-server connection whose notifications reach the adapter's `emit`): failed,
+    starting, failed leaves one warning row; failed, starting, ready turns that row into "is
+    back"; with two servers the row keeps the one starting again and says both are back once both
+    are up; a server turned off or no longer listed is not called back. These fail with the
+    registry of 46ff3c4c972. The sentence for several states is checked on its own.
     `agent.wait`'s field and the CLI line, and `forkDoneGate`'s worker paragraph, are checked too.
     Live, before the build: Claude Code 2.1.345's init listed a missing stdio command and a closed
     HTTP port as `failed`, and Codex 0.169.1's app-server sent `starting` then `failed`, each with
@@ -12951,6 +12965,7 @@ Apply these in this order. Each one is a single commit.
 587. `BAD-1891 Blackfish Cloud push and relay: a push gateway Worker (cloud/apps/blackfish-push) serving push-contract at push.<domain> through APNs, with per-host sessions, queues and quotas and one badge per phone summed across hosts, and the relay Worker (cloud/apps/blackfish-relay), upstream relay-edge on its object backend with the director at relay.<domain> and the cell at relay-cell.<domain>; the worker kit deploy takes --var with the domain filled in, and both run with the desktop's real push and relay clients and the provider set to Blackfish`
 588. `BAD-1897 Tests: orca bot set keeps a bot's effort on a new --model, refuses a blank --model or --effort and a bare Pi model id, as upstream's bot-set.test.ts expects (failing since BAD-1700 took over upstream's bot set); upstream's local-dm-own-chats.test.ts passes the BAD-1789 self-chat rule (failing since the v1.4.311 merge); both run in the Fork tests step; the review guide service test awaits its background job instead of a 1 s vi.waitFor; bot set --approvers (BAD-1868) has its own option line in the fork flag help; the custom ACP bot's held-question test decides once the chat reads as stopped by the reconciler's own rule (chatTurnRunning: a send still owed is running), not on a completed turn alone`
 589. `BAD-1892 The Blackfish iPhone app: a phone build with the Blackfish provider is its own app (name Blackfish, bundle id the domain reversed then .blackfish, which is push.<domain>'s APNs topic, the Apple team from the build), asks no App Store for updates, and ships to TestFlight with mobile/scripts/fork/blackfish-ios-testflight.sh and the App Store Connect API key`
+590. `BAD-1877 An MCP server the open row names is called back only once it reports up: one starting again keeps the row as it is (Codex starts a thread's servers twice, so a dead one no longer reads back and then failed in a second row), one turned off or no longer listed is not called back, and the sentence groups the servers of each state with words that agree`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

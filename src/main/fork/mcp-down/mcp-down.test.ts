@@ -9,8 +9,11 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { hostTestAttachParams } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
-import { HOST_TEST_SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  HOST_TEST_SESSION,
+  hostTestAttachParams
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import type { AgentSessionMcpServerStatus } from '../../../shared/agent-session/options/protocol/agent-session-mcp'
 import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
@@ -24,8 +27,17 @@ import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { STRUCTURED_AGENT_SESSION_MCP_METHODS } from '../../runtime/rpc/methods/structured-sessions/catalog/structured-agent-session-mcp'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { forkDoneGate } from '../service-reply/send-methods-hooks'
-import { withForkMcpDownLine } from '../../../shared/fork/mcp-down'
-import { forkAgentWaitWithMcpDown, forkCodexMcpStartupStatus } from './mcp-down-hooks'
+import { forkMcpDownSentence, withForkMcpDownLine } from '../../../shared/fork/mcp-down'
+import {
+  forkAgentWaitWithMcpDown,
+  forkCodexMcpStartupStatus,
+  forkMcpPanelServers
+} from './mcp-down-hooks'
+import {
+  CODEX_TEST_THREAD,
+  openCodexTestChat,
+  type CodexTestChat
+} from './mcp-down-codex-chat.test-fixture'
 import { forkMcpDownServers, forkMcpDownWritten, setForkMcpDownForTests } from './mcp-down-servers'
 
 const FAKE_CLAUDE = join(import.meta.dirname, 'mcp-down-fake-claude.test-fixture.mjs')
@@ -195,12 +207,12 @@ describe('a Codex chat names an MCP server that failed (BAD-1877)', () => {
     startup('docs-search', 'failed')
     lines = await mcpLines(rig.host, HOST_TEST_SESSION)
     expect(lines).toHaveLength(1)
-    expect(lines[0]!.text).toMatch(/^MCP servers docs-search failed, builds is still starting\./)
+    expect(lines[0]!.text).toMatch(/^MCP server docs-search failed, and builds is still starting\./)
     startup('docs-search', 'ready')
     startup('builds', 'ready')
     lines = await mcpLines(rig.host, HOST_TEST_SESSION)
     expect(lines).toEqual([
-      expect.objectContaining({ text: 'MCP servers docs-search, builds are back.' })
+      expect.objectContaining({ text: 'MCP servers docs-search and builds are back.' })
     ])
   })
 
@@ -244,5 +256,160 @@ describe('a Codex chat names an MCP server that failed (BAD-1877)', () => {
       db.close()
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('a Codex server started twice is back only once it is up (BAD-1877)', () => {
+  let chat: CodexTestChat
+  const WARN =
+    'The agent works without its tools until it is back. Open /mcp in this chat to sign in or reconnect.'
+  // Codex starts a thread's MCP servers twice: each report goes through the adapter's emit.
+  const startup = (name: string, status: string) =>
+    chat.notify('mcpServer/startupStatus/updated', {
+      threadId: CODEX_TEST_THREAD,
+      name,
+      status,
+      error: status === 'failed' ? 'exited with code 1' : null,
+      failureReason: null
+    })
+  /** The adapter hands a notification on as it arrives, so its rows are written by now. */
+  const settledLines = async (expected: number) => {
+    const lines = await mcpLines(chat.host, chat.sessionId)
+    expect(lines).toHaveLength(expected)
+    return lines
+  }
+  const panel = (servers: { name: string; status: AgentSessionMcpServerStatus }[]) =>
+    forkMcpPanelServers(chat.sessionId, true, {
+      status: 'ok',
+      servers: servers.map((server) => ({
+        ...server,
+        source: null,
+        toolCount: null,
+        error: null,
+        canSignIn: false,
+        canReconnect: false,
+        canToggle: false
+      }))
+    })
+
+  beforeEach(async () => {
+    chat = await openCodexTestChat()
+    setStructuredAgentSessionHost(chat.host)
+  })
+  afterEach(async () => {
+    await chat.dispose()
+  })
+
+  it('failed, starting, failed: one warning row that never says back', async () => {
+    startup('probe-dead', 'starting')
+    startup('probe-dead', 'failed')
+    expect(await settledLines(1)).toEqual([
+      expect.objectContaining({ tone: 'warning', text: `MCP server probe-dead failed. ${WARN}` })
+    ])
+    startup('probe-dead', 'starting')
+    expect(await settledLines(1)).toEqual([
+      expect.objectContaining({ tone: 'warning', text: `MCP server probe-dead failed. ${WARN}` })
+    ])
+    expect(forkMcpDownServers(chat.sessionId)).toEqual([{ name: 'probe-dead', state: 'failed' }])
+    startup('probe-dead', 'failed')
+    expect(await settledLines(1)).toEqual([
+      expect.objectContaining({ tone: 'warning', text: `MCP server probe-dead failed. ${WARN}` })
+    ])
+  })
+
+  it('failed, starting, ready: the same row says it is back', async () => {
+    startup('probe-slow', 'starting')
+    startup('probe-slow', 'failed')
+    await settledLines(1)
+    startup('probe-slow', 'starting')
+    expect(await settledLines(1)).toEqual([
+      expect.objectContaining({ tone: 'warning', text: `MCP server probe-slow failed. ${WARN}` })
+    ])
+    startup('probe-slow', 'ready')
+    await vi.waitFor(async () =>
+      expect((await mcpLines(chat.host, chat.sessionId))[0]).not.toHaveProperty('tone')
+    )
+    const lines = await mcpLines(chat.host, chat.sessionId)
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatchObject({ kind: 'status', text: 'MCP server probe-slow is back.' })
+    expect(forkMcpDownServers(chat.sessionId)).toEqual([])
+  })
+
+  it('keeps each server by the same rule and says back once every named one is up', async () => {
+    startup('alpha', 'failed')
+    startup('beta', 'failed')
+    await vi.waitFor(async () =>
+      expect((await mcpLines(chat.host, chat.sessionId))[0]?.text).toMatch(
+        /^MCP servers alpha and beta failed\./
+      )
+    )
+    startup('alpha', 'starting')
+    startup('beta', 'ready')
+    await vi.waitFor(async () =>
+      expect((await mcpLines(chat.host, chat.sessionId))[0]?.text).toMatch(
+        /^MCP server alpha failed\. /
+      )
+    )
+    // beta, back already, starts again: the row stays as it is until beta is up too.
+    startup('beta', 'starting')
+    startup('alpha', 'ready')
+    expect(await settledLines(1)).toEqual([
+      expect.objectContaining({ tone: 'warning', text: `MCP server alpha failed. ${WARN}` })
+    ])
+    startup('beta', 'ready')
+    await vi.waitFor(async () =>
+      expect(await mcpLines(chat.host, chat.sessionId)).toEqual([
+        expect.objectContaining({ text: 'MCP servers alpha and beta are back.' })
+      ])
+    )
+  })
+
+  it('does not call back a server that is turned off or no longer listed', async () => {
+    startup('gamma', 'failed')
+    startup('delta', 'failed')
+    await settledLines(1)
+    panel([
+      { name: 'gamma', status: 'disabled' },
+      { name: 'delta', status: 'failed' }
+    ])
+    await vi.waitFor(async () =>
+      expect((await mcpLines(chat.host, chat.sessionId))[0]?.text).toMatch(
+        /^MCP server delta failed\. /
+      )
+    )
+    panel([])
+    await vi.waitFor(async () =>
+      expect(await mcpLines(chat.host, chat.sessionId)).toEqual([
+        expect.objectContaining({
+          text: 'MCP servers gamma and delta are turned off or no longer listed in this chat.'
+        })
+      ])
+    )
+    expect((await mcpLines(chat.host, chat.sessionId))[0]!.text).not.toMatch(/back/)
+  })
+})
+
+describe('the sentence for several servers (BAD-1877)', () => {
+  it('names the servers of each state together, with words that agree', () => {
+    expect(
+      forkMcpDownSentence([
+        { name: 'local-models', state: 'starting' },
+        { name: 'notes-index', state: 'failed' },
+        { name: 'wiki', state: 'needs-auth' },
+        { name: 'files', state: 'failed' }
+      ])
+    ).toBe(
+      'MCP servers notes-index and files failed, wiki needs a sign-in, and local-models is still starting.'
+    )
+    expect(
+      forkMcpDownSentence([
+        { name: 'local-models', state: 'starting' },
+        { name: 'notes-index', state: 'failed' },
+        { name: 'files', state: 'starting' }
+      ])
+    ).toBe('MCP server notes-index failed, and local-models and files are still starting.')
+    expect(forkMcpDownSentence([{ name: 'wiki', state: 'needs-auth' }])).toBe(
+      'MCP server wiki needs a sign-in.'
+    )
   })
 })
