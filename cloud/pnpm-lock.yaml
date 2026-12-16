@@ -219,6 +219,31 @@ importers:
         specifier: ^4.173.1
         version: 4.173.1(@types/node@24.19.5)(vitest@5.1.2(@types/node@24.19.5)(vite@8.3.8(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.15)))
 
+  apps/blackfish-share:
+    dependencies:
+      jose:
+        specifier: ^6.3.1
+        version: 6.3.1
+      marked:
+        specifier: ^17.0.6
+        version: 17.0.6
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: ^5.20261210.1
+        version: 5.20261210.1
+      '@types/node':
+        specifier: ^24.19.5
+        version: 24.19.5
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@24.19.5)(vite@8.3.8(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.15))
+      wrangler:
+        specifier: ^4.173.1
+        version: 4.173.1(@types/node@24.19.5)(vitest@5.1.2(@types/node@24.19.5)(vite@8.3.8(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.15)))
+
   apps/connector-wake:
     dependencies:
       jose:
@@ -1665,6 +1690,11 @@ packages:
   magic-string@1.4.5:
     resolution: {integrity: sha512-oLLC2+YvQUfAa+vxoufE/yc1icb87M9iXIRqAoR/2EhE/8cb3SF/+Gi0c2By1B+5Vz2e2vQtUvHiu1+63Znh+w==}
 
+  marked@17.0.6:
+    resolution: {integrity: sha512-gB0gkNafnonOw0obSTEGZTT86IuhILt2Wfx0mWH/1Au83kybTayroZ/V6nS25mN7u8ASy+5fMhgB3XPNrOZdmA==}
+    engines: {node: '>= 20'}
+    hasBin: true
+
   math-intrinsics@1.1.0:
     resolution: {integrity: sha512-/IXtbwEk5HTPyEwyKX6hGkYXxM9nbj64B+ilVJnC/R6B0pH5G4V3b0pVbL7DBj4tkhBAppbQUlf6F6Xl9LHu1g==}
     engines: {node: '>= 0.4'}
@@ -2857,6 +2887,8 @@ snapshots:
   magic-string@1.4.5:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
+
+  marked@17.0.6: {}
 
   math-intrinsics@1.1.0: {}
 

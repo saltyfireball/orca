@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Local `wrangler dev` and the tests only: local D1 and R2, example.test addresses, no routes and
+  // workers.dev off, so a deploy from this file publishes nothing reachable. The deployed config
+  // (routes share.<domain> and feeds.<domain>, the real D1 id, the cron) is generated from
+  // BLACKFISH_CLOUD_DOMAIN at deploy time by scripts/deploy.mjs; the domain is never in the repo.
+  "name": "blackfish-share-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "d1_databases": [
+    { "binding": "DB", "database_name": "blackfish-share-local", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+  ],
+  "r2_buckets": [{ "binding": "BLOBS", "bucket_name": "blackfish-share-local" }],
+  "vars": {
+    "PUBLIC_ORIGIN": "http://127.0.0.1:8790",
+    "AUTH_ISSUER": "https://login.example.test",
+    "AUTH_AUDIENCE": "orca-share",
+    "AUTH_JWKS_URL": "https://login.example.test/.well-known/jwks.json",
+    "ARTIFACT_TTL_DAYS": "30",
+    "ARTIFACT_WRITES_PER_HOUR": "120"
+  }
+}

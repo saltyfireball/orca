@@ -1,0 +1,4 @@
+{
+  "$comment": "Hand-written what's-new cards, keyed by app version (1.4.311001). The desktop shows a changelog entry only when it has a mediaUrl, so a release gets a card here or none at all. scripts/build-feeds.mjs merges these into whats-new/changelog.json.",
+  "highlights": {}
+}

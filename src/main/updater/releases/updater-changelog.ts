@@ -1,6 +1,6 @@
 import { mainSessionFetch } from '../../network/main-session-fetch'
 import type { ChangelogData } from '../../../shared/updater/update-status-types'
-import { currentForkStablyCloudEnabled } from '../../fork/stably-cloud/stably-cloud-source'
+import { forkChangelogPageUrl, forkFeedUrl } from '../../fork/blackfish-share/blackfish-share-hosts'
 import { compareVersions } from './updater-fallback'
 
 type ChangelogEntry = {
@@ -29,10 +29,11 @@ export async function fetchChangelog(
   incomingVersion: string,
   localVersion: string
 ): Promise<ChangelogData | null> {
-  if (!currentForkStablyCloudEnabled()) {
-    return null // Fork (BAD-896)
+  const feedUrl = forkFeedUrl('https://orca.dev/whats-new/changelog.json') // Fork (BAD-896, BAD-1890)
+  if (!feedUrl) {
+    return null
   }
-  const res = await mainSessionFetch('https://orca.dev/whats-new/changelog.json', {
+  const res = await mainSessionFetch(feedUrl, {
     signal: AbortSignal.timeout(5000)
   })
   if (!res.ok) {
@@ -89,7 +90,10 @@ export async function fetchChangelog(
           : null
     const { version: _, ...release } = candidate
     // Fallback content may not match the incoming version; link to the full changelog.
-    return { release: { ...release, releaseNotesUrl: CHANGELOG_URL }, releasesBehind }
+    return {
+      release: { ...release, releaseNotesUrl: forkChangelogPageUrl(CHANGELOG_URL) },
+      releasesBehind
+    }
   }
 
   return null

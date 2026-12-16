@@ -5,10 +5,7 @@ import {
   type PluginKillList,
   type PluginKillListEntry
 } from '../../../shared/plugins/catalog/plugin-kill-list'
-import {
-  assertForkStablyCloudOn,
-  currentForkStablyCloudEnabled
-} from '../../fork/stably-cloud/stably-cloud-source'
+import { forkFeedUrl, requireForkFeedUrl } from '../../fork/blackfish-share/blackfish-share-hosts'
 import { PluginKillListStore } from './plugin-kill-list-store'
 import { fetchBoundedJson } from './plugin-bounded-json-fetch'
 
@@ -119,7 +116,7 @@ export class PluginKillListService {
   }
 
   private refreshInBackground(): void {
-    if (!currentForkStablyCloudEnabled()) {
+    if (!forkFeedUrl(PLUGIN_KILL_LIST_URL)) {
       return // Fork (BAD-896): the cached list stays in force
     }
     void this.refresh().catch((error) =>
@@ -163,10 +160,9 @@ export async function fetchPluginKillList(
   fetcher: typeof fetch = fetch,
   url = PLUGIN_KILL_LIST_URL
 ): Promise<PluginKillList> {
-  if (url === PLUGIN_KILL_LIST_URL) {
-    assertForkStablyCloudOn() // Fork (BAD-896)
-  }
-  const json = await fetchBoundedJson(fetcher, url, {
+  // Fork (BAD-896, BAD-1890): the provider's kill list; none refuses.
+  const feedUrl = url === PLUGIN_KILL_LIST_URL ? requireForkFeedUrl(url) : url
+  const json = await fetchBoundedJson(fetcher, feedUrl, {
     label: 'plugin kill-list',
     maxBytes: PLUGIN_KILL_LIST_DOWNLOAD_LIMIT,
     timeoutMs: PLUGIN_KILL_LIST_FETCH_TIMEOUT_MS

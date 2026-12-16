@@ -1,7 +1,4 @@
-import {
-  assertForkStablyCloudOn,
-  currentForkStablyCloudEnabled
-} from '../../fork/stably-cloud/stably-cloud-source'
+import { forkFeedUrl, requireForkFeedUrl } from '../../fork/blackfish-share/blackfish-share-hosts'
 import { readFile, stat, mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
@@ -88,7 +85,7 @@ export class PluginInstallStatsService {
       this.inFlight ||
       this.now() < this.nextFetchAt ||
       !this.isFetchAllowed() ||
-      !currentForkStablyCloudEnabled() // Fork (BAD-896)
+      !forkFeedUrl(PLUGIN_INSTALL_STATS_URL) // Fork (BAD-896, BAD-1890)
     ) {
       return
     }
@@ -164,10 +161,9 @@ export async function fetchPluginInstallStats(
   fetcher: typeof fetch = fetch,
   url = PLUGIN_INSTALL_STATS_URL
 ): Promise<PluginInstallStats> {
-  if (url === PLUGIN_INSTALL_STATS_URL) {
-    assertForkStablyCloudOn() // Fork (BAD-896)
-  }
-  const json = await fetchBoundedJson(fetcher, url, {
+  // Fork (BAD-896, BAD-1890): the provider's counts; none refuses.
+  const feedUrl = url === PLUGIN_INSTALL_STATS_URL ? requireForkFeedUrl(url) : url
+  const json = await fetchBoundedJson(fetcher, feedUrl, {
     label: 'plugin install-stats',
     maxBytes: PLUGIN_INSTALL_STATS_MAX_BYTES,
     timeoutMs: PLUGIN_INSTALL_STATS_FETCH_TIMEOUT_MS

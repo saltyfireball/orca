@@ -3929,6 +3929,55 @@ ones `SLRM-123 `).
     search entry). The provider readers in `stably-cloud.ts` and `stably-cloud-source.ts`
     (`forkCloudProvider`, `forkCloudDomain`, `currentForkCloudProvider`, `forkCloudServiceUrl`) are a
     stand-in with the names the Blackfish Cloud foundation (BAD-1887) uses; its version replaces them.
+- **Blackfish share links and feeds (BAD-1890).** Blackfish runs its own share service and feeds
+  (Blackfish Cloud, `docs/blackfish-cloud.md`): one Cloudflare Worker, `cloud/apps/blackfish-share`,
+  serves `share.<domain>` (artifact pages, skill and bot links and their packages) and
+  `feeds.<domain>` (what's new and the plugin feeds). The domain is configuration, never source
+  text: the build's `BLACKFISH_CLOUD_DOMAIN` or the `forkCloudDomain` setting.
+  - **Provider.** Every share and feed call follows the cloud provider (`forkCloudProvider`):
+    `orca` keeps upstream's addresses exactly as before, `blackfish` uses `https://share.<domain>`
+    and `https://feeds.<domain>`, and `none` (or Blackfish with no domain) calls nothing. With no
+    provider saved, `forkStablyCloudEnabled` picks `orca` or `none`, so every install behaves as
+    before. The readers are `forkCloudProvider`, `forkCloudDomain`, `currentForkCloudProvider` and
+    `forkCloudServiceUrl` (`src/shared/fork/stably-cloud.ts`, `stably-cloud-source.ts`).
+  - **What changes in the app.** `resolveArtifactCloudApiUrl` defaults to the provider's share
+    address and accepts the Blackfish share host only while Blackfish is chosen (the artifact,
+    skill and bot clients all resolve through it); skill and bot package downloads accept the
+    Blackfish share origin (bot downloads read it at launch); pasted `https://share.<domain>/skills/share/<id>`
+    and `/bots/share/<id>` links parse when the build has a domain; `fetchNudge`, `fetchChangelog`,
+    the plugin kill list and install counts read the same paths on the feeds host, and the
+    changelog's "full notes" link goes to Blackfish's releases.
+  - **The service.** It implements the wire contracts the desktop already speaks: `/v1/artifacts`
+    (create with Idempotency-Key, list, update with the edit token, delete, an hourly write budget
+    answered with the 429 the desktop reads, links that expire 30 days after the last update), the
+    skill package routes (upload policy, multipart upload, finalize from the archive's own
+    manifest, by-name, details, delete, download grants), skill links (create, list, revoke,
+    resolve, grant) and bot links (one canonical link per package, moved only from the version the
+    owner last saw, 409 when moved). Everything belongs to the account in the login service's access
+    token (`sub`, audience `orca-share`, ES256 against its JWKS); another account's ids answer 404.
+    Artifact pages are served with a CSP sandbox; skill and bot links have a landing page with an
+    Open in Blackfish button. Metadata is in D1, files in R2; an hourly cron drops expired pages,
+    unpublished uploads and old grants.
+  - **Feeds.** `feeds/whats-new/changelog.json` is generated from Blackfish's GitHub releases
+    (`pnpm feeds` in the package; `feeds/highlights.json` adds a card with media, which the desktop
+    needs before it shows an entry). `nudge.json` names no campaign. `plugins/stats.json` has no
+    counts (Blackfish collects none). `plugins/kill-list.json` is the plugin safety list: to revoke a
+    plugin, add its entry, move `generatedAt` forward (a client keeps the newest list it has seen)
+    and deploy.
+  - **Tests.** In the package (`pnpm test`, workerd through `wrangler dev` with local D1 and R2):
+    sign-in refusals, the artifact lifecycle and rate limit, skill publish/share/install/revoke and
+    ownership, the one-name-per-account rule, bot canonical links and moves, the feeds, and the
+    deploy config check. In the desktop, `blackfish-share-wiring.test.ts` runs `orca artifacts share`'s
+    real handler and `ArtifactCloudService` against the Worker running locally with the provider set
+    to Blackfish and opens the link; `fetchNudge`, `fetchChangelog`, the kill-list service and the
+    install counts read the Worker's feeds; `blackfish-share-feeds.test.ts` parses the feed files
+    with the desktop's own schemas. fork-sync installs `cloud/` before Fork tests and runs every
+    `@blackfish-cloud/*` package's tests (`blackfish-cloud-tests-step.test.mjs`).
+  - **Deploy.** `BLACKFISH_CLOUD_DOMAIN=... node scripts/deploy.mjs` (with the Cloudflare token and
+    account id) creates the D1 database and R2 bucket when missing, applies the migrations and
+    deploys with a config generated from the domain and checked (first route `share.<domain>`,
+    every route on the domain, no workers.dev); `--dry-run` needs no account.
+  - Code is in `cloud/apps/blackfish-share/` and `src/main/fork/blackfish-share/`.
 - **Linear on a host without Orca Cloud (BAD-1387).** A host with no Linear API key saved in
   Settings > Integrations and no Connect Linear login can still use Linear without an Orca Cloud
   sign-in: the setting `forkLinearTokenCommand` holds a shell command whose output is a Linear
@@ -12205,6 +12254,7 @@ Apply these in this order. Each one is a single commit.
 568. `BAD-1870 A paired client's typing over terminal.multiplex and terminal.subscribe marks the pane unless a person's window or phone sent it (whose return clears it), and an agent's control key other than tab, such as Ctrl-O, marks the pane as a return does`
 569. `BAD-1856 Approval cards (desktop, phone, and the Slack, Telegram and Feishu or Lark prompts) draw control, direction, zero-width and tag characters as [U+XXXX] marks with a warning, and say how much a cut preview leaves out; display only, the choice sends the option id`
 570. `BAD-1871 The mark on a pane an agent typed into keeps the processes it left running below the shell as the agent's after a person's line, and marks survive a restart for the panes that survive it (fork-pane-agent-marks.json, restored at hydration, removed when a pane closes)`
+571. `BAD-1890 Blackfish share links and feeds: a Cloudflare Worker serves the artifact API, skill and bot share links and the what's-new and plugin feeds at share.<domain> and feeds.<domain>, and with the cloud provider set to Blackfish the desktop's share and feed calls go there (upstream's addresses are unchanged for the orca provider, nothing is called for none)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -14319,6 +14369,18 @@ Upstream files only get short hooks, which keeps merges small:
   failed request; `sidebar-update-pill-model.ts` keeps upstream's label line (its catalog key
   stays referenced) and then takes a failure's label and tooltip from `updateFailurePill`, and
   `SidebarUpdatePill.test.tsx` expects them.
+
+- Blackfish share links and feeds (BAD-1890), small edits in stock files, each a call to
+  `src/main/fork/blackfish-share/blackfish-share-hosts.ts`: `artifact-cloud-config.ts` takes its
+  default from `forkShareApiDefault` (replacing BAD-896's `assertForkStablyCloudOn`) and its
+  first-party domains from `forkShareFirstPartyDomains`; `nudge-campaign.ts` and
+  `updater-changelog.ts` fetch `forkFeedUrl(...)` and return null without one (replacing BAD-896's
+  switch check), and the changelog fallback link is `forkChangelogPageUrl`;
+  `plugin-kill-list-service.ts` and `plugin-install-stats-service.ts` fetch `requireForkFeedUrl` for
+  the default address and skip background refreshes when `forkFeedUrl` is null;
+  `skill-client-mediated-transfer.ts` passes its origins through `forkSkillDownloadOrigins`;
+  `skill-share-link.ts` adds `share.<build domain>` to its hosts; `stably-cloud-hosts.test.ts`
+  accepts these markers.
 
 - Upstream cloud switch (BAD-896), small edits in stock files, each a call to
   `src/main/fork/stably-cloud/stably-cloud-source.ts`: `profile-cloud-auth-config.ts` returns

@@ -8,19 +8,20 @@ import { execFileSync } from 'node:child_process'
 
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..')
 // Covered services: sign-in and relay director (auth config), share links, push gateway,
-// connector, what's-new nudge and changelog, plugin install counts and safety list.
+// connector, what's-new nudge and changelog, plugin install counts and safety list. Share links and
+// the feeds go through the provider (BAD-1890, blackfish-share-hosts.ts), which keeps the switch.
 const COVERED = new Map<string, string>([
-  ['src/main/artifacts/artifact-cloud-config.ts', 'assertForkStablyCloudOn'],
+  ['src/main/artifacts/artifact-cloud-config.ts', 'forkShareApiDefault'],
   ['src/main/connector-cloud/connector-origin.ts', ''],
   [
     'src/main/orca-profiles/cloud-auth/profile-cloud-auth-config.ts',
     'currentForkStablyCloudEnabled'
   ],
-  ['src/main/plugins/catalog/plugin-install-stats-service.ts', 'assertForkStablyCloudOn'],
-  ['src/main/plugins/catalog/plugin-kill-list-service.ts', 'assertForkStablyCloudOn'],
+  ['src/main/plugins/catalog/plugin-install-stats-service.ts', 'requireForkFeedUrl'],
+  ['src/main/plugins/catalog/plugin-kill-list-service.ts', 'requireForkFeedUrl'],
   ['src/main/runtime/push/push-gateway-origin.ts', ''],
-  ['src/main/updater/nudges/nudge-campaign.ts', 'currentForkStablyCloudEnabled'],
-  ['src/main/updater/releases/updater-changelog.ts', 'currentForkStablyCloudEnabled']
+  ['src/main/updater/nudges/nudge-campaign.ts', 'forkFeedUrl'],
+  ['src/main/updater/releases/updater-changelog.ts', 'forkFeedUrl']
 ])
 // Their origins are only read behind a gate elsewhere: the connector through the auth config
 // (connector-cloud-install.ts) and the push gateway through the push start-up and client.
@@ -60,7 +61,7 @@ describe('upstream hosts in the main process', () => {
       const reader = GATED_ELSEWHERE[file] ?? file
       const text = readFileSync(join(ROOT, reader), 'utf8')
       expect(text, reader).toMatch(
-        /currentForkStablyCloudEnabled|assertForkStablyCloudOn|forkStablyCloudFetch|forkStablyCloudGate|getOrcaCloudAuthConfig/
+        /currentForkStablyCloudEnabled|assertForkStablyCloudOn|forkStablyCloudFetch|forkStablyCloudGate|getOrcaCloudAuthConfig|forkShareApiDefault|forkFeedUrl/
       )
       if (marker) {
         expect(text, file).toContain(marker)
