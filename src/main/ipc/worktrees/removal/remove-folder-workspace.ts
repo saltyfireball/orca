@@ -21,7 +21,10 @@ import {
   gateFolderWorkspaceRemovalOnArchiveHook,
   removeFolderWorkspaceRunnerFiles
 } from '../../../workspaces/removal/folder-workspace-archive-hook'
-import { readWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
+import {
+  hostWorktreeTargetForRepo,
+  readWorktreeMetaForRepo
+} from '../../../persistence/host-qualified-worktree-meta'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
@@ -52,6 +55,7 @@ export async function removeFolderWorkspace(
   }
   // Archive failure must refuse before watcher, PTY or metadata teardown (#19334).
   const archiveHookOverride = await gateFolderWorkspaceRemovalOnArchiveHook({
+    store,
     repo,
     worktreeId: args.worktreeId,
     displayName: existingMeta?.displayName ?? repo.displayName,
@@ -100,7 +104,12 @@ export async function removeFolderWorkspace(
         anchorCheckoutPath: '',
         force: args.force,
         deleteBranch: existingMeta.preserveBranchOnDelete !== true,
-        forkPersonForce: true
+        forkPersonForce: true,
+        onRemainingMembers: (taskFolderMembers) => {
+          store.setWorktreeMeta(hostWorktreeTargetForRepo(args.worktreeId, repo), {
+            taskFolderMembers
+          })
+        }
       })
     }
     await withWorktreeRemoveStageSpan('metadata_purge', 'folder', async () => {

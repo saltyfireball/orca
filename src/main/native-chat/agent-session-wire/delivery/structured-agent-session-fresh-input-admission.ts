@@ -1,4 +1,5 @@
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { forkRestartedMode } from '../../../fork/mode-restart/submission-restart-mode'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
   LaunchToolsRefresh,
@@ -42,9 +43,7 @@ export function createFreshInputAdmission(
   next: AgentJournalSubmission,
   getBinding: () => StructuredAgentSessionProviderChild,
   validate: (signal?: AbortSignal) => Promise<void>,
-  toolsRefresh: () => Promise<LaunchToolsRefresh>,
-  // Fork (BAD-1316): the mode this binding already restarted for once, which never acquires again.
-  restartedForMode: () => string | undefined = () => undefined
+  toolsRefresh: () => Promise<LaunchToolsRefresh>
 ): StructuredAgentSessionAdmitHostInput {
   return async (enqueue, signal, prepare, kind = 'fresh') => {
     let admission: StructuredAgentSessionInputAdmission | undefined
@@ -55,7 +54,8 @@ export function createFreshInputAdmission(
       const mode = deps.immediatePermission?.(sessionId)
       if (
         mode &&
-        mode !== restartedForMode() &&
+        // Fork (BAD-1316): the mode this submission already restarted for once never acquires again.
+        mode !== forkRestartedMode(next) &&
         (deps.adapter.permissionModeRequiresAcquisition?.(sessionId, mode) ??
           mode !== getBinding().permissionMode)
       ) {

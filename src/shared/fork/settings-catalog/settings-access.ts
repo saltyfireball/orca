@@ -304,7 +304,11 @@ const NEEDS_PERSON: SettingsKey[] = [
   'agentCliUpdateMode',
   'editorRemoteJsonSchemas',
   // v1.4.310 merge: whether Claude chats get Claude's Artifact tool, a tool for agents.
-  'nativeChatClaudeArtifactTool'
+  'nativeChatClaudeArtifactTool',
+  // v1.4.311 merge: the guard before a person's Force Push overwrites the remote, and whether a
+  // Relay pairing code also opens the pairing listener to the network.
+  'skipForcePushConfirm',
+  'mobilePairingRelayLocalPath'
 ]
 const NEEDS_PERSON_SET: ReadonlySet<string> = new Set(NEEDS_PERSON)
 

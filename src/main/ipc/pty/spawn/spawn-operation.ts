@@ -23,7 +23,7 @@ import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/perso
 import { listOfPty } from '../../../runtime/terminal/records/runtime-terminal-state-records'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { releaseStoppedPaneBinding } from '../pane/pane-owner-replacement'
-import { forkProgramResumeSpawnCommitted } from '../../../fork/program-resume/program-resume-live'
+import { forkProgramResumeSpawnOutcome } from '../../../fork/program-resume/program-resume-live'
 import {
   admitColdRestoreReattach,
   captureSavedResumeCleanup,
@@ -189,12 +189,16 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
         runtime?.rememberSavedTerminalLaunchResult?.(outcome.result.id, outcome.result)
       }
       // Fork (BAD-1230): bind the pane's OSC 7577 token; a lost program's command is offered once.
-      forkProgramResumeSpawnCommitted({
-        paneKey: facts.savedResumePaneKey ?? facts.paneKey ?? null,
-        ptyId: outcome.result.id,
-        isReattach: ctx.result.isReattach === true,
-        launches: Boolean(args.command?.trim() || args.launchAgent || facts.launchConfig)
-      })
+      forkProgramResumeSpawnOutcome(args, facts, ctx.result.isReattach, outcome.result.id)
+    }
+    // Read again: a refused launch drops its options with its command.
+    const launchSessionOptions = adapter.facts().launchSessionOptions
+    if (outcome.kind === 'committed' && !ctx.result.isReattach && launchSessionOptions) {
+      runtime?.terminalRunFacts?.noteLaunchSessionOptions(
+        ctx.result.id,
+        ctx.result.incarnationId ?? null,
+        launchSessionOptions
+      )
     }
     finish(outcome)
     // Runtime hidden P2 follows the awaited prompt-intent wrapper and never an exited result.

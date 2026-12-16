@@ -42,7 +42,8 @@ const RunSchema = lazyZodSchema(() =>
       .object({ resetsAt: z.number().optional(), accountId: z.string().max(200).optional() })
       .optional(),
     // Fork (BAD-818): a slot Pause all skipped.
-    paused: z.literal(true).optional()
+    paused: z.literal(true).optional(),
+    ephemeral: z.literal(true).optional()
   })
 )
 

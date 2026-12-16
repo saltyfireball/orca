@@ -32,6 +32,10 @@ export const FORK_SETTINGS_ROWS_WORKSPACES = {
     '{"t":{"k":"array","of":{"k":"object","fields":{"path":{"k":"string"},"nestWorkspaces":{"k":"boolean"}}}},"d":"Workspace folders used before, so their worktrees stay listed.","o":true}',
   worktreeCardDetailsRow:
     '{"t":{"k":"boolean"},"d":"Experimental card: draw the details row (Card display items) under each name unless explicitly disabled.","o":true}',
+  worktreeCardProjectBadge:
+    '{"t":{"k":"boolean"},"d":"Minimal and PR focused cards: show the project icon mark on cards unless explicitly disabled.","o":true}',
+  worktreeCardProjectName:
+    '{"t":{"k":"boolean"},"d":"Minimal and PR focused cards: show the project name badge on line 2 when not grouped by project unless explicitly disabled.","o":true}',
   worktreeCardStyleInSettings:
     '{"t":{"k":"boolean"},"d":"Main-owned cohort flag: existing profiles keep the Card style switcher; new profiles stay on Minimal (v2).","o":true}',
   worktreeVisibilityDefaults:

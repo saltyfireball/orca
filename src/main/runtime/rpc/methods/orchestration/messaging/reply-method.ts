@@ -16,9 +16,9 @@ import {
   stripMutationReplayNudge
 } from '../../../orchestration/mutations/orchestration-mutation-receipt'
 import { exposeMessage } from './mailbox-message-receipt'
+import { storeMailReply } from './reply-mail-store'
 import { recordReceiptBeforeNudge, replayMutationNudge } from './mutation-replay-nudge'
-import { botAnswerPayload, groupAnswerTurn } from './bot-request-outcome'
-import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
+import { groupAnswerTurn } from './bot-request-outcome'
 import { resolveCheckedReplyRecipient } from './reply-follow-up'
 import { replyAccess } from './reply-access'
 import { replyToRemoteRunHome } from '../../../../orchestration/legacy-remote/reply-remote'
@@ -29,12 +29,14 @@ import {
   completionReportDispatchId,
   reportFollowUpAction
 } from '../../../../orchestration/workers/reports/report-follow-up-action'
-import { formatFinishedReportReplyRefusal } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
+import {
+  formatFinishedReportReplyRefusal,
+  formatFinishedSenderReplyRefusal
+} from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
+import { readMessageSenderDispatch } from '../../../../orchestration/db/messages/message-sender-dispatch'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
-import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import { serviceReplyAddress } from '../../../../../fork/service-reply/service-reply-route'
 import { readServiceMailRoute } from '../../../../../fork/service-reply/service-worker-mail'
-import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
 import {
   isLegacyAttachmentRefusal,
   legacyAttachmentError,
@@ -181,7 +183,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       )
     }
     // Fork (BAD-1222): a worker answers a service's mail as its recipient; only the route is the bot chat's.
-    const recipient =
+    const recipient = refuseFinishedSenderOnUnreachable(db, original, () =>
       serviceReply && readServiceMailRoute(original.id)
         ? resolveReplyRecipient({
             runtime,
@@ -195,6 +197,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
             caller: sessionCallerOf(orchestrationCaller),
             terminalRecipient
           })
+    )
     const replyFrom = params.from ?? original.to_handle
     const answerTurn = await groupAnswerTurn(
       runtime,
@@ -230,45 +233,29 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   }
 })
 
-/** Stores a reply to plain mail, with a bot request's answer record in the same write, and shows
- *  it in the room that answered it. `refuse` runs inside the write, before the mail is stored. */
-export function storeMailReply(
-  runtime: OrcaRuntimeService,
+// Mail an ended worker sent before closing (question, escalation) names a gone terminal: say the worker ended.
+function refuseFinishedSenderOnUnreachable<T>(
+  db: OrchestrationDb,
   original: MessageRow,
-  recipient: { to: string; runId: string | undefined },
-  replyFrom: string,
-  body: string,
-  answerTurn: string | null,
-  refuse?: () => void
-): MessageRow {
-  const db = runtime.getOrchestrationDb()
-  const senderDispatchId = db.getActiveDispatchForIdentity(
-    replyFrom,
-    runtime.getTerminalPaneKey(replyFrom) ?? undefined
-  )?.id
-  // The answer's record and its mail commit together, so a crash between them can't keep one alone.
-  const reply = runLifecycleWriteTransaction(db.db, 'reply_with_answer', () => {
-    refuse?.()
-    const stored = db.insertMessage({
-      from: replyFrom,
-      senderDispatchId,
-      to: recipient.to,
-      subject: replySubject(original.subject),
-      body,
-      threadId: original.thread_id ?? original.id,
-      replyTo: original.id,
-      runId: recipient.runId,
-      // Refuses a group room's second answer, before the original is marked read.
-      payload: botAnswerPayload(db, original, answerTurn !== null)
-    })
-    db.markAsRead([original.id], { kind: 'reply' })
-    return stored
-  })
-  // Written only now, so a reply refused above (the room's second answer) never shows in it.
-  if (answerTurn) {
-    runtimeBotGroups(runtime).saveAnswer(answerTurn, body)
+  resolve: () => T
+): T {
+  try {
+    return resolve()
+  } catch (error) {
+    if (!(error instanceof OrchestrationError) || error.code !== 'terminal_not_found') {
+      throw error
+    }
+    const senderDispatchId = readMessageSenderDispatch(db, original.id)?.dispatchId
+    const followUp = senderDispatchId ? reportFollowUpAction(db, senderDispatchId) : undefined
+    if (!senderDispatchId || !followUp) {
+      throw error
+    }
+    throw new OrchestrationError(
+      'dispatch_inactive',
+      formatFinishedSenderReplyRefusal(senderDispatchId, followUp),
+      { effectsApplied: false, followUp }
+    )
   }
-  return reply
 }
 
 // The answer turn awaited: a bare sender may have taken another Orca's Task meanwhile, wherever it routed.

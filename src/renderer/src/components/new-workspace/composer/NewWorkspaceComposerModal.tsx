@@ -16,6 +16,7 @@ import {
   useManageProjectsSettingsAction
 } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   AgentSettingsDialog,
   DirectWorkItemSetupDialog,
@@ -49,13 +50,14 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { getWorkspaceComposerInitialFocusTarget } from '@/lib/workspace/creation/workspace-composer-initial-focus'
 import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
+import { useComposerAgentPreferences } from './use-composer-agent-preferences'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import * as Fork from '@/fork/batch-start/composer-modal-hooks'
 import { appStoreActions } from '@/store/actions'
 
 export default function NewWorkspaceComposerModal(): React.JSX.Element | null {
-  const visible = useAppStore((s) => s.activeModal === 'new-workspace-composer')
-  const modalData = useAppStore((s) => s.modalData as ComposerModalData | undefined)
+  const visible = useAppStoreKey('activeModal', (s) => s === 'new-workspace-composer')
+  const modalData: ComposerModalData | undefined = useAppStoreKey('modalData')
 
   if (!visible) {
     return null
@@ -123,7 +125,7 @@ function QuickTabBody({
   isSubmissionCancelled: () => boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   // Fork (SLRM-2395): batch start replaces the form while its switch is on (FORK.md).
   const forkBatch = Fork.useForkBatchStartMode()
   const {
@@ -176,14 +178,13 @@ function QuickTabBody({
     Boolean(cardProps.agentRows),
     cardProps.agentRows?.detectionTarget
   )
-  // The rows' host list governs picks; until a paired server states it, preselect by this client's list.
   const { disabledTuiAgents: hostDisabled } = observation.preferences
-  const disabled = observation.preferencesInherited ? settings?.disabledTuiAgents : hostDisabled
+  const agentPreferences = useComposerAgentPreferences(observation, settings)
   // Pending discovery preserves the existing catalog fallback; current facts settle the default.
   const preferredQuickAgent = pickQuickWorkspaceAgent(
-    settings?.defaultTuiAgent,
+    agentPreferences.defaultTuiAgent,
     cardProps.detectedAgentIds,
-    disabled,
+    agentPreferences.disabledTuiAgents,
     offeredAgentIds,
     choicePending
   )
@@ -363,7 +364,7 @@ function QuickTabBody({
         nameInputRef={nameInputRef}
         quickAgent={quickAgent}
         agentPickerDraft={pickerDraft}
-        disabledTuiAgents={disabled}
+        {...agentPreferences}
         agentSetupDisabled={
           observation.model.state !== 'settled' ||
           !composerAgentSetupAvailable({

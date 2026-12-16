@@ -5,6 +5,7 @@ import type { RpcCallerIdentity } from './rpc-caller-identity'
 export { withForkMcpLaunchScope } from '../../../fork/mcp-profiles/mcp-dispatch-scope'
 
 type ActiveRpcCall = {
+  mobileFiles: boolean
   caller: RpcCallerIdentity | undefined
   agentSessionId: string | undefined
   /** The desktop installation a paired device's socket declared, when it declared one. */
@@ -18,7 +19,8 @@ export function runWithActiveRpcCaller<T>(
   caller: RpcCallerIdentity | undefined,
   run: () => T,
   claimedAgentSessionId?: string,
-  clientInstanceId?: string
+  clientInstanceId?: string,
+  mobileFiles = false
 ): T {
   // Only this host's CLI can name a chat here; as in the handoff card, other callers act for a person.
   const agentSessionId =
@@ -26,7 +28,7 @@ export function runWithActiveRpcCaller<T>(
       ? claimedAgentSessionId
       : undefined
   return activeCall.run(
-    { caller, agentSessionId, ...(clientInstanceId ? { clientInstanceId } : {}) },
+    { caller, agentSessionId, mobileFiles, ...(clientInstanceId ? { clientInstanceId } : {}) },
     run
   )
 }
@@ -34,6 +36,10 @@ export function runWithActiveRpcCaller<T>(
 /** The caller of the RPC handler this code runs under; undefined outside any handler. */
 export function getActiveRpcCaller(): RpcCallerIdentity | undefined {
   return activeCall.getStore()?.caller
+}
+
+export function isMobileFileCall(): boolean {
+  return activeCall.getStore()?.mobileFiles === true
 }
 
 export function getActiveRpcClientInstanceId(): string | undefined {

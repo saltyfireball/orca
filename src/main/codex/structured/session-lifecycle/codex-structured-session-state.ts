@@ -12,6 +12,11 @@ import type { CodexAppServerConnection } from '../../app-server/codex-app-server
 import type { openCodexAppServerConnection } from '../../app-server/codex-app-server-connection'
 import { CodexAcquisitionWindow } from '../acquisition/codex-structured-acquisition-window'
 import type { CodexBotLaunchOptions } from '../launch/codex-bot-launch-options'
+import {
+  snapshotCodexCliFreshness,
+  type CodexCliFreshnessSnapshot,
+  type CodexLaunchedCli
+} from '../launch/codex-launched-cli-freshness'
 import { AgentSessionStartEndings } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import {
   createCodexTurnOpenWaits,
@@ -32,7 +37,6 @@ import type { NativeChatVisualsLaunch } from '../../../native-chat/conversation-
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { CodexSandboxPolicy } from '../launch/codex-structured-sandbox-policy'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import type { ForkMcpCodexProfile } from '../../../fork/mcp-profiles/mcp-codex-acp-launch'
 
 export type CodexStructuredLaunch = CodexBotLaunchOptions & {
   prefixArgs?: readonly string[]
@@ -58,8 +62,6 @@ export type CodexStructuredLaunch = CodexBotLaunchOptions & {
   customCommand?: boolean
   /** Carries grants that end with this app (a bot's tool-relay token), so it can't outlive it. */
   appBoundGrants?: true
-  /** Fork (FORK.md "MCP profiles"): the chat's MCP profile, applied when its thread opens. */
-  forkMcpProfile?: ForkMcpCodexProfile
 }
 
 /** Boundaries, and the error frame a person's Stop judges against its turn's end, retain host
@@ -154,6 +156,8 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   account?: AgentSessionAccountKind
   /** CODEX_HOME this app-server launched under. */
   codexHome?: string | null
+  /** CLI binary/version identity captured at launch for upgrade detection. */
+  launchedCli?: CodexLaunchedCli
   connection: CodexAppServerConnection
   ended: boolean
   /** First observed child exit survives rejected settlement admission. */
@@ -248,6 +252,7 @@ export function requireLiveCodexSession(
 
 export type CodexAcquisitionAttempt = {
   window: CodexAcquisitionWindow
+  readonly freshness: CodexCliFreshnessSnapshot
   acquisitionGeneration?: string
   open?: StructuredAgentSessionProviderOpen
   dispose?: () => void
@@ -267,6 +272,7 @@ export function createCodexAcquisitionAttempt(): CodexAcquisitionAttempt {
   })
   return {
     window: new CodexAcquisitionWindow(),
+    freshness: snapshotCodexCliFreshness(),
     cancelled: false,
     exitProven: false,
     finished,

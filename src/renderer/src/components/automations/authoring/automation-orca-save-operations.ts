@@ -182,6 +182,7 @@ export async function moveAutomationToDestination(
       {
         ...input,
         ...forkAutomationMcpProfileCarry(source),
+        timezoneExplicit: source.timezoneExplicit,
         rrule: withoutIgnoredRruleParts(input.rrule),
         creationKey
       },

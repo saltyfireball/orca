@@ -30,6 +30,8 @@ const NO_CARDS: NativeChatDirectiveBotCard[] = []
  *  `slackMentions`, a Slack message's drawn mentions; with `slackPeople`, Slack's mention tokens. */
 export type MobileMarkdownTreeLinks = {
   fileLinkExists: FileLinkExists | undefined
+  /** The folder name relative paths resolve from. */
+  fileLinkRootName?: string
   githubRepo: GitHubRepoReference | null | undefined
   slackMentions?: boolean
   slackPeople?: SlackPeople | null
@@ -49,12 +51,17 @@ export function useMobileMarkdownTree(
   chatMath: boolean,
   {
     fileLinkExists,
+    fileLinkRootName,
     githubRepo,
     slackMentions = false,
     slackPeople = null,
     workLinks = false
   }: MobileMarkdownTreeLinks
-): { root: Root; directives: NativeChatVisualDirective[]; cards: NativeChatDirectiveBotCard[] } {
+): {
+  root: Root
+  directives: NativeChatVisualDirective[]
+  cards: NativeChatDirectiveBotCard[]
+} {
   const visualLines = useMemo(
     () => (visuals ? protectMobileMarkdownVisualLines(text) : null),
     [text, visuals]
@@ -73,13 +80,13 @@ export function useMobileMarkdownTree(
       }
       // Same order as desktop: file links first, so a path's `#` never becomes an issue link.
       if (fileLinkExists) {
-        linkNativeChatFilePaths(tree, fileLinkExists)
+        linkNativeChatFilePaths(tree, fileLinkExists, false, fileLinkRootName)
       }
       if (githubRepo) {
         linkGitHubReferences(tree, githubRepo)
       }
     },
-    [fileLinkExists, githubRepo, slackMentions, slackPeople, workLinks]
+    [fileLinkExists, fileLinkRootName, githubRepo, slackMentions, slackPeople, workLinks]
   )
   // Streaming text grows a little each frame; blocks it finished earlier are not parsed again.
   const cache = useRef<MobileMarkdownTreeCache | null>(null)

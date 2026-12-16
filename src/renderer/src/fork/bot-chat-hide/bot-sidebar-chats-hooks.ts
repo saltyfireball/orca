@@ -3,7 +3,7 @@
 // (BAD-669) and the title tells (BAD-1471). Since the v1.4.310 merge the listed chats are read here
 // too, in one call.
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useNow } from '@/lib/window-activity/use-now'
 import { forkBotChatRecent } from '../../../../shared/fork/bot-chat-listing'
 import { forkSidebarChatTells } from '../../../../shared/fork/work-place'
@@ -16,7 +16,7 @@ export { ForkSidebarChatRowExtras } from './ForkSidebarChatRowExtras'
 /** Upstream's listed chats with the fork's recent window (a chat ages out by the minute, and one the
  *  owner hid stays out until it needs the owner again), and what tells apart chats sharing a title. */
 export function useForkListedChats(chats: readonly BotChatTreeChat[]) {
-  const minutes = useAppStore((s) => s.settings?.forkBotChatRecentMinutes)
+  const minutes = useAppStoreKey('settings', (settings) => settings?.forkBotChatRecentMinutes)
   const now = useNow(60_000)
   const hidden = useForkBotHiddenChats(chats)
   const forkRecent = useMemo(
@@ -26,4 +26,12 @@ export function useForkListedChats(chats: readonly BotChatTreeChat[]) {
   const listed = useMemo(() => botSidebarListedChats(chats, forkRecent), [chats, forkRecent])
   const forkTells = useMemo(() => forkSidebarChatTells(listed), [listed])
   return { listed, forkRecent, forkTells }
+}
+
+/** A row's view with its title tell (BAD-1471), so the row reads it without a prop of its own. */
+export function withTell<V extends { chat: { chatId: string } }>(
+  view: V,
+  tells: ReadonlyMap<string, string>
+): V & { tell: string | null } {
+  return { ...view, tell: tells.get(view.chat.chatId) ?? null }
 }

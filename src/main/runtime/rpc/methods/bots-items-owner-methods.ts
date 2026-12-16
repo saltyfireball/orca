@@ -15,6 +15,7 @@ import {
   BotItemsOwnerStatus
 } from '../../../../shared/rpc-contract/bots-items-params'
 import { BotItemError } from '../../../bots/bot-item-error'
+import { readOwnerStatusCloseInputs } from '../../../bots/bot-item-passive-wake'
 import { closeFinishedBotChat } from '../../../bots/bot-finished-chat-close'
 import { settleOriginAsksForStatusMove } from '../../../bots/bot-item-question-origin-runtime'
 import { mergeBotItemActivityMarks } from '../../../../shared/bots/bot-item-activity-marks'
@@ -26,7 +27,6 @@ import {
   withBotItemMarkWrites
 } from './bots-items-owner-mark-prune'
 import { BOT_ITEM_OWNER_COMMENT_METHOD } from './bots-items-owner-comment'
-import { STEP } from './bots-items-owner-step-method'
 import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 import {
   assertItemsOfBot,
@@ -174,17 +174,19 @@ const STATUS = defineMethod({
   handler: async (params, context) => {
     const actor = ownerActor(context)
     const { botItems } = context.runtime
-    const store = botItems.store()
-    const items = await Promise.all(params.items.map((ref) => resolveItem(store, ref)))
-    assertItemsOfBot(params.botId, items)
-    const uids = items.map((item) => item.uid)
-    const result = await store.ownerStatus(
+    const { items, uids, inactiveWorkLinks } = await readOwnerStatusCloseInputs(
+      botItems,
+      params,
+      assertItemsOfBot
+    )
+    const result = await botItems.store().ownerStatus(
       {
         uids,
         to: params.status,
         ...(params.reason !== undefined ? { reason: params.reason } : {}),
         ...(params.note !== undefined ? { note: params.note } : {}),
-        ...(params.comment !== undefined ? { comment: params.comment } : {})
+        ...(params.comment !== undefined ? { comment: params.comment } : {}),
+        ...(inactiveWorkLinks ? { inactiveWorkLinks } : {})
       },
       actor
     )
@@ -319,7 +321,6 @@ export const BOT_ITEMS_OWNER_METHODS = [
   SHOW,
   BOT_ITEM_OWNER_COMMENT_METHOD,
   STATUS,
-  STEP,
   SNOOZE,
   OPENED,
   MARK

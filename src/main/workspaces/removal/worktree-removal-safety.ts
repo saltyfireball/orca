@@ -27,6 +27,7 @@ const ORCA_OWNED_PROVENANCE_META_KEYS = [
   'orcaCreationWorkspaceLayout',
   'automationProvenance',
   'cliProvenance',
+  'orchestrationProvenance',
   'creatorProvenance',
   'botOwner',
   // Fork (BAD-1547): the review's base; only Orca's own creation writes it.

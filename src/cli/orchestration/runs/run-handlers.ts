@@ -13,6 +13,7 @@ import { ORCHESTRATION_RUN_PAGE_LIMIT } from '../../../shared/orchestration/orch
 import type { RunRemovedWork } from '../../../shared/orchestration/orchestration-removed-work'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { formatRemovedWorkListing, formatRunRemovedWorkLine } from './removed-work-format'
+import { followUpServerFlag } from '../../hosts/remote-server-selection'
 import { resolveCoordinatorTerminalHandle } from '../identity/terminal-identity'
 import { withReceiptNext } from '../receipt-next-text'
 import {
@@ -138,6 +139,7 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
       ...(removed ? { removed: true } : {}),
       ...(cursor ? { cursor } : {})
     })
+    const serverFlag = followUpServerFlag(flags)
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, {
         fields: (r) => ({
@@ -148,17 +150,17 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
         }),
         text: (_, r) =>
           removed
-            ? formatRemovedWorkListing(r.run.id, r.removedWork, cursor)
-            : `${r.run.id}${r.run.legacy ? ' [legacy, inspect only]' : ''} ${r.run.objective}${formatRunRemovedWorkLine(r.run.id, r.removedWork)}${forkRunResultsLine(r)}${forkRunCoordinatorLine(r)}`
+            ? formatRemovedWorkListing(r.run.id, r.removedWork, cursor, serverFlag)
+            : `${r.run.id}${r.run.legacy ? ' [legacy, inspect only]' : ''} ${r.run.objective}${formatRunRemovedWorkLine(r.run.id, r.removedWork, serverFlag)}${forkRunResultsLine(r)}${forkRunCoordinatorLine(r)}`
       })
       return
     }
     printResult(result, json, (r) =>
       removed
-        ? formatRemovedWorkListing(r.run.id, r.removedWork, cursor)
+        ? formatRemovedWorkListing(r.run.id, r.removedWork, cursor, serverFlag)
         : `${r.run.id}${r.run.legacy ? ' [legacy, inspect only]' : ''} ${r.run.objective}\n` +
           `consumer generation ${r.run.consumer_generation}; created ${r.run.created_at}` +
-          `${formatRunRemovedWorkLine(r.run.id, r.removedWork)}${forkRunResultsLine(r)}${forkRunCoordinatorLine(r)}`
+          `${formatRunRemovedWorkLine(r.run.id, r.removedWork, serverFlag)}${forkRunResultsLine(r)}${forkRunCoordinatorLine(r)}`
     )
   }
 }

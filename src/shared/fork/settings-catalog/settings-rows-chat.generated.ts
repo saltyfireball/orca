@@ -59,6 +59,8 @@ export const FORK_SETTINGS_ROWS_CHAT = {
     '{"t":{"k":"boolean"},"d":"Markdown styled as it is typed in the chat composer; the text sent is unchanged. Absent means on.","o":true}',
   nativeChatComposerSpellcheck:
     '{"t":{"k":"boolean"},"d":"Spellcheck and autocorrect (system text replacement) in the chat composer; absent means on.","o":true}',
+  nativeChatContinueInTerminalButton:
+    '{"t":{"k":"boolean"},"d":"The chat header\'s Continue in terminal button; off for new profiles, on for older ones.","o":true}',
   nativeChatIdleCompaction:
     '{"t":{"k":"boolean"},"d":"On by default: compact a long idle Claude chat before its prompt cache expires.","o":true}',
   nativeChatIdleStopMinutes:

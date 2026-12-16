@@ -10406,9 +10406,10 @@ ones `SLRM-123 `).
     permission restart is made once per mode. A later change of the same kind, after the window, is
     a new change.
   - **Upstream hooks.** `structured-agent-session-outgrown-child.ts` (`replacedForSameReasonJustNow`
-    before the stop) and `structured-agent-session-input-handover.ts` (`restartedForMode`), which
-    passes it to upstream's `createFreshInputAdmission`
-    (`structured-agent-session-fresh-input-admission.ts`, its `restartedForMode` argument).
+    before the stop), `structured-agent-session-input-handover.ts` (`forkModeRestart` in its
+    permission restart check) and upstream's `createFreshInputAdmission`
+    (`structured-agent-session-fresh-input-admission.ts`, `forkRestartedMode`). Since the v1.4.311
+    merge the mode is kept per submission in `fork/mode-restart/submission-restart-mode.ts`.
   - Code is tested in `src/main/acp/session/acp-tool-free-permission-restart.test.ts`, which runs the
     real host, ACP adapter and a scripted agent whose launch never matches the chat's mode.
 
@@ -15787,7 +15788,7 @@ The ones that needed more than keeping both sides:
     `forkAutomationJson` (`cli/fork/automation-format-hooks.ts`).
   - The structured launch spreads `withForkWorktreePortEnvs`; the plugin worktree lifecycle
     emitter is wrapped in `withForkWorktreePorts` at its two subscribers
-    (`main-process-plugins.ts`, `main-window-core-services.ts`) instead of calling the port
+    (`register-plugin-image-protocol.ts` since v1.4.311, `main-window-core-services.ts`) instead of calling the port
     block inside `main-process-pty-startup.ts`.
   - The remote server updates slice calls `forkSetUnlessInstallHeld` and `forkFollowHeldInstall`
     (`renderer/src/fork/remote-server-install-wait/`).
@@ -15969,3 +15970,71 @@ The ones that needed more than keeping both sides:
 - Built modules check: upstream names some fixtures `*.test-fixture.ts` (with a dot), which tsc
   emits into `out/shared`; `verify-built-modules-load.mjs` exempts both namings, as it did the
   `-test-fixture` one.
+
+## Merge notes: upstream v1.4.311
+
+51 files conflicted (`git merge --no-ff v1.4.311` on `main`). The ones that needed more than
+keeping both sides:
+
+- Bot Home: upstream keeps an existing Home Chat open across a change of the bot's agent (it
+  records the agent the chat runs). The fork's custom ACP check (`forkCustomAcpRecordRunsBot`)
+  stays ahead of it in `bot-home-lifecycle.ts`, so a bot moved to another custom ACP agent still
+  gets a new Home.
+- Bot preamble: upstream's MCP server wording is taken; the fork's own-PR merge sentence replaces
+  upstream's "Approve, request changes or merge only when your owner asks".
+- Bot items: upstream's column-list read of a question event went into the fork's moved
+  `botQuestion` (`bot-items-owner-writes.ts`).
+- Device file (BAD-1579): upstream's save reconciles through an `onPublished` callback, which may
+  run before the write returns; `forkDeviceRowsMerged` runs inside it, before memory and listeners
+  take the rows. Upstream's new deferred last-seen flush (`saveDeferredAsync`) merges the file into
+  memory too, so it calls `forkDeviceRowsMerged` before it does: a row that appeared on disk is
+  held there as well.
+- Plugins load lazily now; the plugin worktree lifecycle subscriber moved to
+  `register-plugin-image-protocol.ts` and keeps `withForkWorktreePorts`. The port blocks do not
+  depend on it: `startForkWorktreePorts` subscribes the runtime itself once it settles.
+- Updater: upstream moved the release feed into `resolveDefaultReleaseFeed`. The fork's dev build
+  pin runs before it (no team policy), and on a pin it resets the one-time delay skip as the
+  stock path does.
+- Orchestration: upstream reopens an unreadable `orchestration.db` aside; `open()` keeps
+  `lockAtSavepoints` (BAD-1691). `reply` wraps the fork's service-mail recipient choice in
+  upstream's finished-sender refusal. A remote-owned import records the follow-up link
+  (`forkRemoteFollowUps.imported`) before upstream's terminal-state early return.
+- Codex: upstream's read-only threads are ephemeral (`basis.readOnly`); the fork's MCP profile
+  launch and `forkCodexMcpOpening` stay.
+- Usage-limit cut: upstream added the limit `window` to `NativeChatUsageLimitCut`; the fork's
+  duplicate field is gone and `limitText` stays.
+- iMessage: upstream drops a paused bot's message with a notice, and `imessage-bridge.ts` sits at
+  its line budget, so the self-chat checks come through one import line
+  (`fork/imessage/bridge-hooks.ts`, which re-exports `canonicalPeer`). A self-chat is still offered
+  no prompt code, so `pending` stays null there and a `1 CODE` answers nothing (the answer-time
+  check went, it could never fire); a self-chat message still starts no turn and is logged. Upstream
+  now opens a new chat in the bot's home for each conversation (`target: bot`), so the fork's Pause
+  all test expects `startSession`.
+- Pause all starters: Lark delivers through `deliverLocalMessage`, already in the table, so its own
+  two rows are gone.
+- Settings: `skipForcePushConfirm` (the guard before a person's Force Push) and
+  `mobilePairingRelayLocalPath` (opens the pairing listener to the network) need a person;
+  `nativeChatContinueInTerminalButton`, `botFollowUps`, `skipBotAgentSwitchConfirm`,
+  `worktreeCardProjectBadge` and `worktreeCardProjectName` are reviewed writable.
+- Main chunk budget: upstream lowered `orca-profiles/profile-index-store` to 2,400 KiB (its own
+  CLI profile startup chunk); the fork's `FORK_CLI_CLOSURE_HEADROOM` stays on top. The packed
+  backend groups were renumbered; `packed-backend-startup` still ranks above `packed-backend-usage`
+  (BAD-1700).
+- Line limits: two files that merged clean went over their budget. The PTY spawn's program resume
+  hook is one call (`forkProgramResumeSpawnOutcome`, `program-resume-live.ts`); BAD-1316's restart
+  mode moved from a closure in `structured-agent-session-input-handover.ts` to
+  `fork/mode-restart/submission-restart-mode.ts`, keyed by the submission, and is recorded by the
+  permission restart check itself (`forkModeRestart`), so a restart for another reason no longer
+  records it. `reply-method.ts`'s fork `storeMailReply` moved to `reply-mail-store.ts`; the bot
+  sidebar row reads its title tell from its view (`withTell`); the status bar's memory parts come
+  through `fork/memory-truth/memory-truth-parts.ts`; the worktree startup's profile call is one line.
+- Agent message sender: upstream resolves a bot sender from a closed chat on the same host by its
+  session, and fails closed when two bots share the name. The fork's saved-name fallback
+  (`useBotNamed`) now runs only for a sender that is not a local bot sender, so it cannot reopen
+  that ambiguity.
+- Fork tests: upstream's new outgrown-child test replaces one session many times in a row, which
+  BAD-1316's repeat guard holds after the first; each of its cases gets its own session.
+- Fork tests: upstream's dispatch creator reads `getExternalConversationSeam()` on every start, so
+  the fork's partial runtimes return null for it; Antigravity refuses an open that lists no
+  models, so the scripted agent lists one; the remote-owned rig's server keeps one Run per home
+  Run, as a real server does, since upstream refuses a start answer for another Run.

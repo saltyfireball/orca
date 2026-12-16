@@ -7,6 +7,7 @@ import {
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { FORK_DIGEST_RPC_METHODS } from '../../../../shared/fork/digest'
 import { MOBILE_MANAGED_SERVER_RPC_METHODS } from './runtime-rpc-mobile-host-update-methods'
+import { QUICK_TASK_SUBMIT_METHOD } from '../../../../shared/fork/quick-task-contract'
 
 /** Phone methods the relaying Mac always answers itself, even when the call names a server. */
 export const PAIRED_DESKTOP_METHODS = [
@@ -56,6 +57,7 @@ export const PAIRED_DESKTOP_METHODS = [
   'ui.get',
   'ui.recordFeatureInteraction',
   'ui.set',
+  'ui.setWorkspaceNotificationMuted',
   // The desktop's accounts pane and project pickers target its active runtime, not a workspace's host.
   'accounts.consumeCodexResetCredit',
   'accounts.useClaudeResetGrant',
@@ -103,6 +105,8 @@ export const PAIRED_DESKTOP_METHODS = [
   // The desktop's own repo icons, as small data URLs.
   'sidebarInputs.repoIcons',
   ...MOBILE_MANAGED_SERVER_RPC_METHODS,
+  // Fork (SLRM-2428): the relaying desktop's router bot sees every paired server's bots.
+  QUICK_TASK_SUBMIT_METHOD,
   // Per-section collapse and the sidebar feed exist only with ORCA_SIDEBAR_INPUTS=main.
   ...(ORCA_SIDEBAR_INPUTS_IS_MAIN ? (['ui.setCollapsed', 'sidebarInputs.read'] as const) : [])
 ] as const

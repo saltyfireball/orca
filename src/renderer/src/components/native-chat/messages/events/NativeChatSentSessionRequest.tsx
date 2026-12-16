@@ -1,6 +1,6 @@
 import { Send } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import { useTranslation } from 'react-i18next'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { translate } from '@/i18n/i18n'
 import {
   BOT_REQUEST_CARD_COPY,
@@ -49,7 +49,7 @@ export function NativeChatSentSessionRequest({
   card: SentSessionRequest
   timestamp: number | null
 }): React.JSX.Element {
-  useTranslation()
+  useUiLanguageRevision()
   const { recipient, subject, purpose } = card
   const heading = sentRequestCopy[sentRequestHeading(purpose)]()
   return (

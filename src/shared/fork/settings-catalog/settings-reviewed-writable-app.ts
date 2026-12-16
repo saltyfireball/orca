@@ -54,6 +54,7 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
       'nativeChatComposerDetails',
       'nativeChatComposerMarkdown',
       'nativeChatComposerSpellcheck',
+      'nativeChatContinueInTerminalButton',
       'nativeChatIdleCompaction',
       'nativeChatIdleStopMinutes',
       'nativeChatInlineVisuals',
@@ -63,6 +64,7 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
       'nativeChatPromptSuggestions',
       'nativeChatProviders',
       'nativeChatQueueFollowUps',
+      'botFollowUps',
       'nativeChatResumeWorkOnRestart',
       'nativeChatScrollToLatestOnSend',
       'nativeChatSessionOptions',
@@ -80,6 +82,7 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
       'skipDeleteAutomationConfirm',
       'skipDeleteChatConfirm',
       'skipDeleteWorktreeConfirm',
+      'skipBotAgentSwitchConfirm',
       'skipNewHomeChatConfirm',
       'skipRemoveAccessConfirm'
     ]
@@ -204,6 +207,8 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
       'workspaceDir',
       'workspaceDirHistory',
       'worktreeCardDetailsRow',
+      'worktreeCardProjectBadge',
+      'worktreeCardProjectName',
       'worktreeCardStyleInSettings',
       'worktreeVisibilityDefaults',
       'wslBridgeRemovalNoticesDismissed',

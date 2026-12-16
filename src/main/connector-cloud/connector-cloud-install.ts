@@ -37,7 +37,10 @@ import { forkOwnPrLoopRun } from '../fork/own-pr-loop/own-pr-loop-run' // Fork B
 import { installOwnPrLoopInbox } from '../fork/own-pr-loop/own-pr-loop-inbox' // Fork BAD-819 (FORK.md)
 import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
 import { threadMuteSaves, threadMuteSaving } from './connector-thread-mute-saves'
-import { readThreadMute } from '../external-conversations/external-conversation-link-writes'
+import {
+  linkedSlackThread,
+  readThreadMute
+} from '../external-conversations/external-conversation-link-writes'
 import type { ExternalConversationLinkStore } from '../external-conversations/external-conversation-links'
 
 // A slow GitHub read holds the first hello only this long; a later answer still says a new one.
@@ -275,6 +278,7 @@ function threadMuteDeps(runtime: OrcaRuntimeService, store: ConnectorCloudStore)
   return {
     waiting: new Map(),
     read: (key) => readThreadMute(store, key),
+    thread: (key) => linkedSlackThread(store, key),
     write: threadMuteSaves(store),
     saving: threadMuteSaving,
     // Not known yet (no client runs): keep muting; only a cloud known to lack it lets replies on.

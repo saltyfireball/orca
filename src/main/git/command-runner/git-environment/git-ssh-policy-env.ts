@@ -73,7 +73,8 @@ export async function buildNetworkSshPolicyEnv(
       signal: options.signal,
       onChildTerminated: reportTerminated,
       // A read-only probe holds only admission, which a lost worker returns.
-      workerLossEndsLifetime: true
+      workerLossEndsLifetime: true,
+      boundOutputAfterExit: true
     })
     const payload = resolved.captured?.readStdout(String(stdout)) ?? String(stdout)
     if (unattended) {

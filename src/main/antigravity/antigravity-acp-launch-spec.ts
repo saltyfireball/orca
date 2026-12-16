@@ -38,6 +38,7 @@ import {
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { ANTIGRAVITY_TRANSCRIPT_IMPORT } from './antigravity-transcript-import'
 import { reconcileAntigravityTranscriptHistory } from './antigravity-transcript-reconcile'
+import { forgetReconcileCacheEntry } from './antigravity-transcript-reconcile-cache'
 import { ANTIGRAVITY_ACCOUNT_TYPE_UNSUPPORTED } from '../../shared/agent-accounts/antigravity/antigravity-launch-messages'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { ACP_CHAT_COMMAND_IGNORING_TERMINAL } from '../../shared/agent-launch/catalog/acp-chat-command-display'
@@ -75,6 +76,7 @@ import {
 import { resolveAntigravityProcessCwd } from './antigravity-process-cwd'
 import { readAntigravityOwnHttpMcpServers } from './antigravity-own-mcp-servers'
 import { ANTIGRAVITY_SESSION_STORE_HOOKS } from './antigravity-session-store-hooks'
+import { classifyAntigravityAuthError } from './antigravity-oauth-network-error'
 
 // Chats and terminals share agy's conversation store when a chat runs the host's `agy acp`. A bare
 // `-c` is not refused: managed chats live elsewhere, so it would block agy for every Chat user.
@@ -159,6 +161,7 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
       }
     }
   },
+  classifyAuthError: classifyAntigravityAuthError,
   loginCommand: agentSessionSetupFor('antigravity')?.loginCommand ?? [],
   modelDiscovery: agySessionModelDiscovery(),
   modelConfigFiles: ({ env, homePath }) =>
@@ -211,6 +214,7 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   // `agy` runs text after `/compact` as another turn, so leave compactionInstructions off.
   compaction: true,
   reconcileAtRestHistory: reconcileAntigravityTranscriptHistory,
+  forgetAtRestHistory: forgetReconcileCacheEntry,
   transcriptImport: ANTIGRAVITY_TRANSCRIPT_IMPORT,
   observeChildSessions: observeAntigravityChildSessions,
   sessionHistory: ANTIGRAVITY_SESSION_HISTORY,

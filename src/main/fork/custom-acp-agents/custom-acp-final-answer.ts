@@ -22,7 +22,7 @@ import { resolveTerminalAgentRecipient } from '../../runtime/rpc/methods/orchest
 async function replyWriter() {
   const [{ groupAnswerTurn }, { storeMailReply }] = await Promise.all([
     import('../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'),
-    import('../../runtime/rpc/methods/orchestration/messaging/reply-method')
+    import('../../runtime/rpc/methods/orchestration/messaging/reply-mail-store')
   ])
   return { groupAnswerTurn, storeMailReply }
 }

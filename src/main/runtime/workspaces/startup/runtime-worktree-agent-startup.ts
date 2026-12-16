@@ -29,7 +29,7 @@ import { detectAgentsOnHost } from '../../../preflight/workspace-agent-detection
 import { agentCommandOverrideDetectionOptions } from '../../../preflight/installed-agent-detection'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeManagedWorktreeCreateArgs } from '../creation/runtime-managed-worktree-create-types'
-import { forkWorktreeStartupProfileInputs } from '../../../fork/mcp-profiles/mcp-terminal-launch'
+import { forkWorktreeStartupProfileInputs as forkInputs } from '../../../fork/mcp-profiles/mcp-terminal-launch'
 
 export type WorktreeStartupDraftPaste = { agent: TuiAgent; content: string }
 export type WorktreeStartupFollowup = {
@@ -147,6 +147,7 @@ export async function buildWorktreeStartupForDraft(
           ? { startupCommandDelivery: draftPlan.startupCommandDelivery }
           : {}),
         ...(draftPlan.env ? { env: draftPlan.env } : {}),
+        ...(draftPlan.sessionOptions ? { sessionOptions: draftPlan.sessionOptions } : {}),
         telemetry
       },
       launchRuntime
@@ -169,6 +170,7 @@ export async function buildWorktreeStartupForDraft(
         ? { startupCommandDelivery: startupPlan.startupCommandDelivery }
         : {}),
       ...(startupPlan.env ? { env: startupPlan.env } : {}),
+      ...(startupPlan.sessionOptions ? { sessionOptions: startupPlan.sessionOptions } : {}),
       telemetry
     },
     draftPaste: { agent, content },
@@ -201,11 +203,7 @@ export async function buildWorktreeStartupForAgent(
   }
   const { platform, shell, launchRuntime } = environment.getLaunchRuntime(agent)
   // Fork (BAD-800, BAD-815): a --profile's mode, MCP profile and account apply as on a terminal.
-  const forkProfile = await forkWorktreeStartupProfileInputs(environment, agent, {
-    platform,
-    shell,
-    launchRuntime
-  })
+  const forkProfile = await forkInputs(environment, agent, { platform, shell, launchRuntime })
   const resolvedInputs = resolveAgentStartupPlanInputs({
     agent,
     settings,
@@ -261,6 +259,7 @@ export async function buildWorktreeStartupForAgent(
       ...(startupPlan.env || forkProfile.env
         ? { env: { ...startupPlan.env, ...forkProfile.env } }
         : {}),
+      ...(startupPlan.sessionOptions ? { sessionOptions: startupPlan.sessionOptions } : {}),
       telemetry: agentStartedTelemetry(agent, environment.launchSource)
     },
     launchRuntime,

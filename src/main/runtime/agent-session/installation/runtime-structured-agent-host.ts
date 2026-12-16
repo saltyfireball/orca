@@ -131,7 +131,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       .modelCatalog
   }
 
-  protected getAutomaticSwitchRuntime() {
+  getAutomaticSwitchRuntime() {
     return (this.cachedAutomaticSwitch ??= this.buildAutomaticSwitchRuntime())
   }
 

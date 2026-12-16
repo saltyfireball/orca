@@ -13,7 +13,7 @@ import { spawnAcpStructuredConnection } from './start/acp-structured-spawn'
 import * as childState from './children/acp-structured-child'
 import { acpNotificationEnvelopeSchema, type AcpSessionEvent } from '../protocol/acp-session-events'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
-import { keptAcpStartTime } from '../process/acp-kept-agent'
+import { forkNoteAcpLaunch, keptAcpStartTime } from '../../fork/agent-restart/acp-acquire-hooks'
 import { carryOnKeptAcpAgent } from './start/acp-kept-turn'
 import { acpAgentName } from './acp-structured-agent-definitions'
 import { AcpStructuredLane } from '../journal/acp-structured-lane'
@@ -33,7 +33,6 @@ import {
 import { AcpSessionTitleTracker } from '../timeline/acp-session-title'
 import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-adapter-deps'
 import type { AcpStructuredTurnsDeps } from '../turns/acp-turn-dispatch-contract'
-import { noteForkAgentLaunch } from '../../fork/agent-restart/agent-launch-notes'
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { AcpSharedServerPool } from '../shared-server/acp-shared-server-pool'
 
@@ -123,11 +122,17 @@ export async function acquireAcpStructuredSession(input: {
     whenLane(() => {
       const update = event.kind === 'known' ? event.notification : event.raw
       relayed?.turns.observeSessionUpdate(update)
+      let steeringChanged = false
       if (slot.lane) {
         if (slot.reattaching) {
           slot.history?.keep('session/update', update)
         }
-        routeAcpSessionEvent({ lane: slot.lane, options }, event, now(), slot.reattaching)
+        steeringChanged = routeAcpSessionEvent(
+          { lane: slot.lane, options },
+          event,
+          now(),
+          slot.reattaching
+        )
         if (event.kind === 'known') {
           const isReplay =
             acpNotificationEnvelopeSchema.safeParse(event.notification).data?._meta?.isReplay ===
@@ -155,7 +160,12 @@ export async function acquireAcpStructuredSession(input: {
         }
       }
       if (childState.isAcpReadySession(session) && !session.ended && event.kind === 'known') {
-        reportAcpReadySessionUpdate(session, event.notification.update, deps.onEvent)
+        reportAcpReadySessionUpdate(
+          session,
+          event.notification.update,
+          deps.onEvent,
+          steeringChanged
+        )
       }
     })
   )
@@ -224,15 +234,7 @@ export async function acquireAcpStructuredSession(input: {
   await identity.onSpawned(pid)
   const process = await identity.read(pid)
   // Fork (BAD-1508): what a custom agent started with, so its chat can tell it runs old code.
-  void noteForkAgentLaunch({
-    ...launch,
-    sessionId,
-    agent: spec.agent,
-    accountHome: launch.accountHome ?? launch.launchedAccountHome,
-    pid,
-    processStartTimeMs: process.processStartTimeMs,
-    reattached: relayed?.reattached === true
-  }).catch(() => undefined)
+  forkNoteAcpLaunch(launch, sessionId, spec.agent, pid, process, relayed)
   const child: childState.AcpStructuredChild = {
     events,
     sessionId,
@@ -240,6 +242,9 @@ export async function acquireAcpStructuredSession(input: {
     acquisitionGeneration: generation,
     spec,
     cwd: launch.cwd,
+    ...(spawnedLaunch.visualsScratchFolder
+      ? { visualsScratchFolder: spawnedLaunch.visualsScratchFolder }
+      : {}),
     ...launchPermission,
     connection,
     lane: null,

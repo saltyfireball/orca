@@ -47,7 +47,8 @@ type ProbeHome = {
 type InitializeCheck = (
   connection: AcpAgentConnection,
   initialized: InitializeResponse,
-  folder: string
+  folder: string,
+  launchContext?: { args: readonly string[]; launchedAtMs: number }
 ) => Promise<void>
 
 async function initializeFromDisposableFolder(
@@ -67,6 +68,7 @@ async function initializeFromDisposableFolder(
         env: resolveProviderChildEnv(launch, process.env)
       }))
     ]
+    const launchedAtMs = Date.now()
     outcome.initialized = await runAgentModelCatalogSession(
       () => {
         connection = createAcpAgentConnection(
@@ -77,7 +79,7 @@ async function initializeFromDisposableFolder(
       },
       async (started) => {
         const response = await started.initialize()
-        await check(started, response, folder.path)
+        await check(started, response, folder.path, { args, launchedAtMs })
         return response
       },
       { label: 'Antigravity', timeoutMs }

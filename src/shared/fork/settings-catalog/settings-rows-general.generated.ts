@@ -27,6 +27,8 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"boolean"},"d":"Download and install updates on their own; off by default.","o":true}',
   avatarGenerationAgent:
     '{"t":{"k":"enum","values":["antigravity","codex","grok"]},"d":"The agent the avatar Generate tab used last; it opens on that agent while it can still run.","o":true}',
+  botFollowUps:
+    '{"t":{"k":"enum","values":["queue","steer"]},"d":"A person\'s message to a busy bot in Orca: `steer` joins its running turn, `queue` waits for it to end. Absent means steer.","o":true}',
   botsEnabled:
     '{"t":{"k":"boolean"},"d":"Bots (Settings Bots), on unless turned off. Off hides every bot surface and skips bot runs; bot folders stay on disk. The first-bot card\'s Skip turns this off too, so Enable bots is the one switch that brings them back.","o":true}',
   checkAgentCliUpdates:
@@ -75,8 +77,12 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"object","fields":{"name":{"k":"string"},"address":{"k":"string"}},"nullable":true},"d":"Share this computer: interface picked for \\"Another device\\", kept while it is briefly disconnected.","o":true}',
   searchKeybindingSeed:
     '{"t":{"k":"enum","values":["done","legacy","pending"]},"d":"The original Mac search/clear rollout cohort.","o":true}',
+  skipBotAgentSwitchConfirm:
+    '{"t":{"k":"boolean"},"d":"Switching the agent in a bot\'s own Home Chat switches without asking, once Don\'t ask again was ticked.","o":true}',
   skipClaudeRateLimitResetConfirm:
     '{"t":{"k":"boolean"},"d":"A Claude rate-limit reset spends a saved reset grant on the live account; applies only when one kind fits."}',
+  skipForcePushConfirm:
+    '{"t":{"k":"boolean"},"d":"Force Push can overwrite others\' commits on the remote; keep this skip separate from local confirmations."}',
   skipNewHomeChatConfirm:
     '{"t":{"k":"boolean"},"d":"Legacy preference kept optional for backwards compatibility with existing settings files.","o":true}',
   skipRemoveAccessConfirm:

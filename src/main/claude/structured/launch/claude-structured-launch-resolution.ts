@@ -5,8 +5,7 @@ import {
   prepareClaudeLaunchAccount,
   withClaudeLaunchAccountPin
 } from './claude-launch-account'
-import { noteClaudeLaunchAuth } from '../../../fork/claude-launch-auth/claude-stray-auth'
-import { restoreShellClaudeAuthOnSystemDefault } from '../../../fork/claude-launch-auth/claude-system-shell-auth'
+import * as Fork from '../../../fork/claude-launch/claude-launch-resolution-hooks'
 import { assertStructuredAgentResolutionCurrent } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -40,16 +39,16 @@ import { noteClaudeMcpConfigRefused } from '../../../mcp-servers/mcp-agent-probl
 import type { ClaudeCliFlagSupport } from '../../cli-capabilities/claude-cli-flag-support'
 import { resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
 import { withNativeChatVisualsEnv } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
-import { claudeLaunchResumesTranscript } from './claude-structured-launch-home'
+import {
+  claudeLastLaunchedHome,
+  claudeLaunchResumesTranscript
+} from './claude-structured-launch-home'
 import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { claudeSessionIdForOrcaSession } from '../lifecycle/claude-structured-session-id'
 import {
   pendingAgentSessionRewindFork,
   type AgentSessionRewindFork
 } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import { forkMcpClaudeExtraArgs } from '../../../fork/mcp-profiles/mcp-claude-launch'
-import { forkPauseAllClaudeHooks } from '../../../fork/pause-all/pause-all-claude-self-wake'
-import { forkClaudeAllowAccountSwitchArgs } from '../../../fork/claude-account-move/claude-account-switch-resume'
 
 import type {
   ClaudeStructuredInvocation,
@@ -193,9 +192,11 @@ export function claudeStructuredLaunchPart(
     // --resume fails without a transcript; --session-id collides with an existing one.
     const leafUuid = head && continuesChain ? claudeProviderHandleLeafUuid(head) : null
     const { hasTranscript } = deps
+    const launchedHome = claudeLastLaunchedHome(record)
     const resumeCheck = {
       router,
       recordHome: accountHome.path,
+      ...(launchedHome ? { launchedHome } : {}),
       cwd,
       hasTranscript,
       followDesktopSelection
@@ -207,7 +208,7 @@ export function claudeStructuredLaunchPart(
         leafUuid,
         providerSessionId,
         claudeConfigDir,
-        ephemeral: basis.toolFree
+        ephemeral: basis.readOnly !== null
       }))
     // Fixed homes can be checked before the final account-routing recheck.
     const resumedWithoutRouter =
@@ -226,7 +227,9 @@ export function claudeStructuredLaunchPart(
           {
             ...withClaudeArtifactChoice(base, sources.overlay, deps.artifactTool?.() ?? false),
             // The turn translator relies on Claude's authoritative idle frame when no result arrives.
-            [CLAUDE_SESSION_STATE_EVENTS_ENV]: '1'
+            [CLAUDE_SESSION_STATE_EVENTS_ENV]: '1',
+            CLAUDE_CODE_ENABLE_BG_SHELL_PRESSURE_REAP:
+              base.CLAUDE_CODE_ENABLE_BG_SHELL_PRESSURE_REAP ?? '1'
           },
           visuals?.visuals ?? null
         ),
@@ -240,17 +243,15 @@ export function claudeStructuredLaunchPart(
       record.sessionId,
       followDesktopSelection
     )
-    // BAD-1202: System default with no login of its own runs on the shell's token, as plain claude.
-    const shellAuth = await restoreShellClaudeAuthOnSystemDefault(baseEnv, sources, accountRecipe)
-    // BAD-1192: what this launch signs in with, so a provider that got other auth shows (FORK.md).
-    noteClaudeLaunchAuth(record.sessionId, baseEnv, shellAuth)
+    // Fork (BAD-1202, BAD-1192): the shell's token on a bare System default, and what it signs in with.
+    await Fork.launchAuth(record.sessionId, baseEnv, sources, accountRecipe)
     const launchHome = accountRecipe.home
     // Read the config of the account directory the spawn pins, as session acquisition does.
     const launchEnv = { ...baseEnv, ...claudeConfigDirEnvPatch(launchHome, { env: baseEnv }) }
     const chromeArgs = await claudeInChromeDefaultArgs(launchEnv, [...prefixArgs, ...launchArgs])
     const resumesTranscript = resumedWithoutRouter ?? (await resumes(launchHome))
     // Fork (BAD-1673): Orca's resume after Orca's account switch keeps going on claude 2.1.341+.
-    const allowSwitch = await forkClaudeAllowAccountSwitchArgs(resumesTranscript, deps, probeLaunch)
+    const allowSwitch = await Fork.allowSwitchArgs(resumesTranscript, deps, probeLaunch)
     if (fork?.throughEntryId && !resumesTranscript) {
       // Fork sources must pass the same account-history check as resumes.
       await claudeLaunchResumesTranscript({
@@ -261,14 +262,7 @@ export function claudeStructuredLaunchPart(
       })
     }
     // Fork (FORK.md "MCP profiles"): the chat's MCP profile, which also narrows the host list (BAD-1377).
-    const forkMcp = await forkMcpClaudeExtraArgs(
-      basis,
-      cwd,
-      launchHome,
-      baseEnv,
-      discovery.extraArgs,
-      tools
-    )
+    const forkMcp = await Fork.mcpArgs(basis, cwd, launchHome, baseEnv, discovery.extraArgs, tools)
     // Refused, no host server reaches Claude, so none is recorded as Orca's or leaks its token.
     const offered = refused.mcpConfig ? tools.beside(tools.hostNames).tools : forkMcp.tools
     // The host list's servers the launch account's own Claude config doesn't already name.
@@ -286,7 +280,7 @@ export function claudeStructuredLaunchPart(
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,
           ...discovery,
-          ...forkPauseAllClaudeHooks(
+          ...Fork.forkPauseAllClaudeHooks(
             record.sessionId,
             await claudeBotSessionOptions(basis, linked.projects, delivered, flags)
           ),

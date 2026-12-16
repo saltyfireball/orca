@@ -29,7 +29,7 @@ export async function dispatchSafely(
   body: AgentJournalMessageItem,
   own: AgentJournalMessageItem,
   requestedAt: number,
-  submission: Pick<AgentJournalSubmission, 'origin' | 'source'> & {
+  submission: Pick<AgentJournalSubmission, 'origin' | 'source' | 'fence' | 'targetSelection'> & {
     options?: AgentSessionExecutionOptions | undefined
     forkCustomAcpTurn?: ReturnType<ReturnType<typeof structuredAgentSessionRideAlong>['forkTurn']>
   },
@@ -39,7 +39,8 @@ export async function dispatchSafely(
   signal?: AbortSignal
 ): Promise<AgentSessionDispatchOutcome> {
   const { admitFreshInput } = ctx
-  const { options: executionOptions, origin, source, forkCustomAcpTurn } = submission
+  const { origin, source, forkCustomAcpTurn } = submission
+  const executionOptions = effectiveHandoverExecutionOptions(ctx.record?.(), submission)
   try {
     const outcome = await ctx.adapter.dispatch({
       sessionId: ctx.sessionId,
@@ -152,6 +153,17 @@ export function cancelledDispatch(
       { surface: 'rejection' }
     )
   }
+}
+
+export function effectiveHandoverExecutionOptions(
+  record: { providerSwitchedAtFence?: number } | null | undefined,
+  submission: { fence: number; targetSelection?: unknown; options?: AgentSessionExecutionOptions }
+): AgentSessionExecutionOptions | undefined {
+  return record?.providerSwitchedAtFence !== undefined &&
+    submission.fence < record.providerSwitchedAtFence &&
+    !submission.targetSelection
+    ? undefined
+    : submission.options
 }
 
 /** Run pre-dispatch baseline capture/restore-fence wait; fail closed with a rejected outcome on fence timeout. */

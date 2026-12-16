@@ -1,3 +1,4 @@
+import { forkModeRestart } from '../../../fork/mode-restart/submission-restart-mode'
 import {
   accountSwitchRefreshDue,
   createFreshInputAdmission
@@ -7,8 +8,11 @@ import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-s
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { continuingStructuredAgentSessionInput } from './structured-agent-session-handing-over'
-import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
-import { awaitToolsRefresh } from './structured-agent-session-delivery-loop-deps'
+import {
+  awaitToolsRefresh,
+  launchRefreshDue,
+  type StructuredAgentSessionDeliveryLoopDeps
+} from './structured-agent-session-delivery-loop-deps'
 import type {
   StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChild
@@ -44,16 +48,11 @@ export async function beginStructuredAgentSessionInputHandover(
   isDisposed: () => boolean
 ): Promise<StructuredAgentSessionPendingHandover | null> {
   let binding = awaitedChild
-  // Fork (BAD-1316): the mode a restart of this submission already made for. A child launched for
-  // a mode and still reading as another cannot be fixed by launching it again, and each launch
-  // adds a provider handle until the chain is full and the chat dies.
-  let restartedForMode: string | undefined
   let recorder = deps.recordRanOptions?.(sessionId, binding.fence, next)
   const ownsInput = () => deps.sessions.get(sessionId) === session
   const isBound = () => deps.sessions.get(sessionId) === session && session.child === binding
   const isCurrent = () => isBound() && !binding.close
-  const toolsRefresh = async () =>
-    (await deps.launchToolsRefreshDue?.(sessionId, next.clientMessageId)) ?? 'not-due'
+  const toolsRefresh = () => launchRefreshDue(deps, sessionId, next.clientMessageId)
   const toolsDue = async () => (await toolsRefresh()) === 'due'
   const accountDue = (signal?: AbortSignal) =>
     accountSwitchRefreshDue(deps, sessionId, next.clientMessageId, signal)
@@ -112,8 +111,7 @@ export async function beginStructuredAgentSessionInputHandover(
         next,
         () => binding,
         validate,
-        toolsRefresh,
-        () => restartedForMode
+        toolsRefresh
       ),
       continueInput: async (signal, rebind, reason = 'auto') => {
         const failed = (
@@ -184,17 +182,16 @@ export async function beginStructuredAgentSessionInputHandover(
                   (deps.adapter.permissionModeRequiresAcquisition?.(sessionId, latest) ??
                     latest !== binding.permissionMode))
               // Past the hold a replay stays acked, so only 'due' (never 'pending') replaces a child.
+              // Fork (BAD-1316): a mode this submission's restart made for is not restarted for again.
               const acquire =
                 reason === 'tools'
                   ? await toolsDue()
                   : reason === 'account'
                     ? await accountDue(signal)
-                    : reason === 'replaced' || (permissionAcquire && latest !== restartedForMode)
+                    : reason === 'replaced' || forkModeRestart(next, permissionAcquire, latest)
               if (!acquire) {
                 return null
               }
-              // Fork (BAD-1316): a mode this submission's restart made for is not restarted for again.
-              restartedForMode = permissionAcquire ? (latest ?? undefined) : restartedForMode
               await (deps.stopPermissionTransitionChild
                 ? deps.stopPermissionTransitionChild(sessionId)
                 : deps.retireOutgrownChild(sessionId, next.clientMessageId))

@@ -16,6 +16,7 @@ import {
   sendDueUsageLimitContinues,
   sendUsageLimitContinue,
   type UsageLimitContinueSendCut as Cut,
+  type UsageLimitRestart as Restart,
   type UsageLimitTrackedAttempt as Attempt
 } from './structured-agent-session-usage-limit-send'
 import { forkUsageLimitCutSeen } from '../../../fork/limit-resume/limit-resume-native'
@@ -33,6 +34,7 @@ export function resolveUsageLimitReadState(args: {
   const now = deps.now()
   if (
     !cut ||
+    deps.host.ephemeralSession?.(id) === true ||
     !holds.schedulable(id, cut, now) ||
     deps.host.usageLimitAutoContinue?.isSupersededRun?.(id, cut.turnEndedAt)
   ) {
@@ -169,6 +171,7 @@ export async function runUsageLimitContinueSweep(args: {
   holds: UsageLimitAccountHolds
   cold: UsageLimitColdCuts
   attempts: Map<string, Attempt>
+  restarts: Map<string, Restart>
   candidates: Iterable<string>
   scopedIds?: ReadonlySet<string>
   activeCut: (id: string, read: HostUsageLimitCut | null) => HostUsageLimitCut | null
@@ -183,6 +186,7 @@ export async function runUsageLimitContinueSweep(args: {
     holds,
     cold,
     attempts,
+    restarts,
     candidates,
     scopedIds,
     activeCut,
@@ -294,6 +298,7 @@ export async function runUsageLimitContinueSweep(args: {
   await sendDueUsageLimitContinues({
     due,
     deps,
+    restarts,
     send: (id, cut) =>
       sendSwitchedUsageLimitContinue({ deps, holds, cold, attempts, eligible, id, cut })
   })

@@ -91,7 +91,7 @@
 1 src/renderer/src/components/terminal-pane/render-health/terminal-render-desync-sentinel.ts
 1 src/renderer/src/diagnostics/crash-reporting/crash-diagnostics.ts
 1 src/renderer/src/fork/worker-archive/ForkWorkerArchiveReporter.tsx # fork (BAD-669): a heartbeat; the host drops the window's focused workspace when the reports stop, so it must not pause while hidden
-1 src/renderer/src/lib/agent-session/hibernation/agent-hibernation-coordinator.ts
+1 src/renderer/src/lib/agent-session/hibernation/agent-hibernation-schedule.ts
 1 src/renderer/src/lib/window-activity/use-now.ts
 1 src/renderer/src/lib/window-activity/window-visibility-interval.ts
 1 src/renderer/src/runtime/hosts/wsl/wsl-refused-read-watch.ts

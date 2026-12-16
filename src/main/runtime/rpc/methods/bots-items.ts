@@ -33,6 +33,8 @@ import { defineMethod, type RpcContext } from '../core'
 import { itemsAccess, itemsReader, itemsWriter } from './bots-items-caller'
 import { assertItemsOfBot, ownerActor } from './bots-items-owner-person'
 import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
+// Fork (BAD-747): owner steps, listed here as bots-items-owner-methods.ts sits at its line budget.
+import { STEP } from './bots-items-owner-step-method'
 import { BOT_ITEMS_WRITE_METHODS } from './bots-items-write-methods'
 import {
   botNamed,
@@ -288,6 +290,7 @@ export const BOT_ITEMS_METHODS = [
   ...BOT_ITEMS_WRITE_METHODS,
   REASSIGN,
   ...BOT_ITEMS_OWNER_METHODS,
+  STEP,
   OWNER_REASSIGN,
   LIST,
   SHOW

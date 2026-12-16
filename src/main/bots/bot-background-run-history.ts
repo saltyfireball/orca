@@ -16,6 +16,8 @@ export type LookAroundRun = {
   /** Fork (BAD-818): Pause all skipped its scheduled slot. The slot is used up, so the next run
    *  waits for the next slot, but it never ran: neither a failure nor a stand-in for a later slot. */
   paused?: true
+  /** Started without a saved provider thread, so continuing its chat starts empty instead of resuming. */
+  ephemeral?: true
 }
 
 /** `accountId`: the saved account the limit hit, where one home holds several (agy's). */
@@ -33,9 +35,15 @@ export function withBackgroundRun<S extends BackgroundRuns>(
   state: S,
   sessionId: string,
   now: number,
-  max: number
+  max: number,
+  ephemeral = false
 ): S {
-  const all: LookAroundRun[] = [...state.runs, { sessionId, startedAt: now }]
+  const entry: LookAroundRun = {
+    sessionId,
+    startedAt: now,
+    ...(ephemeral ? { ephemeral: true as const } : {})
+  }
+  const all: LookAroundRun[] = [...state.runs, entry]
   // Runs a sleeping host cut short go first, so retries never push out what really happened.
   const over = all.length - max
   const cut = all.filter((run) => run.asleep === true).slice(0, Math.max(0, over))

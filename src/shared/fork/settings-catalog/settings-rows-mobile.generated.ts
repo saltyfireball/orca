@@ -21,5 +21,7 @@ export const FORK_SETTINGS_ROWS_MOBILE = {
   mobilePairingCustomAddresses:
     '{"t":{"k":"array","of":{"k":"string"}},"d":"Saved custom addresses available in both mobile pairing pickers.","o":true}',
   mobilePairingInterface:
-    '{"t":{"k":"object","fields":{"name":{"k":"string"},"address":{"k":"string"}},"nullable":true},"d":"Mobile pairing: adapter picked in the address picker, restored once discovery lists it again (by name after a renumber).","o":true}'
+    '{"t":{"k":"object","fields":{"name":{"k":"string"},"address":{"k":"string"}},"nullable":true},"d":"Mobile pairing: adapter picked in the address picker, restored once discovery lists it again (by name after a renumber).","o":true}',
+  mobilePairingRelayLocalPath:
+    '{"t":{"k":"boolean"},"d":"Relay codes also offer a WiFi/Tailscale path, which opens the pairing listener to the network; false pairs over Relay only.","o":true}'
 }

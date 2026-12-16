@@ -66,6 +66,21 @@ export function forkProgramResumeSpawnCommitted(spawn: SpawnCommitted): void {
     )
 }
 
+/** spawn-operation.ts's one-line hook (it sits at its line budget): the committed spawn's facts. */
+export function forkProgramResumeSpawnOutcome(
+  args: { command?: string; launchAgent?: unknown },
+  facts: { savedResumePaneKey?: string | null; paneKey?: string | null; launchConfig?: unknown },
+  isReattach: boolean | undefined,
+  ptyId: string
+): void {
+  forkProgramResumeSpawnCommitted({
+    paneKey: facts.savedResumePaneKey ?? facts.paneKey ?? null,
+    ptyId,
+    isReattach: isReattach === true,
+    launches: Boolean(args.command?.trim() || args.launchAgent || facts.launchConfig)
+  })
+}
+
 /** PTY output hook. */
 export function forkProgramResumeIngest(ptyId: string, data: string): void {
   live().ingest(ptyId, data)

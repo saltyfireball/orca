@@ -5,7 +5,7 @@ import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translat
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import * as Fork from '@/fork/bot-chat-hide/bot-sidebar-chats-hooks'
 import type { Bot } from '../../../../shared/bot-types'
 import { botChatFoldKey, chatFoldSummary } from '../../../../shared/bots/bot-chat-tree'
@@ -86,7 +86,10 @@ export function BotSidebarChats({
     () => listed.map((chat) => botChatFoldKey(bot.hostId, bot.id, chat.chatId)),
     [listed, bot.hostId, bot.id]
   )
-  const folds = useAppStore(useShallow((s) => foldKeys.map((key) => s.botChatFolds[key])))
+  const folds = useAppStoreFields(
+    ['botChatFolds'],
+    useShallow((s) => foldKeys.map((key) => s.botChatFolds[key]))
+  )
   const view = useMemo(() => {
     const foldById = new Map(listed.map((chat, index) => [chat.chatId, folds[index]]))
     return buildBotSidebarTree({
@@ -230,8 +233,8 @@ export function BotSidebarChats({
       bot={bot}
       // Listed under "Hide older", a chat is its row alone: its workspace cards (and their reads) stay
       // unmounted until it is opened or lifts back up.
-      view={folded ? olderRowView(chatView) : chatView}
-      tell={forkTells.get(chatView.chat.chatId) ?? null}
+      // Fork (BAD-1471): the view carries what tells it from a listed chat with the same title.
+      view={Fork.withTell(folded ? olderRowView(chatView) : chatView, forkTells)}
       folded={folded}
       // The list's one front-tab read marks the current row, so no row subscribes to the tabs itself.
       active={front?.entityId === chatView.chat.chatId}
@@ -311,7 +314,6 @@ function trailingText(
 function BotSidebarChat({
   bot,
   view,
-  tell,
   folded,
   active,
   onOlderFocus,
@@ -321,9 +323,7 @@ function BotSidebarChat({
   onOpen
 }: {
   bot: Bot
-  view: BotSidebarChatView<Worktree>
-  /** Fork (BAD-1471): what tells it from a listed chat with the same title. */
-  tell: string | null
+  view: BotSidebarChatView<Worktree> & { tell?: string | null }
   /** Listed under "Hide older". */
   folded: boolean
   /** The chat's tab is the one in front of the bot's home. */
@@ -337,7 +337,7 @@ function BotSidebarChat({
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
-  const { chat, foldable, open, lines, paging, steps } = view
+  const { chat, foldable, open, lines, paging, steps, tell = null } = view
   const { toggle, highlight } = useBotChatPress(bot, chat.chatId)
   const title = chat.origin === 'home' ? t('bots.chats.home', 'Home Chat') : chat.title
   const label = useBotChatLabel(chat, title)
