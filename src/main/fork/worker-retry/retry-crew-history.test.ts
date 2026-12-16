@@ -46,7 +46,8 @@ function runtimeFor(
     showManagedTerminalWorkspace: async () => ({ id: 'wt_1', path: '/work/app', repoId: 'repo_1' }),
     getTerminalPaneKey: () => pane,
     requireStore: () => ({ getSettings: () => ({ forkWorkerRetry: true, ...settings }) }),
-    notifyMessageArrived: vi.fn()
+    notifyMessageArrived: vi.fn(),
+    getExternalConversationSeam: () => null
   } as unknown as OrcaRuntimeService
 }
 

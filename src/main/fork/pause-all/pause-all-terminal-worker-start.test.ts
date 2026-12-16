@@ -92,7 +92,8 @@ const runtime = {
   showRepo: async () => ({ id: 'repo_1', path: '/work/app', kind: 'git' }),
   requireStore: () => ({ getSettings: () => ({}) }),
   notifyMessageArrived: vi.fn(),
-  cancelMessageWaiters: vi.fn()
+  cancelMessageWaiters: vi.fn(),
+  getExternalConversationSeam: () => null
 } as unknown as OrcaRuntimeService
 
 beforeEach(() => {

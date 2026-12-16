@@ -124,7 +124,8 @@ const serverRuntime = {
   removeManagedWorktree: async () => undefined,
   getWorktreePs: async () => ({
     worktrees: [{ worktreeId: attempt.id, agents: agentsInAttempt, bot: serverPsBot() }]
-  })
+  }),
+  getExternalConversationSeam: () => null
 } as unknown as OrcaRuntimeService
 
 /** The bot's own worker on the server, started from the home with the bot named (BAD-1038). */
@@ -393,7 +394,8 @@ describe('a best-of attempt sent to a paired server', () => {
         botOfWorktree: (id: string) => (id === 'repo1::/h/wren-task' ? 'bot-wren' : null)
       },
       requireStore: () => ({ getBots: () => BOTS }),
-      getOrchestrationDb: () => homeDb
+      getOrchestrationDb: () => homeDb,
+      getExternalConversationSeam: () => null
     } as unknown as OrcaRuntimeService
     const caller = { orcaSessionId: null, paneKey: 'tab-caller:1' }
     expect(await forkStartedByBotCarry(home, caller, async () => 'repo1::/h/wren-task')).toEqual({

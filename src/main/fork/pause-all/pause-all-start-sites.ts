@@ -49,8 +49,6 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
   [`${M}fork/pr-babysit/pr-babysit-hooks.ts`, 'idleRecoveryChatPort', 'pr-babysit'],
   [`${M}fork/pr-nudge/pr-nudge-hooks.ts`, 'idleRecoveryChatPort', 'pr-nudge'],
   [`${M}google/google-trigger-checker.ts`, 'runForEvent', 'automations'],
-  [`${M}lark/lark-bridge.ts`, 'seam.start', 'connector-turns'],
-  [`${M}lark/lark-bridge.ts`, 'seam.send', 'connector-turns'],
   [
     `${M}runtime/integrations/automations/runtime-automation-controller.ts`,
     'runForEvent',

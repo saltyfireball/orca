@@ -50,7 +50,8 @@ function rig() {
     bots: { enabled: () => true, list: () => [BOT as unknown as Bot] },
     ensureChat,
     startSession,
-    botWork: { pullRequests: async () => [] }
+    botWork: { pullRequests: async () => [] },
+    launchOptions: () => ({})
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an empty store has no links to find.
   const store = {

@@ -117,7 +117,16 @@ async function startAgyChat(saved: AgentChatPermissionChoice | undefined) {
       }
     })
   )
-  agent.on('session/new', (frame) => agent.reply(frame, { sessionId: 'agy-1' }))
+  // Antigravity refuses an open that lists no models.
+  agent.on('session/new', (frame) =>
+    agent.reply(frame, {
+      sessionId: 'agy-1',
+      models: {
+        currentModelId: 'gemini-3.5-flash',
+        availableModels: [{ modelId: 'gemini-3.5-flash', name: 'Gemini 3.5 Flash' }]
+      }
+    })
+  )
   agent.on('session/set_config_option', (frame) => {
     const { configId, value } = ConfigOption.parse(frame.params)
     modes.push(value)

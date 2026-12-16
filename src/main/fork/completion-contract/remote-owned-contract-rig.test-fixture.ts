@@ -121,11 +121,13 @@ export function rig(options: RigOptions & ServerDbOptions = {}) {
     resolveRuntimeFileTarget: async () => ({
       worktree: { repoId, path: folder, git: { branch: options.git ? 'main' : '' } },
       executionHostId: 'local'
-    })
+    }),
+    getExternalConversationSeam: () => null
   } as unknown as OrcaRuntimeService
 
   const serverStarts: Record<string, unknown>[] = []
   /** The server's side of `orchestration.workerStart`: its params schema and its ordinary dispatch creation. */
+  let serverRun: ReturnType<typeof serverHold.serverDb.createRun> | undefined
   const startOnServer = (raw: Record<string, unknown>) => {
     // The server's dispatcher names the peer Run's coordinator as the caller (orchestration-peer-caller.ts).
     const params = WorkerStartParams.parse({ ...raw, from: 'run:peer' })
@@ -141,11 +143,12 @@ export function rig(options: RigOptions & ServerDbOptions = {}) {
             }
           }).run_id
         )!
-      : serverHold.serverDb.createRun({
+      : // One Run per home Run, as a real server keeps it: a --retry-of start lands in the same one.
+        (serverRun ??= serverHold.serverDb.createRun({
           objective: 'peer',
           coordinatorHandle: 'term_peer',
           coordinatorPaneKey: 'tab-p::33333333-3333-4333-8333-333333333333' as never
-        })
+        }))
     return dispatchOn(serverRuntime, serverHold.serverDb, params, peerRun)
   }
 
@@ -225,7 +228,8 @@ export function rig(options: RigOptions & ServerDbOptions = {}) {
         )
       }
       throw new Error(`unexpected call ${name}`)
-    }
+    },
+    getExternalConversationSeam: () => null
   } as unknown as OrcaRuntimeService
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these methods read only the runtime and the caller.
   const homeCtx = { runtime: homeRuntime, orchestrationCaller: undefined } as unknown as RpcContext

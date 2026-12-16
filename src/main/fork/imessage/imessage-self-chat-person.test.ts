@@ -250,7 +250,8 @@ describe('iMessage turns under Pause all (BAD-1789)', () => {
         bots: { enabled: () => true, list: () => [BOT as unknown as Bot] },
         ensureChat,
         startSession,
-        botWork: { pullRequests: async () => [] }
+        botWork: { pullRequests: async () => [] },
+        launchOptions: () => ({})
       })
     }
     return { seam, host, ensureChat, startSession }
@@ -270,13 +271,16 @@ describe('iMessage turns under Pause all (BAD-1789)', () => {
     s.seam.dispose('connectors_disabled')
   })
 
-  it('reaches the bot’s chat when not paused', async () => {
+  it('reaches a chat in the bot’s home when not paused', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const s = realSeam()
     const r = await connected(true, s.seam, s.host)
     r.write('start the nightly job')
     await r.bridge.poll()
-    expect(s.ensureChat).toHaveBeenCalledWith(BOT.id)
+    expect(s.startSession).toHaveBeenCalledWith(
+      expect.objectContaining({ id: BOT.id }),
+      expect.anything()
+    )
     r.bridge.stop()
     s.seam.dispose('connectors_disabled')
   })

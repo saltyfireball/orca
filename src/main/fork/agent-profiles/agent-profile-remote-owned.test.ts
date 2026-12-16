@@ -68,6 +68,7 @@ function runtimeWith(capabilities: string[], serverMcpProfiles: string[] = []) {
     resolveOrchestrationWorkerServer: async () => server,
     ensureOrchestrationFederationRelay: () => undefined,
     notifyMessageArrived: () => undefined,
+    getExternalConversationSeam: () => null,
     bots: { list: () => [] },
     callOrchestrationWorkerServer: async (_environmentId: string, method: string) =>
       method === 'fork.mcpProfiles.list'

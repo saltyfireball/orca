@@ -114,7 +114,8 @@ const runtime = {
   showManagedTerminalWorkspace: async () => ({ id: 'wt_1', path: '/work/app', repoId: 'repo_1' }),
   getTerminalPaneKey: () => 'tab-c::22222222-2222-4222-8222-222222222222',
   requireStore: () => ({ getSettings: () => settings }),
-  notifyMessageArrived: vi.fn()
+  notifyMessageArrived: vi.fn(),
+  getExternalConversationSeam: () => null
 } as unknown as OrcaRuntimeService
 
 const workspace: {

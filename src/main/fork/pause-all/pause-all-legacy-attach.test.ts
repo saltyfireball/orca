@@ -84,7 +84,8 @@ async function attachRequest(): Promise<Record<string, unknown>> {
     getTerminalOrchestrationCliCommand: () => 'orca',
     notifyMessageArrived: () => undefined,
     getTerminalPaneKey: () => 'tab-c::22222222-2222-4222-8222-222222222222',
-    getTerminalProcessIncarnation: () => 'pid-c'
+    getTerminalProcessIncarnation: () => 'pid-c',
+    getExternalConversationSeam: () => null
   } as unknown as OrcaRuntimeService
   await startFederatedWorker({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the start reads only these fields of the worker-start params.
@@ -126,7 +127,8 @@ async function attachOnServer(sent: Record<string, unknown>) {
     detectProjectLaunchContext: async () => ({ agents: ['claude', 'codex'] }),
     getRuntimeId: () => 'runtime_server',
     validateOrchestrationAgentLauncher: () => undefined,
-    showManagedTerminalWorkspace: placed
+    showManagedTerminalWorkspace: placed,
+    getExternalConversationSeam: () => null
   } as unknown as OrcaRuntimeService
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the registered handler takes params and a context like every RPC handler.
   const handler = ORCHESTRATION_FEDERATION_ATTACH_METHODS[0]!.handler as (
