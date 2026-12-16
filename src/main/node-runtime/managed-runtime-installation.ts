@@ -148,7 +148,8 @@ export class ManagedRuntimeInstallation {
       // A copy Orca isn't keeping current offers its own Update.
       ...(((this.runtime.refreshPin && this.deps.updatesEnabled?.() !== false) || pinPending) && {
         updatesAutomatically: true as const
-      })
+      }),
+      ...(await this.autoUpdater.forkWaiting({ source, ...installed, pin })) // Fork (BAD-1865)
     }
   }
 

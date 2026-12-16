@@ -2,6 +2,7 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { ManagedRuntimeInstallState } from '../../../../shared/agent-launch/installation/managed-runtime-install'
 import type { ManagedRuntimeInstallSnapshot } from '@/runtime/hosts/installation/managed-runtime-install-status'
+import { forkManagedRuntimeWaitingText } from '@/fork/agent-cli-update/fork-managed-runtime-waiting'
 
 export type ManagedRuntimeInstallAction =
   | { kind: 'install'; label: string }
@@ -152,7 +153,8 @@ function settledView(
         version: state.installedVersion
       }),
       null,
-      null,
+      // Fork (BAD-1865): when the newer release it waits a day for installs.
+      forkManagedRuntimeWaitingText(t, state.forkWaiting),
       menu
     )
   }

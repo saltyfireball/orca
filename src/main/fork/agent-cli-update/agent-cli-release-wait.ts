@@ -12,11 +12,9 @@ import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesyste
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { writeDurableSecureJsonFile } from '../../../shared/secure-storage/secure-file-async-write'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { FORK_RELEASE_WAIT_MS, forkNoteReleaseSeen } from './release-first-seen'
 
-export const FORK_AGENT_CLI_RELEASE_WAIT_MS = 24 * 60 * 60_000
-const MAX_VERSIONS = 16
-// A first-seen time this far ahead of the clock means the clock went back: the wait starts again.
-const CLOCK_SKEW_MS = 5 * 60_000
+export const FORK_AGENT_CLI_RELEASE_WAIT_MS = FORK_RELEASE_WAIT_MS
 const VERSION = /^\d+\.\d+\.\d+$/
 
 const ledgerSchema = lazyZodSchema(() =>
@@ -60,30 +58,16 @@ export function forkAgentCliReleaseWaited(
   }
   return serialized(async () => {
     const ledger = await readLedger()
-    const seen = { ...ledger[agent] }
-    let changed = false
-    for (const version of Object.keys(seen)) {
-      if (!VERSION.test(version) || compareAppVersions(version, installed) <= 0) {
-        delete seen[version]
-        changed = true
-      }
-    }
-    const first = seen[release]
-    if (first === undefined || first > now + CLOCK_SKEW_MS) {
-      seen[release] = now
-      changed = true
-    }
-    const kept = Object.entries(seen)
-      .sort(([a], [b]) => compareAppVersions(b, a))
-      .slice(0, MAX_VERSIONS)
-    if (changed) {
+    const noted = forkNoteReleaseSeen(ledger[agent] ?? {}, release, installed, now, (version) =>
+      VERSION.test(version)
+    )
+    if (noted.changed) {
       // A write that fails keeps the wait: the next check records the version again.
-      await writeDurableSecureJsonFile(ledgerPath(), {
-        ...ledger,
-        [agent]: Object.fromEntries(kept)
-      }).catch(() => false)
+      await writeDurableSecureJsonFile(ledgerPath(), { ...ledger, [agent]: noted.seen }).catch(
+        () => false
+      )
     }
-    return now - seen[release] >= FORK_AGENT_CLI_RELEASE_WAIT_MS
+    return noted.waited
   })
 }
 

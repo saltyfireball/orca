@@ -44,6 +44,8 @@ export type ManagedRuntimeInstallState = {
   installedCurrent: boolean
   /** Orca keeps its copy on the latest release by itself, so clients never prompt to update it. */
   updatesAutomatically?: true
+  /** Fork (BAD-1865): the newer release Orca's copy waits a day for, and when it installs (ms). */
+  forkWaiting?: { version: string; installAt: number }
   /** The pinned release's folder is there but not whole; Install repairs it. */
   damaged?: boolean
   /** Orca's copy is there to remove, whole or damaged; absent from a host without Remove. */

@@ -11,6 +11,7 @@ import {
   type ManagedRuntimeInstallationDeps
 } from './managed-runtime-installation'
 import { followLatestRelease } from './managed-runtime-latest-release'
+import { forkManagedRuntimeLedgerFile } from '../fork/agent-cli-update/managed-runtime-release-wait'
 import { noteRuntimeReleaseUser } from './managed-runtime-release-users'
 import {
   ManagedRuntimeStartError,
@@ -122,6 +123,10 @@ async function settled(subject: ManagedRuntimeInstallation) {
   })
   return subject.status(false)
 }
+
+// Fork (BAD-1865): a latest-release copy installs a day after this host first saw the release.
+const releaseSeenADayAgo = () =>
+  writeFile(forkManagedRuntimeLedgerFile(root), `{"1.5.2": ${Date.now() - 86_400_000}}`)
 
 const launches = () => resolveInstalledRuntimeRelease(root, PINNED.pin).release
 
@@ -439,6 +444,7 @@ describe('the managed CLI, which follows its latest release', () => {
 
   it('reads an installed copy from disk and only asks for the latest release during an update', async () => {
     await seedRelease(OLD)
+    await releaseSeenADayAgo()
     let version: ManagedRuntimePin | null = null
     const refreshPin = vi.fn(async () => {
       version = PINNED.pin
@@ -567,6 +573,7 @@ describe('the managed CLI, which follows its latest release', () => {
   it('keeps retrying a failed update hourly, without lengthening the wait', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     await seedRelease(OLD)
+    await releaseSeenADayAgo()
     const fetcher = serve(Buffer.from('not the pinned server'))
     const subject = installation(fetcher, { runtime: cli() })
     for (let attempt = 1; attempt <= 3; attempt += 1) {
@@ -584,6 +591,7 @@ describe('the managed CLI, which follows its latest release', () => {
   it('retries a cancelled update an hour later', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     await seedRelease(OLD)
+    await releaseSeenADayAgo()
     const held = heldServe()
     const subject = installation(held.fetcher, { runtime: cli() })
     await subject.updateIfBehind()

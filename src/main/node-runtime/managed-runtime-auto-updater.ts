@@ -17,6 +17,10 @@ import {
   type ManagedRuntimePin
 } from './managed-runtime-release'
 import { isFinalInstallFailure } from './managed-runtime-release-install'
+import {
+  forkManagedRuntimeReleaseWaited,
+  forkManagedRuntimeWaiting
+} from '../fork/agent-cli-update/managed-runtime-release-wait'
 
 const LATEST_RETRY_MS = 60 * 60_000
 // An install nobody asked for keeps this much more free than one the user started: the old release
@@ -62,7 +66,7 @@ export class ManagedRuntimeAutoUpdater {
 
   constructor(
     private readonly runtime: ManagedRuntime,
-    root: string,
+    private readonly root: string,
     private readonly host: AutoUpdateHost
   ) {
     this.pinned = runtime.updatesToPin
@@ -141,6 +145,16 @@ export class ManagedRuntimeAutoUpdater {
     if (last?.version === state.version && Date.now() - last.at < LATEST_RETRY_MS) {
       return false
     }
+    // Fork (BAD-1865): a release this host first saw under a day ago waits; status says until when.
+    if (
+      !(await forkManagedRuntimeReleaseWaited(this.root, state.version, state.installedVersion))
+    ) {
+      host.changed()
+      return false
+    }
+    if (host.busy() || !host.enabled()) {
+      return false
+    }
     this.lastLatest = { version: state.version, at: Date.now() }
     host.install({ automatic: true })
     return true
@@ -159,6 +173,11 @@ export class ManagedRuntimeAutoUpdater {
       unwatch?.()
     }
     return !controller.signal.aborted
+  }
+
+  /** Fork (BAD-1865): the release this copy waits a day for, and when it installs, for status. */
+  forkWaiting(copy: Parameters<typeof forkManagedRuntimeWaiting>[3]) {
+    return forkManagedRuntimeWaiting(this.root, this.runtime, this.host.enabled(), copy)
   }
 
   /** Whether clients may leave Update out: this process's check is still to run and will fetch the pin. */

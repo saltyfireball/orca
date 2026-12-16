@@ -11248,8 +11248,33 @@ ones `SLRM-123 `).
     the newer one installs at 36; a clock gone back starts the wait again. Upstream's
     `agent-cli-auto-update-admission.test.ts` and BAD-1788's `agent-cli-update-off.test.ts` stand
     the wait in.
+  - **Orca's own copies (BAD-1865).** Orca's managed copy of an agent CLI that follows its
+    latest release (Claude, Codex and the other CLI and ACP server copies built on
+    `followLatestRelease`) had a second updater, `ManagedRuntimeAutoUpdater.installIfBehind`, that
+    installed a newer release as soon as the check saw it. It now asks
+    `forkManagedRuntimeReleaseWaited` first: under 24 hours since this host first saw the release,
+    no install (same rules as above: the host's clock, a clock gone back starts again, a release
+    replaced within the day waits for the newer one's own day). The time is kept beside the
+    copy's release folder (`.<root>-fork-release-first-seen.json`, next to the pinned record;
+    launch reclaim deletes unknown names inside the folder). The check runs after launch and on
+    use, so the update lands on the first use after the day. A person's Update (the row's menu
+    Update to, `managedRuntime.install`) and a copy kept at the version the build pins
+    (`updatesToPin`) install at once. The status (`ManagedRuntimeInstallState.forkWaiting`)
+    names the waiting release, and the row's note says "Updates to X after (time)".
+    Test: `managed-runtime-release-wait.test.ts` (the real installation and updater in a temp
+    data folder with a fake clock: deferred, still at 23 hours on a restarted host, installed at
+    24; Update installs at once; a pinned copy installs at once; replaced release; clock back)
+    and `fork-managed-runtime-waiting.test.ts` (the row). Upstream's
+    `managed-runtime-installation.test.ts` seeds a release seen a day ago in its three tests of
+    an automatic latest-release install.
   - **Code.** `src/main/fork/agent-cli-update/agent-cli-release-wait.ts`,
-    `src/renderer/src/fork/agent-cli-update/fork-agent-cli-waiting.ts`. Upstream hooks:
+    `release-first-seen.ts` (shared), `managed-runtime-release-wait.ts`,
+    `src/renderer/src/fork/agent-cli-update/fork-agent-cli-waiting.ts`,
+    `fork-managed-runtime-waiting.ts`. Upstream hooks (BAD-1865): `managed-runtime-auto-updater.ts`
+    (`forkManagedRuntimeReleaseWaited` in `installIfBehind`), `managed-runtime-installation.ts`
+    (`forkManagedRuntimeWaiting` in `readInstalledFacts`), `managed-runtime-install.ts` (the
+    `forkWaiting` field) and `managed-runtime-install-view.ts` (`forkManagedRuntimeWaitingText` as
+    the note). Upstream hooks (BAD-1817):
     `agent-cli-auto-update-admission.ts` (`forkAgentCliReleaseWaited` after the version checks),
     `agent-cli-consent.ts` (`readAgentCliConsent` returns through `forkAgentCliConsentWaiting`),
     `agent-cli-consent-fleet.ts` (the `forkWaiting` field) and `AgentsPane.tsx`
@@ -12022,6 +12047,7 @@ Apply these in this order. Each one is a single commit.
 562. `BAD-1872 In Plan entered from Full access a Claude chat allows a permission request only for a known read-only tool (Claude's own readers, or an MCP tool its server marks read-only); any other shows the person's approval card, and leaving Plan gives Full access back`
 563. `BAD-1889 Blackfish Cloud connector: a Cloudflare Worker (cloud/apps/blackfish-connector) serving the connector contract with signed GitHub, Linear and Slack ingress and per-host queues kept until acked; with forkCloudProvider set to blackfish the desktop and orcad use it at https://connector.<domain>, as the host key forkBlackfishConnectorHostKey or the Blackfish sign-in`
 564. `BAD-1862 Every pane an agent's RPC call starts (any method: session tabs, worktree and folder workspace startup commands, the agent-teams tmux shim, terminal create with or without a command, a tab the window is asked to open) or types a line into through the runtime is marked at the spawn commit, the runtime writer and the window tab request, from the caller the dispatcher carries down, instead of wrapping named methods`
+565. `BAD-1865 Orca's own managed copy of an agent CLI that follows its latest release updates itself only a day after this host first saw the release, like BAD-1817's wait for the copy the person installed; a person's Update and a pinned copy install at once, and the row says when the waiting release installs`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
