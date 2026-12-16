@@ -1,4 +1,5 @@
 import type { NotificationSettings } from '../../../shared/notifications/notification-settings-types'
+import { forkWatchWindowTabCreates } from '../../fork/pairing-person/window-tab-create-watch'
 
 /** Optional desktop facilities for runtime hosts, addressed by window id with plain data so a host outside Electron main can supply them.
  * Node hosts legitimately lack these; terminal creation uses background spawn without a window (#10333), and notifications route to paired clients. */
@@ -92,10 +93,11 @@ export function setRuntimeDesktopSurfaceGate(
 
 export function getRuntimeDesktopSurface(): RuntimeDesktopSurface {
   if (!gate) {
-    return current
+    // Fork BAD-1862: a terminal tab an agent's call asks the window to open is the agent's.
+    return forkWatchWindowTabCreates(current)
   }
   if (gated?.raw !== current) {
     gated = { raw: current, surface: gate(current) }
   }
-  return gated.surface
+  return forkWatchWindowTabCreates(gated.surface)
 }
