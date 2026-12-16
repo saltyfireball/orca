@@ -3982,6 +3982,44 @@ ones `SLRM-123 `).
     deploys with a config generated from the domain and checked (first route `share.<domain>`,
     every route on the domain, no workers.dev); `--dry-run` needs no account.
   - Code is in `cloud/apps/blackfish-share/` and `src/main/fork/blackfish-share/`.
+- **Blackfish Cloud sign-in Worker (BAD-1888).** The fork's own copy of upstream's sign-in service
+  (`login.onorca.dev`): a Cloudflare Worker, `cloud/apps/blackfish-login`, served at
+  `login.<domain>` (the domain is deploy configuration, never written in this repo). It answers every
+  endpoint `profile-cloud-auth-config.ts` names in the shapes the desktop already reads, so the app
+  signs in, refreshes, signs out, makes cloud profiles and gets relay and connector tokens with its
+  code unchanged; server sign-in (approve in a browser, and the hosted code page), the client probe and
+  account deletion work too. The whole design is in `docs/blackfish-cloud.md`.
+  - **Accounts.** An account is a GitHub user (a GitHub OAuth App), stored in D1 with its cloud
+    profiles, sessions and hosts. `ALLOWED_GITHUB_USERS` says who may sign in (logins or `id:<n>`,
+    `*` for anyone, empty for nobody); the deploy sets the owner's account until sign-ups open. A
+    relay host or install belongs to the first account that asks for a token for it.
+  - **Tokens.** ES256 JWTs from one Worker secret, checkable from `/.well-known/jwks.json`: access
+    (`orca-login`, `orca-share`, 15 minutes, ended at once by a sign-out), relay (`orca-relay`, the
+    claims upstream's relay verifier reads), connector (`orca-connector`) and wake
+    (`orca-connector-wake`). Refresh tokens rotate on every use; a spent one replayed after 60
+    seconds revokes the session.
+  - **Deploy.** `node scripts/deploy.mjs` builds the deployed config from `BLACKFISH_CLOUD_DOMAIN`,
+    `BLACKFISH_LOGIN_ALLOWED_USERS` and `BLACKFISH_LOGIN_GITHUB_CLIENT_ID` in a temporary folder, finds
+    or creates the D1 database, applies `migrations/` and deploys with `CLOUDFLARE_API_TOKEN`. The
+    checked-in `wrangler.jsonc` is local only (no routes).
+  - **The app.** With `forkCloudProvider` set to `blackfish`, `getOrcaCloudAuthConfig` uses
+    `https://login.<forkCloudDomain>` (the built-in domain unless the setting names one) and upstream's
+    client id `orca-desktop`, in every build, whatever `forkStablyCloudEnabled` says; the relay director
+    becomes `https://relay.<domain>`. No domain, or the provider `none`, reads as not configured and
+    calls nothing. `orca` is unchanged (on only while `forkStablyCloudEnabled` is). The choice is
+    `forkSignInService` in `src/main/fork/blackfish-cloud/blackfish-login-config.ts`.
+  - **Tests.** The Worker's own tests run in workerd (Miniflare) with the real migrations and a
+    stand-in GitHub (`@blackfish-cloud/login`, run by fork-sync's Blackfish Cloud tests step).
+    `src/main/fork/blackfish-cloud/blackfish-login-sign-in.test.ts` sets the provider to Blackfish
+    (domain `blackfish.example`, routed to the local Worker, upstream's switch off) and runs the
+    desktop's real `connectCurrentOrcaProfile`, relay and connector token clients, refresh, sign-out
+    and server sign-in against that Worker, and checks that no domain or the provider `none` calls
+    nothing. It needs `cloud/` installed (skipped locally without it, a failure under CI). Each fails
+    with its part undone.
+  - **Upstream files.** `profile-cloud-auth-config.ts` (`getOrcaCloudAuthConfig` asks
+    `forkSignInService` first, and takes its base URL, client id and relay director as defaults) and
+    `cloud/pnpm-lock.yaml` (the new package); a lockfile conflict takes upstream's and reruns
+    `pnpm --dir cloud install`.
 - **Linear on a host without Orca Cloud (BAD-1387).** A host with no Linear API key saved in
   Settings > Integrations and no Connect Linear login can still use Linear without an Orca Cloud
   sign-in: the setting `forkLinearTokenCommand` holds a shell command whose output is a Linear
@@ -12398,6 +12436,7 @@ Apply these in this order. Each one is a single commit.
 572. `BAD-1861 An agent's chat saves a one-time wait with orca automations create --once --by and no --bot: the host keeps it through a restart and wakes that chat at its time, reports a closed chat instead of starting one, and the chat's card has Stop`
 573. `BAD-1866 A set-aside orchestration database is recorded with its old path, what it held and the workers that lost their Task, told once to the owner and listed in the Decision inbox until dismissed; the fork tables worker follows the file to the new database`
 574. `BAD-1876 A supervised Linux server's own updater (upstream v1.4.311) reads the fork's releases, offers only a fork release version, says to use orca servers update where the fork has no server package, and its install waits for chats mid-turn through the desktop's remote-install hook`
+575. `BAD-1888 Blackfish Cloud sign-in: a Cloudflare Worker (cloud/apps/blackfish-login) serving every endpoint the desktop sign-in config names, plus server sign-in, account deletion and a JWKS; accounts are GitHub users behind an allow-list, tokens are ES256 JWTs (access, relay, connector, wake), refresh tokens rotate with replay revocation, and the deployed route and domain come from the deploy environment`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -14527,7 +14566,8 @@ Upstream files only get short hooks, which keeps merges small:
 
 - Upstream cloud switch (BAD-896), small edits in stock files, each a call to
   `src/main/fork/stably-cloud/stably-cloud-source.ts`: `profile-cloud-auth-config.ts` returns
-  "not configured" first thing in `getOrcaCloudAuthConfig`; `artifact-cloud-config.ts` asserts the
+  "not configured" first thing in `getOrcaCloudAuthConfig` (since BAD-1888 through `forkSignInService`,
+  which also picks the Blackfish sign-in); `artifact-cloud-config.ts` asserts the
   switch in `resolveArtifactCloudApiUrl`; `push-gateway-client.ts` defaults its fetch to
   `forkStablyCloudFetch`; `main-process-push-startup.ts` and `orcad-desktop-push.ts` return before
   starting the push service; `nudge-campaign.ts` and `updater-changelog.ts` return before their

@@ -222,6 +222,7 @@ jobs:
 
       # BAD-1889: the cloud/ workspace (its own lockfile): the Blackfish Cloud Workers and the wrangler
       # that runs them locally, which the desktop's Blackfish wiring tests in Fork tests start too.
+      # BAD-1888's login wiring test also fails under CI when cloud/ is not installed.
       - name: Install cloud dependencies
         if: steps.merge.outputs.changed == 'true' || (inputs.release && steps.plan.outputs.released == 'false') || steps.due.outputs.due == 'true'
         run: pnpm --dir cloud install --frozen-lockfile

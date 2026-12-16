@@ -3,8 +3,7 @@ import {
   cleanCloudServiceOrigin as cleanOrigin
 } from '../../../shared/network/cloud-service-url'
 import { resolvePushGatewayOrigin } from '../../runtime/push/push-gateway-origin'
-import { FORK_STABLY_CLOUD_OFF_MESSAGE } from '../../../shared/fork/stably-cloud'
-import { currentForkStablyCloudEnabled } from '../../fork/stably-cloud/stably-cloud-source'
+import { forkSignInService } from '../../fork/blackfish-cloud/blackfish-login-config'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { isDeviceManaged } from '../managed-policy/managed-policy-state'
 
@@ -44,10 +43,12 @@ export function getOrcaCloudAuthConfig(
   packaged: boolean = isPackagedOrcaBuild(),
   managed: boolean = isDeviceManaged()
 ): { configured: true; config: OrcaCloudAuthConfig } | { configured: false; setupMessage: string } {
-  // Fork (BAD-896): one switch for every upstream cloud service; off reads as not configured.
-  if (!currentForkStablyCloudEnabled()) {
-    return { configured: false, setupMessage: FORK_STABLY_CLOUD_OFF_MESSAGE }
+  // Fork (BAD-896, BAD-1888): the provider picks upstream's sign-in, Blackfish's, or none (not configured).
+  const fork = forkSignInService()
+  if (fork.kind === 'off') {
+    return { configured: false, setupMessage: fork.setupMessage }
   }
+  const forkDefaults = fork.kind === 'blackfish' ? fork : null
   // Packaged managed builds pin first-party endpoints so local env vars cannot spoof orca-cloud.
   const effectiveEnv: NodeJS.ProcessEnv = packaged && managed ? {} : env
   // Plain HTTP token endpoints are development-only.
@@ -58,11 +59,11 @@ export function getOrcaCloudAuthConfig(
   // Packaged builds need defaults; first-party endpoints and public client IDs are not secrets.
   const apiBaseUrl = configuredApiBaseUrl
     ? cleanEndpointUrl(configuredApiBaseUrl)
-    : packaged
-      ? PRODUCTION_API_BASE_URL
-      : null
+    : (forkDefaults?.apiBaseUrl ?? (packaged ? PRODUCTION_API_BASE_URL : null))
   const clientId =
-    effectiveEnv.ORCA_CLOUD_CLIENT_ID?.trim() || (packaged ? PRODUCTION_CLIENT_ID : undefined)
+    effectiveEnv.ORCA_CLOUD_CLIENT_ID?.trim() ||
+    forkDefaults?.clientId ||
+    (packaged ? PRODUCTION_CLIENT_ID : undefined)
   if (!apiBaseUrl || !clientId) {
     return {
       configured: false,
@@ -104,6 +105,7 @@ export function getOrcaCloudAuthConfig(
         endpoint(apiBaseUrl, '/v1/desktop/auth/connector-token'),
       relayDirectorUrl:
         cleanOrigin(effectiveEnv.ORCA_RELAY_URL, allowLoopbackHttp) ??
+        forkDefaults?.relayDirectorUrl ??
         PRODUCTION_RELAY_DIRECTOR_URL,
       clientId,
       scope: effectiveEnv.ORCA_CLOUD_AUTH_SCOPE?.trim() || DEFAULT_SCOPE

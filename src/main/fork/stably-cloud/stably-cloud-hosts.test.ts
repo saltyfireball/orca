@@ -13,10 +13,9 @@ const ROOT = join(import.meta.dirname, '..', '..', '..', '..')
 const COVERED = new Map<string, string>([
   ['src/main/artifacts/artifact-cloud-config.ts', 'forkShareApiDefault'],
   ['src/main/connector-cloud/connector-origin.ts', ''],
-  [
-    'src/main/orca-profiles/cloud-auth/profile-cloud-auth-config.ts',
-    'currentForkStablyCloudEnabled'
-  ],
+  // BAD-1888: through forkSignInService (blackfish-cloud/blackfish-login-config.ts), which reads the
+  // switch for the upstream provider; its own check is in blackfish-login-sign-in.test.ts.
+  ['src/main/orca-profiles/cloud-auth/profile-cloud-auth-config.ts', 'forkSignInService'],
   ['src/main/plugins/catalog/plugin-install-stats-service.ts', 'requireForkFeedUrl'],
   ['src/main/plugins/catalog/plugin-kill-list-service.ts', 'requireForkFeedUrl'],
   ['src/main/runtime/push/push-gateway-origin.ts', ''],
