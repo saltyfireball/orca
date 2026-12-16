@@ -204,7 +204,12 @@ export function CompactAgentSummaryButton({
                   key={group.state}
                   className="inline-flex min-w-0 shrink-0 items-center gap-0.5 rounded-sm bg-worktree-sidebar/70 px-1 py-0.5"
                 >
-                  <AgentStateDot state={group.state} size="sm" tooltipSide="right" />
+                  <AgentStateDot
+                    state={group.state}
+                    size="sm"
+                    tooltipSide="right"
+                    unread={group.state === 'done' && unreadCount > 0}
+                  />
                   {/* Overlap identities only within the same status cluster to save width. */}
                   <span className="inline-flex shrink-0 items-center -space-x-0.5 pl-0.5">
                     {iconAgents.map((agent) => (

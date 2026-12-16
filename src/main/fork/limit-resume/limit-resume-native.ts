@@ -39,12 +39,14 @@ export function setForkLimitCutObserver(observer: LimitCutObserver | null): void
   cutObserver = observer
 }
 
-/** Hook: the stock sweep calls this with each open chat's cut as its journal reads. */
-export function forkUsageLimitCutSeen(
+/** Hook: the stock sweep calls this with each open chat's cut as its journal reads. It hands the
+ *  cut back, so the sweep's own note of it reads the same value on the same line. */
+export function forkUsageLimitCutSeen<T extends Parameters<LimitCutObserver>[1]>(
   sessionId: string,
-  cut: Parameters<LimitCutObserver>[1]
-): void {
+  cut: T
+): T {
   cutObserver?.(sessionId, cut)
+  return cut
 }
 
 /** Hook: `runtime-structured-agent-host.ts` reads this instead of the stock toggle alone. */

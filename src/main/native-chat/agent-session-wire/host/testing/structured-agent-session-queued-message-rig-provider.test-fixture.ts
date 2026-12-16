@@ -161,7 +161,15 @@ export function createQueuedRigProvider(
           options.endedBeforeAcquire && starts.mock.calls.length === 1
             ? KEPT_ENDED_GENERATION
             : 'generation-1',
-        ...(accountHome ? { accountHome } : {}),
+        launchAccount:
+          accountHome || accountKey !== undefined
+            ? {
+                kind: 'fresh' as const,
+                route: accountKey ? ('managed' as const) : ('unknown' as const),
+                ...(accountHome ? { accountHome } : {}),
+                ...(accountKey ? { accountId: accountKey } : {})
+              }
+            : { kind: 'untracked' as const },
         ...(accountKey === undefined ? {} : { accountKey }),
         ...(options.linksOnOpen ? {} : { link })
       }

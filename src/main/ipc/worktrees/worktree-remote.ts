@@ -5,8 +5,10 @@ import { canCheckoutExistingLocalBranch } from '../../runtime/workspaces/creatio
 
 import { worktreeCreateGit } from '../../git/worktrees/creation/worktree-create-git-executor'
 import { getStoredRepoExecutionHostId } from '../../workspaces/execution-host/repo-execution-host'
-import type { BrowserWindow } from 'electron'
-import { broadcastToFullWindowsOrFallback } from '../../host/full-window-broadcast-port'
+import {
+  broadcastToFullWindowsOrFallback,
+  type BroadcastableWindow
+} from '../../host/full-window-broadcast-port'
 import { existsSync } from 'node:fs'
 import { forkCloneIgnoredFolders } from '../../fork/apfs-clone/apfs-clone-folders'
 import { rmdir } from 'node:fs/promises'
@@ -23,6 +25,7 @@ import {
   resolveTrustedCompanionSetupSteps
 } from '../../runtime/workspaces/task-folder/companion-setup-script'
 import type { Store } from '../../persistence/loading-store/store'
+import type { WorktreeMetaCreateMutation } from '../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type {
@@ -980,14 +983,17 @@ export async function configureCreatedWorktreePushTarget(
   )
 }
 
-export function notifyWorktreesChanged(mainWindow: BrowserWindow | null, repoId: string): void {
+export function notifyWorktreesChanged(
+  mainWindow: BroadcastableWindow | null,
+  repoId: string
+): void {
   // Invalidate before notifying so observer list requests see the changed catalog.
   runWorktreeChangeInvalidators(repoId)
   broadcastToFullWindowsOrFallback(mainWindow, 'worktrees:changed', { repoId })
 }
 
 export function notifyWorktreeGitStatusMetadataChanged(
-  mainWindow: BrowserWindow,
+  mainWindow: BroadcastableWindow | null,
   repoId: string,
   worktreePaths: readonly string[] | null = null
 ): void {
@@ -999,7 +1005,7 @@ export function notifyWorktreeGitStatusMetadataChanged(
 }
 
 export function notifyWorktreeHeadIdentitiesChanged(
-  mainWindow: BrowserWindow,
+  mainWindow: BroadcastableWindow | null,
   repoId: string,
   identities: WorktreeHeadIdentity[]
 ): void {
@@ -1012,7 +1018,7 @@ export function notifyWorktreeHeadIdentitiesChanged(
 
 // Report fetching/creating separately; checkout carries Git progress and null marks completion.
 export function emitCreateWorktreeProgress(
-  mainWindow: BrowserWindow,
+  mainWindow: BroadcastableWindow | null,
   phase: 'fetching' | 'creating',
   creationId?: string,
   detail?: Pick<CreateWorktreeProgressEvent, 'checkout' | 'worktreeId'>
@@ -1025,7 +1031,7 @@ export function createLocalWorktree(
   args: CreateWorktreeArgsWithSystemProvenance,
   repo: Repo,
   store: Store,
-  mainWindow: BrowserWindow,
+  mainWindow: BroadcastableWindow | null,
   runtime: OrcaRuntimeService,
   timing: WorktreeCreateTimingRecorder = createWorktreeCreateTimingRecorder(),
   onWorkspaceCreated?: (worktreeId: string) => void
@@ -1059,7 +1065,7 @@ async function performLocalWorktreeCreate(
   args: CreateWorktreeArgsWithSystemProvenance,
   repo: Repo,
   store: Store,
-  mainWindow: BrowserWindow,
+  mainWindow: BroadcastableWindow | null,
   rearm: PreparationRearmHolder,
   timing: WorktreeCreateTimingRecorder,
   runtime: OrcaRuntimeService,
@@ -1946,9 +1952,10 @@ async function performLocalWorktreeCreate(
     repo,
     gitOptions: localWorktreeGitOptions
   })
-  const metaUpdates: Partial<WorktreeMeta> = {
+  const metaUpdates: Partial<WorktreeMeta> & WorktreeMetaCreateMutation = {
     // Path IDs can be reused after external deletion; rotate instance identity to reject stale lineage.
     instanceId: randomUUID(),
+    replaceExisting: true,
     ...(args.comment ? { comment: args.comment } : {}),
     ...(store.getProjectHostSetups
       ? getProjectHostSetupWorktreeMeta(store.getProjectHostSetups(), repo)

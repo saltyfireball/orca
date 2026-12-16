@@ -12101,8 +12101,9 @@ Upstream files only get short hooks, which keeps merges small:
   `src/main/fork/session-host-hooks.ts` (SLRM-2138).
 - Limit carry-on (BAD-1059): the stock usage-limit sweep (`runUsageLimitContinueSweep` in
   `structured-agent-session-usage-limit-sweep.ts`, where upstream moved the pass's loop in v1.4.304)
-  calls `forkUsageLimitCutSeen` (`src/main/fork/limit-resume/limit-resume-native.ts`) with each
-  open chat's cut, or null, on the line before its `noteLimitedCut` call.
+  calls `forkUsageLimitCutSeen` (`src/main/fork/limit-resume/limit-resume-native.ts`, imported as
+  `forkCutSeen`) with each open chat's cut, or null, inside its `noteLimitedCut` call: the hook
+  hands the cut back, so the file stays within max-lines (v1.4.312 merge).
 - Refused continuation retry (BAD-996): `continueColdChats`
   (`structured-agent-session-launch-continuation.ts`) wraps its automatic `continueAfterRestart` in
   `retryRefusedContinuations` (`src/main/fork/restart-resume/refused-continuation-retry.ts`), one

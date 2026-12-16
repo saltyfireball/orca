@@ -1,6 +1,7 @@
 // What a bot's Codex chat adds to a structured launch.
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import type { ForkMcpCodexProfile } from '../../../fork/mcp-profiles/mcp-codex-acp-launch'
+import type { CodexLaunchAccountBinding } from '../../app-server/codex-app-server-connection-types'
 
 export type CodexBotLaunchOptions = {
   /** Given to a new thread only: a resumed one keeps those it started with. */
@@ -19,4 +20,6 @@ export type CodexBotLaunchOptions = {
   /** Fork (FORK.md "MCP profiles"): the chat's MCP profile, applied when its thread opens; here
    *  since codex-structured-session-state.ts sits at its line budget (v1.4.311 merge). */
   forkMcpProfile?: ForkMcpCodexProfile
+  /** Verified launch account binding for this Codex spawn. */
+  launchAccount?: CodexLaunchAccountBinding
 }

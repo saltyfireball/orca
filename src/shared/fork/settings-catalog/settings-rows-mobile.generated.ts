@@ -6,6 +6,8 @@ export const FORK_SETTINGS_ROWS_MOBILE = {
   experimentalMobile: '{"t":{"k":"boolean"},"d":"Turn on the mobile companion features."}',
   mobileAutoRestoreFitMs:
     '{"t":{"k":"number","nullable":true},"d":"Phone-fit PTY restore delay after the last mobile subscriber: null holds indefinitely; finite values clamp to 5s-60min. See docs/mobile-fit-hold.md."}',
+  mobileEmulatorAndroidClipboardSync:
+    '{"t":{"k":"boolean"},"d":"Text copied on an Android device shown in a pane is written to this computer\'s clipboard; absent means on.","o":true}',
   mobileEmulatorDefaultDeviceUdid:
     '{"t":{"k":"string","nullable":true},"d":"Preferred iOS Simulator UDID for UI auto-attach and agent CLI attach.","o":true}',
   mobileEmulatorEnabled:

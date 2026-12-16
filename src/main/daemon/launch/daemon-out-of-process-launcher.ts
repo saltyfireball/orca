@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { resolveAotDaemonRustPtyHostBin } from './daemon-launched-child-spawn'
+import {
+  DAEMON_CHILD_STARTUP_TIMEOUT_MS,
+  resolveAotDaemonRustPtyHostBin
+} from './daemon-launched-child-spawn'
 import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
 import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
 import { DaemonClient } from '../transport/client/daemon-client'
@@ -12,7 +15,6 @@ import {
 import { createPreservedDaemonHandle } from './daemon-preserved-handle'
 import { LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS } from '../../startup/pty-startup/first-window-startup-services'
 import {
-  DAEMON_CHILD_STARTUP_TIMEOUT_MS,
   DaemonEndpointUnavailableError,
   launchDaemonChild,
   terminateLaunchedDaemonChild
@@ -40,7 +42,7 @@ import {
 } from './daemon-spawner'
 import { type DaemonLaunchPolicy, prepareDaemonReplacement } from './daemon-replacement-preflight'
 export type { DaemonLaunchPolicy }
-import { createSameProtocolHandoverAttempt } from './daemon-same-protocol-handover-attempt'
+import { createSameProtocolHandoverAttempt } from './daemon-live-handover'
 import { resolveDaemonFdClosingExec } from './daemon-fd-closing-exec'
 import { ensureDaemonSocketDir } from '../endpoint/publication/daemon-socket-endpoint-path'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
@@ -84,6 +86,11 @@ export function createOutOfProcessLauncher(
     const releaseAdoptionClient = (): void => {
       adoptionClient?.disconnect()
       adoptionClient = null
+    }
+    const takeAdoptionClient = (): DaemonClient | null => {
+      const taken = adoptionClient
+      adoptionClient = null
+      return taken
     }
     const leaseHandle = (
       handle: DaemonProcessHandle,
@@ -222,6 +229,7 @@ export function createOutOfProcessLauncher(
         recoveryDeadlineMs,
         attributedReason,
         releaseAdoptionClient,
+        takeAdoptionClient,
         preserveDaemon,
         tryLiveHandover,
         launchNonce

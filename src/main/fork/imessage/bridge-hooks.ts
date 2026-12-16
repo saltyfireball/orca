@@ -7,7 +7,8 @@ export { canonicalPeer } from '../../../shared/imessage-address'
 /** A self-chat is offered no prompt code, so it answers none. */
 export const forkTakesPerson = forkIMessageTakesPerson
 
-/** Whether a message may start a turn; a self-chat one is refused and logged. */
-export function forkTakesTurn(dedicated: boolean): boolean {
-  return !forkIMessageSelfChatRefuses(dedicated, 'turn')
+/** Whether a message stock would start a turn with (`stock`) may start one; a self-chat one is
+ *  refused and logged. The bridge passes its own test in, so the hook stays one call. */
+export function forkTakesTurn(dedicated: boolean, stock: boolean): boolean {
+  return stock && !forkIMessageSelfChatRefuses(dedicated, 'turn')
 }

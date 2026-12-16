@@ -142,6 +142,7 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
     keys: [
       'experimentalMobile',
       'mobileAutoRestoreFitMs',
+      'mobileEmulatorAndroidClipboardSync',
       'mobileEmulatorDefaultDeviceUdid',
       'mobileEmulatorEnabled',
       'mobileEmulatorOpeningMode',
