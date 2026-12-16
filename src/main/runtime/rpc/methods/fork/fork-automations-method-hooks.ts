@@ -18,13 +18,14 @@ import { ownerTokenStore } from './fork-owner-token'
 /** Fork (BAD-1542): the caller as an edit would record it, checked against the automation's maker. */
 export async function forkAutomationChangeGate(
   context: RpcContext,
-  params: { id: string; callerSessionId?: string },
+  params: { id: string; callerSessionId?: string; ownerToken?: string },
   action: AutomationChangeAction
 ): Promise<void> {
+  // BAD-1858: the owner token lets an owner's launchd, systemd or cron job through.
   const caller = await forkAutomationMakerOfCaller(
     context,
     params.callerSessionId,
-    undefined,
+    params.ownerToken,
     ownerTokenStore
   )
   await forkRequireAutomationChangeRight(context, caller, params.id, action)

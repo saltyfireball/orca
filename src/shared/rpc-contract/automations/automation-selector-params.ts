@@ -207,7 +207,9 @@ export const AutomationId = lazyZodSchema(() =>
     id: requiredString('Missing automation id'),
     expectedOwner: ExpectedOwner,
     // Fork (BAD-1542): the agent chat the CLI runs in, as on update; an older host drops it.
-    callerSessionId: z.string().min(1).max(512).optional()
+    callerSessionId: z.string().min(1).max(512).optional(),
+    // Fork (BAD-1858): the owner token, for an owner's scheduled job the process walk reads as detached.
+    ownerToken: z.string().min(1).max(200).optional()
   })
 )
 
@@ -215,7 +217,9 @@ export const AutomationRunNow = lazyZodSchema(() =>
   z.object({
     id: requiredString('Missing automation id'),
     expectedOwner: ExpectedOwner,
-    callerSessionId: OptionalString
+    callerSessionId: OptionalString,
+    // Fork (BAD-1858): the owner token, for an owner's scheduled job the process walk reads as detached.
+    ownerToken: z.string().min(1).max(200).optional()
   })
 )
 
@@ -223,7 +227,9 @@ export const AutomationRunCancel = lazyZodSchema(() =>
   z.object({
     automationId: requiredString('Missing automation id'),
     runId: requiredString('Missing run id'),
-    expectedOwner: ExpectedOwner
+    expectedOwner: ExpectedOwner,
+    // Fork (BAD-1858): the owner token, for an owner's scheduled job the process walk reads as detached.
+    ownerToken: z.string().min(1).max(200).optional()
   })
 )
 

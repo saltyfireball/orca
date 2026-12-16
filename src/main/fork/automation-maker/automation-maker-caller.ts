@@ -12,6 +12,7 @@ import {
   forkDeputyMakerInScope,
   forkDeputyOfSession
 } from '../deputy/deputy-grant'
+import { forkSocketCallerAgent } from '../pairing-person/pairing-person-gate'
 
 const BAD_TOKEN = 'The owner token is missing, wrong or revoked. Nothing was saved.'
 const MAX_NAME = 200
@@ -71,6 +72,11 @@ export async function forkAutomationMakerOfCaller(
       ...(claimedChat ? { session: claimedChat.slice(0, MAX_NAME) } : {}),
       machine
     }
+  }
+  // BAD-1858: no chat named. An agent that cleared its environment (`env -i orca ...`) is still found
+  // by the process walk the owner checks use (BAD-1731, BAD-1761, BAD-1821): an agent of no known bot.
+  if (context.caller?.kind === 'local-cli' && (await forkSocketCallerAgent(context))) {
+    return { kind: 'agent', machine }
   }
   return { kind: 'service', machine }
 }

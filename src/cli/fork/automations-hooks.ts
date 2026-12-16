@@ -1,7 +1,8 @@
 // Fork hooks for automations.ts, the `orca automations` handlers. That upstream file sits at
 // max-lines, so its fork lines are one call each (BAD-1640), and the bot automation helpers and
 // `callerChat` it imports come through here:
-// - the owner token (BAD-1092 rooms, FORK.md "Owner token") rides on a create and an edit;
+// - the owner token (BAD-1092 rooms, FORK.md "Owner token") rides on a create and an edit, and
+//   since BAD-1858 on a remove, a Run now and a cancel;
 // - `--runs-in room:<roomId>` names the bot's member session there on an edit (BAD-1092);
 // - the project launch flags (model, effort, MCP profile) are checked on each host that writes.
 import type { Automation } from '../../shared/automations/automation-definition'
@@ -57,6 +58,14 @@ export async function forkCreateCaller(
   cwd: string
 ): Promise<{ callerSessionId?: string; ownerToken?: string }> {
   return { ...(local ? callerChat() : {}), ...(await forkAutomationOwnerTokenParam(flags, cwd)) }
+}
+
+/** BAD-1858: a remove's, Run now's or cancel's caller chat, then the owner token. */
+export async function forkChangeCaller(
+  flags: Flags,
+  cwd: string
+): Promise<{ callerSessionId?: string; ownerToken?: string }> {
+  return { ...callerChat(), ...(await forkAutomationOwnerTokenParam(flags, cwd)) }
 }
 
 /** Upstream's edited bot target, with a `room:` runs-in's member session, and no agent setup

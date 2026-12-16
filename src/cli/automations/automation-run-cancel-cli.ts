@@ -2,10 +2,11 @@ import type { AutomationRun } from '../../shared/automations/history/automation-
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
+import { forkAutomationOwnerTokenParam } from '../fork/automation-owner-token'
 import { formatAutomationRuns, type AutomationShowPayload } from './automation-format'
 
 export const AUTOMATION_RUN_CANCEL_HANDLERS: Record<string, CommandHandler> = {
-  'automations cancel-run': async ({ flags, client, json }) => {
+  'automations cancel-run': async ({ flags, client, cwd, json }) => {
     const automationId = getRequiredStringFlag(flags, 'id')
     const runId = getRequiredStringFlag(flags, 'run')
     // The owner fences the cancel as it fences other changes; older hosts omit it.
@@ -14,7 +15,9 @@ export const AUTOMATION_RUN_CANCEL_HANDLERS: Record<string, CommandHandler> = {
     const result = await client.call<{ run: AutomationRun }>('automation.cancelRun', {
       automationId,
       runId,
-      ...(expectedOwner ? { expectedOwner } : {})
+      ...(expectedOwner ? { expectedOwner } : {}),
+      // Fork (BAD-1858): an owner's scheduled job passes its token.
+      ...(await forkAutomationOwnerTokenParam(flags, cwd))
     })
     printResult(result, json, (value) => formatAutomationRuns({ runs: [value.run] }))
   }
