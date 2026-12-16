@@ -3690,6 +3690,34 @@ ones `SLRM-123 `).
   - Code is in `src/shared/fork/stably-cloud.ts` (the reader and the build default),
     `src/main/fork/stably-cloud/` (the source the main process reads, the guarded fetch) and
     `src/renderer/src/fork/stably-cloud/` (the card and its search entry).
+- **Blackfish Cloud sign-in Worker (BAD-1888).** The fork's own copy of upstream's sign-in service
+  (`login.onorca.dev`): a Cloudflare Worker, `cloud/apps/blackfish-login`, served at
+  `login.<domain>` (the domain is deploy configuration, never written in this repo). It answers every
+  endpoint `profile-cloud-auth-config.ts` names in the shapes the desktop already reads, so the app
+  signs in, refreshes, signs out, makes cloud profiles and gets relay and connector tokens with its
+  code unchanged; server sign-in (approve in a browser, and the hosted code page), the client probe and
+  account deletion work too. The whole design is in `docs/blackfish-cloud.md`.
+  - **Accounts.** An account is a GitHub user (a GitHub OAuth App), stored in D1 with its cloud
+    profiles, sessions and hosts. `ALLOWED_GITHUB_USERS` says who may sign in (logins or `id:<n>`,
+    `*` for anyone, empty for nobody); the deploy sets the owner's account until sign-ups open. A
+    relay host or install belongs to the first account that asks for a token for it.
+  - **Tokens.** ES256 JWTs from one Worker secret, checkable from `/.well-known/jwks.json`: access
+    (`orca-login`, `orca-share`, 15 minutes, ended at once by a sign-out), relay (`orca-relay`, the
+    claims upstream's relay verifier reads), connector (`orca-connector`) and wake
+    (`orca-connector-wake`). Refresh tokens rotate on every use; a spent one replayed after 60
+    seconds revokes the session.
+  - **Deploy.** `node scripts/deploy.mjs` builds the deployed config from `BLACKFISH_CLOUD_DOMAIN`,
+    `BLACKFISH_LOGIN_ALLOWED_USERS` and `BLACKFISH_LOGIN_GITHUB_CLIENT_ID` in a temporary folder, finds
+    or creates the D1 database, applies `migrations/` and deploys with `CLOUDFLARE_API_TOKEN`. The
+    checked-in `wrangler.jsonc` is local only (no routes).
+  - **Tests.** The Worker's own tests run in workerd (Miniflare) with the real migrations and a
+    stand-in GitHub. `src/main/fork/blackfish-cloud/blackfish-login-sign-in.test.ts` runs the
+    desktop's real `connectCurrentOrcaProfile`, relay and connector token clients, refresh, sign-out
+    and server sign-in against that Worker; it needs `cloud/` installed (skipped locally without it,
+    a failure under CI). `fork-sync.yml` installs `cloud/` and runs the `blackfish-*` packages' tests
+    before Fork tests. Each fails with its part undone.
+  - **Upstream files.** Only `cloud/pnpm-lock.yaml` (the new package's entries); a merge that
+    conflicts there takes upstream's lockfile and reruns `pnpm --dir cloud install`.
 - **Linear on a host without Orca Cloud (BAD-1387).** A host with no Linear API key saved in
   Settings > Integrations and no Connect Linear login can still use Linear without an Orca Cloud
   sign-in: the setting `forkLinearTokenCommand` holds a shell command whose output is a Linear
@@ -11848,6 +11876,7 @@ Apply these in this order. Each one is a single commit.
 557. `BAD-1854 A Dev build that is newer than every release ends its update check as not available instead of probing an older release on 5 second timeouts (which failed it as "Couldn't reach the update server" when GitHub was slow); every failed update check writes an updater_check_failed span with the stage, URL, HTTP status and message, a failed dev list an updater_dev_lookup_failed span, and the sidebar's failure pill says "Update check failed" or "Update failed" with the reason in its tooltip instead of "Orca failed"`
 558. `BAD-1855 Leaving own for Auto or Full access counts as widening a chat's permission mode, and agentSession.create with a mode wider than the owner's default for that agent and the asking chat's own waits for a person when the caller is not proven a person, refused with no window; worker starts and the person's own creates go as before`
 559. `BAD-1857 The restore of an archived workspace (worktree.restore) and orca worktree restore from a snapshot are refused on a nearly full disk with the BAD-1829 wording; a person may go on with Restore anyway (forkRestoreAnyway, --restore-anyway), an agent may not`
+560. `BAD-1888 Blackfish Cloud sign-in: a Cloudflare Worker (cloud/apps/blackfish-login) serving every endpoint the desktop sign-in config names, plus server sign-in, account deletion and a JWKS; accounts are GitHub users behind an allow-list, tokens are ES256 JWTs (access, relay, connector, wake), refresh tokens rotate with replay revocation, and the deployed route and domain come from the deploy environment`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

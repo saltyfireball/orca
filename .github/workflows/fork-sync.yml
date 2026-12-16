@@ -219,6 +219,17 @@ jobs:
         if: steps.merge.outputs.changed == 'true' || (inputs.release && steps.plan.outputs.released == 'false') || steps.due.outputs.due == 'true'
         run: pnpm typecheck
 
+      # BAD-1888: Blackfish Cloud's Workers (cloud/apps/blackfish-*, docs/blackfish-cloud.md) live in the
+      # cloud/ pnpm workspace. Their own tests run in workerd here, and the desktop's wiring tests in
+      # Fork tests start the same Workers, so cloud/ is installed first (they fail under CI without it).
+      - name: Install cloud dependencies
+        if: steps.merge.outputs.changed == 'true' || (inputs.release && steps.plan.outputs.released == 'false') || steps.due.outputs.due == 'true'
+        run: pnpm --dir cloud install --frozen-lockfile
+
+      - name: Blackfish cloud tests
+        if: steps.merge.outputs.changed == 'true' || (inputs.release && steps.plan.outputs.released == 'false') || steps.due.outputs.due == 'true'
+        run: pnpm --dir cloud --filter "./apps/blackfish-*" --filter "./packages/blackfish-*" test
+
       # BAD-1333: the fork's folders plus config/scripts/fork/fork-test-extras.txt. The check fails
       # while a test naming a fork card (or in a fork folder, or *.fork.test.*) is in neither.
       - name: Fork tests

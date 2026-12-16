@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Blackfish Cloud sign-in (docs/blackfish-cloud.md, BAD-1888). Local `wrangler dev` and tests only: no
+  // routes and workers.dev off, so a deploy from this file publishes nothing reachable. The deployed
+  // config (name, route login.<domain>, issuer, allow-list, D1 id) is generated at deploy time by
+  // scripts/deploy.mjs from the environment; the service domain is never written in this repo.
+  // Secrets, set with `wrangler secret put NAME --name blackfish-login` from stdin, never in a file:
+  //   SIGNING_KEY           the ES256 private JWK that signs every token (pnpm signing-key makes one)
+  //   GITHUB_CLIENT_SECRET  the GitHub OAuth App's client secret
+  "name": "blackfish-login-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "d1_databases": [
+    { "binding": "DB", "database_name": "blackfish-login-local", "database_id": "local", "migrations_dir": "migrations" }
+  ],
+  "vars": {
+    // Empty: the origin each request came in on (local dev). Production names its own.
+    "ISSUER": "",
+    // Client ids the app signs in with: the desktop, and a server (orcad) signing in through a browser
+    // elsewhere. Upstream's ids, so the app needs no new ones.
+    "DESKTOP_CLIENT_IDS": "orca-desktop,orca-server",
+    // Who may sign in: GitHub logins or numeric ids (id:123), comma-separated; "*" lets anyone in.
+    // Empty lets nobody in.
+    "ALLOWED_GITHUB_USERS": "",
+    "GITHUB_CLIENT_ID": "",
+    "GITHUB_WEB_URL": "https://github.com",
+    "GITHUB_API_URL": "https://api.github.com"
+  }
+}
