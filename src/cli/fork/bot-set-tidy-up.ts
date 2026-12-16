@@ -1,6 +1,7 @@
 // BAD-1318 (FORK.md "Bot Tidy-up from the CLI"): `orca bot set --bot B --tidy-up on|off|night|week`
 // and `orca bot show --bot B`. The switch rides on bots.update's `tidyUp`, the call the bot's
 // Settings make, so the host stamps `since` when it turns on and its runner reads it at the next tick.
+import { forkBotApprovers, type ForkBotApprovers } from '../../shared/fork/bot-approvers'
 import type { Bot } from '../../shared/bot-types'
 import { tidyUpSupported } from '../../shared/bot-types'
 import type { BotLaunch } from '../../shared/bots/bot-launch'
@@ -61,6 +62,11 @@ export function describeBotTidyUp(setting: BotTidyUp): string {
   return `on, ${setting.every === 'night' ? 'each night' : 'once a week'}${since}`
 }
 
+/** BAD-1868: who approves a bot's tool requests from a chat app, in words. */
+export function approversWords(approvers: ForkBotApprovers): string {
+  return approvers === 'askers' ? 'everyone who can ask' : 'the owner only'
+}
+
 export type BotShowResult = {
   bot: {
     id: string
@@ -71,6 +77,8 @@ export type BotShowResult = {
     launch: BotLaunch | null
     /** The Tidy-up setting with its defaults filled in; null for an agent that has none. */
     tidyUp: BotTidyUp | null
+    /** BAD-1868: owner, or askers (everyone on Who can ask). */
+    approvers: ForkBotApprovers
   }
 }
 
@@ -82,7 +90,8 @@ export function botShowRow(bot: Bot): BotShowResult['bot'] {
     ...(bot.customAcpAgent ? { customAcpAgent: bot.customAcpAgent } : {}),
     paused: bot.paused === true,
     launch: bot.launch ?? null,
-    tidyUp: tidyUpSupported(bot.agent) ? botTidyUp(bot) : null
+    tidyUp: tidyUpSupported(bot.agent) ? botTidyUp(bot) : null,
+    approvers: forkBotApprovers(bot)
   }
 }
 
@@ -90,7 +99,8 @@ export function formatBotShow({ bot }: BotShowResult): string {
   return [
     `${bot.name} (${bot.customAcpAgent ?? bot.agent}${bot.paused ? ', paused' : ''})  id: ${bot.id}`,
     `  launch: ${describeForkBotLaunch(bot.launch)}`,
-    `  tidy-up: ${bot.tidyUp ? describeBotTidyUp(bot.tidyUp) : 'none for this agent'}`
+    `  tidy-up: ${bot.tidyUp ? describeBotTidyUp(bot.tidyUp) : 'none for this agent'}`,
+    `  approves tool requests: ${approversWords(bot.approvers)}`
   ].join('\n')
 }
 

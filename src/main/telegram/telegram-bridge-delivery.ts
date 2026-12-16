@@ -8,7 +8,7 @@ import type {
   ConnectorPromptCards,
   PromptCardRetirement
 } from '../external-conversations/connector-prompt-cards'
-import { canActOnLocalConversation } from '../external-conversations/local-connector-admission'
+import { forkTelegramTap } from '../fork/bot-approvers/telegram-approvers'
 import {
   isPrivateTelegramChatId,
   type TelegramConversationTarget,
@@ -134,13 +134,8 @@ export async function resolveTelegramCallback(params: {
   const { cb, client, seam, host, stopIndex, prompts, answering } = params
   const answer = (text?: string, showAlert?: boolean) =>
     client.answerCallbackQuery({ callbackQueryId: cb.query.id, text, showAlert })
-  const allowed = canActOnLocalConversation(
-    cb.bot,
-    'telegram',
-    cb.botRef.telegramBotId,
-    cb.botRef.ownerUserId,
-    cb.senderId
-  )
+  // Fork (BAD-1868): upstream's canActOnLocalConversation, and a member's approval refused.
+  const { allowed, refusal: forkRefusal } = forkTelegramTap(cb, prompts.find(cb.token))
   if (cb.action === 'stop') {
     if (!allowed) {
       await answer('Only the owner or invited people can stop this.', true)
@@ -153,8 +148,8 @@ export async function resolveTelegramCallback(params: {
     }
     return
   }
-  if (!allowed) {
-    await answer('Only the owner or invited people can answer this.', true)
+  if (!allowed || forkRefusal) {
+    await answer(forkRefusal ?? 'Only the owner or invited people can answer this.', true)
     return
   }
   const pending = prompts.find(cb.token)

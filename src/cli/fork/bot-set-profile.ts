@@ -16,6 +16,7 @@ import { getOptionalStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { readForkTextOrFileFlag } from './result-schema-flag'
 import { FORK_ROW_COLOR_INPUT_HELP, parseForkRowColorInput } from '../../shared/fork/bot-row-badges'
+import type { ForkBotApprovers } from '../../shared/fork/bot-approvers'
 
 export const BOT_PROFILE_FLAGS = [
   'name',
@@ -24,7 +25,8 @@ export const BOT_PROFILE_FLAGS = [
   'purpose',
   'purpose-file',
   'yes',
-  'color'
+  'color',
+  'approvers'
 ]
 
 /** BAD-1159: `color` null clears the bot's row color. */
@@ -33,6 +35,8 @@ export type BotProfileChange = {
   paused?: boolean
   purpose?: string
   color?: string | null
+  /** BAD-1868: who approves its tool requests from a chat app. */
+  approvers?: ForkBotApprovers
 }
 
 /** A `--color` value as the row color to save; refused when it is not one. */
@@ -59,13 +63,15 @@ export function readBotProfileChange(
   cwd: string
 ): BotProfileChange | null {
   if (
-    !['name', 'pause', 'resume', 'purpose', 'purpose-file', 'color'].some((flag) => flags.has(flag))
+    !['name', 'pause', 'resume', 'purpose', 'purpose-file', 'color', 'approvers'].some((flag) =>
+      flags.has(flag)
+    )
   ) {
     return null
   }
   if (flags.has('all')) {
     throw invalid(
-      '--name, --pause, --resume, --purpose and --color change one bot: use --bot <name>.'
+      '--name, --pause, --resume, --purpose, --color and --approvers change one bot: use --bot <name>.'
     )
   }
   if (flags.has('pause') && flags.has('resume')) {
@@ -85,6 +91,13 @@ export function readBotProfileChange(
   const color = readForkRowColorFlag(flags)
   if (color !== undefined) {
     change.color = color
+  }
+  if (flags.has('approvers')) {
+    const value = getOptionalStringFlag(flags, 'approvers')
+    if (value !== 'owner' && value !== 'everyone') {
+      throw invalid('--approvers takes owner or everyone.')
+    }
+    change.approvers = value === 'owner' ? 'owner' : 'askers'
   }
   const text = readForkTextOrFileFlag(flags, cwd, 'purpose', BOT_PURPOSE_MAX_LENGTH * 4)
   if (text !== undefined) {

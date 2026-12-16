@@ -2,6 +2,7 @@ import { TIDY_UP_EVERY_CHOICES, TidyUpTimeSchema } from '../bots/bot-tidy-up'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BOT_IMPORT_REPLY_MAX, BotImportFromSchema } from '../bots/bot-import'
+import { FORK_BOT_APPROVERS } from '../fork/bot-approvers'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-chat-permission-mode'
 import {
   BOT_AGENTS,
@@ -163,6 +164,8 @@ export const BotUpdate = lazyZodSchema(() =>
         avatarOutfit: BotStoredOutfitSchema.nullable().optional(),
         /** Fork (BAD-1159): the sidebar row's color; null is none. */
         forkRowColor: BotAvatarColorSchema.nullable().optional(),
+        /** Fork (BAD-1868): who approves its tool prompts from a chat app. */
+        forkApprovers: z.enum(FORK_BOT_APPROVERS).optional(),
         paused: z.boolean().optional(),
         sidebarOrder: z.number().int().nonnegative().optional(),
         /** null clears the override. */

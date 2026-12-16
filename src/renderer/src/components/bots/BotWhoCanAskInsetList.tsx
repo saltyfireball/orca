@@ -7,6 +7,10 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { botMemberSource, type Bot, type BotMember } from '../../../../shared/bot-types'
+import {
+  FORK_APPROVER_SOURCES,
+  ForkBotApproversSwitch
+} from '@/fork/bot-approvers/ForkBotApproversSwitch'
 import { BOT_ACCESS_COPY } from '../../../../shared/bots/bot-access-copy'
 import { accessRequestPerson } from '../../../../shared/bots/bot-access-request'
 import { AttentionDot } from './AttentionDot'
@@ -196,6 +200,10 @@ export function BotWhoCanAskInsetList({
             {t('bots.whoCanAsk.retry', 'Try again')}
           </Button>
         </div>
+      ) : null}
+      {/* Fork (BAD-1868): whether these people may approve tool requests, where the host reads it. */}
+      {FORK_APPROVER_SOURCES.has(service.stamp.source ?? '') ? (
+        <ForkBotApproversSwitch bot={bot} />
       ) : null}
     </AskSection>
   )
