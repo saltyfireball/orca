@@ -39,7 +39,7 @@ export const FORK_IDLE_RECOVERY_MAX_ANSWER_CHARS = 20_000
 const ChatId = lazyZodSchema(() => z.string().min(1).max(512))
 /** Which list a row came from: absent is idle recovery's own; 'babysit' the PR babysitter's (SLRM-2386); 'contract' a Task whose done checks failed past their rounds (BAD-676). */
 const Source = lazyZodSchema(() =>
-  z.enum(['babysit', 'contract', 'nudge', 'goal', 'hops', 'pr-loop']).optional()
+  z.enum(['babysit', 'contract', 'nudge', 'goal', 'hops', 'pr-loop', 'orchestration-db']).optional()
 )
 
 export const ForkIdleRecoveryInboxParams = lazyZodSchema(() => z.object({}))
@@ -86,7 +86,7 @@ export type ForkIdleRecoveryInboxItem = {
   wakeAt: number | null
   paused: boolean
   /** 'babysit': a pull request the PR babysitter stopped on (SLRM-2386); its Pause stops babysitting. */
-  source?: 'babysit' | 'contract' | 'nudge' | 'goal' | 'hops' | 'pr-loop'
+  source?: 'babysit' | 'contract' | 'nudge' | 'goal' | 'hops' | 'pr-loop' | 'orchestration-db'
   /** The babysat pull request, `host/owner/repo#number`. */
   prKey?: string
 }

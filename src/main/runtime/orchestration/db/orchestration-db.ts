@@ -7,6 +7,7 @@ import { attachOrchestrationDbMethods } from './attach-orchestration-db-methods'
 import type { MailHandBack } from './messages/helper-mailbox-hand-back'
 import { hardenOrchestrationDatabaseFiles } from './database-file-permissions'
 import { setAsideUnusableOrchestrationDb } from './orchestration-db-file'
+import { forkRecordOrchestrationDbSetAside } from '../../../fork/orchestration-db-set-aside/set-aside-record'
 import { backfillFederatedStubHomeRuns } from './federation/federated-stub-home-run-backfill'
 import { migratePairedServerAccessFromAllowances } from './federation/paired-server-access-migration'
 import type { OrchestrationDbMethods } from './orchestration-db-methods'
@@ -111,6 +112,7 @@ class OrchestrationDbCore {
         }
         throw retryError
       }
+      forkRecordOrchestrationDbSetAside(dbPath, aside, error) // Fork (BAD-1866)
     }
   }
 

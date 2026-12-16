@@ -47,7 +47,8 @@ const SOURCE_ROW: Record<NonNullable<ForkIdleRecoveryPauseRequest['source']>, st
   babysit: "the PR babysitter's row",
   nudge: "a PR nudge's row",
   goal: "a goal loop's row",
-  'pr-loop': "a PR loop's row"
+  'pr-loop': "a PR loop's row",
+  'orchestration-db': 'the orchestration database set-aside row'
 }
 
 /** BAD-1626: an agent's answer or Pause on another feature's row waits for a person. */

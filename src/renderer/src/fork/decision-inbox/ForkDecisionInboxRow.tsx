@@ -38,6 +38,9 @@ function detailLine(item: ForkIdleRecoveryInboxItem, now: number, t: Translate):
   if (item.source === 'pr-loop') {
     return t('fork.decisionInbox.prLoopDetail', 'Own pull request loop limit')
   }
+  if (item.source === 'orchestration-db') {
+    return t('fork.decisionInbox.dbSetAsideDetail', 'Orchestration database set aside')
+  }
   const parts = [
     item.kind === 'chat'
       ? t('fork.decisionInbox.kind.chat', 'Chat')
@@ -117,7 +120,8 @@ export function ForkDecisionInboxRow({
   // A held bot room chain (BAD-801) takes no words: Continue or Dismiss.
   const hops = item.source === 'hops'
   // A stopped own pull request loop (BAD-819) has nothing to answer: Dismiss only.
-  const prLoop = item.source === 'pr-loop'
+  // A set-aside orchestration database (BAD-1866) is told, not answered: Dismiss only.
+  const prLoop = item.source === 'pr-loop' || item.source === 'orchestration-db'
   const continueChain = (): void => {
     setSending(true)
     void actions.answer(item, 'continue').finally(() => setSending(false))

@@ -44,6 +44,9 @@ function kindLabel(item: ForkIdleRecoveryInboxItem): string {
   if (item.source === 'pr-loop') {
     return 'own-pr-loop'
   }
+  if (item.source === 'orchestration-db') {
+    return 'db-set-aside'
+  }
   if (item.verdict === 'guard') {
     return 'guard-paused'
   }

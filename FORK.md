@@ -11729,6 +11729,51 @@ ones `SLRM-123 `).
     upstream body, now `formatWithin`, in `forkConnectorApprovalSummary`; `clipUtf8` is
     `forkClipUtf8`), `external-conversation-chat-prompts.ts` (the tool name).
 
+- **The owner is told when the orchestration database was set aside (BAD-1866).** Since upstream
+  v1.4.311 an unreadable `orchestration.db` is copied aside as `orchestration.db.corrupt-<ms>` (with
+  its `-wal` and `-shm`) and a new one started, and a console line was the only trace. Tasks, review
+  gates, done contracts and mail in the old file were gone from Orca, and a worker that was under
+  review then reported done with no gate.
+  - **The record.** Once the new file opens, `orchestration-db-set-aside.json` beside it gets one
+    record: the time, the old file's path, the error, and what the old file held when it can be
+    read read-only (Tasks and open Tasks, open review gates, open done contracts, unread mail; each
+    count left out when its table cannot be read) with the workers whose dispatch was pending or
+    running (title or Task id, terminal handle; at most 50). It never throws: a record that cannot
+    be written leaves a console line, and the app starts as upstream's does.
+  - **Told once.** When the new database's services start (`installForkOrchestrationDb`), each
+    record not told yet goes out as an owner notice (`dispatchOwnerNotice`: this desktop's
+    notification, the paired phones and desktops), then is marked told. The words: the time, the
+    old path, what it held (or that it could not be read), and the workers running then, which have
+    lost their Task, so no review gate or done check stands before their report: look before you
+    merge their work.
+  - **Listed until dismissed.** Each record not dismissed is a Decision inbox row (source
+    `orchestration-db`, `db-set-aside` in `orca inbox list`) with the same words; Dismiss in the app
+    or `orca inbox pause <id>` takes it off for good. An agent's dismiss waits for a person, as for
+    any feature's row (BAD-1626). Orca has no `orca doctor` command; `orca inbox list` is where the
+    CLI shows it.
+  - **Fork tables.** The fork tables worker (BAD-1645) opens the orchestration database at the
+    start, before main opens it. A file that read there but failed main's open was set aside while
+    the worker kept its connection to the old file, so every fork table write went to the copy
+    being thrown away. The worker's store now follows the file at its path (device, inode and birth
+    time, read before each call) and opens the new one, and closes a connection whose call found
+    the file unreadable, so it holds no handle while main sets the file aside.
+  - **Limits.** A file that cannot be read at all names no workers: the notice says any worker
+    running then lost its Task. The fork tables loaded empty from an unreadable file stay empty,
+    which matches the new database. On Windows a fork tables connection still open on a file that
+    reads but fails main's open keeps that file from being removed, and the start fails as it did
+    before v1.4.311.
+  - **Test.** `set-aside.test.ts`: the real `OrchestrationDb` on an unreadable file records the old
+    path, tells once, lists the row through the inbox sources, tells no one again on a later start
+    and drops the row on dismiss; a readable file failed by a malformed-image error in its migration
+    gives the counts and names the running worker; with the fork tables loaded from the file before
+    the set-aside, a row color write lands in the new file and not in the old one (it fails with
+    the worker change undone).
+  - **Code.** `src/main/fork/orchestration-db-set-aside/`, `fork-tables-worker.ts`. Upstream hook:
+    `orchestration-db.ts` (`forkRecordOrchestrationDbSetAside` after the new file opens). Fork
+    hooks: `orchestration-db-installs.ts`, the `orchestration-db` source in `idle-recovery-wire.ts`,
+    `idle-recovery-sources.ts`, `idle-recovery-answer-caller.ts`, `inbox-format.ts` and
+    `ForkDecisionInboxRow.tsx` (Dismiss only).
+
 ## Patch list
 
 Apply these in this order. Each one is a single commit.
@@ -12306,6 +12351,7 @@ Apply these in this order. Each one is a single commit.
 570. `BAD-1871 The mark on a pane an agent typed into keeps the processes it left running below the shell as the agent's after a person's line, and marks survive a restart for the panes that survive it (fork-pane-agent-marks.json, restored at hydration, removed when a pane closes)`
 571. `BAD-1890 Blackfish share links and feeds: a Cloudflare Worker serves the artifact API, skill and bot share links and the what's-new and plugin feeds at share.<domain> and feeds.<domain>, and with the cloud provider set to Blackfish the desktop's share and feed calls go there (upstream's addresses are unchanged for the orca provider, nothing is called for none)`
 572. `BAD-1861 An agent's chat saves a one-time wait with orca automations create --once --by and no --bot: the host keeps it through a restart and wakes that chat at its time, reports a closed chat instead of starting one, and the chat's card has Stop`
+573. `BAD-1866 A set-aside orchestration database is recorded with its old path, what it held and the workers that lost their Task, told once to the owner and listed in the Decision inbox until dismissed; the fork tables worker follows the file to the new database`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

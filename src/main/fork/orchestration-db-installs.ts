@@ -7,6 +7,7 @@ import { installForkContractInboxSource } from './completion-contract/contract-i
 import { installForkLaterPushWatch } from './completion-contract/later-push-live'
 import { installForkWorkerRetry } from './worker-retry/worker-retry-live'
 import { installForkReviewResume } from './reviewer-gate/reviewer-resume'
+import { installForkSetAsideNotice } from './orchestration-db-set-aside/set-aside-notice'
 
 export function installForkOrchestrationDb(runtime: OrcaRuntimeService, db: OrchestrationDb): void {
   // BAD-676: done-check escalations list in the Decision inbox.
@@ -17,4 +18,6 @@ export function installForkOrchestrationDb(runtime: OrcaRuntimeService, db: Orch
   installForkWorkerRetry(runtime, db)
   // BAD-1530: a review the app closed during is run again, or its worker is told.
   void installForkReviewResume(runtime, db)
+  // BAD-1866: a database set aside at this start is told once and listed until dismissed.
+  installForkSetAsideNotice(runtime)
 }
