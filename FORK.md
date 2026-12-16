@@ -475,7 +475,11 @@ ones `SLRM-123 `).
     (`forkNotePaneSpawned` after `registerPty`), `src/main/ipc/pty/runtime/runtime-pty-write.ts`
     (`forkNoteRuntimePaneWrite` before the write) and
     `src/main/runtime/construction/runtime-desktop-surface.ts` (`forkWatchWindowTabCreates` in
-    `getRuntimeDesktopSurface`).
+    `getRuntimeDesktopSurface`). That surface file is in the CLI's type-check graph
+    (`config/tsconfig.cli.json`), so the watcher imports only `pane-starter-context.ts` (the caller
+    context, node builtins only) and `terminal-agent-typed.ts` registers its tab note there when it
+    loads with the dispatcher; importing the marks directly pulled the terminal registry and most of
+    `src/main` into the CLI project, which then failed `pnpm typecheck` (BAD-1862 follow-up).
   - **Typing over the terminal stream, and keys other than return (BAD-1870).** A paired client's
     input frames on terminal.multiplex and terminal.subscribe reach the pane through
     `sendTerminalStreamInput` and the runtime writer, but they arrive from the socket outside the

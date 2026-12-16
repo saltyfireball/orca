@@ -14,8 +14,13 @@
 // processes already running below the shell as the agent's (held), and marks and held processes are
 // kept in the data folder and restored when a surviving pane is registered after a restart.
 // Keep electron out of this file: orcad loads it.
-import { AsyncLocalStorage } from 'node:async_hooks'
 import { listRegisteredPtys } from '../../memory/pty-registry'
+import {
+  forkPaneStarterJudge,
+  forkRunAsPaneStarter,
+  forkSetWindowTabCreatedNote,
+  type PaneStarterJudge
+} from './pane-starter-context'
 import {
   forkLoadPaneMarks,
   forkSavePaneMarks,
@@ -152,20 +157,8 @@ export function forkNoteRendererPaneInput(ptyId: string, inputKind: string, data
   }
 }
 
-/** Who the RPC caller is, in words when an agent; null for a person. Memoized per call. */
-export type PaneStarterJudge = () => Promise<string | null>
-
-const starter = new AsyncLocalStorage<PaneStarterJudge>()
-
-/** Runs an RPC handler with its caller carried down to the pane starts it causes (the dispatcher). */
-export function forkRunAsPaneStarter<T>(judge: PaneStarterJudge, run: () => T): T {
-  return starter.run(judge, run)
-}
-
-/** The caller judge of the RPC call this code runs under; null outside any. */
-export function forkPaneStarterJudge(): PaneStarterJudge | null {
-  return starter.getStore() ?? null
-}
+// The caller context lives in pane-starter-context.ts, which the CLI's graph may reach.
+export { forkPaneStarterJudge, forkRunAsPaneStarter, type PaneStarterJudge }
 
 function markIfAgent(judge: PaneStarterJudge, ptyId: string): void {
   const seq = nextNote(ptyId)
@@ -201,7 +194,7 @@ export function forkNotePaneSpawned(
     restoreDeferred(ptyId)
     return
   }
-  const judge = starter.getStore()
+  const judge = forkPaneStarterJudge()
   if (judge) {
     markIfAgent(judge, ptyId)
     return
@@ -219,7 +212,7 @@ export function forkNotePaneSpawned(
 /** The window opened tab `tabId` at the request of the RPC call this runs under; its pane is
  *  spawned by the window, outside the call. */
 export function forkNoteWindowTabCreated(tabId: string): void {
-  const judge = starter.getStore()
+  const judge = forkPaneStarterJudge()
   if (!judge) {
     return
   }
@@ -245,11 +238,15 @@ export function forkNoteWindowTabCreated(tabId: string): void {
   ).catch(() => {})
 }
 
+// The window-tab watcher (window-tab-create-watch.ts) reports through the context, so the desktop
+// surface it wraps never imports this file.
+forkSetWindowTabCreatedNote(forkNoteWindowTabCreated)
+
 /** The runtime writes `data` to a pane (`writePtyFromRuntimeController`) under an RPC call: a line
  *  an agent may submit (the tmux shim's send-keys, a paired client's stream input) marks the pane,
  *  and a person's return (a phone, a paired window) clears it. */
 export function forkNoteRuntimePaneWrite(ptyId: string, inputKind: string, data: string): void {
-  const judge = starter.getStore()
+  const judge = forkPaneStarterJudge()
   if (judge && inputKind !== 'query-reply') {
     noteByCaller(judge, ptyId, data)
   }
