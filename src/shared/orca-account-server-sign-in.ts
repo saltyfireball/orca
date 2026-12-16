@@ -2,7 +2,7 @@ import type { HostAccountSignInPhase } from './agent-accounts/host-account-sign-
 import type { OrcaCloudOrgSummary } from './orca-profiles/orca-profiles'
 import {
   blackfishCloudServiceUrl,
-  FORK_CLOUD_PROVIDERS,
+  isForkCloudProvider,
   type ForkCloudProvider
 } from './fork/stably-cloud'
 import { unknownField } from './fork/unknown-field'
@@ -84,7 +84,7 @@ export type OrcaCloudSignInSites = {
 export function orcaCloudSignInSites(settings: unknown): OrcaCloudSignInSites {
   const saved = unknownField(settings, 'forkCloudProvider')
   return {
-    provider: FORK_CLOUD_PROVIDERS.find((provider) => provider === saved),
+    provider: isForkCloudProvider(saved) ? saved : undefined,
     blackfishLoginUrl: blackfishCloudServiceUrl(settings, 'login')
   }
 }

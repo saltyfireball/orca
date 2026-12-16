@@ -29,6 +29,7 @@ import { notifyInstalledAgentSkillsChanged } from '@/hooks/skills/discovery/inst
 import { useSkillInstallProgress } from './skill-install-progress-state'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { useForkShareLinks } from '@/fork/share-links/use-fork-share-links'
 import { resolveSkillShareForInstall } from './preview/skill-warning-preview-gate'
 import { useSkillInstallRisk } from './use-skill-install-risk'
 import { SkillInstallDialogFooter } from './SkillInstallDialogFooter'
@@ -54,6 +55,7 @@ export function SkillInstallDialog({
   const repos = useAppStoreKey('repos')
   const folderWorkspaces = useAppStore((state) => selectFolderWorkspaces(state))
   const [link, setLink] = useState(initialLink)
+  const shareHost = useForkShareLinks().host
   const [preview, setPreview] = useState<ResolvedSkillShare | null>(null)
   const [environmentId, setEnvironmentId] = useState<string>('local')
   const [scope, setScope] = useState<'global' | 'workspace'>('global')
@@ -82,46 +84,49 @@ export function SkillInstallDialog({
     [environmentId, folderWorkspaces, repos, worktreesByRepo]
   )
 
-  const resolveLink = useCallback(async (value: string): Promise<void> => {
-    const shareId = parseSkillShareId(value)
-    if (!shareId) {
-      setError(
-        translate(
-          'auto.components.skills.install.enterShareLink',
-          'Enter an Orca skill share link.'
-        )
-      )
-      return
-    }
-    setBusy(true)
-    setError(null)
-    setResult(null)
-    try {
-      const operation = await resolveSkillShareForInstall(shareId)
-      if (operation.status !== 'ok') {
+  const resolveLink = useCallback(
+    async (value: string): Promise<void> => {
+      const shareId = parseSkillShareId(value, shareHost)
+      if (!shareId) {
         setError(
-          operation.status === 'unconfigured'
-            ? operation.message
-            : translate(
-                'auto.components.skills.install.shareUnavailable',
-                'This share is unavailable. The link may be invalid, expired, or revoked.'
-              )
+          translate(
+            'auto.components.skills.install.enterShareLink',
+            'Enter an Orca skill share link.'
+          )
         )
         return
       }
-      setPreview({ shareId, version: operation.value.version })
-    } catch (cause) {
-      console.warn('[skills] share resolution failed:', cause)
-      setError(
-        translate(
-          'auto.components.skills.install.shareUnavailable',
-          'This share is unavailable. The link may be invalid, expired, or revoked.'
+      setBusy(true)
+      setError(null)
+      setResult(null)
+      try {
+        const operation = await resolveSkillShareForInstall(shareId)
+        if (operation.status !== 'ok') {
+          setError(
+            operation.status === 'unconfigured'
+              ? operation.message
+              : translate(
+                  'auto.components.skills.install.shareUnavailable',
+                  'This share is unavailable. The link may be invalid, expired, or revoked.'
+                )
+          )
+          return
+        }
+        setPreview({ shareId, version: operation.value.version })
+      } catch (cause) {
+        console.warn('[skills] share resolution failed:', cause)
+        setError(
+          translate(
+            'auto.components.skills.install.shareUnavailable',
+            'This share is unavailable. The link may be invalid, expired, or revoked.'
+          )
         )
-      )
-    } finally {
-      setBusy(false)
-    }
-  }, [])
+      } finally {
+        setBusy(false)
+      }
+    },
+    [shareHost]
+  )
 
   const inspect = (): Promise<void> => resolveLink(link)
 

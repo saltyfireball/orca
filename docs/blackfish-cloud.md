@@ -72,9 +72,11 @@ for Orca and adds the Blackfish share host to the artifact allow-list only while
 chosen. `stably-cloud-hosts.test.ts` fails when a main-process file outside those names an upstream
 host.
 
-Not yet switched (each belongs to its service's card): the phone's fixed list of sign-in pages
-(`src/shared/orca-account-server-sign-in.ts`, which the phone uses and which cannot read the
-desktop's setting) and the share page links the renderer builds (`app.orca.dev/skills/share/...`).
+Outside the main process (BAD-1895): the phone opens a server sign-in page only on a site its own
+build trusts (upstream's, and `login.<domain>` when built with `EXPO_PUBLIC_BLACKFISH_CLOUD_DOMAIN`;
+see "The phone's server sign-in" below), and the renderer writes, parses and shows skill and bot
+share links on the provider's share host (`src/shared/fork/share-link-origin.ts`,
+`useForkShareLinks`; `app.orca.dev` for Orca, as before).
 
 ## Identity, in short
 
@@ -304,6 +306,7 @@ scripts and may move onto it.
 | BAD-1888 | Login Worker                                            | landed      |
 | BAD-1889 | Connector Worker                                        | landed      |
 | BAD-1890 | Share links and feeds Workers                           | landed      |
+| BAD-1895 | Phone server sign-in, share links, login rate limits    | landed      |
 | others   | Push, relay                                             | in progress |
 
 Each service card updates its row, its section and the secret names it needs.

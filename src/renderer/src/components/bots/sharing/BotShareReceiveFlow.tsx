@@ -18,6 +18,7 @@ import { openBotHomeTab, useBots } from '@/lib/bot-catalog'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotShareReview } from '../../../../../shared/bots/bot-share-received'
 import { parseBotShareId } from '../../../../../shared/skills/sharing/skill-share-link'
+import { useForkShareLinks } from '@/fork/share-links/use-fork-share-links'
 import { botShareErrorMessage } from './bot-share-error-copy'
 import { BotAvatar } from '../BotAvatar'
 import { closeBotShareLink, type BotShareReceiveRequest } from './bot-share-receive-open'
@@ -37,7 +38,8 @@ type Step =
 function PasteLink({ onLink }: { onLink: (shareId: string) => void }): React.JSX.Element {
   const t = useTranslate()
   const [value, setValue] = useState('')
-  const shareId = parseBotShareId(value)
+  const shareLinks = useForkShareLinks()
+  const shareId = parseBotShareId(value, shareLinks.host)
   return (
     <Dialog open onOpenChange={(next) => !next && closeBotShareLink()}>
       <DialogContent className="max-w-md sm:max-w-md">
@@ -61,10 +63,10 @@ function PasteLink({ onLink }: { onLink: (shareId: string) => void }): React.JSX
             autoComplete="off"
             spellCheck={false}
             value={value}
-            placeholder={t(
-              'bots.share.receive.linkPlaceholder',
-              'https://app.orca.dev/bots/share/…'
-            )}
+            placeholder={
+              shareLinks.example('bots') ??
+              t('bots.share.receive.linkPlaceholder', 'https://app.orca.dev/bots/share/…')
+            }
             aria-label={t('bots.share.receive.link', 'Link')}
             onChange={(event) => setValue(event.target.value)}
           />

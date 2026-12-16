@@ -4090,7 +4090,10 @@ ones `SLRM-123 `).
     address and accepts the Blackfish share host only while Blackfish is chosen (the artifact,
     skill and bot clients all resolve through it); skill and bot package downloads accept the
     Blackfish share origin (bot downloads read it at launch); pasted `https://share.<domain>/skills/share/<id>`
-    and `/bots/share/<id>` links parse when the build has a domain; `fetchNudge`, `fetchChangelog`,
+    and `/bots/share/<id>` links parse when the build has a domain (BAD-1895: or while Blackfish is
+    the provider, from its settings domain or `forkCloudShareUrl`); the renderer writes and shows
+    share links on the provider's share host (`src/shared/fork/share-link-origin.ts`,
+    `useForkShareLinks`), upstream's `app.orca.dev` for `orca`; `fetchNudge`, `fetchChangelog`,
     the plugin kill list and install counts read the same paths on the feeds host, and the
     changelog's "full notes" link goes to Blackfish's releases.
   - **The service.** It implements the wire contracts the desktop already speaks: `/v1/artifacts`
@@ -12758,7 +12761,7 @@ Apply these in this order. Each one is a single commit.
 580. `BAD-1887 One setting, forkCloudProvider (orca, blackfish or none), chooses who hosts every hosted service; unset falls back to forkStablyCloudEnabled, then the build default; one resolver gives sign-in, connector, share, push, relay and feeds their base URL (Blackfish at <service>.<domain>, the domain a build define or the forkCloudDomain setting, with per-service overrides for self-hosters), every first-party host check reads it, docs/blackfish-cloud.md holds the architecture, and cloud/packages/blackfish-worker-kit (hosts, bearer check, wrangler conventions, deploy script, workerd test harness) runs in fork-sync's Blackfish Cloud tests step`
 581. `BAD-1874 The person check takes an ssh login for a person only when the shell sshd started has a terminal, so an orca owner command sent as ssh HOST 'orca ...' waits for a person (ssh -t and an interactive login go at once), and the Mac app bundle rule names a person's terminal on macOS only`
 582. `BAD-1868 A member's approval of a bot's tool request from Telegram or Feishu or Lark is refused unless the owner chose everyone who can ask (forkApprovers, orca bot set --approvers, a switch under Who can ask); widening it from an agent waits for a person`
-583. `BAD-1895 The phone opens a server sign-in approval link on Blackfish's login.<domain> when its build names the domain (EXPO_PUBLIC_BLACKFISH_CLOUD_DOMAIN, optionally one provider with EXPO_PUBLIC_BLACKFISH_CLOUD_PROVIDER), still never a site the computer names; the Blackfish login Worker answers 429 rate_limited per IP on every sign-in and token route and per account where the account is known`
+583. `BAD-1895 The phone opens a server sign-in approval link on Blackfish's login.<domain> when its build names the domain (EXPO_PUBLIC_BLACKFISH_CLOUD_DOMAIN, optionally one provider with EXPO_PUBLIC_BLACKFISH_CLOUD_PROVIDER), still never a site the computer names; the Blackfish login Worker answers 429 rate_limited per IP on every sign-in and token route and per account where the account is known; the skill and bot share links the renderer writes, parses and shows follow the provider (share.<domain> or forkCloudShareUrl for Blackfish, app.orca.dev for Orca)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -14883,8 +14886,13 @@ Upstream files only get short hooks, which keeps merges small:
   `plugin-kill-list-service.ts` and `plugin-install-stats-service.ts` fetch `requireForkFeedUrl` for
   the default address and skip background refreshes when `forkFeedUrl` is null;
   `skill-client-mediated-transfer.ts` passes its origins through `forkSkillDownloadOrigins`;
-  `skill-share-link.ts` adds `share.<build domain>` to its hosts; `stably-cloud-hosts.test.ts`
-  accepts these markers.
+  `skill-share-link.ts` adds `share.<build domain>` to its hosts (BAD-1895: and takes the
+  provider's share host as `parseSkillShareId`'s and `parseBotShareId`'s second argument);
+  `stably-cloud-hosts.test.ts` accepts these markers. BAD-1895 adds `useForkShareLinks`
+  (`src/renderer/src/fork/share-links/`) to `SkillsPage.tsx` (the install link of an opened share),
+  `SkillInstallDialog.tsx` (the host for parsing), `SkillInstallReviewContent.tsx` and
+  `BotShareReceiveFlow.tsx` (the host and the paste field's example, upstream's translated text
+  for `orca`); tests in `src/shared/fork/share-link-origin.test.ts`.
 
 - Upstream cloud switch (BAD-896), small edits in stock files, each a call to
   `src/main/fork/stably-cloud/stably-cloud-source.ts`: `profile-cloud-auth-config.ts` returns

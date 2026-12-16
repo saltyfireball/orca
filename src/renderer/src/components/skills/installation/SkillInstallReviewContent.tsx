@@ -15,6 +15,7 @@ import type { SkillInstallRiskSummary } from './skill-package-install-risk'
 import { skillInstallResultLabel } from './skill-install-result-label'
 import type { ResolvedSkillShare } from '../sharing/skill-share-version-summary'
 import { useTranslate } from '@/i18n/use-translate'
+import { useForkShareLinks } from '@/fork/share-links/use-fork-share-links'
 
 /** Submit stays in the footer; Enter in this field still submits its form. */
 export function SkillShareLinkInputForm({
@@ -27,6 +28,7 @@ export function SkillShareLinkInputForm({
   onSubmit: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const example = useForkShareLinks().example('skills')
   return (
     <form
       className="space-y-2"
@@ -42,10 +44,13 @@ export function SkillShareLinkInputForm({
         id="skill-share-link"
         value={link}
         onChange={(event) => onLinkChange(event.target.value)}
-        placeholder={t(
-          'auto.components.skills.SkillInstallReviewContent.66cff7a804',
-          'https://app.orca.dev/skills/share/…'
-        )}
+        placeholder={
+          example ??
+          t(
+            'auto.components.skills.SkillInstallReviewContent.66cff7a804',
+            'https://app.orca.dev/skills/share/…'
+          )
+        }
         className="font-mono text-xs"
         autoFocus
       />

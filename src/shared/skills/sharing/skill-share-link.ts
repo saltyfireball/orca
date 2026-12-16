@@ -8,8 +8,13 @@ if (BLACKFISH_DOMAIN) {
   PRODUCTION_HOSTS.add(`share.${BLACKFISH_DOMAIN}`)
 }
 
-/** A link's share id: a bare id, `orca://<kind>/share/<id>`, or an Orca share page's https URL. */
-function parseShareId(value: string, kind: 'skills' | 'bots'): string | null {
+/** A link's share id: a bare id, `orca://<kind>/share/<id>`, or an Orca share page's https URL.
+ * Fork (BAD-1895): `extraHost` is the chosen provider's share host (blackfishShareLinkHost). */
+function parseShareId(
+  value: string,
+  kind: 'skills' | 'bots',
+  extraHost: string | null = null
+): string | null {
   const trimmed = value.trim()
   if (SHARE_ID_PATTERN.test(trimmed)) {
     return trimmed
@@ -28,15 +33,17 @@ function parseShareId(value: string, kind: 'skills' | 'bots'): string | null {
   if (url.protocol !== 'https:' && !(developmentHost && url.protocol === 'http:')) {
     return null
   }
-  if (!PRODUCTION_HOSTS.has(url.hostname) && !developmentHost) {
+  if (!PRODUCTION_HOSTS.has(url.hostname) && url.hostname !== extraHost && !developmentHost) {
     return null
   }
   return url.pathname.match(path)?.[1] ?? null
 }
 
-export const parseSkillShareId = (value: string): string | null => parseShareId(value, 'skills')
+export const parseSkillShareId = (value: string, extraHost?: string | null): string | null =>
+  parseShareId(value, 'skills', extraHost)
 
-export const parseBotShareId = (value: string): string | null => parseShareId(value, 'bots')
+export const parseBotShareId = (value: string, extraHost?: string | null): string | null =>
+  parseShareId(value, 'bots', extraHost)
 
 /** The share id of a launch argument that is a link, never a bare id. */
 function shareIdFromArguments(argv: readonly string[], kind: 'skills' | 'bots'): string | null {
