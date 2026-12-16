@@ -1,0 +1,25 @@
+{
+  "name": "@orca-cloud/blackfish-push",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8791 --ip 127.0.0.1",
+    "deploy": "wrangler deploy --env production",
+    "lint": "node ../../scripts/typecheck.mjs -p tsconfig.json",
+    "typecheck": "node ../../scripts/typecheck.mjs -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "tweetnacl": "^1.0.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261210.1",
+    "@types/node": "^24.19.5",
+    "jose": "^6.3.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.173.1"
+  }
+}
