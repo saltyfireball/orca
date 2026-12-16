@@ -4,3 +4,8 @@
 // worktree ports, reclaim globs, the eager fork RPC methods). Upstream v1.4.310 alone sits about
 // 1.8 KB under 3000 KiB, so the fork's share (about 13 KB minified) gets its own allowance.
 export const FORK_CLI_CLOSURE_HEADROOM = 16 * 1024
+
+// Fork headroom on upstream's unpacked main chunk count (main-chunk-groups.ts). The chat-survive
+// broker (BAD-1389) is an unpacked worker, so the startup modules it shares with main get their own
+// node-workers-startup chunk, which upstream v1.4.311 alone does not emit (28 unpacked chunks).
+export const FORK_UNPACKED_CHUNK_HEADROOM = 1

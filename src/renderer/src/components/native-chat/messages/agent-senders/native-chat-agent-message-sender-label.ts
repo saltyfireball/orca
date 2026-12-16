@@ -266,15 +266,10 @@ export function useAgentMessageSenderBot(
   const crossHostBot = useCrossHostSenderBot(sender, receivingHostId, needsCrossHost)
   // Fork: a bot named by its saved name (a service sending as it). A local bot sender is upstream's
   // same-host fallback's, which fails closed on two bots of one name.
+  const savedName =
+    sender?.bot && !sender.host && !sender.teammate ? agentMessageSavedName(sender) : null
   const saved = useBotNamed(
-    !localBot &&
-      !isLocalBotSender(sender) &&
-      !crossHostBot &&
-      sender?.bot &&
-      !sender.host &&
-      !sender.teammate
-      ? agentMessageSavedName(sender)
-      : null,
+    !localBot && !crossHostBot && !isLocalBotSender(sender) ? savedName : null,
     chat.host
   )
   return localBot ?? sameHostFallbackBot ?? crossHostBot ?? saved

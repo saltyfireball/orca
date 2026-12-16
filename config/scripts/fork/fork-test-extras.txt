@@ -124,3 +124,5 @@ src/main/runtime/rpc/server/pairing/paired-desktop-mobile-offers.test.ts
 src/main/runtime/rpc/server/runtime-client-relay-hosted-browser-page.test.ts
 # BAD-1817: upstream's admission test with the fork's day wait stood in, so admission keeps its other checks.
 src/main/agent-cli-update/agent-cli-auto-update-admission.test.ts
+# v1.4.311 merge: upstream's outgrown-child test with the fork's once-a-minute replace guard (BAD-1316), a fresh session per call.
+src/main/native-chat/agent-session-wire/recovery/structured-agent-session-outgrown-child.test.ts

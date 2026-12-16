@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
 import type { Plugin, Rollup } from 'vite'
 import { SUPPORTED_UI_LOCALES } from '../../src/shared/i18n/ui-locale'
 import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
+import { FORK_UNPACKED_CHUNK_HEADROOM } from './fork-chunk-budgets'
 import { MAIN_BUILD_ENTRY_POINTS } from './main-build-entry-points'
 import {
   BACKEND_READY_BOOT_ROOT_SUFFIXES,
@@ -48,7 +49,7 @@ export {
   ZOD_LIGHT_WORKER_ENTRY_NAMES
 }
 
-export const MAX_UNPACKED_MAIN_CHUNKS = 28
+export const MAX_UNPACKED_MAIN_CHUNKS = 28 + FORK_UNPACKED_CHUNK_HEADROOM
 export const MAX_PRE_WHEN_READY_CHUNKS = 27
 // One packed catalog per non-English language. English uses caller fallbacks.
 const LAZY_CATALOG_COUNT = SUPPORTED_UI_LOCALES.filter((locale) => locale !== 'en').length

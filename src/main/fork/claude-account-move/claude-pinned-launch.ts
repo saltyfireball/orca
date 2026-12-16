@@ -14,12 +14,16 @@ import {
 import { applyClaudeEnvPatch } from '../../claude-accounts/runtime-auth/environment'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
-import { CLAUDE_STRUCTURED_AGENT } from '../../claude/structured/claude-structured-agent-definition'
 import {
   claudeSessionAccountPins,
   type ClaudeSessionAccountPins
 } from './claude-session-account-pins'
 import { pinnedClaudeRoute, type PinnedClaudeRouter } from './claude-pinned-route'
+
+// The Claude agent's account home variable (CLAUDE_STRUCTURED_AGENT's). Named here rather than
+// imported: the agent definition reaches the daemon and telemetry, and this file sits in the Claude
+// conversation fork worker's closure, which must not pull them into backend startup (v1.4.311 merge).
+const CLAUDE_ACCOUNT_HOME = { accountHomeVariable: 'CLAUDE_CONFIG_DIR' } as const
 
 async function isDirectory(path: string): Promise<boolean> {
   try {
@@ -98,7 +102,7 @@ export function forkPinnedClaudeAccountHome(
     return null
   }
   return agentSessionAccountHome(
-    CLAUDE_STRUCTURED_AGENT,
+    CLAUDE_ACCOUNT_HOME,
     route.kind === 'system' ? systemHome(router, launchEnv) : route.home
   )
 }

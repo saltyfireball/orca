@@ -16019,7 +16019,11 @@ keeping both sides:
 - Main chunk budget: upstream lowered `orca-profiles/profile-index-store` to 2,400 KiB (its own
   CLI profile startup chunk); the fork's `FORK_CLI_CLOSURE_HEADROOM` stays on top. The packed
   backend groups were renumbered; `packed-backend-startup` still ranks above `packed-backend-usage`
-  (BAD-1700).
+  (BAD-1700). Upstream alone builds 28 unpacked chunks; the chat-survive broker's
+  `node-workers-startup` is a 29th, so `FORK_UNPACKED_CHUNK_HEADROOM` (one) sits on upstream's
+  count. The pinned Claude launch (SLRM-1503) names `CLAUDE_CONFIG_DIR` itself instead of importing
+  the Claude agent definition, which now reaches the daemon and telemetry: through the Claude
+  conversation fork worker it put backend-entry's static imports in `packed-workers-startup`.
 - Line limits: two files that merged clean went over their budget. The PTY spawn's program resume
   hook is one call (`forkProgramResumeSpawnOutcome`, `program-resume-live.ts`); BAD-1316's restart
   mode moved from a closure in `structured-agent-session-input-handover.ts` to
@@ -16033,7 +16037,8 @@ keeping both sides:
   (`useBotNamed`) now runs only for a sender that is not a local bot sender, so it cannot reopen
   that ambiguity.
 - Fork tests: upstream's new outgrown-child test replaces one session many times in a row, which
-  BAD-1316's repeat guard holds after the first; each of its cases gets its own session.
+  BAD-1316's repeat guard holds after the first; each of its cases gets its own session. It names
+  BAD-1316, so it is listed in `fork-test-extras.txt`.
 - Fork tests: upstream's dispatch creator reads `getExternalConversationSeam()` on every start, so
   the fork's partial runtimes return null for it; Antigravity refuses an open that lists no
   models, so the scripted agent lists one; the remote-owned rig's server keeps one Run per home
