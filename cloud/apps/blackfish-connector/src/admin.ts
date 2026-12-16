@@ -6,11 +6,14 @@
 //   POST   /admin/installations  { source, workspaceId, accountId?, ownerUserId?, webhookSecret?, mentionNames? }
 //   DELETE /admin/installations/<source>/<workspaceId>
 //   GET    /admin/hosts/<id>/queue
+//   PUT    /admin/post-tokens    { source, workspaceId, token | null }  (BAD-1893: the token replies post
+//                                 with in a Linear organization (an app token) or Slack team (a bot token))
 import { z } from 'zod'
 import { sameSecret, readBearer } from './auth'
 import { accountExists, createAccount, createKeyedHost, deleteHost, deleteInstallation, upsertInstallation } from './directory'
 import type { Env } from './env'
 import { json, noContent, readJson, refuse } from './http'
+import { setPostToken } from './posting'
 
 const Id = z.string().min(1).max(128)
 const AccountSchema = z.object({ id: Id, githubUserId: z.string().regex(/^\d{1,20}$/).optional(), name: z.string().max(200).optional() })
@@ -23,6 +26,12 @@ const InstallationSchema = z.object({
   ownerUserId: Id.optional(),
   webhookSecret: z.string().min(16).max(256).optional(),
   mentionNames: z.array(z.string().min(1).max(64)).max(20).optional()
+})
+
+const PostTokenSchema = z.object({
+  source: z.enum(['linear', 'slack']),
+  workspaceId: Id,
+  token: z.string().min(16).max(4096).nullable()
 })
 
 export async function admin(env: Env, request: Request, path: string): Promise<Response> {
@@ -68,6 +77,15 @@ export async function admin(env: Env, request: Request, path: string): Promise<R
     }
     await upsertInstallation(env.DB, row)
     return json({ ok: true })
+  }
+  if (request.method === 'PUT' && parts.length === 1 && parts[0] === 'post-tokens') {
+    const row = await body(PostTokenSchema)
+    if (row instanceof Response) return row
+    if (row.token !== null && !env.TOKEN_KEY) {
+      return refuse(503, 'not_configured')
+    }
+    await setPostToken(env, row.source, row.workspaceId, row.token)
+    return noContent()
   }
   if (request.method === 'DELETE' && parts.length === 3 && parts[0] === 'installations') {
     await deleteInstallation(env.DB, decodeURIComponent(parts[1]!), decodeURIComponent(parts[2]!))

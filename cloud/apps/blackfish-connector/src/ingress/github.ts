@@ -1,5 +1,5 @@
 // GitHub App webhooks (X-GitHub-Event) as source events, and the installation lifecycle.
-import type { IngressEvent } from '../events'
+import type { IngressEvent, SourceMessage } from '../events'
 import { mentions } from '../events'
 import { defined, id, label, link, quoted, record } from './shape'
 
@@ -21,7 +21,11 @@ type Base = {
   actorId: string
   actor: string | undefined
   deliveryId: string
+  isPull: boolean
 }
+
+// Events whose text a person wrote, which a bot conversation may take (BAD-1893).
+const MESSAGE_EVENTS = new Set(['comment', 'review', 'review_comment', 'issue_opened', 'pr_opened', 'mentioned'])
 
 /** Reads one webhook; `mentionNames` are the handles an @mention of the app is written with. */
 export function readGitHub(eventName: string, deliveryId: string, payload: unknown, mentionNames: readonly string[]): GitHubRead {
@@ -53,7 +57,8 @@ export function readGitHub(eventName: string, deliveryId: string, payload: unkno
     number,
     actorId,
     actor: label(sender.login),
-    deliveryId
+    deliveryId,
+    isPull: Object.keys(record(body.pull_request)).length > 0 || Object.keys(record(record(body.issue).pull_request)).length > 0
   })
   const issue = record(body.issue)
   const pull = record(body.pull_request)
@@ -61,9 +66,10 @@ export function readGitHub(eventName: string, deliveryId: string, payload: unkno
   const review = record(body.review)
   const out: IngressEvent[] = []
   const add = (event: string, from: Base, extra: Partial<Pick<IngressEvent['match'], 'text' | 'label' | 'run'>> & { url?: string | undefined; pr?: IngressEvent['quote']['pr'] } = {}) => {
-    out.push(sourceEvent(event, from, extra))
-    if (extra.text !== undefined && mentionNames.length > 0 && mentions(extra.text, mentionNames) && event !== 'mentioned') {
-      out.push(sourceEvent('mentioned', from, extra))
+    const mentioned = extra.text !== undefined && mentionNames.length > 0 && mentions(extra.text, mentionNames)
+    out.push(sourceEvent(event, from, extra, mentioned))
+    if (mentioned && event !== 'mentioned') {
+      out.push(sourceEvent('mentioned', from, extra, mentioned))
     }
   }
   const number = (value: unknown): number | null => (typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null)
@@ -131,7 +137,8 @@ export function readGitHub(eventName: string, deliveryId: string, payload: unkno
 function sourceEvent(
   event: string,
   at: Base,
-  extra: Partial<Pick<IngressEvent['match'], 'text' | 'label' | 'run'>> & { url?: string | undefined; pr?: IngressEvent['quote']['pr'] }
+  extra: Partial<Pick<IngressEvent['match'], 'text' | 'label' | 'run'>> & { url?: string | undefined; pr?: IngressEvent['quote']['pr'] },
+  mentioned = false
 ): IngressEvent {
   const place = `github:${at.installationId}:${at.repoId}`
   const subject = at.number ? `${at.fullName}#${at.number}` : undefined
@@ -162,6 +169,17 @@ function sourceEvent(
       text: extra.text,
       pr: extra.pr
     }),
-    conversationId: `${at.installationId}:${at.repoId}:${at.number ?? `run-${extra.run ?? at.deliveryId}`}`.slice(0, 128)
+    conversationId: `${at.installationId}:${at.repoId}:${at.number ?? `run-${extra.run ?? at.deliveryId}`}`.slice(0, 128),
+    ...(at.number && extra.text && MESSAGE_EVENTS.has(event)
+      ? {
+          message: {
+            key: at.deliveryId,
+            text: extra.text,
+            mentioned,
+            target: { source: 'github', installationId: at.installationId, fullName: at.fullName, number: at.number },
+            place: { kind: at.isPull ? 'pull_request' : 'issue', id: subject! }
+          } satisfies SourceMessage
+        }
+      : {})
   }
 }

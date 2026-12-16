@@ -2,7 +2,8 @@
 // belong to accounts, so nothing here assumes a single user.
 import { ensureSchema } from './schema'
 
-export type HostIdentity = { accountId: string; hostId: string }
+// email: the account's verified email from its login token, which resolves bot share invites (BAD-1893).
+export type HostIdentity = { accountId: string; hostId: string; email?: string }
 
 export type Installation = {
   source: string

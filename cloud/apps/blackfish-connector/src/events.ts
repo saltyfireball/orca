@@ -13,6 +13,27 @@ export type IngressEvent = {
   quote: Omit<ConnectorSourceTriggerEvent, 'fromOwner' | 'onOwnerMessage' | 'viaAccount' | 'webhook'>
   // The conversation its delivery names: the event's thread, PR or issue.
   conversationId: string
+  // BAD-1893. A message a person wrote (a comment, an issue or PR body, a Slack message), which may
+  // start or continue a bot conversation (conversations.ts). Absent for state changes.
+  message?: SourceMessage
+  // Only a bot conversation may take it; no automation rule is matched against it.
+  conversationOnly?: true
+}
+
+/** Where a bot's reply to a conversation is posted. */
+export type PostTarget =
+  | { source: 'github'; installationId: string; fullName: string; number: number }
+  | { source: 'linear'; organizationId: string; issueId: string }
+  | { source: 'slack'; teamId: string; channel: string; threadTs: string }
+
+export type SourceMessage = {
+  // One message, however many events its webhook made (a comment and its mention share it).
+  key: string
+  // The asker's message as written, mention included.
+  text: string
+  mentioned: boolean
+  target: PostTarget
+  place: { kind: 'direct_message' | 'group_message' | 'public_channel' | 'private_channel' | 'channel' | 'issue' | 'pull_request'; id: string }
 }
 
 /** The event as routed to one account: who its owner and its app's own user are in the source. */

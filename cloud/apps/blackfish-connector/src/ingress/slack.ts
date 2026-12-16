@@ -1,5 +1,5 @@
 // Slack Events API callbacks (app_mention, message, reaction_added) as source events.
-import type { IngressEvent } from '../events'
+import type { IngressEvent, SourceMessage } from '../events'
 import { defined, id, label, quoted, record } from './shape'
 
 export type SlackRead =
@@ -28,7 +28,21 @@ export function readSlack(payload: unknown): SlackRead {
     const ts = id(event.ts)
     if (channel && ts) {
       const thread = id(event.thread_ts) ?? ts
-      out.push(slackEvent(event.type === 'app_mention' ? 'mentioned' : 'message', teamId, eventId, channel, thread, actorId, quoted(event.text)))
+      const read = slackEvent(event.type === 'app_mention' ? 'mentioned' : 'message', teamId, eventId, channel, thread, actorId, quoted(event.text))
+      const text = quoted(event.text)
+      if (text) {
+        // Slack sends a mention twice (app_mention and message, with different event ids): both are
+        // the one message channel:ts, which a bot conversation takes once (BAD-1893).
+        const message: SourceMessage = {
+          key: `${channel}:${ts}`,
+          text,
+          mentioned: event.type === 'app_mention',
+          target: { source: 'slack', teamId, channel, threadTs: thread },
+          place: { kind: slackPlaceKind(event.channel_type), id: channel }
+        }
+        read.message = message
+      }
+      out.push(read)
     }
   } else if (event.type === 'reaction_added') {
     const item = record(event.item)
@@ -41,6 +55,21 @@ export function readSlack(payload: unknown): SlackRead {
     }
   }
   return { kind: 'events', teamId, eventId, events: out }
+}
+
+function slackPlaceKind(channelType: unknown): SourceMessage['place']['kind'] {
+  switch (channelType) {
+    case 'im':
+      return 'direct_message'
+    case 'mpim':
+      return 'group_message'
+    case 'channel':
+      return 'public_channel'
+    case 'group':
+      return 'private_channel'
+    default:
+      return 'channel'
+  }
 }
 
 function slackEvent(event: string, teamId: string, eventId: string, channel: string, thread: string, actorId: string, text: string | undefined): IngressEvent {

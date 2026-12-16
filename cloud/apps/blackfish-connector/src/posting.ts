@@ -1,0 +1,141 @@
+// BAD-1893. Posts a bot's reply where its conversation is: a GitHub issue or pull request comment as
+// the GitHub App (an installation token minted from the app's key), a Linear comment and a Slack
+// thread message with the workspace's posting token the operator set (post_tokens, encrypted).
+import { importPKCS8, SignJWT } from 'jose'
+import { z } from 'zod'
+import { boxOpen, boxSeal, fromBase64Url, toBase64Url } from './crypto'
+import { sourceUrl, type Env } from './env'
+import type { PostTarget } from './events'
+import { ensureSchema } from './schema'
+
+export class PostUnavailable extends Error {}
+
+const TIMEOUT_MS = 15_000
+const USER_AGENT = 'blackfish-connector'
+
+async function call<T extends z.ZodType>(url: string, init: RequestInit, schema: T): Promise<z.infer<T>> {
+  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) })
+  if (!response.ok) {
+    throw new PostUnavailable(`${new URL(url).pathname} answered ${response.status}`)
+  }
+  const parsed = schema.safeParse(await response.json())
+  if (!parsed.success) {
+    throw new PostUnavailable(`${new URL(url).pathname} answered an unexpected body`)
+  }
+  return parsed.data
+}
+
+// DER for a PKCS#1 RSA key wrapped as PKCS#8, which WebCrypto imports (GitHub hands out PKCS#1).
+function derLength(length: number): number[] {
+  if (length < 0x80) return [length]
+  const bytes: number[] = []
+  for (let rest = length; rest > 0; rest >>= 8) bytes.unshift(rest & 0xff)
+  return [0x80 | bytes.length, ...bytes]
+}
+const der = (tag: number, body: number[]): number[] => [tag, ...derLength(body.length), ...body]
+
+export function pkcs1ToPkcs8Pem(pem: string): string {
+  if (pem.includes('BEGIN PRIVATE KEY')) {
+    return pem
+  }
+  const body = pem.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '')
+  const pkcs1 = [...fromBase64Url(body.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''))]
+  const algorithm = der(0x30, [...der(0x06, [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01]), 0x05, 0x00])
+  const wrapped = der(0x30, [...der(0x02, [0x00]), ...algorithm, ...der(0x04, pkcs1)])
+  const b64 = toBase64Url(new Uint8Array(wrapped)).replace(/-/g, '+').replace(/_/g, '/')
+  const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4)
+  return `-----BEGIN PRIVATE KEY-----\n${padded.match(/.{1,64}/g)!.join('\n')}\n-----END PRIVATE KEY-----\n`
+}
+
+// Per isolate: an installation's token until a few minutes before it expires.
+const installationTokens = new Map<string, { token: string; until: number }>()
+
+async function installationToken(env: Env, installationId: string): Promise<string> {
+  const cached = installationTokens.get(installationId)
+  if (cached && cached.until > Date.now()) {
+    return cached.token
+  }
+  if (!env.GITHUB_APP_ID || !env.GITHUB_APP_PRIVATE_KEY) {
+    throw new PostUnavailable('the GitHub App key is not set')
+  }
+  const key = await importPKCS8(pkcs1ToPkcs8Pem(env.GITHUB_APP_PRIVATE_KEY.replace(/\\n/g, '\n')), 'RS256')
+  const now = Math.floor(Date.now() / 1000)
+  const appJwt = await new SignJWT({}).setProtectedHeader({ alg: 'RS256' }).setIssuer(env.GITHUB_APP_ID).setIssuedAt(now - 60).setExpirationTime(now + 540).sign(key)
+  const minted = await call(
+    `${sourceUrl(env, 'githubApi')}/app/installations/${encodeURIComponent(installationId)}/access_tokens`,
+    { method: 'POST', headers: { authorization: `Bearer ${appJwt}`, accept: 'application/vnd.github+json', 'user-agent': USER_AGENT } },
+    z.object({ token: z.string().min(1), expires_at: z.string() })
+  )
+  const expires = Date.parse(minted.expires_at)
+  installationTokens.set(installationId, { token: minted.token, until: (Number.isFinite(expires) ? expires : Date.now() + 3_600_000) - 5 * 60_000 })
+  return minted.token
+}
+
+/** Sets (or, with null, forgets) the token the cloud posts with in one Linear or Slack workspace. */
+export async function setPostToken(env: Env, source: 'linear' | 'slack', workspaceId: string, token: string | null): Promise<void> {
+  await ensureSchema(env.DB)
+  if (token === null) {
+    await env.DB.prepare('DELETE FROM post_tokens WHERE source = ? AND workspace_id = ?').bind(source, workspaceId).run()
+    return
+  }
+  if (!env.TOKEN_KEY) {
+    throw new PostUnavailable('TOKEN_KEY is not set')
+  }
+  await env.DB.prepare('INSERT INTO post_tokens (source, workspace_id, token) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET token = excluded.token')
+    .bind(source, workspaceId, await boxSeal(env.TOKEN_KEY, token))
+    .run()
+}
+
+async function postToken(env: Env, source: 'linear' | 'slack', workspaceId: string): Promise<string> {
+  await ensureSchema(env.DB)
+  const row = await env.DB.prepare('SELECT token FROM post_tokens WHERE source = ? AND workspace_id = ?').bind(source, workspaceId).first<{ token: string }>()
+  const token = row && env.TOKEN_KEY ? await boxOpen(env.TOKEN_KEY, row.token) : null
+  if (!token) {
+    throw new PostUnavailable(`no posting token for that ${source} workspace`)
+  }
+  return token
+}
+
+/** Posts `text` where the conversation is; the source's id of the new message. */
+export async function postReply(env: Env, target: PostTarget, text: string): Promise<string> {
+  if (target.source === 'github') {
+    const token = await installationToken(env, target.installationId)
+    const posted = await call(
+      `${sourceUrl(env, 'githubApi')}/repos/${target.fullName.split('/').map(encodeURIComponent).join('/')}/issues/${target.number}/comments`,
+      {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'content-type': 'application/json', 'user-agent': USER_AGENT },
+        body: JSON.stringify({ body: text })
+      },
+      z.object({ id: z.number() })
+    )
+    return String(posted.id)
+  }
+  if (target.source === 'linear') {
+    const token = await postToken(env, 'linear', target.organizationId)
+    const posted = await call(
+      `${sourceUrl(env, 'linearApi')}/graphql`,
+      {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          query: 'mutation ($input: CommentCreateInput!) { commentCreate(input: $input) { success comment { id } } }',
+          variables: { input: { issueId: target.issueId, body: text } }
+        })
+      },
+      z.object({ data: z.object({ commentCreate: z.object({ success: z.literal(true), comment: z.object({ id: z.string().min(1) }) }) }) })
+    )
+    return posted.data.commentCreate.comment.id
+  }
+  const token = await postToken(env, 'slack', target.teamId)
+  const posted = await call(
+    `${sourceUrl(env, 'slackApi')}/api/chat.postMessage`,
+    {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json; charset=utf-8' },
+      body: JSON.stringify({ channel: target.channel, thread_ts: target.threadTs, text })
+    },
+    z.object({ ok: z.literal(true), ts: z.string().min(1) })
+  )
+  return posted.ts
+}

@@ -35,6 +35,8 @@ export async function startConnectorWorker(vars: Record<string, string> = {}): P
     throw new Error(`wrangler is not installed: run pnpm install in cloud/ (looked for ${wrangler})`)
   }
   const port = await freePort()
+  // Its own inspector port too: two Workers starting at once (parallel test files) would share 9229.
+  const inspectorPort = await freePort()
   const adminToken = randomBytes(32).toString('hex')
   const stateDir = mkdtempSync(join(tmpdir(), 'blackfish-connector-'))
   const envFile = join(stateDir, 'vars.env')
@@ -53,7 +55,7 @@ export async function startConnectorWorker(vars: Record<string, string> = {}): P
   // Its own process group, so stop() ends wrangler and workerd together (by this pid only).
   const dev: ChildProcess = spawn(
     wrangler,
-    ['dev', '--port', String(port), '--ip', '127.0.0.1', '--persist-to', join(stateDir, 'state'), '--env-file', envFile, '--show-interactive-dev-session=false'],
+    ['dev', '--port', String(port), '--inspector-port', String(inspectorPort), '--ip', '127.0.0.1', '--persist-to', join(stateDir, 'state'), '--env-file', envFile, '--show-interactive-dev-session=false'],
     {
       cwd: PACKAGE_DIR,
       detached: true,

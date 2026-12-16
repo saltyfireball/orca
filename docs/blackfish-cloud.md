@@ -117,3 +117,32 @@ With `forkCloudProvider` set to `blackfish`, `getOrcaCloudAuthConfig` signs in a
 domain, or the provider `none`, sign-in reads as not configured and nothing is called
 (`src/main/fork/blackfish-cloud/blackfish-login-config.ts`). The wiring test runs with the provider
 set to Blackfish and the domain `blackfish.example` routed to the local Worker.
+
+## connector.\<domain\>: GitHub, Linear and Slack (BAD-1889, BAD-1893)
+
+`cloud/apps/blackfish-connector` serves the connector contract (`cloud/packages/connector-contract`)
+the desktop and orcad already speak; `cloud/apps/blackfish-connector/README.md` has the routes, the
+source apps to create and the deploy. In short:
+
+- **Hosts** sign in with the connector token from login (`sub`, `mid`, `github_id`) or an
+  operator-issued host key. Each host's deliveries wait in its own Durable Object until it says done.
+- **Who hears a workspace**: the account that owns the installation (a GitHub App installation's
+  installer, or the account the operator links a Linear organization or Slack team to) and every
+  account whose person proved on a connect trip that they belong there. Each gets the events as its
+  own: its person there is the rules' owner, and only its hosts' bots answer.
+- **Bot conversations**: a mention of the app (and a bot's handle) starts the bot's chat on its host
+  and binds the thread to it; replies come back on `/v1/connector/replies` and are posted as the
+  GitHub App, or with a Linear organization's or Slack team's posting token.
+- **Connect trips**: GitHub (the GitHub App's user authorization, and its install page for added
+  access), Linear (OAuth with PKCE; the person's login is sealed to the desktop's key, so the cloud
+  holds only ciphertext until the redeem) and Slack (Sign in with Slack), back to the desktop's
+  loopback with a one-time result. Links, state and default bots come from what the trips recorded.
+- **Shares**: a bot's `sharedWith` from its host's hello, the teammate's list, accept, decline and
+  held messages, the host's sealed offer and a phone's share credential (by hash only).
+
+Secrets (Infisical names suggested for the deploy, set as Worker secrets of the same name without
+the `BLACKFISH_CONNECTOR_` prefix): `ADMIN_TOKEN`, `TOKEN_KEY`, the GitHub App's `GITHUB_APP_ID`,
+`GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` and
+`GITHUB_WEBHOOK_SECRET`, `LINEAR_CLIENT_ID`, and the Slack app's `SLACK_CLIENT_ID`,
+`SLACK_CLIENT_SECRET` and `SLACK_SIGNING_SECRET`. Live check: `curl https://connector.<domain>/health`
+answers `{"ok":true,"service":"blackfish-connector"}`.
