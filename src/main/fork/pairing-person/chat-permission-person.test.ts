@@ -176,6 +176,20 @@ describe("an agent widening a chat's permission mode waits for a person (BAD-182
     }
   })
 
+  it('refuses own to full access or auto with no window (BAD-1855)', async () => {
+    await setOption(OWN, 'permissionMode', 'own', PERSONS[0]![1])
+    expect(mode(OWN)).toBe('own')
+    for (const next of ['full-access', 'auto']) {
+      for (const [who, options] of AGENTS) {
+        const response = await setOption(OWN, 'permissionMode', next, options)
+        expect(JSON.stringify(response), `${who} ${next}`).toMatch(/needs a person/)
+        expect(mode(OWN), `${who} ${next}`).toBe('own')
+      }
+    }
+    expect((await setOption(OWN, 'permissionMode', 'accept-edits', AGENTS[0]![1])).ok).toBe(true)
+    expect(mode(OWN)).toBe('accept-edits')
+  })
+
   it('lets the window, a paired window and a phone widen it as before', async () => {
     for (const [who, options] of PERSONS) {
       await setOption(OWN, 'permissionMode', 'ask', PERSONS[0]![1])
@@ -193,7 +207,13 @@ describe('which mode is wider (BAD-1822)', () => {
     expect(forkPermissionModeWidens('claude', 'auto', 'auto')).toBe(false)
     expect(forkPermissionModeWidens('codex', 'ask', 'auto')).toBe(true)
     expect(forkPermissionModeWidens('claude', 'full-access', 'own')).toBe(true)
-    expect(forkPermissionModeWidens('claude', 'own', 'full-access')).toBe(false)
+    // BAD-1855: own may ask for every tool, yet leaving it for auto or full access widens.
+    expect(forkPermissionModeWidens('claude', 'own', 'full-access')).toBe(true)
+    expect(forkPermissionModeWidens('claude', 'own', 'auto')).toBe(true)
+    expect(forkPermissionModeWidens('codex', 'own', 'auto')).toBe(true)
+    expect(forkPermissionModeWidens('claude', 'own', 'accept-edits')).toBe(false)
+    expect(forkPermissionModeWidens('claude', 'own', 'ask')).toBe(false)
+    expect(forkPermissionModeWidens('claude', 'own', 'own')).toBe(false)
     // An unset mode on an agent that asks runs as Ask.
     expect(forkPermissionModeWidens('claude', undefined, 'accept-edits')).toBe(true)
     expect(forkPermissionModeWidens('claude', undefined, 'ask')).toBe(false)

@@ -1014,6 +1014,26 @@ ones `SLRM-123 `).
     known kind on the agent's own chat and another chat, going after Allow with the question naming
     the chat; back to Accept edits, Ask and a model pick at once; the window, a paired window and a
     phone at once).
+  - **Own and a new chat (BAD-1855).** `own` (the agent's own settings) ranks after every listed
+    mode, so own to Full access or Auto did not widen and went at once, though own may already ask
+    for nothing. Now leaving own for `auto` or `full-access` widens (own to Ask or Accept edits does
+    not). And `agentSession.create` took the caller's `options.permissionMode` from anyone, so an
+    agent on Ask could start a second chat at Full access. Now a create whose mode is wider than both
+    the owner's new-chat default for that agent (`structuredAgentSessionLaunchSeedOptions`) and the
+    asking chat's own mode (when the orchestration entry resolved the caller to a chat here) waits
+    for Allow (`chat-permission`, naming the asked mode and the default) from a caller the transport
+    does not prove is a person, and is refused with no window. A create with no mode or one no
+    wider than the default, and the window, a paired window and a phone, go as before. Worker starts
+    never pass this method (`createStructuredWorkerSessionForWorktree`), so a worker at the owner's
+    default starts unasked. Code: `chat-permission-person.ts` (`forkPermissionModeWidens`,
+    `forkChatCreatePermissionPerson`); upstream hook: `structured-agent-session-create-handler.ts`
+    (`handleStructuredAgentSessionCreate` calls it for the create-intent shape). Not covered: an
+    automation's saved `launchPreferences.permissionMode`. Tests: `chat-permission-person.test.ts`
+    (own to Full access and Auto refused from the three agent callers, own to Accept edits at once)
+    and `chat-create-permission-person.test.ts` (the dispatcher, the real create method and a real
+    settings store: Full access refused with no window while the default is Ask, Auto asked once
+    and going after Allow, Ask or no mode and every person caller at once, a Full access default
+    unasked, and the asking chat's own mode).
   - **MCP App tool calls (BAD-1780).** Upstream v1.4.307's `agentSession.mcpAppCallTool` runs a
     tool of a chat's MCP App through the chat's own agent, with the person's MCP credentials, and
     took the client's `confirmed` flag as the person's yes from any caller; a Claude chat asked no
@@ -11807,6 +11827,7 @@ Apply these in this order. Each one is a single commit.
 555. `BAD-1851 Fork releases carry notes that list the cards landed since the previous fork release (key, subject, FORK.md line, grouped), checked for private names before they are used, and the README opens with a short block on what the fork is`
 556. `BAD-1851 The release notes step fetches only the release commit and the published release tags, so branch names that differ only in case no longer fail the fetch on the macOS runner`
 557. `BAD-1854 A Dev build that is newer than every release ends its update check as not available instead of probing an older release on 5 second timeouts (which failed it as "Couldn't reach the update server" when GitHub was slow); every failed update check writes an updater_check_failed span with the stage, URL, HTTP status and message, a failed dev list an updater_dev_lookup_failed span, and the sidebar's failure pill says "Update check failed" or "Update failed" with the reason in its tooltip instead of "Orca failed"`
+558. `BAD-1855 Leaving own for Auto or Full access counts as widening a chat's permission mode, and agentSession.create with a mode wider than the owner's default for that agent and the asking chat's own waits for a person when the caller is not proven a person, refused with no window; worker starts and the person's own creates go as before`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
