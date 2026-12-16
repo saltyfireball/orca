@@ -136,6 +136,10 @@ const transforms = {
     ORCA_BUILD_COMMIT: JSON.stringify('0'.repeat(40)),
     // Fork (BAD-896): tests run with upstream's cloud services on, as upstream's tests expect; fork tests set the setting.
     ORCA_FORK_STABLY_CLOUD_DEFAULT: 'true',
+    // Fork (BAD-1887): no named provider, so the switch above decides (orca).
+    ORCA_FORK_CLOUD_PROVIDER_DEFAULT: '""',
+    // Fork (BAD-1887): no Blackfish domain built in; tests set forkCloudDomain to an example domain.
+    BLACKFISH_CLOUD_DOMAIN: '""',
     // A dark switch set to 'main' in the env (`ORCA_SIDEBAR_INPUTS=main pnpm vitest`) is on in tests.
     ...createRequire(import.meta.url)('./dark-build-switches.cjs').turnedOnDarkBuildDefines()
   },

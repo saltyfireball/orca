@@ -2,10 +2,28 @@
 // define. electron-vite reads ORCA_FORK_STABLY_CLOUD_DEFAULT for the app; the headless server
 // bundle is built by esbuild and has to carry the same value, or a server built under `on` reads
 // the default as off and cannot sign in to Orca Cloud.
+// Fork (BAD-1887): ORCA_FORK_CLOUD_PROVIDER_DEFAULT (orca, blackfish or none) is carried the same
+// way, and so is BLACKFISH_CLOUD_DOMAIN (Blackfish Cloud's domain, from a repository secret in
+// fork-sync); config/build-plugins/fork-build-defines.ts reads both for the app.
+const CLOUD_PROVIDERS = ['orca', 'blackfish', 'none']
+
 export function forkStablyCloudDefineLiteral(env = process.env) {
   return env.ORCA_FORK_STABLY_CLOUD_DEFAULT === 'on' ? 'true' : 'false'
 }
 
+export function forkCloudProviderDefineLiteral(env = process.env) {
+  const named = env.ORCA_FORK_CLOUD_PROVIDER_DEFAULT?.trim() ?? ''
+  return JSON.stringify(CLOUD_PROVIDERS.includes(named) ? named : '')
+}
+
+export function blackfishCloudDomainDefineLiteral(env = process.env) {
+  return JSON.stringify(env.BLACKFISH_CLOUD_DOMAIN?.trim().toLowerCase() ?? '')
+}
+
 export function forkStablyCloudDefine(env = process.env) {
-  return { ORCA_FORK_STABLY_CLOUD_DEFAULT: forkStablyCloudDefineLiteral(env) }
+  return {
+    ORCA_FORK_STABLY_CLOUD_DEFAULT: forkStablyCloudDefineLiteral(env),
+    ORCA_FORK_CLOUD_PROVIDER_DEFAULT: forkCloudProviderDefineLiteral(env),
+    BLACKFISH_CLOUD_DOMAIN: blackfishCloudDomainDefineLiteral(env)
+  }
 }

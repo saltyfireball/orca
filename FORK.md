@@ -4133,6 +4133,61 @@ ones `SLRM-123 `).
     `forkSignInService` first, and takes its base URL, client id and relay director as defaults) and
     `cloud/pnpm-lock.yaml` (the new package); a lockfile conflict takes upstream's and reruns
     `pnpm --dir cloud install`.
+    search entry). The provider readers are the Blackfish Cloud foundation's (BAD-1887, below):
+    `currentForkCloudProvider`, `currentForkCloudSettings`, and `currentForkCloudServiceUrl` for the
+    address (null with no domain).
+- **Blackfish Cloud provider (BAD-1887).** The switch above grows into a choice of who hosts every
+  hosted service: upstream Orca, Blackfish Cloud (the fork's own Workers at `<service>.<domain>`, built
+  for many users: an account is a GitHub user, hosts belong to accounts) or none. The architecture,
+  hostnames, contracts, identity model, secret names and deploy rules are in
+  [docs/blackfish-cloud.md](docs/blackfish-cloud.md).
+  - **The setting.** `forkCloudProvider` is `orca`, `blackfish` or `none`. Unset falls back to
+    `forkStablyCloudEnabled` (true is `orca`, false is `none`, so every saved value keeps its
+    behavior), then to the build default: `ORCA_FORK_CLOUD_PROVIDER_DEFAULT` when the build names a
+    provider, else `ORCA_FORK_STABLY_CLOUD_DEFAULT=on` for `orca`, else `none`. Released builds name
+    none and keep `on`, so they start on `orca` as before. A saved `forkCloudProvider` wins over a
+    saved `forkStablyCloudEnabled`. Settings > Blackfish > Remote servers > Cloud services has the
+    three choices; on a server `orca settings set forkCloudProvider blackfish --environment <name>`.
+    The provider, the domain and the override addresses below are person-only settings (an agent
+    cannot move the account, relay or share links to another host).
+  - **The domain.** The repo never names Blackfish Cloud's domain. It is the build define
+    `BLACKFISH_CLOUD_DOMAIN` (fork-sync reads the repository secret of that name into its
+    workflow-level env; `fork-build-defines.ts` for the app, `stably-cloud-define.mjs` for orcad), or
+    the setting `forkCloudDomain`, which wins. With neither, `blackfish` reads as not configured:
+    sign-in says `BLACKFISH_CLOUD_NOT_CONFIGURED_MESSAGE` and nothing is called. Tests use
+    `example.test`.
+  - **One resolver.** `forkCloudServiceUrl(service)` (main, `stably-cloud-source.ts`) gives the base
+    URL of `login`, `connector`, `share`, `push`, `relay` or `feeds` for the provider, or null with
+    `none` (or `blackfish` with no domain); `requireForkCloudServiceUrl` throws the off message
+    instead. BAD-1889's stand-in names stay: `forkCloudDomain(settings)`,
+    `blackfishCloudServiceUrl(settings, service)`, `currentForkCloudSettings()`; `forkCloudServiceUrlFor(settings,
+    service)` is the pure reader in `src/shared/fork/stably-cloud.ts`, with Orca's host table
+    (`ORCA_CLOUD_SERVICE_URLS`) and `https://<service>.<domain>` for Blackfish. With `blackfish`, a self-hoster's override per service
+    (`forkCloudLoginUrl`, `forkCloudConnectorUrl`, `forkCloudShareUrl`, `forkCloudPushUrl`,
+    `forkCloudRelayUrl`, `forkCloudFeedsUrl`; an https origin, loopback http only in an unpackaged
+    build) wins; with `orca` they are ignored. The connector and the push gateway read it; sign-in
+    and the relay director read it through BAD-1888's `blackfish-login-config.ts`, share links and
+    the four feeds through BAD-1890's `blackfish-share-hosts.ts`. Each stops with the one
+    `BLACKFISH_CLOUD_NOT_CONFIGURED_MESSAGE` when Blackfish has no domain. Upstream's `ORCA_*` env
+    overrides keep working in development builds.
+  - **Tests.** `stably-cloud-provider.test.ts` drives the real entry points (sign-in through
+    `connectCurrentOrcaProfile`, the push gateway client, `fetchNudge`, `fetchChangelog`, the kill
+    list and install counts, the share address, the connector origin, the relay director and token
+    endpoints) with spies on `net.fetch` and the global fetch: with `blackfish` every host is
+    `<service>.<domain>` (an example domain), with `orca` exactly upstream's, with `none` or with
+    `blackfish` and no domain nothing is requested. `stably-cloud-hosts.test.ts` fails when a
+    main-process file names an upstream host itself, when a stock caller stops reading the resolver,
+    and when the Workers' service list differs from the app's. `stably-cloud-define.test.mjs` checks
+    the server bundle carries the provider default and the domain; `fork-sync-cloud-default.test.mjs`
+    checks the workflow reads the domain from the secret.
+  - **The Workers.** `cloud/packages/blackfish-worker-kit` holds what every Worker shares: the hosts,
+    the bearer token check (`verifyBearer`: ES256 against the login service's JWKS, issuer,
+    audience, expiry, purpose, subject), the wrangler config conventions (no host in a checked-in
+    config), the deploy script that generates the production routes from `BLACKFISH_CLOUD_DOMAIN`
+    and checks them, and a test harness that starts the real Worker in local workerd. Its tests run the token check inside workerd. fork-sync's
+    "Blackfish Cloud tests" step runs the tests of every `@blackfish-cloud/*` package (the kit is
+    `@blackfish-cloud/worker-kit`); `fork-tests.mjs check` fails on a `cloud/apps/blackfish-*` or
+    `cloud/packages/blackfish-*` package with another name or no tests.
 - **Linear on a host without Orca Cloud (BAD-1387).** A host with no Linear API key saved in
   Settings > Integrations and no Connect Linear login can still use Linear without an Orca Cloud
   sign-in: the setting `forkLinearTokenCommand` holds a shell command whose output is a Linear
@@ -12607,6 +12662,7 @@ Apply these in this order. Each one is a single commit.
 577. `BAD-1873 A Needs you ask whose questions its bot marked --reversible with a --recommended answer, and whose words touch no hard gate, is answered with those answers once its time runs out with nobody acting on the item, if a person turned forkItemGoAhead on; the answer is marked taken by default, orca fleet defaults lists it, and the owner's later answer replaces it`
 578. `BAD-1894 An agent's automation.create or automation.update that saves a permission mode (picked or named by its arguments) wider than the owner's default for that agent and than the automation's own waits for a person, refused with no window; agentSession.send's per-turn options cannot carry a permission mode`
 579. `BAD-1893 Blackfish Cloud connector finish: bot conversations a person starts by mentioning the app (start and send deliveries, the thread bound to the bot's host, replies posted back as the GitHub App or with the workspace's posting token), connect trips for GitHub, Linear (sealed login) and Slack with links, state and default bots, and bot shares; a workspace's events reach every account whose person proved they belong there`
+580. `BAD-1887 One setting, forkCloudProvider (orca, blackfish or none), chooses who hosts every hosted service; unset falls back to forkStablyCloudEnabled, then the build default; one resolver gives sign-in, connector, share, push, relay and feeds their base URL (Blackfish at <service>.<domain>, the domain a build define or the forkCloudDomain setting, with per-service overrides for self-hosters), every first-party host check reads it, docs/blackfish-cloud.md holds the architecture, and cloud/packages/blackfish-worker-kit (hosts, bearer check, wrangler conventions, deploy script, workerd test harness) runs in fork-sync's Blackfish Cloud tests step`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -14752,6 +14808,19 @@ Upstream files only get short hooks, which keeps merges small:
   BAD-1381: `orcad-entry-build.mjs` spreads `forkStablyCloudDefine()` into
   `ORCAD_COMMONJS_MODULE_OPTIONS.define`; `bot-host-sign-in-from-here.tsx` and `en.json` word the
   `bots.host.signIn.unconfigured` text.
+  BAD-1887: the connector and the push gateway read the provider resolver
+  (`requireForkCloudServiceUrl`, `currentForkCloudServiceUrl` in `stably-cloud-source.ts`):
+  `connector-origin.ts` drops `DEFAULT_CONNECTOR_ORIGIN`; `push-gateway-origin.ts` reads the
+  provider's push origin. Sign-in goes through BAD-1888's `blackfish-login-config.ts`, share links
+  and the feeds through BAD-1890's `blackfish-share-hosts.ts`; both domain-missing messages are the
+  resolver's.
+  `bot-host-sign-in-from-here.tsx` and `en.json` name `forkCloudProvider`. `fork-build-defines.ts`,
+  `stably-cloud-define.mjs` and `config/vitest.config.ts` define `ORCA_FORK_CLOUD_PROVIDER_DEFAULT`
+  and `BLACKFISH_CLOUD_DOMAIN`. `settings-access.ts` lists the eight new keys as needing a person;
+  the settings catalog is regenerated. fork-sync.yml reads `BLACKFISH_CLOUD_DOMAIN` from secrets and
+  `fork-tests.mjs check` fails on a Blackfish cloud package its Blackfish Cloud tests step (BAD-1889) would skip. A
+  sync that brings back a stock host literal outside the share and feed files fails
+  `stably-cloud-hosts.test.ts` until it reads the provider.
 
 - Blackfish Cloud connector (BAD-1889), small edits in stock files: `connector-cloud-install.ts`
   (`createConnectorCloud`) takes its origin, account and credentials from

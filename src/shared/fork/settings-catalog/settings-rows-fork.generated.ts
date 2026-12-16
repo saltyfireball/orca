@@ -137,10 +137,22 @@ export const FORK_SETTINGS_ROWS_FORK = {
     '{"t":{"k":"boolean"},"d":"Finished children count toward that total; unset is on.","o":true}',
   forkChildTallyCountTasks:
     '{"t":{"k":"boolean"},"d":"Background shell tasks and monitors count as children; unset is on.","o":true}',
+  forkCloudConnectorUrl:
+    '{"t":{"k":"string"},"d":"Blackfish Cloud connector origin for a self-hosted copy; unset is https://connector.<domain>. Read only with the provider blackfish.","o":true}',
   forkCloudDomain:
-    '{"t":{"k":"string"},"d":"The domain of the Blackfish services (each is https://<service>.<domain>); unset uses the domain built in, if any.","o":true}',
+    '{"t":{"k":"string"},"d":"Blackfish Cloud\'s domain (services at <service>.<domain>); unset is the build\'s BLACKFISH_CLOUD_DOMAIN. Read only with the provider blackfish.","o":true}',
+  forkCloudFeedsUrl:
+    '{"t":{"k":"string"},"d":"Blackfish Cloud feeds origin (what\'s new, plugin stats and safety list) for a self-hosted copy; unset is https://feeds.<domain>. Read only with the provider blackfish.","o":true}',
+  forkCloudLoginUrl:
+    '{"t":{"k":"string"},"d":"Blackfish Cloud sign-in origin for a self-hosted copy; unset is https://login.<domain>. Read only with the provider blackfish.","o":true}',
   forkCloudProvider:
-    '{"t":{"k":"enum","values":["blackfish","none","orca"]},"d":"Who hosts the cloud services: upstream Orca, Blackfish or none; unset follows forkStablyCloudEnabled (true is orca, false is none).","o":true}',
+    '{"t":{"k":"enum","values":["blackfish","none","orca"]},"d":"Who hosts the cloud services: \\"orca\\" (upstream), \\"blackfish\\" (Blackfish Cloud) or \\"none\\"; unset follows forkStablyCloudEnabled, then the build default.","o":true}',
+  forkCloudPushUrl:
+    '{"t":{"k":"string"},"d":"Blackfish Cloud phone push origin for a self-hosted copy; unset is https://push.<domain>. Read only with the provider blackfish.","o":true}',
+  forkCloudRelayUrl:
+    '{"t":{"k":"string"},"d":"Blackfish Cloud phone relay origin for a self-hosted copy; unset is https://relay.<domain>. Read only with the provider blackfish.","o":true}',
+  forkCloudShareUrl:
+    '{"t":{"k":"string"},"d":"Blackfish Cloud share-link origin for a self-hosted copy; unset is https://share.<domain>. Read only with the provider blackfish.","o":true}',
   forkCommandGuardAllowTempDeletes:
     '{"t":{"k":"boolean"},"d":"Let deletes in the system temp folders through; unset is on.","o":true}',
   forkCommandGuardAllowedDeleteRoots:

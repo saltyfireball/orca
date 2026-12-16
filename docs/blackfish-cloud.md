@@ -9,6 +9,82 @@ from the deploy environment). Docs and tests use `blackfish.example`.
 
 Everything is multi-user from the start: an account is a GitHub user, and hosts belong to accounts.
 
+## Choosing a provider (BAD-1887)
+
+One setting picks who hosts every service: `forkCloudProvider`, one of
+
+- `orca`: upstream Orca's hosts (`login.onorca.dev`, `relay.onorca.dev`, `push.onorca.dev`,
+  `connector.orca.dev`, `share.onorca.dev`, `orca.dev` for feeds), exactly as the stock app.
+- `blackfish`: Blackfish Cloud's hosts, `https://<service>.<domain>`.
+- `none`: no hosted service is called. Direct phone pairing (LAN, Tailscale, any VPN) keeps working.
+
+An unset `forkCloudProvider` falls back to the older `forkStablyCloudEnabled` (true is `orca`,
+false is `none`), then to the build default: `ORCA_FORK_CLOUD_PROVIDER_DEFAULT` (`orca`,
+`blackfish` or `none`) when the build names one, else `ORCA_FORK_STABLY_CLOUD_DEFAULT=on` for
+`orca`, else `none`. Released fork builds set `ORCA_FORK_STABLY_CLOUD_DEFAULT=on`, so a new install
+starts on `orca` and an existing one keeps what it saved.
+
+A new user picks Blackfish in Settings > Blackfish > Remote servers > Cloud services, or on a server
+with `orca settings set forkCloudProvider blackfish --environment <name>`, then signs in with GitHub
+at `login.<domain>`. Switching back is the same setting. Services already running (relay, connector,
+push) move at the next launch; new requests follow at once.
+
+## Services and hostnames
+
+| Service    | Host                         | Worker                | Contract it implements                                                                                                               | Override setting                |
+| ---------- | ---------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------- |
+| Sign-in    | `https://login.<domain>`     | `blackfish-login`     | the desktop sign-in endpoints in `profile-cloud-auth-config.ts`, plus OIDC discovery and JWKS (below)                                | `forkCloudLoginUrl`             |
+| Connector  | `https://connector.<domain>` | `blackfish-connector` | `cloud/packages/connector-contract`                                                                                                  | `forkCloudConnectorUrl`         |
+| Share      | `https://share.<domain>`     | `blackfish-share`     | the artifact API in `src/main/artifacts` (artifacts, skill and bot share links)                                                      | `forkCloudShareUrl`             |
+| Push       | `https://push.<domain>`      | `blackfish-push`      | `cloud/packages/push-contract`                                                                                                       | `forkCloudPushUrl`              |
+| Relay      | `https://relay.<domain>`     | `blackfish-relay`     | `cloud/packages/relay-contract` (director)                                                                                           | `forkCloudRelayUrl`             |
+| Relay cell | `relay-cell.<domain>`        | `blackfish-relay`     | `cloud/packages/relay-contract` (cell; a second route on the relay Worker, which cannot share the director's host)                   | none; the director hands it out |
+| Feeds      | `https://feeds.<domain>`     | `blackfish-share`     | `/whats-new/nudge.json`, `/whats-new/changelog.json`, `/plugins/stats.json`, `/plugins/kill-list.json`, the same paths as `orca.dev` | `forkCloudFeedsUrl`             |
+
+Region probe hosts for the relay, if they come, go under `*.relay.<domain>`.
+
+## The domain
+
+Every Blackfish host is `<service>.<domain>`. The domain is configuration in three places:
+
+- **The app.** The build define `BLACKFISH_CLOUD_DOMAIN` (fork-sync reads it from the repository
+  Actions secret of the same name; `config/build-plugins/fork-build-defines.ts` for the app and
+  `config/scripts/fork/stably-cloud-define.mjs` for orcad), or the setting `forkCloudDomain`, which
+  wins, so a user or a self-hoster can point an installed app at a domain. With neither, the
+  provider `blackfish` reads as not configured: the app says so and calls nothing.
+- **The Workers.** Each Worker gets it at deploy time from `BLACKFISH_CLOUD_DOMAIN`; a Worker that
+  needs it at run time takes it as a var the deploy sets.
+- **Tests and docs** use `example.test` or `blackfish.example`.
+
+The service names are listed in `FORK_CLOUD_SERVICES` in `src/shared/fork/stably-cloud.ts` (the
+app) and `BLACKFISH_SERVICES` in `cloud/packages/blackfish-worker-kit/src/hosts.ts` (the Workers); a
+test keeps them equal. The per-service override settings are for a copy whose services do not share
+one domain: each takes an https origin and is read only with the provider `blackfish` and a domain.
+
+## How the app reads the addresses
+
+`forkCloudServiceUrl(service)` in `src/main/fork/stably-cloud/stably-cloud-source.ts` gives a
+service's base URL for the provider, null when the provider is off or has no domain;
+`requireForkCloudServiceUrl(service)` throws instead. The connector and the push gateway read it
+directly; sign-in and the relay director through `blackfish-login-config.ts` (BAD-1888); share
+links and the feeds through `blackfish-share-hosts.ts` (BAD-1890), which keeps upstream's addresses
+for Orca and adds the Blackfish share host to the artifact allow-list only while Blackfish is
+chosen. `stably-cloud-hosts.test.ts` fails when a main-process file outside those names an upstream
+host.
+
+Not yet switched (each belongs to its service's card): the phone's fixed list of sign-in pages
+(`src/shared/orca-account-server-sign-in.ts`, which the phone uses and which cannot read the
+desktop's setting) and the share page links the renderer builds (`app.orca.dev/skills/share/...`).
+
+## Identity, in short
+
+`login.<domain>` signs people in with GitHub (the only upstream identity) and mints the relay and
+connector tokens the app already asks for, as ES256 JWTs checkable from its JWKS. An account is a
+GitHub user; hosts belong to accounts; no Worker assumes a single owner. Every Worker checks bearer
+tokens with `verifyBearer` from `cloud/packages/blackfish-worker-kit` (signature against the JWKS,
+issuer, audience, expiry, purpose, a subject); its 401 carries a fixed reason word, never token
+content. The details are in the login section below.
+
 ## login.\<domain\>: accounts and tokens (BAD-1888)
 
 `cloud/apps/blackfish-login`. Replaces upstream's `login.onorca.dev`.
@@ -146,3 +222,58 @@ the `BLACKFISH_CONNECTOR_` prefix): `ADMIN_TOKEN`, `TOKEN_KEY`, the GitHub App's
 `GITHUB_WEBHOOK_SECRET`, `LINEAR_CLIENT_ID`, and the Slack app's `SLACK_CLIENT_ID`,
 `SLACK_CLIENT_SECRET` and `SLACK_SIGNING_SECRET`. Live check: `curl https://connector.<domain>/health`
 answers `{"ok":true,"service":"blackfish-connector"}`.
+
+## Shared code: the worker kit (BAD-1887)
+
+`cloud/packages/blackfish-worker-kit` (`@blackfish-cloud/worker-kit`) is shared by the Workers:
+
+- `hosts.ts`: service names, and the hostnames, issuer and JWKS address for a domain.
+- `auth.ts`: `verifyBearer` / `verifyToken`, the bearer check.
+- `wrangler-conventions.ts`: the checked-in `wrangler.jsonc` names no host
+  (`checkBlackfishWranglerConfig`): the top level is the local Worker (`blackfish-<service>-local`,
+  `workers_dev: false`, no routes), `env.production` is `blackfish-<service>` with
+  `workers_dev: false` and no routes, and no var is named like a secret.
+  `checkBlackfishDeployConfig` checks a generated deploy config: custom domains only, the first on
+  `<service>.<domain>`, further ones on another host of the same domain, no other zone and no
+  workers.dev route.
+- `deploy.ts` (Node only, `@blackfish-cloud/worker-kit/deploy`): from a Worker's folder,
+  `BLACKFISH_CLOUD_DOMAIN=<domain> tsx ../../packages/blackfish-worker-kit/src/deploy.ts <service> [--extra-host <label>]... [--dry-run]`
+  writes the generated config beside `wrangler.jsonc` (git ignores it), checks it, runs
+  `wrangler deploy --env production` and removes it. The relay passes `--extra-host relay-cell`.
+- `testing/`: starts the real Worker in local workerd through wrangler from its own
+  `wrangler.jsonc`, and signs test tokens with a key made for the run.
+
+New Workers use the kit; the login, connector and share Workers landed first with their own deploy
+scripts and may move onto it.
+
+## Tests and the release run
+
+- Each package's `test/**/*.test.ts` runs with vitest; Worker tests start the real Worker in local
+  workerd. Each service also has a test through the real app wiring with the provider set to
+  `blackfish`. Each must fail with its part undone.
+- fork-sync installs the `cloud/` workspace before Fork tests (the desktop's wiring tests start
+  Workers too), and its "Blackfish Cloud tests" step runs the `test` script of every
+  `@blackfish-cloud/*` package. Every `cloud/apps/blackfish-*` and `cloud/packages/blackfish-*` is
+  named `@blackfish-cloud/<name>`; `fork-tests.mjs check` fails on one named otherwise, or with no
+  test script or no test file.
+
+## Deploy, in general
+
+- The domain is a Cloudflare zone. Secrets are never in the repository or in vars; they are read
+  from the deployer's secret store and set with `wrangler secret put NAME` from stdin.
+- Names every deploy uses: `CLOUDFLARE_API_TOKEN` (Workers scripts and routes, Durable Objects, D1,
+  R2, Queues on the account; DNS edit on the zone), `CLOUDFLARE_ACCOUNT_ID`,
+  `BLACKFISH_CLOUD_DOMAIN`. Each service section names its own.
+- Proof of a deploy is a real request from outside to `https://<service>.<domain>`.
+
+## Status
+
+| Card     | What                                                    | State       |
+| -------- | ------------------------------------------------------- | ----------- |
+| BAD-1887 | Provider switch, resolver, this doc's frame, worker kit | landed      |
+| BAD-1888 | Login Worker                                            | landed      |
+| BAD-1889 | Connector Worker                                        | landed      |
+| BAD-1890 | Share links and feeds Workers                           | landed      |
+| others   | Push, relay                                             | in progress |
+
+Each service card updates its row, its section and the secret names it needs.

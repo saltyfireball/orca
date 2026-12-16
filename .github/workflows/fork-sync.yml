@@ -51,6 +51,9 @@ env:
   # BAD-896: released builds (the Mac app and the orcad template the Linux server tarballs ship) start
   # with upstream's cloud services on, as before. A build that leaves this unset starts with them off.
   ORCA_FORK_STABLY_CLOUD_DEFAULT: 'on'
+  # BAD-1887: Blackfish Cloud's domain, built into released builds (services at <service>.<domain>).
+  # A repository secret, so the public repo never names it; unset builds leave Blackfish unconfigured.
+  BLACKFISH_CLOUD_DOMAIN: ${{ secrets.BLACKFISH_CLOUD_DOMAIN }}
 
 concurrency:
   group: fork-sync
@@ -239,7 +242,11 @@ jobs:
           # shellcheck disable=SC2086 # one vitest filter per word; no path holds a space
           pnpm test $filters --maxWorkers=2
 
-      # BAD-1889: each Blackfish Cloud Worker's own tests, in workerd through wrangler's local runtime.
+      # BAD-1889, BAD-1887: each Blackfish Cloud package's own tests (cloud/apps/blackfish-*,
+      # cloud/packages/blackfish-*, all named @blackfish-cloud/*), against the real Worker in local
+      # workerd through wrangler. The cloud workspace is installed above. `fork-tests.mjs check` (in
+      # Fork tests) fails on one with no tests or another name. The commit counts as tested only once
+      # this passes too.
       - name: Blackfish Cloud tests
         if: steps.merge.outputs.changed == 'true' || (inputs.release && steps.plan.outputs.released == 'false') || steps.due.outputs.due == 'true'
         run: pnpm --dir cloud --filter "@blackfish-cloud/*" test

@@ -2,15 +2,18 @@
 // getOrcaCloudAuthConfig uses for the provider setting. Orca: upstream's, exactly as before (on only
 // while forkStablyCloudEnabled is). Blackfish: https://login.<domain>, with upstream's client id, in
 // every build. None, or Blackfish with no domain: not configured, so nothing is called.
-import { FORK_STABLY_CLOUD_OFF_MESSAGE } from '../../../shared/fork/stably-cloud'
+import {
+  BLACKFISH_CLOUD_NOT_CONFIGURED_MESSAGE,
+  FORK_STABLY_CLOUD_OFF_MESSAGE
+} from '../../../shared/fork/stably-cloud'
 import {
   currentForkCloudProvider,
   currentForkStablyCloudEnabled,
   forkCloudServiceUrl
 } from '../stably-cloud/stably-cloud-source'
 
-export const BLACKFISH_SIGN_IN_NO_DOMAIN_MESSAGE =
-  'Blackfish Cloud sign-in has no domain: set forkCloudDomain or use a build that has one.'
+// BAD-1887: one message for Blackfish with no domain, whichever service stops.
+export const BLACKFISH_SIGN_IN_NO_DOMAIN_MESSAGE = BLACKFISH_CLOUD_NOT_CONFIGURED_MESSAGE
 export const BLACKFISH_CLIENT_ID = 'orca-desktop'
 
 export type ForkSignInService =

@@ -2,11 +2,14 @@
 // share API, the skill package downloads and the four feeds live under the chosen cloud provider.
 // Upstream's addresses stay exactly as they were for the `orca` provider; `none` calls nothing,
 // and Blackfish with no domain configured calls nothing either.
-import { FORK_STABLY_CLOUD_OFF_MESSAGE } from '../../../shared/fork/stably-cloud'
+import {
+  BLACKFISH_CLOUD_NOT_CONFIGURED_MESSAGE,
+  FORK_STABLY_CLOUD_OFF_MESSAGE
+} from '../../../shared/fork/stably-cloud'
 import { currentForkCloudProvider, forkCloudServiceUrl } from '../stably-cloud/stably-cloud-source'
 
-export const FORK_CLOUD_DOMAIN_MISSING_MESSAGE =
-  'Blackfish cloud services have no domain in this build (forkCloudDomain).'
+// BAD-1887: one message for Blackfish with no domain, whichever service stops.
+export const FORK_CLOUD_DOMAIN_MISSING_MESSAGE = BLACKFISH_CLOUD_NOT_CONFIGURED_MESSAGE
 
 /** Blackfish's share origin now; null unless the provider is Blackfish with a domain. */
 function blackfishShareUrl(): string | null {

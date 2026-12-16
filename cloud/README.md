@@ -35,6 +35,9 @@ the validation required before rolling out the updated images and host pins.
 - `apps/blackfish-connector` (Blackfish fork): a Cloudflare Worker that serves
   the connector contract for Blackfish Cloud, with signed GitHub, Linear and
   Slack ingress. See its README.
+- `packages/blackfish-worker-kit` and `apps/blackfish-*` (fork only): Blackfish
+  Cloud, the fork's own Cloudflare Workers that implement the contracts above,
+  at `<service>.<domain>` with the domain set at deploy time. See [docs/blackfish-cloud.md](../docs/blackfish-cloud.md).
 
 ## Mobile push gateway
 

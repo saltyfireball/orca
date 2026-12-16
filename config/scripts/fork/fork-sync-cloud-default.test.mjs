@@ -35,6 +35,21 @@ describe('fork release build cloud default', () => {
   })
 })
 
+// BAD-1887: released builds carry Blackfish Cloud's domain from a repository secret, never a literal.
+describe('fork release build Blackfish domain', () => {
+  it('reads BLACKFISH_CLOUD_DOMAIN from the repository secret in the workflow-level env', () => {
+    const workflow = read('.github/workflows/fork-sync.yml')
+    const top = workflow.slice(workflow.indexOf('\nenv:\n'), workflow.indexOf('\njobs:\n'))
+    expect(top).toMatch(
+      /^ {2}BLACKFISH_CLOUD_DOMAIN: \$\{\{ secrets\.BLACKFISH_CLOUD_DOMAIN \}\}\s*$/m
+    )
+    expect(workflow.match(/BLACKFISH_CLOUD_DOMAIN:/g)).toHaveLength(1)
+    expect(read('config/build-plugins/fork-build-defines.ts')).toContain(
+      'env.BLACKFISH_CLOUD_DOMAIN'
+    )
+  })
+})
+
 // BAD-1003: a GitHub release is built only on request, after a dev build was confirmed to work.
 describe('fork-sync release gate', () => {
   const workflow = read('.github/workflows/fork-sync.yml')
