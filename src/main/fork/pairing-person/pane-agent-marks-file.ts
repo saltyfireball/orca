@@ -1,0 +1,93 @@
+// BAD-1871 (FORK.md "Pairing and device approval need a person", a pane an agent typed into): the
+// marks are kept in the app's data folder too, so a pane that survives a restart (its process held
+// by the terminal daemon) is registered again with its mark and with what the agent left running.
+// Keep electron out of this file: orcad loads it.
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
+import type { HeldProcess } from './pane-process-snapshot'
+
+export const PANE_AGENT_MARKS_FILE = 'fork-pane-agent-marks.json'
+
+/** One pane: the agent whose line is the last there (`by`), and the processes an agent left
+ *  running below its shell when a person's line cleared that mark (`held`). */
+export type PaneMarkRecord = { by?: string; held?: { by: string; procs: HeldProcess[] } }
+export type PaneMarkRecords = Record<string, PaneMarkRecord>
+
+let fileSlot: string | null | undefined
+
+/** Tests only: where the marks are kept (null: nowhere). */
+export function setForkPaneMarksFile(path: string | null | undefined): void {
+  fileSlot = path
+}
+
+function marksFile(): string | null {
+  if (fileSlot !== undefined) {
+    return fileSlot
+  }
+  try {
+    return join(getCanonicalUserDataPath(), PANE_AGENT_MARKS_FILE)
+  } catch {
+    return null
+  }
+}
+
+function isRecord(value: unknown): value is PaneMarkRecord {
+  if (typeof value !== 'object' || value === null) {
+    return false
+  }
+  const { by, held } = value as PaneMarkRecord
+  const procs = held?.procs
+  return (
+    (by === undefined || typeof by === 'string') &&
+    (held === undefined ||
+      (typeof held.by === 'string' &&
+        Array.isArray(procs) &&
+        procs.every((p) => Number.isInteger(p?.pid) && typeof p?.started === 'string')))
+  )
+}
+
+/** The kept marks; none when the file is missing or unreadable. */
+export async function forkLoadPaneMarks(): Promise<PaneMarkRecords> {
+  const file = marksFile()
+  const raw = file ? await readFile(file, 'utf8').catch(() => null) : null
+  if (!raw) {
+    return {}
+  }
+  try {
+    const panes = (JSON.parse(raw) as { panes?: unknown }).panes
+    const out: PaneMarkRecords = {}
+    if (typeof panes === 'object' && panes !== null) {
+      for (const [ptyId, record] of Object.entries(panes)) {
+        if (isRecord(record)) {
+          out[ptyId] = record
+        }
+      }
+    }
+    return out
+  } catch {
+    return {}
+  }
+}
+
+let writing: Promise<void> = Promise.resolve()
+
+/** Writes the marks (in order, replacing the file whole); resolves once this write is on disk. */
+export function forkSavePaneMarks(records: PaneMarkRecords): Promise<void> {
+  const file = marksFile()
+  if (!file) {
+    return writing
+  }
+  const body = `${JSON.stringify({ version: 1, panes: records })}\n`
+  writing = writing
+    .then(async () => {
+      await mkdir(dirname(file), { recursive: true })
+      const temp = `${file}.${process.pid}.tmp`
+      await writeFile(temp, body, { mode: 0o600 })
+      await rename(temp, file)
+    })
+    .catch((error: unknown) => {
+      console.warn('[pane-marks] Could not keep the marks of panes an agent typed into', error)
+    })
+  return writing
+}

@@ -10,9 +10,24 @@
 // BAD-1870: a paired client's typing over the terminal stream is judged by the stream's caller, and
 // any control key an agent sends may submit a line (Ctrl-O in bash and zsh); only a person's return
 // or newline clears, and the notes of one pane apply in the order they were made.
+// BAD-1871: the mark lasts as long as what the agent started there: a person's line keeps the
+// processes already running below the shell as the agent's (held), and marks and held processes are
+// kept in the data folder and restored when a surviving pane is registered after a restart.
 // Keep electron out of this file: orcad loads it.
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { listRegisteredPtys } from '../../memory/pty-registry'
+import {
+  forkLoadPaneMarks,
+  forkSavePaneMarks,
+  type PaneMarkRecord,
+  type PaneMarkRecords
+} from './pane-agent-marks-file'
+import {
+  forkHeldProcessRuns,
+  forkProcessesBelow,
+  forkProcessRunsNow,
+  type HeldProcess
+} from './pane-process-snapshot'
 
 const typedBy = new Map<string, string>()
 const creates = new Set<Promise<unknown>>()
@@ -21,6 +36,37 @@ const CREATE_WAIT_MS = 10_000
 // Per pane, the last note made and the last one applied: a note judged late never undoes a later one.
 const noted = new Map<string, number>()
 const applied = new Map<string, number>()
+// What an agent left running below a pane's shell when a person's line cleared its mark.
+const held = new Map<string, { by: string; procs: HeldProcess[] }>()
+// Kept marks of surviving panes not registered yet; written back with the rest.
+let deferred: PaneMarkRecords = {}
+
+function persist(): void {
+  const records: PaneMarkRecords = { ...deferred }
+  for (const ptyId of new Set([...typedBy.keys(), ...held.keys()])) {
+    const record: PaneMarkRecord = {}
+    const by = typedBy.get(ptyId)
+    if (by !== undefined) {
+      record.by = by
+    }
+    const kept = held.get(ptyId)
+    if (kept) {
+      record.held = kept
+    }
+    records[ptyId] = record
+  }
+  void forkSavePaneMarks(records)
+}
+
+/** The processes below a marked pane's shell, read before a person's line reaches it; none when
+ *  the pane is not marked (nothing an agent left there to keep). */
+function heldBeforeClear(ptyId: string): HeldProcess[] | null {
+  if (!typedBy.has(ptyId)) {
+    return null
+  }
+  const shell = listRegisteredPtys().find((pty) => pty.ptyId === ptyId)?.pid
+  return typeof shell === 'number' ? forkProcessesBelow(shell) : []
+}
 
 function nextNote(ptyId: string): number {
   const seq = (noted.get(ptyId) ?? 0) + 1
@@ -28,24 +74,45 @@ function nextNote(ptyId: string): number {
   return seq
 }
 
-function applyNote(ptyId: string, seq: number, by: string | null): void {
+function applyNote(
+  ptyId: string,
+  seq: number,
+  by: string | null,
+  below: HeldProcess[] | null = null
+): void {
   if (seq <= (applied.get(ptyId) ?? 0)) {
     return
   }
   applied.set(ptyId, seq)
   if (by === null) {
+    const was = typedBy.get(ptyId)
+    if (was === undefined) {
+      return
+    }
     typedBy.delete(ptyId)
+    // BAD-1871: what was already running below the shell stays the agent's.
+    const procs = [...(held.get(ptyId)?.procs ?? []), ...(below ?? [])].filter(
+      (proc, at, all) =>
+        forkProcessRunsNow(proc.pid) && all.findIndex((other) => other.pid === proc.pid) === at
+    )
+    if (procs.length > 0) {
+      held.set(ptyId, { by: was, procs })
+    }
+    persist()
     return
   }
   const live = new Set(listRegisteredPtys().map((pty) => pty.ptyId))
-  for (const map of [typedBy, noted, applied]) {
+  for (const map of [typedBy, noted, applied, held]) {
     for (const id of map.keys()) {
       if (!live.has(id) && id !== ptyId) {
         map.delete(id)
       }
     }
   }
-  typedBy.set(ptyId, by)
+  if (typedBy.get(ptyId) !== by) {
+    typedBy.set(ptyId, by)
+    persist()
+  }
 }
 
 /** Records that an agent (`by`, in words) typed a line into this pane, or started it with a command. */
@@ -55,7 +122,7 @@ export function forkMarkPaneAgentTyped(ptyId: string, by: string): void {
 
 /** A person submitted a line in this pane: what runs there from now is theirs again. */
 export function forkClearPaneAgentTyped(ptyId: string): void {
-  applyNote(ptyId, nextNote(ptyId), null)
+  applyNote(ptyId, nextNote(ptyId), null, heldBeforeClear(ptyId))
 }
 
 /** A line written under a judged caller: an agent's may-submit marks, a person's return clears.
@@ -66,10 +133,12 @@ function noteByCaller(judge: () => Promise<string | null>, ptyId: string, data: 
   }
   const seq = nextNote(ptyId)
   const clears = forkSubmitsLine(data)
+  // Read now, before the line reaches the shell, in case a person's turns out to clear the mark.
+  const below = clears ? heldBeforeClear(ptyId) : null
   void forkTrackAgentCreate(
     judge().then((by) => {
       if (by !== null || clears) {
-        applyNote(ptyId, seq, by)
+        applyNote(ptyId, seq, by, below)
       }
     })
   ).catch(() => {})
@@ -128,6 +197,8 @@ export function forkNotePaneSpawned(
   reattach: boolean
 ): void {
   if (reattach) {
+    // BAD-1871: a surviving pane registered after the restart's restore gets its kept marks.
+    restoreDeferred(ptyId)
     return
   }
   const judge = starter.getStore()
@@ -211,8 +282,12 @@ export async function forkTrackAgentCreate<T>(run: Promise<T>): Promise<T> {
   }
 }
 
-/** Who typed what runs in this pane, when an agent did; null when it is a person's. */
-export async function forkPaneAgentTyped(ptyId: string): Promise<string | null> {
+/** Who typed what runs in this pane, when an agent did; null when it is a person's. `path` is the
+ *  walk's processes below the pane's shell: one an agent left running there (held) is the agent's. */
+export async function forkPaneAgentTyped(
+  ptyId: string,
+  path: readonly number[] = []
+): Promise<string | null> {
   if (!typedBy.has(ptyId) && creates.size > 0) {
     let timer: ReturnType<typeof setTimeout> | undefined
     await Promise.race([
@@ -223,5 +298,82 @@ export async function forkPaneAgentTyped(ptyId: string): Promise<string | null> 
     ])
     clearTimeout(timer)
   }
-  return typedBy.get(ptyId) ?? null
+  const by = typedBy.get(ptyId)
+  if (by !== undefined) {
+    return by
+  }
+  const kept = held.get(ptyId)
+  for (const proc of kept?.procs ?? []) {
+    if (path.includes(proc.pid) && (await forkHeldProcessRuns(proc))) {
+      return `${kept!.by}, whose process ${proc.pid} still runs there,`
+    }
+  }
+  return null
+}
+
+function restoreRecord(ptyId: string, record: PaneMarkRecord): void {
+  if (record.by !== undefined) {
+    typedBy.set(ptyId, record.by)
+  }
+  const procs = record.held?.procs.filter((proc) => forkProcessRunsNow(proc.pid)) ?? []
+  if (record.held && procs.length > 0) {
+    held.set(ptyId, { by: record.held.by, procs })
+  }
+}
+
+function restoreDeferred(ptyId: string): void {
+  const record = deferred[ptyId]
+  if (record) {
+    delete deferred[ptyId]
+    if (!noted.has(ptyId)) {
+      restoreRecord(ptyId, record)
+    }
+    persist()
+  }
+}
+
+/** A pane closed: its marks go, here and in the data folder. */
+export function forkForgetPaneMarks(ptyId: string): void {
+  const had = typedBy.has(ptyId) || held.has(ptyId) || ptyId in deferred
+  for (const map of [typedBy, noted, applied, held]) {
+    map.delete(ptyId)
+  }
+  if (had) {
+    delete deferred[ptyId]
+    persist()
+  }
+}
+
+/** After a restart: the surviving panes (`surviving`, the terminal daemon's sessions) get their kept
+ *  marks back; a registered one at once, the rest when kept. A pane that did not survive loses its
+ *  marks, unless the list is incomplete. Never undoes a note made since the start. */
+export async function forkRestorePaneMarks(
+  surviving: readonly string[],
+  complete: boolean
+): Promise<void> {
+  const kept = await forkLoadPaneMarks()
+  const alive = new Set(surviving)
+  const registered = new Set(listRegisteredPtys().map((pty) => pty.ptyId))
+  deferred = {}
+  for (const [ptyId, record] of Object.entries(kept)) {
+    if (complete && !alive.has(ptyId)) {
+      continue
+    }
+    if (!registered.has(ptyId)) {
+      deferred[ptyId] = record
+      continue
+    }
+    if (!noted.has(ptyId)) {
+      restoreRecord(ptyId, record)
+    }
+  }
+  persist()
+}
+
+/** Tests only: the in-memory marks are dropped, as a restart drops them. */
+export function forkDropPaneMarksInMemory(): void {
+  for (const map of [typedBy, noted, applied, held]) {
+    map.clear()
+  }
+  deferred = {}
 }

@@ -122,6 +122,8 @@ export async function forkCallerProcessAgent(pid: number): Promise<string | null
   let below = pid
   let hosted = false
   const seen = new Set<number>()
+  // BAD-1871: the processes walked below the pane's shell, one of which an agent may have left there.
+  const path: number[] = []
   for (let hop = 0; hop < MAX_HOPS; hop++) {
     if (current <= 1) {
       return hosted ? null : detached(pid, below)
@@ -156,7 +158,7 @@ export async function forkCallerProcessAgent(pid: number): Promise<string | null
     const pane = paneRoots.get(current)
     if (pane !== undefined) {
       // BAD-1825: a pane an agent typed into, or started with a command, is not the person's.
-      const typedBy = await forkPaneAgentTyped(pane)
+      const typedBy = await forkPaneAgentTyped(pane, path)
       return typedBy
         ? `the orca CLI in an Orca terminal where ${typedBy} typed (its shell is process ${current})`
         : null
@@ -164,6 +166,7 @@ export async function forkCallerProcessAgent(pid: number): Promise<string | null
     // BAD-1821: the CLI itself (hop 0) holds no terminal, whatever it runs as: on a packaged macOS
     // build it is a program inside an .app, which would otherwise read as a person's from the start.
     hosted ||= hop > 0 && forkIsTerminalHost(name, row.command)
+    path.push(current)
     below = current
     current = row.ppid
   }

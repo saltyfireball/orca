@@ -3,7 +3,8 @@
 // request with the process id it chooses, and prints the reply. Since the host walks from the
 // process the kernel names as the socket's peer, only a process that connects can stand in for the
 // CLI: a pid of some other process sent from the test reads as a forged one.
-import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 
 const CLIENT = `
@@ -180,5 +181,72 @@ export function standInPane(
         waiting.push((line) => resolve(JSON.parse(line) as Record<string, unknown>))
         shell.stdin!.write('\n')
       })
+  }
+}
+
+/** BAD-1871: a stand-in pane whose shell can also start a background job, as an agent's
+ *  `(wait; orca ...) &` does: `startJob()` gives the job's subshell pid; `releaseJob()` lets it run
+ *  the stand-in CLI and gives its reply. */
+export type StandInJobPane = StandInPane & {
+  startJob: () => Promise<number>
+  releaseJob: () => Promise<Record<string, unknown>>
+}
+
+export function standInJobPane(
+  endpoint: string,
+  request: Record<string, unknown>,
+  children: ChildProcess[],
+  dir: string
+): StandInJobPane {
+  const fifo = `${dir}/job.fifo`
+  const out = `${dir}/job.out`
+  execFileSync('mkfifo', [fifo])
+  const script = [
+    'while read -r cmd; do',
+    '  if [ "$cmd" = job ]; then',
+    '    ( read -r _ < "$STAND_IN_FIFO"; "$STAND_IN_NODE" -e "$STAND_IN_CLIENT" > "$STAND_IN_JOB_OUT"; : ) &',
+    '    echo "job $!"',
+    '  else',
+    '    "$STAND_IN_NODE" -e "$STAND_IN_CLIENT"; echo',
+    '  fi',
+    'done'
+  ].join('\n')
+  const shell = spawn('bash', ['-c', script], {
+    stdio: ['pipe', 'pipe', 'ignore'],
+    env: {
+      ...process.env,
+      STAND_IN_NODE: process.execPath,
+      STAND_IN_CLIENT: CLIENT,
+      STAND_IN_ENDPOINT: endpoint,
+      STAND_IN_REQUEST: JSON.stringify(request),
+      STAND_IN_CLAIM: 'own',
+      STAND_IN_FIFO: fifo,
+      STAND_IN_JOB_OUT: out
+    }
+  })
+  children.push(shell)
+  const replies = createInterface({ input: shell.stdout! })
+  const waiting: ((line: string) => void)[] = []
+  replies.on('line', (line) => waiting.shift()?.(line))
+  const line = (input: string) =>
+    new Promise<string>((resolve) => {
+      waiting.push(resolve)
+      shell.stdin!.write(input)
+    })
+  return {
+    pid: shell.pid!,
+    run: async () => JSON.parse(await line('\n')) as Record<string, unknown>,
+    startJob: async () => Number((await line('job\n')).split(' ')[1]),
+    releaseJob: async () => {
+      writeFileSync(fifo, 'go\n')
+      for (let i = 0; i < 600; i++) {
+        const text = existsSync(out) ? readFileSync(out, 'utf8') : ''
+        if (text.trim()) {
+          return JSON.parse(text) as Record<string, unknown>
+        }
+        await new Promise((resolve) => setTimeout(resolve, 25))
+      }
+      throw new Error('the background job gave no reply')
+    }
   }
 }
