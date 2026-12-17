@@ -1,3 +1,4 @@
+import { forkNoteOtherDeviceInput } from '../../fork/android-clipboard-person/android-clipboard-person'
 import { EmulatorError } from '../emulator-errors'
 import type { EmulatorGesturePoint } from '../emulator-gesture-sender'
 import { scrcpyVideoRegistry } from '../scrcpy-video-registry'
@@ -74,6 +75,7 @@ export class AndroidDeviceInput {
       serial = await this.deps.resolveSerial(deviceId)
       control = scrcpyVideoRegistry.control(serial)
     }
+    forkNoteOtherDeviceInput(serial)
     if (control && (await viaControl(control))) {
       return
     }

@@ -6,6 +6,7 @@ import {
   sendScrcpyKey,
   sendScrcpyText
 } from '../../emulator/android/scrcpy-input-queue'
+import { forkNotePersonDeviceInput } from '../../fork/android-clipboard-person/android-clipboard-person'
 
 type HidKey = { usage: number; shift: boolean }
 
@@ -56,6 +57,7 @@ export function registerEmulatorScrcpyKeyboardHandler(ipc: IpcHandleRegistrar = 
     if (!control) {
       return false
     }
+    forkNotePersonDeviceInput(input.deviceId)
     // Text and keys share one queue per device, so a key pressed during a paste lands after it.
     const send = () =>
       'text' in input
