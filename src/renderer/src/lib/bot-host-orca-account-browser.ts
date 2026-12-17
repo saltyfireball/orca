@@ -12,6 +12,7 @@ import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
 import { openSystemHttpLinkReportingOutcome } from './browser/navigation/http-link-routing'
 import { botHostTarget } from './bot-hosts'
+import { forkHostSignInLinkRefused } from '@/fork/host-cloud/fork-host-cloud-link'
 
 const TERMINAL_WAIT_ERROR_CODES = new Set([
   'runtime_idle_stopped',
@@ -119,7 +120,10 @@ export async function resolveWaitingSignInPrompt(
   }
   const result = await ensureBotHostApprovalPrompt(flow.prompt.verificationUrl, opened)
   if (!result.ok) {
-    return { kind: 'fail', error: result.error }
+    // Fork (BAD-1944): another cloud's page says which, so the server's switch is offered.
+    const host = selectExecutionHostDisplayLabel(useAppStore.getState(), hostId)
+    const otherCloud = forkHostSignInLinkRefused(hostId, flow.prompt.verificationUrl, host)
+    return { kind: 'fail', error: otherCloud ?? result.error }
   }
   const unchanged =
     lastPrompt?.userCode === flow.prompt.userCode &&

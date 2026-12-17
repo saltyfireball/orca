@@ -1,6 +1,7 @@
 import type { ConnectCurrentOrcaProfileResult } from '../../../shared/orca-profiles/orca-profiles'
 import { englishTranslate } from '../../../shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
+import { forkCloudCallbackCopy } from '../../fork/blackfish-cloud/host-cloud'
 
 const callbackTranslate = () => getRuntimeDesktopSurface().translateNotification ?? englishTranslate
 
@@ -170,10 +171,12 @@ export function orcaCloudCallbackOutcomeOf(
 /** How an Orca sign-in tab ends once the app has exchanged (or failed to exchange) its code. */
 export function orcaCloudCallbackOutcome(outcome: OrcaCloudCallbackOutcome): string {
   const translate = callbackTranslate()
+  // Fork (BAD-1944): with the provider blackfish the tab names Blackfish.
+  const fork = forkCloudCallbackCopy(translate, outcome.status === 'failed' ? outcome.error : '')
   if (outcome.status === 'connected') {
     return orcaCallbackOutcome({
       ok: true,
-      heading: translate('bots.cloudSignIn.signedIn', 'Signed in to Orca'),
+      heading: fork?.signedIn ?? translate('bots.cloudSignIn.signedIn', 'Signed in to Orca'),
       line: translate(
         'auth.callback.closeTabReturnApp',
         'You can close this tab and return to the app.'
@@ -183,20 +186,24 @@ export function orcaCloudCallbackOutcome(outcome: OrcaCloudCallbackOutcome): str
   if (outcome.status === 'cancelled') {
     return orcaCallbackOutcome({
       ok: null,
-      heading: translate('auth.callback.orcaCancelled', 'Orca sign-in was cancelled'),
-      line: translate(
-        'auth.callback.stoppedWaiting',
-        'Orca stopped waiting for this sign-in. Return to Orca to sign in again.'
-      )
+      heading:
+        fork?.cancelled ?? translate('auth.callback.orcaCancelled', 'Orca sign-in was cancelled'),
+      line:
+        fork?.stoppedWaiting ??
+        translate(
+          'auth.callback.stoppedWaiting',
+          'Orca stopped waiting for this sign-in. Return to Orca to sign in again.'
+        )
     })
   }
   return orcaCallbackOutcome({
     ok: false,
-    heading: translate('auth.callback.orcaFailed', 'Orca could not finish signing in'),
-    line: translate(
-      'auth.callback.tryAgainWithError',
-      'Return to Orca and try again. ({{error}})',
-      { error: outcome.error }
-    )
+    heading:
+      fork?.failed ?? translate('auth.callback.orcaFailed', 'Orca could not finish signing in'),
+    line:
+      fork?.tryAgainWithError ??
+      translate('auth.callback.tryAgainWithError', 'Return to Orca and try again. ({{error}})', {
+        error: outcome.error
+      })
   })
 }

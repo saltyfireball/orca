@@ -11,6 +11,8 @@ import type { BotShareContext } from './bot-share-pages'
 import { BotShareOverview, BotShareOverviewSkeleton } from './BotShareOverview'
 import type { BotShareCandidateState } from './use-bot-share-candidate'
 import type { BotShareLink, BotShareStart, LinkRead } from './use-bot-share-link'
+import { useBotHostLabel } from '../use-bot-host-label'
+import { BotShareHostSignIn } from '@/fork/host-cloud/BotShareHostSignIn'
 
 export const BODY = 'scrollbar-sleek flex min-h-0 flex-col gap-4 overflow-y-auto px-6 pt-6'
 export const FOOT = 'mt-5 flex items-center gap-2 border-t border-border px-6 py-4'
@@ -100,8 +102,14 @@ export function Footer({
   const t = useTranslate()
   const busy = phase.kind === 'busy'
   const needsSignIn = read.kind === 'signIn'
+  // Fork (BAD-1944): a bot on a paired server reads and publishes with that server's sign-in, so
+  // Sign in signs the server in, never this computer.
+  const host = useBotHostLabel(bot.hostId)
+  const hostSignIn = host ? (
+    <BotShareHostSignIn bot={bot} host={host} onSignedIn={onReload} />
+  ) : null
   const foot = cn(FOOT, needsSignIn && 'flex-wrap')
-  const signInNotice = needsSignIn && (
+  const signInNotice = needsSignIn && !host && (
     <OrcaSignInWaitNotice
       className="basis-full"
       cancelLabel={t('bots.share.cancelSignIn', 'Cancel sign-in')}
@@ -137,7 +145,7 @@ export function Footer({
           {t('bots.share.cancel', 'Cancel')}
         </Button>
         {needsSignIn ? (
-          <OrcaCloudSignInButton onSignedIn={onReload} />
+          (hostSignIn ?? <OrcaCloudSignInButton onSignedIn={onReload} />)
         ) : (
           <Button
             type="button"
@@ -229,10 +237,12 @@ export function Footer({
       </Button>
     )
     primary = needsSignIn ? (
-      <OrcaCloudSignInButton disabled={busy} onSignedIn={onReload}>
-        <Share2 />
-        {t('bots.share.signInToPublish', 'Sign in to publish')}
-      </OrcaCloudSignInButton>
+      (hostSignIn ?? (
+        <OrcaCloudSignInButton disabled={busy} onSignedIn={onReload}>
+          <Share2 />
+          {t('bots.share.signInToPublish', 'Sign in to publish')}
+        </OrcaCloudSignInButton>
+      ))
     ) : (
       <Button type="button" disabled={off || read.kind !== 'read'} onClick={onPublish}>
         {busy ? <Loader2 className="animate-spin" /> : <Share2 />}

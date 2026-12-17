@@ -11,6 +11,9 @@ import {
 import { useBotHostHas, useBotHostVerified } from '@/lib/bot-host-status'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ORCA_ACCOUNT_APPROVE_IN_BROWSER_RUNTIME_CAPABILITY } from '../../../../shared/orca-account-runtime-capabilities'
+import { useForkHostOtherCloud } from '@/fork/host-cloud/fork-host-cloud'
+import type { ForkHostOtherCloud } from '@/fork/host-cloud/fork-host-cloud-link'
+import { ForkHostCloudNotice } from '@/fork/host-cloud/ForkHostCloudNotice'
 
 /**
  * Whether Sign in on <server> can start here: 'start' only for a verified server that takes an
@@ -23,6 +26,8 @@ export type BotHostSignInFromHere =
   | 'unconfigured'
   | 'unread'
   | { cantSave: string }
+  /** Fork (BAD-1944): the server is on another cloud than this computer. */
+  | { otherCloud: ForkHostOtherCloud }
   | null
 
 export function useBotHostSignInFromHere(hostId: ExecutionHostId): BotHostSignInFromHere {
@@ -30,11 +35,16 @@ export function useBotHostSignInFromHere(hostId: ExecutionHostId): BotHostSignIn
   const approves = useBotHostHas(hostId, ORCA_ACCOUNT_APPROVE_IN_BROWSER_RUNTIME_CAPABILITY)
   const account = useBotHostOrcaAccount(hostId)
   const settled = useBotHostOrcaAccountSettled(hostId)
+  const otherCloud = useForkHostOtherCloud(hostId)
   if (!verified) {
     return null
   }
   if (!approves) {
     return 'update'
+  }
+  // Fork (BAD-1944): a sign-in there would go to another cloud than this computer's.
+  if (otherCloud) {
+    return { otherCloud }
   }
   // Only a read account says a sign-in can work: a build without one, or a server that can't save
   // one, would only fail, and an unread or failed read proves nothing.
@@ -63,6 +73,9 @@ export function BotHostSignInBlocked({
   const t = useTranslate()
   if (why === 'update') {
     return <p>{signInUpdateFirst(host)}</p>
+  }
+  if (typeof why === 'object' && 'otherCloud' in why) {
+    return <ForkHostCloudNotice hostId={hostId} host={host} other={why.otherCloud} />
   }
   if (why === 'unconfigured') {
     return (

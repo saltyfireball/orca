@@ -172,7 +172,11 @@ describe.skipIf(!CLOUD_INSTALLED)('the desktop signs in to the Blackfish login W
     const pages: Promise<string>[] = []
     const result = await connectCurrentOrcaProfile(userDataPath, openBrowser(pages))
     expect(result.status).toBe('connected')
-    expect(await Promise.all(pages)).toHaveLength(1)
+    const tabs = await Promise.all(pages)
+    expect(tabs).toHaveLength(1)
+    // BAD-1944: the tab the browser lands on names the provider, not Orca.
+    expect(tabs[0]).toContain('Signed in to Blackfish')
+    expect(tabs[0]).not.toContain('Signed in to Orca')
     if (result.status !== 'connected') {
       throw new Error('not connected')
     }
@@ -418,6 +422,8 @@ describe.skipIf(!CLOUD_INSTALLED)('the desktop signs in to the Blackfish login W
         expect(flow.error).toBeUndefined()
         expect(flow.phase).toBe('signedIn')
         expect(account.getAuthStatus().state).toBe('connected')
+        // BAD-1944: the server says which cloud it is signed in to, for the computer that drives it.
+        expect(server.status()).toMatchObject({ state: 'signed-in', cloudProvider: 'blackfish' })
         expect(connectorAccount(userDataPath)).toMatch(/^acct_/)
       } finally {
         server.dispose()
