@@ -167,6 +167,15 @@ const STATEMENTS = [
     token TEXT NOT NULL,
     PRIMARY KEY (source, workspace_id)
   )`,
+  // BAD-1927. A single-use link that installs the Linear app as an app user in a linked organization
+  // (linear-app.ts); its PKCE verifier sealed with TOKEN_KEY.
+  `CREATE TABLE IF NOT EXISTS linear_app_installs (
+    state TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL,
+    verifier TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    used INTEGER NOT NULL DEFAULT 0
+  )`,
   // BAD-1896. Request access: someone a bot does not take asked for it in Slack or Linear. One
   // pending row per (bot, workspace, person); the owner's link token is kept as its hash only.
   `CREATE TABLE IF NOT EXISTS access_requests (

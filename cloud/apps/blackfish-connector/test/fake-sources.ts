@@ -21,6 +21,9 @@ export type FakeSources = {
   edited: { source: string; where: string; text: string | null }[]
   slackUsers: Record<string, { name: string; real_name: string }>
   linearUsers: { id: string; name: string; displayName: string; active: boolean; guest: boolean }[]
+  // BAD-1927: how long the Linear tokens it hands out last (seconds), and how many it refreshed.
+  linearTokenSeconds: number
+  linearRefreshes: number
   githubUsers: Record<string, { id: number; login: string; type: string }>
   // Set once the Worker's origin is known: where the install page sends the browser back.
   setWorkerOrigin: (origin: string) => void
@@ -78,6 +81,8 @@ export async function startFakeSources(): Promise<FakeSources> {
     edited: [],
     slackUsers: {},
     linearUsers: [],
+    linearTokenSeconds: 86_400,
+    linearRefreshes: 0,
     githubUsers: {},
     setWorkerOrigin: (origin) => (workerOrigin = origin),
     installOn: { id: 4242001, login: 'octo-owner' }
@@ -136,18 +141,23 @@ export async function startFakeSources(): Promise<FakeSources> {
       if (path === '/lin/oauth/authorize') return approve()
       if (path === '/linapi/oauth/token') {
         const sent = new URLSearchParams(body)
+        if (sent.get('grant_type') === 'refresh_token') {
+          if (sent.get('client_id') !== 'linear-client-id' || !sent.get('refresh_token')) return send(response, 400, { error: 'invalid_grant' })
+          fake.linearRefreshes += 1
+          return send(response, 200, { access_token: `lin_oauth_refreshed_${fake.linearRefreshes}`, refresh_token: `lin_refresh_${fake.linearRefreshes}`, expires_in: 86_400 })
+        }
         const challenge = challenges.get(sent.get('code') ?? '')
         const verifier = sent.get('code_verifier') ?? ''
         if (!challenge || createHash('sha256').update(verifier).digest('base64url') !== challenge || sent.get('client_id') !== 'linear-client-id') {
           return send(response, 400, { error: 'invalid_grant' })
         }
-        return send(response, 200, { access_token: `lin_oauth_${sent.get('code')}`, refresh_token: 'lin_refresh_sample', expires_in: 86_400 })
+        return send(response, 200, { access_token: `lin_oauth_${sent.get('code')}`, refresh_token: 'lin_refresh_sample', expires_in: fake.linearTokenSeconds })
       }
       if (path === '/linapi/graphql') {
         const sent = JSON.parse(body) as { query: string; variables?: { input?: { issueId: string; body: string } } }
         if (sent.query.includes('viewer')) {
           if (!auth.startsWith('Bearer lin_oauth_')) return send(response, 401, {})
-          return send(response, 200, { data: { viewer: { ...fake.linear.viewer, organization: fake.linear.organization } } })
+          return send(response, 200, { data: { viewer: { ...fake.linear.viewer, organization: fake.linear.organization }, organization: fake.linear.organization } })
         }
         if (sent.query.includes('commentCreate')) {
           fake.posted.push({ source: 'linear', where: sent.variables?.input?.issueId ?? '', text: sent.variables?.input?.body ?? '', auth })

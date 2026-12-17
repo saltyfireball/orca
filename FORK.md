@@ -4043,6 +4043,14 @@ ones `SLRM-123 `).
     kept as a hash) and links installations. The cloud README (`cloud/apps/blackfish-connector/README.md`)
     has the deploy and setup steps, and `slack-manifest.yaml` beside it is the Slack app to paste
     (every scope, event, URL and the bot user the code uses; BAD-1896).
+  - **Linear app user (BAD-1927).** A linked Linear organization's posting token comes from
+    installing the Linear OAuth app with `actor=app`: the operator mints a single-use link with
+    `POST /admin/linear/app-install {workspaceId}` (7 days), a workspace admin opens it and approves
+    `read,write`, and Linear returns to the app's one redirect URI, `/connect/linear/callback`, which
+    tells the install from a connect trip by its state. The code is spent with PKCE (plus
+    `LINEAR_CLIENT_SECRET` when set), a token for another organization is not kept, and the token
+    and its refresh token are sealed in `post_tokens`; `postToken` refreshes it within 5 minutes of
+    expiry. A token pasted with `PUT /admin/post-tokens` is still used as is.
   - **Bot conversations, connect trips, links and shares (BAD-1893).** The rest of the contract,
     multi-user, so a Blackfish-provider host has every connector feature an Orca-provider host has
     except those listed under Not built yet.
@@ -13084,6 +13092,7 @@ Apply these in this order. Each one is a single commit.
 598. `BAD-1909 Bot setup signed-out errors (Slack, Discord, Linear, GitHub, Telegram), share errors and Settings > Mobile's Relay sign-in panel name Blackfish with forkCloudProvider blackfish; orca keeps upstream's words`
 599. `BAD-1908 A cloud provider switch keeps bot connectors: signing in on the other provider after changing forkCloudProvider is the same person, so the bots' Slack, Linear and GitHub links stay and the sign-in is not refused; fork-cloud-accounts.json records the person's account per sign-in site, and another account on the same provider is still refused`
 600. `BAD-1926 The Blackfish connector does not remember a webhook delivery no account hears yet, so a redelivery after the installer signs in is routed (GitHub redelivers under the same id); the ingress answer counts the hosts it reached`
+601. `BAD-1927 The Blackfish connector installs its Linear OAuth app as an app user (actor=app) from a single-use admin link (POST /admin/linear/app-install) through the existing /connect/linear/callback, and keeps the app token with its refresh token as the organization's posting token, refreshed before it expires`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

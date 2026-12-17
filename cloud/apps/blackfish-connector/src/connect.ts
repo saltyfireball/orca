@@ -13,6 +13,7 @@ import { boxOpen, boxSeal, randomCode, sealConnectLogin } from './crypto'
 import { installation, upsertInstallation, type HostIdentity } from './directory'
 import { sourceUrl, type Env } from './env'
 import { json, refuse } from './http'
+import { appInstallCallback } from './linear-app'
 import { GITHUB_LINK_WORKSPACE, grantAccess, link } from './links'
 import { authorizeUrl, configured, finish, gitHubInstallationsOf, pkceChallenge, type ConnectSource, type Proved } from './providers'
 import { ensureSchema } from './schema'
@@ -205,6 +206,11 @@ async function record(env: Env, trip: Trip, proved: Proved): Promise<void> {
 export async function connectCallback(env: Env, source: ConnectSource, url: URL): Promise<Response> {
   if (!configured(env, source)) {
     return page('Not available', 'This sign-in is not set up here.', undefined, 404)
+  }
+  if (source === 'linear') {
+    // BAD-1927: the Linear app's one redirect URI also brings back an app-user install link.
+    const installed = await appInstallCallback(env, url)
+    if (installed) return page(installed.title, installed.text, undefined, installed.status)
   }
   const state = url.searchParams.get('state') ?? ''
   const trip = state ? await readTrip(env, 'state', state) : null

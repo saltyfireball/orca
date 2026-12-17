@@ -35,7 +35,7 @@ The repository never names the real domain: `wrangler.jsonc` is for local runs o
 - `/webhooks/slack/interactions`: Slack interactivity (an item ask's buttons).
 - `/hooks/<hookId>[/<key>]`: a cloud-hosted webhook's calls.
 - `/admin/*` (Bearer `ADMIN_TOKEN`): accounts, host keys, installation links, posting tokens, a
-  host's queue and turn state.
+  Linear app-user install link (BAD-1927), a host's queue and turn state.
 - `/health`.
 
 Not served: a bot's own Slack app and Slack grants (`bots/<id>/slack/*`, `slack/grants`, a bot's
@@ -122,6 +122,25 @@ curl -X PUT -H "authorization: Bearer $ADMIN_TOKEN" \
   -d '{"source":"slack","workspaceId":"<team id>","token":"<bot token>"}' https://connector.<domain>/admin/post-tokens
 ```
 
+### Linear: install the app as an app user (BAD-1927)
+
+A Linear organization's posting token is best the OAuth app's own token, installed with
+`actor=app`, so replies post as the app (its app user) rather than as a person. Link the organization
+first (`POST /admin/installations`, Sources below), then mint a one-click install link for it:
+
+```sh
+curl -H "authorization: Bearer $ADMIN_TOKEN" -d '{"workspaceId":"<org id>"}' https://connector.<domain>/admin/linear/app-install
+# -> {"authorizeUrl":"https://linear.app/oauth/authorize?...&actor=app&...","expiresAt":"..."}
+```
+
+A workspace admin opens `authorizeUrl` (good for 7 days, once), picks the organization on Linear's
+consent page and approves the scopes `read,write`. Linear sends the browser back to the same
+redirect URI the connect trips use, `https://connector.<domain>/connect/linear/callback`, which tells
+the install by its state, spends the code (PKCE, plus `LINEAR_CLIENT_SECRET` when it is set), checks
+the token is for the organization the link was made for (another one keeps nothing and says so) and
+stores the token with its refresh token as that organization's posting token. Every use refreshes it
+when it is within 5 minutes of expiring. The page says "Installed in <organization>".
+
 ## Connect
 
 The desktop's Connect buttons (Settings, and the card `orca bot connectors --offer` shows) run one
@@ -134,7 +153,8 @@ browser trip per source; each needs `TOKEN_KEY` (32 random bytes, base64url) and
   to return to Orca; the installation itself is recorded from the app's `installation` webhook.
 - **Linear**: an OAuth app with the redirect URI `https://connector.<domain>/connect/linear/callback`;
   its client id is `LINEAR_CLIENT_ID` (PKCE, no secret: the desktop refreshes the login it keeps with
-  the client id alone).
+  the client id alone). The same app installs as an app user from an admin link (BAD-1927, above);
+  its client secret `LINEAR_CLIENT_SECRET` is optional and sent along when set.
 - **Slack**: Sign in with Slack on the Slack app (`SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`), with the
   redirect URL `https://connector.<domain>/connect/slack/callback`.
 
@@ -186,7 +206,7 @@ the Worker's own name (`SECRETS` in `scripts/deploy-config.mjs`):
 | `GITHUB_WEBHOOK_SECRET` | `BLACKFISH_GITHUB_WEBHOOK_SECRET` |
 | `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_BOT_USER_ID` | `BLACKFISH_GITHUB_APP_ID`, `BLACKFISH_GITHUB_APP_SLUG`, `BLACKFISH_GITHUB_APP_BOT_USER_ID` |
 | `GITHUB_APP_PRIVATE_KEY` (PEM), `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` | `BLACKFISH_GITHUB_APP_PRIVATE_KEY`, `BLACKFISH_GITHUB_APP_CLIENT_ID`, `BLACKFISH_GITHUB_APP_CLIENT_SECRET` |
-| `LINEAR_CLIENT_ID` | `BLACKFISH_LINEAR_CLIENT_ID` |
+| `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET` (optional) | `BLACKFISH_LINEAR_CLIENT_ID`, `BLACKFISH_LINEAR_CLIENT_SECRET` |
 | `LINEAR_WEBHOOK_SECRET` | `BLACKFISH_CONNECTOR_LINEAR_WEBHOOK_SECRET` |
 | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` | `BLACKFISH_SLACK_CLIENT_ID`, `BLACKFISH_SLACK_CLIENT_SECRET` |
 | `SLACK_SIGNING_SECRET` | `BLACKFISH_CONNECTOR_SLACK_SIGNING_SECRET` |

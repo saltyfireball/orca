@@ -38,6 +38,9 @@ export type Env = {
   // A Linear OAuth app (PKCE, no secret needed): a Linear connect trip signs the person in with it,
   // and the desktop refreshes the login it hands back with the client id alone.
   LINEAR_CLIENT_ID?: string
+  // BAD-1927. Secret, optional: the same app's client secret, sent with PKCE when it installs as an
+  // app user (actor=app) and when that token is refreshed.
+  LINEAR_CLIENT_SECRET?: string
   // A Slack app's client id and secret: Sign in with Slack (OpenID Connect) on a Slack connect trip.
   SLACK_CLIENT_ID?: string
   SLACK_CLIENT_SECRET?: string

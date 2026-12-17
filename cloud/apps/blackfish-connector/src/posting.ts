@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { boxOpen, boxSeal, fromBase64Url, toBase64Url } from './crypto'
 import { sourceUrl, type Env } from './env'
 import type { PostTarget } from './events'
+import { linearBearer } from './linear-app'
 import { ensureSchema } from './schema'
 
 export class PostUnavailable extends Error {}
@@ -93,7 +94,8 @@ export async function postToken(env: Env, source: 'linear' | 'slack', workspaceI
   if (!token) {
     throw new PostUnavailable(`no posting token for that ${source} workspace`)
   }
-  return token
+  // BAD-1927: an installed Linear app's token is refreshed before it expires.
+  return source === 'linear' ? linearBearer(env, workspaceId, token) : token
 }
 
 /** Posts `text` where the conversation is; the source's id of the new message. */

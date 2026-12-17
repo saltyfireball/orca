@@ -160,14 +160,14 @@ it('wakes bot automations from a signed GitHub @mention and a signed Linear issu
     githubIssueComment('Could @sample-app take a look?'),
     'wiring-gh-1'
   )
-  expect(await github.json()).toEqual({ ok: true, queued: 1 })
+  expect(await github.json()).toEqual({ ok: true, queued: 1, hosts: 1 })
   const linear = await postLinear(
     worker.origin,
     LINEAR_SECRET,
     linearIssueCreated('Checkout fails'),
     'wiring-linear-1'
   )
-  expect(await linear.json()).toEqual({ ok: true, queued: 1 })
+  expect(await linear.json()).toEqual({ ok: true, queued: 1, hosts: 1 })
 
   await until(() => runs.length >= 2)
   expect(runs.map((run) => run.automationId).sort()).toEqual(['auto-gh', 'auto-linear'])

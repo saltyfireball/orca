@@ -348,3 +348,64 @@ describe('bot shares', () => {
     expect(resolved).toMatchObject({ kind: 'share_resolved', shareId: 'share-mail', email: 'pat@example.test', accountId: 'acct_pat' })
   })
 })
+
+describe('Linear app-user install (BAD-1927)', () => {
+  const lastLinearAuth = () => sources.calls.filter((entry) => entry.path === '/linapi/graphql').at(-1)?.auth
+
+  it('installs the app as an app user from a single-use admin link and keeps its refreshable token for posting', async () => {
+    const saved = sources.linear.organization
+    sources.linear.organization = { id: 'org-app-1', name: 'App Org', urlKey: 'apporg' }
+    sources.linearTokenSeconds = 60
+    try {
+      const owner = await keyedHost('acct_linear_app')
+      expect((await worker.admin('POST', '/admin/linear/app-install', { workspaceId: 'org-app-1' })).status).toBe(404)
+      expect((await worker.admin('POST', '/admin/installations', { source: 'linear', workspaceId: 'org-app-1', accountId: owner.accountId, ownerUserId: 'lin-o' })).status).toBe(200)
+      const started = await worker.admin('POST', '/admin/linear/app-install', { workspaceId: 'org-app-1' })
+      expect(started.status).toBe(200)
+      const { authorizeUrl } = started.json as { authorizeUrl: string }
+      const asked = new URL(authorizeUrl)
+      expect(Object.fromEntries(asked.searchParams)).toMatchObject({
+        client_id: 'linear-client-id',
+        actor: 'app',
+        scope: 'read,write',
+        response_type: 'code',
+        code_challenge_method: 'S256',
+        redirect_uri: `${worker.origin}/connect/linear/callback`
+      })
+
+      const landed = await browse(authorizeUrl, () => false)
+      expect(landed.status).toBe(200)
+      expect(landed.text).toContain('Installed in App Org')
+      // The link is spent.
+      expect((await browse(authorizeUrl, () => false)).status).toBe(410)
+
+      // The token expires within the refresh margin, so the first use refreshes it, and the next
+      // reuses the refreshed one.
+      expect((await owner.api.call('GET', '/v1/connector/linear/workspaces/org-app-1/members?q=a')).status).toBe(200)
+      expect(sources.linearRefreshes).toBe(1)
+      expect(lastLinearAuth()).toBe('Bearer lin_oauth_refreshed_1')
+      expect((await owner.api.call('GET', '/v1/connector/linear/workspaces/org-app-1/members?q=a')).status).toBe(200)
+      expect(sources.linearRefreshes).toBe(1)
+      expect(lastLinearAuth()).toBe('Bearer lin_oauth_refreshed_1')
+    } finally {
+      sources.linear.organization = saved
+      sources.linearTokenSeconds = 86_400
+    }
+  })
+
+  it('keeps nothing when the app is installed in another organization than the link was for', async () => {
+    const owner = await keyedHost('acct_linear_app_other')
+    expect((await worker.admin('POST', '/admin/installations', { source: 'linear', workspaceId: 'org-app-2', accountId: owner.accountId, ownerUserId: 'lin-o' })).status).toBe(200)
+    const { authorizeUrl } = (await worker.admin('POST', '/admin/linear/app-install', { workspaceId: 'org-app-2' })).json as { authorizeUrl: string }
+    const landed = await browse(authorizeUrl, () => false)
+    expect(landed.status).toBe(409)
+    expect(landed.text).toContain('Installed in another workspace')
+    expect(await owner.api.call('GET', '/v1/connector/linear/workspaces/org-app-2/members?q=a')).toEqual({ status: 503, json: { error: 'source_unavailable' } })
+  })
+
+  it('leaves a connect trip on the same callback as it was', async () => {
+    const { api } = await keyedHost()
+    const { redeem } = await trip(api, 'linear')
+    expect((await redeem()).status).toBe(200)
+  })
+})

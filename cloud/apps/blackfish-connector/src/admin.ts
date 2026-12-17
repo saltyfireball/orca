@@ -9,11 +9,14 @@
 //   GET    /admin/hosts/<id>/turns  (BAD-1896: each linked conversation's turn state)
 //   PUT    /admin/post-tokens    { source, workspaceId, token | null }  (BAD-1893: the token replies post
 //                                 with in a Linear organization (an app token) or Slack team (a bot token))
+//   POST   /admin/linear/app-install { workspaceId }  -> { authorizeUrl, expiresAt } (BAD-1927: a
+//                                 single-use link that installs the Linear app as an app user there)
 import { z } from 'zod'
 import { sameSecret, readBearer } from './auth'
 import { accountExists, createAccount, createKeyedHost, deleteHost, deleteInstallation, upsertInstallation } from './directory'
 import type { Env } from './env'
 import { json, noContent, readJson, refuse } from './http'
+import { startAppInstall } from './linear-app'
 import { setPostToken } from './posting'
 
 const Id = z.string().min(1).max(128)
@@ -91,6 +94,12 @@ export async function admin(env: Env, request: Request, path: string): Promise<R
     }
     await setPostToken(env, row.source, row.workspaceId, row.token)
     return noContent()
+  }
+  if (request.method === 'POST' && parts.length === 2 && parts[0] === 'linear' && parts[1] === 'app-install') {
+    const row = await body(z.object({ workspaceId: Id }))
+    if (row instanceof Response) return row
+    const started = await startAppInstall(env, request, row.workspaceId)
+    return json(started.body, started.status)
   }
   if (request.method === 'DELETE' && parts.length === 3 && parts[0] === 'installations') {
     await deleteInstallation(env.DB, decodeURIComponent(parts[1]!), decodeURIComponent(parts[2]!))

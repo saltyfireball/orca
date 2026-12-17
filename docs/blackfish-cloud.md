@@ -246,7 +246,9 @@ source apps to create and the deploy. In short:
   own: its person there is the rules' owner, and only its hosts' bots answer.
 - **Bot conversations**: a mention of the app (and a bot's handle) starts the bot's chat on its host
   and binds the thread to it; replies come back on `/v1/connector/replies` and are posted as the
-  GitHub App, or with a Linear organization's or Slack team's posting token.
+  GitHub App, or with a Linear organization's or Slack team's posting token. A Linear organization's
+  token is the Linear app's own, installed as an app user (`actor=app`) from a one-click link the
+  operator mints with `POST /admin/linear/app-install`; it is refreshed before it expires (BAD-1927).
 - **Connect trips**: GitHub (the GitHub App's user authorization, and its install page for added
   access), Linear (OAuth with PKCE; the person's login is sealed to the desktop's key, so the cloud
   holds only ciphertext until the redeem) and Slack (Sign in with Slack), back to the desktop's
@@ -268,7 +270,7 @@ source apps to create and the deploy. In short:
 
 Secrets: `ADMIN_TOKEN`, `TOKEN_KEY`, the GitHub App's `GITHUB_APP_ID`, `GITHUB_APP_SLUG`,
 `GITHUB_APP_BOT_USER_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`
-and `GITHUB_WEBHOOK_SECRET`, `LINEAR_CLIENT_ID`, and the Slack app's `SLACK_CLIENT_ID`,
+and `GITHUB_WEBHOOK_SECRET`, `LINEAR_CLIENT_ID` (and optionally `LINEAR_CLIENT_SECRET`), and the Slack app's `SLACK_CLIENT_ID`,
 `SLACK_CLIENT_SECRET` and `SLACK_SIGNING_SECRET`. The deploy reads each from its stored name
 (`BLACKFISH_GITHUB_WEBHOOK_SECRET`, `BLACKFISH_CONNECTOR_TOKEN_KEY` and so on; the table is in
 `cloud/apps/blackfish-connector/README.md`). Live check: `curl https://connector.<domain>/health`
