@@ -4166,6 +4166,16 @@ ones `SLRM-123 `).
     - _Actions and posts._ `actions` (capabilities, places, post, read, react, edit, delete by ref,
       on GitHub as the app and on Linear and Slack with the posting token; other verbs refused as
       unsupported), `bots/<id>/posts` and `bots/<id>/linear/comments`, each post once per postId.
+      Edit and delete take only the bot's own comment (BAD-1916): the installation token and a
+      posting token can change anyone's comment, so a GitHub comment is read first and must be the
+      app's (`performed_via_github_app` is `GITHUB_APP_ID`, or the app's bot user by slug or id) and
+      a Linear one must be written by the posting token's own user (`viewer`), each on the issue or
+      pull request the ref names (else `not_found`); anyone else's answers `not_own`, `The bot did
+      not write that comment: it edits and deletes only its own.` Slack refuses another user's
+      message itself. `test/routes.test.ts` (edit and delete only the bot's own comments) edits and
+      deletes a reviewer's GitHub comment and a person's Linear comment (refused, nothing changed at
+      the source), the bot's own comment named under another issue (refused) and its own (taken);
+      it fails with the check undone.
     - _Item asks._ A Slack card per item cycle, revised in place and retired by the host; a
       one-question card's buttons answer as an `item_answer` (Slack interactivity at
       `/webhooks/slack/interactions`).
@@ -13230,6 +13240,7 @@ Apply these in this order. Each one is a single commit.
 611. `BAD-1927 The Blackfish connector takes Linear agent session events (created, prompted) from the OAuth app's webhook: an immediate thought, the session's comment routed once with its Comment webhook, and the bot's reply posted as the session's response activity; a mention that names no bot goes to the router bot (dispatcher), else the bot named like the app, and one no bot takes is answered in its thread`
 612. `BAD-1927 A Linear comment or issue written by an app user (email on oauthapp.linear.app) or marked botActor never starts or continues a bot conversation in the Blackfish connector, so a mention typed by another app does not get an access ask`
 613. `BAD-1919 agentSession.create with forkFrom counts the source chat's permission mode as the asked mode, so an agent's fork of a chat wider than the owner's default and its own waits for a person and is refused with no window; a person's fork goes as before`
+614. `BAD-1916 The Blackfish connector's edit and delete actions take only a GitHub or Linear comment the bot's app wrote, on the issue the ref names; another person's comment is refused as not_own`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

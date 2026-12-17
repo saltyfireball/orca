@@ -238,9 +238,57 @@ export async function reactAt(env: Env, at: ConnectorRef, emoji: string, remove:
   throw new ActionRefused('unsupported', `This cloud does not act in ${at.source}.`)
 }
 
+const NOT_OWN = 'The bot did not write that comment: it edits and deletes only its own.'
+
+/**
+ * BAD-1916: the installation token and the posting token can change anyone's comment, so a GitHub
+ * or Linear comment is read first and taken only when the bot's app wrote it, on the issue the ref
+ * names. Slack refuses another user's message itself (cant_update_message, cant_delete_message).
+ */
+async function ownCommentOnly(env: Env, at: ConnectorRef, messageId: string): Promise<void> {
+  if (at.source === 'github') {
+    const repo = await repoName(env, at.workspaceId, at.containerId)
+    const comment = await githubJson(
+      env,
+      at.workspaceId,
+      `/repos/${repo}/issues/comments/${encodeURIComponent(messageId)}`,
+      z.object({
+        issue_url: z.string(),
+        user: z.object({ id: z.number(), login: z.string(), type: z.string() }).nullish(),
+        performed_via_github_app: z.object({ id: z.number() }).nullish()
+      })
+    )
+    if (at.threadId && !comment.issue_url.endsWith(`/issues/${at.threadId}`)) {
+      throw new ActionRefused('not_found', 'That comment is not on the issue or pull request the ref names.')
+    }
+    const appId = env.GITHUB_APP_ID?.trim()
+    const bot = comment.user?.type === 'Bot' ? comment.user : null
+    const byApp =
+      (appId !== undefined && appId !== '' && String(comment.performed_via_github_app?.id ?? '') === appId) ||
+      (bot !== null && ((env.GITHUB_APP_SLUG && bot.login === `${env.GITHUB_APP_SLUG}[bot]`) || (env.GITHUB_APP_BOT_USER_ID && String(bot.id) === env.GITHUB_APP_BOT_USER_ID)))
+    if (!byApp) throw new ActionRefused('not_own', NOT_OWN)
+    return
+  }
+  if (at.source === 'linear') {
+    const read = await linear(
+      env,
+      at.workspaceId,
+      'query ($id: String!) { viewer { id } comment(id: $id) { user { id } issue { id identifier } } }',
+      { id: messageId },
+      z.object({ viewer: z.object({ id: z.string().min(1) }), comment: z.object({ user: z.object({ id: z.string() }).nullish(), issue: z.object({ id: z.string(), identifier: z.string() }).nullish() }) })
+    )
+    const issue = read.comment.issue
+    if (!issue || (issue.id !== at.containerId && issue.identifier !== at.containerId)) {
+      throw new ActionRefused('not_found', 'That comment is not on the issue the ref names.')
+    }
+    if (read.comment.user?.id !== read.viewer.id) throw new ActionRefused('not_own', NOT_OWN)
+  }
+}
+
 /** Replaces the text of the bot's own message. */
 export async function editAt(env: Env, at: ConnectorRef, text: string): Promise<void> {
   const messageId = needsMessage(at)
+  await ownCommentOnly(env, at, messageId)
   if (at.source === 'github') {
     const repo = await repoName(env, at.workspaceId, at.containerId)
     await githubJson(env, at.workspaceId, `/repos/${repo}/issues/comments/${encodeURIComponent(messageId)}`, z.unknown(), { method: 'PATCH', body: JSON.stringify({ body: text }) })
@@ -256,6 +304,7 @@ export async function editAt(env: Env, at: ConnectorRef, text: string): Promise<
 /** Deletes the bot's own message. */
 export async function deleteAt(env: Env, at: ConnectorRef): Promise<void> {
   const messageId = needsMessage(at)
+  await ownCommentOnly(env, at, messageId)
   if (at.source === 'github') {
     const repo = await repoName(env, at.workspaceId, at.containerId)
     await githubJson(env, at.workspaceId, `/repos/${repo}/issues/comments/${encodeURIComponent(messageId)}`, z.unknown(), { method: 'DELETE' })

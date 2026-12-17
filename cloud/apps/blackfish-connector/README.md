@@ -71,6 +71,10 @@ avatar) and Discord. Those routes answer 404, which the desktop reads as that fe
 - **Actions** (`actions` is listed in the hello answer): `capabilities`, `places`, `post`, `read`,
   `react`, `edit` and `delete` by ref, as the GitHub App or with the workspace's posting token, in a
   workspace the account reaches, for a bot the calling host lists. A post is made once per `postId`.
+  `edit` and `delete` take only the bot's own comment: a GitHub one is read first and must be the
+  app's (`performed_via_github_app` is `GITHUB_APP_ID`, or its bot user), a Linear one must be the
+  posting token's own user, each on the issue the ref names; anything else answers `not_own` (BAD-1916).
+  Slack refuses another user's message itself.
   Other verbs answer `unsupported`. Refs: `github:<installation>:<repo id>[:<number>[:<comment id>]]`,
   `linear:<org>:<issue id>[::<comment id>]`, `slack:<team>:<channel>[:<thread ts>][:<message ts>]`.
 - **A bot's own posts.** `bots/<id>/posts` posts in a Slack channel (the request's `teamId`, else
