@@ -41,7 +41,6 @@ export function useForkMobileCopy(): ForkMobileCopy | null {
   if (provider !== 'blackfish') {
     return null
   }
-  const lan = 'use LAN to pair over Tailscale or the same Wi-Fi.'
   return {
     relayTitle: t('fork.mobile.relay.title', 'Blackfish Relay'),
     relayBeta: t('fork.mobile.relay.beta', 'Blackfish Relay is in beta.'),
@@ -65,15 +64,15 @@ export function useForkMobileCopy(): ForkMobileCopy | null {
     ),
     relayExpiredBody: t(
       'fork.mobile.relay.expiredBody',
-      `Sign in to Blackfish again to use Blackfish Relay, or ${lan}`
+      'Sign in to Blackfish again to use Blackfish Relay, or use LAN to pair over Tailscale or the same Wi-Fi.'
     ),
     relaySignInBody: t(
       'fork.mobile.relay.signInBody',
-      `Sign in to Blackfish with GitHub to use Blackfish Relay, or ${lan}`
+      'Sign in to Blackfish with GitHub to use Blackfish Relay, or use LAN to pair over Tailscale or the same Wi-Fi.'
     ),
     relayRateLimitedBody: t(
       'fork.mobile.relay.rateLimitedBody',
-      `Blackfish Relay is busy. Wait a minute and retry, or ${lan}`
+      'Blackfish Relay is busy. Wait a minute and retry, or use LAN to pair over Tailscale or the same Wi-Fi.'
     ),
     mobileName: t('fork.mobile.name', 'Blackfish Mobile'),
     mobileClose: t('fork.mobile.close', 'Close Blackfish Mobile'),
