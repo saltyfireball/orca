@@ -12911,6 +12911,14 @@ ones `SLRM-123 `).
     runs in the plugin's worker and asks too, as does a click in a panel shown on a paired client.
     The mark vouches for whatever the plugin's frame asks first after the press, which its own code
     chooses. Reads with no `plugin` provenance (listing workspaces) are judged as before.
+  - **Text a plugin types.** `terminal.sendText` writes through the runtime's `sendTerminal`
+    directly, not the `terminal.send` method `forkWatchAgentTyping` wraps, so it carried no caller
+    and a line it submitted into a person's pane left no mark. The binding now runs that write under
+    the plugin as the pane caller (`forkRunAsPluginTypist`), which the runtime's pty writer judges
+    (`forkNoteRuntimePaneWrite`): a line it submits marks the pane `plugin NAME (KEY)`, and one a
+    person's press in its frame sent clears the mark. Every other host-api method that starts or
+    types into a pane (`terminal.create`, `agent.resume`, `workspace.create` with an agent) goes
+    through `pluginHostEffect` and is marked by the dispatcher.
   - **Tests.** `src/main/fork/plugin-caller/plugin-caller.test.ts` (upstream's `pluginRuntimeRpc`
     and the real dispatcher, `fork.settings.update`, `createPluginHostCallScope` and
     `pluginHostEffect`): a plugin's owner-held setting is refused with no window and writes nothing,
@@ -12920,7 +12928,11 @@ ones `SLRM-123 `).
     taken out. `src/renderer/src/fork/plugin-person-press/plugin-frame-person-press.test.ts` (the real
     frame envelope handler): a new guest gesture marks one call, a srcdoc iframe none, a components
     panel's press one; two fail with the hook taken out. The panel controller's relay of the mark is
-    covered by no test.
+    covered by no test. `src/main/fork/plugin-caller/plugin-send-text-mark.test.ts` (upstream's
+    `terminal.sendText` binding, `bindPluginHostServices`, `pluginRuntimeDelegate`,
+    `createPluginHostCallScope` and the real runtime `sendTerminal` into `writePtyFromRuntimeController`):
+    a plugin's line marks a person's pane as the plugin's, and a person's press clears a mark; both
+    fail with the binding hook taken out.
   - **Code.** `src/main/fork/plugin-caller/`, `src/renderer/src/fork/plugin-person-press/`. Hooks:
     see the patch list's hook entry.
 
@@ -13624,6 +13636,7 @@ Apply these in this order. Each one is a single commit.
 630. `BAD-1944 A paired server reports its cloud provider in orcaAccount.status; where it differs from this computer's, Sign in on that server says so and offers one click to switch the server's forkCloudProvider (an older server is known by the sign-in link it sends); Share on a server's bot signs that server in instead of this computer, and with Blackfish the desktop's sign-in tab says Signed in to Blackfish`
 631. `BAD-1945 verify:localization-catalogs passes on fork main again: menu.windowTitleFormat, which the Blackfish window title no longer calls, is a fork-replaced upstream key the runtime-required catalog generator skips, and the Share sign-in line (`BotShareHostSignIn.tsx`) uses `fork.hostCloud.signIn._`keys, not upstream's`bots.host.signIn._`, so `fork-localization.test.mjs` passes`
 632. `BAD-1943 Build a Windows installer of Blackfish with every release`
+633. `BAD-1923 A plugin's terminal.sendText marks the pane as the plugin's: its write runs under the plugin as the pane caller, so the runtime's pty writer marks a person's pane it submits a line into, as an agent's terminal send does, and a person's press in the plugin's frame clears it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -16083,8 +16096,10 @@ Upstream files only get short hooks, which keeps merges small:
   `panelAction` types carry it; the renderer's `plugin-frame-host.ts` marks the call
   (`createForkFramePersonPress`), `use-plugin-frame-host.ts` passes `forkConsumePersonPress`, which
   `use-plugin-declarative-tree.ts` keeps apart from `consumePress` and `PluginDeclarativePanel.tsx`
-  hands on. A merge that drops the gate hook fails `plugin-caller.test.ts`; one that drops the frame
-  host's fails `plugin-frame-person-press.test.ts`.
+  hands on. `plugin-host-method-bindings.ts` runs `terminal.sendText`'s write in
+  `forkRunAsPluginTypist`. A merge that drops the gate hook fails `plugin-caller.test.ts`; one that
+  drops the frame host's fails `plugin-frame-person-press.test.ts`; one that drops the sendText
+  hook fails `plugin-send-text-mark.test.ts`.
 - Android clipboard after a person (BAD-1912), one call each in stock files:
   `android-stream-session-starter.ts` (`forkPersonCopyAllowed`, `forkForgetDeviceInput`),
   `emulator-scrcpy-touch.ts` and `emulator-scrcpy-keyboard.ts` (`forkNotePersonDeviceInput`),

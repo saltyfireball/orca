@@ -5,6 +5,8 @@
 // the plugin it acts for is now read as that plugin, the way an agent's shell is, unless it carries
 // the one-time proof Orca sets for a person's own press or click in the plugin's frame.
 import type { RpcContext } from '../../runtime/rpc/core'
+import type { PluginHostCallScope } from '../../plugins/workers/host-api/plugin-host-call-scope'
+import { forkRunAsPaneStarter } from '../pairing-person/pane-starter-context'
 
 const MAX_NAME = 80
 
@@ -39,4 +41,22 @@ export function forkPluginPersonPress(take: (() => boolean) | undefined): {
   forkPersonPress?: true
 } {
   return take?.() === true ? { forkPersonPress: true } : {}
+}
+
+/** Runs a plugin's own write to a pane, which reaches the runtime's writer outside any RPC call
+ *  (terminal.sendText), with the plugin as the caller the writer judges: a line it submits marks
+ *  the pane as the plugin's, as its runtime calls do; a person's press in its frame clears it. */
+export function forkRunAsPluginTypist<T>(
+  pluginId: string,
+  scope: Pick<PluginHostCallScope, 'pluginName' | 'forkTakePersonPress'>,
+  run: () => T
+): T {
+  const by = forkPluginCaller({
+    plugin: {
+      key: pluginId,
+      name: scope.pluginName ?? pluginId,
+      ...forkPluginPersonPress(scope.forkTakePersonPress)
+    }
+  })
+  return forkRunAsPaneStarter(async () => by ?? null, run)
 }
