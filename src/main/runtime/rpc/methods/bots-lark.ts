@@ -21,13 +21,11 @@ import {
   BotLarkStartQr
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
 import { createLocalConnectorRpc } from '../../../connector-cloud/local-connector-host-rpc'
-import { larkConnectorOn } from '../../../lark/lark-switch'
 import {
   LarkCredentialStore,
   type LarkAppCredentialInput
 } from '../../../lark/lark-credential-store'
 import { buildLarkDiagnosticsBundle } from '../../../lark/lark-diagnostics'
-import { LarkRestClient } from '../../../lark/lark-rest-client'
 import type { LarkHostService } from '../../../lark/lark-host-service'
 import { listLarkCandidatePeople } from '../../../lark/lark-people-directory'
 import { botLarkApps } from '../../../../shared/bot-types'
@@ -40,21 +38,22 @@ import {
 } from '../../../lark/lark-setup-service'
 import type { RpcContext } from '../core'
 import { defineMethod } from '../core'
-import { forkHoldConnectorSetupMethods } from '../../../fork/pairing-person/connector-setup-person'
+// Fork (BAD-1760): the setup hold and two of this file's imports through one line (max-lines).
+import * as fork from '../../../fork/pairing-person/lark-setup-hooks'
 
 const ok = <T>(value: T): ConnectorLarkResult<T> => ({ ok: true, value })
 const fail = <T>(error: string): ConnectorLarkResult<T> => ({ ok: false, error })
 
 const larkRpc = createLocalConnectorRpc<RpcContext, LarkHostService, LarkAppCredentialInput>({
   offError: BOT_LARK_OFF,
-  isEnabled: larkConnectorOn,
+  isEnabled: fork.larkConnectorOn,
   getHost: (ctx) => ctx.runtime.larkHost,
   getLifecycle: (ctx) => ctx.runtime.larkHostLifecycle,
   overwriteCredentials: (filePath, cred) => new LarkCredentialStore(filePath).overwriteWithApp(cred)
 })
 
 // Fork (BAD-1760): the orca CLI calling a setup method by hand asks a person first; reads go as before.
-export const BOT_LARK_METHODS = forkHoldConnectorSetupMethods('lark', [
+export const BOT_LARK_METHODS = fork.forkHoldConnectorSetupMethods('lark', [
   defineMethod({
     name: 'bots.lark.state',
     permission: 'accounts-admin',
@@ -209,18 +208,21 @@ export const BOT_LARK_METHODS = forkHoldConnectorSetupMethods('lark', [
         }
         const client =
           host.getRestClient(appId) ??
-          new LarkRestClient({
+          new fork.LarkRestClient({
             appId: cred.appId,
             appSecret: cred.appSecret,
             region: cred.region,
             ...(host.domainOverride ? { baseUrl: host.domainOverride } : {})
           })
         const probe = await client.probeAccess()
-        const appEnabled = probe.appEnabled !== undefined ? { appEnabled: probe.appEnabled } : {}
+        const flags = {
+          ...(probe.appEnabled !== undefined ? { appEnabled: probe.appEnabled } : {}),
+          ...(probe.canSendReplies !== undefined ? { canSendReplies: probe.canSendReplies } : {})
+        }
         if (probe.status !== 'auth_error') {
           await host.updateAppMetadata(appId, {
             groupMsgStatus: probe.groupMsgStatus,
-            ...appEnabled,
+            ...flags,
             ...(probe.botOpenId ? { botOpenId: probe.botOpenId } : {}),
             ...(probe.botName ? { botName: probe.botName } : {})
           })
@@ -239,7 +241,7 @@ export const BOT_LARK_METHODS = forkHoldConnectorSetupMethods('lark', [
               .catch(() => undefined)
           }
         }
-        return ok({ status: probe.status, groupMsgStatus: probe.groupMsgStatus, ...appEnabled })
+        return ok({ status: probe.status, groupMsgStatus: probe.groupMsgStatus, ...flags })
       })
   }),
   defineMethod({
@@ -248,9 +250,7 @@ export const BOT_LARK_METHODS = forkHoldConnectorSetupMethods('lark', [
     share: 'not-shared',
     params: BotLarkPeople,
     handler: ({ appId, query }, ctx): Promise<ConnectorLarkResult<ConnectorLarkPeopleResult>> =>
-      larkRpc.withHost(ctx, async (host) =>
-        ok({ people: await listLarkCandidatePeople(host, appId, query) })
-      )
+      larkRpc.withHost(ctx, async (host) => ok(await listLarkCandidatePeople(host, appId, query)))
   }),
   defineMethod({
     name: 'bots.lark.disconnect',

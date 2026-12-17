@@ -18,12 +18,13 @@ import type {
 } from '../../../shared/native-chat/native-chat-types'
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpAgentError, ForkAcpDialectFields } from '../../fork/acp-dialect-hooks'
-import type { AcpModelCommand } from './acp-model-command-dialect'
+import type { AcpHiddenCommands } from './acp-context-report-dialect'
+import type { AcpSessionSteering } from './acp-steering-dialect'
 import type {
   StructuredAgentListedSelection,
   StructuredAgentSwitchedEffort
 } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
-import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type {
   AvailableCommand,
   ClientCapabilities,
@@ -44,12 +45,15 @@ export const pendingAcpResolution = {
   resolvedAt: null
 } as const
 
-export type AcpAdvertisedEfforts = {
-  efforts: AgentSessionOptionChoice[]
-  defaultEffort?: string
-  declaredDefaultEffort?: string | null
-  levelVariants?: true
-}
+export type AcpAdvertisedEfforts = Pick<
+  AgentSessionModelOption,
+  | 'efforts'
+  | 'chatEfforts'
+  | 'effortsKnown'
+  | 'defaultEffort'
+  | 'declaredDefaultEffort'
+  | 'levelVariants'
+>
 
 type AcpListedModel = { id: string; label: string; description?: string }
 export type AcpListedModelChoice = AcpListedModel & { levelVariants?: true }
@@ -93,6 +97,8 @@ export type AcpBackgroundTaskUpdate = Pick<NativeChatBackgroundTaskBlock, 'taskI
     knownOnly?: true
     /** Pinned from a receipt whose agent reports no per-task completion; settled on reactive wake. */
     wakePinned?: true
+    /** OS process id for a wake-pinned command so turn end can settle exited local processes. */
+    pid?: number
   }
 
 export type AcpIdleWorkChange = {
@@ -225,10 +231,12 @@ export type AcpListedChatModel = {
 }
 
 /** Hooks interpret extensions; lifecycle and row identity stay shared. */
-// Fork: ForkAcpDialectFields (modelListNote, embedsAttachments).
-export type AcpDialect = ForkAcpDialectFields & {
-  /** The session steering extension can join a prompt without cancelling it. */
-  sessionSteering?: (initialized: InitializeResponse) => boolean
+// Fork: ForkAcpDialectFields (modelListNote, embedsAttachments), beside upstream's hidden commands.
+type AcpDialectCommands = ForkAcpDialectFields & AcpHiddenCommands
+
+export type AcpDialect = AcpDialectCommands & {
+  /** Session steering can join a prompt without cancelling it. */
+  sessionSteering?: AcpSessionSteering
   /** Dedicated permission config selector when separate from `mode` (e.g. Copilot's `permissions`/`allow_all`). */
   permissionConfig?: { readonly category: string; readonly defaultId: string }
   /** Effort replaces part of the native composite model selection. */
@@ -302,8 +310,8 @@ export type AcpDialect = ForkAcpDialectFields & {
     tool: AgentJournalToolCallItem,
     at?: number
   ): AcpBackgroundTaskUpdate[]
-  /** A completed receipt that still runs in the background: its background id, or false. */
-  toolReceiptRunning?(update: ToolCallUpdate): string | false
+  /** A completed receipt that still runs in the background: its background id (and optional pid), or false. */
+  toolReceiptRunning?(update: ToolCallUpdate): { taskId: string; pid?: number } | false
   toolSubagents?(update: ToolCallUpdate, tool: AgentJournalToolCallItem): AcpSubagentUpdate[]
   /** Background work whose completion may go unreported after a turn ends (gates idle stop only). */
   toolIdleWork?(
@@ -324,7 +332,7 @@ export type AcpDialect = ForkAcpDialectFields & {
     params: unknown
   ): { sessionId: string; promptId: string; stopReason: string } | undefined
   contextWindow?(models: unknown): number | undefined
-  modelEfforts?(model: ModelInfo): AcpAdvertisedEfforts
+  modelEfforts?(model: ModelInfo, hasModelOption: boolean): AcpAdvertisedEfforts | undefined
   /** Efforts of listed model families that `models` advertises only as per-effort variants, and of
    *  `modelOption` choices that group those variants. */
   familyEfforts?(
@@ -408,8 +416,6 @@ export type AcpDialect = ForkAcpDialectFields & {
   ): AcpListedChatModel | null
   /** CLI efforts some of the chat server's models spell differently, as those models' ids. */
   chatEffortIds?: ReadonlyMap<string, string>
-  /** The agent's own model command resolves selections its model option cannot name. */
-  modelCommand?: AcpModelCommand
   /** The agent reads a mentioned file only from a resource link, not from `@path` text. */
   linksFileMentions?: true
   /** The agent runs slash commands named mid-prompt; this escapes them in context Orca prepends to

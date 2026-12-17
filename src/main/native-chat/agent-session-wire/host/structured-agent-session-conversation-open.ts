@@ -1,4 +1,5 @@
-import { forkPauseAllKeepsHeldText } from '../../../fork/pause-all/pause-all-held-notes'
+import * as fork from '../../../fork/chat-survive/conversation-open-hooks'
+import { isPermanentJournalFailure } from '../recovery/structured-agent-session-recovery-retry'
 import { prWatchStorage } from '../../../github/pr-watch/pr-watch-storage'
 // Open and settle the crash boundary before any reader, command or child: damaged journals fail;
 // handed-over sends remain permanently unknown. Unhanded personal text becomes a paused card,
@@ -6,41 +7,34 @@ import { prWatchStorage } from '../../../github/pr-watch/pr-watch-storage'
 // Settlement needs no lease and starts no provider child.
 
 import { keptRunningProviderRelayPid } from '../../../provider-relay/app-provider-relays'
-import {
-  chatSurviveKeptWriter,
-  noteChatSurviveKeptOpen
-} from '../../../fork/chat-survive/chat-survive-kept-writer'
-import { waitForChatSurviveRecoveryAtOpen } from '../../../fork/chat-survive/chat-survive-open-wait'
 import { structuredAgentSessionKeptAtOpen } from './structured-agent-session-kept-at-open'
 import type { JournalSqlDatabase } from '../../agent-session-journal/database/journal-sql-database'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
 import { openAgentSessionJournal } from '../../agent-session-journal/journal-store-factory'
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
-import { computeAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { UsageLimitContinueIdentity } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import {
-  attachFingerprintFields,
-  journalIdentityFor,
-  type AgentSessionAttachParams
+  attachParamsForRecord,
+  journalIdentityFor
 } from '../acquisition/structured-agent-session-attach'
-import { deliverPendingPullRequestEvents } from '../../../github/pr-watch/pr-event-delivery'
 import { writeOwedProviderSwitchDivider } from '../operations/structured-agent-session-provider-handoff'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import '../termination/structured-agent-session-dead-generation-settlement'
-import { settleStaleStructuredAgentSessionState } from '../termination/structured-agent-session-stale-state-settlement'
+import * as pendingRepair from '../delivery/structured-agent-session-pending-gone-run-commit'
 import { repairRunningUsageLimitTurn } from '../recovery/structured-agent-session-usage-limit-chain'
-import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
 import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
 } from './structured-agent-session-host-types'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
+import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
 
 export type OpenedStructuredAgentSessionConversation = {
   session: StructuredAgentSessionHostSession
   incomplete?: boolean
+  pendingGoneRunRepair?: pendingRepair.PendingGoneRunRepairEvidence
 }
 
 export type StructuredAgentSessionConversationOpenDeps = {
@@ -54,20 +48,17 @@ export type StructuredAgentSessionConversationOpenDeps = {
   agents?: Pick<StructuredAgentRegistry, 'registration'>
 }
 
-/** A chat whose last run ended while no agent of this app held it. */
-export type StructuredAgentSessionGoneRun = {
-  record: AgentSessionConversationView
-  journal: AgentSessionJournal
-  logger: StructuredAgentSessionHostDeps['logger']
-  assertCurrent?: () => void
-  /** Aborted when the chat closes or the host stops. */
-  signal?: AbortSignal
-}
+// Moved to its own file unchanged (v1.4.313 merge): this one is at max-lines.
+export type { StructuredAgentSessionGoneRun } from './structured-agent-session-gone-run'
 
 /** Acquisition retains prior death evidence because reservation clears it. */
 export type StructuredAgentSessionConversationOpenOptions = {
   acquisition?: boolean
+  /** Quit invalidates a cold open until its journal belongs to the host. */
+  signal?: AbortSignal
   skipStaleOnIncomplete?: boolean
+  assertGoneRunCurrent?: () => void
+  onJournalOpened?: (journal: AgentSessionJournal) => void
 }
 
 export type StructuredAgentSessionConversationOpenContext = {
@@ -85,6 +76,9 @@ export async function openStructuredAgentSessionConversation(
   sessionId: string,
   options: StructuredAgentSessionConversationOpenOptions = {}
 ): Promise<StructuredAgentSessionHostSession | null> {
+  if (options.signal?.aborted) {
+    return null
+  }
   const open = context.sessions.get(sessionId)
   if (open) {
     return open
@@ -94,8 +88,13 @@ export async function openStructuredAgentSessionConversation(
     return null
   }
   const opened = await openStructuredAgentSessionConversationJournal(context.deps, record, options)
+  // Quit may have passed its close snapshot while the journal was opening.
+  if (options.signal?.aborted) {
+    await opened.session.journal.close()
+    return null
+  }
   await context.adoptOpened(sessionId, opened)
-  return opened.session
+  return options.signal?.aborted ? null : opened.session
 }
 
 /** Caller adopts the unindexed journal; settlement needs store ownership history. */
@@ -125,30 +124,22 @@ export async function openStructuredAgentSessionConversationJournal(
   const { store } = deps
   // An agent the terminal host kept running is not gone: its turn, sends and queue go on once it
   // reattaches, so nothing of the last run is recovered or settled here.
-  // Fork (BAD-975): a chat-survive provider held for adoption, or adopted, is a kept writer too.
-  // Fork (BAD-1057): not before startup recovery has claimed a handed-over broker. An acquisition
-  // open runs after that recovery's claims, from the start it makes.
-  if (!options.acquisition) {
-    await waitForChatSurviveRecoveryAtOpen(sessionId)
-  }
-  const forkKept = chatSurviveKeptWriter(sessionId)
+  // Fork (BAD-975, BAD-1057): a chat-survive provider held for adoption, or adopted, is kept too.
+  const forkKept = await fork.forkChatSurviveKeptAtOpen(sessionId, Boolean(options.acquisition))
   const kept =
-    !options.acquisition && (forkKept || (await structuredAgentSessionKeptAtOpen(record)))
+    !options.acquisition &&
+    !options.assertGoneRunCurrent &&
+    (forkKept || (await structuredAgentSessionKeptAtOpen(record)))
+  options.assertGoneRunCurrent?.()
   // A reattach's own open comes after the launch listing it reattaches from, so no wait here.
   const keptWriter =
     kept || (options.acquisition && (forkKept || keptRunningProviderRelayPid(sessionId) !== null))
   const journal = await openAgentSessionJournal({
     identity,
     database: deps.journalDatabase,
+    signal: options.signal,
     // Fork (BAD-818): a worker launch held by pause-all keeps its Task text across a restart.
-    ...(kept
-      ? {}
-      : {
-          recover: {
-            fence,
-            ...(forkPauseAllKeepsHeldText(sessionId) ? { forkKeepUnsent: true as const } : {})
-          }
-        }),
+    ...(kept ? {} : fork.forkOpenRecover(sessionId, fence)),
     ...(keptWriter ? { keptWriter: true as const } : {}),
     onRecoveryFailure: ({ step, failure }) => {
       const messages = {
@@ -171,47 +162,66 @@ export async function openStructuredAgentSessionConversationJournal(
         }
       : {})
   })
-  // No local child writes unopened journals; settle the gone generation before readers/new children.
-  let incomplete = false
-  if (!options.acquisition && !kept) {
-    incomplete = await settleGoneGeneration(deps, record, journal, {
-      readHistory: true,
-      skipStaleOnIncomplete: options.skipStaleOnIncomplete
-    })
+  const session = { journal, params, child: null }
+  if (options.signal?.aborted) {
+    return { session }
   }
+  // Close immediately on quit so a late recovery read cannot settle a replacement host’s turn.
+  const retire = () => {
+    // The caller awaits this same close before returning.
+    void journal.close().catch(() => {})
+  }
+  options.signal?.addEventListener('abort', retire, { once: true })
   try {
-    // CI lines that landed while the chat was closed go in before any new turn can start.
-    await deliverPendingPullRequestEvents({
-      database: prWatchStorage(deps.journalDatabase),
-      journal,
-      sessionId,
-      fence
-    })
-  } catch (error) {
-    deps.logger.warn('appending CI lines on open failed', {
-      scope: 'open-pr-events',
-      sessionId,
-      error
-    })
-  }
-  // A switch that committed before its divider row landed gets the row now.
-  const switched = keptWriter ? null : store?.getRecord?.(sessionId)
-  if (switched?.providerSwitchDivider) {
+    options.onJournalOpened?.(journal)
+    // No local child writes unopened journals; settle the gone generation before readers/new children.
+    let settled: Omit<OpenedStructuredAgentSessionConversation, 'session'> = {}
+    if (!options.acquisition && !kept) {
+      settled = await settleGoneGeneration(deps, record, journal, { ...options, readHistory: true })
+    }
     try {
-      await writeOwedProviderSwitchDivider(journal, switched)
+      if (options.signal?.aborted) {
+        return { session }
+      }
+      // CI lines that landed while the chat was closed go in before any new turn can start.
+      const delivery = await import('../../../github/pr-watch/pr-event-delivery')
+      await delivery.deliverPendingPullRequestEvents({
+        database: prWatchStorage(deps.journalDatabase),
+        journal,
+        sessionId,
+        fence,
+        signal: options.signal
+      })
     } catch (error) {
-      deps.logger.warn('writing an owed switch divider on open failed', {
-        scope: 'open-switch-divider',
+      deps.logger.warn('appending CI lines on open failed', {
+        scope: 'open-pr-events',
         sessionId,
         error
       })
     }
+    // A switch that committed before its divider row landed gets the row now.
+    const switched = keptWriter || options.signal?.aborted ? null : store?.getRecord?.(sessionId)
+    if (switched?.providerSwitchDivider) {
+      try {
+        await writeOwedProviderSwitchDivider(journal, switched)
+      } catch (error) {
+        deps.logger.warn('writing an owed switch divider on open failed', {
+          scope: 'open-switch-divider',
+          sessionId,
+          error
+        })
+      }
+    }
+    if (forkKept) {
+      fork.noteChatSurviveKeptOpen(sessionId, session, journal.cursor().sequence + 1)
+    }
+    return { session, ...settled }
+  } catch (error) {
+    await journal.close().catch(() => {})
+    throw error
+  } finally {
+    options.signal?.removeEventListener('abort', retire)
   }
-  const session = { journal, params, child: null }
-  if (forkKept) {
-    noteChatSurviveKeptOpen(sessionId, session, journal.cursor().sequence + 1)
-  }
-  return { session, ...(incomplete ? { incomplete: true } : {}) }
 }
 
 /** New released-owner death proof can refine prior unverifiable work; no-op after revision. */
@@ -231,11 +241,12 @@ export async function settleGoneStructuredAgentSessionGeneration(
   deps: StructuredAgentSessionConversationOpenDeps,
   sessionId: string,
   session: StructuredAgentSessionHostSession
-): Promise<void> {
-  const record = deps.store.getConversation(sessionId)
-  if (record) {
-    await settleGoneGeneration(deps, record, session.journal, { readHistory: !session.child })
-  }
+): Promise<pendingRepair.PendingGoneRunRepairEvidence | undefined> {
+  const r = deps.store.getConversation(sessionId)
+  return r
+    ? (await settleGoneGeneration(deps, r, session.journal, { readHistory: !session.child }))
+        .pendingGoneRunRepair
+    : undefined
 }
 
 async function settleGoneGeneration(
@@ -243,96 +254,80 @@ async function settleGoneGeneration(
     Partial<Pick<StructuredAgentSessionConversationOpenDeps, 'store'>>,
   record: AgentSessionConversationView,
   journal: AgentSessionJournal,
-  /** Only where no agent of this app writes the chat. */
-  options: { readHistory: boolean; skipStaleOnIncomplete?: boolean } = { readHistory: false }
-): Promise<boolean> {
-  if (options.readHistory) {
-    const incomplete = await catchUpGoneRun(deps, record, journal)
-    if (incomplete && options.skipStaleOnIncomplete) {
-      return true
-    }
-  }
+  options?: StructuredAgentSessionConversationOpenOptions & { readHistory: boolean }
+): Promise<Omit<OpenedStructuredAgentSessionConversation, 'session'>> {
+  const assertCurrent = options?.assertGoneRunCurrent
+  const fg = Boolean(options?.readHistory && !options.skipStaleOnIncomplete && !assertCurrent)
   try {
-    await repairRunningUsageLimitTurn(journal, record.currentFence)
-    await settleStaleStructuredAgentSessionState({
-      journal,
-      sessionId: record.sessionId,
-      fence: record.currentFence,
-      acquisitionGeneration: null,
-      deathEvidence: record.ownerObservation.deathEvidence ?? null,
-      replaced: deps.store?.replacedRuntime(record.sessionId),
-      failureTextContext: structuredAgentSessionFailureWordsContext(record)
+    let transient = false
+    let running = await journal.reads.runningTurn({ root: true }).catch((error: unknown) => {
+      if (!fg || isPermanentJournalFailure(error)) {
+        throw error
+      }
+      const fields = { scope: 'open-gone-run-history', sessionId: record.sessionId, error }
+      deps.logger.warn("reading a gone agent's running turn on open failed", fields)
+      return undefined
     })
+    assertCurrent?.()
+    let repaired =
+      running === undefined &&
+      (await repairRunningUsageLimitTurn(journal, record.currentFence, undefined, (r) => {
+        running = r
+      }))
+    assertCurrent?.()
+    if (options?.readHistory && !repaired && running && isRootAgentJournalItem(running.item)) {
+      const incomplete = await catchUpGoneRun(deps, record, journal, assertCurrent, running.item)
+      assertCurrent?.()
+      if (incomplete && options.skipStaleOnIncomplete) {
+        return { incomplete: true }
+      }
+      transient = incomplete
+      running = await journal.reads.runningTurn({ root: true })
+      assertCurrent?.()
+    }
+    if (!repaired && running) {
+      repaired = await repairRunningUsageLimitTurn(journal, record.currentFence, running)
+      assertCurrent?.()
+    }
+    const prove = deps.agents?.registration(record.provider)?.adapter.proveGoneRunUsageLimit
+    const cap = fg && transient && !repaired && prove ? running?.item : undefined
+    const rep = deps.store?.replacedRuntime(record.sessionId)
+    const p = await pendingRepair.settleStaleAndCapturePendingRepair(record, journal, rep, cap)
+    return p ? { pendingGoneRunRepair: p } : {}
   } catch (error) {
-    // Best effort; next open/acquisition retries.
-    deps.logger.warn("settling a gone agent's work on open failed", {
-      scope: 'open-dead-generation',
-      sessionId: record.sessionId,
-      error
-    })
-    return true
+    assertCurrent?.()
+    if (assertCurrent && isPermanentJournalFailure(error)) {
+      throw error
+    }
+    const fields = { scope: 'open-dead-generation', sessionId: record.sessionId, error }
+    deps.logger.warn("settling a gone agent's work on open failed", fields)
+    return { incomplete: true }
   }
-  return false
 }
 
 /** A turn the gone run left running may have finished in the agent's own history; read that first. */
 async function catchUpGoneRun(
   deps: Pick<StructuredAgentSessionConversationOpenDeps, 'logger' | 'agents'>,
   record: AgentSessionConversationView,
-  journal: AgentSessionJournal
+  journal: AgentSessionJournal,
+  assertCurrent?: () => void,
+  runningItem?: AgentJournalRenderItem
 ): Promise<boolean> {
   const adapter = deps.agents?.registration(record.provider)?.adapter
   if (!adapter?.catchUpGoneRun) {
     return false
   }
   try {
-    const running = await journal.reads.runningTurn()
-    if (running && isRootAgentJournalItem(running.item)) {
-      return (
-        (await adapter.catchUpGoneRun({ record, journal, logger: deps.logger })) === 'incomplete'
-      )
-    }
+    const input = { record, journal, runningItem, logger: deps.logger, assertCurrent }
+    return (await adapter.catchUpGoneRun(input)) === 'incomplete'
   } catch (error) {
-    // Settlement goes on as it would without the history.
-    deps.logger.warn("reading a gone agent's history on open failed", {
-      scope: 'open-gone-run-history',
-      sessionId: record.sessionId,
-      error
-    })
-    return true
-  }
-  return false
-}
-
-export function attachParamsForRecord(
-  record: Pick<AgentSessionConversationView, 'sessionId' | 'location' | 'provider' | 'accountHome'>,
-  input: {
-    clientOperationId: string
-    expectedRuntimeFence: number
-  }
-): AgentSessionAttachParams {
-  const params: AgentSessionAttachParams = {
-    envelope: {
-      sessionId: record.sessionId,
-      clientOperationId: input.clientOperationId,
-      expectedRuntimeFence: input.expectedRuntimeFence,
-      payloadFingerprint: ''
-    },
-    location: record.location,
-    provider: record.provider,
-    agent: record.provider,
-    accountHome: record.accountHome,
-    runtimeKind: 'native'
-  }
-  return {
-    ...params,
-    envelope: {
-      ...params.envelope,
-      payloadFingerprint: computeAgentSessionPayloadFingerprint({
-        method: 'agentSession.attach',
-        sessionId: record.sessionId,
-        fields: attachFingerprintFields(params)
-      })
+    assertCurrent?.()
+    if (assertCurrent && isPermanentJournalFailure(error)) {
+      throw error
     }
+    // Settlement goes on as it would without the history.
+    const fields = { scope: 'open-gone-run-history', sessionId: record.sessionId, error }
+    deps.logger.warn("reading a gone agent's history on open failed", fields)
+    return true
   }
 }

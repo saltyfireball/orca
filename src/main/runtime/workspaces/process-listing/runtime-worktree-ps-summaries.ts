@@ -22,10 +22,6 @@ import { knownHostInstallationId } from '../../hosts/platform-probe/host-descrip
 import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
 import { runtimeVisibleFolderWorkspaces } from '../catalog/runtime-visible-catalog'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
 import { isLocalOnlyWorktreeMetaId } from '../../../../shared/worktree/metadata/local-only-worktree-meta-ids'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { runtimeWorktreePsRowKey } from './runtime-worktree-summary-paths'
@@ -54,7 +50,7 @@ export function buildRuntimeWorktreePsSummaries(
 ): Map<string, RuntimeWorktreePsSummary> {
   const summaries = new Map<string, RuntimeWorktreePsSummary>()
   const botOf = forkBots.withRecordedBots(botOwnerLookup(args.store, args.resolvedWorktrees), args)
-  const metaByHost = new Map<ExecutionHostId, Record<string, WorktreeMeta>>()
+  const metaByHost = new Map<forkBots.ExecutionHostId, Record<string, WorktreeMeta>>()
   // A same-id twin on another host has its own metadata; an unhosted row keeps the id-keyed read.
   const readMeta = (worktree: ResolvedWorktree): WorktreeMeta | undefined => {
     const hostId = worktree.identity?.executionHostId ?? worktree.hostId
@@ -64,7 +60,7 @@ export function buildRuntimeWorktreePsSummaries(
       )
     }
     if (args.store?.peekWorktreeMetaForHost) {
-      if (hostId !== LOCAL_EXECUTION_HOST_ID && isLocalOnlyWorktreeMetaId(worktree.id)) {
+      if (hostId !== forkBots.LOCAL_EXECUTION_HOST_ID && isLocalOnlyWorktreeMetaId(worktree.id)) {
         return undefined
       }
       return args.store.peekWorktreeMetaForHost(worktree.id, hostId)
@@ -135,6 +131,7 @@ export function buildRuntimeWorktreePsSummaries(
       hasHostSidebarActivity: false,
       ...getWorkspaceRowKindFacts(worktree, repo),
       ...botOf(worktreeWorkspaceKey(worktree.id), worktree),
+      ...(worktree.botOwner ? { botOwner: worktree.botOwner } : {}),
       ...(worktree.removalError ? { removalError: worktree.removalError } : {}),
       ...(worktree.removing ? { removing: true } : {}),
       ...(worktree.removalRecorded ? { removalRecorded: true } : {}),
@@ -212,6 +209,7 @@ export function buildRuntimeWorktreePsSummaries(
       hasHostSidebarActivity: false,
       ...getWorkspaceRowKindFacts(worktree, undefined),
       ...botOf(folderWorkspaceKey(folderWorkspace.id), worktree),
+      ...(worktree.botOwner ? { botOwner: worktree.botOwner } : {}),
       ...(worktree.instanceId !== undefined ? { worktreeInstanceId: worktree.instanceId } : {}),
       parentWorktreeId: null,
       childWorktreeIds: [],

@@ -214,8 +214,12 @@ export class RelayGrants {
     this.hashesOf.set(grant.owner, hashes)
   }
 
-  /** Starts the relay on a port `listen` binds (BAD-947: a fork hook; 0 asks for any free one). */
-  listenWith(listen: (port: number) => Promise<number>): Promise<number> {
-    return listen(0)
+  /** Starts the relay on a port `listen` binds (BAD-947: a fork hook; 0 asks for any free one).
+   *  A failed start calls `forget`, so the next call tries again. */
+  listenWith(listen: (port: number) => Promise<number>, forget: () => void): Promise<number> {
+    return listen(0).catch((error: unknown) => {
+      forget()
+      throw error
+    })
   }
 }

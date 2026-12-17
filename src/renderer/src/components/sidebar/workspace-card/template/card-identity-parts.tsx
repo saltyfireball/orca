@@ -15,6 +15,7 @@ import {
   WorktreeCardSparseBadge
 } from '../identity/worktree-card-header-items'
 import { WorktreeCardNotificationsMutedBadge } from '../identity/WorktreeCardNotificationsMutedBadge'
+import { Badge } from '@/components/ui/badge'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 
@@ -246,6 +247,15 @@ export const CARD_IDENTITY_PARTS = {
   Title: part(['dimWhenRead', 'tooltip'], (props, _children, card) => (
     <>
       <CardTitle props={props} card={card} />
+      {card.pinnedFolderGroupName &&
+        !card.titleRenaming &&
+        card.settings?.worktreeCardProjectName !== false && (
+          <Badge variant="projectName" className="max-w-[40%]">
+            <span dir="auto" className="min-w-0 truncate">
+              {card.pinnedFolderGroupName}
+            </span>
+          </Badge>
+        )}
       <ForkClaudeAccountWorktreeChip worktreeId={card.worktree.id} />
       <ForkWorkerArchiveRowNote worktreeId={card.worktree.id} name={card.worktree.displayName} />
       <ForkWorktreeTagChips worktreeId={card.worktree.id} hostId={card.worktree.hostId} />

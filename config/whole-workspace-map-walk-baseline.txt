@@ -45,7 +45,7 @@
 1 src/renderer/src/fork/decision-inbox/decision-inbox-actions.ts # fork: finds one chat by id to jump to it
 1 src/renderer/src/fork/idle-recovery/ForkIdleRecoveryPausedList.tsx # fork: finds one paused chat's tab title
 1 src/renderer/src/hooks/ipc-events/browser/browser-automation-bootstrap-lease.ts
-1 src/renderer/src/hooks/ipc-events/browser/browser-request-ipc-bridge.ts
+1 src/renderer/src/hooks/ipc-events/browser/browser-request-handlers.ts
 1 src/renderer/src/hooks/ipc-events/browser/browser-tab-split-placement.ts
 2 src/renderer/src/hooks/ipc-events/terminal/terminal-ui-routing-ipc-bridge.ts
 1 src/renderer/src/lib/agent-session/accounts/claude/claude-pane-inventory.ts

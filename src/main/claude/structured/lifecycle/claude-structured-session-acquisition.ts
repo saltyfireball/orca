@@ -34,7 +34,7 @@ import {
   acceptsClaudeAcquisitionMessage,
   withoutKeptClaudeUsage,
   withClaudeAcquisitionUsage
-} from './claude-structured-acquisition-message'
+} from './claude-structured-acquisition-frames'
 
 export async function acquireClaudeSession({
   input,

@@ -4,7 +4,7 @@
 import React from 'react'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import type { UsagePercentageDisplay } from '../../../../shared/agent-usage/display/usage-percentage-display'
-import { ProviderIcon } from '@/components/status-bar/usage/provider-usage-panel'
+import { ProviderIcon } from '@/components/status-bar/usage/provider-usage-labels'
 import { UsageBar, UsageValue } from '@/components/status-bar/usage/usage-meter'
 import { formatLocalizedResetDuration } from '@/components/status-bar/usage/usage-reset-caption'
 import type {

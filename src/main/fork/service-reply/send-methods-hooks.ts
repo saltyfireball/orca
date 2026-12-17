@@ -17,6 +17,11 @@ export {
   dispatchReportMailbox,
   isDispatchReportType
 } from '../../runtime/orchestration/workers/reports/dispatch-report-mailbox'
+// Upstream's local dispatch target reads, passed on so send-methods.ts stays within max-lines.
+export {
+  resolveDeliverableLocalDispatch,
+  resolveLocalDispatchSendTarget
+} from '../../runtime/rpc/methods/orchestration/messaging/send-dispatch-target'
 import { forkWorkerDoneMcpDown } from '../mcp-down/mcp-down-hooks'
 import { sessionCallerOf } from '../../runtime/orchestration/addressing/orchestration-caller-identity'
 

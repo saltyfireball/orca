@@ -75,3 +75,12 @@ export function forkAgentLaunchMutationKeys(
     (key) => JSON.stringify(updates[key]) !== JSON.stringify(before[key])
   )
 }
+
+/** settings.mutateAgentLaunch: a person's yes for owner-only keys first, then the host's write. */
+export async function forkMutateAgentLaunchSettings(
+  ctx: GateContext & Pick<RpcContext, 'runtime'>,
+  mutation: AgentLaunchSettingsMutation
+): Promise<Awaited<ReturnType<RpcContext['runtime']['mutateClientAgentLaunchSettings']>>> {
+  await forkSettingsRpcPerson(ctx, forkAgentLaunchMutationKeys(ctx, mutation))
+  return ctx.runtime.mutateClientAgentLaunchSettings(mutation)
+}

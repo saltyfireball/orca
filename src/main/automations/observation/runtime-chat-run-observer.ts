@@ -18,7 +18,7 @@ import type { AutomationRunCompletionObservation } from './run-completion-watche
 import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { forkRunLimitFollower } from '../../fork/automation-limit-hold/automation-limit-follow'
 import { createAutomationChatRunNoticeWatcher } from './automation-chat-run-notice-watcher'
-import { runtimeNoticeDeps } from './automation-run-owner-notice'
+import { ownerNoticeDatabaseLoading, runtimeNoticeDeps } from './automation-run-owner-notice'
 // Fork (v1.4.312 merge): moved out unchanged so this file stays within max-lines with the fork's limit follow.
 import { resolveAutomationChatRunMessageId } from './automation-chat-run-message-id'
 export { resolveAutomationChatRunMessageId }
@@ -55,12 +55,11 @@ export async function observeAutomationChatRun(
   const sessionId = run.chatSessionId
   const automation =
     options?.automation ??
-    (typeof runtime.requireStore === 'function'
-      ? runtime
-          .requireStore()
-          .listAutomations?.()
-          .find((entry) => entry.id === run.automationId)
-      : undefined)
+    runtime
+      .requireStore?.()
+      .listAutomations?.()
+      .find((entry) => entry.id === run.automationId)
+  await ownerNoticeDatabaseLoading(run, automation, runtime.bots?.list() ?? [])
   return new Promise((resolve, reject) => {
     let release: (() => void) | undefined
     let stopTurnEnds: (() => void) | undefined

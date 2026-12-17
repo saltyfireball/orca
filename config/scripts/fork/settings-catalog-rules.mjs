@@ -114,6 +114,8 @@ export const DESCRIPTIONS = {
   automaticAccountSwitchFloors:
     'When a person last picked the host account or turned switching off, per provider.',
   accountCooldowns: 'Saved accounts resting after a usage limit, per provider, until a set time.',
+  accountFallbackCooldowns:
+    'Account rests Orca guessed because the usage limit named no reset, per provider.',
   pausedAccounts:
     'Saved accounts left out of automatic account switching, per provider, until resumed.',
   editorAutoSave: 'Save edited files without asking.',

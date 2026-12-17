@@ -1,6 +1,6 @@
 // Fork (BAD-1246): a server that holds an install until its busy agents finish keeps its row on that
-// wait, and the desktop follows it there. Hooks for remote-server-updates.ts, which sits at
-// max-lines: each is one call there.
+// wait, and the desktop follows it there. Hooks for remote-server-update-runs.ts (split out of
+// remote-server-updates.ts upstream in v1.4.313): each is one call there.
 import type { AppState } from '../../store/types'
 import type {
   RemoteServerUpdateEntry,

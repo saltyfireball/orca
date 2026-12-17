@@ -12,6 +12,11 @@ import { botSidebarListedChats } from '../../../../shared/bots/bot-sidebar-chat-
 import { useForkBotHiddenChats } from './use-fork-bot-hidden-chats'
 
 export { ForkSidebarChatRowExtras } from './ForkSidebarChatRowExtras'
+// Upstream's live line reads, passed on so BotSidebarChats.tsx stays within its limit (v1.4.313).
+export {
+  botLiveWorkspaceIds,
+  type BotLineLive
+} from '../../../../shared/bots/bot-sidebar-chat-groups'
 
 /** Upstream's listed chats with the fork's recent window (a chat ages out by the minute, and one the
  *  owner hid stays out until it needs the owner again), and what tells apart chats sharing a title. */

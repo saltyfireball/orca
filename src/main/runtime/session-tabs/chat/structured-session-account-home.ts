@@ -12,7 +12,7 @@ import {
 import {
   classifyPreparedCodexLaunchAccount,
   type CodexPreparedLaunchAccount
-} from '../../../codex/structured/launch/codex-structured-launch-resolution'
+} from '../../../codex/structured/launch/codex-structured-launch-account'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { forkPinnedClaudeAccountHome } from '../../../fork/claude-account-move/claude-pinned-launch'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'

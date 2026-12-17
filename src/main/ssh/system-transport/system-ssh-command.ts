@@ -34,7 +34,7 @@ export function spawnSystemSsh(
   target: SshTarget,
   options?: SystemSshBuildArgsOptions
 ): SystemSshProcess {
-  const sshPath = findSystemSsh()
+  const sshPath = options?.sshPath ?? findSystemSsh()
   if (!sshPath) {
     throw new Error(
       'No system ssh binary found. Install OpenSSH to use FIDO2 keys or ControlMaster.'
@@ -45,7 +45,7 @@ export function spawnSystemSsh(
   const proc = spawn(sshPath, args, {
     stdio: ['pipe', 'pipe', 'pipe'],
     // Fork (BAD-1230): a pane's OSC 7577 token never reaches ssh, so SendEnv cannot forward it.
-    env: withoutOsc7577Token(process.env),
+    env: withoutOsc7577Token({ ...process.env, ...options?.env }),
     windowsHide: true
   })
 
@@ -57,7 +57,7 @@ export function spawnSystemSshCommand(
   command: string,
   options?: SystemSshCommandOptions
 ): SystemSshCommandChannel {
-  const sshPath = findSystemSsh()
+  const sshPath = options?.sshPath ?? findSystemSsh()
   if (!sshPath) {
     throw new Error(
       'No system ssh binary found. Install OpenSSH to use ProxyUseFdpass, FIDO2 keys, or ControlMaster.'
@@ -71,7 +71,7 @@ export function spawnSystemSshCommand(
   const proc = spawn(sshPath, [...buildSshArgs(target, options), remoteCommand], {
     stdio: ['pipe', 'pipe', 'pipe'],
     // Fork (BAD-1230): a pane's OSC 7577 token never reaches ssh, so SendEnv cannot forward it.
-    env: withoutOsc7577Token(process.env),
+    env: withoutOsc7577Token({ ...process.env, ...options?.env }),
     windowsHide: true
   })
   const channel = wrapCommandProcess(proc)

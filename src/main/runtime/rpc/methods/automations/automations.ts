@@ -31,8 +31,6 @@ import {
   targetInCallerChat,
   withCallerHome
 } from './runs-in-caller-chat'
-import type { Automation } from '../../../../../shared/automations/automation-definition'
-import { onceClaimed } from '../../../../../shared/automation-once'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { noteAgentEventPersonRun } from '../../../../fork/agent-events/agent-event-ledger'
 import { runAsForkAutomationMaker } from '../../../../fork/automation-maker/automation-maker-scope'
@@ -42,6 +40,7 @@ import {
   runAsForkManualRunAsker
 } from '../../../../fork/automation-run-caller/manual-run-caller'
 import { forkEndedWaitShow } from '../../../../fork/ended-waits/ended-wait-reads'
+import { firedWaits, triggerOmissions } from './automation-trigger-omissions'
 
 function mutationOwner(
   id: string,
@@ -67,24 +66,6 @@ function chatOfCaller(
   return context.pairedDeviceId === undefined ? callerSessionId : undefined
 }
 
-/** Waits whose one run has started: each is deleted once that run finishes, not waiting meanwhile. */
-function firedWaits(
-  runtime: Pick<RpcContext['runtime'], 'listAutomationRunsByAutomation'>,
-  automations: readonly Automation[]
-): string[] {
-  const waits = automations.filter((automation) => automation.once).map(({ id }) => id)
-  if (waits.length === 0) {
-    return []
-  }
-  try {
-    const runs = runtime.listAutomationRunsByAutomation(waits)
-    return waits.filter((id) => onceClaimed(runs.get(id) ?? []))
-  } catch {
-    // Unreadable run history must not fail the list; its waits read as before.
-    return []
-  }
-}
-
 /** A look-around run only reads, so it can't make or change automations. */
 function refuseFromLookAround(callerSessionId: string | undefined, context: RpcContext): void {
   const caller = chatOfCaller(callerSessionId, context)
@@ -100,11 +81,12 @@ export const AUTOMATION_METHODS = [
     share: 'not-shared',
     params: AutomationList,
     // The projection retains `automations`, so old clients ignore the added owner metadata.
-    handler: (params, context) => {
+    handler: async (params, context) => {
       const listed = context.runtime.listAutomationsForScope(params)
       const fired = firedWaits(context.runtime, listed.automations)
       return {
         ...listed,
+        ...(await triggerOmissions(context, listed.automations, fired)),
         ...(readsGoogleRules(context)
           ? {}
           : {
@@ -132,7 +114,11 @@ export const AUTOMATION_METHODS = [
         context
       )
       const owner = runtime.automationOwnerPrecondition(params.id)
-      return owner ? { automation, owner } : { automation }
+      return {
+        automation,
+        ...(owner ? { owner } : {}),
+        ...(await triggerOmissions(context, [automation]))
+      }
     }
   }),
   defineMethod({
@@ -171,7 +157,10 @@ export const AUTOMATION_METHODS = [
           : context.runtime.createAutomation(input)
       )
       recordAutomationSavedCard(caller, 'created', automation)
-      return { automation: automationForClient(automation, context) }
+      return {
+        automation: automationForClient(automation, context),
+        ...(await triggerOmissions(context, [automation]))
+      }
     }
   }),
   defineMethod({
@@ -205,7 +194,10 @@ export const AUTOMATION_METHODS = [
         })
       )
       recordAutomationSavedCard(caller, 'updated', automation)
-      return { automation: automationForClient(automation, context) }
+      return {
+        automation: automationForClient(automation, context),
+        ...(await triggerOmissions(context, [automation]))
+      }
     }
   }),
   defineMethod({

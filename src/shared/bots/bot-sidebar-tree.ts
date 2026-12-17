@@ -13,11 +13,13 @@ import {
 import {
   botLiveWorkspaceIds,
   botSidebarLineNotes,
+  createWorkspaceOriginChatResolver,
   groupBotWorkspacesByChat,
   chatLinesLimit,
   EMPTY_LINE_LIVE,
   type BotLineLive,
-  type BotSidebarLineNote
+  type BotSidebarLineNote,
+  type BotSidebarWorkspaceLike
 } from './bot-sidebar-chat-groups'
 import type { ForkBotChatRecent } from '../fork/bot-chat-listing'
 
@@ -68,13 +70,16 @@ export function botListsUnderRow(row: { folded: boolean; hostDown: boolean }): b
 }
 
 /** A bot's sidebar chats from the host's read: the chats with an open tab, each with its workspaces. */
-export function buildBotSidebarTree<T extends { id: string }>(
+export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
   input: {
     /** In `orderBotChats` order. */
     chats: readonly BotChatTreeChat[]
     /** The bot's workspaces in the list's order, hidden ones already left out. */
     workspaces: readonly T[]
     workspaceChats: Readonly<Record<string, string>>
+    workspaceChatsByHost?: Readonly<Record<string, string>>
+    /** Execution host where this bot runs, so its own workspaces match its `local` Dispatch keys. */
+    botHostId?: string
     /** This client's fold per chat id; undefined stays folded, live or not. */
     foldOf: (chatId: string) => BotChatFold | undefined
     /** "Show more" steps taken per chat id. */
@@ -91,13 +96,22 @@ export function buildBotSidebarTree<T extends { id: string }>(
     input.workspaces,
     input.workspaceChats,
     lineLive,
+    input.workspaceChatsByHost,
+    input.botHostId,
     input.recent ?? null
   )
   const liveIds = botLiveWorkspaceIds(input.chats, lineLive)
   // Lines under Home Chat whose own chat is not listed: the viewer's live work from a chat with no tab here.
   const listedChats = new Set(groups.map((group) => group.chat.chatId))
+  const resolveOriginChat = createWorkspaceOriginChatResolver(
+    input.chats,
+    input.workspaces,
+    input.workspaceChats,
+    input.workspaceChatsByHost,
+    input.botHostId
+  )
   const moved = (line: T): boolean => {
-    const chatId = input.workspaceChats[line.id]
+    const chatId = resolveOriginChat(line)
     return chatId !== undefined && !listedChats.has(chatId)
   }
   const isActiveLine =

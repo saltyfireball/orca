@@ -1,6 +1,7 @@
 import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
 import { getWorkerTerminalAutoReleaseScheduler } from '../terminal-authority/release/worker-terminal-auto-release-scheduler'
-import { OrchestrationDb } from './orchestration-db'
+import type { OrchestrationDb } from './orchestration-db'
+import { constructOrchestrationDb, orchestrationDbClassLoaded } from './orchestration-db-class'
 import { hasOrchestrationState } from './orchestration-state-probe'
 import {
   OrchestrationDbMaintenance,
@@ -18,9 +19,8 @@ import { isStructuredWorkerHandle } from '../../../../shared/orchestration/worke
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { committedHandBackTypes, type MailHandBack } from './messages/helper-mailbox-hand-back'
 import { RunCoordinatorBindRedrive } from '../mailbox/notifications/run-coordinator-bind-redrive'
-import { existsSync } from 'node:fs'
-import { installForkOrchestrationDb } from '../../../fork/orchestration-db-installs'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+// Fork: one import line for the fork's installs and upstream's own existsSync (max-lines).
+import { existsSync, installForkOrchestrationDb } from '../../../fork/orchestration-db-installs'
 import { structuredMailboxCustody } from '../mailbox/routing/structured-session-mail-target'
 import { disposeStrandedWorkerMailMonitor } from '../workers/reports/unread-worker-mail-bounce'
 import { closeOrphanedTerminalApprovals } from '../workers/approvals/terminal-approval-orphans'
@@ -71,7 +71,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       throw new Error('The orchestration database is closed for quit.')
     }
     if (!this._orchestrationDb) {
-      const db = new OrchestrationDb(this.orchestrationDbPath())
+      const db = constructOrchestrationDb(this.orchestrationDbPath())
       this._orchestrationDb = db
       // Preserve off-main-thread WAL checkpointing for receipt writes without arming an idle 5s poll timer.
       const checkpoints = checkpointOffMainThread(db, { pollWhenIdle: false })
@@ -125,7 +125,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       }
       this.orchestrationDbServicesStarted = true
       // Fork (BAD-676, BAD-681, BAD-1530): done checks, later pushes, worker retry, review resume.
-      installForkOrchestrationDb(this as unknown as OrcaRuntimeService, db)
+      installForkOrchestrationDb(this, db)
       this.bindMailHandBack(db)
       this.bindCrewChanges(db)
       this.ensureOrchestrationFederationRelay()
@@ -156,7 +156,8 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   }
 
   private hasExistingOrchestrationDb(): boolean {
-    return Boolean(this._orchestrationDb || existsSync(this.orchestrationDbPath()))
+    const file = this.orchestrationDbPath()
+    return Boolean(this._orchestrationDb || (existsSync(file) && orchestrationDbClassLoaded()))
   }
 
   /** Offers restored mail a few mailboxes at a time; stops on DB close or host shutdown. */

@@ -2,6 +2,9 @@
 // permission restart already made for, kept per submission so neither the continuation nor the
 // fresh-input admission restarts its replacement for that mode again. Kept here because
 // structured-agent-session-input-handover.ts sits at its line budget (v1.4.311 merge).
+// One of the handover file's own imports comes through here too (v1.4.313 merge: max-lines).
+export { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+
 const restartedFor = new WeakMap<object, string>()
 
 export function forkRestartedMode(submission: object): string | undefined {

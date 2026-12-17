@@ -1,10 +1,10 @@
-import { forkModeRestart } from '../../../fork/mode-restart/submission-restart-mode'
+// Fork (BAD-1316): one import line for the fork's mode restart and one of upstream's own.
+import * as fork from '../../../fork/mode-restart/submission-restart-mode'
 import {
   accountSwitchRefreshDue,
   createFreshInputAdmission
 } from './structured-agent-session-fresh-input-admission'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { continuingStructuredAgentSessionInput } from './structured-agent-session-handing-over'
@@ -21,7 +21,11 @@ import {
   beginSubmissionHandover,
   type StructuredAgentSessionPendingHandover
 } from './structured-agent-session-handover'
-import { assertStructuredAgentSessionInputReady } from './structured-agent-session-input-readiness'
+import {
+  assertStructuredAgentSessionInputReady,
+  rejectUnreadyInput,
+  settleRestartSelection
+} from './structured-agent-session-input-readiness'
 import { providerStartupFailureFact } from '../startup/structured-agent-session-failure-text'
 import {
   refusedStructuredAgentSessionStart,
@@ -44,7 +48,7 @@ export async function beginStructuredAgentSessionInputHandover(
   sessionId: string,
   session: StructuredAgentSessionHostSession,
   awaitedChild: StructuredAgentSessionProviderChild,
-  next: AgentJournalSubmission,
+  next: AgentJournalSubmission & { liveTurnId?: string },
   isDisposed: () => boolean
 ): Promise<StructuredAgentSessionPendingHandover | null> {
   let binding = awaitedChild
@@ -72,11 +76,7 @@ export async function beginStructuredAgentSessionInputHandover(
     if (!(error instanceof StructuredAgentSessionInputNotAdmitted) || !error.outcome) {
       throw error
     }
-    await session.journal.resolveDispatch({
-      clientMessageId: next.clientMessageId,
-      fence: binding.fence,
-      ...error.outcome
-    })
+    await rejectUnreadyInput(session, next.clientMessageId, binding.fence, error.outcome)
     return null
   }
   const failureTextContext = await deps.failureTextContext(sessionId)
@@ -130,7 +130,7 @@ export async function beginStructuredAgentSessionInputHandover(
         const restartFailed = () =>
           deps.serialize(sessionId, () => failed(neverReachedAgent(), binding.fence))
         try {
-          const mode = await waitForPromiseWithSignal(
+          const mode = await fork.waitForPromiseWithSignal(
             deps.serialize(sessionId, async () => {
               await validate(signal)
               return reason === 'tools' || reason === 'replaced' || reason === 'account'
@@ -147,7 +147,7 @@ export async function beginStructuredAgentSessionInputHandover(
           if (
             transitionNeeded &&
             deps.adapter.settlePermissionTransition &&
-            !(await waitForPromiseWithSignal(
+            !(await fork.waitForPromiseWithSignal(
               deps.adapter.settlePermissionTransition({
                 sessionId,
                 fence: binding.fence,
@@ -166,7 +166,7 @@ export async function beginStructuredAgentSessionInputHandover(
             // oxlint-disable-next-line typescript/return-await -- this already records the failure; the catch must not record a second one
             return restartFailed()
           }
-          const claim = await waitForPromiseWithSignal(
+          const claim = await fork.waitForPromiseWithSignal(
             deps.serialize(sessionId, async () => {
               await validate(signal)
               if (
@@ -188,7 +188,7 @@ export async function beginStructuredAgentSessionInputHandover(
                   ? await toolsDue()
                   : reason === 'account'
                     ? await accountDue(signal)
-                    : reason === 'replaced' || forkModeRestart(next, permissionAcquire, latest)
+                    : reason === 'replaced' || fork.forkModeRestart(next, permissionAcquire, latest)
               if (!acquire) {
                 return null
               }
@@ -214,7 +214,7 @@ export async function beginStructuredAgentSessionInputHandover(
           if (!claim) {
             return { kind: 'ready', isCurrent }
           }
-          const started = await waitForPromiseWithSignal(claim.outcome, signal)
+          const started = await fork.waitForPromiseWithSignal(claim.outcome, signal)
           if (!started.ok) {
             // oxlint-disable-next-line typescript/return-await -- this already records the failure; the catch must not record a second one
             return deps.serialize(sessionId, () =>
@@ -227,7 +227,7 @@ export async function beginStructuredAgentSessionInputHandover(
             )
           }
           const child = deps.sessions.get(sessionId)?.child
-          const rebound = await waitForPromiseWithSignal(
+          const rebound = await fork.waitForPromiseWithSignal(
             deps.serialize(sessionId, async () => {
               signal?.throwIfAborted()
               const current = deps.sessions.get(sessionId)?.child
@@ -297,6 +297,7 @@ export async function beginStructuredAgentSessionInputHandover(
       workChanged: () => deps.workChanged?.(sessionId),
       holdClosedInput: (id, fence, cause) =>
         deps.holdClosedInput?.(sessionId, id, fence, cause) ?? Promise.resolve(),
+      settled: (id) => settleRestartSelection(session, id),
       settleEndedInput: async (owner) => {
         if (session.lastEndedChild && sameProviderChild(session.lastEndedChild, binding)) {
           await deps.settleLeftovers?.(sessionId, owner)

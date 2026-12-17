@@ -1,10 +1,19 @@
 // A bot's chats with the workers each one started nested under it: the Activity panel's and sidebar's one list.
+import {
+  CONNECTOR_SOURCE_NAMES,
+  type ConnectorSource
+} from '../connectors/external-conversation-link'
 import { isBotGroupMemberSession } from './bot-group'
 import type { ForkBotItemServerWorker } from '../fork/bot-server-worker'
 import type { ForkCrewRetryState } from '../fork/worker-retry-crew'
 
 /** What a chat row's icon shows: Home Chat, an outside thread's mark, an automation or a side chat. */
-export type BotChatOrigin = 'home' | 'slack' | 'linear' | 'github' | 'automation' | 'side'
+export type BotChatOrigin = 'home' | ConnectorSource | 'automation' | 'side'
+
+/** Whether the chat's origin is a connector source (its icon and name come from CONNECTOR_SOURCE_*). */
+export function isConnectorChatOrigin(origin: string): origin is ConnectorSource {
+  return Object.hasOwn(CONNECTOR_SOURCE_NAMES, origin)
+}
 
 export type BotChatTreeWorker = {
   key: string
@@ -108,6 +117,8 @@ export type BotChatTreeRead = {
   workspaceChats: Record<string, string>
   /** Fork (BAD-734): closed chats the host left out of `chats`; absent when none. */
   closedTotal?: number
+  /** Host-qualified Dispatch placement (`${hostId}\0${worktreeId}` -> chatId), unpaginated; absent from older hosts. */
+  workspaceChatsByHost?: Record<string, string>
 }
 
 export const CHAT_TREE_CAPS = {
@@ -241,7 +252,11 @@ export function normalizeBotChatFolds(value: unknown): Record<string, BotChatFol
  *  waits on the owner keeps a row. With no Home Chat to take them, nothing moves. Finished workers
  *  past the room's shown page stay out: Home's Show more reads only Home's. */
 export function botOwnChatTree<
-  T extends { chats: BotChatTreeChat[]; workspaceChats: Readonly<Record<string, string>> }
+  T extends {
+    chats: BotChatTreeChat[]
+    workspaceChats: Readonly<Record<string, string>>
+    workspaceChatsByHost?: Readonly<Record<string, string>>
+  }
 >(tree: T): T {
   const rooms = tree.chats.filter((chat) => isBotGroupMemberSession(chat.chatId))
   const home = tree.chats.find((chat) => chat.origin === 'home' && !chat.closed)
@@ -268,11 +283,20 @@ export function botOwnChatTree<
       roomIds.has(chatId) ? home.chatId : chatId
     ])
   )
+  const workspaceChatsByHost = tree.workspaceChatsByHost
+    ? Object.fromEntries(
+        Object.entries(tree.workspaceChatsByHost).map(([workspace, chatId]) => [
+          workspace,
+          roomIds.has(chatId) ? home.chatId : chatId
+        ])
+      )
+    : undefined
   return {
     ...tree,
     chats: tree.chats.flatMap((chat) =>
       roomIds.has(chat.chatId) ? [] : chat === home ? [merged] : [chat]
     ),
-    workspaceChats
+    workspaceChats,
+    ...(workspaceChatsByHost ? { workspaceChatsByHost } : {})
   }
 }

@@ -2,9 +2,7 @@ import { OrcaRuntimeWithResumeAgentSessionInWorkspace } from './resume-agent-ses
 import { retireReplacedPaneBinding } from '../../../ipc/pty/pane/pane-owner-replacement'
 import { stopAgentPaneWithOptionalCodexAccountPrep } from '../../../ipc/pty/host-env/codex-restart-runtime'
 import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { replacedPaneBindingState } from '../../../persistence/loading-store/terminal-bindings/replaced-pane-binding'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorktreeSleepResumeRecorder } from '../../terminal/stop/worktree-sleep-resume-records'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -12,7 +10,8 @@ import type { AgentSessionResumeClaim } from './agent-session-resume-claims'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { personWorkspacePartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import { forkPaneRestartEnv } from '../../../fork/claude-account-move/claude-account-switch-resume'
+// Fork (BAD-1673): the restart variable and two of this file's imports through one line.
+import * as fork from '../../../fork/claude-account-move/restart-pane-hooks'
 import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
 import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
 import type { AgentPaneRestartRefusal, AgentPaneRestartResult } from './restart-agent-pane-types'
@@ -38,6 +37,8 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       providerSession: AgentProviderSessionMetadata | null
       followupPrompt?: string
       followupBeforePaste?: (ptyId: string) => Promise<string | undefined>
+      assertBeforeCreate?: () => void
+      assertBeforeFollowup?: () => void
       alreadyAtRest?: boolean
       /** Fork (BAD-1673): added to the resume's environment. */
       env?: Readonly<Record<string, string>>
@@ -54,7 +55,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
     if (
       !pty?.connected ||
       pty.connectionId !== null ||
-      isRemoteRuntimePtyId(ptyId) ||
+      fork.isRemoteRuntimePtyId(ptyId) ||
       !pane ||
       !tabId
     ) {
@@ -130,7 +131,6 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       if (seedCapture.busy) {
         return refuse('busy')
       }
-      const { historySeed } = seedCapture
       if (
         !(await Promise.resolve()
           .then(stillCurrent)
@@ -209,7 +209,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
           undefined,
           {
             command: resume.command,
-            env: forkPaneRestartEnv(session, resume.env),
+            env: fork.forkPaneRestartEnv(session, resume.env),
             startupCommandDelivery: resume.startupCommandDelivery,
             ...(prompt &&
               followup && {
@@ -217,6 +217,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
                   agent: session.agent,
                   prompt,
                   beforePaste: session.followupBeforePaste,
+                  assertBeforePromptWrite: session.assertBeforeFollowup,
                   onSettled: followup.resolve
                 }
               }),
@@ -227,9 +228,10 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             spawnIntent: 'user-resume',
             presentation: 'background',
             identity: { tabId, leafId: pane.leafId },
-            ...(historySeed ? { historySeed } : {}),
+            ...(seedCapture.historySeed ? { historySeed: seedCapture.historySeed } : {}),
             reopensPane: true,
             onPtySpawnDispatched: () => {
+              session.assertBeforeCreate?.()
               dispatched = true
             },
             onPtyCreated: claim.bind
@@ -277,7 +279,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       saved !== undefined &&
       recorded.tabId !== null &&
       leafId !== undefined &&
-      replacedPaneBindingState(saved, {
+      fork.replacedPaneBindingState(saved, {
         worktreeId: pty.worktreeId,
         tabId: recorded.tabId,
         leafId,

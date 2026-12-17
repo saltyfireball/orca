@@ -9,11 +9,7 @@ import {
 } from '../../../../shared/rpc-contract/bots-items-params'
 
 import { botItemAskAdvice } from '../../../../shared/bots/bot-item-ask-advice'
-import {
-  BOT_ITEM_COMMAND_TIP,
-  botItemCommentHoldsCommands
-} from '../../../../shared/bots/bot-item-command-advice'
-import { resolveItemSteps, withStepsMarkdown } from './bots-items-steps-input'
+import { forkSetItemAdvice, forkSetItemSteps } from './bots-items-steps-input'
 import {
   dispatchStarterBotId,
   linksOutsideLinkedChains
@@ -39,6 +35,7 @@ import { runtimeChatHost } from '../../../external-conversations/external-conver
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { closingChatActsFor } from './bots-items-close-acts-for'
 import { checkBotItemCloseGuard } from './bots-items-close-guard'
+import { shouldSuppressSlackOriginAsk } from './orchestration/messaging/bot-turn-origin'
 import {
   parseWritableItemLink,
   resolveItem,
@@ -64,16 +61,9 @@ const SET = defineMethod({
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item)
     const { expectedVersion, title, description, doneMeans, status, note, reason, force } = params
-    let { comment, ask } = params
     // Fork BAD-747: steps for the owner; with the setting off they join the comment as a numbered list.
-    const resolved = resolveItemSteps(context.runtime, params.steps)
-    if (resolved.markdown) {
-      if (ask) {
-        ask = { ...ask, context: withStepsMarkdown(ask.context, resolved.markdown) }
-      } else {
-        comment = withStepsMarkdown(comment, resolved.markdown)
-      }
-    }
+    const resolved = forkSetItemSteps(context.runtime, params.steps, params)
+    let { comment, ask } = resolved
     if (params.files?.length && !comment?.trim() && !ask) {
       throw new BotItemError('invalid_argument', '--file goes with --comment. Nothing was posted.')
     }
@@ -116,6 +106,23 @@ const SET = defineMethod({
     const chatQuestion = awaited
       ? { chatQuestion: { sessionId: writer.sessionId, itemId: awaited } }
       : {}
+    let suppressSlackOriginCard: true | undefined
+    if (status === 'needs_you' && (ask !== undefined || Boolean(comment?.trim()))) {
+      const slackOrigin = await store.itemSlackOrigin(item.uid)
+      if (
+        slackOrigin &&
+        writer.actor.chatId === item.chatId &&
+        (await shouldSuppressSlackOriginAsk(
+          context.runtime,
+          context.runtime.getOrchestrationDb(),
+          writer.sessionId,
+          writer.actor.chatId,
+          slackOrigin
+        ))
+      ) {
+        suppressSlackOriginCard = true
+      }
+    }
     const changes = {
       ...(closing ? { closedFor: await closingChatActsFor(context, writer, item.uid) } : {}),
       expectedVersion,
@@ -132,7 +139,8 @@ const SET = defineMethod({
       images,
       steps: resolved.steps,
       ...asked,
-      ...chatQuestion
+      ...chatQuestion,
+      ...(suppressSlackOriginCard ? { suppressSlackOriginCard } : {})
     }
     const defined = Object.fromEntries(
       Object.entries(changes).filter(([, value]) => value !== undefined)
@@ -146,17 +154,13 @@ const SET = defineMethod({
     }
     // A tip back to the bot when its ask may be hard to read; the ask is already posted as written.
     const asking = status === 'needs_you' && result.eventId !== null
-    const advice = asking ? botItemAskAdvice({ comment, ask }) : null
     // Fork BAD-747: commands in prose, outside steps and fenced blocks, get a tip naming --steps-file.
-    const commandTip =
-      asking &&
-      !advice &&
-      !params.steps &&
-      botItemCommentHoldsCommands(ask?.context ?? comment ?? '')
-        ? { codes: ['commands_in_prose'], tip: BOT_ITEM_COMMAND_TIP }
-        : null
-    const tip = advice ?? commandTip
-    return tip ? { ...result, advice: tip } : result
+    const advice = forkSetItemAdvice(asking, asking ? botItemAskAdvice({ comment, ask }) : null, {
+      steps: params.steps,
+      comment,
+      ask
+    })
+    return advice ? { ...result, advice } : result
   }
 })
 

@@ -1,6 +1,6 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import { hasOutboundCoordinatorReport } from '../../db/messages/dispatch-outbound-coordinator-report'
-import { readCoordinatorMailCount } from '../../db/messages/dispatch-read-mail'
+// Fork: two of this file's imports through one line (max-lines, BAD-765).
+import * as stock from '../../../../fork/worker-retry/presence-report-imports'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import { confirmUnknownWorkerStart, observeWorkerWorking } from './worker-working-observation'
 import { POTENTIALLY_LIVE_REMOTE_ATTACHMENT_STATES } from '../../db/federation/remote-attachment-liveness'
@@ -61,7 +61,7 @@ export type WorkerObservation =
       /** The whole id, for a report those builds did not key by a stop. */
       legacyReportId?: string
       /** A rest the coordinator already knows of: recorded with nothing to report. */
-      unreported?: true
+      unreported?: true | ((current: WorkerPresenceRow | null) => boolean)
     }
   | {
       presence: 'gone'
@@ -126,7 +126,8 @@ export function observeWorker(
       ? pendingOrSent
       : reconcileWorkerReport(db, target, pendingOrSent, deps)
   }
-  const { rest } = observation
+  const { rest, unreported } = observation
+  const quiet = typeof unreported === 'function' ? unreported(current) : unreported
   // A rest proves its turn ran, though a missed hook may have hidden the turn's start.
   if (target.kind === 'local' && !isWorkerStartRest(rest.reason)) {
     confirmUnknownWorkerStart(db, dispatchId)
@@ -138,7 +139,7 @@ export function observeWorker(
     nextWorkerPresence(current, {
       presence: awaitsAPerson(rest.reason) ? 'prompt' : 'resting',
       fence: observation.fence,
-      report: observation.unreported ? null : storedReport(rest, observation)
+      report: quiet ? null : storedReport(rest, observation)
     }),
     deps
   )
@@ -268,7 +269,7 @@ function reconcileWorkerReport(
   }
   const finishedMail =
     rest.reason === 'finished'
-      ? (rest.mailTaken ?? readCoordinatorMailCount(db, dispatchId))
+      ? (rest.mailTaken ?? stock.readCoordinatorMailCount(db, dispatchId))
       : undefined
   if (!isWorkerGone(rest.reason) && isDeliberateRest(db, target, rest, deps)) {
     const transientlyHeld =
@@ -278,7 +279,7 @@ function reconcileWorkerReport(
     if (
       rest.reason === 'finished' &&
       !transientlyHeld &&
-      hasOutboundCoordinatorReport(db, target, rest)
+      stock.hasOutboundCoordinatorReport(db, target, rest)
     ) {
       writeWorkerPresence(db, dispatchId, decided(finishedMail))
       return false

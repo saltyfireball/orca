@@ -10,16 +10,17 @@ import { claudeTokenStatus } from './claude-token-status'
 export { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
 
 type Summary = ReturnType<ClaudeAccountSelection['savedSummary']>
-type Own = (account: ClaudeManagedAccount) => Summary
+type Own = (account: ClaudeManagedAccount, mode?: 'folders') => Summary
 
 /** A token account has no folder login; its command is its sign-in. Others are upstream's. */
 export function summarize(
   selection: ClaudeAccountSelection,
   account: ClaudeManagedAccount,
-  own: Own = selection['summarize']
+  own: Own = selection['summarize'],
+  mode?: 'folders'
 ): Summary {
   if (!account.tokenAuth || account.managedAuthRuntime === 'wsl') {
-    return own.call(selection, account)
+    return own.call(selection, account, mode)
   }
   return {
     ...selection['savedSummary'](account),

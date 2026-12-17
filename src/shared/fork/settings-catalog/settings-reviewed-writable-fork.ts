@@ -27,6 +27,7 @@ export const FORK_REVIEWED_FORK: readonly ReviewedGroup[] = [
       "the app's own record of account switching and how accounts are named; switching, paused accounts and the account order wait for a person",
     keys: [
       'accountCooldowns',
+      'accountFallbackCooldowns',
       'antigravityAccountSwitchRunningSessions',
       'automaticAccountSwitchFloors',
       'automaticAccountSwitchHandledCuts',

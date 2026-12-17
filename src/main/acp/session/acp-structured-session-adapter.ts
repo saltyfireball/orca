@@ -1,3 +1,4 @@
+import { assertLiveInputTurn } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import * as sharedPool from '../shared-server/acp-shared-server-pool'
 import { startAcpStructuredSession } from './start/acp-structured-start'
 
@@ -13,7 +14,7 @@ import type { AcpStructuredSession } from './acp-structured-session-contract'
 
 import * as msgOptions from '../turns/acp-message-execution-options'
 import * as stop from '../turns/acp-structured-stop'
-import { acpSteerCommand } from '../turns/acp-pending-steers'
+import { acpSteerCommand, refuseLiveModelCommand } from '../turns/acp-pending-steers'
 import { acpDispatchPrompt } from '../turns/acp-prompt-content'
 import * as adapterDeps from './acp-structured-session-adapter-deps'
 import { readAcpLiveOptions } from '../options/acp-live-options'
@@ -33,6 +34,7 @@ import { acpAcquireFailure } from './start/acp-startup-outcome'
 import { openAcpStart } from './start/acp-structured-start-open'
 // Fork (BAD-1146, BAD-1152): the mail notice import comes through the fork hook module.
 import { forkAcpInput, forkAcpMeta, orchestrationMailNotice } from '../../fork/acp-adapter-hooks'
+import { AcpSessionDispatchGates } from './acp-dispatch-gates'
 
 type SessionAdapter = adapterTypes.StructuredAgentSessionAdapter
 type SetOptionInput = adapterTypes.StructuredAgentSessionSetOptionInput
@@ -46,8 +48,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   private readonly copies: AcpConversationCopies
   private readonly textTasks: AcpTextTasks
   private readonly sharedServers: ReturnType<typeof sharedPool.resolveAcpSharedServerPool>
-  /** Mail still preparing holds the steering slot, so the host keeps the next one unprepared. */
-  private readonly preparingMail = new WeakMap<AcpStructuredSession, number>()
+  private readonly dispatchGates = new AcpSessionDispatchGates()
   constructor(private readonly deps: adapterDeps.AcpStructuredSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
     const { reconcileAtRestHistory, forgetAtRestHistory } = deps.spec
@@ -75,11 +76,9 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     const attempt = this.children.starts.begin(gate?.signal ?? input.signal)
     try {
       if (!(await this.children.stop(sessionId))) {
-        throw new AgentSessionAcquisitionExitUnprovenError(
-          new Error(
-            `the previous ${this.deps.spec.agent} child for ${sessionId} could not be stopped`
-          )
-        )
+        const agent = this.deps.spec.agent
+        const error = new Error(`the previous ${agent} child for ${sessionId} could not be stopped`)
+        throw new AgentSessionAcquisitionExitUnprovenError(error)
       }
       return await startAcpStructuredSession(
         this.deps,
@@ -113,15 +112,10 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       return rejectedAcpDispatch(lost)
     }
     const session = this.live(input.sessionId)
-    if (orchestrationMailNotice(input.body.from) === null) {
-      return this.dispatchTo(session, forkAcpInput(session.spec.agent, input), false)
-    }
-    this.preparingMail.set(session, (this.preparingMail.get(session) ?? 0) + 1)
-    try {
-      return await this.dispatchTo(session, forkAcpInput(session.spec.agent, input), true)
-    } finally {
-      this.preparingMail.set(session, (this.preparingMail.get(session) ?? 1) - 1)
-    }
+    const mail = orchestrationMailNotice(input.body.from) !== null
+    return this.dispatchGates.track(session, mail, () =>
+      this.dispatchTo(session, forkAcpInput(session.spec.agent, input), mail)
+    )
   }
 
   private async dispatchTo(
@@ -133,7 +127,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     if (!Array.isArray(prompt)) {
       return { state: 'rejected', ...prompt }
     }
-    const { sessionId, fence, signal } = input
+    const { sessionId, fence, signal, liveTurnId } = input
     const isCurrent = () =>
       this.children.sessions.get(sessionId) === session &&
       session.journalClosed === null &&
@@ -145,17 +139,16 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     signal?.throwIfAborted()
     input.onInputPreparation?.()
     return withAcpModelFallback(session, this.writeBound(session, signal), async (fallback) => {
+      const steersMail = mail && session.turns.steersMail
+      const command =
+        liveTurnId !== undefined && fallback.command ? refuseLiveModelCommand : fallback.command
       const prepared = await msgOptions.prepareAcpMessageOptions(
         session,
         input.executionOptions,
         (key, value) => this.setOption({ sessionId, fence, key, value, signal }),
         () => isCurrent() && !session.closeRequested,
         signal,
-        msgOptions.mailModelCommand(
-          fallback.command,
-          mail && session.turns.steersMail,
-          session.turns
-        ),
+        msgOptions.mailModelCommand(command, steersMail, session.turns),
         input.admitFreshInput
           ? () => this.children.claimStaleModelRecycle(sessionId, input.clientMessageId)
           : undefined
@@ -173,9 +166,11 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       input.signal?.throwIfAborted()
       const commit = fallback.admitting(() => {
         msgOptions.assertAcpConfirmedModel(session, prepared.confirmedModel)
+        assertLiveInputTurn(liveTurnId, session.lane.openTurnId)
         session.turns.dispatch(
           {
             clientMessageId: input.clientMessageId,
+            liveTurnId,
             prompt,
             requestedAt: input.requestedAt ?? this.now(),
             steerCommand: acpSteerCommand(session, input.body),
@@ -292,12 +287,15 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       session.turns.running &&
       session.turns.steersMail &&
       session.turns.takesSteerNow &&
-      !this.preparingMail.get(session)
+      !this.dispatchGates.preparing(session)
       ? 'inject'
       : 'queue'
   }
 
   takesSendNow = (id: string) => childState.takesSteer(this.children.sessions.get(id))
+
+  queueBoundaryState = (id: string) =>
+    this.dispatchGates.queueBoundaryState(this.children.sessions.get(id))
 
   private session = (id: string) => this.children.sessions.get(id)
   confirmIdle = (id: string) => relayWork.acpChildConfirmIdle(this.session(id), this.now())

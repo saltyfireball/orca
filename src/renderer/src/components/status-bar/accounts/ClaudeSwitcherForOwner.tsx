@@ -35,7 +35,7 @@ import {
   normalizeClaudeStatusRuntimeTarget,
   resolveClaudeStatusAccountState
 } from './status-bar-claude-accounts'
-import { handleRunningClaudeSessionsAfterSwitch } from '@/lib/provider-accounts/claude-account-switch-sessions'
+import { handleRunningClaudeSessionsAfterSwitchLazily } from '@/lib/provider-accounts/claude-account-switch-prompt'
 import { AccountRuntimeToggle } from '../composition/StatusBarAccountControls'
 import { InlineUsageSignInAction } from '../usage/InlineProviderUsage'
 import { isClaudeAccountNotChecked, renderClaudeRowUsage } from './AccountUsageGauge'
@@ -44,7 +44,7 @@ import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import { claudeInactiveUsageId } from '../../../../../shared/agent-accounts/claude/claude-system-default-usage'
 import { claudeSwitcherScope } from './claude-switcher-scope'
-import { getOwnerAccountRows, ForkServerClaudeAccounts } from './owner-account-rows'
+import * as ownerRows from './owner-account-rows'
 import {
   claudeAccountCardSignIn,
   toastClaudeSwitchFailure,
@@ -52,7 +52,6 @@ import {
   useOpenClaudeAccountSettings
 } from './claude-account-card-sign-in'
 import { useClaudeResetSlots } from './claude-reset-slots'
-import { useForkAccountsHeading } from '@/fork/claude-account-picker/accounts-heading'
 import { appStoreActions } from '@/store/actions'
 
 const EMPTY_CLAUDE_ACCOUNTS = emptyClaudeAccountsState()
@@ -91,7 +90,7 @@ export function ClaudeSwitcherForOwner({
     ? (ownHostName ?? t('auto.components.status.bar.StatusBar.remoteServerLabel', 'Remote server'))
     : undefined
   // Fork (BAD-1704): the heading names the computer whose accounts it lists.
-  const accountsHeading = useForkAccountsHeading(t, providerAccountHostLabel, !wslHostDistro)
+  const forkHeading = ownerRows.useForkAccountsHeading(t, providerAccountHostLabel, !wslHostDistro)
   const windowsTerminalCapabilities = useWindowsTerminalCapabilities(
     navigator.userAgent.includes('Windows') || hasActiveRuntimeEnvironment,
     false,
@@ -112,7 +111,7 @@ export function ClaudeSwitcherForOwner({
     rosterKnown,
     inactiveAccounts: inactiveClaudeAccounts,
     usageTarget
-  } = getOwnerAccountRows('claude', ownerUsage, accounts, EMPTY_CLAUDE_ACCOUNTS)
+  } = ownerRows.getOwnerAccountRows('claude', ownerUsage, accounts, EMPTY_CLAUDE_ACCOUNTS)
   const claudeTarget = wslHostDistro
     ? { runtime: 'wsl' as const, wslDistro: wslHostDistro }
     : usageTarget
@@ -177,7 +176,7 @@ export function ClaudeSwitcherForOwner({
           }
           const nextActiveAccountId = getClaudeStatusActiveId(next, target)
           if (runningSessions || (!chatAction && previousActiveAccountId !== nextActiveAccountId)) {
-            void handleRunningClaudeSessionsAfterSwitch({
+            handleRunningClaudeSessionsAfterSwitchLazily({
               owner: runtimeTarget,
               target,
               before: { state: accountState, accountId: previousActiveAccountId ?? null },
@@ -297,6 +296,12 @@ export function ClaudeSwitcherForOwner({
       label={target.label}
       detail={target.detail ?? target.hint}
       active={target.active}
+      paused={
+        owner.wslHostDistro === null &&
+        target.runtimeTarget.runtime === 'host' &&
+        target.id !== null &&
+        ownerUsage.pausedAccounts?.claude?.has(target.id)
+      }
       key={`${selectedGroup?.key}:${target.id ?? 'system'}`}
       aria-description={
         !signInId &&
@@ -398,7 +403,7 @@ export function ClaudeSwitcherForOwner({
     >
       {rosterKnown ? (
         <AccountSwitchSection
-          heading={accountsHeading}
+          heading={forkHeading}
           targets={selectedGroup?.targets ?? []}
           panelShowsActiveAccount={panelShowsActiveAccount}
           onOpenSettings={openAccountSettings}
@@ -412,7 +417,7 @@ export function ClaudeSwitcherForOwner({
           ) : null}
         </AccountSwitchSection>
       ) : null}
-      {chatAction ? null : <ForkServerClaudeAccounts open={open} />}
+      {chatAction ? null : <ownerRows.ForkServerClaudeAccounts open={open} />}
     </ProviderDetailsMenu>
   )
 }

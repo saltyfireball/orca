@@ -9,7 +9,7 @@ import { readComposioKey } from '../../composio/composio-key-store'
 import * as sharedProcesses from '../../mcp-servers/shared-process/shared-mcp-processes'
 import { onBotToolCredentialEnded, type BotToolCredentialEnded } from '../bot-tool-credential-ended'
 import * as credentials from '../tool-oauth/bot-tool-credential-source'
-import { forkForgetOnFail, withForkRelayGrants } from '../../fork/chat-survive/relay-grants-wiring'
+import { withForkRelayGrants } from '../../fork/chat-survive/relay-grants-wiring'
 import { RelayAdmission, type RelayCall } from './bot-tool-relay-admission'
 import { composioHeaderSource } from './bot-tool-relay-composio'
 import * as grants from './bot-tool-relay-grants'
@@ -126,26 +126,25 @@ export class BotToolRelay {
 
   private listen(): Promise<number> {
     // BAD-947: the fork's grants bind the port an earlier run used first, else any free one.
-    this.listening ??= this.kept.grants
-      .listenWith(
-        (port) =>
-          new Promise<number>((resolveListening, reject) => {
-            const server = createServer((req, res) => void this.handle(req, res))
-            // Streams stay open as long as the tool keeps them; only slow request headers are cut.
-            server.requestTimeout = 0
-            server.headersTimeout = 10_000
-            server.once('error', reject)
-            server.listen(port, '127.0.0.1', () => {
-              const address = server.address()
-              server.unref()
-              this.server = server
-              this.port = address && typeof address === 'object' ? address.port : 0
-              this.stopListeningForEnds ??= onBotToolCredentialEnded((ended) => this.ended(ended))
-              resolveListening(this.port)
-            })
+    this.listening ??= this.kept.grants.listenWith(
+      (port) =>
+        new Promise<number>((resolveListening, reject) => {
+          const server = createServer((req, res) => void this.handle(req, res))
+          // Streams stay open as long as the tool keeps them; only slow request headers are cut.
+          server.requestTimeout = 0
+          server.headersTimeout = 10_000
+          server.once('error', reject)
+          server.listen(port, '127.0.0.1', () => {
+            const address = server.address()
+            server.unref()
+            this.server = server
+            this.port = address && typeof address === 'object' ? address.port : 0
+            this.stopListeningForEnds ??= onBotToolCredentialEnded((ended) => this.ended(ended))
+            resolveListening(this.port)
           })
-      )
-      .catch(forkForgetOnFail(() => (this.listening = null)))
+        }),
+      () => (this.listening = null)
+    )
     return this.listening
   }
 
@@ -272,13 +271,15 @@ export class BotToolRelay {
   ): Promise<void> {
     const body = req.method === 'POST' ? await readBody(req) : undefined
     const key = credentialKey(folder, credentialId)
-    const ask = async (rejected?: string): Promise<credentials.BotToolCredentialAnswer> => {
+    const ask = async (
+      refusal: { rejected?: string; refusedFresh?: string } = {}
+    ): Promise<credentials.BotToolCredentialAnswer> => {
       const next = await this.source({
         host: 'local' as const,
         folder,
         credentialId,
         signal,
-        ...(rejected === undefined ? {} : { rejected })
+        ...refusal
       }).catch(() => ({ kind: 'unavailable' as const }))
       signal.throwIfAborted()
       return next
@@ -308,10 +309,11 @@ export class BotToolRelay {
       }
       await upstream.body?.cancel()
       if (tries === 2) {
-        // A token fresh from the app was refused too: only a new sign-in helps.
+        // A token fresh from the app was refused too: only a new sign-in helps, so the row says so.
+        await ask({ refusedFresh: answer.bearer })
         return answers.answerSignInNeeded(req, res, body)
       }
-      answer = await ask(answer.bearer)
+      answer = await ask({ rejected: answer.bearer })
     }
     if (upstream.status >= 300 && upstream.status < 400) {
       await upstream.body?.cancel()

@@ -5,7 +5,7 @@ import { structuredAgentStartJournal } from '../acquisition/structured-agent-sta
 import { StructuredConversationCommandController as CommandController } from '../operations/structured-conversation-command-controller'
 
 // Fork (SLRM-1394): the startup recovery import comes through the fork hook module (max-lines).
-import { createStartupRecovery, forkChatSurviveRecover } from '../../../fork/session-host-hooks'
+import { createStartupRecovery, forkRecoverStartup } from '../../../fork/session-host-hooks'
 import { StructuredAgentSessionTaskQueue } from './structured-agent-session-task-queue'
 import { StructuredAgentSessionHostRuntimeState } from './structured-agent-session-host-runtime-state'
 import { structuredAgentSessionEntryDelegates } from '../acquisition/structured-agent-session-entry-delegates'
@@ -78,7 +78,8 @@ export class StructuredAgentSessionHost {
       this.clientDelivery.subscribers,
       (sessionId) => this.lifetime.conversation(sessionId),
       this.clientDelivery.readCurrentWork,
-      this.clientDelivery
+      this.clientDelivery,
+      () => this.lifetime.signal
     )
     this.runtimeState = new StructuredAgentSessionHostRuntimeState(
       deps,
@@ -125,10 +126,10 @@ export class StructuredAgentSessionHost {
       context: () => this.lifetimeContext(),
       sessions: this.sessions,
       serialize: (sessionId, task) => this.serialize(sessionId, task),
-      open: (sessionId) => this.conversationDelivery.open(sessionId),
+      open: (id) => this.conversationDelivery.open(id, { signal: this.lifetime.signal }),
       // In-flight starts count as execution before a child is indexed.
       deliveryActive: (id) => this.runtimeState.hasDeliveryWork(id),
-      closeStatus: (sessionId, options) => this.clientDelivery.closeSession(sessionId, options),
+      closeStatus: usageLimit.closeStatus(() => this.usageLimitContinue, this.clientDelivery),
       childWorkOpen: this.clientDelivery.childWorkOpen,
       viewed: (sessionId) => this.clientDelivery.subscribers.subscriberCount(sessionId) > 0
     })
@@ -179,15 +180,15 @@ export class StructuredAgentSessionHost {
     reconcileLeases: (sessionId) => this.runtimeState.reconcileLeases(sessionId),
     serialize: (sessionId, task) => this.serialize(sessionId, task),
     openProviderChild: this.eventRecovery.openProviderChild,
-    openConversation: this.conversationDelivery.open
+    openConversation: this.conversationDelivery.open,
+    trackPendingGoneRunRepair: this.conversationDelivery.pendingGoneRunRepairs.track
   })
   /** Release resources; user-close cancels cut turns, while eviction leaves their failure reportable. */
   close: typeof this.lifetime.close = (...args) => this.lifetime.close(...args)
 
   /** Stop a finished background run's agent now, as the idle sweep would; owed work keeps it, and
    *  so does a viewer unless `anyway`. */
-  releaseIdleSession = (id: string, anyway?: boolean, onlyAccountKey?: string) =>
-    this.lifetime.idleSweep.release(id, anyway, onlyAccountKey)
+  releaseIdleSession = (...a: [string, boolean?, string?]) => this.lifetime.idleSweep.release(...a)
 
   /** Stop hidden children too, using one bounded host snapshot. */
   sleepWorkspace = createStructuredAgentSessionWorkspaceSleeper(() => this.collaborators())
@@ -198,9 +199,8 @@ export class StructuredAgentSessionHost {
   knownAgentIds = this.reads.knownAgentIds
 
   // Fork (SLRM-1394): a chat whose broker recovery adopted is started at once to reattach it.
-  readonly tabs = createTabs(this, this.sessions, this.clientDelivery, (ids) =>
-    forkChatSurviveRecover(this.startup.recover(ids), ids, this.attachContext)
-  )
+  private recoverStartup = forkRecoverStartup(this)
+  readonly tabs = createTabs(this, this.sessions, this.clientDelivery, this.recoverStartup)
   listSessionTabs = this.tabs.listSessionTabs
   isSessionTabVisible = this.tabs.isSessionTabVisible
   getPersistedVisibleSessionTabIndex = this.tabs.getPersistedVisibleSessionTabIndex

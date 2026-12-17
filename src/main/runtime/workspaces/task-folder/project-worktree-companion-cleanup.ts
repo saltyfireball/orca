@@ -12,6 +12,8 @@ import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-f
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { deleteBranchAfterWorktreeRemoval } from '../../../git/worktrees/removal/worktree-branch-removal'
 import { getGitCurrentBranchName } from '../../../../shared/git/refs/git-current-branch'
+import { errorMessage } from '../../../../shared/errors/error-message'
+import { companionMarkerInodeMatches } from './companion-marker-identity'
 import { isTaskFolderGitDirty, runTaskFolderGit } from './task-folder-git'
 import {
   assertPathContainedWithoutIntermediateSymlinks,
@@ -200,7 +202,6 @@ export async function cleanupCompanionMembersForWorktree(args: {
           ).trim()
           const liveGitDir = rawLiveGitDir ? path.resolve(member.checkoutPath, rawLiveGitDir) : null
           const liveStat = await fs.lstat(path.join(member.checkoutPath, '.git')).catch(() => null)
-          const liveInode = liveStat ? `${liveStat.dev}:${liveStat.ino}` : null
 
           if (member.gitdirPath) {
             if (!liveGitDir || liveGitDir !== path.resolve(member.gitdirPath)) {
@@ -209,7 +210,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
               )
             }
           }
-          if (!liveInode || liveInode !== member.gitMarkerInode) {
+          if (!liveStat || !companionMarkerInodeMatches(member.gitMarkerInode, liveStat.ino)) {
             throw new Error(
               `Checkout marker identity mismatch for companion "${member.displayName}"; preserving replacement checkout`
             )
@@ -266,7 +267,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
       }
     } catch (error) {
       remainingMembers.push(member)
-      failedMembers.push(member.displayName)
+      failedMembers.push(`${member.displayName} (${errorMessage(error)})`)
       snapshots.failed(error)
     }
   }

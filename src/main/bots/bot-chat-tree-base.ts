@@ -12,7 +12,10 @@ import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import type { BotChatOrigin, BotChatTreeChat } from '../../shared/bots/bot-chat-tree'
 import { HOME_CHAT_TITLE } from '../../shared/bots/bot-chat-tree-model'
 import { botHomeRoots, botHomes, type BotHomeOf } from '../../shared/bots/bot-home-of'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import {
+  CONNECTOR_SOURCE_NAMES,
+  type ExternalConversationLink
+} from '../../shared/connectors/external-conversation-link'
 import {
   isOrcaSessionId,
   type OrcaSessionId
@@ -29,10 +32,7 @@ import {
   structuredSessionMailReachWith
 } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
-import {
-  readSessionParties,
-  type SessionPartyReader
-} from '../runtime/orchestration/addressing/session-party-reader'
+import * as forkImports from '../fork/work-place/bot-chat-tree-base-imports'
 import { botChatRecordEmpty, botChatRecordRow } from '../runtime/rpc/methods/bots-chats'
 import { automationRuns, type BotActivityHost } from './bot-activity-host'
 import { isBotBackgroundRun, type BotBackgroundRuns } from './bot-background-run-records'
@@ -172,7 +172,7 @@ export function botChatBaseChat(
 }
 
 function botChatBaseChatOfRow(
-  parties: SessionPartyReader,
+  parties: forkImports.SessionPartyReader,
   store: AgentSessionRecordReader,
   record: AgentSessionConversationView,
   row: BotChatRecordRow,
@@ -240,10 +240,9 @@ export function buildBotChatBase(
     }
   }
   for (const link of inputs.links) {
-    const origin: BotChatOrigin =
-      link.source === 'slack' || link.source === 'github' || link.source === 'linear'
-        ? link.source
-        : 'side'
+    const origin: BotChatOrigin = Object.hasOwn(CONNECTOR_SOURCE_NAMES, link.source)
+      ? link.source
+      : 'side'
     originBySessionId.set(rootOf(link.sessionId), {
       origin,
       ...(link.place ? { label: link.place } : {}),
@@ -263,7 +262,7 @@ export function buildBotChatBase(
     })
     // One party read for the chats whose end the base checks; another host's chat, or a lineage that
     // can't be verified, is judged without this host's rows.
-    const parties = readSessionParties(
+    const parties = forkImports.readSessionParties(
       ctx.db,
       rows.flatMap(({ row, running }) =>
         running.kind === 'here' && isOrcaSessionId(running.sessionId) ? [row.id] : []

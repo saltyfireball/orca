@@ -79,6 +79,7 @@ export class BotItemsEdits extends BotItemsReads {
         ...(input.doneMeans !== undefined ? { doneMeans: input.doneMeans } : {}),
         ...(input.links.length > 0 ? { links: input.links.map(linkWords) } : {}),
         ...(input.startedIn ? { startedIn: input.startedIn } : {}),
+        ...(input.slackOrigin ? { slackOrigin: input.slackOrigin } : {}),
         ...(input.actsFor ? { actsFor: input.actsFor } : {})
       },
       false,
@@ -144,7 +145,8 @@ export class BotItemsEdits extends BotItemsReads {
             ...(changes.ask && changes.askedInConversation
               ? { askedInConversation: changes.askedInConversation }
               : {}),
-            ...(changes.ask && changes.chatQuestion ? { chatQuestion: changes.chatQuestion } : {})
+            ...(changes.ask && changes.chatQuestion ? { chatQuestion: changes.chatQuestion } : {}),
+            ...(changes.suppressSlackOriginCard ? { suppressSlackOriginCard: true as const } : {})
           }
         : undefined
     // Asking again while already Needs you is a new question, and Waiting on something new a new wait;
@@ -213,6 +215,10 @@ export class BotItemsEdits extends BotItemsReads {
         ? null
         : this.appendEvent(uid, 'commented', actor, commentData, mail, now)
     eventId = comment ?? eventId
+    if (reopening && status === 'needs_you' && comment !== null) {
+      // Reopening wrote the status event first; bind the real comment before intent evaluation.
+      this.db.prepare('UPDATE items SET question_event = ? WHERE uid = ?').run(comment, uid)
+    }
     if (status !== undefined && !reopening) {
       eventId = move(comment)
     }

@@ -41,7 +41,7 @@ import {
   answeredWorktreeId,
   errorData,
   failedBeforeSending,
-  failedStartError,
+  failedStartOutcome,
   inServerTerms,
   serverNeverAnswered,
   StartedOnServer
@@ -263,7 +263,7 @@ export async function startRemoteOwnedWorker(
       answeredTaskId: started.data.taskId,
       agent,
       worktreeId: answeredWorktreeId(receipt),
-      failure: failedStartError(receipt)
+      ...failedStartOutcome(receipt)
     })
     if (!recorded) {
       // A reset already removed the reservation; a re-made pairing keeps it, so a later start of the Task there is refused here.

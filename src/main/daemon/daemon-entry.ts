@@ -1,5 +1,5 @@
 import '../memory/host-malloc-tunables-claim'
-import '../ipc/pty/host-env/inherited-orca-identity-claim'
+import { dropInheritedOrcaIdentityEnv } from '../ipc/pty/host-env/inherited-orca-identity-env'
 import { parseArgs } from './launch/daemon-command-arguments'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -54,6 +54,7 @@ import { setDaemonProcessName } from './daemon-process-name'
 import { forkRaiseDaemonOomScore } from '../fork/serve-protect/daemon-oom-score'
 
 async function main(): Promise<void> {
+  dropInheritedOrcaIdentityEnv()
   // The parent closes startup stderr after readiness; later EPIPE errors must not kill the daemon.
   process.stderr.on('error', () => {})
   setDaemonProcessName()

@@ -3,7 +3,10 @@ import type {
   MigratedUsageLimitCutRead,
   SwitchReset
 } from './structured-agent-session-usage-limit-chain'
-import { switchFreeIdentity } from './structured-agent-session-usage-limit-chain'
+import {
+  isEligibleSwitchChain,
+  switchFreeIdentity
+} from './structured-agent-session-usage-limit-chain'
 import { forkUsageLimitChainLimit } from '../../../fork/limit-resume/limit-resume-native'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
@@ -165,7 +168,11 @@ export function resolvePublishedUsageLimitState(args: {
     return undefined
   }
   const published = publishedUsageLimitContinue(cut, hold, state)
-  const canSwitch = cut.chain === 0 && published?.state === 'scheduled' && !published.limitedAccount
+  const chainEligible =
+    args.record?.provider === 'antigravity'
+      ? cut.chain === 0
+      : isEligibleSwitchChain(cut.chain) && cut.chain < forkUsageLimitChainLimit()
+  const canSwitch = chainEligible && published?.state === 'scheduled' && !published.limitedAccount
   const earlier =
     canSwitch &&
     !hold.unknownReset &&

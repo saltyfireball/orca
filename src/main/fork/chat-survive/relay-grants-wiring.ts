@@ -25,15 +25,6 @@ export function withForkRelayGrants(
   return relay
 }
 
-/** BAD-947: a failed listen is forgotten (`reset`) so the next use tries again; the error still
- *  reaches the caller. One line in bot-tool-relay.ts, which sits at max-lines. */
-export function forkForgetOnFail(reset: () => void): (error: unknown) => never {
-  return (error) => {
-    reset()
-    throw error
-  }
-}
-
 /** BAD-1647: read the kept grants at start, once the chat survive setting is known. */
 export function loadForkRelayGrants(): Promise<void> {
   return current?.preload() ?? Promise.resolve()

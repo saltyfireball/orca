@@ -1,3 +1,4 @@
+import { extractCodexDatedPlainRolloutSuffix } from '../threads/codex-gone-run-rollout'
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
 import { restateKeptCodexBackgroundWork } from '../threads/codex-kept-turn-ordinals'
 import type { KeptCodexSnapshot } from '../threads/codex-kept-snapshot'
@@ -102,12 +103,7 @@ export async function openCodexStructuredSession(
   current()
   // A read-only thread opens only with every MCP server its config has turned off.
   // Fork (FORK.md "MCP profiles", BAD-1228): the servers a chat's MCP profile drops, off too.
-  const opening = await forkCodexMcpOpening(
-    connection,
-    launch,
-    deps.requestTimeoutMs,
-    openInput.signal
-  )
+  const opening = await wait(forkCodexMcpOpening(connection, launch, deps.requestTimeoutMs))
   current()
   const threadLaunch = await wait(
     codexBotTools.withCodexBotToolsAndSkills(connection, opening, log)
@@ -297,9 +293,11 @@ export async function openCodexStructuredSession(
     ...(deps.logger ? { logger: deps.logger } : {})
   })
   session.skillReport.refresh()
+  const suffix = extractCodexDatedPlainRolloutSuffix(opened.thread?.path, opened.threadId)
   return {
     link: codexProviderHandleLink({
       threadId: opened.threadId,
+      ...(suffix ? { codexRolloutSuffix: suffix } : {}),
       ...(opened.supersededThreadId
         ? { resumed: false, supersedesThreadId: opened.supersededThreadId }
         : { resumed: launch.resumeThreadId !== null }),

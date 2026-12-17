@@ -3,6 +3,8 @@
 export const FORK_SETTINGS_ROWS_GENERAL = {
   accountCooldowns:
     '{"t":{"k":"object","fields":{"antigravity":{"k":"record","of":{"k":"number"},"optional":true},"claude":{"k":"record","of":{"k":"number"},"optional":true},"codex":{"k":"record","of":{"k":"number"},"optional":true},"devin":{"k":"record","of":{"k":"number"},"optional":true},"opencode":{"k":"record","of":{"k":"number"},"optional":true}}},"d":"Saved accounts resting after a usage limit, per provider, until a set time.","o":true}',
+  accountFallbackCooldowns:
+    '{"t":{"k":"object","fields":{"antigravity":{"k":"record","of":{"k":"number"},"optional":true},"claude":{"k":"record","of":{"k":"number"},"optional":true},"codex":{"k":"record","of":{"k":"number"},"optional":true},"devin":{"k":"record","of":{"k":"number"},"optional":true},"opencode":{"k":"record","of":{"k":"number"},"optional":true}}},"d":"Account rests Orca guessed because the usage limit named no reset, per provider.","o":true}',
   aiVaultSearch:
     '{"t":{"k":"object","fields":{"enabled":{"k":"boolean"},"historyDays":{"k":"number","nullable":true}}},"d":"Transcript full-text search consent + retention. Absent means off; nothing indexes until the user opts in.","o":true}',
   allowedUncHosts:

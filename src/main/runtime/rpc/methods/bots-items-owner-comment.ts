@@ -124,6 +124,7 @@ async function postOwnerComment(
     params.plain === true,
     params.skills,
     params.skipped,
+    undefined,
     options.keepWaiting === true
   )
   if (attached.claimed && outcome.eventId !== null) {

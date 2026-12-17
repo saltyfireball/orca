@@ -1,10 +1,7 @@
 // Limit stops (FORK.md, BAD-1266): a usage-limit row's limit with the provider's own words for it,
 // which the host's cut read carries so a stop can say which limit it was. Pure.
 import { readAgentSessionFailureFact } from '../agent-session/failures/agent-session-failure'
-import type {
-  AgentSessionUsageLimit,
-  AgentSessionUsageLimitWindow
-} from '../agent-session/failures/agent-session-usage-limit'
+import type { AgentSessionUsageLimit } from '../agent-session/failures/agent-session-usage-limit'
 import { isRootAgentJournalItem } from '../agent-session/journal/agent-session-journal-producer'
 import type { AgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-types'
 
@@ -24,13 +21,10 @@ export function forkUsageLimitOfRow(item: AgentJournalRenderItem): ForkUsageLimi
   return { ...fact.usageLimit, ...(text ? { text } : {}) }
 }
 
-/** The cut fields a stop reads beyond the stock ones: which limit, in the provider's words. */
-export function forkUsageLimitCutFacts(limit: ForkUsageLimitOfRow): {
-  window?: AgentSessionUsageLimitWindow
-  limitText?: string
-} {
-  return {
-    ...(limit.window ? { window: limit.window } : {}),
-    ...(limit.text ? { limitText: limit.text } : {})
-  }
+/** The cut's limit fields: the stock limit, plus which limit it was in the provider's words. */
+export function forkUsageLimitCutFacts({
+  text,
+  ...limit
+}: ForkUsageLimitOfRow): AgentSessionUsageLimit & { limitText?: string } {
+  return { ...limit, ...(text ? { limitText: text } : {}) }
 }

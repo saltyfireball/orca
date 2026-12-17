@@ -28,7 +28,12 @@ import {
   FeatureInteractionIdParam,
   UiUpdate
 } from '../../../../../shared/rpc-contract/client-ui/client-ui-params'
+import { UiMutateOrcaHookTrust } from '../../../../../shared/rpc-contract/client-ui/client-ui-hook-trust-params'
 import { UiSetWorkspaceNotificationMuted } from '../../../../../shared/rpc-contract/client-ui/client-ui-notification-mute-params'
+import {
+  withOrcaHookRepoAlwaysTrusted,
+  withOrcaHookScriptConfirmed
+} from '../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 // Keep schema/PersistedUIState parity assertions in the typecheck graph so drift fails before reaching paired clients.
 
 import { TerminalQuickCommandsUpdate } from '../../../../../shared/rpc-contract/terminal/terminal-quick-command-params'
@@ -37,11 +42,7 @@ import {
   assertTerminalQuickCommandMutationReadableForClient,
   projectTerminalQuickCommandsForClient
 } from '../terminal/terminal-quick-command-client-capabilities'
-import {
-  forkAgentLaunchMutationKeys,
-  forkSettingsRpcPerson,
-  forkSettingsUpdateKeys
-} from '../../../../fork/pairing-person/settings-rpc-person'
+import * as fork from '../../../../fork/pairing-person/settings-rpc-person'
 
 function uiForCaller(
   state: PersistedUIState,
@@ -105,10 +106,9 @@ export const CLIENT_UI_METHODS = [
     permission: 'settings-write',
     share: 'not-shared',
     params: AgentLaunchSettingsMutation,
-    handler: async (params, ctx) => {
-      await forkSettingsRpcPerson(ctx, forkAgentLaunchMutationKeys(ctx, params))
-      return { settings: await ctx.runtime.mutateClientAgentLaunchSettings(params) }
-    }
+    handler: async (params, ctx) => ({
+      settings: await fork.forkMutateAgentLaunchSettings(ctx, params)
+    })
   }),
   defineMethod({
     name: 'settings.get',
@@ -158,7 +158,7 @@ export const CLIENT_UI_METHODS = [
       if (params.botsEnabled !== undefined) {
         assertTeamAllowsBots()
       }
-      await forkSettingsRpcPerson(context, forkSettingsUpdateKeys(params))
+      await fork.forkSettingsRpcPerson(context, fork.forkSettingsUpdateKeys(params))
       return {
         settings: await runtime.updateClientSettings(params),
         ...(botsBlockedByTeam() ? { botsBlockedByTeam: true } : {})
@@ -189,7 +189,7 @@ export const CLIENT_UI_METHODS = [
         params.mutation,
         ctx
       )
-      await forkSettingsRpcPerson(ctx, ['terminalQuickCommands'])
+      await fork.forkSettingsRpcPerson(ctx, ['terminalQuickCommands'])
       return {
         terminalQuickCommands: projectTerminalQuickCommandsForClient(
           ctx.runtime.updateClientTerminalQuickCommands(params.mutation),
@@ -235,6 +235,9 @@ export const CLIENT_UI_METHODS = [
     params: UiUpdate,
     // Keep pairing-local keys in the strict schema for older clients, then strip them here instead of rejecting their whole payload.
     handler: (params, context) => {
+      if (params.trustedOrcaHooks !== undefined && (context.plugin || !isPersonCaller(context))) {
+        throw new InvalidArgumentError('Only a person can change orca.yaml hook trust.')
+      }
       const ownPhoneFilter =
         isHostOwnPhone(context) && params.hideWorkspacesFromOtherDevices !== undefined
           ? { hideWorkspacesFromOtherDevices: params.hideWorkspacesFromOtherDevices }
@@ -248,6 +251,33 @@ export const CLIENT_UI_METHODS = [
         ...ownPhoneFilter
       } as Partial<PersistedUIState>
       return { ui: uiForCaller(context.runtime.updateUIState(updates), context) }
+    }
+  }),
+  defineMethod({
+    name: 'ui.mutateOrcaHookTrust',
+    permission: 'settings-write',
+    share: 'not-shared',
+    params: UiMutateOrcaHookTrust,
+    handler: (params, context) => {
+      if (context.plugin || !isPersonCaller(context)) {
+        throw new InvalidArgumentError('Only a person can change orca.yaml hook trust.')
+      }
+      const current = context.runtime.getUIState().trustedOrcaHooks ?? {}
+      let next = current
+      if (params.action === 'confirm') {
+        next = withOrcaHookScriptConfirmed(current, params.repoId, params.kind, params.contentHash)
+      } else if (params.action === 'alwaysTrust') {
+        next = withOrcaHookRepoAlwaysTrusted(current, params.repoId)
+      } else if (params.repoId in current) {
+        const updated = { ...current }
+        delete updated[params.repoId]
+        next = updated
+      }
+      const persisted =
+        next === current
+          ? context.runtime.getUIState()
+          : context.runtime.updateUIState({ trustedOrcaHooks: next })
+      return { ui: uiForCaller(persisted, context) }
     }
   }),
   defineMethod({

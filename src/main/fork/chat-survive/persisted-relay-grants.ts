@@ -292,7 +292,17 @@ export class PersistedRelayGrants extends RelayGrants {
   }
 
   /** The port an earlier run used first (a running provider holds its address); else any free one. */
-  override async listenWith(listen: (port: number) => Promise<number>): Promise<number> {
+  override listenWith(
+    listen: (port: number) => Promise<number>,
+    forget: () => void
+  ): Promise<number> {
+    return this.listenOnKeptPort(listen).catch((error: unknown) => {
+      forget()
+      throw error
+    })
+  }
+
+  private async listenOnKeptPort(listen: (port: number) => Promise<number>): Promise<number> {
     await this.load()
     const port = await (this.port ? listen(this.port).catch(() => listen(0)) : listen(0))
     if (port !== this.port) {

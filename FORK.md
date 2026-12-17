@@ -11088,9 +11088,9 @@ ones `SLRM-123 `).
   - **Upstream's automatic account switching (BAD-1670).** With `automaticAccountSwitching` on
     (person-only, off by default), upstream v1.4.302 restarts a local terminal agent whose turn ended
     on a usage limit on the next account, resuming its session with a continue prompt
-    (`TerminalUsageLimit`, `AutomaticPaneMover.movePane`), and restarts the other idle terminals of
-    the spent account after any automatic switch (`runPass`). Both reach `restartPane`, which now
-    asks the fork's gate first (`forkAutomaticPaneMoveGate`, `account-switch-restart.ts`):
+    (`TerminalUsageLimit`, `AutomaticPaneMover.movePane`). Since v1.4.313 the mover runs its checks
+    and then calls its `restartAgentPaneInPlace` dep, which now asks the fork's gate first
+    (`forkAutomaticPaneMoveGate`, `account-switch-restart.ts`):
     - **Pause all.** The restart is held, one per pane (the latest hold of a pane replaces the
       earlier one); `orca pause-status` counts it (`N account-switch restarts` in the held line)
       and the log has `[fork-pause-all] an automatic account-switch restart is held`. At
@@ -11112,10 +11112,11 @@ ones `SLRM-123 `).
       start primitive of the table.
     - Row `account-switch-restart` of the starter table. Test:
       `automatic-pane-move-holds.fork.test.ts` (the real `TerminalUsageLimit`, `AutomaticPaneMover`,
-      Claude terminal adapter and switch file). Upstream hooks: `automatic-pane-move.ts`
-      (`restartPane` is `protected`; `ForkAutomaticPaneMover` in
-      `src/main/fork/limit-resume/fork-automatic-pane-mover.ts` puts the gate in front of it),
-      `runtime-structured-agent-host.ts` (makes the fork's mover with the gate), `terminal-usage-limit.ts` (one `forkAccountSwitchStreakEnd` call).
+      Claude terminal adapter and switch file). No line in `automatic-pane-move.ts`:
+      `ForkAutomaticPaneMover` in `src/main/fork/limit-resume/fork-automatic-pane-mover.ts` notes
+      the pane `movePane` moves and wraps the `restartAgentPaneInPlace` dep with the gate (a hold
+      answers with the gate's reason; a restart the gate allows no continue goes without the
+      follow-up prompt), `runtime-structured-agent-host.ts` (makes the fork's mover with the gate), `terminal-usage-limit.ts` (one `forkAccountSwitchStreakEnd` call).
   - **Upstream's worker auto-continue and the reviewer gate's rerun at start (BAD-1687).** When an
     Antigravity worker's turn fails with the NOT_FOUND warning, upstream sends its chat one continue
     turn per Dispatch (`runAntigravityNotFoundContinue`, caller `trusted-local:worker-auto-continue`),
@@ -11513,7 +11514,7 @@ ones `SLRM-123 `).
     reaches no person, so every Orca resume says so; the flag changes nothing where the account is
     the same. A fresh start, an older claude and a version not learned in time get nothing.
   - **Terminals.** Orca's own restarts on another account after its own switch (upstream's
-    automatic pane move, `restartPane`, and the host's move of running Claude terminals,
+    automatic pane move, `movePane`, and the host's move of running Claude terminals,
     `moveRunningClaudePanes`) set `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` for that launch (the flag
     does not work there). An older claude does not read the variable. A terminal a person starts,
     and any other restart, is launched as before.
@@ -13485,6 +13486,7 @@ Apply these in this order. Each one is a single commit.
 624. `BAD-1924 Question cards, an MCP server's form fields and the questions chat apps receive draw hidden and direction characters as [U+XXXX] marks on the desktop, the phone and in Slack, Telegram, Feishu or Lark and iMessage; display only, answers go by option id`
 625. `BAD-1939 Tests: twenty-nine fork commands whose usage line shows a switch bare now list it in booleanFlags, so a value (--now=x) is refused instead of read as absent; upstream's args.test.ts (its bare-switch check walks every usage line) is in fork-test-extras.txt so it stays watched`
 626. `BAD-1918 The Blackfish connector Worker rate limits every route but /health (per address, host and hook), checks login tokens with the worker kit (exp required, no reuse past it, host keys looked up each request), refuses a missing webhook signature before reading the body and stops reading at the cap, and expires stored webhook calls and refusal counts`
+627. `BAD-1940 Merge upstream v1.4.313: conflicts keep upstream's change plus the fork's, each resolved against v1.4.312 (the fork's last merged tag) since upstream's release tags sit on cherry-picked side branches; fork hooks follow upstream's moves (the macOS daemon launch job, the skill download origins, the lazy resource popover, the remote server update runs, the naming history list, the steering protocol), the fork's restart gate wraps the pane mover's restart dep, the per-model limit maps onto upstream's limit scopes, and accountFallbackCooldowns is reviewed writable`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -13663,7 +13665,7 @@ Upstream files only get short hooks, which keeps merges small:
   `macos-press-and-hold-default.ts`, `macos-notification-bundle-id.ts` (upstream's one reader of the
   notification bundle id since v1.4.304, for the settings link and Focus state),
   `shipit-leftover-recovery.ts` (so the fork never clears stock's ShipIt cache) and
-  `macos-daemon-launchd.ts`. Left shared on purpose: the `orca://` scheme (macOS picks one
+  `macos-daemon-launch-job.ts` (upstream moved the job out of `macos-daemon-launchd.ts` in v1.4.313). Left shared on purpose: the `orca://` scheme (macOS picks one
   app), the serve launchd label prefix and the daemon job label (keyed by data folder, so
   shared mode shares the daemon).
 - Install lock fds on macOS (BAD-781). `remote-install-lock-holder-commands.ts` opens its five lock
@@ -13700,7 +13702,7 @@ Upstream files only get short hooks, which keeps merges small:
   reads it and `HostOrcaUpdateSheet.tsx` shows `HostOrcaInstallWaitingNote` above its restart list;
   `getRemoteServerUpdaterSnapshot` (`updater-remote-status.ts`) adds `installWaiting` from
   `forkRemoteInstallWaiting()` and `installing` (BAD-1246); the desktop's
-  `startRemoteServerUpdates` (`remote-server-updates.ts`) starts `followRemoteServerInstallWait`
+  `startRemoteServerUpdates` (`remote-server-update-runs.ts`, split out of `remote-server-updates.ts` in v1.4.313) starts `followRemoteServerInstallWait`
   for an entry left waiting and its refresh keeps such an entry; `getRuntimeServerStatusIndicator`,
   `getRuntimeServerProblemLine` and `RemoteServerUpdateStatus` read `installWaiting`;
   BAD-1335: `MOBILE_HOST_UPDATE_RPC_METHODS` (`runtime-rpc-mobile-host-update-methods.ts`) lists
@@ -13985,7 +13987,7 @@ Upstream files only get short hooks, which keeps merges small:
     that can wait in the queue). The main
     process exposes `isMemoryOverLaunchThreshold()` (`pressure-state.ts`).
   - `src/preload/index.ts` and `api-types.ts` add the optional `forkMemory` bridge.
-  - `ResourceUsageStatusSegment.tsx` renders `ForkMemoryStatusCue` and `ForkMemoryTruthSection`;
+  - `ResourceUsageStatusSegment.tsx` renders `ForkMemoryStatusCue` and `ResourceUsagePopoverPanel.tsx` (the lazy popover upstream split out in v1.4.313) renders `ForkMemoryTruthSection`;
     `AdvancedPane.tsx` renders `ForkMemorySettings`; `orca diagnostics` wraps its formatter in
     `withForkMemoryTruth`.
   - Not gated: terminal agents launched through the CLI or RPC. Headless `orcad` uses default
@@ -15618,7 +15620,7 @@ Upstream files only get short hooks, which keeps merges small:
   list service also passes each fetched list through `forkHoldDroppedKillListEntries` before it
   writes the cache, and keeps `pluginsDataDir`; a merge that drops it fails
   `kill-list-blackfish.test.ts`);
-  `skill-client-mediated-transfer.ts` passes its origins through `forkSkillDownloadOrigins`;
+  `skill-package-download-origins.ts` (split out of `skill-client-mediated-transfer.ts` upstream in v1.4.313) passes its origins through `forkSkillDownloadOrigins`;
   `skill-share-link.ts` adds `share.<build domain>` to its hosts (BAD-1895: and takes the
   provider's share host as `parseSkillShareId`'s and `parseBotShareId`'s second argument);
   `stably-cloud-hosts.test.ts` accepts these markers. BAD-1895 adds `useForkShareLinks`
@@ -15699,7 +15701,7 @@ Upstream files only get short hooks, which keeps merges small:
       `custom-acp`.
     - `custom-acp-launch-spec.ts` sets upstream's `processCwd` (a function since v1.4.290, which
       `acp-structured-spawn.ts` resolves before the relay launch) to the agent's saved folder.
-    - `structured-chat-naming-runtime.ts` excludes the agent from naming.
+    - `structured-chat-automatic-generation.ts` (`CHAT_AGENT_NAMING_HISTORY_PROVIDERS`, upstream moved the list out of `structured-chat-naming-runtime.ts` in v1.4.313) excludes the agent from naming.
   - **Turn author (BAD-1146).** `acp-turn-dispatch-contract.ts` adds an optional `meta` to
     `AcpTurnSend`; `acp-structured-turn-settlement.ts` (`sendAcpTurnPrompt`; `acp-structured-turns.ts`
     `run` before v1.4.290) merges it into the prompt's `_meta` after the
@@ -17494,8 +17496,8 @@ Every file git merged by itself matches a merge from v1.4.301. The rest:
 - New setting: `defaultWorktreeHostId` (the New Worktree sheet's pre-selected host) is
   reviewed-writable; the settings catalog is regenerated.
 - Line limits: 15 upstream files went past max-lines, now back under through fork hooks:
-  the BAD-1670 gate is `ForkAutomaticPaneMover` (`fork/limit-resume/fork-automatic-pane-mover.ts`,
-  upstream's `restartPane` is `protected`), and the BAD-1673 restart variable is added by
+  the BAD-1670 gate is `ForkAutomaticPaneMover` (`fork/limit-resume/fork-automatic-pane-mover.ts`;
+  since v1.4.313 it wraps the mover's `restartAgentPaneInPlace` dep), and the BAD-1673 restart variable is added by
   `forkPaneRestartEnv` in `restart-agent-pane-in-place.ts` for the restart upstream marks
   `useSelectedAccount`; `forkClaudeListingInvocation` (catalog probe);
   `forkHostLaunchPreparation` (profile router); `claude-account-selection-hooks.ts`
@@ -17691,7 +17693,7 @@ The ones that needed more than keeping both sides:
   - `orchestration send` spreads `forkSendParams` (service sender names and `--result`).
   - The structured agent host takes the pane mover and auto-continue check from
     `fork/limit-resume/structured-agent-host-hooks.ts`.
-  - The bot tool relay forgets a failed listen through `forkForgetOnFail`.
+  - The bot tool relay forgets a failed listen through the `forget` callback `listenWith` takes (v1.4.313 merge).
   - `electron.vite.config.ts` folds `ORCA_FORK_STABLY_CLOUD_DEFAULT` into its dark build defines
     (`config/build-plugins/fork-build-defines.ts`), so the preload build gets it too.
   - Mobile: the item page draws the owner steps with `place.afterBack` and `place.beforeLinks`;
@@ -17972,3 +17974,62 @@ both sides:
   since upstream's stale-document visibility now calls the unsubscribe a subscription returns.
 - Known on `main` before this merge: upstream's `local-dm-own-chats.test.ts` iMessage case fails
   under the fork's self-chat rule (BAD-1789); it is in no Fork tests step.
+
+## Merge notes: upstream v1.4.313 (BAD-1940)
+
+111 files conflicted (`git merge --no-ff v1.4.313` on `main`). v1.4.312 and v1.4.313 sit on their
+own release branches, so most conflicts were the same upstream PRs under other SHAs. Each conflicted
+file was merged again with v1.4.312 as its base: a file the fork leaves as v1.4.312 took v1.4.313
+whole, and the rest kept upstream's change plus the fork's. Six files the fork never changed had
+kept v1.4.312's release-branch Bun AOT opt-in rows and a phone reply helper that v1.4.313 does not
+ship; they take v1.4.313. The ones that needed more than keeping both sides:
+
+- Automatic pane move (BAD-1670): upstream rewrote `AutomaticPaneMover` (one `movePane` with its
+  checks, no `restartPane`, no move after a switch). `ForkAutomaticPaneMover` now wraps the
+  mover's `restartAgentPaneInPlace` dep: `movePane` notes the pane by its pty, the gate runs just
+  before the restart, a hold answers with the gate's reason, and a restart allowed no continue goes
+  without the follow-up prompt. `automatic-pane-move-holds.fork.test.ts` drives the new flow.
+- Usage limits (BAD-1266): upstream reads Claude limits as scopes (`5h`, `7d`, `fableWeekly`,
+  `ordinaryWeekly`, `credits`) through `usageLimitFromBlockers`. `claude-limit-line.ts` maps
+  "5-hour" to `5h` and a single model word to `fableWeekly` (Fable) or `ordinaryWeekly`;
+  `claude-usage-limits.ts` maps an unnamed `seven_day_*` event to `ordinaryWeekly`. The cut takes
+  upstream's whole limit plus `limitText` (`forkUsageLimitCutFacts`). `forkUsageLimitChainLimit`
+  also caps upstream's new switch chain check.
+- ACP steering (BAD-1146): upstream moved `_session/steering` into the dialect's
+  `AcpSessionSteering.steer`; its `send` carries the turn's `meta`, and OMP's steer sends it as
+  `_meta`. `AcpDialect` takes the fork's fields through `AcpDialectCommands` beside upstream's
+  hidden commands.
+- Moves: the macOS daemon launch job (`macos-daemon-launch-job.ts`), the skill download origins
+  (`skill-package-download-origins.ts`), the resource popover body (`ResourceUsagePopoverPanel.tsx`),
+  the remote server update runs (`remote-server-update-runs.ts`) and the naming history list
+  (`structured-chat-automatic-generation.ts`) carry the fork's lines where upstream moved them.
+- Connectors: upstream's shared admission moved to `local-connectors/admission.ts`; the Lark and
+  Telegram approver hooks read `localSenderRole` there.
+- Bot items: upstream's `ownerComment` takes the Slack answer guard as its 11th argument; the fork's
+  `keepWaiting` is the 12th (`bots-items-owner-comment.ts` passes `undefined` before it).
+- Tidy-up: upstream's `beginTidyUp` takes the bot for its scheduled slot; a night skipped under
+  Pause all takes its slot too.
+- Main build: upstream's 32 unpacked main chunks plus `FORK_UNPACKED_CHUNK_HEADROOM`.
+- Settings: `accountFallbackCooldowns` is reviewed writable beside `accountCooldowns` (the app's own
+  record of account switching); the settings catalog is regenerated.
+
+- Line limits: upstream grew 21 files the fork touches past max-lines. Their fork lines, and where
+  needed some upstream imports, now come through fork hook modules in one line each:
+  `fork/chat-survive/conversation-open-hooks.ts`, `fork/mode-restart/submission-restart-mode.ts`
+  (passes on `waitForPromiseWithSignal`), `fork/orchestration-db-installs.ts`,
+  `fork/worker-retry/presence-report-imports.ts`, `fork/pairing-person/lark-setup-hooks.ts`,
+  `fork/claude-account-move/restart-pane-hooks.ts`,
+  `fork/remote-follow-ups/remote-owned-import-hooks.ts`, `fork/work-place/bot-chat-tree-base-imports.ts`,
+  `fork/worker-archive/recorded-bot-owner.ts` (passes on the execution host import),
+  `fork/service-reply/send-methods-hooks.ts` (passes on the local dispatch target reads),
+  `forkMutateAgentLaunchSettings` in `fork/pairing-person/settings-rpc-person.ts`,
+  `forkSetItemSteps` and `forkSetItemAdvice` in `bots-items-steps-input.ts`, and
+  `forkRecoverStartup` in `fork/session-host-hooks.ts`. `StructuredAgentSessionGoneRun` moved
+  unchanged to `structured-agent-session-gone-run.ts`. `forkPaneMover` takes the settings first, so
+  upstream's deps object stays as written. `RelayGrants.listenWith` takes a `forget` callback for a
+  failed listen (was `forkForgetOnFail`). `forkCodexMcpOpening` runs inside upstream's `wait`.
+  Renderer: `useBotChatTreeState` moved to `fork/bot-needs-you/use-bot-chat-tree-state.ts`
+  (`chatTreeRead` exported), the group dialog's face cluster and color setting render through
+  `ForkGroupFaceAndColor`, `BotSidebarChats.tsx` reads its live line imports through its fork hooks,
+  and `ClaudeSwitcherForOwner.tsx` reads `owner-account-rows` as a namespace, which also passes on
+  `useForkAccountsHeading`.

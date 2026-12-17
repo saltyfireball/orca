@@ -52,3 +52,5 @@ export function getOwnerAccountRows<P extends AccountProvider>(
 
 // BAD-1154 (FORK.md): the Claude menu's Servers section, through this existing import line.
 export { ForkServerClaudeAccounts } from '@/fork/server-claude-accounts/ForkServerClaudeAccounts'
+// BAD-1704: the Accounts heading names the computer, through the same import (v1.4.313 merge).
+export { useForkAccountsHeading } from '@/fork/claude-account-picker/accounts-heading'

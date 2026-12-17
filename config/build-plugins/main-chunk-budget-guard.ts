@@ -1,5 +1,8 @@
 import type { Plugin, Rollup } from 'vite'
 import { FORK_CLI_CLOSURE_HEADROOM } from './fork-chunk-budgets'
+import { assertIntegrationsChunkIsolated } from './main-chunk-integrations-guard'
+import { assertBrowserHubOutOfPreWhenReady } from './main-chunk-browser-startup-guard'
+import { assertIsolatedLazyChunks } from './main-chunk-lazy-root-guard'
 import {
   assertDeferredPluginAndBackendReadyIsolation,
   collectChunkClosure
@@ -217,6 +220,8 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
         (id) => this.getModuleInfo(id),
         guardedEntries
       )
+      assertIsolatedLazyChunks(allMainChunks, byFileName)
+      assertIntegrationsChunkIsolated(allMainChunks, byFileName)
 
       const backendEntry = entryByName.get('backend-entry')
       if (backendEntry) {
@@ -255,6 +260,8 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
               `${leakedLazy.map((c) => c.fileName).join(', ')}`
           )
         }
+
+        assertBrowserHubOutOfPreWhenReady(preWhenReadyChunks)
 
         const allIndexChunks = collectChunkClosure(indexEntry, byFileName, true).filter((chunk) =>
           isMainChunkFile(chunk.fileName)

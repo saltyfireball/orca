@@ -9,6 +9,7 @@ import type {
   PromptCardRetirement
 } from '../external-conversations/connector-prompt-cards'
 import { forkTelegramTap } from '../fork/bot-approvers/telegram-approvers'
+import type { StopTarget } from '../local-connectors/turn-ui'
 import {
   isPrivateTelegramChatId,
   type TelegramConversationTarget,
@@ -43,7 +44,7 @@ export type PendingTelegramPrompt = {
   options: { id: string; label: string }[]
 }
 
-export const telegramReplyAccount = (id: string): string => `telegram:${id}`
+export { telegramReplyAccount } from './telegram-addressing'
 
 export const buildStopKeyboard = (id: string): TelegramInlineKeyboardMarkup => ({
   inline_keyboard: [[{ text: 'Stop', callback_data: `s:${id.slice(0, 48)}`, style: 'danger' }]]
@@ -129,11 +130,11 @@ export async function resolveTelegramCallback(params: {
   client: TelegramBotApiClient
   seam: ExternalConversationSeam | null
   host: () => ExternalConversationHost
-  stopIndex: Map<string, string>
+  resolveStop: (token: string) => StopTarget | undefined
   prompts: ConnectorPromptCards<PendingTelegramPrompt>
   answering: Set<string>
 }): Promise<void> {
-  const { cb, client, seam, host, stopIndex, prompts, answering } = params
+  const { cb, client, seam, host, resolveStop, prompts, answering } = params
   const answer = (text?: string, showAlert?: boolean) =>
     client.answerCallbackQuery({ callbackQueryId: cb.query.id, text, showAlert })
   // Fork (BAD-1868): upstream's canActOnLocalConversation, and a member's approval refused.
@@ -143,11 +144,14 @@ export async function resolveTelegramCallback(params: {
       await answer('Only the owner or invited people can stop this.', true)
       return
     }
-    await answer('Stopping…')
-    const externalId = stopIndex.get(cb.token)
-    if (externalId && seam) {
-      await seam.cancel(host(), { source: 'telegram', externalId }, `tg-stop:${cb.query.id}`)
+    const target = resolveStop(cb.token)
+    if (!target || !seam) {
+      await answer('No active turn to stop.')
+      return
     }
+    await answer('Stopping…')
+    const key = { source: 'telegram' as const, externalId: target.externalId }
+    await seam.cancel(host(), key, `tg-stop:${cb.query.id}`, target.turnId)
     return
   }
   if (!allowed || forkRefusal) {
@@ -183,14 +187,8 @@ export async function resolveTelegramCallback(params: {
   prompts.drop(pending)
   const verb = pending.isApproval ? opt.label : `Selected: ${opt.label}`
   const text = promptWithStatus(pending.promptText, `✓ ${verb} by ${cb.senderName}`)
-  await client
-    .editMessageText({
-      chatId: pending.chatId,
-      messageId: pending.messageId,
-      text,
-      parseMode: 'HTML'
-    })
-    .catch(() => undefined)
+  const { chatId, messageId } = pending
+  await client.editMessageText({ chatId, messageId, text, parseMode: 'HTML' }).catch(() => {})
 }
 
 /** A prompt card's text plus a status line, clipped so the edit still fits one message. */
@@ -225,14 +223,14 @@ export async function retireTelegramPrompts(
   }
 }
 
-const DOCUMENT_REFUSED_RE =
-  /not enough rights to send (?:documents|media)\b|CHAT_SEND_(?:DOCS|MEDIA)_FORBIDDEN/i
+const MEDIA_REFUSED_RE =
+  /not enough rights to send (?:photos|documents|media)\b|CHAT_SEND_(?:PHOTOS|DOCS|MEDIA)_FORBIDDEN/i
 
-function isDocumentRefusedError(error: unknown): error is TelegramApiError {
+export function isTelegramFileRefusedError(error: unknown): error is TelegramApiError {
   return (
     error instanceof TelegramApiError &&
     (error.httpStatus === 400 || error.httpStatus === 403) &&
-    DOCUMENT_REFUSED_RE.test(error.description)
+    MEDIA_REFUSED_RE.test(error.description)
   )
 }
 
@@ -247,7 +245,7 @@ export async function deliverTelegramAnswer(p: {
   durationSec?: number
   /** Chunks a failed earlier try already posted; they are not sent again. */
   fromChunk?: number
-  onChunkSent?: () => void
+  onChunkSent?: () => void | Promise<void>
 }): Promise<TelegramMessage[]> {
   const dur = p.durationSec !== undefined ? ` · ${p.durationSec}s` : ''
   const footer = isPrivateTelegramChatId(p.target.chatId)
@@ -285,7 +283,7 @@ export async function deliverTelegramAnswer(p: {
         sendReplyDocument({ ...p, target: { chatId: id } }, footer, messageThreadId, reply)
       )
     } catch (error) {
-      if (!isDocumentRefusedError(error)) {
+      if (!isTelegramFileRefusedError(error)) {
         throw error
       }
       console.warn('[telegram-bridge] reply.md refused; falling back to text:', error.description)
@@ -308,7 +306,7 @@ export async function deliverTelegramAnswer(p: {
         replyToMessageId: i === 0 ? reply : undefined
       })
     )
-    p.onChunkSent?.()
+    await p.onChunkSent?.()
     sent.push(msg)
     await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, msg.message_id)
   }

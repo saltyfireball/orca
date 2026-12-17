@@ -255,6 +255,7 @@ export function renderClaudeAccountRow(
             provider="claude"
             reading={reading}
             isRefreshing={usageActions?.refreshingClaude === true}
+            paused={isPaused}
             onRefresh={usageActions?.refreshClaude}
             refreshDisabled={accountRuntimeUnavailable}
             unreadAccountId={

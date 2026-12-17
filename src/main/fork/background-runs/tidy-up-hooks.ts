@@ -24,7 +24,12 @@ export function forkSkippedTidyUps(
   if (reason === null) {
     return false
   }
-  recordPauseAllSkips(due(), change, beginTidyUp, { now, what: 'tidy-up', reason })
+  // Each skipped run takes its bot's scheduled slot, so the night is used up (upstream v1.4.313).
+  for (const bot of due()) {
+    const begin = (state: BotTidyUpState, sessionId: string, at: number) =>
+      beginTidyUp(state, sessionId, at, bot)
+    recordPauseAllSkips([bot], change, begin, { now, what: 'tidy-up', reason })
+  }
   return true
 }
 

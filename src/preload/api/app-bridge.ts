@@ -11,6 +11,7 @@ import {
   type KeyboardLayoutChangeEvent
 } from '../../shared/keybindings/keyboard-layout-events'
 import {
+  BUN_AOT_RUNTIME_ACTIVE_ARGUMENT,
   BUN_AOT_RUNTIME_PROGRESS_CHANNEL,
   type BunAotRuntimeStatus
 } from '../../shared/runtime/bun-aot-runtime-contract'
@@ -64,6 +65,7 @@ export const appApi = {
       (result) => !isForkRestartHeld(result)
     ),
   bunAotRuntime: {
+    activeInSession: process.argv.includes(BUN_AOT_RUNTIME_ACTIVE_ARGUMENT),
     getStatus: (): Promise<BunAotRuntimeStatus> =>
       ipcRenderer.invoke('app:bunAotRuntime:getStatus'),
     install: (): Promise<BunAotRuntimeStatus> => ipcRenderer.invoke('app:bunAotRuntime:install'),

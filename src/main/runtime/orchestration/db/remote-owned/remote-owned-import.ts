@@ -23,10 +23,8 @@ import {
 import { recordRemoteDispatchProgress } from './remote-dispatch-progress'
 import { ANSWERED_HERE } from './remote-start-answer'
 import { adoptRemoteAttempt, currentRemoteAttempt } from './remote-placements'
-import { noteRemoteRunLinkPeerRun } from './remote-placement-hold'
-import { recordMessageSenderDispatch } from '../messages/message-sender-dispatch'
-import { forkTakeRemoteResult } from '../../../../fork/completion-contract/result-schema-live'
-import { forkRemoteFollowUps } from '../../../../fork/remote-follow-ups/remote-follow-up-hooks'
+// Fork (BAD-816, BAD-1210): the fork's hooks and two of this file's imports through one line.
+import * as fork from '../../../../fork/remote-follow-ups/remote-owned-import-hooks'
 import { workerReportSignInMessage } from '../../workers/launch/worker-agent-computer-words'
 import {
   closeRemoteRunLink,
@@ -96,7 +94,7 @@ export function importRemoteOwnedItem(
         `it comes from peer Run ${parsed.value.peerRunId}, not ${link.peer_run_id}`
       )
     }
-    noteRemoteRunLinkPeerRun(db, link.conversation_id, parsed.value.peerRunId)
+    fork.noteRemoteRunLinkPeerRun(db, link.conversation_id, parsed.value.peerRunId)
     if (parsed.kind === 'worker_mail') {
       crewChanged = Boolean(
         parsed.value.dispatchId &&
@@ -181,7 +179,7 @@ function importWorkerMail(
   deletedChat: ((run: RunRow) => string | undefined) | undefined
 ): ImportedRemoteOwnedMail | undefined {
   // Fork (BAD-816): a checked result is stored on the Task here, never kept in the message.
-  const mail = forkTakeRemoteResult(db, sent)
+  const mail = fork.forkTakeRemoteResult(db, sent)
   if (mail.dispatchId && mail.taskId) {
     adoptRemoteAttempt(db, link, { taskId: mail.taskId, dispatchId: mail.dispatchId })
     if (mail.message.type === 'worker_done') {
@@ -226,7 +224,7 @@ function importWorkerMail(
   })
   if (mail.dispatchId && mail.taskId) {
     // After the insert, so its peer-Run queue trigger never carries a server's Dispatch onward.
-    recordMessageSenderDispatch(db, mail.id, mail.dispatchId)
+    fork.recordMessageSenderDispatch(db, mail.id, mail.dispatchId)
   }
   if (mail.message.type === 'question') {
     // No one coordinates the Run here now, or its chat was deleted: its worker there is told at once.
@@ -253,7 +251,7 @@ function importWorkerState(
     worktreeId: dispatch.worktreeId,
     earlierDispatchId: dispatch.followUpOf ?? dispatch.creatorDispatchId
   })
-  forkRemoteFollowUps.imported(db, dispatch)
+  fork.forkRemoteFollowUps.imported(db, dispatch)
   // The server's Dispatch and worker never leave a terminal state, so an item behind one already
   // recorded (as a failed start's answer records it) is older, Task and all: it changes nothing.
   if (
@@ -267,9 +265,11 @@ function importWorkerState(
     db,
     dispatch.id,
     state.removed
-      ? // The server deleted it without a stop, as any reset does; nothing there answers for it now.
+      ? // The server deleted it without a stop, as any reset does; keep circuit_broken if already tripped.
         {
-          status: 'failed',
+          status: [dispatch.status, known.status].includes('circuit_broken')
+            ? 'circuit_broken'
+            : 'failed',
           worker_state: 'abandoned',
           last_failure: state.removed.reason,
           agent: dispatch.agent

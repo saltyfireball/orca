@@ -174,7 +174,7 @@ export async function forkCodexMcpOpening<
   connection: Pick<CodexAppServerConnection, 'request'>,
   launch: T,
   timeoutMs: number | undefined,
-  signal: AbortSignal | undefined
+  signal?: AbortSignal
 ): Promise<T> {
   const profileOff = launch.readOnly
     ? null

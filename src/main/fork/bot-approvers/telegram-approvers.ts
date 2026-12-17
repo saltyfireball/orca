@@ -2,10 +2,7 @@
 // call so telegram-bridge-delivery.ts (at max-lines) carries one line in place of upstream's
 // canActOnLocalConversation call.
 import type { TelegramRoutedCallback } from '../../telegram/telegram-addressing'
-import {
-  canActOnLocalConversation,
-  localSenderRole
-} from '../../external-conversations/local-connector-admission'
+import { canActOnLocalConversation, localSenderRole } from '../../local-connectors/admission'
 import { forkApprovalRefusal } from '../../../shared/fork/bot-approvers'
 import { forkOwnersAnswer } from './person-only-forms'
 
