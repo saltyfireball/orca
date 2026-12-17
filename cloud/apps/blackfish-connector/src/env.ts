@@ -21,6 +21,9 @@ export type Env = {
   GITHUB_APP_BOT_USER_ID?: string
   // Secret: a Linear webhook's signing secret, for an organization whose installation row has none.
   LINEAR_WEBHOOK_SECRET?: string
+  // Secret, optional: the Linear OAuth app's own webhook signing secret (its agent session events,
+  // BAD-1927). Every organization that installed the app shares it.
+  LINEAR_APP_WEBHOOK_SECRET?: string
   // Secret: the Slack app's signing secret.
   SLACK_SIGNING_SECRET?: string
   // How long a poll is held with nothing to hand out (ms, below the contract's poll timeout).

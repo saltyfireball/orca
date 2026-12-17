@@ -27,6 +27,8 @@ export type FakeSources = {
   // An OAuth error code the token endpoint refuses a code exchange with, when set.
   linearTokenError: string | null
   githubUsers: Record<string, { id: number; login: string; type: string }>
+  // BAD-1927: the agent activities sent to Linear agent sessions.
+  activities: { sessionId: string; type: string; body: string; auth: string }[]
   // Set once the Worker's origin is known: where the install page sends the browser back.
   setWorkerOrigin: (origin: string) => void
   // The install page installs the app on this account (GitHub's own choice in the real page).
@@ -87,6 +89,7 @@ export async function startFakeSources(): Promise<FakeSources> {
     linearRefreshes: 0,
     linearTokenError: null,
     githubUsers: {},
+    activities: [],
     setWorkerOrigin: (origin) => (workerOrigin = origin),
     installOn: { id: 4242001, login: 'octo-owner' }
   }
@@ -294,6 +297,11 @@ function extraRoutes(fake: FakeSources, method: string, path: string, url: URL, 
         .filter(({ post }) => post.source === 'linear' && post.where === issueId)
         .map(({ post, index }) => ({ id: `comment-${index + 1}`, body: post.text, createdAt: new Date(1_700_000_000_000 + index).toISOString(), user: { name: 'Sample App' } }))
       return ok({ data: { issue: { comments: { nodes } } } })
+    }
+    if (sent.query.includes('agentActivityCreate')) {
+      const input = sent.variables?.input as { agentSessionId: string; content: { type: string; body: string } }
+      fake.activities.push({ sessionId: input.agentSessionId, type: input.content.type, body: input.content.body, auth })
+      return ok({ data: { agentActivityCreate: { success: true, agentActivity: { id: `activity-${fake.activities.length}` } } } })
     }
     if (sent.query.includes('reactionCreate')) {
       const input = sent.variables?.input as { commentId: string; emoji: string }

@@ -8,7 +8,8 @@ import type { Env } from './env'
 import type { IngressEvent, IngressSource } from './events'
 import { readText, json, refuse } from './http'
 import { readGitHub } from './ingress/github'
-import { linearOrganization, readLinear } from './ingress/linear'
+import { linearOrganization, readLinear, type LinearSession } from './ingress/linear'
+import { closeLinearSession, linearActivity, openLinearSession, PostUnavailable } from './posting'
 import { readSlack } from './ingress/slack'
 import { itemAskPress } from './item-asks'
 import { freshTimestamp, verifyGitHub, verifyLinear, verifySlack } from './ingress/verify'
@@ -31,8 +32,11 @@ function parse(text: string): unknown {
   }
 }
 
-/** What routing one delivery did: deliveries queued, and the hosts it reached (null: no account hears the workspace). */
-type Routed = { queued: number; hosts: number | null }
+/**
+ * What routing one delivery did: deliveries queued, the hosts it reached (null: no account hears the
+ * workspace), and its messages another delivery had already taken.
+ */
+type Routed = { queued: number; hosts: number | null; taken: number }
 
 /**
  * Routes events of one installation to every account that may hear it (its owner, and accounts whose
@@ -43,7 +47,7 @@ async function route(env: Env, source: IngressSource, workspaceId: string, event
   const owner = await installation(env.DB, source, workspaceId)
   const accounts = await accountsIn(env.DB, source, workspaceId, owner)
   if (accounts.length === 0) {
-    return { queued: 0, hosts: null }
+    return { queued: 0, hosts: null, taken: 0 }
   }
   let queued = 0
   let hosts = 0
@@ -56,10 +60,13 @@ async function route(env: Env, source: IngressSource, workspaceId: string, event
       }
     }
   }
+  let taken = 0
   if (events.length > 0) {
-    queued += await routeConversations(env, events, await listenersFor(env.DB, source, accounts), appNames, botUserId)
+    const conversations = await routeConversations(env, events, await listenersFor(env.DB, source, accounts), appNames, botUserId)
+    queued += conversations.queued
+    taken = conversations.taken
   }
-  return { queued, hosts }
+  return { queued, hosts, taken }
 }
 
 /**
@@ -141,11 +148,21 @@ export async function linearWebhook(env: Env, request: Request): Promise<Respons
   if (!organizationId) {
     return refuse(400, 'missing_organization')
   }
-  const secret = (await installationSecret(env.DB, 'linear', organizationId)) ?? env.LINEAR_WEBHOOK_SECRET
-  if (!secret) {
+  // The organization's own webhook signs with its secret; the OAuth app's webhook (agent sessions)
+  // with the app's one secret, whatever organization installed it.
+  const secrets = [(await installationSecret(env.DB, 'linear', organizationId)) ?? env.LINEAR_WEBHOOK_SECRET, env.LINEAR_APP_WEBHOOK_SECRET].filter((secret): secret is string => Boolean(secret))
+  if (secrets.length === 0) {
     return refuse(404, 'unknown_workspace')
   }
-  if (!(await verifyLinear(secret, text, request.headers.get('linear-signature')))) {
+  const signature = request.headers.get('linear-signature')
+  let verified = false
+  for (const secret of secrets) {
+    if (await verifyLinear(secret, text, signature)) {
+      verified = true
+      break
+    }
+  }
+  if (!verified) {
     return refuse(401, 'bad_signature')
   }
   const deliveryId = request.headers.get('linear-delivery') ?? ''
@@ -157,7 +174,45 @@ export async function linearWebhook(env: Env, request: Request): Promise<Respons
   if (!deliveryId) {
     return refuse(400, 'missing_delivery')
   }
-  return once(env, 'linear', deliveryId, () => route(env, 'linear', organizationId, read.events, '', owner?.mentionNames ?? []))
+  const session = read.session
+  if (!session) {
+    return once(env, 'linear', deliveryId, () => route(env, 'linear', organizationId, read.events, '', owner?.mentionNames ?? []))
+  }
+  return once(env, 'linear', deliveryId, () => agentSession(env, organizationId, session, read.events, owner?.mentionNames ?? []))
+}
+
+// The acknowledging thought a mention of the app gets at once, before its bot has read it.
+export const AGENT_SESSION_ACK = 'On it.'
+export const AGENT_SESSION_NOBODY = 'No bot here takes requests from you yet.'
+export const AGENT_SESSION_NOT_ISSUE = 'I can only answer on issues for now.'
+
+/**
+ * A Linear agent session event: the session is acknowledged at once with a thought (Linear marks
+ * an agent unresponsive that sends nothing within about 10 seconds), and its message routed like a
+ * comment mention. The bot's reply on the issue answers the session (postReply). One nobody takes,
+ * and one not on an issue, is answered here so it does not wait forever.
+ */
+async function agentSession(env: Env, organizationId: string, session: LinearSession, events: IngressEvent[], mentionNames: readonly string[]): Promise<Routed> {
+  const send = async (content: Parameters<typeof linearActivity>[3]) => {
+    try {
+      await linearActivity(env, organizationId, session.id, content)
+    } catch (error) {
+      if (!(error instanceof PostUnavailable)) throw error
+      console.warn('[blackfish-connector] agent activity not sent', error.message)
+    }
+  }
+  if (events.length === 0) {
+    if (!session.issueId) await send({ type: 'response', body: AGENT_SESSION_NOT_ISSUE })
+    return { queued: 0, hosts: 0, taken: 0 }
+  }
+  const issueId = session.issueId!
+  await openLinearSession(env, organizationId, issueId, session.id)
+  await send({ type: 'thought', body: AGENT_SESSION_ACK })
+  const routed = await route(env, 'linear', organizationId, events, '', mentionNames)
+  if (routed.queued === 0 && routed.taken === 0 && (await closeLinearSession(env, organizationId, issueId, session.id))) {
+    await send({ type: 'response', body: AGENT_SESSION_NOBODY })
+  }
+  return routed
 }
 
 export async function slackWebhook(env: Env, request: Request): Promise<Response> {
