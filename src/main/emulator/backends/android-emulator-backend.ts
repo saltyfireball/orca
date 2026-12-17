@@ -15,6 +15,7 @@ import { AndroidSdkState } from '../android/android-sdk-state'
 import { emuKillArgs } from '../android/avd-manager'
 import { androidExec, androidRotate } from '../android/android-input-commands'
 import { AndroidDeviceInput } from '../android/android-device-input'
+import { forkNoteOtherDeviceInput } from '../../fork/android-clipboard-person/android-clipboard-person'
 import {
   execFileAndroidCommandRunner,
   type AndroidCommandRunner
@@ -219,18 +220,13 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
   }
 
   async rotate(deviceId: string, orientation: string): Promise<void> {
-    const serial = await this.resolveDeviceId(deviceId)
+    const serial = await this.actingSerial(deviceId)
     this.input.forgetScreenSize(serial)
     await androidRotate(this.runner, this.requireSdk(), serial, orientation)
   }
 
   async exec(deviceId: string, command: string): Promise<unknown> {
-    return androidExec(
-      this.runner,
-      this.requireSdk(),
-      await this.resolveDeviceId(deviceId),
-      command
-    )
+    return androidExec(this.runner, this.requireSdk(), await this.actingSerial(deviceId), command)
   }
 
   async installApp(
@@ -238,13 +234,13 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
     apkPath: string,
     options?: { reinstall?: boolean }
   ): Promise<void> {
-    await this.withSerial(deviceId, (sdk, serial) =>
+    await this.withActingSerial(deviceId, (sdk, serial) =>
       installAndroidApk(this.runner, sdk, serial, apkPath, options)
     )
   }
 
   async launchApp(deviceId: string, packageName: string, activity?: string): Promise<void> {
-    await this.withSerial(deviceId, (sdk, serial) =>
+    await this.withActingSerial(deviceId, (sdk, serial) =>
       launchAndroidApp(this.runner, sdk, serial, packageName, activity)
     )
   }
@@ -255,7 +251,7 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
     packageName: string,
     permission?: string
   ): Promise<void> {
-    await this.withSerial(deviceId, (sdk, serial) =>
+    await this.withActingSerial(deviceId, (sdk, serial) =>
       setAndroidPermission(this.runner, sdk, serial, op, packageName, permission)
     )
   }
@@ -280,6 +276,20 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
     run: (sdk: AndroidSdkPaths, serial: string) => Promise<T>
   ): Promise<T> {
     return run(this.requireSdk(), await this.resolveDeviceId(deviceId))
+  }
+
+  private async withActingSerial<T>(
+    deviceId: string,
+    run: (sdk: AndroidSdkPaths, serial: string) => Promise<T>
+  ): Promise<T> {
+    return run(this.requireSdk(), await this.actingSerial(deviceId))
+  }
+
+  // BAD-1912: an action that is not the person's pane input closes the device's copy window.
+  private async actingSerial(deviceId: string): Promise<string> {
+    const serial = await this.resolveDeviceId(deviceId)
+    forkNoteOtherDeviceInput(serial)
+    return serial
   }
 
   async ensureBooted(deviceOrName: string): Promise<string> {

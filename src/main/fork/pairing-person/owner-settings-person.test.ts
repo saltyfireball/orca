@@ -483,3 +483,19 @@ describe('the automatic server update switch needs a person (BAD-1683)', () => {
     expect(settings.forkServerUpdateAuto).toBe(false)
   })
 })
+
+// BAD-1912: the Android clipboard sync decides what lands on the clipboard the person pastes from.
+const ANDROID_CLIPBOARD_KEYS: KeyTable = [['mobileEmulatorAndroidClipboardSync', 'false', false]]
+
+describe('the Android clipboard sync needs a person (BAD-1912)', () => {
+  it("refuses an agent's set, reset and apply on a host with no window, writing nothing", () =>
+    expectAgentShellRefused(ANDROID_CLIPBOARD_KEYS))
+
+  it("refuses a paired computer's agent CLI (--environment) like a local agent's shell", () =>
+    expectPairedAgentRefused(ANDROID_CLIPBOARD_KEYS))
+
+  it('a person writes it at once', async () => {
+    await set('mobileEmulatorAndroidClipboardSync', 'false')
+    expect(settings.mobileEmulatorAndroidClipboardSync).toBe(false)
+  })
+})

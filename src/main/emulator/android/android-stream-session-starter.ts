@@ -4,6 +4,10 @@ import { androidHostClipboard } from './android-host-clipboard'
 import type { AndroidCommandRunner } from './android-command-runner'
 import type { AndroidSdkPaths } from './android-sdk-discovery'
 import { ScrcpyStreamSession } from './scrcpy-stream-session'
+import {
+  forkForgetDeviceInput,
+  forkPersonCopyAllowed
+} from '../../fork/android-clipboard-person/android-clipboard-person'
 
 export type AndroidStreamHandle = { close: () => void }
 
@@ -59,7 +63,12 @@ export const startAndroidStreamSession: StartAndroidStream = async ({
         onClose: () => scrcpyVideoRegistry.stop(serial),
         onClipboard: (text) => {
           // An agent driving a device nobody has open must not replace the person's clipboard.
-          if (!hostClipboard?.enabled() || !scrcpyVideoRegistry.isWatched(serial)) {
+          // BAD-1912: and only a copy right after a person's own input in the pane goes through.
+          if (
+            !hostClipboard?.enabled() ||
+            !scrcpyVideoRegistry.isWatched(serial) ||
+            !forkPersonCopyAllowed(serial)
+          ) {
             return false
           }
           return hostClipboard.write(text)
@@ -81,6 +90,7 @@ export const startAndroidStreamSession: StartAndroidStream = async ({
           return
         }
         closed = true
+        forkForgetDeviceInput(serial)
         session?.close()
         scrcpyVideoRegistry.stop(serial)
       }
