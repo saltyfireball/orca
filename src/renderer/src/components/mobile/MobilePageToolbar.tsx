@@ -2,6 +2,7 @@ import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { useForkMobileCopy } from '@/fork/cloud-sign-in-copy/fork-mobile-copy'
 
 type MobilePageToolbarProps = {
   showMobileButton: boolean
@@ -15,6 +16,7 @@ export function MobilePageToolbar({
   onToggleMobileSidebarButton
 }: MobilePageToolbarProps): React.JSX.Element {
   const t = useTranslate()
+  const forkMobile = useForkMobileCopy()
   const sidebarToggleLabel = showMobileButton
     ? t('auto.components.mobile.MobilePageToolbar.c669abcf8f', 'Hide from sidebar')
     : t('auto.components.mobile.MobilePageToolbar.fb5f28330e', 'Show in sidebar')
@@ -53,10 +55,10 @@ export function MobilePageToolbar({
             size="icon"
             className="mp-page-toolbar-close size-7 shrink-0 rounded-full"
             onClick={onClose}
-            aria-label={t(
-              'auto.components.mobile.MobilePageToolbar.9883b58693',
-              'Close Orca Mobile'
-            )}
+            aria-label={
+              forkMobile?.mobileClose ??
+              t('auto.components.mobile.MobilePageToolbar.9883b58693', 'Close Orca Mobile')
+            }
           >
             <X className="size-4" />
           </Button>

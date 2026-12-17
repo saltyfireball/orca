@@ -8,6 +8,8 @@ import { cn } from '@/lib/class-names'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from '../orca-profiles/OrcaSignInProgress'
 import { relayClockSkewMessage } from './relay-clock-skew-message'
 import { relaySignInPrompt } from './relay-sign-in-prompt'
+import { useForkMobileCopy } from '@/fork/cloud-sign-in-copy/fork-mobile-copy'
+import { useForkCloudSignInLabel } from '@/fork/cloud-sign-in-copy/fork-cloud-sign-in-copy'
 
 export function MobileRelayMintFailureNotice({
   failure,
@@ -27,6 +29,8 @@ export function MobileRelayMintFailureNotice({
   busy?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const forkMobile = useForkMobileCopy()
+  const forkSignInLabel = useForkCloudSignInLabel()
   const authStatus = useAppStoreKey('orcaProfileAuthStatus')
   const browserWaiting = useAppStoreKey('orcaProfileSignInProgress', (orcaProfileSignInProgress) =>
     Boolean(orcaProfileSignInProgress?.link)
@@ -48,27 +52,35 @@ export function MobileRelayMintFailureNotice({
   }, [busy])
   const visibleBusy = busy && showBusyFeedback
   const title = visibleBusy
-    ? t('auto.components.mobile.MobileRelayMintFailureNotice.retryingTitle', 'Retrying Orca Relay…')
+    ? (forkMobile?.relayRetryingTitle ??
+      t(
+        'auto.components.mobile.MobileRelayMintFailureNotice.retryingTitle',
+        'Retrying Orca Relay…'
+      ))
     : providerMissing
-      ? t(
+      ? (forkMobile?.relayUnavailableTitle ??
+        t(
           'auto.components.mobile.MobileRelayMintFailureNotice.unavailableTitle',
           'Orca Relay isn’t available on this desktop.'
-        )
+        ))
       : signInPrompt === 'expired'
-        ? t(
+        ? (forkMobile?.relayExpiredTitle ??
+          t(
             'auto.components.mobile.MobileRelayMintFailureNotice.reconnectTitle',
             'Your Orca account session expired.'
-          )
+          ))
         : signInPrompt === 'sign-in'
-          ? t(
+          ? (forkMobile?.relaySignInTitle ??
+            t(
               'auto.components.mobile.MobileRelayMintFailureNotice.signInTitle',
               'Orca Relay needs an Orca account.'
-            )
+            ))
           : notEntitled
-            ? t(
+            ? (forkMobile?.relayNotEntitledTitle ??
+              t(
                 'auto.components.mobile.MobileRelayMintFailureNotice.notEntitledTitle',
                 'Orca Relay isn’t included with this Orca account.'
-              )
+              ))
             : t(
                 'auto.components.mobile.MobileRelayMintFailureNotice.title',
                 'Couldn’t create a Relay pairing code.'
@@ -84,25 +96,28 @@ export function MobileRelayMintFailureNotice({
           'Use LAN to pair over Tailscale or the same Wi‑Fi.'
         )
       : signInPrompt === 'expired'
-        ? t(
+        ? (forkMobile?.relayExpiredBody ??
+          t(
             'auto.components.mobile.MobileRelayMintFailureNotice.reconnectBody',
             'Sign in again to use Orca Relay, or use LAN to pair over Tailscale or the same Wi‑Fi.'
-          )
+          ))
         : signInPrompt === 'sign-in'
-          ? t(
+          ? (forkMobile?.relaySignInBody ??
+            t(
               'auto.components.mobile.MobileRelayMintFailureNotice.signInBody',
               'Sign in under Settings > Orca Account to use Orca Relay, or use LAN to pair over Tailscale or the same Wi‑Fi.'
-            )
+            ))
           : notEntitled
             ? t(
                 'auto.components.mobile.MobileRelayMintFailureNotice.unavailableBody',
                 'Use LAN to pair over Tailscale or the same Wi‑Fi.'
               )
             : failure.code === 'relay_rate_limited'
-              ? t(
+              ? (forkMobile?.relayRateLimitedBody ??
+                t(
                   'auto.components.mobile.MobileRelayMintFailureNotice.rateLimitedBody',
                   'Orca Relay is busy. Wait a minute and retry, or use LAN to pair over Tailscale or the same Wi‑Fi.'
-                )
+                ))
               : failure.code === 'relay_clock_skew' && failure.clockOffsetMs !== undefined
                 ? relayClockSkewMessage(failure.clockOffsetMs, t)
                 : t(
@@ -137,15 +152,16 @@ export function MobileRelayMintFailureNotice({
         <div className="flex flex-wrap gap-2">
           {canSignIn ? (
             <OrcaSignInButton size={compact ? 'xs' : 'sm'} onConnected={onRetry} disabled={busy}>
-              {signInPrompt === 'expired'
-                ? t(
-                    'auto.components.settings.MobilePairingConnectionOptions.signInAgain',
-                    'Sign in again'
-                  )
-                : t(
-                    'auto.components.settings.MobilePairingConnectionOptions.signIn',
-                    'Sign in for Relay'
-                  )}
+              {forkSignInLabel ??
+                (signInPrompt === 'expired'
+                  ? t(
+                      'auto.components.settings.MobilePairingConnectionOptions.signInAgain',
+                      'Sign in again'
+                    )
+                  : t(
+                      'auto.components.settings.MobilePairingConnectionOptions.signIn',
+                      'Sign in for Relay'
+                    ))}
             </OrcaSignInButton>
           ) : null}
           <Button

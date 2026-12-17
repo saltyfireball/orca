@@ -4377,6 +4377,29 @@ ones `SLRM-123 `).
     `fork-cloud-error-copy.test.tsx` reads each through the upstream function or component for
     `blackfish` and `orca`. Not covered yet: the phone app's own copy, which reads no desktop
     setting, and Settings > Mobile's Relay failure notice.
+  - **The Mobile page, Relay pairing and the window title (BAD-1931).** With `blackfish` the
+    pairing step's Relay option is "Blackfish Relay" (its beta line "Blackfish Relay is in beta.",
+    its unavailable line), Relay's failure notice names Blackfish Relay and a Blackfish account
+    ("Blackfish Relay isn't included with this Blackfish account.", unavailable, expired, signed
+    out, busy, retrying; its sign-in button "Sign in to Blackfish"), and the Mobile page says
+    Blackfish Mobile (the eyebrow, "Control Blackfish from your phone.",
+    "Open Blackfish Mobile, tap Pair Desktop, and scan the code.", the QR fallback, the paired
+    list, the close button) with "Blackfish" as the phone mock's title. With `orca` every word is
+    upstream's. `useForkMobileCopy` (`fork-mobile-copy.ts`) gives the words, or null for upstream's.
+    Upstream hooks, each the fork line ahead of the stock one: `MobilePairingConnectionOptions.tsx`,
+    `MobileRelayBetaNotice.tsx`, `mobile-relay-mint-failure-notice.tsx`, `MobileHeroIntro.tsx`,
+    `MobileHeroPairingStep.tsx`, `MobileHeroPairedDevices.tsx`, `slides/HomeSlide.tsx`,
+    `PhoneCarousel.tsx` and `MobilePageToolbar.tsx`.
+    `fork-mobile-copy.test.tsx` renders the upstream components for `blackfish` and `orca`.
+    The window title is the app's, whatever the provider: upstream hardcodes "Orca" for the main
+    window and as the suffix of a secondary one's (`menu.windowTitleFormat`), so a packaged Blackfish
+    build's title bar read Orca. `forkWindowAppName` (`src/main/fork/window-title-name.ts`) is
+    Blackfish when packaged and the app's own name in a dev run; hooks in `window-title-status.ts`
+    (both base titles), `createMainWindow.ts` (the initial title) and
+    `secondary-full-window-opener.ts`. `window-title-name.test.ts` runs upstream's title sync over
+    the real window registry. Not covered: Settings > Mobile's remote-host pane (it names the other
+    host's account), the download step's store QR line and the app rail's Mobile label
+    (`AppRail.tsx` is at its 400-line limit).
 - **Cloud provider switch keeps bot connectors (BAD-1908).** Signing in on the other provider after
   changing `forkCloudProvider` is the same person moving host, so the bots' Slack, Linear and GitHub
   links stay (nothing is removed, moved or rewritten) and the sign-in is no longer refused with
@@ -13104,6 +13127,7 @@ Apply these in this order. Each one is a single commit.
 601. `BAD-1927 The Blackfish connector installs its Linear OAuth app as an app user (actor=app) from a single-use admin link (POST /admin/linear/app-install) through the existing /connect/linear/callback, and keeps the app token with its refresh token as the organization's posting token, refreshed before it expires`
 602. `BAD-1929 The Blackfish connector lists slack.teams in its hello answer, so a machine sends its bots' Slack rows (the teams a bot is on in and Who can ask there) and a Slack mention of the app reaches the bot; a poll under a hello answered with an older feature list answers hello_required, so a deploy that changes the features reaches every host without a restart`
 603. `BAD-1930 Blackfish login grants relay.use to every signed-in account in its session, refresh and capabilities answers, so Relay pairing with the provider blackfish is not refused as not included with this account`
+604. `BAD-1931 The Mobile page, the pairing step's Relay option, beta line and failure notice name Blackfish (Blackfish Relay, Blackfish Mobile) with forkCloudProvider blackfish, orca keeps upstream's words; the window title is the app's name (Blackfish when packaged) instead of a hardcoded Orca`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

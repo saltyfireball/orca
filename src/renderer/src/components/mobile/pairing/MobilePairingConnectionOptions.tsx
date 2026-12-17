@@ -13,6 +13,7 @@ import { MobilePairingPathOption } from './MobilePairingPathOption'
 import { MobileRelaySignInPanel } from './MobileRelaySignInPanel'
 import { relayClockSkewMessage } from '../relay-clock-skew-message'
 import { useMobileRelayStatus } from '../use-mobile-relay-status'
+import { useForkMobileCopy } from '@/fork/cloud-sign-in-copy/fork-mobile-copy'
 
 function relayStatusLabel(status: MobileRelayStatus, t: Translate = translate): string {
   if (status === 'registered') {
@@ -56,6 +57,7 @@ export function MobilePairingConnectionOptions({
   const t = useTranslate()
   const authStatus = useAppStoreKey('orcaProfileAuthStatus')
   const relayBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.mobileRelay)
+  const forkMobile = useForkMobileCopy()
   const relayStatus = useMobileRelayStatus()
   const signedIn = authStatus?.state === 'connected'
   const reconnectRequired = authStatus?.state === 'reconnect-required'
@@ -93,10 +95,11 @@ export function MobilePairingConnectionOptions({
   const relayDescription = relayBlocked
     ? t('settings.mobile.teamDisabledRelay', 'Orca Relay is turned off by your team. Use LAN.')
     : relayUnavailable
-      ? t(
+      ? (forkMobile?.relayUnavailableInBuild ??
+        t(
           'auto.components.settings.MobilePairingConnectionOptions.relayUnavailable',
           'Orca Relay isn’t available in this build. Use LAN.'
-        )
+        ))
       : t(
           'auto.components.settings.MobilePairingConnectionOptions.anywhereDescription',
           'Phone can be on cellular or any Wi‑Fi. Sign-in required for Relay only.'
@@ -125,10 +128,10 @@ export function MobilePairingConnectionOptions({
             optionRefs.current.automatic = el
           }}
           onSelect={() => onChange('automatic')}
-          title={t(
-            'auto.components.settings.MobilePairingConnectionOptions.anywhereTitle',
-            'Orca Relay'
-          )}
+          title={
+            forkMobile?.relayTitle ??
+            t('auto.components.settings.MobilePairingConnectionOptions.anywhereTitle', 'Orca Relay')
+          }
           description={relayDescription}
           trailing={
             relayUnavailable ? (

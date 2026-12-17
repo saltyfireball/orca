@@ -5,6 +5,7 @@ import { WorktreeListSlide } from './slides/WorktreeListSlide'
 import { TerminalSlide } from './slides/TerminalSlide'
 import { useTranslate } from '@/i18n/use-translate'
 import { forceLayoutReflow } from '@/lib/overlay-interaction/force-layout-reflow'
+import { useForkMobileCopy } from '@/fork/cloud-sign-in-copy/fork-mobile-copy'
 
 const DWELL_MS = 4500
 const TAP_BEFORE_PUSH_MS = 240
@@ -13,6 +14,7 @@ type Phase = 'normal' | 'reset'
 
 export function PhoneCarousel(): React.JSX.Element {
   const t = useTranslate()
+  const forkMobile = useForkMobileCopy()
   const [activeIdx, setActiveIdx] = useState(0)
   const [phase, setPhase] = useState<Phase>('normal')
   const [tappingSlide, setTappingSlide] = useState<number | null>(null)
@@ -113,10 +115,10 @@ export function PhoneCarousel(): React.JSX.Element {
         <div
           className={slideClass(0)}
           role="img"
-          aria-label={t(
-            'auto.components.mobile.PhoneCarousel.89c7713645',
-            'Orca Mobile home screen'
-          )}
+          aria-label={
+            forkMobile?.phoneHomeLabel ??
+            t('auto.components.mobile.PhoneCarousel.89c7713645', 'Orca Mobile home screen')
+          }
         >
           <HomeSlide tapping={tappingSlide === 0} />
         </div>

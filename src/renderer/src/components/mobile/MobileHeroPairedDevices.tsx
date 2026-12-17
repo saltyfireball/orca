@@ -1,6 +1,7 @@
 import { Smartphone, Trash2 } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { PairedMobileDevice } from './paired-mobile-devices'
+import { useForkMobileCopy } from '@/fork/cloud-sign-in-copy/fork-mobile-copy'
 
 type HeroPairedProps = {
   devices: readonly PairedMobileDevice[]
@@ -17,11 +18,13 @@ export function HeroPaired({
 }: HeroPairedProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const forkMobile = useForkMobileCopy()
   return (
     <div>
       <div className="mp-eyebrow-row">
         <span className="mp-eyebrow">
-          {t('auto.components.mobile.MobileHero.5410d55d79', 'Orca Mobile')}
+          {forkMobile?.mobileName ??
+            t('auto.components.mobile.MobileHero.5410d55d79', 'Orca Mobile')}
         </span>
       </div>
       <h1 className="mp-h1">
@@ -30,10 +33,11 @@ export function HeroPaired({
           : t('auto.components.mobile.MobileHero.d0b52871ce', 'Your phones are paired.')}
       </h1>
       <p className="mp-lead-sm">
-        {t(
-          'auto.components.mobile.MobileHero.266c18c105',
-          'Open Orca Mobile to pick up where you left off, or pair another device.'
-        )}
+        {forkMobile?.pairedLead ??
+          t(
+            'auto.components.mobile.MobileHero.266c18c105',
+            'Open Orca Mobile to pick up where you left off, or pair another device.'
+          )}
       </p>
       <ul className="mp-paired-list">
         {devices.map((device) => {
