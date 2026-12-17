@@ -101,7 +101,9 @@ Then:
 4. Link the team to its owner's account and store its Bot User OAuth Token (`xoxb-`, on OAuth &
    Permissions) with `POST /admin/installations` and `PUT /admin/post-tokens` (Sources and Bot
    conversations below). The bot token lives in D1, sealed with `TOKEN_KEY`, not in the deploy.
-5. Invite the bot to each channel it should hear (`/invite @Blackfish`). Teammates then use the
+5. Turn a bot on in the team on its machine (the bot's Slack link to that team): the hello then
+   lists the team for that bot (`slack.teams`, BAD-1929), and only such a bot takes a mention there.
+6. Invite the bot to each channel it should hear (`/invite @Blackfish`). Teammates then use the
    desktop's Settings > Connect Slack, which proves who they are in that team.
 
 A second workspace is a second install of the same app (Manage Distribution turns on installs

@@ -30,7 +30,10 @@ export const BLACKFISH_CLOUD_FEATURES = [
   'triggers.own',
   // BAD-1896: the shared verbs on the actions route (actions.ts), and the item-ask card (item-asks.ts).
   'actions',
-  CONNECTOR_ITEM_ASK_CARD_FEATURE
+  CONNECTOR_ITEM_ASK_CARD_FEATURE,
+  // BAD-1929: a bot's Slack rows (the teams it is on in, with Who can ask per team). A machine sends
+  // them only to a cloud that lists this, and without a row no bot serves a Slack mention here.
+  'slack.teams'
 ]
 
 // The kind a held message's delivery is queued under, so its done marks the sender's state.
