@@ -35,6 +35,7 @@ export function deployConfig(env, databaseId, appDir = '.') {
     compatibility_flags: ['nodejs_compat'],
     workers_dev: false,
     preview_urls: false,
+    observability: { enabled: true, head_sampling_rate: 1 },
     routes: [{ pattern: host, custom_domain: true }],
     d1_databases: [
       { binding: 'DB', database_name: DATABASE_NAME, database_id: databaseId, migrations_dir: `${appDir}/migrations` }

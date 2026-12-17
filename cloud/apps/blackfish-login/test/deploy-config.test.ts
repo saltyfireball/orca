@@ -16,6 +16,8 @@ describe('deploy config', () => {
     expect(config.vars.ISSUER).toBe('https://login.blackfish.example')
     expect(config.vars.ALLOWED_GITHUB_USERS).toBe('octo-owner')
     expect(config.workers_dev).toBe(false)
+    // Worker logs are kept (BAD-1930).
+    expect(config.observability).toEqual({ enabled: true, head_sampling_rate: 1 })
     expect(config.d1_databases[0].database_id).toBe('db-id')
   })
 

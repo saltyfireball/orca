@@ -12,6 +12,8 @@
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
+  // Worker logs are kept (Workers Logs); the login Worker logs no tokens or codes.
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
   "d1_databases": [
     { "binding": "DB", "database_name": "blackfish-login-local", "database_id": "local", "migrations_dir": "migrations" }
   ],

@@ -15,6 +15,9 @@
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
+  // Worker logs are kept (Workers Logs); heads sampled at 100% for now, the relay's traffic is small.
+  // src/index.ts logs one line per assign and per connection kind, never a token or host id.
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
   // As relay-edge: the cells' credential store is imported from source.
   "alias": {
     "@orca-cloud/relay-contract": "../../packages/relay-contract/src/index.ts",
@@ -43,6 +46,7 @@
     "production": {
       "name": "blackfish-relay",
       "workers_dev": false,
+      "observability": { "enabled": true, "head_sampling_rate": 1 },
       "durable_objects": {
         "bindings": [
           { "name": "HOST_RELAY", "class_name": "HostRelay" },

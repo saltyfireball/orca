@@ -4281,6 +4281,8 @@ ones `SLRM-123 `).
       `OrcaServerSignIn` approve-in-browser flow against the local Worker with the provider set to
       Blackfish, the link checked with the phone's own `host-sign-in-sites.ts`, approved through
       GitHub in the browser, and the host signed in.
+      Worker logs are on (BAD-1930, `observability` in `wrangler.jsonc` and in the deployed config
+      `scripts/deploy-config.mjs` builds).
 - **Blackfish Cloud provider (BAD-1887).** The switch above grows into a choice of who hosts every
   hosted service: upstream Orca, Blackfish Cloud (the fork's own Workers at `<service>.<domain>`, built
   for many users: an account is a GitHub user, hosts belong to accounts) or none. The architecture,
@@ -4447,7 +4449,10 @@ ones `SLRM-123 `).
   - **Relay.** `cloud/apps/blackfish-relay` (`@blackfish-cloud/relay`) is upstream's relay-edge
     Worker unchanged (it re-exports it), on its object backend with the edge director:
     `relay.<domain>` is the director, `relay-cell.<domain>` the cell. Relay tokens are login's.
-    Direct pairing (LAN, Tailscale) does not touch it.
+    Direct pairing (LAN, Tailscale) does not touch it. Worker logs are on (BAD-1930,
+    `observability` in `wrangler.jsonc`), and a thin wrapper in `src/index.ts` writes one JSON line
+    per assign and per connection (`kind` assign, host, phone or data; `status`; `relayed` true on a
+    101), never a token, host id or address.
   - **App.** No app change: with the provider `blackfish` the push gateway and the relay director
     already come from BAD-1887's resolver.
   - **Deploy.** The worker kit's deploy script takes `--var NAME=VALUE` with `{domain}` and
@@ -13136,6 +13141,7 @@ Apply these in this order. Each one is a single commit.
 603. `BAD-1930 Blackfish login grants relay.use to every signed-in account in its session, refresh and capabilities answers, so Relay pairing with the provider blackfish is not refused as not included with this account`
 604. `BAD-1931 The Mobile page, the pairing step's Relay option, beta line and failure notice name Blackfish (Blackfish Relay, Blackfish Mobile) with forkCloudProvider blackfish, orca keeps upstream's words; the window title is the app's name (Blackfish when packaged) instead of a hardcoded Orca`
 605. `BAD-1927 The Blackfish connector's Linear app install asks for app:mentionable, so people can mention the app user; a mention Linear stores as a profile link is read as @handle; GET /admin/linear/workspaces/<id>/viewer reads who the posting token is`
+606. `BAD-1930 Worker logs are on for blackfish-relay and blackfish-login (observability, head sampling 1), and the relay Worker writes one token-free JSON line per assign and per connection kind (host, phone, data; relayed or not)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
