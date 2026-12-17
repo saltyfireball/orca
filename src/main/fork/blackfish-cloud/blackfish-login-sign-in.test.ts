@@ -46,6 +46,7 @@ import {
   desktopConnectorTokenMint
 } from '../../connector-cloud/connector-token-mint'
 import { exchangeRelayAuthorization } from '../../runtime/mobile-cloud-relay/director/relay-http-client'
+import { readRelayAuthContext } from '../../runtime/mobile-cloud-relay/authentication/relay-auth-context'
 import { loadOrCreateE2EEKeypair } from '../../runtime/rpc/server/pairing/e2ee-keypair'
 import { installForkStablyCloudSource } from '../stably-cloud/stably-cloud-source'
 import { OrcaAccountService } from '../../orca-profiles/orca-account-service'
@@ -193,6 +194,12 @@ describe.skipIf(!CLOUD_INSTALLED)('the desktop signs in to the Blackfish login W
     const account = connectorAccount(userDataPath)
     expect(account).toMatch(/^acct_/)
 
+    // BAD-1930: the relay's own reading of the session counts Blackfish Relay as included, so
+    // pairing is not refused as "isn't included with this account".
+    const relayContext = await readRelayAuthContext(authConfig, userDataPath)
+    expect(relayContext?.relayEntitled).toBe(true)
+    expect(relayContext?.identity.userId).toBe(account)
+
     const keypair = loadOrCreateE2EEKeypair(userDataPath)
     const relay = await exchangeRelayAuthorization({
       endpoint: authConfig.relayTokenEndpoint,
@@ -228,6 +235,7 @@ describe.skipIf(!CLOUD_INSTALLED)('the desktop signs in to the Blackfish login W
     const refreshed = await refreshOrcaCloudSession(authConfig, session)
     expect(refreshed.refreshToken).not.toBe(session.refreshToken)
     expect(refreshed.cloud.userId).toBe(connectorAccount(userDataPath))
+    expect(refreshed.capabilities.flags['relay.use']).toBe(true)
 
     const current = readCloudSession(
       (await signOutCurrentOrcaProfile(userDataPath)).activeProfileId,

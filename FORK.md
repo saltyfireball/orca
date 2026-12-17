@@ -13100,6 +13100,7 @@ Apply these in this order. Each one is a single commit.
 600. `BAD-1926 The Blackfish connector does not remember a webhook delivery no account hears yet, so a redelivery after the installer signs in is routed (GitHub redelivers under the same id); the ingress answer counts the hosts it reached`
 601. `BAD-1927 The Blackfish connector installs its Linear OAuth app as an app user (actor=app) from a single-use admin link (POST /admin/linear/app-install) through the existing /connect/linear/callback, and keeps the app token with its refresh token as the organization's posting token, refreshed before it expires`
 602. `BAD-1929 The Blackfish connector lists slack.teams in its hello answer, so a machine sends its bots' Slack rows (the teams a bot is on in and Who can ask there) and a Slack mention of the app reaches the bot; a poll under a hello answered with an older feature list answers hello_required, so a deploy that changes the features reaches every host without a restart`
+603. `BAD-1930 Blackfish login grants relay.use to every signed-in account in its session, refresh and capabilities answers, so Relay pairing with the provider blackfish is not refused as not included with this account`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

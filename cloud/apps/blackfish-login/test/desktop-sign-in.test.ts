@@ -89,7 +89,8 @@ describe('browser sign-in through GitHub', () => {
     expect(answer.cloud.displayName).toBe(OWNER.name)
     expect(answer.cloud.userId).toMatch(/^acct_/)
     expect(answer.organizations).toEqual([])
-    expect(answer.capabilities.flags).toEqual({})
+    // Every signed-in account gets Blackfish Relay; the desktop reads only `relay.use` (BAD-1930).
+    expect(answer.capabilities.flags).toEqual({ 'relay.use': true })
     expect(answer.expiresAt).toBeGreaterThan(Date.now())
     expect(answer.wakeToken?.token).toBeTruthy()
     const keys = createRemoteJWKSet(new URL(`${worker.url}/.well-known/jwks.json`))
@@ -202,6 +203,7 @@ describe('account routes', () => {
     const answer = await signIn()
     const caps = (await (await post('/v1/desktop/auth/capabilities', {}, answer.accessToken)).json()) as SessionAnswer
     expect(caps.cloud.userId).toBe(answer.cloud.userId)
+    expect(caps.capabilities.flags['relay.use']).toBe(true)
     expect((await post('/v1/desktop/auth/org', { orgId: 'org_1' }, answer.accessToken)).status).toBe(404)
     const created = await post('/v1/desktop/auth/profile', { name: 'Work', refreshToken: answer.refreshToken }, answer.accessToken)
     const profile = (await created.json()) as SessionAnswer

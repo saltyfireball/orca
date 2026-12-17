@@ -108,7 +108,7 @@ Every endpoint `profile-cloud-auth-config.ts` names, in the shapes `profile-clou
 | `GET /v1/github/callback`                                                | GitHub's return: checks the allow-list, creates or updates the account, and sends a one-use code (5 minutes) back to the app.                                                                                            |
 | `POST /v1/desktop/auth/session`                                          | Code + verifier + nonce + state + redirect address for a session: access token, refresh token, the cloud summary, no organizations, capabilities, and a wake token when the install id is given.                         |
 | `POST /v1/desktop/auth/refresh`                                          | Rotates the refresh token. Refused as `401 invalid_refresh_token`, the one answer that signs the desktop out.                                                                                                            |
-| `POST /v1/desktop/auth/capabilities`                                     | The cloud summary and capabilities (no flags yet).                                                                                                                                                                       |
+| `POST /v1/desktop/auth/capabilities`                                     | The cloud summary and capabilities: `relay.use` for every account (BAD-1930), no team flags.                                                                                                                             |
 | `POST /v1/desktop/auth/profile`                                          | A new cloud profile with its own session; needs the current refresh token.                                                                                                                                               |
 | `POST /v1/desktop/auth/org`                                              | No teams yet: `404 org_not_found`.                                                                                                                                                                                       |
 | `POST /v1/desktop/auth/logout`                                           | Revokes the sign-in.                                                                                                                                                                                                     |
@@ -146,6 +146,15 @@ tokens have expired.
 Refresh tokens are opaque, stored as SHA-256 only, rotate on every use and live 90 days. A spent one
 used again within 60 seconds rotates again (a client that never saw the answer); later, it means the
 token leaked, and the whole session is revoked.
+
+### Capabilities (BAD-1930)
+
+The session, refresh and capabilities answers carry `flags: {"relay.use": true}` for every account.
+The desktop counts Orca Relay as included only when `relay.use` is true
+(`relay-auth-context.ts`); with no flags a signed-in Blackfish account was refused as "isn't
+included with this account" and Relay pairing showed no code. Blackfish Relay is our own service, so
+everyone who signs in gets it. No team flags (`team_settings` and the rest) are sent: there are no
+teams.
 
 ### Accounts, hosts, allow-list
 
