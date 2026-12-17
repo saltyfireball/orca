@@ -12952,6 +12952,41 @@ ones `SLRM-123 `).
     (`forkNotePersonDeviceInput`), `android-device-input.ts` (`forkNoteOtherDeviceInput` in
     `route`), `android-emulator-backend.ts` (`actingSerial`, `withActingSerial`).
 
+- **A Windows build of Blackfish with every release (BAD-1943).** So people on Windows can run
+  Blackfish, each release made by Fork sync also carries a Windows installer, built, installed and
+  started on GitHub's hosted Windows runners (see How sync works, Windows build). It is upstream's
+  Windows packaging with the fork's builder overlay: the app is Blackfish (product name, upstream's
+  icon as on macOS, app id `com.saltyfireball.orca`, so its own NSIS GUID, uninstall entry and Start
+  menu name), its executable stays `Orca.exe` (upstream's CLI launcher `resources\bin\orca.exe` finds
+  the app by that name), and its data folder is `%APPDATA%\Orca Fork`, pinned at startup as on
+  macOS. A Windows build takes the package name `blackfish`: electron-builder installs a per-user app
+  under `%LOCALAPPDATA%\Programs\<package name>` and keeps its update cache in
+  `%LOCALAPPDATA%\<package name>-updater`, which with upstream's name `orca` are stock Orca's own
+  folders. Stock Orca and Blackfish install side by side. Things the two still share on one Windows
+  account, as on macOS: `~/.orca` (agent hooks, CLI state), `%LOCALAPPDATA%\Orca\install.lock`,
+  the markdown and CSV "Open with" ProgIDs (`Orca.Markdown`, `Orca.Tabular`, which point at the app
+  installed last), and the `orca` command on PATH (the one added last wins).
+  - **Updates.** The app reads `stable.yml` (x64) or `stable-arm64.yml` from
+    `releases/latest/download` (upstream's channel names, `getGenericUpdateFeedOptions`), the same
+    feed rules as the Mac build. electron-builder writes `latest.yml` / `latest-arm64.yml`; the
+    release carries both names with the same bytes, as upstream's does.
+  - **Unsigned.** No publisher is named in `app-update.yml` while unsigned (upstream names its own
+    SignPath and company publishers, which would make every fork install refuse every fork update),
+    so electron-updater installs unsigned updates. When signing turns on, the first signed release
+    names the fork's publisher and later updates must carry that signature. Windows SmartScreen warns
+    on the first run of a downloaded unsigned installer ("Windows protected your PC", More info, Run
+    anyway); updates the app downloads itself are not marked as downloaded and install silently.
+  - **Code.** `config/scripts/fork/windows-fork-build.cjs` (package name, signing mode, win options,
+    installer names), the overlay `electron-builder.fork.config.cjs` (applies them to a `--win`
+    build only, so a Mac build never reads the Windows signing env),
+    `config/scripts/fork/windows-update-feed.mjs`, `.github/workflows/fork-windows-build.yml`, the
+    `build-windows` and `publish-windows` jobs of fork-sync.yml, and the release-note lines
+    `config/scripts/fork/windows-release-notes.md`.
+  - **Tests.** `windows-fork-build.test.mjs`: the signing plan (none, all, a part), the win options
+    unsigned and signed, the overlay loaded as a `--win`, `--win --arm64` and `--mac` build, the feed
+    stage on a made-up dist (the stable copy, electron-updater's GenericProvider reading it over HTTP,
+    a changed installer refused), and the workflow wiring (hosted runners only, the guard keeps it).
+
 ## Patch list
 
 Apply these in this order. Each one is a single commit.
@@ -13588,6 +13623,7 @@ Apply these in this order. Each one is a single commit.
 629. `BAD-1940 Merge upstream v1.4.313: conflicts keep upstream's change plus the fork's, each resolved against v1.4.312 (the fork's last merged tag) since upstream's release tags sit on cherry-picked side branches; fork hooks follow upstream's moves (the macOS daemon launch job, the skill download origins, the lazy resource popover, the remote server update runs, the naming history list, the steering protocol), the fork's restart gate wraps the pane mover's restart dep, the per-model limit maps onto upstream's limit scopes, and accountFallbackCooldowns is reviewed writable`
 630. `BAD-1944 A paired server reports its cloud provider in orcaAccount.status; where it differs from this computer's, Sign in on that server says so and offers one click to switch the server's forkCloudProvider (an older server is known by the sign-in link it sends); Share on a server's bot signs that server in instead of this computer, and with Blackfish the desktop's sign-in tab says Signed in to Blackfish`
 631. `BAD-1945 verify:localization-catalogs passes on fork main again: menu.windowTitleFormat, which the Blackfish window title no longer calls, is a fork-replaced upstream key the runtime-required catalog generator skips, and the Share sign-in line (`BotShareHostSignIn.tsx`) uses `fork.hostCloud.signIn._`keys, not upstream's`bots.host.signIn._`, so `fork-localization.test.mjs` passes`
+632. `BAD-1943 Build a Windows installer of Blackfish with every release`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -16490,6 +16526,8 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
    writes `orca-server-sha256sums.txt` and uploads all three to release `v<fork version>`, as
    upstream's release-cut does (SLRM-2264). Nothing waits on these, so a failure leaves only the
    tarballs missing.
+   **build-windows** and **publish-windows** build, smoke-test and attach the Windows installers
+   (BAD-1943, see Windows build below); nothing waits on them either.
 6. **status** (ubuntu-latest) runs after every other job on every run, whatever failed or was
    cancelled, and publishes the sync status (see Sync status).
 7. **retry-unacquired** (ubuntu-latest, BAD-1601) runs after status when a release run has a failed
@@ -16559,6 +16597,72 @@ of a release now run on the owner's own Mac, a self-hosted runner with the label
   template, which waits for the `persistence (macos-15)` lane, which needs the label too. With
   one runner the lane would queue behind build-mac until the template wait timed out, so the
   Mac runs two runner instances (two folders, two services) with the same label.
+
+### Windows build (BAD-1943)
+
+`.github/workflows/fork-windows-build.yml` builds the Windows installers; fork-sync's
+**build-windows** job calls it for each release (in the same cases as build-mac, with the commit,
+the fork version and `orcad_template: true`), with the repository secrets. It runs on GitHub's
+hosted runners only (`windows-2022` for x64, `windows-11-arm` for arm64), never on the release
+runners: the repository is public, so the minutes are free. One job per arch:
+
+1. Upstream's Windows release steps from `release-cut.yml`: the Rust toolchain for the CLI
+   launcher, `pnpm install --ignore-scripts`, `build:packages`, the `prepare-native-runtime` action,
+   the mobile install, then `pnpm run build:release` with the version stamped in the build copy of
+   `package.json`. Not upstream's SignPath signing, its R2 mirror or its publishing.
+2. The checks `build-mac-fork.mjs` runs after the bundles: the built modules load, and the
+   Blackfish Cloud domain (`BLACKFISH_CLOUD_DOMAIN`, a secret; `ORCA_FORK_STABLY_CLOUD_DEFAULT` on as
+   in fork-sync) is in `out/main`.
+3. In a release, a step waits for `orcad-template-fork` (`fork-run-gate.mjs fork-template`) and
+   downloads it, and the package requires it (`ORCA_REQUIRE_ORCAD_TEMPLATE`), as build-mac does.
+4. `electron-builder --config config/scripts/fork/electron-builder.fork.config.cjs --win nsis
+   --x64|--arm64 --publish never`, then a check of the unpacked app (the CLI launcher, the
+   terminal host, node-pty's ConPTY, the notices, `app-update.yml` naming `saltyfireball` and no
+   publisher while unsigned, the template in a release).
+5. `windows-update-feed.mjs stage`: the manifest names `blackfish-windows-setup(-arm64).exe` with
+   this version, size and sha512; it writes the `stable*.yml` copy and reads it from a loopback
+   server with electron-updater's own `GenericProvider` and the channel the app passes.
+6. A smoke test on the runner: the installer runs silently (`/S`, per user) into
+   `%LOCALAPPDATA%\Programs\blackfish`, its uninstall entry has the version, `resources\bin\orca.exe
+   --version` answers with it, the app starts and keeps a window for 10 s with its data in
+   `%APPDATA%\Orca Fork` (and nothing in stock's `%APPDATA%\orca`), then the step stops that
+   process tree by its pid and the uninstaller removes the app.
+7. Uploads `blackfish-windows-<arch>` (the installer, its blockmap, `latest*.yml`, `stable*.yml`).
+
+**publish-windows** (ubuntu-latest) runs after build-mac published the release: it attaches each
+arch that built (x64 is required, a failed arm64 is left out with a warning), reads the published
+feed with electron-updater as an installed app does (`windows-update-feed.mjs read` on
+`releases/download/v<version>/`), and appends `windows-release-notes.md` to the release notes once.
+Nothing waits on these jobs, so a Windows failure leaves only the Windows assets missing; a
+rerun of the failed jobs attaches them. Until they are attached, a Windows install's check of
+`releases/latest/download/stable.yml` finds nothing and it stays on its version.
+
+**Test build.** `gh workflow run fork-windows-build.yml -R saltyfireball/orca --ref BRANCH [-f
+version=X]` builds and smoke-tests any branch (no template, nothing published); the installers are
+the run's artifacts. The workflow guard (Upstream workflows stay off) keeps this workflow enabled
+beside fork-sync.
+
+**Windows signing.** Off until all seven secrets exist; a part of them fails the build before
+anything is built (`windows-fork-build.cjs mode`). With all of them electron-builder signs every
+file (app, helpers, uninstaller, installer) through Azure Trusted Signing (now Azure Artifact
+Signing, the route upstream is moving to) and names the publisher in `app-update.yml`.
+
+- What to buy: an Azure subscription with a Trusted Signing account and a certificate profile
+  (Basic SKU, about 10 USD a month, 5,000 signatures a month; each release signs every executable of both installers, so
+  heavy release weeks may want Premium, about 100 USD a month, 100,000). Public Trust identity
+  validation of an individual or an organization (an organization needs about 3 years of history;
+  availability by country is Microsoft's to say). No hardware token or yearly certificate to buy;
+  an EV or OV certificate from a CA (about 200 to 500 USD a year, on a hardware token or cloud HSM)
+  is the other route and would need a different signing step.
+- An app registration (service principal) with the role "Trusted Signing Certificate Profile
+  Signer" on that account.
+- Actions secrets: `FORK_WIN_AZURE_TENANT_ID`, `FORK_WIN_AZURE_CLIENT_ID`,
+  `FORK_WIN_AZURE_CLIENT_SECRET` (the app registration), `FORK_WIN_AZURE_ENDPOINT` (the account's
+  region endpoint, such as `https://eus.codesigning.azure.net/`), `FORK_WIN_AZURE_ACCOUNT`,
+  `FORK_WIN_AZURE_PROFILE`, and `FORK_WIN_PUBLISHER_NAME` (the certificate's subject common name,
+  exactly as validated).
+- SmartScreen reputation still builds per certificate over the first downloads; signing alone stops
+  the "unknown publisher" text, not every first-run warning at once.
 
 ### Base detection
 
@@ -16745,13 +16849,15 @@ from the mirrors of Docker's official images (`mirror.gcr.io/library`,
 
 None of upstream's workflows run on the fork. They would fail without upstream's secrets and
 runners. All of them were disabled by hand once.
+The fork's own workflows stay on: `fork-sync.yml` and `fork-windows-build.yml` (BAD-1943), the
+second so a test build can be dispatched; it runs on hosted runners only.
 
 An upstream sync can add new workflow files, and GitHub turns new workflows on. A push could
 start one of them before it is disabled. So `config/scripts/fork/fork-workflow-guard.sh` runs
 three times around the push:
 
 1. Before the push, `disable` turns off every active workflow in `.github/workflows/` except
-   `.github/workflows/fork-sync.yml`
+   `.github/workflows/fork-sync.yml` and `.github/workflows/fork-windows-build.yml`
    (`gh api -X PUT repos/saltyfireball/orca/actions/workflows/<id>/disable`).
 2. After the push, `disable` runs again for the workflows the push added.
 3. Then `cancel-runs <sha>` lists the workflow runs of the pushed commit and cancels every
