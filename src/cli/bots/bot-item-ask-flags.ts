@@ -13,10 +13,12 @@ type AskQuestion = {
   recommended?: number
   multi?: boolean
   reversible?: boolean
+  step?: string
 }
 
 // Fork BAD-1873: --reversible belongs to its --ask like --multi; --go-ahead-after to the whole ask.
-const ASK_FLAGS = new Set(['ask', 'option', 'recommended', 'multi', 'reversible'])
+// Fork BAD-1920: --step (the step the answer starts) belongs to its --ask too.
+const ASK_FLAGS = new Set(['ask', 'option', 'recommended', 'multi', 'reversible', 'step'])
 
 /** Each flag and its value in command-line order, read the way the CLI's own parser reads them. */
 function orderedFlags(
@@ -63,8 +65,8 @@ export function botItemAskFromFlags(
   booleanFlags: readonly string[]
 ): { questions: AskQuestion[]; goAheadMinutes?: number } | undefined {
   const asks = getRepeatedStringFlag(flags, 'ask')
-  const strays = ['option', 'recommended', 'multi', 'reversible', 'go-ahead-after'].filter((name) =>
-    flags.has(name)
+  const strays = ['option', 'recommended', 'multi', 'reversible', 'step', 'go-ahead-after'].filter(
+    (name) => flags.has(name)
   )
   if (asks.length === 0) {
     if (flags.has('ask')) {
@@ -93,6 +95,8 @@ export function botItemAskFromFlags(
       question.reversible = value === true ? true : fail('--reversible takes no value.')
     } else if (value === true) {
       fail(`--${name} needs a value.`)
+    } else if (name === 'step') {
+      question.step = value.trim()
     } else if (name === 'option') {
       question.options.push(option(value))
     } else {

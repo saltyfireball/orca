@@ -29,6 +29,7 @@ type Question = {
   options: { label: string }[]
   recommended?: number
   reversible?: boolean
+  step?: string
 }
 
 function setup() {
@@ -57,7 +58,8 @@ function setup() {
     prompt: NAME_ASK,
     options: OPTIONS,
     recommended,
-    reversible: true
+    reversible: true,
+    step: 'local-edit'
   })
   /** What another build, without the write check, could have stored as the ask. */
   const storeAskAs = (askId: number, questions: Question[]): void => {
@@ -105,12 +107,13 @@ describe('a reversible ask goes ahead after its time', () => {
   it('answers every question of the ask, one line each', () => {
     const { ask, sweep, comments } = setup()
     ask([
-      { prompt: NAME_ASK, options: OPTIONS, recommended: 0, reversible: true },
+      { prompt: NAME_ASK, options: OPTIONS, recommended: 0, reversible: true, step: 'wording' },
       {
         prompt: 'Put it first in the menu?',
         options: [{ label: 'Yes' }, { label: 'No' }],
         recommended: 1,
-        reversible: true
+        reversible: true,
+        step: 'local-edit'
       }
     ])
     sweep(T0 + 30 * MIN)
@@ -156,6 +159,8 @@ describe('the command line', () => {
       '--recommended',
       '2',
       '--reversible',
+      '--step',
+      'wording',
       '--go-ahead-after',
       '45'
     ]
@@ -165,7 +170,9 @@ describe('the command line', () => {
     expect(params).toEqual({
       context: 'The page needs a name.',
       goAheadMinutes: 45,
-      questions: [{ prompt: NAME_ASK, options: OPTIONS, recommended: 1, reversible: true }]
+      questions: [
+        { prompt: NAME_ASK, options: OPTIONS, recommended: 1, reversible: true, step: 'wording' }
+      ]
     })
     const { store, uid, sweep, comments } = setup()
     store.set(uid, { status: 'needs_you', ask: params }, AGENT, T0)
@@ -180,7 +187,9 @@ describe('the command line', () => {
       const { flags } = parseArgs(argv, undefined, BOT_ITEM_COMMAND_SPECS)
       return botItemAskFromFlags({ flags, rawArgs: argv }, BOT_ITEM_ASK_BOOLEAN_FLAGS)
     }
-    expect(() => read('--reversible', '--go-ahead-after', '2')).toThrow(/5 to 10080/)
+    expect(() => read('--reversible', '--step', 'wording', '--go-ahead-after', '2')).toThrow(
+      /5 to 10080/
+    )
     expect(() => read('--reversible=yes')).toThrow(/--reversible takes no value/)
   })
 })
@@ -201,11 +210,11 @@ describe('what never goes ahead', () => {
 
   it('refuses --reversible with no recommended answer, and waits on one stored anyway', () => {
     const { store, uid, ask, storeAskAs, sweep } = setup()
-    expect(() => ask([{ prompt: NAME_ASK, options: OPTIONS, reversible: true }])).toThrow(
-      /--reversible needs the --recommended answer/
-    )
+    expect(() =>
+      ask([{ prompt: NAME_ASK, options: OPTIONS, reversible: true, step: 'wording' }])
+    ).toThrow(/--reversible needs the --recommended answer/)
     const askId = ask([{ prompt: NAME_ASK, options: OPTIONS }])
-    storeAskAs(askId, [{ prompt: NAME_ASK, options: OPTIONS, reversible: true }])
+    storeAskAs(askId, [{ prompt: NAME_ASK, options: OPTIONS, reversible: true, step: 'wording' }])
     expect(sweep(T0 + 10_000 * MIN)).toEqual([])
     expect(store.get(uid)?.status).toBe('needs_you')
   })
@@ -216,14 +225,16 @@ describe('what never goes ahead', () => {
       prompt: 'Delete the old staging branch?',
       options: [{ label: 'Yes' }, { label: 'No' }],
       recommended: 0,
-      reversible: true
+      reversible: true,
+      step: 'local-edit'
     }
     expect(() => ask([gated])).toThrow(/hard gate \(delete\)/)
     const hidden: Question = {
       prompt: 'Go on with the cleanup?',
       options: [{ label: 'Yes' }, { label: 'No' }],
       recommended: 0,
-      reversible: true
+      reversible: true,
+      step: 'local-edit'
     }
     expect(() =>
       ask([{ ...hidden, options: [{ label: 'Paste the API key' }, { label: 'Skip' }] }])
@@ -233,6 +244,46 @@ describe('what never goes ahead', () => {
     storeAskAs(askId, [gated])
     expect(sweep(T0 + 10_000 * MIN)).toEqual([])
     expect(store.get(uid)?.status).toBe('needs_you')
+  })
+
+  // BAD-1920: neutral words name no hard gate, so the step the answer starts decides.
+  const NEUTRAL: [string, string][] = [
+    ['push', 'Ship the release branch up?'],
+    ['force-push', 'Line the shared branch up with mine?'],
+    ['send', 'Share the summary with the partner group?'],
+    ['delete', 'Tidy away the old staging area?'],
+    ['spend', 'Move us to the bigger runner?']
+  ]
+
+  it('refuses a hard step marked reversible, however plainly the question is worded', () => {
+    const { ask } = setup()
+    for (const [step, prompt] of NEUTRAL) {
+      const question = { prompt, options: OPTIONS, recommended: 0, reversible: true, step }
+      expect(() => ask([question]), step).toThrow(
+        new RegExp(`A ${step} step always waits for the owner`)
+      )
+    }
+  })
+
+  it('waits on a hard step stored anyway, and on a reversible question that names no step', () => {
+    const { store, uid, ask, storeAskAs, sweep } = setup()
+    for (const [step, prompt] of [...NEUTRAL, ['', NAME_ASK]]) {
+      const askId = ask([{ prompt, options: OPTIONS, recommended: 0 }])
+      const question = { prompt, options: OPTIONS, recommended: 0, reversible: true }
+      storeAskAs(askId, [step ? { ...question, step } : question])
+      expect(sweep(T0 + 10_000 * MIN), step || 'no step').toEqual([])
+      expect(store.get(uid)?.status).toBe('needs_you')
+    }
+  })
+
+  it('refuses --reversible with no --step, and a step it does not know', () => {
+    const { ask } = setup()
+    expect(() =>
+      ask([{ prompt: NAME_ASK, options: OPTIONS, recommended: 0, reversible: true }])
+    ).toThrow(/--reversible needs the --step/)
+    expect(() =>
+      ask([{ prompt: NAME_ASK, options: OPTIONS, recommended: 0, reversible: true, step: 'tidy' }])
+    ).toThrow(/--step takes one of/)
   })
 
   it('waits while an owner step in the ask is still open', () => {

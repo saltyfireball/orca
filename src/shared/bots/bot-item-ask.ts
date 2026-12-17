@@ -39,7 +39,9 @@ const QuestionSchema = lazyZodSchema(() =>
       /** Pick several: every pick posts in one reply. */
       multi: z.boolean().optional(),
       /** Fork BAD-1873: the asker says the recommended answer can be undone, so it may go ahead. */
-      reversible: z.boolean().optional()
+      reversible: z.boolean().optional(),
+      /** Fork BAD-1920: the step the answer starts (ITEM_GO_AHEAD_STEPS); only a reversible one goes ahead. */
+      step: z.string().trim().min(1).max(40).optional()
     })
     .refine(
       (question) =>

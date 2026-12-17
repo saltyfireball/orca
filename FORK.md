@@ -12328,12 +12328,30 @@ ones `SLRM-123 `).
   - **Code.** `src/main/fork/item-go-ahead/` (`item-go-ahead-store.ts`, `item-go-ahead-tick.ts`),
     `src/shared/fork/item-go-ahead.ts`, `src/main/runtime/rpc/methods/fork/fork-item-go-ahead.ts`,
     `src/cli/fork/fleet-defaults.ts`. Upstream hooks: `bot-item-ask.ts` (the two fields;
-    `WAITING_ASK_RULES` bumped to 9 as its header asks), `bot-items-input.ts` (the write refusal),
+    `WAITING_ASK_RULES` bumped to 9 as its header asks, 10 by BAD-1920), `bot-items-input.ts` (the write refusal),
     `bot-items-store.ts` (extends `ForkGoAheadItems`), `bot-items-ops.ts`,
     `bot-item-write-revisions.ts` and `bot-item-dispatch-link-refs.ts` (the two ops),
     `bot-items-mail-text.ts` (Orca as the sender and the note), `bot-look-around-runtime.ts` (the
     tick), `bot-item-ask-flags.ts` and `specs/bot-items.ts` (the flags), `fork-global-settings.ts`,
     `settings-access.ts`, `teammate-method-classes.json`, `rpc-params-catalog.generated.ts`.
+  - **The step, not only the words (BAD-1920).** The hard gate was read from the ask's words alone,
+    so a push, a send, a delete or a spend worded plainly ("Ship the release branch up?") went ahead.
+    Each reversible question now names the step its answer starts (`--step`, stored as `step` on the
+    question): `local-edit` (files here, not pushed or sent), `wording` or `approach` may go ahead;
+    `push`, `force-push`, `send`, `delete`, `spend`, `sign-in`, `secret` and `other` always wait.
+    The items store refuses `--reversible` with no step or a hard one, and any step it does not
+    know; the pass waits on a reversible question whose stored step is missing (asks written before
+    this change), hard or unknown. The word check stays as a second refusal. The step is the
+    asker's own declaration from a closed list, so it is a seatbelt and not a boundary: an agent
+    that names a push `local-edit` is stating a falsehood in a field the owner can read, not
+    choosing plain words. The default answer's mail now tells the agent it covers only the step it
+    named and that a push, send, delete or spend needs the owner's own answer. Code:
+    `src/shared/fork/item-go-ahead.ts` (`ITEM_GO_AHEAD_REVERSIBLE_STEPS`, `ITEM_GO_AHEAD_HARD_STEPS`,
+    the write refusal and `itemGoAheadAnswer`); upstream hooks: `bot-item-ask.ts` (the `step` field;
+    `WAITING_ASK_RULES` bumped to 10), `bot-item-ask-flags.ts` and `specs/bot-items.ts` (`--step`).
+    Test: `item-go-ahead.test.ts` (every hard step refused at write under neutral words, waiting
+    when stored anyway, no step and an unknown step refused, a stored reversible ask with no step
+    waiting, and the reversible cases going ahead with `local-edit` and `wording`).
 - **A reused chat's automation prompt names its automation (BAD-1859).** An automation that reuses
   an ordinary chat sent its prompt as a plain message (`structuredAgentSessionSendBody`), where only
   a bot's runs were framed (BAD-1129, BAD-1146). In the chat it looked like the person's message, and
@@ -13265,6 +13283,7 @@ Apply these in this order. Each one is a single commit.
 613. `BAD-1919 agentSession.create with forkFrom counts the source chat's permission mode as the asked mode, so an agent's fork of a chat wider than the owner's default and its own waits for a person and is refused with no window; a person's fork goes as before`
 614. `BAD-1916 The Blackfish connector's edit and delete actions take only a GitHub or Linear comment the bot's app wrote, on the issue the ref names; another person's comment is refused as not_own`
 615. `BAD-1925 Blackfish login gives a relay token only to a caller that proves it holds the relay host's private key: a request without proof gets a one-use X25519 challenge (428 host_proof_required), and the desktop's exchangeRelayAuthorization answers it once with an HMAC under the shared secret`
+616. `BAD-1920 A reversible Needs you question names the step its answer starts (--step local-edit, wording or approach may go ahead; push, force-push, send, delete, spend, sign-in, secret and other always wait), so a hard step goes ahead by default under no wording; a question with no step waits`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -3,6 +3,9 @@
 // on, an ask nobody answered in time is answered with those answers, recorded as taken by default and
 // listed for review. A hard gate (owner-relay.ts) never goes ahead, whatever the asker marked, and
 // tool approvals and orchestration gates are not item asks, so nothing here reaches them.
+// BAD-1920: the words alone decided the hard gate, so a send or a push worded plainly went ahead. Each
+// reversible question now names the step its answer starts (--step), and only a local, reversible
+// step goes ahead; a hard step, an unknown one or none waits. The words stay an extra refusal.
 // Pure parts shared by the host, the CLI and the tests.
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -19,6 +22,28 @@ export type ForkItemGoAheadSettings = {
   forkItemGoAhead?: boolean
   /** Fork (BAD-1873): minutes a reversible ask waits when its agent names no time (5 to 10080); unset is 30. */
   forkItemGoAheadMinutes?: number
+}
+
+/** Steps an answer may start on its own: nothing leaves the machine and nothing is lost. */
+export const ITEM_GO_AHEAD_REVERSIBLE_STEPS = ['local-edit', 'wording', 'approach'] as const
+/** Steps that always wait for the owner; `other` is any step not listed. */
+export const ITEM_GO_AHEAD_HARD_STEPS = [
+  'push',
+  'force-push',
+  'send',
+  'delete',
+  'spend',
+  'sign-in',
+  'secret',
+  'other'
+] as const
+export const ITEM_GO_AHEAD_STEPS: readonly string[] = [
+  ...ITEM_GO_AHEAD_REVERSIBLE_STEPS,
+  ...ITEM_GO_AHEAD_HARD_STEPS
+]
+
+function reversibleStep(step: string | undefined): boolean {
+  return (ITEM_GO_AHEAD_REVERSIBLE_STEPS as readonly (string | undefined)[]).includes(step)
 }
 
 export const ITEM_GO_AHEAD_DEFAULT_MINUTES = 30
@@ -73,6 +98,12 @@ export function itemGoAheadWriteRefusal(ask: BotItemAsk | undefined): string | n
   if (!ask) {
     return null
   }
+  const unknown = ask.questions.find(
+    (question) => question.step !== undefined && !ITEM_GO_AHEAD_STEPS.includes(question.step)
+  )
+  if (unknown) {
+    return `--step takes one of ${ITEM_GO_AHEAD_STEPS.join(', ')}.`
+  }
   const marked = ask.questions.some((question) => question.reversible === true)
   if (!marked) {
     return ask.goAheadMinutes === undefined
@@ -85,6 +116,14 @@ export function itemGoAheadWriteRefusal(ask: BotItemAsk | undefined): string | n
   if (ask.questions.some((q) => q.reversible === true && q.recommended === undefined)) {
     return '--reversible needs the --recommended answer it would go ahead with.'
   }
+  const reversible = ask.questions.filter((question) => question.reversible === true)
+  if (reversible.some((question) => question.step === undefined)) {
+    return `--reversible needs the --step its answer starts (${ITEM_GO_AHEAD_REVERSIBLE_STEPS.join(', ')}).`
+  }
+  const hard = reversible.find((question) => !reversibleStep(question.step))
+  if (hard) {
+    return `A ${hard.step} step always waits for the owner, so it cannot be marked --reversible. Ask it without --reversible.`
+  }
   const gates = itemGoAheadHardGates(ask)
   if (gates.length > 0) {
     return `This ask touches a hard gate (${gates.join(', ')}), which always waits for the owner, so it cannot be marked --reversible. Ask it without --reversible.`
@@ -93,7 +132,7 @@ export function itemGoAheadWriteRefusal(ask: BotItemAsk | undefined): string | n
 }
 
 /** The answer an ask goes ahead with, or why it waits: every question reversible with a recommended
- *  single answer, and no hard gate in any of its words. */
+ *  single answer and a reversible step, and no hard gate in any of its words. */
 export function itemGoAheadAnswer(
   ask: BotItemAsk | null,
   data: Record<string, unknown>
@@ -107,6 +146,9 @@ export function itemGoAheadAnswer(
     }
     if (question.recommended === undefined || question.multi) {
       return { waits: 'no recommended answer' }
+    }
+    if (!reversibleStep(question.step)) {
+      return { waits: question.step === undefined ? 'no step' : 'hard step' }
     }
   }
   if (itemGoAheadHardGates(ask).length > 0) {
@@ -127,7 +169,7 @@ export function itemGoAheadAnswer(
 export function itemGoAheadMailNote(data: Record<string, unknown>): string {
   const minutes = itemGoAheadMinutesOf(data)
   if (minutes !== null) {
-    return `\n  [Orca: nobody answered within ${minutes} minutes, so Orca took the recommended answers you marked reversible; your owner did not choose them and may change them. Carry on with them, in a way that can still be undone.]`
+    return `\n  [Orca: nobody answered within ${minutes} minutes, so Orca took the recommended answers you marked reversible; your owner did not choose them and may change them. Carry on with them only for the step you named, in a way that can still be undone: a push, a send, a delete or a spend needs your owner's own answer.]`
   }
   if (typeof data.forkReplacesDefault === 'string') {
     return `\n  [Orca: your owner answered the question Orca had answered by default (event ${data.forkReplacesDefault}): this answer replaces that one. Undo what the default answer started if it differs.]`
