@@ -4046,7 +4046,7 @@ ones `SLRM-123 `).
   - **Linear app user (BAD-1927).** A linked Linear organization's posting token comes from
     installing the Linear OAuth app with `actor=app`: the operator mints a single-use link with
     `POST /admin/linear/app-install {workspaceId}` (7 days), a workspace admin opens it and approves
-    `read,write`, and Linear returns to the app's one redirect URI, `/connect/linear/callback`, which
+    `read,write,app:mentionable`, and Linear returns to the app's one redirect URI, `/connect/linear/callback`, which
     tells the install from a connect trip by its state. The code is spent with PKCE (plus
     `LINEAR_CLIENT_SECRET` when set), a token for another organization is not kept, and the token
     and its refresh token are sealed in `post_tokens`; `postToken` refreshes it within 5 minutes of
@@ -4054,6 +4054,13 @@ ones `SLRM-123 `).
     A refused exchange names Linear's OAuth error code (`invalid_client`, `invalid_grant`) on the
     page and in the Worker log, and says when `LINEAR_CLIENT_SECRET` is not set; the Worker keeps
     its logs (`observability` on), so a failure can be read after the fact.
+    Without `app:mentionable` Linear refuses any comment that mentions the app user ("App user not
+    valid", from the API and for an API-written `@name` too) and its editor does not offer it, so the
+    install asks for it; an install made before needs a new link. A mention picked in Linear's editor
+    is stored as a profile link (`[@Name](<https://linear.app/<org>/profiles/<handle>>)` or the bare
+    URL), which the Linear ingress reads as `@handle` before matching the organization's mention
+    names. `GET /admin/linear/workspaces/<id>/viewer` reads who the stored token posts as (an app
+    user answers `app: true`), through the same token path a post takes, without showing it.
   - **Bot conversations, connect trips, links and shares (BAD-1893).** The rest of the contract,
     multi-user, so a Blackfish-provider host has every connector feature an Orca-provider host has
     except those listed under Not built yet.
@@ -13128,6 +13135,7 @@ Apply these in this order. Each one is a single commit.
 602. `BAD-1929 The Blackfish connector lists slack.teams in its hello answer, so a machine sends its bots' Slack rows (the teams a bot is on in and Who can ask there) and a Slack mention of the app reaches the bot; a poll under a hello answered with an older feature list answers hello_required, so a deploy that changes the features reaches every host without a restart`
 603. `BAD-1930 Blackfish login grants relay.use to every signed-in account in its session, refresh and capabilities answers, so Relay pairing with the provider blackfish is not refused as not included with this account`
 604. `BAD-1931 The Mobile page, the pairing step's Relay option, beta line and failure notice name Blackfish (Blackfish Relay, Blackfish Mobile) with forkCloudProvider blackfish, orca keeps upstream's words; the window title is the app's name (Blackfish when packaged) instead of a hardcoded Orca`
+605. `BAD-1927 The Blackfish connector's Linear app install asks for app:mentionable, so people can mention the app user; a mention Linear stores as a profile link is read as @handle; GET /admin/linear/workspaces/<id>/viewer reads who the posting token is`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

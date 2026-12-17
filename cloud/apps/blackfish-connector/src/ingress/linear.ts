@@ -10,6 +10,16 @@ export function linearOrganization(payload: unknown): string | null {
   return id(record(payload).organizationId) ?? null
 }
 
+// A mention picked in Linear's editor is stored in markdown as a link to the profile, not as @name:
+// `[@Name](https://linear.app/<org>/profiles/<handle>)` (the URL may sit in <...>) or the bare URL.
+const PROFILE = String.raw`https://linear\.app/[A-Za-z0-9_-]{1,64}/profiles/([A-Za-z0-9._-]{1,64})`
+const PROFILE_MENTION = new RegExp(String.raw`\[[^\]\n]{0,200}\]\(<?${PROFILE}>?\)|<?${PROFILE}>?`, 'g')
+
+/** Linear markdown with each profile mention written as `@handle`, the way mentions are matched. */
+export function linearMentionsAsHandles(text: unknown): unknown {
+  return typeof text === 'string' ? text.replace(PROFILE_MENTION, (_whole, linked?: string, bare?: string) => `@${linked ?? bare}`) : text
+}
+
 export function readLinear(deliveryId: string, payload: unknown, mentionNames: readonly string[]): LinearRead {
   const body = record(payload)
   const organizationId = id(body.organizationId) ?? null
@@ -28,7 +38,7 @@ export function readLinear(deliveryId: string, payload: unknown, mentionNames: r
       return { organizationId, timestampMs, events: [] }
     }
     const issue = { ...data, team: record(data.team) }
-    const text = quoted([data.title, data.description].filter((part) => typeof part === 'string' && part).join('\n\n'))
+    const text = quoted(linearMentionsAsHandles([data.title, data.description].filter((part) => typeof part === 'string' && part).join('\n\n')))
     const updatedFrom = record(body.updatedFrom)
     const push = (event: string) => out.push(issueEvent(event, organizationId, deliveryId, issue, actorId, label(actor.name), text, link(body.url)))
     if (action === 'create') {
@@ -44,7 +54,7 @@ export function readLinear(deliveryId: string, payload: unknown, mentionNames: r
     }
   } else if (type === 'Comment' && action === 'create') {
     const actorId = id(actor.id) ?? id(data.userId)
-    const text = quoted(data.body)
+    const text = quoted(linearMentionsAsHandles(data.body))
     const issue = record(data.issue)
     const issueId = id(issue.id) ?? id(data.issueId)
     if (actorId && issueId) {

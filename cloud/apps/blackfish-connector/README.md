@@ -37,7 +37,8 @@ The repository never names the real domain: `wrangler.jsonc` is for local runs o
 - `/webhooks/slack/interactions`: Slack interactivity (an item ask's buttons).
 - `/hooks/<hookId>[/<key>]`: a cloud-hosted webhook's calls.
 - `/admin/*` (Bearer `ADMIN_TOKEN`): accounts, host keys, installation links, posting tokens, a
-  Linear app-user install link (BAD-1927), a host's queue and turn state.
+  Linear app-user install link and who a Linear posting token is (BAD-1927), a host's queue and turn
+  state.
 - `/health`.
 
 Not served: a bot's own Slack app and Slack grants (`bots/<id>/slack/*`, `slack/grants`, a bot's
@@ -140,7 +141,9 @@ curl -H "authorization: Bearer $ADMIN_TOKEN" -d '{"workspaceId":"<org id>"}' htt
 ```
 
 A workspace admin opens `authorizeUrl` (good for 7 days, once), picks the organization on Linear's
-consent page and approves the scopes `read,write`. Linear sends the browser back to the same
+consent page and approves the scopes `read,write,app:mentionable`. Without `app:mentionable` Linear
+refuses any comment that mentions the app user ("App user not valid") and its editor does not offer
+it, so an install made before it was asked for needs a new link. Linear sends the browser back to the same
 redirect URI the connect trips use, `https://connector.<domain>/connect/linear/callback`, which tells
 the install by its state, spends the code (PKCE, plus `LINEAR_CLIENT_SECRET` when it is set), checks
 the token is for the organization the link was made for (another one keeps nothing and says so) and
@@ -151,6 +154,17 @@ When Linear refuses the exchange, the page and the Worker log name its OAuth err
 example `invalid_client`) and say when `LINEAR_CLIENT_SECRET` is not set. Worker logs are kept
 (`observability` in `wrangler.jsonc`), so the dashboard's Logs tab shows a failure after the fact.
 An app-user install wants the client secret: deploy with `BLACKFISH_LINEAR_CLIENT_SECRET` stored.
+
+Who the stored token posts as, read with it the way a post reads it (the token is not shown):
+
+```sh
+curl -H "authorization: Bearer $ADMIN_TOKEN" https://connector.<domain>/admin/linear/workspaces/<org id>/viewer
+# -> {"id":"...","name":"<app name>","displayName":"<handle>","app":true,"organization":{"id":"...","name":"..."}}
+```
+
+To ask a bot in Linear, type `@` and pick the app in the editor, then the words. Linear stores the
+picked mention as a profile link (`[@Name](<https://linear.app/<org>/profiles/<handle>>)`), which the
+ingress reads as `@<handle>`, so an organization's `mentionNames` holds the app user's handle.
 
 ## Connect
 
