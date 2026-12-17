@@ -35,7 +35,10 @@ import {
 } from './structured-agent-session-create'
 // Fork (SLRM-2099): refuse new chats while memory is over the threshold, when the user asked to.
 import { assertForkAgentLaunchAllowed } from '../../../../../fork/memory-truth/pressure-state'
-import { forkChatCreatePermissionPerson } from '../../../../../fork/pairing-person/chat-permission-person'
+import {
+  forkChatCreatePermissionPerson,
+  forkChatForkPermissionPerson
+} from '../../../../../fork/pairing-person/chat-permission-person'
 import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
 import { expectingCreatorToReadPromptSuggestions } from './structured-agent-session-creator-reads'
 import { projectReceiptDeviceAttach } from '../subscriptions/structured-agent-session-receipt-devices'
@@ -102,6 +105,8 @@ export async function handleStructuredAgentSessionCreate(
   }
   if ('worktree' in params && params.forkFrom) {
     await ensureHostInstalled(ctx, params.agent)
+    // Fork (BAD-1919): a fork inherits the source chat's mode, so a wider one waits as above.
+    await forkChatForkPermissionPerson(ctx, { ...params, forkFrom: params.forkFrom })
     return requireHost(ctx, params.agent).serializeCreateIntent(
       callerFor(ctx).callerKey,
       params.envelope,

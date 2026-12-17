@@ -1258,6 +1258,21 @@ ones `SLRM-123 `).
     settings store: Full access refused with no window while the default is Ask, Auto asked once
     and going after Allow, Ask or no mode and every person caller at once, a Full access default
     unasked, and the asking chat's own mode).
+  - **A fork of a chat (BAD-1919).** `agentSession.create` with `forkFrom` takes no options and the
+    fork inherits the source chat's permission mode (`structured-agent-session-fork.ts`), so the
+    BAD-1855 check saw no asked mode and an agent on Ask that named a Full access chat got a Full
+    access fork with nobody asked. Now the source chat's mode is the asked mode: a fork whose source
+    runs wider than both the owner's default for that agent and the asking chat's own mode waits for
+    Allow (`chat-permission`, naming the source chat and both modes) from a caller the transport
+    does not prove is a person, and is refused with no window. The window, a paired window and a
+    phone fork at once; a source no wider than the default, or with no mode, forks unasked. No orca
+    command forks a chat, so the agent route is the RPC by hand, local or from a paired computer.
+    Code: `chat-permission-person.ts` (`forkChatForkPermissionPerson`); upstream hook:
+    `structured-agent-session-create-handler.ts` (the `forkFrom` branch, before the create intent
+    is serialized). Tests: `chat-fork-permission-person.test.ts` (the dispatcher and the real create
+    method over a stand-in host holding the source record: refused from the three agent callers
+    with no window, asked once naming the fork and forking only after Allow, every person caller and
+    a source at Ask or with no mode at once, and the asking chat's own mode).
   - **An automation's saved mode (BAD-1894).** A project automation's launch setup saves a
     permission mode (`launchPreferences.permissionMode`, or a mode its arguments name, such as
     `--dangerously-skip-permissions`) that every run's chat or terminal starts at, and
@@ -13214,6 +13229,7 @@ Apply these in this order. Each one is a single commit.
 610. `BAD-1937 Tests: upstream's device registry durability test fails the directory sync after the registry file's rename instead of the second fsync, which the fork's device rows record (BAD-1579) takes first; test only`
 611. `BAD-1927 The Blackfish connector takes Linear agent session events (created, prompted) from the OAuth app's webhook: an immediate thought, the session's comment routed once with its Comment webhook, and the bot's reply posted as the session's response activity; a mention that names no bot goes to the router bot (dispatcher), else the bot named like the app, and one no bot takes is answered in its thread`
 612. `BAD-1927 A Linear comment or issue written by an app user (email on oauthapp.linear.app) or marked botActor never starts or continues a bot conversation in the Blackfish connector, so a mention typed by another app does not get an access ask`
+613. `BAD-1919 agentSession.create with forkFrom counts the source chat's permission mode as the asked mode, so an agent's fork of a chat wider than the owner's default and its own waits for a person and is refused with no window; a person's fork goes as before`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

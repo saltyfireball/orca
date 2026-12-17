@@ -85,7 +85,12 @@ export async function forkChatCreatePermissionPerson(
       structuredAgentSessionLaunchSeedOptions(agent: string): Record<string, string> | undefined
     }
   },
-  params: { agent: string; envelope: { sessionId: string }; options?: Record<string, string> },
+  params: {
+    agent: string
+    envelope: { sessionId: string }
+    options?: Record<string, string>
+    forkOf?: () => Promise<string>
+  },
   callerChatMode: string | undefined = callerChatPermissionMode(ctx)
 ): Promise<void> {
   const asked = params.options?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID]
@@ -108,8 +113,32 @@ export async function forkChatCreatePermissionPerson(
     ctx,
     'chat-permission',
     { transportAgent: transportAgent(ctx) },
-    `A new ${params.agent} chat at ${asked}; your default for ${params.agent} is ${ownerDefault ?? 'Ask'}${callerChatMode ? ` and the asking chat runs at ${callerChatMode}` : ''}.`,
+    `${params.forkOf ? `A fork of ${await params.forkOf()}` : `A new ${params.agent} chat`} at ${asked}; your default for ${params.agent} is ${ownerDefault ?? 'Ask'}${callerChatMode ? ` and the asking chat runs at ${callerChatMode}` : ''}.`,
     { label: 'a new chat', id: params.envelope.sessionId }
+  )
+}
+
+/** BAD-1919: a create with forkFrom takes no options and inherits the source chat's permission mode
+ *  (structured-agent-session-fork.ts), so that mode is the one the fork asks for. */
+export async function forkChatForkPermissionPerson(
+  ctx: Parameters<typeof forkChatCreatePermissionPerson>[0],
+  params: { agent: string; envelope: { sessionId: string }; forkFrom: { sessionId: string } },
+  callerChatMode: string | undefined = callerChatPermissionMode(ctx)
+): Promise<void> {
+  const source = params.forkFrom.sessionId
+  const sourceMode = getStructuredAgentSessionHost()?.deps.store.getRecord(source)?.permissionMode
+  if (!sourceMode || isPersonCaller(ctx)) {
+    return
+  }
+  await forkChatCreatePermissionPerson(
+    ctx,
+    {
+      agent: params.agent,
+      envelope: params.envelope,
+      options: { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: sourceMode },
+      forkOf: async () => (await forkChatLabel(ctx.runtime, source)) ?? 'a chat'
+    },
+    callerChatMode
   )
 }
 
