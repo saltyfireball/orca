@@ -253,12 +253,17 @@ jobs:
           if ($setup.ExitCode -ne 0) { throw "The installer exited with $($setup.ExitCode)" }
           $exe = Join-Path $installDir 'Orca.exe'
           if (-not (Test-Path $exe)) { throw "No $exe after install" }
-          $uninstaller = Join-Path $installDir 'Uninstall Blackfish.exe'
-          if (-not (Test-Path $uninstaller)) { throw "No $uninstaller after install" }
+          Get-ChildItem $installDir -File | ForEach-Object { Write-Host "installed: $($_.Name)" }
           $entry = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' |
             Get-ItemProperty | Where-Object { $_.DisplayName -like 'Blackfish*' }
-          if (-not $entry) { throw 'No Blackfish uninstall entry' }
+          if (@($entry).Count -ne 1) { throw 'Expected one Blackfish uninstall entry' }
           Write-Host "Installed $($entry.DisplayName) $($entry.DisplayVersion) at $installDir"
+          Write-Host "Uninstall: $($entry.UninstallString)"
+          # The entry's command: the quoted uninstaller and its mode argument (/currentuser).
+          if ($entry.UninstallString -notmatch '^"([^"]+)"\s*(.*)$') { throw "Unreadable UninstallString $($entry.UninstallString)" }
+          $uninstaller = $Matches[1]
+          $uninstallArgs = @($Matches[2] -split '\s+' | Where-Object { $_ }) + '/S'
+          if (-not (Test-Path $uninstaller)) { throw "No $uninstaller after install" }
           if ($entry.DisplayVersion -ne $env:VERSION) { throw "Installed $($entry.DisplayVersion), expected $env:VERSION" }
 
           $cli = Join-Path $installDir 'resources\bin\orca.exe'
@@ -295,7 +300,7 @@ jobs:
           # Any process still in the install folder (a relocated daemon runs outside it).
           Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like "$installDir\*" } |
             ForEach-Object { Write-Host "Stopping leftover $($_.Name) $($_.ProcessId)"; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-          $remove = Start-Process -FilePath $uninstaller -ArgumentList '/S' -PassThru -Wait
+          $remove = Start-Process -FilePath $uninstaller -ArgumentList $uninstallArgs -PassThru -Wait
           if ($remove.ExitCode -ne 0) { throw "The uninstaller exited with $($remove.ExitCode)" }
           # The uninstaller copies itself to temp and finishes there.
           $deadline = (Get-Date).AddSeconds(60)
