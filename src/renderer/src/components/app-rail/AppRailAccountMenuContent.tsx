@@ -17,6 +17,7 @@ import {
   type SetupMilestones
 } from '@/components/sidebar/chrome/help-menu-controller'
 import { refocusTriggerIfFocusLost } from './app-rail-menu-focus'
+import { useForkCloudSignInLabel } from '@/fork/cloud-sign-in-copy/fork-cloud-sign-in-copy'
 import type { AppRailAccount } from './AppRailAccountMenu'
 
 export type AppRailAccountMenuContentProps = {
@@ -55,6 +56,8 @@ export function AppRailAccountMenuContent({
     Boolean(orcaProfileSignInProgress)
   )
   const settingsShortcut = useOptionalShortcutLabel('app.settings')
+  // Fork (BAD-1907): with the provider blackfish, "Sign in to Blackfish" for a sign-in and a reconnect.
+  const forkSignInLabel = useForkCloudSignInLabel()
 
   return (
     <DropdownMenuContent
@@ -110,9 +113,11 @@ export function AppRailAccountMenuContent({
           )}
           {signingIn
             ? t('auto.components.OrcaSignInProgress.signingIn', 'Signing in…')
-            : reconnect
-              ? t('auto.components.settings.orcaAccount.signInAgain', 'Sign in again')
-              : t('appRail.signIn', 'Sign in')}
+            : forkSignInLabel
+              ? forkSignInLabel
+              : reconnect
+                ? t('auto.components.settings.orcaAccount.signInAgain', 'Sign in again')
+                : t('appRail.signIn', 'Sign in')}
         </DropdownMenuItem>
       ) : null}
       {account || canSignIn ? <DropdownMenuSeparator /> : null}

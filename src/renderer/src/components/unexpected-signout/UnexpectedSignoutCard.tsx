@@ -11,6 +11,7 @@ import {
   unexpectedSignoutEventIdOf
 } from './unexpected-signout-visibility'
 import { appStoreActions } from '@/store/actions'
+import { useForkCloudProviderNow } from '@/fork/cloud-sign-in-copy/fork-cloud-sign-in-copy'
 
 const LazyUnexpectedSignoutCardBody = lazyWithRetry(
   () =>
@@ -40,6 +41,8 @@ export function UnexpectedSignoutCard(): React.JSX.Element | null {
   const persistedDismissedEventId = useAppStoreKey('dismissedUnexpectedSignoutVersion')
   const dismissedEventIds = useAppStoreKey('unexpectedSignoutDismissedVersions')
   const dismissForEvent = appStoreActions.dismissUnexpectedSignoutCard
+  // Fork (BAD-1907): with the provider none no hosted service is used, so no sign-in prompt.
+  const cloudOff = useForkCloudProviderNow() === 'none'
   const [authRefreshReady, setAuthRefreshReady] = useState(false)
   const [preview] = useState(readPreviewFlag)
   const [previewDismissed, setPreviewDismissed] = useState(false)
@@ -92,11 +95,13 @@ export function UnexpectedSignoutCard(): React.JSX.Element | null {
     persistedDismissedEventId !== null && !dismissedEventIds.includes(persistedDismissedEventId)
       ? [...dismissedEventIds, persistedDismissedEventId]
       : dismissedEventIds
-  const eligible = shouldShowUnexpectedSignoutCard({
-    authStatus,
-    persistedUIReady,
-    dismissedEventIds: appearance === 'visible' ? [] : allDismissedEventIds
-  })
+  const eligible =
+    !cloudOff &&
+    shouldShowUnexpectedSignoutCard({
+      authStatus,
+      persistedUIReady,
+      dismissedEventIds: appearance === 'visible' ? [] : allDismissedEventIds
+    })
   const visible = preview
     ? persistedUIReady && !previewDismissed
     : authRefreshReady && appearance !== 'closed' && eligible

@@ -8,6 +8,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from '../../orca-profiles/OrcaSignInProgress'
+import { useForkCloudSignInLabel } from '@/fork/cloud-sign-in-copy/fork-cloud-sign-in-copy'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
@@ -45,6 +46,8 @@ export function ArtifactsSettingsPane({
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
+  // Fork (BAD-1907): with the provider blackfish, "Sign in to Blackfish" for a sign-in and a reconnect.
+  const forkSignInLabel = useForkCloudSignInLabel()
   const openArtifactsPage = appStoreActions.openArtifactsPage
   const authStatus = useAppStoreKey('orcaProfileAuthStatus')
   const signedIn = authStatus?.state === 'connected'
@@ -196,9 +199,10 @@ export function ArtifactsSettingsPane({
               </p>
             </div>
             <OrcaSignInButton size="sm" disabled={authStatus?.configured !== true}>
-              {authStatus?.state === 'reconnect-required'
-                ? t('auto.components.settings.artifacts.signInAgain', 'Sign in again')
-                : t('auto.components.settings.artifacts.signIn', 'Sign in to Orca')}
+              {forkSignInLabel ??
+                (authStatus?.state === 'reconnect-required'
+                  ? t('auto.components.settings.artifacts.signInAgain', 'Sign in again')
+                  : t('auto.components.settings.artifacts.signIn', 'Sign in to Orca'))}
             </OrcaSignInButton>
             <OrcaSignInWaitNotice className="basis-full" />
           </section>

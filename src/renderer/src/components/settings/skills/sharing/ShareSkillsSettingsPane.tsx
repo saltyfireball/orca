@@ -7,6 +7,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from '../../../orca-profiles/OrcaSignInProgress'
+import { useForkCloudSignInLabel } from '@/fork/cloud-sign-in-copy/fork-cloud-sign-in-copy'
 import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
 import {
   getHostSettingUnsupportedNote,
@@ -25,6 +26,8 @@ export function ShareSkillsSettingsPane({
   hostScope: SettingsHostScope
 }): React.JSX.Element {
   const t = useTranslate()
+  // Fork (BAD-1907): with the provider blackfish, "Sign in to Blackfish" for a sign-in and a reconnect.
+  const forkSignInLabel = useForkCloudSignInLabel()
   const openSkillsPage = appStoreActions.openSkillsPage
   const openSkillsSharedLinks = appStoreActions.openSkillsSharedLinks
   const settings = useAppStoreKey('settings')
@@ -176,9 +179,10 @@ export function ShareSkillsSettingsPane({
             </div>
             {!isWebClient ? (
               <OrcaSignInButton size="sm" disabled={authStatus?.configured !== true}>
-                {authStatus?.state === 'reconnect-required'
-                  ? t('auto.components.settings.shareSkills.signInAgain', 'Sign in again')
-                  : t('auto.components.settings.shareSkills.signIn', 'Sign in to Orca')}
+                {forkSignInLabel ??
+                  (authStatus?.state === 'reconnect-required'
+                    ? t('auto.components.settings.shareSkills.signInAgain', 'Sign in again')
+                    : t('auto.components.settings.shareSkills.signIn', 'Sign in to Orca'))}
               </OrcaSignInButton>
             ) : null}
             {!isWebClient ? <OrcaSignInWaitNotice className="basis-full" /> : null}

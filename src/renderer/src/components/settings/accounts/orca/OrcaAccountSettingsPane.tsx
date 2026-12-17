@@ -10,6 +10,7 @@ import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translat
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { OrcaProfileSignOutConfirmDialog } from '../../../orca-profiles/OrcaProfileSignOutConfirmDialog'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from '../../../orca-profiles/OrcaSignInProgress'
+import { useForkCloudSignInLabel } from '@/fork/cloud-sign-in-copy/fork-cloud-sign-in-copy'
 import { isOrcaCloudConsoleAvailable } from '../../../../../../shared/orca-cloud-console'
 import {
   getDesktopReportingOrgIds,
@@ -110,6 +111,8 @@ export function OrcaAccountHeader({
 
 export function OrcaAccountSettingsPane(): React.JSX.Element {
   const t = useTranslate()
+  // Fork (BAD-1907): with the provider blackfish, "Sign in to Blackfish" for a sign-in and a reconnect.
+  const forkSignInLabel = useForkCloudSignInLabel()
   const locale = useIntlLocale()
   const authStatus = useAppStoreKey('orcaProfileAuthStatus')
   const signOut = appStoreActions.signOutCurrentOrcaProfile
@@ -164,9 +167,10 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
             </Button>
           ) : (
             <OrcaSignInButton size="sm" disabled={!canConnect}>
-              {authStatus?.state === 'reconnect-required'
-                ? t('auto.components.settings.orcaAccount.signInAgain', 'Sign in again')
-                : t('auto.components.settings.orcaAccount.signIn', 'Sign in to Orca')}
+              {forkSignInLabel ??
+                (authStatus?.state === 'reconnect-required'
+                  ? t('auto.components.settings.orcaAccount.signInAgain', 'Sign in again')
+                  : t('auto.components.settings.orcaAccount.signIn', 'Sign in to Orca'))}
             </OrcaSignInButton>
           )}
           {connected ? null : <OrcaSignInWaitNotice className="basis-full" />}

@@ -4317,6 +4317,27 @@ ones `SLRM-123 `).
     "Blackfish Cloud tests" step runs the tests of every `@blackfish-cloud/*` package (the kit is
     `@blackfish-cloud/worker-kit`); `fork-tests.mjs check` fails on a `cloud/apps/blackfish-*` or
     `cloud/packages/blackfish-*` package with another name or no tests.
+- **Sign-in prompts name the cloud provider (BAD-1907).** After a switch to `blackfish`, the
+  saved link still names the account from upstream's sign-in; its refresh is refused at Blackfish's
+  sign-in, so upstream's "You've been signed out" card asked to sign in again as that old email,
+  with a "Sign in to Orca" button. That session ending is expected on a switch, and a Blackfish
+  account is a GitHub login.
+  - **The prompts.** `src/renderer/src/fork/cloud-sign-in-copy/fork-cloud-sign-in-copy.ts` reads
+    `forkCloudProvider` from the saved settings. With `blackfish` the card reads "Sign in to
+    Blackfish", asks to sign in to Blackfish with GitHub (no saved email, no "again"), names the
+    relay Blackfish Relay, and its button says "Sign in to Blackfish with GitHub"; the account
+    menu's Sign in / Sign in again and the Sign in buttons of the Orca account, Artifacts and Share
+    skills settings panes say "Sign in to Blackfish". With `orca` every word is upstream's. With
+    `none` the card does not show (sign-in also reads as not configured, which hides the rest).
+    The buttons start the same sign-in, which already follows the provider (BAD-1888).
+  - **Upstream hooks.** `UnexpectedSignoutCard.tsx` (hidden with `none`),
+    `UnexpectedSignoutCardBody.tsx` (`useForkSignInCardCopy`), `AppRailAccountMenuContent.tsx`,
+    `OrcaAccountSettingsPane.tsx`, `ArtifactsSettingsPane.tsx` and `ShareSkillsSettingsPane.tsx`
+    (`useForkCloudSignInLabel` ahead of the stock label).
+  - **Tests.** `fork-cloud-sign-in-copy.test.tsx` renders the card, the menu and the account pane
+    for each provider and clicks the card's button through the real store action;
+    `fork-cloud-sign-in-switch.test.ts` links a profile to an old account and checks that with
+    `blackfish` its status carries `login.<domain>` as the sign-in origin and the sign-in opens it.
 - **Blackfish Cloud push and relay (BAD-1891).** Two more Blackfish Workers, so a phone paired
   through Blackfish Cloud gets notifications and can reach its desktop from anywhere; the details are
   in [docs/blackfish-cloud.md](docs/blackfish-cloud.md) ("push" and "relay").
@@ -13008,6 +13029,7 @@ Apply these in this order. Each one is a single commit.
 594. `BAD-1889 The connector's GitHub Setup URL answers an install made on GitHub itself (no state) with a page saying to return to Orca and connect GitHub, not an expired sign-in; the installation comes from the app's installation webhook`
 595. `BAD-1901 The Linux server smoke images are pulled with a bounded retry, then anonymously, then from a mirror of Docker's official images, and a pull no source gives fails the step by name (pull-smoke-images.sh; one-line hook in orca-server-artifact.yml)`
 596. `BAD-1901 The linux_musl template lanes pull their digest-pinned Alpine Node image through pull-smoke-images.sh --print (retry, anonymous, then a mirror's reference to the same digest); a second one-line hook in node-server-tests.yml`
+597. `BAD-1907 Sign-in prompts name the cloud provider: with forkCloudProvider blackfish the signed-out card is a plain Sign in to Blackfish with GitHub prompt (no saved email, no again, Blackfish Relay), and the account menu and the Orca account, Artifacts and Share skills sign-in buttons say Sign in to Blackfish; orca keeps upstream's words, none hides the card`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

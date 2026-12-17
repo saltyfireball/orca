@@ -7,6 +7,7 @@ import { Card } from '../ui/card'
 import { NoticeCloseButton } from '../ui/notice-close-button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from '../orca-profiles/OrcaSignInProgress'
+import { useForkSignInCardCopy } from '@/fork/cloud-sign-in-copy/fork-cloud-sign-in-copy'
 
 function FeatureRow({
   icon: Icon,
@@ -39,6 +40,8 @@ export function UnexpectedSignoutCardBody({
 }): React.JSX.Element {
   const t = useTranslate()
   const [expanded, setExpanded] = useState(false)
+  // Fork (BAD-1907): with the provider blackfish, a plain Blackfish sign-in prompt, no saved email.
+  const forkCopy = useForkSignInCardCopy()
 
   return (
     <div>
@@ -57,21 +60,24 @@ export function UnexpectedSignoutCardBody({
           <div className="flex items-center gap-2">
             <CircleUserRound className="size-4 text-muted-foreground" />
             <h3 id="unexpected-signout-heading" className="text-sm font-semibold">
-              {t('auto.components.UnexpectedSignoutCard.9f2c1a4b7d', "You've been signed out")}
+              {forkCopy?.heading ??
+                t('auto.components.UnexpectedSignoutCard.9f2c1a4b7d', "You've been signed out")}
             </h3>
           </div>
 
           <p className="text-sm text-muted-foreground">
-            {email
-              ? t(
-                  'auto.components.UnexpectedSignoutCard.7b4d9e1f2a',
-                  'Sign in again as {{value0}} to restore Artifact sharing, Orca Relay, and skill sharing.',
-                  { value0: email }
-                )
-              : t(
-                  'auto.components.UnexpectedSignoutCard.5a1c8d3e6f',
-                  'Sign in again to restore Artifact sharing, Orca Relay, and skill sharing.'
-                )}
+            {forkCopy
+              ? forkCopy.body
+              : email
+                ? t(
+                    'auto.components.UnexpectedSignoutCard.7b4d9e1f2a',
+                    'Sign in again as {{value0}} to restore Artifact sharing, Orca Relay, and skill sharing.',
+                    { value0: email }
+                  )
+                : t(
+                    'auto.components.UnexpectedSignoutCard.5a1c8d3e6f',
+                    'Sign in again to restore Artifact sharing, Orca Relay, and skill sharing.'
+                  )}
           </p>
 
           <Collapsible open={expanded} onOpenChange={setExpanded}>
@@ -92,18 +98,27 @@ export function UnexpectedSignoutCardBody({
               <FeatureRow
                 icon={Files}
                 title={t('auto.components.UnexpectedSignoutCard.8d2e4f7a1b', 'Artifact sharing')}
-                description={t(
-                  'auto.components.UnexpectedSignoutCard.2c9a5b6e8d',
-                  'Publish HTML and Markdown files and manage every shared link from Orca.'
-                )}
+                description={
+                  forkCopy?.artifactsDescription ??
+                  t(
+                    'auto.components.UnexpectedSignoutCard.2c9a5b6e8d',
+                    'Publish HTML and Markdown files and manage every shared link from Orca.'
+                  )
+                }
               />
               <FeatureRow
                 icon={Smartphone}
-                title={t('auto.components.UnexpectedSignoutCard.6e3f1a9c5b', 'Orca Relay')}
-                description={t(
-                  'auto.components.UnexpectedSignoutCard.4b7d2e8f1a',
-                  'Connect Orca Mobile to this desktop across cellular or any Wi-Fi.'
-                )}
+                title={
+                  forkCopy?.relayTitle ??
+                  t('auto.components.UnexpectedSignoutCard.6e3f1a9c5b', 'Orca Relay')
+                }
+                description={
+                  forkCopy?.relayDescription ??
+                  t(
+                    'auto.components.UnexpectedSignoutCard.4b7d2e8f1a',
+                    'Connect Orca Mobile to this desktop across cellular or any Wi-Fi.'
+                  )
+                }
               />
               <FeatureRow
                 icon={BookOpen}
@@ -118,7 +133,8 @@ export function UnexpectedSignoutCardBody({
 
           <div className="mt-0.5 flex gap-2">
             <OrcaSignInButton variant="default" size="sm" className="flex-1" disabled={!canConnect}>
-              {t('auto.components.UnexpectedSignoutCard.c5b3e8a17d', 'Sign in to Orca')}
+              {forkCopy?.button ??
+                t('auto.components.UnexpectedSignoutCard.c5b3e8a17d', 'Sign in to Orca')}
             </OrcaSignInButton>
           </div>
           <OrcaSignInWaitNotice />
