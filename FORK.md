@@ -4036,7 +4036,8 @@ ones `SLRM-123 `).
     organization or Slack team to the account the operator links it to. Accounts and hosts are many
     from the start (D1), and the operator's `/admin` API makes accounts, issues host keys (shown once,
     kept as a hash) and links installations. The cloud README (`cloud/apps/blackfish-connector/README.md`)
-    has the deploy and setup steps.
+    has the deploy and setup steps, and `slack-manifest.yaml` beside it is the Slack app to paste
+    (every scope, event, URL and the bot user the code uses; BAD-1896).
   - **Bot conversations, connect trips, links and shares (BAD-1893).** The rest of the contract,
     multi-user, so a Blackfish-provider host has every connector feature an Orca-provider host has
     except those listed under Not built yet.

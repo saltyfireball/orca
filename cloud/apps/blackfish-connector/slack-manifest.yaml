@@ -1,0 +1,50 @@
+# The Slack app the Blackfish connector uses (BAD-1896). Replace <domain> with the Blackfish
+# domain, then paste this at https://api.slack.com/apps > Create New App > From a manifest.
+# Every entry is one the connector's code uses (README.md, "Slack app"):
+#   user scopes  openid, profile, email   Sign in with Slack on a connect trip (providers.ts)
+#   app_mentions:read                     the app_mention event (ingress/slack.ts)
+#   channels:history, groups:history      message.channels and message.groups, and the actions
+#                                         verb read (conversations.history and .replies)
+#   reactions:read                        the reaction_added event
+#   chat:write                            replies, a bot's own posts, item ask cards, edit and delete
+#   reactions:write                       pickup and done reactions, the actions verb react
+#   users:read                            users.info, naming who asked for access
+# Token rotation stays off: the operator stores the bot token once (PUT /admin/post-tokens).
+display_information:
+  name: Blackfish
+  description: Wakes your Orca bots when they are mentioned in Slack.
+  background_color: "#1b2a3a"
+features:
+  bot_user:
+    display_name: Blackfish
+    always_online: true
+oauth_config:
+  redirect_urls:
+    - https://connector.<domain>/connect/slack/callback
+  scopes:
+    user:
+      - openid
+      - profile
+      - email
+    bot:
+      - app_mentions:read
+      - channels:history
+      - groups:history
+      - reactions:read
+      - chat:write
+      - reactions:write
+      - users:read
+settings:
+  event_subscriptions:
+    request_url: https://connector.<domain>/webhooks/slack
+    bot_events:
+      - app_mention
+      - message.channels
+      - message.groups
+      - reaction_added
+  interactivity:
+    is_enabled: true
+    request_url: https://connector.<domain>/webhooks/slack/interactions
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false

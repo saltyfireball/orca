@@ -76,9 +76,33 @@ avatar) and Discord. Those routes answer 404, which the desktop reads as that fe
   call is queued for the hook's rule when the host's hello lists it and its filters match, and the
   key never reaches the stored call. Keys are kept as hashes and sealed with `TOKEN_KEY`.
 
-The Slack app needs, beyond BAD-1893's, the bot scopes `reactions:write`, `users:read`,
-`channels:history` (and `groups:history` for private channels), and Interactivity on with the request
-URL `https://connector.<domain>/webhooks/slack/interactions`.
+## Slack app
+
+`slack-manifest.yaml` is the whole Slack app: replace `<domain>` and paste it at
+https://api.slack.com/apps > Create New App > From a manifest. It holds only what the code uses: the
+user scopes `openid profile email` (Sign in with Slack), the bot scopes `app_mentions:read`,
+`channels:history`, `groups:history`, `reactions:read`, `chat:write`, `reactions:write` and
+`users:read`, the events `app_mention`, `message.channels`, `message.groups` and `reaction_added` to
+`/webhooks/slack`, Interactivity to `/webhooks/slack/interactions`, the redirect URL
+`/connect/slack/callback`, and a bot user. Token rotation is off, since the bot token is stored once.
+
+Then:
+
+1. Store the app's credentials. Basic Information > App Credentials shows the Client ID
+   (`BLACKFISH_SLACK_CLIENT_ID`), the Client Secret (`BLACKFISH_SLACK_CLIENT_SECRET`) and the
+   Signing Secret (`BLACKFISH_CONNECTOR_SLACK_SIGNING_SECRET`).
+2. Deploy (below), so the Worker has them; Slack checks the Event Subscriptions URL against the live
+   Worker (Event Subscriptions > Retry if it was created first).
+3. Install the app to the workspace (OAuth & Permissions > Install to Workspace). Desktop Connect
+   buttons only sign a person in with Slack; they do not install the bot.
+4. Link the team to its owner's account and store its Bot User OAuth Token (`xoxb-`, on OAuth &
+   Permissions) with `POST /admin/installations` and `PUT /admin/post-tokens` (Sources and Bot
+   conversations below). The bot token lives in D1, sealed with `TOKEN_KEY`, not in the deploy.
+5. Invite the bot to each channel it should hear (`/invite @Blackfish`). Teammates then use the
+   desktop's Settings > Connect Slack, which proves who they are in that team.
+
+A second workspace is a second install of the same app (Manage Distribution turns on installs
+outside the app's own workspace) with its own link and posting token.
 
 ## Bot conversations
 
@@ -176,7 +200,7 @@ the Worker's own name (`SECRETS` in `scripts/deploy-config.mjs`):
   link the organization with its signing secret:
   `POST /admin/installations {"source":"linear","workspaceId":"<org id>","accountId":"<account>","webhookSecret":"<secret>","mentionNames":["<name>"]}`.
 - **Slack**: Event Subscriptions to `https://connector.<domain>/webhooks/slack` (app_mention,
-  message.channels, reaction_added), the signing secret as `SLACK_SIGNING_SECRET`, and the team
+  message.channels, message.groups, reaction_added; `slack-manifest.yaml` sets them), the signing secret as `SLACK_SIGNING_SECRET`, and the team
   linked with `POST /admin/installations {"source":"slack","workspaceId":"<team id>","accountId":"<account>"}`.
 
 ## Admin

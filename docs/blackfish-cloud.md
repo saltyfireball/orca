@@ -256,6 +256,8 @@ source apps to create and the deploy. In short:
   Slack interactivity at `/webhooks/slack/interactions`) and cloud-hosted webhooks
   (`https://connector.<domain>/hooks/<hookId>/<key>`). Not served: Discord and a bot's own Slack
   app.
+- **The Slack app**: `cloud/apps/blackfish-connector/slack-manifest.yaml` (replace `<domain>`;
+  the README's "Slack app" section has the steps after it is created).
 
 Secrets: `ADMIN_TOKEN`, `TOKEN_KEY`, the GitHub App's `GITHUB_APP_ID`, `GITHUB_APP_SLUG`,
 `GITHUB_APP_BOT_USER_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`
