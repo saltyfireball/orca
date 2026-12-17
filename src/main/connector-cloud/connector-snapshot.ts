@@ -9,6 +9,7 @@ import {
 } from '../../shared/connectors/connector-cloud-contract'
 import type { ConversationSnapshot } from '../external-conversations/external-conversation-events'
 import { connectorWireId } from '../external-conversations/external-conversation-wire-id'
+import { forkPersonOnlyForCloud } from '../fork/bot-approvers/person-only-forms'
 
 type Snapshot = Extract<ConnectorEvent, { kind: 'snapshot' }>
 
@@ -18,6 +19,10 @@ export const jsonBytes = (value: unknown): number => Buffer.byteLength(JSON.stri
  *  same digest. */
 export const wirePrompt = (prompt: ConnectorPrompt): ConnectorPrompt => {
   const promptId = connectorWireId(prompt.promptId)
+  // Fork (BAD-1921): a cloud answer names no sender, so a person-only form is answered in Orca.
+  if (forkPersonOnlyForCloud(prompt)) {
+    return { ...unsupported(prompt), promptId }
+  }
   return prompt.kind === 'unsupported'
     ? { ...prompt, promptId }
     : {

@@ -24,6 +24,8 @@ export type LarkPendingPrompt = {
   externalId: string
   promptId: string
   kind: 'approval' | 'question'
+  /** Fork (BAD-1921): an MCP server's form; only the owner's tap answers it. */
+  personOnly?: true
   title: string
   openMessageId: string
   options?: readonly { id: string; label: string }[]

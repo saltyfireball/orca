@@ -1,6 +1,7 @@
 import type { ConnectorAnswer } from '../../shared/connectors/connector-cloud-contract'
 import { currentChat } from './external-conversation-chat'
 import { answerChatPrompt } from './external-conversation-chat-prompts'
+import { forkAnswerByOwner } from '../fork/bot-approvers/person-only-forms'
 import type { ConversationEvents } from './external-conversation-events'
 import { requireLink } from './external-conversation-links'
 import type { ExternalConversationHost } from './external-conversation-host'
@@ -16,7 +17,7 @@ export async function answerConversation(
   host: ExternalConversationHost,
   seam: AnswerSeam,
   key: ConversationKey,
-  answer: { promptId: string; signal: AbortSignal } & ConnectorAnswer
+  answer: { promptId: string; signal: AbortSignal; byOwner?: boolean } & ConnectorAnswer
 ): Promise<Delivery> {
   if (answer.signal.aborted) {
     return refused('connectors_disabled')
@@ -33,7 +34,8 @@ export async function answerConversation(
   // Kept unless it surely landed: an unproven one at worst reads answered in Orca, as before.
   let outcome: Delivery | null = null
   try {
-    outcome = await answerChatPrompt(currentChat(host.chat), link, answer, (promptId) => {
+    const owned = { ...answer, byOwner: forkAnswerByOwner(key, answer.byOwner) }
+    outcome = await answerChatPrompt(currentChat(host.chat), link, owned, (promptId) => {
       keep = seam.events?.answering(link.paneKey, promptId)
     })
     return outcome

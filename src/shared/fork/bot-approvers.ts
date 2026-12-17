@@ -11,12 +11,17 @@ export function forkBotApprovers(bot: { forkApprovers?: ForkBotApprovers }): For
 }
 
 /** Null when this sender may approve; else the short reason the chat app shows them. Questions and
- *  Stop are not approvals: whoever may ask still answers and stops. */
+ *  Stop are not approvals: whoever may ask still answers and stops. BAD-1921: an MCP server's form
+ *  (personOnly) is the owner's alone, whoever the bot lets approve. */
 export function forkApprovalRefusal(
   bot: { name: string; forkApprovers?: ForkBotApprovers },
   role: 'owner' | 'member' | null,
-  isApproval: boolean
+  isApproval: boolean,
+  personOnly = false
 ): string | null {
+  if (personOnly && role !== 'owner') {
+    return `Only the owner answers this form for ${bot.name}. It stays open for them.`
+  }
   if (!isApproval || role === 'owner' || forkBotApprovers(bot) === 'askers') {
     return null
   }

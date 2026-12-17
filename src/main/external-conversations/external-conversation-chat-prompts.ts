@@ -23,6 +23,10 @@ import {
 } from './external-conversation-chat'
 import { refused, type Delivery } from './external-conversation-types'
 import { connectorWireId } from './external-conversation-wire-id'
+import {
+  forkPersonOnlyAnswerRefused,
+  forkPersonOnlyMark
+} from '../fork/bot-approvers/person-only-forms'
 
 /** The first pending prompt as of the chat's last status publish. */
 function pendingItem(
@@ -104,6 +108,7 @@ export function pendingChatPrompt(
       promptId,
       question: question.question,
       ...(question.header ? { header: question.header } : {}),
+      ...forkPersonOnlyMark(item),
       options: question.options.map(({ label, description }, index) => ({
         id: optionWireId(index),
         label,
@@ -174,7 +179,7 @@ function answerFields(item: AgentJournalRenderItem, answer: ConnectorAnswer) {
 export async function answerChatPrompt(
   chat: ConversationChat | null,
   link: ExternalConversationLink,
-  answer: { promptId: string; signal: AbortSignal } & ConnectorAnswer,
+  answer: { promptId: string; signal: AbortSignal; byOwner?: boolean } & ConnectorAnswer,
   taking?: (promptId: string) => void
 ): Promise<Delivery> {
   const work = await chat?.currentWork(link.sessionId)
@@ -183,6 +188,10 @@ export async function answerChatPrompt(
     .find(({ itemId }) => itemId === answer.promptId || connectorWireId(itemId) === answer.promptId)
   if (!chat || !item) {
     return refused('prompt_not_pending')
+  }
+  // Fork (BAD-1921): an MCP server's form is the owner's to answer, here as in Orca (BAD-1864).
+  if (forkPersonOnlyAnswerRefused(item, answer.byOwner)) {
+    return refused('prompt_unsupported')
   }
   taking?.(item.itemId)
   if (answer.text === undefined && item.body.kind !== 'approval' && !buttonQuestion(item)) {

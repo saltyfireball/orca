@@ -36,6 +36,7 @@ export type PendingTelegramPrompt = {
   externalId: string
   promptId: string
   isApproval: boolean
+  personOnly?: true
   chatId: number
   messageId: number
   promptText: string
@@ -115,6 +116,7 @@ export async function postTelegramPrompt(
     externalId,
     promptId: prompt.promptId,
     isApproval,
+    ...(prompt.kind === 'question' && prompt.personOnly ? { personOnly: true as const } : {}),
     chatId: target.chatId,
     messageId: msg.message_id,
     promptText: text,
@@ -135,7 +137,7 @@ export async function resolveTelegramCallback(params: {
   const answer = (text?: string, showAlert?: boolean) =>
     client.answerCallbackQuery({ callbackQueryId: cb.query.id, text, showAlert })
   // Fork (BAD-1868): upstream's canActOnLocalConversation, and a member's approval refused.
-  const { allowed, refusal: forkRefusal } = forkTelegramTap(cb, prompts.find(cb.token))
+  const { allowed, refusal: forkRefusal, owned } = forkTelegramTap(cb, prompts.find(cb.token))
   if (cb.action === 'stop') {
     if (!allowed) {
       await answer('Only the owner or invited people can stop this.', true)
@@ -166,7 +168,7 @@ export async function resolveTelegramCallback(params: {
   answering.add(cb.token)
   const key = { source: 'telegram' as const, externalId: pending.externalId }
   const result = await answer()
-    .then(() => seam?.answer(host(), key, pending.promptId, opt.id))
+    .then(() => seam?.answer(host(), key, pending.promptId, owned(opt.id)))
     .catch(() => undefined)
     .finally(() => answering.delete(cb.token))
   if (result?.outcome === 'refused' && result.reason === 'prompt_not_pending') {

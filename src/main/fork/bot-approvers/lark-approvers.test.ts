@@ -58,7 +58,11 @@ function setup(forkApprovers?: ForkBotApprovers) {
     }
   })
   // Each card in a chat of its own: a new prompt closes the chat's older card.
-  const card = async (kind: LarkPendingPrompt['kind'], id: string): Promise<void> => {
+  const card = async (
+    kind: LarkPendingPrompt['kind'],
+    id: string,
+    personOnly?: true
+  ): Promise<void> => {
     const externalId = larkConversationExternalId(APP, `oc_${id}`)
     await router.promptCards.handle(
       {
@@ -79,6 +83,7 @@ function setup(forkApprovers?: ForkBotApprovers) {
                 kind: 'question',
                 promptId: id,
                 question: 'Which one?',
+                ...(personOnly ? { personOnly } : {}),
                 options: [{ id: 'allow', label: 'This one' }]
               }
       },
@@ -88,6 +93,7 @@ function setup(forkApprovers?: ForkBotApprovers) {
           externalId,
           promptId: id,
           kind,
+          ...(personOnly ? { personOnly } : {}),
           title: kind === 'approval' ? 'Approve bash' : 'Question',
           openMessageId: `om_${id}`,
           options: [{ id: 'allow', label: 'Approve' }]
@@ -152,5 +158,26 @@ describe('Feishu or Lark approvals (BAD-1868)', () => {
       })
     ).toEqual({ toast: { type: 'info', content: 'Stopping…' } })
     expect(stops).toEqual([externalId])
+  })
+})
+
+describe("an MCP server's form in Feishu or Lark (BAD-1921)", () => {
+  it("refuses a member's tap with a reason, even with everyone approving, and takes the owner's", async () => {
+    for (const approvers of [undefined, 'askers'] as const) {
+      const { router, answered, card, tap } = setup(approvers)
+      await card('question', 'f1', true)
+      expect(await tap(MEMBER, 'f1')).toEqual({
+        toast: {
+          type: 'warning',
+          content: 'Only the owner answers this form for Scout. It stays open for them.'
+        }
+      })
+      expect(answered).toEqual([])
+      expect(router.promptCards.find(`${APP}:om_f1`)).toBeDefined()
+      expect(await tap(OWNER, 'f1')).toEqual({
+        toast: { type: 'success', content: 'Response sent.' }
+      })
+      expect(answered).toEqual([{ promptId: 'f1', optionId: 'allow', by: OWNER }])
+    }
   })
 })

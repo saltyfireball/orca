@@ -12696,6 +12696,31 @@ ones `SLRM-123 `).
     field), `BotWhoCanAskInsetList.tsx` (the switch for Telegram and Lark). Fork hooks:
     `bot-pause-person.ts` (calls the approvers gate), `pairing-person.ts` and
     `pairing-person-ask-text.ts` (the action), `bot-set-*.ts`.
+  - **An MCP server's form in a chat app (BAD-1921).** BAD-1864 refuses the orca CLI's answer to an
+    MCP server's form (`personOnly`), but a chat app answered it through `answerChatPrompt` with no
+    look at the mark or the sender, so any member of the bot's chat could answer the owner's
+    sign-in or consent form. Now the pending question carries `personOnly` to the local apps
+    (`PendingPrompt`), and a Telegram or Feishu or Lark tap on it from anyone but the owner is
+    refused with `Only the owner answers this form for <bot>. It stays open for them.`, whatever
+    `forkApprovers` says; the owner's tap answers. `answerChatPrompt` refuses a person-only form
+    (`prompt_unsupported`) unless the answer says the owner gave it (`byOwner`, set by the
+    Telegram tap from the sender's role, by the Lark card after the router's owner check, and for
+    every iMessage answer, which the bridge takes from the verified owner alone). Slack and
+    Discord answers name no sender, so the cloud is shown the form as one only Orca answers
+    (`wirePrompt` sends it as `unsupported`, with none of its words) and an answer from it is
+    refused. Plain questions and approvals keep their rules. Code:
+    `src/main/fork/bot-approvers/person-only-forms.ts`, `forkApprovalRefusal`'s `personOnly`
+    argument, `telegram-approvers.ts` (`owned`); upstream hooks: `agent-pending-prompt.ts` (the
+    field), `external-conversation-chat-prompts.ts` (the mark and the refusal),
+    `external-conversation-answer.ts` and `-seam.ts` (`byOwner`), `connector-snapshot.ts`
+    (`wirePrompt`), `telegram-bridge-delivery.ts`, `lark-router-types.ts`, `lark-prompt-delivery.ts`
+    and `lark-router.ts`. Tests: `person-only-forms.test.ts` (the real `ExternalConversationSeam`
+    and `answerChatPrompt`: a local answer without the owner refused and unheard, the owner's
+    heard, a cloud answer refused, an iMessage one heard, a plain question and an approval as
+    before, the mark on the local prompt and the cloud's unsupported copy),
+    `telegram-approvers.test.ts` and `lark-approvers.test.ts` (a member's tap on a form refused
+    with the reason under either approvers setting, the owner's answered). Each fails with the
+    source change undone.
 
 - **A terminal tool's page opens as `orca <url>` with exit 0 (BAD-1869).** Upstream already sets
   `BROWSER` in terminals of a headless or paired server to the orca launcher (`assembly.ts`,
@@ -13364,6 +13389,7 @@ Apply these in this order. Each one is a single commit.
 618. `BAD-1917 The Blackfish connector hands an account that does not own a workspace's installation only the events in places its person sees: public repositories and channels, the GitHub repositories and Linear teams its connect trip listed, and private Slack channels its person is in`
 619. `BAD-1938 The Blackfish connector serves find for GitHub repositories (owner/name, a repository or run link, or a github: ref, through the account's own installations), so a github.workflow_finished run= wait saves with Blackfish Cloud selected; any other lookup is refused in words naming what the cloud does not find yet`
 620. `BAD-1913 A terminal agent automation that reuses its session types the prompt and the Orca line naming the automation and its maker, as a reused chat's run carries; a slash command prompt is typed as saved`
+621. `BAD-1921 An MCP server's person-only form in a bot's chat app is answered only by the owner: a Telegram or Feishu or Lark member's tap is refused with a reason, answerChatPrompt refuses an answer the app does not prove is the owner's, and Slack and Discord see the form as one only Orca answers`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

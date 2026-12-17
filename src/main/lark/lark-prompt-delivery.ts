@@ -13,6 +13,7 @@ import {
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkPendingPrompt, LarkRouter } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
+import { forkOwnersAnswer } from '../fork/bot-approvers/person-only-forms'
 
 export async function postLarkPromptCard(
   client: LarkRestClient,
@@ -82,6 +83,7 @@ export async function postLarkPromptCard(
         externalId,
         promptId: prompt.promptId,
         kind: prompt.kind,
+        ...(prompt.kind === 'question' && prompt.personOnly ? { personOnly: true as const } : {}),
         title,
         openMessageId: sent.messageId,
         options: prompt.options.map((opt) => ({ id: opt.id, label: opt.label }))
@@ -187,7 +189,8 @@ export async function answerLarkPrompt(input: {
         input.host(),
         { source: 'lark', externalId: prompt.externalId },
         prompt.promptId,
-        optionId
+        // Fork (BAD-1921): the router lets only the owner's tap through to a person-only form.
+        forkOwnersAnswer(optionId, prompt.personOnly, true)
       )
     : null
   if (delivery?.outcome !== 'accepted') {

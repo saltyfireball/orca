@@ -220,3 +220,34 @@ describe('Telegram approvals (BAD-1868)', () => {
     bridge.stopWatching()
   })
 })
+
+describe("an MCP server's form in Telegram (BAD-1921)", () => {
+  const form = (promptId: string, words: string): ConnectorPrompt => ({
+    kind: 'question',
+    promptId,
+    question: words,
+    personOnly: true,
+    options: [
+      { id: '1', label: 'Accept' },
+      { id: '2', label: 'Decline' }
+    ]
+  })
+
+  it("refuses a member's tap with a reason, even with everyone approving, and takes the owner's", async () => {
+    for (const approvers of [undefined, 'askers'] as const) {
+      const { bridge, answered, post, tap } = await harness(approvers)
+      const data = await post(form('f1', 'Share your calendar?'), 'Share your calendar?')
+      expect(await tap(MEMBER, data)).toMatchObject({
+        text: 'Only the owner answers this form for Scout. It stays open for them.',
+        show_alert: true
+      })
+      expect(answered).not.toHaveBeenCalled()
+      await tap(OWNER, data)
+      expect(answered).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'f1', {
+        optionId: '1',
+        byOwner: true
+      })
+      bridge.stopWatching()
+    }
+  })
+})

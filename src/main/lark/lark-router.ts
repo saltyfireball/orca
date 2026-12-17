@@ -228,7 +228,8 @@ export class LarkRouter {
     const forkRefusal = forkApprovalRefusal(
       bot,
       localSenderRole(bot, 'lark', app.appId, app.ownerOpenId, event.operatorOpenId),
-      prompt.kind === 'approval'
+      prompt.kind === 'approval',
+      prompt.personOnly === true
     )
     if (forkRefusal) {
       return toast('warning', forkRefusal)

@@ -108,7 +108,8 @@ export class ExternalConversationSeam {
     host: ExternalConversationHost,
     key: ConversationKey,
     promptId: string,
-    answer: string | ConnectorAnswer
+    // Fork (BAD-1921): byOwner, when the local chat app proved the owner sent it.
+    answer: string | (ConnectorAnswer & { byOwner?: boolean })
   ): Promise<Delivery> {
     return answerConversation(host, { ...this.deps, events: this.events }, key, {
       promptId,
