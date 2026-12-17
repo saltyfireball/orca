@@ -150,6 +150,8 @@ const NEEDS_PERSON: SettingsKey[] = [
   // BAD-1873: answering the owner's reversible asks for them when nobody answers in time.
   'forkItemGoAhead',
   'forkItemGoAheadMinutes',
+  // BAD-1922: pages Full access fetches unasked in Plan; a listed host can receive what a URL carries.
+  'forkPlanModeWebHosts',
   // BAD-685: whether Pause all reaches paired servers.
   'forkPauseAllPairedServers',
   // SLRM-2271: device approval; the widest mode an agent profile may ask for; bot room turns.

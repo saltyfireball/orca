@@ -155,7 +155,7 @@ export function buildClaudePermissionCallbacks(deps: ClaudePermissionCallbackDep
     }
     // Fork (BAD-1872): in Plan entered from Full access only a read-only tool goes unasked.
     if (fullAccess === 'plan' && toolName && !needsUserAnswer(toolName, options)) {
-      return forkPlanModeAllowsTool(toolName, deps.mcpToolReadOnly).then((readOnly) =>
+      return forkPlanModeAllowsTool(toolName, deps.mcpToolReadOnly, input).then((readOnly) =>
         readOnly ? allow : askPerson(toolName, input, options)
       )
     }

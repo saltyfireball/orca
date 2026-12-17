@@ -1325,8 +1325,9 @@ ones `SLRM-123 `).
     policy stamps such a request `'plan'` and `allows` said yes), questions and leaving Plan aside,
     so an MCP tool that changes something outside the project ran while the person believed the
     agent only planned. Now a request stamped `'plan'` is allowed only for a tool known to be
-    read-only: Claude's own readers (`Read`, `Glob`, `Grep`, `LS`, `NotebookRead`, `WebSearch`,
-    `WebFetch`, `TodoWrite`, `ToolSearch` and the two MCP resource readers) or an `mcp__` tool its
+    read-only: Claude's own readers (`Read`, `Glob`, `Grep`, `LS`, `NotebookRead`, `TodoWrite`,
+    `ToolSearch` and the two MCP resource readers; `WebSearch` and `WebFetch` until BAD-1922, below)
+    or an `mcp__` tool its
     server marks read-only in the chat's live tool listing (`claudeMcpToolIndex`, the mark BAD-1780
     reads). Any other tool, an unlisted one and a failed read show the person's approval card, so an
     unattended chat waits on a card as it does in Ask. Leaving Plan for Full access answers as
@@ -1344,6 +1345,24 @@ ones `SLRM-123 `).
     allowed in Plan, a writing MCP tool, an unlisted one, Bash and Write shown as cards; Full access
     back after Plan; nothing unasked in Plan from Ask or without a Full access launch; the mark read
     from a live listing, a failed server and a closed connection reading as not read-only).
+  - **Web reads in Plan (BAD-1922).** BAD-1872 counted `WebFetch` and `WebSearch` as read-only, so
+    in Plan entered from Full access they ran unasked; a URL or a search query can carry the
+    repository's secrets off the computer, and a page read in Plan can ask for exactly that. Both now
+    show the person's card there. The owner may list hosts whose pages `WebFetch` reads unasked:
+    `forkPlanModeWebHosts` (a list of host names, each covering its subdomains; an entry that is not
+    a dotted host name is ignored; unset lists none), in NEEDS_PERSON, so an agent's write waits for
+    a person and is refused with no window. Only an http or https URL with no user info on a listed
+    host goes; `WebSearch` always asks, since its query goes to the search provider whatever it
+    names. The list is read from the saved settings at each request. Plan from Ask, and Full access
+    outside Plan, are unchanged. Code: `src/shared/fork/plan-mode-web-hosts.ts`
+    (`forkPlanModeWebHosts`, `forkPlanModeWebFetchListed`) and `plan-mode-read-only.ts`
+    (`forkPlanModeAllowsTool` takes the tool's input); upstream hook:
+    `claude-structured-inbound-control.ts` (passes the input). Setting: `fork-global-settings.ts`,
+    `settings-access.ts`, the generated catalog. Test: `plan-mode-read-only.test.ts` (through
+    `claudeLaunchPermissions`: with no host listed both web tools show the card and every local
+    reader goes unasked; with a list, a listed host and its subdomain go, a look-alike host, the
+    bare parent domain, user info, ftp, an ignored entry, a missing URL and every search show the
+    card; the key needs a person); the first two fail with the change undone.
   - **A paired client that names nothing is an agent (BAD-1781).** Upstream read a paired caller as
     an agent only when it declared the orca CLI's claim (`caller.orca-cli.v1`), so a script holding
     a paired computer's pairing that left the claim out was read as the person: it went past every
@@ -13390,6 +13409,7 @@ Apply these in this order. Each one is a single commit.
 619. `BAD-1938 The Blackfish connector serves find for GitHub repositories (owner/name, a repository or run link, or a github: ref, through the account's own installations), so a github.workflow_finished run= wait saves with Blackfish Cloud selected; any other lookup is refused in words naming what the cloud does not find yet`
 620. `BAD-1913 A terminal agent automation that reuses its session types the prompt and the Orca line naming the automation and its maker, as a reused chat's run carries; a slash command prompt is typed as saved`
 621. `BAD-1921 An MCP server's person-only form in a bot's chat app is answered only by the owner: a Telegram or Feishu or Lark member's tap is refused with a reason, answerChatPrompt refuses an answer the app does not prove is the owner's, and Slack and Discord see the form as one only Orca answers`
+622. `BAD-1922 In Plan entered from Full access WebFetch and WebSearch show the person's card; WebFetch goes unasked only to a host in forkPlanModeWebHosts (person-only), and WebSearch always asks`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
