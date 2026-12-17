@@ -26,6 +26,9 @@ The repository never names the real domain: `wrangler.jsonc` is for local runs o
   routed once, to the hosts of every account that may hear that workspace (its owner, and accounts
   whose person proved on a connect trip that they belong there). A message that mentions the app
   starts a bot conversation (below).
+  A delivery no account hears yet is answered but not remembered, so a redelivery (GitHub keeps the
+  id) is routed once the installer signs in or the organization is linked (BAD-1926). The answer is
+  `{"ok":true,"queued":<deliveries>,"hosts":<hosts reached>}`, or `{"ok":true,"duplicate":true}`.
 - BAD-1896: `/v1/connector/access-requests` (list, `redeem`, `<id>/decision`), `actions`,
   `item-asks`, `webhooks` and `webhook-calls`, `bots/<id>/posts` and `bots/<id>/linear/comments`,
   `linear/workspaces/<id>/members` and `github/users`, and turn state on `events` (see below).

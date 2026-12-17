@@ -197,7 +197,7 @@ describe('bot conversations', () => {
 
     // Someone the owner did not add is not heard.
     const stranger = { ...githubIssueComment('@sample-app reviewer do my homework'), sender: { id: 1234567, login: 'stranger', type: 'User' } }
-    expect(await (await postGitHub(worker.origin, GITHUB_SECRET, 'issue_comment', stranger)).json()).toEqual({ ok: true, queued: 0 })
+    expect(await (await postGitHub(worker.origin, GITHUB_SECRET, 'issue_comment', stranger)).json()).toEqual({ ok: true, queued: 0, hosts: 1 })
 
     expect((await postGitHub(worker.origin, GITHUB_SECRET, 'issue_comment', githubIssueComment('@sample-app reviewer can you check the failing test?'))).status).toBe(200)
     const [start] = await pollUntil(owner.api, rev)

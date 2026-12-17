@@ -31,39 +31,52 @@ function parse(text: string): unknown {
   }
 }
 
+/** What routing one delivery did: deliveries queued, and the hosts it reached (null: no account hears the workspace). */
+type Routed = { queued: number; hosts: number | null }
+
 /**
  * Routes events of one installation to every account that may hear it (its owner, and accounts whose
  * person proved on a connect trip they belong there, BAD-1893), each with its own person as the
- * owner; then a person's messages to the bot conversations they start or continue. How many
- * deliveries were queued.
+ * owner; then a person's messages to the bot conversations they start or continue.
  */
-async function route(env: Env, source: IngressSource, workspaceId: string, events: IngressEvent[], botUserId: string, appNames: readonly string[]): Promise<number> {
-  if (events.length === 0) {
-    return 0
-  }
+async function route(env: Env, source: IngressSource, workspaceId: string, events: IngressEvent[], botUserId: string, appNames: readonly string[]): Promise<Routed> {
   const owner = await installation(env.DB, source, workspaceId)
   const accounts = await accountsIn(env.DB, source, workspaceId, owner)
+  if (accounts.length === 0) {
+    return { queued: 0, hosts: null }
+  }
   let queued = 0
+  let hosts = 0
   for (const account of accounts) {
     for (const hostId of await hostsOf(env.DB, account.accountId)) {
+      hosts++
       const stub = env.HOST_QUEUE.get(env.HOST_QUEUE.idFromName(hostId))
       for (const event of events) {
         queued += await stub.route({ ...event, ownerUserId: account.userId, botUserId })
       }
     }
   }
-  if (accounts.length > 0) {
+  if (events.length > 0) {
     queued += await routeConversations(env, events, await listenersFor(env.DB, source, accounts), appNames, botUserId)
   }
-  return queued
+  return { queued, hosts }
 }
 
-async function once(env: Env, source: IngressSource, deliveryId: string, work: () => Promise<number>): Promise<Response> {
+/**
+ * Routes a delivery id once. One no account hears yet (its installation's owner has not signed in)
+ * is not remembered (BAD-1926): nothing was done with it, so the source's retry, or an operator's
+ * redelivery once someone hears the workspace, is routed then. GitHub redelivers under the same id.
+ */
+async function once(env: Env, source: IngressSource, deliveryId: string, work: () => Promise<Routed>): Promise<Response> {
   if (!(await firstSighting(env.DB, source, deliveryId))) {
     return json({ ok: true, duplicate: true })
   }
   try {
-    return json({ ok: true, queued: await work() })
+    const routed = await work()
+    if (routed.hosts === null) {
+      await forgetSighting(env.DB, source, deliveryId)
+    }
+    return json({ ok: true, queued: routed.queued, hosts: routed.hosts ?? 0 })
   } catch (error) {
     await forgetSighting(env.DB, source, deliveryId)
     throw error

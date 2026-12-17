@@ -91,7 +91,7 @@ describe('GitHub', () => {
     const deliveryId = 'gh-delivery-1'
     const posted = await postGitHub(worker.origin, GITHUB_SECRET, 'issue_comment', githubIssueComment('Hey @sample-app can you check this?'), deliveryId)
     expect(posted.status).toBe(200)
-    expect(await posted.json()).toEqual({ ok: true, queued: 1 })
+    expect(await posted.json()).toEqual({ ok: true, queued: 1, hosts: 1 })
     // GitHub's retry of the same delivery routes nothing again.
     expect(await (await postGitHub(worker.origin, GITHUB_SECRET, 'issue_comment', githubIssueComment('Hey @sample-app can you check this?'), deliveryId)).json()).toEqual({ ok: true, duplicate: true })
 
@@ -157,6 +157,30 @@ describe('GitHub', () => {
     })
     const answered = await polling
     expect(answered.body?.deliveries.map((entry) => entry.triggerId)).toEqual(['opened'])
+  })
+
+  it('routes a redelivery of an event that arrived before its installer signed in (BAD-1926)', async () => {
+    await postGitHub(worker.origin, GITHUB_SECRET, 'installation', {
+      action: 'created',
+      installation: { id: 5560099, account: { login: 'early-owner' } },
+      sender: { id: 5560001, login: 'early-owner', type: 'User' }
+    })
+    const opened = {
+      action: 'opened',
+      installation: { id: 5560099 },
+      repository: { id: 5560100, full_name: 'early-owner/repo' },
+      sender: { id: 5560002, login: 'someone', type: 'User' },
+      issue: { number: 4, title: 'Before sign-in', body: 'Details', html_url: 'https://github.com/early-owner/repo/issues/4' }
+    }
+    // Nobody hears the installation yet: answered, routed nowhere, and not remembered.
+    expect(await (await postGitHub(worker.origin, GITHUB_SECRET, 'issues', opened, 'gh-early-1')).json()).toEqual({ ok: true, queued: 0, hosts: 0 })
+
+    // The installer signs in; the same delivery id redelivered now reaches their host, once.
+    const host = hostApi(worker.origin, await token({ sub: 'acct_early', mid: 'mid-dddddddddddddddd', github_id: '5560001' }))
+    const rev = await host.hello([rule('opened', 'github', 'issue_opened')])
+    expect(await (await postGitHub(worker.origin, GITHUB_SECRET, 'issues', opened, 'gh-early-1')).json()).toEqual({ ok: true, queued: 1, hosts: 1 })
+    expect(await (await postGitHub(worker.origin, GITHUB_SECRET, 'issues', opened, 'gh-early-1')).json()).toEqual({ ok: true, duplicate: true })
+    expect((await host.poll(rev)).body?.deliveries.map((entry) => entry.triggerId)).toEqual(['opened'])
   })
 })
 

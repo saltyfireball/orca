@@ -4030,7 +4030,12 @@ ones `SLRM-123 `).
     until it says done, and only then removed (at least once, same delivery id, so the app's dedupe
     holds). Ingress: GitHub App webhooks (`X-Hub-Signature-256`), Linear webhooks (`Linear-Signature`
     and a fresh `webhookTimestamp`) and the Slack Events API (`v0` signature, fresh timestamp, URL
-    check), each delivery id routed once. Events are matched with the contract's own matcher and go
+    check), each delivery id routed once. A delivery no account hears yet (its GitHub App installer
+    has not signed in to Blackfish login, or a Linear organization nobody linked) is answered but
+    not remembered, so the source's retry or a redelivery from the app's Advanced page routes it
+    once someone does; GitHub redelivers under the same id (BAD-1926). The answer says how many
+    deliveries were queued and how many hosts the event reached (`{ok, queued, hosts}`), so a live
+    check tells an event no rule matched from one nobody heard. Events are matched with the contract's own matcher and go
     only to the hosts of the account that owns the installation: a GitHub installation belongs to
     the GitHub user who installed the app (found by the login token's `github_id`), a Linear
     organization or Slack team to the account the operator links it to. Accounts and hosts are many
@@ -13078,6 +13083,7 @@ Apply these in this order. Each one is a single commit.
 597. `BAD-1907 Sign-in prompts name the cloud provider: with forkCloudProvider blackfish the signed-out card is a plain Sign in to Blackfish with GitHub prompt (no saved email, no again, Blackfish Relay), and the account menu and the Orca account, Artifacts and Share skills sign-in buttons say Sign in to Blackfish; orca keeps upstream's words, none hides the card`
 598. `BAD-1909 Bot setup signed-out errors (Slack, Discord, Linear, GitHub, Telegram), share errors and Settings > Mobile's Relay sign-in panel name Blackfish with forkCloudProvider blackfish; orca keeps upstream's words`
 599. `BAD-1908 A cloud provider switch keeps bot connectors: signing in on the other provider after changing forkCloudProvider is the same person, so the bots' Slack, Linear and GitHub links stay and the sign-in is not refused; fork-cloud-accounts.json records the person's account per sign-in site, and another account on the same provider is still refused`
+600. `BAD-1926 The Blackfish connector does not remember a webhook delivery no account hears yet, so a redelivery after the installer signs in is routed (GitHub redelivers under the same id); the ingress answer counts the hosts it reached`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
