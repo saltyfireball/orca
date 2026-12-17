@@ -13191,6 +13191,7 @@ Apply these in this order. Each one is a single commit.
 607. `BAD-1934 The Blackfish connector posts a bot's answer from its turn end (lastAssistantMessage, since it does not list replies.outbox) in the bound thread once per conversation and turn, before the done reaction, so a Slack mention gets its reply; a post Slack refuses names its error code in the Worker log`
 608. `BAD-1935 A Relay pairing mint refused as not included re-reads the account's capabilities once (throttled to one read every 15 seconds) and mints again, so Relay granted on the service after sign-in pairs without a restart`
 609. `BAD-1935 With forkCloudProvider blackfish the Mobile download step's QR line, the app rail's Mobile label and Settings > Mobile's remote-host pane name Blackfish; AppRail's page labels and icons moved to app-rail-destination-display.tsx`
+610. `BAD-1937 Tests: upstream's device registry durability test fails the directory sync after the registry file's rename instead of the second fsync, which the fork's device rows record (BAD-1579) takes first; test only`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17072,6 +17073,12 @@ Upstream tests merged after the fork's features failed on fork main. The fork's 
 - Memory truth (`teammate-resource-usage.test.ts`): the test mocks the fork's
   `forkEnumerateProcesses`, which the collector reads, and teammates' sessions stay out of the fork's
   workspaces with the grand total counting upstream's teammates section (BAD-1656, see Truthful memory).
+- Device registry durability (`device-registry-durability.test.ts`, upstream #69190 in v1.4.311):
+  the post-rename dir sync case failed the second `fsyncSync` call and expected it to be the
+  registry's directory sync. The fork's `save()` writes the device rows record (BAD-1579) before
+  the registry, so that call was the record's and its error was logged and swallowed. The test now
+  fails the first fsync after the rename onto the registry file (`failRegistryDirSync`); it is in
+  `fork-test-extras.txt` (BAD-1937).
 - Home tab person (teammate rule 4):
   - `fork.customAcpAgents.startChat` names `callerTabPerson(callerScope)`, as upstream's create does.
   - The quick task box opens its chat through upstream's `showBotSessionTab`, which uses the chat's

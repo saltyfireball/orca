@@ -138,3 +138,5 @@ src/main/lark/lark-e2e.test.ts
 # BAD-1897: upstream's bot set test, which the fork's bot set handler serves, and upstream's own-DM-chats test with the fork's BAD-1789 self-chat rule passed.
 src/cli/bots/bot-set.test.ts
 src/main/external-conversations/local-dm-own-chats.test.ts
+# BAD-1937: upstream device registry durability test, whose dir sync failure lands after the fork rows record write.
+src/main/runtime/rpc/server/pairing/device-registry-durability.test.ts

@@ -114,6 +114,22 @@ describe('pairing durability and async sighting flush invariants', () => {
     const rows: { deviceId: string }[] = JSON.parse(readFileSync(registryPath(), 'utf8'))
     return rows.map((r) => r.deviceId)
   }
+  // Fork BAD-1937: fails the directory sync right after the registry file's rename. A counted
+  // fsync would land on the fork's device rows record, which save() writes before the registry.
+  const failRegistryDirSync = (error: NodeJS.ErrnoException) => {
+    let armed = false
+    fsMocks.renameSync = (from, to, actual) => {
+      actual(from, to)
+      armed = String(to) === registryPath()
+    }
+    fsMocks.fsyncSync = (fd, actual) => {
+      if (armed) {
+        armed = false
+        throw error
+      }
+      actual(fd)
+    }
+  }
 
   it('degrades EINVAL/ENOTSUP only on pairing compatible writes and keeps strict callers failing', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -156,24 +172,14 @@ describe('pairing durability and async sighting flush invariants', () => {
     const registry = new DeviceRegistry(dir)
     const offer = registry.addDevice('Laptop', 'runtime')
 
-    let fsyncCalls = 0
-    fsMocks.fsyncSync = () => {
-      if (++fsyncCalls === 2) {
-        throw errnoError('EACCES', 'dir sync denied')
-      }
-    }
+    failRegistryDirSync(errnoError('EACCES', 'dir sync denied'))
     const second = registry.addDevice('Phone', 'mobile')
     expect(readDiskIds()).toEqual([offer.deviceId, second.deviceId])
     expect(registry.getDevice(second.deviceId)).not.toBeNull()
     expect(warnSpy).toHaveBeenCalled()
 
     registry.updateLastSeen(offer.deviceId)
-    fsyncCalls = 0
-    fsMocks.fsyncSync = () => {
-      if (++fsyncCalls === 2) {
-        throw errnoError('EIO', 'dir io failed')
-      }
-    }
+    failRegistryDirSync(errnoError('EIO', 'dir io failed'))
     expect(() =>
       registry.exchangePairingTicket(offer.deviceId, offer.token, 'replacement-token-0123456789')
     ).toThrow('dir io failed')
