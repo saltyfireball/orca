@@ -1,0 +1,317 @@
+name: Fork Windows build
+
+# BAD-1943: builds the Blackfish Windows installer (NSIS, x64 and arm64) on GitHub's hosted Windows
+# runners, installs it there, starts it, runs its CLI and uninstalls it, and checks the update feed
+# the installed app reads. Fork sync calls it for a release (with the fork version and the fork's
+# orcad template) and attaches what it uploads; a dispatch builds any ref the same way with no
+# template and publishes nothing. Upstream's Windows release steps (release-cut.yml), without its
+# SignPath signing and its publishing. Unsigned until the Azure Trusted Signing secrets exist
+# (FORK.md, Windows build). It never runs on the self-hosted release runners.
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to build
+        required: true
+        type: string
+      version:
+        description: Fork version to stamp, without the leading v
+        required: true
+        type: string
+      orcad_template:
+        description: Ship the orcad-template-fork artifact of the calling run (waits for it)
+        required: false
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to stamp (empty takes package.json's). Builds and tests only; nothing is published
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  # As fork-sync.yml: released builds start with upstream's cloud services on and carry Blackfish
+  # Cloud's domain (a repository secret; the caller passes its secrets).
+  ORCA_FORK_STABLY_CLOUD_DEFAULT: 'on'
+  BLACKFISH_CLOUD_DOMAIN: ${{ secrets.BLACKFISH_CLOUD_DOMAIN }}
+
+jobs:
+  build-windows:
+    name: build-windows ${{ matrix.arch }}
+    if: github.repository != 'stablyai/orca'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Why windows-2022: windows-latest moved to VS 18 before node-gyp detected it (release-cut.yml).
+          - arch: x64
+            os: windows-2022
+            unpacked: dist/win-unpacked
+          - arch: arm64
+            os: windows-11-arm
+            unpacked: dist/win-arm64-unpacked
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      JOBS: max
+      NODE_OPTIONS: --max-old-space-size=4096
+      ORCA_WINDOWS_ARM64_BUILD: ${{ matrix.arch == 'arm64' && '1' || '' }}
+      ARCH: ${{ matrix.arch }}
+      WIN_UNPACKED_DIR: ${{ matrix.unpacked }}
+    steps:
+      - name: Enable parallel checkout
+        shell: bash
+        run: |
+          git config --global checkout.workers 0
+          echo 'TrackFileAccess=false' >> "$GITHUB_ENV"
+
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+
+      # The packaged Windows CLI launcher is a Rust build.
+      - name: Ensure the Rust toolchain
+        shell: bash
+        run: |
+          if ! command -v cargo >/dev/null 2>&1; then
+            rustup toolchain install stable --profile minimal
+            rustup default stable
+          fi
+          cargo --version
+
+      - name: Setup pnpm
+        uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2
+        with:
+          install: false
+
+      - name: Setup Node.js
+        id: setup-node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      # Signing is chosen before anything is built, so a partial set of secrets fails at once.
+      - name: Choose the signing mode
+        id: signing
+        shell: bash
+        env:
+          FORK_WIN_AZURE_TENANT_ID: ${{ secrets.FORK_WIN_AZURE_TENANT_ID }}
+          FORK_WIN_AZURE_CLIENT_ID: ${{ secrets.FORK_WIN_AZURE_CLIENT_ID }}
+          FORK_WIN_AZURE_CLIENT_SECRET: ${{ secrets.FORK_WIN_AZURE_CLIENT_SECRET }}
+          FORK_WIN_AZURE_ENDPOINT: ${{ secrets.FORK_WIN_AZURE_ENDPOINT }}
+          FORK_WIN_AZURE_ACCOUNT: ${{ secrets.FORK_WIN_AZURE_ACCOUNT }}
+          FORK_WIN_AZURE_PROFILE: ${{ secrets.FORK_WIN_AZURE_PROFILE }}
+          FORK_WIN_PUBLISHER_NAME: ${{ secrets.FORK_WIN_PUBLISHER_NAME }}
+        run: node config/scripts/fork/windows-fork-build.cjs mode
+
+      # As release-cut.yml's Windows leg: no postinstall MSVC rebuilds; the action below prepares
+      # and probes the Electron natives.
+      - name: Install dependencies
+        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
+        with:
+          timeout_minutes: 15
+          max_attempts: 3
+          retry_wait_seconds: 30
+          command: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build internal packages
+        shell: bash
+        run: |
+          if [ -d node_modules/bun ]; then
+            pnpm rebuild bun
+          fi
+          pnpm run --if-present build:packages
+
+      - name: Prepare Windows Electron native runtime
+        uses: ./.github/actions/prepare-native-runtime
+        with:
+          native-runtime: electron
+          node-version: ${{ steps.setup-node.outputs.node-version }}
+
+      # out/mobile-web needs mobile's React Native/Expo install.
+      - uses: ./.github/actions/install-mobile-dependencies
+
+      # Only this job's build copy: package.json in git keeps the upstream version.
+      - name: Stamp the version
+        id: version
+        shell: bash
+        env:
+          WANTED: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -n "$WANTED" ]; then
+            npm pkg set "version=$WANTED"
+          fi
+          version="$(node -p "require('./package.json').version")"
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+          echo "Building $version"
+
+      - name: Build app
+        shell: bash
+        run: pnpm run build:release
+
+      # BAD-1659 and BAD-1887, as build-mac-fork.mjs runs them after the desktop bundles.
+      - name: Check the built bundles
+        shell: bash
+        run: |
+          node config/scripts/fork/verify-built-modules-load.mjs
+          node config/scripts/fork/cloud-domain-built.mjs out/main
+
+      - name: Wait for the orcad deployment template
+        if: inputs.orcad_template
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node config/scripts/fork/fork-run-gate.mjs fork-template
+
+      - name: Download the orcad deployment template
+        if: inputs.orcad_template
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: orcad-template-fork
+          path: out/orcad-template
+
+      - name: Package the installer
+        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
+        with:
+          timeout_minutes: 30
+          max_attempts: 2
+          retry_wait_seconds: 30
+          command: node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm exec electron-builder --config config/scripts/fork/electron-builder.fork.config.cjs --win nsis --${{ matrix.arch }} --publish never
+        env:
+          ORCA_BUILD_COMMIT: ${{ inputs.ref || github.sha }}
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          # beforePack and afterPack fail the package when the template is absent.
+          ORCA_REQUIRE_ORCAD_TEMPLATE: ${{ inputs.orcad_template && '1' || '' }}
+          AZURE_TENANT_ID: ${{ secrets.FORK_WIN_AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.FORK_WIN_AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.FORK_WIN_AZURE_CLIENT_SECRET }}
+          FORK_WIN_AZURE_TENANT_ID: ${{ secrets.FORK_WIN_AZURE_TENANT_ID }}
+          FORK_WIN_AZURE_CLIENT_ID: ${{ secrets.FORK_WIN_AZURE_CLIENT_ID }}
+          FORK_WIN_AZURE_CLIENT_SECRET: ${{ secrets.FORK_WIN_AZURE_CLIENT_SECRET }}
+          FORK_WIN_AZURE_ENDPOINT: ${{ secrets.FORK_WIN_AZURE_ENDPOINT }}
+          FORK_WIN_AZURE_ACCOUNT: ${{ secrets.FORK_WIN_AZURE_ACCOUNT }}
+          FORK_WIN_AZURE_PROFILE: ${{ secrets.FORK_WIN_AZURE_PROFILE }}
+          FORK_WIN_PUBLISHER_NAME: ${{ secrets.FORK_WIN_PUBLISHER_NAME }}
+
+      - name: Verify the packaged app
+        shell: bash
+        env:
+          TEMPLATE: ${{ inputs.orcad_template && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          app="$WIN_UNPACKED_DIR"
+          for file in Orca.exe resources/app.asar resources/bin/orca.exe resources/bin/orca.cmd \
+            resources/bin/orca-terminal-host.exe resources/THIRD_PARTY_NOTICES.txt \
+            resources/node_modules/node-pty/build/Release/conpty.node; do
+            test -f "$app/$file" || { echo "::error::The package lacks $file"; exit 1; }
+          done
+          # The packaged app-update.yml names the fork's releases and, unsigned, no publisher:
+          # a publisherName here would make the installed app refuse every unsigned update.
+          cat "$app/resources/app-update.yml"
+          grep -qx 'owner: saltyfireball' "$app/resources/app-update.yml"
+          if [ "${{ steps.signing.outputs.mode }}" = unsigned ] && grep -q '^publisherName' "$app/resources/app-update.yml"; then
+            echo "::error::An unsigned build names a publisher in app-update.yml"
+            exit 1
+          fi
+          if [ "$TEMPLATE" = true ]; then
+            test -f "$app/resources/orcad-template/orcad-template.json"
+          fi
+
+      # electron-builder writes latest(-arm64).yml; the app reads stable(-arm64).yml (same bytes),
+      # read here by electron-updater's GenericProvider as the installed app reads it.
+      - name: Write and read the update feed
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: node config/scripts/fork/windows-update-feed.mjs stage dist "$VERSION" "$ARCH"
+
+      - name: Install, start and uninstall the app
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $suffix = if ($env:ARCH -eq 'arm64') { '-arm64' } else { '' }
+          $installer = Resolve-Path "dist/blackfish-windows-setup$suffix.exe"
+          $installDir = Join-Path $env:LOCALAPPDATA 'Programs\blackfish'
+          $dataDir = Join-Path $env:APPDATA 'Orca Fork'
+          Write-Host "Installing $installer (per user, silent)"
+          $setup = Start-Process -FilePath $installer -ArgumentList '/S' -PassThru -Wait
+          if ($setup.ExitCode -ne 0) { throw "The installer exited with $($setup.ExitCode)" }
+          $exe = Join-Path $installDir 'Orca.exe'
+          if (-not (Test-Path $exe)) { throw "No $exe after install" }
+          $uninstaller = Join-Path $installDir 'Uninstall Blackfish.exe'
+          if (-not (Test-Path $uninstaller)) { throw "No $uninstaller after install" }
+          $entry = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' |
+            Get-ItemProperty | Where-Object { $_.DisplayName -like 'Blackfish*' }
+          if (-not $entry) { throw 'No Blackfish uninstall entry' }
+          Write-Host "Installed $($entry.DisplayName) $($entry.DisplayVersion) at $installDir"
+          if ($entry.DisplayVersion -ne $env:VERSION) { throw "Installed $($entry.DisplayVersion), expected $env:VERSION" }
+
+          $cli = Join-Path $installDir 'resources\bin\orca.exe'
+          $cliVersion = (& $cli --version 2>&1 | Out-String).Trim()
+          Write-Host "orca --version: $cliVersion"
+          if ($LASTEXITCODE -ne 0 -or $cliVersion -notmatch [regex]::Escape($env:VERSION)) {
+            throw "The CLI launcher did not answer with $env:VERSION"
+          }
+
+          $logs = Join-Path $env:RUNNER_TEMP 'blackfish-smoke'
+          New-Item -ItemType Directory -Force -Path $logs | Out-Null
+          $app = Start-Process -FilePath $exe -PassThru `
+            -RedirectStandardOutput (Join-Path $logs 'stdout.txt') -RedirectStandardError (Join-Path $logs 'stderr.txt')
+          Write-Host "Started Blackfish, pid $($app.Id)"
+          $deadline = (Get-Date).AddSeconds(90)
+          $window = $false
+          while ((Get-Date) -lt $deadline -and -not $app.HasExited) {
+            $app.Refresh()
+            if ($app.MainWindowHandle -ne 0 -and (Test-Path $dataDir)) { $window = $true; break }
+            Start-Sleep -Seconds 2
+          }
+          Start-Sleep -Seconds 10
+          $alive = -not $app.HasExited
+          Write-Host "Window shown: $window, still running: $alive, title: $($app.MainWindowTitle)"
+          Get-ChildItem $env:APPDATA | Where-Object { $_.Name -in @('Orca Fork', 'orca', 'Blackfish') } | ForEach-Object { Write-Host "appData: $($_.Name)" }
+          # Stop only the app this step started, and its children (the terminal host, GPU, renderers).
+          if ($alive) { & taskkill /PID $app.Id /T /F | Out-Host }
+          Start-Sleep -Seconds 3
+          Get-Content (Join-Path $logs 'stderr.txt') -Tail 40 -ErrorAction SilentlyContinue | Out-Host
+          if (-not $alive -or -not $window) { throw 'Blackfish did not start and keep running with a window' }
+          if (-not (Test-Path $dataDir)) { throw "Blackfish did not use $dataDir" }
+          if (Test-Path (Join-Path $env:APPDATA 'orca')) { throw 'Blackfish wrote to stock Orca''s data folder' }
+
+          # Any process still in the install folder (a relocated daemon runs outside it).
+          Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like "$installDir\*" } |
+            ForEach-Object { Write-Host "Stopping leftover $($_.Name) $($_.ProcessId)"; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          $remove = Start-Process -FilePath $uninstaller -ArgumentList '/S' -PassThru -Wait
+          if ($remove.ExitCode -ne 0) { throw "The uninstaller exited with $($remove.ExitCode)" }
+          # The uninstaller copies itself to temp and finishes there.
+          $deadline = (Get-Date).AddSeconds(60)
+          while ((Get-Date) -lt $deadline -and (Test-Path $exe)) { Start-Sleep -Seconds 2 }
+          if (Test-Path $exe) { throw "$exe is still there after uninstall" }
+          Write-Host 'Uninstalled'
+
+      - name: Upload the installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: blackfish-windows-${{ matrix.arch }}
+          path: |
+            dist/blackfish-windows-setup*.exe
+            dist/blackfish-windows-setup*.exe.blockmap
+            dist/latest*.yml
+            dist/stable*.yml
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

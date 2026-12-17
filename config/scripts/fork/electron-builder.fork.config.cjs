@@ -3,6 +3,15 @@
 // Keep FORK_RELEASE_OWNER in sync with src/shared/fork/fork-release-repo.ts.
 const { resolve } = require('node:path')
 const upstream = require('../../electron-builder.config.cjs')
+const { isWindowsArm64Build } = require('../../windows-package-architecture.cjs')
+const {
+  isWindowsElectronBuilderTarget
+} = require('../desktop-distribution/windows/windows-pe-short-version.cjs')
+const {
+  FORK_WINDOWS_PACKAGE_NAME,
+  forkWindowsInstallerArtifactName,
+  forkWindowsOptions
+} = require('./windows-fork-build.cjs')
 
 const FORK_RELEASE_OWNER = 'saltyfireball'
 // Keep in sync with src/main/fork/app-name.ts. The app's data folder and Keychain item stay
@@ -14,18 +23,29 @@ const FORK_MAC_ARCH = ['arm64']
 // Settings > Blackfish > About opens it from the resources folder (BAD-897). Keep the name in sync
 // with src/shared/fork/third-party-notices.ts.
 const NOTICES_RESOURCE = { from: 'THIRD_PARTY_NOTICES.txt', to: 'THIRD_PARTY_NOTICES.txt' }
+// BAD-1943: a Windows build installs to its own folder and is unsigned until the Azure secrets exist
+// (windows-fork-build.cjs). Only a --win build reads the signing env, so a Mac build never fails on it.
+const isWindowsBuild = isWindowsElectronBuilderTarget()
+const windowsExtraResources = [...upstream.win.extraResources, NOTICES_RESOURCE]
 
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
   ...upstream,
-  win: { ...upstream.win, extraResources: [...upstream.win.extraResources, NOTICES_RESOURCE] },
+  win: isWindowsBuild
+    ? forkWindowsOptions(upstream.win, windowsExtraResources)
+    : { ...upstream.win, extraResources: windowsExtraResources },
+  nsis: { ...upstream.nsis, artifactName: forkWindowsInstallerArtifactName(isWindowsArm64Build()) },
   linux: {
     ...upstream.linux,
     extraResources: [...upstream.linux.extraResources, NOTICES_RESOURCE]
   },
   appId: 'com.saltyfireball.orca',
   productName: FORK_PRODUCT_NAME,
-  extraMetadata: { ...upstream.extraMetadata, productName: FORK_PRODUCT_NAME },
+  extraMetadata: {
+    ...upstream.extraMetadata,
+    productName: FORK_PRODUCT_NAME,
+    ...(isWindowsBuild ? { name: FORK_WINDOWS_PACKAGE_NAME } : {})
+  },
   // The chat-survive broker runs as plain Node, which cannot read app.asar (SLRM-1394).
   asarUnpack: [...upstream.asarUnpack, 'out/main/chat-survive-broker-entry.js'],
   mac: {
