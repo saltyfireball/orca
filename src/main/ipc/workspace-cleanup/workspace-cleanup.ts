@@ -14,7 +14,6 @@ import { applyWorkspaceCleanupDismissArgs } from '../../../shared/workspace-clea
 import type { WorkspaceCleanupBotHoldsRuntime } from './workspace-cleanup-scan-bot-holds'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import { hasTargetedWorkspaceCleanupScan } from './workspace-cleanup-scan-targets'
-import { installForkLostWork } from '../../fork/lost-work/lost-work-host'
 
 type WorkspaceCleanupIpcRegistrar = IpcHandleRegistrar & {
   removeHandler?: (channel: string) => void
@@ -181,8 +180,6 @@ export function registerWorkspaceCleanupHandlers(
       return undefined
     }
   )
-  // Fork (FORK.md "Lost work"): the lost work scan's IPC.
-  installForkLostWork(store)
 
   return () => {
     for (const controller of registrationControllers) {

@@ -1,6 +1,7 @@
 // SLRM-2096 (FORK.md "Lost work"): the renderer's IPC for the lost work scan. `installForkLostWork`
-// runs from the workspace cleanup handlers' registration (one line) and also hands the store to the
-// `fork.lostWork.scan` RPC.
+// runs from the desktop window services beside the workspace cleanup handlers (one line; since
+// v1.4.313 those handlers also run in the plain-Node backend, which must not load electron) and also
+// hands the store to the `fork.lostWork.scan` RPC.
 import { ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import { abortWhenRendererGone } from '../../ipc/renderer-requests/renderer-lifetime-abort'

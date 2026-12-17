@@ -13994,9 +13994,11 @@ Upstream files only get short hooks, which keeps merges small:
 
 - Lost work (SLRM-2096), from `src/main/fork/lost-work/`, `src/renderer/src/fork/lost-work/` and
   `src/cli/fork/lost-work-*`:
-  - `registerWorkspaceCleanupHandlers` (`workspace-cleanup.ts`) ends with one
-    `installForkLostWork(store)` call, which registers the `fork:lostWork:*` IPC handlers and
-    gives the RPC method the store.
+  - `attach-main-window-services.ts` calls `installForkLostWork(store)` right after
+    `registerWorkspaceCleanupHandlers`, which registers the `fork:lostWork:*` IPC handlers on the
+    desktop's `ipcMain` and gives the RPC method the store. (Until v1.4.313 the call sat at the end
+    of `registerWorkspaceCleanupHandlers`; those handlers now also run in the plain-Node backend,
+    which must not load electron.)
   - `rpc-method-registry.ts` spreads `FORK_LOST_WORK_METHODS` last, and the generated
     `rpc-params-catalog.generated.ts` lists its params.
   - `src/cli/specs/index.ts` spreads `FORK_LOST_WORK_COMMAND_SPECS`, `handler-group-manifest.ts`
@@ -18079,7 +18081,11 @@ ship; they take v1.4.313. The ones that needed more than keeping both sides:
   `keepWaiting` is the 12th (`bots-items-owner-comment.ts` passes `undefined` before it).
 - Tidy-up: upstream's `beginTidyUp` takes the bot for its scheduled slot; a night skipped under
   Pause all takes its slot too.
-- Main build: upstream's 32 unpacked main chunks plus `FORK_UNPACKED_CHUNK_HEADROOM`.
+- Main build: upstream's 32 unpacked main chunks plus `FORK_UNPACKED_CHUNK_HEADROOM`; the total
+  main chunk budget gets the same chunk (`FORK_TOTAL_CHUNK_HEADROOM`) and the journal SQL reader
+  worker closure 32 KiB (`FORK_JOURNAL_READER_CLOSURE_HEADROOM`), both in `fork-chunk-budgets.ts`.
+  The lost work IPC install moved out of `workspace-cleanup.ts` (see Lost work), as that file now
+  also runs in the plain-Node backend.
 - Settings: `accountFallbackCooldowns` is reviewed writable beside `accountCooldowns` (the app's own
   record of account switching); the settings catalog is regenerated.
 

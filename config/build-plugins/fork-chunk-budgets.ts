@@ -9,3 +9,12 @@ export const FORK_CLI_CLOSURE_HEADROOM = 16 * 1024
 // broker (BAD-1389) is an unpacked worker, so the startup modules it shares with main get their own
 // node-workers-startup chunk, which upstream v1.4.311 alone does not emit (28 unpacked chunks).
 export const FORK_UNPACKED_CHUNK_HEADROOM = 1
+
+// The same chunk counts in upstream's total main chunk budget (main-chunk-groups.ts), which since
+// v1.4.313 leaves it no room (the fork's main build made 94 against 93).
+export const FORK_TOTAL_CHUNK_HEADROOM = FORK_UNPACKED_CHUNK_HEADROOM
+
+// Fork headroom on upstream's journal SQL reader worker closure budget (main-chunk-budget-guard.ts).
+// The fork's journal code shares its closure; with upstream v1.4.313 the fork's main build came to
+// 2,683,613 bytes there against 2600 KiB, about 21 KB over.
+export const FORK_JOURNAL_READER_CLOSURE_HEADROOM = 32 * 1024

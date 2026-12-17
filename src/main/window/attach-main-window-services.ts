@@ -14,6 +14,7 @@ import { setRepoRemoteClientNotifier } from '../ipc/repos/repos-changed-notifica
 import { setWorktreeCatalogRemoteClientNotifier } from '../ipc/worktrees/listing/watched-worktree-catalog-notification'
 import { registerWorktreeHandlers } from '../ipc/desktop-worktrees'
 import { registerWorkspaceCleanupHandlers } from '../ipc/workspace-cleanup/workspace-cleanup'
+import { installForkLostWork } from '../fork/lost-work/lost-work-host'
 import {
   attachMainPtyWindow,
   detachMainPtyWindow,
@@ -112,6 +113,8 @@ export async function attachMainWindowServices(
     runtime,
     ipcMain
   )
+  // Fork (FORK.md "Lost work"): the lost work scan's IPC, on the desktop's ipcMain only.
+  installForkLostWork(store)
   installPtyIpc({
     runtime,
     getSelectedCodexHomePath,

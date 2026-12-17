@@ -2,7 +2,7 @@ import { resolve } from 'node:path'
 import type { Plugin, Rollup } from 'vite'
 import { SUPPORTED_UI_LOCALES } from '../../src/shared/i18n/ui-locale'
 import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
-import { FORK_UNPACKED_CHUNK_HEADROOM } from './fork-chunk-budgets'
+import { FORK_TOTAL_CHUNK_HEADROOM, FORK_UNPACKED_CHUNK_HEADROOM } from './fork-chunk-budgets'
 import { MAIN_BUILD_ENTRY_POINTS } from './main-build-entry-points'
 import { classifyMainBuildModule, type MainChunkGraphSets } from './main-chunk-classification'
 import {
@@ -62,7 +62,11 @@ export const MAX_PRE_WHEN_READY_CHUNKS = 27
 const LAZY_CATALOG_COUNT = SUPPORTED_UI_LOCALES.filter((locale) => locale !== 'en').length
 // Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db, +1 workspace cleanup runner).
 export const MAX_TOTAL_MAIN_CHUNKS =
-  57 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
+  57 +
+  FORK_TOTAL_CHUNK_HEADROOM +
+  MAIN_LAZY_DOMAIN_RULES.length +
+  PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length +
+  LAZY_CATALOG_COUNT
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
