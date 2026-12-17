@@ -26,6 +26,7 @@ import {
   type PluginStatusBarServices
 } from './plugin-host-status-bar-method-bindings'
 import { PLUGIN_WORKSPACE_ACTION_HANDLERS } from './plugin-host-workspace-method-bindings'
+import { forkRunAsPluginTypist } from '../../../fork/plugin-caller/plugin-caller'
 import { PLUGIN_TERMINAL_ACTION_HANDLERS } from './plugin-host-terminal-method-bindings'
 import { PLUGIN_WORKSPACE_CREATE_HANDLERS } from './plugin-host-workspace-create-bindings'
 import { PLUGIN_AUTOMATION_HANDLERS } from './plugin-host-automation-bindings'
@@ -196,21 +197,27 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
       )
     }
   }),
-  'terminal.sendText': bind(api['terminal.sendText'], async (params, { services, scope }) => {
-    const context = await services.resolveActiveWorktreeContext()
-    if (!context) {
-      throw new Error('no active worktree is available for terminal input')
+  'terminal.sendText': bind(
+    api['terminal.sendText'],
+    async (params, { pluginId, services, scope }) => {
+      const context = await services.resolveActiveWorktreeContext()
+      if (!context) {
+        throw new Error('no active worktree is available for terminal input')
+      }
+      // Handles outlive focus changes; revalidate current workspace membership before terminal input.
+      const terminals = await services.listWorktreeTerminals(context.worktreeId)
+      if (!terminals.some((terminal) => terminal.id === params.terminalId)) {
+        throw new Error('terminal is outside the active worktree')
+      }
+      const { text, enter } = params
+      scope.assertActive()
+      // Fork (BAD-1923): the runtime's writer judges this line as the plugin's.
+      const result = await forkRunAsPluginTypist(pluginId, scope, () =>
+        services.sendTerminalText(params.terminalId, { text, enter })
+      )
+      return { accepted: result.accepted }
     }
-    // Handles outlive focus changes; revalidate current workspace membership before terminal input.
-    const terminals = await services.listWorktreeTerminals(context.worktreeId)
-    if (!terminals.some((terminal) => terminal.id === params.terminalId)) {
-      throw new Error('terminal is outside the active worktree')
-    }
-    const { text, enter } = params
-    scope.assertActive()
-    const result = await services.sendTerminalText(params.terminalId, { text, enter })
-    return { accepted: result.accepted }
-  }),
+  ),
   'notifications.show': bind(api['notifications.show'], async (params, { pluginId, services }) =>
     services.dispatchPluginNotification({ pluginId, title: params.title, body: params.body })
   ),
