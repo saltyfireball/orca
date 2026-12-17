@@ -186,9 +186,8 @@ function harness() {
         stateKey: () => 'k',
         terminal,
         switch: async (req: { cuts: readonly AutomaticAccountSwitchCut[] }) => {
-          const from = hostAccount
-          hostAccount = accounts[accounts.indexOf(from) + 1]!
-          void mover.moveAfterSwitch('claude', terminal, from)
+          // The trigger moves the pane itself once the switch lands (v1.4.313).
+          hostAccount = accounts[accounts.indexOf(hostAccount) + 1]!
           return { ...req.cuts[0]!, movedTo: hostAccount }
         }
       }
@@ -213,12 +212,10 @@ function harness() {
       row = limitRow(limited)
       trigger.observe(turnEnd())
       await trigger.awaitLimitSwitch(PANE_KEY, stateStartedAt)
-      await mover.whenIdle('claude')
       await flush()
     },
     async settle() {
       await flush()
-      await mover.whenIdle('claude')
       await flush()
     }
   }
