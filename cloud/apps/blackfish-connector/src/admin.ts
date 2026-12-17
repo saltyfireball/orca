@@ -11,13 +11,15 @@
 //                                 with in a Linear organization (an app token) or Slack team (a bot token))
 //   POST   /admin/linear/app-install { workspaceId }  -> { authorizeUrl, expiresAt } (BAD-1927: a
 //                                 single-use link that installs the Linear app as an app user there)
+//   GET    /admin/linear/workspaces/<id>/viewer  (BAD-1927: who the organization's posting token
+//                                 posts as, read with that token; the token is never shown)
 import { z } from 'zod'
 import { sameSecret, readBearer } from './auth'
 import { accountExists, createAccount, createKeyedHost, deleteHost, deleteInstallation, upsertInstallation } from './directory'
 import type { Env } from './env'
 import { json, noContent, readJson, refuse } from './http'
 import { startAppInstall } from './linear-app'
-import { setPostToken } from './posting'
+import { linearPostingViewer, PostUnavailable, setPostToken } from './posting'
 
 const Id = z.string().min(1).max(128)
 const AccountSchema = z.object({ id: Id, githubUserId: z.string().regex(/^\d{1,20}$/).optional(), name: z.string().max(200).optional() })
@@ -100,6 +102,16 @@ export async function admin(env: Env, request: Request, path: string): Promise<R
     if (row instanceof Response) return row
     const started = await startAppInstall(env, request, row.workspaceId)
     return json(started.body, started.status)
+  }
+  if (request.method === 'GET' && parts.length === 4 && parts[0] === 'linear' && parts[1] === 'workspaces' && parts[3] === 'viewer') {
+    try {
+      return json(await linearPostingViewer(env, decodeURIComponent(parts[2]!)))
+    } catch (error) {
+      if (error instanceof PostUnavailable) {
+        return json({ error: 'source_unavailable', reason: error.message }, 503)
+      }
+      throw error
+    }
   }
   if (request.method === 'DELETE' && parts.length === 3 && parts[0] === 'installations') {
     await deleteInstallation(env.DB, decodeURIComponent(parts[1]!), decodeURIComponent(parts[2]!))

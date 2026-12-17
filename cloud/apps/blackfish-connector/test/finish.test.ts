@@ -276,6 +276,30 @@ describe('bot conversations', () => {
     expect((await owner.api.call('POST', '/v1/connector/replies', { v: 1, replyId: 'lin-1', conversation: start!.conversation, turnId: Date.now(), text: 'Triaged.' })).status).toBe(200)
     expect(sources.posted.at(-1)).toEqual({ source: 'linear', where: 'issue-9', text: 'Triaged.', auth: 'Bearer lin_app_sample_token_0001' })
   })
+  it('starts a Linear conversation from a mention picked in the editor, which Linear stores as a profile link', async () => {
+    const owner = await keyedHost()
+    expect(
+      (await worker.admin('POST', '/admin/installations', { source: 'linear', workspaceId: 'org-chat-2', accountId: owner.accountId, ownerUserId: 'linear-owner', webhookSecret: LINEAR_SECRET, mentionNames: ['sample-bot'] })).status
+    ).toBe(200)
+    const rev = await hello(owner.api, [bot([{ source: 'linear', workspaceId: 'org-chat-2', members: [] }])])
+    const comment = (id: string, body: string) => ({
+      action: 'create',
+      type: 'Comment',
+      organizationId: 'org-chat-2',
+      url: `https://linear.app/sample/issue/SMP-${id}/sample#comment-${id}`,
+      actor: { id: 'linear-owner', name: 'Olive', type: 'user' },
+      data: { id: `comment-${id}`, body, issueId: `issue-${id}`, issue: { id: `issue-${id}`, identifier: `SMP-${id}`, team: { id: 'team-1', key: 'SMP', name: 'Sample' } } }
+    })
+    expect((await postLinear(worker.origin, LINEAR_SECRET, comment('21', '[@Sample Bot](<https://linear.app/sample/profiles/sample-bot>) please triage'), 'linear-chat-21')).status).toBe(200)
+    const [linked] = await pollUntil(owner.api, rev)
+    expect(linked).toMatchObject({ kind: 'start', prompt: 'please triage', asker: { role: 'owner', place: { kind: 'issue', id: 'SMP-21' } } })
+    expect((await postLinear(worker.origin, LINEAR_SECRET, comment('22', 'https://linear.app/sample/profiles/sample-bot summarize'), 'linear-chat-22')).status).toBe(200)
+    const bare = (await pollUntil(owner.api, rev)).find((delivery) => delivery.prompt === 'summarize')
+    expect(bare).toMatchObject({ kind: 'start', asker: { place: { kind: 'issue', id: 'SMP-22' } } })
+    // Another person's profile link is not a mention of the app.
+    expect((await postLinear(worker.origin, LINEAR_SECRET, comment('23', 'ask https://linear.app/sample/profiles/sample-bottle'), 'linear-chat-23')).status).toBe(200)
+    expect((await owner.api.poll(rev)).body!.deliveries.filter((delivery) => (delivery as { kind?: string }).kind === 'start')).toEqual([])
+  })
 })
 
 describe('bot shares', () => {
@@ -367,7 +391,7 @@ describe('Linear app-user install (BAD-1927)', () => {
       expect(Object.fromEntries(asked.searchParams)).toMatchObject({
         client_id: 'linear-client-id',
         actor: 'app',
-        scope: 'read,write',
+        scope: 'read,write,app:mentionable',
         response_type: 'code',
         code_challenge_method: 'S256',
         redirect_uri: `${worker.origin}/connect/linear/callback`
@@ -387,6 +411,12 @@ describe('Linear app-user install (BAD-1927)', () => {
       expect((await owner.api.call('GET', '/v1/connector/linear/workspaces/org-app-1/members?q=a')).status).toBe(200)
       expect(sources.linearRefreshes).toBe(1)
       expect(lastLinearAuth()).toBe('Bearer lin_oauth_refreshed_1')
+
+      // The operator reads who the stored token posts as, through the same token path.
+      const viewer = await worker.admin('GET', '/admin/linear/workspaces/org-app-1/viewer')
+      expect(viewer).toEqual({ status: 200, json: { id: 'linear-user-1', name: 'Sam Sample', displayName: 'sam', app: false, organization: { id: 'org-app-1', name: 'App Org' } } })
+      expect(lastLinearAuth()).toBe('Bearer lin_oauth_refreshed_1')
+      expect(JSON.stringify(viewer.json)).not.toContain('lin_oauth')
     } finally {
       sources.linear.organization = saved
       sources.linearTokenSeconds = 86_400
@@ -401,6 +431,7 @@ describe('Linear app-user install (BAD-1927)', () => {
     expect(landed.status).toBe(409)
     expect(landed.text).toContain('Installed in another workspace')
     expect(await owner.api.call('GET', '/v1/connector/linear/workspaces/org-app-2/members?q=a')).toEqual({ status: 503, json: { error: 'source_unavailable' } })
+    expect(await worker.admin('GET', '/admin/linear/workspaces/org-app-2/viewer')).toMatchObject({ status: 503, json: { error: 'source_unavailable' } })
   })
 
   it('says which OAuth error Linear refused the code exchange with, and keeps nothing', async () => {

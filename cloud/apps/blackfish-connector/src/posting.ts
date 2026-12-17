@@ -98,6 +98,30 @@ export async function postToken(env: Env, source: 'linear' | 'slack', workspaceI
   return source === 'linear' ? linearBearer(env, workspaceId, token) : token
 }
 
+/**
+ * BAD-1927: who a Linear organization's posting token is, read through the same token path a post
+ * takes (refreshed when due). An installed app answers as its app user (`app: true`).
+ */
+export async function linearPostingViewer(env: Env, organizationId: string): Promise<{ id: string; name: string; displayName?: string; app: boolean; organization: { id: string; name: string } }> {
+  const token = await postToken(env, 'linear', organizationId)
+  const read = await call(
+    `${sourceUrl(env, 'linearApi')}/graphql`,
+    {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ query: '{ viewer { id name displayName app } organization { id name } }' })
+    },
+    z.object({
+      data: z.object({
+        viewer: z.object({ id: z.string().min(1), name: z.string(), displayName: z.string().nullish(), app: z.boolean().nullish() }),
+        organization: z.object({ id: z.string().min(1), name: z.string() })
+      })
+    })
+  )
+  const { viewer, organization } = read.data
+  return { id: viewer.id, name: viewer.name, ...(viewer.displayName ? { displayName: viewer.displayName } : {}), app: viewer.app === true, organization }
+}
+
 /** Posts `text` where the conversation is; the source's id of the new message. */
 export async function postReply(env: Env, target: PostTarget, text: string): Promise<string> {
   if (target.source === 'github') {

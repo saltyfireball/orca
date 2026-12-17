@@ -17,8 +17,9 @@ import { ensureSchema } from './schema'
 // Long enough for the operator to hand the link to the person who installs it.
 export const APP_INSTALL_MS = 7 * 24 * 60 * 60_000
 // What the connector does with the token: read issues, comments and members; comment, edit, delete
-// and react (the shared verbs).
-export const APP_SCOPES = 'read,write'
+// and react (the shared verbs). app:mentionable lets people mention the app user: without it Linear
+// refuses a comment that mentions it ("App user not valid") and its editor does not offer it.
+export const APP_SCOPES = 'read,write,app:mentionable'
 const TIMEOUT_MS = 15_000
 // Refreshed this long before it expires.
 const REFRESH_EARLY_MS = 5 * 60_000
