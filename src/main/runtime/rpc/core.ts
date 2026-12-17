@@ -172,6 +172,8 @@ export type RpcContext = ForkRpcContext & {
     name: string
     assertActive?: () => void
     onAgentLaunchPublished?: (surface: AgentLaunchResult) => void
+    // Fork (BAD-1923): set once per press, by Orca, for a call a person's press in the frame made.
+    forkPersonPress?: true
   }
   // Only phones receive truncated payloads; undefined in-process callers remain unclipped.
   clientKind?: 'mobile' | 'runtime'

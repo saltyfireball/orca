@@ -77,6 +77,8 @@ export function usePluginDeclarativeTree(
     revision: -1
   })
   const pressedAtRef = useRef(Number.NEGATIVE_INFINITY)
+  // Fork (BAD-1923): the same press, kept apart as a one-time person proof for the call it makes.
+  const personPressedAtRef = useRef(Number.NEGATIVE_INFINITY)
   const warnedRef = useRef(new Set<string>())
   const sendRef = useRef(sendToGuest)
   const guestEventRef = useRef(options.onGuestEvent)
@@ -208,6 +210,7 @@ export function usePluginDeclarativeTree(
         const settled = isSettled(press.gestureId)
         if (settled && press.grants) {
           pressedAtRef.current = now()
+          personPressedAtRef.current = pressedAtRef.current
         }
         return settled || press.control !== 'Link'
       },
@@ -217,12 +220,19 @@ export function usePluginDeclarativeTree(
         pressedAtRef.current = Number.NEGATIVE_INFINITY
         return granted
       },
+      /** Fork (BAD-1923): one runtime call per press goes as the person's, within the grant window. */
+      consumePersonPress: (): boolean => {
+        const granted = now() - personPressedAtRef.current < PLUGIN_DECLARATIVE_PRESS_GRANT_MS
+        personPressedAtRef.current = Number.NEGATIVE_INFINITY
+        return granted
+      },
       /** The guest navigated or reloaded: its fresh runtime counts revisions from 1 again. */
       resetDocument: (): void => {
         shownRef.current = { document: null, revision: -1 }
         loadingRef.current = true
         warnedRef.current.clear()
         pressedAtRef.current = Number.NEGATIVE_INFINITY
+        personPressedAtRef.current = Number.NEGATIVE_INFINITY
       }
     }
   }, [controls, gestures, now])
@@ -236,6 +246,7 @@ export function usePluginDeclarativeTree(
     gestures,
     admitPress: presses.admit,
     consumePress: presses.consume,
+    consumePersonPress: presses.consumePersonPress,
     isGestureSettled: presses.isSettled,
     resetDocument: presses.resetDocument
   }

@@ -64,6 +64,7 @@ export const pluginsApi = {
     action: string
     params?: unknown
     click?: PluginLinkClick
+    forkPersonPress?: true
   }): Promise<PluginHostCallOutcome> => ipcRenderer.invoke('plugins:panelAction', args),
   panelState: (args) => ipcRenderer.invoke('plugins:panelState', args),
   subscribePanelPush: subscribePluginPanelPush,

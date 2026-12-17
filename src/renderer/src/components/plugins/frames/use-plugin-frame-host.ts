@@ -31,6 +31,8 @@ export function usePluginFrameHost(options: {
   declarative?: PluginFrameDeclarativeChannel
   /** Must be stable: a one-shot grant from presses on Orca's own controls. */
   consumeHostActivation?: () => boolean
+  /** Must be stable. Fork (BAD-1923): the press as a one-time person proof. */
+  forkConsumePersonPress?: () => boolean
   /** Must be stable: counts the panel's host calls in flight. */
   trackHostCall?: () => () => void
   onUnresponsive: () => void
@@ -47,6 +49,7 @@ export function usePluginFrameHost(options: {
     editor,
     declarative,
     consumeHostActivation,
+    forkConsumePersonPress,
     trackHostCall,
     visible = true
   } = options
@@ -92,6 +95,7 @@ export function usePluginFrameHost(options: {
       editor,
       declarative,
       consumeHostActivation,
+      forkConsumePersonPress,
       trackHostCall
     }
     if (element instanceof HTMLIFrameElement) {
@@ -137,6 +141,7 @@ export function usePluginFrameHost(options: {
     }
   }, [
     consumeHostActivation,
+    forkConsumePersonPress,
     declarative,
     editor,
     frameKey,

@@ -85,6 +85,7 @@ export function PluginDeclarativePanel({
     gestures,
     admitPress,
     consumePress,
+    consumePersonPress,
     isGestureSettled,
     resetDocument
   } = usePluginDeclarativeTree(sendToGuest, {
@@ -138,6 +139,7 @@ export function PluginDeclarativePanel({
     sessionToken,
     declarative: channel,
     consumeHostActivation: consumePress,
+    forkConsumePersonPress: consumePersonPress,
     trackHostCall,
     onUnresponsive,
     onGuestGone

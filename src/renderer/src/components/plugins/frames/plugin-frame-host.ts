@@ -34,6 +34,10 @@ import {
   type PluginFrameMessageContext,
   type PluginFrameWindow
 } from './plugin-frame-host-lanes'
+import {
+  createForkFramePersonPress,
+  forkPersonPressField
+} from '../../../fork/plugin-person-press/plugin-frame-person-press'
 
 /** Main binds opaque frame sessions; frames never supply plugin identity. */
 
@@ -42,6 +46,7 @@ export type PanelActionCall = {
   action: string
   params?: unknown
   click?: PluginLinkClick
+  forkPersonPress?: true
 }
 
 /** A custom editor's document channel, riding the same frame. */
@@ -86,6 +91,8 @@ export type PluginFrameHostOptions = {
   renderBudget?: PanelMessageBudget
   /** One-shot activation from a press on Orca's own controls (declarative panels). */
   consumeHostActivation?: () => boolean
+  /** Fork (BAD-1923): the same press, as a one-time person proof for the call it made. */
+  forkConsumePersonPress?: () => boolean
   /** Called as a host call (`plugin.request` included) starts; the result runs when it settles. */
   trackHostCall?: () => () => void
   now?: () => number
@@ -143,6 +150,9 @@ export function createPluginFrameEnvelopeHandler(
   // A components panel's hidden guest never has a real press of its own; only Orca's grant counts.
   const admitsGesture = createPluginFrameGestureGate(
     options.declarative ? (options.consumeHostActivation ?? (() => false)) : undefined
+  )
+  const personPress = createForkFramePersonPress(
+    options.declarative ? (options.forkConsumePersonPress ?? (() => false)) : undefined
   )
   return (data: unknown, context: PluginFrameMessageContext): void => {
     const frameWindow = options.getFrameWindow()
@@ -285,7 +295,8 @@ export function createPluginFrameEnvelopeHandler(
       return
     }
     const settled = options.trackHostCall?.()
-    callHostMethod({ sessionToken, action: request.method, params: request.params })
+    const person = forkPersonPressField(personPress(context))
+    callHostMethod({ sessionToken, action: request.method, params: request.params, ...person })
       .then((outcome) => respond(pluginOutcomeResponse(request.id, outcome)))
       .catch((error: unknown) =>
         respond(

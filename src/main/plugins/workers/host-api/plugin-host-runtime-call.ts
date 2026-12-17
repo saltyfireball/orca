@@ -4,6 +4,7 @@ import type { PluginHostServices } from './plugin-host-method-bindings'
 import { PluginHostCallError, PluginRuntimeCallError } from './plugin-host-call-scope'
 import type { PluginHostRendererActions } from '../../view/plugin-host-renderer-actions'
 import type { RpcContext } from '../../../runtime/rpc/core'
+import { forkPluginPersonPress } from '../../../fork/plugin-caller/plugin-caller'
 
 /** The runtime RPC the `orca` CLI calls, run in process; rejects with the runtime's error.
  *  `beforeEffect` runs right before the runtime acts, after its own waits; a throw refuses it.
@@ -99,7 +100,9 @@ export function pluginHostEffect(
     plugin: {
       key: ctx.pluginId,
       name: ctx.scope.pluginName ?? ctx.pluginId,
-      ...(onAgentLaunchPublished ? { onAgentLaunchPublished } : {})
+      ...(onAgentLaunchPublished ? { onAgentLaunchPublished } : {}),
+      // Fork (BAD-1923): a person's press in the frame vouches for its first runtime call.
+      ...forkPluginPersonPress(ctx.scope.forkTakePersonPress)
     }
   })
 }
