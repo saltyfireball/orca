@@ -244,6 +244,8 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
+          # The job's ORCA_BACKGROUND_LAUNCH (for the build) starts the app hidden: launch it as a user would.
+          Remove-Item Env:ORCA_BACKGROUND_LAUNCH -ErrorAction SilentlyContinue
           $suffix = if ($env:ARCH -eq 'arm64') { '-arm64' } else { '' }
           $installer = Resolve-Path "dist/blackfish-windows-setup$suffix.exe"
           $installDir = Join-Path $env:LOCALAPPDATA 'Programs\blackfish'
@@ -287,13 +289,16 @@ jobs:
           }
           Start-Sleep -Seconds 10
           $alive = -not $app.HasExited
-          Write-Host "Window shown: $window, still running: $alive, title: $($app.MainWindowTitle)"
+          $app.Refresh()
+          $renderers = @(Get-CimInstance Win32_Process | Where-Object {
+            $_.ExecutablePath -eq $exe -and $_.CommandLine -match '--type=renderer' })
+          Write-Host "Window shown: $window, still running: $alive, title: $($app.MainWindowTitle), renderers: $($renderers.Count)"
           Get-ChildItem $env:APPDATA | Where-Object { $_.Name -in @('Orca Fork', 'orca', 'Blackfish') } | ForEach-Object { Write-Host "appData: $($_.Name)" }
           # Stop only the app this step started, and its children (the terminal host, GPU, renderers).
           if ($alive) { & taskkill /PID $app.Id /T /F | Out-Host }
           Start-Sleep -Seconds 3
           Get-Content (Join-Path $logs 'stderr.txt') -Tail 40 -ErrorAction SilentlyContinue | Out-Host
-          if (-not $alive -or -not $window) { throw 'Blackfish did not start and keep running with a window' }
+          if (-not $alive -or -not $window -or $renderers.Count -lt 1) { throw 'Blackfish did not start and keep running with a window' }
           if (-not (Test-Path $dataDir)) { throw "Blackfish did not use $dataDir" }
           if (Test-Path (Join-Path $env:APPDATA 'orca')) { throw 'Blackfish wrote to stock Orca''s data folder' }
 
