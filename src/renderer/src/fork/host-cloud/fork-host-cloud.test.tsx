@@ -5,6 +5,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeBot } from '@/components/automations/automations-page-fixtures'
+import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import type { BotShareCandidateState } from '@/components/bots/sharing/use-bot-share-candidate'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
@@ -42,7 +43,9 @@ const { cancelBotHostSignIn, refreshBotHostOrcaAccount } =
 const HOST = toRuntimeExecutionHostId('env-1')
 const LOGIN = 'https://login.blackfish.example'
 
-const remoteBot = makeBot({ id: 'bot-1', hostId: HOST, name: 'Helper' })
+// Stamped with its server the way the bot listing does.
+const remoteBot = stampBotHost(HOST, makeBot({ id: 'bot-1', name: 'Helper' }))
+const localBot = makeBot({ id: 'bot-1', name: 'Helper' })
 
 const candidate: BotShareCandidateState = {
   candidate: null,
@@ -220,7 +223,7 @@ describe('Share on a bot of a paired server', () => {
   it('a bot on this computer keeps this computer’s own sign-in', () => {
     render(
       <Footer
-        bot={{ ...remoteBot, hostId: 'local' }}
+        bot={localBot}
         state={candidate}
         read={{ kind: 'signIn' }}
         link={null}
