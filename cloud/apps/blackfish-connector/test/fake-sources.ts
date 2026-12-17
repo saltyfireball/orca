@@ -275,6 +275,13 @@ function extraRoutes(fake: FakeSources, method: string, path: string, url: URL, 
   // GitHub
   const repo = /^\/ghapi\/repositories\/(\d+)$/.exec(path)
   if (repo) return ok({ id: Number(repo[1]), full_name: 'octo-owner/sample-repo' })
+  // BAD-1938: a repository by its name, as an installation sees it (find). Only the made-up one exists.
+  const named = /^\/ghapi\/repos\/([^/]+)\/([^/]+)$/.exec(path)
+  if (named && method === 'GET') {
+    if (!auth.startsWith('Bearer ghs_installation_')) return ok({}, 401)
+    const full = `${decodeURIComponent(named[1]!)}/${decodeURIComponent(named[2]!)}`.toLowerCase()
+    return full === 'octo-owner/sample-repo' ? ok({ id: 7700301, full_name: 'octo-owner/sample-repo' }) : ok({ message: 'Not Found' }, 404)
+  }
   const user = /^\/ghapi\/users\/([^/]+)$/.exec(path)
   if (user) {
     const found = fake.githubUsers[decodeURIComponent(user[1]!).toLowerCase()]

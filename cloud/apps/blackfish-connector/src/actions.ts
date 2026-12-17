@@ -19,6 +19,7 @@ import { installationsOf, type HostIdentity } from './directory'
 import type { Env } from './env'
 import { json, refuse } from './http'
 import { threadOf } from './conversations'
+import { find } from './find'
 import { PostUnavailable } from './posting'
 import { ensureSchema } from './schema'
 import { ActionRefused, deleteAt, editAt, postAt, reactAt, readAt, type Posted } from './source-api'
@@ -68,6 +69,16 @@ export async function actions(env: Env, host: HostIdentity, body: Body): Promise
       .filter((row) => (SOURCES as readonly string[]).includes(row.source))
       .map((row) => ({ source: row.source, ref: formatConnectorRef(workspaceRef(row.source, row.workspaceId)), label: row.workspaceId }))
     return json({ ok: true, result: { workspaces } })
+  }
+  // BAD-1938: GitHub repositories only (find.ts); anything else is refused in words saying so.
+  if (request.verb === 'find') {
+    try {
+      const found = await find(env, host, request.ref, request.args.of)
+      return found.ok ? json({ ok: true, result: { matches: found.matches } }) : refused(found.refusal, found.message)
+    } catch (error) {
+      if (error instanceof PostUnavailable) return refused('source_unavailable', `GitHub could not be reached just now (${error.message}); try again shortly.`)
+      throw error
+    }
   }
   if (!(SERVED as readonly string[]).includes(request.verb) || request.verb === 'reply') {
     return refused('unsupported', `This cloud does not take ${request.verb} yet.`)
@@ -138,6 +149,9 @@ function capabilities(bot: HostedBot['bot']) {
       CONNECTOR_ACTION_VERBS.map((verb) => {
         const served = (SERVED as readonly string[]).includes(verb)
         const githubTakeBack = source === 'github' && verb === 'react'
+        if (source === 'github' && verb === 'find') {
+          return [verb, { status: 'partial', actor: 'bot', reason: 'Finds repositories only: owner/name, a repository or run link, or a ref.' }]
+        }
         return [verb, served ? { status: githubTakeBack ? 'partial' : 'yes', actor: 'bot', ...(githubTakeBack ? { reason: 'GitHub takes eight reactions, and none is taken back.' } : {}) } : { status: 'no', actor: 'bot', reason: 'Not served by this cloud yet.' }]
       })
     )

@@ -4185,8 +4185,8 @@ ones `SLRM-123 `).
       asking message shows `:eyes:` while the bot works and `:white_check_mark:` (or `:x:`) when it
       ends; an unlinked chat frees its thread.
     - _Actions and posts._ `actions` (capabilities, places, post, read, react, edit, delete by ref,
-      on GitHub as the app and on Linear and Slack with the posting token; other verbs refused as
-      unsupported), `bots/<id>/posts` and `bots/<id>/linear/comments`, each post once per postId.
+      on GitHub as the app and on Linear and Slack with the posting token, and find for GitHub
+      repositories (BAD-1938, below); other verbs refused as unsupported), `bots/<id>/posts` and `bots/<id>/linear/comments`, each post once per postId.
       Edit and delete take only the bot's own comment (BAD-1916): the installation token and a
       posting token can change anyone's comment, so a GitHub comment is read first and must be the
       app's (`performed_via_github_app` is `GITHUB_APP_ID`, or the app's bot user by slug or id) and
@@ -4197,6 +4197,22 @@ ones `SLRM-123 `).
       deletes a reviewer's GitHub comment and a person's Linear comment (refused, nothing changed at
       the source), the bot's own comment named under another issue (refused) and its own (taken);
       it fails with the check undone.
+    - _Find, and GitHub run waits (BAD-1938)._ A rule's `in=` and a run wait
+      (`orca automations create --on 'github.workflow_finished run=<link>'`) are saved as refs, which
+      the desktop gets from the cloud's `find`; the Worker refused it, so a run wait failed with
+      `This cloud does not take find yet.` `find` (`src/find.ts`) now names a GitHub repository from
+      `owner/name`, a repository or run link or a `github:` ref, as the app in each installation the
+      account owns (`GET /repos/<owner>/<name>` or `/repositories/<id>`), one exact match each, none
+      for a repository no installation reaches (the desktop then says the app can't reach it). Any
+      other lookup (a subject, a project, a Slack or Linear name) is refused `unsupported` with
+      `Blackfish Cloud finds only GitHub repositories so far ...`, which the CLI prints. Capabilities
+      list GitHub's find as partial. Tests: `test/routes.test.ts` (by name, run link and ref, another
+      account's installation and an unknown repository empty, the rest refused in those words) and
+      `src/main/fork/blackfish-connector/blackfish-connector-workflow-wait.test.ts` (the app's own
+      `ConnectorCloud.refResolver` and `withPlaceRefs` save a `run=<link>` rule as
+      `github:<installation>:<repo id>` against the Worker, the rule goes out in the hello, another
+      run's `workflow_run` webhook queues nothing and the run's own starts the automation through
+      `runTriggerDelivery`). Each fails with the Worker change undone.
     - _Item asks._ A Slack card per item cycle, revised in place and retired by the host; a
       one-question card's buttons answer as an `item_answer` (Slack interactivity at
       `/webhooks/slack/interactions`).
@@ -13335,6 +13351,7 @@ Apply these in this order. Each one is a single commit.
 616. `BAD-1920 A reversible Needs you question names the step its answer starts (--step local-edit, wording or approach may go ahead; push, force-push, send, delete, spend, sign-in, secret and other always wait), so a hard step goes ahead by default under no wording; a question with no step waits`
 617. `BAD-1912 An Android device's copy reaches the host clipboard only within 10 s of a person's own touch or key in the stream pane and with no other action on the device since; mobileEmulatorAndroidClipboardSync needs a person`
 618. `BAD-1917 The Blackfish connector hands an account that does not own a workspace's installation only the events in places its person sees: public repositories and channels, the GitHub repositories and Linear teams its connect trip listed, and private Slack channels its person is in`
+619. `BAD-1938 The Blackfish connector serves find for GitHub repositories (owner/name, a repository or run link, or a github: ref, through the account's own installations), so a github.workflow_finished run= wait saves with Blackfish Cloud selected; any other lookup is refused in words naming what the cloud does not find yet`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

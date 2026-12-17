@@ -78,6 +78,11 @@ avatar) and Discord. Those routes answer 404, which the desktop reads as that fe
   app's (`performed_via_github_app` is `GITHUB_APP_ID`, or its bot user), a Linear one must be the
   posting token's own user, each on the issue the ref names; anything else answers `not_own` (BAD-1916).
   Slack refuses another user's message itself.
+  `find` (BAD-1938) names GitHub repositories only: `owner/name`, a repository link or any link
+  inside one (a run's), or a `github:<installation>:<repo id>` ref, looked up as the app in each
+  GitHub installation the account owns; each that reaches it is an exact match (label and key the
+  repository's full name), none is an empty list. A subject, a project or a Slack or Linear name
+  answers `unsupported` with `Blackfish Cloud finds only GitHub repositories so far ...`.
   Other verbs answer `unsupported`. Refs: `github:<installation>:<repo id>[:<number>[:<comment id>]]`,
   `linear:<org>:<issue id>[::<comment id>]`, `slack:<team>:<channel>[:<thread ts>][:<message ts>]`.
 - **A bot's own posts.** `bots/<id>/posts` posts in a Slack channel (the request's `teamId`, else

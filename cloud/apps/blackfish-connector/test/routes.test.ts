@@ -291,6 +291,23 @@ describe('actions and bot posts', () => {
     expect((await worker.admin('PUT', '/admin/post-tokens', { source: 'linear', workspaceId: 'org-post-1', token: 'lin_app_post_token_0001' })).status).toBe(204)
     await hello(owner.api, [bot([{ source: 'github', workspaceId: String(FIXTURE.installationId), members: [] }, { source: 'slack', workspaceId: 'TPOST1', members: [] }, { source: 'linear', workspaceId: 'org-post-1', members: [] }])])
 
+    // BAD-1938: find names a repository the account's installation reaches, by name, link or ref.
+    const find = async (input: string, args: Record<string, unknown> = { of: 'place' }) =>
+      ConnectorActionResponseSchema.parse((await owner.api.call('POST', '/v1/connector/actions', { v: 1, botId: 'bot-1', verb: 'find', ref: input, args })).json)
+    const repoRef = `github:${FIXTURE.installationId}:${FIXTURE.repo.id}`
+    const found = { ok: true, result: { matches: [{ ref: repoRef, label: FIXTURE.repo.full_name, exact: true, key: FIXTURE.repo.full_name }] } }
+    expect(await find(FIXTURE.repo.full_name)).toEqual(found)
+    expect(await find(`https://github.com/${FIXTURE.repo.full_name.toUpperCase()}/actions/runs/123`)).toEqual(found)
+    expect(await find(repoRef)).toEqual(found)
+    expect(await find(repoRef, {})).toEqual(found)
+    expect(await find('someone-else/private-repo')).toEqual({ ok: true, result: { matches: [] } })
+    expect(await find('github:9999999:7700301')).toEqual({ ok: true, result: { matches: [] } })
+    for (const [input, args] of [[`${repoRef}:21`, { of: 'subject' }], ['#general', { of: 'place' }], ['SMP-5', { of: 'subject' }], [FIXTURE.repo.full_name, { of: 'project' }]] as const) {
+      const refused = await find(input, args)
+      expect(refused).toMatchObject({ ok: false, refusal: 'unsupported' })
+      expect(refused.ok === false && refused.message).toContain('Blackfish Cloud finds only GitHub repositories so far')
+    }
+
     const ref = `github:${FIXTURE.installationId}:${FIXTURE.repo.id}:21`
     const posted = ConnectorActionResponseSchema.parse((await owner.api.call('POST', '/v1/connector/actions', { v: 1, botId: 'bot-1', verb: 'post', ref, args: { text: 'Looks good to me.', postId: 'gh-1' } })).json)
     expect(posted).toMatchObject({ ok: true, result: { target: { ref: expect.stringMatching(new RegExp(`^${ref}:\\d+$`)), label: `${FIXTURE.repo.full_name}#21` } } })
