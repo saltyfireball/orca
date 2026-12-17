@@ -83,8 +83,8 @@ describe('the signed-out card', () => {
     expect(card.textContent).toContain('Blackfish Relay')
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign in to Blackfish with GitHub' }))
-    await flush()
-    expect(connectCurrent).toHaveBeenCalledTimes(1)
+    // v1.4.313 loads the sign-in actions on their first call.
+    await vi.waitFor(() => expect(connectCurrent).toHaveBeenCalledTimes(1))
   })
 
   it('with the provider orca keeps the stock words and the saved email', async () => {

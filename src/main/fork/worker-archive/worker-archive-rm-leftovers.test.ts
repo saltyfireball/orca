@@ -18,6 +18,7 @@ import {
 } from '../../persistence/persistence-test-harness'
 import { createRootDispatch } from '../../runtime/orchestration/db/root-dispatch-test-fixture'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { loadOrchestrationDbClass } from '../../runtime/orchestration/db/orchestration-db-class'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { WORKTREE_METHODS } from '../../runtime/rpc/methods/workspaces/worktree'
 import { installForkWorktreeSnapshots } from '../worktree-snapshots/worktree-snapshot-service'
@@ -60,6 +61,8 @@ afterEach(async () => {
 })
 
 async function host() {
+  // v1.4.313 loads the database code lazily; the host awaits it before a runtime opens one.
+  await loadOrchestrationDbClass()
   const store = await createStore()
   store.addRepo(makeRepo({ id: 'repo-lab', path: repoPath, displayName: 'lab' }))
   installForkWorktreeSnapshots(store)

@@ -37,6 +37,8 @@ export function room(settings: Record<string, unknown>, db = new SyncDatabase(':
   const runtime = {
     getRuntimeId: () => 'test-runtime',
     getOrchestrationDb: () => ({ db }),
+    // v1.4.313: bots.groups.list lists rooms only with an orchestration db already open.
+    getExistingOrchestrationDbForReceipts: () => ({ db }),
     bots: { list: () => BOTS, enabled: () => true, assertEnabled: () => {} },
     requireStore: () => ({ getSettings: () => settings }),
     notifyBotGroupsChanged: () => {},

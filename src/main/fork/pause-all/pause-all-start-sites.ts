@@ -20,6 +20,8 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
   [`${M}connector-cloud/connector-deliveries.ts`, 'seam.start', 'connector-turns'],
   [`${M}connector-cloud/connector-deliveries.ts`, 'seam.send', 'connector-turns'],
   // v1.4.309: Telegram and iMessage reach the seam through one helper; the connector gate refuses it.
+  // v1.4.313: its second start opens a fresh chat when the linked one is gone; same gate.
+  [`${M}external-conversations/local-connector-admission.ts`, 'seam.start', 'connector-turns'],
   [`${M}external-conversations/local-connector-admission.ts`, 'seam.start', 'connector-turns'],
   [`${M}external-conversations/local-connector-admission.ts`, 'seam.send', 'connector-turns'],
   [`${M}fork/agent-events/agent-event-source.ts`, 'runForEvent', 'automations'],
@@ -71,7 +73,11 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
     'executeAgentLaunch',
     'terminal-worker-start'
   ],
-  [`${M}runtime/workspaces/persisted-surfaces/webhook-operations.ts`, 'runForEvent', 'automations'],
+  [
+    `${M}runtime/workspaces/persisted-surfaces/automation-api-operations.ts`,
+    'runForEvent',
+    'automations'
+  ],
   [`${M}webhooks/webhook-call-runs.ts`, 'runForEvent', 'automations']
 ]
 

@@ -150,7 +150,7 @@ it('restarts a Claude terminal moved by automatic account switching with the dia
     paneKey: `${TAB}:${LEAF}`,
     session: providerSession
   })
-  expect(moved).toBe(true)
+  expect(moved).toMatchObject({ moved: true })
   expect(launches).toHaveLength(1)
   expect(launches[0]!.command).toContain('conversation')
   expect(launches[0]!.env?.[DIALOG_OFF]).toBe('1')
