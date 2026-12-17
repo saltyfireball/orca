@@ -26,8 +26,7 @@ import { installation, installationsOf, type HostIdentity } from './directory'
 import type { Env } from './env'
 import { json, noContent, readJson, refuse } from './http'
 import { accessOf, linksOf, setDefaultBot, unlink } from './links'
-import { PostUnavailable, postReply } from './posting'
-import { ensureSchema } from './schema'
+import { PostUnavailable, postOnce } from './posting'
 import { hostShares, teammateShares } from './shares'
 
 const DefaultBotBody = z.object({ v: z.literal(1), botId: z.string().min(1).max(CONNECTOR_LIMITS.maxBotIdLength).nullable(), userId: z.string().min(1).max(128).optional() })
@@ -95,7 +94,8 @@ export async function connector(env: Env, request: Request, path: string): Promi
     return (await queue(env, host).acks(acks.helloRev, acks.acks)) ? noContent() : refuse(409, 'hello_required')
   }
   // Turn events (BAD-1896, turns.ts): each conversation's turn state, and what its thread shows.
-  // Answers come through replies, since this cloud does not list replies.outbox.
+  // This cloud does not list replies.outbox, so a delivery's answer comes on its turn end and is
+  // posted from there (BAD-1934); replies takes the posts a machine makes through /replies.
   if (path === CONNECTOR_PATHS.events && method === 'POST') {
     const events = await body(ConnectorEventsRequestSchema)
     if (events instanceof Response) return events
@@ -188,17 +188,11 @@ async function replies(env: Env, host: HostIdentity, reply: z.infer<typeof Conne
   if (!thread || thread.hostId !== host.hostId) {
     return refuse(409, 'not_this_hosts_thread')
   }
-  await ensureSchema(env.DB)
-  const done = await env.DB.prepare('SELECT message_id FROM replies WHERE host_id = ? AND reply_id = ?').bind(host.hostId, reply.replyId).first<{ message_id: string }>()
-  if (done) {
-    return json({ status: 'posted', messageId: done.message_id })
-  }
   // Inline review notes follow the text where they are not posted as a review.
   const notes = reply.review?.comments.map((note) => `- \`${note.path}:${note.line}\` ${note.body}`).join('\n')
   const text = notes ? `${reply.text}\n\n${notes}` : reply.text
   try {
-    const messageId = await postReply(env, thread.target, text)
-    await env.DB.prepare('INSERT INTO replies (host_id, reply_id, message_id, at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING').bind(host.hostId, reply.replyId, messageId, Date.now()).run()
+    const messageId = await postOnce(env, host.hostId, reply.replyId, thread.target, text)
     return json({ status: 'posted', messageId })
   } catch (error) {
     if (error instanceof PostUnavailable) {

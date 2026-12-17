@@ -4080,11 +4080,16 @@ ones `SLRM-123 `).
       and learns the new features without a restart (BAD-1929). The thread (issue,
       pull request, Linear issue, Slack thread) is then bound to that host and bot: a later message
       there from someone who may ask is a `send`, the app's own messages never are, and one message
-      is taken once however many webhooks name it (Slack's app_mention and message). The app's
-      answers come back on `/v1/connector/replies` (the cloud does not list `replies.outbox`), only
-      from the bound host, posted once per reply id: as the GitHub App (an installation token minted
-      from its key), or with the Linear organization's or Slack team's posting token the operator
-      sets (`PUT /admin/post-tokens`, kept encrypted with `TOKEN_KEY`).
+      is taken once however many webhooks name it (Slack's app_mention and message). The cloud
+      does not list `replies.outbox`, so a machine sends a delivery's answer the older way, as the
+      `turn-ended` event's `lastAssistantMessage` (not for a `stateOnly` end or a turn typed in
+      Orca); the connector posts it in the bound thread once per conversation and turn, before
+      the done reaction (BAD-1934: before it, only the reaction showed). Posts a machine makes on
+      `/v1/connector/replies` are taken only from the bound host, once per reply id. Both post as
+      the GitHub App (an installation token minted from its key), or with the Linear
+      organization's or Slack team's posting token the operator sets (`PUT /admin/post-tokens`,
+      kept encrypted with `TOKEN_KEY`). A post Slack refuses names its error code (for example
+      `channel_not_found` or `not_in_channel`) in the Worker log.
     - _Connect trips_ (Settings' Connect buttons and `orca bot connectors --offer`'s card): POST
       `<source>/connect` returns the source's sign-in URL; its return
       (`/connect/<source>/callback`) links the person and records the workspaces it proved, then
@@ -13142,6 +13147,7 @@ Apply these in this order. Each one is a single commit.
 604. `BAD-1931 The Mobile page, the pairing step's Relay option, beta line and failure notice name Blackfish (Blackfish Relay, Blackfish Mobile) with forkCloudProvider blackfish, orca keeps upstream's words; the window title is the app's name (Blackfish when packaged) instead of a hardcoded Orca`
 605. `BAD-1927 The Blackfish connector's Linear app install asks for app:mentionable, so people can mention the app user; a mention Linear stores as a profile link is read as @handle; GET /admin/linear/workspaces/<id>/viewer reads who the posting token is`
 606. `BAD-1930 Worker logs are on for blackfish-relay and blackfish-login (observability, head sampling 1), and the relay Worker writes one token-free JSON line per assign and per connection kind (host, phone, data; relayed or not)`
+607. `BAD-1934 The Blackfish connector posts a bot's answer from its turn end (lastAssistantMessage, since it does not list replies.outbox) in the bound thread once per conversation and turn, before the done reaction, so a Slack mention gets its reply; a post Slack refuses names its error code in the Worker log`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

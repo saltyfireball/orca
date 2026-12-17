@@ -17,8 +17,9 @@ The repository never names the real domain: `wrangler.jsonc` is for local runs o
   that changes the features every host says hello again and learns them. Deliveries live in one
   Durable Object per host until the host acks them done (redelivered after a lease or a new hello
   until received; listed as unsettled after a new hello until done).
-- `/v1/connector/replies` (BAD-1893): a bot's answer, posted where its conversation is, once per
-  reply id, only by the host the thread is bound to.
+- `/v1/connector/replies` (BAD-1893): a post a host makes where its conversation is, once per
+  reply id, only by the host the thread is bound to. A delivery's answer itself comes on the turn
+  end (below).
 - `/v1/connector/{github,linear,slack}/connect` and `.../connect/redeem`, with the browser's side at
   `/connect/<source>/callback` and `/connect/github/setup`: connect trips (see Connect below).
 - `/v1/connector/links`, `github/state`, `github/link`, `github/default-bot`, `linear/state`,
@@ -61,6 +62,12 @@ avatar) and Discord. Those routes answer 404, which the desktop reads as that fe
   each linked conversation's turn, prompt, acts-for and workers. A Slack thread's asking message
   gets `:eyes:` when a turn starts and `:white_check_mark:` (`:x:` for a failed turn) when it ends;
   an `unlinked` chat frees its thread. `GET /admin/hosts/<id>/turns` shows the state.
+- **Turn answers (BAD-1934).** The hello answer does not list `replies.outbox`, so a host sends a
+  delivery's answer as the `turn-ended` event's `lastAssistantMessage`. It is posted in the bound
+  thread once per conversation and turn, before the done reaction; a `stateOnly` end and a turn
+  typed in Orca (`origin: local`) post nothing. A post the source refuses still takes the events,
+  and the Worker log says why, with Slack's own error code (`[blackfish-connector] turn answer not
+  posted slack chat.postMessage answered not_in_channel`).
 - **Actions** (`actions` is listed in the hello answer): `capabilities`, `places`, `post`, `read`,
   `react`, `edit` and `delete` by ref, as the GitHub App or with the workspace's posting token, in a
   workspace the account reaches, for a bot the calling host lists. A post is made once per `postId`.

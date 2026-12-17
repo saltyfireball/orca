@@ -1,7 +1,8 @@
 // BAD-1893. Bot conversations a person starts in a source: a message that mentions the app (and,
 // after it, a bot's handle) starts the bot's conversation on its host, bound to the thread, issue
-// or pull request; later messages there from people who may ask the bot continue it. A host's
-// replies come back through /v1/connector/replies (replies.ts), posted where the thread is.
+// or pull request; later messages there from people who may ask the bot continue it. A turn's
+// answer comes back on its turn end (turns.ts, BAD-1934) and a host's own posts through
+// /v1/connector/replies (connector.ts), each posted where the thread is.
 import { z } from 'zod'
 import { CONNECTOR_LIMITS } from '../../../packages/connector-contract/src/connector-limits'
 import { BARE_MENTION_TEXT } from '../../../packages/connector-contract/src/delivery-messages'

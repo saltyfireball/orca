@@ -3,13 +3,16 @@
 // :eyes: when the bot picks it up and :white_check_mark: (or :x: for a failed turn) when it ends,
 // with the team's posting token. An unlinked chat frees its thread, so the next mention there
 // starts a new conversation.
+// BAD-1934: this cloud does not list replies.outbox, so a machine sends a delivery's answer as the
+// turn end's lastAssistantMessage. It is posted where the thread is (as the GitHub App, or with the
+// workspace's posting token), once per conversation and turn, before the done reaction.
 import { ConnectorEventsRequestSchema } from '../../../packages/connector-contract/src/event-messages'
 import { z } from 'zod'
 import type { HostIdentity } from './directory'
 import { sourceUrl, type Env } from './env'
 import type { TurnChange } from './host-queue'
 import { noContent, refuse } from './http'
-import { call, PostUnavailable, postToken } from './posting'
+import { call, PostUnavailable, postOnce, postToken } from './posting'
 import { threadOf } from './conversations'
 import { ensureSchema } from './schema'
 
@@ -37,6 +40,16 @@ async function showChange(env: Env, host: HostIdentity, change: TurnChange): Pro
   }
   if (change.kind === 'unlinked') {
     await env.DB.prepare('DELETE FROM threads WHERE source = ? AND conversation_id = ? AND host_id = ?').bind(source, externalId, host.hostId).run()
+    return
+  }
+  if (change.kind === 'answer') {
+    try {
+      await postOnce(env, host.hostId, `turn:${source}:${externalId}:${change.turnId}`, thread.target, change.text)
+    } catch (error) {
+      // The host's events are taken either way; the log says why the thread has no answer.
+      if (!(error instanceof PostUnavailable)) throw error
+      console.warn('[blackfish-connector] turn answer not posted', source, error.message)
+    }
     return
   }
   if (thread.target.source !== 'slack') {

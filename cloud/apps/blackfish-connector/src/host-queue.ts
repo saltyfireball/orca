@@ -47,6 +47,8 @@ const MIN_WAIT_MS = 5 * 60 * 1000
 export type TurnChange =
   | { kind: 'started' | 'unlinked'; conversation: { source: string; externalId: string } }
   | { kind: 'ended'; conversation: { source: string; externalId: string }; failed: boolean }
+  // BAD-1934: a turn's answer, carried on its turn end, since this cloud does not list replies.outbox.
+  | { kind: 'answer'; conversation: { source: string; externalId: string }; turnId: number; text: string }
 
 export type PollAnswer =
   | { status: 200; body: unknown }
@@ -332,6 +334,12 @@ export class HostQueue extends DurableObject<Env> {
             key(event.conversation),
             event.turnId
           )
+          // BAD-1934: without replies.outbox the machine sends a delivery's answer here, so it is
+          // posted even when a newer turn already started. A turn typed in Orca is not mirrored, and
+          // a stateOnly end's answer goes through the reply outbox instead.
+          if (event.origin !== 'local' && !event.stateOnly && event.lastAssistantMessage?.trim()) {
+            changes.push({ kind: 'answer', conversation: event.conversation, turnId: event.turnId, text: event.lastAssistantMessage })
+          }
           if (ended.rowsWritten > 0 && event.origin !== 'local') {
             changes.push({ kind: 'ended', conversation: event.conversation, failed: event.failure !== undefined })
           }

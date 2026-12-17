@@ -161,7 +161,23 @@ export async function postReply(env: Env, target: PostTarget, text: string): Pro
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json; charset=utf-8' },
       body: JSON.stringify({ channel: target.channel, thread_ts: target.threadTs, text })
     },
-    z.object({ ok: z.literal(true), ts: z.string().min(1) })
+    z.object({ ok: z.boolean(), ts: z.string().optional(), error: z.string().optional() })
   )
+  // BAD-1934: Slack answers a refusal with 200 and its error code, which the log names.
+  if (!posted.ok || !posted.ts) {
+    throw new PostUnavailable(`chat.postMessage answered ${posted.error ?? 'no message'}`)
+  }
   return posted.ts
+}
+
+/** Posts `text` where the thread is once per (host, replyId): a repeat answers the first message. */
+export async function postOnce(env: Env, hostId: string, replyId: string, target: PostTarget, text: string): Promise<string> {
+  await ensureSchema(env.DB)
+  const done = await env.DB.prepare('SELECT message_id FROM replies WHERE host_id = ? AND reply_id = ?').bind(hostId, replyId).first<{ message_id: string }>()
+  if (done) {
+    return done.message_id
+  }
+  const messageId = await postReply(env, target, text)
+  await env.DB.prepare('INSERT INTO replies (host_id, reply_id, message_id, at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING').bind(hostId, replyId, messageId, Date.now()).run()
+  return messageId
 }

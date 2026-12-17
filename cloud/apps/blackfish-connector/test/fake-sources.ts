@@ -187,6 +187,10 @@ export async function startFakeSources(): Promise<FakeSources> {
       }
       if (path === '/slapi/api/chat.postMessage') {
         const sent = JSON.parse(body) as { channel: string; thread_ts?: string; text: string; blocks?: unknown }
+        // BAD-1934: a channel the app is not in, as Slack answers it (200 with its error code).
+        if (sent.channel.startsWith('CGONE')) {
+          return send(response, 200, { ok: false, error: 'channel_not_found' })
+        }
         fake.posted.push({ source: 'slack', where: `${sent.channel}:${sent.thread_ts ?? ''}`, text: sent.text, auth, ...(sent.blocks ? { blocks: sent.blocks } : {}) })
         return send(response, 200, { ok: true, ts: `1700000000.${String(fake.posted.length).padStart(6, '0')}` })
       }

@@ -65,13 +65,13 @@ async function slackTeam(accountId: string, teamId: string, ownerUserId: string)
   expect((await worker.admin('PUT', '/admin/post-tokens', { source: 'slack', workspaceId: teamId, token: `xoxb-sample-token-${teamId}` })).status).toBe(204)
 }
 
-function slackMention(teamId: string, eventId: string, user: string, text: string, ts: string) {
+function slackMention(teamId: string, eventId: string, user: string, text: string, ts: string, channel = 'CROOM') {
   return {
     type: 'event_callback',
     team_id: teamId,
     event_id: eventId,
     authorizations: [{ user_id: 'UAPPBOT' }],
-    event: { type: 'app_mention', user, text, channel: 'CROOM', ts, channel_type: 'channel' }
+    event: { type: 'app_mention', user, text, channel, ts, channel_type: 'channel' }
   }
 }
 
@@ -188,6 +188,60 @@ describe('turn state', () => {
     expect(await owner.api.call('POST', '/v1/connector/events', { ...ended, helloRev: rev + 100, seq: 3 })).toEqual({ status: 409, json: { error: 'hello_required' } })
     expect((await owner.api.call('POST', '/v1/connector/events', { v: 1, helloRev: rev, seq: 3, events: [{ kind: 'unlinked', conversation, paneKey: 'pane-1' }] })).status).toBe(204)
     expect(await owner.api.call('POST', '/v1/connector/replies', { v: 1, replyId: 'after-unlink', conversation, turnId: Date.now(), text: 'late' })).toEqual({ status: 409, json: { error: 'not_this_hosts_thread' } })
+  })
+})
+
+describe('turn answers (BAD-1934)', () => {
+  // A cloud without replies.outbox gets a delivery's answer on its turn end, as a machine sends it.
+  async function answeredThread(teamId: string, eventId: string, ts: string, channel = 'CROOM') {
+    const owner = await keyedHost()
+    await slackTeam(owner.accountId, teamId, 'UOWNER')
+    const answer = await hello(owner.api, [bot([{ source: 'slack', workspaceId: teamId, members: [] }])])
+    expect(answer.features).not.toContain('replies.outbox')
+    await postSlack(worker.origin, SLACK_SECRET, slackMention(teamId, eventId, 'UOWNER', '<@UAPPBOT> say one word', ts, channel))
+    const [start] = await pollUntil(owner.api, answer.helloRev)
+    const conversation = start!.conversation as { source: string; externalId: string }
+    const at = Date.now()
+    const started = { v: 1, helloRev: answer.helloRev, seq: 1, events: [{ kind: 'linked', conversation, paneKey: 'pane-1', agent: 'claude' }, { kind: 'turn-started', conversation, paneKey: 'pane-1', at }] }
+    expect((await owner.api.call('POST', '/v1/connector/events', started)).status).toBe(204)
+    const end = (seq: number, turnId: number, extra: Record<string, unknown>) => ({
+      v: 1,
+      helloRev: answer.helloRev,
+      seq,
+      events: [{ kind: 'turn-ended', conversation, paneKey: 'pane-1', turnId, at: turnId + 5, stopReason: 'end_turn', ...extra }]
+    })
+    return { owner, at, end }
+  }
+
+  it('posts the turn end\'s answer in its Slack thread once, before the done reaction', async () => {
+    const { owner, at, end } = await answeredThread('TANSWER1', 'EvAn1', '1700000300.000100')
+    const where = 'CROOM:1700000300.000100'
+    const callsBefore = sources.calls.length
+    expect((await owner.api.call('POST', '/v1/connector/events', end(2, at, { origin: 'delivery', lastAssistantMessage: 'marmalade' }))).status).toBe(204)
+    expect(sources.posted.filter((post) => post.where === where)).toEqual([{ source: 'slack', where, text: 'marmalade', auth: 'Bearer xoxb-sample-token-TANSWER1' }])
+    const order = sources.calls.slice(callsBefore).map((call) => call.path).filter((path) => path.startsWith('/slapi/api/'))
+    expect(order).toEqual(['/slapi/api/chat.postMessage', '/slapi/api/reactions.remove', '/slapi/api/reactions.add'])
+    expect(sources.reactions.filter((entry) => entry.where === where).map((entry) => `${entry.removed ? '-' : '+'}${entry.name}`)).toEqual(['+eyes', '-eyes', '+white_check_mark'])
+
+    // The same turn's end again (a resend under a new seq) posts nothing new.
+    expect((await owner.api.call('POST', '/v1/connector/events', end(3, at, { origin: 'delivery', lastAssistantMessage: 'marmalade' }))).status).toBe(204)
+    // A stateOnly end's answer goes through the reply outbox, and a turn typed in Orca is not mirrored.
+    expect((await owner.api.call('POST', '/v1/connector/events', end(4, at + 10, { origin: 'delivery', stateOnly: true, lastAssistantMessage: 'not from here' }))).status).toBe(204)
+    expect((await owner.api.call('POST', '/v1/connector/events', end(5, at + 20, { origin: 'local', lastAssistantMessage: 'typed in Orca' }))).status).toBe(204)
+    expect(sources.posted.filter((post) => post.where === where).map((post) => post.text)).toEqual(['marmalade'])
+  })
+
+  it('takes the events when Slack refuses the post, and the log names Slack\'s error', async () => {
+    const { owner, at, end } = await answeredThread('TANSWER2', 'EvAn2', '1700000400.000100', 'CGONE1')
+    expect((await owner.api.call('POST', '/v1/connector/events', end(2, at, { origin: 'delivery', lastAssistantMessage: 'lost word' }))).status).toBe(204)
+    expect(sources.posted.filter((post) => post.where.startsWith('CGONE1'))).toEqual([])
+    expect(sources.calls.filter((call) => call.path === '/slapi/api/chat.postMessage' && call.body.includes('CGONE1'))).toHaveLength(1)
+    // The done reaction still shows the turn ended.
+    expect(sources.reactions.filter((entry) => entry.where === 'CGONE1:1700000400.000100').map((entry) => entry.name).at(-1)).toBe('white_check_mark')
+    for (let attempt = 0; attempt < 40 && !worker.log().includes('chat.postMessage answered channel_not_found'); attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    expect(worker.log()).toContain('turn answer not posted slack chat.postMessage answered channel_not_found')
   })
 })
 
