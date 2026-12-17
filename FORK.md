@@ -12645,6 +12645,34 @@ ones `SLRM-123 `).
   - **Code.** `src/cli/fork/browser-call.ts`. Upstream hook: `browser-tab.ts` (`open-url` runs
     through `forkOpenUrlAsBrowser`).
 
+- **An Android device's copy reaches the host clipboard only after a person (BAD-1912).** Upstream
+  v1.4.312 copies text copied on an Android device shown in a pane to the host clipboard
+  (`onClipboard` in `android-stream-session-starter.ts`, setting `mobileEmulatorAndroidClipboardSync`,
+  on by default), so an agent driving the device with `orca emulator` while a person watched could
+  put any text on the clipboard the person pastes from, and the setting was agent-writable.
+  - **The rule.** A device copy is written only when the device's last input was the person's own
+    touch or key in the stream pane (the window's `emulator:scrcpyTouch` and
+    `emulator:scrcpyKeyboard` IPC) and came at most 10 s before it (`PERSON_COPY_WINDOW_MS`).
+    Any other action on the device (`orca emulator` tap, gesture, type, button, rotate, exec, app
+    install, launch or permission) closes the window until the person's next input. The pane and
+    setting rules of upstream stay.
+  - **The setting.** `mobileEmulatorAndroidClipboardSync` needs a person (`NEEDS_PERSON`): an agent's
+    `orca settings` write waits for a person's yes in the app and is refused on a host with no
+    window; the Settings switch is unchanged.
+  - **Limits.** Something an agent started earlier on the device (a background `exec`) that sets
+    the clipboard just after the person's tap still lands. The person's own input is told apart by
+    where it enters (the window's IPC), not by what it did.
+  - **Tests.** `android-clipboard-person.test.ts`: the real stream starter (scrcpy session faked),
+    the pane's touch handler and `AndroidDeviceInput`: a copy after a person's tap is written; after
+    an agent's tap, after an agent's type that follows a person's tap, with no input or 10 s late it
+    is not. `owner-settings-person.test.ts`: an agent's set, apply and reset, and a paired agent's,
+    are refused; a person's set writes. Each fails with its change undone.
+  - **Code.** `src/main/fork/android-clipboard-person/`. Upstream hooks:
+    `android-stream-session-starter.ts` (`forkPersonCopyAllowed` in `onClipboard`,
+    `forkForgetDeviceInput` on close), `emulator-scrcpy-touch.ts` and `emulator-scrcpy-keyboard.ts`
+    (`forkNotePersonDeviceInput`), `android-device-input.ts` (`forkNoteOtherDeviceInput` in
+    `route`), `android-emulator-backend.ts` (`actingSerial`, `withActingSerial`).
+
 ## Patch list
 
 Apply these in this order. Each one is a single commit.
@@ -13265,6 +13293,7 @@ Apply these in this order. Each one is a single commit.
 613. `BAD-1919 agentSession.create with forkFrom counts the source chat's permission mode as the asked mode, so an agent's fork of a chat wider than the owner's default and its own waits for a person and is refused with no window; a person's fork goes as before`
 614. `BAD-1916 The Blackfish connector's edit and delete actions take only a GitHub or Linear comment the bot's app wrote, on the issue the ref names; another person's comment is refused as not_own`
 615. `BAD-1925 Blackfish login gives a relay token only to a caller that proves it holds the relay host's private key: a request without proof gets a one-use X25519 challenge (428 host_proof_required), and the desktop's exchangeRelayAuthorization answers it once with an HMAC under the shared secret`
+616. `BAD-1912 An Android device's copy reaches the host clipboard only within 10 s of a person's own touch or key in the stream pane and with no other action on the device since; mobileEmulatorAndroidClipboardSync needs a person`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -15709,6 +15738,11 @@ Upstream files only get short hooks, which keeps merges small:
   `worktree.restore` handler in `worktree-archive-methods.ts` resolves it with
   `forkPersonRestoreAnyway`; `WorktreeRestore` in `worktree-params.ts` has `forkRestoreAnyway` and
   `callerAgentMarker`. A merge that drops one fails `low-disk-restore.test.ts`.
+- Android clipboard after a person (BAD-1912), one call each in stock files:
+  `android-stream-session-starter.ts` (`forkPersonCopyAllowed`, `forkForgetDeviceInput`),
+  `emulator-scrcpy-touch.ts` and `emulator-scrcpy-keyboard.ts` (`forkNotePersonDeviceInput`),
+  `android-device-input.ts` and `android-emulator-backend.ts` (`forkNoteOtherDeviceInput`). A merge
+  that drops one of the first four fails `android-clipboard-person.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads
@@ -17736,7 +17770,8 @@ both sides:
   `runtime-environment-manual-disconnect.ts`, so `main-index-hooks.ts` now imports
   `endpoint-failover-install.ts` on ready instead, behaviour unchanged. The build has 29 unpacked
   main chunks, upstream's 28 plus `FORK_UNPACKED_CHUNK_HEADROOM`.
-- Settings: `mobileEmulatorAndroidClipboardSync` is reviewed writable (the emulator group);
+- Settings: `mobileEmulatorAndroidClipboardSync` is reviewed writable (the emulator group; needs a
+  person since BAD-1912);
   `workspaceDir` needs a person, since upstream's `settings.update` now refuses it to agents.
 - Fork tests: `chat-survive-recovery.test.ts` passes upstream's now-required `launchAccount` to
   `proveOwner`; `ForkBotNeedsYou.test.tsx`'s bridge stub answers with a callable that never settles,

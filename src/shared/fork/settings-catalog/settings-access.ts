@@ -327,7 +327,10 @@ const NEEDS_PERSON: SettingsKey[] = [
   'mobilePairingRelayLocalPath',
   // v1.4.312 merge: upstream's settings.update refuses it to agents (#70452): it moves where host
   // worktrees live.
-  'workspaceDir'
+  'workspaceDir',
+  // BAD-1912: whether text copied on an Android device in a pane lands on the host clipboard the
+  // person pastes from.
+  'mobileEmulatorAndroidClipboardSync'
 ]
 const NEEDS_PERSON_SET: ReadonlySet<string> = new Set(NEEDS_PERSON)
 
