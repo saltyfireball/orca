@@ -83,6 +83,8 @@ avatar) and Discord. Those routes answer 404, which the desktop reads as that fe
   GitHub installation the account owns; each that reaches it is an exact match (label and key the
   repository's full name), none is an empty list. A subject, a project or a Slack or Linear name
   answers `unsupported` with `Blackfish Cloud finds only GitHub repositories so far ...`.
+  A ref under an installation the account does not own (another provider's app) is looked up by its
+  repository id in the account's own installations (BAD-1941).
   Other verbs answer `unsupported`. Refs: `github:<installation>:<repo id>[:<number>[:<comment id>]]`,
   `linear:<org>:<issue id>[::<comment id>]`, `slack:<team>:<channel>[:<thread ts>][:<message ts>]`.
 - **A bot's own posts.** `bots/<id>/posts` posts in a Slack channel (the request's `teamId`, else
@@ -313,7 +315,10 @@ the Worker's own name (`SECRETS` in `scripts/deploy-config.mjs`):
 - **GitHub**: a GitHub App with the webhook URL `https://connector.<domain>/webhooks/github`, its
   webhook secret as `BLACKFISH_GITHUB_WEBHOOK_SECRET`, and events Issues, Issue comment, Pull request, Pull
   request review, Pull request review comment and Workflow run. `@<app slug>` in an issue, PR or
-  comment is a `mentioned` event.
+  comment is a `mentioned` event. A completed workflow run that did not pass (any conclusion but `success`,
+  `skipped` or `neutral`) is a `ci_failed` on the repository and on each pull request it ran for,
+  with the text `<run name>: <conclusion>`, once per commit (BAD-1941). A rule's repository ref
+  matches by the repository id, so one saved under another provider's app installation still matches.
 - **Linear**: a webhook to `https://connector.<domain>/webhooks/linear` for Issues and Comments;
   link the organization with its signing secret:
   `POST /admin/installations {"source":"linear","workspaceId":"<org id>","accountId":"<account>","webhookSecret":"<secret>","mentionNames":["<name>"]}`.

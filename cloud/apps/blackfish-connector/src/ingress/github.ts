@@ -28,6 +28,8 @@ type Base = {
 
 // Events whose text a person wrote, which a bot conversation may take (BAD-1893).
 const MESSAGE_EVENTS = new Set(['comment', 'review', 'review_comment', 'issue_opened', 'pr_opened', 'mentioned'])
+// A run that ended like this passed; any other conclusion (failure, cancelled, timed_out, action_required, ...) did not.
+const PASSING = new Set(['success', 'skipped', 'neutral'])
 
 /** Reads one webhook; `mentionNames` are the handles an @mention of the app is written with. */
 export function readGitHub(eventName: string, deliveryId: string, payload: unknown, mentionNames: readonly string[]): GitHubRead {
@@ -68,7 +70,7 @@ export function readGitHub(eventName: string, deliveryId: string, payload: unkno
   const comment = record(body.comment)
   const review = record(body.review)
   const out: IngressEvent[] = []
-  const add = (event: string, from: Base, extra: Partial<Pick<IngressEvent['match'], 'text' | 'label' | 'run'>> & { url?: string | undefined; pr?: IngressEvent['quote']['pr'] } = {}) => {
+  const add = (event: string, from: Base, extra: Extra = {}) => {
     const mentioned = extra.text !== undefined && mentionNames.length > 0 && mentions(extra.text, mentionNames)
     out.push(sourceEvent(event, from, extra, mentioned))
     if (mentioned && event !== 'mentioned') {
@@ -121,28 +123,34 @@ export function readGitHub(eventName: string, deliveryId: string, payload: unkno
       const runId = id(run.id)
       if (action !== 'completed' || !runId) break
       const url = link(run.html_url)
+      const name = label(run.name)
+      const conclusion = typeof run.conclusion === 'string' ? run.conclusion : ''
       const pulls = Array.isArray(run.pull_requests) ? run.pull_requests.map(record) : []
-      add('workflow_finished', base(null), { url, run: runId, text: label(run.name) })
+      add('workflow_finished', base(null), { url, run: runId, text: name })
+      // BAD-1941. ci_failed as the contract words it: any run that ends without passing, on a pull
+      // request's commit or any other (a push's, a dispatched run's), naming the run and how it ended,
+      // once per commit (oncePer).
+      const failed = conclusion !== '' && !PASSING.has(conclusion)
+      const headSha = typeof run.head_sha === 'string' && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(run.head_sha) ? run.head_sha : undefined
+      const failure = { url, text: label(`${name ?? 'A workflow run'}: ${conclusion}`), ...(headSha ? { oncePer: `ci_failed:${repoId}:${headSha}` } : {}) }
       for (const linked of pulls) {
         const at = base(number(linked.number))
         if (!at.number) continue
-        const conclusion = run.conclusion
         add('ci_finished', at, { url })
         if (conclusion === 'success') add('ci_passed', at, { url })
-        else if (conclusion === 'failure' || conclusion === 'timed_out') add('ci_failed', at, { url })
+        else if (failed) add('ci_failed', at, failure)
       }
+      // A rule with no subject= hears the commit once: every ci_failed of one delivery shares its key.
+      if (failed) add('ci_failed', base(null), failure)
       break
     }
   }
   return { installationId, events: out }
 }
 
-function sourceEvent(
-  event: string,
-  at: Base,
-  extra: Partial<Pick<IngressEvent['match'], 'text' | 'label' | 'run'>> & { url?: string | undefined; pr?: IngressEvent['quote']['pr'] },
-  mentioned = false
-): IngressEvent {
+type Extra = Partial<Pick<IngressEvent['match'], 'text' | 'label' | 'run'>> & { url?: string | undefined; pr?: IngressEvent['quote']['pr']; oncePer?: string }
+
+function sourceEvent(event: string, at: Base, extra: Extra, mentioned = false): IngressEvent {
   const place = `github:${at.installationId}:${at.repoId}`
   const subject = at.number ? `${at.fullName}#${at.number}` : undefined
   const subjectRef = at.number ? `${place}:${at.number}` : undefined
@@ -174,6 +182,7 @@ function sourceEvent(
     }),
     conversationId: `${at.installationId}:${at.repoId}:${at.number ?? `run-${extra.run ?? at.deliveryId}`}`.slice(0, 128),
     container: { id: at.repoId, open: at.repoOpen },
+    ...(extra.oncePer ? { oncePer: extra.oncePer } : {}),
     ...(at.number && extra.text && MESSAGE_EVENTS.has(event)
       ? {
           message: {

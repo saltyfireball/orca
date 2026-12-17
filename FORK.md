@@ -4232,6 +4232,25 @@ ones `SLRM-123 `).
       `github:<installation>:<repo id>` against the Worker, the rule goes out in the hello, another
       run's `workflow_run` webhook queues nothing and the run's own starts the automation through
       `runTriggerDelivery`). Each fails with the Worker change undone.
+    - _CI failures and rules from another provider (BAD-1941)._ After a host switched from Orca's
+      cloud to Blackfish Cloud, a `github.ci_failed` rule on a dispatched workflow never started: the
+      Worker sent `ci_failed` only for a run with a pull request, without text and only for `failure`
+      or `timed_out`, so a rule with `contains=` or on a run with no pull request heard nothing. It
+      now follows the contract's wording: any completed `workflow_run` whose conclusion is not
+      `success`, `skipped` or `neutral` is a `ci_failed` on the repository (no subject) and on each
+      pull request it ran for, with the text `<run name>: <conclusion>`, once per commit (the first
+      failing run on a head sha; the key `ci_failed:<repo id>:<sha>` is kept in `ingress_seen` for 7
+      days and forgotten when no account heard it or the route failed). The rule's saved ref may name
+      the other provider's app installation (`github:<installation>:<repo id>`): the shared matcher
+      already compares a repository ref by its repository id only, so it matches with no rewrite, on
+      a desktop and on a server alike; Linear (organization id) and Slack (team id) refs carry no
+      cloud-specific part. `find` given a ref under an installation the account does not own now
+      looks that repository id up in the account's own installations, so a label or an edit of such
+      a rule resolves. Tests: `test/connector.test.ts` (GitHub CI: a rule saved under another
+      installation's ref with `contains=` starts on a dispatched failing run, not on a second failing
+      run of the same commit or a passing one, and once for a cancelled pull request run) and
+      `test/routes.test.ts` (find of another installation's ref names this account's). Each fails
+      with the Worker change undone.
     - _Item asks._ A Slack card per item cycle, revised in place and retired by the host; a
       one-question card's buttons answer as an `item_answer` (Slack interactivity at
       `/webhooks/slack/interactions`).
@@ -13522,6 +13541,7 @@ Apply these in this order. Each one is a single commit.
 625. `BAD-1939 Tests: twenty-nine fork commands whose usage line shows a switch bare now list it in booleanFlags, so a value (--now=x) is refused instead of read as absent; upstream's args.test.ts (its bare-switch check walks every usage line) is in fork-test-extras.txt so it stays watched`
 626. `BAD-1918 The Blackfish connector Worker rate limits every route but /health (per address, host and hook), checks login tokens with the worker kit (exp required, no reuse past it, host keys looked up each request), refuses a missing webhook signature before reading the body and stops reading at the cap, and expires stored webhook calls and refusal counts`
 627. `BAD-1923 A plugin's runtime call is read as the plugin, not a person: owner-held methods ask a person or are refused with no window, its panes carry the agent mark and its creates run no repository programs; a person's press in the plugin's frame vouches for one call`
+628. `BAD-1941 The Blackfish connector sends github.ci_failed for any workflow run that ends without passing, with or without a pull request, named in its text and once per commit, so a rule saved under another cloud provider's installation ref starts again; find resolves such a ref by its repository id`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

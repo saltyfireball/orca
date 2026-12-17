@@ -301,7 +301,8 @@ describe('actions and bot posts', () => {
     expect(await find(repoRef)).toEqual(found)
     expect(await find(repoRef, {})).toEqual(found)
     expect(await find('someone-else/private-repo')).toEqual({ ok: true, result: { matches: [] } })
-    expect(await find('github:9999999:7700301')).toEqual({ ok: true, result: { matches: [] } })
+    // BAD-1941: a ref saved under another app's installation (another cloud provider) is found by its repository id.
+    expect(await find('github:9999999:7700301')).toEqual(found)
     for (const [input, args] of [[`${repoRef}:21`, { of: 'subject' }], ['#general', { of: 'place' }], ['SMP-5', { of: 'subject' }], [FIXTURE.repo.full_name, { of: 'project' }]] as const) {
       const refused = await find(input, args)
       expect(refused).toMatchObject({ ok: false, refusal: 'unsupported' })

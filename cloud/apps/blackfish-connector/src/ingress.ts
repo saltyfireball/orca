@@ -156,8 +156,30 @@ export async function githubWebhook(env: Env, request: Request): Promise<Respons
     const owner = await installation(env.DB, 'github', installationId)
     const names = [...slug, ...(owner?.mentionNames ?? [])]
     const { events } = names.length === slug.length ? first : readGitHub(eventName, deliveryId, payload, names)
-    return route(env, 'github', installationId, events, env.GITHUB_APP_BOT_USER_ID ?? '', names)
+    return await firstOfEach(env, 'github', events, (fresh) => route(env, 'github', installationId, fresh, env.GITHUB_APP_BOT_USER_ID ?? '', names))
   })
+}
+
+/**
+ * BAD-1941. Drops the events whose `oncePer` key an earlier delivery already routed, then routes the
+ * rest; a key is forgotten again when nothing heard it or the route failed, like the delivery's own id.
+ */
+async function firstOfEach(env: Env, source: IngressSource, events: IngressEvent[], work: (events: IngressEvent[]) => Promise<Routed>): Promise<Routed> {
+  const keys = [...new Set(events.flatMap((event) => (event.oncePer ? [event.oncePer] : [])))]
+  const claimed: string[] = []
+  for (const key of keys) {
+    if (await firstSighting(env.DB, source, key)) claimed.push(key)
+  }
+  const fresh = events.filter((event) => !event.oncePer || claimed.includes(event.oncePer))
+  const forget = () => Promise.all(claimed.map((key) => forgetSighting(env.DB, source, key)))
+  try {
+    const routed = await work(fresh)
+    if (routed.hosts === null) await forget()
+    return routed
+  } catch (error) {
+    await forget()
+    throw error
+  }
 }
 
 export async function linearWebhook(env: Env, request: Request): Promise<Response> {
