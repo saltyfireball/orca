@@ -1,6 +1,9 @@
 // BAD-1889: the Blackfish connector Worker in workerd, end to end over HTTP: host keys and
 // login service tokens, signed GitHub, Linear and Slack webhooks, per-host queues kept until acked,
 // and one account's events never reaching another's hosts.
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -14,7 +17,7 @@ import {
   startConnectorWorker,
   type LocalWorker
 } from './worker-harness'
-import { hostApi, rule } from './connector-client'
+import { helloBody, hostApi, rule } from './connector-client'
 
 const GITHUB_SECRET = 'github-webhook-secret-for-tests-only'
 const LINEAR_SECRET = 'linear-webhook-secret-for-tests-only'
@@ -261,5 +264,40 @@ describe('Slack', () => {
       conversation: { source: 'slack', externalId: `${FIXTURE.slackTeam}:C0SAMPLE:1790000000.000100` },
       event: { actorId: 'UPERSON2', text: '<@UAPPBOT> deploy please' }
     })
+  })
+})
+
+describe('a deploy that changes the features', () => {
+  it('asks a host polling under the older answer to say hello again (BAD-1929)', async () => {
+    const stateDir = mkdtempSync(join(tmpdir(), 'blackfish-connector-redeploy-'))
+    try {
+      // Before: no TOKEN_KEY, so no webhooks feature.
+      const before = await startConnectorWorker({}, { stateDir })
+      let key: string
+      let rev: number
+      try {
+        expect((await before.admin('POST', '/admin/accounts', { id: 'acct_redeploy' })).status).toBe(200)
+        key = ((await before.admin('POST', '/admin/hosts', { accountId: 'acct_redeploy', name: 'laptop' })).json as { key: string }).key
+        const answer = await hostApi(before.origin, key).call('PUT', '/v1/connector/hello', helloBody([]))
+        expect((answer.json as { features: string[] }).features).not.toContain('webhooks')
+        rev = (answer.json as { helloRev: number }).helloRev
+        expect((await hostApi(before.origin, key).poll(rev)).status).toBe(200)
+      } finally {
+        await before.stop()
+      }
+      // After: the same state under a Worker that takes webhooks.
+      const after = await startConnectorWorker({ TOKEN_KEY: Buffer.alloc(32, 9).toString('base64url') }, { stateDir })
+      try {
+        const api = hostApi(after.origin, key)
+        expect(await api.poll(rev)).toMatchObject({ status: 409, json: { error: 'hello_required' } })
+        const again = await api.call('PUT', '/v1/connector/hello', helloBody([]))
+        expect((again.json as { features: string[] }).features).toContain('webhooks')
+        expect((await api.poll((again.json as { helloRev: number }).helloRev)).status).toBe(200)
+      } finally {
+        await after.stop()
+      }
+    } finally {
+      rmSync(stateDir, { recursive: true, force: true })
+    }
   })
 })

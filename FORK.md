@@ -4065,7 +4065,9 @@ ones `SLRM-123 `).
       workspace (its hello's `sharedAppWorkspaces`); anyone else is not heard. A machine sends a
       bot's Slack rows (each team its Slack link names, with Who can ask there) only to a cloud whose
       hello answer lists `slack.teams`, so the connector lists it; without a row no bot serves a
-      Slack mention (BAD-1929). The thread (issue,
+      Slack mention (BAD-1929). A poll under a hello answered with another feature list than the
+      cloud has now (a deploy changed it) answers `hello_required`, so every host says hello again
+      and learns the new features without a restart (BAD-1929). The thread (issue,
       pull request, Linear issue, Slack thread) is then bound to that host and bot: a later message
       there from someone who may ask is a `send`, the app's own messages never are, and one message
       is taken once however many webhooks name it (Slack's app_mention and message). The app's
@@ -13097,7 +13099,7 @@ Apply these in this order. Each one is a single commit.
 599. `BAD-1908 A cloud provider switch keeps bot connectors: signing in on the other provider after changing forkCloudProvider is the same person, so the bots' Slack, Linear and GitHub links stay and the sign-in is not refused; fork-cloud-accounts.json records the person's account per sign-in site, and another account on the same provider is still refused`
 600. `BAD-1926 The Blackfish connector does not remember a webhook delivery no account hears yet, so a redelivery after the installer signs in is routed (GitHub redelivers under the same id); the ingress answer counts the hosts it reached`
 601. `BAD-1927 The Blackfish connector installs its Linear OAuth app as an app user (actor=app) from a single-use admin link (POST /admin/linear/app-install) through the existing /connect/linear/callback, and keeps the app token with its refresh token as the organization's posting token, refreshed before it expires`
-602. `BAD-1929 The Blackfish connector lists slack.teams in its hello answer, so a machine sends its bots' Slack rows (the teams a bot is on in and Who can ask there) and a Slack mention of the app reaches the bot`
+602. `BAD-1929 The Blackfish connector lists slack.teams in its hello answer, so a machine sends its bots' Slack rows (the teams a bot is on in and Who can ask there) and a Slack mention of the app reaches the bot; a poll under a hello answered with an older feature list answers hello_required, so a deploy that changes the features reaches every host without a restart`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

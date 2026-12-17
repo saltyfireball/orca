@@ -28,8 +28,12 @@ export type LocalWorker = {
   admin: (method: string, path: string, body?: unknown) => Promise<{ status: number; json: unknown }>
 }
 
-/** The Worker on a free port with these vars and secrets, once /health answers. */
-export async function startConnectorWorker(vars: Record<string, string> = {}): Promise<LocalWorker> {
+/**
+ * The Worker on a free port with these vars and secrets, once /health answers. `stateDir` keeps D1 and
+ * the Durable Objects in a folder the caller owns (stop leaves it), so a second Worker can stand in
+ * for a redeploy over the same state.
+ */
+export async function startConnectorWorker(vars: Record<string, string> = {}, options: { stateDir?: string } = {}): Promise<LocalWorker> {
   const wrangler = join(PACKAGE_DIR, 'node_modules', '.bin', 'wrangler')
   if (!existsSync(wrangler)) {
     throw new Error(`wrangler is not installed: run pnpm install in cloud/ (looked for ${wrangler})`)
@@ -38,7 +42,7 @@ export async function startConnectorWorker(vars: Record<string, string> = {}): P
   // Its own inspector port too: two Workers starting at once (parallel test files) would share 9229.
   const inspectorPort = await freePort()
   const adminToken = randomBytes(32).toString('hex')
-  const stateDir = mkdtempSync(join(tmpdir(), 'blackfish-connector-'))
+  const stateDir = options.stateDir ?? mkdtempSync(join(tmpdir(), 'blackfish-connector-'))
   const envFile = join(stateDir, 'vars.env')
   writeFileSync(
     envFile,
@@ -81,7 +85,9 @@ export async function startConnectorWorker(vars: Record<string, string> = {}): P
       }
       await sleep(signal === 'SIGINT' ? 1000 : 0)
     }
-    rmSync(stateDir, { recursive: true, force: true })
+    if (!options.stateDir) {
+      rmSync(stateDir, { recursive: true, force: true })
+    }
   }
   for (let attempt = 0; ; attempt++) {
     try {

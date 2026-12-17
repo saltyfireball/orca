@@ -124,14 +124,19 @@ export class HostQueue extends DurableObject<Env> {
       sources: request.sources,
       triggers: request.triggers ?? []
     }
+    const features = this.cloudFeatures()
     this.setMeta('rev', String(rev))
     this.setMeta('hello', JSON.stringify(hello))
+    this.setMeta('answeredFeatures', JSON.stringify(features))
     // The first poll under it lists what was received and never done.
     this.setMeta('unsettledOwed', '1')
     this.wakeWaiters()
-    // Hooks can be made only while the cloud can seal their keys (TOKEN_KEY).
-    const features = this.env.TOKEN_KEY ? [...BLACKFISH_CLOUD_FEATURES, CONNECTOR_CLOUD_WEBHOOKS_FEATURE] : BLACKFISH_CLOUD_FEATURES
     return { helloRev: rev, features }
+  }
+
+  /** What this cloud takes now. Hooks can be made only while the cloud can seal their keys (TOKEN_KEY). */
+  private cloudFeatures(): string[] {
+    return this.env.TOKEN_KEY ? [...BLACKFISH_CLOUD_FEATURES, CONNECTOR_CLOUD_WEBHOOKS_FEATURE] : BLACKFISH_CLOUD_FEATURES
   }
 
   /** Whether `rev` is this host's current hello. */
@@ -142,6 +147,12 @@ export class HostQueue extends DurableObject<Env> {
   /** Deliveries to hand out under `rev`, held up to holdMs while there are none. */
   async poll(rev: number, holdMs: number): Promise<PollAnswer> {
     if (!(await this.isCurrent(rev))) {
+      return { status: 409, body: { error: 'hello_required' } }
+    }
+    // BAD-1929: a deploy that changed what this cloud takes asks the host to say hello again, so it
+    // learns the new features (a host sends some things, like its bots' Slack rows, only to a cloud
+    // that lists them). Its hello stays current for everything else until the new one.
+    if (this.meta('answeredFeatures') !== JSON.stringify(this.cloudFeatures())) {
       return { status: 409, body: { error: 'hello_required' } }
     }
     this.setMeta('polledAt', String(Date.now()))

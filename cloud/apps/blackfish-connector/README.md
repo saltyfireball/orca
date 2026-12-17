@@ -12,7 +12,9 @@ The repository never names the real domain: `wrangler.jsonc` is for local runs o
 ## What it does
 
 - `/v1/connector/hello`, `poll`, `acks`, `events`: a host says hello with its bots' event rules,
-  holds a poll, and gets trigger deliveries for events that match them. Deliveries live in one
+  holds a poll, and gets trigger deliveries for events that match them. A poll under a hello answered with
+  another feature list than the Worker has now answers `hello_required` (BAD-1929), so after a deploy
+  that changes the features every host says hello again and learns them. Deliveries live in one
   Durable Object per host until the host acks them done (redelivered after a lease or a new hello
   until received; listed as unsettled after a new hello until done).
 - `/v1/connector/replies` (BAD-1893): a bot's answer, posted where its conversation is, once per
