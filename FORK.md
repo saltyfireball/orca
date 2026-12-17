@@ -4411,9 +4411,50 @@ ones `SLRM-123 `).
     Blackfish when packaged and the app's own name in a dev run; hooks in `window-title-status.ts`
     (both base titles), `createMainWindow.ts` (the initial title) and
     `secondary-full-window-opener.ts`. `window-title-name.test.ts` runs upstream's title sync over
-    the real window registry. Not covered: Settings > Mobile's remote-host pane (it names the other
-    host's account), the download step's store QR line and the app rail's Mobile label
-    (`AppRail.tsx` is at its 400-line limit).
+    the real window registry. The remote-host pane, the download step's QR line and the rail's
+    Mobile label followed in BAD-1935 (next item).
+  - **The rest of the Mobile words (BAD-1935).** With `blackfish` the download step's line under
+    the store QR asks "Already have Blackfish Mobile?", the app rail's Mobile button (its tooltip,
+    the More and Customize rows) is Blackfish Mobile, and Settings > Mobile's pane for another host
+    says Update Blackfish on that host, Blackfish Relay and its account line, that host needs to
+    sign in to Blackfish (its button "Sign <host> in to Blackfish"), "Blackfish Relay isn't
+    included with the Blackfish account <host> is signed in to." and the Relay-only note. With
+    `orca` every word is upstream's. `downloadLead` is in `useForkMobileCopy`; the remote pane's
+    words are `useForkRemoteMobileCopy` (`fork-remote-mobile-copy.ts`). Upstream hooks:
+    `MobileHero.tsx` and `RemoteMobilePairingPane.tsx` (the fork line ahead of each stock one).
+    `AppRail.tsx` was at its 400-line limit, so its page labels and icons moved, unchanged, to
+    `app-rail/app-rail-destination-display.tsx` (`useAppRailDestinationLabel`,
+    `appRailDestinationIcon`), where the Mobile label reads the fork's name first; `AppRail.tsx`
+    calls the two. `fork-mobile-remaining-copy.test.tsx` renders the upstream components for each
+    provider. Not covered: Settings > Mobile's local pairing pane and its "Show Orca Mobile
+    button" switch, the Windows firewall notice, and the phone app's own copy.
+- **Relay pairing re-reads the account's capabilities (BAD-1935).** Relay counts as included only
+  when the saved session's capabilities carry `relay.use` (`relay-auth-context.ts`), and a
+  personal account re-reads them about hourly (`team-policy-refresh.ts`, `DISCOVERY_INTERVAL_MS`),
+  or when its access token is refreshed. So an account that signed in before the service granted
+  Relay kept the pairing step at "Relay Unavailable" and "isn't included with this account" until
+  the app restarted.
+  - **What it does.** A Relay pairing mint (the pairing provider's `createPairingRelay`) that fails
+    as `relay_not_entitled` re-reads the account's capabilities once
+    (`refreshCurrentOrcaProfileAuth`, the same read as the hourly refresh) and, when that read
+    succeeds, mints again; the mint's own reconcile then reads the new flags, so a granted Relay
+    pairs at once. Each open of the pairing step mints, and so does its Retry (also the remote
+    pane's and `orca pair --mobile --relay`, on a host running this build), so either shows a
+    change on the service.
+    Throttled per user data folder to one read every 15 seconds; a read that fails, or finds Relay
+    still not included, leaves the not-included notice as it was.
+  - **Providers.** The same for `orca` and `blackfish`: the extra read happens only after a refused
+    mint, at most every 15 seconds, and is the read upstream already makes hourly.
+  - **Code.** `src/main/fork/relay-entitlement-refresh/`. Upstream hooks:
+    `desktop-relay-service-installer.ts` (`pairingProviderFor` wraps the service's
+    `createPairingRelay` in `forkMintAfterRelayEntitlementRefresh`) and `desktop-relay-service.ts`
+    (the constructor keeps its options as a readonly field, for the user data folder).
+  - **Test.** `relay-entitlement-refresh.test.ts` mints through the pairing provider the installer
+    sets, over the real `DesktopRelayService`, relay auth context, session store and capability
+    refresh, against the local stateful cloud server with a saved session that has no
+    `relay.use`: the mint succeeds after one capabilities read, and a second refusal inside the
+    window is answered without another read. Only the Relay broker and network routes are stood
+    in. It fails with the hook undone.
 - **Cloud provider switch keeps bot connectors (BAD-1908).** Signing in on the other provider after
   changing `forkCloudProvider` is the same person moving host, so the bots' Slack, Linear and GitHub
   links stay (nothing is removed, moved or rewritten) and the sign-in is no longer refused with
@@ -13148,6 +13189,8 @@ Apply these in this order. Each one is a single commit.
 605. `BAD-1927 The Blackfish connector's Linear app install asks for app:mentionable, so people can mention the app user; a mention Linear stores as a profile link is read as @handle; GET /admin/linear/workspaces/<id>/viewer reads who the posting token is`
 606. `BAD-1930 Worker logs are on for blackfish-relay and blackfish-login (observability, head sampling 1), and the relay Worker writes one token-free JSON line per assign and per connection kind (host, phone, data; relayed or not)`
 607. `BAD-1934 The Blackfish connector posts a bot's answer from its turn end (lastAssistantMessage, since it does not list replies.outbox) in the bound thread once per conversation and turn, before the done reaction, so a Slack mention gets its reply; a post Slack refuses names its error code in the Worker log`
+608. `BAD-1935 A Relay pairing mint refused as not included re-reads the account's capabilities once (throttled to one read every 15 seconds) and mints again, so Relay granted on the service after sign-in pairs without a restart`
+609. `BAD-1935 With forkCloudProvider blackfish the Mobile download step's QR line, the app rail's Mobile label and Settings > Mobile's remote-host pane name Blackfish; AppRail's page labels and icons moved to app-rail-destination-display.tsx`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

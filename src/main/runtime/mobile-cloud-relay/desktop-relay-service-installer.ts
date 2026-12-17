@@ -1,5 +1,6 @@
 import type { MobileRelayPairingProvider } from '../rpc/server/runtime-rpc-pairing-types'
 import type { DesktopRelayService } from './desktop-relay-service'
+import { forkMintAfterRelayEntitlementRefresh } from '../../fork/relay-entitlement-refresh/relay-entitlement-refresh'
 
 type RelayProviderHost = {
   setMobileRelayPairingProvider(provider: MobileRelayPairingProvider | null): void
@@ -25,7 +26,11 @@ export type DesktopRelayServiceInstaller = {
 
 function pairingProviderFor(service: DesktopRelayService): MobileRelayPairingProvider {
   return {
-    createPairingRelay: (relayDeviceId) => service.createPairingRelay(relayDeviceId),
+    // Fork (BAD-1935): a mint refused as not included re-reads the account's capabilities once.
+    createPairingRelay: (relayDeviceId) =>
+      forkMintAfterRelayEntitlementRefresh(service.options.userDataPath, () =>
+        service.createPairingRelay(relayDeviceId)
+      ),
     onDeviceRevokeQueued: (item) => service.onDeviceRevokeQueued(item),
     onDemandStateChanged: () => service.demandStateChanged(),
     getEndpoints: (context, params) => service.getEndpoints(context, params),
