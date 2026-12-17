@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { forkConnectorSignedOutError } from '@/fork/cloud-sign-in-copy/fork-cloud-error-copy'
 import {
   BOT_GITHUB_OFF,
   GITHUB_BOT_MENTION,
@@ -40,7 +41,10 @@ export function botGitHubErrorMessage(code: string, hostName: string | null): st
     case 'github_unavailable':
       return translate('bots.github.errors.unavailable', 'GitHub did not answer. Try again.')
     case 'signed_out':
-      return translate('bots.github.errors.signedOut', 'Sign in to Orca Cloud to connect GitHub.')
+      return (
+        forkConnectorSignedOutError('GitHub') ??
+        translate('bots.github.errors.signedOut', 'Sign in to Orca Cloud to connect GitHub.')
+      )
     case 'cloud_unreachable':
       return translate(
         'bots.github.errors.unreachable',

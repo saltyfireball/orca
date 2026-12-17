@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { forkConnectorSignedOutError } from '@/fork/cloud-sign-in-copy/fork-cloud-error-copy'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   BOT_SLACK_DESKTOP_ERRORS,
@@ -64,7 +65,10 @@ export function botSlackErrorMessage(
     case 'not_installed':
       return translate('bots.slack.errors.notInstalled', 'Add this bot to Slack first.')
     case 'signed_out':
-      return translate('bots.slack.errors.signedOut', 'Sign in to Orca Cloud to connect Slack.')
+      return (
+        forkConnectorSignedOutError('Slack') ??
+        translate('bots.slack.errors.signedOut', 'Sign in to Orca Cloud to connect Slack.')
+      )
     case 'cloud_unreachable':
       return translate(
         'bots.slack.errors.unreachable',

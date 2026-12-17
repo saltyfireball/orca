@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { forkConnectorSignedOutError } from '@/fork/cloud-sign-in-copy/fork-cloud-error-copy'
 import { BOT_DISCORD_OFF } from '../../../../../shared/connector-bot-discord-contract'
 import type { Bot } from '../../../../../shared/bot-types'
 import { HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
@@ -61,7 +62,10 @@ export function botDiscordErrorMessage(code: string, hostName: string | null): s
     case 'discord_unavailable':
       return translate('bots.discord.errors.unavailable', 'Discord did not answer. Try again.')
     case 'signed_out':
-      return translate('bots.discord.errors.signedOut', 'Sign in to Orca Cloud to connect Discord.')
+      return (
+        forkConnectorSignedOutError('Discord') ??
+        translate('bots.discord.errors.signedOut', 'Sign in to Orca Cloud to connect Discord.')
+      )
     case 'cloud_unreachable':
       return translate(
         'bots.discord.errors.unreachable',

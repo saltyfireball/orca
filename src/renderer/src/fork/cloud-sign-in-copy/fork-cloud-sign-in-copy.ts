@@ -61,3 +61,20 @@ export function useForkSignInCardCopy(): ForkSignInCardCopy | null {
     )
   }
 }
+
+/**
+ * Settings > Mobile's Relay sign-in panel line for the provider now (BAD-1909): with blackfish it
+ * signs this desktop in to Blackfish with GitHub and routes the phone through Blackfish Relay; null
+ * keeps the stock line (orca). With none the Relay option reads as unavailable and the panel does
+ * not show.
+ */
+export function useForkRelaySignInDetail(): string | null {
+  const t = useTranslate()
+  const provider = useForkCloudProviderNow()
+  return provider === 'blackfish'
+    ? t(
+        'fork.cloudSignIn.relayPanel.detail',
+        'Signs this desktop in to Blackfish with GitHub and routes the phone through Blackfish Relay. LAN does not need an account.'
+      )
+    : null
+}

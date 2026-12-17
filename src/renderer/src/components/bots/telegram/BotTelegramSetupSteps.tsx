@@ -8,6 +8,7 @@ import { DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
+import { forkConnectorSignedOutError } from '@/fork/cloud-sign-in-copy/fork-cloud-error-copy'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { BOT_MAX_CONNECTOR_WORKSPACES } from '../../../../../shared/bot-types'
 import {
@@ -45,7 +46,8 @@ export function TelegramQrStep(p: {
   const status = p.error ? (
     <p role="status" className="text-xs text-destructive">
       {p.error === 'signed_out'
-        ? t('bots.telegram.setup.signedOutError', 'Sign in to Orca Cloud to connect Telegram.')
+        ? (forkConnectorSignedOutError('Telegram') ??
+          t('bots.telegram.setup.signedOutError', 'Sign in to Orca Cloud to connect Telegram.'))
         : p.error === BOT_TELEGRAM_LINK_LIMIT
           ? t(
               'bots.telegram.setup.linkLimitError',

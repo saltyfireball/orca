@@ -4338,6 +4338,23 @@ ones `SLRM-123 `).
     for each provider and clicks the card's button through the real store action;
     `fork-cloud-sign-in-switch.test.ts` links a profile to an old account and checks that with
     `blackfish` its status carries `login.<domain>` as the sign-in origin and the sign-in opens it.
+  - **Bot setups, shares and the Relay panel (BAD-1909).** With `blackfish` a bot setup's
+    signed-out error for Slack, Discord, Linear, GitHub and Telegram reads "Sign in to Blackfish to
+    connect Slack." (not "Sign in to Orca Cloud"); a refused share asks to sign in to Blackfish
+    (first or again alike) and names Blackfish Cloud where upstream names Orca Cloud; Settings >
+    Mobile's Relay sign-in panel says it signs this desktop in to Blackfish with GitHub and routes
+    the phone through Blackfish Relay, with a "Sign in to Blackfish" button. With `orca` every word
+    is upstream's; with `none` the cloud setups and the Relay option are off already.
+    `src/renderer/src/fork/cloud-sign-in-copy/fork-cloud-error-copy.ts` reads the provider from the
+    store when an error is shown (`forkConnectorSignedOutError`, `forkShareCloudError`);
+    `useForkRelaySignInDetail` is in `fork-cloud-sign-in-copy.ts`. Upstream hooks, each the fork
+    line ahead of the stock one: `bot-slack-copy.ts`, `bot-discord-copy.ts`, `bot-linear-copy.ts`,
+    `bot-github-copy.ts` (`signed_out`), `BotTelegramSetupSteps.tsx` (`TelegramQrStep`'s
+    `signed_out`), `bot-share-error-copy.ts` (sign-in, reconnect, unavailable, picture refused,
+    unreachable) and `MobileRelaySignInPanel.tsx` (line and button).
+    `fork-cloud-error-copy.test.tsx` reads each through the upstream function or component for
+    `blackfish` and `orca`. Not covered yet: the phone app's own copy, which reads no desktop
+    setting, and Settings > Mobile's Relay failure notice.
 - **Blackfish Cloud push and relay (BAD-1891).** Two more Blackfish Workers, so a phone paired
   through Blackfish Cloud gets notifications and can reach its desktop from anywhere; the details are
   in [docs/blackfish-cloud.md](docs/blackfish-cloud.md) ("push" and "relay").
@@ -13030,6 +13047,7 @@ Apply these in this order. Each one is a single commit.
 595. `BAD-1901 The Linux server smoke images are pulled with a bounded retry, then anonymously, then from a mirror of Docker's official images, and a pull no source gives fails the step by name (pull-smoke-images.sh; one-line hook in orca-server-artifact.yml)`
 596. `BAD-1901 The linux_musl template lanes pull their digest-pinned Alpine Node image through pull-smoke-images.sh --print (retry, anonymous, then a mirror's reference to the same digest); a second one-line hook in node-server-tests.yml`
 597. `BAD-1907 Sign-in prompts name the cloud provider: with forkCloudProvider blackfish the signed-out card is a plain Sign in to Blackfish with GitHub prompt (no saved email, no again, Blackfish Relay), and the account menu and the Orca account, Artifacts and Share skills sign-in buttons say Sign in to Blackfish; orca keeps upstream's words, none hides the card`
+598. `BAD-1909 Bot setup signed-out errors (Slack, Discord, Linear, GitHub, Telegram), share errors and Settings > Mobile's Relay sign-in panel name Blackfish with forkCloudProvider blackfish; orca keeps upstream's words`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

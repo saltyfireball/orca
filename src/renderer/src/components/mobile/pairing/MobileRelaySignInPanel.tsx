@@ -1,6 +1,10 @@
 import { useTranslate } from '../../../i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from '../../orca-profiles/OrcaSignInProgress'
+import {
+  useForkCloudSignInLabel,
+  useForkRelaySignInDetail
+} from '@/fork/cloud-sign-in-copy/fork-cloud-sign-in-copy'
 
 export function MobileRelaySignInPanel({
   reconnectRequired
@@ -11,6 +15,8 @@ export function MobileRelaySignInPanel({
   const browserWaiting = useAppStoreKey('orcaProfileSignInProgress', (orcaProfileSignInProgress) =>
     Boolean(orcaProfileSignInProgress?.link)
   )
+  const forkDetail = useForkRelaySignInDetail()
+  const forkLabel = useForkCloudSignInLabel()
 
   return (
     <div
@@ -28,22 +34,24 @@ export function MobileRelaySignInPanel({
         <OrcaSignInWaitNotice className="min-w-0 flex-1" />
       ) : (
         <p className="min-w-0 flex-1 text-xs text-muted-foreground">
-          {t(
-            'auto.components.settings.MobilePairingConnectionOptions.relaySignInDetail',
-            'Signs this desktop in to Orca and routes the phone through Orca’s servers. LAN does not need an account.'
-          )}
+          {forkDetail ??
+            t(
+              'auto.components.settings.MobilePairingConnectionOptions.relaySignInDetail',
+              'Signs this desktop in to Orca and routes the phone through Orca’s servers. LAN does not need an account.'
+            )}
         </p>
       )}
       <OrcaSignInButton size="sm" className="shrink-0">
-        {reconnectRequired
-          ? t(
-              'auto.components.settings.MobilePairingConnectionOptions.signInAgain',
-              'Sign in again'
-            )
-          : t(
-              'auto.components.settings.MobilePairingConnectionOptions.signIn',
-              'Sign in for Relay'
-            )}
+        {forkLabel ??
+          (reconnectRequired
+            ? t(
+                'auto.components.settings.MobilePairingConnectionOptions.signInAgain',
+                'Sign in again'
+              )
+            : t(
+                'auto.components.settings.MobilePairingConnectionOptions.signIn',
+                'Sign in for Relay'
+              ))}
       </OrcaSignInButton>
     </div>
   )

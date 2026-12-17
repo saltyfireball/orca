@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { forkConnectorSignedOutError } from '@/fork/cloud-sign-in-copy/fork-cloud-error-copy'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BOT_LINEAR_OFF } from '../../../../../shared/connector-bot-linear-contract'
 import { HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
@@ -46,7 +47,10 @@ export function botLinearErrorMessage(code: string, hostName: string | null): st
     case 'linear_unavailable':
       return translate('bots.linear.errors.unavailable', 'Linear did not answer. Try again.')
     case 'signed_out':
-      return translate('bots.linear.errors.signedOut', 'Sign in to Orca Cloud to connect Linear.')
+      return (
+        forkConnectorSignedOutError('Linear') ??
+        translate('bots.linear.errors.signedOut', 'Sign in to Orca Cloud to connect Linear.')
+      )
     case 'cloud_unreachable':
       return translate(
         'bots.linear.errors.unreachable',
