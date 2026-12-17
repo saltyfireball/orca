@@ -17,6 +17,15 @@
   "d1_databases": [{ "binding": "DB", "database_name": "blackfish-connector-local", "database_id": "local" }],
   "durable_objects": { "bindings": [{ "name": "HOST_QUEUE", "class_name": "HostQueue" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["HostQueue"] }],
+  // The hourly sweep of stored webhook calls and refusal counts (BAD-1918).
+  "triggers": { "crons": ["17 * * * *"] },
+  // Rate limits (BAD-1918): the same list as scripts/rate-limits.mjs (test/deploy-config.test.ts checks).
+  "ratelimits": [
+    { "name": "IP_LIMIT", "namespace_id": "18961", "simple": { "limit": 1200, "period": 60 } },
+    { "name": "CONNECT_IP_LIMIT", "namespace_id": "18962", "simple": { "limit": 120, "period": 60 } },
+    { "name": "HOST_LIMIT", "namespace_id": "18963", "simple": { "limit": 600, "period": 60 } },
+    { "name": "HOOK_LIMIT", "namespace_id": "18964", "simple": { "limit": 120, "period": 60 } }
+  ],
   "vars": {
     "LOGIN_ISSUER": "https://login.example.test",
     "CONNECTOR_TOKEN_AUDIENCE": "orca-connector",

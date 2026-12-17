@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { SECRETS, checkProductionConfig, productionConfig, workerSecrets } from '../scripts/deploy-config.mjs'
+import { RATE_LIMITS } from '../scripts/rate-limits.mjs'
 import { PACKAGE_DIR } from './worker-harness'
 
 const base = JSON.parse(readFileSync(join(PACKAGE_DIR, 'wrangler.jsonc'), 'utf8').replace(/^\s*\/\/.*$/gm, ''))
@@ -20,6 +21,9 @@ describe('production config', () => {
     expect(config.workers_dev).toBe(false)
     // Worker logs are kept, so a failed Linear app install can be read afterwards (BAD-1927).
     expect(config.observability).toEqual({ enabled: true })
+    // BAD-1918: the deployed Worker carries the rate limits and the hourly sweep.
+    expect(config.ratelimits).toEqual(RATE_LIMITS)
+    expect(config.triggers).toEqual({ crons: ['17 * * * *'] })
   })
 
   it('refuses no domain, a bad id, a foreign route and workers.dev', () => {

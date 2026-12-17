@@ -24,6 +24,20 @@ export const INGRESS_PATHS = {
 
 // GitHub caps a webhook at 25 MB; the fields read here are near the top, but the signature is over all of it.
 const MAX_WEBHOOK_BYTES = 25 * 1024 * 1024
+// BAD-1918. Linear and Slack events and Slack's button presses are small; more is refused unread.
+const MAX_SMALL_WEBHOOK_BYTES = 1024 * 1024
+// A request whose signature header is missing or malformed is refused before its body is read.
+const GITHUB_SIGNATURE = /^sha256=[0-9a-f]{64}$/i
+const LINEAR_SIGNATURE = /^[0-9a-f]{64}$/i
+const SLACK_SIGNATURE = /^v0=[0-9a-f]{64}$/i
+
+/** Slack's signature header and a fresh timestamp, read before the body; the refusal, or null. */
+function slackHeadersRefusal(request: Request): Response | null {
+  if (!SLACK_SIGNATURE.test(request.headers.get('x-slack-signature') ?? '')) {
+    return refuse(401, 'bad_signature')
+  }
+  return freshTimestamp(Number(request.headers.get('x-slack-request-timestamp')) * 1000) ? null : refuse(401, 'stale')
+}
 
 function parse(text: string): unknown {
   try {
@@ -99,6 +113,9 @@ export async function githubWebhook(env: Env, request: Request): Promise<Respons
   if (!env.GITHUB_WEBHOOK_SECRET) {
     return refuse(503, 'not_configured')
   }
+  if (!GITHUB_SIGNATURE.test(request.headers.get('x-hub-signature-256') ?? '')) {
+    return refuse(401, 'bad_signature')
+  }
   const text = await readText(request, MAX_WEBHOOK_BYTES)
   if (text === null) {
     return refuse(413, 'request_too_large')
@@ -144,7 +161,10 @@ export async function githubWebhook(env: Env, request: Request): Promise<Respons
 }
 
 export async function linearWebhook(env: Env, request: Request): Promise<Response> {
-  const text = await readText(request, MAX_WEBHOOK_BYTES)
+  if (!LINEAR_SIGNATURE.test(request.headers.get('linear-signature') ?? '')) {
+    return refuse(401, 'bad_signature')
+  }
+  const text = await readText(request, MAX_SMALL_WEBHOOK_BYTES)
   if (text === null) {
     return refuse(413, 'request_too_large')
   }
@@ -224,14 +244,13 @@ export async function slackWebhook(env: Env, request: Request): Promise<Response
   if (!env.SLACK_SIGNING_SECRET) {
     return refuse(503, 'not_configured')
   }
-  const text = await readText(request, MAX_WEBHOOK_BYTES)
+  const early = slackHeadersRefusal(request)
+  if (early) return early
+  const text = await readText(request, MAX_SMALL_WEBHOOK_BYTES)
   if (text === null) {
     return refuse(413, 'request_too_large')
   }
   const timestamp = request.headers.get('x-slack-request-timestamp')
-  if (!freshTimestamp(Number(timestamp) * 1000)) {
-    return refuse(401, 'stale')
-  }
   if (!(await verifySlack(env.SLACK_SIGNING_SECRET, text, timestamp, request.headers.get('x-slack-signature')))) {
     return refuse(401, 'bad_signature')
   }
@@ -253,14 +272,13 @@ export async function slackInteraction(env: Env, request: Request): Promise<Resp
   if (!env.SLACK_SIGNING_SECRET) {
     return refuse(503, 'not_configured')
   }
-  const text = await readText(request, 1024 * 1024)
+  const early = slackHeadersRefusal(request)
+  if (early) return early
+  const text = await readText(request, MAX_SMALL_WEBHOOK_BYTES)
   if (text === null) {
     return refuse(413, 'request_too_large')
   }
   const timestamp = request.headers.get('x-slack-request-timestamp')
-  if (!freshTimestamp(Number(timestamp) * 1000)) {
-    return refuse(401, 'stale')
-  }
   if (!(await verifySlack(env.SLACK_SIGNING_SECRET, text, timestamp, request.headers.get('x-slack-signature')))) {
     return refuse(401, 'bad_signature')
   }

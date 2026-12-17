@@ -16,14 +16,28 @@ import { HostQueue } from './host-queue'
 import { json, refuse } from './http'
 import { githubWebhook, INGRESS_PATHS, linearWebhook, slackInteraction, slackWebhook } from './ingress'
 import { WEBHOOK_PATH_PREFIX } from '../../../packages/connector-contract/src/webhook-names'
-import { hookCall } from './webhooks'
+import { hookCall, pruneWebhookCalls } from './webhooks'
+import { ipLimitAnswer, type RouteGroup } from './rate-limit'
 
 export { HostQueue }
+
+/** BAD-1918: the rate-limit group of a path; every route but /health has one. */
+function groupOf(path: string): RouteGroup {
+  if (path.startsWith('/v1/')) return 'v1'
+  if (path.startsWith('/webhooks/')) return 'ingress'
+  if (path.startsWith(WEBHOOK_PATH_PREFIX)) return 'hooks'
+  if (path.startsWith('/connect/')) return 'connect'
+  return 'admin'
+}
 
 async function handle(request: Request, env: Env): Promise<Response> {
   const path = new URL(request.url).pathname
   if (path === '/health') {
     return json({ ok: true, service: 'blackfish-connector' })
+  }
+  const limited = await ipLimitAnswer(env, request, groupOf(path))
+  if (limited) {
+    return limited
   }
   if (path.startsWith('/v1/connector/') || path.startsWith('/v1/shares')) {
     return connector(env, request, path)
@@ -66,5 +80,9 @@ export default {
       console.error('[blackfish-connector] request failed', error instanceof Error ? error.name : 'unknown')
       return refuse(500, 'internal')
     }
+  },
+  // BAD-1918: the hourly sweep of stored webhook calls and counts (wrangler.jsonc triggers).
+  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+    await pruneWebhookCalls(env)
   }
 } satisfies ExportedHandler<Env>

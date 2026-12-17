@@ -4240,6 +4240,25 @@ ones `SLRM-123 `).
       history, envelope and start grant; keys kept hashed and sealed with `TOKEN_KEY`, and stripped
       from stored calls. A call's history reads delivered once its host takes the delivery and
       refused when the host refuses it; deleting a hook deletes its calls.
+  - **Limits (BAD-1918).** Every route but `/health` is rate limited by Cloudflare bindings
+    (`cloud/apps/blackfish-connector/scripts/rate-limits.mjs`): per address and route group
+    (`IP_LIMIT`, 1200 a minute; `CONNECT_IP_LIMIT`, 120, for the connect pages), per host once its
+    credential checks (`HOST_LIMIT`, 600) and per cloud-hosted webhook once its key checks
+    (`HOOK_LIMIT`, 120, counted `over_budget`), answered `429 rate_limited` with `Retry-After: 60`.
+    Login tokens go through the worker kit's `verifyToken`, so `exp` and `sub` are required, and a
+    checked token is reused for at most a minute and never past its `exp`; a host key is looked up on
+    every request (before, both were trusted for 60 seconds, and a token without `exp` passed).
+    Ingress refuses a missing or malformed signature header, and a stale Slack timestamp, before it
+    reads the body, and the body reader stops at its cap (Linear and Slack 1 MB, GitHub 25 MB) even
+    with no length, where it used to read the whole body first. A hook's stored calls and refusal
+    counts expire after 7 days, and past 100 settled calls per hook (each call prunes its hook; an
+    hourly cron sweeps all). Tests: `test/limits.test.ts` (workerd: tokens without or past `exp`, a
+    removed host key, 429 on every route group and per host and per hook, 401 and 413 at ingress,
+    calls and refusal counts dropped past a shortened keep `WEBHOOK_KEEP_MS`),
+    `test/body-cap.test.ts` (node, the real `readText` and ingress handlers over a body that counts
+    its reads: none for a missing signature, about 1 MB for a body past the cap; wrangler's local
+    proxy takes a whole upload, so workerd cannot show it) and `test/deploy-config.test.ts` (the
+    deployed config carries the limits and the cron). They fail with their part undone.
   - **Not built yet.** A bot's own Slack app (`bots/<id>/slack/*`, Slack grants, a bot's avatar) and
     Discord: those routes answer 404, which the desktop reads as that feature being off. Prompts are
     kept as turn state but not shown in the source thread. Team sharing in the app is still switched
@@ -13465,6 +13484,7 @@ Apply these in this order. Each one is a single commit.
 623. `BAD-1914 The Blackfish share Worker serves the plugin kill list as its own entries plus upstream's live list, dated by the newer, and the desktop keeps an entry a fetched list drops blocked for 30 days with a log line instead of replacing it`
 624. `BAD-1924 Question cards, an MCP server's form fields and the questions chat apps receive draw hidden and direction characters as [U+XXXX] marks on the desktop, the phone and in Slack, Telegram, Feishu or Lark and iMessage; display only, answers go by option id`
 625. `BAD-1939 Tests: twenty-nine fork commands whose usage line shows a switch bare now list it in booleanFlags, so a value (--now=x) is refused instead of read as absent; upstream's args.test.ts (its bare-switch check walks every usage line) is in fork-test-extras.txt so it stays watched`
+626. `BAD-1918 The Blackfish connector Worker rate limits every route but /health (per address, host and hook), checks login tokens with the worker kit (exp required, no reuse past it, host keys looked up each request), refuses a missing webhook signature before reading the body and stops reading at the cap, and expires stored webhook calls and refusal counts`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -34,6 +34,7 @@ import { boxOpen, boxSeal, sha256Base64Url, toBase64Url } from './crypto'
 import type { HostIdentity } from './directory'
 import type { Env } from './env'
 import { json, noContent, readText, refuse } from './http'
+import { hookLimitAnswer } from './rate-limit'
 import { ensureSchema } from './schema'
 import { generateSecret, keptHeader, verifyAdapter } from './webhook-adapters'
 
@@ -44,6 +45,43 @@ const HOUR_MS = 60 * 60 * 1000
 const STORED_BODY_CHARS = 256 * 1024
 const MAX_CALL_ROWS = 50
 const PENDING = `('queued', 'delivered')`
+// BAD-1918. A hook's calls and refusal counts are kept this long (a host keeps an unreceived delivery
+// as long), and at most KEPT_CALLS settled calls per hook; WEBHOOK_KEEP_MS shortens it for tests.
+const KEEP_MS = 7 * 24 * HOUR_MS
+const KEPT_CALLS = 100
+
+function keepMs(env: Env): number {
+  const set = Number(env.WEBHOOK_KEEP_MS)
+  return Number.isFinite(set) && set > 0 ? set : KEEP_MS
+}
+
+/**
+ * Drops one hook's calls past their keep, the refusal counts of minutes that ended before it, and its
+ * settled calls past KEPT_CALLS.
+ */
+async function pruneHook(env: Env, hookId: string): Promise<void> {
+  const before = Date.now() - keepMs(env)
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM hook_calls WHERE hook_id = ? AND received_at < ?').bind(hookId, before),
+    env.DB
+      .prepare(
+        `DELETE FROM hook_calls WHERE hook_id = ? AND state NOT IN ${PENDING} AND call_id NOT IN
+           (SELECT call_id FROM hook_calls WHERE hook_id = ? AND state NOT IN ${PENDING} ORDER BY received_at DESC LIMIT ?)`
+      )
+      .bind(hookId, hookId, KEPT_CALLS),
+    env.DB.prepare('DELETE FROM hook_refusals WHERE hook_id = ? AND minute <= ?').bind(hookId, before - 60_000)
+  ])
+}
+
+/** BAD-1918. The hourly sweep: every hook's calls and refusal counts past their keep, idle hooks too. */
+export async function pruneWebhookCalls(env: Env): Promise<void> {
+  await ensureSchema(env.DB)
+  const before = Date.now() - keepMs(env)
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM hook_calls WHERE received_at < ?').bind(before),
+    env.DB.prepare('DELETE FROM hook_refusals WHERE minute <= ?').bind(before - 60_000)
+  ])
+}
 
 type Hook = {
   hook_id: string
@@ -344,6 +382,7 @@ async function count(env: Env, hookId: string, kind: 'refused' | 'duplicate' | '
     .prepare('INSERT INTO hook_refusals (hook_id, kind, minute, count) VALUES (?, ?, ?, 1) ON CONFLICT DO UPDATE SET count = count + 1')
     .bind(hookId, kind, minute)
     .run()
+  await pruneHook(env, hookId)
 }
 
 /** Records one admitted call and routes it to the hook's host: its id and the caller's status. */
@@ -388,6 +427,7 @@ async function admit(
   if (hook.state === 'pending' && status === 'queued') {
     await env.DB.prepare(`UPDATE hooks SET state = 'live' WHERE hook_id = ? AND state = 'pending'`).bind(hook.hook_id).run()
   }
+  await pruneHook(env, hook.hook_id)
   return { callId, status }
 }
 
@@ -434,6 +474,11 @@ export async function hookCall(env: Env, request: Request, path: string): Promis
   if (!keyOk) {
     await count(env, hook.hook_id, 'refused')
     return refuse(401, 'invalid_key')
+  }
+  const limited = await hookLimitAnswer(env, hook.hook_id)
+  if (limited) {
+    await count(env, hook.hook_id, 'over_budget')
+    return limited
   }
   const text = await readText(request, WEBHOOK_ENVELOPE_LIMITS.maxBodyBytes)
   if (text === null) {

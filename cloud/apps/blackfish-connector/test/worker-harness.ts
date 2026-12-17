@@ -3,7 +3,7 @@
 // the desktop's wiring test (src/main/fork/blackfish-connector/). Test secrets only.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHmac, randomBytes } from 'node:crypto'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -33,7 +33,10 @@ export type LocalWorker = {
  * the Durable Objects in a folder the caller owns (stop leaves it), so a second Worker can stand in
  * for a redeploy over the same state.
  */
-export async function startConnectorWorker(vars: Record<string, string> = {}, options: { stateDir?: string } = {}): Promise<LocalWorker> {
+export async function startConnectorWorker(
+  vars: Record<string, string> = {},
+  options: { stateDir?: string; rateLimits?: Partial<Record<'IP_LIMIT' | 'CONNECT_IP_LIMIT' | 'HOST_LIMIT' | 'HOOK_LIMIT', number>> } = {}
+): Promise<LocalWorker> {
   const wrangler = join(PACKAGE_DIR, 'node_modules', '.bin', 'wrangler')
   if (!existsSync(wrangler)) {
     throw new Error(`wrangler is not installed: run pnpm install in cloud/ (looked for ${wrangler})`)
@@ -56,10 +59,29 @@ export async function startConnectorWorker(vars: Record<string, string> = {}, op
       })
       .join('\n')
   )
+  // BAD-1918: limits other than the deployed ones (scripts/rate-limits.mjs), in a config of its own.
+  const configArgs: string[] = []
+  if (options.rateLimits) {
+    const base = JSON.parse(readFileSync(join(PACKAGE_DIR, 'wrangler.jsonc'), 'utf8').replace(/^\s*\/\/.*$/gm, '')) as {
+      main: string
+      alias?: Record<string, string>
+      ratelimits: { name: keyof NonNullable<typeof options.rateLimits>; simple: { limit: number } }[]
+    }
+    const config = {
+      ...base,
+      $schema: undefined,
+      main: join(PACKAGE_DIR, base.main),
+      alias: Object.fromEntries(Object.entries(base.alias ?? {}).map(([name, path]) => [name, join(PACKAGE_DIR, path)])),
+      ratelimits: base.ratelimits.map((entry) => ({ ...entry, simple: { ...entry.simple, limit: options.rateLimits?.[entry.name] ?? entry.simple.limit } }))
+    }
+    const file = join(stateDir, 'wrangler.json')
+    writeFileSync(file, JSON.stringify(config))
+    configArgs.push('--config', file)
+  }
   // Its own process group, so stop() ends wrangler and workerd together (by this pid only).
   const dev: ChildProcess = spawn(
     wrangler,
-    ['dev', '--port', String(port), '--inspector-port', String(inspectorPort), '--ip', '127.0.0.1', '--persist-to', join(stateDir, 'state'), '--env-file', envFile, '--show-interactive-dev-session=false'],
+    ['dev', ...configArgs, '--port', String(port), '--inspector-port', String(inspectorPort), '--ip', '127.0.0.1', '--persist-to', join(stateDir, 'state'), '--env-file', envFile, '--show-interactive-dev-session=false'],
     {
       cwd: PACKAGE_DIR,
       detached: true,

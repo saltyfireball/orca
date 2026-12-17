@@ -269,7 +269,17 @@ source apps to create and the deploy. In short:
 - **Who hears a workspace**: the account that owns the installation (a GitHub App installation's
   installer, or the account the operator links a Linear organization or Slack team to) and every
   account whose person proved on a connect trip that they belong there. Each gets the events as its
-  own: its person there is the rules' owner, and only its hosts' bots answer.
+  own: its person there is the rules' owner, and only its hosts' bots answer. An account that does
+  not own the installation gets only the events in places its person sees (BAD-1917).
+- **Limits (BAD-1918)**: Cloudflare rate-limit bindings on every route but `/health`
+  (`scripts/rate-limits.mjs`, namespace ids 18961-18964): `IP_LIMIT` 1200 a minute per address and
+  route group, `CONNECT_IP_LIMIT` 120 for the connect pages, `HOST_LIMIT` 600 per host and
+  `HOOK_LIMIT` 120 per cloud-hosted webhook, each answered `429 {"error":"rate_limited"}` with
+  `Retry-After: 60`. Login tokens are checked by the worker kit's `verifyToken` (exp and sub
+  required) and kept checked no longer than their expiry; a host key is looked up on every request.
+  Webhook ingress refuses a missing or malformed signature before reading the body and reads at most
+  1 MB (Linear, Slack) or 25 MB (GitHub). Stored webhook calls and refusal counts are dropped after
+  7 days, and past 100 settled calls per hook, on each call and by an hourly cron.
 - **Bot conversations**: a mention of the app (and a bot's handle) starts the bot's chat on its host
   and binds the thread to it; replies come back on `/v1/connector/replies` and are posted as the
   GitHub App, or with a Linear organization's or Slack team's posting token. A Linear organization's

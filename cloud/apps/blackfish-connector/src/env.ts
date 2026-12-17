@@ -5,6 +5,11 @@ import type { HostQueue } from './host-queue'
 export type Env = {
   DB: D1Database
   HOST_QUEUE: DurableObjectNamespace<HostQueue>
+  // BAD-1918. Rate-limit bindings (scripts/rate-limits.mjs); absent, nothing is limited.
+  IP_LIMIT?: RateLimit
+  CONNECT_IP_LIMIT?: RateLimit
+  HOST_LIMIT?: RateLimit
+  HOOK_LIMIT?: RateLimit
   // Connector tokens from the Blackfish login service: ES256 JWTs with this issuer and audience, keys from
   // LOGIN_JWKS_URL. LOGIN_JWKS (an inline key set) is for local tests only.
   LOGIN_ISSUER: string
@@ -54,6 +59,9 @@ export type Env = {
   LINEAR_API_URL?: string
   SLACK_WEB_URL?: string
   SLACK_API_URL?: string
+  // BAD-1918. How long a cloud-hosted webhook's calls and refusal counts are kept (ms); unset, 7 days.
+  // Tests shorten it.
+  WEBHOOK_KEEP_MS?: string
 }
 
 /** A source's base URL: the configured one (tests), else the real service. */

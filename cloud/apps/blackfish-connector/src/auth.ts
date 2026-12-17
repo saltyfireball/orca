@@ -1,7 +1,8 @@
 // Who is calling: a host with a Blackfish login service connector token (ES256 JWT, purpose `connector`), or,
 // until every host signs in there, a host key an operator issued (`bfk_...`, admin.ts).
-import { createLocalJWKSet, createRemoteJWKSet, jwtVerify, type JSONWebKeySet, type JWTVerifyGetKey } from 'jose'
+import type { JSONWebKeySet } from 'jose'
 import { z } from 'zod'
+import { verifyToken, type BearerKeys } from '../../../packages/blackfish-worker-kit/src/auth'
 import { hostByKey, rememberTokenHost, type HostIdentity } from './directory'
 import type { Env } from './env'
 
@@ -12,27 +13,21 @@ const ClaimsSchema = z.object({
   sub: z.string().min(1).max(128),
   mid: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/),
   purpose: z.literal(CONNECTOR_TOKEN_PURPOSE),
+  // BAD-1918: the worker kit requires it; a token that never expires is refused.
+  exp: z.number(),
   github_id: z.string().regex(/^\d{1,20}$/).optional(),
   // A verified email resolves bot share invites sent to it (shares.ts).
   email: z.string().email().max(254).optional(),
   email_verified: z.boolean().optional()
 })
 
-// Per isolate: the key set per source, and hosts already recorded (or keys already looked up).
-const keySets = new Map<string, JWTVerifyGetKey>()
+// Per isolate: login tokens already checked and recorded, each kept at most a minute and never past
+// its own expiry. A host key is looked up on every request, so a removed key stops at once (BAD-1918).
 const known = new Map<string, { identity: HostIdentity; until: number }>()
 const CACHE_MS = 60_000
 
-function keysFor(env: Env): JWTVerifyGetKey {
-  const source = env.LOGIN_JWKS_URL ?? `inline:${env.LOGIN_JWKS ?? ''}`
-  let keys = keySets.get(source)
-  if (!keys) {
-    keys = env.LOGIN_JWKS_URL
-      ? createRemoteJWKSet(new URL(env.LOGIN_JWKS_URL))
-      : createLocalJWKSet(JSON.parse(env.LOGIN_JWKS ?? '{"keys":[]}') as JSONWebKeySet)
-    keySets.set(source, keys)
-  }
-  return keys
+function keysOf(env: Env): BearerKeys {
+  return env.LOGIN_JWKS_URL ? { jwksUrl: env.LOGIN_JWKS_URL } : { jwks: JSON.parse(env.LOGIN_JWKS ?? '{"keys":[]}') as JSONWebKeySet }
 }
 
 export function readBearer(request: Request): string | null {
@@ -47,34 +42,43 @@ export async function authenticate(env: Env, request: Request): Promise<HostIden
   if (!token) {
     return null
   }
+  if (token.startsWith(HOST_KEY_PREFIX)) {
+    return hostByKey(env.DB, token)
+  }
   const cached = known.get(token)
   if (cached && cached.until > Date.now()) {
     return cached.identity
   }
-  const identity = token.startsWith(HOST_KEY_PREFIX) ? await hostByKey(env.DB, token) : await fromJwt(env, token)
-  if (identity) {
-    known.set(token, { identity, until: Date.now() + CACHE_MS })
+  known.delete(token)
+  const checked = await fromJwt(env, token)
+  if (checked) {
+    known.set(token, { identity: checked.identity, until: Math.min(Date.now() + CACHE_MS, checked.expiresAt) })
     if (known.size > 10_000) {
       known.clear()
     }
   }
-  return identity
+  return checked?.identity ?? null
 }
 
-async function fromJwt(env: Env, token: string): Promise<HostIdentity | null> {
-  try {
-    const { payload } = await jwtVerify(token, keysFor(env), {
-      issuer: env.LOGIN_ISSUER,
-      audience: env.CONNECTOR_TOKEN_AUDIENCE,
-      algorithms: ['ES256']
-    })
-    const claims = ClaimsSchema.parse(payload)
-    const identity = { accountId: claims.sub, hostId: `${claims.sub}:${claims.mid}` }
-    await rememberTokenHost(env.DB, identity, claims.github_id ?? null)
-    return claims.email && claims.email_verified === true ? { ...identity, email: claims.email.trim().toLowerCase() } : identity
-  } catch {
+/** BAD-1918: the worker kit's shared check (signature, issuer, audience, exp and sub required, purpose). */
+async function fromJwt(env: Env, token: string): Promise<{ identity: HostIdentity; expiresAt: number } | null> {
+  const checked = await verifyToken(token, {
+    issuer: env.LOGIN_ISSUER,
+    audience: env.CONNECTOR_TOKEN_AUDIENCE,
+    keys: keysOf(env),
+    purpose: CONNECTOR_TOKEN_PURPOSE
+  })
+  if (!checked.ok) {
     return null
   }
+  const claims = ClaimsSchema.safeParse(checked.claims)
+  if (!claims.success) {
+    return null
+  }
+  const identity = { accountId: claims.data.sub, hostId: `${claims.data.sub}:${claims.data.mid}` }
+  await rememberTokenHost(env.DB, identity, claims.data.github_id ?? null)
+  const withEmail = claims.data.email && claims.data.email_verified === true ? { ...identity, email: claims.data.email.trim().toLowerCase() } : identity
+  return { identity: withEmail, expiresAt: claims.data.exp * 1000 }
 }
 
 /** Constant-time comparison of the operator's key. */

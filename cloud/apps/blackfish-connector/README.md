@@ -251,6 +251,32 @@ pnpm --filter @blackfish-cloud/connector test     # Worker tests in workerd, wit
 pnpm --filter @blackfish-cloud/connector dev      # http://127.0.0.1:8791
 ```
 
+## Limits (BAD-1918)
+
+- **Rate limits.** Cloudflare rate-limit bindings, counted per location over 60 seconds, on every
+  route but `/health`; the list is `scripts/rate-limits.mjs`, which `wrangler.jsonc` and so the
+  deployed config carry (`test/deploy-config.test.ts` and `test/limits.test.ts` check):
+
+  | Binding | Key | Limit | Where |
+  | --- | --- | --- | --- |
+  | `IP_LIMIT` | `CF-Connecting-IP` and route group | 1200 | `/v1/*`, `/webhooks/*`, `/hooks/*`, `/admin/*`, before anything is read |
+  | `CONNECT_IP_LIMIT` | `CF-Connecting-IP` | 120 | `/connect/*` (the browser's pages) |
+  | `HOST_LIMIT` | the host | 600 | `/v1/*` once the host's credential checks |
+  | `HOOK_LIMIT` | the hook | 120 | `/hooks/<id>` once its key checks; counted `over_budget` in its history |
+
+  Past a limit: `429 {"error":"rate_limited"}` with `Retry-After: 60`.
+- **Tokens.** A login token is checked by the worker kit's `verifyToken` (signature, issuer,
+  audience, `exp` and `sub` required, purpose `connector`), so one with no expiry is refused, and a
+  checked one is reused for at most a minute and never past its `exp`. A host key is looked up on
+  every request, so a removed key stops at once.
+- **Bodies.** Webhook ingress refuses a missing or malformed signature header (and a stale Slack
+  timestamp) before reading the body, and reads a body only up to its cap: 1 MB for Linear and Slack,
+  25 MB for GitHub (GitHub's own cap), 1 MB for a cloud-hosted webhook's call; a body with no length
+  is cut off there, not read to its end.
+- **Stored calls.** A cloud-hosted webhook's calls and its refusal counts are kept 7 days (as long
+  as a host keeps an unreceived delivery), and at most 100 settled calls per hook; each call prunes
+  its own hook, and the hourly cron (`17 * * * *`) sweeps every hook.
+
 ## Deploy
 
 Needs a Cloudflare token that can edit Workers, D1 and DNS on the zone, and the domain:

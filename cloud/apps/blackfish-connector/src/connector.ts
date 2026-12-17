@@ -25,6 +25,7 @@ import { threadOf } from './conversations'
 import { installation, installationsOf, type HostIdentity } from './directory'
 import type { Env } from './env'
 import { json, noContent, readJson, refuse } from './http'
+import { hostLimitAnswer } from './rate-limit'
 import { accessOf, linksOf, setDefaultBot, unlink } from './links'
 import { PostUnavailable, postOnce } from './posting'
 import { hostShares, teammateShares } from './shares'
@@ -51,6 +52,10 @@ const decode = (part: string | undefined): string => {
 
 export async function connector(env: Env, request: Request, path: string): Promise<Response> {
   const host = await authenticate(env, request)
+  const limited = host ? await hostLimitAnswer(env, host.hostId) : null
+  if (limited) {
+    return limited
+  }
   let read: Promise<{ ok: true; value: unknown } | { ok: false; status: number }> | null = null
   const raw = () => (read ??= readJson(request, CONNECTOR_LIMITS.maxRequestBytes))
   const bodyValue = async (): Promise<unknown> => {

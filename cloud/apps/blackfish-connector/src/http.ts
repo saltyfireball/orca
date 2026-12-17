@@ -26,12 +26,36 @@ export async function readJson(request: Request, maxBytes: number): Promise<{ ok
   }
 }
 
-/** The raw body (signatures are over the exact bytes), or null past the cap. */
+/**
+ * The raw body (signatures are over the exact bytes), or null past the cap. A body with no or a false
+ * length is read only up to the cap, then the rest is cancelled unread (BAD-1918).
+ */
 export async function readText(request: Request, maxBytes: number): Promise<string | null> {
   const declared = Number(request.headers.get('content-length') ?? '0')
   if (declared > maxBytes) {
     return null
   }
-  const buffer = await request.arrayBuffer()
-  return buffer.byteLength > maxBytes ? null : new TextDecoder().decode(buffer)
+  if (!request.body) {
+    return ''
+  }
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > maxBytes) {
+      await reader.cancel().catch(() => undefined)
+      return null
+    }
+    chunks.push(value)
+  }
+  const whole = new Uint8Array(size)
+  let at = 0
+  for (const chunk of chunks) {
+    whole.set(chunk, at)
+    at += chunk.byteLength
+  }
+  return new TextDecoder().decode(whole)
 }
