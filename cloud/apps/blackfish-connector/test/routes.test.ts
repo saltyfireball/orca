@@ -197,6 +197,8 @@ describe('actions and bot posts', () => {
     await slackTeam(owner.accountId, 'TACT1', 'UOWNER')
     const answer = await hello(owner.api, [bot([{ source: 'slack', workspaceId: 'TACT1', members: [] }])])
     expect(answer.features).toContain('actions')
+    // BAD-1929: a machine sends its bots' Slack rows only to a cloud that lists this.
+    expect(answer.features).toContain('slack.teams')
     const act = async (verb: string, ref?: string, args: Record<string, unknown> = {}) => {
       const response = await owner.api.call('POST', '/v1/connector/actions', { v: 1, botId: 'bot-1', verb, ...(ref ? { ref } : {}), args })
       expect(response.status).toBe(200)
