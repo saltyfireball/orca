@@ -29,6 +29,9 @@ export type FakeSources = {
   githubUsers: Record<string, { id: number; login: string; type: string }>
   // BAD-1927: the agent activities sent to Linear agent sessions.
   activities: { sessionId: string; type: string; body: string; auth: string }[]
+  // BAD-1916: comments someone else wrote, by id: a GitHub one on owner/repo#number, a Linear one on an issue.
+  othersGithubComments: Record<string, { where: string; login: string }>
+  othersLinearComments: Record<string, { issue: string; userId: string }>
   // Set once the Worker's origin is known: where the install page sends the browser back.
   setWorkerOrigin: (origin: string) => void
   // The install page installs the app on this account (GitHub's own choice in the real page).
@@ -90,6 +93,8 @@ export async function startFakeSources(): Promise<FakeSources> {
     linearTokenError: null,
     githubUsers: {},
     activities: [],
+    othersGithubComments: {},
+    othersLinearComments: {},
     setWorkerOrigin: (origin) => (workerOrigin = origin),
     installOn: { id: 4242001, login: 'octo-owner' }
   }
@@ -97,7 +102,7 @@ export async function startFakeSources(): Promise<FakeSources> {
     void (async () => {
       const url = new URL(request.url ?? '/', 'http://fake')
       const path = url.pathname
-      const body = request.method === 'POST' ? await readBody(request) : ''
+      const body = request.method === 'POST' || request.method === 'PATCH' ? await readBody(request) : ''
       const auth = request.headers.authorization ?? ''
       fake.calls.push({ method: request.method ?? 'GET', path: `${path}${url.search}`, body, auth })
       if (extraRoutes(fake, request.method ?? 'GET', path, url, body, auth, response)) return
@@ -278,6 +283,17 @@ function extraRoutes(fake: FakeSources, method: string, path: string, url: URL, 
     return ok({ id: 1 }, 201)
   }
   const comment = /^\/ghapi\/repos\/[^/]+\/[^/]+\/issues\/comments\/(\d+)$/.exec(path)
+  if (comment && method === 'GET') {
+    // BAD-1916: the app's own comments (as the POST above numbered them), else one someone else wrote.
+    const index = Number(comment[1]) - 5001
+    const mine = fake.posted[index]?.source === 'github' ? fake.posted[index] : undefined
+    const other = fake.othersGithubComments[comment[1]!]
+    const where = mine?.where ?? other?.where
+    if (!where) return ok({ message: 'Not Found' }, 404)
+    const [repoName, number] = where.split('#')
+    const user = mine ? { id: 9900999, login: 'sample-app[bot]', type: 'Bot' } : { id: 9900303, login: other!.login, type: 'User' }
+    return ok({ id: Number(comment[1]), issue_url: `${fake.origin}/ghapi/repos/${repoName}/issues/${number}`, user, performed_via_github_app: mine ? { id: 424242, slug: 'sample-app' } : null })
+  }
   if (comment && (method === 'PATCH' || method === 'DELETE')) {
     fake.edited.push({ source: 'github', where: comment[1]!, text: method === 'PATCH' ? (JSON.parse(body) as { body: string }).body : null })
     if (method === 'DELETE') {
@@ -293,6 +309,17 @@ function extraRoutes(fake: FakeSources, method: string, path: string, url: URL, 
     if (sent.query.includes('users(')) {
       const q = String(sent.variables?.q ?? '').toLowerCase()
       return ok({ data: { users: { nodes: fake.linearUsers.filter((entry) => entry.name.toLowerCase().includes(q) || entry.displayName.toLowerCase().includes(q)), pageInfo: { hasNextPage: false } } } })
+    }
+    if (sent.query.includes('comment(id')) {
+      // BAD-1916: who the posting token is, and who wrote the comment (the app's own posts are comment-N).
+      const id = String(sent.variables?.id ?? '')
+      const index = Number(/^comment-(\d+)$/.exec(id)?.[1] ?? 0) - 1
+      const mine = fake.posted[index]?.source === 'linear' ? fake.posted[index] : undefined
+      const other = fake.othersLinearComments[id]
+      const viewer = { id: 'linear-app-user-1' }
+      if (!mine && !other) return ok({ data: null, errors: [{ message: 'Entity not found: Comment' }] })
+      const issue = mine?.where ?? other!.issue
+      return ok({ data: { viewer, comment: { id, user: { id: mine ? viewer.id : other!.userId }, issue: { id: `issue-id-${issue}`, identifier: issue } } } })
     }
     if (sent.query.includes('issue(id')) {
       const issueId = String(sent.variables?.id ?? '')

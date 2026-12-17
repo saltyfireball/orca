@@ -309,6 +309,52 @@ describe('actions and bot posts', () => {
   })
 })
 
+describe('edit and delete only the bot\'s own comments (BAD-1916)', () => {
+  it('refuses a GitHub or Linear comment someone else wrote, and still edits and deletes the bot\'s own', async () => {
+    const owner = await keyedHost()
+    const installation = '4242916'
+    expect((await worker.admin('POST', '/admin/installations', { source: 'github', workspaceId: installation, accountId: owner.accountId, ownerUserId: 'gh-o' })).status).toBe(200)
+    expect((await worker.admin('POST', '/admin/installations', { source: 'linear', workspaceId: 'org-own-1', accountId: owner.accountId, ownerUserId: 'lin-o' })).status).toBe(200)
+    expect((await worker.admin('PUT', '/admin/post-tokens', { source: 'linear', workspaceId: 'org-own-1', token: 'lin_app_post_token_0916' })).status).toBe(204)
+    await hello(owner.api, [bot([{ source: 'github', workspaceId: installation, members: [] }, { source: 'linear', workspaceId: 'org-own-1', members: [] }])])
+    const act = async (verb: string, ref: string, args: Record<string, unknown> = {}) =>
+      ConnectorActionResponseSchema.parse((await owner.api.call('POST', '/v1/connector/actions', { v: 1, botId: 'bot-1', verb, ref, args })).json)
+    const editedBefore = sources.edited.length
+
+    // GitHub: a reviewer's comment on the same pull request, and the bot's own.
+    const thread = `github:${installation}:${FIXTURE.repo.id}:31`
+    sources.othersGithubComments['8800001'] = { where: `${FIXTURE.repo.full_name}#31`, login: 'pat-reviewer' }
+    const refusedGh = { ok: false, refusal: 'not_own', message: expect.stringContaining('did not write') }
+    expect(await act('edit', `${thread}:8800001`, { text: 'rewritten' })).toMatchObject(refusedGh)
+    expect(await act('delete', `${thread}:8800001`)).toMatchObject(refusedGh)
+    const ghPosted = await act('post', thread, { text: 'Bot note.' })
+    const ghRef = (ghPosted as { result: { target: { ref: string } } }).result.target.ref
+    // The bot's own comment named under another pull request is not taken either.
+    expect(await act('edit', ghRef.replace(':31:', ':32:'), { text: 'moved' })).toMatchObject({ ok: false, refusal: 'not_found' })
+    expect(await act('edit', ghRef, { text: 'Bot note (v2).' })).toMatchObject({ ok: true })
+    expect(await act('delete', ghRef)).toMatchObject({ ok: true })
+
+    // Linear: a person's comment on the issue, and the bot's own.
+    sources.othersLinearComments['comment-of-person'] = { issue: 'SMP-31', userId: 'linear-person-2' }
+    const refusedLin = { ok: false, refusal: 'not_own', message: expect.stringContaining('did not write') }
+    expect(await act('edit', 'linear:org-own-1:SMP-31::comment-of-person', { text: 'rewritten' })).toMatchObject(refusedLin)
+    expect(await act('delete', 'linear:org-own-1:SMP-31::comment-of-person')).toMatchObject(refusedLin)
+    const linPosted = await act('post', 'linear:org-own-1:SMP-31', { text: 'Bot update.' })
+    const linRef = (linPosted as { result: { target: { ref: string } } }).result.target.ref
+    expect(await act('edit', linRef.replace(':SMP-31:', ':SMP-99:'), { text: 'moved' })).toMatchObject({ ok: false, refusal: 'not_found' })
+    expect(await act('edit', linRef, { text: 'Bot update (v2).' })).toMatchObject({ ok: true })
+    expect(await act('delete', linRef)).toMatchObject({ ok: true })
+
+    // Only the bot's own two comments were changed at the source.
+    expect(sources.edited.slice(editedBefore)).toEqual([
+      { source: 'github', where: ghRef.split(':').at(-1), text: 'Bot note (v2).' },
+      { source: 'github', where: ghRef.split(':').at(-1), text: null },
+      { source: 'linear', where: linRef.split(':').at(-1), text: 'Bot update (v2).' },
+      { source: 'linear', where: linRef.split(':').at(-1), text: null }
+    ])
+  })
+})
+
 describe('where a bot may act', () => {
   it('acts anywhere in its account\'s own workspace, and elsewhere only in a thread bound to its host', async () => {
     const owner = await keyedHost()
