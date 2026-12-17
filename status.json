@@ -87,6 +87,7 @@
     "src/main/startup/agent-accounts/agent-launch-record-warmup.ts",
     "src/main/telegram/telegram-bridge-delivery.ts",
     "src/main/updater/lifecycle/updater-off-and-rollout.test.ts",
+    "src/main/window/ownership/secondary-full-window-opener.ts",
     "src/renderer/src/app-shell/AppRootSurfaces.tsx",
     "src/renderer/src/components/app-rail/intro/app-rail-intro-actions.ts",
     "src/renderer/src/components/automations/authoring/AutomationAgentLaunchPicker.tsx",
@@ -119,6 +120,6 @@
     "src/shared/telemetry/telemetry-event-registry.ts"
   ],
   "since": "2026-12-17T16:09:06.893Z",
-  "runUrl": "https://github.com/saltyfireball/orca/actions/runs/50093556811",
-  "checkedAt": "2026-12-17T16:09:06.893Z"
+  "runUrl": "https://github.com/saltyfireball/orca/actions/runs/50142845393",
+  "checkedAt": "2026-12-17T20:24:56.541Z"
 }
