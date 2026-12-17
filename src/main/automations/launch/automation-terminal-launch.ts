@@ -12,6 +12,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { AutomationRunLaunchError, type AutomationLaunch } from './automation-launch'
 import { requireWorkspaceId, resolveLocalExistingWorkspace } from './automation-existing-workspace'
 import { sendToReusableSession } from './automation-terminal-reuse'
+import { forkReusedTerminalRunText } from '../../fork/automation-maker/reused-chat-run-body'
 import { buildAutomationWorktreeCreateArgs } from './automation-workspace-create'
 import type { AutomationLaunchGate } from './automation-launch-gate'
 import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution'
@@ -51,7 +52,8 @@ export async function launchAutomationTerminalAgent(
   if (automation.reuseSession && automation.workspaceMode === 'existing' && text) {
     const reused = await sendToReusableSession(
       runtime,
-      { ...request, text },
+      // Fork (BAD-1913): the prompt names its automation and maker, as in a reused chat.
+      { ...request, text: forkReusedTerminalRunText(automation, run, text) },
       selectedWorkspace?.displayName ?? null,
       selectedWorkspace?.hostId ?? getRepoExecutionHostId(target.repo)
     )

@@ -12390,16 +12390,27 @@ ones `SLRM-123 `).
   - **The prompt is unchanged.** It stays first and as saved. A prompt that opens with a slash
     command gets no line: Claude joins a message's text blocks and reads a leading `/` as the
     command, so the line would join the command's arguments. Its row still names the automation.
-  - **Limits.** Only the reused chat path: a run that starts a fresh chat opens its own chat for the
-    automation, and a terminal run types the prompt as before. A record that cannot be built (a
+  - **A reused terminal (BAD-1913).** A terminal agent automation that reuses its session typed
+    the prompt bare. It now types the prompt, a blank line and the same Orca line
+    (`forkReusedTerminalRunText`); a slash command prompt is typed as saved.
+  - **Limits.** A run that starts a fresh chat opens its own chat for the automation, and a fresh
+    terminal run types the prompt as before. A slash command prompt reaches the agent with no line
+    on either path (BAD-1913 kept it so: Claude reads only the last text block and takes what
+    follows a command as its arguments, and a separate label message would cost a turn per run);
+    in a chat its row still names the automation. A record or line that cannot be built (a
     malformed name) sends the bare prompt, as upstream did, with a log line, never failing the run.
   - **Test.** `automation-busy-chat.test.ts` (the real reuse launch, chat host and journal with a
     scripted Claude): into an idle chat the agent gets the prompt and the line naming the owner's
     automation and the message carries the run's record; a steer into a busy chat carries the same
     row and a line saying a bot's automation is not the owner's words; a slash command prompt is
     sent exactly as saved with the row. All three fail with the hook taken out.
-  - **Code.** `src/main/fork/automation-maker/reused-chat-run-body.ts`. Upstream hook:
-    `automation-chat-session-reuse.ts` (`forkReusedChatRunBody` in place of the bare send body).
+    `reused-terminal-run-label.test.ts` (BAD-1913; the real terminal launch and reuse path, the PTY
+    write stubbed): a reused session is typed the prompt and the line naming the owner's automation,
+    an agent's automation run by an event is named as not the owner's words, and a slash command
+    prompt is typed as saved. The first two fail with the hook taken out.
+  - **Code.** `src/main/fork/automation-maker/reused-chat-run-body.ts`. Upstream hooks:
+    `automation-chat-session-reuse.ts` (`forkReusedChatRunBody` in place of the bare send body),
+    `automation-terminal-launch.ts` (`forkReusedTerminalRunText` around the reused session's text).
 
 - **`orca agent wait --until settled` (BAD-1828).** Upstream's `orca agent wait` ends with the turn
   that took one `agent send`, so a script that sends a coordinator its job and waits got `done`
@@ -13335,6 +13346,7 @@ Apply these in this order. Each one is a single commit.
 616. `BAD-1920 A reversible Needs you question names the step its answer starts (--step local-edit, wording or approach may go ahead; push, force-push, send, delete, spend, sign-in, secret and other always wait), so a hard step goes ahead by default under no wording; a question with no step waits`
 617. `BAD-1912 An Android device's copy reaches the host clipboard only within 10 s of a person's own touch or key in the stream pane and with no other action on the device since; mobileEmulatorAndroidClipboardSync needs a person`
 618. `BAD-1917 The Blackfish connector hands an account that does not own a workspace's installation only the events in places its person sees: public repositories and channels, the GitHub repositories and Linear teams its connect trip listed, and private Slack channels its person is in`
+619. `BAD-1913 A terminal agent automation that reuses its session types the prompt and the Orca line naming the automation and its maker, as a reused chat's run carries; a slash command prompt is typed as saved`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
