@@ -77,7 +77,9 @@ avatar) and Discord. Those routes answer 404, which the desktop reads as that fe
   run caps (200 per hook and 300 per account an hour). A caller POSTs to
   `https://connector.<domain>/hooks/<hookId>/<key>` (or with `Authorization: Bearer <key>`); the
   call is queued for the hook's rule when the host's hello lists it and its filters match, and the
-  key never reaches the stored call. Keys are kept as hashes and sealed with `TOKEN_KEY`.
+  key never reaches the stored call. Keys are kept as hashes and sealed with `TOKEN_KEY`. A call
+  reads `delivered` once its host takes the delivery (`refused` if the host refuses it), then
+  `started` with its run; deleting a hook deletes its calls.
 
 ## Slack app
 

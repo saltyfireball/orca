@@ -4117,7 +4117,8 @@ ones `SLRM-123 `).
     - _Cloud-hosted webhooks._ Hooks at `https://connector.<domain>/hooks/<hookId>/<key>` with the
       contract's mint, state, reveal, rotate, sender secret (six signature adapters), sample, call
       history, envelope and start grant; keys kept hashed and sealed with `TOKEN_KEY`, and stripped
-      from stored calls.
+      from stored calls. A call's history reads delivered once its host takes the delivery and
+      refused when the host refuses it; deleting a hook deletes its calls.
   - **Not built yet.** A bot's own Slack app (`bots/<id>/slack/*`, Slack grants, a bot's avatar) and
     Discord: those routes answer 404, which the desktop reads as that feature being off. Prompts are
     kept as turn state but not shown in the source thread. Team sharing in the app is still switched

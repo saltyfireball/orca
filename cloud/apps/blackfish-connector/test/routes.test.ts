@@ -361,7 +361,16 @@ describe('webhooks', () => {
     expect(envelope.headers['x-trace']).toBe('kept')
     expect(envelope.headers.authorization).toBeUndefined()
     expect(JSON.stringify(envelope)).not.toContain(key)
+    const callState = async (callId: string) =>
+      WebhookCallsSchema.parse((await owner.api.call('GET', `/v1/connector/webhooks/${hook.hookId}/calls`)).json).calls.find((row) => row.kind === 'call' && row.callId === callId)
+    expect(await callState(taken.callId)).toMatchObject({ state: 'queued' })
+    // The host taking the delivery is what the call's history shows as delivered.
+    expect((await owner.api.ack(rev, [{ deliveryId: delivery!.deliveryId, step: 'received' }])).status).toBe(204)
+    expect(await callState(taken.callId)).toMatchObject({ state: 'delivered' })
     expect(await owner.api.call('POST', `/v1/connector/webhook-calls/${taken.callId}/start`, { v: 1, runId: 'run-1' })).toEqual({ status: 200, json: { started: true, runId: 'run-1' } })
+    // Done after the run started leaves it started.
+    expect((await owner.api.ack(rev, [{ deliveryId: delivery!.deliveryId, step: 'done', result: { outcome: 'accepted' } }])).status).toBe(204)
+    expect(await callState(taken.callId)).toMatchObject({ state: 'started' })
     expect(await owner.api.call('POST', `/v1/connector/webhook-calls/${taken.callId}/start`, { v: 1, runId: 'run-1' })).toEqual({ status: 200, json: { started: true, runId: 'run-1' } })
     expect(await owner.api.call('POST', `/v1/connector/webhook-calls/${taken.callId}/start`, { v: 1, runId: 'run-2' })).toEqual({ status: 409, json: { error: 'started_for_another_run', runId: 'run-1' } })
     const calls = WebhookCallsSchema.parse((await owner.api.call('GET', `/v1/connector/webhooks/${hook.hookId}/calls`)).json).calls
@@ -408,8 +417,14 @@ describe('webhooks', () => {
     const sample = (await owner.api.call('POST', `/v1/connector/webhooks/${hook.hookId}/sample`, { v: 1, operationId: 'op-sample-1' })).json as { callId: string }
     const [sampled] = await pollUntil(owner.api, rev)
     expect(sampled).toMatchObject({ event: { key: sample.callId, webhook: { sample: true } } })
+    // A host that refuses the delivery: the call's history says refused, and it never starts.
+    expect((await owner.api.ack(rev, [{ deliveryId: sampled!.deliveryId, step: 'done', result: { outcome: 'refused', reason: 'automation_off' } }])).status).toBe(204)
+    const sampledRow = WebhookCallsSchema.parse((await owner.api.call('GET', `/v1/connector/webhooks/${hook.hookId}/calls`)).json).calls.find((row) => row.kind === 'call' && row.callId === sample.callId)
+    expect(sampledRow).toMatchObject({ state: 'refused' })
+    expect((await owner.api.call('POST', `/v1/connector/webhook-calls/${sample.callId}/start`, { v: 1, runId: 'run-s' })).status).toBe(410)
 
     expect((await owner.api.call('DELETE', `/v1/connector/webhooks/${hook.hookId}`)).status).toBe(204)
+    expect((await owner.api.call('GET', `/v1/connector/webhook-calls/${sample.callId}/envelope`)).status).toBe(404)
     expect((await owner.api.call('GET', `/v1/connector/webhooks/${hook.hookId}`)).status).toBe(404)
     // The next hello that still lists its rule hears it is gone.
     expect((await hello(owner.api, [bot([])], ['trigger', 'webhook'], [rule(hook.hookId)])).webhookTombstones).toEqual([hook.hookId])

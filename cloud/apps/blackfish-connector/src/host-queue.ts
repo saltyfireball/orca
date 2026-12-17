@@ -205,6 +205,7 @@ export class HostQueue extends DurableObject<Env> {
       return false
     }
     for (const ack of acks) {
+      await this.settleWebhookCall(ack)
       if (ack.step === 'received') {
         this.sql.exec('UPDATE deliveries SET received = 1 WHERE id = ?', ack.deliveryId)
       } else {
@@ -218,6 +219,24 @@ export class HostQueue extends DurableObject<Env> {
       }
     }
     return true
+  }
+
+  /**
+   * BAD-1896. A cloud-hosted webhook call's history follows its delivery: delivered once its host
+   * takes it (received, or done as accepted), refused when the host refuses it. A call already
+   * started or settled keeps its state.
+   */
+  private async settleWebhookCall(ack: ConnectorAcksRequest['acks'][number]): Promise<void> {
+    const row = this.sql
+      .exec<{ event_key: string | null; conversation: string }>('SELECT event_key, conversation FROM deliveries WHERE id = ?', ack.deliveryId)
+      .toArray()[0]
+    if (!row?.event_key || (JSON.parse(row.conversation) as { source?: string }).source !== 'webhook') {
+      return
+    }
+    const refused = ack.step === 'done' && ack.result.outcome === 'refused'
+    await this.env.DB.prepare(`UPDATE hook_calls SET state = ? WHERE call_id = ? AND state IN (${refused ? `'queued', 'delivered'` : `'queued'`})`)
+      .bind(refused ? 'refused' : 'delivered', row.event_key)
+      .run()
   }
 
   /**

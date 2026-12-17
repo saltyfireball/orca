@@ -191,6 +191,9 @@ export async function webhookRoutes(env: Env, host: HostIdentity, request: Reque
     await cancelPending(env, hook)
     await env.DB.batch([
       env.DB.prepare('DELETE FROM hooks WHERE hook_id = ?').bind(hook.hook_id),
+      // Its calls (and their stored envelopes) and refusal counts go with it: nothing reads them after.
+      env.DB.prepare('DELETE FROM hook_calls WHERE hook_id = ?').bind(hook.hook_id),
+      env.DB.prepare('DELETE FROM hook_refusals WHERE hook_id = ?').bind(hook.hook_id),
       env.DB.prepare('INSERT INTO hook_tombstones (hook_id, host_id, at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING').bind(hook.hook_id, hook.host_id, Date.now())
     ])
     return noContent()
