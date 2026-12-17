@@ -10,6 +10,7 @@ export const FORK_WORKER_RETRY_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'orca retry policy [--run <run_id>] [--on | --off] [--max <0-10>] [--backoff <seconds>] [--clear] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'run', 'on', 'off', 'max', 'backoff', 'clear'],
+    booleanFlags: ['on', 'off', 'clear'],
     notes: [
       "Off unless Settings > Blackfish (`forkWorkerRetry`) or the Run turns it on. A retry restarts the worker in the same workspace after a backoff (--backoff seconds for the first, then double, capped by `forkWorkerRetryMaxBackoffSeconds`), at most --max times per Task (default 2). A worker that reported done or failed is never retried. --clear drops the Run's own policy. Without --run, the policy the settings give is shown."
     ],

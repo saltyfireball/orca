@@ -10,6 +10,7 @@ export const FORK_WORKTREE_MOVE_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'orca worktree move --to <host> [--worktree <selector>] [--stop-turns] [--dry-run] [--reason <text>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, CALLER_REASON_FLAG, 'to', 'worktree', 'stop-turns', 'dry-run'],
+    booleanFlags: ['stop-turns'],
     notes: [
       '--to takes local, runtime:<environment-id> or a paired Orca server name from `orca host list`. SSH hosts are not served by a runtime here; pair the machine as an Orca server instead.',
       'Without --worktree it moves the workspace of the current folder. The source host is the Orca this command talks to (--environment picks another).',

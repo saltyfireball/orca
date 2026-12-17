@@ -8,6 +8,7 @@ export const FORK_WORKTREE_SNAPSHOT_COMMAND_SPECS: CommandSpec[] = [
     summary: 'List the snapshots Orca took before it removed worktrees that held work',
     usage: 'orca worktree snapshots [--repo <name|id|path>] [--prune] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'repo', 'prune'],
+    booleanFlags: ['prune'],
     notes: [
       'Before Orca removes a worktree with uncommitted, untracked (not ignored) or unpushed work, it saves the working tree as a commit under refs/orca/snapshots/<workspace>/<time> in the project. Clean, fully pushed worktrees are not snapshotted.',
       'Snapshots stay on this machine (refs/orca is never pushed) and are pruned after the retention period. --prune deletes the expired ones now.',
@@ -21,6 +22,7 @@ export const FORK_WORKTREE_SNAPSHOT_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'orca worktree restore <id> [--repo <name|id|path>] [--path <folder>] [--restore-anyway] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'repo', 'path', 'restore-anyway'],
+    booleanFlags: ['restore-anyway'],
     positionalArgs: ['id'],
     notes: [
       'The id is the one `orca worktree snapshots` prints. The worktree comes back at its old path (or --path) on its branch at the commit it had; changes show as uncommitted and new files as untracked.',

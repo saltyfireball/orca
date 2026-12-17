@@ -42,6 +42,7 @@ export const FORK_GUARDS_COMMAND_SPECS: CommandSpec[] = [
       'Set one chat its own spend cap in USD, or with --run its whole Run (0 goes back to the default)',
     usage: 'orca guards cap <id> <usd> [--run] [--reason <text>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, CALLER_REASON_FLAG, 'id', 'usd', 'run'],
+    booleanFlags: ['run'],
     positionalArgs: ['id', 'usd'],
     notes: [
       'Per dispatch: a coordinator caps a worker with the session id worker-start printed.',

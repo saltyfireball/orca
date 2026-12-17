@@ -14,6 +14,7 @@ export const FORK_SETTINGS_COMMAND_SPECS: CommandSpec[] = [
     summary: 'List every app setting with its value, default, type and description',
     usage: 'orca settings list [--changed] [--filter <text>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'changed', 'filter'],
+    booleanFlags: ['changed'],
     notes: [
       '--changed lists only the settings that differ from their default.',
       '--filter <text> lists the settings whose key, area or description contains the text.',
@@ -67,6 +68,7 @@ export const FORK_SETTINGS_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Write every setting to one file you can read and edit',
     usage: 'orca settings export [--file <path>] [--changed-only] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'file', 'changed-only'],
+    booleanFlags: ['changed-only'],
     notes: [
       'The file is JSON with comments: settings grouped by area, each under its description, type and default.',
       'Without --file it is printed. --changed-only keeps the settings that differ from their default.',

@@ -38,6 +38,7 @@ export const FORK_INBOX_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Pause idle recovery for one chat: it is not read or woken until resumed',
     usage: 'orca inbox pause <id> [--resume] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'resume'],
+    booleanFlags: ['resume'],
     positionalArgs: ['id'],
     notes: [
       'A chat already in the inbox keeps its row as it was, marked (paused) and left out of the counts. You can still answer it.',

@@ -23,6 +23,7 @@ export const FORK_BOT_SET_COMMAND_SPECS: CommandSpec[] = [
       'tidy-up',
       ...BOT_PROFILE_FLAGS
     ],
+    booleanFlags: ['clear', 'pause', 'resume'],
     notes: [
       "The same choice as the model and effort in a bot's settings: saved on the bot (bots.update), used by every new chat it starts. Its open chats that use its defaults switch on their next turn.",
       '--bot takes a name (any case) or id; --all sets every bot on the host, and --agent limits it to bots of one agent. A model belongs to its agent, so --all --model needs every chosen bot on one agent.',

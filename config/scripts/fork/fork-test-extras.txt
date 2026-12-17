@@ -140,3 +140,5 @@ src/cli/bots/bot-set.test.ts
 src/main/external-conversations/local-dm-own-chats.test.ts
 # BAD-1937: upstream device registry durability test, whose dir sync failure lands after the fork rows record write.
 src/main/runtime/rpc/server/pairing/device-registry-durability.test.ts
+# BAD-1939: upstream args test whose bare-switch check walks every fork command usage line.
+src/cli/arguments/args.test.ts

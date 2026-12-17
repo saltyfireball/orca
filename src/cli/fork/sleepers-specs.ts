@@ -22,6 +22,7 @@ export const FORK_SLEEPERS_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Stop the provider of an idle native chat now; the next message starts it again',
     usage: 'orca sleepers sleep <id> | --all-idle [--except-visible] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'all-idle', 'except-visible'],
+    booleanFlags: ['all-idle', 'except-visible'],
     positionalArgs: ['id'],
     notes: [
       'It runs the same idle check as the automatic sweep, so a chat with a running turn, a pending question, queued messages or live subagents is left awake and reported busy.',

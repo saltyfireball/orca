@@ -13464,6 +13464,7 @@ Apply these in this order. Each one is a single commit.
 622. `BAD-1922 In Plan entered from Full access WebFetch and WebSearch show the person's card; WebFetch goes unasked only to a host in forkPlanModeWebHosts (person-only), and WebSearch always asks`
 623. `BAD-1914 The Blackfish share Worker serves the plugin kill list as its own entries plus upstream's live list, dated by the newer, and the desktop keeps an entry a fetched list drops blocked for 30 days with a log line instead of replacing it`
 624. `BAD-1924 Question cards, an MCP server's form fields and the questions chat apps receive draw hidden and direction characters as [U+XXXX] marks on the desktop, the phone and in Slack, Telegram, Feishu or Lark and iMessage; display only, answers go by option id`
+625. `BAD-1939 Tests: twenty-nine fork commands whose usage line shows a switch bare now list it in booleanFlags, so a value (--now=x) is refused instead of read as absent; upstream's args.test.ts (its bare-switch check walks every usage line) is in fork-test-extras.txt so it stays watched`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

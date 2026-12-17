@@ -9,6 +9,7 @@ export const FORK_BOT_CONNECT_COMMAND_SPECS: CommandSpec[] = [
       'Link the Linear workspaces and GitHub account already connected on this computer to one bot or all of them',
     usage: 'orca bot connect (--bot <name> | --all) [--linear] [--github] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'bot', 'all', 'linear', 'github'],
+    booleanFlags: ['linear', 'github'],
     notes: [
       "The same link as Turn on in a bot's Connectors setup, once Linear or GitHub is connected: saved on the bot (bots.update). Without --linear or --github it links both.",
       'Linear: every workspace the owner is linked in where Orca is installed. GitHub: the linked account, once the Orca app is installed somewhere. Bots already linked are skipped.',

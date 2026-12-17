@@ -24,6 +24,7 @@ export const FORK_ACCOUNT_MOVE_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'orca account move <id|email|system> (--session <id> | --worktree <selector>) [--now] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'account', 'session', 'worktree', 'now'],
+    booleanFlags: ['now'],
     positionalArgs: ['account'],
     notes: [
       'Only the named chats move; every other chat keeps the account it follows. The conversation resumes on the new account at its next message.',

@@ -31,6 +31,7 @@ export const FORK_SERVERS_COMMAND_SPECS: CommandSpec[] = [
       'wait',
       'allow-downgrade'
     ],
+    booleanFlags: ['now', 'allow-downgrade'],
     positionalArgs: ['server'],
     variadicPositional: true,
     repeatableFlags: ['server'],
@@ -53,6 +54,7 @@ export const FORK_SERVERS_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Put back the version a paired server ran before its last update',
     usage: 'orca servers rollback <name> [--now] [--wait <minutes>] [--reason <text>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, CALLER_REASON_FLAG, 'server', 'now', 'wait'],
+    booleanFlags: ['now'],
     positionalArgs: ['server'],
     notes: [
       'The server swaps its install with the one it kept, waits for running turns unless --now, and restarts.',

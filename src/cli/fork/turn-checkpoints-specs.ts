@@ -22,6 +22,7 @@ export const FORK_TURN_CHECKPOINT_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Show what one turn changed, or how the files differ from a checkpoint now',
     usage: 'orca checkpoint diff <id> [--now] [--patch] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'now', 'patch', 'worktree'],
+    booleanFlags: ['now', 'patch'],
     positionalArgs: ['id'],
     notes: [
       'Without --now the files are those the turn changed against the checkpoint before it; files a merge, pull or checkout brought in are left out and counted.',

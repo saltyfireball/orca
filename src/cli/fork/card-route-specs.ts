@@ -12,6 +12,7 @@ export const FORK_CARD_ROUTE_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Hand a Linear card to the bot that takes it, by its bot: label or the project map',
     usage: 'orca card route <KEY> [--hand-off] [--bot <name>] [--label-only] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'key', 'hand-off', 'bot', 'label-only'],
+    booleanFlags: ['hand-off', 'label-only'],
     positionalArgs: ['key'],
     notes: [
       'A card someone already has is not routed again: an earlier hand-off\'s card comment, a bot item linking the card or naming its key, or the owner\'s answer to an earlier "Which bot takes KEY?" names its bot, and it prints that instead (no new chat, no new question). --bot <name> still moves it to a different bot.',

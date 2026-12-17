@@ -13,6 +13,7 @@ export const FORK_CHAT_HANDOFF_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'orca chat handoff [<id>] --to <codex|claude> [--message <text>] [--fresh] [--stop] [--focus] [--dry-run] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'to', 'message', 'fresh', 'stop', 'focus', 'dry-run'],
+    booleanFlags: ['stop'],
     positionalArgs: ['id'],
     notes: [
       ID_NOTE,
