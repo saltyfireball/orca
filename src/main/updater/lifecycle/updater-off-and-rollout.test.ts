@@ -104,6 +104,8 @@ describe('updater off/team-disable cancellation and rollout-flags polling', () =
     })
 
     updater.checkForUpdates()
+    // Fork (BAD-905): the dev build pin is awaited before the preflight starts.
+    await vi.advanceTimersByTimeAsync(0)
     expect(fetchNewerReleaseTagsWithReadiness).toHaveBeenCalledTimes(1)
     expect(fromPartition).not.toHaveBeenCalled()
     expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled()
