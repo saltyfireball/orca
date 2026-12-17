@@ -37,6 +37,7 @@ import {
   saveBotItemAskCardDraft
 } from './bot-item-ask-card-drafts'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers-notice'
+import { forkAskPromptShown } from '../../../../src/shared/fork/question-visible-text'
 
 type OpenAsk = { askId: string; shape: BotItemQuestionShape; open: number[] }
 
@@ -120,8 +121,9 @@ export function botItemOpenAsk(item: BotItem, events: readonly BotItemEvent[]): 
   }
 }
 
+// Fork (BAD-1924): hidden and direction characters drawn as [U+XXXX]; answers read `shape`.
 function askPrompt({ shape, open }: OpenAsk): AskPrompt {
-  return {
+  return forkAskPromptShown({
     questions: open.map((index) => {
       const decision = shape.decisions[index]!
       return {
@@ -134,7 +136,7 @@ function askPrompt({ shape, open }: OpenAsk): AskPrompt {
         }))
       }
     })
-  }
+  })
 }
 
 /** One comment for the card's answers, each line as a quick reply of its ask writes it, and the open

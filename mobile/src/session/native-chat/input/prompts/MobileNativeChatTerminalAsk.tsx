@@ -5,6 +5,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 import { nativeChatQuestionOptionLabel } from '../../../../../../src/shared/native-chat/input/questions/native-chat-question-option-label'
 import { MobileNativeChatQuestionText } from '../../transcript/message-content/MobileNativeChatQuestionText'
+import { forkAskQuestionShown } from '../../../../../../src/shared/fork/question-visible-text'
 
 function occurrenceEntries<T>(
   items: readonly T[],
@@ -30,6 +31,8 @@ export function MobileNativeChatTerminalAsk({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const hasQuestions = prompt.questions.length > 0
+  // Fork (BAD-1924): hidden and direction characters drawn as [U+XXXX] marks.
+  const questions = prompt.questions.map(forkAskQuestionShown)
   return (
     <View style={styles.card}>
       {hasQuestions ? (
@@ -40,7 +43,7 @@ export function MobileNativeChatTerminalAsk({
           nestedScrollEnabled
           keyboardShouldPersistTaps="handled"
         >
-          {occurrenceEntries(prompt.questions, (q) => q.question).map(({ key, item: question }) => (
+          {occurrenceEntries(questions, (q) => q.question).map(({ key, item: question }) => (
             <View key={key} style={styles.question}>
               {question.question ? (
                 <MobileNativeChatQuestionText

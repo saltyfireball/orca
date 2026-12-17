@@ -13,6 +13,7 @@ import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/recor
 import { agentSessionPromptQuestions } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import { formatConnectorApprovalSummary } from './external-conversation-approval-summary'
 import { approvalVisibleText } from '../../shared/fork/approval-visible-text'
+import { forkShownText } from '../../shared/fork/question-visible-text'
 import { refusalOf } from './external-conversation-chain'
 import {
   callerFor,
@@ -64,7 +65,7 @@ function questionText(item: AgentJournalRenderItem): string | undefined {
     return undefined
   }
   const questions = agentSessionPromptQuestions(item.body)
-  const text = questions
+  const joined = questions
     .map((question, index) =>
       [
         question.header,
@@ -75,6 +76,8 @@ function questionText(item: AgentJournalRenderItem): string | undefined {
         .join('\n')
     )
     .join('\n\n')
+  // Fork (BAD-1924): hidden and direction characters as [U+XXXX] marks, before the byte cut.
+  const text = forkShownText(joined)
   let result = ''
   let bytes = 0
   for (const char of text) {
@@ -106,13 +109,13 @@ export function pendingChatPrompt(
     return {
       kind: 'question',
       promptId,
-      question: question.question,
-      ...(question.header ? { header: question.header } : {}),
+      question: forkShownText(question.question),
+      ...(question.header ? { header: forkShownText(question.header) } : {}),
       ...forkPersonOnlyMark(item),
       options: question.options.map(({ label, description }, index) => ({
         id: optionWireId(index),
-        label,
-        ...(description ? { description } : {})
+        label: forkShownText(label),
+        ...(description ? { description: forkShownText(description) } : {})
       }))
     }
   }

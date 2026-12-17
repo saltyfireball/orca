@@ -23,6 +23,7 @@ import { mobileChatQuestionKey, type MobileChatQuestion } from './mobile-native-
 import type { MobileNativeChatAskAttachTo } from './use-mobile-native-chat-ask-attachments'
 import { activeMobileNativeChatPrompt } from './use-mobile-prompt-typing-deferral'
 import { MobileNativeChatPromptCardSlot } from './MobileNativeChatPromptCardSlot'
+import { forkAskPromptShown } from '../../../../../../src/shared/fork/question-visible-text'
 
 // Keep dismissal in the controller across chat/terminal toggles; the shared resolver already chose the terminal card.
 export function MobileNativeChatPromptCard({
@@ -83,7 +84,8 @@ export function MobileNativeChatPromptCard({
     ) : ask ? (
       <MobileNativeChatAsk
         key={askKey ?? 'ask'}
-        prompt={ask}
+        // Fork (BAD-1924): hidden and direction characters drawn as [U+XXXX]; answers use `ask`.
+        prompt={forkAskPromptShown(ask)}
         answerPending={askPending}
         answerSendSource={askSendSource}
         onAnswer={async (selections, hooks) => {

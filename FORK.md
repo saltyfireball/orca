@@ -12660,6 +12660,28 @@ ones `SLRM-123 `).
     `external-conversation-approval-summary.ts` (`formatConnectorApprovalSummary` wraps the
     upstream body, now `formatWithin`, in `forkConnectorApprovalSummary`; `clipUtf8` is
     `forkClipUtf8`), `external-conversation-chat-prompts.ts` (the tool name).
+  - **Question cards and forms (BAD-1924).** The marks reached approval cards only, so a question,
+    its options, an MCP server's form (a question card since BAD-1864) or a chat app's question
+    could still hide or reorder what the person answers. The same `[U+XXXX]` marks are now drawn in
+    a question's words, header, option labels, descriptions and previews and a form field's
+    placeholder (`forkAskQuestionShown`, `forkAskPromptShown`, `forkFreeTextInputShown` in
+    `src/shared/fork/question-visible-text.ts`, built on `approvalVisibleText`), on the desktop
+    question card and terminal ask card, the phone's prompt card, structured ask, bot item ask and
+    terminal ask, and in the question a chat app receives (`pendingChatPrompt`: the question,
+    header and option labels and descriptions for Slack, Telegram, Feishu or Lark and iMessage, and
+    the text of one only Orca answers, marked before its byte cut). Display only: an answer goes by
+    option index or id, a field's initial value is not touched, and plain text (right-to-left words
+    and emoji sequences included) is the same object. No warning line is added on a question card.
+    Upstream hooks: `structured-agent-question-card.ts` (the prompt and placeholders),
+    `NativeChatQuestionCard.tsx` and `NativeChatTerminalQuestionCard.tsx`,
+    `MobileNativeChatPromptCard.tsx`, `MobileNativeChatTerminalAsk.tsx` and
+    `MobileBotItemAskCard.tsx`, `external-conversation-chat-prompts.ts`. Tests:
+    `question-visible-text.test.ts` (each field marked, the initial value kept, the answer by id,
+    plain and right-to-left text unchanged), `question-card-hidden.test.tsx` (the desktop card and
+    terminal card rendered, a pick sending the option id), `connector-question-shown.test.ts`
+    (`pendingChatPrompt` for a button question and an Orca-only one, plain words kept, the item
+    unchanged) and the phone's `question-hidden.fork.test.tsx` (its terminal ask rendered); each
+    rendering test fails with its hook undone.
 
 - **The owner is told when the orchestration database was set aside (BAD-1866).** Since upstream
   v1.4.311 an unreadable `orchestration.db` is copied aside as `orchestration.db.corrupt-<ms>` (with
@@ -13441,6 +13463,7 @@ Apply these in this order. Each one is a single commit.
 621. `BAD-1921 An MCP server's person-only form in a bot's chat app is answered only by the owner: a Telegram or Feishu or Lark member's tap is refused with a reason, answerChatPrompt refuses an answer the app does not prove is the owner's, and Slack and Discord see the form as one only Orca answers`
 622. `BAD-1922 In Plan entered from Full access WebFetch and WebSearch show the person's card; WebFetch goes unasked only to a host in forkPlanModeWebHosts (person-only), and WebSearch always asks`
 623. `BAD-1914 The Blackfish share Worker serves the plugin kill list as its own entries plus upstream's live list, dated by the newer, and the desktop keeps an entry a fetched list drops blocked for 30 days with a log line instead of replacing it`
+624. `BAD-1924 Question cards, an MCP server's form fields and the questions chat apps receive draw hidden and direction characters as [U+XXXX] marks on the desktop, the phone and in Slack, Telegram, Feishu or Lark and iMessage; display only, answers go by option id`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

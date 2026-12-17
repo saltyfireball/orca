@@ -9,6 +9,7 @@ import {
 import type { AskAnswerSelection } from './native-chat-ask-answer'
 import type { AskPrompt } from './native-chat-ask-types'
 import { askTypedText } from './native-chat-ask-card-rules'
+import { forkAskPromptShown, forkFreeTextInputShown } from '../../../fork/question-visible-text'
 
 /** A structured prompt drawn with the same stepped card as a terminal ask. */
 type StructuredQuestionCard = {
@@ -21,7 +22,8 @@ export function structuredQuestionCard(
   questions: readonly AgentJournalQuestion[]
 ): StructuredQuestionCard {
   return {
-    prompt: {
+    // Fork (BAD-1924): hidden and direction characters drawn as [U+XXXX]; answers go by index.
+    prompt: forkAskPromptShown({
       questions: questions.map((question) => ({
         question: question.question,
         ...(question.header ? { header: question.header } : {}),
@@ -33,9 +35,10 @@ export function structuredQuestionCard(
         })),
         ...(question.skippable ? {} : { required: true as const })
       }))
-    },
+    }),
     allowOther: questions.map((question) => Boolean(question.freeTextQuestionId)),
-    freeTextInputs: questions.map((question) => question.freeTextInput)
+    // Fork (BAD-1924): a form field's placeholder drawn with its hidden characters marked.
+    freeTextInputs: questions.map((question) => forkFreeTextInputShown(question.freeTextInput))
   }
 }
 

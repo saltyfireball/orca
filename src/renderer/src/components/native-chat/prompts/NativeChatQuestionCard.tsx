@@ -3,6 +3,7 @@ import { useNativeChatQuestionForm } from './use-native-chat-question-form'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatQuestionText } from './NativeChatQuestionText'
+import { forkAskQuestionShown } from '../../../../../shared/fork/question-visible-text'
 import { NativeChatQuestionOption } from './NativeChatQuestionOption'
 import { CONFIRM_LABEL, NativeChatQuestionConfirmButton } from './NativeChatQuestionConfirmButton'
 import {
@@ -84,7 +85,8 @@ export function NativeChatQuestionCard({
 
   const total = prompt.questions.length
   const isLast = index === total - 1
-  const q = prompt.questions[index]!
+  // Fork (BAD-1924): hidden and direction characters drawn as [U+XXXX]; answers go by index.
+  const q = forkAskQuestionShown(prompt.questions[index]!)
   const questionAllowsOther = Array.isArray(allowOther) ? (allowOther[index] ?? false) : allowOther
   const freeTextInput = freeTextInputs?.[index]
   // Files ride the typed answer, unless the agent checks that text against a type.
