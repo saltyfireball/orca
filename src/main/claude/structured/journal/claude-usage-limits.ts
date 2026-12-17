@@ -289,8 +289,9 @@ export class ClaudeUsageLimits {
       }
     }
     const scope = line?.blockers?.[0]?.scope
-    if (scope === '5h' || scope === '7d') {
-      const key = scope === '5h' ? 'five_hour' : 'seven_day'
+    // Fork (BAD-1266): any scope the line names, a model's weekly limit ("your Fable limit") too.
+    const key = [...CLAUDE_LIMIT_SCOPES].find(([, known]) => known === scope)?.[0]
+    if (key) {
       rejections.set(key, rejections.get(key) ?? line?.resetsAt)
     }
     if (rejections.size === 0) {

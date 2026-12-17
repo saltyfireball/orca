@@ -18062,7 +18062,9 @@ ship; they take v1.4.313. The ones that needed more than keeping both sides:
   "5-hour" to `5h` and a single model word to `fableWeekly` (Fable) or `ordinaryWeekly`;
   `claude-usage-limits.ts` maps an unnamed `seven_day_*` event to `ordinaryWeekly`. The cut takes
   upstream's whole limit plus `limitText` (`forkUsageLimitCutFacts`). `forkUsageLimitChainLimit`
-  also caps upstream's new switch chain check.
+  also caps upstream's new switch chain check. `ClaudeUsageLimits.limit` carries any scope the
+  limit line names into its buckets (upstream carries only `5h` and `7d`), so a Fable limit line
+  keeps its window and reset.
 - ACP steering (BAD-1146): upstream moved `_session/steering` into the dialect's
   `AcpSessionSteering.steer`; its `send` carries the turn's `meta`, and OMP's steer sends it as
   `_meta`. `AcpDialect` takes the fork's fields through `AcpDialectCommands` beside upstream's
