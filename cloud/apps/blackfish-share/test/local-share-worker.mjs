@@ -67,6 +67,8 @@ export async function startLocalShareWorker({ vars = {} } = {}) {
   const allVars = {
     PUBLIC_ORIGIN: origin,
     AUTH_JWKS: JSON.stringify({ keys: [jwk] }),
+    // BAD-1914: tests never read upstream's live kill list; a test that wants one passes its own.
+    UPSTREAM_KILL_LIST_URL: 'http://127.0.0.1:9/plugins/kill-list.json',
     ...vars
   }
   const args = [WRANGLER, 'dev', '--ip', '127.0.0.1', '--port', String(port), '--persist-to', persist]

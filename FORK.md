@@ -4308,9 +4308,10 @@ ones `SLRM-123 `).
   - **Feeds.** `feeds/whats-new/changelog.json` is generated from Blackfish's GitHub releases
     (`pnpm feeds` in the package; `feeds/highlights.json` adds a card with media, which the desktop
     needs before it shows an entry). `nudge.json` names no campaign. `plugins/stats.json` has no
-    counts (Blackfish collects none). `plugins/kill-list.json` is the plugin safety list: to revoke a
-    plugin, add its entry, move `generatedAt` forward (a client keeps the newest list it has seen)
-    and deploy.
+    counts (Blackfish collects none). `plugins/kill-list.json` is Blackfish's own part of the plugin
+    safety list: to revoke a plugin, add its entry, move `generatedAt` forward (a client keeps the
+    newest list it has seen) and deploy. Since BAD-1914 the Worker serves it merged with upstream's
+    live list (below).
   - **Tests.** In the package (`pnpm test`, workerd through `wrangler dev` with local D1 and R2):
     sign-in refusals, the artifact lifecycle and rate limit, skill publish/share/install/revoke and
     ownership, the one-name-per-account rule, bot canonical links and moves, the feeds, and the
@@ -4325,6 +4326,35 @@ ones `SLRM-123 `).
     deploys with a config generated from the domain and checked (first route `share.<domain>`,
     every route on the domain, no workers.dev); `--dry-run` needs no account.
   - Code is in `cloud/apps/blackfish-share/` and `src/main/fork/blackfish-share/`.
+- **The plugin kill list keeps upstream's entries (BAD-1914).** On the Blackfish provider the kill
+  list came from the share Worker's static file, an empty list dated 2026-12-16. Upstream's service
+  keeps the newest list by `generatedAt`, so that file replaced a cached upstream list whole, and a
+  plugin upstream later revoked was never revoked on Blackfish.
+  - **The feed.** The Worker serves `/plugins/kill-list.json` as its own entries plus upstream's
+    live list (`https://orca.dev/plugins/kill-list.json`, `UPSTREAM_KILL_LIST_URL` to point it
+    elsewhere), dated by the newer of the two (`mergeKillLists`, `upstreamKillList` in
+    `kill-list-upstream.ts`). Upstream's list is cached per isolate for an hour; when it cannot be
+    read the isolate's last copy is used, else Blackfish's list alone. A list with a bad version or
+    date, or dated more than a day ahead, is not merged; an entry without a key or reason is dropped.
+  - **The desktop.** A fetched list that drops entries the cached list had does not replace them:
+    each dropped entry stays blocked for 30 days from the first list that dropped it
+    (`KILL_LIST_DROP_HOLD_MS`, dates in `fork-plugin-kill-list-held.json` beside the cache), with a
+    log line on each refresh that keeps one and when one is let go; an entry that comes back clears
+    its hold. This covers every provider, so an upstream un-revoke takes effect after 30 days.
+  - **Limits.** Nothing asks a person: the hold is a timed one, said only in the main log. A
+    Worker isolate that has never read upstream's list and cannot reach it serves Blackfish's list
+    alone, dated by its own file; a client that already has a newer merged list refuses it as older.
+  - **Tests.** `cloud/apps/blackfish-share/test/kill-list-feed.test.ts` (workerd, upstream a
+    loopback server): the feed carries upstream's readable entries dated by upstream's newer list,
+    and is Blackfish's file alone with upstream down. `src/main/fork/plugin-kill-list/kill-list-blackfish.test.ts`
+    (the real kill list service against the Worker in workerd with the provider set to Blackfish): a
+    plugin on upstream's list is blocked; a cached older list's entry stays blocked after an empty
+    newer fork list, after a restart too, and is let go once 30 days have run. The local Worker in
+    tests points `UPSTREAM_KILL_LIST_URL` at a closed loopback port, so no test reads `orca.dev`.
+    Each fails with its change undone.
+  - **Code.** `cloud/apps/blackfish-share/src/kill-list-upstream.ts` (served from `feeds.ts`),
+    `src/main/fork/plugin-kill-list/`. Upstream hook: `plugin-kill-list-service.ts`
+    (`forkHoldDroppedKillListEntries` before the cache write).
 - **Blackfish Cloud sign-in Worker (BAD-1888).** The fork's own copy of upstream's sign-in service
   (`login.onorca.dev`): a Cloudflare Worker, `cloud/apps/blackfish-login`, served at
   `login.<domain>` (the domain is deploy configuration, never written in this repo). It answers every
@@ -13410,6 +13440,7 @@ Apply these in this order. Each one is a single commit.
 620. `BAD-1913 A terminal agent automation that reuses its session types the prompt and the Orca line naming the automation and its maker, as a reused chat's run carries; a slash command prompt is typed as saved`
 621. `BAD-1921 An MCP server's person-only form in a bot's chat app is answered only by the owner: a Telegram or Feishu or Lark member's tap is refused with a reason, answerChatPrompt refuses an answer the app does not prove is the owner's, and Slack and Discord see the form as one only Orca answers`
 622. `BAD-1922 In Plan entered from Full access WebFetch and WebSearch show the person's card; WebFetch goes unasked only to a host in forkPlanModeWebHosts (person-only), and WebSearch always asks`
+623. `BAD-1914 The Blackfish share Worker serves the plugin kill list as its own entries plus upstream's live list, dated by the newer, and the desktop keeps an entry a fetched list drops blocked for 30 days with a log line instead of replacing it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -15539,7 +15570,10 @@ Upstream files only get short hooks, which keeps merges small:
   `updater-changelog.ts` fetch `forkFeedUrl(...)` and return null without one (replacing BAD-896's
   switch check), and the changelog fallback link is `forkChangelogPageUrl`;
   `plugin-kill-list-service.ts` and `plugin-install-stats-service.ts` fetch `requireForkFeedUrl` for
-  the default address and skip background refreshes when `forkFeedUrl` is null;
+  the default address and skip background refreshes when `forkFeedUrl` is null (BAD-1914: the kill
+  list service also passes each fetched list through `forkHoldDroppedKillListEntries` before it
+  writes the cache, and keeps `pluginsDataDir`; a merge that drops it fails
+  `kill-list-blackfish.test.ts`);
   `skill-client-mediated-transfer.ts` passes its origins through `forkSkillDownloadOrigins`;
   `skill-share-link.ts` adds `share.<build domain>` to its hosts (BAD-1895: and takes the
   provider's share host as `parseSkillShareId`'s and `parseBotShareId`'s second argument);

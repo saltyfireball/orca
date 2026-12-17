@@ -50,6 +50,10 @@ account on the same provider is still refused while the links exist.
 
 Region probe hosts for the relay, if they come, go under `*.relay.<domain>`.
 
+The feeds host serves `/plugins/kill-list.json` as Blackfish's own entries
+(`feeds/plugins/kill-list.json`) plus upstream's live list from `orca.dev`, dated by the newer, so a
+plugin upstream revokes is revoked on the Blackfish provider too (BAD-1914).
+
 ## The domain
 
 Every Blackfish host is `<service>.<domain>`. The domain is configuration in three places:

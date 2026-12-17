@@ -15,6 +15,8 @@ export type Env = {
   ARTIFACT_TTL_DAYS?: string
   /** Artifact creates and updates each account may make per hour. */
   ARTIFACT_WRITES_PER_HOUR?: string
+  /** BAD-1914: upstream's plugin kill list, merged into the served one; tests point it elsewhere. */
+  UPSTREAM_KILL_LIST_URL?: string
 }
 
 export function numberVar(value: string | undefined, fallback: number): number {

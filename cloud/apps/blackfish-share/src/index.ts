@@ -11,7 +11,7 @@ import { homePage, shareLandingPage } from './pages'
 async function route(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url)
   const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, '') : url.pathname
-  const feed = feedResponse(request, path)
+  const feed = await feedResponse(request, path, env)
   if (feed) {
     return feed
   }

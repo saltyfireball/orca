@@ -8,6 +8,7 @@ import {
 import { forkFeedUrl, requireForkFeedUrl } from '../../fork/blackfish-share/blackfish-share-hosts'
 import { PluginKillListStore } from './plugin-kill-list-store'
 import { fetchBoundedJson } from './plugin-bounded-json-fetch'
+import { forkHoldDroppedKillListEntries } from '../../fork/plugin-kill-list/kill-list-drop-hold'
 
 export const PLUGIN_KILL_LIST_URL = 'https://orca.dev/plugins/kill-list.json'
 const PLUGIN_KILL_LIST_DOWNLOAD_LIMIT = 4 * 1024 * 1024
@@ -23,6 +24,7 @@ type PluginKillListFetcher = () => Promise<PluginKillList>
 
 export class PluginKillListService {
   private readonly store: PluginKillListStore
+  private readonly pluginsDataDir: string
   private readonly fetcher: PluginKillListFetcher
   private readonly listeners = new Set<() => void>()
   private currentList: PluginKillList | null = null
@@ -38,6 +40,7 @@ export class PluginKillListService {
     fetcher?: PluginKillListFetcher
   }) {
     this.store = options.store ?? new PluginKillListStore(options.pluginsDataDir)
+    this.pluginsDataDir = options.pluginsDataDir
     this.fetcher = options.fetcher ?? (() => fetchPluginKillList())
   }
 
@@ -147,12 +150,18 @@ export class PluginKillListService {
     ) {
       throw new Error('refusing to replace the plugin kill list with an older snapshot')
     }
-    await this.store.write(fetched)
-    this.currentList = fetched
+    // Fork (BAD-1914): entries the fetched list drops stay blocked for a while, never silently.
+    const kept = await forkHoldDroppedKillListEntries(
+      this.pluginsDataDir,
+      this.currentList,
+      fetched
+    )
+    await this.store.write(kept)
+    this.currentList = kept
     for (const listener of this.listeners) {
       listener()
     }
-    return fetched
+    return kept
   }
 }
 
