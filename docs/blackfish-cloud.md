@@ -29,6 +29,12 @@ with `orca settings set forkCloudProvider blackfish --environment <name>`, then 
 at `login.<domain>`. Switching back is the same setting. Services already running (relay, connector,
 push) move at the next launch; new requests follow at once.
 
+A paired server has its own `forkCloudProvider` (BAD-1944). It reports the provider it uses in
+`orcaAccount.status`; when that is not the computer's, Sign in on that server (a bot's Connectors
+notice, setup dialogs, Settings > Mobile, a server bot's Share dialog) says the two are on different
+clouds and offers "Use <cloud> on <server>", which sets the server's provider. The Share dialog of a
+bot on a server signs that server in, never the computer.
+
 A switch keeps the bots' connectors (BAD-1908). Signing in on the new provider is taken as the same
 person: their bots' Slack, Linear and GitHub links stay, each keeps the account it was made under,
 and the bots' hello lists them to the new provider's connector. A workspace that connector does not

@@ -28,6 +28,8 @@ export type OrcaAccountServerStatus = {
   /** Why the host signed out on its own, when it knows. */
   reason?: string
   storage: OrcaAccountStorage
+  /** Fork (BAD-1944): the cloud provider this host signs in to and shares on; absent from an older host. */
+  cloudProvider?: ForkCloudProvider
 }
 
 /** `switch-account` replaces a signed-in account; `sign-in` is refused while one is signed in. */

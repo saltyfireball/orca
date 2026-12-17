@@ -17,6 +17,7 @@ import {
   type SignInResult
 } from './orca-server-sign-in-run'
 import { ellipsizeCodeUnits } from '../../shared/text/surrogate-safe-text-slice'
+import { forkWithHostCloud } from '../fork/blackfish-cloud/host-cloud'
 
 export type { OrcaServerSignInDeps } from './orca-server-sign-in-run'
 
@@ -62,7 +63,10 @@ export class OrcaServerSignIn {
   }
 
   status(): OrcaAccountServerStatus {
-    return toServerStatus(this.deps.account.getAuthStatus(), readOrcaAccountStorage())
+    // Fork (BAD-1944): with the provider it signs in to, so a client on another cloud can say so.
+    return forkWithHostCloud(
+      toServerStatus(this.deps.account.getAuthStatus(), readOrcaAccountStorage())
+    )
   }
 
   onChanged(listener: (status: OrcaAccountServerStatus) => void): () => void {

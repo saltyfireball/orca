@@ -4647,6 +4647,45 @@ ones `SLRM-123 `).
     `relay.use`: the mint succeeds after one capabilities read, and a second refusal inside the
     window is answered without another read. Only the Relay broker and network routes are stood
     in. It fails with the hook undone.
+- **A paired server's cloud (BAD-1944).** Share on a bot that lives on a paired server read the
+  link on that server, which was signed out, and its "Sign in to publish" ran this computer's own
+  sign-in: the browser said signed in, the server stayed signed out and the dialog kept asking. A
+  server whose own `forkCloudProvider` differs from the computer's (unset on a server falls back to
+  the build default, `orca` on released builds) would also have signed in and shared on the other
+  cloud without a word.
+  - **What it does.** The server reports the provider it uses in `orcaAccount.status`
+    (`cloudProvider`, from `forkWithHostCloud` in `src/main/fork/blackfish-cloud/host-cloud.ts`).
+    When that is not this computer's provider (both `orca` or `blackfish`), every place that offers
+    Sign in on a server (a bot's Connectors notice, setup dialogs, Settings > Mobile's remote pane,
+    the Share dialog) says "<server> uses Orca Cloud, and this computer uses Blackfish Cloud. Its
+    sign-in and share links would go to Orca Cloud." with one button, "Use Blackfish Cloud on
+    <server>", which writes the server's `forkCloudProvider` through `fork.settings.update` (a
+    person's click; an agent's write still waits for a person there) and reads its sign-in again.
+    An older server that does not report its provider is known by the sign-in link it sends: when
+    this computer refuses another cloud's page, the refusal says which cloud and the same button
+    shows. The Share dialog of a bot on a server signs that server in ("Sign in on <server>", the
+    approve-in-browser flow on its cloud) and reads the link again once the server is signed in;
+    a bot on this computer keeps this computer's sign-in. With the provider `blackfish` the tab the
+    desktop's own sign-in lands on says "Signed in to Blackfish" (and Blackfish in its cancelled
+    and failed words); `orca` keeps upstream's.
+  - **Code.** `src/main/fork/blackfish-cloud/host-cloud.ts`,
+    `src/renderer/src/fork/host-cloud/` (`fork-host-cloud.ts`, `fork-host-cloud-link.ts`,
+    `ForkHostCloudNotice.tsx`, `BotShareHostSignIn.tsx`). Upstream hooks:
+    `src/shared/orca-account-server-sign-in.ts` (the optional `cloudProvider` field),
+    `orca-server-sign-in.ts` (`status()` wraps `toServerStatus` in `forkWithHostCloud`),
+    `profile-cloud-callback-page.ts` (`orcaCloudCallbackOutcome` takes `forkCloudCallbackCopy`
+    first), `bot-host-sign-in-from-here.tsx` (an `otherCloud` answer ahead of the account checks,
+    drawn by `BotHostSignInBlocked`), `bot-host-orca-account-browser.ts`
+    (`resolveWaitingSignInPrompt` asks `forkHostSignInLinkRefused` for a refused link's words) and
+    `BotShareFooter.tsx` (`BotShareHostSignIn` in place of this computer's sign-in for a bot with a
+    host label). A conflict keeps upstream's change and the one fork line in each.
+  - **Tests.** `src/renderer/src/fork/host-cloud/fork-host-cloud.test.tsx` (the Share footer, the
+    host account store, the sign-in follower and the switch, with only the server's RPC stood in:
+    another cloud is named and switched in one click, then Sign in on the server opens the
+    server's page on this computer's cloud; the link is read again once the server is signed in;
+    an older server is known by its link; a bot on this computer keeps the stock button) and
+    `blackfish-login-sign-in.test.ts` (the real Worker: the desktop's sign-in tab says Blackfish,
+    and a server signed in by approval reports `cloudProvider` blackfish).
 - **Cloud provider switch keeps bot connectors (BAD-1908).** Signing in on the other provider after
   changing `forkCloudProvider` is the same person moving host, so the bots' Slack, Linear and GitHub
   links stay (nothing is removed, moved or rewritten) and the sign-in is no longer refused with
@@ -13544,6 +13583,7 @@ Apply these in this order. Each one is a single commit.
 627. `BAD-1923 A plugin's runtime call is read as the plugin, not a person: owner-held methods ask a person or are refused with no window, its panes carry the agent mark and its creates run no repository programs; a person's press in the plugin's frame vouches for one call`
 628. `BAD-1941 The Blackfish connector sends github.ci_failed for any workflow run that ends without passing, with or without a pull request, named in its text and once per commit, so a rule saved under another cloud provider's installation ref starts again; find resolves such a ref by its repository id`
 629. `BAD-1940 Merge upstream v1.4.313: conflicts keep upstream's change plus the fork's, each resolved against v1.4.312 (the fork's last merged tag) since upstream's release tags sit on cherry-picked side branches; fork hooks follow upstream's moves (the macOS daemon launch job, the skill download origins, the lazy resource popover, the remote server update runs, the naming history list, the steering protocol), the fork's restart gate wraps the pane mover's restart dep, the per-model limit maps onto upstream's limit scopes, and accountFallbackCooldowns is reviewed writable`
+630. `BAD-1944 A paired server reports its cloud provider in orcaAccount.status; where it differs from this computer's, Sign in on that server says so and offers one click to switch the server's forkCloudProvider (an older server is known by the sign-in link it sends); Share on a server's bot signs that server in instead of this computer, and with Blackfish the desktop's sign-in tab says Signed in to Blackfish`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
