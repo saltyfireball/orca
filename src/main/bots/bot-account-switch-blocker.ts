@@ -11,9 +11,12 @@ export function botAccountSwitchBlocker(args: {
 }): AccountBoundLinks {
   return {
     profileId: args.profileId,
-    refusal: (nextUserId, profileUserId) => {
+    refusal: (nextUserId, profileUserId, samePerson) => {
+      // Fork (BAD-1908): a link the person made on another cloud provider stays theirs.
+      const kept = (owner: string | null): boolean =>
+        owner === nextUserId || (owner !== null && samePerson?.(owner) === true)
       const blocked = (args.bots()?.list() ?? []).filter((bot) =>
-        botLinkOwners(bot).some((owner) => (owner ?? profileUserId) !== nextUserId)
+        botLinkOwners(bot).some((owner) => !kept(owner ?? profileUserId))
       )
       if (blocked.length === 0) {
         return null

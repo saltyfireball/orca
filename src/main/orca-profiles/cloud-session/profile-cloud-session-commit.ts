@@ -23,6 +23,7 @@ import {
   sessionFromExchange,
   signInCloudSession
 } from './profile-cloud-session-owner'
+import { forkLoginOrigin } from '../../fork/cloud-provider-switch/cloud-account-ledger'
 
 export type CloudAccountTransition = {
   /** The profile receiving the account, captured when the sign-in started. */
@@ -30,6 +31,8 @@ export type CloudAccountTransition = {
   nextUserId: string
   /** The profile's account before the change; null when it has none. */
   currentUserId: string | null
+  /** Fork (BAD-1908): the origin of the sign-in service the next account comes from. */
+  loginOrigin: string
 }
 
 export type CloudSessionCommitGuards = {
@@ -120,7 +123,8 @@ function installExchangedSession(args: CommitArgs): CloudSessionCommitOutcome {
   const refusal = guards.mayCommit?.({
     profileId,
     nextUserId: exchange.cloud.userId,
-    currentUserId: previousCloud?.userId ?? null
+    currentUserId: previousCloud?.userId ?? null,
+    loginOrigin: forkLoginOrigin(config)
   })
   if (refusal) {
     return { status: 'refused', error: refusal }

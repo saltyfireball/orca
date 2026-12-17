@@ -29,6 +29,13 @@ with `orca settings set forkCloudProvider blackfish --environment <name>`, then 
 at `login.<domain>`. Switching back is the same setting. Services already running (relay, connector,
 push) move at the next launch; new requests follow at once.
 
+A switch keeps the bots' connectors (BAD-1908). Signing in on the new provider is taken as the same
+person: their bots' Slack, Linear and GitHub links stay, each keeps the account it was made under,
+and the bots' hello lists them to the new provider's connector. A workspace that connector does not
+serve yet (no Slack app on a fresh Blackfish, say) keeps its link as saved until it does. The app records the person's account on each provider
+per Orca profile (`fork-cloud-accounts.json`), so switching back works the same way, and another
+account on the same provider is still refused while the links exist.
+
 ## Services and hostnames
 
 | Service    | Host                         | Worker                | Contract it implements                                                                                                               | Override setting                |

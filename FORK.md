@@ -4355,6 +4355,35 @@ ones `SLRM-123 `).
     `fork-cloud-error-copy.test.tsx` reads each through the upstream function or component for
     `blackfish` and `orca`. Not covered yet: the phone app's own copy, which reads no desktop
     setting, and Settings > Mobile's Relay failure notice.
+- **Cloud provider switch keeps bot connectors (BAD-1908).** Signing in on the other provider after
+  changing `forkCloudProvider` is the same person moving host, so the bots' Slack, Linear and GitHub
+  links stay (nothing is removed, moved or rewritten) and the sign-in is no longer refused with
+  "Remove these bots' connectors or move the bots first". Each link keeps the owner it was made
+  under, and the bots' hello under the new account's connector token lists them to that provider's
+  connector. Wakes for a workspace come once that connector serves it (its app installed, or a
+  connect trip there); until then the link is kept as saved, never deleted. Switching back is the
+  same, both ways, as often as wanted.
+  - **The record.** `fork-cloud-accounts.json` in the user data folder keeps, per Orca profile,
+    the person's account on each sign-in site: `orca` for upstream (whatever address a development
+    build points it at) and `blackfish:<login origin>` for each Blackfish login. It is written after
+    each committed sign-in (`ForkCloudAccounts.settle`), keeps the account it replaced, and survives
+    sign-out. An account linked before the record existed, and a link owner it does not name, count
+    as upstream Orca's.
+  - **The guard.** D5 still decides (`botAccountSwitchBlocker`): a link stays when its owner is the
+    next account, or the person's account on another site while the next account is the person's
+    on its own site (the recorded one, or the first there). Another account on the same site is
+    another person: refused as before, links from every provider included, and a person change on a
+    site starts the record over. A first account on a new site is taken as the same person: the
+    provider is the host owner's own setting.
+  - **Code.** `src/main/fork/cloud-provider-switch/cloud-account-ledger.ts`. Upstream hooks:
+    `profile-cloud-session-commit.ts` (the transition carries `loginOrigin`),
+    `orca-account-service.ts` (`refusal` gets the `samePerson` check; `settle` after a code or
+    browser sign-in), `bot-account-switch-blocker.ts` (keeps a link `samePerson` accepts).
+  - **Test.** `cloud-provider-switch.test.ts`: the account service with the bots' guard, the real
+    code sign-in, commit, profile index and session store against stand-in sign-in services. A
+    person signed in on Orca by a build with no record switches to Blackfish, makes a link there,
+    switches back and over again with every link kept; strangers on either provider are refused,
+    before and after a sign-out.
 - **Blackfish Cloud push and relay (BAD-1891).** Two more Blackfish Workers, so a phone paired
   through Blackfish Cloud gets notifications and can reach its desktop from anywhere; the details are
   in [docs/blackfish-cloud.md](docs/blackfish-cloud.md) ("push" and "relay").
@@ -13048,6 +13077,7 @@ Apply these in this order. Each one is a single commit.
 596. `BAD-1901 The linux_musl template lanes pull their digest-pinned Alpine Node image through pull-smoke-images.sh --print (retry, anonymous, then a mirror's reference to the same digest); a second one-line hook in node-server-tests.yml`
 597. `BAD-1907 Sign-in prompts name the cloud provider: with forkCloudProvider blackfish the signed-out card is a plain Sign in to Blackfish with GitHub prompt (no saved email, no again, Blackfish Relay), and the account menu and the Orca account, Artifacts and Share skills sign-in buttons say Sign in to Blackfish; orca keeps upstream's words, none hides the card`
 598. `BAD-1909 Bot setup signed-out errors (Slack, Discord, Linear, GitHub, Telegram), share errors and Settings > Mobile's Relay sign-in panel name Blackfish with forkCloudProvider blackfish; orca keeps upstream's words`
+599. `BAD-1908 A cloud provider switch keeps bot connectors: signing in on the other provider after changing forkCloudProvider is the same person, so the bots' Slack, Linear and GitHub links stay and the sign-in is not refused; fork-cloud-accounts.json records the person's account per sign-in site, and another account on the same provider is still refused`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

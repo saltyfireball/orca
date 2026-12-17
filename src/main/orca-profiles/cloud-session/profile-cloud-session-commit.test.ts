@@ -492,7 +492,9 @@ describe('commitExchangedCloudSession', () => {
     expect(mayCommit).toHaveBeenCalledWith({
       profileId,
       nextUserId: 'user-b',
-      currentUserId: 'user-a'
+      currentUserId: 'user-a',
+      // Fork (BAD-1908): the sign-in service's origin, for the provider switch.
+      loginOrigin: expect.any(String)
     })
     await expect(commit(exchangeFor('user-a', 'a2-token'), { mayCommit })).resolves.toMatchObject({
       status: 'committed'

@@ -37,6 +37,7 @@ import type {
   CloudAccountTransition,
   CloudSessionCommitGuards
 } from './cloud-session/profile-cloud-session-commit'
+import { ForkCloudAccounts } from '../fork/cloud-provider-switch/cloud-account-ledger'
 
 /** Side effects every account change must run, whichever caller (window or runtime RPC) made it. */
 export type OrcaAccountLifecycleHooks = {
@@ -63,8 +64,13 @@ export type AccountBoundLinks = {
   /** The profile whose links these are; an account change for any other profile is refused. */
   profileId: () => string | null
   /** Why `nextUserId` may not become the account, or null. A link with no recorded owner belongs
-   * to `profileUserId`, the profile's current account. */
-  refusal: (nextUserId: string, profileUserId: string | null) => string | null
+   * to `profileUserId`, the profile's current account. Fork (BAD-1908): an owner `samePerson`
+   * accepts is the person's account on another cloud provider, so its links stay. */
+  refusal: (
+    nextUserId: string,
+    profileUserId: string | null,
+    samePerson?: (ownerUserId: string) => boolean
+  ) => string | null
   /** The accounts the links belong to and the bots that hold them, for a page that warns before a move. */
   holders?: (profileUserId: string | null) => { ownerUserIds: string[]; botNames: string[] }
 }
@@ -93,8 +99,15 @@ export class OrcaAccountService {
     if (links.profileId() !== transition.profileId) {
       return 'The Orca profile changed during sign-in. Try again.'
     }
-    return links.refusal(transition.nextUserId, transition.currentUserId)
+    return links.refusal(
+      transition.nextUserId,
+      transition.currentUserId,
+      this.forkCloudAccounts.samePerson(transition)
+    )
   }
+
+  // Fork (BAD-1908): which cloud provider each of the person's accounts is on.
+  private readonly forkCloudAccounts = new ForkCloudAccounts(() => this.userDataPath())
 
   getAuthStatus(): OrcaProfileAuthStatus {
     return getCurrentOrcaProfileAuthStatus(this.userDataPath())
@@ -113,11 +126,13 @@ export class OrcaAccountService {
   }
 
   async connect(): Promise<ConnectCurrentOrcaProfileResult> {
+    await this.forkCloudAccounts.ready()
     const result = await connectCurrentOrcaProfile(
       this.userDataPath(),
       this.openBrowser,
       this.mayCommit
     )
+    void this.forkCloudAccounts.settle(result.status === 'connected')
     if (result.status === 'connected') {
       this.hooks.onAuthMutation?.()
       this.hooks.onSignedIn?.()
@@ -136,10 +151,12 @@ export class OrcaAccountService {
       'signal' | 'requireSealedStorage' | 'expectedLinkEpoch'
     > = {}
   ): Promise<ConnectCurrentOrcaProfileResult> {
+    await this.forkCloudAccounts.ready()
     const result = await signInCurrentOrcaProfileWithCode(this.userDataPath(), config, code, {
       ...guards,
       mayCommit: this.mayCommit
     })
+    void this.forkCloudAccounts.settle(result.status === 'connected')
     if (result.status === 'connected') {
       this.hooks.onAuthMutation?.()
       this.hooks.onSignedIn?.()

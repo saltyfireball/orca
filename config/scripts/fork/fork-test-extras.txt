@@ -71,6 +71,7 @@ src/main/automations/bot-automation-launch.test.ts
 src/main/bots/bot-finished-chat-close.test.ts
 src/main/runtime/rpc/server/runtime-client-relay-admission.test.ts
 src/main/runtime/mobile-desktop-relay/relayed-binary-lanes.integration.test.ts
+src/main/orca-profiles/cloud-session/profile-cloud-session-commit.test.ts
 
 # BAD-1682: upstream tests of what the fork's turn checkpoints and worktree removal snapshot lean on,
 # recorded in fork-test-records.txt. The Fork tests runner meets their needs (`fork-tests.mjs needs`).
