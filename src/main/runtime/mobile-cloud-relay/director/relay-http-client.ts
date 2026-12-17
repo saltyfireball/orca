@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { E2EEKeypair } from '../../rpc/server/pairing/e2ee-keypair'
+import { forkRelayHostProof } from '../../../fork/blackfish-cloud/relay-host-proof'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { parseRetryAfterHeaderMs } from '../../../../shared/network/retry-after-header'
 import {
@@ -127,17 +128,26 @@ export async function exchangeRelayAuthorization(input: {
   requestDeadlineMs?: number
 }): Promise<RelayAuthorization> {
   const relayHostId = deriveRelayHostId(input.keypair.publicKey)
-  const response = await (input.fetch ?? mainSessionFetch)(input.endpoint, {
-    method: 'POST',
-    headers: {
-      authorization: `Bearer ${input.accessToken}`,
-      'content-type': 'application/json'
-    },
-    // A redirect must not carry the cloud access token to another URL.
-    redirect: 'error',
-    signal: AbortSignal.timeout(input.requestDeadlineMs ?? RELAY_HTTP_REQUEST_DEADLINE_MS),
-    body: JSON.stringify({ relayHostId, hostPublicKeyB64: input.keypair.publicKeyB64 })
-  })
+  const post = (body: Record<string, unknown>): Promise<Response> =>
+    (input.fetch ?? mainSessionFetch)(input.endpoint, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${input.accessToken}`,
+        'content-type': 'application/json'
+      },
+      // A redirect must not carry the cloud access token to another URL.
+      redirect: 'error',
+      signal: AbortSignal.timeout(input.requestDeadlineMs ?? RELAY_HTTP_REQUEST_DEADLINE_MS),
+      body: JSON.stringify(body)
+    })
+  const request = { relayHostId, hostPublicKeyB64: input.keypair.publicKeyB64 }
+  let response = await post(request)
+  // Fork (BAD-1925): Blackfish login asks the host to prove it holds its key; answer once.
+  const hostProof = await forkRelayHostProof(response, input.keypair, relayHostId)
+  if (hostProof) {
+    await cancelUnreadResponseBody(response)
+    response = await post({ ...request, hostProof })
+  }
   if (!response.ok) {
     const retryAfterMs = relayRetryAfterMs(response.headers.get('retry-after'))
     await cancelUnreadResponseBody(response)

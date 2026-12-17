@@ -1,17 +1,27 @@
 // The relay and connector tokens the desktop asks for with its access token (relay-http-client.ts
 // exchangeRelayAuthorization, connector-token-mint.ts). A host belongs to the first account that
-// uses it (store.ts claimHost), so one account never gets tokens for another's host.
+// uses it (store.ts claimHost), so one account never gets tokens for another's host. A relay host is
+// claimed only by a caller that proves it holds the host's private key (BAD-1925, relay-host-proof.ts).
 import { z } from 'zod'
 import { authenticate, type Ctx } from './context'
 import { relayHostIdFor } from './crypto'
 import { MACHINE_ID } from './desktop-auth'
 import { fail, json, readJsonBody } from './http'
+import { hostProofHolds, issueHostChallenge } from './relay-host-proof'
 import { claimHost } from './store'
 import { mintConnectorToken, mintRelayToken, mintWakeToken } from './tokens'
 
 const RelayBody = z.object({
   relayHostId: z.string().regex(/^[A-Za-z0-9_-]{16}$/),
-  hostPublicKeyB64: z.string().min(1).max(128)
+  hostPublicKeyB64: z.string().min(1).max(128),
+  // BAD-1925: the answer to the challenge a request without it is given (428 host_proof_required).
+  hostProof: z
+    .object({
+      nonce: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+      proof: z.string().regex(/^[A-Za-z0-9_-]{43}$/)
+    })
+    .strict()
+    .optional()
 })
 
 export async function relayToken(ctx: Ctx): Promise<Response> {
@@ -23,10 +33,23 @@ export async function relayToken(ctx: Ctx): Promise<Response> {
   if (!parsed.success) {
     return fail(400, 'invalid_request')
   }
-  const { relayHostId, hostPublicKeyB64 } = parsed.data
+  const { relayHostId, hostPublicKeyB64, hostProof } = parsed.data
   // The host id is the key's hash, so a token only ever names the key the host showed.
   if ((await relayHostIdFor(hostPublicKeyB64)) !== relayHostId) {
     return fail(400, 'host_key_mismatch')
+  }
+  // Knowing the public key is not enough: the caller answers a fresh challenge with the private key.
+  if (!hostProof) {
+    const challenge = await issueHostChallenge(ctx.env.DB, caller.account.id, relayHostId, ctx.now)
+    return fail(428, 'host_proof_required', { challenge })
+  }
+  const proven = await hostProofHolds(
+    ctx.env.DB,
+    { accountId: caller.account.id, relayHostId, hostPublicKeyB64, nonce: hostProof.nonce, proof: hostProof.proof },
+    ctx.now
+  )
+  if (!proven) {
+    return fail(403, 'host_proof_invalid')
   }
   if (!(await claimHost(ctx.env.DB, 'relay', relayHostId, caller.account.id, hostPublicKeyB64, ctx.now))) {
     return fail(403, 'host_owned_elsewhere')

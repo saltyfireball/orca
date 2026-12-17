@@ -1,5 +1,5 @@
 // Random tokens, hashes and the PKCE check, on Web Crypto only.
-function base64Url(bytes: Uint8Array): string {
+export function base64Url(bytes: Uint8Array): string {
   let binary = ''
   for (const byte of bytes) {
     binary += String.fromCharCode(byte)
@@ -38,15 +38,19 @@ export function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0
 }
 
-/** The relay's host id for a public key: base64url(SHA-256(key bytes)), first 16 characters. */
-export async function relayHostIdFor(publicKeyB64: string): Promise<string | null> {
-  let bytes: Uint8Array
+/** Standard base64 to bytes; null for anything that is not base64. */
+export function base64Bytes(value: string): Uint8Array | null {
   try {
-    bytes = Uint8Array.from(atob(publicKeyB64), (c) => c.charCodeAt(0))
+    return Uint8Array.from(atob(value), (c) => c.charCodeAt(0))
   } catch {
     return null
   }
-  if (bytes.length !== 32) {
+}
+
+/** The relay's host id for a public key: base64url(SHA-256(key bytes)), first 16 characters. */
+export async function relayHostIdFor(publicKeyB64: string): Promise<string | null> {
+  const bytes = base64Bytes(publicKeyB64)
+  if (!bytes || bytes.length !== 32) {
     return null
   }
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))

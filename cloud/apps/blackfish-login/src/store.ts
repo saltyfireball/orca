@@ -218,6 +218,7 @@ export async function deleteAccount(db: D1Database, accountId: string): Promise<
     db.prepare('DELETE FROM sessions WHERE account_id = ?').bind(accountId),
     db.prepare('DELETE FROM auth_codes WHERE account_id = ?').bind(accountId),
     db.prepare('DELETE FROM hosts WHERE account_id = ?').bind(accountId),
+    db.prepare('DELETE FROM relay_host_challenges WHERE account_id = ?').bind(accountId),
     db.prepare('DELETE FROM profiles WHERE account_id = ?').bind(accountId),
     db.prepare('UPDATE server_sign_in_requests SET account_id = NULL WHERE account_id = ?').bind(accountId),
     db.prepare('DELETE FROM accounts WHERE id = ?').bind(accountId)

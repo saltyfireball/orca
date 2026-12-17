@@ -4307,6 +4307,29 @@ ones `SLRM-123 `).
     `forkSignInService` first, and takes its base URL, client id and relay director as defaults) and
     `cloud/pnpm-lock.yaml` (the new package); a lockfile conflict takes upstream's and reruns
     `pnpm --dir cloud install`.
+  - **A relay token needs the host's key (BAD-1925).** Knowing a relay host's public key is not
+    enough to claim it: `POST /v1/desktop/auth/relay-token` without `hostProof` answers
+    `428 host_proof_required` with a challenge (a nonce and a throwaway X25519 public key, kept in
+    D1 `relay_host_challenges` for two minutes, one use, bound to the account and relay host id),
+    and only an answer made with the host's private key
+    (HMAC-SHA256 under X25519(host secret, challenge key) over the label, nonce and host id) claims
+    the host and mints the token; anything else is `403 host_proof_invalid`. The host key is a box
+    key and cannot sign, so the proof is a key agreement (`cloud/apps/blackfish-login/src/relay-host-proof.ts`,
+    `migrations/0002_relay_host_challenges.sql`). The desktop answers once in
+    `exchangeRelayAuthorization` (`src/main/fork/blackfish-cloud/relay-host-proof.ts`); upstream's
+    service never answers 428, so nothing changes there. A desktop without this change gets
+    `relay_token-exchange_failed_428` from a Worker that has it, so the Worker deploy follows the
+    desktop release.
+    - Upstream hook: `src/main/runtime/mobile-cloud-relay/director/relay-http-client.ts`
+      (`exchangeRelayAuthorization` posts through a local `post` and, when `forkRelayHostProof`
+      reads a challenge from the answer, posts once more with `hostProof`). A conflict keeps
+      upstream's request and puts the two lines back after the first post.
+    - Tests: `cloud/apps/blackfish-login/test/host-tokens.test.ts` (workerd: a request without proof
+      gets a challenge and claims nothing; a second account with only the public key is refused and
+      the owner then gets its token; a spent, another account's or another host's challenge is
+      refused), `src/main/fork/blackfish-cloud/relay-host-proof.test.ts` (the proof checks against
+      the challenge key; any other 428 is read as before) and `blackfish-login-sign-in.test.ts` (the
+      desktop's real exchange against the local Worker). Each fails with its part undone.
   - **Phone server sign-in and rate limits (BAD-1895).** The phone's "Sign in to publish" opens the
     approval link a paired computer sends only on a sign-in site the phone itself trusts:
     upstream's `login.onorca.dev` and, when the phone's build names a domain
@@ -13241,6 +13264,7 @@ Apply these in this order. Each one is a single commit.
 612. `BAD-1927 A Linear comment or issue written by an app user (email on oauthapp.linear.app) or marked botActor never starts or continues a bot conversation in the Blackfish connector, so a mention typed by another app does not get an access ask`
 613. `BAD-1919 agentSession.create with forkFrom counts the source chat's permission mode as the asked mode, so an agent's fork of a chat wider than the owner's default and its own waits for a person and is refused with no window; a person's fork goes as before`
 614. `BAD-1916 The Blackfish connector's edit and delete actions take only a GitHub or Linear comment the bot's app wrote, on the issue the ref names; another person's comment is refused as not_own`
+615. `BAD-1925 Blackfish login gives a relay token only to a caller that proves it holds the relay host's private key: a request without proof gets a one-use X25519 challenge (428 host_proof_required), and the desktop's exchangeRelayAuthorization answers it once with an HMAC under the shared secret`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

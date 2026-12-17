@@ -112,7 +112,7 @@ Every endpoint `profile-cloud-auth-config.ts` names, in the shapes `profile-clou
 | `POST /v1/desktop/auth/profile`                                          | A new cloud profile with its own session; needs the current refresh token.                                                                                                                                               |
 | `POST /v1/desktop/auth/org`                                              | No teams yet: `404 org_not_found`.                                                                                                                                                                                       |
 | `POST /v1/desktop/auth/logout`                                           | Revokes the sign-in.                                                                                                                                                                                                     |
-| `POST /v1/desktop/auth/relay-token`                                      | A relay token for the host whose public key is sent (the host id must be the key's hash).                                                                                                                                |
+| `POST /v1/desktop/auth/relay-token`                                      | A relay token for the host whose public key is sent (the host id must be the key's hash), only with a proof of its private key: `428 host_proof_required` hands out a challenge first (BAD-1925).                        |
 | `POST /v1/desktop/auth/connector-token`                                  | A connector token and a wake token for the install id.                                                                                                                                                                   |
 | `GET/POST /v1/desktop/account/deletion`                                  | Preview and delete (email typed back, current refresh token).                                                                                                                                                            |
 | `GET /v1/desktop/auth/clients/<id>`                                      | The server sign-in probe.                                                                                                                                                                                                |
@@ -163,6 +163,19 @@ D1 (`migrations/`): `accounts` (one per GitHub user), `profiles`, `sessions` (a 
 host id, or an install id for the connector) belongs to the first account that asks for a token for
 it; another account is refused (`403 host_owned_elsewhere`) until the host has been idle 30 days.
 Deleting an account deletes its profiles, sessions, tokens and hosts.
+
+A relay host is claimed only by a caller that holds its private key (BAD-1925): knowing a host's
+public key is not enough to take it first. A relay token request without `hostProof` is answered
+`428 host_proof_required` with a challenge (`nonce`, a throwaway X25519 `serverPublicKeyB64`,
+`expiresAt`), kept in `relay_host_challenges` for two minutes, one use, bound to the account and
+relay host id. The host answers with `hostProof: { nonce, proof }`, where `proof` is
+base64url(HMAC-SHA256(X25519(host secret key, serverPublicKey), "blackfish-relay-host-proof/v1\n"
+
+- nonce + "\n" + relayHostId)); a wrong, spent, expired or another account's answer is
+  `403 host_proof_invalid`. The host key is a box (X25519) key and signs nothing, so the proof is a key
+  agreement. The desktop answers in `exchangeRelayAuthorization` through
+  `src/main/fork/blackfish-cloud/relay-host-proof.ts`; a desktop older than that change cannot get a
+  relay token from a Worker that has it.
 
 `ALLOWED_GITHUB_USERS` decides who may sign in: GitHub logins or `id:<number>`, comma-separated, `*`
 for anyone, empty for nobody. The deploy sets it to the owner's account until sign-ups open.
