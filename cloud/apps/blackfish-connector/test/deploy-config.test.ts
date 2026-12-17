@@ -18,6 +18,8 @@ describe('production config', () => {
     expect(config.d1_databases).toEqual([{ binding: 'DB', database_name: 'blackfish-connector', database_id: D1 }])
     expect(config.main).toBe('../../src/index.ts')
     expect(config.workers_dev).toBe(false)
+    // Worker logs are kept, so a failed Linear app install can be read afterwards (BAD-1927).
+    expect(config.observability).toEqual({ enabled: true })
   })
 
   it('refuses no domain, a bad id, a foreign route and workers.dev', () => {

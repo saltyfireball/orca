@@ -147,6 +147,11 @@ the token is for the organization the link was made for (another one keeps nothi
 stores the token with its refresh token as that organization's posting token. Every use refreshes it
 when it is within 5 minutes of expiring. The page says "Installed in <organization>".
 
+When Linear refuses the exchange, the page and the Worker log name its OAuth error code (for
+example `invalid_client`) and say when `LINEAR_CLIENT_SECRET` is not set. Worker logs are kept
+(`observability` in `wrangler.jsonc`), so the dashboard's Logs tab shows a failure after the fact.
+An app-user install wants the client secret: deploy with `BLACKFISH_LINEAR_CLIENT_SECRET` stored.
+
 ## Connect
 
 The desktop's Connect buttons (Settings, and the card `orca bot connectors --offer` shows) run one

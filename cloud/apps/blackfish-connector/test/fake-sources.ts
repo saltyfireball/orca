@@ -24,6 +24,8 @@ export type FakeSources = {
   // BAD-1927: how long the Linear tokens it hands out last (seconds), and how many it refreshed.
   linearTokenSeconds: number
   linearRefreshes: number
+  // An OAuth error code the token endpoint refuses a code exchange with, when set.
+  linearTokenError: string | null
   githubUsers: Record<string, { id: number; login: string; type: string }>
   // Set once the Worker's origin is known: where the install page sends the browser back.
   setWorkerOrigin: (origin: string) => void
@@ -83,6 +85,7 @@ export async function startFakeSources(): Promise<FakeSources> {
     linearUsers: [],
     linearTokenSeconds: 86_400,
     linearRefreshes: 0,
+    linearTokenError: null,
     githubUsers: {},
     setWorkerOrigin: (origin) => (workerOrigin = origin),
     installOn: { id: 4242001, login: 'octo-owner' }
@@ -146,6 +149,7 @@ export async function startFakeSources(): Promise<FakeSources> {
           fake.linearRefreshes += 1
           return send(response, 200, { access_token: `lin_oauth_refreshed_${fake.linearRefreshes}`, refresh_token: `lin_refresh_${fake.linearRefreshes}`, expires_in: 86_400 })
         }
+        if (fake.linearTokenError) return send(response, 400, { error: fake.linearTokenError, error_description: 'sample refusal' })
         const challenge = challenges.get(sent.get('code') ?? '')
         const verifier = sent.get('code_verifier') ?? ''
         if (!challenge || createHash('sha256').update(verifier).digest('base64url') !== challenge || sent.get('client_id') !== 'linear-client-id') {

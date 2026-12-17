@@ -42,6 +42,17 @@ type Refreshable = { accessToken: string; refreshToken: string; expiresAt: numbe
 
 const form = (fields: Record<string, string>) => new URLSearchParams(fields).toString()
 
+// The OAuth error code a refusal names (RFC 6749 5.2: invalid_client, invalid_grant, ...), so a failed
+// exchange says why. Only a short code is kept: the description may echo what was sent.
+export function oauthErrorCode(body: string): string {
+  try {
+    const code = (JSON.parse(body) as { error?: unknown }).error
+    return typeof code === 'string' && /^[a-z_]{1,64}$/.test(code) ? ` ${code}` : ''
+  } catch {
+    return ''
+  }
+}
+
 async function tokenCall(env: Env, fields: Record<string, string>): Promise<z.infer<typeof TokenAnswer>> {
   const response = await fetch(`${sourceUrl(env, 'linearApi')}/oauth/token`, {
     method: 'POST',
@@ -50,7 +61,7 @@ async function tokenCall(env: Env, fields: Record<string, string>): Promise<z.in
     signal: AbortSignal.timeout(TIMEOUT_MS)
   })
   if (!response.ok) {
-    throw new ProviderError(`/oauth/token answered ${response.status}`)
+    throw new ProviderError(`/oauth/token answered ${response.status}${oauthErrorCode(await response.text())}`)
   }
   const parsed = TokenAnswer.safeParse(await response.json())
   if (!parsed.success) {
@@ -181,14 +192,22 @@ export async function appInstallCallback(env: Env, url: URL): Promise<AppPage | 
       body: JSON.stringify({ query: '{ viewer { id name } organization { id name } }' }),
       signal: AbortSignal.timeout(TIMEOUT_MS)
     })
-    const parsed = AppViewer.safeParse(response.ok ? await response.json() : null)
+    if (!response.ok) {
+      throw new ProviderError(`/graphql answered ${response.status}`)
+    }
+    const parsed = AppViewer.safeParse(await response.json())
     if (!parsed.success) {
       throw new ProviderError('/graphql answered an unexpected body')
     }
     viewer = parsed.data.data
   } catch (error) {
-    console.error('[blackfish-connector] linear app install failed', error instanceof Error ? error.message : 'unknown')
-    return { title: 'Install failed', text: 'Linear did not hand over the app token. Ask for a new install link and try again.', status: 502 }
+    const reason = error instanceof ProviderError ? error.message : 'Linear could not be reached'
+    console.error('[blackfish-connector] linear app install failed', reason, env.LINEAR_CLIENT_SECRET ? 'with client secret' : 'without client secret')
+    return {
+      title: 'Install failed',
+      text: `Linear did not hand over the app token (${reason}${env.LINEAR_CLIENT_SECRET ? '' : '; LINEAR_CLIENT_SECRET is not set'}). Ask for a new install link and try again.`,
+      status: 502
+    }
   }
   if (viewer.organization.id !== row.workspace_id) {
     return {

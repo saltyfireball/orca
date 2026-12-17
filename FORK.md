@@ -4051,6 +4051,9 @@ ones `SLRM-123 `).
     `LINEAR_CLIENT_SECRET` when set), a token for another organization is not kept, and the token
     and its refresh token are sealed in `post_tokens`; `postToken` refreshes it within 5 minutes of
     expiry. A token pasted with `PUT /admin/post-tokens` is still used as is.
+    A refused exchange names Linear's OAuth error code (`invalid_client`, `invalid_grant`) on the
+    page and in the Worker log, and says when `LINEAR_CLIENT_SECRET` is not set; the Worker keeps
+    its logs (`observability` on), so a failure can be read after the fact.
   - **Bot conversations, connect trips, links and shares (BAD-1893).** The rest of the contract,
     multi-user, so a Blackfish-provider host has every connector feature an Orca-provider host has
     except those listed under Not built yet.

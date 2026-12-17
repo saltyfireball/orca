@@ -403,6 +403,22 @@ describe('Linear app-user install (BAD-1927)', () => {
     expect(await owner.api.call('GET', '/v1/connector/linear/workspaces/org-app-2/members?q=a')).toEqual({ status: 503, json: { error: 'source_unavailable' } })
   })
 
+  it('says which OAuth error Linear refused the code exchange with, and keeps nothing', async () => {
+    const owner = await keyedHost('acct_linear_app_refused')
+    expect((await worker.admin('POST', '/admin/installations', { source: 'linear', workspaceId: 'org-app-3', accountId: owner.accountId, ownerUserId: 'lin-o' })).status).toBe(200)
+    const { authorizeUrl } = (await worker.admin('POST', '/admin/linear/app-install', { workspaceId: 'org-app-3' })).json as { authorizeUrl: string }
+    sources.linearTokenError = 'invalid_client'
+    try {
+      const landed = await browse(authorizeUrl, () => false)
+      expect(landed.status).toBe(502)
+      expect(landed.text).toContain('/oauth/token answered 400 invalid_client')
+      expect(landed.text).not.toContain('sample refusal')
+    } finally {
+      sources.linearTokenError = null
+    }
+    expect(await owner.api.call('GET', '/v1/connector/linear/workspaces/org-app-3/members?q=a')).toEqual({ status: 503, json: { error: 'source_unavailable' } })
+  })
+
   it('leaves a connect trip on the same callback as it was', async () => {
     const { api } = await keyedHost()
     const { redeem } = await trip(api, 'linear')
