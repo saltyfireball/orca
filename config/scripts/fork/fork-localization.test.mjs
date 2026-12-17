@@ -5,6 +5,7 @@ import {
   collectLocalizationKeyReferences,
   collectSourceFiles
 } from '../localization/catalog-validation/verify-localization-catalog.mjs'
+import { collectRuntimeRequiredKeys } from '../localization/catalog-validation/generate-runtime-required-english-catalog.mjs'
 import {
   FORK_LOCALIZED_IGNORE_GLOBS,
   FORK_LOCALIZED_SOURCE_DIRS,
@@ -121,6 +122,12 @@ describe('fork localization', () => {
     for (const key of UPSTREAM_KEYS_REPLACED_BY_FORK) {
       expect(upstreamKeys.has(key), key).toBe(true)
     }
+  })
+
+  it('keeps a fork-replaced upstream key out of the runtime-required catalog', () => {
+    const entries = new Map(UPSTREAM_KEYS_REPLACED_BY_FORK.map((key) => [key, 'English']))
+    entries.set('some.other.key', 'English')
+    expect([...collectRuntimeRequiredKeys(entries, [])]).toEqual(['some.other.key'])
   })
 
   it('still finds the Run button strings', () => {

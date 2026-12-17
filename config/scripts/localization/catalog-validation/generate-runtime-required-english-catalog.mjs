@@ -8,6 +8,7 @@ import {
   reportRawElementTranslationViolations
 } from './verify-localization-catalog.mjs'
 import { readLocalizationSurface } from './localization-surfaces.mjs'
+import { UPSTREAM_KEYS_REPLACED_BY_FORK } from '../../fork/fork-localization.mjs'
 
 // i18next resolves CLDR plural suffixes only from catalog, never defaultValue.
 const PLURAL_SUFFIX_RE = /_(zero|one|two|few|many|other)$/
@@ -45,6 +46,10 @@ export function collectRuntimeRequiredKeys(catalogEntries, references, sourceDef
 
   const required = new Set()
   for (const [key, value] of catalogEntries) {
+    // Fork: a key the fork replaced has no call site left, so the boot bundle never reads it.
+    if (UPSTREAM_KEYS_REPLACED_BY_FORK.includes(key)) {
+      continue
+    }
     if (PLURAL_SUFFIX_RE.test(key)) {
       required.add(key)
       continue

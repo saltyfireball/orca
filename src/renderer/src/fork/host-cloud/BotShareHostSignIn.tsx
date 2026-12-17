@@ -50,8 +50,8 @@ export function BotShareHostSignIn({
           bot={bot}
           label={
             account?.state === 'signed-out'
-              ? t('bots.host.signIn.start', 'Sign in on {{host}}', { host })
-              : t('bots.host.signIn.again', 'Sign {{host}} in again', { host })
+              ? t('fork.hostCloud.signIn.start', 'Sign in on {{host}}', { host })
+              : t('fork.hostCloud.signIn.again', 'Sign {{host}} in again', { host })
           }
           firstSignIn={account?.state === 'signed-out'}
         />

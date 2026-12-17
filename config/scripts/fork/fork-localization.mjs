@@ -40,7 +40,10 @@ export function isForkLocalizationKey(key) {
 
 // Upstream keys whose call the fork moved to a `fork.` key for its own copy. They stay in
 // upstream's catalogs (deleting them would conflict on each merge), so no verifier calls them unused.
-export const UPSTREAM_KEYS_REPLACED_BY_FORK = ['bots.usageLimit.continuesAt']
+export const UPSTREAM_KEYS_REPLACED_BY_FORK = [
+  'bots.usageLimit.continuesAt',
+  'menu.windowTitleFormat'
+]
 
 // Fork files whose text only agents and the CLI read, allowlisted whole for the coverage audit the
 // way upstream's config/localization-coverage-allowlist.json does its own, so a merge never conflicts there.

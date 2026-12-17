@@ -4605,6 +4605,9 @@ ones `SLRM-123 `).
     `secondary-full-window-opener.ts`. `window-title-name.test.ts` runs upstream's title sync over
     the real window registry. The remote-host pane, the download step's QR line and the rail's
     Mobile label followed in BAD-1935 (next item).
+    `menu.windowTitleFormat` stays in upstream's catalogs with no call site left, so it is in
+    `UPSTREAM_KEYS_REPLACED_BY_FORK` and `generate-runtime-required-english-catalog.mjs` (one fork
+    line) skips those keys, so `verify:localization-catalogs` passes (BAD-1945).
   - **The rest of the Mobile words (BAD-1935).** With `blackfish` the download step's line under
     the store QR asks "Already have Blackfish Mobile?", the app rail's Mobile button (its tooltip,
     the More and Customize rows) is Blackfish Mobile, and Settings > Mobile's pane for another host
@@ -13584,6 +13587,7 @@ Apply these in this order. Each one is a single commit.
 628. `BAD-1941 The Blackfish connector sends github.ci_failed for any workflow run that ends without passing, with or without a pull request, named in its text and once per commit, so a rule saved under another cloud provider's installation ref starts again; find resolves such a ref by its repository id`
 629. `BAD-1940 Merge upstream v1.4.313: conflicts keep upstream's change plus the fork's, each resolved against v1.4.312 (the fork's last merged tag) since upstream's release tags sit on cherry-picked side branches; fork hooks follow upstream's moves (the macOS daemon launch job, the skill download origins, the lazy resource popover, the remote server update runs, the naming history list, the steering protocol), the fork's restart gate wraps the pane mover's restart dep, the per-model limit maps onto upstream's limit scopes, and accountFallbackCooldowns is reviewed writable`
 630. `BAD-1944 A paired server reports its cloud provider in orcaAccount.status; where it differs from this computer's, Sign in on that server says so and offers one click to switch the server's forkCloudProvider (an older server is known by the sign-in link it sends); Share on a server's bot signs that server in instead of this computer, and with Blackfish the desktop's sign-in tab says Signed in to Blackfish`
+631. `BAD-1945 verify:localization-catalogs passes on fork main again: menu.windowTitleFormat, which the Blackfish window title no longer calls, is a fork-replaced upstream key the runtime-required catalog generator skips, and the Share sign-in line (`BotShareHostSignIn.tsx`) uses `fork.hostCloud.signIn._`keys, not upstream's`bots.host.signIn._`, so `fork-localization.test.mjs` passes`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -13745,7 +13749,8 @@ Upstream files only get short hooks, which keeps merges small:
   `FORK_LOCALIZED_IGNORE_GLOBS`).
 - Fork keys outside the fork folders (BAD-1639): one hook each in
   `verify-localization-extraction.mjs` (`compareExtraction` drops `fork.` keys,
-  `findUnreferencedKeys` keeps `UPSTREAM_KEYS_REPLACED_BY_FORK`) and
+  `findUnreferencedKeys` keeps `UPSTREAM_KEYS_REPLACED_BY_FORK`), `generate-runtime-required-english-catalog.mjs`
+  (`collectRuntimeRequiredKeys` skips `UPSTREAM_KEYS_REPLACED_BY_FORK`, BAD-1945) and
   `verify-localization-catalog.mjs` (`collectLocalizationReferences` drops `fork.` keys, which
   also covers the mobile verifier and the runtime catalogs). Fork hooks in upstream files use
   `fork.` keys: `bot-automation-when.ts`, `BotItemEventCard.tsx`, `keybinding-title-copy.ts`,
