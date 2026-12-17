@@ -21,6 +21,8 @@ export type PluginHostCallScope = {
   log?: (line: string) => void
   /** Aborts when the worker that made the call cancels it or exits. */
   signal?: AbortSignal
+  /** Fork (BAD-1923): true once, for the first runtime call a person's press in the frame made. */
+  forkTakePersonPress?: () => boolean
 }
 
 export const UNSCOPED_PLUGIN_HOST_CALL: PluginHostCallScope = { assertActive: () => {} }

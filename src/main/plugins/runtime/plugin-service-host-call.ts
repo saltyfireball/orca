@@ -25,6 +25,7 @@ import type {
 } from '../../../shared/plugins/frames/plugin-protocol'
 import { getPluginHostRendererActions } from '../view/plugin-host-renderer-actions'
 import type { PluginServiceOptions } from '../plugin-service-options'
+import { forkPersonPressOnce } from '../../fork/plugin-caller/plugin-caller'
 
 type PluginHostCallRuntime = {
   executePluginHostCallRequest: typeof executePluginHostCallRequest
@@ -68,6 +69,8 @@ export type PluginHostCaller = {
   webContentsId?: number
   panel?: PluginPanelCaller
   click?: PluginLinkClick
+  /** Fork (BAD-1923): Orca saw a person's press in the frame make this call. */
+  forkPersonPress?: true
   /** Aborts when a worker cancels the call or exits. */
   signal?: AbortSignal
 }
@@ -88,6 +91,7 @@ export function createPluginHostCallScope(
   return {
     callerWebContentsId: caller?.webContentsId,
     click: caller?.click,
+    forkTakePersonPress: forkPersonPressOnce(caller?.forkPersonPress),
     signal: caller?.signal,
     log,
     panel: caller?.panel,

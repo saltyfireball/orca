@@ -55,19 +55,25 @@ export async function find(env: Env, host: HostIdentity, input: string | undefin
     if (asRef.source !== 'github' || asRef.threadId || asRef.messageId || !/^\d{1,32}$/.test(asRef.containerId)) {
       return lacking(raw)
     }
-    if (!installations.includes(asRef.workspaceId)) {
-      return { ok: true, matches: [] }
+    const path = `/repositories/${encodeURIComponent(asRef.containerId)}`
+    if (installations.includes(asRef.workspaceId)) {
+      const repo = await repoAt(env, asRef.workspaceId, path)
+      return { ok: true, matches: repo ? [match(asRef.workspaceId, repo)] : [] }
     }
-    const repo = await repoAt(env, asRef.workspaceId, `/repositories/${encodeURIComponent(asRef.containerId)}`)
-    return { ok: true, matches: repo ? [match(asRef.workspaceId, repo)] : [] }
+    // BAD-1941. Another app's installation (a rule saved under another cloud provider, or before a
+    // reinstall): the repository id stays, so it is found by that id in this account's installations.
+    return { ok: true, matches: await foundIn(env, installations, path) }
   }
   const named = GITHUB_REPO.exec(raw)
   if (!named) {
     return lacking(raw)
   }
-  const path = `/repos/${encodeURIComponent(named[1]!)}/${encodeURIComponent(named[2]!)}`
+  return { ok: true, matches: await foundIn(env, installations, `/repos/${encodeURIComponent(named[1]!)}/${encodeURIComponent(named[2]!)}`) }
+}
+
+async function foundIn(env: Env, installations: readonly string[], path: string) {
   const found = await Promise.all(installations.map(async (installationId) => ({ installationId, repo: await repoAt(env, installationId, path) })))
-  return { ok: true, matches: found.flatMap(({ installationId, repo }) => (repo ? [match(installationId, repo)] : [])) }
+  return found.flatMap(({ installationId, repo }) => (repo ? [match(installationId, repo)] : []))
 }
 
 function match(installationId: string, repo: z.infer<typeof Repo>) {

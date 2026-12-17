@@ -18,6 +18,7 @@ import {
 } from '../../../shared/fork/pairing-person'
 import { sendForkNotifyTargets } from '../idle-recovery/idle-recovery-notify'
 import { forkCallerProcessAgent, forkCallerProcessTreeReadable } from './caller-process-tree'
+import { forkPluginCaller } from '../plugin-caller/plugin-caller'
 import type { DeviceFileNotice, DeviceFileNoticeKind } from '../device-approval/device-rows-record'
 import type { RuntimeMobileNotificationController } from '../../runtime/push/notifications/runtime-mobile-notification-controller'
 import {
@@ -84,6 +85,7 @@ export type GateContext = Pick<
   | 'runtime'
   | 'forkSocketCallerPid'
   | 'forkSocketPeerPid'
+  | 'plugin'
 >
 
 export type PairingCallerEvidence = {
@@ -111,8 +113,9 @@ export async function forkPairingAgentCaller(
   ctx: GateContext,
   evidence: PairingCallerEvidence
 ): Promise<string | null> {
-  if (isPersonCaller(ctx)) {
-    return null
+  // BAD-1923: a plugin's call is the plugin's, unless a person's press in its frame made it.
+  if (isPersonCaller(ctx) || ctx.plugin) {
+    return forkPluginCaller(ctx) ?? null
   }
   if (evidence.agentMarker) {
     const where = ctx.caller?.kind === 'paired-device' ? ' on a paired computer' : ''

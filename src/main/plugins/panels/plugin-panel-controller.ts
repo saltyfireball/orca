@@ -175,6 +175,10 @@ export class PluginPanelController {
       {
         ...(origin.desktop ? { webContentsId: origin.callerWebContentsId } : {}),
         ...(origin.desktop && parsed.data.click ? { click: parsed.data.click } : {}),
+        // Fork (BAD-1923): only Orca's desktop renderer vouches for a press in the frame.
+        ...(origin.desktop && parsed.data.forkPersonPress
+          ? { forkPersonPress: true as const }
+          : {}),
         panel: panelCaller(binding)
       }
     )

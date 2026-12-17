@@ -187,6 +187,55 @@ describe('GitHub', () => {
   })
 })
 
+describe('GitHub CI (BAD-1941)', () => {
+  it('starts a ci_failed rule saved under another provider on any failing run, named in its text, once per commit', async () => {
+    const host = hostApi(worker.origin, await token({ sub: 'acct_ci', mid: 'mid-eeeeeeeeeeeeeeee', github_id: '5570001' }))
+    await postGitHub(worker.origin, GITHUB_SECRET, 'installation', {
+      action: 'created',
+      installation: { id: 5570099, account: { login: 'ci-owner' } },
+      sender: { id: 5570001, login: 'ci-owner', type: 'User' }
+    })
+    // Saved while the host used another cloud: the ref names that cloud's app installation, not this one.
+    const rev = await host.hello([
+      rule('sync-failed', 'github', 'ci_failed', { in: ['github:1234567:5570100'], textContains: 'nightly sync' }),
+      rule('any-failed', 'github', 'ci_failed', { in: ['github:1234567:5570100'] })
+    ])
+    const run = (runId: number, sha: string, conclusion: string, pulls: number[] = []) => ({
+      action: 'completed',
+      installation: { id: 5570099 },
+      repository: { id: 5570100, full_name: 'ci-owner/repo', private: true },
+      sender: { id: 5570001, login: 'ci-owner', type: 'User' },
+      workflow_run: {
+        id: runId,
+        name: 'Nightly sync',
+        conclusion,
+        head_sha: sha,
+        html_url: `https://github.com/ci-owner/repo/actions/runs/${runId}`,
+        pull_requests: pulls.map((number) => ({ number }))
+      }
+    })
+    const shaA = 'a'.repeat(40)
+    const shaB = 'b'.repeat(40)
+    const posted = async (delivery: string, body: unknown) => await (await postGitHub(worker.origin, GITHUB_SECRET, 'workflow_run', body, delivery)).json()
+
+    // A dispatched run with no pull request that fails starts both rules.
+    expect(await posted('gh-ci-1', run(801, shaA, 'failure'))).toEqual({ ok: true, queued: 2, hosts: 1 })
+    // Another failing run on the same commit, and a passing one, start nothing.
+    expect(await posted('gh-ci-2', run(802, shaA, 'timed_out'))).toEqual({ ok: true, queued: 0, hosts: 1 })
+    expect(await posted('gh-ci-3', run(803, shaB, 'success'))).toEqual({ ok: true, queued: 0, hosts: 1 })
+    // A cancelled run on a pull request's commit counts, and a rule with no subject hears it once.
+    expect(await posted('gh-ci-4', run(804, shaB, 'cancelled', [31, 32]))).toEqual({ ok: true, queued: 2, hosts: 1 })
+
+    const deliveries = (await host.poll(rev)).body!.deliveries
+    expect(deliveries.map((delivery) => [delivery.kind === 'trigger' && delivery.triggerId, delivery.kind === 'trigger' && delivery.event.text])).toEqual([
+      ['sync-failed', 'Nightly sync: failure'],
+      ['any-failed', 'Nightly sync: failure'],
+      ['sync-failed', 'Nightly sync: cancelled'],
+      ['any-failed', 'Nightly sync: cancelled']
+    ])
+  })
+})
+
 describe('accounts are separate', () => {
   it('never hands one account an event from another account installation', async () => {
     const ownerKey = await keyedHost('acct_owner_a', '8800001')

@@ -194,6 +194,7 @@ export type PluginsApi = {
     action: string
     params?: unknown
     click?: PluginLinkClick
+    forkPersonPress?: true
   }) => Promise<PluginHostCallOutcome>
   /** A components panel's persisted atoms (desktop only); see plugin-panel-state.ts. */
   panelState?: (args: PluginPanelStateRequest) => Promise<PluginPanelStateResult>

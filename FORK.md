@@ -4232,6 +4232,25 @@ ones `SLRM-123 `).
       `github:<installation>:<repo id>` against the Worker, the rule goes out in the hello, another
       run's `workflow_run` webhook queues nothing and the run's own starts the automation through
       `runTriggerDelivery`). Each fails with the Worker change undone.
+    - _CI failures and rules from another provider (BAD-1941)._ After a host switched from Orca's
+      cloud to Blackfish Cloud, a `github.ci_failed` rule on a dispatched workflow never started: the
+      Worker sent `ci_failed` only for a run with a pull request, without text and only for `failure`
+      or `timed_out`, so a rule with `contains=` or on a run with no pull request heard nothing. It
+      now follows the contract's wording: any completed `workflow_run` whose conclusion is not
+      `success`, `skipped` or `neutral` is a `ci_failed` on the repository (no subject) and on each
+      pull request it ran for, with the text `<run name>: <conclusion>`, once per commit (the first
+      failing run on a head sha; the key `ci_failed:<repo id>:<sha>` is kept in `ingress_seen` for 7
+      days and forgotten when no account heard it or the route failed). The rule's saved ref may name
+      the other provider's app installation (`github:<installation>:<repo id>`): the shared matcher
+      already compares a repository ref by its repository id only, so it matches with no rewrite, on
+      a desktop and on a server alike; Linear (organization id) and Slack (team id) refs carry no
+      cloud-specific part. `find` given a ref under an installation the account does not own now
+      looks that repository id up in the account's own installations, so a label or an edit of such
+      a rule resolves. Tests: `test/connector.test.ts` (GitHub CI: a rule saved under another
+      installation's ref with `contains=` starts on a dispatched failing run, not on a second failing
+      run of the same commit or a passing one, and once for a cancelled pull request run) and
+      `test/routes.test.ts` (find of another installation's ref names this account's). Each fails
+      with the Worker change undone.
     - _Item asks._ A Slack card per item cycle, revised in place and retired by the host; a
       one-question card's buttons answer as an `item_answer` (Slack interactivity at
       `/webhooks/slack/interactions`).
@@ -12827,6 +12846,42 @@ ones `SLRM-123 `).
   - **Code.** `src/cli/fork/browser-call.ts`. Upstream hook: `browser-tab.ts` (`open-url` runs
     through `forkOpenUrlAsBrowser`).
 
+- **A plugin's calls do not count as a person's (BAD-1923).** Upstream runs a plugin's runtime
+  calls in process as the orca CLI (`pluginRuntimeRpc`, caller `local-cli`, no process id), and the
+  fork's person gate read such a call as a person in a plain shell. So an approved plugin with
+  workspace or terminal access could change owner-held settings at once, start or type into panes
+  that carried no agent mark (BAD-1862), and create workspaces that ran an untrusted repository's
+  hooks and filters (BAD-1759).
+  - **The rule.** A call that names the plugin it acts for (`ctx.plugin`, which every effect a
+    plugin makes through `pluginHostEffect` carries) is read as that plugin, `plugin NAME (KEY)`,
+    in `forkPairingAgentCaller`, ahead of the CLI's own evidence. So an owner-held method waits for a
+    person's yes in the app and is refused on a host with no window, a pane it starts or types into
+    is judged as an agent's, a workspace it creates runs no repository program unless the project
+    has Always trust, and an `agent.send` it makes goes as an agent's (BAD-1390).
+  - **A person's press.** A call a person's own press or click in the plugin's frame made goes at
+    once: the renderer's frame host marks that call `forkPersonPress`, once per press (an isolated
+    guest's fresh gesture serial, read by its preload in the isolated world; a components panel's
+    settled press on Orca's own controls, kept apart from the press upstream's user-gesture methods
+    consume), main takes the mark only from the desktop window's own IPC, and the call's scope
+    spends it on the first runtime call that call makes.
+  - **Limits.** A srcdoc iframe's activation never vouches (any key press in Orca sets it), so a
+    person's click there asks. A plugin command a person runs from the palette, a shortcut or a menu
+    runs in the plugin's worker and asks too, as does a click in a panel shown on a paired client.
+    The mark vouches for whatever the plugin's frame asks first after the press, which its own code
+    chooses. Reads with no `plugin` provenance (listing workspaces) are judged as before.
+  - **Tests.** `src/main/fork/plugin-caller/plugin-caller.test.ts` (upstream's `pluginRuntimeRpc`
+    and the real dispatcher, `fork.settings.update`, `createPluginHostCallScope` and
+    `pluginHostEffect`): a plugin's owner-held setting is refused with no window and writes nothing,
+    is asked naming the plugin and written after Allow; a call is judged not a person for its panes
+    and gets repository programs off for its creates; a person's press lets one call go at once and
+    the next asks; a call without a plugin goes as before. The first four fail with the gate hook
+    taken out. `src/renderer/src/fork/plugin-person-press/plugin-frame-person-press.test.ts` (the real
+    frame envelope handler): a new guest gesture marks one call, a srcdoc iframe none, a components
+    panel's press one; two fail with the hook taken out. The panel controller's relay of the mark is
+    covered by no test.
+  - **Code.** `src/main/fork/plugin-caller/`, `src/renderer/src/fork/plugin-person-press/`. Hooks:
+    see the patch list's hook entry.
+
 - **An Android device's copy reaches the host clipboard only after a person (BAD-1912).** Upstream
   v1.4.312 copies text copied on an Android device shown in a pane to the host clipboard
   (`onClipboard` in `android-stream-session-starter.ts`, setting `mobileEmulatorAndroidClipboardSync`,
@@ -13486,7 +13541,9 @@ Apply these in this order. Each one is a single commit.
 624. `BAD-1924 Question cards, an MCP server's form fields and the questions chat apps receive draw hidden and direction characters as [U+XXXX] marks on the desktop, the phone and in Slack, Telegram, Feishu or Lark and iMessage; display only, answers go by option id`
 625. `BAD-1939 Tests: twenty-nine fork commands whose usage line shows a switch bare now list it in booleanFlags, so a value (--now=x) is refused instead of read as absent; upstream's args.test.ts (its bare-switch check walks every usage line) is in fork-test-extras.txt so it stays watched`
 626. `BAD-1918 The Blackfish connector Worker rate limits every route but /health (per address, host and hook), checks login tokens with the worker kit (exp required, no reuse past it, host keys looked up each request), refuses a missing webhook signature before reading the body and stops reading at the cap, and expires stored webhook calls and refusal counts`
-627. `BAD-1940 Merge upstream v1.4.313: conflicts keep upstream's change plus the fork's, each resolved against v1.4.312 (the fork's last merged tag) since upstream's release tags sit on cherry-picked side branches; fork hooks follow upstream's moves (the macOS daemon launch job, the skill download origins, the lazy resource popover, the remote server update runs, the naming history list, the steering protocol), the fork's restart gate wraps the pane mover's restart dep, the per-model limit maps onto upstream's limit scopes, and accountFallbackCooldowns is reviewed writable`
+627. `BAD-1923 A plugin's runtime call is read as the plugin, not a person: owner-held methods ask a person or are refused with no window, its panes carry the agent mark and its creates run no repository programs; a person's press in the plugin's frame vouches for one call`
+628. `BAD-1941 The Blackfish connector sends github.ci_failed for any workflow run that ends without passing, with or without a pull request, named in its text and once per commit, so a rule saved under another cloud provider's installation ref starts again; find resolves such a ref by its repository id`
+629. `BAD-1940 Merge upstream v1.4.313: conflicts keep upstream's change plus the fork's, each resolved against v1.4.312 (the fork's last merged tag) since upstream's release tags sit on cherry-picked side branches; fork hooks follow upstream's moves (the macOS daemon launch job, the skill download origins, the lazy resource popover, the remote server update runs, the naming history list, the steering protocol), the fork's restart gate wraps the pane mover's restart dep, the per-model limit maps onto upstream's limit scopes, and accountFallbackCooldowns is reviewed writable`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -15934,6 +15991,17 @@ Upstream files only get short hooks, which keeps merges small:
   `worktree.restore` handler in `worktree-archive-methods.ts` resolves it with
   `forkPersonRestoreAnyway`; `WorktreeRestore` in `worktree-params.ts` has `forkRestoreAnyway` and
   `callerAgentMarker`. A merge that drops one fails `low-disk-restore.test.ts`.
+- Plugin calls are not a person's (BAD-1923), small edits in stock files: `pairing-person-gate.ts`
+  (fork file) asks `forkPluginCaller` first; `core.ts` adds `forkPersonPress` to `RpcContext.plugin`;
+  `plugin-host-runtime-call.ts` (`pluginHostEffect`) spreads `forkPluginPersonPress`;
+  `plugin-host-call-scope.ts` adds `forkTakePersonPress`, set by `createPluginHostCallScope` in
+  `plugin-service-host-call.ts` from `PluginHostCaller.forkPersonPress`; `plugin-panel-controller.ts`
+  relays it for the desktop origin; `plugin-frame-bridge.ts` (the schema) and both preload
+  `panelAction` types carry it; the renderer's `plugin-frame-host.ts` marks the call
+  (`createForkFramePersonPress`), `use-plugin-frame-host.ts` passes `forkConsumePersonPress`, which
+  `use-plugin-declarative-tree.ts` keeps apart from `consumePress` and `PluginDeclarativePanel.tsx`
+  hands on. A merge that drops the gate hook fails `plugin-caller.test.ts`; one that drops the frame
+  host's fails `plugin-frame-person-press.test.ts`.
 - Android clipboard after a person (BAD-1912), one call each in stock files:
   `android-stream-session-starter.ts` (`forkPersonCopyAllowed`, `forkForgetDeviceInput`),
   `emulator-scrcpy-touch.ts` and `emulator-scrcpy-keyboard.ts` (`forkNotePersonDeviceInput`),

@@ -79,7 +79,10 @@ export const panelActionCallSchema = lazyZodSchema(() =>
       /** Set by Orca's renderer for a Link or Markdown link click; frames cannot supply it. */
       click: z
         .strictObject({ metaKey: z.boolean(), ctrlKey: z.boolean(), shiftKey: z.boolean() })
-        .optional()
+        .optional(),
+      /** Fork (BAD-1923): set by Orca's renderer, once per press or click a person made in the
+       *  frame, for the call it made; frames cannot supply it. */
+      forkPersonPress: z.literal(true).optional()
     })
     .strict()
 )

@@ -25,6 +25,8 @@ export type IngressEvent = {
   // member of the workspace sees it (a public repository or channel); otherwise only an account whose
   // person proved they see that container hears it, besides the installation's owner.
   container?: { id: string; open: boolean }
+  // BAD-1941. Routed only the first time any delivery carries this key (ci_failed: once per commit).
+  oncePer?: string
 }
 
 /** Where a bot's reply to a conversation is posted. */
