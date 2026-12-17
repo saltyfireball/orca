@@ -22,6 +22,8 @@ type Base = {
   actor: string | undefined
   deliveryId: string
   isPull: boolean
+  // BAD-1917: GitHub said the repository is public; anything else counts as private.
+  repoOpen: boolean
 }
 
 // Events whose text a person wrote, which a bot conversation may take (BAD-1893).
@@ -58,6 +60,7 @@ export function readGitHub(eventName: string, deliveryId: string, payload: unkno
     actorId,
     actor: label(sender.login),
     deliveryId,
+    repoOpen: repository.private === false,
     isPull: Object.keys(record(body.pull_request)).length > 0 || Object.keys(record(record(body.issue).pull_request)).length > 0
   })
   const issue = record(body.issue)
@@ -170,6 +173,7 @@ function sourceEvent(
       pr: extra.pr
     }),
     conversationId: `${at.installationId}:${at.repoId}:${at.number ?? `run-${extra.run ?? at.deliveryId}`}`.slice(0, 128),
+    container: { id: at.repoId, open: at.repoOpen },
     ...(at.number && extra.text && MESSAGE_EVENTS.has(event)
       ? {
           message: {

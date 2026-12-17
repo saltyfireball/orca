@@ -28,7 +28,7 @@ export function readSlack(payload: unknown): SlackRead {
     const ts = id(event.ts)
     if (channel && ts) {
       const thread = id(event.thread_ts) ?? ts
-      const read = slackEvent(event.type === 'app_mention' ? 'mentioned' : 'message', teamId, eventId, channel, thread, actorId, quoted(event.text))
+      const read = slackEvent(event.type === 'app_mention' ? 'mentioned' : 'message', teamId, eventId, channel, thread, actorId, quoted(event.text), event.channel_type === 'channel')
       const text = quoted(event.text)
       if (text) {
         // Slack sends a mention twice (app_mention and message, with different event ids): both are
@@ -49,7 +49,7 @@ export function readSlack(payload: unknown): SlackRead {
     const channel = id(item.channel)
     const ts = id(item.ts)
     if (channel && ts) {
-      const reacted = slackEvent('reaction', teamId, eventId, channel, ts, actorId, label(event.reaction))
+      const reacted = slackEvent('reaction', teamId, eventId, channel, ts, actorId, label(event.reaction), false)
       reacted.match.itemAuthorId = id(event.item_user)
       out.push(reacted)
     }
@@ -72,7 +72,9 @@ function slackPlaceKind(channelType: unknown): SourceMessage['place']['kind'] {
   }
 }
 
-function slackEvent(event: string, teamId: string, eventId: string, channel: string, thread: string, actorId: string, text: string | undefined): IngressEvent {
+// open: a public channel (channel_type 'channel'); a private one, a direct message and a reaction
+// (which names no channel type) are checked against the channel's members (BAD-1917).
+function slackEvent(event: string, teamId: string, eventId: string, channel: string, thread: string, actorId: string, text: string | undefined, open: boolean): IngressEvent {
   return {
     source: 'slack',
     workspaceId: teamId,
@@ -93,6 +95,7 @@ function slackEvent(event: string, teamId: string, eventId: string, channel: str
       occurredAt: Date.now(),
       text
     }),
-    conversationId: `${teamId}:${channel}:${thread}`.slice(0, 128)
+    conversationId: `${teamId}:${channel}:${thread}`.slice(0, 128),
+    container: { id: channel, open }
   }
 }

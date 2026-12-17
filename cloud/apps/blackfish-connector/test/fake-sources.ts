@@ -32,6 +32,11 @@ export type FakeSources = {
   // BAD-1916: comments someone else wrote, by id: a GitHub one on owner/repo#number, a Linear one on an issue.
   othersGithubComments: Record<string, { where: string; login: string }>
   othersLinearComments: Record<string, { issue: string; userId: string }>
+  // BAD-1917: what the signed-in person sees: repository ids per installation, Linear team ids, and
+  // each Slack channel's members.
+  githubRepoAccess: Record<string, number[]>
+  linearTeams: string[]
+  slackChannelMembers: Record<string, string[]>
   // Set once the Worker's origin is known: where the install page sends the browser back.
   setWorkerOrigin: (origin: string) => void
   // The install page installs the app on this account (GitHub's own choice in the real page).
@@ -95,6 +100,9 @@ export async function startFakeSources(): Promise<FakeSources> {
     activities: [],
     othersGithubComments: {},
     othersLinearComments: {},
+    githubRepoAccess: {},
+    linearTeams: [],
+    slackChannelMembers: {},
     setWorkerOrigin: (origin) => (workerOrigin = origin),
     installOn: { id: 4242001, login: 'octo-owner' }
   }
@@ -136,6 +144,12 @@ export async function startFakeSources(): Promise<FakeSources> {
           ? send(response, 200, { installations: fake.github.installations.map((row) => ({ id: row.id, account: { login: row.login } })) })
           : send(response, 401, {})
       }
+      const repos = /^\/ghapi\/user\/installations\/(\d+)\/repositories$/.exec(path)
+      if (repos) {
+        if (!auth.startsWith('Bearer ghu_')) return send(response, 401, {})
+        const ids = fake.githubRepoAccess[repos[1]!] ?? []
+        return send(response, 200, { total_count: ids.length, repositories: ids.map((repoId) => ({ id: repoId })) })
+      }
       const tokenFor = /^\/ghapi\/app\/installations\/(\d+)\/access_tokens$/.exec(path)
       if (tokenFor && request.method === 'POST') {
         const claims = verifyAppJwt(auth.replace(/^Bearer /, ''), publicPem)
@@ -169,7 +183,7 @@ export async function startFakeSources(): Promise<FakeSources> {
         const sent = JSON.parse(body) as { query: string; variables?: { input?: { issueId: string; body: string } } }
         if (sent.query.includes('viewer')) {
           if (!auth.startsWith('Bearer lin_oauth_')) return send(response, 401, {})
-          return send(response, 200, { data: { viewer: { ...fake.linear.viewer, organization: fake.linear.organization }, organization: fake.linear.organization } })
+          return send(response, 200, { data: { viewer: { ...fake.linear.viewer, organization: fake.linear.organization }, organization: fake.linear.organization, teams: { nodes: fake.linearTeams.map((teamId) => ({ id: teamId })) } } })
         }
         if (sent.query.includes('commentCreate')) {
           fake.posted.push({ source: 'linear', where: sent.variables?.input?.issueId ?? '', text: sent.variables?.input?.body ?? '', auth })
@@ -363,6 +377,10 @@ function extraRoutes(fake: FakeSources, method: string, path: string, url: URL, 
       .filter(({ post }) => post.source === 'slack' && post.where.startsWith(`${sent.channel}:`) && (!sent.ts || post.where === `${sent.channel}:${sent.ts}`))
       .map(({ post, ts }) => ({ ts, text: post.text, user: 'UAPPBOT1', ...(sent.ts ? { thread_ts: sent.ts } : {}) }))
     return ok({ ok: true, messages })
+  }
+  if (path === '/slapi/api/conversations.members') {
+    const members = fake.slackChannelMembers[(JSON.parse(body) as { channel: string }).channel]
+    return ok(members ? { ok: true, members, response_metadata: { next_cursor: '' } } : { ok: false, error: 'channel_not_found' })
   }
   if (path === '/slapi/api/chat.update' || path === '/slapi/api/chat.delete') {
     const sent = JSON.parse(body) as { channel: string; ts: string; text?: string; blocks?: unknown }

@@ -21,6 +21,10 @@ export type IngressEvent = {
   // BAD-1896. What the source verified about the actor beyond their id (Linear: their email), for a
   // Request access ask.
   actorDetail?: string
+  // BAD-1917. The repository (GitHub), team (Linear) or channel (Slack) it happened in. open: every
+  // member of the workspace sees it (a public repository or channel); otherwise only an account whose
+  // person proved they see that container hears it, besides the installation's owner.
+  container?: { id: string; open: boolean }
 }
 
 /** Where a bot's reply to a conversation is posted. */

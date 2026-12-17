@@ -9,8 +9,8 @@ import { createConnectLoginKey, openConnectLogin } from '../../../packages/conne
 import { ConnectorConnectRedeemSchema } from '../../../packages/connector-contract/src/connect-messages'
 import { ConnectorSharesMineSchema } from '../../../packages/connector-contract/src/share-messages'
 import { browse, startFakeSources, type FakeSources } from './fake-sources'
-import { FIXTURE, githubInstallationCreated, githubIssueComment, postGitHub, postLinear, postSlack, startConnectorWorker, type LocalWorker } from './worker-harness'
-import { helloBody, hostApi } from './connector-client'
+import { FIXTURE, githubInstallationCreated, githubIssueComment, linearIssueCreated, postGitHub, postLinear, postSlack, startConnectorWorker, type LocalWorker } from './worker-harness'
+import { helloBody, hostApi, rule } from './connector-client'
 
 const GITHUB_SECRET = 'github-webhook-secret-for-tests-only'
 const LINEAR_SECRET = 'linear-webhook-secret-for-tests-only'
@@ -187,6 +187,105 @@ describe('connect trips', () => {
     const link = /href="orca:\/\/slack\/link\?t=([A-Za-z0-9_-]{43})"/.exec(landed.text)
     expect(link).not.toBeNull()
     expect((await api.call('POST', '/v1/connector/slack/connect/redeem', { v: 1, result: link![1] })).status).toBe(200)
+  })
+})
+
+describe('what each account hears (BAD-1917)', () => {
+  // The triggers each host's hello lists: every comment, issue or message, in any place.
+  const rules = [rule('gh', 'github', 'comment'), rule('lin', 'linear', 'issue_created'), rule('sl', 'slack', 'message')]
+  async function heard(api: ReturnType<typeof hostApi>, rev: number): Promise<string[]> {
+    const polled = await api.poll(rev)
+    const deliveries = polled.body!.deliveries as unknown as { deliveryId: string; event: { place?: string; subject?: string } }[]
+    if (deliveries.length > 0) {
+      await api.ack(rev, deliveries.map((delivery) => ({ deliveryId: delivery.deliveryId, step: 'done', result: { outcome: 'accepted' } })))
+    }
+    return deliveries.map((delivery) => delivery.event.place ?? delivery.event.subject ?? '').sort()
+  }
+
+  it('gives an account only the private repositories, teams and channels its person sees; the owner hears all', async () => {
+    const saved = { user: sources.github.user, installations: sources.github.installations, slack: sources.slack, org: sources.linear.organization, viewer: sources.linear.viewer }
+    try {
+      const owner = await keyedHost()
+      const installation = 4242917
+      expect((await worker.admin('POST', '/admin/installations', { source: 'github', workspaceId: String(installation), workspaceName: 'scope-org', accountId: owner.accountId, ownerUserId: '9900500' })).status).toBe(200)
+      sources.github.installations = [{ id: installation, login: 'scope-org' }]
+      // Two people on one installation: one sees repository 7700401, the other 7700402.
+      const alpha = await keyedHost()
+      sources.github.user = { id: 9900501, login: 'alpha-dev', name: 'Alpha Dev' }
+      sources.githubRepoAccess[String(installation)] = [7700401]
+      expect((await (await trip(alpha.api, 'github')).redeem()).status).toBe(200)
+      const beta = await keyedHost()
+      sources.github.user = { id: 9900502, login: 'beta-dev', name: 'Beta Dev' }
+      sources.githubRepoAccess[String(installation)] = [7700402]
+      expect((await (await trip(beta.api, 'github')).redeem()).status).toBe(200)
+
+      // Linear: alpha's person sees team T-ALPHA, beta's sees T-BETA, in one organization.
+      sources.linear.organization = { id: 'org-scope-1', name: 'Scope Org', urlKey: 'scope' }
+      expect((await worker.admin('POST', '/admin/installations', { source: 'linear', workspaceId: 'org-scope-1', accountId: owner.accountId, ownerUserId: 'lin-owner-s', webhookSecret: LINEAR_SECRET })).status).toBe(200)
+      sources.linear.viewer = { ...saved.viewer, id: 'lin-alpha' }
+      sources.linearTeams = ['team-alpha']
+      expect((await (await trip(alpha.api, 'linear')).redeem()).status).toBe(200)
+      sources.linear.viewer = { ...saved.viewer, id: 'lin-beta' }
+      sources.linearTeams = ['team-beta']
+      expect((await (await trip(beta.api, 'linear')).redeem()).status).toBe(200)
+
+      // Slack: both people are in the team; only alpha's is in the private channel GSECRET.
+      expect((await worker.admin('POST', '/admin/installations', { source: 'slack', workspaceId: 'TSCOPE1', accountId: owner.accountId, ownerUserId: 'UOWNERS' })).status).toBe(200)
+      expect((await worker.admin('PUT', '/admin/post-tokens', { source: 'slack', workspaceId: 'TSCOPE1', token: 'xoxb-sample-scope-token' })).status).toBe(204)
+      sources.slack = { ...saved.slack, teamId: 'TSCOPE1', teamName: 'Scope Team', userId: 'UALPHA' }
+      expect((await (await trip(alpha.api, 'slack', { switchAccount: true })).redeem()).status).toBe(200)
+      sources.slack = { ...saved.slack, teamId: 'TSCOPE1', teamName: 'Scope Team', userId: 'UBETA' }
+      expect((await (await trip(beta.api, 'slack', { switchAccount: true })).redeem()).status).toBe(200)
+      sources.slackChannelMembers['GSECRET'] = ['UOWNERS', 'UALPHA']
+
+      const revs = { owner: await owner.api.hello(rules), alpha: await alpha.api.hello(rules), beta: await beta.api.hello(rules) }
+      const all = async () => ({ owner: await heard(owner.api, revs.owner), alpha: await heard(alpha.api, revs.alpha), beta: await heard(beta.api, revs.beta) })
+
+      const comment = (repoId: number, name: string, isPrivate: boolean) => ({
+        ...githubIssueComment('status?'),
+        installation: { id: installation },
+        repository: { id: repoId, full_name: `scope-org/${name}`, private: isPrivate }
+      })
+      await postGitHub(worker.origin, GITHUB_SECRET, 'issue_comment', comment(7700401, 'alpha-private', true))
+      await postGitHub(worker.origin, GITHUB_SECRET, 'issue_comment', comment(7700402, 'beta-private', true))
+      await postGitHub(worker.origin, GITHUB_SECRET, 'issue_comment', comment(7700403, 'nobodys-private', true))
+      await postGitHub(worker.origin, GITHUB_SECRET, 'issue_comment', comment(7700404, 'open-source', false))
+      expect(await all()).toEqual({
+        owner: ['scope-org/alpha-private', 'scope-org/beta-private', 'scope-org/nobodys-private', 'scope-org/open-source'],
+        alpha: ['scope-org/alpha-private', 'scope-org/open-source'],
+        beta: ['scope-org/beta-private', 'scope-org/open-source']
+      })
+
+      const issue = (teamId: string, name: string) => {
+        const made = linearIssueCreated('Scoped')
+        return { ...made, organizationId: 'org-scope-1', data: { ...made.data, id: `issue-${teamId}`, teamId, team: { id: teamId, key: name, name } } }
+      }
+      await postLinear(worker.origin, LINEAR_SECRET, issue('team-alpha', 'Alpha Team'), 'lin-scope-1')
+      await postLinear(worker.origin, LINEAR_SECRET, issue('team-beta', 'Beta Team'), 'lin-scope-2')
+      expect(await all()).toEqual({ owner: ['Alpha Team', 'Beta Team'], alpha: ['Alpha Team'], beta: ['Beta Team'] })
+
+      const message = (eventId: string, channel: string, channelType: string) => ({
+        type: 'event_callback',
+        team_id: 'TSCOPE1',
+        event_id: eventId,
+        authorizations: [{ user_id: 'UAPPBOT' }],
+        event: { type: 'message', user: 'UOWNERS', text: 'release at noon', channel, ts: `1700001${eventId.length}00.000100`, channel_type: channelType }
+      })
+      await postSlack(worker.origin, SLACK_SECRET, message('EvScope1', 'GSECRET', 'group'))
+      await postSlack(worker.origin, SLACK_SECRET, message('EvScope22', 'CLOBBY', 'channel'))
+      const slackHeard = await all()
+      const threads = (list: string[]) => list.map((subject) => subject.split('.')[0])
+      expect({ owner: threads(slackHeard.owner), alpha: threads(slackHeard.alpha), beta: threads(slackHeard.beta) }).toEqual({
+        owner: ['1700001800', '1700001900'],
+        alpha: ['1700001800', '1700001900'],
+        beta: ['1700001900']
+      })
+    } finally {
+      Object.assign(sources.github, { user: saved.user, installations: saved.installations })
+      sources.slack = saved.slack
+      sources.linear.organization = saved.org
+      sources.linear.viewer = saved.viewer
+    }
   })
 })
 

@@ -143,6 +143,29 @@ export async function grantAccess(db: D1Database, accountId: string, source: str
     .run()
 }
 
+/**
+ * BAD-1917. Replaces the containers (GitHub repository ids, Linear team ids) the account's person was
+ * shown in one workspace on their latest connect trip.
+ */
+export async function setAccessScope(db: D1Database, accountId: string, source: 'github' | 'linear', workspaceId: string, containers: readonly string[]): Promise<void> {
+  await ensureSchema(db)
+  const clear = db.prepare('DELETE FROM access_scope WHERE account_id = ? AND source = ? AND workspace_id = ?').bind(accountId, source, workspaceId)
+  const add = [...new Set(containers)].map((container) =>
+    db.prepare('INSERT INTO access_scope (account_id, source, workspace_id, container_id) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING').bind(accountId, source, workspaceId, container)
+  )
+  await db.batch([clear, ...add])
+}
+
+/** BAD-1917. The containers of one workspace the account's person proved they see. */
+export async function accessScope(db: D1Database, accountId: string, source: string, workspaceId: string): Promise<Set<string>> {
+  await ensureSchema(db)
+  const { results } = await db
+    .prepare('SELECT container_id FROM access_scope WHERE account_id = ? AND source = ? AND workspace_id = ?')
+    .bind(accountId, source, workspaceId)
+    .all<{ container_id: string }>()
+  return new Set(results.map((row) => row.container_id))
+}
+
 /** Every account that may hear a workspace's events, with its own person there ('' when unknown). */
 export async function accountsIn(
   db: D1Database,

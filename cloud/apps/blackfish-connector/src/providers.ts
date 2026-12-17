@@ -13,8 +13,11 @@ export type Proved = {
   notMember?: boolean
   // Linear: the person's own login, for the desktop that sent a loginKey.
   login?: { accessToken: string; refreshToken: string; expiresAt: number; clientId: string }
-  // GitHub: the app's installations this person can see, and their token for a later look.
-  installations?: { id: string; login: string }[]
+  // GitHub: the app's installations this person can see (with the repositories of each they see,
+  // BAD-1917), and their token for a later look.
+  installations?: { id: string; login: string; repos: string[] }[]
+  // Linear: the teams this person sees (BAD-1917).
+  teams?: string[]
   userToken?: string
 }
 
@@ -108,14 +111,38 @@ const GitHubInstallations = z.object({
   installations: z.array(z.object({ id: z.number().int().positive(), account: z.object({ login: z.string() }).nullish() }))
 })
 
-/** The GitHub App's installations a user token can see. */
-export async function gitHubInstallationsOf(env: Env, userToken: string): Promise<{ id: string; login: string }[]> {
+const GitHubRepos = z.object({ total_count: z.number().int().nonnegative(), repositories: z.array(z.object({ id: z.number().int().positive() })) })
+// Pages of 100 read per installation; a person who sees more is shown the first 2,000 (BAD-1917).
+const REPO_PAGES = 20
+
+/** BAD-1917. The repositories of one installation a user token can see, by id. */
+async function gitHubReposOf(env: Env, userToken: string, installationId: string): Promise<string[]> {
+  const repos: string[] = []
+  for (let page = 1; page <= REPO_PAGES; page++) {
+    const listed = await call(
+      `${sourceUrl(env, 'githubApi')}/user/installations/${encodeURIComponent(installationId)}/repositories?per_page=100&page=${page}`,
+      { headers: { authorization: `Bearer ${userToken}`, accept: 'application/vnd.github+json', 'user-agent': USER_AGENT } },
+      GitHubRepos
+    )
+    repos.push(...listed.repositories.map((repo) => String(repo.id)))
+    if (listed.repositories.length < 100 || repos.length >= listed.total_count) break
+  }
+  return repos
+}
+
+/** The GitHub App's installations a user token can see, each with the repositories it sees there. */
+export async function gitHubInstallationsOf(env: Env, userToken: string): Promise<{ id: string; login: string; repos: string[] }[]> {
   const listed = await call(
     `${sourceUrl(env, 'githubApi')}/user/installations?per_page=100`,
     { headers: { authorization: `Bearer ${userToken}`, accept: 'application/vnd.github+json', 'user-agent': USER_AGENT } },
     GitHubInstallations
   )
-  return listed.installations.map((row) => ({ id: String(row.id), login: row.account?.login ?? '' }))
+  const out: { id: string; login: string; repos: string[] }[] = []
+  for (const row of listed.installations) {
+    const id = String(row.id)
+    out.push({ id, login: row.account?.login ?? '', repos: await gitHubReposOf(env, userToken, id) })
+  }
+  return out
 }
 
 const LinearToken = z.object({
@@ -133,7 +160,9 @@ const LinearViewer = z.object({
       active: z.boolean(),
       guest: z.boolean().nullish(),
       organization: z.object({ id: z.string().min(1), name: z.string(), urlKey: z.string() })
-    })
+    }),
+    // BAD-1917: the teams the person sees (public ones and the private ones they are in).
+    teams: z.object({ nodes: z.array(z.object({ id: z.string().min(1) })) }).optional()
   })
 })
 
@@ -201,14 +230,14 @@ export async function finish(
       },
       LinearToken
     )
-    const { viewer } = (
+    const { viewer, teams } = (
       await call(
         `${sourceUrl(env, 'linearApi')}/graphql`,
         {
           method: 'POST',
           headers: { authorization: `Bearer ${token.access_token}`, 'content-type': 'application/json' },
           body: JSON.stringify({
-            query: '{ viewer { id name displayName email active guest organization { id name urlKey } } }'
+            query: '{ viewer { id name displayName email active guest organization { id name urlKey } } teams(first: 250) { nodes { id } } }'
           })
         },
         LinearViewer
@@ -223,6 +252,7 @@ export async function finish(
       },
       workspace: { id: viewer.organization.id, name: viewer.organization.name, urlKey: viewer.organization.urlKey },
       notMember: !viewer.active || viewer.guest === true,
+      teams: (teams?.nodes ?? []).map((team) => team.id),
       login: {
         accessToken: token.access_token,
         refreshToken: token.refresh_token,

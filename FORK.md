@@ -4103,6 +4103,27 @@ ones `SLRM-123 `).
       that owns the installation and every account whose person proved on a connect trip that they
       belong there (a GitHub installation their token sees, their Linear organization or Slack
       team), each with its own person as the rules' owner.
+    - _What each account hears (BAD-1917)._ The owner's account hears every event of its
+      workspace; any other account only those in a place its person sees, so a private repository
+      or channel is not handed to everyone who proved they belong to the workspace. Each event
+      carries its container (`container` on the ingress event: the GitHub repository with GitHub's
+      `private` flag, the Linear team, the Slack channel with its `channel_type`). A public
+      repository or channel is heard by all of them. A private GitHub repository counts when the
+      person's latest GitHub trip listed it (`/user/installations/<id>/repositories` with their
+      token, first 2,000), a Linear team when their latest Linear trip listed it (`teams` with their
+      token: the public teams and the private ones they are in; a Linear webhook does not say which
+      is private, so every team is checked), both kept in `access_scope` and replaced on each trip.
+      A private Slack channel, a direct message and a reaction (which names no channel type) count
+      when the person is in the channel, as `conversations.members` with the team's posting token
+      says, kept 5 minutes (`slack_channel_members`). An event with no container, a channel Slack
+      will not list, or a team with no posting token reaches no other account. Bot conversations
+      are unchanged: a person's own mention still reaches the bots they may ask. Left: access gained
+      or lost on GitHub or Linear after a trip counts only from the person's next trip (membership
+      webhooks do not refresh it). `test/finish.test.ts` (what each account hears) connects two
+      people to one GitHub installation with different repositories, one Linear organization with
+      different teams and one Slack team where only one is in a private channel: the owner hears
+      all, each member its own private repository and team plus the public repository, and only the
+      channel's member the private channel. It fails with the filter undone.
     - _Conversations._ A message that mentions the app (`@<app slug>` on GitHub, the org's mention
       names on Linear, `<@app user>` on Slack), optionally followed by a bot's handle, starts that
       bot's chat on its host: by handle, else the asker's default bot, else the only bot the asker
@@ -13313,6 +13334,7 @@ Apply these in this order. Each one is a single commit.
 615. `BAD-1925 Blackfish login gives a relay token only to a caller that proves it holds the relay host's private key: a request without proof gets a one-use X25519 challenge (428 host_proof_required), and the desktop's exchangeRelayAuthorization answers it once with an HMAC under the shared secret`
 616. `BAD-1920 A reversible Needs you question names the step its answer starts (--step local-edit, wording or approach may go ahead; push, force-push, send, delete, spend, sign-in, secret and other always wait), so a hard step goes ahead by default under no wording; a question with no step waits`
 617. `BAD-1912 An Android device's copy reaches the host clipboard only within 10 s of a person's own touch or key in the stream pane and with no other action on the device since; mobileEmulatorAndroidClipboardSync needs a person`
+618. `BAD-1917 The Blackfish connector hands an account that does not own a workspace's installation only the events in places its person sees: public repositories and channels, the GitHub repositories and Linear teams its connect trip listed, and private Slack channels its person is in`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

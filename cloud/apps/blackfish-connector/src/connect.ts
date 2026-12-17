@@ -14,7 +14,7 @@ import { installation, upsertInstallation, type HostIdentity } from './directory
 import { sourceUrl, type Env } from './env'
 import { json, refuse } from './http'
 import { appInstallCallback } from './linear-app'
-import { GITHUB_LINK_WORKSPACE, grantAccess, link } from './links'
+import { GITHUB_LINK_WORKSPACE, grantAccess, link, setAccessScope } from './links'
 import { authorizeUrl, configured, finish, gitHubInstallationsOf, pkceChallenge, type ConnectSource, type Proved } from './providers'
 import { ensureSchema } from './schema'
 
@@ -186,6 +186,7 @@ async function record(env: Env, trip: Trip, proved: Proved): Promise<void> {
     for (const row of proved.installations ?? []) {
       await upsertInstallation(env.DB, { source: 'github', workspaceId: row.id, workspaceName: row.login })
       await grantAccess(env.DB, trip.accountId, 'github', row.id, identity.userId)
+      await setAccessScope(env.DB, trip.accountId, 'github', row.id, row.repos)
     }
     return
   }
@@ -200,6 +201,9 @@ async function record(env: Env, trip: Trip, proved: Proved): Promise<void> {
     name: identity.handle
   })
   await grantAccess(env.DB, trip.accountId, trip.source, workspace.id, identity.userId)
+  if (trip.source === 'linear') {
+    await setAccessScope(env.DB, trip.accountId, 'linear', workspace.id, proved.teams ?? [])
+  }
 }
 
 /** The browser's return from the source's sign-in. */
@@ -280,6 +284,7 @@ export async function gitHubSetup(env: Env, url: URL): Promise<Response> {
   for (const row of installations) {
     await upsertInstallation(env.DB, { source: 'github', workspaceId: row.id, workspaceName: row.login })
     await grantAccess(env.DB, trip.accountId, 'github', row.id, trip.outcome.identity.userId)
+    await setAccessScope(env.DB, trip.accountId, 'github', row.id, row.repos)
   }
   const installed = query.data.installation_id !== undefined && installations.some((row) => row.id === query.data.installation_id)
   const install = query.data.setup_action === 'request' ? 'requested' : installed ? 'installed' : 'none'

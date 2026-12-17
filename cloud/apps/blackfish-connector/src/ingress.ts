@@ -4,6 +4,7 @@
 import { listenersFor, routeConversations } from './conversations'
 import { firstSighting, forgetSighting, hostsOf, installation, installationSecret, upsertInstallation, deleteInstallation } from './directory'
 import { accountsIn } from './links'
+import { eventsSeenBy } from './event-scope'
 import type { Env } from './env'
 import type { IngressEvent, IngressSource } from './events'
 import { readText, json, refuse } from './http'
@@ -40,8 +41,9 @@ type Routed = { queued: number; hosts: number | null; taken: number }
 
 /**
  * Routes events of one installation to every account that may hear it (its owner, and accounts whose
- * person proved on a connect trip they belong there, BAD-1893), each with its own person as the
- * owner; then a person's messages to the bot conversations they start or continue.
+ * person proved on a connect trip they belong there, BAD-1893, for what that person sees, BAD-1917),
+ * each with its own person as the owner; then a person's messages to the bot conversations they start
+ * or continue.
  */
 async function route(env: Env, source: IngressSource, workspaceId: string, events: IngressEvent[], botUserId: string, appNames: readonly string[]): Promise<Routed> {
   const owner = await installation(env.DB, source, workspaceId)
@@ -52,10 +54,13 @@ async function route(env: Env, source: IngressSource, workspaceId: string, event
   let queued = 0
   let hosts = 0
   for (const account of accounts) {
+    // BAD-1917: the installation's owner hears all of it; anyone else only what their person sees.
+    const heard = account.accountId === owner?.accountId ? events : await eventsSeenBy(env, source, workspaceId, account, events)
+    if (heard.length === 0 && events.length > 0) continue
     for (const hostId of await hostsOf(env.DB, account.accountId)) {
       hosts++
       const stub = env.HOST_QUEUE.get(env.HOST_QUEUE.idFromName(hostId))
-      for (const event of events) {
+      for (const event of heard) {
         queued += await stub.route({ ...event, ownerUserId: account.userId, botUserId })
       }
     }

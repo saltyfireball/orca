@@ -66,6 +66,23 @@ const STATEMENTS = [
     PRIMARY KEY (account_id, source, workspace_id)
   )`,
   `CREATE INDEX IF NOT EXISTS access_by_place ON access (source, workspace_id)`,
+  // BAD-1917. Inside such a workspace, the repositories (GitHub) and teams (Linear) the person was
+  // shown on that trip: an event in a private one reaches the account only when it is listed here.
+  `CREATE TABLE IF NOT EXISTS access_scope (
+    account_id TEXT NOT NULL,
+    source TEXT NOT NULL,
+    workspace_id TEXT NOT NULL,
+    container_id TEXT NOT NULL,
+    PRIMARY KEY (account_id, source, workspace_id, container_id)
+  )`,
+  // BAD-1917. Whether a Slack person is in a channel, as conversations.members said, kept a short while.
+  `CREATE TABLE IF NOT EXISTS slack_channel_members (
+    team_id TEXT NOT NULL,
+    channel_id TEXT NOT NULL,
+    members TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (team_id, channel_id)
+  )`,
   // A connect trip, from start to redeem: state is the provider's OAuth state, result the one-time
   // code the browser hands back. secret holds what only the trip needs (PKCE verifier, a sealed
   // login, a GitHub user token until its install check), encrypted; it is cleared at redeem.

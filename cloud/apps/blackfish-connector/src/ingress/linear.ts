@@ -191,6 +191,9 @@ function issueEvent(
       url,
       text
     }),
-    conversationId: `${organizationId}:${issueId}`.slice(0, 128)
+    conversationId: `${organizationId}:${issueId}`.slice(0, 128),
+    // BAD-1917: a Linear webhook does not say whether a team is private, so only the teams a person
+    // was shown on their connect trip count as theirs.
+    ...(teamId ? { container: { id: teamId, open: false } } : {})
   }
 }

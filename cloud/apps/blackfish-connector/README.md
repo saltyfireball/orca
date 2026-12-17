@@ -27,8 +27,11 @@ The repository never names the real domain: `wrangler.jsonc` is for local runs o
 - `/v1/shares/*` and `/v1/connector/bots/<id>/shares/<share>/{offer,devices/<id>}`: bot shares.
 - `/webhooks/github`, `/webhooks/linear`, `/webhooks/slack`: signed ingress. Each delivery id is
   routed once, to the hosts of every account that may hear that workspace (its owner, and accounts
-  whose person proved on a connect trip that they belong there). A message that mentions the app
-  starts a bot conversation (below).
+  whose person proved on a connect trip that they belong there). An account that does not own the
+  installation hears only what its person sees (BAD-1917): a public repository or channel, a GitHub
+  repository or Linear team its latest connect trip listed, and a private Slack channel or direct
+  message its person is in (`conversations.members` with the team's posting token, kept 5 minutes).
+  A message that mentions the app starts a bot conversation (below).
   A delivery no account hears yet is answered but not remembered, so a redelivery (GitHub keeps the
   id) is routed once the installer signs in or the organization is linked (BAD-1926). The answer is
   `{"ok":true,"queued":<deliveries>,"hosts":<hosts reached>}`, or `{"ok":true,"duplicate":true}`.
