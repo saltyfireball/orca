@@ -192,7 +192,8 @@ default bot; else the router bot (handle `dispatcher`, the quick-task router's d
 the bot whose handle is the app's own mention name; else the only bot the asker may ask. A mention
 no bot is picked for gets an answer in its thread: the handles to use when the asker may ask
 several, and on Slack and Linear a Request access ask, "No bot here takes requests from you yet." or
-"No bot is turned on here yet." A comment written by an app is never read as a message. Linear stores the
+"No bot is turned on here yet." A comment written by an app (an app user, whose email ends
+`@oauthapp.linear.app`, or one Linear marks `botActor`) is never read as a message. Linear stores the
 picked mention as a profile link (`[@Name](<https://linear.app/<org>/profiles/<handle>>)`), which the
 ingress reads as `@<handle>`, so an organization's `mentionNames` holds the app user's handle.
 

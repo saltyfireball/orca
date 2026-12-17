@@ -4077,8 +4077,10 @@ ones `SLRM-123 `).
     is the app's own mention name, else the only bot the asker may ask. A mention no bot is picked
     for is answered in its thread, never dropped: an asker who may ask several bots is told the
     handles ("Which bot? ..."), on Slack and Linear someone not taken gets the Request access ask or
-    a short note, and a place where no bot is on says so. A Linear comment an app wrote (`botActor`,
-    or a non-user actor) is no one's message, so the connector's notes never come back to it.
+    a short note, and a place where no bot is on says so. A Linear comment or issue an app wrote
+    (`botActor`, a non-user actor, or an app user: a user whose email ends `@oauthapp.linear.app`)
+    is still an event for rules but never a bot conversation's message, so neither the connector's
+    notes nor another app's comments start or continue a chat.
   - **Bot conversations, connect trips, links and shares (BAD-1893).** The rest of the contract,
     multi-user, so a Blackfish-provider host has every connector feature an Orca-provider host has
     except those listed under Not built yet.
@@ -13211,6 +13213,7 @@ Apply these in this order. Each one is a single commit.
 609. `BAD-1935 With forkCloudProvider blackfish the Mobile download step's QR line, the app rail's Mobile label and Settings > Mobile's remote-host pane name Blackfish; AppRail's page labels and icons moved to app-rail-destination-display.tsx`
 610. `BAD-1937 Tests: upstream's device registry durability test fails the directory sync after the registry file's rename instead of the second fsync, which the fork's device rows record (BAD-1579) takes first; test only`
 611. `BAD-1927 The Blackfish connector takes Linear agent session events (created, prompted) from the OAuth app's webhook: an immediate thought, the session's comment routed once with its Comment webhook, and the bot's reply posted as the session's response activity; a mention that names no bot goes to the router bot (dispatcher), else the bot named like the app, and one no bot takes is answered in its thread`
+612. `BAD-1927 A Linear comment or issue written by an app user (email on oauthapp.linear.app) or marked botActor never starts or continues a bot conversation in the Blackfish connector, so a mention typed by another app does not get an access ask`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -401,10 +401,13 @@ describe('Linear agent sessions (BAD-1927)', () => {
     expect(note).toMatchObject({ source: 'linear', where: 'issue-61', auth: `Bearer lin_app_token_${org}` })
     expect(note.text).toBe('Which bot? Mention me with a bot\'s handle first, like "reviewer <what to do>". Bots here: reviewer, writer.')
     expect((await owner.api.poll(rev)).body!.deliveries).toEqual([])
-    // The app's own comment comes back as a webhook: not a message, so nothing more is posted.
+    // An app's comment comes back as a webhook: not a message, so nothing more is posted. Linear
+    // names an app user as a user whose email is on oauthapp.linear.app, or marks botActor.
     const posted = sources.posted.length
     const own = comment(org, '61', '@sample-app reviewer, as the app')
     expect((await postLinear(worker.origin, LINEAR_SECRET, { ...own, data: { ...own.data, id: 'comment-61b', botActor: 'app' } })).status).toBe(200)
+    const appUser = { ...comment(org, '61', '@sample-app what changed? (written by another app)'), actor: { id: 'app-user-9', name: 'Other App', type: 'user', email: 'f00d@oauthapp.linear.app' } }
+    expect((await postLinear(worker.origin, LINEAR_SECRET, { ...appUser, data: { ...appUser.data, id: 'comment-61c' } })).status).toBe(200)
     expect(sources.posted.length).toBe(posted)
     expect((await owner.api.poll(rev)).body!.deliveries).toEqual([])
   })

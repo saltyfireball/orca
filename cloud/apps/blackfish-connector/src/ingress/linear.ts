@@ -44,6 +44,8 @@ export function readLinear(deliveryId: string, payload: unknown, mentionNames: r
     return { organizationId, timestampMs, events: [] }
   }
   const out: IngressEvent[] = []
+  // Written by an app, not a person: still an event for rules, never a bot conversation's message.
+  const byApp = Boolean(data.botActor) || (typeof actor.type === 'string' && actor.type !== 'user') || isAppUser(actor.email)
   if (type === 'Issue') {
     const actorId = id(actor.id) ?? id(data.creatorId)
     if (!actorId) {
@@ -59,17 +61,13 @@ export function readLinear(deliveryId: string, payload: unknown, mentionNames: r
       if (mentionNames.length > 0 && mentions(text, mentionNames)) {
         const mentioned = issueEvent('mentioned', organizationId, deliveryId, issue, actorId, label(actor.name), text, link(body.url))
         const issueId = id(data.id)
-        out.push(withMessage(mentioned, issueId ? issueKey(issueId) : deliveryId, organizationId, issueId, text, true))
+        out.push(byApp ? mentioned : withMessage(mentioned, issueId ? issueKey(issueId) : deliveryId, organizationId, issueId, text, true))
       }
     } else if (action === 'update') {
       if ('stateId' in updatedFrom) push('issue_moved')
       if ('assigneeId' in updatedFrom && data.assigneeId) push('assigned')
     }
   } else if (type === 'Comment' && action === 'create') {
-    // A comment an app wrote (this app's replies and notes too) is never a person's message.
-    if (data.botActor || (typeof actor.type === 'string' && actor.type !== 'user')) {
-      return { organizationId, timestampMs, events: [] }
-    }
     const actorId = id(actor.id) ?? id(data.userId)
     const text = quoted(linearMentionsAsHandles(data.body))
     const issue = record(data.issue)
@@ -79,7 +77,11 @@ export function readLinear(deliveryId: string, payload: unknown, mentionNames: r
       const event = issueEvent(mentioned ? 'mentioned' : 'comment', organizationId, deliveryId, { ...issue, id: issueId, team: record(issue.team) }, actorId, label(actor.name ?? record(data.user).name), text, link(body.url))
       // A comment that mentions no one may still continue a bot's conversation on its issue (BAD-1893).
       const commentId = id(data.id)
-      out.push({ ...withMessage(event, commentId ? commentKey(commentId) : deliveryId, organizationId, issueId, text, mentioned), ...(mentioned ? {} : { conversationOnly: true as const }) })
+      if (!byApp) {
+        out.push({ ...withMessage(event, commentId ? commentKey(commentId) : deliveryId, organizationId, issueId, text, mentioned), ...(mentioned ? {} : { conversationOnly: true as const }) })
+      } else if (mentioned) {
+        out.push(event)
+      }
     }
   } else if (type === 'AgentSessionEvent') {
     return readAgentSession(deliveryId, body, organizationId, timestampMs)
@@ -118,7 +120,7 @@ function readAgentSession(deliveryId: string, body: Record<string, unknown>, org
     : (content.body ?? activity.body)
   const text = quoted(linearMentionsAsHandles(raw))
   const commentId = action === 'created' ? id(comment.id) ?? id(session.commentId) : id(activity.sourceCommentId)
-  if (!actorId || !text) {
+  if (!actorId || !text || isAppUser(who.email)) {
     return read
   }
   const key = commentId ? commentKey(commentId) : action === 'created' ? issueKey(issueId) : deliveryId
@@ -128,6 +130,13 @@ function readAgentSession(deliveryId: string, body: Record<string, unknown>, org
   const email = typeof who.email === 'string' && who.email.length <= 254 ? who.email : undefined
   read.events.push({ ...message, conversationOnly: true, ...(email ? { actorDetail: email } : {}) })
   return read
+}
+
+// An app user (an OAuth app installed with actor=app, this connector's own included) is a Linear
+// user whose email is on this domain; its comments are not a person's words.
+const APP_USER_EMAIL = '@oauthapp.linear.app'
+export function isAppUser(email: unknown): boolean {
+  return typeof email === 'string' && email.toLowerCase().endsWith(APP_USER_EMAIL)
 }
 
 function withMessage(event: IngressEvent, messageKey: string, organizationId: string, issueId: string | undefined, text: string | undefined, mentioned: boolean): IngressEvent {
