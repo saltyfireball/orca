@@ -50,7 +50,7 @@ export class DesktopRelayService {
   private livenessTimer: ReturnType<typeof setInterval> | null = null
   private stopped = false
 
-  constructor(options: DesktopRelayServiceOptions) {
+  constructor(readonly options: DesktopRelayServiceOptions) {
     const keypair = options.runtimeRpc.getE2EEKeypair()
     const mobileSocketWiring = options.runtimeRpc.getMobileSocketWiring()
     if (!keypair || !mobileSocketWiring) {

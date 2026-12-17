@@ -25,6 +25,8 @@ export type ForkMobileCopy = {
   mobileClose: string
   introLead: string
   openAppAndScan: string
+  /** The download step's line under its store QR (BAD-1935). */
+  downloadLead: string
   pairingQrError: string
   pairedLead: string
   /** The phone mock's app title ("Orca") and its label. */
@@ -82,6 +84,10 @@ export function useForkMobileCopy(): ForkMobileCopy | null {
     openAppAndScan: t(
       'fork.mobile.openAppAndScan',
       'Open Blackfish Mobile, tap <strong>Pair Desktop</strong>, and scan the code.'
+    ),
+    downloadLead: t(
+      'fork.mobile.downloadLead',
+      "Scan this download QR with your phone's camera. Already have Blackfish Mobile? Continue to step 2 for the pairing QR."
     ),
     pairingQrError: t(
       'fork.mobile.pairingQrError',

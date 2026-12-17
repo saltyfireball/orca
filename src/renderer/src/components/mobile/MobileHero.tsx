@@ -9,6 +9,7 @@ import type { MobileRelayMintFailure } from '../../../../shared/remote-runtime/r
 import { MobileHeroPairingStep } from './MobileHeroPairingStep'
 import { MobileAndroidInstallHelp } from './MobileAndroidInstallHelp'
 import { useTranslate } from '@/i18n/use-translate'
+import { useForkMobileCopy } from '@/fork/cloud-sign-in-copy/fork-mobile-copy'
 
 export type Platform = 'ios' | 'android'
 export type StepIndex = 0 | 1
@@ -91,6 +92,7 @@ export function HeroFlow({
   onDone
 }: HeroFlowProps): React.JSX.Element {
   const t = useTranslate()
+  const forkMobile = useForkMobileCopy()
   const isLast = stepIdx === 1
   const screenRefs = useRef<(HTMLDivElement | null)[]>([])
   const [viewportHeight, setViewportHeight] = useState<number>()
@@ -138,10 +140,11 @@ export function HeroFlow({
                 {t('auto.components.mobile.MobileHero.0d9b33299e', 'Download the app.')}
               </h2>
               <p className="mp-lead-sm">
-                {t(
-                  'auto.components.mobile.MobileHero.e75647ace0',
-                  "Scan this download QR with your phone's camera. Already have Orca Mobile? Continue to step 2 for the pairing QR."
-                )}
+                {forkMobile?.downloadLead ??
+                  t(
+                    'auto.components.mobile.MobileHero.e75647ace0',
+                    "Scan this download QR with your phone's camera. Already have Orca Mobile? Continue to step 2 for the pairing QR."
+                  )}
               </p>
               <div className="mp-tab-toggle">
                 <button
