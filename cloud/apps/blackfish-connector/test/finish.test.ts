@@ -14,6 +14,7 @@ import { helloBody, hostApi } from './connector-client'
 
 const GITHUB_SECRET = 'github-webhook-secret-for-tests-only'
 const LINEAR_SECRET = 'linear-webhook-secret-for-tests-only'
+const LINEAR_APP_SECRET = 'linear-app-webhook-secret-for-tests-only'
 const SLACK_SECRET = 'slack-signing-secret-for-tests-only'
 const NONCE = 'n'.repeat(43)
 
@@ -31,6 +32,7 @@ beforeAll(async () => {
     GITHUB_WEBHOOK_SECRET: GITHUB_SECRET,
     GITHUB_APP_SLUG: 'sample-app',
     SLACK_SIGNING_SECRET: SLACK_SECRET,
+    LINEAR_APP_WEBHOOK_SECRET: LINEAR_APP_SECRET,
     LOGIN_JWKS: JSON.stringify({ keys: [jwk] })
   })
   sources.setWorkerOrigin(worker.origin)
@@ -299,6 +301,112 @@ describe('bot conversations', () => {
     // Another person's profile link is not a mention of the app.
     expect((await postLinear(worker.origin, LINEAR_SECRET, comment('23', 'ask https://linear.app/sample/profiles/sample-bottle'), 'linear-chat-23')).status).toBe(200)
     expect((await owner.api.poll(rev)).body!.deliveries.filter((delivery) => (delivery as { kind?: string }).kind === 'start')).toEqual([])
+  })
+})
+
+describe('Linear agent sessions (BAD-1927)', () => {
+  const team = { id: 'team-1', key: 'SMP', name: 'Sample' }
+  async function linkedOrg(org: string, bots: unknown[]) {
+    const owner = await keyedHost()
+    expect(
+      (await worker.admin('POST', '/admin/installations', { source: 'linear', workspaceId: org, accountId: owner.accountId, ownerUserId: 'linear-owner', webhookSecret: LINEAR_SECRET, mentionNames: ['sample-app'] })).status
+    ).toBe(200)
+    expect((await worker.admin('PUT', '/admin/post-tokens', { source: 'linear', workspaceId: org, token: `lin_app_token_${org}` })).status).toBe(204)
+    return { owner, rev: await hello(owner.api, bots) }
+  }
+  const comment = (org: string, n: string, body: string) => ({
+    action: 'create',
+    type: 'Comment',
+    organizationId: org,
+    url: `https://linear.app/sample/issue/SMP-${n}/sample#comment-${n}`,
+    actor: { id: 'linear-owner', name: 'Olive', type: 'user' },
+    data: { id: `comment-${n}`, body, issueId: `issue-${n}`, issue: { id: `issue-${n}`, identifier: `SMP-${n}`, team } }
+  })
+  const session = (org: string, n: string, body: string, creator = 'linear-owner') => ({
+    action: 'created',
+    type: 'AgentSessionEvent',
+    organizationId: org,
+    appUserId: 'app-user-1',
+    agentSession: {
+      id: `session-${n}`,
+      issue: { id: `issue-${n}`, identifier: `SMP-${n}`, title: 'Sample', url: `https://linear.app/sample/issue/SMP-${n}/sample`, teamId: team.id, team },
+      comment: { id: `comment-${n}`, body },
+      creator: { id: creator, name: 'Olive', email: 'olive@example.test' }
+    }
+  })
+  const activitiesOf = (sessionId: string) => sources.activities.filter((entry) => entry.sessionId === sessionId).map(({ type, body, auth }) => ({ type, body, auth }))
+
+  it('acknowledges a mention session at once, routes it once with its Comment, and answers it with the reply', async () => {
+    const org = 'org-session-1'
+    const { owner, rev } = await linkedOrg(org, [bot([{ source: 'linear', workspaceId: org, members: [] }])])
+    const body = '[@Sample App](<https://linear.app/sample/profiles/sample-app>) please triage'
+    // The app's own webhook, signed with the app's secret; the organization's webhook with its own.
+    expect((await postLinear(worker.origin, LINEAR_APP_SECRET, session(org, '31', body))).status).toBe(200)
+    expect(activitiesOf('session-31')).toEqual([{ type: 'thought', body: 'On it.', auth: `Bearer lin_app_token_${org}` }])
+    const starts = (await pollUntil(owner.api, rev)).filter((delivery) => delivery.kind === 'start')
+    expect(starts).toHaveLength(1)
+    // The host is done with it before the same comment's Comment webhook arrives: still not a second start.
+    expect((await owner.api.ack(rev, [{ deliveryId: starts[0]!.deliveryId, step: 'done', result: { outcome: 'accepted' } }])).status).toBe(204)
+    expect((await postLinear(worker.origin, LINEAR_SECRET, comment(org, '31', body))).status).toBe(200)
+    expect((await owner.api.poll(rev)).body!.deliveries).toEqual([])
+    expect(starts[0]).toMatchObject({ prompt: 'please triage', asker: { role: 'owner', place: { kind: 'issue', id: 'SMP-31' } } })
+    const before = sources.posted.length
+    expect((await owner.api.call('POST', '/v1/connector/replies', { v: 1, replyId: 'session-reply-1', conversation: starts[0]!.conversation, turnId: Date.now(), text: 'Triaged.' })).status).toBe(200)
+    expect(activitiesOf('session-31').at(-1)).toEqual({ type: 'response', body: 'Triaged.', auth: `Bearer lin_app_token_${org}` })
+    expect(sources.posted.length).toBe(before)
+    // The session is answered: the next reply on the issue is a comment again.
+    expect((await owner.api.call('POST', '/v1/connector/replies', { v: 1, replyId: 'session-reply-2', conversation: starts[0]!.conversation, turnId: Date.now(), text: 'One more thing.' })).status).toBe(200)
+    expect(sources.posted.at(-1)).toMatchObject({ source: 'linear', where: 'issue-31', text: 'One more thing.' })
+    expect(activitiesOf('session-31')).toHaveLength(2)
+  })
+
+  it('answers a session nobody takes instead of leaving it waiting', async () => {
+    const org = 'org-session-2'
+    await linkedOrg(org, [bot([{ source: 'linear', workspaceId: org, members: [] }])])
+    expect((await postLinear(worker.origin, LINEAR_APP_SECRET, session(org, '41', '@sample-app hello', 'linear-stranger'))).status).toBe(200)
+    expect(activitiesOf('session-41').map((entry) => entry.type)).toEqual(['thought', 'response'])
+  })
+
+  it('asks the router bot, else the bot named like the app, when the word after the mention is not a handle', async () => {
+    const org = 'org-session-3'
+    const rows = [{ source: 'linear', workspaceId: org, members: [] }]
+    const { owner, rev } = await linkedOrg(org, [
+      bot(rows),
+      bot(rows, { id: 'bot-app', name: 'Sample App', handle: 'sample-app' }),
+      bot(rows, { id: 'bot-router', name: 'Router', handle: 'dispatcher' })
+    ])
+    const placeOf = (botId: string) => Buffer.from(JSON.stringify(['bot', botId])).toString('base64url')
+    expect((await postLinear(worker.origin, LINEAR_SECRET, comment(org, '51', '@sample-app live check, answer pong'))).status).toBe(200)
+    const [routed] = await pollUntil(owner.api, rev)
+    expect(routed).toMatchObject({ kind: 'start', prompt: 'live check, answer pong', placeId: placeOf('bot-router') })
+    // A named handle still wins.
+    expect((await postLinear(worker.origin, LINEAR_SECRET, comment(org, '52', '@sample-app reviewer look at this'))).status).toBe(200)
+    const [named] = await pollUntil(owner.api, rev)
+    expect(named).toMatchObject({ kind: 'start', prompt: 'look at this', placeId: placeOf('bot-1') })
+    const done = (delivery: Record<string, unknown>) => ({ deliveryId: delivery.deliveryId, step: 'done', result: { outcome: 'accepted' } })
+    expect((await owner.api.ack(rev, [done(routed!), done(named!)])).status).toBe(204)
+    // Without a router, the bot named like the app.
+    const rev2 = await hello(owner.api, [bot(rows), bot(rows, { id: 'bot-app', name: 'Sample App', handle: 'sample-app' })])
+    expect((await postLinear(worker.origin, LINEAR_SECRET, comment(org, '53', '@sample-app live check'))).status).toBe(200)
+    const [byApp] = await pollUntil(owner.api, rev2)
+    expect(byApp).toMatchObject({ kind: 'start', prompt: 'live check', placeId: placeOf('bot-app') })
+  })
+
+  it('names the handles to use when a mention could mean several bots, and never answers its own note', async () => {
+    const org = 'org-session-4'
+    const rows = [{ source: 'linear', workspaceId: org, members: [] }]
+    const { owner, rev } = await linkedOrg(org, [bot(rows), bot(rows, { id: 'bot-2', name: 'Writer', handle: 'writer' })])
+    expect((await postLinear(worker.origin, LINEAR_SECRET, comment(org, '61', '@sample-app what changed?'))).status).toBe(200)
+    const note = sources.posted.at(-1)!
+    expect(note).toMatchObject({ source: 'linear', where: 'issue-61', auth: `Bearer lin_app_token_${org}` })
+    expect(note.text).toBe('Which bot? Mention me with a bot\'s handle first, like "reviewer <what to do>". Bots here: reviewer, writer.')
+    expect((await owner.api.poll(rev)).body!.deliveries).toEqual([])
+    // The app's own comment comes back as a webhook: not a message, so nothing more is posted.
+    const posted = sources.posted.length
+    const own = comment(org, '61', '@sample-app reviewer, as the app')
+    expect((await postLinear(worker.origin, LINEAR_SECRET, { ...own, data: { ...own.data, id: 'comment-61b', botActor: 'app' } })).status).toBe(200)
+    expect(sources.posted.length).toBe(posted)
+    expect((await owner.api.poll(rev)).body!.deliveries).toEqual([])
   })
 })
 

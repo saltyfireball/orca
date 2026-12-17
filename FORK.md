@@ -4061,6 +4061,24 @@ ones `SLRM-123 `).
     URL), which the Linear ingress reads as `@handle` before matching the organization's mention
     names. `GET /admin/linear/workspaces/<id>/viewer` reads who the stored token posts as (an app
     user answers `app: true`), through the same token path a post takes, without showing it.
+    Agent sessions: with `app:mentionable` a mention of the app user opens a Linear agent session,
+    which Linear marks unresponsive unless an activity follows within about 10 seconds. The OAuth
+    app's own webhook (its "Agent session events" category, signed with the app's secret
+    `LINEAR_APP_WEBHOOK_SECRET`) posts `AgentSessionEvent` `created` and `prompted` to
+    `/webhooks/linear`. The connector sends a `thought` ("On it.") with the posting token at once,
+    routes the session's comment as a conversation-only mention, and the bot's next reply on that
+    issue is the session's `response` activity (a comment again once the session is answered, or
+    when Linear refuses the activity). A session nobody takes gets a short response; one not on an
+    issue says so; a Stop prompt is not routed. A comment and the session it opened share one
+    message key (`comment:<id>`; an issue description's mention `issue:<id>`), claimed once in
+    `ingress_seen`, so a mention is never routed twice, even after the host is done with the first.
+    A mention whose next word is not a bot's handle (and no default bot of the asker's) goes to the
+    router bot, handle `dispatcher` (the quick-task router's default name), else the bot whose handle
+    is the app's own mention name, else the only bot the asker may ask. A mention no bot is picked
+    for is answered in its thread, never dropped: an asker who may ask several bots is told the
+    handles ("Which bot? ..."), on Slack and Linear someone not taken gets the Request access ask or
+    a short note, and a place where no bot is on says so. A Linear comment an app wrote (`botActor`,
+    or a non-user actor) is no one's message, so the connector's notes never come back to it.
   - **Bot conversations, connect trips, links and shares (BAD-1893).** The rest of the contract,
     multi-user, so a Blackfish-provider host has every connector feature an Orca-provider host has
     except those listed under Not built yet.
@@ -13192,6 +13210,7 @@ Apply these in this order. Each one is a single commit.
 608. `BAD-1935 A Relay pairing mint refused as not included re-reads the account's capabilities once (throttled to one read every 15 seconds) and mints again, so Relay granted on the service after sign-in pairs without a restart`
 609. `BAD-1935 With forkCloudProvider blackfish the Mobile download step's QR line, the app rail's Mobile label and Settings > Mobile's remote-host pane name Blackfish; AppRail's page labels and icons moved to app-rail-destination-display.tsx`
 610. `BAD-1937 Tests: upstream's device registry durability test fails the directory sync after the registry file's rename instead of the second fsync, which the fork's device rows record (BAD-1579) takes first; test only`
+611. `BAD-1927 The Blackfish connector takes Linear agent session events (created, prompted) from the OAuth app's webhook: an immediate thought, the session's comment routed once with its Comment webhook, and the bot's reply posted as the session's response activity; a mention that names no bot goes to the router bot (dispatcher), else the bot named like the app, and one no bot takes is answered in its thread`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

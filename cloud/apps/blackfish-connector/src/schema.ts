@@ -111,6 +111,13 @@ const STATEMENTS = [
     created_at INTEGER NOT NULL,
     PRIMARY KEY (source, conversation_id)
   )`,
+  // A Linear agent session waiting for its answer, per conversation (organization:issue): the bot's
+  // next reply there is posted as the session's response activity.
+  `CREATE TABLE IF NOT EXISTS linear_sessions (
+    conversation_id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    at INTEGER NOT NULL
+  )`,
   // A reply posted once per (host, replyId), so a retry answers the same message.
   `CREATE TABLE IF NOT EXISTS replies (
     host_id TEXT NOT NULL,

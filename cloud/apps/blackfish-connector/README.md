@@ -125,7 +125,8 @@ outside the app's own workspace) with its own link and posting token.
 
 `@<app> [handle] words` in a GitHub issue or pull request (the app's slug), a Linear issue or comment
 (the organization's mention names) or Slack (`<@app user>`) starts the bot's chat on its host: the
-bot named by the handle, else the asker's default bot, else the only bot the asker may ask there.
+bot named by the handle, else the asker's default bot, else the router bot `dispatcher`, else the bot
+named like the app, else the only bot the asker may ask there (BAD-1927).
 The asker must be the account's own person in that workspace or on the bot's Who can ask for it.
 The thread is then the bot's: later messages there from people who may ask continue it. Replies are
 posted as the GitHub App (needs `GITHUB_APP_ID` and `GITHUB_APP_PRIVATE_KEY`, and the app's Issues
@@ -169,7 +170,29 @@ curl -H "authorization: Bearer $ADMIN_TOKEN" https://connector.<domain>/admin/li
 # -> {"id":"...","name":"<app name>","displayName":"<handle>","app":true,"organization":{"id":"...","name":"..."}}
 ```
 
-To ask a bot in Linear, type `@` and pick the app in the editor, then the words. Linear stores the
+### Linear: agent sessions (BAD-1927)
+
+With `app:mentionable`, a mention of the app user opens a Linear agent session, and Linear marks the
+agent unresponsive unless it sends an activity within about 10 seconds. Turn on the OAuth app's own
+webhook: Linear > Settings > API > OAuth applications > the app > Webhooks on, URL
+`https://connector.<domain>/webhooks/linear`, and only "Agent session events" ticked (the
+organization's webhook already sends Issues and Comments). Store the signing secret shown there as
+`BLACKFISH_LINEAR_APP_WEBHOOK_SECRET` and deploy.
+
+Then a session's `created` event gets a `thought` ("On it.") at once, with the posting token; its
+comment is routed like a comment mention (only once, whichever of the two webhooks comes first), and
+the bot's next reply on that issue is posted as the session's `response` activity, which Linear
+shows as the app's reply in that thread. A follow-up in the session (`prompted`) continues the
+conversation the same way. A session no bot takes gets a short response saying so.
+
+To ask a bot in Linear, type `@` and pick the app in the editor, then the words.
+
+Which bot a mention asks, everywhere: the bot whose handle follows the mention; else the asker's
+default bot; else the router bot (handle `dispatcher`, the quick-task router's default name); else
+the bot whose handle is the app's own mention name; else the only bot the asker may ask. A mention
+no bot is picked for gets an answer in its thread: the handles to use when the asker may ask
+several, and on Slack and Linear a Request access ask, "No bot here takes requests from you yet." or
+"No bot is turned on here yet." A comment written by an app is never read as a message. Linear stores the
 picked mention as a profile link (`[@Name](<https://linear.app/<org>/profiles/<handle>>)`), which the
 ingress reads as `@<handle>`, so an organization's `mentionNames` holds the app user's handle.
 
@@ -240,6 +263,7 @@ the Worker's own name (`SECRETS` in `scripts/deploy-config.mjs`):
 | `GITHUB_APP_PRIVATE_KEY` (PEM), `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` | `BLACKFISH_GITHUB_APP_PRIVATE_KEY`, `BLACKFISH_GITHUB_APP_CLIENT_ID`, `BLACKFISH_GITHUB_APP_CLIENT_SECRET` |
 | `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET` (optional) | `BLACKFISH_LINEAR_CLIENT_ID`, `BLACKFISH_LINEAR_CLIENT_SECRET` |
 | `LINEAR_WEBHOOK_SECRET` | `BLACKFISH_CONNECTOR_LINEAR_WEBHOOK_SECRET` |
+| `LINEAR_APP_WEBHOOK_SECRET` (optional: the OAuth app's webhook, agent sessions) | `BLACKFISH_LINEAR_APP_WEBHOOK_SECRET` |
 | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` | `BLACKFISH_SLACK_CLIENT_ID`, `BLACKFISH_SLACK_CLIENT_SECRET` |
 | `SLACK_SIGNING_SECRET` | `BLACKFISH_CONNECTOR_SLACK_SIGNING_SECRET` |
 

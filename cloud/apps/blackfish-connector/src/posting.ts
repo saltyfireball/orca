@@ -122,6 +122,48 @@ export async function linearPostingViewer(env: Env, organizationId: string): Pro
   return { id: viewer.id, name: viewer.name, ...(viewer.displayName ? { displayName: viewer.displayName } : {}), app: viewer.app === true, organization }
 }
 
+/** Records the Linear agent session a conversation's next reply answers (the newest one wins). */
+export async function openLinearSession(env: Env, organizationId: string, issueId: string, sessionId: string): Promise<void> {
+  await ensureSchema(env.DB)
+  await env.DB.prepare('INSERT INTO linear_sessions (conversation_id, session_id, at) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET session_id = excluded.session_id, at = excluded.at')
+    .bind(`${organizationId}:${issueId}`, sessionId, Date.now())
+    .run()
+}
+
+/** Closes a Linear agent session still waiting for its answer; false when something answered it first. */
+export async function closeLinearSession(env: Env, organizationId: string, issueId: string, sessionId: string): Promise<boolean> {
+  await ensureSchema(env.DB)
+  const done = await env.DB.prepare('DELETE FROM linear_sessions WHERE conversation_id = ? AND session_id = ?').bind(`${organizationId}:${issueId}`, sessionId).run()
+  return (done.meta.changes ?? 0) > 0
+}
+
+/** Takes (and forgets) the session a reply on this Linear issue answers, if one waits. */
+async function takeLinearSession(env: Env, organizationId: string, issueId: string): Promise<string | null> {
+  await ensureSchema(env.DB)
+  const row = await env.DB.prepare('DELETE FROM linear_sessions WHERE conversation_id = ? RETURNING session_id').bind(`${organizationId}:${issueId}`).first<{ session_id: string }>()
+  return row?.session_id ?? null
+}
+
+export type LinearActivity = { type: 'thought'; body: string } | { type: 'response'; body: string } | { type: 'error'; body: string }
+
+/** Sends one agent activity to a Linear agent session as the installed app; the activity's id. */
+export async function linearActivity(env: Env, organizationId: string, sessionId: string, content: LinearActivity): Promise<string> {
+  const token = await postToken(env, 'linear', organizationId)
+  const sent = await call(
+    `${sourceUrl(env, 'linearApi')}/graphql`,
+    {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        query: 'mutation ($input: AgentActivityCreateInput!) { agentActivityCreate(input: $input) { success agentActivity { id } } }',
+        variables: { input: { agentSessionId: sessionId, content } }
+      })
+    },
+    z.object({ data: z.object({ agentActivityCreate: z.object({ success: z.literal(true), agentActivity: z.object({ id: z.string().min(1) }) }) }) })
+  )
+  return sent.data.agentActivityCreate.agentActivity.id
+}
+
 /** Posts `text` where the conversation is; the source's id of the new message. */
 export async function postReply(env: Env, target: PostTarget, text: string): Promise<string> {
   if (target.source === 'github') {
@@ -138,6 +180,17 @@ export async function postReply(env: Env, target: PostTarget, text: string): Pro
     return String(posted.id)
   }
   if (target.source === 'linear') {
+    // A mention of the app user opened an agent session: the answer is its response activity, which
+    // Linear shows as the app's reply in that thread. A session Linear no longer takes gets a comment.
+    const sessionId = await takeLinearSession(env, target.organizationId, target.issueId)
+    if (sessionId) {
+      try {
+        return await linearActivity(env, target.organizationId, sessionId, { type: 'response', body: text })
+      } catch (error) {
+        if (!(error instanceof PostUnavailable)) throw error
+        console.warn('[blackfish-connector] agent session response not taken, posting a comment', error.message)
+      }
+    }
     const token = await postToken(env, 'linear', target.organizationId)
     const posted = await call(
       `${sourceUrl(env, 'linearApi')}/graphql`,
