@@ -1,5 +1,6 @@
 import { cn } from '../../../lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import { useForkMobileCopy } from '@/fork/cloud-sign-in-copy/fork-mobile-copy'
 
 type AgentIndicator = 'waiting' | 'done' | 'working' | 'idle'
 
@@ -26,6 +27,7 @@ const STATUS_TONE: Partial<Record<AgentIndicator, string>> = {
 
 export function HomeSlide({ tapping }: { tapping: boolean }): React.JSX.Element {
   const t = useTranslate()
+  const forkMobile = useForkMobileCopy()
   const macbookPro = t('auto.components.mobile.slides.HomeSlide.19c212e25e', 'MacBook Pro')
   return (
     <div className="mp-device-screen">
@@ -33,7 +35,8 @@ export function HomeSlide({ tapping }: { tapping: boolean }): React.JSX.Element 
         <div className="mp-app-brand">
           <OrcaLogo />
           <span className="mp-app-brand-name">
-            {t('auto.components.mobile.slides.HomeSlide.5d94e8ddcc', 'Orca')}
+            {forkMobile?.phoneBrand ??
+              t('auto.components.mobile.slides.HomeSlide.5d94e8ddcc', 'Orca')}
           </span>
         </div>
         <button

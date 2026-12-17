@@ -34,6 +34,7 @@ import {
 } from './secondary-window-initial-bounds'
 import { seedMovedBotsFoldState } from './bot-fold-carryover-sync'
 import { installSecondaryWindowQuitCloseLifecycle } from './secondary-window-quit-close'
+import { forkWindowAppName, forkWindowTitleWithApp } from '../../fork/window-title-name'
 
 export function seedAndResolveNewSecondaryWindowBounds(params: {
   readonly kind: SecondaryAppWindowKind
@@ -201,8 +202,8 @@ export function createSecondaryFullWindowOpener(deps: {
     const defaults = DEFAULT_SECONDARY_WINDOW_SIZE[params.kind]
     const trimmedTitle = params.title?.trim()
     const resolvedTitle = trimmedTitle
-      ? translateMain('menu.windowTitleFormat', '{{title}} — Orca', { title: trimmedTitle })
-      : 'Orca'
+      ? forkWindowTitleWithApp(translateMain, trimmedTitle)
+      : forkWindowAppName()
     const win = openAppWindow({
       kind: params.kind,
       windowKey: params.windowKey,

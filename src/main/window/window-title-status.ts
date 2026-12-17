@@ -19,6 +19,7 @@ import {
   type WindowTitleStatusLevel,
   type WindowTitleStatusPorts
 } from './window-title-status-coordinator'
+import { forkWindowAppName, forkWindowTitleWithApp } from '../fork/window-title-name'
 
 export {
   WindowTitleStatusCoordinator,
@@ -62,8 +63,8 @@ export const clearWindowTitleAgentStatus = (paneKey: string): void =>
 
 const formatFullWindowBaseTitle = (windowKey: string, ownedTitle: string): string =>
   windowKey === MAIN_WINDOW_KEY || !ownedTitle || ownedTitle === windowKey
-    ? 'Orca'
-    : translateMain('menu.windowTitleFormat', '{{title}} — Orca', { title: ownedTitle })
+    ? forkWindowAppName()
+    : forkWindowTitleWithApp(translateMain, ownedTitle)
 
 export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dispose(): void } {
   const guardedTitleWindows = new WeakSet<BrowserWindow>()
@@ -81,7 +82,7 @@ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dis
     getBaseTitle: (windowKey) =>
       formatFullWindowBaseTitle(windowKey, runtime.windowOwnership.describeWindowTitle(windowKey)),
     getAllBaseTitles: () => {
-      const titles = new Map<string, string>([[MAIN_WINDOW_KEY, 'Orca']])
+      const titles = new Map<string, string>([[MAIN_WINDOW_KEY, forkWindowAppName()]])
       for (const [windowKey, ownedTitle] of runtime.windowOwnership.describeAllWindowTitles()) {
         titles.set(windowKey, formatFullWindowBaseTitle(windowKey, ownedTitle))
       }

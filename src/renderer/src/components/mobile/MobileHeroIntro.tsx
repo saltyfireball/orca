@@ -1,24 +1,28 @@
 import { ArrowRight } from 'lucide-react'
 import { AndroidLogo, IosBrandIcon } from './MobileBrandIcons'
 import { useTranslate } from '@/i18n/use-translate'
+import { useForkMobileCopy } from '@/fork/cloud-sign-in-copy/fork-mobile-copy'
 
 export function HeroIntro({ onStart }: { onStart: () => void }): React.JSX.Element {
   const t = useTranslate()
+  const forkMobile = useForkMobileCopy()
   return (
     <div className="mp-intro-shell">
       <div className="mp-eyebrow-row">
         <span className="mp-eyebrow">
-          {t('auto.components.mobile.MobileHero.5410d55d79', 'Orca Mobile')}
+          {forkMobile?.mobileName ??
+            t('auto.components.mobile.MobileHero.5410d55d79', 'Orca Mobile')}
         </span>
       </div>
       <h1 className="mp-h1">
         {t('auto.components.mobile.MobileHero.cd4e5e816f', 'Your workspaces, in your pocket.')}
       </h1>
       <p className="mp-lead">
-        {t(
-          'auto.components.mobile.MobileHero.b4ccce5cb7',
-          "Control Orca from your phone. Check on agents, review changes, and kick off tasks while you're away from your desk."
-        )}
+        {forkMobile?.introLead ??
+          t(
+            'auto.components.mobile.MobileHero.b4ccce5cb7',
+            "Control Orca from your phone. Check on agents, review changes, and kick off tasks while you're away from your desk."
+          )}
       </p>
       <div
         className="mp-platform-badges"

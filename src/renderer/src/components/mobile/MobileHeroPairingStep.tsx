@@ -17,6 +17,7 @@ import type { MobileRelayMintFailure } from '../../../../shared/remote-runtime/r
 import { i18n, translate } from '@/i18n/i18n'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useForkMobileCopy } from '@/fork/cloud-sign-in-copy/fork-mobile-copy'
 
 /** Why: one full sentence per device kind so translators own word order and punctuation. */
 function pairDeviceHeading(t: Translate = translate): string {
@@ -119,6 +120,7 @@ export function MobileHeroPairingStep({
   refreshingNetworkInterfaces: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const forkMobile = useForkMobileCopy()
   const pairingLayoutStyle =
     pairQrSize == null
       ? undefined
@@ -204,10 +206,13 @@ export function MobileHeroPairingStep({
         <p className="mp-lead-sm">
           <Trans
             i18n={i18n}
-            defaults={t(
-              'auto.components.mobile.MobileHero.openAppAndScan',
-              'Open Orca Mobile, tap <strong>Pair Desktop</strong>, and scan the code.'
-            )}
+            defaults={
+              forkMobile?.openAppAndScan ??
+              t(
+                'auto.components.mobile.MobileHero.openAppAndScan',
+                'Open Orca Mobile, tap <strong>Pair Desktop</strong>, and scan the code.'
+              )
+            }
             components={{ strong: <strong /> }}
           />
         </p>
@@ -280,10 +285,11 @@ export function MobileHeroPairingStep({
           >
             <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
             <span className="min-w-0">
-              {t(
-                'auto.components.mobile.MobileHero.pairingQrError',
-                'This pairing code couldn’t be rendered as a QR code. Copy it into Orca Mobile instead.'
-              )}
+              {forkMobile?.pairingQrError ??
+                t(
+                  'auto.components.mobile.MobileHero.pairingQrError',
+                  'This pairing code couldn’t be rendered as a QR code. Copy it into Orca Mobile instead.'
+                )}
             </span>
           </p>
         ) : null}
