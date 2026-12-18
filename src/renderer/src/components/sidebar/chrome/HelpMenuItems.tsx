@@ -3,6 +3,7 @@ import {
   BookOpen,
   ExternalLink,
   Github,
+  Globe,
   Keyboard,
   Loader2,
   MessageSquareText,
@@ -13,7 +14,6 @@ import {
 } from 'lucide-react'
 // BAD-1950: Blackfish's mark (FORK.md "Blackfish art").
 import { FORK_BRAND_MARK_URL as logo } from '@/fork/brand/fork-brand-art'
-import { DiscordIcon } from '../../icons/DiscordIcon'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
@@ -26,29 +26,21 @@ import {
 } from '@/app-shell/updates/update-check-click-options'
 import { forkFeedbackEndpoint } from '../../../../../shared/fork/feedback-endpoint'
 import { FORK_LINKS } from '../../../../../shared/fork/brand/fork-links'
+import { forkBrandCompanyUrl, FORK_BRAND_NAME } from '../../../../../shared/fork/brand/fork-brand'
 import { openHelpLink } from './help-link-open'
 import type { HelpMenuDividers, SetupMilestones } from './help-menu-controller'
 import { appStoreActions } from '@/store/actions'
 
-const DOCS_URL = 'https://orca.dev/docs'
-// Fork (BAD-1953): Blackfish's releases and GitHub; upstream's docs, Discord and X say they are Orca's.
+// Fork (BAD-1953, BAD-1985): Blackfish's docs, releases and GitHub, and the maker's website when the
+// build names one; upstream's Discord and X are not offered (Orca is credited in Acknowledgements).
+const DOCS_URL = FORK_LINKS.docs
 const CHANGELOG_URL = FORK_LINKS.releases
 const GITHUB_URL = FORK_LINKS.github
-const DISCORD_URL = 'https://discord.gg/fzjDKHxv8Q'
-const X_URL = 'https://x.com/orca_build'
 const NO_UPDATE_CHECK_MODIFIERS = {
   altKey: false,
   ctrlKey: false,
   metaKey: false,
   shiftKey: false
-}
-
-function XIcon(): React.JSX.Element {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="size-3.5 fill-current">
-      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-    </svg>
-  )
 }
 
 function ExternalMenuItem({
@@ -130,6 +122,7 @@ export function HelpMenuItems({
     'settings',
     (settings) => forkFeedbackEndpoint(settings) !== null
   )
+  const makerUrl = forkBrandCompanyUrl()
   const updateCheckModifiersRef = React.useRef(NO_UPDATE_CHECK_MODIFIERS)
   const updateCheckHint = getUpdateCheckHint()
 
@@ -188,7 +181,7 @@ export function HelpMenuItems({
         {t('auto.components.sidebar.SidebarSettingsHelpMenu.b7e4d2a19c', 'Onboarding')}
       </DropdownMenuItem>
       <ExternalMenuItem
-        label={t('fork.upstream.docs', 'Orca Docs')}
+        label={t('fork.help.docs', '{{product}} Docs', { product: FORK_BRAND_NAME })}
         url={DOCS_URL}
         icon={<BookOpen className="size-3.5" />}
       />
@@ -203,16 +196,13 @@ export function HelpMenuItems({
         url={GITHUB_URL}
         icon={<Github className="size-3.5" />}
       />
-      <DropdownMenuItem onSelect={() => openHelpLink(DISCORD_URL)}>
-        <DiscordIcon className="size-3.5" />
-        {t('fork.upstream.discord', 'Orca Discord')}
-        <ExternalLink className="ml-auto size-3 text-muted-foreground" />
-      </DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => openHelpLink(X_URL)}>
-        <XIcon />
-        {t('fork.upstream.x', 'Orca on X')}
-        <ExternalLink className="ml-auto size-3 text-muted-foreground" />
-      </DropdownMenuItem>
+      {makerUrl ? (
+        <ExternalMenuItem
+          label={t('fork.help.website', '{{product}} Website', { product: FORK_BRAND_NAME })}
+          url={makerUrl}
+          icon={<Globe className="size-3.5" />}
+        />
+      ) : null}
       <DropdownMenuSeparator />
       <DropdownMenuItem
         disabled={updateStatus.state === 'checking' || updateStatus.state === 'downloading'}

@@ -16,6 +16,8 @@ import {
 import { useNotificationCardLayoutVarReader } from '@/lib/notifications/notification-card-layout-vars'
 import { useToasterModalLayer } from './toaster-modal-layer'
 import { useTranslate } from '@/i18n/use-translate'
+// Fork (BAD-1985): toast text names Blackfish, including a bare toast(text).
+import { useForkBrandToasterText } from '@/fork/brand/fork-brand-toaster-text'
 
 // Why: a short outcome reads best with its action beside it; the toaster's default wraps actions below.
 export const INLINE_ACTION_CLASS_NAMES = {
@@ -67,6 +69,7 @@ const Toaster = ({ toastOptions, ...props }: ToasterProps) => {
   const theme = useAppStoreKey('settings', (settings) => settings?.theme) || 'system'
   const wrapperRef = useRef<HTMLDivElement>(null)
   useNotificationCardLayoutVarReader(wrapperRef)
+  useForkBrandToasterText(wrapperRef)
   const { raised, trackActionOverModal } = useToasterModalLayer(wrapperRef)
   // Lowered behind a modal, toasts keep #32065's close-only gate; raised, their actions run.
   const gateModalToastInteraction = (event: SyntheticEvent): void => {

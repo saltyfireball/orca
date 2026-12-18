@@ -1,8 +1,9 @@
-// Blackfish first (BAD-1950, BAD-1953, FORK.md "Blackfish first in About and Help"): the native About
-// panel (app menu > About Blackfish) names Blackfish, its version, who makes it and the maker's
-// website, with one small "Based on Orca by Stably AI" line; the Help menu leads with Blackfish's
-// website, GitHub and issue page and ends with Acknowledgements and Licenses, which opens the bundled
-// notices (Orca's MIT notice first). Maker name and website are build defines; unset shows neither.
+// Blackfish first (BAD-1950, BAD-1953, BAD-1985, FORK.md "Blackfish first in About and Help"): the
+// native About panel (app menu > About Blackfish) names Blackfish, its version, who makes it and the
+// maker's website, and no longer Orca (BAD-1985); the Help menu leads with Blackfish's website, GitHub
+// and issue page and ends with Acknowledgements and Licenses, which opens the bundled notices (Orca's
+// MIT notice first), the one place Orca is credited. Maker name and website are build defines; unset
+// shows neither.
 import { app, shell } from 'electron'
 import { translateMain } from '../../i18n/main-i18n'
 import {
@@ -13,14 +14,6 @@ import {
 } from '../../../shared/fork/brand/fork-brand'
 import { FORK_LINKS } from '../../../shared/fork/brand/fork-links'
 import { openThirdPartyNotices } from '../third-party-notices/third-party-notices-bridge'
-
-/** "Based on Orca by Stably AI": the one quiet line About gives upstream. */
-export function forkUpstreamCreditLine(): string {
-  return translateMain('fork.credits.basedOn', 'Based on {{upstream}} by {{author}}', {
-    upstream: FORK_UPSTREAM_CREDIT.name,
-    author: FORK_UPSTREAM_CREDIT.author
-  })
-}
 
 /** "by <maker>", or null when the build names no maker. */
 export function forkMakerLine(): string | null {
@@ -36,7 +29,7 @@ export function forkCopyrightLine(year = new Date().getFullYear()): string | nul
 
 /**
  * Upstream's About options (name, version and its GPU line) with Blackfish's maker, copyright and
- * website first and the upstream acknowledgement last.
+ * website first. Orca is credited in Acknowledgements and Licenses only (BAD-1985).
  */
 export function forkAboutPanelOptions(
   options: Electron.AboutPanelOptionsOptions,
@@ -45,7 +38,6 @@ export function forkAboutPanelOptions(
   const maker = forkMakerLine()
   const website = forkBrandCompanyUrl()
   const copyright = forkCopyrightLine()
-  const credit = forkUpstreamCreditLine()
   // Upstream puts its GPU line in copyright on Linux and in credits elsewhere.
   const gpu = platform === 'linux' ? options.copyright : options.credits
   const lines = (...parts: (string | null | undefined)[]): string =>
@@ -55,7 +47,7 @@ export function forkAboutPanelOptions(
     return {
       applicationName: options.applicationName,
       applicationVersion: options.applicationVersion,
-      copyright: lines(maker, copyright, gpu, credit),
+      copyright: lines(maker, copyright, gpu),
       website: website ?? FORK_LINKS.github
     }
   }
@@ -63,7 +55,7 @@ export function forkAboutPanelOptions(
     applicationName: options.applicationName,
     applicationVersion: options.applicationVersion,
     ...(copyright ? { copyright } : {}),
-    credits: [lines(maker, website), lines(gpu, credit)].filter(Boolean).join('\n\n')
+    credits: [lines(maker, website), lines(gpu)].filter(Boolean).join('\n\n')
   }
 }
 

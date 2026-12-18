@@ -7,6 +7,9 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/
 import { ShareUsageCard, type ShareUsageCardProps } from './ShareUsageCard'
 import { formatTokens } from './usage-formatters'
 import { useTranslate } from '@/i18n/use-translate'
+// Fork (BAD-1985): the shared post names Blackfish and its repository.
+import { FORK_BRAND_NAME } from '../../../../shared/fork/brand/fork-brand'
+import { FORK_REPO_LABEL } from '../../../../shared/fork/brand/fork-links'
 
 type ShareUsageButtonProps = ShareUsageCardProps
 
@@ -113,11 +116,12 @@ export function ShareUsageButton(props: ShareUsageButtonProps): React.JSX.Elemen
       cost === null ? 'n/a' : cost < 0.01 ? `$${cost.toFixed(4)}` : `$${cost.toFixed(2)}`
 
     const lines = [
-      `My ${rangeLabel} ${providerName} usage via @orca_build`,
+      // Fork (BAD-1985): the post names Blackfish and its repository, not upstream's X account.
+      `My ${rangeLabel} ${providerName} usage via ${FORK_BRAND_NAME}`,
       '',
       `${formatTokens(totalTokens)} tokens · ${costStr} est. cost`,
       '',
-      'github.com/stablyai/orca'
+      FORK_REPO_LABEL
     ]
     const url = `https://x.com/intent/post?text=${encodeURIComponent(lines.join('\n'))}`
     await window.api.shell.openUrl(url)
