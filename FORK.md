@@ -12992,6 +12992,25 @@ ones `SLRM-123 `).
     (`pendingChatPrompt` for a button question and an Orca-only one, plain words kept, the item
     unchanged) and the phone's `question-hidden.fork.test.tsx` (its terminal ask rendered); each
     rendering test fails with its hook undone.
+  - **The desktop Needs you ask and Slack's item ask (BAD-1965).** The bot item's Needs you ask on
+    the desktop drew its words as written: the answer line under a question (`BotItemAnswerLine`),
+    an answered line folded on the waiting ask and its tooltip (`BotItemFoldedLine`), the open
+    question, a line a comment answered, and the reply rows' labels and details. Each now draws the
+    same `[U+XXXX]` marks (`forkShownText`). Display only: a pick sends the reply's own label and a
+    held answer goes as typed. The Slack item-ask payload (`sanitizeSlackItemAskPayload`: title,
+    questions, reply labels and details, a prose ask) carries the marks as text, the head line
+    length is taken from the marked question and `rawLabelLength` from the label as written; a
+    question or label the marks push past its limit is refused as `invalid_shape`, and a title or
+    detail is cut at its limit as before. At this commit nothing calls
+    `sanitizeSlackItemAskPayload` (upstream's Slack origin card, `BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED`,
+    is off), so the Slack half takes effect when upstream turns it on. Upstream hooks:
+    `BotItemQuestionStep.tsx`, `BotItemFoldedAnswer.tsx`, `BotItemQuickReplyRows.tsx` (each drawn
+    text through `forkShownText`), `connector-slack-text.ts` (`shown` in `cleanField`, the prompt,
+    the labels and the prose). Tests: `needs-you-hidden.test.tsx` (an answer line plain and as
+    Markdown, a saved answer through `BotItemQuestionLines`, a folded line and its title, the reply
+    rows with a pick sending the raw label; a right-to-left override and a zero-width space) and
+    `slack-item-ask-shown.test.ts` (a structured ask with its head length, a prose ask, Hebrew
+    unchanged); each fails with its hook undone.
 
 - **File replies to chat apps stay in the workspace (BAD-1959).** Since upstream v1.4.313 `orca
   bot reply --file` on a Telegram, Feishu or Lark or iMessage chat sends the files during
@@ -14157,6 +14176,7 @@ Apply these in this order. Each one is a single commit.
 650. `BAD-1971 orca bot post --to owner (connector.postOwner) posts only as the calling agent's own bot (the chat the dispatcher verified), waits for a person from a paired computer (bot-post-owner), and is refused under Pause all to all but the window and a phone`
 651. `BAD-1961 Blackfish login gives a connector token for a machine id only to a request signed with the install's connector host key (connector.hostKey, upstream's Ed25519 proof the desktop already signs), binds the first proven key to the machine, refuses another account or another key, and the sign-in and refresh answers no longer claim the machine`
 652. `BAD-1966 A key of a known shape in a chat's draft, typed, pasted or in a long paste saved as a file, shows a warning line naming its env variable with Remove key; storing it as a reference is not built`
+653. `BAD-1965 The desktop Needs you ask (answer lines, folded answers, the open question and its reply rows) and the Slack item-ask payload draw hidden and direction characters as [U+XXXX] marks; display only, a pick sends the reply's own label`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -16633,6 +16653,10 @@ Upstream files only get short hooks, which keeps merges small:
 - Host-written settings (BAD-1964): `settings-set-handler.ts` calls `forkDropHostWrittenSettings`
   after its own drops. A merge that drops the call, or adds a drop the list lacks, fails
   `settings-cli-headless.test.ts`.
+- Needs you marks (BAD-1965): `BotItemQuestionStep.tsx`, `BotItemFoldedAnswer.tsx` and
+  `BotItemQuickReplyRows.tsx` draw their question, answer and reply text through `forkShownText`;
+  `connector-slack-text.ts` runs it in `sanitizeSlackItemAskPayload`. A merge that drops one fails
+  `needs-you-hidden.test.tsx` or `slack-item-ask-shown.test.ts`.
 - Post to the owner (BAD-1971), one call in a stock file: the `connector.postOwner` handler in
   `connector.ts` calls `forkPostOwnerCaller` after `namedOrCallerBot`. A merge that drops it fails
   `post-owner-caller.test.ts` and the Pause all starter table test.
