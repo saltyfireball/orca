@@ -7,6 +7,7 @@ import { getManagedPolicyState } from '../managed-policy/managed-policy-state'
 import { getOrcaCloudAuthConfig, isOrcaCloudDevAuthEnabled } from './profile-cloud-auth-config'
 import { readCloudSession } from '../cloud-session/profile-cloud-session-owner'
 import { sessionBelongsToProfile } from '../cloud-session/profile-cloud-session-identity'
+import { isSessionFromOtherLogin } from '../../fork/cloud-provider-switch/session-login-origin'
 
 function withManagedGate(
   status: OrcaProfileAuthStatus,
@@ -73,7 +74,11 @@ export function getOrcaProfileAuthStatusFromProfile(
       signInOrigin
     )
   }
-  if (session.status === 'found') {
+  // Fork (BAD-1972): a sign-in from another provider's service is not one on this provider.
+  const usable =
+    session.status === 'found' &&
+    !(configState.configured && isSessionFromOtherLogin(session.session, configState.config))
+  if (session.status === 'found' && usable) {
     return withManagedGate(
       {
         activeProfileId: active.profile.id,

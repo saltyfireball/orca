@@ -35,6 +35,8 @@ export type OrcaCloudSession = {
   identity?: OrcaCloudSessionIdentity
   /** The last refresh's wake token, kept so a launch can dial before the next refresh. */
   wakeToken?: OrcaCloudWakeToken
+  /** Fork (BAD-1972): the origin of the sign-in service that issued it; its tokens go nowhere else. */
+  loginOrigin?: string
 }
 
 export type OrcaCloudSessionIdentity = { userId: string; cloudProfileId: string }

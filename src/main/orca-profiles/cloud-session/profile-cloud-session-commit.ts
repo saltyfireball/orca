@@ -24,6 +24,7 @@ import {
   signInCloudSession
 } from './profile-cloud-session-owner'
 import { forkLoginOrigin } from '../../fork/cloud-provider-switch/cloud-account-ledger'
+import { sessionLoginOrigin } from '../../fork/cloud-provider-switch/session-login-origin'
 
 export type CloudAccountTransition = {
   /** The profile receiving the account, captured when the sign-in started. */
@@ -132,7 +133,9 @@ function installExchangedSession(args: CommitArgs): CloudSessionCommitOutcome {
   const replaced = readCloudSession(profileId, userDataPath)
   const previous = attributed(replaced, previousCloud)
   signInCloudSession(profileId, userDataPath, exchange, {
-    requireSealed: guards.requireSealedStorage
+    requireSealed: guards.requireSealedStorage,
+    // Fork (BAD-1972): its tokens go only to the sign-in service that issued them.
+    loginOrigin: sessionLoginOrigin(config)
   })
   let list: OrcaProfileListState
   try {

@@ -95,7 +95,11 @@ export function takeCloudSessionTicket(
   return { sequence: ++owner.issued, generation: owner.generation, linkVersion: owner.linkVersion }
 }
 
-export function sessionFromExchange(exchange: OrcaCloudSessionExchangeResponse): OrcaCloudSession {
+/** Fork (BAD-1972): `loginOrigin` is the sign-in service that issued the exchange. */
+export function sessionFromExchange(
+  exchange: OrcaCloudSessionExchangeResponse,
+  loginOrigin?: string
+): OrcaCloudSession {
   return {
     accessToken: exchange.accessToken,
     refreshToken: exchange.refreshToken,
@@ -103,7 +107,8 @@ export function sessionFromExchange(exchange: OrcaCloudSessionExchangeResponse):
     organizations: exchange.organizations,
     capabilities: exchange.capabilities,
     identity: { userId: exchange.cloud.userId, cloudProfileId: exchange.cloud.cloudProfileId },
-    wakeToken: exchange.wakeToken
+    wakeToken: exchange.wakeToken,
+    ...(loginOrigin ? { loginOrigin } : {})
   }
 }
 
@@ -112,9 +117,15 @@ export function signInCloudSession(
   profileId: string,
   userDataPath: string,
   exchange: OrcaCloudSessionExchangeResponse,
-  options: { requireSealed?: boolean } = {}
+  options: { requireSealed?: boolean; loginOrigin?: string } = {}
 ): void {
-  saveOrcaCloudSession(profileId, userDataPath, sessionFromExchange(exchange), options)
+  const { loginOrigin, ...saveOptions } = options
+  saveOrcaCloudSession(
+    profileId,
+    userDataPath,
+    sessionFromExchange(exchange, loginOrigin),
+    saveOptions
+  )
   invalidateCloudSessionChanges(profileId, userDataPath)
   ownerOf(profileId, userDataPath).signedOut = false
 }
@@ -183,7 +194,8 @@ export function commitCloudSessionRotation(
   userDataPath: string,
   ticket: CloudSessionTicket,
   spent: OrcaCloudSession,
-  rotated: OrcaCloudSessionExchangeResponse
+  rotated: OrcaCloudSessionExchangeResponse,
+  loginOrigin?: string
 ): OrcaCloudSession | null {
   const owner = ownerOf(profileId, userDataPath)
   const current = readCloudSession(profileId, userDataPath)
@@ -194,12 +206,15 @@ export function commitCloudSessionRotation(
   ) {
     return null
   }
+  // Fork (BAD-1972): the service that just rotated it issued these tokens.
+  const stamp = loginOrigin ?? current.session.loginOrigin
   const tokens = {
     accessToken: rotated.accessToken,
     refreshToken: rotated.refreshToken,
     expiresAt: rotated.expiresAt,
     // Replaced on every rotation: an older token's object may no longer be this sign-in's.
-    wakeToken: rotated.wakeToken
+    wakeToken: rotated.wakeToken,
+    ...(stamp ? { loginOrigin: stamp } : {})
   }
   const linkUnmoved = owner.linkVersion === ticket.linkVersion && ticket.sequence > owner.committed
   const hasPolicyReply = rotated.capabilities !== spent.capabilities

@@ -24,6 +24,11 @@ import {
   signOutRevokedCloudSession,
   takeCloudSessionTicket
 } from './profile-cloud-session-owner'
+import {
+  isSessionFromOtherLogin,
+  sessionLoginOrigin,
+  warnSessionKeptFromOtherLogin
+} from '../../fork/cloud-provider-switch/session-login-origin'
 
 const CLOUD_SESSION_REFRESH_SKEW_MS = 60_000
 
@@ -189,7 +194,8 @@ async function refreshStoredCloudSession(
       userDataPath,
       ticket,
       session,
-      refreshed
+      refreshed,
+      sessionLoginOrigin(config)
     )
     if (!saved) {
       throw new StaleCloudSessionMutationError()
@@ -216,6 +222,12 @@ export async function readFreshOrcaCloudSession(
   ) {
     return { status: 'reconnect-required' }
   }
+  // Fork (BAD-1972): a caller still set up for another sign-in service gets nothing, and the
+  // sign-in stays: that service's refusal of a token it never issued is not a sign-out.
+  if (isSessionFromOtherLogin(session.session, config)) {
+    warnSessionKeptFromOtherLogin(session.session, config)
+    return { status: 'reconnect-required' }
+  }
   if (!shouldRefreshCloudSession(session.session)) {
     return { status: 'found', session: session.session }
   }
@@ -240,6 +252,11 @@ export async function forceRefreshOrcaCloudSession(
   userDataPath: string,
   session: OrcaCloudSession
 ): Promise<FreshCloudSessionResult> {
+  // Fork (BAD-1972): never send a sign-in's refresh token to another sign-in service.
+  if (isSessionFromOtherLogin(session, config)) {
+    warnSessionKeptFromOtherLogin(session, config)
+    return { status: 'reconnect-required' }
+  }
   try {
     return {
       status: 'found',
