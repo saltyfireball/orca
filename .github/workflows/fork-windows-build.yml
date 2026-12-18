@@ -4,7 +4,8 @@ name: Fork Windows build
 # runners, installs it there, starts it, runs its CLI and uninstalls it, and checks the update feed
 # the installed app reads. Fork sync calls it for a release (with the fork version and the fork's
 # orcad template) and attaches what it uploads; a dispatch builds any ref the same way with no
-# template and publishes nothing, at a fork-shaped version (patch over 65535) unless one is given;
+# template (or a fork-sync run's, BAD-1974) and publishes nothing, at a fork-shaped version (patch
+# over 65535) unless one is given;
 # fork-windows-attach.yml calls it for an existing release with that release run's template.
 # Upstream's Windows release steps (release-cut.yml), without its SignPath signing and its
 # publishing. Unsigned until the Azure Trusted Signing secrets exist (FORK.md, Windows build);
@@ -36,6 +37,13 @@ on:
     inputs:
       version:
         description: Version to stamp (empty takes the first fork release of package.json's version, as M.m.(p*1000+1)). Builds and tests only; nothing is published
+        required: false
+        type: string
+        default: ''
+      # BAD-1974: a signed build changes the template's files, which a build without one never
+      # tests. Nothing is published either way.
+      template_run_id:
+        description: Ship the orcad-template-fork artifact of this fork-sync run (empty ships no template)
         required: false
         type: string
         default: ''
@@ -194,7 +202,7 @@ jobs:
         run: node config/scripts/fork/fork-run-gate.mjs fork-template
 
       - name: Download the orcad deployment template
-        if: inputs.orcad_template
+        if: inputs.orcad_template || inputs.template_run_id
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: orcad-template-fork
@@ -214,7 +222,7 @@ jobs:
           ORCA_BUILD_COMMIT: ${{ inputs.ref || github.sha }}
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
           # beforePack and afterPack fail the package when the template is absent.
-          ORCA_REQUIRE_ORCAD_TEMPLATE: ${{ inputs.orcad_template && '1' || '' }}
+          ORCA_REQUIRE_ORCAD_TEMPLATE: ${{ (inputs.orcad_template || inputs.template_run_id) && '1' || '' }}
           AZURE_TENANT_ID: ${{ secrets.FORK_WIN_AZURE_TENANT_ID }}
           AZURE_CLIENT_ID: ${{ secrets.FORK_WIN_AZURE_CLIENT_ID }}
           AZURE_CLIENT_SECRET: ${{ secrets.FORK_WIN_AZURE_CLIENT_SECRET }}
@@ -243,7 +251,7 @@ jobs:
       - name: Verify the packaged app
         shell: bash
         env:
-          TEMPLATE: ${{ inputs.orcad_template && 'true' || 'false' }}
+          TEMPLATE: ${{ (inputs.orcad_template || inputs.template_run_id) && 'true' || 'false' }}
         run: |
           set -euo pipefail
           app="$WIN_UNPACKED_DIR"

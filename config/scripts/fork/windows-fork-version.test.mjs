@@ -177,6 +177,21 @@ describe('the Windows workflows', () => {
     })
   })
 
+  it("a test build ships a release run's template only when given one (BAD-1974)", () => {
+    expect(build.on.workflow_dispatch.inputs.template_run_id).toMatchObject({
+      required: false,
+      default: ''
+    })
+    const shipsTemplate = 'inputs.orcad_template || inputs.template_run_id'
+    expect(step('Download the orcad deployment template').if).toBe(shipsTemplate)
+    expect(step('Package the installer').env.ORCA_REQUIRE_ORCAD_TEMPLATE).toBe(
+      `\${{ (${shipsTemplate}) && '1' || '' }}`
+    )
+    expect(step('Verify the packaged app').env.TEMPLATE).toBe(
+      `\${{ (${shipsTemplate}) && 'true' || 'false' }}`
+    )
+  })
+
   it('fork-sync and the attach publish through the same script; only publish can write', () => {
     const script = 'bash config/scripts/fork/windows-publish.sh "$FORK_VERSION" windows'
     const runs = (job) => job.steps.map((entry) => entry.run).filter(Boolean)
