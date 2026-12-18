@@ -10,12 +10,19 @@ import type { ForkCloudProvider } from '../stably-cloud'
 /** The product name a person sees (also productName in the builder overlay). */
 export const FORK_BRAND_NAME = 'Blackfish'
 declare const BLACKFISH_COMPANY_NAME: string | undefined
+declare const BLACKFISH_COMPANY_URL: string | undefined
 
 let companyForTests: string | null | undefined
+let companyUrlForTests: string | null | undefined
 
 /** Tests stand in a made-up maker; undefined goes back to the build's. */
 export function setForkBrandCompanyForTests(name: string | null | undefined): void {
   companyForTests = name
+}
+
+/** Tests stand in a made-up maker website; undefined goes back to the build's. */
+export function setForkBrandCompanyUrlForTests(url: string | null | undefined): void {
+  companyUrlForTests = url
 }
 
 /**
@@ -31,7 +38,34 @@ export function forkBrandCompany(): string | null {
   return (defined && BLACKFISH_COMPANY_NAME?.trim()) || null
 }
 
-/** The project Blackfish is built on, credited in About, Help and the notices. */
+/** An http(s) URL as written, else null: a define that is not one never becomes a link. */
+export function forkHttpUrlOrNull(value: string | null | undefined): string | null {
+  const trimmed = value?.trim()
+  if (!trimmed) {
+    return null
+  }
+  try {
+    const url = new URL(trimmed)
+    return url.protocol === 'https:' || url.protocol === 'http:' ? trimmed : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The maker's website (BAD-1953): the build's BLACKFISH_COMPANY_URL, a repository secret like the
+ * name. Null when unset or not an http(s) URL: no maker link.
+ */
+export function forkBrandCompanyUrl(): string | null {
+  if (companyUrlForTests !== undefined) {
+    return forkHttpUrlOrNull(companyUrlForTests)
+  }
+  // oxlint-disable-next-line unicorn/no-typeof-undefined -- undeclared outside electron-vite builds; a bare read throws.
+  const defined = typeof BLACKFISH_COMPANY_URL !== 'undefined'
+  return forkHttpUrlOrNull(defined ? BLACKFISH_COMPANY_URL : null)
+}
+
+/** The project Blackfish is built on, acknowledged in About, Settings and the notices. */
 export const FORK_UPSTREAM_CREDIT = {
   name: 'Orca',
   author: 'Stably AI',

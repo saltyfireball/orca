@@ -4,7 +4,7 @@ This app includes software from the projects below. Each notice is reproduced as
 project ships it. Packages that share the same license text are listed together above it.
 
 ==============================================================================
-Orca (https://github.com/stablyai/orca), which this app is built on
+Orca by Stably AI (https://github.com/stablyai/orca), which this app is based on
 ==============================================================================
 
 MIT License

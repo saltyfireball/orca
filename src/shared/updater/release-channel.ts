@@ -1,5 +1,6 @@
 import { compareAppVersions, isValidAppVersion } from '../app-lifecycle/identity/app-version'
 import * as fork from '../fork/fork-release-repo'
+import { forkReleaseNotesUrl } from '../fork/brand/fork-links'
 
 export type ReleaseChannel = 'stable' | 'rc' | 'hourly' | 'adhoc'
 
@@ -167,11 +168,8 @@ export function getVersionChannel(version: string): ReleaseChannel | null {
 
 /** Dev tags need their publishing repo or links 404. Missing versions use the releases list; latest can fail during GitHub API degradation. */
 export function getReleaseNotesUrlForVersion(version: string | null): string {
-  const channel = version ? getVersionChannel(version) : null
-  const repo = channel ? getReleaseRepoForChannel(channel) : MAIN_RELEASE_REPO
-  return version
-    ? `https://github.com/${repo}/releases/tag/v${normalizeTagToVersion(version)}`
-    : `https://github.com/${repo}/releases`
+  // Fork (BAD-1953): Blackfish's own release page, or its releases list (no version, a dev build).
+  return forkReleaseNotesUrl(version)
 }
 
 /** Require each platform’s updater manifest: missing/in-progress platform legs must not offer picker entries whose downloads 404. */

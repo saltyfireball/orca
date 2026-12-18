@@ -3,8 +3,10 @@ import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { selectProactiveSurfaceBusy } from '@/store/onboarding/onboarding-settled-gate'
 import type { StarNagMode } from './StarNagCardBody'
+import { FORK_LINKS } from '../../../../shared/fork/brand/fork-links'
 
-const ORCA_REPO_URL = 'https://github.com/stablyai/orca'
+// Fork (BAD-1953): the star is for Blackfish's repository.
+const ORCA_REPO_URL = FORK_LINKS.github
 
 const LazyStarNagCardBody = lazyWithRetry(
   () => import('./StarNagCardBody').then((module) => ({ default: module.StarNagCardBody })),

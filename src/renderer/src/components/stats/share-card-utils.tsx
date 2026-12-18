@@ -10,6 +10,7 @@ import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { GitHubIcon } from '@/components/icons/GitHubIcon'
 import { formatTokens } from './usage-formatters'
+import { FORK_REPO_LABEL } from '../../../../shared/fork/brand/fork-links'
 
 export type ClaudeShareData = {
   provider: 'claude'
@@ -232,7 +233,8 @@ export function CardFooter(props: {
             marginLeft: 5
           }}
         >
-          {t('auto.components.stats.share.card.utils.19f4b4dc75', 'github.com/stablyai/orca')}
+          {/* Fork (BAD-1953): the shared card names Blackfish's repository. */}
+          {FORK_REPO_LABEL}
         </span>
       </div>
     </div>

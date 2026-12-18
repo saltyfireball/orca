@@ -2047,9 +2047,6 @@
       "newSuggestions_one": "{{count}} new suggestion · click to see",
       "newSuggestions_other": "{{count}} new suggestions · click to see"
     },
-    "usageLimit": {
-      "continuesAt": "Continues at {{time}}"
-    },
     "webhooks": {
       "card": {
         "starts": "Webhook · starts “{{automation}}”",

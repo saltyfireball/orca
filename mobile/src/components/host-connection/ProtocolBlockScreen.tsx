@@ -11,8 +11,10 @@ import type { CompatVerdict } from '../../transport/connection/protocol-compat'
 import type { MobileWebBundleCompatVerdict } from '../../transport/web-bundle/mobile-web-bundle-compat'
 import type { PageRouteRefusalVerdict } from '../../mobile-web-shell/routing/page-route-policy'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
+import { mobileForkReleasesUrl } from '../../fork/brand/mobile-fork-links'
 
-const RELEASES_URL = 'https://github.com/stablyai/orca/releases'
+// Fork (BAD-1953): a Blackfish build sends a desktop update to Blackfish's releases.
+const RELEASES_URL = mobileForkReleasesUrl('https://github.com/stablyai/orca/releases')
 const IOS_APP_STORE_URL = 'itms-apps://apps.apple.com/app/orca-ide/id6766130217'
 const GOOGLE_PLAY_URL = 'https://play.google.com/store/apps/details?id=dev.orca.app'
 

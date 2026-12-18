@@ -3257,7 +3257,6 @@
         "secretsTitle": "Gizli bilgiler",
         "descriptionShort": "Bir terminal veya ajan başlatıldığında her ana makinede çözümlenir.",
         "readySummary": "{{total}} öğeden {{ready}} tanesi hazır",
-        "docsLink": "Belgeler",
         "targetHost": "Ana makinedeki bağlamalar",
         "checkShort": "Kontrol et",
         "emptyState": "Henüz gizli bilgi yok",
@@ -8168,7 +8167,6 @@
         "share": {
           "card": {
             "utils": {
-              "19f4b4dc75": "github.com/stablyai/orca",
               "d864fc5f98": "çıktı",
               "5d66fdd7c2": "girdi",
               "7080aeaebb": "Akıl yürütme",
@@ -9188,8 +9186,6 @@
           "5b120b9634": "Anonim olarak gönder",
           "c9e5ea0791": "GitHub:",
           "d46ddd66fc": "Neyi geliştirebiliriz?",
-          "3460258a54": "X'te takip edin",
-          "26108d3699": "Discord'a katılın",
           "d245c4ef6c": "GitHub issue'ları",
           "9b33530b3d": "Bize ulaşmanın diğer yolları",
           "a828fa4aee": "Neyin işe yaradığını, neyin bozuk olduğunu veya Orca'nın bundan sonra ne yapması gerektiğini paylaşın.",
@@ -9267,10 +9263,8 @@
         "SidebarSettingsHelpMenu": {
           "ad3d3ed7f1": "Orca'yı Yeniden Başlat",
           "29c56f30ee": "Güncellemeleri Kontrol Et",
-          "eb9884e55b": "Discord",
           "5687ab246a": "GitHub",
           "5f83d86d92": "Değişiklik Günlüğü",
-          "cdc87f897e": "Belgeler",
           "e565171a7c": "Klavye Kısayolları",
           "4cf5b868d7": "Geri Bildirim Gönder",
           "a428c25998": "Ayarlar",
@@ -9278,8 +9272,7 @@
           "4e8f5710d3": "Orca yeniden başlatılamadı.",
           "5161eef55d": "Orca yeniden başlatılıyor…",
           "f8a2c91d4e": "Dönüm noktaları",
-          "b7e4d2a19c": "Başlangıç",
-          "c4f8e1b72a": "X"
+          "b7e4d2a19c": "Başlangıç"
         },
         "SidebarToolbar": {
           "87d0064026": "Çalışma alanı panosu alt çubuğa taşındı",

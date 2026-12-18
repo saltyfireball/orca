@@ -142,6 +142,8 @@ const transforms = {
     BLACKFISH_CLOUD_DOMAIN: '""',
     // Fork (BAD-1950): no maker name built in; the brand tests set one.
     BLACKFISH_COMPANY_NAME: '""',
+    // Fork (BAD-1953): nor the maker's website.
+    BLACKFISH_COMPANY_URL: '""',
     // A dark switch set to 'main' in the env (`ORCA_SIDEBAR_INPUTS=main pnpm vitest`) is on in tests.
     ...createRequire(import.meta.url)('./dark-build-switches.cjs').turnedOnDarkBuildDefines()
   },

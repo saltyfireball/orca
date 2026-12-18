@@ -35,7 +35,7 @@ import {
 } from './mac-signing-mode.mjs'
 import { createPhaseTimer } from './phase-timing.mjs'
 import { checkCloudDomainBuilt } from './cloud-domain-built.mjs'
-import { devCompanyNameEnv } from './dev-build-company.mjs'
+import { devCompanyEnv } from './dev-build-company.mjs'
 
 const timer = createPhaseTimer({ prefix: '[dev-build]' })
 
@@ -586,8 +586,8 @@ function main(argv) {
   if (options.target === 'version') {
     return
   }
-  // BAD-1950: the maker name rides with the domain into the Mac and server builds.
-  const cloudEnv = { ...requireDevCloudDomainEnv(options.publish), ...devCompanyNameEnv() }
+  // BAD-1950, BAD-1953: the maker's name and website ride with the domain into the Mac and server builds.
+  const cloudEnv = { ...requireDevCloudDomainEnv(options.publish), ...devCompanyEnv() }
   const dir = checkoutDir(options)
   timer.start('checkout')
   prepareCheckout(dir, sha, options.fresh)

@@ -24,13 +24,15 @@ import {
   getUpdateCheckHint
 } from '@/app-shell/updates/update-check-click-options'
 import { forkFeedbackEndpoint } from '../../../../../shared/fork/feedback-endpoint'
+import { FORK_LINKS } from '../../../../../shared/fork/brand/fork-links'
 import { openHelpLink } from './help-link-open'
 import type { HelpMenuDividers, SetupMilestones } from './help-menu-controller'
 import { appStoreActions } from '@/store/actions'
 
 const DOCS_URL = 'https://orca.dev/docs'
-const CHANGELOG_URL = 'https://orca.dev/changelog'
-const GITHUB_URL = 'https://github.com/stablyai/orca'
+// Fork (BAD-1953): Blackfish's releases and GitHub; upstream's docs, Discord and X say they are Orca's.
+const CHANGELOG_URL = FORK_LINKS.releases
+const GITHUB_URL = FORK_LINKS.github
 const DISCORD_URL = 'https://discord.gg/fzjDKHxv8Q'
 const X_URL = 'https://x.com/orca_build'
 const NO_UPDATE_CHECK_MODIFIERS = {
@@ -185,7 +187,7 @@ export function HelpMenuItems({
         {t('auto.components.sidebar.SidebarSettingsHelpMenu.b7e4d2a19c', 'Onboarding')}
       </DropdownMenuItem>
       <ExternalMenuItem
-        label={t('auto.components.sidebar.SidebarSettingsHelpMenu.cdc87f897e', 'Docs')}
+        label={t('fork.upstream.docs', 'Orca Docs')}
         url={DOCS_URL}
         icon={<BookOpen className="size-3.5" />}
       />
@@ -202,12 +204,12 @@ export function HelpMenuItems({
       />
       <DropdownMenuItem onSelect={() => openHelpLink(DISCORD_URL)}>
         <DiscordIcon className="size-3.5" />
-        {t('auto.components.sidebar.SidebarSettingsHelpMenu.eb9884e55b', 'Discord')}
+        {t('fork.upstream.discord', 'Orca Discord')}
         <ExternalLink className="ml-auto size-3 text-muted-foreground" />
       </DropdownMenuItem>
       <DropdownMenuItem onSelect={() => openHelpLink(X_URL)}>
         <XIcon />
-        {t('auto.components.sidebar.SidebarSettingsHelpMenu.c4f8e1b72a', 'X')}
+        {t('fork.upstream.x', 'Orca on X')}
         <ExternalLink className="ml-auto size-3 text-muted-foreground" />
       </DropdownMenuItem>
       <DropdownMenuSeparator />

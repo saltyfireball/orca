@@ -11,6 +11,8 @@ import { spacing, type, typography } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { SettingsScreen, SettingsSection } from './settings-screen-frame'
+import { mobileForkProductName } from '../fork/brand/mobile-fork-brand'
+import { mobileForkAboutLinks } from '../fork/brand/mobile-fork-links'
 
 function GithubIcon({ size = 16, color }: { size?: number; color?: string }) {
   const colors = useMobileColors()
@@ -55,34 +57,45 @@ export default function AboutScreen({
     <SettingsScreen title={t('settings.aboutScreen.title', 'About')} onBack={onBack}>
       <View style={styles.brand}>
         <OrcaLogo size={28} />
-        <Text style={styles.brandName}>Orca</Text>
+        <Text style={styles.brandName}>{mobileForkProductName('Orca')}</Text>
         <Text style={styles.brandSub}>
           {t('settings.aboutScreen.tagline', 'Open-source agent IDE for 100x builders')}
         </Text>
       </View>
 
       <SettingsSection first separatorInset={LIST_LEADING_INSET}>
-        <ListRow
-          key="website"
-          title="orca.dev"
-          leading={<Globe size={18} color={colors.textSecondary} />}
-          accessibilityLabel={t('settings.aboutScreen.website', 'Orca website')}
-          onPress={() => openLink('https://orca.dev')}
-        />
-        <ListRow
-          key="source"
-          title="stablyai/orca"
-          leading={<GithubIcon size={18} />}
-          accessibilityLabel={t('settings.aboutScreen.sourceCode', 'Orca source code')}
-          onPress={() => openLink('https://github.com/stablyai/orca')}
-        />
-        <ListRow
-          key="social"
-          title="@orca_build"
-          leading={<XIcon size={18} />}
-          accessibilityLabel={t('settings.aboutScreen.socialProfile', 'Orca on X')}
-          onPress={() => openLink('https://x.com/orca_build')}
-        />
+        {/* Fork (BAD-1953): a Blackfish build links only its own repository. */}
+        {mobileForkAboutLinks([
+          {
+            key: 'website' as const,
+            handle: 'orca.dev',
+            url: 'https://orca.dev',
+            icon: <Globe size={18} color={colors.textSecondary} />,
+            label: t('settings.aboutScreen.website', 'Orca website')
+          },
+          {
+            key: 'source' as const,
+            handle: 'stablyai/orca',
+            url: 'https://github.com/stablyai/orca',
+            icon: <GithubIcon size={18} />,
+            label: t('settings.aboutScreen.sourceCode', 'Orca source code')
+          },
+          {
+            key: 'social' as const,
+            handle: '@orca_build',
+            url: 'https://x.com/orca_build',
+            icon: <XIcon size={18} />,
+            label: t('settings.aboutScreen.socialProfile', 'Orca on X')
+          }
+        ]).map((link) => (
+          <ListRow
+            key={link.key}
+            title={link.handle}
+            leading={link.icon}
+            accessibilityLabel={link.label}
+            onPress={() => openLink(link.url)}
+          />
+        ))}
         {thirdPartyNoticesShipped() ? <MobileThirdPartyNoticesRow key="notices" /> : null}
       </SettingsSection>
 

@@ -11,7 +11,7 @@ import { appMenuShortcutHint } from './app-menu-shortcut-hint'
 import { labeledAppMenuRole } from './labeled-app-menu-role'
 import { sendAppMenuPasteRequest } from '../window/editing/app-menu-paste-request'
 import { createAppWindowMenu, type AppWindowMenuState } from './app-menu-window'
-import { forkHelpCreditMenuItems, forkRestartGuardMenuItems } from '../fork/app-menu-hooks'
+import { forkHelpSubmenu, forkRestartGuardMenuItems } from '../fork/app-menu-hooks'
 
 const CHECK_FOR_UPDATES_ID = 'check-for-updates'
 
@@ -285,13 +285,12 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
 
   const helpMenu: Electron.MenuItemConstructorOptions = {
     label: translateMain('menu.help', 'Help'),
-    submenu: [
+    // Fork (BAD-1953): Blackfish's website, GitHub and issues first; acknowledgements last.
+    submenu: forkHelpSubmenu([
       crashReportItem,
       { type: 'separator' },
       featureTourItem,
       setupGuideItem,
-      // Fork (BAD-1950): built on Orca, open source by Stably AI.
-      ...forkHelpCreditMenuItems(),
       ...(isMac
         ? []
         : ([
@@ -300,7 +299,7 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
             checkForUpdatesItem,
             ...forkRestartGuardMenuItems()
           ] satisfies Electron.MenuItemConstructorOptions[]))
-    ]
+    ])
   }
 
   const template: Electron.MenuItemConstructorOptions[] = [

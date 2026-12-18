@@ -23,12 +23,13 @@ async function serverBuildDefault(
   provider,
   read = 'forkStablyCloudBuildDefault',
   domain,
-  { company, entry = 'src/shared/fork/stably-cloud.ts' } = {}
+  { company, companyUrl, entry = 'src/shared/fork/stably-cloud.ts' } = {}
 ) {
   vi.stubEnv(NAME, value ?? '')
   vi.stubEnv('ORCA_FORK_CLOUD_PROVIDER_DEFAULT', provider ?? '')
   vi.stubEnv('BLACKFISH_CLOUD_DOMAIN', domain ?? '')
   vi.stubEnv('BLACKFISH_COMPANY_NAME', company ?? '')
+  vi.stubEnv('BLACKFISH_COMPANY_URL', companyUrl ?? '')
   vi.resetModules()
   const { ORCAD_COMMONJS_MODULE_OPTIONS } =
     await import('../orcad-distribution/server-bundle/orcad-entry-build.mjs')
@@ -61,6 +62,13 @@ const serverDomain = (domain) =>
 const serverCompany = (company) =>
   serverBuildDefault(undefined, undefined, 'forkBrandCompany', undefined, {
     company,
+    entry: 'src/shared/fork/brand/fork-brand.ts'
+  })
+
+// BAD-1953: the maker's website, from the build env like the name.
+const serverCompanyUrl = (companyUrl) =>
+  serverBuildDefault(undefined, undefined, 'forkBrandCompanyUrl', undefined, {
+    companyUrl,
     entry: 'src/shared/fork/brand/fork-brand.ts'
   })
 
@@ -99,5 +107,18 @@ describe('server bundle cloud default', () => {
       withForkBuildDefines({}, { BLACKFISH_COMPANY_NAME: ' Example Works ' }).BLACKFISH_COMPANY_NAME
     ).toBe('"Example Works"')
     expect(withForkBuildDefines({}, {}).BLACKFISH_COMPANY_NAME).toBe('""')
+  })
+
+  // BAD-1953: the maker's website the same way; one that is not an http(s) URL is never a link.
+  it('carries the maker website the build names, and none when it names none', async () => {
+    expect(await serverCompanyUrl('https://maker.example.test')).toBe('https://maker.example.test')
+    expect(await serverCompanyUrl(undefined)).toBe('null')
+    expect(await serverCompanyUrl('not a url')).toBe('null')
+    const { withForkBuildDefines } = await import('../../build-plugins/fork-build-defines.ts')
+    expect(
+      withForkBuildDefines({}, { BLACKFISH_COMPANY_URL: ' https://maker.example.test ' })
+        .BLACKFISH_COMPANY_URL
+    ).toBe('"https://maker.example.test"')
+    expect(withForkBuildDefines({}, {}).BLACKFISH_COMPANY_URL).toBe('""')
   })
 })

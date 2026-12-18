@@ -26,9 +26,11 @@ import {
   type LandingShortcutItem
 } from './landing-layout'
 import { appStoreActions } from '@/store/actions'
+import { FORK_LINKS } from '../../../../../shared/fork/brand/fork-links'
 
 // Do not deep-link to /stargazers: GitHub 404s that page for users without repo write access.
-const ORCA_GITHUB_URL = 'https://github.com/stablyai/orca'
+// Fork (BAD-1953): the star is for Blackfish's repository.
+const ORCA_GITHUB_URL = FORK_LINKS.github
 
 type StarButtonProps = {
   hasRepos: boolean

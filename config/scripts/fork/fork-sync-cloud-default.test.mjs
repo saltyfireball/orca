@@ -66,6 +66,18 @@ describe('fork release build cloud provider default', () => {
   )
 })
 
+// BAD-1950, BAD-1953: the maker's name and website come from repository secrets in both release
+// workflows' top-level env, never a literal.
+describe('fork release build maker', () => {
+  it.each(['fork-sync.yml', 'fork-windows-build.yml'])('%s reads both maker secrets', (file) => {
+    const workflow = read(`.github/workflows/${file}`)
+    const top = workflow.slice(workflow.indexOf('\nenv:\n'), workflow.indexOf('\njobs:\n'))
+    for (const name of ['BLACKFISH_COMPANY_NAME', 'BLACKFISH_COMPANY_URL']) {
+      expect(top).toMatch(new RegExp(`^ {2}${name}: \\$\\{\\{ secrets\\.${name} \\}\\}\\s*$`, 'm'))
+    }
+  })
+})
+
 // BAD-1003: a GitHub release is built only on request, after a dev build was confirmed to work.
 describe('fork-sync release gate', () => {
   const workflow = read('.github/workflows/fork-sync.yml')

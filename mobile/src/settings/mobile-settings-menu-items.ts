@@ -12,6 +12,7 @@ import {
 } from 'lucide-react-native'
 import type { MobileSettingsMenuItem } from './mobile-settings-menu'
 import type { Translate } from '../i18n/mobile-i18n'
+import { mobileForkSupportUrl } from '../fork/brand/mobile-fork-links'
 
 /** Settings' rows in three groups: how the app looks and sounds, its surfaces, then help. */
 export function mobileSettingsMenuGroups({
@@ -95,7 +96,8 @@ export function mobileSettingsMenuGroups({
         label: t('settings.menuScreen.support', 'Support'),
         icon: LifeBuoy,
         external: true,
-        onPress: () => openExternal('https://github.com/stablyai/orca/issues')
+        // Fork (BAD-1953): a Blackfish build's issues go to Blackfish's repository.
+        onPress: () => openExternal(mobileForkSupportUrl('https://github.com/stablyai/orca/issues'))
       }
     ]
   ]

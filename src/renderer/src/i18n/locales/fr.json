@@ -2882,7 +2882,6 @@
         "secretsTitle": "Secrets",
         "descriptionShort": "Résolus sur chaque hôte au démarrage d’un terminal ou d’un agent.",
         "readySummary": "{{ready}} sur {{total}} prêts",
-        "docsLink": "Docs",
         "targetHost": "Liaisons sur l’hôte",
         "checkShort": "Vérifier",
         "emptyState": "Aucun secret pour le moment",
@@ -7864,7 +7863,6 @@
         "share": {
           "card": {
             "utils": {
-              "19f4b4dc75": "github.com/stablyai/orca",
               "d864fc5f98": "sortie",
               "5d66fdd7c2": "entrée",
               "7080aeaebb": "Raisonnement",
@@ -8936,8 +8934,6 @@
           "5b120b9634": "Envoyer anonymement",
           "c9e5ea0791": "GitHub :",
           "d46ddd66fc": "Que pouvons-nous améliorer ?",
-          "3460258a54": "Suivre sur X",
-          "26108d3699": "Rejoindre Discord",
           "d245c4ef6c": "Issues GitHub",
           "9b33530b3d": "Autres moyens de nous contacter",
           "a828fa4aee": "Partagez ce qui fonctionne, ce qui est cassé, ou ce qu'Orca devrait faire ensuite.",
@@ -9016,10 +9012,8 @@
         "SidebarSettingsHelpMenu": {
           "ad3d3ed7f1": "Redémarrer Orca",
           "29c56f30ee": "Rechercher des mises à jour",
-          "eb9884e55b": "Discord",
           "5687ab246a": "GitHub",
           "5f83d86d92": "Journal des modifications",
-          "cdc87f897e": "Docs",
           "e565171a7c": "Raccourcis clavier",
           "4cf5b868d7": "Envoyer un commentaire",
           "a428c25998": "Paramètres",
@@ -9027,8 +9021,7 @@
           "4e8f5710d3": "Impossible de redémarrer Orca.",
           "5161eef55d": "Redémarrage d'Orca…",
           "f8a2c91d4e": "Jalons",
-          "b7e4d2a19c": "Prise en main",
-          "c4f8e1b72a": "X"
+          "b7e4d2a19c": "Prise en main"
         },
         "SidebarToolbar": {
           "87d0064026": "Tableau des espaces de travail déplacé dans la barre inférieure",

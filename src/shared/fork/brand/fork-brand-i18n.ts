@@ -6,19 +6,16 @@ import { forkBrandTextKeeping } from './fork-brand'
 
 export const FORK_BRAND_POST_PROCESSOR = 'forkBrand'
 
-/** Keys that credit or name upstream Orca itself, kept as written. */
-const KEEP_KEY_PREFIXES = ['fork.credits.']
+/** Keys that credit or name upstream Orca itself (its docs, Discord, X), kept as written. */
+const KEEP_KEY_PREFIXES = ['fork.credits.', 'fork.upstream.']
 const KEEP_KEYS = new Set([
   // The notices list Orca's license by name.
   'fork.thirdPartyNotices.description',
   // A host on upstream's cloud, named beside Blackfish Cloud.
   'fork.hostCloud.orca',
   // The provider choice "Orca" (upstream's hosts).
-  'fork.stablyCloud.orca',
-  // Upstream's own GitHub star prompts: they star stablyai/orca.
-  'auto.components.StarNagCard.30c36231c1',
-  'auto.components.settings.GeneralSupportSection.6922c1fa2b',
-  'auto.components.settings.general.search.36a72f0d9e'
+  'fork.stablyCloud.orca'
+  // The GitHub star prompts star Blackfish's repository (BAD-1953), so they are branded too.
 ])
 
 // i18next's own options; any other string option is a value interpolated into the text.

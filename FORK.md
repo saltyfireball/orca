@@ -13110,15 +13110,18 @@ ones `SLRM-123 `).
     a string (a host or folder named "Orca Lab"), and while `forkCloudProvider` is `orca`, upstream's
     service names "Orca Cloud", "Orca account", "Orca Relay" and "Orca Mobile" (with blackfish or none
     they read Blackfish). Keys kept whole (`KEEP_KEYS`): `fork.credits.*`, the notices description,
-    the provider label and host-cloud name for upstream's cloud, and upstream's GitHub star prompts,
-    which star stablyai/orca. Upstream's own logo images are unchanged (no Blackfish artwork yet).
+    the provider label and host-cloud name for upstream's cloud, and the `fork.upstream.*` labels of
+    upstream's docs, Discord and X links (BAD-1953). The GitHub star prompts star Blackfish's own
+    repository since BAD-1953, so they are branded. Upstream's own logo images are unchanged (no Blackfish artwork yet).
     The rewrite reaches the phone page's pre-route scripts, held to iOS 15.1, so `PRODUCT_NAME`
     uses no regex lookbehind (iOS 16.4): it matches an optional "stock "/"upstream " prefix and
     keeps such a match as written (`verify-mobile-web-app-bundle.mjs` fails on a lookbehind).
     The phone's iOS permission strings (`mobile/locales/*.json`, build-time Info.plist) and the web
     client's default saved-server name "Orca Server" still say Orca. A provider change re-brands
     text as screens re-render.
-  - **Credit to Orca.** The About panel (`forkAboutPanelOptions`, hooked in
+  - **Credit to Orca.** Replaced by BAD-1953 ("Blackfish first in About and Help" below), which
+    puts Blackfish and its maker first and keeps one quiet line for Orca. As BAD-1950 left it: the
+    About panel (`forkAboutPanelOptions`, hooked in
     `gpu-acceleration-about-panel.ts`) shows `© <maker>` and "Built on Orca, open source by Stably AI
     (MIT License): https://github.com/stablyai/orca" beside upstream's GPU line (Linux: copyright
     and website). The Help menu ends with "Built on Orca, open source by Stably AI", opening the
@@ -13210,6 +13213,77 @@ ones `SLRM-123 `).
     saved choice, other build default); `cloud-account-settings.test.tsx` builds the Settings
     navigation and search and renders the provider row; the sign-in copy tests render the named
     buttons and click the switch through the store.
+
+- **Blackfish first in About and Help (BAD-1953).** BAD-1950's credit put "Built on Orca, open
+  source by Stably AI (MIT License): <url>" at the top of About and as a Help item, and nothing
+  pointed to Blackfish. Blackfish is the fork: Blackfish and its maker come first, Orca gets a
+  quiet acknowledgement, and its MIT notice ships intact in the acknowledgements.
+  - **About panel** (`forkAboutPanelOptions` in `src/main/fork/brand/fork-about-panel.ts`, hooked
+    in `gpu-acceleration-about-panel.ts`). macOS and Windows: Blackfish, the version, copyright
+    "(c) <year> <maker>", then credits "by <maker>", the maker's website, upstream's GPU line (kept:
+    upstream's and one short line) and "Based on Orca by Stably AI". Linux (copyright and website
+    only): copyright holds the same lines, website is the maker's site, else Blackfish's GitHub.
+    With no maker defines: no maker line, copyright or maker link.
+  - **Help menu** (`forkHelpSubmenu`, the one call `register-app-menu.ts` makes around upstream's
+    Help items): "Blackfish Website" (the maker's site, only when the build names one), "Blackfish
+    on GitHub", "Report an Issue" (the new-issue page), upstream's items in their order (Report
+    Crash, Explore, Getting Started; off macOS also About, Check for Updates and the restart guard),
+    and last "Acknowledgements and Licenses", which opens the bundled `THIRD_PARTY_NOTICES.txt`
+    (BAD-897; Orca by Stably AI's MIT license and copyright first, then T3 Code and every package),
+    or Orca's license page when a source run has no notices file.
+  - **Settings > General.** `ForkAboutCredits` is the About Blackfish card: Blackfish and its
+    version, "by <maker>" with a Website button (only with the defines), Blackfish on GitHub with
+    GitHub and Report an Issue buttons, and a small Acknowledgements link to the same notices (the
+    web client, which has none, opens Orca's license page). No Orca headline.
+  - **The maker's website.** `BLACKFISH_COMPANY_URL`, a build define wired exactly like
+    `BLACKFISH_COMPANY_NAME`: the repository secret in `fork-sync.yml` and `fork-windows-build.yml`
+    (workflow-level env), `fork-build-defines.ts` for electron-vite, `stably-cloud-define.mjs` for
+    orcad, and in a Dev build the lane's env, else `secret get BLACKFISH_COMPANY_URL`
+    (`devCompanyEnv` in `dev-build-company.mjs`). `forkBrandCompanyUrl` takes only an http(s)
+    URL; unset or anything else shows no maker link. Neither value is written in the repo; tests
+    use example.test names.
+  - **Links swept to Blackfish** (`src/shared/fork/brand/fork-links.ts`, built on
+    `fork-release-repo.ts`): the sidebar Help menu's GitHub (Blackfish's repository) and Changelog
+    (Blackfish's releases); the feedback dialog's GitHub issues (the new-issue page); the GitHub
+    star prompts (the threshold card, Settings' Star action, the onboarding landing star and
+    `orca-star.ts`'s `ORCA_REPO`) star Blackfish's repository; the shared stats card names
+    Blackfish's repository; release notes (`getReleaseNotesUrlForVersion` in `release-channel.ts`)
+    open Blackfish's release tag, or its releases list for a dev build; "full release notes" on an
+    update (`forkChangelogPageUrl`) open Blackfish's releases whatever the cloud provider. On a
+    Blackfish phone build (`mobile/src/fork/brand/mobile-fork-links.ts`): the About screen names
+    Blackfish and links only its repository (upstream's orca.dev and X rows are hidden), Settings >
+    Support opens the new-issue page, and a desktop update's "Open GitHub Releases" opens
+    Blackfish's releases; an upstream phone build is unchanged.
+  - **Kept as upstream's, named honestly** (no Blackfish equivalent): the sidebar Help menu's
+    "Orca Docs", "Orca Discord" and "Orca on X", the feedback dialog's "Orca Discord" and "Orca on
+    X", and Project secrets' "Orca Docs" (keys `fork.upstream.*`, which the brand rewrite keeps).
+    Kept as they are: contextual upstream docs links that name no product (the Explore tiles, the
+    Windows administrator terminal, remote server install, telemetry), upstream's plugin catalog,
+    the Android download links and the phone's privacy policy and Android app move, which belong to
+    upstream's own apps and services.
+  - **Tests.** `fork-brand-surfaces.test.ts` runs upstream's menu builder on macOS, Linux and
+    Windows (no label names Orca; Help's order and the URLs each item opens; no website item without
+    the define; a non-http define is no link; Acknowledgements opens the notices file, whose Orca
+    section holds the MIT license, its copyright and permission notice) and the About options on
+    each platform with and without the defines. `fork-links.test.ts`: the links and the release-notes
+    helper through `getReleaseNotesUrlForVersion`. `stably-cloud-define.test.mjs` bundles the URL
+    into orcad and the app defines; `dev-build-company.test.mjs`: env, secret, none, for both names;
+    `fork-sync-cloud-default.test.mjs`: both workflows read both secrets. `mobile-fork-links.test.ts`:
+    a Blackfish phone build against an upstream one.
+  - **Upstream hooks.** `register-app-menu.ts` (`forkHelpSubmenu` around the Help items, from
+    `app-menu-hooks.ts`), `gpu-acceleration-about-panel.ts`, `HelpMenuItems.tsx`,
+    `SidebarFeedbackDialog.tsx`, `GeneralSupportSection.tsx`, `StarNagCard.tsx`, `Landing.tsx`,
+    `orca-star.ts`, `share-card-utils.tsx`, `ProjectSecretsSection.tsx`, `release-channel.ts`
+    (`getReleaseNotesUrlForVersion`), and on the phone `about-screen.tsx`,
+    `mobile-settings-menu-items.ts` and `ProtocolBlockScreen.tsx`. On a merge, a new upstream link
+    to orca.dev, stablyai/orca, Discord or X that a person clicks takes a Blackfish link from
+    `fork-links.ts`, or an honest `fork.upstream.*` label.
+  - **Catalogs.** The upstream keys those labels replaced (the sidebar Help menu's Docs, Discord
+    and X, the feedback dialog's Discord and X, Project secrets' Docs and the stats card's repo
+    line) are removed from every locale catalog, `locale-key-overrides.mjs` and
+    `locale-ko-key-overrides.json`, and `en-runtime-required.json` is regenerated, since the
+    extraction check fails on a catalog key no source names. A merge that brings one back with an
+    upstream edit drops it again.
 
 ## Patch list
 
@@ -13855,6 +13929,7 @@ Apply these in this order. Each one is a single commit.
 637. `BAD-1936 The Blackfish app icon (option B, a pilot-whale fin and melon over a waterline) on iOS with light, dark and tinted appearances placed byte for byte, on Android and the splash; option C ships beside it and one line in mobile/plugins/fork/blackfish-app-icon.js picks between them`
 638. `BAD-1950 The brand rewrite's product-name regex uses no lookbehind, so the phone page's pre-route scripts run on iOS 15.1 and verify-mobile-web-app-bundle passes again; stock and upstream Orca still stay as written`
 639. `BAD-1956 Builds with a Blackfish Cloud domain default to Blackfish Cloud (workflows, Dev build and both define readers); an install or server already signed in to Orca's cloud is pinned to Orca on its first start; Settings > Account and cloud holds the provider choice, and sign-in prompts name the cloud with a Use Orca Cloud instead switch`
+640. `BAD-1953 Blackfish first in About and Help: About names Blackfish, its version, maker, maker website and copyright with one small "Based on Orca by Stably AI" line; Help leads with the Blackfish website, GitHub and Report an Issue and ends with Acknowledgements and Licenses (the bundled notices, Orca's MIT notice first); Settings' About Blackfish card follows the same order; BLACKFISH_COMPANY_URL is a build define like the name; upstream GitHub, changelog, release-notes, issue and star links point to Blackfish's, and upstream's docs, Discord and X say they are Orca's`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

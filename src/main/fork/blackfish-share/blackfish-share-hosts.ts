@@ -7,6 +7,7 @@ import {
   FORK_STABLY_CLOUD_OFF_MESSAGE
 } from '../../../shared/fork/stably-cloud'
 import { currentForkCloudProvider, forkCloudServiceUrl } from '../stably-cloud/stably-cloud-source'
+import { FORK_RELEASES_URL } from '../../../shared/fork/fork-release-repo'
 
 // BAD-1887: one message for Blackfish with no domain, whichever service stops.
 export const FORK_CLOUD_DOMAIN_MISSING_MESSAGE = BLACKFISH_CLOUD_NOT_CONFIGURED_MESSAGE
@@ -70,9 +71,10 @@ export function requireForkFeedUrl(upstreamUrl: string): string {
   return url
 }
 
-/** Where "full release notes" points: upstream's changelog page, or Blackfish's releases. */
-export function forkChangelogPageUrl(upstreamUrl: string): string {
-  return currentForkCloudProvider() === 'blackfish'
-    ? 'https://github.com/saltyfireball/orca/releases'
-    : upstreamUrl
+/**
+ * Where "full release notes" points: Blackfish's releases whatever the cloud provider (BAD-1953),
+ * since every update a Blackfish build installs is a Blackfish release, not upstream's changelog.
+ */
+export function forkChangelogPageUrl(_upstreamUrl: string): string {
+  return FORK_RELEASES_URL
 }

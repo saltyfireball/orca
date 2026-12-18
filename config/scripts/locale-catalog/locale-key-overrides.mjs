@@ -203,11 +203,6 @@ const BASE_LOCALE_KEY_OVERRIDES = {
   'bots.hover.review': { zh: '查看' },
   'bots.accessRequest.review': { zh: '审核' },
   'settings.bots.tidyUp.review': { zh: '查看' },
-  'auto.components.sidebar.SidebarSettingsHelpMenu.eb9884e55b': {
-    ko: 'Discord',
-    zh: 'Discord',
-    ja: 'Discord'
-  },
   'auto.components.sidebar.SidebarSettingsHelpMenu.ad3d3ed7f1': {
     ko: 'Orca 다시 시작',
     zh: '重启 Orca',

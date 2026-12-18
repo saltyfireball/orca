@@ -210,7 +210,8 @@ export function ProjectSecretsSection({
               onClick={() => void openSystemHttpLink(SECRETS_DOCS_URL)}
               className="inline-flex items-center gap-0.5 text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground"
             >
-              {t('settings.project.secrets.docsLink', 'Docs')}
+              {/* Fork (BAD-1953): upstream's docs, named as Orca's. */}
+              {t('fork.upstream.docs', 'Orca Docs')}
               <ExternalLink className="size-3" />
             </button>
           </span>

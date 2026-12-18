@@ -2206,7 +2206,6 @@
         "secretsTitle": "시크릿",
         "descriptionShort": "터미널이나 에이전트가 시작될 때 각 호스트에서 확인됩니다.",
         "readySummary": "{{total}}개 중 {{ready}}개 준비됨",
-        "docsLink": "문서",
         "targetHost": "호스트 바인딩",
         "checkShort": "확인",
         "emptyState": "아직 시크릿이 없습니다",
@@ -7102,7 +7101,6 @@
         "share": {
           "card": {
             "utils": {
-              "19f4b4dc75": "github.com/stablyai/orca",
               "d864fc5f98": "출력",
               "5d66fdd7c2": "입력",
               "7080aeaebb": "추론",
@@ -8092,8 +8090,6 @@
           "5b120b9634": "익명으로 제출",
           "c9e5ea0791": "GitHub:",
           "d46ddd66fc": "무엇을 개선할 수 있나요?",
-          "3460258a54": "X에서 팔로우",
-          "26108d3699": "Discord 참여",
           "d245c4ef6c": "GitHub 이슈",
           "9b33530b3d": "우리에게 연락하는 다른 방법",
           "a828fa4aee": "작동하는 부분, 손상된 부분 또는 Orca가 다음에 수행해야 할 작업을 공유하세요.",
@@ -8171,10 +8167,8 @@
         "SidebarSettingsHelpMenu": {
           "ad3d3ed7f1": "Orca 다시 시작",
           "29c56f30ee": "업데이트 확인",
-          "eb9884e55b": "Discord",
           "5687ab246a": "GitHub",
           "5f83d86d92": "변경 내역",
-          "cdc87f897e": "문서",
           "e565171a7c": "키보드 단축키",
           "4cf5b868d7": "피드백 보내기",
           "a428c25998": "설정",
@@ -8182,8 +8176,7 @@
           "4e8f5710d3": "Orca를 다시 시작할 수 없습니다.",
           "5161eef55d": "Orca를 다시 시작하는 중…",
           "f8a2c91d4e": "마일스톤",
-          "b7e4d2a19c": "온보딩",
-          "c4f8e1b72a": "X"
+          "b7e4d2a19c": "온보딩"
         },
         "SidebarToolbar": {
           "87d0064026": "워크스페이스 보드가 하단 바로 옮겨졌습니다",

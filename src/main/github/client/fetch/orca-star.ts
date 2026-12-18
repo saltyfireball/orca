@@ -2,7 +2,9 @@ import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-
 import { acquire, release } from '../../execution/github-operation-slots'
 import { runAsDefaultWslCliUserAct } from '../../../git/command-runner/hosted-cli/default-wsl-cli-fallback'
 import { noteRateLimitSpend, rateLimitGuard } from '../../api/rate-limit'
-export const ORCA_REPO = 'stablyai/orca'
+import { FORK_REPO } from '../../../../shared/fork/brand/fork-links'
+// Fork (BAD-1953): the star prompts check and star Blackfish's repository, not upstream's.
+export const ORCA_REPO = FORK_REPO
 
 // Bound optional star prompts more tightly than user work; failures can fall back to the browser.
 const STAR_GH_TIMEOUT_MS = 15_000

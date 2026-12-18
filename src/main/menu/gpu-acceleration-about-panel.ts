@@ -45,7 +45,7 @@ export function createGpuAccelerationAboutPanelOptions({
   const status = translateMain('native.about.gpu.summary', 'GPU acceleration: {{status}}', {
     status: describeGpuAcceleration(gpuFeatureStatus, gpuFallbackActive)
   })
-  // Fork (BAD-1950): its maker, built on Orca by Stably AI.
+  // Fork (BAD-1953): Blackfish's maker and website first, a small line based on Orca last.
   return forkAboutPanelOptions(
     {
       applicationName: appName,

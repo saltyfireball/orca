@@ -50,6 +50,7 @@ env:
   # BAD-1956: with the domain, a new install starts on Blackfish Cloud (Orca stays selectable).
   ORCA_FORK_CLOUD_PROVIDER_DEFAULT: ${{ secrets.BLACKFISH_CLOUD_DOMAIN != '' && 'blackfish' || '' }}
   BLACKFISH_COMPANY_NAME: ${{ secrets.BLACKFISH_COMPANY_NAME }}
+  BLACKFISH_COMPANY_URL: ${{ secrets.BLACKFISH_COMPANY_URL }}
 
 jobs:
   build-windows:

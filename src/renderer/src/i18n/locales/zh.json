@@ -2206,7 +2206,6 @@
         "secretsTitle": "密钥",
         "descriptionShort": "在终端或智能体启动时于各主机上解析。",
         "readySummary": "已就绪 {{ready}} / {{total}}",
-        "docsLink": "文档",
         "targetHost": "主机上的绑定",
         "checkShort": "检查",
         "emptyState": "暂无密钥",
@@ -7102,7 +7101,6 @@
         "share": {
           "card": {
             "utils": {
-              "19f4b4dc75": "github.com/stablyai/orca",
               "d864fc5f98": "输出",
               "5d66fdd7c2": "输入",
               "7080aeaebb": "推理",
@@ -8087,8 +8085,6 @@
           "5b120b9634": "匿名提交",
           "c9e5ea0791": "GitHub：",
           "d46ddd66fc": "我们可以改进什么？",
-          "3460258a54": "关注 X",
-          "26108d3699": "加入 Discord",
           "d245c4ef6c": "GitHub 议题",
           "9b33530b3d": "其他联系我们的方式",
           "a828fa4aee": "分享什么是有效的、什么是有问题的，或者 Orca 接下来应该做什么",
@@ -8166,10 +8162,8 @@
         "SidebarSettingsHelpMenu": {
           "ad3d3ed7f1": "重启 Orca",
           "29c56f30ee": "检查更新",
-          "eb9884e55b": "Discord",
           "5687ab246a": "GitHub",
           "5f83d86d92": "变更日志",
-          "cdc87f897e": "文档",
           "e565171a7c": "键盘快捷键",
           "4cf5b868d7": "发送反馈",
           "a428c25998": "设置",
@@ -8177,8 +8171,7 @@
           "4e8f5710d3": "无法重新启动 Orca",
           "5161eef55d": "正在重启 Orca…",
           "f8a2c91d4e": "里程碑",
-          "b7e4d2a19c": "入门引导",
-          "c4f8e1b72a": "X"
+          "b7e4d2a19c": "入门引导"
         },
         "SidebarToolbar": {
           "87d0064026": "工作区板已移到底部栏",

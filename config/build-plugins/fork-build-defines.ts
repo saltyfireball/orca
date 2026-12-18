@@ -10,6 +10,8 @@
 // until the forkCloudDomain setting names one.
 // Fork (BAD-1950): BLACKFISH_COMPANY_NAME is who makes Blackfish, shown as "Blackfish by <name>" in
 // About and Settings; a repository secret like the domain. Unset: no maker line.
+// Fork (BAD-1953): BLACKFISH_COMPANY_URL is the maker's website (About, Help, Settings), a
+// repository secret the same way. Unset or not an http(s) URL: no maker link.
 const CLOUD_PROVIDERS = ['orca', 'blackfish', 'none']
 
 export function blackfishCloudDomainDefineLiteral(env: NodeJS.ProcessEnv = process.env): string {
@@ -18,6 +20,10 @@ export function blackfishCloudDomainDefineLiteral(env: NodeJS.ProcessEnv = proce
 
 export function blackfishCompanyNameDefineLiteral(env: NodeJS.ProcessEnv = process.env): string {
   return JSON.stringify(env.BLACKFISH_COMPANY_NAME?.trim() ?? '')
+}
+
+export function blackfishCompanyUrlDefineLiteral(env: NodeJS.ProcessEnv = process.env): string {
+  return JSON.stringify(env.BLACKFISH_COMPANY_URL?.trim() ?? '')
 }
 
 export function forkCloudProviderDefineLiteral(env: NodeJS.ProcessEnv = process.env): string {
@@ -36,6 +42,7 @@ export function withForkBuildDefines<T extends Record<string, string>>(
   ORCA_FORK_CLOUD_PROVIDER_DEFAULT: string
   BLACKFISH_CLOUD_DOMAIN: string
   BLACKFISH_COMPANY_NAME: string
+  BLACKFISH_COMPANY_URL: string
 } {
   const cloudDefault = env.ORCA_FORK_STABLY_CLOUD_DEFAULT === 'on' ? 'true' : 'false'
   return {
@@ -43,6 +50,7 @@ export function withForkBuildDefines<T extends Record<string, string>>(
     ORCA_FORK_STABLY_CLOUD_DEFAULT: cloudDefault,
     ORCA_FORK_CLOUD_PROVIDER_DEFAULT: forkCloudProviderDefineLiteral(env),
     BLACKFISH_CLOUD_DOMAIN: blackfishCloudDomainDefineLiteral(env),
-    BLACKFISH_COMPANY_NAME: blackfishCompanyNameDefineLiteral(env)
+    BLACKFISH_COMPANY_NAME: blackfishCompanyNameDefineLiteral(env),
+    BLACKFISH_COMPANY_URL: blackfishCompanyUrlDefineLiteral(env)
   }
 }

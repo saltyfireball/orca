@@ -37,7 +37,7 @@ SOFTWARE.`
  * ideas several fork features port. */
 export const HAND_NOTICES = [
   {
-    title: 'Orca (https://github.com/stablyai/orca), which this app is built on',
+    title: 'Orca by Stably AI (https://github.com/stablyai/orca), which this app is based on',
     text: `MIT License\n\nCopyright (c) 2026 Lovecast Inc.\n\n${MIT_BODY}`
   },
   {
