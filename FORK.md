@@ -17040,7 +17040,7 @@ runners: the repository is public, so the minutes are free. One job per arch:
    `%APPDATA%\Orca Fork` (and nothing in stock's `%APPDATA%\orca`), then the step stops that
    process tree by its pid and the uninstaller removes the app.
 7. Signed (Azure) builds only: a check of every executable's Authenticode signature, after
-   packaging (the installer, the uninstaller, `Orca.exe` and every `.exe` under
+   packaging (the installer, `Orca.exe` and every `.exe` under
    `dist/win-*-unpacked`) and again after the install in step 6 (`Orca.exe`, the uninstaller and
    every `.exe` under the install folder). See Windows signing.
 8. Uploads `blackfish-windows-<arch>` (the installer, its blockmap, `latest*.yml`, `stable*.yml`).
@@ -17078,9 +17078,10 @@ file (app, helpers, uninstaller, installer) through Azure Trusted Signing (now A
 Signing, the route upstream is moving to) and names the publisher in `app-update.yml`.
 
 - **Signature check (BAD-1973).** In a signed build the workflow checks, with
-  `config/scripts/fork/windows-authenticode-check.ps1`, the installer, the NSIS uninstaller,
-  `Orca.exe` and every `.exe` in `dist/win-*-unpacked` right after packaging, and `Orca.exe`, the
-  uninstaller and every `.exe` in the install folder after the smoke test installs it. Each must be
+  `config/scripts/fork/windows-authenticode-check.ps1`, the installer, `Orca.exe` and every `.exe`
+  in `dist/win-*-unpacked` right after packaging, and `Orca.exe`, the uninstaller and every `.exe`
+  in the install folder after the smoke test installs it (electron-builder deletes its uninstaller
+  copy once the installer holds it, so the installed one is checked). Each must be
   `Get-AuthenticodeSignature` status `Valid`, its signer certificate's subject CN must equal
   `FORK_WIN_PUBLISHER_NAME`, and it must carry a timestamp (`TimeStamperCertificate`); a required
   file that is missing fails too. The script prints a table (file, status, signer CN, timestamp)

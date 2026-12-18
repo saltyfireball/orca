@@ -227,6 +227,8 @@ jobs:
           FORK_WIN_PUBLISHER_NAME: ${{ secrets.FORK_WIN_PUBLISHER_NAME }}
 
       # BAD-1973: every executable a signed build ships carries our Azure signature and a timestamp.
+      # The uninstaller is inside the installer by now (electron-builder deletes its copy): the
+      # install step checks the installed one.
       - name: Check the Authenticode signatures
         if: steps.signing.outputs.mode == 'azure'
         shell: pwsh
@@ -235,7 +237,7 @@ jobs:
         run: |
           $suffix = if ($env:ARCH -eq 'arm64') { '-arm64' } else { '' }
           ./config/scripts/fork/windows-authenticode-check.ps1 -Label "packaged-$env:ARCH" `
-            -File "dist/blackfish-windows-setup$suffix.exe", "dist/blackfish-windows-setup$suffix.__uninstaller.exe", "$env:WIN_UNPACKED_DIR/Orca.exe" `
+            -File "dist/blackfish-windows-setup$suffix.exe", "$env:WIN_UNPACKED_DIR/Orca.exe" `
             -Tree $env:WIN_UNPACKED_DIR
 
       - name: Verify the packaged app
