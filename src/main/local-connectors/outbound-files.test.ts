@@ -131,6 +131,8 @@ describe('local connector outbound files (RPC -> shared owner -> Feishu REST)', 
         })
       }),
       getConnectorCloud: () => null,
+      // The files are in the bot's home folder, so no person is asked.
+      listFolderWorkspaces: () => [{ id: BOT.folderWorkspaceId, folderPath: dir }],
       larkHost:
         options && 'larkHost' in options
           ? options.larkHost

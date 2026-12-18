@@ -107,6 +107,8 @@ export type OwnerControlAction =
   | 'managed-server'
   // BAD-1827: upstream's managedRuntime.install and managedRuntime.remove, spoken by hand.
   | 'managed-runtime'
+  // BAD-1959: a chat reply's file outside the chat's workspace and Orca's attachments folder.
+  | 'connector-file-out'
 
 export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
@@ -156,7 +158,9 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'managed-server':
     'updating, rolling back, recovering, stopping or unlinking a server this computer deployed over SSH (which can end its running chats and terminals)',
   'managed-runtime':
-    "installing or removing Orca's own copy of an agent CLI or its chat server on this host (a removal stops that agent's running chats first)"
+    "installing or removing Orca's own copy of an agent CLI or its chat server on this host (a removal stops that agent's running chats first)",
+  'connector-file-out':
+    "sending a file from outside the chat's workspace to Telegram, Feishu or Lark or iMessage"
 }
 
 export function isPairingAccessAction(action: PairingPersonAction): boolean {
