@@ -1,9 +1,9 @@
 // Pause all over upstream's automatic account switching (BAD-1670, FORK.md "Pause all"). With
-// automatic account switching on, upstream restarts a terminal agent stopped by a usage limit on the
-// next account and gives it a continue prompt, and restarts the other idle terminals of the spent
-// account. While the switch is engaged (or unreadable) each such restart is held instead, one per
-// pane, and released once at resume-all. In memory: a restart while paused drops the holds, and the
-// panes stay on their spent account for the owner.
+// automatic account switching on, upstream restarts a terminal agent stopped by its own usage limit
+// on the next account and gives it a continue prompt (since v1.4.313 other idle terminals of the
+// spent account are not moved). While the switch is engaged (or unreadable) each such restart is
+// held instead, one per pane, and released once at resume-all. In memory: a restart while paused
+// drops the holds, and the panes stay on their spent account for the owner.
 import { forkPauseAllRefusal, onForkPauseAllChanged } from './pause-all-state'
 
 const held = new Map<string, () => void>()

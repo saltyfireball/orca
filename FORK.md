@@ -11296,7 +11296,9 @@ ones `SLRM-123 `).
       (`claude-running-pane-account-move.ts`), the Antigravity move and the MCP stale-terminal
       restart call `restartAgentPaneInPlace` without this gate; `restartAgentPaneInPlace` is not a
       start primitive of the table.
-    - Row `account-switch-restart` of the starter table. Test:
+    - Row `account-switch-restart` of the starter table; since BAD-1967 its text names only the
+      pane stopped by its own limit, as v1.4.313 no longer moves the other idle terminals of the
+      spent account. Test:
       `automatic-pane-move-holds.fork.test.ts` (the real `TerminalUsageLimit`, `AutomaticPaneMover`,
       Claude terminal adapter and switch file). No line in `automatic-pane-move.ts`:
       `ForkAutomaticPaneMover` in `src/main/fork/limit-resume/fork-automatic-pane-mover.ts` notes
@@ -14012,6 +14014,7 @@ Apply these in this order. Each one is a single commit.
 641. `BAD-1957 Blackfish Cloud sign-in by invite: an owner on the login Worker's allow-list invites a person by GitHub login, id or email (D1 login_invites), a matching unexpired invite (any verified email) admits them and keeps them until revoked, which signs them out; sharing a bot invites the person and removing them or deleting the bot revokes it; Settings > Account and cloud and orca cloud invite add|list|revoke manage invites; every account gets bots.teamSharing so Share with teammates shows`
 642. `BAD-1968 In Plan entered from Full access a read-only MCP tool goes unasked only on a server in forkPlanModeLocalMcpServers (person-only); any other server's read-only tool shows the person's card, and a yes covers that server for the rest of the chat`
 643. `BAD-1958 adb an agent runs from its own shell closes the Android person copy window: the command guard's PreToolUse read closes it for the device adb -s names, or for every device when the call names none or cannot be read`
+644. `BAD-1967 The Pause all starter row for automatic account switching names only the terminal agent stopped by its own usage limit; v1.4.313 dropped the move of the spent account's other idle terminals`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -118,7 +118,7 @@ export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
   {
     id: 'account-switch-restart',
     starter:
-      "Upstream's automatic account switching: a terminal agent stopped by a usage limit, and the other idle terminals of the spent account, restarted on the next account with a continue prompt (BAD-1670)",
+      "Upstream's automatic account switching: a terminal agent stopped by its own usage limit, restarted on the next account with a continue prompt (BAD-1670)",
     answer: 'held',
     reason:
       'One hold per pane, shown by orca pause-status; at resume-all it is restarted once when limit resume for terminals is on, else left for the owner.',

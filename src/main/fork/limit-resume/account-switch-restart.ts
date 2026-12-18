@@ -1,7 +1,8 @@
 // The fork's rules in front of upstream's automatic pane move (BAD-1670, FORK.md "Limit resume").
 // With automatic account switching on, upstream restarts a local terminal agent that ended on a usage
-// limit on the next account with a continue prompt (`AutomaticPaneMover.restartPane`), and the idle
-// terminals of a spent account after any automatic switch. Before each restart this gate asks:
+// limit on the next account with a continue prompt (`AutomaticPaneMover.movePane`); since v1.4.313
+// the idle terminals of a spent account are no longer moved after a switch. Before each restart
+// this gate asks:
 // - Pause all: held, one per pane, and at resume-all restarted once when limit resume for terminals
 //   is on (`forkLimitResume` and `forkLimitResumeTerminals`), else left for the owner.
 // - A pane an agent guard paused (loop or spend cap) is not restarted: a person resumes it.
