@@ -1,0 +1,11 @@
+# Every two minutes; fork-sync treats a time older than ten minutes as no runner (FORK.md, Linux runners).
+[Unit]
+Description=Heartbeat of the blackfish-linux runners
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=2min
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

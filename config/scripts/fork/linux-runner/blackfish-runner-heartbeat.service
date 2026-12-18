@@ -1,0 +1,8 @@
+# Writes BLACKFISH_LINUX_RUNNER_SEEN for fork-sync's runner pick (heartbeat.sh; FORK.md, Linux runners).
+[Unit]
+Description=Tell fork-sync whether a blackfish-linux runner is online
+
+[Service]
+Type=oneshot
+ExecStart=%h/actions-runner-blackfish-1/hooks/heartbeat.sh %h/actions-runner-blackfish-1
+TimeoutStartSec=2min

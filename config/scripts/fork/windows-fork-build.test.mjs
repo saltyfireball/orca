@@ -453,7 +453,12 @@ describe('workflows', () => {
     expect(sync.jobs['build-windows'].uses).toBe('./.github/workflows/fork-windows-build.yml')
     expect(sync.jobs['build-windows'].if).toBe(sync.jobs['build-mac'].if)
     expect(sync.jobs['build-windows'].with.orcad_template).toBe(true)
-    expect(sync.jobs['publish-windows'].needs).toEqual(['sync', 'build-mac', 'build-windows'])
+    expect(sync.jobs['publish-windows'].needs).toEqual([
+      'runner',
+      'sync',
+      'build-mac',
+      'build-windows'
+    ])
   })
 
   it('runs only on hosted Windows runners, never the release runners', () => {
