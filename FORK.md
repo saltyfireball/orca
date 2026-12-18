@@ -13075,19 +13075,32 @@ ones `SLRM-123 `).
   - **The setting.** `mobileEmulatorAndroidClipboardSync` needs a person (`NEEDS_PERSON`): an agent's
     `orca settings` write waits for a person's yes in the app and is refused on a host with no
     window; the Settings switch is unchanged.
+  - **adb from an agent's own shell (BAD-1958).** adb an agent runs itself never passes Orca's
+    device input, so it did not close the window. The command guard's PreToolUse read of each agent
+    shell command (the terminal hook and the native chat hook, whether the guards are on or not)
+    now closes the window of the device an `adb -s SERIAL` call names, and of every device for an
+    adb call that names none (the only device, `ANDROID_SERIAL`, `-d`, `-e`, `-t`), names one by a
+    variable, or sits in a command the guard cannot read. Wrappers (`bash -c`, `cd &&`, `env`) are
+    looked through as for the guards.
   - **Limits.** Something an agent started earlier on the device (a background `exec`) that sets
     the clipboard just after the person's tap still lands. The person's own input is told apart by
-    where it enters (the window's IPC), not by what it did.
+    where it enters (the window's IPC), not by what it did. adb run by a script the agent wrote, by
+    an agent whose shell calls the command guards do not read (other harnesses, BAD-675), or after
+    a delay inside the command (`sleep 20; adb ...`, read when the call starts) is not seen.
   - **Tests.** `android-clipboard-person.test.ts`: the real stream starter (scrcpy session faked),
     the pane's touch handler and `AndroidDeviceInput`: a copy after a person's tap is written; after
     an agent's tap, after an agent's type that follows a person's tap, with no input or 10 s late it
-    is not. `owner-settings-person.test.ts`: an agent's set, apply and reset, and a paired agent's,
+    is not; after an agent shell's `adb -s` of the device, a bare `adb`, or one inside `bash -c`,
+    read by the real terminal hook answer, it is not, and after adb of another device it still is
+    (BAD-1958). `owner-settings-person.test.ts`: an agent's set, apply and reset, and a paired agent's,
     are refused; a person's set writes. Each fails with its change undone.
   - **Code.** `src/main/fork/android-clipboard-person/`. Upstream hooks:
     `android-stream-session-starter.ts` (`forkPersonCopyAllowed` in `onClipboard`,
     `forkForgetDeviceInput` on close), `emulator-scrcpy-touch.ts` and `emulator-scrcpy-keyboard.ts`
     (`forkNotePersonDeviceInput`), `android-device-input.ts` (`forkNoteOtherDeviceInput` in
-    `route`), `android-emulator-backend.ts` (`actingSerial`, `withActingSerial`).
+    `route`), `android-emulator-backend.ts` (`actingSerial`, `withActingSerial`). Fork hooks
+    (BAD-1958): `forkNoteAgentShellAdb` in `command-guards-live.ts` (`forkCommandGuardAnswer`) and
+    `command-guards-native-chat.ts`.
 
 - **A Windows build of Blackfish with every release (BAD-1943).** So people on Windows can run
   Blackfish, each release made by Fork sync also carries a Windows installer, built, installed and
@@ -13998,6 +14011,7 @@ Apply these in this order. Each one is a single commit.
 640. `BAD-1953 Blackfish first in About and Help: About names Blackfish, its version, maker, maker website and copyright with one small "Based on Orca by Stably AI" line; Help leads with the Blackfish website, GitHub and Report an Issue and ends with Acknowledgements and Licenses (the bundled notices, Orca's MIT notice first); Settings' About Blackfish card follows the same order; BLACKFISH_COMPANY_URL is a build define like the name; upstream GitHub, changelog, release-notes, issue and star links point to Blackfish's, and upstream's docs, Discord and X say they are Orca's`
 641. `BAD-1957 Blackfish Cloud sign-in by invite: an owner on the login Worker's allow-list invites a person by GitHub login, id or email (D1 login_invites), a matching unexpired invite (any verified email) admits them and keeps them until revoked, which signs them out; sharing a bot invites the person and removing them or deleting the bot revokes it; Settings > Account and cloud and orca cloud invite add|list|revoke manage invites; every account gets bots.teamSharing so Share with teammates shows`
 642. `BAD-1968 In Plan entered from Full access a read-only MCP tool goes unasked only on a server in forkPlanModeLocalMcpServers (person-only); any other server's read-only tool shows the person's card, and a yes covers that server for the rest of the chat`
+643. `BAD-1958 adb an agent runs from its own shell closes the Android person copy window: the command guard's PreToolUse read closes it for the device adb -s names, or for every device when the call names none or cannot be read`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

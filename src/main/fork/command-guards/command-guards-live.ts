@@ -47,6 +47,7 @@ import {
 } from './command-guards-start-wait'
 import { forkLocalWorkspaceFolder } from '../workspace-folder/workspace-folder-path'
 import { noteUnguardedTerminalWorkspace } from './command-guards-terminal-gaps'
+import { forkNoteAgentShellAdb } from '../android-clipboard-person/agent-shell-adb'
 
 export type ForkCommandGuardsStore = {
   getSettings: () => unknown
@@ -199,15 +200,16 @@ export async function forkCommandGuardAnswer(
   decides: boolean
 ): Promise<string | null> {
   try {
-    if (!decides || !owner.worktreeId) {
-      return null
-    }
     const call = readAgentToolCall(source, body, owner)
     const command =
       call?.phase === 'before'
         ? shellCommandOfToolCall(call.payload.tool, call.payload.input)
         : null
     if (command === null) {
+      return null
+    }
+    forkNoteAgentShellAdb(command) // BAD-1958: whether or not the guards are on or decide
+    if (!decides || !owner.worktreeId) {
       return null
     }
     const root = forkLocalWorkspaceFolder(owner.worktreeId)

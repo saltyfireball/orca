@@ -13,6 +13,7 @@ import {
 import { noteCommandGuardChat, noteCommandGuardChatAnswers } from './command-guards-chat-registry'
 import { commandGuardChatSurface, liveCommandGuardChats } from './command-guards-live-chats'
 import { forkCommandGuardsReady, guardShellCommand } from './command-guards-live'
+import { forkNoteAgentShellAdb } from '../android-clipboard-person/agent-shell-adb'
 
 function workspaceOf(sessionId: string, cwd: string): string {
   try {
@@ -58,6 +59,9 @@ export function forkChatGuardOptions<T extends Pick<Options, 'hooks'>>(
     const surface = commandGuardChatSurface(sessionId)
     noteCommandGuardChatAnswers(sessionId, surface)
     const command = shellCommandOfToolCall(input.tool_name, input.tool_input)
+    if (command !== null) {
+      forkNoteAgentShellAdb(command) // BAD-1958
+    }
     if (command === null || !(await forkCommandGuardsReady())) {
       return {}
     }
