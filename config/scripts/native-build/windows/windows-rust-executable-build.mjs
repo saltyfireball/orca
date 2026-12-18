@@ -9,8 +9,14 @@ import {
   rmSync,
   writeFileSync
 } from 'node:fs'
+import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { findDynamicVcRuntimeImports, readPeImportedDllNames } from './windows-pe-imports.mjs'
+
+// Fork (BAD-1943): a fork version's patch (313001) exceeds a PE field; the fork's helper maps it.
+const { windowsNumericVersion } = createRequire(import.meta.url)(
+  '../../fork/windows-fork-version.cjs'
+)
 
 // Why explicit triples: both architectures cross-compile from one x64 runner.
 const RUST_TARGETS = {
@@ -37,11 +43,7 @@ export function shouldReuseCompiledWindowsRustExecutable(outputPath, fingerprint
 
 // PE stores four numeric version fields; prerelease survives only in free-form ProductVersion.
 export function windowsRustExecutableFileVersion(version) {
-  const match = /^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.exec(version ?? '')
-  if (!match || match.slice(1).some((part) => Number(part) > 65534)) {
-    throw new Error(`Invalid Windows executable version: ${version}`)
-  }
-  return `${match.slice(1).join('.')}.0`
+  return windowsNumericVersion(version)
 }
 
 export function windowsRustExecutableTarget(arch) {
@@ -73,7 +75,7 @@ export function compileWindowsRustExecutable({
   const manifestPath = join(crateRoot, 'Cargo.toml')
   const { version } = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'))
   // Throws on a version the PE cannot represent, before anything is compiled.
-  windowsRustExecutableFileVersion(version)
+  const fileVersion = windowsRustExecutableFileVersion(version)
   const rustTarget = windowsRustExecutableTarget(arch)
   const fingerprint = windowsRustExecutableFingerprint(
     [
@@ -116,7 +118,8 @@ export function compileWindowsRustExecutable({
     {
       cwd: crateRoot,
       stdio: 'inherit',
-      env: { ...process.env, ...buildEnv(version) }
+      // build.rs takes the numeric fields from ORCA_WINDOWS_FILE_VERSION (BAD-1943).
+      env: { ...process.env, ...buildEnv(version), ORCA_WINDOWS_FILE_VERSION: fileVersion }
     }
   )
 

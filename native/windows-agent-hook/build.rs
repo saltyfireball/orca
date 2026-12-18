@@ -8,6 +8,7 @@ use std::env;
 fn main() {
     println!("cargo:rerun-if-changed=app.manifest");
     println!("cargo:rerun-if-env-changed=ORCA_HOOK_BUILD_VERSION");
+    println!("cargo:rerun-if-env-changed=ORCA_WINDOWS_FILE_VERSION");
     println!("cargo:rerun-if-env-changed=ORCA_HOOK_BUILD_ICON");
 
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
@@ -17,7 +18,11 @@ fn main() {
     // Set by config/scripts/build-windows-agent-hook.mjs from package.json.
     let version = env::var("ORCA_HOOK_BUILD_VERSION")
         .expect("ORCA_HOOK_BUILD_VERSION must be set; build through build-windows-agent-hook.mjs");
-    let (major, minor, patch) = numeric_version_parts(&version);
+    // Fork (BAD-1943): the numeric fields come mapped (1.4.313001 is 1.4.313.1) when set.
+    let (major, minor, patch, build) = match env::var("ORCA_WINDOWS_FILE_VERSION") {
+        Ok(file_version) => numeric_version_parts(&file_version),
+        Err(_) => numeric_version_parts(&version),
+    };
 
     let mut resource = winresource::WindowsResource::new();
     resource.set("ProductName", "Orca");
@@ -29,15 +34,15 @@ fn main() {
     );
     resource.set("InternalName", "orca-agent-hook.exe");
     resource.set("OriginalFilename", "orca-agent-hook.exe");
-    resource.set("FileVersion", &format!("{major}.{minor}.{patch}.0"));
+    resource.set("FileVersion", &format!("{major}.{minor}.{patch}.{build}"));
     resource.set("ProductVersion", &version);
     resource.set_version_info(
         winresource::VersionInfo::FILEVERSION,
-        (major << 48) | (minor << 32) | (patch << 16),
+        (major << 48) | (minor << 32) | (patch << 16) | build,
     );
     resource.set_version_info(
         winresource::VersionInfo::PRODUCTVERSION,
-        (major << 48) | (minor << 32) | (patch << 16),
+        (major << 48) | (minor << 32) | (patch << 16) | build,
     );
     resource.set_manifest_file("app.manifest");
     if let Ok(icon) = env::var("ORCA_HOOK_BUILD_ICON") {
@@ -49,10 +54,11 @@ fn main() {
 }
 
 /// Strips any prerelease or build suffix; the PE numeric version accepts digits only.
-fn numeric_version_parts(version: &str) -> (u64, u64, u64) {
+fn numeric_version_parts(version: &str) -> (u64, u64, u64, u64) {
     let base = version.split(['-', '+']).next().unwrap_or_default();
     let mut parts = base.split('.').map(|part| part.parse::<u64>().unwrap_or(0));
     (
+        parts.next().unwrap_or(0),
         parts.next().unwrap_or(0),
         parts.next().unwrap_or(0),
         parts.next().unwrap_or(0),

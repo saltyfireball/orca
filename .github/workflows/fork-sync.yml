@@ -1006,68 +1006,17 @@ jobs:
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: package.json
-      # electron-updater and yaml only, for the feed check: no full install.
-      - name: Install the feed check's packages
-        shell: bash
-        run: |
-          set -euo pipefail
-          dir="$RUNNER_TEMP/feed-check"
-          mkdir -p "$dir"
-          updater="$(node -p "const p = require('./package.json'); (p.dependencies ?? {})['electron-updater'] ?? p.devDependencies['electron-updater']")"
-          yaml="$(node -p "const p = require('./package.json'); (p.dependencies ?? {}).yaml ?? p.devDependencies.yaml")"
-          npm install --prefix "$dir" --no-save --ignore-scripts "electron-updater@$updater" "yaml@$yaml"
-          echo "FEED_CHECK_DIR=$dir" >>"$GITHUB_ENV"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: blackfish-windows-*
           path: windows
           merge-multiple: true
-      - name: Upload the Windows assets
+      - name: Attach the Windows assets, read the feed, add the notes
         env:
           GH_TOKEN: ${{ github.token }}
           FORK_VERSION: ${{ needs.sync.outputs.version }}
         shell: bash
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          ls -la windows
-          test -f windows/blackfish-windows-setup.exe || { echo "::error::No x64 installer was built"; exit 1; }
-          assets=()
-          for suffix in '' '-arm64'; do
-            installer="windows/blackfish-windows-setup${suffix}.exe"
-            [ -f "$installer" ] || { echo "::warning::No Windows${suffix:- x64} installer; that arch is left out"; continue; }
-            assets+=("$installer" "$installer.blockmap" "windows/latest${suffix}.yml" "windows/stable${suffix}.yml")
-          done
-          gh release upload "v${FORK_VERSION}" "${assets[@]}" --clobber -R "$GITHUB_REPOSITORY"
-      - name: Read the published feed like the app
-        env:
-          FORK_VERSION: ${{ needs.sync.outputs.version }}
-        shell: bash
-        working-directory: ${{ env.FEED_CHECK_DIR }}
-        run: |
-          set -euo pipefail
-          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${FORK_VERSION}/"
-          node "$GITHUB_WORKSPACE/config/scripts/fork/windows-update-feed.mjs" read "$url" "$FORK_VERSION" x64
-          if [ -f "$GITHUB_WORKSPACE/windows/blackfish-windows-setup-arm64.exe" ]; then
-            node "$GITHUB_WORKSPACE/config/scripts/fork/windows-update-feed.mjs" read "$url" "$FORK_VERSION" arm64
-          fi
-      # Text fixed in config/scripts/fork/windows-release-notes.md, appended once.
-      - name: Add the Windows lines to the release notes
-        env:
-          GH_TOKEN: ${{ github.token }}
-          FORK_VERSION: ${{ needs.sync.outputs.version }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          tag="v${FORK_VERSION}"
-          body="$RUNNER_TEMP/release-body.md"
-          gh release view "$tag" -R "$GITHUB_REPOSITORY" --json body --jq .body >"$body"
-          if grep -q '^## Windows' "$body"; then
-            echo "The notes already have the Windows lines"
-            exit 0
-          fi
-          { printf '\n'; cat config/scripts/fork/windows-release-notes.md; } >>"$body"
-          gh release edit "$tag" -R "$GITHUB_REPOSITORY" --notes-file "$body"
+        run: bash config/scripts/fork/windows-publish.sh "$FORK_VERSION" windows
 
   # Every run, whatever failed, publishes status.json on the status branch (read by the app's
   # update check) and states the outcome, with resync commands, in the run summary. GITHUB_TOKEN

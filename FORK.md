@@ -12999,16 +12999,36 @@ ones `SLRM-123 `).
     names the fork's publisher and later updates must carry that signature. Windows SmartScreen warns
     on the first run of a downloaded unsigned installer ("Windows protected your PC", More info, Run
     anyway); updates the app downloads itself are not marked as downloaded and install silently.
+  - **File versions.** A Windows file and product version is four 16-bit numbers, so a fork
+    version's patch (313001) does not fit. Every numeric Windows version takes `M.m.p.N` of the fork
+    version `M.m.(p*1000+N)` (Versions): `1.4.313001` is `1.4.313.1`, which sorts the same way across
+    releases and bases, and an upstream version keeps `M.m.p.0`. That covers the Rust executables'
+    PE version block (`orca.exe`, `orca-administrator-restart.exe`, `orca-agent-hook.exe`) and the
+    NSIS installer's `VIProductVersion`; `Orca.exe` and the uninstaller keep upstream's `M.m.0.0`.
+    The app version (`app.getVersion`, the feed, the installer name, the uninstall entry's
+    DisplayVersion, the string ProductVersion) stays the fork version. The first release with the
+    Windows build, 1.4.313001, failed in `build:native` on this before the fix.
   - **Code.** `config/scripts/fork/windows-fork-build.cjs` (package name, signing mode, win options,
-    installer names), the overlay `electron-builder.fork.config.cjs` (applies them to a `--win`
-    build only, so a Mac build never reads the Windows signing env),
-    `config/scripts/fork/windows-update-feed.mjs`, `.github/workflows/fork-windows-build.yml`, the
-    `build-windows` and `publish-windows` jobs of fork-sync.yml, and the release-note lines
-    `config/scripts/fork/windows-release-notes.md`.
+    installer names), `config/scripts/fork/windows-fork-version.cjs` (the file version mapping and
+    the installer's pin), the overlay `electron-builder.fork.config.cjs` (applies them to a `--win`
+    build only, so a Mac build never reads the Windows signing env; its `beforePack` pins the
+    installer version on a Windows pack, then runs upstream's),
+    `config/scripts/fork/windows-update-feed.mjs`, `.github/workflows/fork-windows-build.yml`,
+    `.github/workflows/fork-windows-attach.yml` with `config/scripts/fork/windows-attach-check.sh`,
+    the `build-windows` and `publish-windows` jobs of fork-sync.yml, `config/scripts/fork/windows-publish.sh`
+    (the publishing both use), and the release-note lines
+    `config/scripts/fork/windows-release-notes.md`. Upstream hooks: see Upstream hook: Windows file
+    versions.
   - **Tests.** `windows-fork-build.test.mjs`: the signing plan (none, all, a part), the win options
     unsigned and signed, the overlay loaded as a `--win`, `--win --arm64` and `--mac` build, the feed
     stage on a made-up dist (the stable copy, electron-updater's GenericProvider reading it over HTTP,
     a changed installer refused), and the workflow wiring (hosted runners only, the guard keeps it).
+    `windows-fork-version.test.mjs`: the mapping (fork and upstream versions, prerelease, what
+    cannot fit, the order across bases), the Rust build's file version, electron-builder's own
+    `AppInfo` stamping the mapped installer version once pinned, the overlay pinning it for a
+    Windows pack only and running upstream's `beforePack` for both, a test build's fork-shaped
+    default version, the smoke test's version reads, the attach wiring and its guard script against
+    a throwaway repository.
 
 ## Patch list
 
@@ -13648,6 +13668,7 @@ Apply these in this order. Each one is a single commit.
 631. `BAD-1945 verify:localization-catalogs passes on fork main again: menu.windowTitleFormat, which the Blackfish window title no longer calls, is a fork-replaced upstream key the runtime-required catalog generator skips, and the Share sign-in line (`BotShareHostSignIn.tsx`) uses `fork.hostCloud.signIn._`keys, not upstream's`bots.host.signIn._`, so `fork-localization.test.mjs` passes`
 632. `BAD-1943 Build a Windows installer of Blackfish with every release`
 633. `BAD-1923 A plugin's terminal.sendText marks the pane as the plugin's: its write runs under the plugin as the pane caller, so the runtime's pty writer marks a person's pane it submits a line into, as an agent's terminal send does, and a person's press in the plugin's frame clears it`
+634. `BAD-1943 Windows file versions take M.m.p.N of a fork version (1.4.313001 is 1.4.313.1) in the Rust executables and the NSIS installer, a Windows test build stamps a fork-shaped version, and fork-windows-attach.yml attaches Windows installers to a published release`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -16659,13 +16680,27 @@ runners: the repository is public, so the minutes are free. One job per arch:
 arch that built (x64 is required, a failed arm64 is left out with a warning), reads the published
 feed with electron-updater as an installed app does (`windows-update-feed.mjs read` on
 `releases/download/v<version>/`), and appends `windows-release-notes.md` to the release notes once.
+The upload, the feed read and the notes are `config/scripts/fork/windows-publish.sh`.
 Nothing waits on these jobs, so a Windows failure leaves only the Windows assets missing; a
-rerun of the failed jobs attaches them. Until they are attached, a Windows install's check of
+rerun of the failed jobs attaches them when the failure was passing. When the fix is in a later
+commit, **Attach to a published release** (below) builds that commit at the release's version. Until they are attached, a Windows install's check of
 `releases/latest/download/stable.yml` finds nothing and it stays on its version.
 
 **Test build.** `gh workflow run fork-windows-build.yml -R saltyfireball/orca --ref BRANCH [-f
 version=X]` builds and smoke-tests any branch (no template, nothing published); the installers are
-the run's artifacts. The workflow guard (Upstream workflows stay off) keeps this workflow enabled
+the run's artifacts. Without `version` it stamps the first fork release of `package.json`'s
+version (`M.m.(p*1000+1)`, so 1.4.313 builds as 1.4.313001): a real release's shape, whose patch no
+16-bit field holds, so a test build meets the same file version mapping a release does. The smoke
+test checks the installer's and the CLI launcher's numeric file version is the mapped one.
+
+**Attach to a published release.** `gh workflow run fork-windows-attach.yml -R
+saltyfireball/orca --ref main -f tag=vM.m.p -f template_run_id=RUN` builds the Windows installers
+of the dispatched commit at the release's version, with the `orcad-template-fork` artifact of the
+fork-sync run that made the release, and attaches them as publish-windows does. It never builds
+or touches the macOS assets and never tags. `windows-attach-check.sh` checks first: the tag is a
+published, non-draft release with no Windows installer yet; the commit contains the tag's commit
+(the run summary lists the commits after it, which should be only fixes to the Windows build);
+the run is a fork-sync run whose template artifact has not expired (kept 7 days). The workflow guard (Upstream workflows stay off) keeps this workflow enabled
 beside fork-sync.
 
 **Windows signing.** Off until all seven secrets exist; a part of them fails the build before
@@ -16857,6 +16892,22 @@ images (next section) and prints the reference to run: the same one, or a mirror
 the same digest, so the pin holds. When upstream moves the pin, the new reference goes inside the
 same call.
 
+### Upstream hook: Windows file versions (BAD-1943)
+
+Three upstream files take the fork's file version mapping (Windows build, File versions):
+
+- `config/scripts/native-build/windows/windows-rust-executable-build.mjs`:
+  `windowsRustExecutableFileVersion` returns `windowsNumericVersion` of
+  `config/scripts/fork/windows-fork-version.cjs` (upstream's form refused any field over 65534, so
+  a fork version failed `build:native`), and `compileWindowsRustExecutable` passes it to cargo as
+  `ORCA_WINDOWS_FILE_VERSION`.
+- `native/windows-cli-launcher/build.rs` and `native/windows-agent-hook/build.rs`: the numeric
+  FILEVERSION and PRODUCTVERSION (and the FileVersion string) read four fields from
+  `ORCA_WINDOWS_FILE_VERSION` when it is set, and upstream's `M.m.p.0` of the app version
+  otherwise (cargo clippy and a build outside that script). ProductVersion stays the app version.
+
+An upstream merge that touches these keeps the fork's lines.
+
 ### Upstream hook: orca-server-artifact.yml (BAD-1901)
 
 One line in upstream's `.github/workflows/orca-server-artifact.yml`: the "Pre-pull smoke container
@@ -16875,16 +16926,17 @@ from the mirrors of Docker's official images (`mirror.gcr.io/library`,
 
 None of upstream's workflows run on the fork. They would fail without upstream's secrets and
 runners. All of them were disabled by hand once.
-The fork's own workflows stay on: `fork-sync.yml` and `fork-windows-build.yml` (BAD-1943), the
-second so a test build can be dispatched; it runs on hosted runners only.
+The fork's own workflows stay on: `fork-sync.yml`, `fork-windows-build.yml` (BAD-1943), so a test
+build can be dispatched, and `fork-windows-attach.yml`; the Windows ones run on hosted runners
+only.
 
 An upstream sync can add new workflow files, and GitHub turns new workflows on. A push could
 start one of them before it is disabled. So `config/scripts/fork/fork-workflow-guard.sh` runs
 three times around the push:
 
 1. Before the push, `disable` turns off every active workflow in `.github/workflows/` except
-   `.github/workflows/fork-sync.yml` and `.github/workflows/fork-windows-build.yml`
-   (`gh api -X PUT repos/saltyfireball/orca/actions/workflows/<id>/disable`).
+   `.github/workflows/fork-sync.yml`, `.github/workflows/fork-windows-build.yml` and
+   `.github/workflows/fork-windows-attach.yml` (`gh api -X PUT repos/saltyfireball/orca/actions/workflows/<id>/disable`).
 2. After the push, `disable` runs again for the workflows the push added.
 3. Then `cancel-runs <sha>` lists the workflow runs of the pushed commit and cancels every
    unfinished one whose workflow is not fork-sync. It looks three times, 10 seconds apart,

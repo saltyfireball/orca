@@ -4,8 +4,10 @@ name: Fork Windows build
 # runners, installs it there, starts it, runs its CLI and uninstalls it, and checks the update feed
 # the installed app reads. Fork sync calls it for a release (with the fork version and the fork's
 # orcad template) and attaches what it uploads; a dispatch builds any ref the same way with no
-# template and publishes nothing. Upstream's Windows release steps (release-cut.yml), without its
-# SignPath signing and its publishing. Unsigned until the Azure Trusted Signing secrets exist
+# template and publishes nothing, at a fork-shaped version (patch over 65535) unless one is given;
+# fork-windows-attach.yml calls it for an existing release with that release run's template.
+# Upstream's Windows release steps (release-cut.yml), without its SignPath signing and its
+# publishing. Unsigned until the Azure Trusted Signing secrets exist
 # (FORK.md, Windows build). It never runs on the self-hosted release runners.
 
 on:
@@ -24,10 +26,15 @@ on:
         required: false
         type: boolean
         default: false
+      template_run_id:
+        description: Take the orcad-template-fork artifact from this earlier run instead of waiting for it in this one
+        required: false
+        type: string
+        default: ''
   workflow_dispatch:
     inputs:
       version:
-        description: Version to stamp (empty takes package.json's). Builds and tests only; nothing is published
+        description: Version to stamp (empty takes the first fork release of package.json's version, as M.m.(p*1000+1)). Builds and tests only; nothing is published
         required: false
         type: string
         default: ''
@@ -144,7 +151,9 @@ jobs:
       # out/mobile-web needs mobile's React Native/Expo install.
       - uses: ./.github/actions/install-mobile-dependencies
 
-      # Only this job's build copy: package.json in git keeps the upstream version.
+      # Only this job's build copy: package.json in git keeps the upstream version. A test build
+      # takes a fork-shaped version, whose patch (over 65535) a Windows version field cannot hold,
+      # so it goes through the same M.m.p.N mapping a release does (windows-fork-version.cjs).
       - name: Stamp the version
         id: version
         shell: bash
@@ -152,12 +161,15 @@ jobs:
           WANTED: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          if [ -n "$WANTED" ]; then
-            npm pkg set "version=$WANTED"
+          if [ -z "$WANTED" ]; then
+            WANTED="$(node config/scripts/fork/fork-version.mjs "$(node -p "require('./package.json').version")" </dev/null)"
           fi
+          npm pkg set "version=$WANTED"
           version="$(node -p "require('./package.json').version")"
+          windows="$(node config/scripts/fork/windows-fork-version.cjs "$version")"
           echo "version=$version" >>"$GITHUB_OUTPUT"
-          echo "Building $version"
+          echo "windows_version=$windows" >>"$GITHUB_OUTPUT"
+          echo "Building $version (Windows file version $windows)"
 
       - name: Build app
         shell: bash
@@ -171,7 +183,7 @@ jobs:
           node config/scripts/fork/cloud-domain-built.mjs out/main
 
       - name: Wait for the orcad deployment template
-        if: inputs.orcad_template
+        if: inputs.orcad_template && !inputs.template_run_id
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node config/scripts/fork/fork-run-gate.mjs fork-template
@@ -182,6 +194,9 @@ jobs:
         with:
           name: orcad-template-fork
           path: out/orcad-template
+          # Empty: this run's artifact. Set: fork-windows-attach.yml's release run.
+          run-id: ${{ inputs.template_run_id || github.run_id }}
+          github-token: ${{ inputs.template_run_id && github.token || '' }}
 
       - name: Package the installer
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
@@ -242,12 +257,21 @@ jobs:
         shell: pwsh
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          WINDOWS_VERSION: ${{ steps.version.outputs.windows_version }}
         run: |
           $ErrorActionPreference = 'Stop'
           # The job's ORCA_BACKGROUND_LAUNCH (for the build) starts the app hidden: launch it as a user would.
           Remove-Item Env:ORCA_BACKGROUND_LAUNCH -ErrorAction SilentlyContinue
           $suffix = if ($env:ARCH -eq 'arm64') { '-arm64' } else { '' }
           $installer = Resolve-Path "dist/blackfish-windows-setup$suffix.exe"
+          # The numeric file version (four 16-bit fields) is the fork version mapped to M.m.p.N.
+          function Get-NumericVersion($path) {
+            $info = (Get-Item -LiteralPath $path).VersionInfo
+            '{0}.{1}.{2}.{3}' -f $info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart, $info.FilePrivatePart
+          }
+          $installerVersion = Get-NumericVersion $installer
+          Write-Host "Installer file version: $installerVersion"
+          if ($installerVersion -ne $env:WINDOWS_VERSION) { throw "The installer has file version $installerVersion, expected $env:WINDOWS_VERSION" }
           $installDir = Join-Path $env:LOCALAPPDATA 'Programs\blackfish'
           $dataDir = Join-Path $env:APPDATA 'Orca Fork'
           Write-Host "Installing $installer (per user, silent)"
@@ -269,6 +293,9 @@ jobs:
           if ($entry.DisplayVersion -ne $env:VERSION) { throw "Installed $($entry.DisplayVersion), expected $env:VERSION" }
 
           $cli = Join-Path $installDir 'resources\bin\orca.exe'
+          $cliFileVersion = Get-NumericVersion $cli
+          Write-Host "CLI launcher file version: $cliFileVersion"
+          if ($cliFileVersion -ne $env:WINDOWS_VERSION) { throw "The CLI launcher has file version $cliFileVersion, expected $env:WINDOWS_VERSION" }
           $cliVersion = (& $cli --version 2>&1 | Out-String).Trim()
           Write-Host "orca --version: $cliVersion"
           if ($LASTEXITCODE -ne 0 -or $cliVersion -notmatch [regex]::Escape($env:VERSION)) {
