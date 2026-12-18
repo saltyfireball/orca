@@ -4,6 +4,7 @@ import {
   PREFLIGHT_CONTEXT,
   aggregate,
   gateVerdict,
+  ghEnv,
   parseArgs,
   preflightRoles,
   reportRole,
@@ -93,6 +94,15 @@ describe('preflight status', () => {
       `${roleContext('linux')} success`,
       `${PREFLIGHT_CONTEXT} success`
     ])
+  })
+
+  it('uses its own token for gh when one is set', () => {
+    expect(ghEnv({ GH_TOKEN: 'publish', BLACKFISH_PREFLIGHT_GH_TOKEN: 'status' }).GH_TOKEN).toBe(
+      'status'
+    )
+    expect(ghEnv({ GH_TOKEN: 'publish', BLACKFISH_PREFLIGHT_GH_TOKEN: ' ' }).GH_TOKEN).toBe(
+      'publish'
+    )
   })
 
   it('reads the roles from the env and refuses odd ones', () => {

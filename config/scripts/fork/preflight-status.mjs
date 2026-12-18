@@ -84,10 +84,20 @@ export function gateVerdict(statuses, sha) {
   return { ok: true, message: `${PREFLIGHT_CONTEXT} passed on ${sha}: ${status.description ?? ''}` }
 }
 
+/**
+ * gh's env: BLACKFISH_PREFLIGHT_GH_TOKEN, when set, is the token for the statuses (it needs commit
+ * status write), so a lane whose GH_TOKEN may only publish releases can still report.
+ */
+export function ghEnv(env = process.env) {
+  const token = env.BLACKFISH_PREFLIGHT_GH_TOKEN?.trim()
+  return token ? { ...env, GH_TOKEN: token } : env
+}
+
 function ghJson(args) {
   return JSON.parse(
     execFileSync('gh', args, {
       encoding: 'utf8',
+      env: ghEnv(),
       stdio: ['ignore', 'pipe', 'pipe'],
       maxBuffer: 16 * 1024 * 1024
     })

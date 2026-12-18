@@ -17548,7 +17548,8 @@ release is built only for a commit that passed.
   `BLACKFISH_PREFLIGHT_ROLES` (default `linux,mac`): failure when any failed, success when all
   passed, else pending; it reads the result back and sets it again when two machines finished
   together. Statuses go to `BLACKFISH_PREFLIGHT_REPO` (default this repository) with the machine's
-  `gh`. A failed status is a failed check on the commit, as a failed workflow run is.
+  `gh`, as `BLACKFISH_PREFLIGHT_GH_TOKEN` when that is set (the token needs commit status write; a
+  lane's `GH_TOKEN` that may only publish releases gets HTTP 403). A failed status is a failed check on the commit, as a failed workflow run is.
 - **Gate.** With the repository variable `BLACKFISH_PREFLIGHT_REQUIRED` set to `true`, fork-sync's
   `preflight` job (a dispatch with `release=true` only, on `ubuntu-latest`, a few seconds) runs
   `preflight-status.mjs gate --sha <dispatched commit>` and fails unless `blackfish/preflight` is
