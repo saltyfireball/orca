@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { computeAgentSessionPayloadFingerprint } from '../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
-import { isAgentSessionRefusalError } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { hostTestMessage } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -18,7 +17,7 @@ import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db
 import { mintAgentSessionOperationId } from '../../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { FORK_CUSTOM_ACP_AGENT_METHODS } from '../../runtime/rpc/methods/fork/fork-custom-acp-agents'
-import { readChatJournalTail } from '../chat-journal-tail'
+import { isRetryableHistoryRefusal, readChatJournalTail } from '../chat-journal-tail'
 import { installForkCustomAcpAgentsOnHost } from './custom-acp-agents-host'
 
 export const PEBBLE = join(import.meta.dirname, 'pebble-acp-agent.test-fixture.mjs')
@@ -161,17 +160,6 @@ export function requireHost(): StructuredAgentSessionHost {
     throw new Error('no chat host')
   }
   return host
-}
-
-/** BAD-936: a history read refused as retryable "unavailable history", which the host does when a
- *  starting chat's live work moves under three captures in a row (a loaded machine). A reader polls
- *  again; a corrupt, newer-format or full-disk journal is not this and still throws. */
-export function isRetryableHistoryRefusal(error: unknown): boolean {
-  return (
-    isAgentSessionRefusalError(error) &&
-    error.refusal.code === 'agent_session_journal_unreadable' &&
-    error.refusal.details?.reason === 'journalUnavailable'
-  )
 }
 
 /** The chat's rows as JSON, enough to look for a reply or a failure line in; '' while the host

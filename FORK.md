@@ -8958,6 +8958,17 @@ ones `SLRM-123 `).
     inbox shows why), Resume lifts it alone; a resumed chat's spend counts from then.
     `forkAgentGuardNotify` (on) tells the inbox's notify targets once per pause, with
     `event: agent-guard-paused` and the reason in the JSON, never tool output.
+  - **A turn start's read holds on a busy machine (BAD-1946).** The guard judges a paused chat's
+    new turn (a person's lifts the pause, an agent's is stopped) from one read of the chat's
+    newest rows when the turn starts. While a chat is starting, its host can refuse that read as
+    retryable "unavailable history" (`agent_session_journal_unreadable`, reason
+    `journalUnavailable`, BAD-936), and the guard then left a person's turn paused, or an agent's
+    running, until the next 15 s sweep; on a loaded release machine this failed
+    `chat-continue-caller.test.ts`. The guards' read (`readChatJournalTailSettled` in
+    `src/main/fork/chat-journal-tail.ts`) now asks again after 50, 150, 400 and 1000 ms for that
+    refusal only; any other refusal or error throws at once, and a read still refused after the
+    last try fails the step as before (the sweep tries again). The loop-pause test fixture reads
+    through the same function. Test: `chat-journal-tail.test.ts`.
   - **Shown.** "loop warned", "paused: failure loop" or "paused: spend cap" after the tab title
     and on the sidebar agent row, in the row's muted text, with the reason on hover.
   - **CLI.** `orca guards list [--json]`, `orca guards resume <id>`, `orca guards cap <id> <usd>`

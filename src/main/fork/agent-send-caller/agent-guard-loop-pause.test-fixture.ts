@@ -3,7 +3,7 @@
 import { expect, vi } from 'vitest'
 import { readAgentGuardSettings } from '../../../shared/fork/agent-guards'
 import type { QueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
-import { readChatJournalTail } from '../chat-journal-tail'
+import { readChatJournalTailSettled } from '../chat-journal-tail'
 import { newestUserMessageSource } from '../agent-guards/agent-guards-chat-calls'
 import type { AgentGuardActPorts } from '../agent-guards/agent-guards-act'
 import { AgentGuardEngine } from '../agent-guards/agent-guards-engine'
@@ -11,7 +11,8 @@ import { AgentGuardEngine } from '../agent-guards/agent-guards-engine'
 export async function loopPausedChat(current: QueuedMessageTestRig, chat: string) {
   const ports: AgentGuardActPorts = {
     chatInTurn: () => true,
-    chatTail: async (id) => (await readChatJournalTail(current.host, id)).items,
+    // The live port's read (BAD-1946): a turn start on a loaded machine can refuse one read.
+    chatTail: async (id) => (await readChatJournalTailSettled(current.host, id)).items,
     warnChat: vi.fn(async () => 'sent' as const),
     stopChat: vi.fn(async () => true),
     warnTerminal: vi.fn(async () => 'sent' as const),

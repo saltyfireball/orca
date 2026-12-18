@@ -18,7 +18,7 @@ import { chatStatusInTurn } from '../../runtime/orchestration/terminal-authority
 import { sendAgentTurn } from '../../runtime/orchestration/turn-delivery/send-agent-turn'
 import { createLaunchedAgentWriteGuard } from '../../runtime/terminal/wait/launched-agent-write-guard'
 import { forkStopChatTurn } from '../chat-host-turn-stop'
-import { readChatJournalTail } from '../chat-journal-tail'
+import { readChatJournalTailSettled } from '../chat-journal-tail'
 import { idleRecoveryTerminalPort } from '../idle-recovery/idle-recovery-ports'
 import type { LimitResumeRuntime } from '../limit-resume/limit-resume-host'
 import { isForkPauseAllEngaged, onForkPauseAllChanged } from '../pause-all/pause-all-state'
@@ -62,7 +62,7 @@ export function liveAgentGuardActPorts(
     chatInTurn,
     chatTail: async (sessionId) => {
       const host = getStructuredAgentSessionHost()
-      return host ? (await readChatJournalTail(host, sessionId)).items : []
+      return host ? (await readChatJournalTailSettled(host, sessionId)).items : []
     },
     warnChat: async (sessionId, text) => {
       const host = getStructuredAgentSessionHost()
