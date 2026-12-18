@@ -1,6 +1,6 @@
-// BAD-1950, BAD-1953: every surface that names the product says Blackfish; About and Help put
-// Blackfish and its maker first, and Orca, by Stably AI, gets one quiet line in About and its MIT
-// notice behind Help > Acknowledgements and Licenses. Upstream's own menu builder, About options,
+// BAD-1950, BAD-1953, BAD-1985: every surface that names the product says Blackfish; About and Help
+// put Blackfish and its maker first, and Orca, by Stably AI, is named only in its MIT notice behind
+// Help > Acknowledgements and Licenses (About no longer credits it, BAD-1985). Upstream's own menu builder, About options,
 // main-process i18n (with a real non-English catalog) and English copy run here (CLI help:
 // src/cli/fork/fork-brand-help.test.ts); only Electron is stood in. Fails when a known surface
 // (menu labels, About, translated copy, help) says Orca again, or Help or About change order.
@@ -223,7 +223,7 @@ describe('Blackfish names itself, first, and acknowledges Orca quietly (BAD-1950
   const copyright = expect.stringMatching(new RegExp(`^\u00A9 \\d{4} ${MAKER}$`))
 
   it.each(['darwin', 'win32'] as const)(
-    'the %s About panel: maker and website first, one small line for Orca',
+    'the %s About panel: maker and website first, no Orca line',
     (platform) => {
       setForkBrandCompanyForTests(MAKER)
       setForkBrandCompanyUrlForTests(MAKER_URL)
@@ -231,7 +231,7 @@ describe('Blackfish names itself, first, and acknowledges Orca quietly (BAD-1950
         applicationName: 'Blackfish',
         applicationVersion: '1.2.3',
         copyright,
-        credits: `by ${MAKER}\n${MAKER_URL}\n\nGPU acceleration: Enabled\nBased on Orca by Stably AI`
+        credits: `by ${MAKER}\n${MAKER_URL}\n\nGPU acceleration: Enabled`
       })
     }
   )
@@ -242,7 +242,7 @@ describe('Blackfish names itself, first, and acknowledges Orca quietly (BAD-1950
       expect(aboutOptions(platform)).toEqual({
         applicationName: 'Blackfish',
         applicationVersion: '1.2.3',
-        credits: 'GPU acceleration: Enabled\nBased on Orca by Stably AI'
+        credits: 'GPU acceleration: Enabled'
       })
     }
   )
@@ -254,9 +254,7 @@ describe('Blackfish names itself, first, and acknowledges Orca quietly (BAD-1950
       applicationName: 'Blackfish',
       applicationVersion: '1.2.3',
       copyright: expect.stringMatching(
-        new RegExp(
-          `^by ${MAKER}\n\u00A9 \\d{4} ${MAKER}\nGPU acceleration: Enabled\nBased on Orca by Stably AI$`
-        )
+        new RegExp(`^by ${MAKER}\n\u00A9 \\d{4} ${MAKER}\nGPU acceleration: Enabled$`)
       ),
       website: MAKER_URL
     })
@@ -265,7 +263,7 @@ describe('Blackfish names itself, first, and acknowledges Orca quietly (BAD-1950
     expect(aboutOptions('linux')).toEqual({
       applicationName: 'Blackfish',
       applicationVersion: '1.2.3',
-      copyright: 'GPU acceleration: Enabled\nBased on Orca by Stably AI',
+      copyright: 'GPU acceleration: Enabled',
       website: GITHUB
     })
   })

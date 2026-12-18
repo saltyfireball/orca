@@ -12,6 +12,8 @@ export const FORK_REPO_LABEL = `github.com/${FORK_REPO}`
 
 export const FORK_LINKS = {
   github: FORK_REPO_URL,
+  // Blackfish's docs: the repository's README (BAD-1985), which leads with what Blackfish adds.
+  docs: `${FORK_REPO_URL}#readme`,
   newIssue: `${FORK_REPO_URL}/issues/new`,
   releases: FORK_RELEASES_URL
 } as const

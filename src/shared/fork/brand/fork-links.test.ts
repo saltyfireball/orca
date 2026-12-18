@@ -6,9 +6,10 @@ import { FORK_LINKS, forkReleaseNotesUrl } from './fork-links'
 import { getReleaseNotesUrlForVersion } from '../../updater/release-channel'
 
 describe("Blackfish's links (BAD-1953)", () => {
-  it("are Blackfish's repository, its issue page and its releases", () => {
+  it("are Blackfish's repository, its docs (BAD-1985), its issue page and its releases", () => {
     expect(FORK_LINKS).toEqual({
       github: 'https://github.com/saltyfireball/orca',
+      docs: 'https://github.com/saltyfireball/orca#readme',
       newIssue: 'https://github.com/saltyfireball/orca/issues/new',
       releases: 'https://github.com/saltyfireball/orca/releases'
     })

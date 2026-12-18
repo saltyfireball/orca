@@ -8,6 +8,8 @@ import {
   OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
 } from '../../../../shared/agent-launch/choices/opencode-model-refusals'
 import { wslBridgeOfflineRefusalDistro } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+// Fork (BAD-1985): an English error shown to a person names the product Blackfish.
+import { forkBrandText } from '../../../../shared/fork/brand/fork-brand'
 
 // Unanchored so caller-owned context around an Electron wrapper survives; strips bare class names from empty Error().
 const IPC_INVOKE_PREFIX =
@@ -112,5 +114,6 @@ export function displayIpcErrorMessage(message: string, t?: Translate): string |
     return undefined
   }
   const wrapped = IPC_INVOKE_PREFIX.test(message) || IPC_HANDLER_PREFIX.test(message)
-  return wrapped ? detail.split('\n')[0]?.trim() || undefined : detail
+  const shown = wrapped ? detail.split('\n')[0]?.trim() || undefined : detail
+  return shown === undefined ? undefined : forkBrandText(shown)
 }

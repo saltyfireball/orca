@@ -13596,7 +13596,8 @@ ones `SLRM-123 `).
   - **About panel** (`forkAboutPanelOptions` in `src/main/fork/brand/fork-about-panel.ts`, hooked
     in `gpu-acceleration-about-panel.ts`). macOS and Windows: Blackfish, the version, copyright
     "(c) <year> <maker>", then credits "by <maker>", the maker's website, upstream's GPU line (kept:
-    upstream's and one short line) and "Based on Orca by Stably AI". Linux (copyright and website
+    upstream's and one short line) and "Based on Orca by Stably AI" (dropped by BAD-1985: Orca is
+    named only in the acknowledgements, see "Orca only in Acknowledgements and Licenses"). Linux (copyright and website
     only): copyright holds the same lines, website is the maker's site, else Blackfish's GitHub.
     With no maker defines: no maker line, copyright or maker link.
   - **Help menu** (`forkHelpSubmenu`, the one call `register-app-menu.ts` makes around upstream's
@@ -13629,7 +13630,9 @@ ones `SLRM-123 `).
     Blackfish and links only its repository (upstream's orca.dev and X rows are hidden), Settings >
     Support opens the new-issue page, and a desktop update's "Open GitHub Releases" opens
     Blackfish's releases; an upstream phone build is unchanged.
-  - **Kept as upstream's, named honestly** (no Blackfish equivalent): the sidebar Help menu's
+  - **Kept as upstream's, named honestly** (no Blackfish equivalent; BAD-1985 since replaced the
+    Help menu's docs with Blackfish's, dropped Discord and X, and relabelled Project secrets' link
+    "Upstream docs"): the sidebar Help menu's
     "Orca Docs", "Orca Discord" and "Orca on X", the feedback dialog's "Orca Discord" and "Orca on
     X", and Project secrets' "Orca Docs" (keys `fork.upstream.*`, which the brand rewrite keeps).
     Kept as they are: contextual upstream docs links that name no product (the Explore tiles, the
@@ -13719,6 +13722,64 @@ ones `SLRM-123 `).
     `native-chat-mcp-server-text.ts`. On a merge, a new upstream reference to `resources/logo.svg`,
     `resources/icon*.png`, `resources/app-icons/`, `resources/tray/` or `resources/build/icon.*`
     takes the fork module's file instead; `fork-brand-art.test.ts` names it.
+
+- **Orca only in Acknowledgements and Licenses (BAD-1985).** After BAD-1953 a Blackfish build still
+  named Orca outside the acknowledgements: About's "Based on Orca by Stably AI" line, the sidebar
+  account menu's "Orca Docs", "Orca Discord" and "Orca on X", the feedback dialog's Discord and X,
+  Project secrets' "Orca Docs", the usage share post ("via @orca_build", upstream's repository), and
+  English text that skips the catalog (a bare `toast(text)`, a React-node toast title, IPC errors
+  shown inline, the terminal's skipped-output notices). Orca is now named only in Help >
+  Acknowledgements and Licenses (the bundled notices), where a person picks Orca Cloud as a provider,
+  and in agent-facing text that names the `orca` command.
+  - **About** (`forkAboutPanelOptions`): Blackfish, the version, maker, maker website and copyright,
+    and upstream's GPU line (upstream's own diagnostic, kept). No Orca line on any platform.
+  - **Settings > General.** The About Blackfish card's small link reads "Acknowledgements and
+    Licenses" (the same notices as Help's item).
+  - **Sidebar account menu** (`HelpMenuItems.tsx`): "Blackfish Docs" opens Blackfish's README
+    (`FORK_LINKS.docs`), Changelog and GitHub stay Blackfish's (BAD-1953), "Blackfish Website" (the
+    maker's site, only when the build names one) replaces upstream's Discord and X.
+  - **Feedback dialog** (`SidebarFeedbackDialog.tsx`): GitHub issues only (Blackfish's new-issue
+    page); upstream's Discord and X buttons are gone.
+  - **Project secrets** (`ProjectSecretsSection.tsx`): the docs link still opens upstream's secrets
+    page (no Blackfish equivalent) and reads "Upstream docs".
+  - **Usage share post** (`ShareUsageButton.tsx`): "My ... usage via Blackfish" and
+    `github.com/<Blackfish repository>`.
+  - **Text outside the catalog.** Every toast's text is branded as shown: `useForkBrandToasterText`
+    (`src/renderer/src/fork/brand/fork-brand-toaster-text.ts`, one line in upstream's
+    `components/ui/sonner.tsx`) watches only the toaster's wrapper with a MutationObserver and runs
+    `forkBrandText` over its text nodes, which covers a bare `toast(text)`, React-node titles and plain
+    descriptions (`fork-brand-toasts.ts` still brands the kinds before they render). An IPC or English
+    error shown to a person (`displayIpcErrorMessage` and `extractIpcErrorMessage` in
+    `runtime/errors/ipc-error.ts`) is branded; `unwrapIpcErrorMessage` and `readIpcErrorMessage`,
+    which callers compare, are not. The four terminal notices ("[Orca skipped hidden terminal
+    output ...]") are branded where they are defined (`hidden-output-restore-limits.ts`,
+    `pane-terminal-output-queue-registry.ts`). As with the toast kinds, a path segment named Orca stays.
+  - **Already Blackfish, unchanged here.** The native Help menu's Explore and Getting Started items
+    (catalog strings, "Explore Blackfish" and "Getting Started with Blackfish") open the in-app feature
+    tour and setup guide, not upstream's site. Window titles, HTML titles, CLI help (product Blackfish,
+    command `orca`), the web client's server name and dialogs and notifications were done by BAD-1950.
+  - **Left as Orca on purpose.** The Acknowledgements and Licenses notices; the cloud provider choice
+    ("Orca" and "Orca Cloud" while upstream's provider is chosen, BAD-1956); agent-facing text naming
+    the `orca` command (skill descriptions in the chat's skill picker, the Browser use and Mobile
+    emulator example prompts, which say "Orca CLI"); client names registered with other services; and
+    the file names and identifiers listed in "Blackfish art". Contextual upstream docs links that name
+    no product (telemetry, the Windows administrator terminal, remote server install, the Explore
+    tiles, Android downloads) keep their URLs. Main-process status text a renderer shows verbatim
+    (not through a toast, the IPC error helpers, a dialog or the catalog) can still say Orca where
+    upstream wrote the literal; brand it with `forkBrandText` where one is found.
+  - **Tests.** `src/renderer/src/fork/brand/fork-brand-orca-guard.test.tsx`: no app source offers
+    upstream's Discord, X, `@orca_build` or the old "Based on/Built on Orca" credit; the account
+    menu's Docs, Changelog and GitHub are Blackfish's; the feedback dialog, share post and Project
+    secrets name no Orca; About has no credit line and the Settings card renders "Acknowledgements and
+    Licenses" with no Orca; a bare toast and an in-place text update are branded (a folder named Orca
+    kept); an IPC error is branded; the terminal notices say Blackfish. `fork-brand-surfaces.test.ts`
+    (main) checks About on each platform without the Orca line; `fork-links.test.ts` the docs link.
+  - **Upstream hooks.** `components/ui/sonner.tsx` (import and `useForkBrandToasterText`),
+    `runtime/errors/ipc-error.ts` (`displayIpcErrorMessage`), `hidden-output-restore-limits.ts` and
+    `pane-terminal-output-queue-registry.ts` (`forkBrandText` around the notices), `HelpMenuItems.tsx`,
+    `SidebarFeedbackDialog.tsx`, `ProjectSecretsSection.tsx`, `ShareUsageButton.tsx`. On a merge, a
+    conflict keeps upstream's change plus the fork line; a new upstream link to orca.dev, Discord or X
+    that a person clicks takes a Blackfish link from `fork-links.ts` or is dropped.
 
 ## Patch list
 
@@ -14390,6 +14451,7 @@ Apply these in this order. Each one is a single commit.
 663. `BAD-1977 orca settings set applies on a desktop app started with --serve: the serve launch keeps the settings:set handler a window would register (createSettingsSetHandler), so a change no longer fails with "not finished starting" and the host-written keys stay dropped`
 664. `BAD-1978 fork-sync's Linux x64 jobs (sync, orcad-template-fork, the publish, status, retry and conflict jobs) run on the owner's self-hosted blackfish-linux runners when dispatched or scheduled on main and a runner was seen online in the last ten minutes (repository variable written by the runners' heartbeat), else on ubuntu-latest; the runners refuse any other job and clean up before and after each one (config/scripts/fork/linux-runner)`
 665. `BAD-1659 The built module check exempts test support modules, which import vitest`
+666. `BAD-1985 Orca only in Acknowledgements and Licenses: About drops the Based on Orca line, the Settings About card links Acknowledgements and Licenses, the sidebar account menu offers Blackfish Docs (README), Changelog, GitHub and the maker website instead of upstream's docs, Discord and X, the feedback dialog drops Discord and X, Project secrets says Upstream docs, the usage share post names Blackfish and its repository, and toast text (bare toast calls included), IPC errors shown to a person and the terminal's skipped-output notices name Blackfish`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

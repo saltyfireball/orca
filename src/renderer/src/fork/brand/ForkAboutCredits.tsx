@@ -1,7 +1,8 @@
 // Blackfish first (BAD-1950, BAD-1953, FORK.md "Blackfish first in About and Help"): Settings >
 // General's About Blackfish card. Blackfish and its version, who makes it with the maker's website
 // (build defines; unset shows neither), Blackfish's GitHub and issue page, then one small
-// Acknowledgements link that opens the bundled notices (Orca's MIT notice first).
+// Acknowledgements and Licenses link that opens the bundled notices (Orca's MIT notice first), the
+// one place the card credits Orca (BAD-1985).
 import type React from 'react'
 import { useEffect, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
@@ -95,7 +96,7 @@ export function ForkAboutCredits(): React.JSX.Element {
           className="text-xs text-muted-foreground underline-offset-2 hover:underline"
           onClick={() => void openAcknowledgements()}
         >
-          {t('fork.about.acknowledgements', 'Acknowledgements')}
+          {t('fork.about.acknowledgements', 'Acknowledgements and Licenses')}
         </button>
       </div>
     </SettingsGroup>
