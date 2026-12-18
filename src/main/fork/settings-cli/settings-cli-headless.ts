@@ -14,6 +14,7 @@ import { normalizeTerminalLineHeight } from '../../../shared/terminal/appearance
 import { normalizeDesktopTerminalScrollbackRows } from '../../../shared/terminal/replay/terminal-scrollback-policy'
 import { sanitizeNetworkSettings } from '../../ipc/settings/network-settings-sanitization'
 import { sanitizeRendererSettingsUpdate } from '../../ipc/settings/renderer-settings-update'
+import { forkDropHostWrittenSettings } from './settings-host-written'
 
 type SettingsKey = keyof GlobalSettings
 
@@ -56,8 +57,7 @@ export function forkSanitizeHeadlessSettingsUpdate(
   args: Partial<GlobalSettings>
 ): Partial<GlobalSettings> {
   const sanitized = sanitizeRendererSettingsUpdate(args)
-  delete sanitized.activeRuntimeEnvironmentId
-  delete sanitized.floatingTerminalTrustedCwds
+  forkDropHostWrittenSettings(sanitized) // BAD-1964: the desktop handler's list
   delete sanitized.browserPasswordsFillRequiresReauth
   for (const key of FORK_HEADLESS_REFUSED_SETTING_KEYS) {
     delete (sanitized as Record<string, unknown>)[key]
