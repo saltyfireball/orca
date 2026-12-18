@@ -2,7 +2,7 @@
 // app code (or an upstream merge) points at upstream's Orca images again, when the brand modules or
 // the builder overlay stop taking Blackfish's files, or when those files stop being Blackfish's.
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
@@ -37,26 +37,33 @@ const UPSTREAM_ART = [
 // The whale outline's first point, which upstream inlines in its SVG components.
 const UPSTREAM_MARK_PATH = '177.81311'
 
+// The app's ts/tsx/html under src (tests and fixtures aside) that name an image or inline the whale.
+// Walked and matched in-process with no outside tool: GitHub's runners have no ripgrep.
 function appSourceFiles(): string[] {
-  const out = execFileSync(
-    'rg',
-    [
-      '-l',
-      '-e',
-      String.raw`\.(png|svg|ico|icns|webp)\b`,
-      '-e',
-      UPSTREAM_MARK_PATH,
-      'src',
-      '-g',
-      '*.{ts,tsx,html}',
-      '-g',
-      '!*.test.*',
-      '-g',
-      '!*.fixture.*'
-    ],
-    { cwd: ROOT, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }
-  )
-  return out.trim().split('\n')
+  const imageRef = /\.(png|svg|ico|icns|webp)\b/
+  const files: string[] = []
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+      const file = path.join(dir, entry.name)
+      if (entry.name.startsWith('.') || entry.name === 'node_modules') {
+        continue
+      }
+      if (entry.isDirectory()) {
+        walk(file)
+      } else if (
+        entry.isFile() &&
+        /\.(ts|tsx|html)$/.test(entry.name) &&
+        !/\.(test|fixture)\./.test(entry.name)
+      ) {
+        const text = read(file).toString()
+        if (imageRef.test(text) || text.includes(UPSTREAM_MARK_PATH)) {
+          files.push(file)
+        }
+      }
+    }
+  }
+  walk('src')
+  return files
 }
 
 /** Every image a file names in quotes, resolved from the repo root (`@/` is the renderer's src). */
