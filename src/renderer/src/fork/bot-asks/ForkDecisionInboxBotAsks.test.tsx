@@ -29,3 +29,12 @@ it("marks the ask's question line", () => {
   )
   expect(container.textContent).not.toMatch(/[​‮⁦⁩]/)
 })
+
+it("marks the ask's item title and its tooltip (BAD-1986)", () => {
+  const ask = botAsk(bot('m'), 4, 1_000, { title: 'Weekly \u202Eseton\u202C draft\u200B' })
+  const { container } = render(<ForkDecisionInboxBotAsks asks={[ask]} now={2_000} />)
+  const marked = 'Weekly [U+202E]seton[U+202C] draft[U+200B]'
+  expect(container.textContent).toContain(`#4 ${marked}`)
+  expect(container.querySelector(`[title="${marked}"]`)).toBeTruthy()
+  expect(container.innerHTML).not.toMatch(/[\u200B\u202C\u202E]/)
+})

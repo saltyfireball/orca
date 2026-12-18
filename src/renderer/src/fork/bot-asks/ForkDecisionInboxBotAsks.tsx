@@ -41,7 +41,7 @@ function BotAskRow({ ask, now }: { ask: ForkBotAsk; now: number }): React.JSX.El
       data-fork-bot-ask={ask.key}
     >
       <div className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate" title={ask.item.title}>
+        <span className="min-w-0 flex-1 truncate" title={forkShownText(ask.item.title)}>
           {forkShownText(forkBotAskLine(ask))}
         </span>
         <span className="max-w-48 shrink-0 truncate text-xs text-muted-foreground">
@@ -53,7 +53,7 @@ function BotAskRow({ ask, now }: { ask: ForkBotAsk; now: number }): React.JSX.El
       </div>
       <div className="flex items-center gap-1">
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-          {formatBotItemNumber(ask.item.number)} {ask.item.title}
+          {formatBotItemNumber(ask.item.number)} {forkShownText(ask.item.title)}
         </span>
         <Button size="sm" variant="ghost" onClick={() => void openAsk(ask)}>
           {t('fork.botAsks.open', 'Open')}

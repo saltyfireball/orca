@@ -34,6 +34,7 @@ import { PairedAskNeedRow } from './BotPairedAskNeedRow'
 import { connectorNeed } from './bot-connector-need'
 import { BotGroupFacePicturesContext, BotItemFaceFolded } from './items/bot-group-face-pictures'
 import { botItemGroupName } from '../../../../shared/bots/bot-item-status-name'
+import { forkShownText } from '../../../../shared/fork/question-visible-text'
 
 type ReportApproval = (key: string, approval: boolean) => void
 
@@ -174,7 +175,7 @@ function SessionRowNeed({
   return (
     <NeedRow
       kind={row.dot === 'permission' ? 'approval' : 'question'}
-      title={item?.title ?? title}
+      title={item ? forkShownText(item.title) : title}
       worker={item ? title : null}
       number={item?.number ?? null}
       host={hostLabel ? <WorktreeHostContextBadge label={hostLabel} /> : null}

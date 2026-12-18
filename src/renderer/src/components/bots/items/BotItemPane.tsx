@@ -21,6 +21,7 @@ import { BotAvatar } from '../BotAvatar'
 import type { BotItemWalkState } from './use-bot-item-walk'
 import { BotItemStepper, botItemStepArrow } from './BotItemStepper'
 import { useBotItemChords, type BotItemStepOrigin } from './use-bot-item-chords'
+import { forkShownText } from '../../../../../shared/fork/question-visible-text'
 
 const PENDING_NOTICE_DELAY_MS = 400
 
@@ -141,7 +142,7 @@ export function BotItemPaneFrame({
       announcer.current?.say(
         t('bots.items.view.shown', 'Item {{index}} of {{total}}: {{title}}', {
           ...now.place,
-          title: item.title
+          title: forkShownText(item.title)
         })
       )
     }

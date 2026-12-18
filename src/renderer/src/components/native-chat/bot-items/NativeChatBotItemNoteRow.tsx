@@ -11,15 +11,13 @@ import { cn } from '@/lib/class-names'
 import { observeElementResize } from '@/lib/dom/shared-resize-observer'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { BotItemStatusIcon } from '@/components/bots/items/BotItemStatusIcon'
-import { botItemStatusName } from '@/components/bots/items/bot-item-status-name'
 import { openBotItemInHome } from '@/components/bots/items/bot-item-open'
 import { BotItemCommentImages } from '@/components/bots/items/BotItemCommentImages'
-import { findBotForChat, useBotForChat } from '@/components/bots/bot-workspace'
+import { findBotForChat } from '@/components/bots/bot-workspace'
 import { openBotSession } from '@/components/bots/bot-session-open'
 import { readBots } from '@/lib/bot-catalog'
 import { useBotItemOwnerName } from '@/lib/bot-item-owner-name'
-import type { BotItemNoteItem, BotItemNoteView } from '../../../../../shared/bots/bot-item-note'
+import type { BotItemNoteView } from '../../../../../shared/bots/bot-item-note'
 import { stripSentImagePromptMarkers } from '../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { NativeChatEventRow } from '../messages/events/NativeChatEventRow'
 import {
@@ -28,7 +26,8 @@ import {
 } from '../messages/events/native-chat-inline-chip'
 import { NativeChatUserBubble } from '../messages/rows/NativeChatUserBubble'
 import { NativeChatUserMessageBody } from '../messages/rows/NativeChatUserMessageBody'
-import { useBotItemChipPreview } from './bot-item-live-read'
+import { ItemChip } from './NativeChatBotItemChip'
+export { ItemChip }
 import {
   botItemNoteLines,
   botItemNoteRunLine,
@@ -44,54 +43,7 @@ import {
   FORK_SELECTABLE_CARD_CLASS,
   forkKeepCardSelection
 } from '../../../fork/selectable-card-text/selectable-card-text'
-
-function ChipPreview({ item }: { item: BotItemNoteItem }): React.JSX.Element {
-  const t = useTranslate()
-  const bot = useBotForChat(useNativeChatVisualOwner(), useAppStoreKey('activeWorktreeId'))
-  const live = useBotItemChipPreview(bot, item.uid)
-  return (
-    <span className="flex flex-col gap-0.5">
-      <span className="font-medium">{live?.title ?? item.title}</span>
-      {live ? <span>{botItemStatusName(live.status, t)}</span> : null}
-    </span>
-  )
-}
-
-export function ItemChip({
-  item,
-  className,
-  ownerBotId
-}: {
-  item: BotItemNoteItem
-  className?: string
-  ownerBotId?: string
-}): React.JSX.Element {
-  const t = useTranslate()
-  // The preview, and its live read, exist only while the tooltip is open.
-  const [open, setOpen] = useState(false)
-  return (
-    <Tooltip open={open} onOpenChange={setOpen}>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          // The glyph alone shows the status, so the chip says it.
-          aria-label={t('bots.items.chat.chipLabel', '{{title}}, {{status}}', {
-            title: item.title,
-            status: botItemStatusName(item.status, t)
-          })}
-          className={cn(NATIVE_CHAT_INLINE_CHIP, className)}
-          onClick={() => openBotItemInHome(item.uid, ownerBotId)}
-        >
-          <BotItemStatusIcon status={item.status} />
-          <span className="min-w-0 truncate">{item.title}</span>
-        </button>
-      </TooltipTrigger>
-      <TooltipContent side="top" sideOffset={4}>
-        {open ? <ChipPreview item={item} /> : null}
-      </TooltipContent>
-    </Tooltip>
-  )
-}
+import { forkShownText } from '../../../../../shared/fork/question-visible-text'
 
 /** The chat that made a change, opening that chat. */
 function ChatChip({ chat }: { chat: BotItemNoteLineChat }): React.JSX.Element {
@@ -224,7 +176,7 @@ function lineLabel(line: BotItemNoteLine & { kind: 'line' }, ownerLabel?: string
     line.lead,
     line.chat && [line.chat.name, line.chat.after].filter(Boolean).join(' '),
     line.link && [line.link.name, line.link.after].filter(Boolean).join(' '),
-    line.items.map((item) => item.title).join(', '),
+    line.items.map((item) => forkShownText(item.title)).join(', '),
     line.tail
   ]
     .filter(Boolean)

@@ -345,6 +345,24 @@ describe('quick answers', () => {
 })
 
 describe('hidden characters (BAD-1965)', () => {
+  it("mark the ask's item title and its tooltip (BAD-1986)", () => {
+    publish({
+      botAsks: [
+        botAsk(bot('h'), 12, WALL - MINUTE, {
+          title: 'Cache \u202Epunaelc\u202C\u200B',
+          question: { eventId: 'e9', text: 'Go ahead?' }
+        })
+      ]
+    })
+    render(<App />)
+    act(() => store.openNeedsYou())
+    const dialog = screen.getByRole('dialog')
+    const marked = 'Cache [U+202E]punaelc[U+202C][U+200B]'
+    expect(dialog.textContent).toContain(marked)
+    expect(dialog.querySelector(`[title="${marked}"]`)).toBeTruthy()
+    expect(dialog.innerHTML).not.toMatch(/[\u200B\u202C\u202E]/)
+  })
+
   it("mark the ask's line, its title and its options; a press still sends the option's own words", async () => {
     // A right-to-left override, isolates and a zero-width space inside a word.
     const asked = 'Clear the ⁦‮kcab⁩ cache?'

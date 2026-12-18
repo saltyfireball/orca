@@ -4,6 +4,7 @@ import { cn } from '@/lib/class-names'
 import { BotItemStatusIcon } from '@/components/bots/items/BotItemStatusIcon'
 import { botItemStatusName } from '@/components/bots/items/bot-item-status-name'
 import { openBotItemInHome } from '@/components/bots/items/bot-item-open'
+import { forkShownText } from '../../../../../shared/fork/question-visible-text'
 import {
   botItemNoteStatusItems,
   type BotItemNoteView
@@ -22,13 +23,14 @@ export function NativeChatBotItemStatusRow({ note }: { note: BotItemNoteView }):
     <div className="flex flex-col gap-0.5">
       {items.map((item) => {
         const status = botItemStatusName(item.status, t)
+        const title = forkShownText(item.title)
         return (
           <button
             key={item.uid}
             type="button"
             data-bot-item-status-row=""
             aria-label={t('bots.items.chat.chipLabel', '{{title}}, {{status}}', {
-              title: item.title,
+              title,
               status
             })}
             className={cn(
@@ -42,11 +44,8 @@ export function NativeChatBotItemStatusRow({ note }: { note: BotItemNoteView }):
               <BotItemStatusIcon status={item.status} />
             </span>
             <span className="flex min-w-0 grow basis-0 items-center gap-1.5">
-              <span
-                className="min-w-0 truncate font-medium text-chat-foreground"
-                title={item.title}
-              >
-                {item.title}
+              <span className="min-w-0 truncate font-medium text-chat-foreground" title={title}>
+                {title}
               </span>
               <span aria-hidden className="shrink-0">
                 ·

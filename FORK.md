@@ -13111,6 +13111,25 @@ ones `SLRM-123 `).
       `NativeChatBotUpdateFold.test.tsx` (the line and the spoken label) and
       `item-update-hidden.fork.test.tsx` (one update and a batch, closed and opened); each new case
       fails with its hook undone.
+  - **Item titles (BAD-1986).** A bot writes its own item titles, and the title was still drawn as
+    written next to the ask it frames. Each place an item title is drawn now goes through
+    `forkShownText`: the item's header (the heading and its tooltip, `BotItemHeader.tsx`), the
+    pane's spoken `Item N of M: <title>` after a step (`BotItemPane.tsx`), the list row (its text,
+    tooltip, checkbox label and hover card heading, `BotItemRow.tsx`), the bot chat's status row
+    (text, tooltip and its `<title>, <status>` label, `NativeChatBotItemStatusRow.tsx`) and item
+    chips with their preview (`NativeChatBotItemChip.tsx`, split out of `NativeChatBotItemNoteRow.tsx`
+    to keep it under its line limit, which re-exports `ItemChip`) and the note row's label, a worker's
+    Needs you row under its item (`BotNeedsYouSection.tsx`), the Needs you list's title
+    (`ForkNeedsYouList.tsx`) and the Decision inbox bot ask's title and tooltip
+    (`ForkDecisionInboxBotAsks.tsx`). Item mail quotes the marked title in its subject and body
+    (`item N "<title>"`, a maker's comment and a request's `New item:`; marked after
+    `inlineUntrusted`, which drops brackets), and the ask banner's body marks its title and question
+    line (`bot-item-question-notice.ts`). Display only: the stored title is unchanged. Upstream
+    hooks: those files. Tests: `bot-item-title-hidden.fork.test.ts` (an owner comment's mail from
+    the real items store, a maker's and a request mail, the banner) and
+    `item-title-hidden.fork.test.tsx` (header, row, the pane's spoken line, the status row and a
+    chip), with new cases in `ForkNeedsYou.test.tsx` and `ForkDecisionInboxBotAsks.test.tsx`; a
+    right-to-left override and a zero-width space, each failing with its hook undone.
 
 - **File replies to chat apps stay in the workspace (BAD-1959).** Since upstream v1.4.313 `orca
   bot reply --file` on a Telegram, Feishu or Lark or iMessage chat sends the files during
@@ -14481,6 +14500,7 @@ Apply these in this order. Each one is a single commit.
 665. `BAD-1659 The built module check exempts test support modules, which import vitest`
 666. `BAD-1981 Release preflight: every landing on main runs the release's checks on the owner's machines within minutes, from clean worktrees with a GitHub runner's PATH (release-preflight.mjs: fork-sync's sync steps read from the workflow, the Linux server package and smoke, the built modules check, builder files tracked; the dev lane's Mac build reports too), sets the commit status blackfish/preflight, and a release run (with BLACKFISH_PREFLIGHT_REQUIRED) refuses a commit whose status is not success`
 667. `BAD-1985 Orca only in Acknowledgements and Licenses: About drops the Based on Orca line, the Settings About card links Acknowledgements and Licenses, the sidebar account menu offers Blackfish Docs (README), Changelog, GitHub and the maker website instead of upstream's docs, Discord and X, the feedback dialog drops Discord and X, Project secrets says Upstream docs, the usage share post names Blackfish and its repository, and toast text (bare toast calls included), IPC errors shown to a person and the terminal's skipped-output notices name Blackfish`
+668. `BAD-1986 Bot item titles draw hidden and direction characters as [U+XXXX] marks in the item header, the pane's spoken step line, the list row, the bot chat's status row and item chips, the Needs you rows and the Decision inbox bot asks, and item mail subjects and the ask banner quote the marked title; display only, the stored title is unchanged`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -16981,6 +17001,13 @@ Upstream files only get short hooks, which keeps merges small:
   `needs-you-hidden.test.tsx`, `NativeChatBotNeedsYouCard.test.tsx`,
   `activity-inbox-entries.test.tsx`, `NativeChatBotUpdateFold.test.tsx`,
   `item-update-hidden.fork.test.tsx` or `slack-item-ask-shown.test.ts`.
+- Item title marks (BAD-1986): `BotItemHeader.tsx`, `BotItemPane.tsx`, `BotItemRow.tsx`,
+  `NativeChatBotItemStatusRow.tsx`, `NativeChatBotItemNoteRow.tsx` (its label; `ItemChip` and its
+  preview moved to `NativeChatBotItemChip.tsx`, so an upstream change to the chip goes there),
+  `BotNeedsYouSection.tsx`, `bot-items-mail-text.ts` (`mailTitle`) and `bot-item-question-notice.ts`
+  draw or quote the item title through `forkShownText`. A merge that drops one fails
+  `item-title-hidden.fork.test.tsx` or `bot-item-title-hidden.fork.test.ts` (`BotNeedsYouSection.tsx`
+  and the note row's label have no test).
 - Post to the owner (BAD-1971), one call in a stock file: the `connector.postOwner` handler in
   `connector.ts` calls `forkPostOwnerCaller` after `namedOrCallerBot`, and `connector.postOwner` is
   on the CLI's `SESSION_EVIDENCE_METHODS` and the host's `SESSION_CALLER_METHODS`. A merge that

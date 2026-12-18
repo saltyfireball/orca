@@ -194,8 +194,11 @@ function Row({
                 {entry.number}
               </span>
             ) : null}
-            <span className="min-w-0 flex-1 truncate font-medium" title={entry.title}>
-              {entry.title}
+            <span
+              className="min-w-0 flex-1 truncate font-medium"
+              title={forkShownText(entry.title)}
+            >
+              {forkShownText(entry.title)}
             </span>
             {entry.hostLabel ? (
               <span className="max-w-32 shrink-0 truncate rounded-full border border-border px-1.5 text-[10px] leading-4 text-muted-foreground">

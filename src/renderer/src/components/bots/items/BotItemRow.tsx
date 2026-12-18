@@ -154,6 +154,8 @@ function BotItemRowView({
   const intlLocale = useIntlLocale()
   const t = useTranslate()
   const closed = item.status === 'done' || item.status === 'canceled'
+  // Fork (BAD-1986): the title as drawn, its hidden and direction characters marked.
+  const title = forkShownText(item.title)
   const doneLabel = t('bots.items.row.done', 'Done')
   const snoozeLabel = t('bots.items.snooze.menu', 'Snooze')
   const cancelLabel = t('bots.items.row.cancel', 'Cancel')
@@ -190,7 +192,7 @@ function BotItemRowView({
         </span>
         <Checkbox
           tabIndex={tabbable ? undefined : -1}
-          aria-label={t('bots.items.row.select', 'Select {{title}}', { title: item.title })}
+          aria-label={t('bots.items.row.select', 'Select {{title}}', { title })}
           checked={selected}
           className={cn('size-3.5', !checkbox && 'hidden group-hover/check:flex')}
           onClick={(event) => {
@@ -204,7 +206,7 @@ function BotItemRowView({
         <BotRowHoverCard
           card={
             question ? (
-              <BotItemQuestionCard title={item.title} question={question} />
+              <BotItemQuestionCard title={title} question={question} />
             ) : waitingCard ? (
               <>
                 <p className="font-medium text-foreground">{waitingCard.heading}</p>
@@ -214,7 +216,7 @@ function BotItemRowView({
               </>
             ) : wait ? (
               <>
-                <p className="font-medium text-foreground">{item.title}</p>
+                <p className="font-medium text-foreground">{title}</p>
                 <p className="mt-1 text-muted-foreground">{wait.text}</p>
               </>
             ) : null
@@ -224,7 +226,7 @@ function BotItemRowView({
             type="button"
             data-bot-item-open=""
             tabIndex={tabbable ? undefined : -1}
-            title={hasHoverCard ? undefined : item.title}
+            title={hasHoverCard ? undefined : title}
             aria-describedby={hasHoverCard ? questionId : undefined}
             className="min-w-0 flex-1 cursor-pointer rounded-sm text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             onClick={() => onAction(item, { kind: 'open' })}
@@ -239,7 +241,7 @@ function BotItemRowView({
                       closed ? 'text-muted-foreground' : 'text-foreground'
                     )}
                   >
-                    {item.title}
+                    {title}
                   </span>
                   {/* Only open rows have hover actions, so only they give the age up to them. */}
                   <span

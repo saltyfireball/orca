@@ -154,3 +154,6 @@ src/renderer/src/components/native-chat/composer/controls/native-chat-draft-secr
 # memory notice test with the fork notice copy (BAD-1152).
 src/main/bots/bot-turn-memory-update.test.ts
 src/main/bots/bot-preamble-budget.test.ts
+# BAD-1986: item titles marked in the header, row, pane, chat status row, item mail and the ask banner.
+src/main/bots/bot-item-title-hidden.fork.test.ts
+src/renderer/src/components/bots/items/item-title-hidden.fork.test.tsx

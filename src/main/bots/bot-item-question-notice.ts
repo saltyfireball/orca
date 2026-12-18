@@ -8,6 +8,7 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import type { BotOwnerNoticeDeps } from './bot-could-not-finish'
 import type { BotItemEventRecord } from './bot-items-schema'
 import { botOwnerNoticeText } from './bot-owner-notice-copy'
+import { forkShownText } from '../../shared/fork/question-visible-text'
 
 /** `write`: the events of the agent's write; one that moved the item to Needs you asks. Its move is
  *  its last event, and an earlier ask in the same millisecond can share the group. */
@@ -28,7 +29,10 @@ export function notifyBotItemQuestion(
   deps.notify({
     id: `bot-item-ask:${item.uid}:${asked.id}`,
     title: botOwnerNoticeText('askedYou', { bot: bot.name }),
-    body: [`${formatBotItemNumber(item.number)} ${item.title}`, line].filter(Boolean).join(' · '),
+    // Fork (BAD-1986): the title and question as drawn, hidden and direction characters marked.
+    body: forkShownText(
+      [`${formatBotItemNumber(item.number)} ${item.title}`, line].filter(Boolean).join(' · ')
+    ),
     worktreeId: folderWorkspaceKey(bot.folderWorkspaceId),
     paneKey: botItemPaneKey(item.uid)
   })

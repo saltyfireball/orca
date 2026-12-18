@@ -32,6 +32,7 @@ import { BOTS_ITEM_WAITING_CAPABILITY } from '../../../../../shared/bot-runtime-
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { cn } from '@/lib/class-names'
 import { BOT_ITEM_GUTTER } from './bot-item-gutter'
+import { forkShownText } from '../../../../../shared/fork/question-visible-text'
 
 export function BotItemHeader({
   bot,
@@ -69,13 +70,13 @@ export function BotItemHeader({
     >
       <div>
         <h2
-          title={item.title}
+          title={forkShownText(item.title)}
           className="line-clamp-2 break-words text-[15px] font-semibold leading-[21px] text-foreground [@media(max-height:620px)]:line-clamp-1"
         >
           <span className="font-normal tabular-nums text-muted-foreground">
             {formatBotItemNumber(item.number)}
           </span>{' '}
-          {item.title}
+          {forkShownText(item.title)}
         </h2>
         <div className="mt-1 flex min-w-0 items-center gap-2">
           <StatusMenu

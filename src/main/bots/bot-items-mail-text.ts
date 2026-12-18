@@ -20,6 +20,7 @@ import { statusOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 import { BOT_ITEM_WAITING_CHECK_BACK_WHY } from './bot-item-waiting-check-back'
 import * as fork from '../fork/bot-item-steps-mail'
+import { forkShownText } from '../../shared/fork/question-visible-text'
 import { itemGoAheadMailNote, itemGoAheadMinutesOf } from '../../shared/fork/item-go-ahead'
 
 const STATUS_WORDS: Record<BotItemStatus, string> = {
@@ -31,8 +32,11 @@ const STATUS_WORDS: Record<BotItemStatus, string> = {
   canceled: 'Canceled'
 }
 
+// Fork (BAD-1986): the title's hidden and direction characters marked, after inlineUntrusted drops brackets.
+const mailTitle = (title: string): string => forkShownText(inlineUntrusted(title))
+
 function itemName(item: Pick<BotItemRecord, 'number' | 'title'>): string {
-  return `item ${item.number} "${inlineUntrusted(item.title)}"`
+  return `item ${item.number} "${mailTitle(item.title)}"`
 }
 
 function isClosed(status: BotItemStatus): boolean {
@@ -298,8 +302,8 @@ export function botItemRequestMail(item: {
 }): { subject: string; body: string } {
   const doneMeans = item.doneMeans ? `\nDone means: ${inlineUntrusted(item.doneMeans, 400)}` : ''
   return {
-    subject: `New item: ${inlineUntrusted(item.title)}`,
-    body: `An item was added for you: "${inlineUntrusted(item.title)}".${doneMeans}\nRead it with \`orca bot item show ${item.uid}\`, then do it and keep the item current. If show says it was never made, add it yourself if it is still wanted.`
+    subject: `New item: ${mailTitle(item.title)}`,
+    body: `An item was added for you: "${mailTitle(item.title)}".${doneMeans}\nRead it with \`orca bot item show ${item.uid}\`, then do it and keep the item current. If show says it was never made, add it yourself if it is still wanted.`
   }
 }
 
