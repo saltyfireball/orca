@@ -9,8 +9,11 @@ import {
   rmSync,
   writeFileSync
 } from 'node:fs'
+import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { findDynamicVcRuntimeImports, readPeImportedDllNames } from './windows-pe-imports.mjs'
+
+const { forkWindowsPeVersion } = createRequire(import.meta.url)('../../fork/windows-pe-version.cjs')
 
 // Why explicit triples: both architectures cross-compile from one x64 runner.
 const RUST_TARGETS = {
@@ -37,6 +40,11 @@ export function shouldReuseCompiledWindowsRustExecutable(outputPath, fingerprint
 
 // PE stores four numeric version fields; prerelease survives only in free-form ProductVersion.
 export function windowsRustExecutableFileVersion(version) {
+  // Fork (BAD-1947): a fork version's third part (p*1000+N) is over the limit; it maps to p.N.
+  const forkVersion = forkWindowsPeVersion(version)
+  if (forkVersion) {
+    return forkVersion
+  }
   const match = /^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.exec(version ?? '')
   if (!match || match.slice(1).some((part) => Number(part) > 65534)) {
     throw new Error(`Invalid Windows executable version: ${version}`)
@@ -73,7 +81,7 @@ export function compileWindowsRustExecutable({
   const manifestPath = join(crateRoot, 'Cargo.toml')
   const { version } = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'))
   // Throws on a version the PE cannot represent, before anything is compiled.
-  windowsRustExecutableFileVersion(version)
+  const fileVersion = windowsRustExecutableFileVersion(version)
   const rustTarget = windowsRustExecutableTarget(arch)
   const fingerprint = windowsRustExecutableFingerprint(
     [
@@ -88,6 +96,7 @@ export function compileWindowsRustExecutable({
       join(crateRoot, 'app.manifest'),
       join(crateRoot, '.cargo', 'config.toml'),
       join(repoRoot, 'config/scripts/native-build/windows/windows-rust-executable-build.mjs'),
+      join(repoRoot, 'config/scripts/fork/windows-pe-version.cjs'),
       ...fingerprintInputs
     ],
     rustTarget ? `${version}\0${rustTarget}` : version
@@ -116,7 +125,8 @@ export function compileWindowsRustExecutable({
     {
       cwd: crateRoot,
       stdio: 'inherit',
-      env: { ...process.env, ...buildEnv(version) }
+      // Fork (BAD-1947): build.rs stamps the numeric PE version from ORCA_WINDOWS_FILE_VERSION.
+      env: { ...process.env, ...buildEnv(version), ORCA_WINDOWS_FILE_VERSION: fileVersion }
     }
   )
 

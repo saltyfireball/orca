@@ -12993,6 +12993,35 @@ ones `SLRM-123 `).
     `releases/latest/download` (upstream's channel names, `getGenericUpdateFeedOptions`), the same
     feed rules as the Mac build. electron-builder writes `latest.yml` / `latest-arm64.yml`; the
     release carries both names with the same bytes, as upstream's does.
+  - **The Windows version (BAD-1947).** A Windows executable or installer carries a numeric version
+    of four 16-bit parts (each at most 65535), and a fork version's third part (`p*1000+N`, see
+    Versions) is over that: release 1.4.313001 failed both Windows builds with `Invalid Windows
+    executable version`. A fork version takes `M.m.p.N` there instead (1.4.313001 is 1.4.313.1,
+    1.4.313002 is 1.4.313.2, 1.4.314001 is 1.4.314.1), which orders as the releases do since N is
+    1 to 999. It is stamped on the CLI launcher (`orca.exe`, `orca-administrator-restart.exe`), the
+    agent hook (`orca-agent-hook.exe`) and the installer's `VIProductVersion`; `Orca.exe` and the
+    uninstaller keep upstream's `M.m.0.0`. Everything else keeps the semver version: the app's own
+    version, `latest.yml` / `stable.yml`, the uninstall entry's DisplayVersion and the string
+    ProductVersion. electron-updater compares only that semver version (feed against
+    `app.getVersion()`), and the NSIS installer compares no version, so an install updates from one
+    fork release to the next as before. An upstream-sized version (1.4.313) keeps upstream's
+    `M.m.p.0`.
+    - **Code.** `config/scripts/fork/windows-pe-version.cjs` (the mapping, the installer pin and
+      the overlay's `afterPack` wrapper; `node windows-pe-version.cjs VERSION` prints it). Upstream
+      hooks: `windows-rust-executable-build.mjs` (`windowsRustExecutableFileVersion` returns the
+      fork mapping first, and `compileWindowsRustExecutable` passes it to cargo as
+      `ORCA_WINDOWS_FILE_VERSION`), `native/windows-cli-launcher/build.rs` and
+      `native/windows-agent-hook/build.rs` (`file_version_parts` stamps FILEVERSION and
+      PRODUCTVERSION from it, falling back to upstream's three parts and a zero). The overlay
+      `electron-builder.fork.config.cjs` wraps upstream's `afterPack` for a `--win` build: it sets
+      the build's `AppInfo.getVersionInWeirdWindowsForm`, which NsisTarget reads for
+      `VIProductVersion` and has no config of its own.
+    - **Test.** `windows-pe-version.test.mjs`: upstream's `windowsRustExecutableFileVersion` on
+      1.4.313001, 1.4.313002, 1.4.314001 (and upstream and malformed versions), their order as
+      PE versions and as electron-updater's semver, electron-builder's real `AppInfo` before and
+      after the pin, NsisTarget still reading it, and the overlay wrapping `afterPack` for `--win`
+      only. The Windows smoke test reads the numeric version of the installer, `orca.exe` and
+      `orca-agent-hook.exe` and fails unless each is the mapped one.
   - **Unsigned.** No publisher is named in `app-update.yml` while unsigned (upstream names its own
     SignPath and company publishers, which would make every fork install refuse every fork update),
     so electron-updater installs unsigned updates. When signing turns on, the first signed release
@@ -13648,6 +13677,7 @@ Apply these in this order. Each one is a single commit.
 631. `BAD-1945 verify:localization-catalogs passes on fork main again: menu.windowTitleFormat, which the Blackfish window title no longer calls, is a fork-replaced upstream key the runtime-required catalog generator skips, and the Share sign-in line (`BotShareHostSignIn.tsx`) uses `fork.hostCloud.signIn._`keys, not upstream's`bots.host.signIn._`, so `fork-localization.test.mjs` passes`
 632. `BAD-1943 Build a Windows installer of Blackfish with every release`
 633. `BAD-1923 A plugin's terminal.sendText marks the pane as the plugin's: its write runs under the plugin as the pane caller, so the runtime's pty writer marks a person's pane it submits a line into, as an agent's terminal send does, and a person's press in the plugin's frame clears it`
+634. `BAD-1947 Stamp a valid Windows version on fork releases: a fork version's third part (p*1000+N) is over a PE version's 16 bits, so the Rust launcher and hook and the NSIS installer take M.m.p.N (1.4.313001 -> 1.4.313.1)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -16320,6 +16350,8 @@ tag merged into `main`, found by ancestry; the sync job reads it with
 for each base and starts again at 1 on a new base. For example, upstream `1.4.252` with fork
 release 1 is `1.4.252001`, tagged `v1.4.252001`. A fork release on a newer base always sorts
 above one on an older base. A base that would need N 1000 fails the build.
+A Windows build's numeric file and product versions take `M.m.p.N` (`1.4.252.1`), since a PE
+version part stops at 65535 (BAD-1947, see A Windows build of Blackfish with every release).
 When upstream deletes the tag `main` was merged at (v1.4.275 and v1.4.276 went on 2026-11-26),
 ancestry finds an older tag; `package.json`'s version, when it is newer and its tag is gone, is
 then the base, so a release never sorts below the one before it (1.4.273005 was cut that way).

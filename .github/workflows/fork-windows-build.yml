@@ -268,6 +268,21 @@ jobs:
           if (-not (Test-Path $uninstaller)) { throw "No $uninstaller after install" }
           if ($entry.DisplayVersion -ne $env:VERSION) { throw "Installed $($entry.DisplayVersion), expected $env:VERSION" }
 
+          # BAD-1947: a fork version's numeric Windows version is M.m.p.N (1.4.313001 -> 1.4.313.1).
+          $peVersion = (node config/scripts/fork/windows-pe-version.cjs $env:VERSION | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0) { throw "No Windows version for $env:VERSION" }
+          $stamped = [ordered]@{}
+          $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($installer.Path)
+          $stamped['installer'] = "$($info.ProductMajorPart).$($info.ProductMinorPart).$($info.ProductBuildPart).$($info.ProductPrivatePart)"
+          foreach ($name in @('orca.exe', 'orca-agent-hook.exe')) {
+            $info = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $installDir "resources\bin\$name"))
+            $stamped[$name] = "$($info.FileMajorPart).$($info.FileMinorPart).$($info.FileBuildPart).$($info.FilePrivatePart)"
+          }
+          foreach ($key in $stamped.Keys) {
+            Write-Host "Windows version of ${key}: $($stamped[$key]) (expected $peVersion)"
+            if ($stamped[$key] -ne $peVersion) { throw "$key carries $($stamped[$key]), expected $peVersion" }
+          }
+
           $cli = Join-Path $installDir 'resources\bin\orca.exe'
           $cliVersion = (& $cli --version 2>&1 | Out-String).Trim()
           Write-Host "orca --version: $cliVersion"

@@ -12,6 +12,7 @@ const {
   forkWindowsInstallerArtifactName,
   forkWindowsOptions
 } = require('./windows-fork-build.cjs')
+const { forkWindowsAfterPack } = require('./windows-pe-version.cjs')
 
 const FORK_RELEASE_OWNER = 'saltyfireball'
 // Keep in sync with src/main/fork/app-name.ts. The app's data folder and Keychain item stay
@@ -34,6 +35,8 @@ module.exports = {
   win: isWindowsBuild
     ? forkWindowsOptions(upstream.win, windowsExtraResources)
     : { ...upstream.win, extraResources: windowsExtraResources },
+  // BAD-1947: the installer's numeric version of a fork release (1.4.313001 -> 1.4.313.1).
+  afterPack: isWindowsBuild ? forkWindowsAfterPack(upstream.afterPack) : upstream.afterPack,
   nsis: { ...upstream.nsis, artifactName: forkWindowsInstallerArtifactName(isWindowsArm64Build()) },
   linux: {
     ...upstream.linux,
