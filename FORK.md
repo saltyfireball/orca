@@ -4712,7 +4712,9 @@ ones `SLRM-123 `).
     Blackfish when packaged and the app's own name in a dev run; hooks in `window-title-status.ts`
     (both base titles), `createMainWindow.ts` (the initial title) and
     `secondary-full-window-opener.ts`. `window-title-name.test.ts` runs upstream's title sync over
-    the real window registry. The remote-host pane, the download step's QR line and the rail's
+    the real window registry. An Electron stand-in whose `app` has no `getName` (upstream's
+    `secondary-window-quit-close.test.ts` mock) gets the product name too (BAD-1950), so upstream's
+    quit tests over the secondary opener keep passing. The remote-host pane, the download step's QR line and the rail's
     Mobile label followed in BAD-1935 (next item).
     `menu.windowTitleFormat` stays in upstream's catalogs with no call site left, so it is in
     `UPSTREAM_KEYS_REPLACED_BY_FORK` and `generate-runtime-required-english-catalog.mjs` (one fork
@@ -14331,6 +14333,7 @@ Apply these in this order. Each one is a single commit.
 658. `BAD-1974 A signed Windows build reseals the orcad template's checksums for exactly the files electron-builder signed while copying them (the template's win32 binaries), and signs the single-file executables before upstream's afterPack hashes them, so the template check passes and still fails any other change`
 659. `BAD-1972 A sign-in's tokens go only to the sign-in service that issued them: a session is stamped with its login origin, and a relay or connector still holding the previous provider's config after a provider switch gets reconnect-required instead of sending the tokens there, so that login's invalid_refresh_token no longer signs the person out minutes after each sign-in`
 660. `BAD-1950 Commit the Blackfish builder icons (resources/fork/brand/build/icon.icns and icon.ico): a build/ ignore rule kept them out of the art commit, so every CI build failed to resolve icon.ico; a test fails when either is untracked`
+661. `BAD-1950 forkWindowAppName gives the product name when Electron's app has no getName, so upstream's secondary-window-quit-close tests (whose electron mock has none) pass again over the BAD-1931 secondary window title hook`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
