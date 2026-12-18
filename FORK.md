@@ -14265,6 +14265,7 @@ Apply these in this order. Each one is a single commit.
 653. `BAD-1965 The desktop Needs you ask (answer lines, folded answers, the open question and its reply rows) and the Slack item-ask payload draw hidden and direction characters as [U+XXXX] marks; display only, a pick sends the reply's own label`
 654. `BAD-1963 A GitHub account per repository owner (forkGitHubOwnerAccounts, person-only) or a project's own account: terminals and chats Orca starts in a workspace of a local project get that login's token as GH_TOKEN (GH_ENTERPRISE_TOKEN on a server); other workspaces keep gh's active login`
 655. `BAD-1950 Blackfish art: the landing page, titlebar, onboarding, Help menu, Settings, share card, phone preview, dock and app icon (macOS, Windows, Linux), menu bar and web client favicon show the Blackfish mark from one brand module per process instead of upstream's Orca art; native dialogs, notification titles and toasts name Blackfish when shown, and the command guard tooltip, the web client's server name and the MCP source label are branded`
+656. `BAD-1970 fork-windows-attach.yml builds and attaches only the tag's own commit: windows-attach-check.sh requires HEAD to be the tag's commit and the run to be dispatched on the tag (--ref vM.m.p); a later Windows fix ships in a new release`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17305,8 +17306,10 @@ feed with electron-updater as an installed app does (`windows-update-feed.mjs re
 `releases/download/v<version>/`), and appends `windows-release-notes.md` to the release notes once.
 The upload, the feed read and the notes are `config/scripts/fork/windows-publish.sh`.
 Nothing waits on these jobs, so a Windows failure leaves only the Windows assets missing; a
-rerun of the failed jobs attaches them when the failure was passing. When the fix is in a later
-commit, **Attach to a published release** (below) builds that commit at the release's version. Until they are attached, a Windows install's check of
+rerun of the failed jobs attaches them when the failure was passing; **Attach to a published
+release** (below) builds the tag's own commit again when the release run's template is still
+there. When the fix is in a later commit, it ships in a new release (fork-sync can cut one at any
+time), never under the old tag (BAD-1970). Until they are attached, a Windows install's check of
 `releases/latest/download/stable.yml` finds nothing and it stays on its version.
 
 **Test build.** `gh workflow run fork-windows-build.yml -R saltyfireball/orca --ref BRANCH [-f
@@ -17317,13 +17320,20 @@ version (`M.m.(p*1000+1)`, so 1.4.313 builds as 1.4.313001): a real release's sh
 test checks the installer's and the CLI launcher's numeric file version is the mapped one.
 
 **Attach to a published release.** `gh workflow run fork-windows-attach.yml -R
-saltyfireball/orca --ref main -f tag=vM.m.p -f template_run_id=RUN` builds the Windows installers
-of the dispatched commit at the release's version, with the `orcad-template-fork` artifact of the
+saltyfireball/orca --ref vM.m.p -f tag=vM.m.p -f template_run_id=RUN` builds the Windows installers
+of the tag's own commit at the release's version, with the `orcad-template-fork` artifact of the
 fork-sync run that made the release, and attaches them as publish-windows does. It never builds
 or touches the macOS assets and never tags. `windows-attach-check.sh` checks first: the tag is a
-published, non-draft release with no Windows installer yet; the commit contains the tag's commit
-(the run summary lists the commits after it, which should be only fixes to the Windows build);
-the run is a fork-sync run whose template artifact has not expired (kept 7 days). The workflow guard (Upstream workflows stay off) keeps this workflow enabled
+published, non-draft release with no Windows installer yet; the run was dispatched on the tag
+(`GITHUB_REF` is `refs/tags/vM.m.p`) and HEAD is the tag's commit, so the installers carry the
+tag's code and nothing after it, like the release's macOS assets (BAD-1970; until then any ref
+that contained the tag passed, and its later commits went into the installers); the run is a
+fork-sync run whose template artifact has not expired (kept 7 days). A Windows fix made after
+the tag is not attached to that release: it ships in the next release, which fork-sync can cut
+at any time. A dispatch on a tag runs that tag's own copy of the workflow and the check, so a tag
+cut before BAD-1970 checks with the older script, which also passes only its own commit when
+dispatched on it. The check guards against a wrong ref, not a person with write access, who can
+change the workflow on any ref they dispatch. The workflow guard (Upstream workflows stay off) keeps this workflow enabled
 beside fork-sync.
 
 **Windows signing.** Off until all seven secrets exist; a part of them fails the build before

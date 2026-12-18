@@ -2,7 +2,15 @@
 // numeric Windows version (the Rust executables' PE block, the NSIS installer's VIProductVersion)
 // takes M.m.p.N, and the release paths build at a fork-shaped version.
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -190,7 +198,7 @@ describe('the Windows workflows', () => {
 
 // windows-attach-check.sh against a throwaway repo and a stand-in gh that answers from files.
 describe('windows-attach-check.sh', () => {
-  function setup({ release, run: runInfo, artifacts, extraCommit = true }) {
+  function setup({ release, run: runInfo, artifacts, extraCommit = false }) {
     const dir = tempDir('fork-win-attach-')
     const repo = join(dir, 'repo')
     mkdirSync(join(repo, 'config/scripts/fork'), { recursive: true })
@@ -253,12 +261,31 @@ esac
   const PUBLISHED = { draft: false, assets: [{ name: 'blackfish-macos-arm64.dmg' }] }
   const SYNC_RUN = { path: '.github/workflows/fork-sync.yml' }
 
-  it('passes a published release with no Windows assets, a ref past the tag and a live template', () => {
-    const { dir, run } = setup({ release: PUBLISHED, run: SYNC_RUN, artifacts: 1 })
-    const result = run()
+  it('passes a published release with no Windows assets, dispatched on the tag, with a live template', () => {
+    const { dir, run, git } = setup({ release: PUBLISHED, run: SYNC_RUN, artifacts: 1 })
+    const result = run({ GITHUB_REF: 'refs/tags/v1.4.313001' })
     expect(result.status, result.stdout + result.stderr).toBe(0)
     expect(readFileSync(join(dir, 'output.txt'), 'utf8')).toBe('version=1.4.313001\n')
-    expect(readFileSync(join(dir, 'summary.md'), 'utf8')).toContain('the version fix')
+    expect(readFileSync(join(dir, 'summary.md'), 'utf8')).toContain(
+      `built at its own commit ${git('rev-parse', 'v1.4.313001^{commit}')}`
+    )
+  })
+
+  // BAD-1970: the installers are the tag's own code, never commits made after it.
+  it('refuses a ref ahead of the tag, and a run dispatched on anything but the tag', () => {
+    const ahead = setup({ release: PUBLISHED, run: SYNC_RUN, artifacts: 1, extraCommit: true })
+    const refused = ahead.run({ GITHUB_REF: 'refs/heads/main' })
+    expect(refused.status).toBe(1)
+    expect(refused.stdout).toContain(
+      `${ahead.git('rev-parse', 'HEAD')} is not v1.4.313001 (${ahead.git('rev-parse', 'v1.4.313001^{commit}')})`
+    )
+    expect(refused.stdout).toContain('dispatch the workflow on the tag (--ref v1.4.313001)')
+    expect(existsSync(join(ahead.dir, 'output.txt'))).toBe(false)
+    // At the tag's commit, but dispatched on a branch that points there.
+    const onBranch = setup({ release: PUBLISHED, run: SYNC_RUN, artifacts: 1 })
+    const branch = onBranch.run({ GITHUB_REF: 'refs/heads/main' })
+    expect(branch.status).toBe(1)
+    expect(branch.stdout).toContain('Dispatched on refs/heads/main, not refs/tags/v1.4.313001')
   })
 
   it('refuses a release that already has a Windows installer, a draft, or none at all', () => {
@@ -281,7 +308,7 @@ esac
     git('commit', '-q', '-m', 'unrelated')
     git('tag', 'v1.4.313002')
     git('checkout', '-q', 'main')
-    expect(run({ TAG: 'v1.4.313002' }).stdout).toContain('does not contain v1.4.313002')
+    expect(run({ TAG: 'v1.4.313002' }).stdout).toContain('is not v1.4.313002')
     expect(run({ TAG: '1.4.313001' }).stdout).toContain('must be vM.m.p')
     expect(run({ TEMPLATE_RUN_ID: 'latest' }).stdout).toContain('must be a run id')
     const other = setup({
