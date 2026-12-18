@@ -89,6 +89,8 @@ export const SESSION_CALLER_METHODS: ReadonlySet<string> = new Set([
   'webhooks.rotate',
   'webhooks.secret',
   'webhooks.sample',
+  // Fork (BAD-1971): an agent posts to the owner only as the bot of the chat verified here.
+  'connector.postOwner',
   // Fork (BAD-1505): the owner's deputy is the bot of the session verified here.
   ...FORK_DEPUTY_SESSION_METHODS,
   ...BOT_ITEM_WRITE_METHOD_NAMES,
