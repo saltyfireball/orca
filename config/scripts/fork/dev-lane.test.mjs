@@ -3,10 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  PREFLIGHT_ROLE,
   inRetryWait,
   installCommand,
   installWaitArgs,
   installWaitVerdict,
+  laneLogHint,
   parseArgs,
   releasesUrl,
   roleAsset,
@@ -354,5 +356,45 @@ describe('dev-lane', () => {
     expect(roleAsset('server', 'arm64')).toBe('orca-server-linux-arm64.tar.gz')
     expect(inRetryWait({ failedSha: SHA, failedAt: 0 }, SHA, 60_000, 30)).toBe(true)
     expect(inRetryWait({ failedSha: SHA, failedAt: 0 }, NEXT, 60_000, 30)).toBe(false)
+  })
+
+  // BAD-1981: the mac build is the Mac half of the release preflight.
+  it('reports the build on the commit: pending, then success or failure', () => {
+    const reports = []
+    const report = (sha, state, what) => reports.push(`${sha.slice(0, 4)} ${state} ${what}`)
+    const t = setup({ report })
+    runPass(t.options({ role: 'mac', installs: [] }), t.deps)
+    expect(reports).toEqual(['0123 pending building', '0123 success built and checked'])
+    reports.length = 0
+    t.setMain(NEXT)
+    t.deps.build = () => {
+      throw new Error('verify-built-modules-load failed')
+    }
+    expect(runPass(t.options({ role: 'mac', installs: [] }), t.deps).failed).toHaveLength(1)
+    expect(reports).toEqual(['fedc pending building', 'fedc failure the build failed'])
+  })
+
+  it('reports a commit already built as passed, without building it', () => {
+    const reports = []
+    const t = setup({ hasAsset: () => true, report: (sha, state) => reports.push(state) })
+    runPass(t.options({ role: 'mac', installs: [] }), t.deps)
+    expect(reports).toEqual(['success'])
+    expect(t.calls.filter((call) => call.startsWith('build'))).toEqual([])
+  })
+
+  it('takes the preflight role, which installs nothing, and a status switch', () => {
+    expect(parseArgs(['preflight', '--repo', '/r'])).toMatchObject({
+      role: 'preflight',
+      status: true
+    })
+    expect(parseArgs(['mac', '--repo', '/r', '--status', 'off']).status).toBe(false)
+    expect(() => parseArgs(['mac', '--repo', '/r', '--status', 'maybe'])).toThrow(/on or off/)
+    expect(() => parseArgs(['preflight', '--repo', '/r', '--install', 'self'])).toThrow(
+      /installs nothing/
+    )
+    expect(PREFLIGHT_ROLE).toEqual({ mac: 'mac', preflight: 'linux' })
+    expect(laneLogHint('/home/u/.local/state/lane', 'mac', '/home/u')).toBe(
+      '~/.local/state/lane/mac.log'
+    )
   })
 })

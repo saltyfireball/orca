@@ -103,9 +103,38 @@ jobs:
           fi
           echo "linux=$linux" >>"$GITHUB_OUTPUT"
 
+  # BAD-1981: a release builds only a commit the release preflight passed on (FORK.md, Release
+  # preflight): the owner's machines check each landing on main with this release's own checks and
+  # set the commit status blackfish/preflight. With the repository variable
+  # BLACKFISH_PREFLIGHT_REQUIRED set to true, a release run stops here, in seconds, unless that
+  # status is success on the commit it was dispatched at; sync then checks it builds that commit.
+  # Without the variable (a fork with no preflight machines) nothing changes.
+  preflight:
+    if: github.repository != 'stablyai/orca' && inputs.release && vars.BLACKFISH_PREFLIGHT_REQUIRED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: read
+    steps:
+      - name: Checkout the preflight scripts
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: config/scripts/fork
+      - name: Require a passed release preflight
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: node config/scripts/fork/preflight-status.mjs gate --sha "$SHA" --repo-slug "$GITHUB_REPOSITORY"
+
   sync:
-    needs: runner
-    if: github.repository != 'stablyai/orca'
+    needs: [runner, preflight]
+    # The preflight job is skipped outside a gated release; a failed one stops the run here.
+    if: >-
+      !cancelled() && github.repository != 'stablyai/orca' && needs.runner.result == 'success' &&
+      (needs.preflight.result == 'success' || needs.preflight.result == 'skipped')
     runs-on: ${{ fromJSON(needs.runner.outputs.linux || '"ubuntu-latest"') }}
     timeout-minutes: 60
     permissions:
@@ -149,6 +178,18 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           ssh-key: ${{ secrets.FORK_SYNC_DEPLOY_KEY }}
+
+      # BAD-1981: the gate passed the commit the run was dispatched at; main must still be there.
+      - name: Build only the commit the preflight passed
+        if: needs.preflight.result == 'success'
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          head="$(git rev-parse HEAD)"
+          if [ "$head" != "$SHA" ]; then
+            echo "::error::main moved to $head after this run was dispatched at $SHA, which the preflight passed. Dispatch again once the preflight passes on $head."
+            exit 1
+          fi
 
       # Detection and its reasoning live in the script (FORK.md "How sync works").
       - name: Find the newest stable upstream tag and the newest one merged into main
@@ -1073,8 +1114,9 @@ jobs:
   # whose release went out. A run that skips the upstream merge (skip_upstream) publishes nothing:
   # it never looked at upstream, so the last published status still stands.
   status:
-    needs: [runner, sync, orcad-template, orcad-template-fork, build-mac]
-    if: always() && github.repository != 'stablyai/orca'
+    needs: [runner, preflight, sync, orcad-template, orcad-template-fork, build-mac]
+    # A run the preflight gate stopped never looked at upstream: the last published status stands.
+    if: always() && github.repository != 'stablyai/orca' && needs.preflight.result != 'failure'
     runs-on: ${{ fromJSON(needs.runner.outputs.linux || '"ubuntu-latest"') }}
     timeout-minutes: 10
     permissions:

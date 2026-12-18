@@ -3656,8 +3656,11 @@ ones `SLRM-123 `).
   - **Script.** `config/scripts/fork/dev-build.mjs mac|server|version [--sha SHA] [--publish]`, run
     from a checkout of the fork. It builds the commit the way the workflow does in one persistent
     detached worktree per target beside the checkout (`.dev-build/mac`, `.dev-build/server-<arch>`;
-    BAD-992), moved to each commit with its ignored build output kept and `dist/` cleared, so
-    `node_modules` and native helper builds carry over (`--fresh` recreates it). `pnpm install` runs
+    BAD-992), moved to each commit and cleaned down to `CLEAN_KEEP` (BAD-1981: `node_modules`, the
+    install's generated files and compiler caches; out/, dist/ and every other untracked or ignored
+    file go), so `node_modules` and native helper caches carry over (`--fresh` recreates it). Its
+    build commands run with stubs for the tools GitHub's runners lack in front of PATH (see Release
+    preflight). `pnpm install` runs
     only when its inputs changed: a fingerprint of the blob ids of every `package.json`,
     `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.npmrc` and `patches/` file plus node, platform and pnpm
     is kept in `node_modules/.dev-build-install.json` and written only after both installs succeed.
@@ -14390,6 +14393,7 @@ Apply these in this order. Each one is a single commit.
 663. `BAD-1977 orca settings set applies on a desktop app started with --serve: the serve launch keeps the settings:set handler a window would register (createSettingsSetHandler), so a change no longer fails with "not finished starting" and the host-written keys stay dropped`
 664. `BAD-1978 fork-sync's Linux x64 jobs (sync, orcad-template-fork, the publish, status, retry and conflict jobs) run on the owner's self-hosted blackfish-linux runners when dispatched or scheduled on main and a runner was seen online in the last ten minutes (repository variable written by the runners' heartbeat), else on ubuntu-latest; the runners refuse any other job and clean up before and after each one (config/scripts/fork/linux-runner)`
 665. `BAD-1659 The built module check exempts test support modules, which import vitest`
+666. `BAD-1981 Release preflight: every landing on main runs the release's checks on the owner's machines within minutes, from clean worktrees with a GitHub runner's PATH (release-preflight.mjs: fork-sync's sync steps read from the workflow, the Linux server package and smoke, the built modules check, builder files tracked; the dev lane's Mac build reports too), sets the commit status blackfish/preflight, and a release run (with BLACKFISH_PREFLIGHT_REQUIRED) refuses a commit whose status is not success`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17483,6 +17487,77 @@ Linux machine when it is up: self-hosted runners with the labels `self-hosted`, 
 - **Turning it off.** `systemctl --user disable --now blackfish-runner-heartbeat.timer`, then set
   the variable to 0 (`gh variable set BLACKFISH_LINUX_RUNNER_SEEN -R saltyfireball/orca --body
   0`): every run goes to hosted runners at once. Then stop the runner services.
+
+### Release preflight (BAD-1981)
+
+A release run takes an hour, and four in a row failed on things our machines could have caught
+in minutes (a fork test that ran `rg`, which the runners lack; a test helper in the built app that
+imports vitest; builder icons a `build/` ignore rule kept out of git). The Mac dev lane did catch
+the test helper, twice, but said so only in its own log. Now each landing on `main` runs the
+release's own checks on the owner's machines, the result is a commit status on GitHub, and a
+release is built only for a commit that passed.
+
+- **Linux.** `config/scripts/fork/release-preflight.mjs run linux --sha SHA [--report]` checks the
+  commit in two clean worktrees at once (`<state>/work/sync` and `work/server`, default state
+  `~/.local/state/blackfish-preflight`), as the release's jobs run on their own runners:
+  - _sync_: the steps of fork-sync.yml's `sync` job from "Install dependencies" to "Main build
+    (chunk budgets)", read from the commit's own workflow file and run as written (`bash -eo
+    pipefail`, the step's folder and literal env; a local composite action's steps in its place).
+    A step it cannot run the same way (another action, a `${{ }}` expression, another shell) fails
+    the preflight by name, so a check added to the job is never skipped quietly.
+  - _server_: `dev-build.mjs server` (mobile web, the orcad template for this machine's Linux slot,
+    the server tarball and its smoke), then the release's platform-independent checks: the Windows
+    addon download guards, the builder files (below), the Windows signing mode, the template's
+    server bundles load, and `build:cli` plus the main bundle with `verify-built-modules-load` and
+    the Blackfish domain check, which build-mac and build-windows run after their bundles.
+  - _Builder files_: `release-preflight.mjs builder-files` fails on any `resources/...` path the
+    fork's electron-builder config names (icons, entitlements, launch scripts) that is missing or
+    not tracked by git.
+  - _Clean_: a worktree is reused between commits but cleaned down to `dev-build.mjs` `CLEAN_KEEP`
+    (`node_modules`, the install's own generated files, compiler caches): out/, dist/ and every
+    other untracked or ignored file go, so nothing a working tree or an older build left can stand in
+    for a file the commit lacks. The dev builds clean the same way now.
+  - _A runner's PATH_: every step runs with `runner-path.mjs`'s PATH: stubs for tools GitHub's
+    images lack (`rg`, `fd` and the like; they exit 127 naming themselves), then
+    `BLACKFISH_PREFLIGHT_TOOLS` (a colon list of folders with tools the runners have newer than the
+    machine, such as a git of 2.48 or later for the fork tests' records), Node's folder, `pnpm` of
+    `packageManager`'s version, cargo when there is one, and the system folders. The env is a
+    runner's (`CI=true`, `TZ=UTC`, an empty global git config), not the session's. The release's
+    secrets (the Blackfish domain and maker) come from the env or `secret get`, as the dev builds
+    take them. The dev builds put the same stubs in front of their PATH.
+  - _Logs_: `<state>/logs/<sha12>-linux.log` (each step, passed or failed, and its length) and
+    `-sync.log`, `-server.log` (the full output). The Windows installer itself (NSIS, Azure
+    signing, the signed template's reseal) still builds only on GitHub's Windows runners.
+- **Mac.** The dev lane's `mac` build is the Mac half: `build-mac-fork.mjs --prerequisites`
+  (typecheck, bundles, native helpers, mobile web, `verify-built-modules-load`, the domain check),
+  packaging, the signature and version checks, from its cleaned worktree with the stubs on PATH.
+- **Trigger.** `dev-lane.mjs preflight --repo DIR --state-dir DIR` is a lane like the build
+  lanes: each pass fetches `main` and runs the commit's own `release-preflight.mjs run linux
+  --report` (it installs nothing; a commit whose linux status is already success is skipped; a
+  failure is retried after `--retry-minutes`). The owner's timer runs it on the Linux machine every
+  five minutes with `--follow-minutes`, as it runs the build lanes.
+- **Status.** `preflight-status.mjs` sets `blackfish/preflight/linux` (the preflight run) and
+  `blackfish/preflight/mac` (the `mac` lane; `--status off` turns that off) on the commit: pending
+  when it starts, then success, or failure naming the failed step and the log's path (as `~/...`).
+  After each one it works out the combined context `blackfish/preflight` from every role in
+  `BLACKFISH_PREFLIGHT_ROLES` (default `linux,mac`): failure when any failed, success when all
+  passed, else pending; it reads the result back and sets it again when two machines finished
+  together. Statuses go to `BLACKFISH_PREFLIGHT_REPO` (default this repository) with the machine's
+  `gh`. A failed status is a failed check on the commit, as a failed workflow run is.
+- **Gate.** With the repository variable `BLACKFISH_PREFLIGHT_REQUIRED` set to `true`, fork-sync's
+  `preflight` job (a dispatch with `release=true` only, on `ubuntu-latest`, a few seconds) runs
+  `preflight-status.mjs gate --sha <dispatched commit>` and fails unless `blackfish/preflight` is
+  success there; `sync`, and so every build, waits for it, and the `status` job publishes nothing
+  after a refusal. `sync` then checks that `main` is still at that commit before it builds. A
+  scheduled or merge-only run is not gated, and without the variable (a fork with no preflight
+  machines) nothing changes. A release that merges a new upstream tag first builds the merge,
+  which the sync job's own checks cover. Whatever dispatches releases checks the same status
+  first (`gh api repos/OWNER/REPO/commits/SHA/status`, context `blackfish/preflight`).
+- **Tests.** `release-preflight.test.mjs` (the sync steps read from the real workflow, refusals by
+  name, builder files, the runner env, the gate's place in fork-sync), `preflight-status.test.mjs`
+  (combining, the gate, a report over a fake `gh`), `runner-path.test.mjs` (a stubbed `rg` exits
+  127), `dev-build.test.mjs` (the clean keeps packages and caches and drops an ignored icon) and
+  `dev-lane.test.mjs` (the preflight role, the mac lane's reports).
 
 ### Windows build (BAD-1943)
 

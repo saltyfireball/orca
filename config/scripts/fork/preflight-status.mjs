@@ -1,0 +1,199 @@
+#!/usr/bin/env node
+// BAD-1981: the release preflight's commit statuses on GitHub. Each machine that runs part of the
+// preflight sets its own context, blackfish/preflight/<role> (linux, mac), on the commit it checked;
+// after each one the combined context blackfish/preflight is worked out again from every role
+// (BLACKFISH_PREFLIGHT_ROLES, default linux,mac): failure when any role failed, success when all
+// passed, else pending. A failed status is what the owner's CI-failure automation sees.
+//
+//   node config/scripts/fork/preflight-status.mjs report --sha SHA --role ROLE --state STATE [--description TEXT]
+//   node config/scripts/fork/preflight-status.mjs gate --sha SHA [--repo-slug OWNER/REPO]
+//
+// `gate` exits 1 unless blackfish/preflight is success on SHA: Fork sync's release run calls it in
+// its first job, and the release dispatcher checks the same before dispatching. It needs only Node
+// and gh (GH_TOKEN), no install, so it runs on any runner.
+import { execFileSync } from 'node:child_process'
+import { resolve } from 'node:path'
+
+export const PREFLIGHT_CONTEXT = 'blackfish/preflight'
+export const PREFLIGHT_ROLES = ['linux', 'mac']
+/** Same repository as the dev builds (dev-build.mjs DEV_RELEASE_REPO). */
+export const DEFAULT_STATUS_REPO = 'saltyfireball/orca'
+const STATES = ['pending', 'success', 'failure', 'error']
+/** GitHub's limit on a status description. */
+const DESCRIPTION_MAX = 140
+
+export const roleContext = (role) => `${PREFLIGHT_CONTEXT}/${role}`
+
+/** The roles the combined status waits for. */
+export function preflightRoles(env = process.env) {
+  const named = (env.BLACKFISH_PREFLIGHT_ROLES ?? '')
+    .split(',')
+    .map((role) => role.trim())
+    .filter(Boolean)
+  const roles = named.length > 0 ? named : PREFLIGHT_ROLES
+  for (const role of roles) {
+    if (!/^[a-z0-9-]+$/.test(role)) {
+      throw new Error(`Bad preflight role ${JSON.stringify(role)}`)
+    }
+  }
+  return roles
+}
+
+export function shortDescription(text) {
+  const flat = String(text ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return flat.length > DESCRIPTION_MAX ? `${flat.slice(0, DESCRIPTION_MAX - 3)}...` : flat
+}
+
+/** The combined status from the role statuses (the combined-status endpoint's latest per context). */
+export function aggregate(statuses, roles) {
+  const byContext = new Map(statuses.map((status) => [status.context, status]))
+  const stateOf = (role) => byContext.get(roleContext(role))?.state
+  const failed = roles.filter((role) => ['failure', 'error'].includes(stateOf(role)))
+  if (failed.length > 0) {
+    const first = byContext.get(roleContext(failed[0]))
+    return {
+      state: 'failure',
+      description: shortDescription(`${failed[0]}: ${first.description ?? 'failed'}`)
+    }
+  }
+  const waiting = roles.filter((role) => stateOf(role) !== 'success')
+  if (waiting.length > 0) {
+    return { state: 'pending', description: `waiting for ${waiting.join(', ')}` }
+  }
+  return { state: 'success', description: `${roles.join(', ')} passed` }
+}
+
+/** Whether a release may build SHA, with the line that says why not. */
+export function gateVerdict(statuses, sha) {
+  const status = statuses.find((entry) => entry.context === PREFLIGHT_CONTEXT)
+  if (!status) {
+    return {
+      ok: false,
+      message: `No ${PREFLIGHT_CONTEXT} status on ${sha}: the release preflight has not run on this commit yet (FORK.md, Release preflight). Wait for it, or land a newer commit.`
+    }
+  }
+  if (status.state !== 'success') {
+    return {
+      ok: false,
+      message:
+        `${PREFLIGHT_CONTEXT} is ${status.state} on ${sha}: ${status.description ?? ''}`.trim()
+    }
+  }
+  return { ok: true, message: `${PREFLIGHT_CONTEXT} passed on ${sha}: ${status.description ?? ''}` }
+}
+
+function ghJson(args) {
+  return JSON.parse(
+    execFileSync('gh', args, {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      maxBuffer: 16 * 1024 * 1024
+    })
+  )
+}
+
+function checkSha(sha) {
+  if (!/^[0-9a-f]{40}$/.test(sha ?? '')) {
+    throw new Error(`Expected a full commit sha, got ${JSON.stringify(sha)}`)
+  }
+}
+
+export function readStatuses(slug, sha, gh = ghJson) {
+  checkSha(sha)
+  return gh(['api', `repos/${slug}/commits/${sha}/status?per_page=100`]).statuses ?? []
+}
+
+export function postStatus(slug, sha, { context, state, description }, gh = ghJson) {
+  checkSha(sha)
+  if (!STATES.includes(state)) {
+    throw new Error(`Bad status state ${JSON.stringify(state)}`)
+  }
+  gh([
+    'api',
+    '-X',
+    'POST',
+    `repos/${slug}/statuses/${sha}`,
+    '-f',
+    `state=${state}`,
+    '-f',
+    `context=${context}`,
+    '-f',
+    `description=${shortDescription(description)}`
+  ])
+}
+
+/**
+ * Sets one role's status, then the combined one. Two machines finishing together could each read
+ * the other's role as still pending, so the combined status is read back and set again until it
+ * matches what the role statuses say (three rounds at most).
+ */
+export function reportRole({ slug, sha, role, state, description, roles, gh = ghJson }) {
+  postStatus(slug, sha, { context: roleContext(role), state, description }, gh)
+  let combined = null
+  for (let round = 0; round < 3; round += 1) {
+    const statuses = readStatuses(slug, sha, gh)
+    const wanted = aggregate(statuses, roles)
+    const current = statuses.find((entry) => entry.context === PREFLIGHT_CONTEXT)
+    if (current?.state === wanted.state && current?.description === wanted.description) {
+      return wanted
+    }
+    postStatus(slug, sha, { context: PREFLIGHT_CONTEXT, ...wanted }, gh)
+    combined = wanted
+  }
+  return combined
+}
+
+export function parseArgs(argv) {
+  const [command, ...rest] = argv
+  if (!['report', 'gate'].includes(command)) {
+    throw new Error('Usage: preflight-status.mjs report|gate --sha SHA [options]')
+  }
+  const options = { command, sha: null, role: null, state: null, description: '', slug: null }
+  const keys = {
+    '--sha': 'sha',
+    '--role': 'role',
+    '--state': 'state',
+    '--description': 'description',
+    '--repo-slug': 'slug'
+  }
+  for (let index = 0; index < rest.length; index += 2) {
+    const key = keys[rest[index]]
+    if (!key) {
+      throw new Error(`Unknown argument "${rest[index]}"`)
+    }
+    if (rest[index + 1] === undefined) {
+      throw new Error(`${rest[index]} needs a value`)
+    }
+    options[key] = rest[index + 1]
+  }
+  checkSha(options.sha)
+  options.slug ??= process.env.BLACKFISH_PREFLIGHT_REPO || DEFAULT_STATUS_REPO
+  if (!/^[\w.-]+\/[\w.-]+$/.test(options.slug)) {
+    throw new Error(`Bad repository ${JSON.stringify(options.slug)}`)
+  }
+  if (command === 'report' && (!options.role || !STATES.includes(options.state))) {
+    throw new Error('report needs --role and --state pending|success|failure|error')
+  }
+  return options
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {
+  try {
+    const options = parseArgs(process.argv.slice(2))
+    if (options.command === 'gate') {
+      const verdict = gateVerdict(readStatuses(options.slug, options.sha), options.sha)
+      console.log(verdict.ok ? verdict.message : `::error::${verdict.message}`)
+      process.exitCode = verdict.ok ? 0 : 1
+    } else {
+      const combined = reportRole({ ...options, roles: preflightRoles() })
+      console.log(
+        `${roleContext(options.role)} ${options.state}; ${PREFLIGHT_CONTEXT} ${combined?.state}`
+      )
+    }
+  } catch (error) {
+    console.error(`[preflight-status] ${error instanceof Error ? error.message : String(error)}`)
+    process.exitCode = 1
+  }
+}

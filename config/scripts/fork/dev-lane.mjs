@@ -3,7 +3,7 @@
 // the fork's main that this machine has not built and installed". A timer on the build host runs
 // it every few minutes; each pass costs one `git fetch` when nothing is new.
 //
-//   node config/scripts/fork/dev-lane.mjs mac|server --repo DIR [--install TARGET]... [options]
+//   node config/scripts/fork/dev-lane.mjs mac|server|preflight --repo DIR [--install TARGET]... [options]
 //
 //   --repo DIR        a checkout of the fork that belongs to the lane (it is detached to the
 //                     commit being built, so nothing else may live in it)
@@ -19,6 +19,14 @@
 //   --agent-wait-minutes N
 //                     before installing on `self`, how long to wait for this machine's server to
 //                     finish its running agent turns (default: the server's own setting, 30)
+//   --status on|off   mac: set the commit status blackfish/preflight/mac from the build (default on)
+//
+// BAD-1981 (FORK.md "Release preflight"): the `mac` build is the Mac half of the release preflight.
+// Its result is set on the commit as blackfish/preflight/mac (pending when the build starts, then
+// success or failure naming the lane's log), and the combined blackfish/preflight is worked out
+// again (preflight-status.mjs). The `preflight` role is the Linux half: its "build" is
+// `release-preflight.mjs run linux --report` on the commit, which sets blackfish/preflight/linux
+// itself; it installs nothing, and a commit whose linux status is already success is skipped.
 //
 // A pass: fetch; take the commit the remote's main is at; build and publish it unless its dev
 // release already has this role's files (a rerun after a failed install does not rebuild); then
@@ -42,10 +50,19 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { DEV_RELEASE_REPO, devTag } from './dev-build.mjs'
 import { createPhaseTimer } from './phase-timing.mjs'
+import {
+  DEFAULT_STATUS_REPO,
+  preflightRoles,
+  readStatuses,
+  reportRole,
+  roleContext
+} from './preflight-status.mjs'
 
 export const DEFAULT_RETRY_MINUTES = 30
 export const DEFAULT_POLL_SECONDS = 15
-const ROLES = ['mac', 'server']
+const ROLES = ['mac', 'server', 'preflight']
+/** The preflight role each lane role reports as; the server lane reports none. */
+export const PREFLIGHT_ROLE = { mac: 'mac', preflight: 'linux' }
 
 export function releasesUrl(sha) {
   return `https://github.com/${DEV_RELEASE_REPO}/releases/download/${devTag(sha)}`
@@ -71,7 +88,8 @@ export function parseArgs(argv, env = process.env) {
     retryMinutes: DEFAULT_RETRY_MINUTES,
     followMinutes: 0,
     pollSeconds: DEFAULT_POLL_SECONDS,
-    agentWaitMinutes: null
+    agentWaitMinutes: null,
+    status: true
   }
   const handlers = {
     '--repo': (v) => (options.repo = resolve(v)),
@@ -82,7 +100,13 @@ export function parseArgs(argv, env = process.env) {
     '--retry-minutes': (v) => (options.retryMinutes = Number(v)),
     '--follow-minutes': (v) => (options.followMinutes = Number(v)),
     '--poll-seconds': (v) => (options.pollSeconds = Number(v)),
-    '--agent-wait-minutes': (v) => (options.agentWaitMinutes = Number(v))
+    '--agent-wait-minutes': (v) => (options.agentWaitMinutes = Number(v)),
+    '--status': (v) => {
+      if (!['on', 'off'].includes(v)) {
+        throw new Error('--status must be on or off')
+      }
+      options.status = v === 'on'
+    }
   }
   for (let index = 0; index < rest.length; index += 2) {
     const handler = handlers[rest[index]]
@@ -99,6 +123,9 @@ export function parseArgs(argv, env = process.env) {
   }
   if (!['x64', 'arm64'].includes(options.arch)) {
     throw new Error(`--arch must be x64 or arm64, got ${options.arch}`)
+  }
+  if (options.role === 'preflight' && options.installs.length > 0) {
+    throw new Error('the preflight lane installs nothing')
   }
   for (const target of options.installs) {
     // A host alias goes to ssh as an argument: no leading dash, no odd characters.
@@ -320,9 +347,12 @@ function buildStep(options, deps, stateFile, result) {
   try {
     if (deps.hasAsset(sha)) {
       deps.log(`${devTag(sha)} already has the ${options.role} files; not building`)
+      deps.report?.(sha, 'success', 'built earlier')
     } else {
+      deps.report?.(sha, 'pending', 'building')
       deps.build(sha)
       result.built = true
+      deps.report?.(sha, 'success', 'built and checked')
     }
     updateState(stateFile, (current) => {
       current.builtSha = sha
@@ -332,6 +362,7 @@ function buildStep(options, deps, stateFile, result) {
       }
     })
   } catch (error) {
+    deps.report?.(sha, 'failure', 'the build failed')
     failure(deps, stateFile, result, sha, `build of ${devTag(sha)}`, error)
   }
 }
@@ -403,6 +434,39 @@ export function runLane(options, deps) {
   return result
 }
 
+/** The lane's log as the dev-lane-run wrapper writes it, with ~ for the home folder (a status is public). */
+export function laneLogHint(stateDir, role, home = homedir()) {
+  const file = join(stateDir, `${role}.log`)
+  return file.startsWith(`${home}/`) ? `~/${file.slice(home.length + 1)}` : file
+}
+
+/** The status reporter of a lane, or null: only the mac lane reports from here (see the header). */
+function statusReporter(options, timer) {
+  if (!options.status || options.role !== 'mac') {
+    return null
+  }
+  const slug = process.env.BLACKFISH_PREFLIGHT_REPO || DEFAULT_STATUS_REPO
+  const log = laneLogHint(options.stateDir, options.role)
+  return (sha, state, what) => {
+    try {
+      const description = state === 'failure' ? `${what} (log ${log})` : what
+      reportRole({
+        slug,
+        sha,
+        role: PREFLIGHT_ROLE.mac,
+        state,
+        description,
+        roles: preflightRoles()
+      })
+    } catch (error) {
+      // A status that cannot be set never fails the build.
+      timer.log(
+        `could not set the commit status: ${error instanceof Error ? error.message : String(error)}`
+      )
+    }
+  }
+}
+
 function orcaServerPath(env) {
   return env.ORCA_SERVER ?? join(env.HOME ?? homedir(), 'scripts/orca-server')
 }
@@ -416,7 +480,11 @@ function realDeps(options) {
     return /--releases\b/.test(`${help.stdout}${help.stderr}`)
   }
   const timer = createPhaseTimer({ prefix: '[dev-lane]' })
+  if (options.role === 'preflight') {
+    return preflightDeps(options, git, timer)
+  }
   return {
+    report: statusReporter(options, timer) ?? undefined,
     now: () => Date.now(),
     log: (line) => timer.log(line),
     phase: (name) => timer.start(name),
@@ -490,6 +558,58 @@ function realDeps(options) {
         stdio: 'inherit',
         env: { ...process.env, ...command.env }
       })
+    }
+  }
+}
+
+/** The Linux preflight lane: no release asset and no install; "built" means its linux status is success. */
+function preflightDeps(options, git, timer) {
+  const slug = process.env.BLACKFISH_PREFLIGHT_REPO || DEFAULT_STATUS_REPO
+  return {
+    now: () => Date.now(),
+    log: (line) => timer.log(line),
+    phase: (name) => timer.start(name),
+    phaseSummary: () => timer.summary(),
+    sleep: (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms),
+    remoteHead: () => {
+      const out = git('ls-remote', options.remote, 'refs/heads/main')
+      return /^[0-9a-f]{40}/.exec(out)?.[0] ?? null
+    },
+    fetchMain: () => {
+      git('fetch', '--quiet', options.remote, 'main')
+      return git('rev-parse', `${options.remote}/main`)
+    },
+    hasAsset: (sha) => {
+      try {
+        return readStatuses(slug, sha).some(
+          (status) =>
+            status.context === roleContext(PREFLIGHT_ROLE.preflight) && status.state === 'success'
+        )
+      } catch {
+        return false
+      }
+    },
+    build: (sha) => {
+      // The commit's own preflight script, as the build lanes run the commit's own dev-build.mjs.
+      git('checkout', '--quiet', '--detach', sha)
+      const args = [
+        'config/scripts/fork/release-preflight.mjs',
+        'run',
+        'linux',
+        '--sha',
+        sha,
+        '--repo',
+        options.repo,
+        '--state-dir',
+        options.stateDir
+      ]
+      if (options.status) {
+        args.push('--report')
+      }
+      execFileSync(process.execPath, args, { cwd: options.repo, stdio: 'inherit' })
+    },
+    install: () => {
+      throw new Error('the preflight lane installs nothing')
     }
   }
 }

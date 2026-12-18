@@ -1,0 +1,165 @@
+// BAD-1981: the release preflight runs fork-sync's own sync steps, and fork-sync's release run is
+// gated on its status.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import YAML from 'yaml'
+import {
+  SERVER_CHECKS,
+  SYNC_FIRST_STEP,
+  SYNC_LAST_STEP,
+  builderFileProblems,
+  builderRepoPaths,
+  homeRelative,
+  literalEnv,
+  parseArgs,
+  runnerEnv,
+  syncCheckSteps
+} from './release-preflight.mjs'
+
+const ROOT = join(import.meta.dirname, '..', '..', '..')
+const read = (file) => YAML.parse(readFileSync(join(ROOT, file), 'utf8'))
+const workflow = read('.github/workflows/fork-sync.yml')
+const readAction = (uses) => read(join(uses, 'action.yml'))
+
+describe('release preflight', () => {
+  it('runs the sync job from its install to its main build, local actions opened', () => {
+    const steps = syncCheckSteps(workflow, readAction, '/work/sync')
+    const names = steps.map((step) => step.name)
+    expect(names[0]).toBe(SYNC_FIRST_STEP)
+    expect(names.at(-1)).toBe(SYNC_LAST_STEP)
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'Typecheck',
+        'Fork tests',
+        'Blackfish Cloud tests',
+        'Mobile typecheck',
+        'Mobile fork tests',
+        'Install mobile dependencies: Install mobile dependencies'
+      ])
+    )
+    // Each step is the workflow's own text, in its own folder.
+    const forkTests = workflow.jobs.sync.steps.find((step) => step.name === 'Fork tests')
+    expect(steps.find((step) => step.name === 'Fork tests').run).toBe(forkTests.run)
+    expect(steps.find((step) => step.name === 'Mobile typecheck').cwd).toBe('/work/sync/mobile')
+    expect(steps.find((step) => step.name === SYNC_LAST_STEP).env).toEqual({
+      ORCA_ELECTRON_VITE_TARGET: 'main'
+    })
+  })
+
+  it('fails by name on a sync step it cannot run the same way', () => {
+    const withStep = (step) => ({
+      jobs: {
+        sync: {
+          steps: [
+            { name: SYNC_FIRST_STEP, run: 'pnpm install' },
+            step,
+            { name: SYNC_LAST_STEP, run: 'x' }
+          ]
+        }
+      }
+    })
+    expect(() =>
+      syncCheckSteps(withStep({ name: 'Lint', run: 'echo ${{ inputs.x }}' }), readAction)
+    ).toThrow(/"Lint" uses a workflow expression/)
+    expect(() =>
+      syncCheckSteps(withStep({ name: 'Cache', uses: 'actions/cache@v4' }), readAction)
+    ).toThrow(/"Cache" uses actions\/cache@v4/)
+    expect(() =>
+      syncCheckSteps(withStep({ name: 'Win', run: 'x', shell: 'pwsh' }), readAction)
+    ).toThrow(/runs in pwsh/)
+    expect(() => syncCheckSteps({ jobs: { sync: { steps: [] } } }, readAction)).toThrow(
+      /no longer runs/
+    )
+  })
+
+  it('keeps the release checks its server lane runs pointed at scripts that exist', () => {
+    for (const check of SERVER_CHECKS) {
+      for (const script of check.run.match(/config\/scripts\/[\w/.-]+\.(?:mjs|cjs)/g) ?? []) {
+        expect(() => readFileSync(join(ROOT, script)), script).not.toThrow()
+      }
+    }
+    // build-mac and build-windows run the same module check after their bundles.
+    expect(SERVER_CHECKS.map((check) => check.run).join('\n')).toContain(
+      'node config/scripts/fork/verify-built-modules-load.mjs\n'
+    )
+  })
+
+  it('names the builder config files and flags a missing or untracked one', () => {
+    const paths = builderRepoPaths({
+      mac: { icon: 'resources/fork/brand/build/icon.icns' },
+      win: {
+        icon: 'resources/fork/brand/build/icon.ico',
+        extraResources: [{ from: 'resources/**' }]
+      },
+      files: ['out/**', 'resources/skills/']
+    })
+    expect(paths).toEqual([
+      'resources/fork/brand/build/icon.icns',
+      'resources/fork/brand/build/icon.ico',
+      'resources/skills'
+    ])
+    expect(
+      builderFileProblems(paths, {
+        exists: (path) => path !== 'resources/skills',
+        tracked: (path) => !path.endsWith('.ico')
+      })
+    ).toEqual([
+      'resources/fork/brand/build/icon.ico: not tracked by git (an ignore rule?), so no runner has it',
+      'resources/skills: missing'
+    ])
+  })
+
+  it('gives each step a runner env, not the session one', () => {
+    const env = runnerEnv({ home: '/h', user: 'u', path: '/s:/usr/bin', gitConfig: '/h/empty' })
+    expect(env).toMatchObject({
+      CI: 'true',
+      TZ: 'UTC',
+      PATH: '/s:/usr/bin',
+      GIT_CONFIG_GLOBAL: '/h/empty'
+    })
+    expect(Object.keys(env)).not.toContain('SSH_AUTH_SOCK')
+    expect(literalEnv({ A: 'on', B: '${{ secrets.B }}' }, { C: 4096 })).toEqual({
+      A: 'on',
+      C: '4096'
+    })
+    expect(homeRelative('/home/u/.local/state/x.log', '/home/u')).toBe('~/.local/state/x.log')
+    expect(homeRelative('/tmp/x.log', '/home/u')).toBe('/tmp/x.log')
+  })
+
+  it('parses its arguments', () => {
+    expect(parseArgs(['run', 'linux', '--sha', 'abc', '--report'], { HOME: '/h' })).toMatchObject({
+      sha: 'abc',
+      report: true,
+      stateDir: '/h/.local/state/blackfish-preflight'
+    })
+    expect(() => parseArgs(['run', 'windows', '--sha', 'abc'])).toThrow(/Usage/)
+    expect(() => parseArgs(['run', 'linux'])).toThrow(/--sha/)
+    expect(parseArgs(['builder-files'])).toEqual({ command: 'builder-files' })
+  })
+})
+
+describe('fork-sync release gate', () => {
+  const jobs = workflow.jobs
+
+  it('checks blackfish/preflight first, only for a gated release', () => {
+    expect(jobs.preflight.if).toContain('inputs.release')
+    expect(jobs.preflight.if).toContain("vars.BLACKFISH_PREFLIGHT_REQUIRED == 'true'")
+    expect(jobs.preflight.permissions).toEqual({ contents: 'read', statuses: 'read' })
+    const gate = jobs.preflight.steps.at(-1).run
+    expect(gate).toContain('config/scripts/fork/preflight-status.mjs gate --sha "$SHA"')
+  })
+
+  it('holds the sync job, and so every build, behind it', () => {
+    expect(jobs.sync.needs).toEqual(['runner', 'preflight'])
+    expect(jobs.sync.if).toContain(
+      "needs.preflight.result == 'success' || needs.preflight.result == 'skipped'"
+    )
+    const pinned = jobs.sync.steps.find(
+      (step) => step.name === 'Build only the commit the preflight passed'
+    )
+    expect(pinned.if).toBe("needs.preflight.result == 'success'")
+    // A stopped run publishes no sync status.
+    expect(jobs.status.if).toContain("needs.preflight.result != 'failure'")
+  })
+})

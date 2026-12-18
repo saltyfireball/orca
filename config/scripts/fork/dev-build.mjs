@@ -36,6 +36,7 @@ import {
 import { createPhaseTimer } from './phase-timing.mjs'
 import { checkCloudDomainBuilt } from './cloud-domain-built.mjs'
 import { devCompanyEnv } from './dev-build-company.mjs'
+import { withMissingToolShims, writeRunnerShims } from './runner-path.mjs'
 
 const timer = createPhaseTimer({ prefix: '[dev-build]' })
 
@@ -263,7 +264,28 @@ function realpathOrSelf(path) {
   }
 }
 
-/** The persistent worktree of this target, moved to `sha` with untracked files cleaned but ignored build output kept. */
+/**
+ * BAD-1981: what a reused build worktree keeps between commits: installed packages, the install's
+ * own generated files (an unchanged install is skipped, so they would not come back) and compiler
+ * caches. Everything else untracked or ignored goes, out/ and dist/ included, so a file only an
+ * older build or a working tree held (a gitignored icon) cannot stand in for one the commit lacks.
+ */
+export const CLEAN_KEEP = [
+  'node_modules',
+  '.husky/_',
+  '*.generated.ts',
+  'mobile/src/i18n/locales-compressed',
+  '.cache',
+  'native/*/.build',
+  'native/*/target'
+]
+
+/** `git clean` arguments that remove every untracked and ignored file but CLEAN_KEEP. */
+export function cleanCheckoutArgs(keep = CLEAN_KEEP) {
+  return ['clean', '-ffdxq', ...keep.flatMap((pattern) => ['-e', pattern])]
+}
+
+/** The persistent worktree of this target, moved to `sha` and cleaned down to CLEAN_KEEP. */
 function prepareCheckout(dir, sha, fresh) {
   if (fresh && existsSync(dir)) {
     run('git', ['worktree', 'remove', '--force', dir])
@@ -273,7 +295,7 @@ function prepareCheckout(dir, sha, fresh) {
       throw new Error(`${dir} exists but is not a worktree of this checkout; remove it`)
     }
     run('git', ['-C', dir, 'checkout', '--force', '--detach', sha])
-    run('git', ['-C', dir, 'clean', '-fdq'])
+    run('git', ['-C', dir, ...cleanCheckoutArgs()])
   } else {
     mkdirSync(dirname(dir), { recursive: true })
     run('git', ['worktree', 'add', '--detach', dir, sha])
@@ -589,6 +611,11 @@ function main(argv) {
   // BAD-1950, BAD-1953: the maker's name and website ride with the domain into the Mac and server builds.
   const cloudEnv = { ...requireDevCloudDomainEnv(options.publish), ...devCompanyEnv() }
   const dir = checkoutDir(options)
+  // BAD-1981: from here on a tool GitHub's runners lack (rg, fd) fails here as it would there.
+  process.env.PATH = withMissingToolShims(
+    process.env.PATH,
+    writeRunnerShims(join(dirname(dir), 'runner-path'))
+  )
   timer.start('checkout')
   prepareCheckout(dir, sha, options.fresh)
   install(dir, sha)

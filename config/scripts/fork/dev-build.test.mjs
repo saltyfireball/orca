@@ -1,5 +1,11 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
+  CLEAN_KEEP,
+  cleanCheckoutArgs,
   devTag,
   devVersion,
   gateCommand,
@@ -97,5 +103,48 @@ describe('dev-build', () => {
     expect(installIsCurrent({ fingerprint: before, recorded: null, modulesPresent: true })).toBe(
       false
     )
+  })
+
+  // BAD-1981: a gitignored file a build reads (BAD-1950's icons) must not survive into the next build.
+  it('cleans a reused worktree down to installed packages and compiler caches', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'dev-build-clean-'))
+    try {
+      const write = (file, text = 'x') => {
+        mkdirSync(dirname(join(repo, file)), { recursive: true })
+        writeFileSync(join(repo, file), text)
+      }
+      const git = (...args) => execFileSync('git', ['-C', repo, ...args], { stdio: 'pipe' })
+      git('init', '-q')
+      write('.gitignore', 'build/\nout/\nnode_modules/\n.build/\n*.generated.ts\n')
+      write('src/a.ts')
+      git('add', '.')
+      git(
+        '-c',
+        'user.name=t',
+        '-c',
+        'user.email=t@example.com',
+        '-c',
+        'commit.gpgsign=false',
+        'commit',
+        '-qm',
+        'a'
+      )
+      const kept = [
+        'node_modules/pkg/index.js',
+        'mobile/node_modules/pkg/index.js',
+        'native/helper/.build/cache.o',
+        'mobile/src/x.generated.ts'
+      ]
+      const gone = ['resources/brand/build/icon.ico', 'out/main/index.js', 'untracked.txt']
+      for (const file of [...kept, ...gone]) {
+        write(file)
+      }
+      git(...cleanCheckoutArgs())
+      expect(kept.filter((file) => !existsSync(join(repo, file)))).toEqual([])
+      expect(gone.filter((file) => existsSync(join(repo, file)))).toEqual([])
+      expect(CLEAN_KEEP).toContain('node_modules')
+    } finally {
+      rmSync(repo, { recursive: true, force: true })
+    }
   })
 })
