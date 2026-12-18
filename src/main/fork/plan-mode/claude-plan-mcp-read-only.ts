@@ -6,17 +6,18 @@ import { claudeLaunchPermissions } from '../../claude/structured/permissions/cla
 
 type Attempt = { connection?: { mcp?: ClaudeMcpControls; closed?: boolean } | null }
 
-/** False when the connection is gone, the tool is not listed or its server does not mark it. */
-export function forkClaudeMcpToolReadOnly(
+/** The server of a tool its server marks read-only (BAD-1968 asks per server); null when the
+ *  connection is gone, the tool is not listed or its server does not mark it. */
+export function forkClaudeMcpReadOnlyServer(
   attempt: Attempt
-): (toolName: string) => Promise<boolean> {
+): (toolName: string) => Promise<string | null> {
   return async (toolName) => {
     const connection = attempt.connection
     if (!connection?.mcp || connection.closed) {
-      return false
+      return null
     }
     const entry = await claudeMcpToolIndex(connection.mcp).lookup(toolName, true)
-    return entry?.readOnly === true
+    return entry?.readOnly === true ? entry.server : null
   }
 }
 
@@ -27,7 +28,7 @@ export function forkPlanPermissions(
   ...rest: Parameters<typeof claudeLaunchPermissions> extends [unknown, ...infer R] ? R : never
 ): ReturnType<typeof claudeLaunchPermissions> {
   return claudeLaunchPermissions(
-    { ...deps, mcpToolReadOnly: forkClaudeMcpToolReadOnly(attempt) },
+    { ...deps, mcpToolReadOnlyServer: forkClaudeMcpReadOnlyServer(attempt) },
     ...rest
   )
 }

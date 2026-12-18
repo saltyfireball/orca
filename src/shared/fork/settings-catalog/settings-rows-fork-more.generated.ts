@@ -36,6 +36,8 @@ export const FORK_SETTINGS_ROWS_FORK_MORE = {
     '{"t":{"k":"record","of":{"k":"enum","values":["less","manual","normal","prefer"]}},"d":"Auto placement: per machine (\'local\' or \'runtime:<environment id>\'), how willingly it takes automatically placed work; unset machines are \'normal\'.","o":true}',
   forkPlacementAutoWhenUnnamed:
     '{"t":{"k":"boolean"},"d":"Auto placement: when no machine is named and more than one could take the work, pick one as `auto` would. Off unless true.","o":true}',
+  forkPlanModeLocalMcpServers:
+    '{"t":{"k":"array","of":{"k":"string"}},"d":"MCP servers, by their configured name, whose read-only tools run unasked in Plan entered from Full access. Unset lists none: a read-only tool of any server asks once per server per chat.","o":true}',
   forkPlanModeWebHosts:
     '{"t":{"k":"array","of":{"k":"string"}},"d":"Hosts whose pages WebFetch reads unasked in Plan entered from Full access; a listed host covers its subdomains. WebSearch always asks. Unset asks for every page.","o":true}',
   forkPooledLimits:

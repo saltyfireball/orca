@@ -23,7 +23,7 @@ import {
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { claudeReadOnlyAskRefusal } from '../../claude-structured-read-only-options'
 import { CLAUDE_AGENT_ENDED_ABORT } from '../../claude-agent-ended-abort'
-import { forkPlanModeAllowsTool } from '../../../fork/plan-mode/plan-mode-read-only'
+import { forkPlanModeDecision } from '../../../fork/plan-mode/plan-mode-read-only'
 
 export type ClaudeLiveFullAccess = {
   /** The chat's latest pick (from its pick sequencer); Full access watches stdout from here on. */
@@ -41,8 +41,8 @@ export type ClaudePermissionCallbackDeps = {
   /** Read once per request: whether this process's Full access applied where the request arrived;
    *  'plan' in Plan entered from it, where only a read-only tool goes unasked (fork, BAD-1872). */
   fullAccessAt: (requestId: string) => boolean | 'plan'
-  /** Fork (BAD-1872): whether the chat's MCP server marks this `mcp__` tool read-only. */
-  mcpToolReadOnly?: (toolName: string) => Promise<boolean>
+  /** Fork (BAD-1872, BAD-1968): the server of an `mcp__` tool it marks read-only, else null. */
+  mcpToolReadOnlyServer?: (toolName: string) => Promise<string | null>
   /** A read-only session has no chat to answer a prompt, so every request is refused at once. */
   readOnly?: ReadOnlySessionMode | null
 }
@@ -155,8 +155,14 @@ export function buildClaudePermissionCallbacks(deps: ClaudePermissionCallbackDep
     }
     // Fork (BAD-1872): in Plan entered from Full access only a read-only tool goes unasked.
     if (fullAccess === 'plan' && toolName && !needsUserAnswer(toolName, options)) {
-      return forkPlanModeAllowsTool(toolName, deps.mcpToolReadOnly, input).then((readOnly) =>
-        readOnly ? allow : askPerson(toolName, input, options)
+      return forkPlanModeDecision(deps.sessionId, toolName, deps.mcpToolReadOnlyServer, input).then(
+        (decision) =>
+          decision.allow
+            ? allow
+            : askPerson(toolName, input, options).then((reply) => {
+                decision.answered?.(reply?.behavior === 'allow')
+                return reply
+              })
       )
     }
     return askPerson(toolName, input, options)

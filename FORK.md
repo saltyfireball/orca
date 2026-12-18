@@ -1328,7 +1328,8 @@ ones `SLRM-123 `).
     read-only: Claude's own readers (`Read`, `Glob`, `Grep`, `LS`, `NotebookRead`, `TodoWrite`,
     `ToolSearch` and the two MCP resource readers; `WebSearch` and `WebFetch` until BAD-1922, below)
     or an `mcp__` tool its
-    server marks read-only in the chat's live tool listing (`claudeMcpToolIndex`, the mark BAD-1780
+    server marks read-only in the chat's live tool listing (since BAD-1968, below, only on a listed
+    local server or one the person allowed in that chat) (`claudeMcpToolIndex`, the mark BAD-1780
     reads). Any other tool, an unlisted one and a failed read show the person's approval card, so an
     unattended chat waits on a card as it does in Ask. Leaving Plan for Full access answers as
     before; Plan entered from Ask answers nothing. The mark is the server's own word, so it lowers
@@ -1363,6 +1364,29 @@ ones `SLRM-123 `).
     reader goes unasked; with a list, a listed host and its subdomain go, a look-alike host, the
     bare parent domain, user info, ftp, an ignored entry, a missing URL and every search show the
     card; the key needs a person); the first two fail with the change undone.
+  - **Read-only MCP tools in Plan (BAD-1968).** BAD-1872 let any `mcp__` tool its server marks
+    read-only go unasked in Plan entered from Full access, but a read-only fetch or search tool sends
+    its arguments off the computer just as `WebFetch` and `WebSearch` do (BAD-1922), and more servers
+    now mark such tools read-only since other agents approve the mark on its own. Now a read-only MCP
+    tool goes unasked only when its server, by its configured name, is on the owner's
+    `forkPlanModeLocalMcpServers` (a list of server names; a blank or non-string entry is ignored;
+    unset lists none), in NEEDS_PERSON, so an agent's write waits for a person and is refused with no
+    window. Any other server's read-only tool shows the person's card; a yes covers that server's
+    read-only tools for the rest of that chat (keyed by the Orca chat, so a relaunch of its Claude
+    keeps it; another chat asks again; the app's restart forgets it), and a no is not remembered, so
+    the next call asks again. A tool the server does not mark read-only shows the card every time, as
+    before. The list is read from the saved settings at each request. The server's own
+    `openWorldHint` is not trusted as proof a tool stays local. Code: `plan-mode-read-only.ts`
+    (`forkPlanModeDecision`), `claude-plan-mcp-read-only.ts` (`forkClaudeMcpReadOnlyServer` returns
+    the server's name) and `src/shared/fork/plan-mode-web-hosts.ts`
+    (`forkPlanModeLocalMcpServers`); upstream hook: `claude-structured-inbound-control.ts` (passes
+    the chat's session id and hands the person's answer back). Setting: `settings-access.ts`, the
+    generated catalog. Test: `plan-mode-read-only.test.ts` (through `claudeLaunchPermissions`, the
+    card answered through its own settle: with none listed every server's read-only tool shows the
+    card; a listed server's goes unasked while an unlisted one and a write tool ask; a yes covers
+    that server's read-only tools in that chat and a relaunch of it, not another server, a write
+    tool or another chat; a no asks again; the key needs a person); the four fail with the change
+    undone.
   - **A paired client that names nothing is an agent (BAD-1781).** Upstream read a paired caller as
     an agent only when it declared the orca CLI's claim (`caller.orca-cli.v1`), so a script holding
     a paired computer's pairing that left the claim out was read as the person: it went past every
@@ -13973,6 +13997,7 @@ Apply these in this order. Each one is a single commit.
 639. `BAD-1956 Builds with a Blackfish Cloud domain default to Blackfish Cloud (workflows, Dev build and both define readers); an install or server already signed in to Orca's cloud is pinned to Orca on its first start; Settings > Account and cloud holds the provider choice, and sign-in prompts name the cloud with a Use Orca Cloud instead switch`
 640. `BAD-1953 Blackfish first in About and Help: About names Blackfish, its version, maker, maker website and copyright with one small "Based on Orca by Stably AI" line; Help leads with the Blackfish website, GitHub and Report an Issue and ends with Acknowledgements and Licenses (the bundled notices, Orca's MIT notice first); Settings' About Blackfish card follows the same order; BLACKFISH_COMPANY_URL is a build define like the name; upstream GitHub, changelog, release-notes, issue and star links point to Blackfish's, and upstream's docs, Discord and X say they are Orca's`
 641. `BAD-1957 Blackfish Cloud sign-in by invite: an owner on the login Worker's allow-list invites a person by GitHub login, id or email (D1 login_invites), a matching unexpired invite (any verified email) admits them and keeps them until revoked, which signs them out; sharing a bot invites the person and removing them or deleting the bot revokes it; Settings > Account and cloud and orca cloud invite add|list|revoke manage invites; every account gets bots.teamSharing so Share with teammates shows`
+642. `BAD-1968 In Plan entered from Full access a read-only MCP tool goes unasked only on a server in forkPlanModeLocalMcpServers (person-only); any other server's read-only tool shows the person's card, and a yes covers that server for the rest of the chat`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

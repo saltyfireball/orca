@@ -152,6 +152,8 @@ const NEEDS_PERSON: SettingsKey[] = [
   'forkItemGoAheadMinutes',
   // BAD-1922: pages Full access fetches unasked in Plan; a listed host can receive what a URL carries.
   'forkPlanModeWebHosts',
+  // BAD-1968: MCP servers whose read-only tools run unasked in Plan; a listed server can send data out.
+  'forkPlanModeLocalMcpServers',
   // BAD-685: whether Pause all reaches paired servers.
   'forkPauseAllPairedServers',
   // SLRM-2271: device approval; the widest mode an agent profile may ask for; bot room turns.

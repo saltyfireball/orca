@@ -5,6 +5,8 @@
 export type ForkPlanModeWebSettings = {
   /** Fork (BAD-1922): hosts whose pages WebFetch reads unasked in Plan entered from Full access; a listed host covers its subdomains. WebSearch always asks. Unset asks for every page. */
   forkPlanModeWebHosts?: string[]
+  /** Fork (BAD-1968): MCP servers, by their configured name, whose read-only tools run unasked in Plan entered from Full access. Unset lists none: a read-only tool of any server asks once per server per chat. */
+  forkPlanModeLocalMcpServers?: string[]
 }
 
 const HOST =
@@ -42,4 +44,13 @@ export function forkPlanModeWebFetchListed(url: unknown, hosts: readonly string[
   }
   const host = parsed.hostname.toLowerCase().replace(/\.$/, '')
   return hosts.some((listed) => host === listed || host.endsWith(`.${listed}`))
+}
+
+/** The owner's local MCP servers by configured name; a non-string or blank entry is dropped. */
+export function forkPlanModeLocalMcpServers(settings: unknown): string[] {
+  const list = (settings as ForkPlanModeWebSettings | null | undefined)?.forkPlanModeLocalMcpServers
+  if (!Array.isArray(list)) {
+    return []
+  }
+  return list.flatMap((entry) => (typeof entry === 'string' && entry.trim() ? [entry.trim()] : []))
 }

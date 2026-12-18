@@ -7,7 +7,7 @@ import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk'
 import { ClaudePromptRegistry } from '../../claude/structured/permissions/claude-prompt-registry'
 import { claudeLaunchPermissions } from '../../claude/structured/permissions/claude-structured-inbound-control'
 import type { ClaudeMcpControls } from '../../claude/sdk-transport/claude-agent-sdk-control-requests'
-import { forkClaudeMcpToolReadOnly } from './claude-plan-mcp-read-only'
+import { forkClaudeMcpReadOnlyServer } from './claude-plan-mcp-read-only'
 import { installForkStablyCloudSource } from '../stably-cloud/stably-cloud-source'
 import { forkSettingNeedsPerson } from '../../../shared/fork/settings-catalog/settings-access'
 
@@ -18,19 +18,26 @@ const request = (id: string): string =>
 
 const READ_ONLY_MCP = 'mcp__notes__read_note'
 const WRITING_MCP = 'mcp__notes__write_note'
+const SEARCH_MCP = 'mcp__websearch__search'
+const SEARCH_MCP_FETCH = 'mcp__websearch__fetch_page'
+const OTHER_READ_ONLY_MCP = 'mcp__tickets__list_tickets'
 
-function chat(fullAccessLaunch = true) {
+let chats = 0
+
+function chat(fullAccessLaunch = true, sessionId = `chat-${++chats}`) {
   const emit = vi.fn()
-  const marks = new Map([
-    [READ_ONLY_MCP, true],
-    [WRITING_MCP, false]
+  const readOnlyServers = new Map([
+    [READ_ONLY_MCP, 'notes'],
+    [SEARCH_MCP, 'websearch'],
+    [SEARCH_MCP_FETCH, 'websearch'],
+    [OTHER_READ_ONLY_MCP, 'tickets']
   ])
   const permissions = claudeLaunchPermissions(
     {
-      sessionId: 's1',
+      sessionId,
       prompts: new ClaudePromptRegistry(),
       emit,
-      mcpToolReadOnly: async (name) => marks.get(name) ?? false
+      mcpToolReadOnlyServer: async (name) => readOnlyServers.get(name) ?? null
     },
     {
       options: fullAccessLaunch ? { extraArgs: { 'dangerously-skip-permissions': null } } : {},
@@ -39,10 +46,12 @@ function chat(fullAccessLaunch = true) {
   )
   const { canUseTool, onStdout } = permissions.handlers
   let n = 0
-  /** One request Claude raises now; whether it was allowed at once or showed a card. */
+  /** One request Claude raises now; whether it was allowed at once or showed a card. With `answer`,
+   *  the person answers that card through its own settle, as the app's approval does. */
   const use = async (
     toolName: string,
-    input: Record<string, unknown> = {}
+    input: Record<string, unknown> = {},
+    answer?: 'allow' | 'deny'
   ): Promise<'allow' | 'card'> => {
     const requestId = `r${++n}`
     onStdout?.(request(requestId))
@@ -58,14 +67,27 @@ function chat(fullAccessLaunch = true) {
       expect(settled).toMatchObject({ behavior: 'allow' })
       return 'allow'
     }
-    expect(emit.mock.calls.slice(before).some(([event]) => event.type === 'prompt')).toBe(true)
+    const shown = emit.mock.calls.slice(before).find(([event]) => event.type === 'prompt')
+    expect(shown).toBeDefined()
+    if (answer) {
+      shown![0].prompt.settle(
+        answer === 'allow'
+          ? { behavior: 'allow', updatedInput: input }
+          : { behavior: 'deny', message: 'No' }
+      )
+      expect(await result).toMatchObject({ behavior: answer })
+    }
     return 'card'
   }
   return { use, observe: (text: string) => onStdout?.(text) }
 }
 
+const localServers = (list: unknown) =>
+  installForkStablyCloudSource(() => ({ forkPlanModeLocalMcpServers: list }))
+
 describe('Plan entered from Full access asks before a tool that can write (BAD-1872)', () => {
   it('allows read-only tools and shows the card for the rest', async () => {
+    localServers(['notes'])
     const { use, observe } = chat()
     observe(status('bypassPermissions') + status('plan'))
     expect(await use(READ_ONLY_MCP)).toBe('allow')
@@ -75,6 +97,7 @@ describe('Plan entered from Full access asks before a tool that can write (BAD-1
     expect(await use('mcp__other__unlisted')).toBe('card')
     expect(await use('Bash')).toBe('card')
     expect(await use('Write')).toBe('card')
+    localServers(undefined)
   })
 
   it('gives Full access back when Plan ends', async () => {
@@ -118,12 +141,12 @@ describe("the MCP server's read-only mark, from the chat's live tool listing (BA
     const attempt: { connection: { mcp: ClaudeMcpControls; closed: boolean } } = {
       connection: { mcp, closed: false }
     }
-    const readOnly = forkClaudeMcpToolReadOnly(attempt)
-    expect(await readOnly(READ_ONLY_MCP)).toBe(true)
-    expect(await readOnly(WRITING_MCP)).toBe(false)
-    expect(await readOnly('mcp__down__read')).toBe(false)
+    const readOnly = forkClaudeMcpReadOnlyServer(attempt)
+    expect(await readOnly(READ_ONLY_MCP)).toBe('notes')
+    expect(await readOnly(WRITING_MCP)).toBe(null)
+    expect(await readOnly('mcp__down__read')).toBe(null)
     attempt.connection.closed = true
-    expect(await readOnly(READ_ONLY_MCP)).toBe(false)
+    expect(await readOnly(READ_ONLY_MCP)).toBe(null)
   })
 })
 
@@ -161,5 +184,55 @@ describe('Plan entered from Full access asks before WebFetch and WebSearch (BAD-
 
   it('needs a person to change the host list', () => {
     expect(forkSettingNeedsPerson('forkPlanModeWebHosts')).toBe(true)
+  })
+})
+
+describe('Plan entered from Full access asks before a read-only MCP tool off the local list (BAD-1968)', () => {
+  it('shows the card for a read-only tool of any server while none is listed', async () => {
+    localServers(undefined)
+    const { use, observe } = chat()
+    observe(status('bypassPermissions') + status('plan'))
+    expect(await use(SEARCH_MCP, { query: 'repo secrets' })).toBe('card')
+    expect(await use(READ_ONLY_MCP)).toBe('card')
+    expect(await use('Read')).toBe('allow')
+  })
+
+  it('lets a read-only tool of a listed server go unasked; an unlisted server and a write tool still ask', async () => {
+    localServers(['notes', 42, '  '])
+    const { use, observe } = chat()
+    observe(status('bypassPermissions') + status('plan'))
+    expect(await use(READ_ONLY_MCP)).toBe('allow')
+    expect(await use(WRITING_MCP)).toBe('card')
+    expect(await use(SEARCH_MCP)).toBe('card')
+    localServers(undefined)
+  })
+
+  it("a person's yes covers that server's read-only tools for the rest of that chat only", async () => {
+    localServers(undefined)
+    const first = chat()
+    first.observe(status('bypassPermissions') + status('plan'))
+    expect(await first.use(SEARCH_MCP, {}, 'allow')).toBe('card')
+    expect(await first.use(SEARCH_MCP)).toBe('allow')
+    expect(await first.use(SEARCH_MCP_FETCH)).toBe('allow')
+    expect(await first.use(OTHER_READ_ONLY_MCP)).toBe('card')
+    expect(await first.use(WRITING_MCP)).toBe('card')
+    const other = chat()
+    other.observe(status('bypassPermissions') + status('plan'))
+    expect(await other.use(SEARCH_MCP)).toBe('card')
+  })
+
+  it('keeps the yes when the same chat relaunches Claude, and a no asks again', async () => {
+    localServers(undefined)
+    const before = chat(true, 'chat-relaunched')
+    before.observe(status('bypassPermissions') + status('plan'))
+    expect(await before.use(SEARCH_MCP, {}, 'deny')).toBe('card')
+    expect(await before.use(SEARCH_MCP, {}, 'allow')).toBe('card')
+    const after = chat(true, 'chat-relaunched')
+    after.observe(status('bypassPermissions') + status('plan'))
+    expect(await after.use(SEARCH_MCP)).toBe('allow')
+  })
+
+  it('needs a person to change the local server list', () => {
+    expect(forkSettingNeedsPerson('forkPlanModeLocalMcpServers')).toBe(true)
   })
 })
