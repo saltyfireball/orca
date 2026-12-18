@@ -15,6 +15,7 @@ import {
   parseArgs,
   preflightWorkers,
   runnerEnv,
+  suppliedEnv,
   syncCheckSteps,
   withWorkers
 } from './release-preflight.mjs'
@@ -26,7 +27,7 @@ const readAction = (uses) => read(join(uses, 'action.yml'))
 
 describe('release preflight', () => {
   it('runs the sync job from its install to its main build, local actions opened', () => {
-    const steps = syncCheckSteps(workflow, readAction, '/work/sync')
+    const steps = syncCheckSteps(workflow, readAction, '/work/sync', suppliedEnv(8))
     const names = steps.map((step) => step.name)
     expect(names[0]).toBe(SYNC_FIRST_STEP)
     expect(names.at(-1)).toBe(SYNC_LAST_STEP)
@@ -43,6 +44,10 @@ describe('release preflight', () => {
     // Each step is the workflow's own text, in its own folder.
     const forkTests = workflow.jobs.sync.steps.find((step) => step.name === 'Fork tests')
     expect(steps.find((step) => step.name === 'Fork tests').run).toBe(forkTests.run)
+    // The runner's worker count is an expression; the preflight gives its own.
+    if (forkTests.env?.FORK_TEST_WORKERS) {
+      expect(steps.find((step) => step.name === 'Fork tests').env.FORK_TEST_WORKERS).toBe('8')
+    }
     expect(steps.find((step) => step.name === 'Mobile typecheck').cwd).toBe('/work/sync/mobile')
     expect(steps.find((step) => step.name === SYNC_LAST_STEP).env).toEqual({
       ORCA_ELECTRON_VITE_TARGET: 'main'
@@ -64,6 +69,20 @@ describe('release preflight', () => {
     expect(() =>
       syncCheckSteps(withStep({ name: 'Lint', run: 'echo ${{ inputs.x }}' }), readAction)
     ).toThrow(/"Lint" uses a workflow expression/)
+    expect(() =>
+      syncCheckSteps(
+        withStep({ name: 'Env', run: 'x', env: { A: '${{ runner.os }}' } }),
+        readAction
+      )
+    ).toThrow(/"Env" sets A from a workflow expression/)
+    expect(
+      syncCheckSteps(
+        withStep({ name: 'Env', run: 'x', env: { FORK_TEST_WORKERS: '${{ runner.x }}' } }),
+        readAction,
+        '.',
+        suppliedEnv(3)
+      )[1].env
+    ).toEqual({ FORK_TEST_WORKERS: '3' })
     expect(() =>
       syncCheckSteps(withStep({ name: 'Cache', uses: 'actions/cache@v4' }), readAction)
     ).toThrow(/"Cache" uses actions\/cache@v4/)

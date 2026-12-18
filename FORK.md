@@ -17503,10 +17503,12 @@ release is built only for a commit that passed.
   - _sync_: the steps of fork-sync.yml's `sync` job from "Install dependencies" to "Main build
     (chunk budgets)", read from the commit's own workflow file and run as written (`bash -eo
     pipefail`, the step's folder and literal env; a local composite action's steps in its place).
-    Only the vitest worker count changes: `--maxWorkers` becomes `BLACKFISH_PREFLIGHT_MAX_WORKERS`
+    Only the vitest worker count changes: a literal `--maxWorkers=N`, and `FORK_TEST_WORKERS` (which
+    the step sets from a runner expression), become `BLACKFISH_PREFLIGHT_MAX_WORKERS`
     (default a quarter of the CPUs, at least 2), since the hosted runner's 2 took the fork tests
     alone 14 minutes on a 32-core machine.
-    A step it cannot run the same way (another action, a `${{ }}` expression, another shell) fails
+    A step it cannot run the same way (another action, a `${{ }}` expression it does not supply,
+    another shell) fails
     the preflight by name, so a check added to the job is never skipped quietly.
   - _server_: `dev-build.mjs server` (mobile web, the orcad template for this machine's Linux slot,
     the server tarball and its smoke), then the release's platform-independent checks: the Windows

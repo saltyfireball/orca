@@ -68,13 +68,37 @@ export function homeRelative(path, home = homedir()) {
   return path.startsWith(`${home}/`) ? `~/${path.slice(home.length + 1)}` : path
 }
 
-function stepOf(step, name, root) {
+/**
+ * Env values the preflight gives itself where a step's env holds a workflow expression it cannot
+ * evaluate (BAD-1978's FORK_TEST_WORKERS picks the runner's vitest workers).
+ */
+export function suppliedEnv(workers) {
+  return { FORK_TEST_WORKERS: String(workers) }
+}
+
+function stepEnv(step, name, supplied) {
+  return Object.fromEntries(
+    Object.entries(step.env ?? {}).map(([key, value]) => {
+      if (!String(value).includes('${{')) {
+        return [key, String(value)]
+      }
+      if (!Object.hasOwn(supplied, key)) {
+        throw new Error(
+          `fork-sync step "${name}" sets ${key} from a workflow expression the preflight cannot evaluate; update ${import.meta.filename}`
+        )
+      }
+      return [key, supplied[key]]
+    })
+  )
+}
+
+function stepOf(step, name, root, supplied) {
   if (typeof step.run !== 'string') {
     throw new Error(
       `fork-sync step "${name}" has no run: the preflight cannot run it; update ${import.meta.filename}`
     )
   }
-  const fields = JSON.stringify([step.run, step.env ?? {}, step['working-directory'] ?? ''])
+  const fields = JSON.stringify([step.run, step['working-directory'] ?? ''])
   if (fields.includes('${{')) {
     throw new Error(
       `fork-sync step "${name}" uses a workflow expression the preflight cannot evaluate; update ${import.meta.filename}`
@@ -87,19 +111,18 @@ function stepOf(step, name, root) {
     name,
     run: step.run,
     cwd: step['working-directory'] ? join(root, step['working-directory']) : root,
-    env: Object.fromEntries(
-      Object.entries(step.env ?? {}).map(([key, value]) => [key, String(value)])
-    )
+    env: stepEnv(step, name, supplied)
   }
 }
 
 /**
  * The sync job's check steps, in order, from the parsed workflow. A local composite action
  * (./.github/actions/x) is opened with readAction and its steps run in its place. Anything the
- * preflight cannot run the same way (another action, an expression, another shell) is an error,
+ * preflight cannot run the same way (another action, an expression it does not supply, another
+ * shell) is an error,
  * so a change to the job fails the preflight by name instead of skipping a check.
  */
-export function syncCheckSteps(workflow, readAction, root = '.') {
+export function syncCheckSteps(workflow, readAction, root = '.', supplied = {}) {
   const steps = workflow?.jobs?.sync?.steps ?? []
   const first = steps.findIndex((step) => step.name === SYNC_FIRST_STEP)
   const last = steps.findIndex((step) => step.name === SYNC_LAST_STEP)
@@ -111,7 +134,7 @@ export function syncCheckSteps(workflow, readAction, root = '.') {
   return steps.slice(first, last + 1).flatMap((step) => {
     const name = step.name ?? step.uses
     if (!step.uses) {
-      return [stepOf(step, name, root)]
+      return [stepOf(step, name, root, supplied)]
     }
     if (!step.uses.startsWith('./')) {
       throw new Error(`fork-sync step "${name}" uses ${step.uses}, which the preflight cannot run`)
@@ -121,7 +144,7 @@ export function syncCheckSteps(workflow, readAction, root = '.') {
       throw new Error(`${step.uses} is not a composite action`)
     }
     return action.runs.steps.map((inner) =>
-      stepOf(inner, `${name}: ${inner.name ?? inner.run}`, root)
+      stepOf(inner, `${name}: ${inner.name ?? inner.run}`, root, supplied)
     )
   })
 }
@@ -452,9 +475,16 @@ async function runLinux(options) {
     const jobEnv = { ...literalEnv(workflow.env, workflow.jobs?.sync?.env), ...cloudEnv }
     const workers = preflightWorkers()
     log(`sync: vitest steps run with --maxWorkers=${workers}`)
-    const steps = syncCheckSteps(workflow, (uses) => parse(join(uses, 'action.yml')), syncDir).map(
-      (step) => ({ ...step, run: withWorkers(step.run, workers), env: { ...jobEnv, ...step.env } })
-    )
+    const steps = syncCheckSteps(
+      workflow,
+      (uses) => parse(join(uses, 'action.yml')),
+      syncDir,
+      suppliedEnv(workers)
+    ).map((step) => ({
+      ...step,
+      run: withWorkers(step.run, workers),
+      env: { ...jobEnv, ...step.env }
+    }))
     // The install above is the job's first step when it reads the same.
     return steps[0].run.trim() === bootstrap.run ? steps.slice(1) : steps
   }
