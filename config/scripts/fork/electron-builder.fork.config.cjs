@@ -11,6 +11,8 @@ const {
   FORK_WINDOWS_PACKAGE_NAME,
   forkWindowsInstallerArtifactName,
   forkWindowsOptions,
+  recordForkWindowsSigning,
+  resealForkWindowsSignedTemplate,
   signForkWindowsSingleFileExes
 } = require('./windows-fork-build.cjs')
 const { pinWindowsInstallerVersion } = require('./windows-fork-version.cjs')
@@ -40,15 +42,21 @@ module.exports = {
   beforePack: (context) => {
     if (context.electronPlatformName === 'win32') {
       pinWindowsInstallerVersion(context.packager.appInfo)
+      // BAD-1974: the copy that follows signs the orcad template's .exe files; afterPack reseals them.
+      recordForkWindowsSigning(context.packager)
     }
     return upstream.beforePack(context)
   },
   // BAD-1973: single-file extraResources skip electron-builder's signing (windows-fork-build.cjs).
+  // BAD-1974: both before upstream's afterPack, which verifies the orcad template and hashes
+  // agent-browser for it: the template's signed files are resealed, and the drivers it references
+  // are already signed when hashed.
   afterPack: async (context) => {
-    await upstream.afterPack(context)
     if (context.electronPlatformName === 'win32') {
       await signForkWindowsSingleFileExes(context, windowsExtraResources)
+      resealForkWindowsSignedTemplate(context)
     }
+    await upstream.afterPack(context)
   },
   nsis: { ...upstream.nsis, artifactName: forkWindowsInstallerArtifactName(isWindowsArm64Build()) },
   linux: {
