@@ -12,6 +12,7 @@ import type { PtyIpcSpawnState } from './spawn-state'
 import { localPtySpawnCwd } from '../host-env/spawn-cwd'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { forkPinTerminalClaudeAccount } from '../../../fork/claude-account-move/claude-terminal-account-pin'
+import { forkWithGitHubAccountEnv } from '../../../fork/github-owner-accounts/github-owner-account-env'
 
 export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promise<void> {
   const args = ctx.args
@@ -130,5 +131,7 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
     ctx.codexSelectionTarget,
     ctx.claudeAuth
   ))
+  // BAD-1963: the workspace's GitHub account as GH_TOKEN (FORK.md).
+  args.env = await forkWithGitHubAccountEnv(args.env, args.worktreeId)
   ctx.spawnTiming.mark('auth')
 }

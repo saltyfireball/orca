@@ -6,6 +6,7 @@ import { installForkStartState } from './fork-start-state'
 import { watchForkUsageRetention } from './usage-ledger/usage-ledger-service'
 import { installForkVisualFallbackSettings } from './visual-image/visual-image-settings'
 import { installForkWorktreePorts } from './worktree-ports/worktree-ports-service'
+import { installForkGitHubOwnerAccounts } from './github-owner-accounts/github-owner-account-env'
 import { installForkWorktreeSnapshots } from './worktree-snapshots/worktree-snapshot-service'
 import { installForkTurnCheckpoints } from './turn-checkpoints/turn-checkpoint-live'
 import { installForkPrBabysit } from './pr-babysit/pr-babysit-hooks'
@@ -46,6 +47,7 @@ export async function installForkReady(
   watchForkUsageRetention(store)
   installForkVisualFallbackSettings(store)
   installForkWorktreePorts(store)
+  installForkGitHubOwnerAccounts(store) // BAD-1963
   installForkWorktreeSnapshots(store)
   installForkTurnCheckpoints(store)
   installForkPrBabysit(store)

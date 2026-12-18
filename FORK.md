@@ -13252,6 +13252,34 @@ ones `SLRM-123 `).
     (BAD-1958): `forkNoteAgentShellAdb` in `command-guards-live.ts` (`forkCommandGuardAnswer`) and
     `command-guards-native-chat.ts`.
 
+- **A GitHub account per repository owner, handed to agents as GH_TOKEN (BAD-1963).** Upstream
+  binds a GitHub account to a project (`ghAccount`, project settings), but only Orca's own `gh` calls
+  use it: an agent's terminal or chat ran `gh` and `git` as gh's one active login, so work and
+  personal accounts side by side meant `gh auth switch` by hand.
+  - **The setting.** `forkGitHubOwnerAccounts` maps a repository owner to a gh login, keyed by
+    `owner` (github.com) or `host/owner` (a GitHub server), for example
+    `orca settings set forkGitHubOwnerAccounts '{"acme-corp":"jdoe-work"}'`. The login must be one
+    `gh auth login` already holds on the host. It needs a person (`NEEDS_PERSON`): an agent's write
+    waits for a person's yes in the app and is refused on a host with no window, since it picks
+    whose token agents hold.
+  - **What runs as it.** Every terminal Orca spawns (the window's and `orca terminal create`'s
+    preflights) and every chat it launches in a workspace of a local project gets the project's own
+    account if it has one, else the account set for its remote's owner (`gitRemoteIdentity`): the
+    token from `gh auth token --user` (upstream's cached resolver) as `GH_TOKEN`, or
+    `GH_ENTERPRISE_TOKEN` for a GitHub server, with any `GH_TOKEN`, `GITHUB_TOKEN` or enterprise token
+    the app's env carried dropped. Other workspaces keep gh's active login unchanged.
+  - **Limits.** A token that cannot be read in 5 s (the login is not on this host, gh is too old to
+    have `--user`) leaves the env as it was, with a log line. Projects on an SSH target, a paired
+    server (which applies its own setting to its own terminals) or in WSL are left alone. A shell
+    startup file that sets `GH_TOKEN` itself wins. A terminal already running keeps the token it
+    started with; the token is the login's own, not narrowed to the owner.
+  - **Tests.** `github-owner-account-env.test.ts`: the real resolver against a stand-in `gh` on
+    PATH: a configured owner's workspace gets that token (and a chat launch too), the ambient token
+    dropped; another owner, a remote project and an unknown workspace keep their env; a project's
+    own account wins; a login with no token leaves the env; a `host/owner` key matches only that
+    host. It also checks the five hooks below are in place. Each fails with the change undone.
+  - **Code.** `src/main/fork/github-owner-accounts/`, `src/shared/fork/github-owner-accounts.ts`.
+
 - **A Windows build of Blackfish with every release (BAD-1943).** So people on Windows can run
   Blackfish, each release made by Fork sync also carries a Windows installer, built, installed and
   started on GitHub's hosted Windows runners (see How sync works, Windows build). It is upstream's
@@ -14177,6 +14205,7 @@ Apply these in this order. Each one is a single commit.
 651. `BAD-1961 Blackfish login gives a connector token for a machine id only to a request signed with the install's connector host key (connector.hostKey, upstream's Ed25519 proof the desktop already signs), binds the first proven key to the machine, refuses another account or another key, and the sign-in and refresh answers no longer claim the machine`
 652. `BAD-1966 A key of a known shape in a chat's draft, typed, pasted or in a long paste saved as a file, shows a warning line naming its env variable with Remove key; storing it as a reference is not built`
 653. `BAD-1965 The desktop Needs you ask (answer lines, folded answers, the open question and its reply rows) and the Slack item-ask payload draw hidden and direction characters as [U+XXXX] marks; display only, a pick sends the reply's own label`
+654. `BAD-1963 A GitHub account per repository owner (forkGitHubOwnerAccounts, person-only) or a project's own account: terminals and chats Orca starts in a workspace of a local project get that login's token as GH_TOKEN (GH_ENTERPRISE_TOKEN on a server); other workspaces keep gh's active login`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -16650,6 +16679,11 @@ Upstream files only get short hooks, which keeps merges small:
   `emulator-scrcpy-touch.ts` and `emulator-scrcpy-keyboard.ts` (`forkNotePersonDeviceInput`),
   `android-device-input.ts` and `android-emulator-backend.ts` (`forkNoteOtherDeviceInput`). A merge
   that drops one of the first four fails `android-clipboard-person.test.ts`.
+- GitHub account per owner (BAD-1963): `ipc/pty/ipc/spawn-preflight.ts` and
+  `ipc/pty/runtime/spawn-preflight.ts` (`forkWithGitHubAccountEnv`, after the Claude account pin),
+  `structured-agent-launch-composition.ts` (`forkStructuredLaunchEnvs` replaces the port block's
+  `withForkWorktreePortEnvs` call and applies both). A merge that drops one fails
+  `github-owner-account-env.test.ts`.
 - Host-written settings (BAD-1964): `settings-set-handler.ts` calls `forkDropHostWrittenSettings`
   after its own drops. A merge that drops the call, or adds a drop the list lacks, fails
   `settings-cli-headless.test.ts`.
