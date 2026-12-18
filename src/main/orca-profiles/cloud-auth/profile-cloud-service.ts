@@ -48,6 +48,7 @@ import {
 } from '../cloud-session/profile-cloud-session-commit'
 import * as connectAttempts from './profile-cloud-connect-attempts'
 import { loadOrCreateHostInstallationId } from '../../runtime/hosts/platform-probe/host-descriptor'
+import { sessionLoginOrigin } from '../../fork/cloud-provider-switch/session-login-origin'
 
 function invalidateOutstandingCloudConnectAttempts(): number {
   const epoch = connectAttempts.supersedeCloudConnectAttempts()
@@ -242,7 +243,10 @@ export async function createCloudLinkedOrcaProfile(
       { name: args.name, capabilities: created.capabilities },
       userDataPath
     )
-    signInCloudSession(list.profile.id, userDataPath, created)
+    // Fork (BAD-1972): stamped with the sign-in service that made it.
+    signInCloudSession(list.profile.id, userDataPath, created, {
+      loginOrigin: sessionLoginOrigin(configState.config)
+    })
     return {
       status: 'created',
       auth: currentAuth(),

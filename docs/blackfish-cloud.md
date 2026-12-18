@@ -35,6 +35,11 @@ notice, setup dialogs, Settings > Mobile, a server bot's Share dialog) says the 
 clouds and offers "Use <cloud> on <server>", which sets the server's provider. The Share dialog of a
 bot on a server signs that server in, never the computer.
 
+A sign-in's tokens go only to the sign-in service that issued them (BAD-1972). The relay and the
+connector keep the provider they started with until the next launch; until then they get no session
+from the other provider, instead of sending it to their old login, whose refusal of a token it never
+issued used to sign the person out minutes after each sign-in.
+
 A switch keeps the bots' connectors (BAD-1908). Signing in on the new provider is taken as the same
 person: their bots' Slack, Linear and GitHub links stay, each keeps the account it was made under,
 and the bots' hello lists them to the new provider's connector. A workspace that connector does not

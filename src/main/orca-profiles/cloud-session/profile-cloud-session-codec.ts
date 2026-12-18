@@ -50,6 +50,10 @@ function isOrcaCloudSession(value: unknown): value is OrcaCloudSession {
   ) {
     return false
   }
+  // Fork (BAD-1972): a stamp that is not an origin string reads as no stamp.
+  if (value.loginOrigin !== undefined && typeof value.loginOrigin !== 'string') {
+    delete value.loginOrigin
+  }
   const caps = value.capabilities
   if (
     typeof caps.receivedAt !== 'number' ||

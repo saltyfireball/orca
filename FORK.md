@@ -4888,6 +4888,33 @@ ones `SLRM-123 `).
     person signed in on Orca by a build with no record switches to Blackfish, makes a link there,
     switches back and over again with every link kept; strangers on either provider are refused,
     before and after a sign-out.
+- **A sign-in's tokens go only to the login that issued them (BAD-1972).** The relay and the
+  connector keep the auth config they were built with until the next launch, so after
+  `forkCloudProvider` changed in a running app they still pointed at the old provider's login. A
+  sign-in on the new provider was then sent there: the connector's token mint and the relay's token
+  request got 401 for an access token that service never issued, forced a refresh there, and the
+  old login's `401 invalid_refresh_token` signed the person out, with the signed-out card back
+  minutes after every sign-in. Each sign-in also sent its tokens to the other provider.
+  - **The stamp.** A session records `loginOrigin`, the origin of the sign-in service that issued
+    it (browser, code and server sign-in through `commitExchangedCloudSession`, a new cloud
+    profile), kept across rotations; a refresh stamps a session saved before the stamp existed.
+  - **The guard.** `readFreshOrcaCloudSession` and `forceRefreshOrcaCloudSession` (every caller of
+    the session goes through one of them) answer `reconnect-required` to a config for another
+    sign-in service, without a request and without clearing the session, and log one line naming
+    no token. The account status reads a session stamped for another service than the provider's
+    now as not signed in there (no signed-out card); switching back finds it signed in.
+  - **Code.** `src/main/fork/cloud-provider-switch/session-login-origin.ts`. Upstream hooks:
+    `profile-cloud-session-store.ts` (the `loginOrigin` field), `profile-cloud-session-codec.ts`
+    (a stamp that is not a string reads as none), `profile-cloud-session-owner.ts`
+    (`sessionFromExchange`, `signInCloudSession` and `commitCloudSessionRotation` carry it),
+    `profile-cloud-session-commit.ts` and `profile-cloud-service.ts` (stamp on sign-in),
+    `profile-cloud-session-refresh.ts` (the guard, stamp on rotation),
+    `profile-cloud-auth-status.ts` (the status).
+  - **Test.** `session-login-origin.test.ts`: two local sign-in services, the real sign-in commit,
+    the connector's token mint and the relay's auth reader built with the previous provider's
+    config. Without the guard the old service gets the access token, answers the refresh 401
+    `invalid_refresh_token`, and the session is cleared with a signed-out card; with it nothing is
+    sent and the person stays signed in.
 - **Blackfish Cloud push and relay (BAD-1891).** Two more Blackfish Workers, so a phone paired
   through Blackfish Cloud gets notifications and can reach its desktop from anywhere; the details are
   in [docs/blackfish-cloud.md](docs/blackfish-cloud.md) ("push" and "relay").
@@ -14302,6 +14329,7 @@ Apply these in this order. Each one is a single commit.
 656. `BAD-1970 fork-windows-attach.yml builds and attaches only the tag's own commit: windows-attach-check.sh requires HEAD to be the tag's commit and the run to be dispatched on the tag (--ref vM.m.p); a later Windows fix ships in a new release`
 657. `BAD-1969 Screen share mode (command palette, kept in the window): key shapes, pairing link codes and link secret parameters are painted over in the window's text and covered in terminals, and pairing QR codes are blurred; display only`
 658. `BAD-1974 A signed Windows build reseals the orcad template's checksums for exactly the files electron-builder signed while copying them (the template's win32 binaries), and signs the single-file executables before upstream's afterPack hashes them, so the template check passes and still fails any other change`
+659. `BAD-1972 A sign-in's tokens go only to the sign-in service that issued them: a session is stamped with its login origin, and a relay or connector still holding the previous provider's config after a provider switch gets reconnect-required instead of sending the tokens there, so that login's invalid_refresh_token no longer signs the person out minutes after each sign-in`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
