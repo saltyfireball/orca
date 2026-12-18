@@ -29,6 +29,7 @@ import {
   settleNativeChatPastedText
 } from './native-chat-composer-pasted-text-references'
 import { reportNativeChatHiddenCharacters } from '../composer/controls/native-chat-hidden-characters'
+import { flagNativeChatPastedSecret } from '../composer/controls/native-chat-draft-secrets'
 import {
   mayHideCharacters,
   stripHiddenPromptCharacters,
@@ -112,6 +113,7 @@ export function useNativeChatPastedTextFile(args: {
       input.focus()
       const id = createUuidV4()
       nativeChatPastedTextOperations.set(id, { scopeKey, text })
+      flagNativeChatPastedSecret(scopeKey, nativeChatPastedTextToken(id), text)
       input.stagePastedText(nativeChatPastedTextToken(id))
       landed(true)
       const fail = (notice: string) => {

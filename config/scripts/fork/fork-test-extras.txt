@@ -142,3 +142,4 @@ src/main/external-conversations/local-dm-own-chats.test.ts
 src/main/runtime/rpc/server/pairing/device-registry-durability.test.ts
 # BAD-1939: upstream args test whose bare-switch check walks every fork command usage line.
 src/cli/arguments/args.test.ts
+src/renderer/src/components/native-chat/composer/controls/native-chat-draft-secrets.test.ts

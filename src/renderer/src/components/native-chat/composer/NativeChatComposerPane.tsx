@@ -91,7 +91,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       chatNotices,
       useNativeChatMobileHoldNotice(structuredTransport ? null : targetPtyId, canSend),
       draftScopeKey,
-      draft
+      { text: draft, set: setDraft }
     )
     const { textareaRef } = useNativeChatComposerAppMenuSelection(imeEnterGesture.isComposing)
     const recall = useNativeChatComposerRecall({
