@@ -44,6 +44,7 @@ import { postToOwner } from '../../../../local-connectors/post-to-owner'
 import { sendLocalFiles } from '../../../../local-connectors/outbound-files'
 import { namedOrCallerBot } from '../bots-caller-bot'
 import { localTextOnlyRefusal } from '../connector-act-error'
+import { forkPostOwnerCaller } from '../../../../fork/post-owner-caller/post-owner-caller'
 import { forkConnectorFilesOut } from '../../../../fork/connector-file-out/connector-file-out'
 
 export function requireSeam(
@@ -230,6 +231,7 @@ export const CONNECTOR_METHODS = [
     params: ConnectorPostOwner,
     handler: async (params, context) => {
       const { bot, caller } = namedOrCallerBot(params, context)
+      await forkPostOwnerCaller(context, bot)
       const posted = await postToOwner(context.runtime, {
         botId: bot.id,
         postId: params.postId,

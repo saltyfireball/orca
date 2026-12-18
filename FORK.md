@@ -1051,6 +1051,29 @@ ones `SLRM-123 `).
     over the runtime socket refused with no window and asked with one, going only after Allow;
     each refused from a paired computer's agent; each going at once from the window, a paired
     window and a phone; a new upstream method missing from the list fails it).
+  - **A bot posts to its owner only as itself (BAD-1971).** Upstream v1.4.313's
+    `connector.postOwner` (`orca bot post --to owner`) puts a message into the owner's Telegram,
+    Feishu or Lark or iMessage DM under whatever bot the call names (`--bot`, or a chat id the
+    caller claims), so any agent or paired client could write to the owner as another bot, and
+    Pause all stopped only the calling turn. Now, by caller:
+    - **An agent** (the orca CLI with a chat the dispatcher verified from its environment) posts
+      only as the bot whose home that chat is in; naming another bot, or claiming another chat's
+      session, is refused and nothing is saved. An agent with no verified chat that the process walk
+      finds (BAD-1731) is refused too. A person's own terminal (no chat, no agent found) goes.
+    - **A paired computer** waits for Allow in the desktop app (`bot-post-owner`, the question
+      naming the bot) and is refused on a host with no window.
+    - **Pause all.** While engaged every caller but the person's window and phone is refused before
+      anything is saved (starter row `bot-post-owner`). An automation's `--results-to owner` does not
+      call this method; Pause all skips its run.
+    - **The window and a phone** go at once. Approvals and questions in the DM still bind by their
+      buttons or codes, which this does not change.
+      Code: `src/main/fork/post-owner-caller/post-owner-caller.ts` (`forkPostOwnerCaller`); upstream
+      hook: `connector.ts` (the `connector.postOwner` handler calls it after `namedOrCallerBot`).
+      Test: `post-owner-caller.test.ts` (the real handler, `postToOwner` over a real journal outbox,
+      the real Pause all switch and person gate: an agent as its own bot named or by its chat goes;
+      as another bot, by a claimed chat, or from a chat of no bot is refused; a paired computer is
+      refused with no window and goes after Allow; Pause all refuses an agent and lets the window
+      post). It fails with the hook undone.
   - **Upstream's Discord bot methods (BAD-1742).** Upstream's `bots.discord.*` methods
     (`accounts-admin`) install Orca's Discord app (`install`), join or leave a Discord server
     (`join`, `disconnect`), set the Orca bot that answers there (`setDefaultBot`), unlink a Discord
@@ -14083,6 +14106,7 @@ Apply these in this order. Each one is a single commit.
 647. `BAD-1960 github.ci_failed fires only for a failure or timeout of the repository's own code (not cancelled, action_required or an outside fork's run), and the desktop starts the rule only for a run the owner, a Who can ask member or the rule's from= started`
 648. `BAD-1964 One list of the settings only the host writes (server picker, folder and UNC grants, account-switch cooldowns, fallback cooldowns, handled cuts, floors and history) serves the desktop settings:set handler and orca settings on a server, so an agent on orca serve can no longer erase a person's account pick`
 649. `BAD-1959 A chat reply's files go to Telegram, Feishu or Lark and iMessage at once only from inside the chat's workspace or Orca's attachments folder, symlinks resolved; any other path waits for a person (connector-file-out) and the send uses the resolved paths`
+650. `BAD-1971 orca bot post --to owner (connector.postOwner) posts only as the calling agent's own bot (the chat the dispatcher verified), waits for a person from a paired computer (bot-post-owner), and is refused under Pause all to all but the window and a phone`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -16559,6 +16583,9 @@ Upstream files only get short hooks, which keeps merges small:
 - Host-written settings (BAD-1964): `settings-set-handler.ts` calls `forkDropHostWrittenSettings`
   after its own drops. A merge that drops the call, or adds a drop the list lacks, fails
   `settings-cli-headless.test.ts`.
+- Post to the owner (BAD-1971), one call in a stock file: the `connector.postOwner` handler in
+  `connector.ts` calls `forkPostOwnerCaller` after `namedOrCallerBot`. A merge that drops it fails
+  `post-owner-caller.test.ts` and the Pause all starter table test.
 - Chat reply files (BAD-1959), one call in a stock file: the `connector.reply` handler in
   `connector.ts` passes its files through `forkConnectorFilesOut` before `sendLocalFiles`. A merge
   that drops it fails `connector-file-out.test.ts`.

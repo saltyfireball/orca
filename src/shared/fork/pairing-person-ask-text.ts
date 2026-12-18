@@ -45,6 +45,7 @@ export const PAIRING_PERSON_ACTION_VERB: Record<PairingPersonAction, string> = {
   'chat-permission': "widen a chat's permission mode",
   'managed-server': 'update, roll back, recover, stop or unlink a server this computer deployed',
   'managed-runtime': "install or remove Orca's own copy of an agent on this host",
+  'bot-post-owner': "post into the owner's chat-app DM as a bot",
   'connector-file-out': "send a file from outside the chat's workspace to a chat app"
 }
 
