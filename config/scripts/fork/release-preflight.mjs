@@ -20,6 +20,8 @@
 //
 // Each worktree is cleaned down to dev-build.mjs CLEAN_KEEP (installed packages and compiler caches),
 // so an ignored or untracked file cannot hide a file the commit lacks. Every step runs with a
+// The test steps run with more vitest workers than a hosted runner's two when the machine has the
+// cores (preflightWorkers); nothing else in a step's text changes. Every step runs with a
 // GitHub runner's PATH (runner-path.mjs: no rg, fd and the like; BLACKFISH_PREFLIGHT_TOOLS, a
 // colon list of folders, puts tools the runners have newer, such as git, in front of the system's),
 // CI=true, TZ=UTC and an empty global git config. Logs: STATE/logs/<sha12>-linux.log (summary) and -sync.log, -server.log.
@@ -40,7 +42,7 @@ import {
   writeSync
 } from 'node:fs'
 import { createRequire } from 'node:module'
-import { homedir } from 'node:os'
+import { availableParallelism, homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { cleanCheckoutArgs, devCloudDomainEnv } from './dev-build.mjs'
 import { devCompanyEnv } from './dev-build-company.mjs'
@@ -122,6 +124,20 @@ export function syncCheckSteps(workflow, readAction, root = '.') {
       stepOf(inner, `${name}: ${inner.name ?? inner.run}`, root)
     )
   })
+}
+
+/**
+ * vitest workers for the test steps: the workflow's --maxWorkers=2 suits a hosted runner's four
+ * cores, and on a bigger machine the same files take most of the preflight's time. Only the
+ * number changes. BLACKFISH_PREFLIGHT_MAX_WORKERS sets it; the default is a quarter of the CPUs, at least 2.
+ */
+export function preflightWorkers(env = process.env, cpus = availableParallelism()) {
+  const named = Number(env.BLACKFISH_PREFLIGHT_MAX_WORKERS)
+  return Number.isInteger(named) && named > 0 ? named : Math.max(2, Math.floor(cpus / 4))
+}
+
+export function withWorkers(run, workers) {
+  return run.replace(/--maxWorkers=\d+/g, `--maxWorkers=${workers}`)
 }
 
 /** The release's own platform-independent checks the server worktree runs after dev-build's server build. */
@@ -434,8 +450,10 @@ async function runLinux(options) {
     const parse = (file) => YAML.parse(readFileSync(join(syncDir, file), 'utf8'))
     const workflow = parse(WORKFLOW)
     const jobEnv = { ...literalEnv(workflow.env, workflow.jobs?.sync?.env), ...cloudEnv }
+    const workers = preflightWorkers()
+    log(`sync: vitest steps run with --maxWorkers=${workers}`)
     const steps = syncCheckSteps(workflow, (uses) => parse(join(uses, 'action.yml')), syncDir).map(
-      (step) => ({ ...step, env: { ...jobEnv, ...step.env } })
+      (step) => ({ ...step, run: withWorkers(step.run, workers), env: { ...jobEnv, ...step.env } })
     )
     // The install above is the job's first step when it reads the same.
     return steps[0].run.trim() === bootstrap.run ? steps.slice(1) : steps

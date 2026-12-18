@@ -13,8 +13,10 @@ import {
   homeRelative,
   literalEnv,
   parseArgs,
+  preflightWorkers,
   runnerEnv,
-  syncCheckSteps
+  syncCheckSteps,
+  withWorkers
 } from './release-preflight.mjs'
 
 const ROOT = join(import.meta.dirname, '..', '..', '..')
@@ -125,6 +127,16 @@ describe('release preflight', () => {
     })
     expect(homeRelative('/home/u/.local/state/x.log', '/home/u')).toBe('~/.local/state/x.log')
     expect(homeRelative('/tmp/x.log', '/home/u')).toBe('/tmp/x.log')
+  })
+
+  it('changes only the vitest worker count of a step', () => {
+    expect(preflightWorkers({}, 32)).toBe(8)
+    expect(preflightWorkers({}, 4)).toBe(2)
+    expect(preflightWorkers({ BLACKFISH_PREFLIGHT_MAX_WORKERS: '12' }, 4)).toBe(12)
+    expect(preflightWorkers({ BLACKFISH_PREFLIGHT_MAX_WORKERS: 'x' }, 16)).toBe(4)
+    expect(withWorkers('filters=$(x)\npnpm test $filters --maxWorkers=2', 8)).toBe(
+      'filters=$(x)\npnpm test $filters --maxWorkers=8'
+    )
   })
 
   it('parses its arguments', () => {
