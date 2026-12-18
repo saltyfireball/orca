@@ -13228,7 +13228,10 @@ ones `SLRM-123 `).
     is titled "Account and cloud" and starts with a Cloud provider row (Blackfish, Orca, None;
     `ForkCloudProviderRow`, sharing `ForkCloudProviderControl` with the Cloud services card) above
     the sign-in state and Sign in / Sign out. Its search entry (`cloud-account-search-entry.ts`)
-    matches Blackfish, Orca, cloud, sign in, account and provider.
+    matches Blackfish, Orca, cloud, sign in, account and provider. The title is the fork's
+    `fork.cloudAccount.title`; upstream's `auto.components.settings.orcaAccount.title` stays in its
+    catalogs and is listed in `UPSTREAM_KEYS_REPLACED_BY_FORK`, so the extraction check does not
+    call it unreferenced.
   - **Sign-in prompts name the cloud.** `useForkCloudSignInLabel` now says "Sign in to Blackfish
     Cloud" or "Sign in to Orca Cloud" (the cloud name interpolated, so the brand rewrite keeps
     "Orca Cloud"), for a first sign-in and a reconnect; the signed-out card's button uses it with
