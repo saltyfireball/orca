@@ -2,7 +2,7 @@
 // BAD-1969: screen share mode. The switch marks the root and paints the window's text secrets
 // (a chat's key, a pairing link's code) through the highlight registry, and stops when turned off;
 // pairing QR codes carry the attribute the mode's CSS blurs; a terminal's visible secrets are
-// covered with same-color decorations on a real xterm terminal, and only while the mode is on.
+// covered with opaque decoration blocks on a real xterm terminal, and only while the mode is on.
 import { act, cleanup, render } from '@testing-library/react'
 import { Terminal } from '@xterm/xterm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,6 +16,7 @@ import {
 import {
   forkScreenShareTerminalMask,
   SCREEN_SHARE_TERMINAL_COLOR,
+  SCREEN_SHARE_TERMINAL_COVER_CLASS,
   screenShareTerminalRuns
 } from './screen-share-terminal'
 import { ConnectorQrFrame } from '../../components/bots/ConnectorQrStep'
@@ -145,6 +146,48 @@ describe('screen share mode in a terminal', () => {
     expect(decoration.isDisposed).toBe(true)
     mask.dispose()
     terminal.dispose()
+  })
+
+  // The live check found same-color cells still readable: the renderer re-contrasts a cell's text
+  // (minimumContrastRatio), so the cover must be the decoration's own opaque element over the text.
+  it('draws an opaque block over the key on an opened terminal, gone when the mode is off', async () => {
+    // The window tests' CSS highlight stub is not the CSS object xterm reads when it opens.
+    vi.unstubAllGlobals()
+    // happy-dom has no 2D canvas; xterm's DOM renderer only measures a character with it.
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      measureText: () => ({ width: 8 })
+    } as unknown as CanvasRenderingContext2D)
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const terminal = new Terminal({
+      cols: 80,
+      rows: 6,
+      allowProposedApi: true,
+      minimumContrastRatio: 7
+    })
+    terminal.open(host)
+    const mask = forkScreenShareTerminalMask(terminal)
+    await write(terminal, `export KEY=${KEY}\r\n`)
+    setForkScreenShare(true)
+    await settle()
+    const covers = () => [
+      ...host.querySelectorAll<HTMLElement>(`.${SCREEN_SHARE_TERMINAL_COVER_CLASS}`)
+    ]
+    await vi.waitFor(() => expect(covers()).toHaveLength(1), { timeout: 2000 })
+    const cover = covers()[0]!
+    expect(cover.classList.contains('xterm-decoration-top-layer')).toBe(true)
+    expect(cover.closest('.xterm-screen')).not.toBeNull()
+    expect(cover.style.backgroundColor.replace(/\s/g, '')).toMatch(
+      /^(#7f7f7f|rgb\(127,127,127\))$/i
+    )
+    expect(cover.style.opacity).toBe('1')
+    expect(cover.style.display).not.toBe('none')
+    setForkScreenShare(false)
+    expect(covers()).toHaveLength(0)
+    mask.dispose()
+    terminal.dispose()
+    host.remove()
+    vi.restoreAllMocks()
   })
 })
 

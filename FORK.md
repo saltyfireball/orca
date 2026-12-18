@@ -13096,9 +13096,14 @@ ones `SLRM-123 `).
     - In the window's text (chats, settings, dialogs): painted over through the CSS Custom Highlight
       API, so nothing in the page changes and a copy still copies the text; text that arrives later
       is painted within 150 ms.
-    - In terminals: the visible rows are covered with decorations whose text and background share
-      one color, a key the terminal wrapped over two rows included; they follow output, scrolling
-      and resizing. The buffer, a copy and the PTY are untouched.
+    - In terminals: each run on the visible rows is covered by a top-layer decoration whose own
+      element is an opaque gray block drawn over the text, a key the terminal wrapped over two rows
+      included; they follow output, scrolling and resizing. The buffer, a copy and the PTY are
+      untouched. Coloring the cells alone (text and background one color) left the key readable in
+      the live check: the renderer re-contrasts a cell's text against its background
+      (`minimumContrastRatio`), so it drew dark text on the gray band. Turning the mode off disposes each
+      run's marker, which takes its decoration with it (disposing the decoration, which then
+      disposed its marker, threw inside xterm on an opened terminal).
     - Pairing QR codes (Settings > Mobile, the mobile pairing page, a connector's pairing QR) are
       blurred (`data-fork-screen-share-hide`).
   - **Limits.** Shapes only: a key of no listed shape, or one split across two elements (syntax
@@ -13109,7 +13114,9 @@ ones `SLRM-123 `).
     left); `screen-share.test.tsx` (happy-dom: the switch marks the root and paints a chat key and
     a pairing code through the highlight registry, then stops; text that arrives later is painted;
     a connector's QR carries the blur attribute; a real xterm terminal's wrapped key is found on
-    both rows and covered in one color only while on; the hooks in the stock files are present).
+    both rows and covered only while on; on an opened terminal with a minimum contrast ratio of 7
+    the key gets one opaque block in the terminal's screen, gone when the mode is off, and the test
+    fails with the block's styling undone; the hooks in the stock files are present).
   - **Code.** `src/renderer/src/fork/screen-share/`, `src/shared/fork/screen-share-secrets.ts`.
     Upstream hooks: see the patch list.
 
