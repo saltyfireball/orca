@@ -34,6 +34,7 @@ import {
 import { botItemQuestionLine, botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
 import { botItemAnswerWords } from '../../../../../shared/bots/bot-item-answer-lines'
 import { BotItemQuestionLines } from './BotItemQuestionLines'
+import { forkShownText } from '../../../../../shared/fork/question-visible-text'
 import { BOT_ITEM_COMMENT_ATTRIBUTE } from './bot-item-comment-reveal'
 import { botItemCommentDraftScope } from './bot-item-comment-draft'
 import { botItemHeldAnswersScope } from './bot-item-held-answers'
@@ -135,9 +136,11 @@ export function BotItemCommentCard({
   const rows = waiting && quickReplies !== undefined && !done && (total === 1 || steps !== null)
   // Its images show after the words, so the [Image #N] its send wrote go, as in chat's sent messages.
   // Its files show as links after them, so their `@path`s go from the words.
-  const { words } = botItemCommentFiles(
+  const { words: written } = botItemCommentFiles(
     stripSentImagePromptMarkers(entry.beside ?? shape.body, images.length)
   )
+  // BAD-1965: hidden and direction characters show as [U+XXXX] marks here, as on the ask's lines.
+  const words = forkShownText(written)
   const { files } = botItemCommentFiles(typeof event.data.text === 'string' ? event.data.text : '')
   const viewerAccountId = useAppStoreKey(
     'orcaProfileAuthStatus',
@@ -185,21 +188,25 @@ export function BotItemCommentCard({
             'bots.items.activity.replyingTo',
             'Replying to: {{question}}. Go to the question',
             {
-              question: sliceAtCodeUnitLimit(replyTo.text, 80)
+              question: forkShownText(sliceAtCodeUnitLimit(replyTo.text, 80))
             }
           )}
           disabled={!onJump}
           onClick={() => onJump?.(replyTo.eventId)}
         >
           <CornerDownRight className="size-3 shrink-0" />
-          <span className="min-w-0 truncate">{replyTo.text}</span>
+          <span className="min-w-0 truncate">{forkShownText(replyTo.text)}</span>
         </button>
       ) : null}
       {folded ? (
         <button
           type="button"
           aria-expanded={false}
-          title={total === 1 ? `${shape.decisions[0]!.question}: ${lineWords[0]}` : undefined}
+          title={
+            total === 1
+              ? `${forkShownText(shape.decisions[0]!.question)}: ${forkShownText(lineWords[0] ?? '')}`
+              : undefined
+          }
           className="group/fold -mx-1 flex w-[calc(100%+var(--spacing)*2)] min-w-0 items-center gap-1 rounded-sm px-1 text-left text-[13px] leading-[19px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
           ref={summary}
           onClick={() => {
@@ -212,7 +219,7 @@ export function BotItemCommentCard({
             <>
               <span className="shrink-0">{t('bots.items.ask.answered', 'Answered')}</span>
               <span className="min-w-0 truncate font-medium text-foreground">
-                {botItemQuestionLine(shape.decisions[0]!.question)}
+                {forkShownText(botItemQuestionLine(shape.decisions[0]!.question))}
               </span>
             </>
           ) : (

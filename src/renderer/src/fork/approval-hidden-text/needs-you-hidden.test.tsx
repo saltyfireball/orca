@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 // BAD-1965: the desktop Needs you ask draws hidden and direction characters as [U+XXXX] marks: the
-// answer line under a question, an answered line folded on the waiting ask, and the open question's
-// reply rows. Display only: a pick still sends the reply's own words.
+// answer line under a question, an answered line folded on the waiting ask, the open question's line
+// and reply rows, and in the item's Activity the folded Answered line, an answer's words and its
+// Replying to line. Display only: a pick still sends the reply's own words.
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { botItemQuestionShape } from '../../../../shared/bots/bot-item-ask'
@@ -10,6 +11,10 @@ import { BotItemFoldedLine } from '../../components/bots/items/BotItemFoldedAnsw
 import { BotItemQuestionLines } from '../../components/bots/items/BotItemQuestionLines'
 import { BotItemQuickReplyRows } from '../../components/bots/items/BotItemQuickReplyRows'
 import { BotItemAnswerLine } from '../../components/bots/items/BotItemQuestionStep'
+import { BotItemActivityList } from '../../components/bots/items/BotItemActivityList'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
+import { fixtureCos } from '../../component-fixtures/fixture-bot-panel'
 
 afterEach(cleanup)
 
@@ -76,4 +81,70 @@ it("marks the open question's reply rows, and a pick sends the reply's own words
   expect(container.textContent).not.toMatch(/[\u200B\u202E]/)
   fireEvent.click(getByText('Ship[U+200B] it'))
   expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ label: LABEL }), false)
+})
+
+// The live check: after an answer, the item's Activity drew the question and the answer as written.
+const ASKED = 'Deploy the ⁦‮esac⁩ build?'
+const ANSWER = 'Deploy​ today'
+
+function activityOf(events: BotItemEvent[], item = makeTestBotItem(1, { status: 'working' })) {
+  return render(
+    <TooltipProvider>
+      <BotItemActivityList bot={fixtureCos} item={item} events={events} />
+    </TooltipProvider>
+  )
+}
+
+const askEvent: BotItemEvent = {
+  id: 'q1',
+  kind: 'commented',
+  actor: { kind: 'bot', botId: fixtureCos.id, chatId: 'chat-home' },
+  data: {
+    text: ASKED,
+    ask: { questions: [{ prompt: ASKED, options: [{ label: ANSWER }, { label: 'Wait' }] }] }
+  },
+  at: 1
+}
+const hidden = /[​‮⁦⁩]/
+
+it("marks the Activity's Answered line, its Replying to line and the answer's words", () => {
+  const between: BotItemEvent = {
+    id: 'c2',
+    kind: 'commented',
+    actor: { kind: 'bot', botId: fixtureCos.id, chatId: 'chat-home' },
+    data: { text: 'Build is ready.' },
+    at: 2
+  }
+  const answer: BotItemEvent = {
+    id: 'r1',
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: { text: ANSWER, answers: 'q1' },
+    at: 3
+  }
+  activityOf([askEvent, between, answer])
+  const folded = document.querySelector<HTMLElement>(
+    '[data-bot-item-comment-id="q1"] button[aria-expanded="false"]'
+  )!
+  expect(folded.textContent).toContain('Answered')
+  expect(folded.textContent).toContain('[U+2066][U+202E]esac[U+2069]')
+  expect(folded.getAttribute('title')).toContain('Deploy[U+200B] today')
+  expect(folded.getAttribute('title')).not.toMatch(hidden)
+  const answerCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="r1"]')!
+  expect(answerCard.textContent).toContain('Deploy[U+200B] today')
+  const replying = answerCard.querySelector<HTMLElement>('button[aria-label^="Replying to:"]')!
+  expect(replying.textContent).toContain('[U+202E]esac')
+  expect(replying.getAttribute('aria-label')).toContain('[U+202E]esac')
+  expect(replying.getAttribute('aria-label')).not.toMatch(hidden)
+  expect(document.body.textContent).not.toMatch(hidden)
+})
+
+it('marks the open question line while the item waits on it', () => {
+  const { container } = activityOf(
+    [askEvent],
+    makeTestBotItem(1, { status: 'needs_you', question: { eventId: 'q1', text: ASKED } })
+  )
+  const open = container.querySelector('[data-bot-item-question="waiting"]')!
+  expect(open.textContent).toContain('[U+2066][U+202E]esac[U+2069] build?')
+  expect(container.textContent).not.toMatch(hidden)
 })
