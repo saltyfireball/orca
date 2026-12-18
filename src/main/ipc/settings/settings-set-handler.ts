@@ -27,6 +27,7 @@ import { resolveAiVaultSearchSettings } from '../../../shared/ai-vault/search/ai
 import { normalizeGiteaApiBaseUrlSetting } from '../../../shared/source-control/gitea-settings'
 import { normalizeDefaultWorktreeHostId } from '../../../shared/execution-host/default-worktree-host'
 import { applySettingsUpdateSideEffects } from './settings-update-side-effects'
+import { forkDropHostWrittenSettings } from '../../fork/settings-cli/settings-host-written'
 
 export async function handleSettingsSet(
   store: Store,
@@ -52,6 +53,7 @@ export async function handleSettingsSet(
   delete sanitizedArgs.automaticAccountSwitchHandledCuts
   delete sanitizedArgs.automaticAccountSwitchFloors
   delete sanitizedArgs.automaticAccountSwitchHistory
+  forkDropHostWrittenSettings(sanitizedArgs) // BAD-1964: the same list as a server without the app
   const changesCli =
     'agentCliUpdateMode' in sanitizedArgs || 'checkAgentCliUpdates' in sanitizedArgs
   const saveConsent = changesCli ? prepareAgentCliConsent(store, sanitizedArgs) : undefined

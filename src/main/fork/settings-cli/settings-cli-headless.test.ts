@@ -1,6 +1,6 @@
 // Settings from the CLI (FORK.md) on a host with no desktop app: the fork.settings.* methods
 // against a real settings store in a temp folder. No app, server or network is contacted.
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -19,6 +19,7 @@ import {
   forkMarkHeadlessSettingsHost,
   forkSanitizeHeadlessSettingsUpdate
 } from './settings-cli-headless'
+import { FORK_HOST_WRITTEN_SETTING_KEYS } from './settings-host-written'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -146,6 +147,29 @@ describe('fork.settings.update on a host with no desktop app', () => {
     ])
   })
 
+  it("drops an agent's write of the account switch records, as the desktop does (BAD-1964)", async () => {
+    const store = createStore()
+    const floor = Date.now() - 1_000
+    store.updateSettings({
+      automaticAccountSwitchFloors: { claude: floor },
+      accountFallbackCooldowns: { claude: { 'acct-a': floor + 60_000 } }
+    })
+    await update(store, {
+      set: {
+        accountFallbackCooldowns: {},
+        automaticAccountSwitchFloors: { claude: 0 },
+        automaticAccountSwitchHistory: { claude: { through: 0 } },
+        forkBoundaryCompactMode: 'on'
+      },
+      callerAgentMarker: 'CLAUDECODE'
+    })
+    const after = store.getSettings()
+    expect(after.automaticAccountSwitchFloors).toEqual({ claude: floor })
+    expect(after.accountFallbackCooldowns).toEqual({ claude: { 'acct-a': floor + 60_000 } })
+    expect(after.automaticAccountSwitchHistory).toBeUndefined()
+    expect(after.forkBoundaryCompactMode).toBe('on')
+  })
+
   it('answers that the app is still starting on a desktop with no handler yet', async () => {
     forkMarkHeadlessSettingsHost(false)
     const store = createStore()
@@ -175,6 +199,25 @@ describe('forkHeadlessSettingRefusal', () => {
     ]) {
       expect(forkHeadlessSettingRefusal(key), key).toBeNull()
     }
+  })
+})
+
+describe('host-written settings (BAD-1964)', () => {
+  it("drops every key the desktop's settings:set handler drops, through one list", () => {
+    const handler = readFileSync(
+      join(__dirname, '../../ipc/settings/settings-set-handler.ts'),
+      'utf8'
+    )
+    // Unconditional drops only; the password fill switch waits for the owner's confirmation there.
+    const desktop = [...handler.matchAll(/^ {2}delete sanitizedArgs\.(\w+)/gm)].map(
+      (match) => match[1]
+    )
+    expect(desktop.length).toBeGreaterThan(0)
+    expect(handler).toMatch(/forkDropHostWrittenSettings\(sanitizedArgs\)/)
+    // A key upstream starts dropping on the desktop goes in FORK_HOST_WRITTEN_SETTING_KEYS.
+    expect([...FORK_HOST_WRITTEN_SETTING_KEYS].sort()).toEqual([...new Set(desktop)].sort())
+    const update = Object.fromEntries(FORK_HOST_WRITTEN_SETTING_KEYS.map((key) => [key, {}]))
+    expect(forkSanitizeHeadlessSettingsUpdate(update as never)).toEqual({})
   })
 })
 

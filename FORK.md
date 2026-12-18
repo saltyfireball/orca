@@ -8349,7 +8349,13 @@ ones `SLRM-123 `).
     server's own settings store, on disk before the reply, and the store's listeners hear it.
     The value survives a restart and `orca settings get` and `list` show it. The window-free
     rules of the handler still apply (the dropped keys, the network and terminal
-    normalizations). Settings only the desktop app acts on are refused by name there: `theme`,
+    normalizations). The keys only the host writes are one list for both paths since BAD-1964
+    (`FORK_HOST_WRITTEN_SETTING_KEYS`, `settings-host-written.ts`): the server picker, the folder
+    and UNC grants, and the account-switch cooldowns, fallback cooldowns, handled cuts, floors and
+    history. Upstream v1.4.313 dropped `accountFallbackCooldowns` and the floors and history from a
+    desktop write, but the server kept them, so an agent's `orca settings set` there could erase a
+    person's account pick; now both drop them. `settings-cli-headless.test.ts` fails when the
+    desktop handler drops a key the list does not hold. Settings only the desktop app acts on are refused by name there: `theme`,
     `appIcon`, `uiLanguage`, `computerAwakeMode`, `keepComputerAwakeWhileAgentsRun`,
     `floatingTerminalCwd` and `forkChatSurvive` (the list is in
     `src/main/fork/settings-cli/settings-cli-headless.ts`). Any other setting is stored; a
@@ -14015,6 +14021,7 @@ Apply these in this order. Each one is a single commit.
 642. `BAD-1968 In Plan entered from Full access a read-only MCP tool goes unasked only on a server in forkPlanModeLocalMcpServers (person-only); any other server's read-only tool shows the person's card, and a yes covers that server for the rest of the chat`
 643. `BAD-1958 adb an agent runs from its own shell closes the Android person copy window: the command guard's PreToolUse read closes it for the device adb -s names, or for every device when the call names none or cannot be read`
 644. `BAD-1967 The Pause all starter row for automatic account switching names only the terminal agent stopped by its own usage limit; v1.4.313 dropped the move of the spent account's other idle terminals`
+645. `BAD-1964 One list of the settings only the host writes (server picker, folder and UNC grants, account-switch cooldowns, fallback cooldowns, handled cuts, floors and history) serves the desktop settings:set handler and orca settings on a server, so an agent on orca serve can no longer erase a person's account pick`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -16484,6 +16491,9 @@ Upstream files only get short hooks, which keeps merges small:
   `emulator-scrcpy-touch.ts` and `emulator-scrcpy-keyboard.ts` (`forkNotePersonDeviceInput`),
   `android-device-input.ts` and `android-emulator-backend.ts` (`forkNoteOtherDeviceInput`). A merge
   that drops one of the first four fails `android-clipboard-person.test.ts`.
+- Host-written settings (BAD-1964): `settings-set-handler.ts` calls `forkDropHostWrittenSettings`
+  after its own drops. A merge that drops the call, or adds a drop the list lacks, fails
+  `settings-cli-headless.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads
