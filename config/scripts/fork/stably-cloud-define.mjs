@@ -5,7 +5,12 @@
 // Fork (BAD-1887): ORCA_FORK_CLOUD_PROVIDER_DEFAULT (orca, blackfish or none) is carried the same
 // way, and so is BLACKFISH_CLOUD_DOMAIN (Blackfish Cloud's domain, from a repository secret in
 // fork-sync); config/build-plugins/fork-build-defines.ts reads both for the app.
+// Fork (BAD-1950): BLACKFISH_COMPANY_NAME (who makes Blackfish, a repository secret) likewise.
 const CLOUD_PROVIDERS = ['orca', 'blackfish', 'none']
+
+export function blackfishCompanyNameDefineLiteral(env = process.env) {
+  return JSON.stringify(env.BLACKFISH_COMPANY_NAME?.trim() ?? '')
+}
 
 export function forkStablyCloudDefineLiteral(env = process.env) {
   return env.ORCA_FORK_STABLY_CLOUD_DEFAULT === 'on' ? 'true' : 'false'
@@ -24,6 +29,7 @@ export function forkStablyCloudDefine(env = process.env) {
   return {
     ORCA_FORK_STABLY_CLOUD_DEFAULT: forkStablyCloudDefineLiteral(env),
     ORCA_FORK_CLOUD_PROVIDER_DEFAULT: forkCloudProviderDefineLiteral(env),
-    BLACKFISH_CLOUD_DOMAIN: blackfishCloudDomainDefineLiteral(env)
+    BLACKFISH_CLOUD_DOMAIN: blackfishCloudDomainDefineLiteral(env),
+    BLACKFISH_COMPANY_NAME: blackfishCompanyNameDefineLiteral(env)
   }
 }

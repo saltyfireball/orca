@@ -54,6 +54,8 @@ env:
   # BAD-1887: Blackfish Cloud's domain, built into released builds (services at <service>.<domain>).
   # A repository secret, so the public repo never names it; unset builds leave Blackfish unconfigured.
   BLACKFISH_CLOUD_DOMAIN: ${{ secrets.BLACKFISH_CLOUD_DOMAIN }}
+  # BAD-1950: who makes Blackfish ("Blackfish by <name>" in About), a repository secret the same way.
+  BLACKFISH_COMPANY_NAME: ${{ secrets.BLACKFISH_COMPANY_NAME }}
 
 concurrency:
   group: fork-sync

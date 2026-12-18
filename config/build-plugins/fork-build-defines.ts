@@ -7,10 +7,16 @@
 // BLACKFISH_CLOUD_DOMAIN is Blackfish Cloud's domain (services at <service>.<domain>); fork-sync
 // reads it from a repository secret, so the repo never names it. Unset: Blackfish is not configured
 // until the forkCloudDomain setting names one.
+// Fork (BAD-1950): BLACKFISH_COMPANY_NAME is who makes Blackfish, shown as "Blackfish by <name>" in
+// About and Settings; a repository secret like the domain. Unset: no maker line.
 const CLOUD_PROVIDERS = ['orca', 'blackfish', 'none']
 
 export function blackfishCloudDomainDefineLiteral(env: NodeJS.ProcessEnv = process.env): string {
   return JSON.stringify(env.BLACKFISH_CLOUD_DOMAIN?.trim().toLowerCase() ?? '')
+}
+
+export function blackfishCompanyNameDefineLiteral(env: NodeJS.ProcessEnv = process.env): string {
+  return JSON.stringify(env.BLACKFISH_COMPANY_NAME?.trim() ?? '')
 }
 
 export function forkCloudProviderDefineLiteral(env: NodeJS.ProcessEnv = process.env): string {
@@ -25,12 +31,14 @@ export function withForkBuildDefines<T extends Record<string, string>>(
   ORCA_FORK_STABLY_CLOUD_DEFAULT: string
   ORCA_FORK_CLOUD_PROVIDER_DEFAULT: string
   BLACKFISH_CLOUD_DOMAIN: string
+  BLACKFISH_COMPANY_NAME: string
 } {
   const cloudDefault = env.ORCA_FORK_STABLY_CLOUD_DEFAULT === 'on' ? 'true' : 'false'
   return {
     ...defines,
     ORCA_FORK_STABLY_CLOUD_DEFAULT: cloudDefault,
     ORCA_FORK_CLOUD_PROVIDER_DEFAULT: forkCloudProviderDefineLiteral(env),
-    BLACKFISH_CLOUD_DOMAIN: blackfishCloudDomainDefineLiteral(env)
+    BLACKFISH_CLOUD_DOMAIN: blackfishCloudDomainDefineLiteral(env),
+    BLACKFISH_COMPANY_NAME: blackfishCompanyNameDefineLiteral(env)
   }
 }

@@ -19,6 +19,7 @@ import {
   setWindowCloseInFlight
 } from '../renderer-relays/native-unload-coordinator'
 import { createQuitRendererAckWatchdog, quitAttemptCoordinator } from '../quit-attempt-coordinator'
+import { forkBrandText } from '../../../shared/fork/brand/fork-brand'
 
 export function installMainWindowCloseLifecycle(args: {
   focus: MainWindowFocusLifecycle
@@ -131,7 +132,8 @@ export function installMainWindowCloseLifecycle(args: {
     if (nativeSettings && nativeSettings.getUI().trayMinimizeNoticeShown !== true) {
       try {
         new Notification({
-          title: 'Orca',
+          // Fork (BAD-1950): the product name is Blackfish.
+          title: forkBrandText('Orca'),
           body: translateMain(
             'tray.minimizeNotice.body',
             'Orca is still running in the system tray'

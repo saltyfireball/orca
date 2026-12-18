@@ -13030,6 +13030,82 @@ ones `SLRM-123 `).
     default version, the smoke test's version reads, the attach wiring and its guard script against
     a throwaway repository.
 
+- **Blackfish everywhere the product is named (BAD-1950).** Upstream names the product
+  "Orca" in about 2,000 catalog strings (every locale keeps the name untranslated) and in literals
+  across menus, dialogs, notifications, the tray, HTML pages and CLI help, so a Blackfish build
+  still read Orca almost everywhere past its title bar. Instead of editing those strings (every
+  upstream merge would bring new ones), the product name is rewritten where text is shown:
+  `forkBrandText` (`src/shared/fork/brand/fork-brand.ts`) turns the word `Orca` into `Blackfish`
+  (`FORK_BRAND_NAME`, which `app-name.ts`'s `FORK_PRODUCT_NAME` and the builder overlay's
+  `productName` match). New upstream strings are branded with no edit.
+  - **Where it runs.** An i18next post-processor (`fork-brand-i18n.ts`) on the one i18n instance
+    the main process, the renderer, the server and the web client share (`createOrcaI18n`), so every
+    translated string in every locale, Trans defaults included: the app menu (About, Hide, Quit,
+    Explore, Getting Started), dialogs, notifications, settings, onboarding, empty states, error
+    and recovery pages, help. `englishTranslate` (main, server, CLI and agent copy with no catalog).
+    Literals: the tray tooltip (`system-tray.ts`), the minimize-to-tray notification
+    (`main-window-close-lifecycle.ts`), phone push titles (`push-dispatcher.ts`,
+    `push-badge-delivery.ts`, `mobile-push-delivery-policy.ts`), the sign-in callback page's title
+    (`profile-cloud-callback-page.ts`), the HTML `<title>` of `index.html`, `popout.html`,
+    `space.html` and `web-index.html`, and the CLI's help (`printHelp` in `src/cli/discovery/help.ts`).
+    A Blackfish phone build (BAD-1892's provider and domain) brands what the phone translates and its
+    onboarding header (`mobile/src/fork/brand/mobile-fork-brand.ts`); an upstream phone build is
+    unchanged. The window title was already Blackfish (BAD-1931) and the installer, package and
+    bundle names already come from the builder overlay.
+  - **What stays Orca.** Only the capitalized word changes, so the `orca` command, `ORCA_*`
+    variables, `orca.dev` hosts, identifiers (`OrcaLogo`), RPC methods, settings keys, protocol
+    schemes and the localization keys are untouched. Kept as written: "Orca Fork" (the data folder
+    and Keychain item), "stock Orca" and "upstream Orca" (the upstream app), a value interpolated into
+    a string (a host or folder named "Orca Lab"), and while `forkCloudProvider` is `orca`, upstream's
+    service names "Orca Cloud", "Orca account", "Orca Relay" and "Orca Mobile" (with blackfish or none
+    they read Blackfish). Keys kept whole (`KEEP_KEYS`): `fork.credits.*`, the notices description,
+    the provider label and host-cloud name for upstream's cloud, and upstream's GitHub star prompts,
+    which star stablyai/orca. Upstream's own logo images are unchanged (no Blackfish artwork yet).
+    The phone's iOS permission strings (`mobile/locales/*.json`, build-time Info.plist) and the web
+    client's default saved-server name "Orca Server" still say Orca. A provider change re-brands
+    text as screens re-render.
+  - **Credit to Orca.** The About panel (`forkAboutPanelOptions`, hooked in
+    `gpu-acceleration-about-panel.ts`) shows `© <maker>` and "Built on Orca, open source by Stably AI
+    (MIT License): https://github.com/stablyai/orca" beside upstream's GPU line (Linux: copyright
+    and website). The Help menu ends with "Built on Orca, open source by Stably AI", opening the
+    project (`forkHelpCreditMenuItems`, through `src/main/fork/app-menu-hooks.ts`, which also carries
+    the restart guard's items, since `register-app-menu.ts` is at its line budget). Settings >
+    General ends its About card with "Blackfish by <maker>", "Built on Orca" and links to the project
+    and its license (`ForkAboutCredits.tsx`). Settings > Blackfish > Third-party notices keeps Orca's
+    license in THIRD_PARTY_NOTICES.txt.
+  - **The maker.** Who makes Blackfish is not in the repo: `forkBrandCompany` reads the build define
+    `BLACKFISH_COMPANY_NAME`, set the way `BLACKFISH_CLOUD_DOMAIN` is. Fork sync and the Windows build
+    read the repository secret of that name (workflow env of `fork-sync.yml` and
+    `fork-windows-build.yml`), so the Mac app, the Linux server's orcad template and the Windows app
+    carry it; `fork-build-defines.ts` defines it for electron-vite and `stably-cloud-define.mjs` for
+    orcad. A Dev build (`dev-build.mjs`) takes it from the lane's env, else `secret get
+    BLACKFISH_COMPANY_NAME` (`dev-build-company.mjs`), as it takes the domain. Unset: About has no
+    copyright line and the Settings card is titled Blackfish alone.
+  - **Tests.** Upstream's unit tests assert upstream's copy, so `config/scripts/fork/vitest-fork-brand-off.ts`
+    (a fork line in `UNIT_SETUP_FILES`) turns the rewrite off under vitest and the brand tests turn it
+    on. `fork-brand-surfaces.test.ts` runs upstream's menu builder on macOS, Linux and Windows (no
+    label says Orca but the Help credit, which opens the project), the About options on macOS and
+    Linux, main i18n with the German catalog, the provider rule and `englishTranslate`.
+    `fork-brand.test.ts`: the kept words, the provider rule, interpolated values, a shared i18n
+    instance's translate and Trans-style defaults, and the HTML titles. `stably-cloud-define.test.mjs`
+    bundles the maker into orcad and the app defines; `dev-build-company.test.mjs`: env, secret,
+    none. `fork-brand-help.test.ts`
+    (src/cli/fork): root and command help. `mobile-fork-brand.test.ts`: a Blackfish phone build
+    against an upstream one.
+  - **Code.** `src/shared/fork/brand/`, `src/main/fork/brand/fork-about-panel.ts`,
+    `src/main/fork/app-menu-hooks.ts`, `config/scripts/fork/dev-build-company.mjs`,
+    `src/renderer/src/fork/brand/` (`ForkAboutCredits.tsx`,
+    `ForkBrandCloudProviderWatcher.tsx`, mounted by `ForkRootHosts`), `mobile/src/fork/brand/`.
+    The main process reads the provider through `installForkStablyCloudSource`. Upstream hooks:
+    `orca-i18n-instance.ts` (`forkBrandI18nInit` in init), `english-translate.ts`,
+    `gpu-acceleration-about-panel.ts`, `register-app-menu.ts` (the `app-menu-hooks` import and the
+    Help spread), `GeneralPane.tsx` (`ForkAboutCredits`), `system-tray.ts`,
+    `main-window-close-lifecycle.ts`, the three push files, `profile-cloud-callback-page.ts`,
+    `help.ts`, the four HTML titles, `ci-unit-files.mjs` (`UNIT_SETUP_FILES`), `mobile-i18n.ts`
+    (`translateUncached`) and `mobile-onboarding.tsx`. On a merge: a conflict in one of these lines
+    keeps upstream's change plus the fork call; a new upstream literal that names the product (not a
+    translated string) takes `forkBrandText`.
+
 ## Patch list
 
 Apply these in this order. Each one is a single commit.
@@ -13669,6 +13745,7 @@ Apply these in this order. Each one is a single commit.
 632. `BAD-1943 Build a Windows installer of Blackfish with every release`
 633. `BAD-1923 A plugin's terminal.sendText marks the pane as the plugin's: its write runs under the plugin as the pane caller, so the runtime's pty writer marks a person's pane it submits a line into, as an agent's terminal send does, and a person's press in the plugin's frame clears it`
 634. `BAD-1943 Windows file versions take M.m.p.N of a fork version (1.4.313001 is 1.4.313.1) in the Rust executables and the NSIS installer, a Windows test build stamps a fork-shaped version, and fork-windows-attach.yml attaches Windows installers to a published release`
+635. `BAD-1950 Blackfish everywhere the product is named: an i18n post-processor brands every translated string in every locale (menus, dialogs, notifications, settings, help), plus English copy, the tray, push titles, HTML titles, the sign-in page and CLI help, keeping the orca command, identifiers and upstream's cloud names on its provider; About, Help and Settings > General credit Orca, open source by Stably AI, with its link and license, and name the maker the build carries (BLACKFISH_COMPANY_NAME)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

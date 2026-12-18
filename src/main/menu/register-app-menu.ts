@@ -11,7 +11,7 @@ import { appMenuShortcutHint } from './app-menu-shortcut-hint'
 import { labeledAppMenuRole } from './labeled-app-menu-role'
 import { sendAppMenuPasteRequest } from '../window/editing/app-menu-paste-request'
 import { createAppWindowMenu, type AppWindowMenuState } from './app-menu-window'
-import { forkRestartGuardMenuItems } from '../fork/restart-guard/restart-guard-hooks'
+import { forkHelpCreditMenuItems, forkRestartGuardMenuItems } from '../fork/app-menu-hooks'
 
 const CHECK_FOR_UPDATES_ID = 'check-for-updates'
 
@@ -290,6 +290,8 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
       { type: 'separator' },
       featureTourItem,
       setupGuideItem,
+      // Fork (BAD-1950): built on Orca, open source by Stably AI.
+      ...forkHelpCreditMenuItems(),
       ...(isMac
         ? []
         : ([

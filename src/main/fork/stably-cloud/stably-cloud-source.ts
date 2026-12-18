@@ -9,11 +9,14 @@ import {
   type ForkCloudService
 } from '../../../shared/fork/stably-cloud'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { setForkBrandCloudProviderReader } from '../../../shared/fork/brand/fork-brand'
 
 let readSettings: () => unknown = () => undefined
 
 export function installForkStablyCloudSource(getSettings: () => unknown): void {
   readSettings = getSettings
+  // BAD-1950: upstream's cloud keeps its service names ("Orca Cloud") in branded text.
+  setForkBrandCloudProviderReader(currentForkCloudProvider)
 }
 
 /** The saved settings as the source reads them, for the other fork cloud readers (BAD-1889). */

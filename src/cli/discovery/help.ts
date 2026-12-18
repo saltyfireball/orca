@@ -13,6 +13,7 @@ import { ROOT_HELP_TEXT_PRIMARY } from './root-help-text-primary'
 import { ROOT_HELP_TEXT_SECONDARY } from './root-help-text-secondary'
 import { forkFlagHelp } from '../fork/fork-flag-help'
 import { withForkSettingsRootHelp } from '../fork/settings-specs'
+import { forkBrandText } from '../../shared/fork/brand/fork-brand'
 
 // Fork (FORK.md "Settings from the CLI"): adds the Settings section.
 const ROOT_HELP_TEXT = withForkSettingsRootHelp(
@@ -20,7 +21,8 @@ const ROOT_HELP_TEXT = withForkSettingsRootHelp(
 )
 
 export function printHelp(specs: CommandSpec[], commandPath: string[] = []): void {
-  console.log(formatHelp(specs, commandPath))
+  // Fork (BAD-1950): help names the product Blackfish; the command stays `orca`.
+  console.log(forkBrandText(formatHelp(specs, commandPath)))
 }
 
 function formatHelp(specs: CommandSpec[], commandPath: string[]): string {

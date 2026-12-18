@@ -3,6 +3,7 @@ import { isLinuxTrayHostRegistered } from './linux-tray-host'
 import { deferAppKitSceneMutation } from '../window/desktop-integration/appkit-scene-mutation'
 import { createAppIconImage } from '../window/desktop-integration/app-icon'
 import { translateMain } from '../i18n/main-i18n'
+import { forkBrandText, forkBrandTextKeeping } from '../../shared/fork/brand/fork-brand'
 import { pendingUpdaterSetupRegistration } from '../updater/lifecycle/updater-setup-registration'
 import { buildTrayMenu, safeMenuAction } from './system-tray-menu'
 import { composeTrayAttentionIcon, tintTrayTemplateForAttention } from './tray-attention-icon'
@@ -60,10 +61,12 @@ let nativeThemeUpdatedListener: (() => void) | null = null
 
 // Per-worktree tooltips distinguish concurrent dev instances.
 function baseTooltip(): string {
+  // Fork (BAD-1950): the product name is Blackfish; a dev label stays as written.
   if (!devIndicator) {
-    return 'Orca'
+    return forkBrandText('Orca')
   }
-  return devIndicator.label ? `Orca DEV (${devIndicator.label})` : 'Orca DEV'
+  const label = devIndicator.label
+  return label ? forkBrandTextKeeping(`Orca DEV (${label})`, [label]) : forkBrandText('Orca DEV')
 }
 
 // Downscale the app image for Windows' 16px notification-area slot.
