@@ -42,7 +42,8 @@ export function isForkLocalizationKey(key) {
 // upstream's catalogs (deleting them would conflict on each merge), so no verifier calls them unused.
 export const UPSTREAM_KEYS_REPLACED_BY_FORK = [
   'bots.usageLimit.continuesAt',
-  'menu.windowTitleFormat'
+  'menu.windowTitleFormat',
+  'auto.components.settings.orcaAccount.title'
 ]
 
 // Fork files whose text only agents and the CLI read, allowlisted whole for the coverage audit the
