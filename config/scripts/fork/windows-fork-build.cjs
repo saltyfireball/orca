@@ -11,12 +11,19 @@
 //   unsigned updates; with all set electron-builder signs every file through Azure and pins the
 //   publisher; a part of them fails the build.
 //
+// - BAD-1973: electron-builder copies a single-file extraResources entry without its signing
+//   transformer, so those executables (the CLI launcher, the agent hook) ship unsigned; afterPack
+//   signs them. The workflow then checks every executable's Authenticode signature.
+//
 //   node config/scripts/fork/windows-fork-build.cjs mode
 //       prints mode=azure|unsigned (to $GITHUB_OUTPUT when set); fails on a partial set
+//   node config/scripts/fork/windows-fork-build.cjs authenticode ROWS.json
+//       prints windows-authenticode-check.ps1's rows as a table; fails on any file not Valid,
+//       not signed by FORK_WIN_PUBLISHER_NAME or not timestamped
 'use strict'
 
-const { appendFileSync } = require('node:fs')
-const { resolve } = require('node:path')
+const { appendFileSync, existsSync, readFileSync } = require('node:fs')
+const { join, resolve } = require('node:path')
 
 const FORK_WINDOWS_PACKAGE_NAME = 'blackfish'
 
@@ -81,19 +88,118 @@ function forkWindowsInstallerArtifactName(isArm64) {
   return isArm64 ? 'blackfish-windows-setup-arm64.${ext}' : 'blackfish-windows-setup.${ext}'
 }
 
+/** The resources-relative paths of extraResources entries that copy one .exe file. */
+function forkWindowsSingleFileExeResources(extraResources) {
+  return extraResources.flatMap((entry) => {
+    const from = typeof entry === 'string' ? entry : entry?.from
+    if (typeof from !== 'string' || !/\.exe$/i.test(from) || entry?.filter) {
+      return []
+    }
+    return [typeof entry === 'string' || !entry.to ? from : entry.to]
+  })
+}
+
+/** afterPack: sign what electron-builder's single-file copy left unsigned (Azure mode only). */
+async function signForkWindowsSingleFileExes(context, extraResources) {
+  const { packager, appOutDir } = context
+  if (!packager.platformSpecificBuildOptions?.azureSignOptions) {
+    return []
+  }
+  const signed = []
+  for (const relative of forkWindowsSingleFileExeResources(extraResources)) {
+    // A path electron-builder did not write (an arch macro) is left to the workflow's check.
+    const file = join(appOutDir, 'resources', relative)
+    if (existsSync(file)) {
+      await packager.signIf(file)
+      signed.push(file)
+    }
+  }
+  return signed
+}
+
+// RFC 4514 subject, as .NET prints it: `CN="Name, Inc.", O=...` quotes a value holding a comma.
+function signerCommonName(subject) {
+  if (typeof subject !== 'string') {
+    return null
+  }
+  const match = /(?:^|,\s*)CN=(?:"((?:[^"]|"")*)"|([^,]*))/.exec(subject)
+  if (!match) {
+    return null
+  }
+  return match[1] !== undefined ? match[1].replace(/""/g, '"') : match[2].trim()
+}
+
+/**
+ * Rows of { file, status, subject, timestamped } (status Missing when a required file is absent).
+ * Every row must be Valid, signed by `publisher` and timestamped; the table names the publisher
+ * rather than printing it, so a run log never shows the secret.
+ */
+function checkAuthenticode(rows, publisher) {
+  const problems = []
+  const wanted = typeof publisher === 'string' ? publisher.trim() : ''
+  if (!wanted) {
+    problems.push('FORK_WIN_PUBLISHER_NAME is not set')
+  }
+  if (rows.length === 0) {
+    problems.push('no file to check')
+  }
+  const table = rows.map((row) => {
+    const cn = signerCommonName(row.subject)
+    const isPublisher = wanted !== '' && cn === wanted
+    const signer = cn === null ? '-' : isPublisher ? '(publisher)' : cn
+    if (row.status !== 'Valid') {
+      problems.push(`${row.file}: status ${row.status}`)
+    }
+    if (row.status !== 'Missing' && !isPublisher) {
+      problems.push(`${row.file}: signer ${cn === null ? 'none' : `CN ${cn}`}, not the publisher`)
+    }
+    if (row.status !== 'Missing' && row.timestamped !== true) {
+      problems.push(`${row.file}: no timestamp`)
+    }
+    return [row.file, row.status, signer, row.timestamped === true ? 'yes' : 'no']
+  })
+  const header = ['file', 'status', 'signer CN', 'timestamp']
+  const widths = header.map((h, i) => Math.max(h.length, ...table.map((r) => r[i].length)))
+  const format = (cells) =>
+    cells
+      .map((c, i) => c.padEnd(widths[i]))
+      .join('  ')
+      .trimEnd()
+  return { lines: [format(header), ...table.map(format)], problems }
+}
+
 module.exports = {
   FORK_WINDOWS_PACKAGE_NAME,
   WINDOWS_AZURE_SIGNING_ENV,
+  checkAuthenticode,
   forkWindowsAzureSignOptions,
   forkWindowsInstallerArtifactName,
   forkWindowsOptions,
-  planForkWindowsSigning
+  forkWindowsSingleFileExeResources,
+  planForkWindowsSigning,
+  signForkWindowsSingleFileExes,
+  signerCommonName
+}
+
+function runAuthenticode(rowsFile) {
+  const parsed = JSON.parse(readFileSync(rowsFile, 'utf8').replace(/^\uFEFF/, ''))
+  const rows = Array.isArray(parsed) ? parsed : [parsed]
+  const { lines, problems } = checkAuthenticode(rows, process.env.FORK_WIN_PUBLISHER_NAME)
+  console.log(lines.join('\n'))
+  for (const problem of problems) {
+    console.error(`::error::Authenticode: ${problem}`)
+  }
+  console.log(`${rows.length} file(s) checked, ${problems.length} problem(s)`)
+  process.exit(problems.length > 0 ? 1 : 0)
 }
 
 if (require.main === module) {
-  const [command] = process.argv.slice(2)
+  const [command, arg] = process.argv.slice(2)
+  if (command === 'authenticode' && arg) {
+    runAuthenticode(arg)
+  }
   if (command !== 'mode') {
-    console.error(`usage: node ${resolve(__filename)} mode`)
+    console.error(`usage: node ${resolve(__filename)} mode | authenticode ROWS.json`)
     process.exit(2)
   }
   const plan = planForkWindowsSigning()
