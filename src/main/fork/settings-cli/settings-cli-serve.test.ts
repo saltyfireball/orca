@@ -10,6 +10,7 @@ import {
   sanitizeDirectoryMock
 } from '../../ipc/settings/testing/settings-ipc-test-fixture'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import type { ForkSettingsUpdateResult } from '../../../shared/fork/settings-wire'
 import type { launchServeMode as LaunchServeMode } from '../../startup/runtime-startup/launch-serve-mode'
 import type { FORK_SETTINGS_METHODS as ForkSettingsMethods } from '../../runtime/rpc/methods/fork/fork-settings'
 
@@ -153,10 +154,13 @@ const runtime = {
 }
 const rpc = { start: async () => {} }
 
-function settingsSet(store: ReturnType<typeof memoryStore>, set: Settings) {
+async function settingsSet(
+  store: ReturnType<typeof memoryStore>,
+  set: Settings
+): Promise<ForkSettingsUpdateResult> {
   const ctx = { runtime: { requireStore: () => store } }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only runtime.requireStore and, for a key that limits agents, the caller.
-  return update.handler({ set } as never, ctx as never)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only runtime.requireStore and, for a key that limits agents, the caller; fork.settings.update returns an update result.
+  return (await update.handler({ set } as never, ctx as never)) as ForkSettingsUpdateResult
 }
 
 describe('orca settings on a desktop app started with --serve', () => {
