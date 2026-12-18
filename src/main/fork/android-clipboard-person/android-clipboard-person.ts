@@ -20,6 +20,13 @@ export function forkNoteOtherDeviceInput(serial: string, now = Date.now()): void
   lastInputs.set(serial, { by: 'other', at: now })
 }
 
+/** BAD-1958: an agent's adb that names no device may act on any of them. */
+export function forkNoteOtherInputOnEveryDevice(now = Date.now()): void {
+  for (const serial of lastInputs.keys()) {
+    lastInputs.set(serial, { by: 'other', at: now })
+  }
+}
+
 /** True when the device's last input was a person's, within the copy window. */
 export function forkPersonCopyAllowed(serial: string, now = Date.now()): boolean {
   const last = lastInputs.get(serial)

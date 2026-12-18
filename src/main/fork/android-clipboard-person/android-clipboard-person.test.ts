@@ -36,6 +36,7 @@ import { AndroidDeviceInput } from '../../emulator/android/android-device-input'
 import { handleEmulatorScrcpyTouch } from '../../ipc/emulator/emulator-scrcpy-touch'
 import { scrcpyVideoRegistry } from '../../emulator/scrcpy-video-registry'
 import { PERSON_COPY_WINDOW_MS } from './android-clipboard-person'
+import { forkCommandGuardAnswer } from '../command-guards/command-guards-live'
 
 const SERIAL = 'emulator-5554'
 
@@ -127,5 +128,36 @@ describe('Android device clipboard reaches the host only after a person', () => 
     personTap()
     expect(await deviceCopies('person text')).toBe(false)
     expect(written).toEqual([])
+  })
+
+  // BAD-1958: adb an agent runs from its own shell, read by the terminal's PreToolUse hook.
+  async function agentShell(command: string): Promise<void> {
+    await forkCommandGuardAnswer(
+      'claude',
+      { payload: { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } } },
+      { paneKey: 'tab:1', worktreeId: 'repo1::/nowhere', hookEventName: 'PreToolUse' },
+      false
+    )
+  }
+
+  it('drops a copy when the agent shell drives the device with adb after the person', async () => {
+    for (const command of [
+      `adb -s ${SERIAL} shell input text agent`,
+      'adb shell am broadcast -a clipper.set',
+      `cd /tmp && ANDROID_SERIAL=${SERIAL} adb -d shell input tap 1 1`,
+      `bash -c "adb -s ${SERIAL} shell input keyevent 279"`
+    ]) {
+      personTap()
+      await agentShell(command)
+      expect(await deviceCopies('agent text'), command).toBe(false)
+    }
+    expect(written).toEqual([])
+  })
+
+  it('keeps a person copy when the agent shell drives another device or no adb', async () => {
+    personTap()
+    await agentShell('adb -s emulator-5556 shell input text other && echo adb && ls')
+    expect(await deviceCopies('person text')).toBe(true)
+    expect(written).toEqual(['person text'])
   })
 })
