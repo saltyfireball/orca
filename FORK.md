@@ -17356,7 +17356,9 @@ time), never under the old tag (BAD-1970). Until they are attached, a Windows in
 
 **Test build.** `gh workflow run fork-windows-build.yml -R saltyfireball/orca --ref BRANCH [-f
 version=X]` builds and smoke-tests any branch (no template, nothing published); the installers are
-the run's artifacts. Without `version` it stamps the first fork release of `package.json`'s
+the run's artifacts. `-f template_run_id=RUN` packages that Fork sync run's
+`orcad-template-fork` artifact (kept 7 days), as a release does, still publishing nothing
+(BAD-1973): a test build then signs, reseals and checks the template too. Without `version` it stamps the first fork release of `package.json`'s
 version (`M.m.(p*1000+1)`, so 1.4.313 builds as 1.4.313001): a real release's shape, whose patch no
 16-bit field holds, so a test build meets the same file version mapping a release does. The smoke
 test checks the installer's and the CLI launcher's numeric file version is the mapped one.
