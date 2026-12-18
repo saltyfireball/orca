@@ -3,13 +3,15 @@
 // value failed. This drives the real serve launch (`launchServeMode`, its services stubbed) and
 // then the real `fork.settings.update` RPC method, which writes through the real `settings:set`
 // handler: a change is stored, and a key only the host writes (BAD-1964) is not.
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   browserWindowGetAllWindowsMock,
   confirmBrowserPasswordOwnerMock,
   sanitizeDirectoryMock
 } from '../../ipc/settings/testing/settings-ipc-test-fixture'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import type { launchServeMode as LaunchServeMode } from '../../startup/runtime-startup/launch-serve-mode'
+import type { FORK_SETTINGS_METHODS as ForkSettingsMethods } from '../../runtime/rpc/methods/fork/fork-settings'
 
 const { state } = vi.hoisted(() => ({
   state: {
@@ -114,9 +116,6 @@ vi.mock('../../ipc/worktrees/listing/lazy-folder-repo-git-upgrade', () => ({
   startLazyFolderRepoGitUpgradeWatch: () => {}
 }))
 
-import { launchServeMode } from '../../startup/runtime-startup/launch-serve-mode'
-import { FORK_SETTINGS_METHODS } from '../../runtime/rpc/methods/fork/fork-settings'
-
 type Settings = Record<string, unknown>
 
 function memoryStore(start: Settings) {
@@ -137,7 +136,15 @@ function memoryStore(start: Settings) {
   }
 }
 
-const update = FORK_SETTINGS_METHODS.find((method) => method.name === 'fork.settings.update')!
+// Fresh modules: a shared test worker may already hold another file's captured handler.
+let launchServeMode: typeof LaunchServeMode
+let update: (typeof ForkSettingsMethods)[number]
+beforeAll(async () => {
+  vi.resetModules()
+  ;({ launchServeMode } = await import('../../startup/runtime-startup/launch-serve-mode'))
+  const { FORK_SETTINGS_METHODS } = await import('../../runtime/rpc/methods/fork/fork-settings')
+  update = FORK_SETTINGS_METHODS.find((method) => method.name === 'fork.settings.update')!
+})
 const runtime = {
   refreshRestoredOrchestrationAuthority: async () => {},
   reconcileLegacyWorkerTerminals: async () => {},
