@@ -17513,7 +17513,7 @@ Linux machine when it is up: self-hosted runners with the labels `self-hosted`, 
   workflow called by fork-sync carries fork-sync's workflow ref.
 - **Nothing carries over between jobs.** Each runner runs as a systemd user service
   (`blackfish-runner@N`) with its own `HOME` inside its folder and its own short `TMPDIR`
-  (`/tmp/blackfish-runner-N`: vitest puts its run folder in the shared `/tmp`, where other runs
+  (`/tmp/blackfish-runner-N`, the only place outside its folder the cleanup empties: vitest puts its run folder in the shared `/tmp`, where other runs
   on the machine sweep, when `TMPDIR` plus that folder is over 50 characters), a plain `PATH`, no GPU
   (`CUDA_VISIBLE_DEVICES` empty), and without the owner's session bus, runtime folder or SSH
   agent. `linux-runner/job-cleanup.sh` runs before and after every job: it stops whatever else is
@@ -17539,7 +17539,8 @@ Linux machine when it is up: self-hosted runners with the labels `self-hosted`, 
   `ACTIONS_RUNNER_HOOK_JOB_COMPLETED`. git must be 2.48 or newer (`fork-tests.mjs needs` refuses an
   older one for the worktree removal tests); where the system's is older, a newer one goes first on
   that `PATH` from a folder holding only `git` (a conda-forge git, say: no root needed), checked
-  with `git --version` as the runner user. The units `blackfish-runner@.service`,
+  with `git --version` as the runner user. `unzip` and `zip` must be on it too (the Electron package
+  install unzips its archive; hosted runners have both); the same folder can hold them. The units `blackfish-runner@.service`,
   `blackfish-runner-heartbeat.service` and `.timer` go in `~/.config/systemd/user/`, then
   `systemctl --user enable --now blackfish-runner@1 blackfish-runner@2
   blackfish-runner-heartbeat.timer`; the user needs lingering on. `heartbeat.sh` lives in the

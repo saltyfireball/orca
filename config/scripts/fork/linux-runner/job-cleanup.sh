@@ -10,10 +10,19 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 home="$root/_home"
 # The runner's TMPDIR, from its .env: a short path under /tmp (vitest falls back to the shared /tmp
 # when TMPDIR plus its run folder is over 50 characters, and other runs on the machine sweep there).
+# Only this runner's own: exactly /tmp/blackfish-runner-N for folder actions-runner-blackfish-N, or a
+# folder inside the runner folder. Anything else (another runner's, a folder below either, a path
+# with ..) is never emptied; the runner's _tmp is used instead.
 tmp="$(sed -n 's/^TMPDIR=//p' "$root/.env" 2>/dev/null | tail -1)"
+instance="${root##*/actions-runner-blackfish-}"
+own_tmp=''
+if [ "${root##*/}" = "actions-runner-blackfish-$instance" ] && [[ "$instance" =~ ^[A-Za-z0-9_-]+$ ]]; then
+  own_tmp="/tmp/blackfish-runner-$instance"
+fi
 case "$tmp" in
-  "$root"/?* | /tmp/blackfish-runner-?*) ;;
-  *) tmp="$root/_tmp" ;;
+  */../* | */.. | */./* | */.) tmp="$root/_tmp" ;;
+  "$root"/?*) ;;
+  *) [ -n "$own_tmp" ] && [ "$tmp" = "$own_tmp" ] || tmp="$root/_tmp" ;;
 esac
 min_free_gb="${BLACKFISH_RUNNER_MIN_FREE_GB:-30}"
 

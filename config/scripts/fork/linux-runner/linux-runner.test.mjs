@@ -151,15 +151,45 @@ describe.skipIf(process.platform !== 'linux')('job-cleanup hook', () => {
     expect(existsSync(join(root, '_work', '_tool', 'node'))).toBe(true)
   })
 
-  it("empties the TMPDIR the runner's .env names, and never one outside its own places", () => {
-    const { root } = layout()
-    const short = mkdtempSync('/tmp/blackfish-runner-test-')
-    dirs.push(short)
-    writeFileSync(join(short, 'left-behind'), 'x')
-    writeFileSync(join(root, '.env'), `HOME=${root}/_home\nTMPDIR=${short}\n`)
-    expect(cleanup(root, { BLACKFISH_RUNNER_MIN_FREE_GB: '0' }).status).toBe(0)
-    expect(readdirSync(short)).toEqual([])
+  it('empties only its own TMPDIR: /tmp/blackfish-runner-N for folder actions-runner-blackfish-N', () => {
+    // A runner folder with the real name shape, so the hook can work out its own temp dir.
+    const id = `t${process.pid}x${Math.floor(Math.random() * 1e9)}`
+    const root = join(tempDir('linux-runner-named-'), `actions-runner-blackfish-${id}`)
+    mkdirSync(join(root, 'hooks'), { recursive: true })
+    copyFileSync(join(here, 'job-cleanup.sh'), join(root, 'hooks', 'job-cleanup.sh'))
+    const own = `/tmp/blackfish-runner-${id}`
+    const other = `/tmp/blackfish-runner-${id}other`
+    for (const dir of [own, other, join(own, 'below')]) {
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'file'), 'x')
+    }
+    dirs.push(own, other)
+    const env = (tmp) => writeFileSync(join(root, '.env'), `HOME=${root}/_home\nTMPDIR=${tmp}\n`)
+    const run = () => expect(cleanup(root, { BLACKFISH_RUNNER_MIN_FREE_GB: '0' }).status).toBe(0)
 
+    // Never another runner's, a folder below its own, a path with .., or the job's own temp dir.
+    const outside = tempDir('linux-runner-outside-')
+    writeFileSync(join(outside, 'keep-me'), 'x')
+    for (const tmp of [
+      other,
+      join(own, 'below'),
+      `${own}/../blackfish-runner-${id}other`,
+      outside
+    ]) {
+      env(tmp)
+      run()
+      expect(existsSync(join(tmp, tmp === outside ? 'keep-me' : 'file')), tmp).toBe(true)
+    }
+    expect(readdirSync(join(root, '_tmp'))).toEqual([])
+
+    env(own)
+    run()
+    expect(readdirSync(own)).toEqual([])
+    expect(readdirSync(other)).toEqual(['file'])
+  })
+
+  it('takes no TMPDIR outside its folder when the folder is not named like a runner', () => {
+    const { root } = layout()
     const outside = tempDir('linux-runner-outside-')
     writeFileSync(join(outside, 'keep-me'), 'x')
     writeFileSync(join(root, '.env'), `TMPDIR=${outside}\n`)
